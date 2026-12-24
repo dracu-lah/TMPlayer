@@ -66,6 +66,8 @@ export function SortMenu(props: {
     onPlayAll?: () => void
     /** Play random over what is loaded; left out where there is nothing to play. */
     onRandom?: () => void
+    /** Read all videos in this chat (DSC-G); left out once the chat is read to its start. */
+    onReadAll?: () => void
 }) {
     const [open, setOpen] = createSignal(false)
     const menu = presence(open, () => roleMs('small-out'))
@@ -157,6 +159,18 @@ export function SortMenu(props: {
                         >
                             <span>{t('grid.play_random')}</span>
                             <Icon icon={ShuffleIcon} size={20} />
+                        </button>
+                    </Show>
+                    <Show when={props.onReadAll}>
+                        <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                                props.onReadAll!()
+                                shut()
+                            }}
+                        >
+                            <span>{t('library.read_all')}</span>
                         </button>
                     </Show>
                     <p class="pop-title">{t('grid.sort_label')}</p>

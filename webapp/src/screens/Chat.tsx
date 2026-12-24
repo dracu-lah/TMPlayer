@@ -3,7 +3,8 @@ import { A, useNavigate, useParams, useSearchParams } from '@solidjs/router'
 import { Cancel01Icon, InformationCircleIcon, RefreshIcon, Search01Icon, StarIcon } from '@hugeicons/core-free-icons'
 import { api, call, errorText } from '../tg/rpc'
 import { onBackOnline } from '../net'
-import { formatNumber, t } from '../i18n'
+import { formatNumber, t, waitPhrase } from '../i18n'
+import { onGlobal } from '../ui/globalInput'
 import { chatTotalsLine } from './chatTotals'
 import { chatPref, progress as readProgress, setChatPref, settings, setSizeLimits, setStarred, starredIds } from '../store'
 import { copiesTick } from '../copies'
@@ -25,6 +26,8 @@ import { playRandomOf } from './randomPlay'
 import { startChatRun } from './playAllRun'
 import { ensureTouches } from './touches'
 import { SortMenu } from './SortMenu'
+import { genreWord, learnGenres } from './genres'
+import { readWhole, type WholeStep } from '../ui/wholeRead'
 import { stableCards, tileCard, VideoList, watchPath, type CardData } from './VideoList'
 import './topics.css'
 import { setPageName } from '../ui/pageTitle'
@@ -111,6 +114,7 @@ export function Chat() {
             if (mode === 'more') setMoreFailed(true)
             else if (mode === 'refresh' && err.text?.startsWith('FLOOD_WAIT') && page()) setRefreshWait(err.seconds ?? 0)
             else setError(e)
+            return e
         } finally {
             if (read.current()) setBusy(null)
         }
@@ -169,10 +173,43 @@ export function Chat() {
     // Not while the Last played times are on their way: the grid keeps its order until they are there.
     createEffect(on(() => [JSON.stringify(view()), copiesTick()], () => page() && !(lastPlayedSort() && touchVer() === 0) && run('view'), { defer: true }))
 
+    // "Read all videos in this chat" (DSC-G): null while it is not running, else the flood wait being sat out (0 for none).
+    const [whole, setWhole] = createSignal<number | null>(null)
+    let wholeRun = 0
+    const stopReading = () => {
+        wholeRun++
+        setWhole(null)
+    }
+    const wholeStep = async (): Promise<WholeStep> => {
+        const failed = (await run('more')) as Partial<RpcError> | undefined
+        if (failed) {
+            const wait = failed.seconds ?? Number(/FLOOD_WAIT_(\d+)/.exec(failed.text ?? failed.message ?? '')?.[1] ?? 0)
+            if (!(wait > 0)) return 'failed'
+            setMoreFailed(false)
+            return { wait }
+        }
+        return page()?.done ? 'done' : 'more'
+    }
+    const readAll = () => {
+        const mine = ++wholeRun
+        setFilterPaused(false)
+        setWhole(0)
+        void readWhole({
+            step: wholeStep,
+            alive: () => mine === wholeRun,
+            waiting: setWhole,
+            sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
+        }).finally(() => mine === wholeRun && setWhole(null))
+    }
+    // Leaving the chat or the topic, words, leaving the app, and playback (another screen) stop it.
+    createEffect(on(() => [chatId(), topic(), search.q], stopReading, { defer: true }))
+    onCleanup(stopReading)
+    onCleanup(onGlobal(document, 'visibilitychange', () => document.visibilityState === 'hidden' && stopReading()))
+
     // Scrolling to the foot always asks for the next page (infinite scroll, no More button).
     const atEnd = (auto = false) => {
         const p = page()
-        if (!p || p.done || busy() || moreFailed() || (auto && idlePages() >= IDLE_PAGES)) return
+        if (!p || p.done || busy() || whole() !== null || moreFailed() || (auto && idlePages() >= IDLE_PAGES)) return
         run('more')
     }
 
@@ -220,7 +257,7 @@ export function Chat() {
     // A filter that leaves the grid too short to scroll reads a few more pages by itself, then offers Keep looking (20,000 videos are never read for one filter).
     createEffect(() => {
         const p = page()
-        if (!p) return
+        if (!p || whole() !== null) return
         if (wantsMore({ state: state(), shown: p.tiles.length, done: p.done, busy: !!busy(), failed: moreFailed(), auto: autoPages(), total: autoTotal() })) {
             setAutoPages(autoPages() + 1)
             setAutoTotal(autoTotal() + 1)
@@ -386,6 +423,7 @@ export function Chat() {
             onClear={clearFilter}
             onPlayAll={page()?.tiles.length ? playAll : undefined}
             onRandom={page()?.tiles.length ? () => void playRandom() : undefined}
+            onReadAll={page() && !page()!.done && !view().query && whole() === null ? readAll : undefined}
         />
     )
     const SearchCell = () => (
@@ -519,6 +557,12 @@ export function Chat() {
             {/* The chat's count and length (the apps' ChatTotals): the videos inside the size limits, not while words are searched. */}
             <Show when={totalsLine()}>
                 {(line) => <p class="notice muted small chat-totals" role="status">{line()}</p>}
+            </Show>
+            <Show when={whole() !== null}>
+                <div class="filter-note">
+                    <p class="muted" role="status">{whole() ? t('library.read_wait', { time: waitPhrase(whole()!) }) : t('library.reading', { count: page()?.loaded ?? 0 })}</p>
+                    <button class="outline-button" type="button" onClick={stopReading}>{t('library.read_stop')}</button>
+                </div>
             </Show>
             {/* The chat's filters in force (U6): what they hide, with Show them, Keep looking and Clear filter; every video hidden gets the empty state in the grid's place. */}
             <Show when={state() === 'shown-all' || state() === 'hides-some' || ((page()?.unknown ?? 0) > 0 && state() === 'on')}>
