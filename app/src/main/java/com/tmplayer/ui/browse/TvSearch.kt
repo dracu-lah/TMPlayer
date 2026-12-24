@@ -49,6 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -173,6 +174,11 @@ internal fun TvSearchScreen(
     onWhereToWatch: (com.tmplayer.online.PosterChoice) -> Unit = {},
     onCloseWhereToWatch: () -> Unit = {},
     onRetryTitles: () -> Unit = {},
+    /** Videos started or watched ([SeriesWatch.seen]). */
+    seen: Set<String> = emptySet(),
+    /** Plays one of the viewer's own videos from the chips or the pick. */
+    onPlayVideo: (MediaItem) -> Unit = {},
+    libraryBrowse: LibraryBrowse = remember { LibraryBrowse() },
 ) {
     val s = LocalStrings.current
     val reduced = rememberReducedMotion() || Motion.reduced
@@ -308,6 +314,8 @@ internal fun TvSearchScreen(
         matchedTitles = matchedPlaceholderTitles,
         staticOnly = reduced || talkBackOn || kidsLocked || recentSearches.isEmpty(),
     )
+    val library = rememberLibraryView(seen, libraryBrowse)
+    com.tmplayer.ui.nav.BackHandler(enabled = library.narrowed && text.isEmpty()) { val _ = library.browse.back() }
     var filtersExpanded by remember { mutableStateOf(false) }
     var foldersExpanded by remember { mutableStateOf(false) }
     val pills = recentSearches.take(GlobalSearch.RECENT_SHOWN).ifEmpty { suggestions }
@@ -425,6 +433,7 @@ internal fun TvSearchScreen(
                             }
                         }
                     }
+                    if (text.isBlank() && library.offered) tvLibrary(library, full, onPlayVideo)
                     // Names the viewer already has that answer the words (SRCH): local, instant, one
                     // row under the field, OK searches it. Never focused by itself as they change.
                     if (text.isNotBlank() && state.suggestions.isNotEmpty()) {
@@ -861,6 +870,7 @@ internal fun TvSearchScreen(
         }
     }
     }
+    LibraryOverlays(library, { id -> briefs[id]?.title.orEmpty() }, onPlayVideo)
     // Where to watch (HX41), in the television's own panel: focus starts on Close, and the other
     // button is the honest way on: search the chats not added this once, else choose more chats,
     // or try again when TMDB could not be reached.
@@ -1372,6 +1382,8 @@ internal fun TvSearchPage(
         onSearchOthers = search::searchOtherChats,
         onFolder = search::setFolder,
         onSearchFolderRest = search::searchFolderRest,
+        seen = watch.seen,
+        onPlayVideo = { onPlayMedia(it, titleOf(it.chatId)) },
         tileReturn = tileReturn,
         pageOpen = pageOpen || opened != null,
         account = account,
@@ -1393,6 +1405,39 @@ internal fun TvSearchPage(
         SeriesOpened(
             series = series, watch = watch, onPlay = { onPlayMedia(it, chatTitle) }, onDismiss = { opened = null }, onDownload = onDownloadSeason, chatTitle = chatTitle,
             onOpenChat = chats.firstOrNull { it.id == series.cover.chatId }?.let { chat -> { opened = null; search.remember(); onOpenChat(chat) } },
+        )
+    }
+}
+
+/** The chips, "Pick one for me" and, while a chip is on, the videos they leave. */
+private fun androidx.compose.foundation.lazy.grid.LazyGridScope.tvLibrary(
+    view: LibraryView,
+    full: LazyGridItemSpanScope.() -> GridItemSpan,
+    onOpen: (MediaItem) -> Unit,
+) {
+    val browse = view.browse
+    item(span = full, key = "library-chips") {
+        val s = LocalStrings.current
+        val scope = rememberCoroutineScope()
+        Column(Modifier.rowBleed(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LibraryChips(
+                view.result, browse.query, { browse.query = it }, browse.menu, contentPadding = ROW_PADDING,
+                face = { label, selected, modifier, onClick -> TvPill(label, null, chosen = selected, modifier = modifier, onClick = onClick) },
+                trailing = {
+                    TvPill(s.libraryPick, TmIcons.Shuffle, modifier = Modifier.testTag("library-pick")) { scope.launch { browse.pickOne(view.seen, false) } }
+                },
+            )
+            if (view.narrowed) LibraryNotes(view.result, view.postersOn)
+            if (view.narrowed && view.result.cards == 0) Text(s.libraryNone, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
+        }
+    }
+    if (!view.narrowed) return
+    items(view.cards, key = { "library-" + it.first.entry.id }) { (hit, item) ->
+        com.tmplayer.ui.components.WideTitleCard(
+            title = item.parsedName.title.ifBlank { item.title },
+            onClick = { onOpen(item) },
+            video = item,
+            modifier = Modifier.fillMaxWidth().testTag("library-card-${hit.entry.id}"),
         )
     }
 }

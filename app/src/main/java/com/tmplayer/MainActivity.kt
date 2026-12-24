@@ -1012,6 +1012,7 @@ private fun Root() {
             point = { watchProgress[SettingsStore.progressKey(it.chatId, it.messageId)] },
             finished = { SettingsStore.progressKey(it.chatId, it.messageId) in watchedVideos },
             touchedAt = { touchTimes[SettingsStore.progressKey(it.chatId, it.messageId)] },
+            seen = watchProgress.keys + watchedVideos.keys,
         )
     }
     // The app lock (CP57). Null until the store has answered, which gates nothing: the pad must
