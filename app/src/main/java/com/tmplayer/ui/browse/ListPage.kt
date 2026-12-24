@@ -36,6 +36,7 @@ import com.tmplayer.ui.components.dropStaleArrowRepeats
 import com.tmplayer.ui.components.pageKeys
 import com.tmplayer.ui.components.pageTile
 import com.tmplayer.ui.components.MenuAction
+import com.tmplayer.ui.components.TopMessageHost
 import com.tmplayer.ui.components.TvMenu
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.i18n.LocalStrings
@@ -144,7 +145,7 @@ internal fun ListPage(
             }
             if (touch) FloatingBackButton(icon = TmIcons.ArrowBack, label = s.commonBack, onClick = onDismiss)
             // This page is a window of its own: its messages (Undo after a remove) are drawn in it.
-            com.tmplayer.ui.components.TopMessageHost()
+            TopMessageHost()
         }
     }
     menu?.let { (list, card) ->

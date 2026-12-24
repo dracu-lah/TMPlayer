@@ -3611,6 +3611,7 @@
     "favourites_empty": "Nenhum chat com estrela",
     "find_setting": "Encontrar uma configuração",
     "find_voice_prompt": "Diga o nome de uma configuração",
+    "fold_changed": "Alterado: {names}",
     "follow_system_contrast": "Seguir o sistema",
     "forget": "Esquecer",
     "forget_last": "Esquecer o último chat",

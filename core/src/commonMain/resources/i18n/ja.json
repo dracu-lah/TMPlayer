@@ -3611,6 +3611,7 @@
     "favourites_empty": "スターを付けたチャットはありません",
     "find_setting": "設定を探す",
     "find_voice_prompt": "設定名を言ってください",
+    "fold_changed": "変更済み: {names}",
     "follow_system_contrast": "システムに合わせる",
     "forget": "忘れる",
     "forget_last": "最後のチャットを忘れる",

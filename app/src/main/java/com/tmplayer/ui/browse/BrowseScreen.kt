@@ -12,6 +12,7 @@ import com.tmplayer.ui.components.GlideVisit
 import com.tmplayer.ui.components.arrive
 import com.tmplayer.ui.theme.rememberFocusScale
 import com.tmplayer.ui.components.glideJumps
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.ui.platform.testTag
 import com.tmplayer.ui.theme.focusScale

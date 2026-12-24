@@ -3611,6 +3611,7 @@
     "favourites_empty": "没有加星标的聊天",
     "find_setting": "查找设置",
     "find_voice_prompt": "说出一个设置名称",
+    "fold_changed": "已更改：{names}",
     "follow_system_contrast": "跟随系统",
     "forget": "忘掉",
     "forget_last": "忘掉上次的聊天",

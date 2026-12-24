@@ -3611,6 +3611,7 @@
     "favourites_empty": "ഒരു ചാറ്റിനും നക്ഷത്രമിട്ടിട്ടില്ല",
     "find_setting": "ഒരു ക്രമീകരണം കണ്ടെത്തുക",
     "find_voice_prompt": "ഒരു ക്രമീകരണത്തിന്റെ പേര് പറയുക",
+    "fold_changed": "മാറ്റിയത്: {names}",
     "follow_system_contrast": "സിസ്റ്റത്തെ പിന്തുടരുക",
     "forget": "മറക്കുക",
     "forget_last": "അവസാന ചാറ്റ് മറക്കുക",

@@ -3611,6 +3611,7 @@
     "favourites_empty": "Нет чатов со звёздочкой",
     "find_setting": "Найти настройку",
     "find_voice_prompt": "Назовите настройку",
+    "fold_changed": "Изменено: {names}",
     "follow_system_contrast": "Как в системе",
     "forget": "Забыть",
     "forget_last": "Забыть последний чат",

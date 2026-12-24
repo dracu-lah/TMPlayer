@@ -3611,6 +3611,7 @@
     "favourites_empty": "No chats are starred",
     "find_setting": "Find a setting",
     "find_voice_prompt": "Say a setting name",
+    "fold_changed": "Changed: {names}",
     "follow_system_contrast": "Follow the system",
     "forget": "Forget",
     "forget_last": "Forget the last chat",

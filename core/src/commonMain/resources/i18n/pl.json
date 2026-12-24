@@ -3611,6 +3611,7 @@
     "favourites_empty": "Żaden czat nie jest oznaczony gwiazdką",
     "find_setting": "Znajdź ustawienie",
     "find_voice_prompt": "Powiedz nazwę ustawienia",
+    "fold_changed": "Zmienione: {names}",
     "follow_system_contrast": "Zgodnie z systemem",
     "forget": "Zapomnij",
     "forget_last": "Zapomnij ostatni czat",

@@ -3611,6 +3611,7 @@
     "favourites_empty": "किसी चैट पर स्टार नहीं है",
     "find_setting": "कोई सेटिंग खोजें",
     "find_voice_prompt": "किसी सेटिंग का नाम बोलें",
+    "fold_changed": "बदला गया: {names}",
     "follow_system_contrast": "सिस्टम के अनुसार",
     "forget": "भुलाएँ",
     "forget_last": "आखिरी चैट भुलाएँ",

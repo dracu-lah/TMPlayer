@@ -3611,6 +3611,7 @@
     "favourites_empty": "لا توجد دردشات مميّزة بنجمة",
     "find_setting": "ابحث عن إعداد",
     "find_voice_prompt": "انطق اسم إعداد",
+    "fold_changed": "تم تغييره: {names}",
     "follow_system_contrast": "اتباع النظام",
     "forget": "نسيان",
     "forget_last": "نسيان آخر دردشة",

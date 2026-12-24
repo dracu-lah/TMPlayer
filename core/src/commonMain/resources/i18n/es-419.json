@@ -3611,6 +3611,7 @@
     "favourites_empty": "No hay chats destacados",
     "find_setting": "Buscar una configuración",
     "find_voice_prompt": "Di el nombre de una configuración",
+    "fold_changed": "Cambiado: {names}",
     "follow_system_contrast": "Sigue el sistema",
     "forget": "Olvidar",
     "forget_last": "Olvidar el último chat",

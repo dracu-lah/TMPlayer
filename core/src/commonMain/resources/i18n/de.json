@@ -3611,6 +3611,7 @@
     "favourites_empty": "Kein Chat hat einen Stern",
     "find_setting": "Einstellung finden",
     "find_voice_prompt": "Sage den Namen einer Einstellung",
+    "fold_changed": "Geändert: {names}",
     "follow_system_contrast": "System folgen",
     "forget": "Vergessen",
     "forget_last": "Den letzten Chat vergessen",
