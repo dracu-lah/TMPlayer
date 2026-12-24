@@ -257,7 +257,7 @@ class TvAccountMenuTest {
         openMenu()
         assertTrue(menuOpen())
         // The rows of the sheet in the order the remote walks them, then the version (an update row only when there is an update).
-        val ids = listOf("favourites", "history", "watch-later", "settings", "switch")
+        val ids = listOf("favourites", "history", "watch-later", "lists", "settings", "switch")
         val version = rule.onNodeWithTag(com.tmplayer.ui.components.VERSION_MARK_TAG, useUnmergedTree = true)
         row("favourites").assertIsFocused()
         // Up at the top stops: the first row keeps the remote.
@@ -293,7 +293,7 @@ class TvAccountMenuTest {
     fun `with Refresh in the sheet the remote walks to it after Add account, then the version, and OK on it refreshes`() {
         open(several = false, refresh = true)
         openMenu()
-        val ids = listOf("favourites", "history", "watch-later", "settings", "switch", "refresh")
+        val ids = listOf("favourites", "history", "watch-later", "lists", "settings", "switch", "refresh")
         row("favourites").assertIsFocused()
         for ((a, b) in ids.zipWithNext()) {
             row(a).performKeyInput { pressKey(Key.DirectionDown) }
@@ -339,7 +339,7 @@ class TvAccountMenuTest {
     fun `no row is missing, Favourites, History, Watch later, Settings, the account row, and Refresh where the page has one`() {
         open(several = false, refresh = true)
         openMenu()
-        for (id in listOf("favourites", "history", "watch-later", "settings", "switch", "refresh")) row(id).assertExists()
+        for (id in listOf("favourites", "history", "watch-later", "lists", "settings", "switch", "refresh")) row(id).assertExists()
         // Sign out is in Settings, Account, as on the phone; no Sign out, no strip of numbers, no first-name chip.
         assertTrue(rule.onAllNodes(hasText(L.settingsSignOutConfirm) and hasClickAction() and hasAnyAncestor(hasTestTag(TV_ACCOUNT_SHEET_TAG))).fetchSemanticsNodes().isEmpty())
         assertTrue(rule.onAllNodes(hasText(L.profileHeading)).fetchSemanticsNodes().isEmpty())
@@ -378,7 +378,7 @@ class TvAccountMenuTest {
         open(several = false)
         openMenu()
         val version = rule.onNodeWithTag(com.tmplayer.ui.components.VERSION_MARK_TAG, useUnmergedTree = true)
-        for (id in listOf("favourites", "history", "watch-later", "settings", "switch")) {
+        for (id in listOf("favourites", "history", "watch-later", "lists", "settings", "switch")) {
             row(id).performKeyInput { pressKey(Key.DirectionDown) }
             rule.waitForIdle()
         }
@@ -475,7 +475,7 @@ class TvAccountMenuTest {
         assertEquals("a width from the screen's: ${sheet.width / density} dp", tvSheetWidth(androidx.compose.ui.unit.Dp(widthDp)).value, sheet.width / density, 1.5f)
         assertTrue("flush to the right edge", abs(sheet.right - root.right) < 1.5f)
         assertTrue("full height", sheet.height >= root.height - 1.5f)
-        val ids = listOf("favourites", "history", "watch-later", "settings", "switch", "refresh")
+        val ids = listOf("favourites", "history", "watch-later", "lists", "settings", "switch", "refresh")
         // Where they do not all fit, the rows scroll: each is measured with the remote on it.
         val rows = ids.mapIndexed { i, id ->
             if (i > 0) {
@@ -574,7 +574,7 @@ class TvAccountMenuTest {
         val shown = version.boundsInRoot
         assertEquals("the foot is whole at rest", version.size.height.toFloat(), shown.height, 1f)
         assertTrue("the foot is inside the safe area ($shown)", shown.height > 0f && shown.bottom <= sheet.bottom - Tv.SafeV.value * density + 1f)
-        val ids = listOf("favourites", "history", "watch-later", "settings", "switch", "refresh")
+        val ids = listOf("favourites", "history", "watch-later", "lists", "settings", "switch", "refresh")
         for (i in 1 until ids.size) {
             row(ids[i - 1]).performKeyInput { pressKey(Key.DirectionDown) }
             rule.waitForIdle()

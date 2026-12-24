@@ -85,8 +85,8 @@ class SettingsMapScreenTest {
             rule.waitForIdle()
             val rows = SettingsMap.on(form, shown.group)
             // Drawn without anything switched on or a build's extra: no need, or one this
-            // Robolectric device meets. Advanced is folded until asked for.
-            val expected = rows.filter { it.need != SettingsNeed.Advanced && needs.met(it) }
+            // Robolectric device meets. Advanced and the gestures are folded until asked for.
+            val expected = rows.filter { it.need != SettingsNeed.Advanced && it.need != SettingsNeed.Gestures && needs.met(it) }
                 .map { L.messages.text(it.titleOn(form)) }
             // The "Moved to" hint's lines (WP-08) are on the old page for one release; their titles are the moved rows'.
             val moved = movedAliases(shown, form, needs, L).map { it.title }
