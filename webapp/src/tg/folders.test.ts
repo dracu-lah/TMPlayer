@@ -1,7 +1,7 @@
 // `node --test src/tg/folders.test.ts` (pnpm test:tg): Telegram's folders are outside data, and which chats each holds.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { factsOf, inFolder, parseFolders, readFolders, wantsArchive, type FolderRules } from './folders.ts'
+import { factsOf, forgetHeld, holdMembers, inFolder, parseFolders, readFolders, wantsArchive, type FolderRules, type Held } from './folders.ts'
 import type { ChatItem } from './types.ts'
 
 const chat = (id: number, kind: ChatItem['kind'], archived = false): ChatItem => ({ id, title: `Chat ${id}`, photo: null, pinned: false, kind, forum: false, self: false, archived })
@@ -98,4 +98,18 @@ test('a bad or half answer is a failure, not an account without folders', () => 
     for (const answer of [null, {}, { filters: 'no' }, { filters: [null] }, { filters: [{ _: 'dialogFilter', id: 'x' }] }]) assert.throws(() => readFolders(answer))
     assert.deepEqual(readFolders({ filters: [{ _: 'dialogFilterDefault' }] }), [])
     assert.deepEqual(readFolders([]), [])
+})
+
+test('what a rule folder held goes with its name or its number, else it stays', () => {
+    const held: Held = new Map()
+    const unread = { id: 5, title: 'Unread' }
+    holdMembers(held, unread, [-1, -2])
+    forgetHeld(held, [unread])
+    assert.deepEqual(holdMembers(held, unread, [-3]), [-1, -2, -3])
+    // The number under another name: nothing of the old folder is handed to it.
+    const other = { id: 5, title: 'Crates' }
+    forgetHeld(held, [other])
+    assert.deepEqual(holdMembers(held, other, [-8]), [-8])
+    forgetHeld(held, [])
+    assert.equal(held.size, 0)
 })

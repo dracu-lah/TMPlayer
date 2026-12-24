@@ -3,7 +3,8 @@
 import { createSignal } from 'solid-js'
 import { cleanHomeChats, type HomeChatRow } from '../ui/stored'
 import { cleanPref, isDefault, type ChatPref } from '../ui/filterPref'
-import { all, read, remove, write } from './kv'
+import { all, read, readStored, remove, storageWorks, write } from './kv'
+import { freshFollows, NO_FOLLOWS, readFollows, type BookFolder, type Follows } from '../ui/follows'
 
 // Starred chats
 
@@ -91,13 +92,55 @@ export { chatsGateWaived, setChatsGateWaived }
 /** A signed in visitor who has never chosen which chats to watch meets the chooser first (the gate). */
 export const chatsGated = () => addedMode() === 'unanswered' && !chatsGateWaived()
 
+// Folders added whole (the apps' AddedFolders): the follows as the apps' `added_folders` text, and beside them
+// (`folder-book`) what core's rules last made of them, so the gate answers from disk before the first read.
+
+export const ADDED_FOLDERS = 'added_folders'
+export const FOLDER_BOOK = 'folder-book'
+
+export { NO_FOLLOWS, readFollows, type BookFolder, type Follows }
+
+const [follows, setFollowsSignal] = createSignal<Follows>(NO_FOLLOWS)
+export { follows, setFollowsSignal }
+
+export function setFollows(next: Follows) {
+    const now = follows()
+    if (JSON.stringify(next) === JSON.stringify(now)) return
+    setFollowsSignal(next)
+    if (!next.stored) {
+        remove(ADDED_FOLDERS)
+        remove(FOLDER_BOOK)
+        return
+    }
+    const { stored, ...book } = next
+    write(ADDED_FOLDERS, stored)
+    write(FOLDER_BOOK, book)
+}
+
+/** The follows as the browser keeps them now, for a tab whose own copy may be old; a change made here while reading stands. */
+export async function rereadFollows(): Promise<Follows> {
+    const next = await freshFollows(follows, () => Promise.all([readStored(ADDED_FOLDERS), readStored(FOLDER_BOOK)]), storageWorks)
+    if (next) setFollowsSignal(next)
+    return follows()
+}
+
+let union: { ticks: ReadonlySet<number> | null; through: readonly number[]; all: ReadonlySet<number> } | null = null
+/** The ticks and what the followed folders add to them. */
+function picked(): ReadonlySet<number> {
+    const ticks = addedIds()
+    const { through } = follows()
+    if (!through.length) return ticks ?? new Set()
+    if (union?.ticks !== ticks || union.through !== through) union = { ticks, through, all: new Set([...(ticks ?? []), ...through]) }
+    return union.all
+}
+
 /**
  * The chats a list may draw from, or null for every chat: the same shape the apps' gate has, so
  * one question is asked wherever videos are listed. Null while nobody has answered and under
  * 'all'; a set, possibly empty, once chats have been picked.
  */
 export function addedGate(): ReadonlySet<number> | null {
-    return addedMode() === 'picked' ? (addedIds() ?? new Set()) : null
+    return addedMode() === 'picked' ? picked() : null
 }
 
 /** Whether a chat's videos may be listed. */

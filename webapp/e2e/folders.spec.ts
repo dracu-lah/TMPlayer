@@ -231,3 +231,106 @@ test('a folder page reopened after sign out shows nothing of the account', async
     await expect(page.locator('.folder-head')).toHaveCount(0)
     await expect(page.getByText('Shelf')).toHaveCount(0)
 })
+
+test('a whole folder is added, keeps its new chats and a rename, and stops once as another folder', async ({ page, context }) => {
+    // Many page loads, each a sign in.
+    test.setTimeout(90_000)
+    await fakeCase(context, 'folders')
+    await noSizeFloor(page)
+    // Picked, with a chat the folder does not hold.
+    await page.goto('/added-chats')
+    await page.getByRole('switch', { name: /All chats/ }).click()
+    await page.getByRole('checkbox', { name: 'Test Shows' }).check()
+    await page.getByRole('button', { name: 'Done' }).click()
+    await page.goto('/folder/2')
+    await expect(page.getByText('Shelf has 2 chats, none added yet')).toBeVisible({ timeout: 20_000 })
+    await page.getByRole('button', { name: 'Add folder' }).click()
+    const whole = page.getByRole('switch', { name: /Whole folder/ })
+    await expect(whole).toHaveAttribute('aria-checked', 'true', { timeout: 20_000 })
+    await expect(page.locator('.card').first()).toBeVisible({ timeout: 20_000 })
+
+    // Renamed while closed, and one chat more: still followed, the newcomer ticked without a pick.
+    await fakeCase(context, 'folders', 'folderrenamed', 'folderjoined')
+    await page.goto('/folder/2')
+    await expect(whole).toHaveAttribute('aria-checked', 'true', { timeout: 20_000 })
+    await expect(whole).toContainText('3 chats')
+    await page.goto('/added-chats')
+    await expect(page.getByRole('checkbox', { name: 'Test Clips' })).toBeChecked({ timeout: 20_000 })
+    // The archive's rows are at the foot of a long list, drawn only when scrolled to: its own filter shows them.
+    const archived = () => page.getByRole('button', { name: 'Archived', exact: true }).click()
+    await archived()
+    await expect(page.getByRole('checkbox', { name: 'Archived Reels' })).toBeChecked()
+    // Unticked: left out of the folder, and stays out.
+    await page.getByRole('checkbox', { name: 'Archived Reels' }).uncheck()
+    await page.getByRole('button', { name: 'Done' }).click()
+    await page.goto('/added-chats')
+    await expect(page.getByRole('checkbox', { name: 'Test Clips' })).toBeChecked({ timeout: 20_000 })
+    await archived()
+    await expect(page.getByRole('checkbox', { name: 'Archived Reels' })).not.toBeChecked()
+
+    // The id is another folder now: said once, and nothing of it stays.
+    await fakeCase(context, 'folders', 'folderswapped')
+    await page.goto('/folder/2')
+    await expect(page.getByText('Reels is another folder now')).toBeVisible({ timeout: 20_000 })
+    // A folder of one chat says it in the singular.
+    await expect(page.getByText('1 chat, not added yet')).toBeVisible()
+    await page.reload()
+    await expect(page.getByText('1 chat, not added yet')).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByText('is another folder now')).toHaveCount(0)
+})
+
+test('Select all leaves a followed chat to its folder, Clear unticks it, and it stays out after a reload', async ({ page, context }) => {
+    // Many page loads, each a sign in.
+    test.setTimeout(90_000)
+    await fakeCase(context, 'folders')
+    await noSizeFloor(page)
+    // Picked with nothing of the folder, then the folder added whole.
+    await page.goto('/added-chats')
+    await page.getByRole('switch', { name: /All chats/ }).click()
+    await page.getByRole('checkbox', { name: 'Test Shows' }).check()
+    await page.getByRole('button', { name: 'Done' }).click()
+    await page.goto('/folder/2')
+    await page.getByRole('button', { name: 'Add folder' }).click()
+    const whole = page.getByRole('switch', { name: /Whole folder/ })
+    await expect(whole).toHaveAttribute('aria-checked', 'true', { timeout: 20_000 })
+    const followed = page.getByRole('checkbox', { name: 'Test Clips' })
+    const done = () => page.getByRole('button', { name: /^(Done|Save with no chats)$/ }).click()
+    const all = page.getByRole('button', { name: 'Select all' })
+    const confirm = page.getByRole('dialog').getByRole('button', { name: 'Select all' })
+
+    // Select all, then the folder off: the followed chat was never a pick.
+    await page.goto('/added-chats')
+    await expect(followed).toBeChecked({ timeout: 20_000 })
+    await all.click()
+    if (await confirm.isVisible()) await confirm.click()
+    await done()
+    // Select all took the whole list, the rows far below the drawn ones too.
+    await page.goto('/added-chats')
+    await page.getByRole('button', { name: 'Archived', exact: true }).click()
+    await expect(page.getByRole('checkbox', { name: 'Old Group' })).toBeChecked({ timeout: 20_000 })
+    await page.goto('/folder/2')
+    await whole.click()
+    await expect(whole).toHaveAttribute('aria-checked', 'false', { timeout: 20_000 })
+    await page.goto('/added-chats')
+    await expect(page.getByRole('checkbox', { name: 'Test Shows' })).toBeChecked({ timeout: 20_000 })
+    await expect(followed).not.toBeChecked()
+
+    // Followed again, then Clear: everything unticked, at once and after a reload. With none of the folder's
+    // chats added its page offers Add folder, as the apps do (their FolderAdd), not the switch.
+    await page.goto('/folder/2')
+    await page.getByRole('button', { name: 'Add folder' }).click()
+    await expect(whole).toHaveAttribute('aria-checked', 'true', { timeout: 20_000 })
+    await page.goto('/added-chats')
+    await expect(followed).toBeChecked({ timeout: 20_000 })
+    if (await all.isVisible()) {
+        await all.click()
+        if (await confirm.isVisible()) await confirm.click()
+    }
+    await page.getByRole('button', { name: 'Clear', exact: true }).click()
+    await expect(followed).not.toBeChecked()
+    await done()
+    await page.reload()
+    await page.goto('/added-chats')
+    await expect(page.getByRole('checkbox', { name: 'Test Shows' })).not.toBeChecked({ timeout: 20_000 })
+    await expect(followed).not.toBeChecked()
+})

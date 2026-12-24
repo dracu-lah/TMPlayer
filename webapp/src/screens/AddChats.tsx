@@ -16,14 +16,14 @@ import { useBeforeLeave, useNavigate, useSearchParams } from '@solidjs/router'
 import { Search01Icon, StarIcon, UserAdd01Icon } from '@hugeicons/core-free-icons'
 import { call } from '../tg/rpc'
 import { t } from '../i18n'
-import { addedChats, addedMode, setAddedChats, setStarred, starredIds, type AddedChat } from '../store'
-import { back } from '../session'
+import { addedChats, addedMode, follows, setAddedChats, setFollows, setStarred, starredIds, type AddedChat } from '../store'
+import { back, me } from '../session'
 import { form } from '../form'
 import { Icon } from '../ui/Icon'
 import { EmptyState } from '../ui/EmptyState'
 import { PageBar } from '../ui/PageBar'
 import { VirtualGrid, type GridLayout } from '../ui/VirtualGrid'
-import { adding, afterAllOff, allTicked, changed, clearVisible, counted, freshTicks, headStart, needsConfirm, pickRows, refine, RECOMMEND_BY_MS, savedId, scanOrder, SCOPES, selectAll, visibleIds, type Band, type PickRow, type Scope, type Suggestion } from '../ui/picking'
+import { adding, afterAllOff, allTicked, changed, counted, freshTicks, headStart, needsConfirm, pickRows, refine, RECOMMEND_BY_MS, savedId, scanOrder, SCOPES, visibleIds, type Band, type PickRow, type Scope, type Suggestion } from '../ui/picking'
 import { COUNT_DWELL_MS, createCountPlan } from '../ui/pickCount'
 import { createDwell } from '../ui/dwell'
 import { REFUSED, UNKNOWN } from '../tg/counts'
@@ -33,6 +33,8 @@ import { gateNext } from './SetupChats'
 import { offeredChats, setSyncOn } from '../sync'
 import { showToast } from '../ui/Toast'
 import type { SyncChats } from '../sync/format'
+import type { Followed } from '../tg/follow'
+import { followFolders, leaveOut } from './followFolders'
 import type { ChatItem, ChatsEvent } from '../tg/types'
 
 /** One row at a time, as wide as the list: a tick, the picture and the name, and in Recommended a line on why it is there. */
@@ -105,18 +107,47 @@ export function AddChats() {
         // Only chats this account still has, from the list the picker shows.
         return list().filter((c) => ids.has(c.id)).map((c) => c.id)
     }
+    // The folders it followed whole, as this account has them: only one under the same number and name.
+    // Nothing is stored by the look; a failed one offers the chats alone.
+    const [carried] = createResource(
+        () => (offer()?.folders.length && me() ? offer()!.folders : null),
+        (offered) => call('followFolders', [{ ...follows(), me: me()!.id, edit: { offer: offered } }]).catch(() => null) as Promise<Followed | null>,
+    )
+    const theirs = () => {
+        const got = carried.error ? null : carried()
+        return got && offer()?.folders.some((f) => got.on.includes(f.id)) ? got : null
+    }
     const offerText = () => {
         const o = offer()
-        if (!o || !loaded()) return ''
+        if (!o || !loaded() || carried.loading) return ''
         const device = o.device || t('syncplace.conflict_other_device')
         if (o.all) return t('syncplace.offer_all', { device })
         const count = offerIds().length
-        return count ? t('syncplace.offer_chats', { count, device }) : ''
+        if (count) return t('syncplace.offer_chats', { count, device })
+        return theirs() ? t('syncplace.offer_folders', { device }) : ''
     }
 
     // What is ticked, seeded once from the stored choice (an empty choice from before stays empty, not "every chat").
     const [ticked, setTicked] = createSignal<ReadonlySet<number>>(new Set())
     let start: ReadonlySet<number> = new Set()
+    // Folders added whole tick their chats too, without writing a pick; unticking one leaves it out of its folder.
+    const [unticked, setUnticked] = createSignal<ReadonlySet<number>>(new Set())
+    // Folders taken from another device's choice, written with Done.
+    const [taken, setTaken] = createSignal<Followed | null>(null)
+    const through = createMemo(() => [...follows().through, ...(taken()?.through ?? [])].filter((id) => !unticked().has(id)))
+    const shown = createMemo((): ReadonlySet<number> => (through().length ? new Set([...ticked(), ...through()]) : ticked()))
+    const leftOut = () => follows().through.some((id) => unticked().has(id))
+    const pickOn = (ids: Iterable<number>) => {
+        const add = [...ids]
+        setTicked(new Set([...ticked(), ...add]))
+        setUnticked(new Set([...unticked()].filter((id) => !add.includes(id))))
+    }
+    const pickOff = (ids: ReadonlySet<number>) => {
+        setUnticked(new Set([...unticked(), ...ids]))
+        setTicked(new Set([...ticked()].filter((id) => !ids.has(id))))
+    }
+    // Select all writes a pick only for a row not ticked yet: a followed chat stays the folder's.
+    const pickUnshown = () => pickOn(visible().filter((id) => !shown().has(id)))
     let seeded = false
     const [seededNow, setSeededNow] = createSignal(false)
     // "All chats" (HX86): every chat counts, the ticks are disabled but kept, and off brings them back.
@@ -152,7 +183,7 @@ export function AddChats() {
         touchedAll = true
         if (allChats()) {
             setAllChats(false)
-            setTicked(afterAllOff(ticked(), list(), loaded()))
+            setTicked(afterAllOff(ticked(), list(), loaded(), follows().on.length > 0 || !!taken()))
         } else setAllChats(true)
     }
 
@@ -365,15 +396,18 @@ export function AddChats() {
     const useOffer = () => {
         const o = offer()
         if (!o) return
-        const here = offerIds()
+        // A chat unticked here before the press stays out.
+        const here = offerIds().filter((id) => !unticked().has(id))
+        const folders = theirs()
         // Saved Messages ticked for a fresh start is not the viewer's own: the offer replaces it.
-        const own = !touched && fresh && here.length ? [] : [...ticked()]
+        const own = !touched && fresh && (here.length || folders) ? [] : [...ticked()]
         touched = true
         if (o.all) {
             touchedAll = true
             setAllChats(true)
         }
         setTicked(new Set([...own, ...here]))
+        setTaken(folders)
         setOffer(null)
         void setSyncOn(true)
         showToast({ kind: 'success', text: t('syncplace.offer_done') })
@@ -382,12 +416,8 @@ export function AddChats() {
     const toggle = (id: number) => {
         touched = true
         if (allChats()) return
-        setTicked((t) => {
-            const next = new Set(t)
-            if (next.has(id)) next.delete(id)
-            else next.add(id)
-            return next
-        })
+        if (shown().has(id)) pickOff(new Set([id]))
+        else pickOn([id])
     }
 
     // Select all over the rows shown, with a word first when it is a lot; Clear once all are ticked. Ctrl+A runs the same.
@@ -399,14 +429,14 @@ export function AddChats() {
         touched = true
         // Ctrl+A and the button do nothing while every chat counts.
         if (allChats()) return
-        const n = adding(ticked(), visible())
+        const n = adding(shown(), visible())
         if (!n) return
         if (needsConfirm(n)) {
             setAsking(n)
             confirmAll.showModal()
-        } else setTicked(selectAll(ticked(), visible()))
+        } else pickUnshown()
     }
-    const allOn = () => allTicked(ticked(), visible())
+    const allOn = () => allTicked(shown(), visible())
     onMount(() => {
         const keys = (e: KeyboardEvent) => {
             if (form() !== 'desktop' || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'a') return
@@ -421,13 +451,13 @@ export function AddChats() {
     // The count under the rows: the switch above already says All chats is on, so the bar then carries only Done.
     const footer = () => {
         if (allChats()) return ''
-        const n = ticked().size
+        const n = shown().size
         return n ? t('picker.total', { chats: n }) : t('picker.total_none')
     }
 
     // The bar (the count and Done) shows once there is something to save: a change, the gate, a viewer who has never answered
     // (Done is how they answer), and always on the TV, whose remote reaches Done from the rows. Unchanged, Back is the way out.
-    const barShown = () => (seededNow(), gate() || form() === 'tv' || fresh || startAll !== allChats() || changed(start, ticked()))
+    const barShown = () => (seededNow(), gate() || form() === 'tv' || fresh || startAll !== allChats() || changed(start, ticked()) || leftOut())
 
     // Leaving with ticks not saved asks first, whichever way it leaves (Back, the browser, the remote).
     let leaving = false
@@ -435,7 +465,7 @@ export function AddChats() {
     let retryLeave: (() => void) | null = null
     // The gate asks nothing: leaving it only meets it again (App.tsx), so there is nothing to lose.
     useBeforeLeave((e) => {
-        if (leaving || gate() || e.defaultPrevented || (!changed(start, ticked()) && startAll === allChats())) return
+        if (leaving || gate() || e.defaultPrevented || (!changed(start, ticked()) && !leftOut() && startAll === allChats())) return
         e.preventDefault()
         retryLeave = () => e.retry(true)
         discard.showModal()
@@ -443,8 +473,8 @@ export function AddChats() {
 
     const [saving, setSaving] = createSignal(false)
     // The gate needs at least one chat; Settings takes an empty choice as a real answer.
-    const blocked = () => gate() && !ticked().size && !allChats()
-    const doneLabel = () => (ticked().size || allChats() ? t('common.done') : gate() ? t('picker.gate_done_none') : t('picker.done_none'))
+    const blocked = () => gate() && !shown().size && !allChats()
+    const doneLabel = () => (shown().size || allChats() ? t('common.done') : gate() ? t('picker.gate_done_none') : t('picker.done_none'))
     const done = () => {
         if (saving() || blocked()) return
         setSaving(true)
@@ -452,6 +482,15 @@ export function AddChats() {
         const oldNames = new Map((stored() ?? []).map((a: AddedChat) => [a.chatId, a.title]))
         const chosen = [...ticked()].map((chatId) => ({ chatId, title: byId.get(chatId) ?? oldNames.get(chatId) ?? '' }))
         setAddedChats(chosen, allChats())
+        const offered = taken()
+        if (offered) {
+            const { stopped: _, ...next } = offered
+            setFollows(next)
+        }
+        if (!allChats()) {
+            leaveOut(ticked(), unticked())
+            void followFolders({ ticked: [...ticked()], unticked: [...unticked()] })
+        }
         leaving = true
         const next = setupNext()
         if (next) navigate(next, { replace: true })
@@ -505,7 +544,7 @@ export function AddChats() {
                         )}
                     </For>
                 </div>
-                <button class="link" type="button" onClick={() => { touched = true; if (allOn()) setTicked(clearVisible(ticked(), visible())); else selectAllNow() }} disabled={!visible().length || allChats()}>
+                <button class="link" type="button" onClick={() => { touched = true; if (allOn()) pickOff(new Set(visible().filter((id) => shown().has(id)))); else selectAllNow() }} disabled={!visible().length || allChats()}>
                     {allOn() ? t('common.clear') : t('browse.select_all')}
                 </button>
             </div>
@@ -549,12 +588,12 @@ export function AddChats() {
                     ) : 'note' in item ? (
                         <p class="muted small picker-note">{item.note}</p>
                     ) : item.row.chat ? (
-                        <PickRowView chat={item.row.chat} disabled={allChats()} on={allChats() || ticked().has(item.row.id)} onToggle={() => toggle(item.row.id)} onStar={() => (touched = true)} onFocused={(el) => (lastRow = el)} onStarRef={toDone} onShown={() => rowDwell.enter(String(item.row.id), () => {})} onGone={() => rowDwell.leave(String(item.row.id))} reason={item.row.band === 'recommended' ? t(belowBar() ? 'picker.reason_some' : 'picker.reason_many') : ''} />
+                        <PickRowView chat={item.row.chat} disabled={allChats()} on={allChats() || shown().has(item.row.id)} onToggle={() => toggle(item.row.id)} onStar={() => (touched = true)} onFocused={(el) => (lastRow = el)} onStarRef={toDone} onShown={() => rowDwell.enter(String(item.row.id), () => {})} onGone={() => rowDwell.leave(String(item.row.id))} reason={item.row.band === 'recommended' ? t(belowBar() ? 'picker.reason_some' : 'picker.reason_many') : ''} />
                     ) : (
                         <div class="picker-gone-row">
                             <span class="chat-name">{item.row.title}</span>
                             <span class="muted small">{t('picker.gone_detail')}</span>
-                            <Show when={ticked().has(item.row.id)}>
+                            <Show when={shown().has(item.row.id)}>
                                 <button class="link" type="button" onClick={() => toggle(item.row.id)}>
                                     {t('picker.remove')}
                                 </button>
@@ -577,7 +616,7 @@ export function AddChats() {
                         type="button"
                         onClick={() => {
                             confirmAll.close()
-                            setTicked(selectAll(ticked(), visible()))
+                            pickUnshown()
                         }}
                     >
                         {t('browse.select_all')}

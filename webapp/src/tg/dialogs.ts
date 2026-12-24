@@ -6,9 +6,10 @@ import { rules } from '../rules'
 import { thumbnails } from './media'
 import { noteChatTitle } from './hints'
 import { forgetTopics, type ForumChat } from './topics'
-import { factsOf, folderSummary, inFolder, readFolders, wantsArchive, type ChatFolder, type DialogFacts, type FolderRules } from './folders'
+import { factsOf, folderSummary, inFolder, readFolders, wantsArchive, forgetHeld, holdMembers, type ChatFolder, type DialogFacts, type FolderRules, type Held } from './folders'
 import { restrictions, type Reasons } from './sensitive'
 import type { ChatItem } from './types'
+import type { BookFolder } from '../store/chats'
 
 // The chat list
 
@@ -25,6 +26,7 @@ export function forgetDialogs() {
     archivedLoading = null
     folders = []
     facts.clear()
+    held.clear()
     epoch++
 }
 
@@ -266,4 +268,31 @@ export async function rankChats(query: string): Promise<number[]> {
     const r = await rules()
     const list = dialogs ?? []
     return r.rank(list.map((c) => c.title), query).map((i) => list[i].id)
+}
+
+const held: Held = new Map()
+
+/**
+ * Every folder as Telegram lists it, with the members of the `wanted` ones (core's followFolders reads this).
+ * Null while the chat list answers empty: that early, nothing may be told from it.
+ */
+export async function folderMembers(tg: TelegramClient, wanted: ReadonlySet<number>): Promise<BookFolder[] | null> {
+    const main = await chatList(tg, false, () => {})
+    if (!main.length) return null
+    await folderList(tg)
+    const listed = folders
+    forgetHeld(held, listed)
+    const read = listed.filter((f) => wanted.has(f.id))
+    const all = read.some((f) => wantsArchive(f, main)) ? [...main, ...(await archivedList(tg, () => {}))] : main
+    const unknown = factsOf(null)
+    return listed.map((f) => {
+        const entry = { id: f.id, title: f.title }
+        if (!wanted.has(f.id)) return entry
+        const now = all.filter((c) => inFolder(f, c, facts.get(c.id) ?? unknown)).map((c) => c.id)
+        if (!(f.contacts || f.nonContacts || f.groups || f.channels || f.bots)) {
+            held.delete(f.id)
+            return { ...entry, members: now }
+        }
+        return { ...entry, members: holdMembers(held, f, now) }
+    })
 }

@@ -78,4 +78,23 @@ object FolderFeed {
         }
         return from.take(wanted)
     }
+
+    /**
+     * [videos], newest first, as a folder's page lists them: one card a video with its other versions behind it, by
+     * the rule Home and a chat's grid group with. A show is no tile here, so its episodes stand one card each.
+     */
+    fun cards(videos: List<MediaItem>): List<MediaItem> {
+        val files = SeriesShelf.arrange(videos).flatMap { entry ->
+            when (entry) {
+                is ShelfEntry.File -> listOf(entry.item)
+                is ShelfEntry.Show ->
+                    entry.series.episodes.map { if (it.copies.size > 1) it.item.copy(versions = it.copies) else it.item } +
+                        entry.series.packs.map { it.item }
+            }
+        }
+        val folded = SameTitle.dedupe(files.map { ShelfEntry.File(it) }).mapNotNull { (it as? ShelfEntry.File)?.item }
+        val place = videos.withIndex().associate { (index, video) -> video.id to index }
+        // A card stands where its newest version did, whichever version leads it.
+        return folded.sortedBy { card -> card.versions.ifEmpty { listOf(card) }.minOf { place[it.id] ?: Int.MAX_VALUE } }
+    }
 }
