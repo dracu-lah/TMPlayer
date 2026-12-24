@@ -17,16 +17,16 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import com.tmplayer.PhonePages
 import com.tmplayer.Screen
+import com.tmplayer.data.FormFactor
 import com.tmplayer.data.HomeRow
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.OfflineHome
 import com.tmplayer.data.ResumeRecord
-import com.tmplayer.data.SeriesWatch
 import com.tmplayer.data.ShelfEntry
-import com.tmplayer.ui.components.FormFactor
+import com.tmplayer.ui.DrainMainLooperRule
+import com.tmplayer.ui.components.UiState
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.TMPlayerTheme
-import com.tmplayer.ui.DrainMainLooperRule
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -73,7 +73,8 @@ class HomeKeepsPlaceAcrossScreensTest {
         sizeBytes = 900_000_000, durationSec = 6_000, positionMs = 600_000, durationMs = 6_000_000, updatedAt = 3,
     )
 
-    private fun places() = (1..8).map { "Row $it" }.mapNotNull { name -> top(name)?.let { name to it } }
+    /** The headings on screen and where: a row kept composed above the screen reports its top as 0. */
+    private fun places() = (1..8).map { "Row $it" }.mapNotNull { name -> top(name)?.takeIf { it > 0f }?.let { name to it } }
 
     /** Home over eight rows, scrolled down past its first; [carousel]: under a carousel, the first video on the phone. */
     private fun showScrolled(carousel: Boolean): List<Pair<String, Float>> {
@@ -98,7 +99,7 @@ class HomeKeepsPlaceAcrossScreensTest {
                                     onRetry = {}, onOpenChat = {}, onResumeMedia = {}, onOpenSettings = {},
                                     picked = tab,
                                     homeRows = rows,
-                                    homeWatch = SeriesWatch.None,
+                                    homeWatch = SeriesWatch(point = { null }, finished = { false }),
                                 )
                             } else {
                                 Box(Modifier.fillMaxSize())
@@ -113,7 +114,7 @@ class HomeKeepsPlaceAcrossScreensTest {
             rule.onRoot().performTouchInput { swipeUp(startY = height * 0.7f, endY = height * 0.35f, durationMillis = 600) }
             rule.waitForIdle()
         }
-        return places().also { assertTrue("scrolled past Row 1: $it", it.isNotEmpty() && top("Row 1") == null) }
+        return places().also { assertTrue("scrolled past Row 1: $it", it.isNotEmpty() && it.first().first != "Row 1") }
     }
 
     private fun leaveAndReturn(leave: () -> Unit, back: () -> Unit) {

@@ -59,7 +59,7 @@ class SubtitleLiftRenderTest {
 
     private class Shot(
         val textBottom: Int, val rowTop: Int, val lift: Int, val hidden: Boolean, val gap: Int,
-        /** The foot of Pause and the 10 s buttons, and the top of the lines where they stand. */
+        /** The foot of Pause and the 10 s buttons, and the top of the lines as written: one that wraps stands higher. */
         val discFoot: Int, val textTop: Int,
     )
 
@@ -167,7 +167,7 @@ class SubtitleLiftRenderTest {
 
     @Test
     @Config(sdk = [35], qualifiers = "w393dp-h873dp-port-night-xhdpi")
-    fun uprightThreeBigLines() = assertUnderTheDiscs(shot("port-big-three", fraction = 0.09f, lines = THREE))
+    fun uprightThreeBigLines() = assertClear(shot("port-big-three", fraction = 0.09f, lines = THREE))
 
     @Test
     @Config(sdk = [35], qualifiers = "w873dp-h393dp-land-night-xhdpi")

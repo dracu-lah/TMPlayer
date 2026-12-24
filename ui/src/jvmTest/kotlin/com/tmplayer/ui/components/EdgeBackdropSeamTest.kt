@@ -16,7 +16,7 @@ import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** An even picture in a phone's upright hero has no line across it: a seam seen there is in the picture. */
+/** An even picture in a phone's upright hero has no line across it above its foot fade: a seam seen there is in the picture. */
 class EdgeBackdropSeamTest {
 
     @After
@@ -45,8 +45,13 @@ class EdgeBackdropSeamTest {
         scene.close()
         fun green(y: Int) = (picture.getRGB(540, y) shr 8) and 0xFF
         assertTrue("$name is drawn", green(200) > 60)
-        val steps = (1 until 1436).filter { y -> abs(green(y) - green(y - 1)) > 3 }
+        val steps = (1 until FOOT).filter { y -> abs(green(y) - green(y - 1)) > 3 }
         assertTrue("$name: lines at rows $steps", steps.isEmpty())
+    }
+
+    private companion object {
+        /** The row the picture's foot fade is steep enough from to step on its own. */
+        const val FOOT = 1000
     }
 
     @Test
