@@ -84,7 +84,10 @@ export function CardArt(props: { own?: { chatId: number; messageId: number; sens
     const initThumb = isPromoCover(props.cover) ? null : peekThumb(props.thumb)
     const [src, setSrc] = createSignal<string | null>(initThumb)
     const [thumbCached, setThumbCached] = createSignal(!!initThumb)
-    const initPoster = settings().posters ? (peekPoster(props.poster) ?? null) : null
+    // Card shape set to Landscape: a row's or a grid's card takes the wide picture, asked once it is on screen.
+    const initPoster = settings().posters && !settings().cardsLandscape ? (peekPoster(props.poster) ?? null) : null
+    // A poster standing in on a wide card is shown whole, never cropped or stretched.
+    const [fitted, setFitted] = createSignal(false)
     const [picture, setPicture] = createSignal<string | null>(initPoster)
     const [posterCached, setPosterCached] = createSignal(!!initPoster)
     const thumbKey = createMemo(() => props.thumb)
@@ -108,12 +111,14 @@ export function CardArt(props: { own?: { chatId: number; messageId: number; sens
     createEffect(() => {
         const own = ownKey()
         const key = askKey()
-        const identity = own || key
+        const wide = settings().cardsLandscape && !!el.closest('.cards, .strip')
+        const identity = (own || key) + (wide ? ':wide' : '')
         const on = seen()
         const enabled = settings().posters
         // The picture the viewer chose for this video ("Fix this video"), kept in this browser: over TMDB's, and shown with posters off too.
         if (own) {
             if (!on) return
+            setFitted(wide)
             lastIdentity = identity
             const target = untrack(() => props.own!)
             let live = true
@@ -141,7 +146,20 @@ export function CardArt(props: { own?: { chatId: number; messageId: number; sens
         if (!ask) return
         // The size the card is drawn at, so a phone's small cards take the lighter file.
         const size = posterSizeFor(el.clientWidth)
-        const cached = peekPoster(ask, size)
+        const wideSize = el.clientWidth * Math.min(2, globalThis.devicePixelRatio || 1) <= 320 ? 'w300' : 'w780'
+        const hasThumb = !!props.thumb && !untrack(skipThumb)
+        // The wide picture; with none, the video's own frame stays, and only a card with no frame takes the poster.
+        const load = () =>
+            !wide
+                ? loadPoster(ask, size)
+                : loadBackdrop(ask, wideSize).then((url) => {
+                      setFitted(!url)
+                      return url || hasThumb ? url : loadPoster(ask, size)
+                  })
+        const kept = wide ? peekBackdrop(ask, wideSize) : peekPoster(ask, size)
+        // A kept "no wide picture" on a card with no frame still has the poster to ask for.
+        const cached = wide && kept === null && !hasThumb ? undefined : kept
+        if (wide && cached) setFitted(false)
         if (cached !== undefined) {
             lastIdentity = identity
             if (cached !== picture()) {
@@ -157,7 +175,7 @@ export function CardArt(props: { own?: { chatId: number; messageId: number; sens
         }
         let live = true
         againOnce(
-            () => loadPoster(ask, size),
+            load,
             (url) => {
                 if (!live) return
                 if (url !== picture()) {
@@ -194,7 +212,7 @@ export function CardArt(props: { own?: { chatId: number; messageId: number; sens
                 <img class="card-thumb" classList={{ cached: thumbCached() }} src={src()!} alt="" decoding="async" width="320" height="180" />
             </Show>
             <Show when={picture()}>
-                <img class="card-poster" classList={{ cached: posterCached() }} src={picture()!} alt="" decoding="async" width="300" height="450" />
+                <img class="card-poster" classList={{ cached: posterCached(), fitted: fitted() }} src={picture()!} alt="" decoding="async" width="300" height="450" />
             </Show>
             {/* Telegram's storyboard stepped through on a card pointed at or focused a moment (TP3), under the card's marks. */}
             <TilePreview storyboard={blurred() ? null : props.storyboard} art={() => el} />
