@@ -73,4 +73,13 @@ class WholeOnDeviceTest {
         onDisk(91, 100_000)
         assertTrue(whole(joined))
     }
+
+    @Test
+    fun `offline Home asks by message and size, so an old number does not play`() {
+        onDisk(12, 200_000)
+        telegram.messages[1] = 90 to 200_000L
+        val kept = ResumeRecord(7, 1, 12, "Clip", "Films", 200_000, 60, 1_000, 60_000, 1)
+        val asked = OfflineHomeRows.cacheCandidates(listOf(HomeRow.Continue(listOf(kept))), emptyList()).single().second
+        assertFalse(whole(asked))
+    }
 }
