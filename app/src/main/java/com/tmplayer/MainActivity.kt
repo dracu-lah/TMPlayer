@@ -2185,12 +2185,10 @@ private fun Root() {
         val earlyBlocked = com.tmplayer.data.SafeMode.active || setupPending || gateUp
         val kidsGateRead by com.tmplayer.data.ChatGate.loaded.collectAsStateWithLifecycle()
         val addedGateRead by com.tmplayer.data.AddedChats.loaded.collectAsStateWithLifecycle()
-        var savedHomeRead by remember { mutableStateOf(false) }
         val earlyHomeHost = com.tmplayer.ui.browse.rememberEarlyHome(
             auth = shownAuth,
             appLocked = appLockedNow,
             blocked = earlyBlocked,
-            onLooked = { savedHomeRead = true },
         )
         // The same rule as rememberEarlyHome, without waiting a frame: the rows already in memory
         // were filtered by the kids lock and added chats read in this run ([HomeViewModel]).
@@ -2272,7 +2270,7 @@ private fun Root() {
             steps = com.tmplayer.ui.components.StartSteps(
                 settingsRead = appLock != null && kidsGateRead && addedGateRead,
                 accountKnown = signedInMark != null,
-                savedHomeRead = savedHomeRead,
+                savedHomeRead = com.tmplayer.ui.components.StartLoader.savedHomeRead,
                 telegramReached = reached,
             ),
         ) {
