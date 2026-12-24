@@ -17,6 +17,8 @@ export type ChipParams = {
     un?: string
     len?: string
     lang?: string
+    yr?: string
+    gen?: string
 }
 
 /** The address is outside data: each part that is not one of ours reads as that chip off. */
@@ -26,6 +28,8 @@ export function chipsOf(p: ChipParams): Chips {
         unwatched: p.un === '1',
         length: p.len === 'short' || p.len === 'long' ? p.len : 'any',
         language: typeof p.lang === 'string' && /^[a-z]{2,3}$/.test(p.lang) ? p.lang : '',
+        year: typeof p.yr === 'string' && /^(19|20)\d\d$/.test(p.yr) ? Number(p.yr) : 0,
+        genre: typeof p.gen === 'string' && /^\d{1,2}$/.test(p.gen) && Number(p.gen) < 64 ? Number(p.gen) : -1,
     }
 }
 
@@ -44,3 +48,19 @@ export const ofKind = <T extends { kind: string }>(tiles: T[], kind: Chips['kind
 
 /** What Pick one for me may draw: never an 18+ video, whether or not they are hidden. */
 export const pickPool = <T extends { item: { sensitive?: boolean } }>(tiles: T[]): T[] => tiles.filter((tile) => !tile.item.sensitive)
+
+/** Genre ids or words kept of one answer: a film or show has a few, the rest is not ours. */
+const GENRES_KEPT = 12
+
+/**
+ * The genres of a kept poster answer (webapp/tmdb: TMDB's `genreIds`, AniList's and TVmaze's
+ * `genres` words), as the rules read them. The answer is outside data: anything else is left out.
+ */
+export function genresIn(answer: unknown): { ids: number[]; names: string[] } {
+    const a = (answer && typeof answer === 'object' ? answer : {}) as { match?: unknown; genreIds?: unknown; genres?: unknown }
+    const list = (v: unknown): unknown[] => (a.match === true && Array.isArray(v) ? v : [])
+    return {
+        ids: list(a.genreIds).filter((n): n is number => Number.isInteger(n) && (n as number) > 0).slice(0, GENRES_KEPT),
+        names: list(a.genres).filter((g): g is string => typeof g === 'string' && g.length <= 40).slice(0, GENRES_KEPT),
+    }
+}

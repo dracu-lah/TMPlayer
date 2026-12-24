@@ -7,7 +7,8 @@ import { form } from '../form'
 import { arrowKeys } from '../ui/arrows'
 import { Icon } from '../ui/Icon'
 import { ADDED_WORDS, FILTERS, FILTER_WORDS, languageName, LENGTH_WORDS, PICTURE_WORDS, type ChatFilter, type Facets } from '../ui/videoFilter'
-import type { Sort } from '../tg/types'
+import type { GenreChoice, Sort } from '../tg/types'
+import { genreWord } from './genres'
 import { presence } from '../ui/linger'
 import { roleMs } from '../ui/motion'
 import './sortMenu.css'
@@ -51,10 +52,15 @@ export function SortMenu(props: {
     filter: ChatFilter
     facets: Facets
     languages: readonly string[]
+    /** The years the loaded names state, and the genres with enough videos; none, no group. */
+    years: readonly number[]
+    genres: readonly GenreChoice[]
+    /** The menu was opened: the genres are read now. */
+    onOpen?: () => void
     /** Filters in force: the button says so. */
     filtersOn: number
     onFilter: (f: ChatFilter) => void
-    onFacet: (field: 'length' | 'picture' | 'added' | 'hdr' | 'subtitles' | 'language', value: string | null) => void
+    onFacet: (field: 'length' | 'picture' | 'added' | 'hdr' | 'subtitles' | 'language' | 'year' | 'genre', value: string | null) => void
     onClear: () => void
     /** Play all (WP-32): the first listed video, then the chat's order; left out where there is nothing to play. */
     onPlayAll?: () => void
@@ -99,7 +105,10 @@ export function SortMenu(props: {
                 aria-expanded={open()}
                 aria-label={label()}
                 title={label()}
-                onClick={() => setOpen(!open())}
+                onClick={() => {
+                    if (!open()) props.onOpen?.()
+                    setOpen(!open())
+                }}
             >
                 <Show when={props.cell} fallback={glyph()}>
                     <span class="nav-glyph">{glyph()}</span>
@@ -205,6 +214,20 @@ export function SortMenu(props: {
                             <For each={props.languages}>
                                 {(code) => <Chip label={languageName(code) || code} on={props.facets.language === code} onPress={() => props.onFacet('language', code)} />}
                             </For>
+                        </div>
+                    </Show>
+                    <Show when={props.years.length}>
+                        <p class="pop-title">{t('grid.sort_year')}</p>
+                        <div class="sort-chips" role="group" aria-label={t('grid.sort_year')}>
+                            <Chip label={t('grid.filter_any')} on={props.facets.year === null} onPress={() => props.onFacet('year', null)} />
+                            <For each={props.years}>{(year) => <Chip label={String(year)} on={props.facets.year === year} onPress={() => props.onFacet('year', String(year))} />}</For>
+                        </div>
+                    </Show>
+                    <Show when={props.genres.length}>
+                        <p class="pop-title">{t('library.genre')}</p>
+                        <div class="sort-chips" role="group" aria-label={t('library.genre')}>
+                            <Chip label={t('grid.filter_any')} on={!props.genres.some((g) => g.bit === props.facets.genre)} onPress={() => props.onFacet('genre', null)} />
+                            <For each={props.genres}>{(g) => <Chip label={genreWord(g.key)} on={props.facets.genre === g.bit} onPress={() => props.onFacet('genre', String(g.bit))} />}</For>
                         </div>
                     </Show>
                     <p class="pop-title">{t('grid.filter_added_label')}</p>

@@ -220,6 +220,10 @@ export interface ChatPage {
     unknown: number
     /** The audio languages the loaded names state, most common first (the Language chips). */
     languages: string[]
+    /** The years the loaded names state, newest first (the Year chips). */
+    years: number[]
+    /** The genres to offer, none until enough videos of the chat have one (the Genre chips). */
+    genres: GenreChoice[]
     /** Videos loaded so far, before the limits. */
     loaded: number
     /** The videos inside the size limits, counted for the header's line: how many, their lengths added up in seconds, how many state none. */
@@ -309,6 +313,23 @@ export interface Browsed {
     /** Fewer known videos than this and there are no chips and no pick (core LibraryRules.MIN_KNOWN). */
     min: number
     languages: string[]
+    years: number[]
+    genres: GenreChoice[]
+    /** Videos with a known genre, of [known]. */
+    withGenre: number
+}
+
+/** A genre offered: its bit in core's Genre, and its key (the words are `library.genre_<key>`). */
+export interface GenreChoice {
+    bit: number
+    key: string
+}
+
+/** What the page read of one video's genres, from the poster answer it keeps; both empty for none. */
+export interface GenreRow {
+    id: string
+    ids: number[]
+    names: string[]
 }
 
 /** A search's cards, grouped as a chat's are, within the size limits, and how many the limits hid. */

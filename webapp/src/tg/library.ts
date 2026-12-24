@@ -18,7 +18,7 @@ import { forgetDialogs } from './dialogs'
 import { forgetRecent } from './recent'
 import { forgetFolderPages } from './folderPage'
 import { firstThenSpelled } from './spelled'
-import type { ArchiveRow, Browsed, CopyRef, ChatPage, ChatView, Found, ListView, SponsoredItem, Tile, VideoItem, WatchInfo } from './types'
+import type { ArchiveRow, Browsed, CopyRef, ChatPage, ChatView, Found, GenreChoice, GenreRow, ListView, SponsoredItem, Tile, VideoItem, WatchInfo } from './types'
 
 export const PAGE = 100
 /** Messages asked per filter of Telegram's search inside a chat. */
@@ -126,6 +126,8 @@ export function forgetAll() {
     topicChats.clear()
     forgetDialogs()
     homeStates.clear()
+    genreOf.clear()
+    genreEpoch++
     searches.clear()
     watchKept.clear()
     groups.clear()
@@ -562,7 +564,7 @@ export function groupOf(id: string): { videos: Video[]; items: Map<string, Video
 }
 
 function arrange(s: ChatState, view: ChatView): ChatPage {
-    const key = `${copyEpoch}|${JSON.stringify(view)}`
+    const key = `${copyEpoch}|${genreEpoch}|${JSON.stringify(view)}`
     if (s.kept && s.kept.version === s.version && s.kept.view === key) return s.kept.page
     const r = rulesNow!
     const query = view.query.trim()
@@ -584,6 +586,7 @@ function arrange(s: ChatState, view: ChatView): ChatPage {
         lastPlayed.ids,
         lastPlayed.times,
         Math.floor(Date.now() / 1000),
+        ...genresOf(videos),
     )
     let tiles = tilesOf(shelf, s.items, view, { r, videoOf: (id) => s.videos.get(id) ?? s.hits.get(id) })
     if (query) {
@@ -605,6 +608,8 @@ function arrange(s: ChatState, view: ChatView): ChatPage {
         hiddenByFilter: shelf.hiddenByFilter,
         unknown: shelf.unknown,
         languages: shelf.languages.slice(0, 40),
+        years: shelf.years,
+        genres: choicesOf(r, shelf.genres),
         loaded: s.videos.size,
         lengths: { videos: shelf.videos, seconds: shelf.seconds, unlengthed: shelf.unlengthed },
         done: query ? searchDone(s, query) : done(s),
@@ -977,9 +982,10 @@ export async function browse(view: ListView, unwatched: boolean, facets: string)
     const videos = new Map<string, Video>()
     const items = new Map<string, VideoItem>()
     for (const s of [...chats.values(), ...topicChats.values(), ...homeStates.values()]) {
+        if (chatId !== null && s.id !== chatId) continue
         for (const [id, v] of s.videos) {
             const item = s.items.get(id)
-            if (!item || (added && !added.has(item.chatId))) continue
+            if (!item || (chatId === null && added && !added.has(item.chatId))) continue
             videos.set(id, v)
             items.set(id, item)
         }

@@ -186,7 +186,7 @@ export function Chat() {
     const pickFilter = (f: ChatFilter) => changePref({ ...pref(), filter: f })
     // One change at a time, each read from the line the one before left: two quick presses never overwrite each other.
     let facetQueue: Promise<void> = Promise.resolve()
-    const pickFacet = (field: 'length' | 'picture' | 'added' | 'hdr' | 'subtitles' | 'language', value: string | null) => {
+    const pickFacet = (field: 'length' | 'picture' | 'added' | 'hdr' | 'subtitles' | 'language' | 'year' | 'genre', value: string | null) => {
         const id = chatId()
         facetQueue = facetQueue
             .then(async () => {
@@ -195,6 +195,16 @@ export function Chat() {
             })
             .catch(() => {})
     }
+    // Genres come from the answers the cards asked for: read when the menu opens, and for a remembered genre once the page is in.
+    const readGenres = () => {
+        const id = chatId()
+        void learnGenres(id)
+            .then((changed) => {
+                if (changed && id === chatId() && page()) void run('view')
+            })
+            .catch(() => {})
+    }
+    createEffect(on(() => [facetsNow().genre, page()?.loaded], () => facetsNow().genre !== null && page() && readGenres()))
     const clearFilter = () => changePref(NO_PREF)
     const filterCount = () => filtersOn(pref(), facetsNow().count)
     const state = () =>
@@ -224,7 +234,10 @@ export function Chat() {
         run('more')
     }
     const why = () =>
-        filterLabel(pref(), facetsNow(), (key) => t(key as Parameters<typeof t>[0])) ?? ''
+        filterLabel(pref(), facetsNow(), (key) => t(key as Parameters<typeof t>[0]), (bit) => {
+            const genre = page()?.genres.find((g) => g.bit === bit)
+            return genre ? genreWord(genre.key) : null
+        }) ?? ''
     // Play random (U16): one of the videos on screen, unwatched first, never the one this chat played last. Nothing more is loaded for it.
     const playRandom = async () => {
         const shown = page()?.tiles ?? []
@@ -363,6 +376,9 @@ export function Chat() {
             filter={pref().filter}
             facets={facetsNow()}
             languages={page()?.languages ?? []}
+            years={page()?.years ?? []}
+            genres={page()?.genres ?? []}
+            onOpen={readGenres}
             filtersOn={filterCount()}
             onFilter={pickFilter}
             onFacet={pickFacet}
