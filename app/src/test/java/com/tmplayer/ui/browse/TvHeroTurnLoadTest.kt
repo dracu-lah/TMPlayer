@@ -76,6 +76,7 @@ class TvHeroTurnLoadTest {
     /** Every name is a film with a backdrop and a logo; [asked] holds the picture files fetched. */
     private inner class Films : HttpTransport {
         val asked = CopyOnWriteArrayList<String>()
+        val urls = CopyOnWriteArrayList<String>()
 
         // The picture cache outlives a test, so every test has file names of its own.
         private val run = System.nanoTime()
@@ -89,6 +90,7 @@ class TvHeroTurnLoadTest {
 
         override suspend fun send(request: HttpRequest): HttpResponse {
             val url = request.url
+            urls += url
             names.forEachIndexed { i, name ->
                 if ("$run-bd-$name" in url) {
                     asked += "picture $name"
@@ -284,5 +286,43 @@ class TvHeroTurnLoadTest {
             pass(700)
             assertTrue("$name: ${films.asked}", films.asked.containsAll(listOf("picture $name", "logo $name")))
         }
+    }
+
+    /** The logo at the address the carousel would draw [name]'s from, decoded or not. */
+    private fun decoded(name: String): Boolean {
+        val file = films.urls.first { "-logo-$name" in it }
+        return Thumbnails.peekOnline(file.replace("/original/", "/w500/"), 900, full = true) != null
+    }
+
+    @Test
+    fun `far logos are fetched at rest and not decoded`() {
+        open()
+        val far = listOf("Cedar", "Damson", "Elm")
+        pass(1_500)
+        assertTrue("${films.asked}", films.pages().none { it in far })
+        pass(2_500)
+        assertTrue("${films.asked}", films.asked.containsAll(far.map { "logo $it" }))
+        assertTrue("${films.asked}", far.none { "picture $it" in films.asked })
+        assertTrue("a neighbour's logo is decoded", decoded("Birch"))
+        assertTrue("a far logo is not", far.none { decoded(it) })
+    }
+
+    @Test
+    fun `nothing is fetched while a key is held`() {
+        open()
+        pass(1_500)
+        val rested = films.asked.size
+        // Three seconds of holding, past the wait for the far logos.
+        val downAt = rule.mainClock.currentTime
+        remote(KeyEvent.ACTION_DOWN, 0, downAt)
+        rule.mainClock.advanceTimeBy(400)
+        for (repeat in 1..52) {
+            remote(KeyEvent.ACTION_DOWN, repeat, downAt)
+            rule.mainClock.advanceTimeBy(50)
+            rule.waitForIdle()
+            Thread.sleep(10)
+        }
+        assertEquals(emptyList<String>(), films.asked.drop(rested))
+        remote(KeyEvent.ACTION_UP, 0, downAt)
     }
 }

@@ -242,6 +242,9 @@ internal fun TvFeaturedCarousel(
             },
         )
 
+        // The far pages' logo files, on the disk before a quick turn reaches them.
+        com.tmplayer.ui.online.WarmHeroLogos(remember(picks) { picks.map { it.item to it.isShow } }, restIndex, rest)
+
         androidx.compose.runtime.CompositionLocalProvider(com.tmplayer.ui.online.LocalHeroLogoHold provides logos) {
             TvHeroPage(
                 pick = shown,

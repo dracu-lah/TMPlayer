@@ -987,7 +987,7 @@ private const val BACKDROPS_AHEAD = 2
  * [item]'s match as a tile or a carousel page would find it (the viewer's own name for it first),
  * from memory, the disk or the providers; null when lookups are off or nothing matched.
  */
-private suspend fun metaFor(item: MediaItem, showOnly: Boolean): MetaInfo? {
+internal suspend fun metaFor(item: MediaItem, showOnly: Boolean): MetaInfo? {
     val online = OnlineMetadata.current ?: return null
     if (!online.settings.value.enabled) return null
     val correction = com.tmplayer.data.VideoCorrections.state.value[item.id]
