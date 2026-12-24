@@ -43,8 +43,8 @@ class BrandLoaderRenderTest {
             val ground = TmSchemes.of(dark).background.toArgb()
             val w = 1366
             val h = 768
-            val first = pixels(render(w, h, dark, at = 0.3f))
-            val later = pixels(render(w, h, dark, at = 0.7f))
+            val first = pixels(render(w, h, dark, sweepAt = 0.3f))
+            val later = pixels(render(w, h, dark, sweepAt = 0.7f))
             var moved = 0
             for (i in first.indices) {
                 if (first[i] == later[i]) continue

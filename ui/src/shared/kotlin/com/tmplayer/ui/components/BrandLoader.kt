@@ -310,7 +310,7 @@ private class LoaderSizes(val gap: Dp, val side: Dp) {
     }
 }
 
-/** The card's side and the word's place, in screen dp: the splash's own (splash_icon.xml). */
+/** The card's side and the word's place, in screen dp: the system splash's own. */
 private val CARD = 128.dp
 private val WORD_BOTTOM = 60.dp
 

@@ -114,7 +114,7 @@ object StartLoader {
         run++
     }
 
-    internal fun finish() {
+    fun finish() {
         value = 1f
         alpha = 0f
         up = false

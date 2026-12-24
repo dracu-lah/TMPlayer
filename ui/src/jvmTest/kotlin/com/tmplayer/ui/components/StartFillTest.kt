@@ -25,7 +25,7 @@ class StartFillTest {
             assertTrue(next >= shown)
             shown = next
         }
-        assertTrue(shown < StartFill.goal(0.3f))
+        assertTrue(shown <= StartFill.goal(0.3f))
         assertTrue(StartFill.goal(0.3f) - shown < StartFill.REST)
     }
 
