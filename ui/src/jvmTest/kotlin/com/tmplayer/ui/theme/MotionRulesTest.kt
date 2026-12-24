@@ -21,22 +21,12 @@ import org.junit.Test
 class MotionRulesTest {
 
     @Test
-    fun `heavy effects at Full everywhere, at Subtle on a strong device only, never at Off`() {
-        for (lowEnd in listOf(false, true)) {
-            assertEquals(true, Motion.heavyAllowed(Effects.Full, lowEnd))
-            assertEquals(!lowEnd, Motion.heavyAllowed(Effects.Subtle, lowEnd))
-            assertEquals(false, Motion.heavyAllowed(Effects.Off, lowEnd))
-        }
-    }
-
-    @Test
-    fun `a low-end device at Subtle keeps motion and drops only the heavy effects`() {
+    fun `a low-end device at Subtle keeps motion`() {
         val before = Motion.lowEnd
         try {
             Motion.lowEnd = true
             Motion.level = Effects.Subtle
             assertEquals(false, Motion.reduced)
-            assertEquals(false, Motion.heavy)
             assertEquals(Motion.Fast, Motion.duration(Motion.Fast))
             assertTrue(Motion.allowed(appReduced = Motion.reduced, systemReduced = false))
         } finally {
@@ -113,12 +103,11 @@ class MotionRulesTest {
 
     @Test
     fun pageAndHeroTokensAreSpringsWithNoOvershootAndTweensStayUnderTheCeiling() {
-        for (spring in listOf(Motion.PageEnter, Motion.HeroTurn, Motion.PillSlide)) {
+        for (spring in listOf(Motion.PageEnter, Motion.HeroTurn)) {
             assertTrue(spring.dampingRatio >= 0.9f)
         }
         assertEquals(Motion.Springs.SlowSpatialStiffness, Motion.PageEnter.stiffness, 0f)
-        assertEquals(Motion.Springs.SlowSpatialStiffness, Motion.HeroTurn.stiffness, 0f)
-        assertEquals(Motion.Springs.FastSpatialStiffness, Motion.PillSlide.stiffness, 0f)
+        assertEquals(Motion.stiffness(Motion.Long), Motion.HeroTurn.stiffness, 0f)
         assertTrue(Motion.PageExit.durationMillis <= Motion.MaxMs)
         assertEquals(0.4f, Motion.Parallax, 0f)
         assertEquals(50, Motion.ArtLeadMs)

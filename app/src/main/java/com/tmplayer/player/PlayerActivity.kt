@@ -3475,7 +3475,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun startSidePlayback(client: TdlClient, carry: EngineCarry?, kind: com.tmplayer.data.PlayerEngine) {
         lifecycleScope.launch {
             val built = try {
-                buildSideEngine(client, kind)
+                buildSideEngine(client, kind, carry)
             } catch (e: Exception) {
                 Log.w(START_TAG, "${kind.key} did not start for file $fileId: ${e.message}")
                 null
@@ -3526,7 +3526,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * The native engine [kind] over this video's bytes: libVLC, or the system's MediaPlayer (T9).
      * Null when its library does not start here (libVLC's failure is marked for this version).
      */
-    private suspend fun buildSideEngine(client: TdlClient, kind: com.tmplayer.data.PlayerEngine): Pair<BackendEngine, EngineSource>? {
+    private suspend fun buildSideEngine(client: TdlClient, kind: com.tmplayer.data.PlayerEngine, carry: EngineCarry?): Pair<BackendEngine, EngineSource>? {
         val backend: EngineBackend = when (kind) {
             com.tmplayer.data.PlayerEngine.Vlc -> {
                 val manager = getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
@@ -3537,6 +3537,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     lowMemory = lowMemory,
                     subtitleStyle = subtitleStyle,
                     audioOutput = vlcOutputTry ?: VlcAudioOutputStore.get(this),
+                    rightToLeft = VlcOptions.opensRightToLeft(carry),
                 )
                 VlcRuntime.backend(this, options) ?: run {
                     EngineAvailability.markLoadFailed(this)

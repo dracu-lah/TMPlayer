@@ -9,6 +9,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
@@ -356,21 +357,24 @@ internal fun PhoneBrowse(
         refresh = refreshOf(tab),
     ) {
         val order = remember(sections) { navGroups(sections).flatMap { it.entries }.filterIsInstance<NavEntry.Section>().map { it.section } }
-        val moves = com.tmplayer.ui.theme.rememberMotion() == com.tmplayer.data.Effects.Full
+        val shownMotion = com.tmplayer.ui.theme.rememberMotion()
+        val moves = shownMotion == com.tmplayer.data.Effects.Full
         AnimatedContent(
             targetState = tab,
-            // Home and Chats are one pager, swiped between; only leaving it for another page fades.
+            // Home and Chats are one pager, swiped between; leaving it for another page goes sideways too.
             contentKey = { if (swipePage(it) != null) SWIPE_PAGES else it.navSection },
             transitionSpec = {
                 val from = order.indexOf(initialState.navSection)
                 val to = order.indexOf(targetState.navSection)
-                val enter = if (reduced || !moves || !Motion.heavy) {
-                    fadeIn(Motion.standard(Motion.Fast))
+                if (reduced || !moves) {
+                    val role = Motion.Role.FadeLarge
+                    fadeIn(Motion.enter(role, shownMotion)) togetherWith fadeOut(Motion.leave(role, shownMotion))
                 } else {
-                    fadeIn(Motion.standard(Motion.Normal)) +
-                        slideInHorizontally(Motion.standard(Motion.Normal)) { width -> (if (to >= from) width else -width) / SLIDE_PART }
+                    // Beside: the whole width, one page leaving as the other comes, on the bar's spring.
+                    val way = if (to >= from) 1 else -1
+                    slideInHorizontally(Motion.highlight(shownMotion)) { width -> way * width } togetherWith
+                        slideOutHorizontally(Motion.highlight(shownMotion)) { width -> -way * width }
                 }
-                enter togetherWith fadeOut(Motion.standard(Motion.Fast))
             },
             label = "phonePage",
         ) { page ->
@@ -489,6 +493,7 @@ private fun HomeChatsPager(
     page: @Composable (BrowseSection) -> Unit,
 ) {
     val reduced = rememberReducedMotion() || Motion.reduced
+    val shownMotion = com.tmplayer.ui.theme.rememberMotion()
     val pager = rememberPagerState(initialPage = swipePage(tab) ?: HOME_PAGE) { SWIPE_PAGE_COUNT }
     DisposableEffect(pager) {
         onState(pager)
@@ -497,10 +502,8 @@ private fun HomeChatsPager(
     val target = swipePage(tab)
     LaunchedEffect(target) {
         if (target == null || target == pager.currentPage && pager.currentPageOffsetFraction == 0f) return@LaunchedEffect
-        // On the bar's own curve and time rather than the pager's default spring, which is soft
-        // enough at the start that a press seemed to wait before the page moved, and took about
-        // twice as long to settle.
-        if (reduced || !Motion.heavy) pager.scrollToPage(target) else pager.animateScrollToPage(target, animationSpec = Motion.standard(Motion.Normal))
+        // The page and the bar's pill go on one spring ([Motion.highlight]).
+        if (reduced || shownMotion != com.tmplayer.data.Effects.Full) pager.scrollToPage(target) else pager.animateScrollToPage(target, animationSpec = Motion.highlight(shownMotion))
     }
     // The page beside the one on screen is composed a frame later, not in the same frame: coming
     // back from Settings or a chat, the browser is built again, and building Home and Chats at
@@ -751,9 +754,6 @@ private const val SWIPE_PAGE_COUNT = 2
 
 /** The content key of the Home and Chats pager, which a swipe between them does not change. */
 private const val SWIPE_PAGES = "home-chats"
-
-/** How far a page slides in as it fades: a twelfth of the width, a nudge rather than a swipe. */
-private const val SLIDE_PART = 12
 
 /** How long the pull's spinner stays after a pull, as the acknowledgement of it. */
 private const val PULL_ACK_MS = 900L

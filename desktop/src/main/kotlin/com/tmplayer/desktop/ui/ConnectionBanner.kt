@@ -1,5 +1,7 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.ui.theme.rememberMotion
+import com.tmplayer.ui.theme.Motion
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -79,7 +81,13 @@ fun ConnectionBanner(notice: ConnectionNotice, modifier: Modifier = Modifier, on
         OfflineBanner(modifier, onOpenDownloads)
         return
     }
-    AnimatedVisibility(visible = notice == ConnectionNotice.Reconnecting, modifier = modifier, enter = fadeIn(), exit = fadeOut()) {
+    val shown = rememberMotion()
+    AnimatedVisibility(
+        visible = notice == ConnectionNotice.Reconnecting,
+        modifier = modifier,
+        enter = fadeIn(Motion.enter(Motion.Role.Small, shown)),
+        exit = fadeOut(Motion.leave(Motion.Role.Small, shown)),
+    ) {
         Row(
             Modifier
                 .background(Tone.surfaceHigh.copy(alpha = 0.96f), CircleShape)

@@ -1,7 +1,7 @@
 // `node --test src/tg/folders.test.ts` (pnpm test:tg): Telegram's folders are outside data, and which chats each holds.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { factsOf, inFolder, parseFolders, wantsArchive, type FolderRules } from './folders.ts'
+import { factsOf, inFolder, parseFolders, readFolders, wantsArchive, type FolderRules } from './folders.ts'
 import type { ChatItem } from './types.ts'
 
 const chat = (id: number, kind: ChatItem['kind'], archived = false): ChatItem => ({ id, title: `Chat ${id}`, photo: null, pinned: false, kind, forum: false, self: false, archived })
@@ -72,4 +72,30 @@ test('facts of a list entry, however little it says', () => {
     assert.deepEqual(factsOf({ raw: { notifySettings: { muteUntil: 'soon' }, unreadCount: 'many' } }), facts)
     assert.deepEqual(factsOf({ peer: { isContact: true }, raw: { notifySettings: { muteUntil: 2_000 }, unreadMark: true } }, 1_000_000), { contact: true, muted: true, unread: true })
     assert.equal(factsOf({ raw: { notifySettings: { muteUntil: 1 } } }, 1_000_000).muted, false)
+})
+
+test('a table of every rule flag against one chat', () => {
+    const c = chat(1, 'channel')
+    const table: [string, Record<string, unknown>, Partial<ChatItem>, Partial<typeof facts>, boolean][] = [
+        ['no rule', {}, {}, {}, false],
+        ['broadcasts', { broadcasts: true }, {}, {}, true],
+        ['another kind', { groups: true, bots: true, contacts: true, nonContacts: true }, {}, {}, false],
+        ['named in', { includePeers: [{ _: 'inputPeerUser', userId: 1 }] }, {}, {}, true],
+        ['pinned', { pinnedPeers: [{ _: 'inputPeerUser', userId: 1 }] }, {}, {}, true],
+        ['named in beats named out', { includePeers: [{ _: 'inputPeerUser', userId: 1 }], excludePeers: [{ _: 'inputPeerUser', userId: 1 }] }, {}, {}, true],
+        ['named out', { broadcasts: true, excludePeers: [{ _: 'inputPeerUser', userId: 1 }] }, {}, {}, false],
+        ['muted, excluded', { broadcasts: true, excludeMuted: true }, {}, { muted: true }, false],
+        ['not muted', { broadcasts: true, excludeMuted: true }, {}, {}, true],
+        ['read, excluded', { broadcasts: true, excludeRead: true }, {}, {}, false],
+        ['unread', { broadcasts: true, excludeRead: true }, {}, { unread: true }, true],
+        ['archived, excluded', { broadcasts: true, excludeArchived: true }, { archived: true }, {}, false],
+        ['archived, let in', { broadcasts: true }, { archived: true }, {}, true],
+    ]
+    for (const [name, rules, over, known, want] of table) assert.equal(inFolder(folder(rules), { ...c, ...over }, { ...facts, ...known }), want, name)
+})
+
+test('a bad or half answer is a failure, not an account without folders', () => {
+    for (const answer of [null, {}, { filters: 'no' }, { filters: [null] }, { filters: [{ _: 'dialogFilter', id: 'x' }] }]) assert.throws(() => readFolders(answer))
+    assert.deepEqual(readFolders({ filters: [{ _: 'dialogFilterDefault' }] }), [])
+    assert.deepEqual(readFolders([]), [])
 })

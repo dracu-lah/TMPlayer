@@ -45,7 +45,8 @@ import org.robolectric.shadows.ShadowDialog
 
 /**
  * Verifies the Android detail host's [SlideUpPage] integration (T3.26, T3.29): motion starts on
- * the first frame after opening on a phone, Hold menu "Details" hands over in the same frame,
+ * the first frame after opening on a phone with the page at its place, a closing page leaving the keys
+ * to the app, Hold menu "Details" hands over in the same frame,
  * stacked "More like this" Back turns down without closing the window, dragging down at top >= 30%
  * closes while 10% springs back, and television stays at zero vertical slide offset.
  */
@@ -92,7 +93,7 @@ class DetailSlideUpTest {
         )
 
     @Test
-    fun tapOpensDetailSheetInMotionOnFirstFrameAndSettlesAtZero() {
+    fun tapOpensDetailSheetAtItsPlaceOnTheFirstFrame() {
         val video = sampleItem()
         var opened by mutableStateOf(false)
         var imeHideCalls = 0
@@ -137,11 +138,7 @@ class DetailSlideUpTest {
         val windowHeight = sheetNode.size.height.toFloat()
         val firstFrameTop = sheetNode.boundsInRoot.top
         assertTrue("sheet height > 0, got $windowHeight", windowHeight > 0f)
-        assertTrue("first frame offset ($firstFrameTop) > 0", firstFrameTop > 0f)
-        assertTrue(
-            "first frame offset ($firstFrameTop) < 100% height ($windowHeight)",
-            firstFrameTop < windowHeight,
-        )
+        assertEquals("laid out at its place at once", 0f, firstFrameTop, 1f)
 
         rule.mainClock.autoAdvance = true
         rule.waitForIdle()
@@ -339,10 +336,7 @@ class DetailSlideUpTest {
         }
         val handoverNode = rule.onNodeWithTag(SLIDE_UP_PAGE_TAG).fetchSemanticsNode()
         val firstFrameTop = handoverNode.boundsInRoot.top
-        assertTrue(
-            "dialog's first frame already has sheet in motion ($firstFrameTop in 1..<${handoverNode.size.height})",
-            firstFrameTop > 0f && firstFrameTop < handoverNode.size.height.toFloat(),
-        )
+        assertEquals("dialog's first frame has the page at its place", 0f, firstFrameTop, 1f)
 
         rule.mainClock.autoAdvance = true
         rule.waitForIdle()
@@ -360,10 +354,16 @@ class DetailSlideUpTest {
         assertEquals(0, rootDismissals)
         rule.onNodeWithTag(SLIDE_UP_PAGE_TAG).assertIsDisplayed()
 
-        // Back again at the root page animates SlideUpPage closed and dismisses.
-        rule.runOnIdle {
-            (ShadowDialog.getLatestDialog() as ComponentDialog).onBackPressedDispatcher.onBackPressed()
-        }
+        // Back again at the root page closes it, and from the first frame of that the keys are the app's.
+        val dialog = ShadowDialog.getLatestDialog() as ComponentDialog
+        fun leavesKeys() = dialog.window!!.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE != 0
+        assertEquals(false, leavesKeys())
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { dialog.onBackPressedDispatcher.onBackPressed() }
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeByFrame()
+        assertEquals(true, leavesKeys())
+        rule.mainClock.autoAdvance = true
         rule.waitForIdle()
         assertEquals(1, rootDismissals)
         assertTrue(stack.isEmpty())
@@ -406,9 +406,7 @@ class DetailSlideUpTest {
             rule.mainClock.advanceTimeByFrame()
         }
 
-        val tvFirstFrameTop = rule.onNodeWithTag(SLIDE_UP_PAGE_TAG).fetchSemanticsNode().boundsInRoot.top
-        // At Full a television's page rises the last 24 dp on its layer; it never slides up the screen.
-        assertTrue("rises a little: $tvFirstFrameTop", tvFirstFrameTop >= 0f && tvFirstFrameTop <= with(rule.density) { 24.dp.toPx() })
+        assertEquals(0f, rule.onNodeWithTag(SLIDE_UP_PAGE_TAG).fetchSemanticsNode().boundsInRoot.top, 0.5f)
 
         rule.mainClock.autoAdvance = true
         rule.waitForIdle()

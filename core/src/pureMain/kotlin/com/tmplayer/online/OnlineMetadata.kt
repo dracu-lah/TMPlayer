@@ -98,6 +98,7 @@ class OnlineMetadata(
         health.networkChanged()
         net.networkChanged()
         fanartPausedUntil = 0L
+        fanartUnconfigured = false
         resolvePausedUntil = 0L
         transientMissUntil.clear()
         unsetLogoUntil.clear()
@@ -2483,6 +2484,9 @@ class OnlineMetadata(
     @Volatile
     private var fanartPausedUntil = 0L
 
+    /** The server last said it has no fanart.tv key: a miss is written down for a day ([LogoAnswer.recent]). */
+    private var fanartUnconfigured = false
+
     /** Short in-memory retry hold for titles whose logo lookup had no logo while fanart was unsettled. */
     private val unsetLogoUntil = LruMap<String, Long>(MEMORY_ENTRIES)
 
@@ -2647,7 +2651,7 @@ class OnlineMetadata(
                 return@withLock null
             }
             unsetLogoUntil.remove(key)
-            val answer = LogoAnswer(resolved, recent = resolved == null && recentTitle(info))
+            val answer = LogoAnswer(resolved, recent = resolved == null && (fanartUnconfigured || recentTitle(info)))
             if (resolved != null || (complete && info.provider != MetaProvider.TvMaze)) {
                 cache.putLogo(if (answer.url == null) missKey(key) else key, answer)
             }
@@ -2689,30 +2693,34 @@ class OnlineMetadata(
     /**
      * Asks `/tmdb/fanart` for a clearlogo. The boolean is `settled`: true only when no fanart route
      * is configured on this client (`metaProxy` blank), no id exists to query, or the server
-     * definitively answered with `configured = true`; false when unconfigured on the server,
-     * paused, throttled or failed, so `LogoAnswer(null)` is not persisted to disk.
+     * definitively answered; unconfigured on the server counts too and sets [fanartUnconfigured]
+     * (the miss is then kept one day only). False when paused, throttled or failed, so
+     * `LogoAnswer(null)` is not persisted to disk.
      */
     private suspend fun fanartLogoFor(info: MetaInfo, tmdbId: String?, ui: String): Pair<String?, Boolean> {
         if (!fanart.configured) return null to true
-        if (now() < fanartPausedUntil) return null to false
+        if (now() < fanartPausedUntil) return null to fanartUnconfigured
         val film = info.kind == MetaKind.Film
         val tvdbId = if (film) null else storedExtras(info)?.tvdbId
         if (film && tmdbId == null) return null to true
         if (!film && tmdbId == null && tvdbId == null) return null to true
         return when (val reply = fanart.logo(film, tmdbId, tvdbId, ui)) {
             is MetaReply.Ok -> {
+                fanartUnconfigured = !reply.value.configured
                 if (!reply.value.configured) {
                     fanartPausedUntil = now() + FANART_UNCONFIGURED_MS
-                    null to false
+                    null to true
                 } else {
                     reply.value.url to true
                 }
             }
             is MetaReply.Throttled -> {
+                fanartUnconfigured = false
                 fanartPausedUntil = now() + reply.retryAfterMs
                 null to false
             }
             MetaReply.Refused, is MetaReply.Failed -> {
+                fanartUnconfigured = false
                 fanartPausedUntil = now() + FANART_FAIL_PAUSE_MS
                 null to false
             }
