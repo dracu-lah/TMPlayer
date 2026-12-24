@@ -1,6 +1,7 @@
 package com.tmplayer.ui.browse
 
 import android.graphics.Bitmap
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -136,6 +137,8 @@ class TvHeroTurnLoadTest {
         Thumbnails.trim(true)
         FormFactor.override(true)
         Motion.reduced = reduced
+        // By hand from the first frame: left to run, the clock is seconds into the page's rest before a test starts.
+        rule.mainClock.autoAdvance = false
         rule.setContent {
             TMPlayerTheme {
                 TvFeaturedCarousel(
@@ -154,9 +157,10 @@ class TvHeroTurnLoadTest {
         val viewRoot = rule.activity.window.decorView.parent
         ReflectionHelpers.callInstanceMethod<Any>(viewRoot, "ensureTouchMode", ClassParameter.from(Boolean::class.javaPrimitiveType, false))
         ReflectionHelpers.callInstanceMethod<Any>(viewRoot, "windowFocusChanged", ClassParameter.from(Boolean::class.javaPrimitiveType, true))
+        rule.mainClock.advanceTimeByFrame()
         rule.onNodeWithText("Details").requestFocus()
+        rule.mainClock.advanceTimeByFrame()
         rule.waitForIdle()
-        rule.mainClock.autoAdvance = false
     }
 
     /** Lets the fetches in flight on their own threads land, without moving the clock on. */
@@ -185,7 +189,7 @@ class TvHeroTurnLoadTest {
     private fun turnsWithoutFetching(reduced: Boolean) {
         open(reduced = reduced)
         // At rest on the first page its neighbours are in.
-        pass(3_000)
+        pass(1_500)
         assertTrue("${films.asked}", films.asked.containsAll(listOf("picture Birch", "logo Birch")))
         assertTrue("${films.asked}", films.pages().none { it in listOf("Cedar", "Damson", "Elm") })
         val rested = films.asked.size
@@ -215,10 +219,11 @@ class TvHeroTurnLoadTest {
     @Test
     fun `a held key loads only the page it rests on`() {
         open()
-        pass(3_000)
+        pass(1_500)
         val rested = films.asked.size
         repeat(3) {
             right()
+            rule.waitForIdle()
             rule.mainClock.advanceTimeBy(100)
             rule.waitForIdle()
         }
@@ -226,5 +231,58 @@ class TvHeroTurnLoadTest {
         val held = films.pages(films.asked.drop(rested))
         assertEquals("only the page rested on", emptySet<String>(), held - setOf("Birch", "Damson"))
         assertTrue("${films.asked}", films.asked.containsAll(listOf("picture Damson", "logo Damson")))
+    }
+
+    /** A Right key of the remote itself: its repeat count and time are what the carousel reads. */
+    private fun remote(action: Int, repeat: Int, downAt: Long) {
+        rule.runOnUiThread {
+            rule.activity.dispatchKeyEvent(
+                KeyEvent(downAt, rule.mainClock.currentTime, action, KeyEvent.KEYCODE_DPAD_RIGHT, repeat),
+            )
+        }
+        rule.waitForIdle()
+    }
+
+    /** Right held: the first repeat after [delayMs], then one every 50 ms, [repeats] in all. */
+    private fun hold(delayMs: Long, repeats: Int) {
+        val downAt = rule.mainClock.currentTime
+        remote(KeyEvent.ACTION_DOWN, 0, downAt)
+        for (repeat in 1..repeats) {
+            rule.mainClock.advanceTimeBy(if (repeat == 1) delayMs else 50)
+            rule.waitForIdle()
+            Thread.sleep(10)
+            remote(KeyEvent.ACTION_DOWN, repeat, downAt)
+        }
+        remote(KeyEvent.ACTION_UP, 0, downAt)
+    }
+
+    private fun holdLoadsOnlyTheLast(delayMs: Long) {
+        open()
+        pass(1_500)
+        val rested = films.asked.size
+        hold(delayMs, 3)
+        pass(800)
+        val after = films.asked.drop(rested)
+        assertEquals("only the page rested on: $after", emptySet<String>(), films.pages(after) - setOf("Birch", "Elm"))
+        assertTrue("$after", after.containsAll(listOf("picture Elm", "logo Elm")))
+    }
+
+    @Test
+    fun `a remote's hold with its first repeat at 500 ms loads only the page rested on`() = holdLoadsOnlyTheLast(500)
+
+    @Test
+    fun `a remote's hold with its first repeat at 400 ms loads only the page rested on`() = holdLoadsOnlyTheLast(400)
+
+    @Test
+    fun `single presses 700 ms apart each load their page at once`() {
+        open()
+        pass(1_500)
+        for (name in listOf("Birch", "Cedar", "Damson")) {
+            val downAt = rule.mainClock.currentTime
+            remote(KeyEvent.ACTION_DOWN, 0, downAt)
+            remote(KeyEvent.ACTION_UP, 0, downAt)
+            pass(700)
+            assertTrue("$name: ${films.asked}", films.asked.containsAll(listOf("picture $name", "logo $name")))
+        }
     }
 }

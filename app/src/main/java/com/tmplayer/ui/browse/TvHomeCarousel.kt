@@ -203,7 +203,8 @@ internal fun TvFeaturedCarousel(
         }
         // Worked out from the page the remote is on at the press, not the one last composed, so no
         // press of a held key is lost.
-        val go: (Int) -> Unit = { way ->
+        val go: (Int, androidx.compose.ui.input.key.KeyEvent) -> Unit = { way, event ->
+            turn.pressed(event.nativeKeyEvent)
             val now = latest
             val at = now.indexOfFirst { it.key == currentKey }.coerceAtLeast(0)
             now.getOrNull((at + way).mod(now.size.coerceAtLeast(1)))?.let {
@@ -236,6 +237,7 @@ internal fun TvFeaturedCarousel(
             },
             onTurn = { next ->
                 turn.way = 1
+                turn.held = false
                 currentKey = next
             },
         )
@@ -306,7 +308,7 @@ internal fun TvFeaturedCarousel(
                         // Back a page, round to the last from the first (as Right on Details goes
                         // round the other way): one press turns the page, the place stays.
                         if (event.type == KeyEventType.KeyDown && event.key == back && count > 1) {
-                            go(-1)
+                            go(-1, event)
                             true
                         } else {
                             false
@@ -320,7 +322,7 @@ internal fun TvFeaturedCarousel(
                     .onFocusChanged { if (it.isFocused) spot.intValue = 1 }
                     .onPreviewKeyEvent { event ->
                         if (event.type == KeyEventType.KeyDown && event.key == forward && count > 1) {
-                            go(1)
+                            go(1, event)
                             true
                         } else {
                             false
@@ -440,8 +442,8 @@ private fun CarouselTurns(
 /**
  * A turn from the page drawn to the page the remote is on: the picture starts cross-fading at once
  * ([pictureKey]), the words follow [HeroTurnMotion.wordsLagMs] later ([shownKey]) and fade in. A
- * key within [HERO_HURRY_MS] of the last cuts instead, and a hurried turn loads no picture until
- * the key has rested [HERO_REST_MS].
+ * held key's repeat, or a key within [HERO_HURRY_MS] of the last ([pressed]), cuts instead, and a
+ * hurried turn loads no picture until the key has rested [HERO_REST_MS].
  */
 @androidx.compose.runtime.Stable
 internal class HeroTurn(key: String) {
@@ -466,6 +468,19 @@ internal class HeroTurn(key: String) {
     /** The side the page turns from: 1 the end, -1 the start. */
     var way = 1
     var lastAt = Long.MIN_VALUE / 2
+
+    /**
+     * The press that asked for this turn is a repeat, or came within [HERO_HURRY_MS] of the one
+     * before. Known at the press: a held key repeats only after 400 to 500 ms.
+     */
+    var held = false
+    private var pressAt = Long.MIN_VALUE / 2
+
+    /** A press of the remote that turns the page. */
+    fun pressed(event: android.view.KeyEvent) {
+        held = event.repeatCount > 0 || event.eventTime - pressAt < HERO_HURRY_MS
+        pressAt = event.eventTime
+    }
 }
 
 @Composable
@@ -481,7 +496,7 @@ internal fun rememberHeroTurn(key: String, motion: HeroTurnMotion): HeroTurn {
             return@LaunchedEffect
         }
         val now = withFrameMillis { it }
-        val hurried = now - turn.lastAt < HERO_HURRY_MS
+        val hurried = turn.held || now - turn.lastAt < HERO_HURRY_MS
         turn.lastAt = now
         fun swap() {
             turn.shownKey = key
