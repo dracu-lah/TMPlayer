@@ -3,6 +3,10 @@ package com.tmplayer.data
 import com.tmplayer.i18n.L
 import com.tmplayer.platform.Logger
 import com.tmplayer.player.TdByteWindow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.async
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -614,7 +618,8 @@ object OfflineDownloads {
      * Deletes what a removed unfinished row had fetched, so cancelling leaves no part file with
      * nothing naming it. Only the proven file ([Td.provenFileId]): the row's stored id can name
      * another download's part file now, and with no proof the sweep takes the leftovers later. A
-     * file that is also the recently played video is left to that.
+     * file that is also the recently played video is left to that, and so is one a finished
+     * download still lives in ([inFinishedDownload]).
      *
      * @return whether the bytes went.
      */
@@ -632,9 +637,37 @@ object OfflineDownloads {
         Td.cancelDownload(fileId)
         val cached = runCatchingCancellable { settings.cachedVideosNow() }.getOrNull() ?: return false
         if (cached.any { it.fileId == fileId || it.chatId to it.messageId == message }) return false
+        if (inFinishedDownload(settings, fileId, request)) return false
         if (hasPlayer(fileId)) return false
         Td.deleteFile(fileId, "an unfinished download was removed by the viewer")
         return Td.localDownloadedBytes(fileId) <= 0
+    }
+
+    /**
+     * Whether a finished download may be [fileId]: this message's own record, or one from before
+     * the Downloads folder, still TDLib's file (one video forwarded into two chats is one file).
+     * A record that cannot be proven holds a file of its size, and an unreadable history holds all.
+     * Not [keptFiles]: it counts the queue, where this row may still be.
+     */
+    private suspend fun inFinishedDownload(settings: SettingsStore, fileId: Int, request: DownloadRequest): Boolean {
+        val history = runCatchingCancellable { settings.downloadHistory.first() }.getOrNull() ?: return true
+        val old = history.filter { it.localPath == null }
+        if (old.any { it.chatId == request.chatId && it.messageId == request.messageId }) return true
+        // All at once: an unanswered question costs its time limit once, not once a row.
+        return coroutineScope {
+            old.map { record ->
+                async {
+                    val proven = runCatchingCancellable {
+                        Td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes)
+                    }.getOrNull()
+                    when {
+                        record.fileId == fileId || proven == fileId -> true
+                        proven != null -> false
+                        else -> record.sizeBytes <= 0 || request.sizeBytes <= 0 || record.sizeBytes == request.sizeBytes
+                    }
+                }
+            }.awaitAll().any { it }
+        }
     }
 
     // ---- called by the runner ---------------------------------------------------------------

@@ -474,6 +474,24 @@ class VanishedPartFileTest {
         assertTrue(own.exists())
     }
 
+    @Test
+    fun `cancelling a queued row keeps the old download another chat holds in the same file`() = runBlocking {
+        // One video in two chats is one file: message 1 is a finished download from before the
+        // Downloads folder, message 2 waits in the queue.
+        val shared = file("videos/shared.mkv", 700)
+        telegram.files[88] = FakeTelegram.Held(2_000_000, shared)
+        telegram.messages[2L] = 88 to 2_000_000L
+        telegram.install()
+        settings.noteDownload(item(5, 1L), "Other chat")
+        val request = DownloadRequest.from(item(12, 2L), "Chat")
+        settings.saveDownloadQueue(listOf(request), database = "db")
+        assertFalse("the other message does not answer", OfflineDownloads.deletePart(settings, request))
+        telegram.messages[1L] = 88 to 2_000_000L
+        assertFalse("it names the same file", OfflineDownloads.deletePart(settings, request))
+        assertTrue(shared.exists())
+        assertTrue(telegram.deleted.isEmpty())
+    }
+
     private val gb = 1L shl 30
 
     @Test
