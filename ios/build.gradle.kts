@@ -509,6 +509,8 @@ val androidPlayerForIos = tasks.register<Sync>("androidPlayerForIos") {
             // The engine chip's popover (Auto, HW, SW), which replaced the engine sheet (2026-12-12).
             "EnginePopover",
             "BareText",
+            // The controls' title line and its one lookup (PY-1).
+            "PlayerTitleHost",
             "browse/SubtitleBrowser", "browse/SubtitleBrowserSheet", "browse/StorageRoots",
         )
             .forEach { include("com/tmplayer/player/$it.kt") }
