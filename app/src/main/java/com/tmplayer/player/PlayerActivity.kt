@@ -2087,7 +2087,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private var subtitleLogLine: String? = null
     private var firstCuesLogged = false
 
-    private val titleHost = PlayerTitleHost(lifecycleScope)
+    private val titleHost by lazy { PlayerTitleHost(lifecycleScope) }
 
     /** What the track choice is filed under: the series name, or this video's own. */
     private val seriesKey: String
