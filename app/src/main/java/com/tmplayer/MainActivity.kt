@@ -426,6 +426,7 @@ internal fun PhonePages(
     val resting by remember(pageBack) { derivedStateOf { (pageBack?.floatValue ?: 0f) <= 0f } }
     val gestured = remember { arrayOf(TouchScreens.key(screen)) }
     if (resting) gestured[0] = TouchScreens.key(screen)
+    ReopenedPageRests(TouchScreens.key(screen), gestured, resting, pageBack)
     AnimatedContent(
         targetState = screen,
         contentKey = { TouchScreens.key(it) },
@@ -476,6 +477,23 @@ internal fun PhonePages(
         val shrink = if (key == gestured[0]) pageBack?.floatValue ?: 0f else 0f
         androidx.compose.foundation.layout.Box(Modifier.pageBackScale(shrink, reducedMotion || !moves)) { content(shown) }
     }
+}
+
+/**
+ * The page a Back gesture left, opened again before the change ended, is the one [gestured] names,
+ * so nothing else would give it its full size back.
+ */
+@Composable
+private fun ReopenedPageRests(
+    current: String,
+    gestured: Array<String>,
+    resting: Boolean,
+    pageBack: androidx.compose.runtime.MutableFloatState?,
+) {
+    val away = remember { booleanArrayOf(false) }
+    if (resting) away[0] = false else if (current != gestured[0]) away[0] = true
+    val back = !resting && away[0] && current == gestured[0]
+    LaunchedEffect(back) { if (back) pageBack?.floatValue = 0f }
 }
 
 /**
