@@ -1,8 +1,6 @@
 package com.tmplayer.ui.browse
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -55,10 +53,10 @@ data class HeroTurnMotion(
     val moves: Boolean get() = wordsLagMs > 0
 
     companion object {
-        /** Full all of it, Subtle one short fade with the tint in it, Off a plain change. */
+        /** Full all of it, Subtle one short fade, Off a plain change. The tint goes with the picture. */
         fun of(shown: Effects): HeroTurnMotion = when (shown) {
-            Effects.Full -> HeroTurnMotion(Motion.Normal, Motion.ArtLeadMs, Motion.Normal, Motion.HeroTintMs)
-            Effects.Subtle -> HeroTurnMotion(Motion.Fast, 0, Motion.Fast, Motion.Fast)
+            Effects.Full -> HeroTurnMotion(Motion.Medium, Motion.ArtLeadMs, Motion.Medium, Motion.Medium)
+            Effects.Subtle -> HeroTurnMotion(Motion.Short, 0, Motion.Short, Motion.Short)
             Effects.Off -> HeroTurnMotion(0, 0, 0, 0)
         }
     }
@@ -135,7 +133,7 @@ fun rememberHeroTint(picture: ImageBitmap?, now: Boolean = false, hidden: Boolea
 /** [target] reached over [ms] (0 at once). The value is for the draw phase: reading it composes nothing. */
 @Composable
 fun rememberGlidingTint(target: Color, ms: Int): State<Color> =
-    animateColorAsState(target, if (ms <= 0) snap() else tween(ms, easing = Motion.Standard), label = "heroTint")
+    animateColorAsState(target, Motion.settle(ms.coerceAtLeast(0)), label = "heroTint")
 
 private fun isCovered(source: BackdropSource): Boolean = source.gated?.let { SensitiveGate.hidden(it) } == true
 

@@ -1,2 +1,0 @@
-# M2: left after the web moved over: the two older curves of styles.css. Only shrinks; delete with them.
-webapp/src/styles.css 2

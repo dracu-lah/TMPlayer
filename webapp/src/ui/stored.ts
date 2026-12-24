@@ -59,6 +59,8 @@ const SETTINGS = {
     homeChannelOrder: z.string().check(z.maxLength(100_000)),
     homeChannelsOff: z.string().check(z.maxLength(100_000)),
     homeChannelsName: z.string().check(z.maxLength(200)),
+    // The apps' folder_marks: the folder marks the viewer chose (ui/folderMark.ts).
+    folderMarks: z.string().check(z.maxLength(16_000)),
     // Preview pictures over the seek bar and on tiles (the apps' Trickplay switch, on by default).
     previewPictures: z.boolean(),
     // The apps' show_sensitive: 18+ pictures shown unblurred (off by default).

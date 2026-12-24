@@ -25,9 +25,8 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * The bar below Play on wide layouts holds Watch later, Watched, Trailer or Share and More (at most
- * [MAX_PRIORITY_ACTIONS]); an upright phone's row ([UprightDetailRowTest]) leaves Trailer and Share
- * to More. Either way each other action is a line of the More sheet.
+ * The one row holds Download, Trailer, Watch later, Watched and More after Play, on every form
+ * factor; Share and each other action is a line of the More sheet.
  */
 class DetailActionBarTest {
 
@@ -71,35 +70,25 @@ class DetailActionBarTest {
     }
 
     @Test
-    fun `the model keeps four actions, More last, and sends the rest to More`() {
-        val model = actionBarModel(rows(), episodes = null, trailer = null, unmatched = false)
+    fun `the model keeps the row's four actions and sends the rest to More`() {
+        val trailer = DetailRow(DetailAction.Play, L.metadataTrailer, TmIcons.Play, onSelect = {})
+        val model = actionBarModel(rows(), episodes = null, trailer = trailer, unmatched = false)
         assertEquals(DetailAction.Download, model.download?.action)
+        assertEquals(L.metadataTrailer, model.trailer?.label)
+        assertEquals(DetailAction.AddWatchLater, model.watchLater?.action)
+        assertEquals(DetailAction.MarkWatched, model.watched?.action)
         assertTrue(model.hasMore)
         assertEquals(
-            listOf(DetailAction.AddWatchLater, DetailAction.MarkWatched, DetailAction.Share),
-            model.bar.map { it.action },
-        )
-        assertTrue(model.bar.size + 1 <= MAX_PRIORITY_ACTIONS)
-        assertEquals(
-            listOf(DetailAction.AddToList, DetailAction.OpenChat, DetailAction.FixVideo, DetailAction.SplitCopy),
+            listOf(DetailAction.Share, DetailAction.AddToList, DetailAction.OpenChat, DetailAction.FixVideo, DetailAction.SplitCopy),
             model.more.map { it.action },
         )
     }
 
     @Test
-    fun `a trailer takes Share's place and a trimmed trailer-less action lands in More`() {
-        val trailer = DetailRow(DetailAction.Play, L.metadataTrailer, TmIcons.Play, onSelect = {})
-        val model = actionBarModel(rows(), episodes = null, trailer = trailer, unmatched = false)
-        assertEquals(MAX_PRIORITY_ACTIONS - 1, model.bar.size)
-        assertEquals(L.metadataTrailer, model.bar.first().label)
-        assertTrue("Share is in More", model.more.any { it.action == DetailAction.Share })
-    }
-
-    @Test
-    fun `every secondary row stays reachable in the bar or More`() {
+    fun `every secondary row stays reachable in the row or More, without a trailer too`() {
         val all = rows()
         val model = actionBarModel(all, episodes = null, trailer = null, unmatched = false)
-        val reachable = (listOfNotNull(model.download) + model.bar + model.more).map { it.action }.toSet()
+        val reachable = (listOfNotNull(model.download, model.watchLater, model.watched) + model.more).map { it.action }.toSet()
         all.drop(1).forEach { assertTrue("${it.action} is reachable", it.action in reachable) }
     }
 

@@ -51,6 +51,7 @@ import com.tmplayer.data.FolderMarkChoice
 import com.tmplayer.i18n.Messages
 import com.tmplayer.ui.components.FolderMarkArt
 import com.tmplayer.ui.components.escapeCloses
+import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.tile
 import com.tmplayer.ui.components.vector
 import com.tmplayer.ui.i18n.LocalStrings
@@ -266,6 +267,7 @@ private fun Cell(modifier: Modifier, name: String, chosen: Boolean, onClick: () 
     val focused by interactions.collectIsFocusVisibleAsState()
     Box(
         modifier
+            .pressScale(interactions)
             .clip(RoundedCornerShape(12.dp))
             .semantics {
                 contentDescription = name

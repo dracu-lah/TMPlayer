@@ -1,10 +1,7 @@
 package com.tmplayer.ui.browse
 
 import android.os.SystemClock
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -184,21 +181,24 @@ internal class TabHighlight(private val now: () -> Long = SystemClock::uptimeMil
         }
         if (start != null && time < trail) {
             launch {
-                val left = tween<Float>((trail - time).toInt(), easing = LinearEasing)
+                // The travel's clock runs evenly; [travel] puts the curve on it.
+                val left = Motion.Loops.own<Float>((trail - time).toInt())
                 animate(time, trail.toFloat(), animationSpec = left) { value, _ -> time = value }
             }
         }
         if (alpha != end) {
-            val fade = tween<Float>((abs(end - alpha) * Motion.FocusInMs).toInt(), easing = LinearEasing)
+            val fade = Motion.Loops.own<Float>((abs(end - alpha) * Motion.Role.Fade.inMs).toInt())
             animate(alpha, end, animationSpec = fade) { value, _ -> alpha = value }
         }
     }
 
     companion object {
         const val LEAD_MS = 100
-        const val TRAIL_MS = 230
-        const val SUBTLE_LEAD_MS = 90
-        const val SUBTLE_TRAIL_MS = 180
+        const val TRAIL_MS = Motion.Medium
+
+        /** Subtle: the fill still glides, both edges together. */
+        const val SUBTLE_LEAD_MS = Motion.Short
+        const val SUBTLE_TRAIL_MS = Motion.Short
 
         /** Past this the pill is light enough that the ink on it is the dark one. */
         const val INK_AT = 0.5f
@@ -206,13 +206,10 @@ internal class TabHighlight(private val now: () -> Long = SystemClock::uptimeMil
         /** A bar composed within this of the last one going takes its pill over. */
         const val HANDOVER_MS = 500L
 
-        /** Gentler than [Motion.Standard], which is nearly there by the first slow frame. */
-        private val EaseOut = CubicBezierEasing(0.25f, 0.46f, 0.45f, 0.94f)
-
         /** The pill [ms] after leaving [from] for [to]: the edge ahead takes [lead] ms, the one behind [trail]. */
         fun travel(from: Rect, to: Rect, ms: Float, lead: Int = LEAD_MS, trail: Int = TRAIL_MS): Rect {
-            val ahead = EaseOut.transform((ms / lead).coerceIn(0f, 1f))
-            val behind = EaseOut.transform((ms / trail).coerceIn(0f, 1f))
+            val ahead = Motion.Settle.transform((ms / lead).coerceIn(0f, 1f))
+            val behind = Motion.Settle.transform((ms / trail).coerceIn(0f, 1f))
             val rightward = to.center.x >= from.center.x
             val left = from.left + (to.left - from.left) * if (rightward) behind else ahead
             val right = from.right + (to.right - from.right) * if (rightward) ahead else behind
