@@ -912,6 +912,9 @@ class ChatListViewModel(
                         // A deleted folder is no longer followed, so a later one with its id starts
                         // from nothing. Asked of the stored follows: the book may have dropped it first.
                         if (stamp.isCurrent) settings?.listedFolders(names.keys, renamed)
+                        // Home's folder rows and their names go with their folder, so an id
+                        // Telegram hands to a new one starts clean.
+                        if (stamp.isCurrent) settings?.pruneHomeFolders(names.keys)
                     }
                     if (stamp.isCurrent) settleFollowed(infos)
                 }

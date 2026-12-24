@@ -301,6 +301,26 @@ class ChatListBehaviourTest {
     }
 
     @Test
+    fun `an empty folder list before the first sync keeps Home's folder rows and names`() {
+        val account = FakeAccount(3)
+        val key = com.tmplayer.data.HomeOrder.folderKey(5)
+        runBlocking {
+            store.setHomeFolder(5, true)
+            store.setHomeRowName(key, "Shed")
+        }
+        val sync = CompletableDeferred<Unit>()
+        account.syncGate = sync
+        account.listed.value = emptyList()
+        model(account, store)
+        fun layout() = runBlocking { store.homeLayout.first() }
+        runBlocking { delay(500) }
+        assertEquals(listOf(5), layout().folders)
+        assertEquals("Shed", layout().rowNames[key])
+        sync.complete(Unit)
+        eventually { layout().folders.isEmpty() && key !in layout().rowNames }
+    }
+
+    @Test
     fun `members read for a profile that was switched away are not written`() {
         val account = followingFolder("Woodwork", stored = listOf(2), now = listOf(2))
         val model = model(account, store)
