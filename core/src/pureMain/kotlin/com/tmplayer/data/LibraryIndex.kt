@@ -1,5 +1,6 @@
 package com.tmplayer.data
 
+import com.tmplayer.online.GenreBook
 import com.tmplayer.platform.PlainLock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -57,6 +58,30 @@ object LibraryIndex {
 
     /** Reads the kept file in, once per profile; set by the platform's disk, null in the browser. */
     internal var loader: (suspend () -> Unit)? = null
+
+    /** False in the Google Play build ([com.tmplayer.data] `PlayPolicy`): no genre is kept, answered or asked for. */
+    var genresAllowed: Boolean = true
+        set(value) {
+            field = value
+            changed()
+        }
+
+    /**
+     * False while Posters and details is off: no genre is kept or answered, and those it brought are
+     * dropped from the file at the next read.
+     */
+    var genresOn: Boolean = true
+        set(value) {
+            if (field == value) return
+            field = value
+            if (!value) lock.locked {
+                drain()
+                stripGenres()
+            }
+            changed()
+        }
+
+    private val genres: Boolean get() = genresAllowed && genresOn
 
     private val changes = MutableStateFlow(0)
 
@@ -116,21 +141,33 @@ object LibraryIndex {
 
     /** Genre bits by [LibraryEntry.id], learnt [at] epoch seconds. An id not held is skipped. */
     fun setGenres(bits: Map<String, Long>, at: Int) {
-        lock.locked {
+        if (!genres) return
+        val any = lock.locked {
             drain()
-            for ((id, genres) in bits) entries[id]?.let { entries[id] = it.copy(genres = genres, genresAt = at) }
+            var changed = false
+            for ((id, mask) in bits) {
+                val entry = entries[id] ?: continue
+                if (entry.genres == GenreBook.clean(mask) && entry.genresAt != 0) continue
+                entries[id] = entry.copy(genres = GenreBook.clean(mask), genresAt = at)
+                changed = true
+            }
+            changed
         }
-        changed()
+        if (any) changed()
     }
 
-    /** Posters and details was turned off: the genres it brought go. */
+    /** Drops the genres, the kept file's too. */
     suspend fun purgeGenres() {
         loader?.invoke()
         lock.locked {
             drain()
-            for (entry in entries.entries) if (entry.value.genresAt != 0) entry.setValue(entry.value.copy(genres = 0, genresAt = 0))
+            stripGenres()
         }
         changed()
+    }
+
+    private fun stripGenres() {
+        for (entry in entries.entries) if (entry.value.genresAt != 0) entry.setValue(entry.value.copy(genres = 0, genresAt = 0))
     }
 
     /** Whether a card of [chatId] may still be drawn: ask as it is drawn, the lock can go on over it. */
@@ -154,7 +191,9 @@ object LibraryIndex {
                     cut = truncated
                     entries.values.toList()
                 }
-                val result = LibraryFilter.run(renamed(held, VideoCorrections.current), query, allowed, cut)
+                val named = renamed(held, VideoCorrections.current)
+                val result = if (genres) LibraryFilter.run(named, query, allowed, cut)
+                else LibraryFilter.run(named.map { if (it.genres == 0L) it else it.copy(genres = 0, genresAt = 0) }, query.copy(genre = null), allowed, cut)
                 if (gatesRead(whose) && allowed == gate() && at == epoch()) return@withContext result
             }
             LibraryResult.NONE
@@ -248,6 +287,7 @@ object LibraryIndex {
             gone.clear()
             goneChats.clear()
             read = true
+            if (!genres) stripGenres()
         }
     }
 
@@ -368,8 +408,8 @@ internal object LibraryCodec {
                 "1" -> true
                 else -> return null
             },
-            genres = f[9].toLongOrNull() ?: return null,
-            genresAt = f[10].toIntOrNull() ?: return null,
+            genres = GenreBook.clean(f[9].toLongOrNull() ?: 0L),
+            genresAt = f[10].toIntOrNull() ?: 0,
             showKey = f[11],
         )
     }

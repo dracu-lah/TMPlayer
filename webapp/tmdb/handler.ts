@@ -423,6 +423,9 @@ export function createHandler(deps: Deps) {
             year: yearOf(film ? o.release_date : o.first_air_date),
             poster: typeof o.poster_path === 'string' && o.poster_path.startsWith('/') ? o.poster_path : null,
             originalLanguage: o.original_language ?? '',
+            ...(Array.isArray(o.genre_ids) || Array.isArray(o.genres)
+                ? { genreIds: (o.genre_ids ?? o.genres.map((g: any) => g?.id)).filter((n: unknown) => Number.isInteger(n)) }
+                : {}),
             overview: typeof o.overview === 'string' ? o.overview.trim() : '',
             backdrop: typeof o.backdrop_path === 'string' && FILE.test(o.backdrop_path) ? o.backdrop_path : null,
             ...(runtime !== undefined ? { runtime } : {}),
@@ -734,6 +737,8 @@ export function createHandler(deps: Deps) {
                     poster: c.poster,
                     backdrop: c.backdrop ?? null,
                     overview: c.overview ?? '',
+                    ...(c.genreIds?.length ? { genreIds: c.genreIds } : {}),
+                    ...(c.genres?.length ? { genres: c.genres } : {}),
                     ...(source ? { source } : {}),
                 },
             }
@@ -1655,6 +1660,8 @@ export function createHandler(deps: Deps) {
                             backdrop: c.backdrop ?? null,
                             overview: c.overview ?? '',
                             ...(c.originalLanguage ? { originalLanguage: c.originalLanguage } : {}),
+                            ...(c.genreIds?.length ? { genreIds: c.genreIds } : {}),
+                            ...(c.genres?.length ? { genres: c.genres } : {}),
                         },
                     }
                 }
@@ -1677,6 +1684,7 @@ export function createHandler(deps: Deps) {
                 posterUrl,
                 backdrop: null,
                 overview,
+                ...(Array.isArray(body.genres) ? { genres: body.genres.filter((g) => typeof g === 'string').slice(0, 12) } : {}),
             },
         }
     }
@@ -1753,6 +1761,8 @@ export function createHandler(deps: Deps) {
                             backdrop: c.backdrop ?? null,
                             overview: c.overview ?? '',
                             ...(c.originalLanguage ? { originalLanguage: c.originalLanguage } : {}),
+                            ...(c.genreIds?.length ? { genreIds: c.genreIds } : {}),
+                            ...(c.genres?.length ? { genres: c.genres } : {}),
                             ...(source === 'anilist' ? { source: 'anilist' } : {}),
                         },
                     }

@@ -142,6 +142,11 @@ fun rememberMatchedState(item: MediaItem, showOnly: Boolean = false): MetaState<
     // A verdict for an earlier answer than the one in hand is not one yet.
     val current = matched.takeIf { it.of == found }
     val settled = lookup.settled && current?.done == true
+    // The index keeps the matched title's genres, for the Genre chip.
+    val genreSource = current?.matched?.info?.takeIf { correction?.wrongMatch != true }
+    LaunchedEffect(item.id, genreSource?.genreMask) {
+        if (genreSource != null) withContext(Dispatchers.Default) { online?.noteGenres(item, genreSource) }
+    }
     if (correction?.wrongMatch == true) return MetaState(null, lookup.settled)
     return MetaState(current?.matched?.takeIf { it.info == found }, settled)
 }

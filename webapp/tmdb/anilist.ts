@@ -22,7 +22,7 @@ const IMAGES = 'https://s4.anilist.co/file/anilistcdn'
 export const SEARCH_QUERY =
     'query ($search: String) { Page(perPage: 5) { media(search: $search, type: ANIME, isAdult: false) { ' +
     'id format seasonYear startDate { year } title { romaji english native } synonyms ' +
-    'description(asHtml: false) coverImage { large } bannerImage } } }'
+    'description(asHtml: false) coverImage { large } bannerImage genres } } }'
 
 /** AniListApi.EXTRAS_QUERY: genres, score, episode length, trailer and the main characters with their voices. */
 export const EXTRAS_QUERY =
@@ -88,6 +88,7 @@ export function candidates(json: unknown): AniCandidate[] {
             year,
             poster: imagePath(object(m.coverImage)?.large),
             originalLanguage: 'ja',
+            ...(Array.isArray(m.genres) ? { genres: m.genres.filter((g: unknown) => typeof g === 'string').slice(0, 12) } : {}),
             overview: plain(text(m.description, OVERVIEW_MAX * 2)).slice(0, OVERVIEW_MAX),
             backdrop: imagePath(m.bannerImage),
             format: text(m.format, 20),

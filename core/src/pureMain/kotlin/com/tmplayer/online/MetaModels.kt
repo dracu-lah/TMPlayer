@@ -371,6 +371,8 @@ data class MetaInfo(
      * staying available offline until re-asked.
      */
     val incomplete: Boolean = false,
+    /** [GenreBook] bits of the title, 0 when unknown; answers kept before it have none. */
+    val genreMask: Long = 0,
 ) {
     /** The best picture for a 16:9 tile: the episode's own still, the show's backdrop, its poster. */
     val wideUrl: String? get() = episode?.stillUrl ?: backdropUrl
@@ -389,6 +391,7 @@ data class MetaInfo(
         .apply { if (linked) put("linked", true) }
         .apply { if (originalLanguage.isNotEmpty()) put("original", originalLanguage) }
         .apply { if (incomplete) put("incomplete", true) }
+        .apply { if (genreMask != 0L) put("genreMask", genreMask) }
         .apply {
             episode?.let {
                 put(
@@ -414,6 +417,7 @@ data class MetaInfo(
                 linked = json.optBoolean("linked", false),
                 originalLanguage = json.optString("original").lowercase().takeIf { it.length in 2..3 && it.all { c -> c in 'a'..'z' } }.orEmpty(),
                 incomplete = json.optBoolean("incomplete", false),
+                genreMask = GenreBook.clean(json.optLong("genreMask")),
                 aliases = json.optJSONArray("aliases")?.let { list -> (0 until minOf(list.length(), 16)).map { list.optString(it) }.filter { it.isNotBlank() } }.orEmpty(),
                 episode = json.optJSONObject("episode")?.let {
                     MetaEpisode(

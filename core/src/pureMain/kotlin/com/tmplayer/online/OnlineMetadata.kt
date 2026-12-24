@@ -86,6 +86,7 @@ class OnlineMetadata(
     val epoch = MetaEpoch()
 
     init {
+        com.tmplayer.data.LibraryIndex.genresOn = store.now.enabled
         health.onRecovered = { epoch.bump() }
     }
 
@@ -162,7 +163,16 @@ class OnlineMetadata(
     /** Whether this build carries an OMDb key of its own. */
     val buildHasOmdbKey: Boolean get() = omdbProxyUrl.isNotBlank()
 
-    fun setEnabled(value: Boolean) = store.update { it.copy(enabled = value, offByChoice = !value) }
+    fun setEnabled(value: Boolean) {
+        store.update { it.copy(enabled = value, offByChoice = !value) }
+        com.tmplayer.data.LibraryIndex.genresOn = value
+    }
+
+    /** Keeps the genres of [info] with [item] in the index, for the Genre chip. No request. */
+    fun noteGenres(item: MediaItem, info: MetaInfo) {
+        if (!store.now.enabled || info.genreMask == 0L) return
+        com.tmplayer.data.LibraryIndex.setGenres(mapOf(item.id to info.genreMask), (now() / 1000).toInt())
+    }
 
     fun setSkipTimes(value: Boolean) = store.update { it.copy(skipTimes = value) }
 
@@ -1016,6 +1026,7 @@ class OnlineMetadata(
         linked = linked,
         originalLanguage = candidate.originalLanguage.lowercase(),
         incomplete = incomplete,
+        genreMask = candidate.genreMask,
     )
 
     private fun splitTrailingSeason(title: String): Pair<String, Int>? {
@@ -1203,6 +1214,7 @@ class OnlineMetadata(
                 posterUrl = show.posterUrl,
                 language = ENGLISH,
                 incomplete = bridge is BridgeResult.Failed,
+                genreMask = show.genreMask,
             ),
         )
     }
@@ -1278,6 +1290,7 @@ class OnlineMetadata(
                 backdropUrl = found.backdropUrl,
                 language = ENGLISH,
                 aliases = found.names.filter { it.isNotBlank() }.distinct().take(ALIASES),
+                genreMask = found.genreMask,
             ),
         )
     }

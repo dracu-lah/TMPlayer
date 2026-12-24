@@ -1,5 +1,6 @@
 package com.tmplayer.online
 
+import com.tmplayer.data.LibraryIndex
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,6 +22,8 @@ class MetadataStore(private val file: File) : MetaSettingsStore {
         if (next == state.value) return
         save(next)
         state.value = next
+        // Here rather than in the switch alone: a restored backup turns posters off too.
+        LibraryIndex.genresOn = next.enabled
     }
 
     private fun load(): MetaSettings {

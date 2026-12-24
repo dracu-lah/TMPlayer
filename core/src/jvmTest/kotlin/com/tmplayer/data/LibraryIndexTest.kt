@@ -35,6 +35,7 @@ class LibraryIndexTest {
 
     @Before
     fun fresh() {
+        LibraryIndex.genresOn = true
         ChatGate.set(null)
         AddedChats.set(AddedChoice(AddedMode.All))
         LibraryIndex.limit = LibraryIndex.MAX
