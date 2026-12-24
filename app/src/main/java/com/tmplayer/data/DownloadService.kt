@@ -964,7 +964,7 @@ class DownloadService : Service() {
             // file, and taking it back from the player starved its reads (a minute and more for an
             // index read on the 1 GB TV, 2026-10-23). Everything the player brings stays on the
             // disk, so this carries on from there once it closes.
-            while (TdByteWindow.isStreaming(request.fileId)) {
+            while (OfflineDownloads.hasPlayer(request.fileId)) {
                 anothers = true
                 delay(TAKEOVER_BACKOFF_MS)
             }

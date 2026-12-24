@@ -32,7 +32,6 @@ import com.tmplayer.platform.Logger
 import com.tmplayer.platform.NoTransferNotifier
 import com.tmplayer.platform.TransferNotifier
 import com.tmplayer.player.StreamStats
-import com.tmplayer.player.TdByteWindow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -481,9 +480,9 @@ class DesktopDownloadRunner(
         while (true) {
             // While a player streams this file the download is the player's, and the row says it
             // waits: taking it back would starve the reads, and a pause could then lose parts.
-            if (TdByteWindow.isStreaming(request.fileId)) {
+            if (OfflineDownloads.hasPlayer(request.fileId)) {
                 anothers = true
-                while (TdByteWindow.isStreaming(request.fileId)) {
+                while (OfflineDownloads.hasPlayer(request.fileId)) {
                     ownRows { OfflineDownloads.stage(request.fileId, OfflineDownloads.Stage.Yielding, onlyFrom = OfflineDownloads.Stage.Running) }
                     delay(TAKEOVER_BACKOFF_MS)
                 }
