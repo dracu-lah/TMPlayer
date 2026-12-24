@@ -836,8 +836,9 @@ class OnlineMetadata(
         if (linked != null) film = linked.film
         var forcedId = query.tmdbId?.toString() ?: linked?.id
         var forcedCandidate: MetaCandidate? = null
-        if (forcedId != null) {
-            val reply = retrying { if (film) tmdb.movie(key, forcedId!!, lang) else tmdb.tv(key, forcedId!!, lang) }
+        val asked = forcedId
+        if (asked != null) {
+            val reply = retrying { if (film) tmdb.movie(key, asked, lang) else tmdb.tv(key, asked, lang) }
             if (query.fromLink && reply is MetaReply.Failed && reply.code == 404) {
                 // A link to a title TMDB does not have: the title guess runs.
                 forcedId = null
