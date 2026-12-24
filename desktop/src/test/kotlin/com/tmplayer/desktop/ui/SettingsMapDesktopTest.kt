@@ -66,6 +66,12 @@ class SettingsMapDesktopTest {
         },
     )
 
+    /** The computer's FFmpeg has no filter for it and its player never reads the choice, so it is not offered. */
+    @Test
+    fun `no switch for Even out volume, which the computer's player cannot do`() {
+        assertTrue(SettingsCategory.entries.none { L.playerEvenVolume in drawn(it) })
+    }
+
     @After
     fun tearDown() {
         SettingsSeek.drawn = null
@@ -165,7 +171,6 @@ class SettingsMapDesktopTest {
         mainClock.advanceTimeBy(500)
         waitForIdle()
         // The page is open on it: the moved row and its page's neighbours are there.
-        assertTrue(onAllNodesWithText("Even out volume").fetchSemanticsNodes().isNotEmpty())
         assertTrue(onAllNodesWithText("Preferred audio language").fetchSemanticsNodes().isNotEmpty())
 
         onNode(hasSetTextAction()).performTextInput("zzqx")
