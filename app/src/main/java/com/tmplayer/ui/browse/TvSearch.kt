@@ -238,9 +238,13 @@ internal fun TvSearchScreen(
     val clear: () -> Unit = {
         onText("")
         onSort(SearchSort.BestMatch)
-        // From a poster the field is scrolled out of the list and cannot take the remote: the
-        // keys beside the list always can, so the remote is never left on nothing.
-        if (!runCatching { fieldFocus.requestFocus() }.getOrDefault(false)) { val _ = runCatching { firstKey.requestFocus() } }
+        // From a poster the field may be scrolled out of sight. The grid keeps the row just left
+        // composed, so it would still take the remote and nothing on screen would be lit: it gets
+        // the remote only while it is shown, else the keys do, and the list goes to its top.
+        val fieldShown = grid.layoutInfo.visibleItemsInfo.any { it.key == "field" }
+        if (!fieldShown || !runCatching { fieldFocus.requestFocus() }.getOrDefault(false)) {
+            val _ = runCatching { firstKey.requestFocus() }
+        }
     }
     var wasSystemKeyboard by remember { mutableStateOf(false) }
     LaunchedEffect(systemKeyboardUp) {
