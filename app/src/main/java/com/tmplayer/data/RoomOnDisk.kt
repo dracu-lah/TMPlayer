@@ -45,7 +45,7 @@ object RoomOnDisk {
             val fileIds = (plan as? CacheShelf.Plan.Evict)?.fileIds ?: return
             val settings = SettingsStore(context)
             for (fileId in fileIds.toSet()) {
-                val _ = runCatchingCancellable { Td.deleteFile(fileId) }.logFailure("RoomOnDisk", "deleteFile")
+                val _ = runCatchingCancellable { Td.deleteFile(fileId, "room for the video being opened") }.logFailure("RoomOnDisk", "deleteFile")
                 val record = owners[fileId] ?: continue
                 val left = runCatchingCancellable { Td.localDownloadedBytes(fileId) }.getOrDefault(0L)
                 if (left <= 0) { val _ = runCatchingCancellable { settings.forgetCachedVideo(record.chatId, record.messageId) }.logFailure("RoomOnDisk", "settings.forgetCachedVideo") }
@@ -113,6 +113,8 @@ object RoomOnDisk {
         measureKept: (suspend (SettingsStore) -> Long)? = null,
         /** False for a stream to another app, which keeps what it reads whatever Low storage mode says. */
         lowStorageAllowed: Boolean = true,
+        /** The proven file of a queued or downloaded video, for [notQueued]. */
+        proveFile: suspend (Long, Long, Int, Long) -> Int? = ::provenFile,
     ): Decision = coroutineScope {
         if (alreadyCached) return@coroutineScope Decision(CacheShelf.Plan.Proceed, emptyMap())
         val free = readFreeBytes()
@@ -137,7 +139,8 @@ object RoomOnDisk {
             }
             .awaitAll()
             .filterNotNull()
-        val held = owned.map { it.first }
+        val offered = notQueued(settings, owned, proveFile)
+        val held = offered.map { it.first }
 
         // A video the viewer downloaded on purpose is kept whole whatever the mode, so it needs
         // room for all of it; anything else is a stream, which Low storage mode lets start on room
@@ -158,8 +161,28 @@ object RoomOnDisk {
         // measured only when the answer is a refusal. Measuring them walks every download and can
         // ask Telegram about each message, which on a weak TV stick held up every press of Play.
         val answer = quoteKept(plan) { (measureKept ?: ::keptBytes)(settings) }
-        Decision(answer, owned.associate { it.first.fileId to it.second })
+        Decision(answer, offered.associate { it.first.fileId to it.second })
     }
+
+    /**
+     * The cached videos that may be given up for room, as [WatchCacheRules.evictAllBut] has it:
+     * never a downloaded, queued or busy one, by message or by file ([keptFiles]). None while a
+     * list cannot be read.
+     */
+    internal suspend fun notQueued(
+        settings: SettingsStore,
+        owned: List<Pair<CacheShelf.Held, ResumeRecord>>,
+        proveFile: suspend (Long, Long, Int, Long) -> Int? = ::provenFile,
+    ): List<Pair<CacheShelf.Held, ResumeRecord>> {
+        val kept = keptFiles(settings, proveFile) ?: return emptyList()
+        val busy = OfflineDownloads.active.value.keys
+        return owned.filterNot { (held, record) ->
+            kept.holds(record, held.fileId) || held.fileId in busy || record.fileId in busy
+        }
+    }
+
+    private suspend fun provenFile(chatId: Long, messageId: Long, fileId: Int, sizeBytes: Long): Int? =
+        Td.provenFileId(chatId, messageId, fileId, sizeBytes)
 
     /** Fills in a refusal's [CacheShelf.Plan.NotEnoughSpace.reclaimBytes], calling [measure] only then. */
     internal suspend fun quoteKept(plan: CacheShelf.Plan, measure: suspend () -> Long): CacheShelf.Plan =

@@ -774,6 +774,7 @@
     "chart_of_total": "z {total}",
     "choose_to_delete": "Vyberte stažená videa ke smazání",
     "choose_to_delete_detail": "Zaškrtněte ta, která už nepotřebujete",
+    "continues_by_itself": "Pokračuje samo",
     "delete_all": "Smazat vše",
     "delete_all_body": "{count, plural, one {Smaže # stažené video a uvolní {size}. Telegram video ponechá, takže si ho můžete stáhnout znovu.} few {Smaže # stažená videa a uvolní {size}. Telegram videa ponechá, takže si je můžete stáhnout znovu.} many {Smaže # staženého videa a uvolní {size}. Telegram videa ponechá, takže si je můžete stáhnout znovu.} other {Smaže # stažených videí a uvolní {size}. Telegram videa ponechá, takže si je můžete stáhnout znovu.}}",
     "delete_all_title": "Smazat všechna stažená videa?",

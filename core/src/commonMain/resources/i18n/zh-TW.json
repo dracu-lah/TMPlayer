@@ -774,6 +774,7 @@
     "chart_of_total": "共 {total}",
     "choose_to_delete": "選擇要刪除的下載",
     "choose_to_delete_detail": "勾選你不再需要的項目",
+    "continues_by_itself": "會自動繼續",
     "delete_all": "全部刪除",
     "delete_all_body": "{count, plural, other {會刪除 # 個下載並釋出 {size}。Telegram 仍保有這些影片，所以你可以再次下載。}}",
     "delete_all_title": "刪除所有下載？",

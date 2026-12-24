@@ -1,5 +1,8 @@
 package com.tmplayer.desktop.player
 
+import com.tmplayer.data.DownloadRequest
+import com.tmplayer.data.KeptFiles
+import com.tmplayer.data.keptFiles
 import com.tmplayer.data.CacheShelf
 import com.tmplayer.data.ChatRepository
 import com.tmplayer.data.ContentProtection
@@ -394,7 +397,7 @@ class TelegramPlayerMedia(
                     val lowStorage = LowStorageStreams.isRolling(id)
                     stopDownload(id)
                     // In Low storage mode the window is per piece: the one left goes.
-                    if (lowStorage) background.launch { val _ = runCatchingCancellable { Td.deleteFile(id) }.logFailure("PlayerMedia", "deleteFile") }
+                    if (lowStorage) background.launch { val _ = runCatchingCancellable { Td.deleteFile(id, "Low storage mode, playback ended") }.logFailure("PlayerMedia", "deleteFile") }
                 }
             },
             onNearSeam = { index, from, lead ->
@@ -553,7 +556,7 @@ class TelegramPlayerMedia(
             val result = session.client.downloadFile(
                 fileId = fileId,
                 priority = WHOLE_FILE_PRIORITY,
-                offset = 0,
+                offset = DownloadRequest.FETCH_FROM,
                 limit = 0,
                 synchronous = true,
             )
@@ -779,7 +782,8 @@ class TelegramPlayerMedia(
             enableLowStorageMode = { settings.setLowStorageMode(true) },
             askLowStorage = { LowStorageQuestion.ask(item) },
             sparedIds = { fileId -> ActiveStreams.openIds() + OfflineDownloads.active.value.keys + fileId },
-            deleteFile = { id -> Td.deleteFile(id) },
+            kept = { keptFiles(settings) { chat, message, file, size -> Td.provenFileId(chat, message, file, size) } },
+            deleteFile = { id -> Td.deleteFile(id, "Low storage mode, playback ended") },
             forgetCached = { record -> settings.forgetCachedVideo(record.chatId, record.messageId) },
             filesDir = DesktopPaths.filesDir,
             fallbackFileId = item.fileId,
@@ -822,6 +826,8 @@ class TelegramPlayerMedia(
             enableLowStorageMode: suspend () -> Unit,
             askLowStorage: suspend () -> Boolean,
             sparedIds: (Int) -> Set<Int>,
+            /** What is downloaded or queued, never room. Null (unreadable): nothing is given up. */
+            kept: suspend () -> KeptFiles?,
             deleteFile: suspend (Int) -> Unit,
             forgetCached: suspend (ResumeRecord) -> Unit,
             filesDir: File,
@@ -838,6 +844,7 @@ class TelegramPlayerMedia(
                 }
                 val recordsDeferred = async { runCatching { cachedRecords() }.getOrDefault(emptyList()) }
                 val keptDeferred = async { runCatching { isKeptDownload() }.getOrDefault(false) }
+                val keptFilesDeferred = async { runCatching { kept() }.getOrNull() }
                 val lowStorageDeferred = async { runCatching { isLowStorageMode() }.getOrDefault(false) }
 
                 val (fileId, complete, partialBytes) = targetDeferred.await()
@@ -858,13 +865,17 @@ class TelegramPlayerMedia(
                     byId[h.fileId] = record
                     held += h
                 }
+                // By message too: a queued row restored after a restart holds its old file id.
+                val keptNow = keptFilesDeferred.await()
+                val notRoom = resolved.filter { (record, h) -> keptNow == null || keptNow.holds(record, h.fileId) }
+                    .map { it.second.fileId }
                 val kept = keptDeferred.await()
                 val lowStorage = !kept && lowStorageDeferred.await()
                 val decision = RoomOnDisk.decide(
                     sizeBytes = sizeBytes,
                     partialBytes = partialBytes,
                     cached = held,
-                    spared = sparedIds(fileId),
+                    spared = sparedIds(fileId) + notRoom,
                     freeBytes = disk.freeBytes,
                     totalBytes = disk.totalBytes,
                     lowStorage = lowStorage,
@@ -902,6 +913,7 @@ class TelegramPlayerMedia(
                             enableLowStorageMode = enableLowStorageMode,
                             askLowStorage = askLowStorage,
                             sparedIds = sparedIds,
+                            kept = kept,
                             deleteFile = deleteFile,
                             forgetCached = forgetCached,
                             filesDir = filesDir,

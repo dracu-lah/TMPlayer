@@ -46,6 +46,9 @@ enum class DetailAction {
     InDownloads,
     RemoveDownload,
 
+    /** On the download queue but held or failed: puts it back to work. Always beside [CancelDownload]. */
+    ResumeDownload,
+
     /** On the download queue at some stage; takes it off. */
     CancelDownload,
 
@@ -107,6 +110,8 @@ data class DetailContext(
     val cached: Boolean = false,
     /** On the download queue, at any stage. */
     val downloading: Boolean = false,
+    /** [downloading], and nothing moves it until somebody asks: paused, or failed. */
+    val downloadHeld: Boolean = false,
     /** Opened from a chat's own grid, where picking several videos is possible. */
     val canSelect: Boolean = false,
     /** The platform has another app to hand the file to (the phone; not the television). */
@@ -171,7 +176,10 @@ object DetailActions {
         if (context.lists) add(DetailAction.AddToList)
         when {
             // On the queue already: the one thing left to offer is taking it off again.
-            context.downloading -> add(DetailAction.CancelDownload)
+            context.downloading -> {
+                if (context.downloadHeld) add(DetailAction.ResumeDownload)
+                add(DetailAction.CancelDownload)
+            }
             // A copy the viewer made before the chat restricted saving is theirs to delete, so
             // these two stay even when saving is now refused.
             context.inDownloads -> {

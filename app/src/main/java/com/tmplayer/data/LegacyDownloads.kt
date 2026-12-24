@@ -82,7 +82,7 @@ class LegacyDownloads(
                 settings.setDownloadPath(record.chatId, record.messageId, target.absolutePath)
                 val _ = runCatchingCancellable { settings.forgetCachedVideo(record.chatId, record.messageId) }.logFailure("LegacyDownloads", "settings.forgetCachedVideo")
                 // Only for the profile whose file it is (HX88).
-                if (runCatching { OwnedSessions.ensure() }.isSuccess) { val _ = runCatchingCancellable { td.deleteFile(fileId) }.logFailure("LegacyDownloads", "deleteFile") }
+                if (runCatching { OwnedSessions.ensure() }.isSuccess) { val _ = runCatchingCancellable { td.deleteFile(fileId) }.logFailure("LegacyDownloads", "deleteFile"); com.tmplayer.platform.Logger.i("Downloads", "Telegram's copy of file $fileId let go: it is in Downloads now") }
                 moved++
             } catch (_: IOException) {
                 failed++

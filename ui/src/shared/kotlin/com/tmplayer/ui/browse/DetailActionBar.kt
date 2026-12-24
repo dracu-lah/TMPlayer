@@ -37,8 +37,10 @@ import com.tmplayer.ui.icons.TmIcons
  * [TvActionRow] on a television, [OneActionRow] everywhere else.
  */
 internal class ActionBarModel(
-    /** Null when the page has no download to offer, as for each of the next three. */
+    /** Null when the page has no download to offer, as for each of the next four. */
     val download: DetailRow?,
+    /** Cancel, beside [download] while that is a held download's Resume; else null, [download] being it. */
+    val cancel: DetailRow?,
     /** May be a held place (`placeholder`) while the extras are on their way. */
     val trailer: DetailRow?,
     val watchLater: DetailRow?,
@@ -61,27 +63,34 @@ internal fun actionBarModel(
 ): ActionBarModel {
     val rest = rows.drop(1)
     val download = rest.firstOrNull { it.action in DOWNLOAD_ACTIONS }
+    val cancel = rest.firstOrNull { it.action == DetailAction.CancelDownload }.takeIf { it !== download }
     val watchLater = rest.firstOrNull { it.action == DetailAction.AddWatchLater || it.action == DetailAction.RemoveWatchLater }
     val watched = rest.firstOrNull { it.action == DetailAction.MarkWatched || it.action == DetailAction.MarkUnwatched }
     val share = rest.firstOrNull { it.action == DetailAction.Share }
     // Start over is the resume line's, so More does not repeat it.
     val startOver = rest.firstOrNull { it.action == DetailAction.StartOver }
-    val used = listOfNotNull(download, watchLater, watched, share, startOver)
+    val used = listOfNotNull(download, cancel, watchLater, watched, share, startOver)
     val more = listOfNotNull(episodes, share) + rest.filter { it !in used }
-    return ActionBarModel(download, trailer, watchLater, watched, more, hasMore = more.isNotEmpty() || !unmatched)
+    return ActionBarModel(download, cancel, trailer, watchLater, watched, more, hasMore = more.isNotEmpty() || !unmatched)
 }
 
 internal val DOWNLOAD_ACTIONS = setOf(
     DetailAction.Download,
     DetailAction.SaveToDownloads,
     DetailAction.InDownloads,
+    DetailAction.ResumeDownload,
     DetailAction.CancelDownload,
 )
+
+/** The key of a Cancel that stands beside Resume: the slot of [DetailAction.Download] is Resume's then. */
+internal const val CANCEL_BESIDE = "cancel-download"
 
 internal fun slotOf(row: DetailRow): Any = when (row.action) {
     DetailAction.MarkWatched, DetailAction.MarkUnwatched -> DetailAction.MarkWatched
     DetailAction.AddWatchLater, DetailAction.RemoveWatchLater -> DetailAction.AddWatchLater
-    DetailAction.Download, DetailAction.SaveToDownloads, DetailAction.InDownloads, DetailAction.CancelDownload -> DetailAction.Download
+    DetailAction.Download, DetailAction.SaveToDownloads, DetailAction.InDownloads,
+    DetailAction.ResumeDownload, DetailAction.CancelDownload,
+    -> DetailAction.Download
     DetailAction.Play -> row.label
     else -> row.action
 }
@@ -102,7 +111,7 @@ internal fun togglesOn(action: DetailAction): Boolean? = when (action) {
  *
  * Where the row does not fit (a narrow phone, a long translation, a large system font), it first
  * closes the gaps, narrows Play's sides ([LocalSqueezedPill]), then says [playShort]; only then does Watched leave, then Watch later, and they
- * lead More ([onDropped] is told which). Download and Trailer never leave. A last resort keeps
+ * lead More ([onDropped] is told which). Download (Resume and Cancel of a held one) and Trailer never leave. A last resort keeps
  * Play's triangle alone, named to a screen reader.
  */
 @Composable
@@ -123,6 +132,8 @@ internal fun OneActionRow(
     height: Dp = HERO_COMPACT_HEIGHT,
     /** Put on the Download button. */
     downloadModifier: Modifier = Modifier,
+    /** Cancel, beside a held download's Resume. */
+    cancel: DetailRow? = null,
     play: @Composable (Modifier, String) -> Unit,
 ) {
     val s = LocalStrings.current
@@ -144,7 +155,7 @@ internal fun OneActionRow(
         var needs = fullNeeds
         var squeeze = 0.dp
         fun dropped() = listOfNotNull(watchLater.takeIf { later == null }, watched.takeIf { seen == null })
-        fun shown() = listOfNotNull(download, trailer, later, seen)
+        fun shown() = listOfNotNull(download, cancel, trailer, later, seen)
         fun more() = moreAlways || dropped().isNotEmpty()
         fun fits(): Boolean = needs + (height + gap) * (shown().size + if (more()) 1 else 0) <= maxWidth
         // Words only where every button and Play have room for theirs.
@@ -180,8 +191,8 @@ internal fun OneActionRow(
                 play(playModifier, label)
             }
             shown().forEach { row ->
-                val isTrailer = row === trailer
-                androidx.compose.runtime.key(if (isTrailer) "trailer" else slotOf(row)) {
+                val slot = if (row === trailer) "trailer" else if (row === cancel) CANCEL_BESIDE else slotOf(row)
+                androidx.compose.runtime.key(slot) {
                     if (row.placeholder) {
                         TvActionPlace(if (worded) wordsOf(row) else height, height)
                     } else {
@@ -192,7 +203,7 @@ internal fun OneActionRow(
                             onClick = row.onSelect,
                             modifier = (if (row === download) downloadModifier else Modifier)
                                 .then(if (worded) Modifier.width(wordsOf(row)).height(height) else Modifier.size(height))
-                                .testTag(PRIORITY_ACTION_TAG_PREFIX + if (isTrailer) "trailer" else slotOf(row)),
+                                .testTag(PRIORITY_ACTION_TAG_PREFIX + slot),
                             detail = row.detail,
                             progress = row.progress,
                             enabled = row.enabled,

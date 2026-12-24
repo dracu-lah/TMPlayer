@@ -77,6 +77,20 @@ class QueueDownloadsProofTest {
     }
 
     @Test
+    fun `a queued video's part file is not given up for room`() = runBlocking {
+        val settings = store()
+        cached(settings, 1, 20_000_000_000L)
+        val paused = com.tmplayer.data.DownloadRequest(
+            fileId = 1, title = "Harbour", sizeBytes = 20_000_000_000L, chatId = 7, messageId = 1, chatTitle = "c",
+            durationSec = 60, mimeType = "video/x-matroska", fileName = "v.mkv",
+        )
+        settings.saveDownloadQueue(listOf(paused), database = "db")
+        val _ = queue(settings, size = 10_000_000_000L)
+        assertTrue(telegram.deleted.isEmpty())
+        assertEquals(1, settings.cachedVideosNow().size)
+    }
+
+    @Test
     fun `a profile switched during the wait deletes nothing and says nothing`() = runBlocking {
         val settings = store()
         cached(settings, 1, 20_000_000_000L)

@@ -72,6 +72,8 @@ class OneActionRowTest {
         val trailer: Boolean? = true,
         val state: Int = 0,
         val large: Boolean = false,
+        /** A paused download: Resume in Download's place, Cancel beside it. */
+        val held: Boolean = false,
     ) {
         val rtl get() = lang == "ar" || lang == "fa"
     }
@@ -98,7 +100,12 @@ class OneActionRowTest {
                                     OneActionRow(
                                         playLabel = label,
                                         playShort = if (c.state == 0) s.commonResume else s.commonPlay,
-                                        download = DetailRow(DetailAction.Download, s.gridDownload, TmIcons.Download, onSelect = {}),
+                                        download = if (c.held) {
+                                            DetailRow(DetailAction.ResumeDownload, s.commonResume, TmIcons.Download, onSelect = {})
+                                        } else {
+                                            DetailRow(DetailAction.Download, s.gridDownload, TmIcons.Download, onSelect = {})
+                                        },
+                                        cancel = DetailRow(DetailAction.CancelDownload, s.gridCancelPaused, TmIcons.Close, onSelect = {}).takeIf { c.held },
                                         trailer = c.trailer?.let { there ->
                                             DetailRow(DetailAction.Play, s.metadataTrailer, TrailerIcon, onSelect = {}, placeholder = !there)
                                         },
@@ -130,7 +137,10 @@ class OneActionRowTest {
         }
     }
 
-    private val keys = listOf<Any>(DetailAction.Download, "trailer", DetailAction.AddWatchLater, DetailAction.MarkWatched, "more-overflow")
+    private val keys = listOf<Any>(DetailAction.Download, CANCEL_BESIDE, "trailer", DetailAction.AddWatchLater, DetailAction.MarkWatched, "more-overflow")
+
+    /** The row of a video with nothing on the download queue. */
+    private val six = keys - CANCEL_BESIDE
 
     private fun bounds(tag: String): Rect? = compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().singleOrNull()?.boundsInRoot
 
@@ -173,16 +183,16 @@ class OneActionRowTest {
     @Test
     fun `all six stand in order where there is room, and no trailer leaves no gap`() {
         show()
-        assertEquals(keys, check())
+        assertEquals(six, check())
         case = Case(361, 1f, trailer = null)
-        assertEquals(keys - "trailer", check())
+        assertEquals(six - "trailer", check())
         // A trailer on its way holds its place.
         case = Case(361, 1f, trailer = false)
         check()
         case = Case(800, 1f, spread = false)
-        assertEquals(keys, check())
+        assertEquals(six, check())
         case = Case(700, 1f, spread = false, large = true)
-        assertEquals(keys, check())
+        assertEquals(six, check())
     }
 
     @Test
@@ -235,5 +245,19 @@ class OneActionRowTest {
 
     private companion object {
         val LANGUAGES = listOf("en", "ar", "bn", "cs", "de", "es-419", "fa", "fr", "hi", "id", "it", "ja", "ko", "ml", "pl", "pt-BR", "ru", "tr", "uk", "vi", "zh-CN", "zh-TW")
+    }
+
+    @Test
+    fun `a paused download keeps Resume and Cancel in the row at every width, and nothing is cut`() {
+        case = Case(361, 1f, held = true)
+        show()
+        for (lang in listOf("en", "de", "ar")) for (scale in listOf(1f, 1.3f, 2f)) {
+            for (width in listOf(288, 361, 700, 1100)) {
+                case = Case(width, scale, lang, spread = width < 600, held = true)
+                val shown = check()
+                assertTrue("$case has Resume: $shown", DetailAction.Download in shown)
+                assertTrue("$case has Cancel: $shown", CANCEL_BESIDE in shown)
+            }
+        }
     }
 }

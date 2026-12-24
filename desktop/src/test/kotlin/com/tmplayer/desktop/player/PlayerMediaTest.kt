@@ -1,6 +1,7 @@
 package com.tmplayer.desktop.player
 
 import com.tmplayer.data.CacheShelf
+import com.tmplayer.data.KeptFiles
 import com.tmplayer.data.ResumeRecord
 import com.tmplayer.desktop.NotEnoughRoom
 import com.tmplayer.data.DiskInfo
@@ -53,6 +54,7 @@ class PlayerMediaTest {
             enableLowStorageMode = {},
             askLowStorage = { false },
             sparedIds = { setOf(it) },
+            kept = { KeptFiles(emptySet(), emptySet(), emptySet()) },
             deleteFile = { tdlibCalls.incrementAndGet() },
             forgetCached = { settingsCalls.incrementAndGet() },
             filesDir = File("/tmp/tmplayer-test"),
@@ -92,6 +94,7 @@ class PlayerMediaTest {
             enableLowStorageMode = {},
             askLowStorage = { false },
             sparedIds = { setOf(it) },
+            kept = { KeptFiles(emptySet(), emptySet(), emptySet()) },
             deleteFile = { id -> delay(50); deleted += id },
             forgetCached = { r -> forgotten += r.messageId },
             filesDir = File("/tmp/tmplayer-test"),
@@ -122,6 +125,7 @@ class PlayerMediaTest {
             enableLowStorageMode = {},
             askLowStorage = { false },
             sparedIds = { setOf(it) },
+            kept = { KeptFiles(emptySet(), emptySet(), emptySet()) },
             deleteFile = {},
             forgetCached = {},
             filesDir = File("/tmp/tmplayer-test"),
@@ -183,5 +187,46 @@ class PlayerMediaTest {
                 playingPhase = true,
             ),
         )
+    }
+
+    private fun deletedForRoom(kept: KeptFiles?): List<Int> = kotlinx.coroutines.runBlocking {
+        val deleted = java.util.Collections.synchronizedList(mutableListOf<Int>())
+        try {
+            TelegramPlayerMedia.ensureRoomFor(
+                sizeBytes = 1 * gb,
+                readDisk = { DiskInfo(freeBytes = 500 * mb, totalBytes = 100 * gb) },
+                resolveTargetFileId = { 99 },
+                isComplete = { false },
+                targetDownloadedBytes = { 0L },
+                cachedRecords = { listOf(cachedRecord(1, 100L)) },
+                // The queued row still holds file 1; the record resolves to 20 after a restart.
+                resolveCachedFileId = { 20 },
+                cachedDownloadedBytes = { 2 * gb },
+                isKeptDownload = { false },
+                isLowStorageMode = { false },
+                enableLowStorageMode = {},
+                askLowStorage = { false },
+                sparedIds = { setOf(it, 1) },
+                kept = { kept },
+                deleteFile = { deleted += it },
+                forgetCached = {},
+                filesDir = File("/tmp/tmplayer-test"),
+                fallbackFileId = 99,
+            )
+        } catch (_: NotEnoughRoom) {
+        }
+        deleted.toList()
+    }
+
+    @Test
+    fun aQueuedOrDownloadedVideoIsNeverRoomWhateverItsFileIdIsNow() {
+        val record = cachedRecord(1, 100L)
+        val message = setOf(record.chatId to record.messageId)
+        val none = emptySet<Pair<Long, Long>>()
+        assertEquals(listOf(20), deletedForRoom(KeptFiles(emptySet(), none, none)))
+        assertEquals(emptyList<Int>(), deletedForRoom(KeptFiles(emptySet(), none, message)))
+        assertEquals(emptyList<Int>(), deletedForRoom(KeptFiles(emptySet(), message, none)))
+        assertEquals(emptyList<Int>(), deletedForRoom(KeptFiles(setOf(20), none, none)))
+        assertEquals(emptyList<Int>(), deletedForRoom(null))
     }
 }

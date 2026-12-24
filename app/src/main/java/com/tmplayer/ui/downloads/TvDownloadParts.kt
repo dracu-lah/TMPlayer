@@ -235,7 +235,7 @@ internal fun tvActiveLine(progress: OfflineDownloads.Progress, place: Int, withS
     val state = when (progress.stage) {
         OfflineDownloads.Stage.Failed -> return progress.failure.orEmpty()
         OfflineDownloads.Stage.Queued -> if (place <= 0) s.downloadsNextInQueue else s.downloadsPlaceInQueue(place = place + 1)
-        OfflineDownloads.Stage.Paused -> s.downloadsPaused
+        OfflineDownloads.Stage.Paused -> if (progress.interrupted) s.downloadsContinuesByItself else s.downloadsPaused
         OfflineDownloads.Stage.NoWifi -> s.downloadsWaitingWifi
         OfflineDownloads.Stage.Offline -> s.downloadsWaitingConnection
         OfflineDownloads.Stage.Yielding -> s.downloadsWaitingPlayback

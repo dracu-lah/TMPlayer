@@ -893,6 +893,7 @@ private fun Actions(
                 TvActionRow(
                     playLabel = playLabel,
                     download = model.download,
+                    cancel = model.cancel,
                     trailer = model.trailer,
                     watchLater = model.watchLater,
                     watched = model.watched,
@@ -917,6 +918,7 @@ private fun Actions(
                     playLabel = playLabel,
                     playShort = if (primary.action == DetailAction.Resume) s.commonResume else s.commonPlay,
                     download = model.download,
+                    cancel = model.cancel,
                     trailer = model.trailer,
                     watchLater = model.watchLater,
                     watched = model.watched,
@@ -1014,6 +1016,7 @@ internal val HEADLINE_ACTIONS = setOf(
     DetailAction.Download,
     DetailAction.SaveToDownloads,
     DetailAction.InDownloads,
+    DetailAction.ResumeDownload,
     DetailAction.CancelDownload,
 )
 

@@ -169,6 +169,14 @@ class DownloadService : Service() {
     @Volatile
     private var keepScheduled = false
 
+    /** Pause was pressed in the shade: stopping leaves a quiet notification there ([sayHeld]). */
+    @Volatile
+    private var pausedInShade = false
+
+    /** The stored queue is being read for a press on a notification that outlived its process ([openThen]). */
+    @Volatile
+    private var opening = false
+
     /** Bound only by [DownloadJob]: the service is not exported. */
     override fun onBind(intent: Intent?): IBinder = Engine()
 
@@ -338,6 +346,10 @@ class DownloadService : Service() {
         stopping = false
         keepScheduled = false
         lastStartId = startId
+        // Whatever was pressed, what the held downloads said is out of date; said again if it still holds.
+        com.tmplayer.data.ProfileNotifications.cancel(this, HELD_ID)
+        val inShade = intent?.getBooleanExtra(EXTRA_IN_SHADE, false) == true
+        pausedInShade = inShade && intent?.action == ACTION_PAUSE
         // Android gives a few seconds from startForegroundService to this call, whatever the
         // intent turns out to be, so the notification goes up before anything else is decided.
         // With the job holding the service there is nothing to be refused: see [passThroughForeground].
@@ -361,11 +373,40 @@ class DownloadService : Service() {
             return START_NOT_STICKY
         }
 
-        when (intent?.action) {
-            ACTION_DOWNLOAD -> {
-                notifier().cancel(STOPPED_ID)
-                enqueue(DownloadRequest.from(intent))
+        if (intent != null && inShade && idsFor(intent.fileId()) { true }.isEmpty()) {
+            openThen(intent)
+            return START_NOT_STICKY
+        }
+        act(intent)
+        // Not sticky: a process the system killed should not silently start fetching a gigabyte
+        // again with nobody watching. The partial file is kept, the queue is on disk, and the
+        // Downloads screen offers to carry on.
+        return START_NOT_STICKY
+    }
+
+    /** Reads the stored queue back into this process; a test gives its own store. */
+    internal var openQueue: suspend () -> Unit = { val _ = DownloadJob.openQueue(applicationContext) }
+
+    /**
+     * A press on a notification that outlived the process that posted it: the stored queue is read
+     * first, or Resume and Cancel would find no row to act on.
+     */
+    private fun openThen(intent: Intent) {
+        opening = true
+        scope.launch {
+            try {
+                openQueue()
+            } finally {
+                opening = false
             }
+            withContext(Dispatchers.Main) { act(intent) }
+        }
+    }
+
+    /** What a start asks for, done. */
+    private fun act(intent: Intent?) {
+        when (intent?.action) {
+            ACTION_DOWNLOAD -> enqueue(DownloadRequest.from(intent))
             ACTION_CANCEL -> cancel(intent.fileId())
             ACTION_PAUSE -> pause(intent.fileId())
             ACTION_RESUME -> {
@@ -381,10 +422,6 @@ class DownloadService : Service() {
         refresh()
         // Only what the viewer just asked for: a user-initiated job is never for anything else.
         if (intent?.action == ACTION_DOWNLOAD || intent?.action == ACTION_RESUME) handToJob()
-        // Not sticky: a process the system killed should not silently start fetching a gigabyte
-        // again with nobody watching. The partial file is kept, the queue is on disk, and the
-        // Downloads screen offers to carry on.
-        return START_NOT_STICKY
     }
 
     /**
@@ -414,7 +451,27 @@ class DownloadService : Service() {
             .setContentIntent(AndroidTransferNotifier.openDownloads(this))
             .setAutoCancel(true)
             .build()
-        com.tmplayer.data.ProfileNotifications.post(this, STOPPED_ID, notice, com.tmplayer.data.ProfileNotifications.Kind.Result)
+        com.tmplayer.data.ProfileNotifications.post(this, HELD_ID, notice, com.tmplayer.data.ProfileNotifications.Kind.Result)
+    }
+
+    /**
+     * What is left in the shade when nothing moves any more: quiet, to be swiped away, with the way
+     * on and Cancel. [goesOn] when the system stopped the downloads and runs them again by itself.
+     */
+    private fun sayHeld(goesOn: Boolean) {
+        val rows = OfflineDownloads.ordered.filter { it.stage == OfflineDownloads.Stage.Paused && (it.interrupted || !goesOn) }
+        val only = rows.singleOrNull()
+        if (rows.isEmpty()) return
+        val notice = builder()
+            .setContentTitle(only?.title ?: L.notifyPaused(count = rows.size))
+            .setContentText(if (only != null) rowLine(only, 0) else if (goesOn) L.downloadsContinuesByItself else L.downloadsPaused)
+            .apply {
+                only?.fraction?.takeIf { only.downloadedBytes > 0 }?.let { setProgress(100, (it * 100).toInt(), false) }
+                addAction(if (goesOn) pauseAction(only) else resumeAction(rows.size, only))
+                addAction(cancelAction(rows.size, only))
+            }
+            .build()
+        com.tmplayer.data.ProfileNotifications.post(this, HELD_ID, notice, com.tmplayer.data.ProfileNotifications.Kind.Result)
     }
 
     // ---- the job (Android 14 and later) ------------------------------------------------------
@@ -448,6 +505,7 @@ class DownloadService : Service() {
     internal fun attachJob(host: DownloadJob.Host) {
         job = host
         stopping = false
+        com.tmplayer.data.ProfileNotifications.cancel(this, HELD_ID)
         keepScheduled = false
         leaveForeground()
         if (holdReason == null) releaseWhenUsable()
@@ -492,6 +550,9 @@ class DownloadService : Service() {
                 fetching.forEach { Td.cancelDownloadInBackground(it) }
                 persistQueueBeyondService(this)
                 val _ = runCatching { notifier().cancel(SUMMARY_ID) }
+                clearVideoNotifications()
+                // The job is run again by the system, so this is a gap and not a pause.
+                val _ = runCatching { sayHeld(goesOn = true) }
                 stopSelf()
             }
         }
@@ -549,7 +610,8 @@ class DownloadService : Service() {
         }
     }
 
-    private fun enqueue(request: DownloadRequest?) {
+    /** [landed]: what is on the disk of a row that is new only by its file id. */
+    private fun enqueue(request: DownloadRequest?, landed: Long = 0) {
         if (request == null) return
         val known = OfflineDownloads.active.value[request.fileId]
         // Already coming down or already waiting: pressing download twice is not two downloads.
@@ -577,7 +639,7 @@ class DownloadService : Service() {
                 request = request,
                 // What an earlier attempt already put on disk, so a resumed row does not restart
                 // its bar at zero for bytes that are already here.
-                downloadedBytes = known?.downloadedBytes ?: 0,
+                downloadedBytes = known?.downloadedBytes ?: landed,
                 totalBytes = request.sizeBytes,
                 stage = held ?: OfflineDownloads.Stage.Queued,
                 order = position,
@@ -618,6 +680,9 @@ class DownloadService : Service() {
      */
     private fun pause(fileId: Int) {
         val held = idsFor(fileId) { it.busy }
+        // The rows first, as in [hold]: a fetch's end stops the service from its own thread, and
+        // reads there what is left.
+        held.forEach { OfflineDownloads.stage(it, OfflineDownloads.Stage.Paused) }
         held.forEach { id ->
             val job = synchronized(lock) {
                 waiting.remove(id)
@@ -628,7 +693,6 @@ class DownloadService : Service() {
             }
             job?.cancel()
             Td.cancelDownloadInBackground(id)
-            OfflineDownloads.stage(id, OfflineDownloads.Stage.Paused)
         }
         // A row still waiting to be resumed by itself (BG-1e) is the viewer's to hold too.
         idsFor(fileId) { it.interrupted }.forEach { OfflineDownloads.stage(it, OfflineDownloads.Stage.Paused) }
@@ -884,18 +948,30 @@ class DownloadService : Service() {
         // request is simply made again and the fetch survives being watched.
         val retry = DownloadRetry()
         var takeovers = 0
+        // A download TDLib already runs for this file (a play from byte 0, now closed) keeps what
+        // it began with, and the offset below is ignored: a pause would still lose parts. So it is
+        // cancelled, which leaves the bytes on disk, before this fetch first asks and after a player.
+        var anothers = true
         while (true) {
             // While a player streams this file the download is the player's: TDLib keeps one per
             // file, and taking it back from the player starved its reads (a minute and more for an
             // index read on the 1 GB TV, 2026-10-23). Everything the player brings stays on the
             // disk, so this carries on from there once it closes.
-            while (TdByteWindow.isStreaming(request.fileId)) delay(TAKEOVER_BACKOFF_MS)
+            while (TdByteWindow.isStreaming(request.fileId)) {
+                anothers = true
+                delay(TAKEOVER_BACKOFF_MS)
+            }
             val client = session?.client ?: break
+            if (anothers) {
+                anothers = false
+                val _ = runCatchingCancellable { client.cancelDownloadFile(request.fileId, onlyIfPending = false) }
+                    .logFailure(TAG, "cancelDownloadFile")
+            }
             val result = runCatching {
                 client.downloadFile(
                     fileId = request.fileId,
                     priority = DOWNLOAD_PRIORITY,
-                    offset = 0,
+                    offset = DownloadRequest.FETCH_FROM,
                     // Zero means the whole file, which is the entire point of this service.
                     limit = 0,
                     synchronous = true,
@@ -1105,11 +1181,12 @@ class DownloadService : Service() {
             // answer and the bar is drawn against it.
             sizeBytes = TelegramQualities.sizeOf(fresh, id).takeIf { it > 0 } ?: request.sizeBytes,
         )
+        val landed = Td.localDownloadedBytes(id)
         synchronized(lock) { requests.remove(request.fileId) }
         ownRows { OfflineDownloads.forget(request.fileId) }
         lines.remove(request.fileId)
         val _ = runCatching { notifier().cancel(request.fileId.notificationId()) }
-        enqueue(moved)
+        enqueue(moved, landed)
         persistNow()
         return true
     }
@@ -1223,11 +1300,11 @@ class DownloadService : Service() {
     /**
      * Stops the service once nothing is moving and nothing is waiting on the world to change.
      *
-     * A paused download does not hold it up. Pausing means the viewer said not now, and leaving a
-     * permanent notification in the shade for something nobody is doing is the app talking over
-     * them: the row is on the Downloads screen, which is where they paused it from and where they
-     * will press Resume. Failed rows do not hold it either, since they post a notification of
-     * their own that outlives the service.
+     * A paused download does not hold it up. Pausing means the viewer said not now, and a permanent
+     * notification for something nobody is doing is the app talking over them: paused in the app,
+     * the row on the Downloads screen has Resume. Paused in the shade, a quiet notification that
+     * can be swiped away keeps Resume where Pause was pressed ([sayHeld]). Failed rows do not hold it
+     * either, since they post a notification of their own that outlives the service.
      *
      * Rows waiting for a signal are the exception, and the only one. Nothing else is going to put
      * them back when the signal returns, so the service that will do it has to still be here, and
@@ -1245,6 +1322,7 @@ class DownloadService : Service() {
         // The terminal notifications stay: "downloaded" and "did not finish" are both things the
         // viewer wants to find later. Only the ongoing one holding the service up goes, and it is
         // marked as gone before it is taken down so that nothing arriving late puts it back.
+        val stoppedBefore = stopping
         stopping = true
         locks.release()
         val host = job
@@ -1262,11 +1340,13 @@ class DownloadService : Service() {
         // service is actually in the foreground with, and an earlier refresh may have replaced it
         // with an ordinary one of the same id, which that flag leaves exactly where it is.
         val _ = runCatching { notifier().cancel(SUMMARY_ID) }
+        clearVideoNotifications()
+        if (pausedInShade && !stoppedBefore) { val _ = runCatching { sayHeld(goesOn = false) } }
         stopSelf(lastStartId)
     }
 
     /** Something moving, queued, held for the player, or waiting on the world to change. */
-    internal fun hasWork(): Boolean =
+    internal fun hasWork(): Boolean = opening ||
         synchronized(lock) { running.isNotEmpty() || waiting.isNotEmpty() || heldMoves.isNotEmpty() } ||
             OfflineDownloads.active.value.values.any {
                 it.stage == OfflineDownloads.Stage.Offline || it.stage == OfflineDownloads.Stage.NoWifi ||
@@ -1352,17 +1432,25 @@ class DownloadService : Service() {
     private fun refresh() {
         val _ = runCatching { keepAwake() }
         val _ = runCatching { reportToJob() }
-        // Nothing draws the summary again once it has been taken down. The per-video notifications
-        // are a different matter: "downloaded" and "did not finish" are posted as the queue empties
-        // and are meant to outlive the service.
+        // Nothing draws these again once they have been taken down.
         val _ = runCatching {
-            if (!stopping) com.tmplayer.data.ProfileNotifications.post(this, SUMMARY_ID, ongoing(), com.tmplayer.data.ProfileNotifications.Kind.Ongoing)
+            if (stopping) return@runCatching
+            com.tmplayer.data.ProfileNotifications.post(this, SUMMARY_ID, ongoing(), com.tmplayer.data.ProfileNotifications.Kind.Ongoing)
             perVideoNotifications()
         }
     }
 
+    /** The rows a notification speaks of: a failed one had its own ([settled]). */
+    private fun shownRows() = OfflineDownloads.ordered.filter { it.stage != OfflineDownloads.Stage.Failed }
+
+    private fun clearVideoNotifications() {
+        lines.keys.toList().forEach { id -> val _ = runCatching { notifier().cancel(id.notificationId()) } }
+        lines.clear()
+    }
+
     /**
-     * One notification per video, under the summary, saying which is which.
+     * One notification per video, under the summary, saying which is which. With one video the
+     * summary is that video's, and nothing is posted here.
      *
      * The summary alone cannot answer the question the viewer has when they queue three videos:
      * not "how far along is this" but "did it take all three, and which one is it on". A count in
@@ -1377,44 +1465,43 @@ class DownloadService : Service() {
      * complaint.
      */
     private fun perVideoNotifications() {
-        val rows = OfflineDownloads.ordered
+        val rows = shownRows()
+        if (rows.size < 2) return clearVideoNotifications()
         val queued = rows.filter { it.stage == OfflineDownloads.Stage.Queued }
 
         for (row in rows) {
-            // Failures already have a notification of their own, posted once, that outlives the
-            // service. A second one saying the same thing is not twice as informative.
-            if (row.stage == OfflineDownloads.Stage.Failed) continue
-            val line = when (row.stage) {
-                OfflineDownloads.Stage.Running -> listOfNotNull(
-                    row.fraction?.let { Translator.messages.formatter.percent(it.toDouble()) },
-                    if (row.totalBytes > 0) {
-                        L.commonOfTotal(done = bytes(row.downloadedBytes), total = bytes(row.totalBytes))
-                    } else {
-                        bytes(row.downloadedBytes)
-                    },
-                    Translator.messages.formatter.eta(row.remainingSeconds).ifEmpty { null },
-                ).joinToString(DOT)
-                OfflineDownloads.Stage.Queued -> {
-                    val place = queued.indexOfFirst { it.fileId == row.fileId }
-                    if (place <= 0) L.downloadsNextInQueue else L.downloadsPlaceInQueue(place = place + 1)
-                }
-                OfflineDownloads.Stage.Paused -> L.downloadsPaused
-                OfflineDownloads.Stage.Offline -> L.downloadsWaitingConnection
-                OfflineDownloads.Stage.NoWifi -> L.downloadsWaitingWifi
-                OfflineDownloads.Stage.Yielding -> L.downloadsWaitingPlayback
-                OfflineDownloads.Stage.Moving ->
-                    if (row.heldByPlayer) L.downloadsFinishesAfterPlayback else L.downloadsMovingIntoDownloads
-                OfflineDownloads.Stage.Failed -> continue
-            }
+            val line = rowLine(row, queued.indexOfFirst { it.fileId == row.fileId })
             if (lines[row.fileId] == line) continue
             lines[row.fileId] = line
             com.tmplayer.data.ProfileNotifications.post(this, row.fileId.notificationId(), videoNotification(row, line), com.tmplayer.data.ProfileNotifications.Kind.Ongoing, synchronized(lock) { stampOf(row.fileId) })
         }
 
-        // Anything that has left the list takes its notification with it: a finished video's row
-        // is replaced by the "Downloaded" one on the same id, and a cancelled one has none.
+        // Whatever has left the list had its notification taken down by what ended it.
         val live = rows.map { it.fileId }.toSet()
         lines.keys.retainAll(live)
+    }
+
+    /** One video's state in a line. [place] is where it stands among those waiting their turn. */
+    private fun rowLine(row: OfflineDownloads.Progress, place: Int): String {
+        val percent = row.fraction?.let { Translator.messages.formatter.percent(it.toDouble()) }
+        val size = if (row.totalBytes > 0) {
+            L.commonOfTotal(done = bytes(row.downloadedBytes), total = bytes(row.totalBytes))
+        } else {
+            bytes(row.downloadedBytes)
+        }
+        return when (row.stage) {
+            OfflineDownloads.Stage.Running ->
+                listOfNotNull(percent, size, Translator.messages.formatter.eta(row.remainingSeconds).ifEmpty { null }).joinToString(DOT)
+            OfflineDownloads.Stage.Queued -> if (place <= 0) L.downloadsNextInQueue else L.downloadsPlaceInQueue(place = place + 1)
+            OfflineDownloads.Stage.Paused ->
+                listOfNotNull(if (row.interrupted) L.downloadsContinuesByItself else L.downloadsPaused, percent, size).joinToString(DOT)
+            OfflineDownloads.Stage.Offline -> L.downloadsWaitingConnection
+            OfflineDownloads.Stage.NoWifi -> L.downloadsWaitingWifi
+            OfflineDownloads.Stage.Yielding -> L.downloadsWaitingPlayback
+            OfflineDownloads.Stage.Moving ->
+                if (row.heldByPlayer) L.downloadsFinishesAfterPlayback else L.downloadsMovingIntoDownloads
+            OfflineDownloads.Stage.Failed -> row.failure.orEmpty()
+        }
     }
 
     private fun videoNotification(
@@ -1436,33 +1523,8 @@ class DownloadService : Service() {
                     // the thing the viewer is deciding whether to wait for.
                     setProgress(100, (fraction * 100).toInt(), false)
                 }
-                addAction(
-                    action(
-                        icon = R.drawable.ic_notify_cancel,
-                        label = L.commonCancel,
-                        action = ACTION_CANCEL,
-                        fileId = row.fileId,
-                    ),
-                )
-                if (row.stage == OfflineDownloads.Stage.Running) {
-                    addAction(
-                        action(
-                            icon = R.drawable.ic_notify_pause,
-                            label = L.commonPause,
-                            action = ACTION_PAUSE,
-                            fileId = row.fileId,
-                        ),
-                    )
-                } else if (!row.busy) {
-                    addAction(
-                        action(
-                            icon = R.drawable.ic_notify_resume,
-                            label = L.commonResume,
-                            action = ACTION_RESUME,
-                            fileId = row.fileId,
-                        ),
-                    )
-                }
+                if (running) addAction(pauseAction(row)) else if (!row.busy) addAction(resumeAction(1, row))
+                addAction(cancelAction(1, row))
             }
             .build()
     }
@@ -1478,7 +1540,8 @@ class DownloadService : Service() {
      * shade: this one, and how many after it.
      */
     private fun ongoing(): Notification {
-        val rows = OfflineDownloads.ordered.filter { it.stage != OfflineDownloads.Stage.Failed }
+        val rows = shownRows()
+        val only = rows.singleOrNull()
         val current = rows.firstOrNull { it.stage == OfflineDownloads.Stage.Running }
         val queued = rows.count { it.stage == OfflineDownloads.Stage.Queued }
         val paused = rows.count { it.stage == OfflineDownloads.Stage.Paused }
@@ -1486,7 +1549,21 @@ class DownloadService : Service() {
         val noWifi = rows.count { it.stage == OfflineDownloads.Stage.NoWifi }
         val yielded = rows.count { it.stage == OfflineDownloads.Stage.Yielding }
         val moving = rows.count { it.stage == OfflineDownloads.Stage.Moving }
-        val builder = builder().setOngoing(true).setGroup(GROUP).setGroupSummary(true)
+        val builder = builder().setOngoing(true)
+        if (rows.size > 1) builder.setGroup(GROUP).setGroupSummary(true)
+
+        // One video, and it is not coming down now: its name and what it waits for.
+        if (only != null && current == null) {
+            val moves = only.stage == OfflineDownloads.Stage.Moving
+            val share = only.fraction?.takeIf { !moves && only.downloadedBytes > 0 }
+            return builder
+                .setContentTitle(only.title)
+                .setContentText(rowLine(only, 0))
+                .setProgress(if (share == null) 0 else 100, ((share ?: 0f) * 100).toInt(), moves && !only.heldByPlayer)
+                .apply { if (only.busy && !moves) addAction(pauseAction(only)) else if (!only.busy) addAction(resumeAction(1, only)) }
+                .addAction(cancelAction(1, only))
+                .build()
+        }
 
         if (current == null && moving > 0 && queued == 0) {
             // Fetched, and waiting for the player or being moved: the last stage of the queue.
@@ -1574,8 +1651,8 @@ class DownloadService : Service() {
             .setContentText(line)
             .setSubText(Translator.messages.formatter.eta(current.remainingSeconds).ifEmpty { null })
             .setProgress(100, ((fraction ?: 0f) * 100).toInt(), fraction == null)
-            .addAction(pauseAction())
-            .addAction(cancelAction(rows.size))
+            .addAction(pauseAction(only))
+            .addAction(cancelAction(rows.size, only))
             .build()
     }
 
@@ -1591,22 +1668,25 @@ class DownloadService : Service() {
      * several videos, and no honest way to choose between them from here. Holding just one is done
      * from its own row in the Downloads screen, which has the space to name it.
      */
-    private fun pauseAction(): Notification.Action = action(
+    private fun pauseAction(only: OfflineDownloads.Progress? = null): Notification.Action = action(
         icon = R.drawable.ic_notify_pause,
         label = L.commonPause,
         action = ACTION_PAUSE,
+        fileId = only?.fileId ?: EVERYTHING,
     )
 
-    private fun resumeAction(paused: Int): Notification.Action = action(
+    private fun resumeAction(paused: Int, only: OfflineDownloads.Progress? = null): Notification.Action = action(
         icon = R.drawable.ic_notify_resume,
         label = if (paused > 1) L.commonResumeAll else L.commonResume,
         action = ACTION_RESUME,
+        fileId = only?.fileId ?: EVERYTHING,
     )
 
-    private fun cancelAction(rows: Int): Notification.Action = action(
+    private fun cancelAction(rows: Int, only: OfflineDownloads.Progress? = null): Notification.Action = action(
         icon = R.drawable.ic_notify_cancel,
         label = if (rows > 1) L.commonCancelAll else L.commonCancel,
         action = ACTION_CANCEL,
+        fileId = only?.fileId ?: EVERYTHING,
     )
 
     private fun action(
@@ -1619,6 +1699,7 @@ class DownloadService : Service() {
         val intent = Intent(this, DownloadService::class.java).apply {
             this.action = action
             putExtra(EXTRA_FILE_ID, fileId)
+            putExtra(EXTRA_IN_SHADE, true)
         }
         val pending = PendingIntent.getService(
             this,
@@ -1669,6 +1750,9 @@ class DownloadService : Service() {
 
         /** Several file ids at once: Try again on a finished downloads notification. */
         const val EXTRA_FILE_IDS = "fileIds"
+
+        /** The press came from this service's own notification. */
+        internal const val EXTRA_IN_SHADE = "inShade"
         const val EXTRA_TITLE = "title"
         const val EXTRA_SIZE = "size"
         const val EXTRA_CHAT_ID = "chatId"
@@ -1684,7 +1768,9 @@ class DownloadService : Service() {
         /** Ties the per-video notifications to the summary, so the shade shows one entry. */
         private const val GROUP = "com.tmplayer.downloads"
         internal const val SUMMARY_ID = 4200
-        private const val STOPPED_ID = SUMMARY_ID - 1
+
+        /** Of downloads nothing moves now: the system's time ran out, or Pause in the shade. Not [SUMMARY_ID], which goes with the job. */
+        internal const val HELD_ID = SUMMARY_ID - 1
 
         /**
          * How many videos are fetched at once.
@@ -1709,7 +1795,7 @@ class DownloadService : Service() {
         @Volatile internal var connectWaitMs = 120_000L
 
         /** Between TDLib saying it is connected and a waiting row going back, so nothing spins. */
-        private const val RELINE_MS = 5_000L
+        private const val RELINE_MS = 1_000L
 
         /** What TDLib says when a newer request for the same file replaced this one. */
         private const val TAKEN_OVER = "Canceled by another downloadFile"

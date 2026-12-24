@@ -701,7 +701,7 @@ fun DownloadsScreen(
                 Td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes)
             }.getOrNull() ?: return@withContext false
             if (!com.tmplayer.data.OwnedSessions.mayAct(owner)) return@withContext false
-            val _ = runCatchingCancellable { Td.deleteFile(fileId) }.logFailure("DownloadsScreen", "deleteFile")
+            val _ = runCatchingCancellable { Td.deleteFile(fileId, "removed by the viewer") }.logFailure("DownloadsScreen", "deleteFile")
             val left = runCatchingCancellable { Td.localDownloadedBytes(fileId) }.getOrDefault(0L)
             if (left > 0) return@withContext false
             settings.forgetCachedVideo(record.chatId, record.messageId)
@@ -1387,7 +1387,7 @@ fun DownloadsScreen(
         if (cachedRows.isNotEmpty() && autoSavedState.shown) {
             item(key = "auto-note") {
                 com.tmplayer.ui.browse.TvHintRow(
-                    text = L.downloadsAutoSavedNote,
+                    text = L.downloadsCachedNote,
                     button = L.commonDismiss,
                     icon = TmIcons.Info,
                     modifier = Modifier.focusProperties { left = FocusRequester.Cancel; right = FocusRequester.Cancel },
@@ -2427,7 +2427,7 @@ internal fun ActiveDownloadCard(
                 .takeIf { progress.downloadedBytes > 0 },
         ).joinToString(DOT)
         OfflineDownloads.Stage.Paused -> listOfNotNull(
-            s.downloadsPaused,
+            if (progress.interrupted) s.downloadsContinuesByItself else s.downloadsPaused,
             fraction?.let { s.formatter.percent(it.toDouble()) },
             size,
         ).joinToString(DOT)

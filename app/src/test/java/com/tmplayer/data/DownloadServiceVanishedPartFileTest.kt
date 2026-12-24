@@ -6,6 +6,8 @@ import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -254,5 +256,96 @@ class DownloadServiceVanishedPartFileTest {
         val _ = LegacyDownloads(settings, { dir.resolve("Downloads") }).migrateOnce()
         assertTrue(others.isFile && own.isFile)
         assertEquals("tried again next launch", false, settings.downloadsMigratedNow())
+    }
+
+    @Test
+    fun `a download never begins at byte 0, where TDLib forgets on a pause what it had not checked`() {
+        telegram.files[12] = FakeTelegram.Held(2_000_000, dir.resolve("part").apply { writeBytes(ByteArray(900_000)) })
+        telegram.messages[2L] = 12 to 2_000_000L
+        telegram.install()
+        start(request(7, 2))
+        await(12)
+        assertTrue(telegram.fetchedFrom.isNotEmpty())
+        assertTrue("began at ${telegram.fetchedFrom}", telegram.fetchedFrom.all { it == DownloadRequest.FETCH_FROM && it > 0 })
+    }
+
+    /** Part of the video on disk, and a download TDLib may still be running for it. */
+    private fun partWay() {
+        telegram.files[12] = FakeTelegram.Held(2_000_000, dir.resolve("part").apply { writeBytes(ByteArray(900_000)) })
+        telegram.messages[2L] = 12 to 2_000_000L
+        telegram.install()
+    }
+
+    private fun asked() = telegram.calls.toList().filter { it == "cancelDownloadFile" || it == "downloadFile" }
+
+    @Test
+    fun `a download TDLib already runs is cancelled before the fetch from byte 1`() {
+        partWay()
+        start(request(7, 2))
+        await(12)
+        assertEquals(listOf("cancelDownloadFile", "downloadFile"), asked())
+        assertTrue(dir.resolve("part").isFile)
+    }
+
+    @Test
+    fun `nothing is cancelled or asked while a player reads the file`() {
+        partWay()
+        val companion = com.tmplayer.player.TdByteWindow.Companion
+        fun call(name: String, vararg args: Any): Any? = companion.javaClass.declaredMethods.single { it.name == name }
+            .apply { isAccessible = true }.invoke(companion, *args)
+        val playhead = call("takePlayhead", Accounts.stamp, 12)!!
+        try {
+            start(request(7, 2))
+            Thread.sleep(500)
+            assertEquals(emptyList<String>(), asked())
+        } finally {
+            call("letGo", playhead)
+        }
+        await(12)
+        assertEquals(listOf("cancelDownloadFile", "downloadFile"), asked())
+    }
+
+    @Test
+    fun `a fetch Telegram answers ends in Downloads, the row gone`() {
+        partWay()
+        telegram.arrivesIn = dir
+        start(request(7, 2))
+        val settings = SettingsStore(context)
+        val end = System.currentTimeMillis() + 10_000
+        while ((12 in OfflineDownloads.active.value || "deleteFile" !in telegram.calls.toList()) && System.currentTimeMillis() < end) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
+        try {
+            assertTrue(OfflineDownloads.active.value.isEmpty())
+            val path = runBlocking { settings.downloadRecord(7, 2) }?.localPath
+            assertEquals(2_000_000L, File(path!!).length())
+        } finally {
+            runBlocking { settings.forgetDownload(7, 2) }
+        }
+    }
+
+    @Test
+    fun `a row moved to its new file id keeps the figure of what is on the disk`() {
+        telegram.whole(12, thumb())
+        telegram.files[88] = FakeTelegram.Held(2_000_000, dir.resolve("part").apply { writeBytes(ByteArray(900_000)) })
+        telegram.messages[2L] = 88 to 2_000_000L
+        telegram.install()
+        val seen = java.util.Collections.synchronizedList(mutableListOf<Long>())
+        val watcher = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+        val _ = watcher.launch { OfflineDownloads.active.collect { rows -> rows[88]?.let { seen += it.downloadedBytes } } }
+        start(request(7, 2))
+        await(88)
+        watcher.cancel()
+        assertEquals(setOf(900_000L), seen.toSet())
+    }
+
+    @Test
+    fun `the network let through again has TDLib reopen its line at once`() {
+        telegram.install()
+        Td.onNetworkUnblocked()
+        val end = System.currentTimeMillis() + 5_000
+        while ("setNetworkType" !in telegram.calls.toList() && System.currentTimeMillis() < end) Thread.sleep(20)
+        assertTrue("setNetworkType" in telegram.calls.toList())
     }
 }

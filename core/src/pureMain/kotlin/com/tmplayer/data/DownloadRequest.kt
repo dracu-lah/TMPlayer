@@ -105,5 +105,18 @@ data class DownloadRequest(
         private const val ROW = ''
 
         private const val FIELDS = 9
+
+        /**
+         * Where a download asks TDLib to begin: the second byte, which is in the same first part, so
+         * the whole file comes all the same.
+         *
+         * From byte 0 TDLib tells Telegram it takes a CDN's copy (`FileDownloader::start_part`). For a
+         * file from a CDN it writes down only the parts it has checked in one run from the start
+         * (`PartsManager::get_bitmask`), while the size it reports counts them all. What was ahead of
+         * the check, or behind a gap, is forgotten when the download is paused, and fetched again:
+         * 326 MB came back as 262. From any other byte the file comes from Telegram itself and every
+         * part is written down as it lands.
+         */
+        const val FETCH_FROM = 1L
     }
 }

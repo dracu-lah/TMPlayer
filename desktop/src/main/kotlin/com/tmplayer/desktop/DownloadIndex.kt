@@ -114,7 +114,7 @@ object DownloadIndex {
             }
             // After the lookup, which suspends (HX88).
             if (!com.tmplayer.data.OwnedSessions.mayAct(owner)) return@withContext false
-            if (id != null) { val _ = runCatchingCancellable { Td.deleteFile(id) }.logFailure("DownloadIndex", "deleteFile") }
+            if (id != null) { val _ = runCatchingCancellable { Td.deleteFile(id, "a download was removed") }.logFailure("DownloadIndex", "deleteFile") }
         }
         val _ = runCatchingCancellable { settings.forgetDownload(record.chatId, record.messageId, owner = owner) }.logFailure("DownloadIndex", "settings.forgetDownload")
         true

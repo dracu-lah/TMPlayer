@@ -2,10 +2,14 @@ package com.tmplayer.data
 
 import com.tmplayer.i18n.L
 import com.tmplayer.platform.Logger
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -502,7 +506,7 @@ object OfflineDownloads {
             val marked = if (interruptedFolders.add(owner.folder)) restored.keys.intersect(busy.ids) else emptySet()
             kills = if (marked.isEmpty()) 0 else (busy.kills + 1).coerceAtMost(DownloadBusy.MAX_KILLS)
             val resumable = if (kills < DownloadBusy.MAX_KILLS) marked else emptySet()
-            _active.value = restored.mapValues { (id, row) -> row.copy(interrupted = id in resumable) } + _active.value
+            _active.update { restored.mapValues { (id, row) -> row.copy(interrupted = id in resumable) } + it }
             rowsOwner = owner
             restoredFor = owner to generation
             true
@@ -512,6 +516,42 @@ object OfflineDownloads {
         // they went meanwhile (a switch or a session end after the merge).
         afterMerge?.invoke()
         persistQueue(settings, database = marker, onlyFor = owner to generation)
+        // Apart, so a launch or a press on a notification never waits for Telegram's answers.
+        val _ = figures.launch { measureRestored(owner, generation, restored.values.filter { it.downloadedBytes == 0L }) }
+    }
+
+    /** A test's place to act between a measured row being read and written. */
+    internal var beforeMeasuredWrite: (() -> Unit)? = null
+
+    private val figures = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /**
+     * What is on disk of restored rows whose stored id TDLib does not know in this run: a part file
+     * is there all the same, and the row read "0 MB" until Resume. The message gives the file's id
+     * in this run, and with it the figure. The row keeps its stored id, which Resume moves.
+     */
+    private suspend fun measureRestored(owner: AccountStamp, generation: Long, rows: List<Progress>) {
+        if (rows.isEmpty() || Td.sessionFor(owner) == null) return
+        for (row in rows) {
+            val request = row.request
+            val done = runCatchingCancellable {
+                val fileId = Td.provenFileId(request.chatId, request.messageId, request.fileId, request.sizeBytes)
+                if (fileId == null) 0L else Td.localDownloadedBytes(fileId)
+            }.logFailure("OfflineDownloads", "measure a restored row").getOrDefault(0L)
+            synchronized(this) {
+                if (Accounts.stamp != owner || rowsGeneration != generation) return
+                // Checked inside the update: [forget] takes no lock, and a row it removed stays gone.
+                _active.update { map ->
+                    val now = map[request.fileId]
+                    beforeMeasuredWrite?.invoke()
+                    if (done > 0 && now != null && now.request == request && now.downloadedBytes == 0L) {
+                        map + (request.fileId to now.copy(downloadedBytes = done))
+                    } else {
+                        map
+                    }
+                }
+            }
+        }
     }
 
     /**
@@ -534,7 +574,7 @@ object OfflineDownloads {
         Td.cancelDownload(fileId)
         val cached = runCatching { settings.cachedVideosNow() }.getOrNull() ?: return false
         if (cached.any { it.fileId == fileId || it.chatId to it.messageId == message }) return false
-        Td.deleteFile(fileId)
+        Td.deleteFile(fileId, "an unfinished download was removed by the viewer")
         return Td.localDownloadedBytes(fileId) <= 0
     }
 

@@ -774,6 +774,7 @@
     "chart_of_total": "/ {total}",
     "choose_to_delete": "삭제할 다운로드 선택",
     "choose_to_delete_detail": "더 이상 필요 없는 항목에 체크하세요",
+    "continues_by_itself": "저절로 이어져요",
     "delete_all": "모두 삭제",
     "delete_all_body": "{count, plural, other {다운로드 #개를 삭제하고 {size}를 확보해요. Telegram에 영상이 남아 있어서 다시 다운로드할 수 있어요.}}",
     "delete_all_title": "모든 다운로드를 삭제할까요?",

@@ -68,7 +68,7 @@ class ReloadTargetTest {
         val body = (if (here.exists()) here else File("app/${here.path}")).readText()
             .substringAfter("private fun reloadFromScratch() {").substringBefore("\n    }\n")
         assertTrue("reloadTarget(" in body)
-        assertTrue("Td.deleteFile(target)" in body)
-        assertFalse("Td.deleteFile(fileId)" in body)
+        assertTrue("Td.deleteFile(target, " in body)
+        assertFalse("Td.deleteFile(fileId" in body)
     }
 }

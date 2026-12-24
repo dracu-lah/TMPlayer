@@ -774,6 +774,7 @@
     "chart_of_total": "z {total}",
     "choose_to_delete": "Wybierz pobrane do usunięcia",
     "choose_to_delete_detail": "Zaznacz te, których już nie potrzebujesz",
+    "continues_by_itself": "Wznowi się samo",
     "delete_all": "Usuń wszystko",
     "delete_all_body": "{count, plural, one {Usuwa # pobrany plik i zwalnia {size}. Telegram zachowuje wideo, więc możesz je pobrać ponownie.} few {Usuwa # pobrane pliki i zwalnia {size}. Telegram zachowuje wideo, więc możesz je pobrać ponownie.} many {Usuwa # pobranych plików i zwalnia {size}. Telegram zachowuje wideo, więc możesz je pobrać ponownie.} other {Usuwa # pobranego pliku i zwalnia {size}. Telegram zachowuje wideo, więc możesz je pobrać ponownie.}}",
     "delete_all_title": "Usunąć wszystkie pobrane?",

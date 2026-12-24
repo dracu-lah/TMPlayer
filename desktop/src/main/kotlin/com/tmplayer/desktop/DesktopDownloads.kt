@@ -5,6 +5,7 @@ import com.tmplayer.data.AccountStamp
 import com.tmplayer.data.Accounts
 import com.tmplayer.data.CacheShelf
 import com.tmplayer.data.DownloadStamps
+import com.tmplayer.data.logFailure
 import com.tmplayer.data.OwnedSessions
 import com.tmplayer.data.ChatGate
 import com.tmplayer.data.DownloadResults
@@ -20,6 +21,7 @@ import com.tmplayer.data.DownloadYieldController
 import com.tmplayer.data.Failures
 import com.tmplayer.data.LocalFileAvailability
 import com.tmplayer.data.OfflineDownloads
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.Td
 import com.tmplayer.data.TelegramQualities
@@ -30,6 +32,7 @@ import com.tmplayer.platform.Logger
 import com.tmplayer.platform.NoTransferNotifier
 import com.tmplayer.platform.TransferNotifier
 import com.tmplayer.player.StreamStats
+import com.tmplayer.player.TdByteWindow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -471,23 +474,46 @@ class DesktopDownloadRunner(
         // TDLib allows one synchronous request per file: the player asking for the same video from
         // a seek position replaces this one. That is somebody else's request arriving, not this
         // download failing, so the request is made again.
-        for (attempt in 1..MAX_TAKEOVERS) {
+        var takeovers = 0
+        // A download TDLib already runs for this file, from a player now closed, would ignore the
+        // offset below ([DownloadRequest.FETCH_FROM]): cancelled first, the bytes stay on disk.
+        var anothers = true
+        while (true) {
+            // While a player streams this file the download is the player's, and the row says it
+            // waits: taking it back would starve the reads, and a pause could then lose parts.
+            if (TdByteWindow.isStreaming(request.fileId)) {
+                anothers = true
+                while (TdByteWindow.isStreaming(request.fileId)) {
+                    ownRows { OfflineDownloads.stage(request.fileId, OfflineDownloads.Stage.Yielding, onlyFrom = OfflineDownloads.Stage.Running) }
+                    delay(TAKEOVER_BACKOFF_MS)
+                }
+                ownRows {
+                    OfflineDownloads.stage(request.fileId, OfflineDownloads.Stage.Running, onlyFrom = OfflineDownloads.Stage.Yielding)
+                    OfflineDownloads.stage(request.fileId, OfflineDownloads.Stage.Running, onlyFrom = OfflineDownloads.Stage.Offline)
+                }
+            }
+            if (anothers) {
+                anothers = false
+                val _ = runCatchingCancellable { session.client.cancelDownloadFile(request.fileId, onlyIfPending = false) }
+                    .logFailure(TAG, "cancelDownloadFile")
+            }
             val result = runCatching {
                 session.client.downloadFile(
                     fileId = request.fileId,
                     priority = DOWNLOAD_PRIORITY,
-                    offset = 0,
+                    offset = DownloadRequest.FETCH_FROM,
                     limit = 0,
                     synchronous = true,
                 )
             }
             (result.exceptionOrNull() as? CancellationException)?.let { throw it }
             error = result.exceptionOrNull()?.message ?: result.getOrNull()?.errorMessage
-            if (error == null || !error.contains(TAKEN_OVER, ignoreCase = true)) break
+            if (error?.contains(TAKEN_OVER, ignoreCase = true) != true) break
             if (Td.localFileAvailability(request.fileId) == LocalFileAvailability.Complete) {
                 error = null
                 break
             }
+            if (++takeovers >= MAX_TAKEOVERS) break
             delay(TAKEOVER_BACKOFF_MS)
         }
         ticker.cancel()
@@ -687,7 +713,7 @@ class DesktopDownloadRunner(
             // just left its directory, is told so instead of finding out on the next stream. Only
             // while its profile's client is the live one (invariant 3).
             val _ = runCatching { settings.forgetCachedVideo(request.chatId, request.messageId) }
-            if (OwnedSessions.mayAct(owner)) { val _ = runCatching { Td.deleteFile(fileId) } }
+            if (OwnedSessions.mayAct(owner)) { val _ = runCatching { Td.deleteFile(fileId, "it is in Downloads now") } }
             synchronized(lock) {
                 requests.remove(fileId)
                 stamps.forget(fileId)

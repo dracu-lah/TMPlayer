@@ -53,7 +53,7 @@ class DownloadJob : JobService() {
     private var connection: ServiceConnection? = null
 
     /** For tests: what reads the queue before the service is bound (TDLib is not in a test). */
-    internal var prepare: suspend (Context) -> Boolean? = ::readQueue
+    internal var prepare: suspend (Context) -> Boolean? = ::openQueue
 
     /** For tests: the answer given to [jobFinished]. */
     internal var onFinished: (again: Boolean) -> Unit = {}
@@ -62,6 +62,7 @@ class DownloadJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         active = true
         // First, before anything that can wait: ten seconds, or the system calls it an ANR.
+        val _ = runCatching { ProfileNotifications.cancel(this, DownloadService.HELD_ID) }
         val _ = runCatching {
             setNotification(params, DownloadService.SUMMARY_ID, starting(), JOB_END_NOTIFICATION_POLICY_REMOVE)
         }.onFailure { Log.w(TAG, "the job's notification was refused", it) }
@@ -90,21 +91,6 @@ class DownloadJob : JobService() {
             }
         })
         service.resumeFromJob(rowsToResume())
-    }
-
-    /** Null when the queue is read and can run, else whether the job is to be tried again. */
-    private suspend fun readQueue(context: Context): Boolean? {
-        // A run that crashes soon after opening starts nothing by itself (SafeMode).
-        if (SafeMode.active) return false
-        // The job may be all that started the process: the queue is read before anything runs.
-        Td.start(context)
-        if (Td.sessionFor(Accounts.stamp, CONNECT_WAIT_MS) == null) {
-            // Signed out has nothing to wait for; anything else is tried again later.
-            val auth = Td.auth.value
-            return auth == AuthState.Ready || auth == AuthState.Connecting
-        }
-        OfflineDownloads.restore(context)
-        return if (OfflineDownloads.rowsOwner == Accounts.stamp) null else true
     }
 
     private suspend fun bind(): DownloadService? {
@@ -179,6 +165,21 @@ class DownloadJob : JobService() {
         /** What a stop of the job left to carry on, and for which profile; this process only. */
         @Volatile internal var stopped: Pair<AccountStamp, Set<Int>>? = null
 
+        /** Null when the queue is read and can run, else whether the job is to be tried again. */
+        internal suspend fun openQueue(context: Context): Boolean? {
+            // A run that crashes soon after opening starts nothing by itself (SafeMode).
+            if (SafeMode.active) return false
+            // The job may be all that started the process: the queue is read before anything runs.
+            Td.start(context)
+            if (Td.sessionFor(Accounts.stamp, CONNECT_WAIT_MS) == null) {
+                // Signed out has nothing to wait for; anything else is tried again later.
+                val auth = Td.auth.value
+                return auth == AuthState.Ready || auth == AuthState.Connecting
+            }
+            OfflineDownloads.restore(context)
+            return if (OfflineDownloads.rowsOwner == Accounts.stamp) null else true
+        }
+
         /**
          * The rows a run of the job carries on: what an earlier stop of it left, and, when the open
          * profile is not behind its PIN, what a kill or a restart cut off (the rule of BG-1e).
@@ -207,6 +208,8 @@ class DownloadJob : JobService() {
                     .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                     .setEstimatedNetworkBytes(if (bytes > 0) bytes else JobInfo.NETWORK_BYTES_UNKNOWN.toLong(), 0)
                     .setPersisted(true)
+                    // The shortest wait Android allows after it stopped the job, instead of 30 s and doubling.
+                    .setBackoffCriteria(JobInfo.DEFAULT_INITIAL_BACKOFF_MILLIS / 3, JobInfo.BACKOFF_POLICY_LINEAR)
                     .build()
                 context.getSystemService(JobScheduler::class.java).schedule(info) == JobScheduler.RESULT_SUCCESS
             }.onFailure { Log.w(TAG, "the download job was not scheduled", it) }.getOrDefault(false)

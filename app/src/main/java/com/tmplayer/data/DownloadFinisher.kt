@@ -140,7 +140,7 @@ class DownloadFinisher(
         // waiting for it to notice. Nothing asks TDLib to stream this file again: the index is
         // asked first everywhere.
         // Only for the profile whose file it is (HX88).
-        if (runCatching { OwnedSessions.ensure() }.isSuccess) { val _ = runCatchingCancellable { td.deleteFile(fileId) }.logFailure("DownloadFinisher", "deleteFile") }
+        if (runCatching { OwnedSessions.ensure() }.isSuccess) { val _ = runCatchingCancellable { td.deleteFile(fileId) }.logFailure("DownloadFinisher", "deleteFile"); com.tmplayer.platform.Logger.i("DownloadFinisher", "Telegram's copy of file $fileId let go: it is in Downloads now") }
         return Outcome.Moved(target)
     }
 
@@ -243,7 +243,7 @@ class DownloadFinisher(
         DownloadsLanded.note()
         val _ = runCatchingCancellable { settings.forgetCachedVideo(request.chatId, request.messageId) }.logFailure("DownloadFinisher", "settings.forgetCachedVideo")
         // Only for the profile whose file it is (HX88).
-        if (runCatching { OwnedSessions.ensure() }.isSuccess) { val _ = runCatchingCancellable { td.deleteFile(fileId) }.logFailure("DownloadFinisher", "deleteFile") }
+        if (runCatching { OwnedSessions.ensure() }.isSuccess) { val _ = runCatchingCancellable { td.deleteFile(fileId) }.logFailure("DownloadFinisher", "deleteFile"); com.tmplayer.platform.Logger.i("DownloadFinisher", "Telegram's copy of file $fileId let go: it is in Downloads now") }
         val _ = runCatching { source.delete() }
         return Outcome.MovedToTree(uri)
     }

@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -292,6 +293,19 @@ class VanishedPartFileTest {
     }
 
     @Test
+    fun `a row restored under an id TDLib no longer knows shows what is on disk`() = runBlocking {
+        telegram.files[88] = FakeTelegram.Held(2_000_000, file("temp/88", 900_000))
+        telegram.messages[2L] = 88 to 2_000_000L
+        telegram.install()
+        settings.saveDownloadQueue(listOf(DownloadRequest.from(item(12, 2L), "Chat")), database = "db")
+        OfflineDownloads.restore(settings, database = "db")
+        val end = System.currentTimeMillis() + 10_000
+        while (OfflineDownloads.active.value[12]?.downloadedBytes == 0L && System.currentTimeMillis() < end) Thread.sleep(20)
+        assertEquals(900_000L, OfflineDownloads.active.value[12]?.downloadedBytes)
+        assertEquals(OfflineDownloads.Stage.Paused, OfflineDownloads.active.value[12]?.stage)
+    }
+
+    @Test
     fun `the launch sweep keeps the part file of a half watched lighter copy`() = runBlocking {
         for (known in listOf(true, false)) {
             val copy = TelegramQuality(101, 854, 480, "h264", if (known) 300_000 else 0)
@@ -441,5 +455,75 @@ class VanishedPartFileTest {
         remember(12, 2L)
         assertEquals(false, OfflineDownloads.deletePart(settings, DownloadRequest.from(item(12, 2L), "Chat")))
         assertTrue(own.exists())
+    }
+
+    private val gb = 1L shl 30
+
+    @Test
+    fun `with room to spare a half watched video is still there after another one is played`() = runBlocking {
+        val part = file("temp/75", 424_000)
+        val run = Run(mapOf(1425 to part, 90 to file("temp/78", 10)), mapOf(1L to 1425, 3L to 90))
+        val rules = rules(run, rule = CacheRule.WhileRoom(freeBytes = 17 * gb / 2, totalBytes = 128 * gb))
+        rules.claim(item(1425, 1L), "Chat")
+        rules.claim(item(90, 3L), "Chat")
+        assertTrue("the part file is still there", part.exists())
+        assertEquals(setOf(1L, 3L), settings.cachedVideosNow().map { it.messageId }.toSet())
+    }
+
+    @Test
+    fun `with no room to spare only the last video played is kept`() = runBlocking {
+        val part = file("temp/75", 424_000)
+        val run = Run(mapOf(1425 to part, 90 to file("temp/78", 10)), mapOf(1L to 1425, 3L to 90))
+        val rules = rules(run, rule = CacheRule.WhileRoom(freeBytes = 3 * gb, totalBytes = 128 * gb))
+        rules.claim(item(1425, 1L), "Chat")
+        rules.claim(item(90, 3L), "Chat")
+        assertFalse(part.exists())
+        assertEquals(listOf(3L), settings.cachedVideosNow().map { it.messageId })
+    }
+
+    @Test
+    fun `a video Telegram no longer shows is let go of after a week, its file untouched`() = runBlocking {
+        val part = file("temp/75", 424_000)
+        val room = CacheRule.WhileRoom(freeBytes = 100 * gb, totalBytes = 128 * gb)
+        rules(Run(mapOf(1425 to part), mapOf(1L to 1425)), rule = room).claim(item(1425, 1L), "Chat")
+        val gone = Run(mapOf(1425 to part, 90 to file("temp/78", 10)), mapOf(3L to 90))
+        rules(gone, rule = room).claim(item(90, 3L), "Chat")
+        assertEquals(setOf(1L, 3L), settings.cachedVideosNow().map { it.messageId }.toSet())
+        val later = System.currentTimeMillis() + WatchCacheRules.UNPROVEN_KEPT_MS + 60_000
+        WatchCacheRules(settings, { root }, gone, busy = { emptySet() }, sparePlaying = false, rule = { room }, now = { later })
+            .claim(item(90, 3L), "Chat")
+        assertEquals(listOf(3L), settings.cachedVideosNow().map { it.messageId })
+        assertTrue(part.exists())
+    }
+
+    @Test
+    fun `a row cancelled while its figure is being written stays cancelled`() = runBlocking {
+        val telegram = FakeTelegram()
+        telegram.files[88] = FakeTelegram.Held(2_000_000, file("part", 900_000))
+        telegram.messages[2L] = 88 to 2_000_000L
+        telegram.install()
+        val reached = java.util.concurrent.CountDownLatch(1)
+        OfflineDownloads.beforeMeasuredWrite = {
+            OfflineDownloads.forget(12)
+            reached.countDown()
+        }
+        try {
+            settings.saveDownloadQueue(
+                listOf(
+                    DownloadRequest(
+                        fileId = 12, title = "Harbour", sizeBytes = 2_000_000, chatId = 7, messageId = 2, chatTitle = "c",
+                        durationSec = 60, mimeType = "video/x-matroska", fileName = "v.mkv",
+                    ),
+                ),
+                database = "db",
+            )
+            OfflineDownloads.restore(settings, database = "db")
+            assertTrue(reached.await(10, java.util.concurrent.TimeUnit.SECONDS))
+            Thread.sleep(200)
+            assertTrue(OfflineDownloads.active.value.isEmpty())
+        } finally {
+            OfflineDownloads.beforeMeasuredWrite = null
+            telegram.uninstall()
+        }
     }
 }

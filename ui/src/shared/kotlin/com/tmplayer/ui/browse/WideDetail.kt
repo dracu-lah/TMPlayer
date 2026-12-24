@@ -289,6 +289,7 @@ fun WideDetailPanel(
                     playLabel = playLabel,
                     playShort = if (play.action == DetailAction.Resume) s.commonResume else s.commonPlay,
                     download = bar.download,
+                    cancel = bar.cancel,
                     trailer = bar.trailer,
                     watchLater = bar.watchLater,
                     watched = bar.watched,

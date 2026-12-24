@@ -85,6 +85,8 @@ internal fun TvActionRow(
     onDropped: (List<DetailRow>) -> Unit,
     onMore: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Cancel, beside a held download's Resume. */
+    cancel: DetailRow? = null,
     /** Put on each button after Play. */
     itemModifier: Modifier = Modifier,
     play: @Composable () -> Unit,
@@ -103,13 +105,14 @@ internal fun TvActionRow(
         val word = row.progress?.takeIf { it > 0f }?.let { s.formatter.percent(it.toDouble()) } ?: roundLabel(row, s)
         return TvAction(key, word, row, words + word, if (save && !row.on) TmIcons.Bookmark else row.roundIcon, row.onSelect)
     }
-    val downloadWords = listOf(s.detailRoundDownload, s.detailRoundDownloaded, s.commonCancel)
+    val downloadWords = listOf(s.detailRoundDownload, s.detailRoundDownloaded, s.commonCancel, s.commonResume)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         var later = watchLater
         var seen = watched
         fun dropped() = listOfNotNull(watchLater.takeIf { later == null }, watched.takeIf { seen == null })
         fun items() = listOfNotNull(
             download?.let { action(DetailAction.Download, it, downloadWords) },
+            cancel?.let { action(CANCEL_BESIDE, it) },
             trailer?.let { TvAction("trailer", s.detailRoundTrailer, it, listOf(s.detailRoundTrailer), TrailerIcon, it.onSelect) },
             later?.let { action(DetailAction.AddWatchLater, it) },
             seen?.let { action(DetailAction.MarkWatched, it) },
@@ -125,7 +128,7 @@ internal fun TvActionRow(
             return sum
         }
         val rounds = HashSet<Any>()
-        for (key in listOf<Any>(DetailAction.MarkWatched, DetailAction.AddWatchLater, DetailAction.Download, "trailer", "more-overflow")) {
+        for (key in listOf<Any>(DetailAction.MarkWatched, DetailAction.AddWatchLater, CANCEL_BESIDE, DetailAction.Download, "trailer", "more-overflow")) {
             if (total(items(), rounds) <= maxWidth) break
             rounds += key
         }

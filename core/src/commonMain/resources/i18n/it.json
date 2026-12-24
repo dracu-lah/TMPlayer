@@ -774,6 +774,7 @@
     "chart_of_total": "su {total}",
     "choose_to_delete": "Scegli i download da eliminare",
     "choose_to_delete_detail": "Spunta quelli che non ti servono più",
+    "continues_by_itself": "Riprende da solo",
     "delete_all": "Elimina tutto",
     "delete_all_body": "{count, plural, one {Elimina # download e libera {size}. Telegram conserva il video, quindi puoi scaricarlo di nuovo.} many {Elimina # di download e libera {size}. Telegram conserva i video, quindi puoi scaricarli di nuovo.} other {Elimina # download e libera {size}. Telegram conserva i video, quindi puoi scaricarli di nuovo.}}",
     "delete_all_title": "Eliminare tutti i download?",

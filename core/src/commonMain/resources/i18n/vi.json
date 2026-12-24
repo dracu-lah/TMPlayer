@@ -774,6 +774,7 @@
     "chart_of_total": "trên {total}",
     "choose_to_delete": "Chọn video đã tải để xóa",
     "choose_to_delete_detail": "Đánh dấu những video bạn không cần nữa",
+    "continues_by_itself": "Tự tiếp tục",
     "delete_all": "Xóa tất cả",
     "delete_all_body": "{count, plural, other {Xóa # tệp tải xuống và giải phóng {size}. Telegram vẫn giữ các video, nên bạn có thể tải xuống lại.}}",
     "delete_all_title": "Xóa mọi video đã tải?",

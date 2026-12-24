@@ -1211,6 +1211,7 @@ internal fun roundLabel(row: DetailRow, s: Messages): String = when (row.action)
     DetailAction.SaveToDownloads -> s.detailRoundSave
     DetailAction.InDownloads -> s.detailRoundDownloaded
     DetailAction.RemoveDownload -> s.detailRoundDelete
+    DetailAction.ResumeDownload -> s.commonResume
     // "Cancel" here and on the Downloads page: one word for one action (Raju 5.2).
     DetailAction.CancelDownload -> s.commonCancel
     DetailAction.SelectVideos -> s.detailRoundSelect

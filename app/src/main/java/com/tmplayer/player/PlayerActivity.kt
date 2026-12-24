@@ -68,6 +68,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
 import androidx.lifecycle.Lifecycle
+import com.tmplayer.data.DownloadRequest
 import com.tmplayer.data.guardedLifecycleScope as lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.withStarted
@@ -5678,7 +5679,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val result = session.client.downloadFile(
             fileId = fileId,
             priority = DOWNLOAD_PRIORITY,
-            offset = 0,
+            offset = DownloadRequest.FETCH_FROM,
             limit = 0,
             synchronous = true,
         )
@@ -8271,7 +8272,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         App.backgroundScope.launch {
             if (Td.localFileAvailability(id) == LocalFileAvailability.Complete) return@launch
             val _ = runCatching { Td.cancelDownload(id) }
-            if (LowStorageStreams.isRolling(id)) { val _ = runCatching { Td.deleteFile(id) } }
+            if (LowStorageStreams.isRolling(id)) { val _ = runCatching { Td.deleteFile(id, "Low storage mode, playback left this piece") } }
         }
     }
 
@@ -12915,7 +12916,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     // TDLib record of a file it no longer has, which Downloads draws as an empty
                     // row.
                     session.client.removeFileFromDownloads(target, deleteFromCache = true)
-                    Td.deleteFile(target)
+                    Td.deleteFile(target, "the viewer started the video over")
                 }
                 // The id in hand was another run's: the stream opens on the video's own file.
                 if (target != fileId) {

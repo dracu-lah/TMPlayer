@@ -45,6 +45,7 @@ import com.tmplayer.data.WatchLaterRecord
 import com.tmplayer.data.WatchLaterStore
 import com.tmplayer.data.WatchPoint
 import com.tmplayer.data.cancel
+import com.tmplayer.data.resume
 import com.tmplayer.i18n.Messages
 import com.tmplayer.data.MediaFacts
 import com.tmplayer.ui.components.MenuAction
@@ -327,6 +328,7 @@ focusConfirm = true,
             copyInDownloads = kept.copy != null,
             cached = cachedHere,
             downloading = downloading != null || demoState is DemoDetailDownloads.State.Coming,
+            downloadHeld = downloading?.busy == false,
             canSelect = onSelectVideos != null,
             // A television has no other app to hand a file to and no clipboard worth a link.
             canHandOff = touch,
@@ -424,6 +426,11 @@ focusConfirm = true,
                 else -> { {} }
             }
             DetailAction.RemoveDownload -> { { confirmingRemove = true } }
+            // The page stays: Resume turns into the ring, with Cancel in its place.
+            DetailAction.ResumeDownload -> { {
+                downloading?.let { OfflineDownloads.resume(context, it.fileId) }
+                if (asMenu) onDismiss()
+            } }
             // The file on the queue, which is another copy's when that is the one coming down.
             DetailAction.CancelDownload -> { {
                 val coming = downloading

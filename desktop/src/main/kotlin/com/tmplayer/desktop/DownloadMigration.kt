@@ -139,7 +139,7 @@ class DownloadMigration(
                 }
                 val _ = runCatchingCancellable { settings.forgetCachedVideo(record.chatId, record.messageId) }.logFailure("DownloadMigration", "settings.forgetCachedVideo")
                 // TDLib's copy is told gone only on the owner's own client (invariant 3).
-                if (mayAct(by)) { val _ = runCatchingCancellable { files.deleteFile(id) }.logFailure("DownloadMigration", "deleteFile") }
+                if (mayAct(by)) { val _ = runCatchingCancellable { files.deleteFile(id) }.logFailure("DownloadMigration", "deleteFile"); com.tmplayer.platform.Logger.i("Downloads", "Telegram's copy of file $id let go: it is in Downloads now") }
                 moved++
             } catch (e: CancellationException) {
                 note.cancel(NOTIFY_ID)
