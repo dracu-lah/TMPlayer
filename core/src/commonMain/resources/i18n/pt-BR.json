@@ -4663,7 +4663,7 @@
     "conflict_there_detail": "Sincronizado {time}: {counts}. O que só este dispositivo tem sai de todos os seus dispositivos.",
     "conflict_title": "Quais listas este dispositivo deve manter?",
     "offer_all": "Usar todas as conversas, como em {device}",
-    "offer_chats": "{count, plural, one {Usar # conversa de {device}} other {Usar as # conversas de {device}}}",
+    "offer_chats": "{count, plural, one {Usar # conversa de {device}} many {Usar as # conversas de {device}} other {Usar as # conversas de {device}}}",
     "offer_detail": "Também ativa a sincronização entre seus aparelhos",
     "offer_done": "Conversas marcadas. Sincronização ativada.",
     "offer_folders": "Usar as pastas de {device}",

@@ -4663,7 +4663,7 @@
     "conflict_there_detail": "Sincronizzato {time}: {counts}. Ciò che ha solo questo dispositivo sparisce da tutti i tuoi dispositivi.",
     "conflict_title": "Quali elenchi deve tenere questo dispositivo?",
     "offer_all": "Usa tutte le chat, come su {device}",
-    "offer_chats": "{count, plural, one {Usa # chat di {device}} other {Usa le # chat di {device}}}",
+    "offer_chats": "{count, plural, one {Usa # chat di {device}} many {Usa le # chat di {device}} other {Usa le # chat di {device}}}",
     "offer_detail": "Attiva anche la sincronizzazione tra i tuoi dispositivi",
     "offer_done": "Chat spuntate. Sincronizzazione attiva.",
     "offer_folders": "Usa le cartelle di {device}",

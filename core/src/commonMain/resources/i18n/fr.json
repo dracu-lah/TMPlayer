@@ -4663,7 +4663,7 @@
     "conflict_there_detail": "Synchronisé {time} : {counts}. Ce que seul cet appareil contient disparaît de tous vos appareils.",
     "conflict_title": "Quelles listes cet appareil doit-il garder ?",
     "offer_all": "Utiliser toutes les discussions, comme sur {device}",
-    "offer_chats": "{count, plural, one {Utiliser la # discussion de {device}} other {Utiliser les # discussions de {device}}}",
+    "offer_chats": "{count, plural, one {Utiliser la # discussion de {device}} many {Utiliser les # discussions de {device}} other {Utiliser les # discussions de {device}}}",
     "offer_detail": "Active aussi la synchronisation entre vos appareils",
     "offer_done": "Discussions cochées. La synchronisation est activée.",
     "offer_folders": "Utiliser les dossiers de {device}",

@@ -4663,7 +4663,7 @@
     "conflict_there_detail": "Sincronizado {time}: {counts}. Lo que solo tiene este dispositivo se quita de todos tus dispositivos.",
     "conflict_title": "¿Qué listas debe conservar este dispositivo?",
     "offer_all": "Usar todos los chats, como en {device}",
-    "offer_chats": "{count, plural, one {Usar # chat de {device}} other {Usar los # chats de {device}}}",
+    "offer_chats": "{count, plural, one {Usar # chat de {device}} many {Usar los # chats de {device}} other {Usar los # chats de {device}}}",
     "offer_detail": "También activa la sincronización entre tus dispositivos",
     "offer_done": "Chats marcados. La sincronización está activada.",
     "offer_folders": "Usar las carpetas de {device}",
