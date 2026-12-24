@@ -1741,6 +1741,11 @@
     "none": "Nenhum vídeo nas suas conversas corresponde a esses filtros.",
     "pick": "Escolha um para mim",
     "pick_another": "Outro",
+    "read_all": "Ler todos os vídeos desta conversa",
+    "reading": "Lendo: {count} até agora",
+    "read_stop": "Parar",
+    "read_wait": "O Telegram pediu para ir mais devagar. A leitura continua em {time}.",
+    "read_limit": "Mostrando seus {count} vídeos mais recentes.",
     "watched_all": "Você já assistiu a tudo aqui."
   },
   "link": {

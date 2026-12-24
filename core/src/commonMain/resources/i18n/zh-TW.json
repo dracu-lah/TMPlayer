@@ -1741,6 +1741,11 @@
     "none": "你的聊天中沒有符合這些篩選條件的影片。",
     "pick": "幫我挑一個",
     "pick_another": "換一個",
+    "read_all": "讀取此聊天中的所有影片",
+    "reading": "讀取中：已讀 {count} 個",
+    "read_stop": "停止",
+    "read_wait": "Telegram 要求放慢速度。{time} 後繼續讀取。",
+    "read_limit": "正在顯示最新的 {count} 部影片。",
     "watched_all": "這裡的內容你都看過了。"
   },
   "link": {

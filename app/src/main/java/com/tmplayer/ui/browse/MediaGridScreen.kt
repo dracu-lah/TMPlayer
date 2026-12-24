@@ -407,6 +407,8 @@ fun MediaGridScreen(
         .collectAsStateWithLifecycle(initialValue = 0)
     LaunchedEffect(queueSize) { viewModel.refreshLocalAvailability() }
     val state by viewModel.state.collectAsStateWithLifecycle()
+    // Leaving the app, the player's own screen included, stops the reading of a whole chat.
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { viewModel.stopReading() }
     com.tmplayer.PerfReady("media", state is com.tmplayer.ui.components.UiState.Content)
     // What the listing does behind the grid on screen (WP-94): Updating while a kept grid is
     // read again, and the failure, with the time it was fresh, when that did not work. Read here,
@@ -493,6 +495,12 @@ fun MediaGridScreen(
         }),
         facets = facets,
         genres = chatGenres.offered,
+        onReadAll = (state as? UiState.Content)?.value?.takeIf { !it.endReached && query.isBlank() }?.let {
+            {
+                sorting = false
+                viewModel.readAll()
+            }
+        },
         languages = gridLanguages,
         years = gridYears,
         onFacets = { picked ->
@@ -1597,7 +1605,10 @@ fun MediaGridScreen(
                     },
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    listing()
+                    Column {
+                        com.tmplayer.ui.browse.WholeChatLine(viewModel)
+                        listing()
+                    }
                 }
             },
         )
@@ -1667,6 +1678,7 @@ fun MediaGridScreen(
             topicBar?.let { bar ->
                 if (!selecting) TopicTabs(bar, viewModel::selectTopic, Modifier.padding(bottom = 12.dp), edge = edge)
             }
+            com.tmplayer.ui.browse.WholeChatLine(viewModel)
             listing()
         }
     }

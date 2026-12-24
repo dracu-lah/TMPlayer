@@ -218,6 +218,7 @@ fun LibraryNotes(result: LibraryResult, postersOn: Boolean, modifier: Modifier =
                 s.libraryGenreNote(result.withGenre, result.known)
             else -> null
         }
+        if (result.truncated) Text(s.libraryReadLimit(result.known), style = MaterialTheme.typography.bodySmall, color = Tone.muted)
         if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = Tone.muted)
     }
 }

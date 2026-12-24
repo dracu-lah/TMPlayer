@@ -171,6 +171,8 @@ class VideoMenuState(
     val onLayout: ((com.tmplayer.data.VideoLayout) -> Unit)? = null,
     /** The genres this chat has enough videos of ([ChatGenres.offered]); no Genre group while there are none. */
     val genres: List<Genre> = emptyList(),
+    /** "Read all videos in this chat"; null once the chat is read to its start, or during a search. */
+    val onReadAll: (() -> Unit)? = null,
 )
 
 /**
@@ -188,6 +190,7 @@ fun videoMenuGroups(state: VideoMenuState, s: Messages): List<ChoiceGroup> = bui
         state.onPlayRandom?.let { play -> GroupedChoice(s.gridPlayRandom, TmIcons.Shuffle, false, play) },
     )
     if (plays.isNotEmpty()) add(ChoiceGroup(s.commonPlay, plays))
+    state.onReadAll?.let { read -> add(ChoiceGroup(s.libraryHeading, listOf(GroupedChoice(s.libraryReadAll, TmIcons.Download, false, read)))) }
     val facets = state.facets
     val pick: (VideoFacets) -> Unit = state.onFacets
     add(ChoiceGroup(s.gridSortLabel, VideoSort.entries.map { sort -> GroupedChoice(videoSortLabel(sort, s), videoSortIcon(sort), sort == state.sort) { state.onSort(sort) } }))

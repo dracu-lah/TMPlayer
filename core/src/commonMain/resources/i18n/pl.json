@@ -1741,6 +1741,11 @@
     "none": "Żadne wideo na Twoich czatach nie pasuje do tych filtrów.",
     "pick": "Wybierz za mnie",
     "pick_another": "Inne",
+    "read_all": "Wczytaj wszystkie wideo z tego czatu",
+    "reading": "Wczytywanie: dotąd {count}",
+    "read_stop": "Zatrzymaj",
+    "read_wait": "Telegram prosi, by zwolnić. Wczytywanie ruszy dalej za {time}.",
+    "read_limit": "Pokazywane są najnowsze wideo: {count}.",
     "watched_all": "Wszystko tutaj masz już obejrzane."
   },
   "link": {

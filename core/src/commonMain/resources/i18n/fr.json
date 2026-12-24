@@ -1741,6 +1741,11 @@
     "none": "Aucune vidéo de vos discussions ne correspond à ces filtres.",
     "pick": "Choisissez pour moi",
     "pick_another": "Une autre",
+    "read_all": "Lire toutes les vidéos de ce chat",
+    "reading": "Lecture : {count} pour l’instant",
+    "read_stop": "Arrêter",
+    "read_wait": "Telegram demande de ralentir. La lecture reprend dans {time}.",
+    "read_limit": "Affichage de vos {count} vidéos les plus récentes.",
     "watched_all": "Vous avez tout regardé ici."
   },
   "link": {

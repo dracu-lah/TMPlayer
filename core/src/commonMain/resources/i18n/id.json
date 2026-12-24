@@ -1741,6 +1741,11 @@
     "none": "Tidak ada video di chat Anda yang cocok dengan filter ini.",
     "pick": "Pilihkan untuk saya",
     "pick_another": "Yang lain",
+    "read_all": "Baca semua video di chat ini",
+    "reading": "Membaca: sejauh ini {count}",
+    "read_stop": "Berhenti",
+    "read_wait": "Telegram meminta memperlambat. Pembacaan dilanjutkan dalam {time}.",
+    "read_limit": "Menampilkan {count} video terbaru Anda.",
     "watched_all": "Semua di sini sudah Anda tonton."
   },
   "link": {

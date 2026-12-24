@@ -211,6 +211,7 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
         val floor = if (showAllThisVisit) com.tmplayer.data.SizeFilter.FLOOR else min
         val model = rememberViewModel(Triple(chat.id, floor, max)) { MediaListViewModel(chat.id, floor, max, onSearched = { state.settings.addRecentSearch(it) }, downloadedIds = { DownloadIndex.presentIds(state.settings) }, topicMemory = state.settings.topicMemory()) }
         val ui by model.state.collectAsState()
+        LaunchedEffect(state.playerUp) { if (state.playerUp) model.stopReading() }
         // What the listing does behind the grid on screen (WP-94): the foot says Updating, or the failure.
         val work by model.status.collectAsState()
         val workAsked by model.statusAsked.collectAsState()
@@ -594,6 +595,7 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
         }
         // While there is no grid to carry it (loading, empty, an error), the bar stands on its own.
         if (ui !is UiState.Content) Box(Modifier.align(Alignment.BottomCenter)) { chatBar() }
+        Box(Modifier.align(Alignment.BottomCenter)) { com.tmplayer.ui.browse.WholeChatLine(model) }
         val loadedForRandom = (ui as? UiState.Content)?.value?.items.orEmpty()
         val watchedForRandom by state.watched.watched.collectAsState(initial = emptyMap())
         // The order and the Show filter in one card, as on the phone.
@@ -605,6 +607,12 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
                 filter = filter,
                 layout = layout,
                 genres = chatGenres.offered,
+                onReadAll = (ui as? UiState.Content)?.value?.takeIf { !it.endReached && query.isBlank() }?.let {
+                    {
+                        sorting = false
+                        model.readAll()
+                    }
+                },
                 onLayout = { picked ->
                     sorting = false
                     if (picked != layout) sortScope.launch { runCatching { state.settings.setVideoLayout(picked) } }
