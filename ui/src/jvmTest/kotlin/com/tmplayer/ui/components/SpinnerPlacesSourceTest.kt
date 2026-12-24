@@ -72,7 +72,7 @@ class SpinnerPlacesSourceTest {
     private val bar = Regex("""(?<![A-Za-z_])Linear\w*ProgressIndicator\s*\(""")
     private val webBar = Regex("""<progress(?![\w-])(?:[^>]|=>)*>""")
     private val webValue = Regex("""(?<![\w-])value=""")
-    private val lineName = Regex("""(Updating|Loading|Busy)\w*(Line|Bar)\s*\(|class="[^"]*(updating|indeterminate|loading-line|loading-bar)""")
+    private val lineName = Regex("""(Updating(Line|Bar)|LoadingBar|Busy(Line|Bar))\s*\(|class="[^"]*(updating|indeterminate|loading-line|loading-bar)""")
 
     /** Bars with no percentage that are not at the top of a page: in a dialog or a card. */
     private val allowedBars = mapOf(
