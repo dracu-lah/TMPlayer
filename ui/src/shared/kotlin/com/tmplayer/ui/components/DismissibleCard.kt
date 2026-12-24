@@ -143,6 +143,9 @@ fun DismissibleCard(
  */
 val LocalNoteStore = staticCompositionLocalOf<SettingsStore?> { null }
 
+/** Card shape as the root read it (true is Landscape): null until the store has answered. */
+val LocalCardShapeRead = staticCompositionLocalOf<Boolean?> { null }
+
 /** The closed note ids as the root read them from [LocalNoteStore]: null until the store has answered. */
 private val LocalClosedNotes = staticCompositionLocalOf<State<Set<String>?>?> { null }
 
@@ -155,11 +158,12 @@ private val LocalClosedNotes = staticCompositionLocalOf<State<Set<String>?>?> { 
 fun ProvideNotes(settings: SettingsStore, content: @Composable () -> Unit) {
     val closed = settings.closedCards.collectAsState(initial = null)
     // Card shape is read here too: this is the one root the phone, the television and the desktop share.
-    val landscapeCards by settings.cardsLandscape.collectAsState(initial = false)
+    val landscapeCards by settings.cardsLandscape.collectAsState(initial = null as Boolean?)
     CompositionLocalProvider(
         LocalNoteStore provides settings,
         LocalClosedNotes provides closed,
-        LocalLandscapeCards provides landscapeCards,
+        LocalCardShapeRead provides landscapeCards,
+        LocalLandscapeCards provides (landscapeCards == true),
         content = content,
     )
 }

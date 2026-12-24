@@ -44,7 +44,7 @@ class HomeViewModelDrawnTest {
         HomeCache.save(
             HomeCache.Snapshot(
                 mapOf(7L to listOf(video)), listOf(video), emptySet(), emptyMap(), System.currentTimeMillis(),
-                heroKeys = emptyList(), layout = HomeLayout(carousel = false),
+                heroKeys = emptyList(), layout = HomeLayout(carousel = false), cardsLandscape = true,
             ),
         )
         HomeCache.clearMemoryForTest()
@@ -77,6 +77,8 @@ class HomeViewModelDrawnTest {
     fun `both are there before anything runs, and what is noted is written`() = homeTest { model ->
         assertEquals(emptyList<String>(), model.savedHero.value)
         assertEquals(HomeLayout(carousel = false), model.savedLayout.value)
+        assertEquals(true, model.savedLandscape.value)
+        model.noteLandscape(false)
         model.noteHero(listOf("a"))
         // Only what places things is kept.
         model.noteLayout(HomeLayout(order = listOf("recent"), hideWatched = true))
@@ -85,6 +87,7 @@ class HomeViewModelDrawnTest {
         val written = HomeCache.load()!!
         assertEquals(listOf("a"), written.heroKeys)
         assertEquals(HomeLayout(order = listOf("recent")), written.layout)
+        assertEquals(false, written.cardsLandscape)
     }
 
     @Test
@@ -101,5 +104,6 @@ class HomeViewModelDrawnTest {
         model.refresh()
         assertNull(model.savedHero.value)
         assertNull(model.savedLayout.value)
+        assertNull(model.savedLandscape.value)
     }
 }

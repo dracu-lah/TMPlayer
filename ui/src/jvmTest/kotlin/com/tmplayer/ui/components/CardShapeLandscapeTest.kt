@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -24,6 +27,9 @@ import androidx.compose.ui.unit.dp
 import com.tmplayer.data.SeriesProgress
 import com.tmplayer.ui.browse.DetailListRow
 import com.tmplayer.ui.browse.DetailRowFacts
+import com.tmplayer.ui.browse.HomeSource
+import com.tmplayer.ui.browse.HomeViewModel
+import com.tmplayer.ui.browse.SavedCardShape
 import com.tmplayer.ui.browse.SeriesArt
 import com.tmplayer.ui.theme.TmMaterialTheme
 import com.tmplayer.ui.theme.Tone
@@ -107,6 +113,26 @@ class CardShapeLandscapeTest {
     /** The smallest television card, a compact cover at the largest text. */
     @Test fun smallestTelevisionCard() = landscape("landscape-tv-compact-font2", 150.dp, 2f)
 
+    /** A cold start: the saved shape holds until the setting is read, then the read one does. */
+    @Test
+    fun savedShapeUntilTheSettingIsRead() {
+        val model = HomeViewModel(NoHomeSource)
+        model.noteLandscape(true)
+        var read by mutableStateOf<Boolean?>(null)
+        var drawn: Boolean? = null
+        compose.setContent {
+            CompositionLocalProvider(LocalCardShapeRead provides read) {
+                SavedCardShape(model) { drawn = LocalLandscapeCards.current }
+            }
+        }
+        compose.waitForIdle()
+        assertEquals(true, drawn)
+        read = false
+        compose.waitForIdle()
+        assertEquals(false, drawn)
+        assertEquals(false, model.savedLandscape.value)
+    }
+
     /** A Details row's frame is 2:3, so what is drawn into it stays a portrait card. */
     @Test
     fun detailsRowKeepsPortraitArt() {
@@ -153,4 +179,11 @@ class CardShapeLandscapeTest {
         assertEquals(2f / 3f, shape(), 0.02f)
         compose.shot("portrait-long-names")
     }
+}
+
+private object NoHomeSource : HomeSource {
+    override suspend fun chatMedia(chatId: Long): List<com.tmplayer.data.MediaItem> = emptyList()
+    override suspend fun recentMedia(): List<com.tmplayer.data.MediaItem> = emptyList()
+    override suspend fun mediaItem(chatId: Long, messageId: Long): com.tmplayer.data.MediaItem? = null
+    override suspend fun wholeOnDevice(item: com.tmplayer.data.MediaItem) = false
 }

@@ -236,43 +236,45 @@ fun HomePage(state: ShellState, chats: ChatListViewModel) {
     com.tmplayer.ui.browse.OfflineHomeScope(rows) { offlineRows ->
     // Home's thumbnails are kept on the disk for the next cold start (HomeThumbs, SP1).
     androidx.compose.runtime.CompositionLocalProvider(com.tmplayer.ui.components.LocalKeepThumbnails provides true) {
-    HomeRowsView(
-        savedHero = savedHero,
-        onHero = model::noteHero,
-        rowsReady = model.loadState(rows).ready,
-        allWatched = model.allWatched,
-        layout = drawn,
-        onOpenHomeSettings = { state.openSettings(SettingsCategory.Library) },
-        state = state,
-        rows = offlineRows,
-        chats = list.ifEmpty { ownChats },
-        stalled = stalled,
-        art = art,
-        onRowShown = { row ->
-            when (row) {
-                is HomeRow.Chat -> model.request(row.chatId)
-                is HomeRow.Recent -> model.requestRecent()
-                is HomeRow.FolderVideos -> model.folderShown(row.folderId)
-                is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes, is HomeRow.MyChannels, is HomeRow.Folders -> Unit
-            }
-        },
-        onRowSeen = { row ->
-            when (row) {
-                is HomeRow.Chat -> model.rowShown(row.chatId)
-                is HomeRow.Recent -> model.requestRecent()
-                is HomeRow.FolderVideos -> model.folderShown(row.folderId)
-                is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes, is HomeRow.MyChannels, is HomeRow.Folders -> Unit
-            }
-        },
-        onRowLeft = { row ->
-            if (row is HomeRow.Chat) model.rowGone(row.chatId)
-            if (row is HomeRow.FolderVideos) model.folderGone(row.folderId)
-        },
-        onArtWanted = model::requestArt,
-        onLaterArtWanted = model::requestArt,
-        onRefresh = refreshHome,
-        seeAll = model::seeAll,
-    )
+    com.tmplayer.ui.browse.SavedCardShape(model) {
+        HomeRowsView(
+            savedHero = savedHero,
+            onHero = model::noteHero,
+            rowsReady = model.loadState(rows).ready,
+            allWatched = model.allWatched,
+            layout = drawn,
+            onOpenHomeSettings = { state.openSettings(SettingsCategory.Library) },
+            state = state,
+            rows = offlineRows,
+            chats = list.ifEmpty { ownChats },
+            stalled = stalled,
+            art = art,
+            onRowShown = { row ->
+                when (row) {
+                    is HomeRow.Chat -> model.request(row.chatId)
+                    is HomeRow.Recent -> model.requestRecent()
+                    is HomeRow.FolderVideos -> model.folderShown(row.folderId)
+                    is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes, is HomeRow.MyChannels, is HomeRow.Folders -> Unit
+                }
+            },
+            onRowSeen = { row ->
+                when (row) {
+                    is HomeRow.Chat -> model.rowShown(row.chatId)
+                    is HomeRow.Recent -> model.requestRecent()
+                    is HomeRow.FolderVideos -> model.folderShown(row.folderId)
+                    is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes, is HomeRow.MyChannels, is HomeRow.Folders -> Unit
+                }
+            },
+            onRowLeft = { row ->
+                if (row is HomeRow.Chat) model.rowGone(row.chatId)
+                if (row is HomeRow.FolderVideos) model.folderGone(row.folderId)
+            },
+            onArtWanted = model::requestArt,
+            onLaterArtWanted = model::requestArt,
+            onRefresh = refreshHome,
+            seeAll = model::seeAll,
+        )
+    }
     }
     }
     }

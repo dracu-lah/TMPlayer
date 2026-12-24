@@ -108,12 +108,10 @@ class CardShapeTvTest {
         )
         rule.setContent {
             val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalLandscapeCards provides true,
-                LocalCoverSize provides cover,
-                LocalDensity provides Density(density.density, font),
-            ) {
+            CompositionLocalProvider(LocalDensity provides Density(density.density, font)) {
                 TMPlayerTheme {
+                    // Inside the theme, which provides both from Settings.
+                    CompositionLocalProvider(LocalLandscapeCards provides true, LocalCoverSize provides cover) {
                     Box(Modifier.fillMaxSize().background(Tone.background)) {
                         HomePane(
                             rows = rows,
@@ -125,6 +123,7 @@ class CardShapeTvTest {
                             onHoldMedia = { _, _ -> }, onSeeContinue = {}, onOpenChat = {},
                             carouselOn = false,
                         )
+                    }
                     }
                 }
             }
@@ -169,8 +168,8 @@ class CardShapeTvTest {
         runBlocking { SettingsStore(ApplicationProvider.getApplicationContext<android.content.Context>()).setVideoLayout(VideoLayout.Posters) }
         PageQueries.cache.put(QueryKey.ChatMedia(chatId), ChatGrid(items = films, cursors = MediaCursors(), endReached = true))
         rule.setContent {
-            CompositionLocalProvider(LocalLandscapeCards provides true) {
-                TMPlayerTheme {
+            TMPlayerTheme {
+                CompositionLocalProvider(LocalLandscapeCards provides true) {
                     Box(Modifier.fillMaxSize().background(Tone.background)) {
                         MediaGridScreen(
                             chatId = chatId, chatTitle = "Harbour", chatPhotoFileId = 0, chatMiniThumbnail = null, isFavorite = false,

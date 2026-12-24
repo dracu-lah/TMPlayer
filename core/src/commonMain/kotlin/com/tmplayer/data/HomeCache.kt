@@ -77,6 +77,8 @@ object HomeCache {
         val heroKeys: List<String>? = null,
         /** Home's layout as last drawn ([HomeLayout.drawnOnly]), for the frames before Settings is read. */
         val layout: HomeLayout? = null,
+        /** Card shape as Home was last drawn (true is Landscape), for the same frames: null is not known. */
+        val cardsLandscape: Boolean? = null,
     ) {
         val isEmpty: Boolean get() = loaded.isEmpty() && recent == null && art.isEmpty() && rows.isEmpty()
     }
@@ -154,7 +156,8 @@ object HomeCache {
             before.chats == snapshot.chats &&
             before.rows == snapshot.rows &&
             before.heroKeys == snapshot.heroKeys &&
-            before.layout == snapshot.layout
+            before.layout == snapshot.layout &&
+            before.cardsLandscape == snapshot.cardsLandscape
         ) {
             PerfLog.note("home snapshot not saved: unchanged")
             return
@@ -264,7 +267,7 @@ object HomeCache {
 
     private const val BINARY_MAGIC = 0x544D4843 // "TMHC"
     private const val BINARY_VERSION: Byte = 7
-    /** Still read: version 6 ends at the rows, without [Snapshot.heroKeys] and [Snapshot.layout]. */
+    /** Still read: version 6 ends at the rows, without [Snapshot.heroKeys], [Snapshot.layout] and [Snapshot.cardsLandscape]. */
     private const val BINARY_VERSION_NO_HERO: Byte = 6
     /** Still read: version 5 is the same, without the folder video rows ([ROW_FOLDER_VIDEOS]). */
     private const val BINARY_VERSION_COLOR: Byte = 5
@@ -279,6 +282,9 @@ object HomeCache {
     private const val MAX_LIST_ITEMS = 2_048
     private const val MAX_BUILT_ROWS = 64
     private const val MAX_HERO_KEYS = 16
+    private const val CARDS_UNKNOWN = 0
+    private const val CARDS_PORTRAIT = 1
+    private const val CARDS_LANDSCAPE = 2
     /** Under [MAX_STRING_BYTES] in any script, so a kept key always writes. */
     private const val MAX_KEY_CHARS = 4_096
     private const val MAX_STRING_BYTES = 65_536
@@ -429,6 +435,7 @@ object HomeCache {
             writeKeys(layout.order, MAX_LIST_ITEMS)
             writeKeys(layout.off, MAX_LIST_ITEMS)
         }
+        out.writeByte(when (snapshot.cardsLandscape) { null -> CARDS_UNKNOWN; false -> CARDS_PORTRAIT; true -> CARDS_LANDSCAPE })
 
         val bytes = out.toByteArray()
         if (bytes.size > MAX_CACHE_BYTES) throw CacheTooBig
@@ -549,12 +556,18 @@ object HomeCache {
             }
             var heroKeys: List<String>? = null
             var layout: HomeLayout? = null
+            var cardsLandscape: Boolean? = null
             if (version > BINARY_VERSION_NO_HERO) {
                 if (reader.readBoolean()) heroKeys = readKeys(MAX_HERO_KEYS)
                 if (reader.readBoolean()) {
                     val carousel = reader.readBoolean()
                     val order = readKeys(MAX_LIST_ITEMS)
                     layout = HomeLayout(carousel = carousel, order = order, off = readKeys(MAX_LIST_ITEMS).toSet())
+                }
+                cardsLandscape = when (reader.readByte().toInt()) {
+                    CARDS_PORTRAIT -> false
+                    CARDS_LANDSCAPE -> true
+                    else -> null
                 }
             }
 
@@ -569,6 +582,7 @@ object HomeCache {
                 rows = rows,
                 heroKeys = heroKeys,
                 layout = layout,
+                cardsLandscape = cardsLandscape,
             )
         } catch (_: Throwable) {
             // CorruptBinaryCache from a lying count or length, or anything else garbage can cause.

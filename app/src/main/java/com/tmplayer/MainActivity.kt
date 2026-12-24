@@ -2760,7 +2760,7 @@ private fun Root() {
             if (name != null) com.tmplayer.data.PerfTag.screen(name)
         }
         when (current) {
-            is Screen.Chats -> {
+            is Screen.Chats -> com.tmplayer.ui.browse.SavedCardShape(homeViewModel) {
                 BrowseScreen(
                     // Held on its own loading state until the jump has been decided, so the
                     // launch looks like one screen loading rather than two screens fighting.
