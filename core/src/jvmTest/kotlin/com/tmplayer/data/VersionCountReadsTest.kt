@@ -51,6 +51,10 @@ class VersionCountReadsTest {
                     size = random.nextInt(1, 3) * 1_000L,
                     date = listOf(0, 1_700_000_000, 1_700_200_000).random(random),
                     length = random.nextInt(1, 3) * 3600,
+                ).copy(
+                    chatId = listOf(7L, 7L, 8L).random(random),
+                    caption = listOf("", "", "Hindi ESub", "2160p HDR WEB-DL").random(random),
+                    canBeSaved = random.nextInt(4) > 0,
                 )
             }
             val listed = VersionChoices.of(copies, allowed = null).rows.size
