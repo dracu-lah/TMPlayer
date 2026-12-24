@@ -898,6 +898,28 @@ test('forgot the PIN offline: said so, Try again, and the PIN stays', async ({ p
     expect((await storedReset(page)).reset).toBe(2)
 })
 
+test('forgot the PIN and the two-step query fails while online: not taken as off, the note stays', async ({ page, context }) => {
+    await forgetful(page, context)
+    const before = await storedPin(page)
+    await tile(page, /^Robin Test/).click()
+    // The question whether two-step verification is on throws.
+    await fakeCase(context, 'twostep', 'passwordfails')
+    await forgot(page)
+    await expect(resetDialog(page).getByText('Telegram cannot be reached.', { exact: false })).toBeVisible()
+    await expect(field(page)).toHaveCount(0)
+    expect((await storedReset(page)).reset).toBe(2)
+    // It answers again, and then the check of the password throws.
+    await fakeCase(context, 'twostep')
+    await resetDialog(page).getByRole('button', { name: 'Try again' }).click()
+    await expect(field(page)).toBeFocused()
+    await fakeCase(context, 'twostep', 'passwordfails')
+    await field(page).fill('correct horse')
+    await page.keyboard.press('Enter')
+    await expect(resetDialog(page).getByText('Telegram cannot be reached.', { exact: false })).toBeVisible()
+    expect((await storedReset(page)).reset).toBe(2)
+    expect(await storedPin(page)).toBe(before)
+})
+
 test('forgot the PIN from a locked tab, and from Remove all, which then wipes nothing', async ({ page, context }) => {
     await forgetful(page, context)
     await tile(page, /^Dana Test/).click()

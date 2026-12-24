@@ -55,6 +55,7 @@ import { forgetSubmaker } from './submakerBase'
 import { askConfirm } from './ui/Confirm'
 import { boundedLogOut } from './ui/boundedLogOut'
 import { leavingPage } from './ui/modalHistory'
+import { onGlobal } from './ui/globalInput'
 import { resetLimit, type ResetLimit } from './ui/resetLimit'
 import { showToast } from './ui/Toast'
 import { failure } from './errors'
@@ -870,5 +871,5 @@ if (typeof document !== 'undefined') {
     })
     // The reset's own page loaded in a hidden tab: it was left during the switch.
     if (document.visibilityState === 'hidden') leaveReset()
-    for (const type of ['keydown', 'pointerdown', 'touchstart', 'click']) window.addEventListener(type, onResetInput, { capture: true, passive: false })
+    for (const type of ['keydown', 'pointerdown', 'touchstart', 'click']) onGlobal(window, type, onResetInput, { capture: true, passive: false })
 }

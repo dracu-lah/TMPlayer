@@ -605,7 +605,12 @@ export class TelegramClient {
         }
         // "Forgot the PIN?": `twostep` (read live) turns two-step verification on, its password `correct horse`.
         // Without it Telegram says yes to any password, as the real one does.
-        if (q._ === 'account.getPassword') return { _: 'account.password', hasPassword: (await live()).has('twostep') }
+        if (q._ === 'account.getPassword') {
+            const now = await live()
+            // A query that fails with the line up, as Telegram's own server faults do.
+            if (now.has('passwordfails')) throw rpcError('INTERNAL_SERVER_ERROR', 500)
+            return { _: 'account.password', hasPassword: now.has('twostep') }
+        }
         if (q._ === 'account.getPasswordSettings') {
             if ((await live()).has('twostep') && (q as { password?: { password?: string } }).password?.password !== 'correct horse') throw rpcError('PASSWORD_HASH_INVALID')
             return { _: 'account.passwordSettings' }
