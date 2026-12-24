@@ -25,7 +25,7 @@ test('Home shows the folders as square tiles, and a tap opens the chats one hold
     await expect(page.locator('.title-pill')).toBeHidden()
     // Named chats, one of them in the archive.
     await page.locator('.folder-head-words a').click()
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('\u{1F3AC} Shelf')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Shelf')
     await expect(names(page)).toHaveText(['Test Clips', 'Archived Reels'])
     await page.getByRole('link', { name: 'Chats', exact: true }).and(page.locator('.folder-back')).click()
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Chats')
@@ -72,14 +72,18 @@ for (const flag of ['', 'foldersbad']) {
     })
 }
 
-test('pictures', async ({ page, context, browserName }) => {
+test('pictures', async ({ browser, browserName }) => {
     test.skip(!process.env.WRITE_SHOTS || browserName !== 'chromium', 'pictures, on demand')
-    await fakeCase(context, 'folders')
-    await noSizeFloor(page)
+    test.setTimeout(120_000)
     mkdirSync('../design/web-folders-2026-12-24', { recursive: true })
-    const shot = (name: string) => page.screenshot({ path: `../design/web-folders-2026-12-24/${name}.png` })
     for (const [name, width, height, path] of [['phone', 390, 844, '/'], ['desktop', 1280, 800, '/'], ['tv', 1920, 1080, '/?tv=1']] as const) {
-        await page.setViewportSize({ width, height })
+        // A narrow window alone keeps the desktop layout: the phone takes a touch screen.
+        const phone = name === 'phone'
+        const context = await browser.newContext({ viewport: { width, height }, screen: { width, height }, hasTouch: phone, isMobile: phone })
+        const page = await context.newPage()
+        await fakeCase(context, 'folders')
+        await noSizeFloor(page)
+        const shot = (file: string) => page.screenshot({ path: `../design/web-folders-2026-12-24/${file}.png` })
         await page.goto(path)
         const first = row(page).locator('.folder-tile').first()
         await expect(first).toBeVisible({ timeout: 20_000 })
@@ -102,7 +106,15 @@ test('pictures', async ({ page, context, browserName }) => {
         await page.evaluate(() => (document.documentElement.dir = 'ltr'))
         await page.getByRole('button', { name: 'Change icon' }).click()
         await page.waitForTimeout(400)
+        // What the remote shows: the filled, grown cell.
+        if (name === 'tv') for (const key of ['ArrowDown', 'ArrowRight']) await page.keyboard.press(key)
+        await page.waitForTimeout(400)
         await shot(`${name}-icons`)
+        await page.goto(name === 'tv' ? '/settings?tv=1#home_order' : '/settings/home')
+        await page.getByRole('button', { name: 'Add a folder' }).click()
+        await page.waitForTimeout(800)
+        await shot(`${name}-add-folder`)
+        await context.close()
     }
 })
 
@@ -124,6 +136,10 @@ test('on a TV the remote walks down to a folder, opens it and comes back to it',
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Every channel there is in this account', { timeout: 20_000 })
     await page.keyboard.press('Escape')
     await expect.poll(on).toBe(href)
+    await page.keyboard.press('Enter')
+    await page.getByRole('button', { name: 'Change icon' }).click()
+    const cell = page.getByRole('dialog', { name: 'Change icon' }).getByRole('button', { name: 'Star' })
+    expect((await cell.boundingBox())!.height).toBeGreaterThanOrEqual(54)
 })
 
 test('Chats goes folder by folder, the page reads by chat, and a folder can stand on Home or be hidden', async ({ page, context }) => {
@@ -131,8 +147,11 @@ test('Chats goes folder by folder, the page reads by chat, and a folder can stan
     await noSizeFloor(page)
     await page.goto('/chats')
     const picker = page.locator('.folder-picker')
-    await expect(picker.locator('a')).toHaveText(['All chats', 'Shelf', 'Every channel there is in this account', 'Empty'], { timeout: 20_000 })
-    await picker.getByRole('link', { name: 'Shelf' }).click()
+    await expect(picker.locator('.folder-chip-name')).toHaveText(['All chats', 'Shelf', 'Every channel there is in this account', 'Empty'], { timeout: 20_000 })
+    // The side list says how many chats each holds; an empty folder says nothing.
+    await expect(picker.getByRole('link', { name: /^Shelf/ }).locator('.folder-count')).toHaveText('2', { timeout: 20_000 })
+    await expect(picker.getByRole('link', { name: /^Empty/ }).locator('.folder-count')).toHaveCount(0)
+    await picker.getByRole('link', { name: /^Shelf/ }).click()
     await expect(names(page)).toHaveText(['Test Clips', 'Archived Reels'])
     await page.locator('.folder-videos').click()
     await expect(page).toHaveURL(/\/folder\/2$/)
@@ -150,6 +169,53 @@ test('Chats goes folder by folder, the page reads by chat, and a folder can stan
     await expect(row(page).locator('.folder-tile')).toHaveCount(2)
     await page.getByRole('button', { name: 'Undo' }).click()
     await expect(row(page).locator('.folder-tile')).toHaveCount(3)
+})
+
+test('Edit Home adds a folder, and its row is renamed, switched off and shown again as any row', async ({ page, context }) => {
+    await fakeCase(context, 'folders')
+    await noSizeFloor(page)
+    await page.goto('/settings/home')
+    await page.getByRole('button', { name: 'Add a folder' }).click()
+    const sheet = page.getByRole('dialog', { name: 'Add a folder' })
+    const entry = sheet.locator('[data-key="folder-2"]')
+    await expect(entry).toContainText('Shelf')
+    await expect(entry).toContainText('Off')
+    await entry.locator('.order-toggle').click()
+    await expect(entry).not.toContainText('Off')
+    await sheet.getByRole('button', { name: 'Done' }).click()
+    await expect(page.locator('#set-home_order [data-key="folder-2"], [data-key="folder-2"]').first()).toBeVisible()
+    await page.getByRole('link', { name: 'Home', exact: true }).click()
+    const added = page.locator('[data-row="folder-2"]')
+    await expect(added.locator('.card').first()).toBeVisible({ timeout: 20_000 })
+    await added.locator('.row-head').click({ button: 'right' })
+    const menu = page.locator('.home-row-menu')
+    await menu.getByRole('button', { name: 'Rename row' }).click()
+    const rename = page.getByRole('dialog', { name: 'Rename row' })
+    await expect(rename).toContainText('Folder in Telegram: Shelf')
+    await rename.getByRole('textbox').fill('Evenings')
+    await rename.getByRole('textbox').press('Enter')
+    await expect(added.getByRole('heading')).toHaveText('Evenings')
+    await added.locator('.row-head').click({ button: 'right' })
+    await menu.getByRole('button', { name: 'Rename row' }).click()
+    await rename.getByRole('button', { name: 'Default' }).click()
+    await expect(added.getByRole('heading')).toHaveText('Shelf')
+    await added.locator('.row-head').click({ button: 'right' })
+    await menu.getByRole('button', { name: 'Remove from Home' }).click()
+    await expect(added).toHaveCount(0)
+    await page.getByRole('button', { name: 'Undo' }).click()
+    await expect(added).toHaveCount(1)
+    // The Folders row's own menu opens the same sheet.
+    await row(page).locator('.row-head').click({ button: 'right' })
+    await menu.getByRole('button', { name: 'Add a folder' }).click()
+    await expect(sheet.locator('[data-key="folder-2"]')).toBeVisible()
+})
+
+test('the sheet of folders opens on the top layer, not inside the card that asks for it', async ({ page, context }) => {
+    await fakeCase(context, 'folders')
+    await noSizeFloor(page)
+    await page.goto('/settings/home')
+    await page.getByRole('button', { name: 'Add a folder' }).click()
+    await expect(page.getByRole('dialog', { name: 'Add a folder' })).toHaveCSS('position', 'fixed')
 })
 
 test('a folder page reopened after sign out shows nothing of the account', async ({ page, context }) => {
