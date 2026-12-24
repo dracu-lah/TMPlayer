@@ -1209,12 +1209,8 @@
     "title": "Fix this video"
   },
   "folders": {
-    "play_newest": "Play newest",
-    "by_chat": "By chat",
     "add_to_home": "Add to Home",
-    "no_videos": "No videos yet",
-    "newest_from": "Newest from {count} chats",
-    "older_in_chats": "Open a chat for older videos",
+    "by_chat": "By chat",
     "change_icon": "Change icon",
     "color_blue": "Blue",
     "color_cyan": "Cyan",
@@ -1244,7 +1240,11 @@
     "icon_travel": "Travel",
     "icon_tv": "TV",
     "icon_video": "Video",
-    "icon_work": "Work"
+    "icon_work": "Work",
+    "newest_from": "Newest from {count} chats",
+    "no_videos": "No videos yet",
+    "older_in_chats": "Open a chat for older videos",
+    "play_newest": "Play newest"
   },
   "format": {
     "eta_almost": "almost there",

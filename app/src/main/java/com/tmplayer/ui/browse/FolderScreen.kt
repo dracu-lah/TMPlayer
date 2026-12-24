@@ -2,6 +2,8 @@ package com.tmplayer.ui.browse
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import com.tmplayer.data.ChatSummary
 import com.tmplayer.data.FolderMark
 import com.tmplayer.data.FolderMarkChoice
+import com.tmplayer.data.HomeOrder
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.ResumeRecord
 import com.tmplayer.data.SettingsStore
@@ -74,6 +77,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStoreOwner
@@ -101,6 +105,8 @@ internal class FolderActions(
     val changeIcon: () -> Unit,
     /** Adds or removes the folder's row on Home; null where Home has no folder rows. */
     val setOnHome: ((Boolean) -> Unit)? = null,
+    /** Search, as it is today: searching inside one folder comes with the search page's folder chip. */
+    val search: () -> Unit = {},
 )
 
 /**
@@ -142,6 +148,7 @@ internal fun FolderRoute(
     onOpenChat: (ChatSummary) -> Unit,
     onOpenChats: (Int) -> Unit,
     onChooseChats: () -> Unit,
+    onSearch: () -> Unit,
     onMessage: (String) -> Unit,
 ) {
     val context = LocalContext.current
@@ -188,7 +195,7 @@ internal fun FolderRoute(
         continuing = continuing,
         continueArt = continueArt,
         onArtWanted = onArtWanted,
-        onHome = false,
+        onHome = layout?.let { folderId in it.folders && HomeOrder.folderKey(folderId) !in it.off } == true,
         offline = offline,
         onMore = model::loadMore,
         onRetry = model::loadMore,
@@ -204,6 +211,8 @@ internal fun FolderRoute(
             openChats = { onOpenChats(folderId) },
             chooseChats = onChooseChats,
             changeIcon = { choosingIcon = true },
+            setOnHome = { on -> scope.launch { settings.setHomeFolder(folderId, on) } },
+            search = onSearch,
         ),
     )
 
@@ -294,6 +303,8 @@ internal fun FolderScreen(
     val s = LocalStrings.current
     val touch = isTouch()
     val side = if (touch) 16.dp else Tv.SafeH
+    // A television at a large text size: fewer, wider cards, so a name still has room on two lines.
+    val largeText = !touch && LocalDensity.current.fontScale >= LARGE_TEXT
     val gap = if (touch) 8.dp else 12.dp
     var menu by remember { mutableStateOf(false) }
     val tileReturn = rememberTileReturn()
@@ -336,6 +347,7 @@ internal fun FolderScreen(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     PressIconButton(onClick = actions.back) { Icon(TmIcons.ArrowBack, contentDescription = s.commonBack, tint = Tone.text) }
                     Spacer(Modifier.weight(1f))
+                    PressIconButton(onClick = actions.search) { Icon(TmIcons.Search, contentDescription = s.commonSearch, tint = Tone.text) }
                     PressIconButton(onClick = { menu = true }) { Icon(TmIcons.MoreVert, contentDescription = s.commonMore, tint = Tone.text) }
                 }
             }
@@ -374,9 +386,10 @@ internal fun FolderScreen(
                     }
                 }
             } else {
-                // One row the remote walks; Up from the videos comes back to the pill it left.
+                // One row the remote walks; Up from the videos comes back to the pill it left. It
+                // scrolls where large text or a long language takes it past the screen's edge.
                 Row(
-                    Modifier.focusRestorer().focusGroup(),
+                    Modifier.focusRestorer().focusGroup().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -384,6 +397,7 @@ internal fun FolderScreen(
                     PillButton(s.browseChatsCount(page.chats.size), TmIcons.Chats, onClick = actions.openChats)
                     PillButton(orderLabel, TmIcons.Sort, onClick = flipOrder)
                     PillButton(s.gridFilterUnwatched, if (page.unwatched) TmIcons.Check else null) { onUnwatched(!page.unwatched) }
+                    PillButton(s.commonSearch, TmIcons.Search, showLabel = false, onClick = actions.search)
                     PillButton(s.commonMore, TmIcons.MoreVert, showLabel = false) { menu = true }
                 }
             }
@@ -404,7 +418,7 @@ internal fun FolderScreen(
                 tileReturn.open(item.id)
                 actions.hold(item, title(item.chatId))
             },
-            dense = touch,
+            dense = touch || largeText,
             modifier = modifier.returnTile(tileReturn, item.id),
         )
     }
@@ -446,7 +460,11 @@ internal fun FolderScreen(
             StepList(grid) {
                 androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
                     // Three across on a phone, six on a television, more as a tablet is wider.
-                    val columns = if (touch) maxOf(3, (maxWidth / 165.dp).toInt()) else 6
+                    val columns = when {
+                        touch -> maxOf(3, (maxWidth / 165.dp).toInt())
+                        largeText -> 4
+                        else -> 6
+                    }
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(columns),
                         state = grid,
@@ -520,6 +538,8 @@ internal fun FolderScreen(
         )
     }
 }
+
+private const val LARGE_TEXT = 1.5f
 
 /** The most cards in Continue watching and in a chat's row. */
 private const val ROW_TILES = 10

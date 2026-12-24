@@ -3090,6 +3090,14 @@ private fun Root() {
                             screen = Screen.Chats
                         },
                         onChooseChats = { com.tmplayer.ui.browse.AddChatsRequest.ask() },
+                        onSearch = {
+                            if (touch) {
+                                touchChrome.searchAsked = true
+                            } else {
+                                com.tmplayer.ui.browse.TvBarSignals.searchAsked.value = true
+                            }
+                            screen = Screen.Chats
+                        },
                         onMessage = toast,
                     )
                 }

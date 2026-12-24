@@ -3,6 +3,7 @@ package com.tmplayer.ui.browse
 import com.tmplayer.data.BookFolder
 import com.tmplayer.data.ChatFolderSummary
 import com.tmplayer.data.FolderBook
+import com.tmplayer.data.FolderFeed
 import com.tmplayer.data.MediaCursors
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.MediaPage
@@ -47,6 +48,9 @@ class FolderViewModelTest {
         override val sizes: Flow<Pair<Long, Long>> = MutableStateFlow(0L to Long.MAX_VALUE)
         val asked = ArrayList<Long>()
         val failing = HashSet<Long>()
+        var searched = FolderFeed.Window(emptyList(), Int.MAX_VALUE)
+
+        override suspend fun window() = searched
 
         override suspend fun page(chatId: Long, cursors: MediaCursors): MediaPage {
             asked += chatId
@@ -143,6 +147,18 @@ class FolderViewModelTest {
     }
 
     @Test
+    fun `the account search shows nothing of a closed chat or one outside the folder`() = page {
+        val source = Fake(mapOf(chat(1, 1), chat(2, 1)), listOf(1L, 2L))
+        source.searched = FolderFeed.Window(listOf(chat(1, 1), chat(2, 1), chat(3, 1)).flatMap { it.second }, 1)
+        source.gate.value = setOf(1L, 3L)
+        val model = model(source)
+        advanceUntilIdle()
+        assertEquals(listOf(1L), model.state.value.videos.map { it.chatId })
+        assertFalse(2L in source.asked)
+        assertFalse(3L in source.asked)
+    }
+
+    @Test
     fun `a folder deleted while open is gone`() = page {
         val source = Fake(mapOf(chat(1, 3)), listOf(1L))
         val model = model(source)
@@ -150,7 +166,7 @@ class FolderViewModelTest {
         source.book.value = FolderBook()
         advanceUntilIdle()
         assertTrue(model.state.value.gone)
-        assertEquals(emptyList(), model.state.value.videos)
+        assertEquals(emptyList<MediaItem>(), model.state.value.videos)
     }
 
     @Test

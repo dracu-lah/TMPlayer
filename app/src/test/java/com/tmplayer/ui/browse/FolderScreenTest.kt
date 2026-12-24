@@ -10,11 +10,13 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.Density
@@ -57,6 +59,8 @@ class FolderScreenTest {
 
     private val played = ArrayList<Long>()
     private var chatsOpened = 0
+    private var searched = 0
+    private val onHomeAsked = ArrayList<Boolean>()
 
     private fun video(id: Int) = MediaItem(
         chatId = 1, messageId = id.toLong(), fileId = id, title = "Sample clip $id",
@@ -108,6 +112,7 @@ class FolderScreenTest {
                         actions = FolderActions(
                             back = {}, play = { item, _ -> played += item.messageId }, resume = {}, hold = { _, _ -> },
                             openChats = { chatsOpened++ }, chooseChats = {}, changeIcon = {},
+                            setOnHome = { onHomeAsked += it }, search = { searched++ },
                         ),
                     )
                 }
@@ -154,6 +159,25 @@ class FolderScreenTest {
     }
 
     @Test
+    fun theSearchPill_opensSearch() {
+        show(page(12))
+        repeat(4) { press(Key.DirectionRight) }
+        rule.onNode(isFocused() and hasContentDescription("Search")).fetchSemanticsNode()
+        press(Key.DirectionCenter)
+        assertEquals(1, searched)
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun aPhoneHasSearchAndTheHomeSwitch() {
+        show(page(3), tv = false)
+        rule.onNode(hasContentDescription("Search")).performClick()
+        rule.onNode(hasText("Add to Home")).performClick()
+        assertEquals(1, searched)
+        assertEquals(listOf(true), onHomeAsked)
+    }
+
+    @Test
     fun aFolderWithNoVideosSaysSo() {
         show(page(0))
         rule.onNode(hasText("No videos yet")).fetchSemanticsNode()
@@ -173,6 +197,8 @@ class FolderScreenTest {
     @Test fun pictureTvLarge() = picture("tv-font2", tv = true, fontScale = 2f)
 
     @Test fun pictureTvRtl() = picture("tv-rtl", tv = true, rtl = true)
+
+    @Test fun pictureTvRtlLarge() = picture("tv-rtl-font2", tv = true, fontScale = 2f, rtl = true)
 
     @Test @Config(qualifiers = PHONE) fun picturePhone() = picture("phone", tv = false)
 
