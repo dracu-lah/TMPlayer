@@ -24,8 +24,7 @@ import { ChannelsRow, FoldersRow, shownChannels, useChannels, useFolders } from 
 import { useStripArrows } from './StripArrows'
 import type { ChatFolder } from '../tg/folders'
 import { FolderMenu, openFolderMenu } from './FolderMenu'
-import { folderView, homeFolderIds, shownFolders } from './folderActions'
-import { splitName } from '../ui/folderMark'
+import { folderRowTitle, folderView, homeFolderIds, onHome, shownFolders } from './folderActions'
 import { KeepPlaceCard } from './KeepPlaceCard'
 import { SponsorHomeCard } from './SponsorCards'
 import { SafariClearsCard } from './SafariClearsCard'
@@ -332,7 +331,7 @@ export function Home() {
             <Show when={page()?.settled && content().length}>
                 <A class="outline-button home-edit" href="/settings/home">{t('home.edit')}</A>
             </Show>
-            <HomeRowMenu channels={mine.channels()} />
+            <HomeRowMenu channels={mine.channels()} folders={folders.folders()} />
             <FolderIconDialog />
             <FolderMenu />
             <WorkStatusLine status={footStatus()} onRetry={refresh.ask} />
@@ -362,7 +361,7 @@ let openedOn = false
 
 /** A row for each folder added to Home, its first cards as its own page reads them; a folder with none has no row. */
 function useFolderRows(folders: () => ChatFolder[]) {
-    const wanted = () => homeFolderIds().flatMap((id) => folders().find((f) => f.id === id) ?? [])
+    const wanted = () => homeFolderIds().filter(onHome).flatMap((id) => folders().find((f) => f.id === id) ?? [])
     const [rows] = createResource(
         () => ({ list: wanted(), sizes: `${settings().sizeMin}:${settings().sizeMax}`, seen: watchedTick() }),
         async ({ list }) => {
@@ -370,7 +369,7 @@ function useFolderRows(folders: () => ChatFolder[]) {
             return Promise.all(
                 list.map(async (f): Promise<HomeRow> => {
                     const page = await call('folderPage', [f.id, view!, 'open', false]).catch(() => null)
-                    return { ...pageRow(`folder-${f.id}`, 'folder'), folderId: f.id, title: splitName(f.title).name, tiles: page?.tiles.slice(0, ROW_CARDS) ?? [], hasMore: true }
+                    return { ...pageRow(`folder-${f.id}`, 'folder'), folderId: f.id, title: folderRowTitle(f), tiles: page?.tiles.slice(0, ROW_CARDS) ?? [], hasMore: true }
                 }),
             )
         },
@@ -378,8 +377,8 @@ function useFolderRows(folders: () => ChatFolder[]) {
     // Heading and grey tiles keep the place until the first answer.
     return createMemo(() => wanted().flatMap((f) => {
         const row = rows.latest?.find((r) => r.folderId === f.id)
-        if (!row) return [{ ...pageRow(`folder-${f.id}`, 'folder'), folderId: f.id, title: splitName(f.title).name, loaded: false }]
-        return row.tiles.length ? [row] : []
+        if (!row) return [{ ...pageRow(`folder-${f.id}`, 'folder'), folderId: f.id, title: folderRowTitle(f), loaded: false }]
+        return row.tiles.length ? [{ ...row, title: folderRowTitle(f) }] : []
     }))
 }
 
@@ -510,7 +509,7 @@ function Row(props: { row: HomeRow; index: number; selfId: number | null; folder
     return (
         // Focus counts as on screen: the TV's remote moves it row to row, and a browser without an observer asks on it.
         <section class="home-row" aria-labelledby={id} data-row={props.row.key} data-row-title={rowTitle(props.row, props.selfId)} ref={section} onFocusIn={enter} onFocusOut={focusLeft} onPointerEnter={() => noObserver && enter()}>
-            <div class="row-head" {...holdMenu((head) => (folder() ? openFolderMenu(folder()!, props.folders!) : openRowMenu(props.row.key, rowTitle(props.row, props.selfId), head)))}>
+            <div class="row-head" {...holdMenu((head) => openRowMenu(props.row.key, rowTitle(props.row, props.selfId), head))}>
                 <Show when={mark()}>{(m) => <FolderArt mark={m()} class="folder-chip-mark" size={16} />}</Show>
                 <h2 class="row-title" id={id}>
                     <Show when={props.row.kind === 'chat' && props.row.chatId != null} fallback={rowTitle(props.row, props.selfId)}>

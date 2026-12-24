@@ -245,6 +245,8 @@ export const PAGE_STRINGS = [
     'home.featured_pause',
     'home.featured_resume',
     'home.featured_series',
+    'home.add_folder',
+    'home.folder_in_telegram',
     'home.choose_channels',
     'home.edit',
     'home.first_body',

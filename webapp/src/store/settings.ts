@@ -60,6 +60,8 @@ export interface Settings {
     folderMarks: string
     /** Folders with a video row on Home and folders hidden here (ids, comma separated), and the folder TMPlayer opens on (0 is Home). */
     homeFolders: string
+    /** The viewer's own names for folder rows (ui/homeOrder.ts, parseRowNames). */
+    homeRowNames: string
     hiddenFolders: string
     openOn: number
     homeChannelsOff: string
@@ -102,6 +104,7 @@ export const DEFAULTS: Settings = {
     homeChannelsName: '',
     folderMarks: '',
     homeFolders: '',
+    homeRowNames: '',
     hiddenFolders: '',
     openOn: 0,
     previewPictures: true,
