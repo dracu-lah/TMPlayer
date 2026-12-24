@@ -91,7 +91,7 @@ class SlideUpPageTest {
     fun theCollapsedBarsGroundLetsNothingUnderItThrough() {
         var ground = Color.Unspecified
         compose.setContent {
-            TmMaterialTheme {
+            TmMaterialTheme(dark = true) {
                 ground = com.tmplayer.ui.theme.Tone.surface
                 Box(Modifier.size(200.dp, 80.dp).background(Color.Magenta).testTag("under")) {
                     CollapsingTopBar(title = "", visible = true, applyStatusInsets = false)
