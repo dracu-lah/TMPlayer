@@ -165,7 +165,7 @@ class AddChatsRenderTest {
         onNode(hasText("Lantern Club") and hasClickAction()).assertDoesNotExist()
         onNode(hasText("Whole folder") and hasClickAction()).performClick()
         waitForIdle()
-        assertEquals(setOf(200L, 201L, 203L, 204L), model.state.value.ticked)
+        assertEquals(setOf(200L, 201L, 203L, 204L), model.state.value.chosen)
         onNode(hasText("Family") and hasClickAction()).performClick()
         waitForIdle()
         // Mira is in both folders and ticked already: she is not asked twice, and Films' other chats stay.
@@ -173,7 +173,7 @@ class AddChatsRenderTest {
         onNode(hasText("All") and hasClickAction()).performClick()
         waitForIdle()
         assertEquals(null, model.state.value.folder)
-        assertEquals(setOf(200L, 201L, 203L, 204L), model.state.value.ticked)
+        assertEquals(setOf(200L, 201L, 203L, 204L), model.state.value.chosen)
         model.stop()
     }
 
@@ -193,10 +193,10 @@ class AddChatsRenderTest {
         onNode(hasText("Whole folder") and hasClickAction()).performClick()
         waitForIdle()
         onNode(hasText("Select 81 chats?")).assertExists()
-        assertEquals("only Saved Messages is ticked before the answer", setOf(200L), model.state.value.ticked)
+        assertEquals("only Saved Messages is ticked before the answer", setOf(200L), model.state.value.chosen)
         onNode(hasText("Select") and hasClickAction()).performClick()
         waitForIdle()
-        assertEquals(82, model.state.value.ticked.size)
+        assertEquals(82, model.state.value.chosen.size)
         model.stop()
     }
 
@@ -400,7 +400,7 @@ class AddChatsRenderTest {
         assertEquals("Off", onNode(switch).fetchSemanticsNode().config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.StateDescription))
         onNode(hasText("Harbour Notes") and hasClickAction()).performClick()
         waitForIdle()
-        assertEquals(setOf(200L, 201L), model.state.value.ticked)
+        assertEquals(setOf(200L, 201L), model.state.value.chosen)
         onNode(switch).performClick()
         waitForIdle()
         assertEquals("On", onNode(switch).fetchSemanticsNode().config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.StateDescription))
@@ -412,10 +412,10 @@ class AddChatsRenderTest {
         onNode(hasText("Mira") and hasClickAction()).assertDoesNotExist()
         model.toggle(204L)
         model.selectAll(setOf(205L, 206L))
-        assertEquals(setOf(200L, 201L), model.state.value.ticked)
+        assertEquals(setOf(200L, 201L), model.state.value.chosen)
         onNode(switch).performClick()
         waitForIdle()
-        assertEquals("the kept ticks are back", setOf(200L, 201L), model.state.value.ticked)
+        assertEquals("the kept ticks are back", setOf(200L, 201L), model.state.value.chosen)
         onNode(hasText("Films") and hasClickAction()).assertIsEnabled()
         onNode(switch).performClick()
         waitForIdle()

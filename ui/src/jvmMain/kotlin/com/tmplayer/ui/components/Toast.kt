@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import com.tmplayer.ui.theme.rememberMotion
 import com.tmplayer.platform.Logger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -153,6 +154,7 @@ fun BoxScope.ToastHost(host: SnackbarHostState, modifier: Modifier = Modifier, s
         ToastLayout.clearancePx(ToastFloor.px, 0, safeBottom.roundToPx(), ToastLayout.Gap.roundToPx()).toDp()
     }
     val still = rememberLessMotion()
+    val motion = rememberMotion()
     // The toast's own clock: the snackbar host that used to run it is not in use, so nothing else ends a toast.
     // A pointer on the card or the keyboard on its action holds it (never past ToastTimeout.HardCapMs).
     val hover = remember(data) { MutableInteractionSource() }
@@ -171,8 +173,8 @@ fun BoxScope.ToastHost(host: SnackbarHostState, modifier: Modifier = Modifier, s
     AnimatedVisibility(
         visible = data != null,
         modifier = modifier.align(Alignment.BottomCenter).padding(bottom = bottom, start = 24.dp, end = 24.dp),
-        enter = ToastMotion.enter(still),
-        exit = ToastMotion.exit(),
+        enter = ToastMotion.enter(motion),
+        exit = ToastMotion.exit(motion),
     ) {
         if (shown != null) {
             val visuals = shown.visuals

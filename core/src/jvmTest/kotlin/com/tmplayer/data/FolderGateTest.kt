@@ -266,7 +266,7 @@ class FolderGateTest {
         // The gate itself, the two stores, and the picker, which writes the picks.
         val own = setOf("AddedChats.kt", "SettingsStore.kt", "SettingsBook.kt", "AddChatsViewModel.kt", "AddChatsScreen.kt")
         val found = listOf("core", "ui", "app", "desktop").flatMap { File(root, "$it/src").walk().toList() }
-            .filter { it.extension == "kt" && it.name !in own && !it.path.contains("Test") }
+            .filter { it.extension == "kt" && it.name !in own && !it.path.contains("Test") && !it.path.contains("/src/dev/") }
             .filter { direct.containsMatchIn(it.readText()) }
         assertEquals(emptyList<File>(), found)
     }

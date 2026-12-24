@@ -1,8 +1,9 @@
 package com.tmplayer.ui.components
 
+import com.tmplayer.ui.theme.rememberMotion
+import com.tmplayer.data.Effects
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.pager.PagerState
@@ -126,7 +127,7 @@ class IntroMotion internal constructor(val allowed: Boolean, private val entranc
 
     /** The cold open's fade and growth, 0 to 1 over 200 ms Decelerate (row 7). Reads the clock. */
     fun entering(): Float =
-        if (!allowed || !entrance) 1f else Motion.Decelerate.transform(stageClamp(clock / ENTER_MS))
+        if (!allowed || !entrance) 1f else Motion.Loops.ArtIn.transform(stageClamp(clock / ENTER_MS))
 
     private companion object {
         const val ENTER_MS = 200f
@@ -134,8 +135,8 @@ class IntroMotion internal constructor(val allowed: Boolean, private val entranc
 }
 
 /**
- * The [IntroMotion] for [pager]: the stage follows the pager position through spring(1, 200)
- * (about 70 ms behind a finger, a tap's turn landing in about 330 ms, D30), and the clock runs while
+ * The [IntroMotion] for [pager]: the stage follows the pager position on the one spring
+ * ([Motion.Long], D30), and the clock runs while
  * [active] (the screen is resumed). [entrance] plays the cold open's fade in.
  */
 @Composable
@@ -143,7 +144,7 @@ fun rememberIntroMotion(pager: PagerState, allowed: Boolean, active: Boolean, en
     val motion = remember(allowed) { IntroMotion(allowed, entrance, pager.currentPage) }
     LaunchedEffect(motion, pager) {
         snapshotFlow { pager.currentPage + pager.currentPageOffsetFraction }.collectLatest { target ->
-            if (motion.allowed) motion.stage.animateTo(target, Follow) else motion.stage.snapTo(target)
+            if (motion.allowed) motion.stage.animateTo(target, Motion.caught(Motion.Role.Deeper, Effects.Full, entering = true, tv = false)) else motion.stage.snapTo(target)
         }
     }
     LaunchedEffect(motion, pager) {
@@ -168,16 +169,13 @@ fun rememberIntroMotion(pager: PagerState, allowed: Boolean, active: Boolean, en
     return motion
 }
 
-/** Row 5: critically damped, stiffness 200. */
-private val Follow = spring<Float>(dampingRatio = 1f, stiffness = 200f)
-
 /** A paused screen or a slow frame moves the clock this much at most, so nothing jumps. */
 private const val MAX_FRAME_MS = 100L
 
 /**
  * The intro's stage: one picture that morphs between the pages as the pager moves (UR-10). Purely
  * decorative: the words beside it say everything, so it has no semantics. Under reduced motion it
- * shows the nearest page's base pose and crossfades 200 ms when that changes (row 18).
+ * shows the nearest page's base pose and crossfades when that changes (row 18).
  */
 @Composable
 fun IntroStage(motion: IntroMotion, modifier: Modifier = Modifier) {
@@ -209,13 +207,14 @@ private fun StillStage(motion: IntroMotion, rtl: Boolean, modifier: Modifier) {
     var previous by remember(motion) { mutableIntStateOf(nearest) }
     var fading by remember(motion) { mutableStateOf(false) }
     val fade = remember(motion) { Animatable(1f) }
+    val level = rememberMotion()
     LaunchedEffect(nearest) {
         if (nearest == shown) return@LaunchedEffect
         previous = shown
         shown = nearest
         fading = true
         fade.snapTo(0f)
-        fade.animateTo(1f, tween(Motion.Normal, easing = Motion.Standard))
+        fade.animateTo(1f, Motion.enter(Motion.Role.FadeLarge, level))
         fading = false
     }
     Box(modifier) {

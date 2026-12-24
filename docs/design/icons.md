@@ -146,6 +146,34 @@ shows through in the background. They are listed under Selected twins below.
 | `FastForward` | Forward01 |  |  | Skip forward, on the cast screen. |
 | `JumpBackRing` | GoBackward10Sec |  | a drawn arc | The jump back beside play, its figure drawn in the ring. |
 | `JumpForwardRing` | GoForward10Sec |  | a drawn arc | The jump forward beside play, its figure drawn in the ring. |
+| `Reel` | FilmRoll02 |  |  | A reel, a folder of videos. |
+| `Music` | MusicNote03 |  |  | A folder mark: music. |
+| `News` | News01 |  |  | A folder mark: news. |
+| `Work` | Briefcase01 |  |  | A folder mark: work. |
+| `Study` | Mortarboard01 |  |  | A folder mark: study. |
+| `Book` | Book02 |  |  | A folder mark: book. |
+| `Code` | CodeSquare |  |  | A folder mark: code. |
+| `Money` | Wallet01 |  |  | A folder mark: money. |
+| `Kids` | Kid |  |  | A folder mark: kids. |
+| `Sport` | Football |  |  | A folder mark: sport. |
+| `Game` | GameController03 |  |  | A folder mark: game. |
+| `Travel` | Airplane01 |  |  | A folder mark: travel. |
+| `Food` | ChefHat |  |  | A folder mark: food. |
+| `Nature` | Leaf01 |  |  | A folder mark: nature. |
+| `Idea` | Idea01 |  |  | A folder mark: idea. |
+| `Note` | Note01 |  |  | A folder mark: note. |
+| `Cat` | Cat |  |  | A folder mark: cat. |
+| `Crown` | Crown |  |  | A folder mark: crown. |
+| `Mask` | MaskTheater01 |  |  | A folder mark: mask. |
+| `Party` | Party |  |  | A folder mark: party. |
+| `Guitar` | Guitar |  |  | A folder mark: guitar. |
+| `Like` | ThumbsUp |  |  | A thumbs up. |
+| `Chart` | ChartLineData01 |  |  | A folder mark: chart. |
+| `Takeoff` | AirplaneTakeOff01 |  |  | A plane taking off. |
+| `Flower` | Flower |  |  | A folder mark: flower. |
+| `Trophy` | Trophy |  |  | A folder mark: trophy. |
+| `Fitness` | Dumbbell01 |  |  | A folder mark: fitness. |
+| `Bot` | Robot01 |  |  | A folder mark: bot. |
 
 ## Selected twins: `TmIcons.selectedOf`
 

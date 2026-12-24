@@ -212,6 +212,7 @@ class ChatListBehaviourTest {
         model(account, store)
         fun stored() = runBlocking { store.addedChats.first() }
         account.listed.value = listOf(named("Woodwork"))
+        eventually { com.tmplayer.data.FolderBooks.book.value.folder(5)?.info?.title == "Woodwork" }
         account.listed.value = listOf(named("Carving"))
         eventually { stored().folders.singleOrNull()?.name == "Carving" }
         account.listed.value = emptyList()

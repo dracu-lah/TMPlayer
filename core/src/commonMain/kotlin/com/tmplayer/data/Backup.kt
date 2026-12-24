@@ -173,8 +173,8 @@ object Backups {
         // restored on a device that never asked is treated as the answer it carries.
         "added_chats" to Kind.TEXT,
         "added_chats_mode" to Kind.TEXT,
-        // The folders added whole ([AddedFolders]). An older build ignores the name and keeps the
-        // ticks above, which hold each folder's chats of the day it was added.
+        // The folders added whole ([AddedFolders]), beside the picks above. An older build ignores the
+        // name and shows the picks alone.
         "added_folders" to Kind.TEXT,
         "history_sort" to Kind.TEXT,
         "downloads_sort" to Kind.TEXT,
@@ -189,8 +189,11 @@ object Backups {
         "home_order" to Kind.TEXT,
         "home_off" to Kind.TEXT,
         "home_channels_order" to Kind.TEXT,
+        "folder_marks" to Kind.TEXT,
         "home_channels_off" to Kind.TEXT,
         "home_channels_name" to Kind.TEXT,
+        "home_folders" to Kind.TEXT,
+        "home_row_names" to Kind.TEXT,
         "language" to Kind.TEXT,
         "lighter_pictures" to Kind.BOOL,
         "low_storage_mode" to Kind.BOOL,

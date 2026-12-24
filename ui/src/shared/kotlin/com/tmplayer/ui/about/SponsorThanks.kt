@@ -1,5 +1,6 @@
 package com.tmplayer.ui.about
 
+import com.tmplayer.ui.theme.rememberMotion
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -79,10 +80,11 @@ fun SponsorThanks(
 ) {
     var step by rememberSaveable { mutableStateOf(start) }
     val first = remember { FocusRequester() }
+    val motion = rememberMotion()
     val focusManager = LocalFocusManager.current
     AnimatedContent(
         targetState = step,
-        transitionSpec = { fadeIn(Motion.standard(Motion.Normal)) togetherWith fadeOut(Motion.standard(Motion.Fast)) },
+        transitionSpec = { fadeIn(Motion.enter(Motion.Role.FadeLarge, motion)) togetherWith fadeOut(Motion.leave(Motion.Role.Fade, motion)) },
         label = "sponsorThanks",
         modifier = modifier.fillMaxWidth().arrowsWalkFocus(focusManager),
     ) { shown ->

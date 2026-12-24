@@ -16,6 +16,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.tmplayer.ui.player.PlayerLoader
 import com.tmplayer.ui.player.rememberLoaderContent
+import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.TmMaterialTheme
 
 /**
@@ -119,7 +120,7 @@ class PlayerLoaderHost(
     /** Fades off, the first frame or the status sheet showing through, then lets the pictures go. */
     fun hide() {
         if (view.visibility != View.VISIBLE) return
-        view.animate().alpha(0f).setDuration(FADE_MS).withEndAction {
+        view.moveTo(Motion.Role.FadeLarge, entering = false).alpha(0f).withEndAction {
             view.visibility = View.GONE
             composing = false
             note = null
@@ -143,6 +144,5 @@ class PlayerLoaderHost(
     }
 
     private companion object {
-        const val FADE_MS = 250L
     }
 }

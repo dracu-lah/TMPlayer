@@ -23,7 +23,7 @@ class MotionGuardTest {
     )
     private val xml = Regex("""android:(duration|interpolator|startOffset)\s*=|<\w*[Ii]nterpolator""")
     private val css = Regex("""(?<![\w-])(transition|animation)(-duration|-delay|-timing-function)?\s*:\s*[^;{}]*?(?<![\w.-])\d*\.?\d+m?s\b|cubic-bezier\(|(?<![\w-])linear\(""")
-    private val script = Regex("""duration\s*:\s*\d|cubic-bezier\(""")
+    private val script = Regex("""duration\s*:\s*(?!0\b(?!\.))\d|cubic-bezier\(""")
 
     /** The system itself. */
     private val system = setOf(

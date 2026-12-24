@@ -150,6 +150,9 @@ private val HOME_OFF = stringPreferencesKey("home_off") // row keys switched off
 private val HOME_CHANNELS_ORDER = stringPreferencesKey("home_channels_order") // chat keys
 private val HOME_CHANNELS_OFF = stringPreferencesKey("home_channels_off") // chat keys
 private val HOME_CHANNELS_NAME = stringPreferencesKey("home_channels_name")
+private val FOLDER_MARKS = stringPreferencesKey("folder_marks") // FolderMarks.encode
+private val HOME_FOLDERS = stringPreferencesKey("home_folders") // folder ids added to Home, comma separated
+private val HOME_ROW_NAMES = stringPreferencesKey("home_row_names") // HomeLayout.rowNames
 private val CRASH_REPORTS = booleanPreferencesKey("crash_reports")
 private val DETAILED_LOGS = booleanPreferencesKey("detailed_logs")
 
@@ -2625,6 +2628,9 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             channelOrder = it[HOME_CHANNELS_ORDER],
             channelsOff = it[HOME_CHANNELS_OFF],
             channelsName = it[HOME_CHANNELS_NAME],
+            folderMarks = it[FOLDER_MARKS],
+            folders = it[HOME_FOLDERS],
+            rowNames = it[HOME_ROW_NAMES],
         )
     }
 
@@ -2675,6 +2681,46 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     }
 
     /** The viewer's name for My channels; null or blank gives the app's back. */
+    /** Adds or takes off [folderId]'s video row. Adding also switches a removed row back on. */
+    suspend fun setHomeFolder(folderId: Int, added: Boolean) {
+        prefs.edit {
+            val now = HomeLayout.folderIds(it[HOME_FOLDERS])
+            val next = if (added) (now + folderId).distinct() else now - folderId
+            if (next.isEmpty()) it.remove(HOME_FOLDERS) else it[HOME_FOLDERS] = next.joinToString(",")
+            val off = HomeOrder.parse(it[HOME_OFF]) - HomeOrder.folderKey(folderId)
+            if (off.isEmpty()) it.remove(HOME_OFF) else it[HOME_OFF] = HomeOrder.encode(off)
+        }
+    }
+
+    /**
+     * Forgets the added folders Telegram no longer lists, with their names, so an id it hands to a
+     * new folder starts clean. Call it only with a list Telegram really sent.
+     */
+    suspend fun pruneHomeFolders(present: Set<Int>) {
+        prefs.edit {
+            val now = HomeLayout.folderIds(it[HOME_FOLDERS])
+            val names = HomeLayout.rowNames(it[HOME_ROW_NAMES])
+            val kept = now.filter { id -> id in present }
+            val keptNames = names.filterKeys { key -> HomeOrder.folderOf(key) in present }
+            if (kept != now) {
+                if (kept.isEmpty()) it.remove(HOME_FOLDERS) else it[HOME_FOLDERS] = kept.joinToString(",")
+            }
+            if (keptNames.size != names.size) {
+                if (keptNames.isEmpty()) it.remove(HOME_ROW_NAMES) else it[HOME_ROW_NAMES] = HomeLayout.encodeRowNames(keptNames)
+            }
+        }
+    }
+
+    /** The viewer's own name for the row [key]; null or blank gives the app's back. */
+    suspend fun setHomeRowName(key: String, name: String?) {
+        prefs.edit {
+            val names = HomeLayout.rowNames(it[HOME_ROW_NAMES]).toMutableMap()
+            val kept = HomeLayout.rowName(name)
+            if (kept == null) names.remove(key) else names[key] = kept
+            if (names.isEmpty()) it.remove(HOME_ROW_NAMES) else it[HOME_ROW_NAMES] = HomeLayout.encodeRowNames(names)
+        }
+    }
+
     suspend fun setHomeChannelsName(name: String?) {
         prefs.edit {
             val kept = HomeLayout.rowName(name)
@@ -2688,6 +2734,26 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             it.remove(HOME_CHANNELS_ORDER)
             it.remove(HOME_CHANNELS_OFF)
             it.remove(HOME_CHANNELS_NAME)
+        }
+    }
+
+    /** Change icon: what the viewer chose for one folder. Nothing chosen (Automatic) removes it. */
+    suspend fun setFolderMark(id: Int, choice: FolderMarkChoice) {
+        prefs.edit {
+            val all = LinkedHashMap(FolderMarks.parse(it[FOLDER_MARKS]))
+            // To the end, so the newest choice is never the one past the cap.
+            all.remove(id)
+            if (choice.glyph != null || choice.hue != null) all[id] = choice
+            val text = FolderMarks.encode(all.entries.toList().takeLast(200).associate { e -> e.key to e.value })
+            if (text.isEmpty()) it.remove(FOLDER_MARKS) else it[FOLDER_MARKS] = text
+        }
+    }
+
+    /** Folders deleted in Telegram take their choices: the next new folder gets a freed id. */
+    suspend fun dropFolderMarks(ids: Set<Int>) {
+        prefs.edit {
+            val text = FolderMarks.encode(FolderMarks.parse(it[FOLDER_MARKS]) - ids)
+            if (text.isEmpty()) it.remove(FOLDER_MARKS) else it[FOLDER_MARKS] = text
         }
     }
 

@@ -55,10 +55,10 @@ class FolderReads {
 }
 
 /**
- * Who reads the folders' members: Add chats, the Chats page's chosen folder chip, or a folder added
- * whole, which wants them for as long as it is followed.
+ * Who reads the folders' members: Add chats, the Chats page's chosen folder chip, Home's folder
+ * rows, or a folder added whole, which wants them for as long as it is followed.
  */
-enum class FolderReader { Picker, ChatsPage, Followed }
+enum class FolderReader { Picker, ChatsPage, Home, Followed }
 
 /**
  * The Chats page's folder chip reads its folder's members while it is chosen ([active]), the same

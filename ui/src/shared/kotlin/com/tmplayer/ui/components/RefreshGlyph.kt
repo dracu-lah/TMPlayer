@@ -3,7 +3,6 @@ package com.tmplayer.ui.components
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -59,9 +58,9 @@ fun RefreshGlyph(
             val more = stillRunning
             angle.animateTo(
                 targetValue = (angle.value / TURN).toInt() * TURN + TURN,
-                animationSpec = tween(
-                    durationMillis = if (more && !first) LOOP_MS else TURN_MS,
-                    easing = if (more && !first) LinearEasing else FastOutSlowInEasing,
+                animationSpec = Motion.Loops.own(
+                    if (more && !first) LOOP_MS else TURN_MS,
+                    if (more && !first) LinearEasing else FastOutSlowInEasing,
                 ),
             )
             first = false

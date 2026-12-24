@@ -80,6 +80,7 @@ import com.tmplayer.data.copyQuality
 import com.tmplayer.data.hasAirPlay
 import com.tmplayer.data.setExternalPlaybackAllowed
 import com.tmplayer.data.hasPictureInPicture
+import com.tmplayer.data.pictureInPictureAllowed
 import com.tmplayer.data.pictureInPictureRefusal
 import com.tmplayer.data.showAirPlayPicker
 import com.tmplayer.data.videoFollowsTransforms
@@ -673,6 +674,13 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     /** The video surface, on every device. Null until playback starts. */
     private var touchSurface: PlayerView? = null
+
+    /** The phone's swipe down from the middle into the small window; see [PlayerPull]. */
+    private val pull = PlayerPull(
+        view = { touchSurface },
+        onReached = { findViewById<View>(R.id.player_root)?.haptic(com.tmplayer.ui.components.Haptic.Tick, touchPrefs.haptics) },
+        enter = { runCatching { enterPictureInPictureMode(pictureInPictureParams()) }.getOrDefault(false) },
+    )
 
     private var fileId = 0
 
@@ -2161,7 +2169,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     /** When the screen was locked, on the key events' clock: only a key pressed after it unlocks. */
     private var lockedAt = 0L
-    private val hideUnlockPill = Runnable { unlockPill?.animate()?.alpha(0f)?.setDuration(300)?.start() }
+    private val hideUnlockPill = Runnable { unlockPill?.moveTo(com.tmplayer.ui.theme.Motion.Role.Small, entering = false)?.alpha(0f)?.start() }
     private val unlockAfterHold = Runnable {
         unlockHeldKey = 0
         unlockScreen()
@@ -2376,7 +2384,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private var backdropDropped = false
 
     /**
-     * The player's views fade in over [openingBackdrop] in [OPEN_FADE_MS]. Where motion is not
+     * The player's views fade in over [openingBackdrop] as a large fade. Where motion is not
      * allowed (Reduce motion, animations off) they are there at once.
      */
     private fun fadeContentThrough() {
@@ -2387,7 +2395,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (!motion) return
         val content = findViewById<View>(android.R.id.content)
         content.alpha = 0f
-        content.animate().alpha(1f).setDuration(OPEN_FADE_MS).start()
+        content.moveTo(com.tmplayer.ui.theme.Motion.Role.FadeLarge, entering = true).alpha(1f).start()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -4249,6 +4257,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 onPan = ::panZoom,
                 offFit = { zoom.changed },
                 onResetZoom = { resetZoom() },
+                pullAllowed = { hasPictureInPicture() && pictureInPictureAllowed() },
+                onPull = pull::drag,
+                onPullEnd = pull::release,
                 positionMs = { playing?.currentPosition ?: 0L },
                 durationMs = { playing?.duration?.takeIf { it > 0 } ?: 0L },
                 onSeekTo = { at -> if (!refuseSeek()) playing?.seekTo(at) },
@@ -10067,7 +10078,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun enterPictureInPictureNow() {
         if (!hasPictureInPicture()) return
         val entered = runCatching { enterPictureInPictureMode(pictureInPictureParams()) }.getOrDefault(false)
-        // Where the reason is known (iOS: a file of mpv's has no corner window) it is said, not dropped.
+        // Where the reason is known (switched off for the app; iOS: a file of mpv's) it is said, not dropped.
         if (!entered) pictureInPictureRefusal()?.let { showGestureFeedback(it) }
     }
 
@@ -10138,6 +10149,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // At thumbnail size there is room for the picture and nothing else. The system draws its
         // own play and pause over the window, fed by the media session (Android 8 to 10: [PipActions]).
         if (isInPictureInPictureMode) {
+            pull.reset()
             cancelHolds()
             morePanel?.closeNow()
             controls?.hideNow()
@@ -11617,7 +11629,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             bar.progress = from
             bar.tag = android.animation.ObjectAnimator.ofInt(bar, "progress", from, bar.max).apply {
                 duration = left
-                interpolator = android.view.animation.LinearInterpolator()
+                linear()
                 start()
             }
         }
@@ -12044,10 +12056,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // After the next layout, so an offer that has only just been shown has a height.
             offer.doOnPreDraw {
                 val lift = NextUpCard.liftOverRow(root, cluster, offer, controlsUp)
-                offer.animate()
-                    .translationY(-lift.toFloat())
-                    .setDuration(SUBTITLE_LIFT_MS)
-                    .start()
+                offer.riseTo(-lift.toFloat(), com.tmplayer.ui.theme.Motion.Role.Part, entering = lift > 0)
             }
         }
     }
@@ -12072,10 +12081,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 tv = tv,
             )
             for (view in listOfNotNull(subtitleView, subtitleTwin)) {
-                view.animate()
+                view.riseTo(-place.lift.toFloat(), com.tmplayer.ui.theme.Motion.Role.Part, entering = place.lift > 0)
+                view.moveTo(com.tmplayer.ui.theme.Motion.Role.Part, entering = place.lift > 0)
                     .alpha(if (place.hidden) 0f else 1f)
-                    .translationY(-place.lift.toFloat())
-                    .setDuration(SUBTITLE_LIFT_MS)
                     .start()
             }
         }
@@ -12297,18 +12305,18 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             art.alpha = 0f
             art.visibility = View.VISIBLE
             statusScrim?.visibility = View.VISIBLE
-            art.animate().alpha(ART_ALPHA).setDuration(ART_FADE_MS).start()
+            art.moveTo(com.tmplayer.ui.theme.Motion.Role.FadeLarge, entering = true).alpha(ART_ALPHA).start()
         }
         if (poster != null && poster.visibility != View.VISIBLE) {
             poster.alpha = 0f
-            poster.translationY = POSTER_RISE_PX * resources.displayMetrics.density
+            poster.translationY = poster.travel(POSTER_RISE_PX * resources.displayMetrics.density)
             poster.visibility = View.VISIBLE
             poster.clipToOutline = true
-            poster.animate().alpha(1f).translationY(0f).setDuration(ART_FADE_MS).start()
+            poster.moveTo(com.tmplayer.ui.theme.Motion.Role.FadeLarge, entering = true).alpha(1f).translationY(0f).start()
         }
         // Under the loader nobody sees the old sheet's drift; it would only cost frames. A
         // television and a weak GPU never run it: a full-screen zoom is invisible at three metres.
-        if (artDrift == null && loaderHost?.shown != true && !FormFactor.isTv(this) && !com.tmplayer.ui.theme.Motion.lowEnd) {
+        if (artDrift == null && loaderHost?.shown != true && !FormFactor.isTv(this) && !com.tmplayer.ui.theme.Motion.lowEnd && art.fullMotion()) {
             artDrift = android.animation.ObjectAnimator.ofPropertyValuesHolder(
                 art,
                 android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, ART_DRIFT_SCALE),
@@ -13344,6 +13352,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         stoppedAtMs = System.currentTimeMillis()
         steadyRate()
         controls?.cancelLiveScrub()
+        // A pull left half way by a screen going off or a call over it: back in place.
+        pull.reset()
         // The pause timers never run in the background (WP-21), and a scan that was not let go
         // lands nowhere: nothing was sought, so there is nothing to save (WP-79).
         controls?.stopPauseDim()
@@ -13909,8 +13919,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         /** The phone's gesture hint, up to four lines: long enough to read, "Got it" ends it sooner. */
         private const val PHONE_HINT_MS = 12_000L
 
-        /** The captions' climb out from under the raised transport row, and back. */
-        private const val SUBTITLE_LIFT_MS = 200L
 
         /** The highest the bottom padding goes, so a short picture never pushes the lines off its top. */
         private const val MAX_SUBTITLE_BOTTOM = 0.4f
@@ -13938,11 +13946,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         /** Twice a second: faster than the eye needs and slower than TDLib talks. */
         private const val PROGRESS_RENDER_MS = 500L
 
-        /** The artwork's way in: long enough to read as a fade, short enough not to be a wait. */
-        private const val ART_FADE_MS = 320L
 
-        /** The player's views fading through over the art on the way in (T3.36), Material's short fade. */
-        private const val OPEN_FADE_MS = 150L
 
         /**
          * How strongly the backdrop is drawn.

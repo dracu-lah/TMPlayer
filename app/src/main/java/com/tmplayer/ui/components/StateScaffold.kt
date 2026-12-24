@@ -355,10 +355,7 @@ fun BigEmpty(
         return
     }
     StatePage(touch, scrollable = scrollable) {
-        // On a phone it rises in rather than appearing, so a list emptying or a load failing
-        // reads as the page changing, not a flash.
         Column(
-            Modifier.riseIn(enabled = touch),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -488,10 +485,7 @@ fun BigError(message: String, onRetry: (() -> Unit)?, sendLogs: Boolean = true, 
     // 72dp of margin either side is a tenth of a television and a third of a phone, which leaves
     // the sentence in a column too narrow to read.
     StatePage(touch) {
-        // On a phone it rises in rather than appearing, so a list emptying or a load failing
-        // reads as the page changing, not a flash.
         Column(
-            Modifier.riseIn(enabled = touch),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {

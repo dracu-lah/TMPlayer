@@ -84,6 +84,20 @@ object Motion {
     object Loops {
         const val ShimmerSweepMs = 1_600
         const val ShimmerPulseMs = 1_200
+        const val ProgressStepMs = 400
+
+        /** Drawn art's own curves: something arriving in it, leaving, swelling, a light passing, a line drawing. */
+        val ArtIn: Easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+        val ArtOut: Easing = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
+        val ArtPulse: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+        val ArtGloss: Easing = CubicBezierEasing(0.45f, 0f, 0.55f, 1f)
+        val ArtDraw: Easing = CubicBezierEasing(0.55f, 0f, 0.25f, 1f)
+
+        /** [ms] with a length and a curve of its own: drawn art, a ring that stands and goes, a bar that counts time. */
+        fun <T> own(ms: Int, easing: Easing = LinearEasing, delayMs: Int = 0): TweenSpec<T> = tween(ms, delayMs, easing)
+
+        /** An empty page's drawn disc settling: soft, no bounce. */
+        fun <T> artArrive(): SpringSpec<T> = spring(dampingRatio = 1f, stiffness = 260f)
     }
 
     /** The stiffness of the critically damped spring that takes [ms] to arrive. */

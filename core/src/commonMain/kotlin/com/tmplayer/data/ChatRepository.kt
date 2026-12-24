@@ -541,7 +541,13 @@ class ChatRepository(private val td: TdlClient) {
      * draws chosen chats from. Without it the row that picks Home's own chats keeps every message
      * either search found, which is all it needs to see which chats are busy.
      */
-    suspend fun recentMedia(limit: Int = RECENT_LIMIT, settled: Boolean = false): List<MediaItem> = withContext(Dispatchers.IO) {
+    suspend fun recentMedia(limit: Int = RECENT_LIMIT, settled: Boolean = false): List<MediaItem> =
+        recentWindow(limit, settled).videos
+
+    /** The search across the account shared by every folder's row ([FolderFeed.Window]). */
+    suspend fun folderWindow(): FolderFeed.Window = recentWindow(FOLDER_WINDOW, settled = true)
+
+    private suspend fun recentWindow(limit: Int, settled: Boolean): FolderFeed.Window = withContext(Dispatchers.IO) {
         val stamp = Accounts.stamp
         coroutineScope {
             val filters = listOf(SearchMessagesFilterVideo(), SearchMessagesFilterDocument())
@@ -566,12 +572,13 @@ class ChatRepository(private val td: TdlClient) {
             // Never a timed out gate here: Home would keep the empty row it made. Its own time limit
             // fails the row instead, which is then asked again.
             val allowed = ChatGate.browsingWhenRead()
-            found.filter { KidsLock.allows(allowed, it.chatId) }.groupBy { it.chatId }.flatMap { (chatId, messages) ->
+            val videos = found.filter { KidsLock.allows(allowed, it.chatId) }.groupBy { it.chatId }.flatMap { (chatId, messages) ->
                 val chatProtected = td.getChat(chatId).valueOrNull?.hasProtectedContent ?: false
                 MediaMapper.screen(messages, chatProtected, ChatSensitivity.of(td, chatId)).items
             }.distinctBy { it.id }
                 .sortedWith(compareByDescending<MediaItem> { it.date }.thenByDescending { it.messageId })
                 .also { com.tmplayer.online.KnownMedia.note(it, stamp) }
+            FolderFeed.Window(videos, horizon)
         }
     }
 
@@ -985,6 +992,9 @@ class ChatRepository(private val td: TdlClient) {
 
         /** Per filter, for [recentMedia]: enough to fill a row of ten after screening and dedupe. */
         const val RECENT_LIMIT = 40
+
+        /** Messages a search of [folderWindow] asks for. */
+        const val FOLDER_WINDOW = 100
         const val CHAT_LIMIT = 300
 
         /**

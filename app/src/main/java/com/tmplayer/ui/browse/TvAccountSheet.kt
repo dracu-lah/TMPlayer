@@ -19,6 +19,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -46,7 +47,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -100,6 +100,8 @@ internal val TV_SHEET_PAD_START = 24.dp
 private val ROW_PAD = 20.dp
 private val ICON_COLUMN = 28.dp
 private val ICON_GAP = 16.dp
+/** The version pill's own side padding on a television ([com.tmplayer.ui.components.VersionMark]). */
+private val VERSION_PAD = 18.dp
 private val HEADER_PICTURE = 56.dp
 private const val SHEET_IN_MS = 200
 private const val SHEET_OUT_MS = 150
@@ -117,10 +119,11 @@ internal fun tvSheetWidth(screen: Dp): Dp = (screen * 0.4583f).coerceIn(400.dp, 
  * One column the remote walks with Up and Down, stopping at its two ends (no wrap): the header (the
  * picture, the name, the @username; not a stop), then Favourites, History and Watch later, then
  * Settings, Switch or add account (Add account with one profile), Refresh where the page has one and
- * the update when there is one, then, at the foot, the version (the app's tile and "v1.28.7", which opens About) and Close.
+ * the update when there is one, then, at the foot, the version alone (the app's tile and "v1.28.7", which opens About).
  * The viewing counts ride on the rows they belong to. Sign out is in Settings, Account, behind the
  * Settings PIN. The first row has the focus on open; Back or Menu close it and the caller puts the
- * remote back on the picture. The focus look is the shared one ([focusRingOnTv] and the focus fill);
+ * remote back on the picture. There is no Close (user, 2026-12-24): a plain menu, unlike the player's
+ * panels and the phone's sheets, which keep theirs. The focus look is the shared one ([focusRingOnTv] and the focus fill);
  * rows that do not all fit scroll under the focus with a fade at the cut edge, above a foot that stays.
  */
 @Composable
@@ -342,28 +345,21 @@ internal fun SheetPanel(
                 if (scroll.canScrollForward) Fade(Modifier.align(Alignment.BottomCenter), fill, down = false)
             }
             Divider()
-            // One line for the foot, so Close costs the column no height: the version (opens About) and
-            // Close, the way out and the last stop, which Down stops at. Back and Menu close too.
-            val closeStop = remember { FocusRequester() }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .focusProperties { down = closeStop }
-                        .testTag(TV_ACCOUNT_VERSION_TAG),
-                ) {
-                    com.tmplayer.ui.components.VersionMark(
-                        info = com.tmplayer.ui.components.rememberVersionInfo(),
-                        tv = true,
-                        onClick = onAbout,
-                        onClickLabel = s.settingsAbout,
-                    )
-                }
-                com.tmplayer.ui.components.CloseButton(
-                    onClose,
-                    Modifier
-                        .focusRequester(closeStop)
-                        .onPreviewKeyEvent { it.type == KeyEventType.KeyDown && it.key == Key.DirectionDown },
+            // The foot is the version alone (opens About), at the start, its icon in line with the rows'
+            // icons; the last stop, which Down stops at. No Close here: Back and Menu close the sheet.
+            Box(
+                Modifier
+                    .padding(start = ROW_PAD - VERSION_PAD)
+                    // As wide as the mark itself, which would otherwise centre in the whole line.
+                    .width(IntrinsicSize.Max)
+                    .onPreviewKeyEvent { it.type == KeyEventType.KeyDown && it.key == Key.DirectionDown }
+                    .testTag(TV_ACCOUNT_VERSION_TAG),
+            ) {
+                com.tmplayer.ui.components.VersionMark(
+                    info = com.tmplayer.ui.components.rememberVersionInfo(),
+                    tv = true,
+                    onClick = onAbout,
+                    onClickLabel = s.settingsAbout,
                 )
             }
         }

@@ -8,10 +8,9 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.util.AttributeSet
 import android.view.View
-import android.view.animation.DecelerateInterpolator
 import androidx.core.graphics.PathParser
+import com.tmplayer.data.Effects
 import com.tmplayer.ui.theme.Motion
-import com.tmplayer.ui.theme.systemAnimatorsEnabled
 
 /**
  * The player's big centre play and pause: Hugeicons' own Play and Pause, filled with their
@@ -43,6 +42,9 @@ class PlayPauseIcon @JvmOverloads constructor(
     private var progress = 0f
     private var animator: ValueAnimator? = null
 
+    /** Whether the swap grows as well as fades; only at Full. */
+    private var grows = true
+
     /** What the glyph currently shows: true for play. */
     var showsPlay: Boolean = false
         private set
@@ -57,14 +59,13 @@ class PlayPauseIcon @JvmOverloads constructor(
         val target = if (play) 1f else 0f
         animator?.cancel()
         animator = null
-        if (!animate || !isAttachedToWindow || Motion.reduced || !systemAnimatorsEnabled(context)) {
+        grows = fullMotion()
+        if (!animate || !isAttachedToWindow || shownMotion() == Effects.Off) {
             progress = target
             invalidate()
             return
         }
-        animator = ValueAnimator.ofFloat(progress, target).apply {
-            duration = SWAP_MS
-            interpolator = DecelerateInterpolator()
+        animator = ValueAnimator.ofFloat(progress, target).on(this, Motion.Role.Small).apply {
             addUpdateListener {
                 progress = it.animatedValue as Float
                 invalidate()
@@ -88,7 +89,7 @@ class PlayPauseIcon @JvmOverloads constructor(
 
     private fun draw(canvas: Canvas, glyph: Path, share: Float, scale: Float, dx: Float, dy: Float) {
         if (share <= 0f) return
-        val grow = MIN_SCALE + (1f - MIN_SCALE) * share
+        val grow = if (grows) MIN_SCALE + (1f - MIN_SCALE) * share else 1f
         val save = canvas.save()
         canvas.translate(dx, dy)
         canvas.scale(scale, scale)
@@ -99,7 +100,6 @@ class PlayPauseIcon @JvmOverloads constructor(
     }
 
     private companion object {
-        const val SWAP_MS = 200L
         const val VIEWPORT = 24f
         const val STROKE = 1.5f
         const val MIN_SCALE = 0.6f

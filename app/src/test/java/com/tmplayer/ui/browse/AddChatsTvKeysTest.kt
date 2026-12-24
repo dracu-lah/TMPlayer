@@ -423,7 +423,7 @@ class AddChatsTvKeysTest {
         press(activity, KeyEvent.KEYCODE_DPAD_RIGHT)
         press(activity, KeyEvent.KEYCODE_DPAD_UP)
         press(activity, KeyEvent.KEYCODE_DPAD_CENTER)
-        assertEquals("the second press takes them out again, Saved Messages stays", setOf(100L), model.state.value.ticked)
+        assertEquals("the second press takes them out again, Saved Messages stays", setOf(100L), model.state.value.chosen)
         model.stop()
     }
 

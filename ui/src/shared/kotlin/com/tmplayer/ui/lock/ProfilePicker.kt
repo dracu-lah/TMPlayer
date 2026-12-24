@@ -1,5 +1,6 @@
 package com.tmplayer.ui.lock
 
+import com.tmplayer.ui.theme.rememberMotion
 import com.tmplayer.ui.components.Micro
 import com.tmplayer.ui.components.pressScale
 import androidx.compose.animation.core.Animatable
@@ -548,7 +549,8 @@ fun ProfileButton(
 fun Modifier.fadeInOnce(): Modifier {
     val allowed = rememberMotionAllowed()
     val alpha = remember { Animatable(if (allowed) 0f else 1f) }
-    LaunchedEffect(Unit) { alpha.animateTo(1f, Motion.standard(Motion.Normal)) }
+    val motion = rememberMotion()
+    LaunchedEffect(Unit) { alpha.animateTo(1f, Motion.enter(Motion.Role.FadeLarge, motion)) }
     return graphicsLayer { this.alpha = alpha.value }
 }
 
