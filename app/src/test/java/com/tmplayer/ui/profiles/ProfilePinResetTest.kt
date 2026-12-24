@@ -324,8 +324,7 @@ class ProfilePinResetTest {
         val k = kit()
         val flow = k.flow()
         com.tmplayer.data.FormFactor.override(true)
-        rule.setContent { TmMaterialTheme(dark = true) { ProfilesGate(flow, signInStep = false) { Text("shell") } } }
-        // A remote, not a finger: out of touch mode, with the window focused.
+        // A remote, not a finger: out of touch mode, with the window focused, before the pad asks for focus.
         val viewRoot = rule.activity.window.decorView.parent
         for ((method, value) in listOf("ensureTouchMode" to false, "windowFocusChanged" to true)) {
             org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(
@@ -333,6 +332,7 @@ class ProfilePinResetTest {
                 org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, value),
             )
         }
+        rule.setContent { TmMaterialTheme(dark = true) { ProfilesGate(flow, signInStep = false) { Text("shell") } } }
         rule.waitForIdle()
         rule.onNodeWithText("1").assertIsFocused()
         repeat(4) { rule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
