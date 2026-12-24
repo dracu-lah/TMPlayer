@@ -293,6 +293,19 @@ class VanishedPartFileTest {
     }
 
     @Test
+    fun `a row restored under an id TDLib no longer knows shows what is on disk`() = runBlocking {
+        telegram.files[88] = FakeTelegram.Held(2_000_000, file("temp/88", 900_000))
+        telegram.messages[2L] = 88 to 2_000_000L
+        telegram.install()
+        settings.saveDownloadQueue(listOf(DownloadRequest.from(item(12, 2L), "Chat")), database = "db")
+        OfflineDownloads.restore(settings, database = "db")
+        val end = System.currentTimeMillis() + 10_000
+        while (OfflineDownloads.active.value[12]?.downloadedBytes == 0L && System.currentTimeMillis() < end) Thread.sleep(20)
+        assertEquals(900_000L, OfflineDownloads.active.value[12]?.downloadedBytes)
+        assertEquals(OfflineDownloads.Stage.Paused, OfflineDownloads.active.value[12]?.stage)
+    }
+
+    @Test
     fun `the launch sweep keeps the part file of a half watched lighter copy`() = runBlocking {
         for (known in listOf(true, false)) {
             val copy = TelegramQuality(101, 854, 480, "h264", if (known) 300_000 else 0)
