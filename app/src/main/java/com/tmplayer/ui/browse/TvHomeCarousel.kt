@@ -187,9 +187,11 @@ internal fun TvFeaturedCarousel(
         val keysOfPages = remember(picks) { picks.map { it.key } }
         // The logos of the page up, the next and the one before are the hero's own to keep.
         val logos = remember { com.tmplayer.ui.online.HeroLogoHold() }
+        // The page come to rest on, none while a key is held: a neighbour's wait starts from there.
+        val rest = turn.loadKey.takeUnless { turn.hurrying }
         for (index in listOf(0, 1, count - 1).map { (restIndex + it) % count }.distinct()) {
             // The page up at once; a neighbour once the turn is over, as its picture is.
-            key(picks[index].key) { HoldPageLogo(picks[index], logos, now = index == restIndex) }
+            key(picks[index].key) { HoldPageLogo(picks[index], logos, now = index == restIndex, rest = rest) }
         }
         if (count > 1) {
             val next = pictures.next(keysOfPages, currentKey)
@@ -513,14 +515,17 @@ internal fun rememberHeroTurn(key: String, motion: HeroTurnMotion): HeroTurn {
 
 /**
  * A page's match and logo, ready before the turn and held after it: [now] for the page up, else
- * after [HERO_PREPARE_AFTER_MS]. Once held it stays, so a neighbour that becomes the page up starts
+ * [HERO_PREPARE_AFTER_MS] after the carousel came to [rest]. Once held it stays, so a neighbour that becomes the page up starts
  * nothing again.
  */
 @Composable
-private fun HoldPageLogo(pick: FeaturedPick, logos: com.tmplayer.ui.online.HeroLogoHold, now: Boolean) {
+private fun HoldPageLogo(pick: FeaturedPick, logos: com.tmplayer.ui.online.HeroLogoHold, now: Boolean, rest: String?) {
     var due by remember { mutableStateOf(now) }
-    LaunchedEffect(now) {
-        if (!now && !due) delay(HERO_PREPARE_AFTER_MS)
+    LaunchedEffect(now, rest) {
+        if (!now && !due) {
+            if (rest == null) return@LaunchedEffect
+            delay(HERO_PREPARE_AFTER_MS)
+        }
         due = true
     }
     if (due || now) com.tmplayer.ui.online.HoldHeroLogo(rememberFeaturedMetaState(pick).value, logos)
