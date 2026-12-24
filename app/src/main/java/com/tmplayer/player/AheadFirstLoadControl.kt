@@ -28,8 +28,8 @@ import androidx.media3.exoplayer.upstream.Allocator
  * So while less than [aheadFloorUs] is buffered ahead, loading goes on past the target up to
  * [ceilingBytes], and playback starts on a two-tier time target: [initialPlaybackUs] until the
  * first frame is rendered (250 ms on phone, 100 ms when local or warmed, 400 ms on TV), then
- * [playbackUs] (1 s) for post-start seeks and [rebufferUs] (4 s) after a starvation stall, while
- * there is still room to load it. With enough ahead, or at the ceiling, the delegate decides as
+ * [playbackUs] (1 s) for post-start seeks and, after a starvation stall, the [RebufferTarget] set by
+ * [onStall] ([rebufferUs], 4 s, until then), while there is still room to load it. With enough ahead, or at the ceiling, the delegate decides as
  * before; a video stuck at the ceiling is one this device cannot hold enough of to start
  * ([isStuckAtCeiling]).
  *
@@ -57,6 +57,15 @@ class AheadFirstLoadControl(
     @Volatile
     private var firstFrameRendered = false
 
+    /** What the next start after a stall waits for. */
+    @Volatile
+    private var targetUs = rebufferUs
+
+    private val stalls = RebufferTarget.Stalls()
+
+    /** Told by the player what it does, so only a real stall reaches [onStall]. */
+    val stallGate = RebufferTarget.StallGate()
+
     /** A larger start target for the next start only ([waitForMore]); 0 for none. Set on the main thread, read on the playback thread. */
     @Volatile
     private var moreUs = 0L
@@ -69,6 +78,23 @@ class AheadFirstLoadControl(
         moreUs = us.coerceAtLeast(0L)
     }
 
+    fun rebufferTarget(us: Long) {
+        targetUs = us.coerceAtLeast(0L)
+    }
+
+    /**
+     * A stall began at [nowMs]: sets what has to be buffered before playing on, from the line and
+     * the video's average rate (0 for not known), and returns it in ms. Faster than normal speed
+     * takes that much more of both. The inner control counted played time, so this does too.
+     */
+    fun onStall(nowMs: Long, lineBytesPerSec: Long, videoBytesPerSec: Long, playbackSpeed: Float): Long {
+        val faster = if (playbackSpeed > 1f) playbackSpeed.coerceAtMost(MAX_SPEED) else 1f
+        val video = (videoBytesPerSec * faster.toDouble()).toLong()
+        val ms = (RebufferTarget.ms(lineBytesPerSec, video, stalls.add(nowMs)) * faster.toDouble()).toLong()
+        rebufferTarget(ms * 1000)
+        return ms
+    }
+
     /** Steps up from the pre-first-frame start tier to [playbackUs] for post-start seeks. */
     fun onFirstFrameRendered() {
         firstFrameRendered = true
@@ -79,17 +105,20 @@ class AheadFirstLoadControl(
         currentInitialPlaybackUs = initialPlaybackUs.coerceIn(0L, playbackUs)
         firstFrameRendered = false
         moreUs = 0L
+        targetUs = rebufferUs
+        stalls.clear()
+        stallGate.clear()
     }
 
     override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean {
         if (delegate.shouldContinueLoading(parameters)) return true
-        return parameters.bufferedDurationUs < maxOf(aheadFloorUs, moreUs) && roomFor(parameters.playerId)
+        return parameters.bufferedDurationUs < maxOf(aheadFloorUs, targetUs, moreUs) && roomFor(parameters.playerId)
     }
 
     override fun shouldStartPlayback(parameters: LoadControl.Parameters): Boolean {
         if (!delegate.shouldStartPlayback(parameters)) return false
         val tierUs = when {
-            parameters.rebuffering -> rebufferUs
+            parameters.rebuffering -> targetUs
             firstFrameRendered -> playbackUs
             else -> currentInitialPlaybackUs
         }
@@ -163,5 +192,7 @@ class AheadFirstLoadControl(
                 .any { it is StuckPlayerException && it.stuckType == StuckPlayerException.STUCK_BUFFERING_NOT_LOADING }
 
         private const val MAX_CAUSE_HOPS = 8
+
+        private const val MAX_SPEED = 8f
     }
 }
