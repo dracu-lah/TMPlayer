@@ -397,7 +397,7 @@ object GlobalSearch {
      * and by dots, the way release names are written. Nothing for one word.
      */
     fun variants(server: String): List<String> {
-        val words = Fuzzy.tokens(server)
+        val words = Fuzzy.typedWords(server)
         if (words.size < 2) return emptyList()
         return listOf(words.joinToString("_"), words.joinToString("."))
     }

@@ -85,7 +85,8 @@ object ChatSearch {
     fun spellings(raw: String): List<String> {
         val typed = clean(raw)
         if (typed.isEmpty()) return emptyList()
-        val words = Fuzzy.tokens(typed)
+        // As typed, never folded ([Fuzzy.typedWords]): the names Telegram holds keep their vowel signs.
+        val words = Fuzzy.typedWords(typed)
         // Telegram's search ignores case, so two spellings that differ only by it are one question.
         val out = LinkedHashMap<String, String>()
         fun ask(spelling: String) {
@@ -107,20 +108,15 @@ object ChatSearch {
      * Asked even after the words as typed found something (HX98), since a release-named file is
      * one word to Telegram and only these find it. Nothing for one word.
      */
-    fun releaseSpellings(raw: String): List<String> = GlobalSearch.variants(Fuzzy.tokens(clean(raw)).joinToString(" "))
+    fun releaseSpellings(raw: String): List<String> = GlobalSearch.variants(clean(raw))
 
     /**
      * Whether [text] answers [raw] the strict way, for the matches found here: every word of the
      * query starts a word of the text, in any order. Case, accents, dots, underscores, dashes and
-     * plus signs do not count ([Fuzzy.normalize]).
+     * plus signs do not count ([Fuzzy.normalize]), nor do vowel signs left out or words written
+     * together; a typo does.
      */
-    fun matches(text: String, raw: String): Boolean {
-        val words = Fuzzy.tokens(raw)
-        if (words.isEmpty()) return false
-        val have = Fuzzy.tokens(text)
-        if (have.isEmpty()) return false
-        return words.all { word -> have.any { it.startsWith(word) } }
-    }
+    fun matches(text: String, raw: String): Boolean = Fuzzy.starts(Fuzzy.fold(text), Fuzzy.Prepared(raw))
 
     /** [matches] over everything a search inside a chat is matched against ([MediaItem.searchText]). */
     fun matches(item: MediaItem, raw: String): Boolean = matches(item.searchText, raw)
