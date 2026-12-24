@@ -204,7 +204,8 @@ internal fun TvFeaturedCarousel(
         // Worked out from the page the remote is on at the press, not the one last composed, so no
         // press of a held key is lost.
         val go: (Int, androidx.compose.ui.input.key.KeyEvent) -> Unit = { way, event ->
-            turn.pressed(event.nativeKeyEvent)
+            // Read off separately: on iOS the native event is no KeyEvent, and stand-ins answer.
+            turn.pressed(event.nativeKeyEvent.repeatCount, event.nativeKeyEvent.eventTime)
             val now = latest
             val at = now.indexOfFirst { it.key == currentKey }.coerceAtLeast(0)
             now.getOrNull((at + way).mod(now.size.coerceAtLeast(1)))?.let {
@@ -480,9 +481,9 @@ internal class HeroTurn(key: String) {
     private var pressAt = Long.MIN_VALUE / 2
 
     /** A press of the remote that turns the page. */
-    fun pressed(event: android.view.KeyEvent) {
-        held = event.repeatCount > 0 || event.eventTime - pressAt < HERO_HURRY_MS
-        pressAt = event.eventTime
+    fun pressed(repeatCount: Int, eventTime: Long) {
+        held = repeatCount > 0 || eventTime - pressAt < HERO_HURRY_MS
+        pressAt = eventTime
     }
 }
 
