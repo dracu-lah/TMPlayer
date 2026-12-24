@@ -98,9 +98,11 @@ fun ListPageScaffold(
     }
     val chipFocus = remember { FocusRequester() }
     val focusPause = LocalFocusPause.current
+    // An arrow pressed before the first ask below comes round must not be undone by it.
+    var moved by remember { mutableStateOf(false) }
     LaunchedEffect(tv, shown?.info?.id != null) {
         if (!tv) return@LaunchedEffect
-        val _ = requestFocusWhenReady(chipFocus, focusPause, attempts = 10, pauseMs = 50)
+        val _ = requestFocusWhenReady(chipFocus, focusPause, attempts = 10, pauseMs = 50) { moved || it.requestFocus() }
     }
 
     // Back from the Delete question (or Cancel) gives the remote back to the chip that asked; a confirmed
@@ -117,6 +119,7 @@ fun ListPageScaffold(
     // F2 renames and Delete deletes the list shown, each through its own dialog (WP-51). Nothing
     // happens while a dialog is up or with no list shown, and the key is then left alone.
     val listKeys = Modifier.onPreviewKeyEvent { event ->
+        if (event.type == KeyEventType.KeyDown && event.key in ARROWS) moved = true
         val list = shown
         if (list == null || naming || renaming != null || deleting != null) return@onPreviewKeyEvent false
         when (listKeyFor(event)) {
@@ -222,6 +225,8 @@ private fun Message(text: String, sides: PaddingValues) {
 }
 
 const val LIST_CHIPS_TAG = "list-chips"
+
+private val ARROWS = setOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight)
 
 /** What a key does on a list's page. */
 enum class ListKey { Rename, Delete }
