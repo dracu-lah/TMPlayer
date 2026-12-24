@@ -35,9 +35,9 @@ export function isRarSetName(fileName: string): boolean {
     return /\.part\d{1,4}\.rar$/i.test(fileName.trim())
 }
 
-/** A name that may be one piece of a cut video ("Name.mkv.001", "Name.part3", "Name.part001.mkv", "001.mkv"), the cheap look before asking the chat for the rest. */
+/** A name that may be one piece of a cut video ("Name.mkv.001", "Name.part3", "Name.part001.mkv"), the cheap look before asking the chat for the rest. */
 export function looksSplit(fileName: string): boolean {
-    return /(?:\.\d{1,4}|[._ -]part\s?\d+)$|part\s?\d+\.\w{2,4}$|^0\d\d\.\w{2,4}$/i.test(fileName.trim())
+    return /(?:\.\d{1,4}|[._ -]part\s?\d+)$|part\s?\d+\.\w{2,4}$/i.test(fileName.trim())
 }
 
 /**

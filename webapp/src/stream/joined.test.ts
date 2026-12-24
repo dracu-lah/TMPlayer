@@ -627,10 +627,10 @@ test('a 9.6 GB ZIP of three pieces (a real chat\'s sizes) is read from its tail 
 })
 
 test('every name that is, and is not, a piece of a cut video the chat can be asked about', () => {
-    for (const name of ['Film.2026.mkv.001', 'Film.mkv.part3', 'Film.part001', 'Film.part001.mkv', 'Colony (2026) UHD 2160p BluRay SDR HEVC [(Hindi + Tamil .zip.017', 'Avengers.Endgame.Encore.2026.IMAX.1080p.DSNP.WEB-DL..zip.001', '001.mkv', '002.mp4']) {
+    for (const name of ['Film.2026.mkv.001', 'Film.mkv.part3', 'Film.part001', 'Film.part001.mkv', 'Colony (2026) UHD 2160p BluRay SDR HEVC [(Hindi + Tamil .zip.017', 'Avengers.Endgame.Encore.2026.IMAX.1080p.DSNP.WEB-DL..zip.001']) {
         assert.equal(looksSplit(name), true, name)
     }
-    for (const name of ['Film.mkv', 'Night.Train.2019.1080p.BluRay.mkv.zip', 'IvyWalletBackup_20260930-1830.zip', 'signed-ota_update.zip', 'Harbour.Notes.S01E02', '101.mkv', '1917.mkv', '']) {
+    for (const name of ['Film.mkv', 'Night.Train.2019.1080p.BluRay.mkv.zip', 'IvyWalletBackup_20260930-1830.zip', 'signed-ota_update.zip', 'Harbour.Notes.S01E02', '']) {
         assert.equal(looksSplit(name), false, name)
     }
     // A RAR cut as raw bytes is a piece too.

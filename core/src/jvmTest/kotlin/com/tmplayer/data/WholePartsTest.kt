@@ -106,6 +106,32 @@ class WholePartsTest {
     }
 
     @Test
+    fun `large episodes, sizes off Telegram's limit and unknown senders are left apart`() {
+        fun alone(vararg items: MediaItem) {
+            val out = SplitPieces.join(items.toList())
+            assertEquals(items.size, out.size)
+            assertTrue(out.all { it.pieces.isEmpty() && it.parts.isEmpty() })
+        }
+        // Full episodes of about one length.
+        alone(file(10, "001.mkv", 3996 * mb, 3500), file(11, "002.mkv", 3900 * mb, 3450))
+        // Large, but not cut at a limit.
+        alone(file(10, "001.mkv", 2600 * mb, 5666), file(11, "002.mkv", 320 * mb, 457))
+        alone(file(10, "001.mkv", 3400 * mb, 7200), file(11, "002.mkv", 300 * mb, 0))
+        // Sender unknown: the web app and the Home cache.
+        alone(file(10, "001.mkv", 3996 * mb, 5666, sender = 0), file(11, "002.mkv", 320 * mb, 457, sender = 0))
+    }
+
+    @Test
+    fun `continue watching finds the other pieces of a bare numbered video`() = kotlinx.coroutines.runBlocking {
+        val listing = listOf(file(11, "002.mkv", 90 * mb, 0), file(10, "001.mkv", 2000 * mb, 7200))
+        // The saved record: no sender, and the whole video's size.
+        val resumed = file(10, "001.mkv", 2090 * mb, 7200, sender = 0)
+        assertTrue(SplitPieces.worthLookingUp(resumed.fileName))
+        val found = SplitPieces.lookUp(resumed) { _, _ -> MediaPage(listing, MediaCursors(), endReached = true) }
+        assertEquals(listOf("001.mkv", "002.mkv"), SplitPieces.forPlayer(found.orEmpty()).map { it.fileName })
+    }
+
+    @Test
     fun `any name is read without a fault`() {
         val random = Random(20261224)
         val alphabet = "0123456789part._- ()[]mkvé"

@@ -8020,7 +8020,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // missing is looked for in the chat before it is said to be missing.
         val given = pieces
         val whole = !fresh && given.size > 1 && com.tmplayer.data.SplitPieces.report(given).complete
-        if (!whole && (given.isNotEmpty() || com.tmplayer.data.SplitPieces.pieceOf(mediaFileName) != null)) {
+        if (!whole && (given.isNotEmpty() || com.tmplayer.data.SplitPieces.pieceOf(mediaFileName) != null ||
+                com.tmplayer.data.SplitPieces.bareNumber(mediaFileName) == 1)
+        ) {
             val repository = ChatRepository(client)
             val found = com.tmplayer.data.runCatchingCancellable {
                 com.tmplayer.data.SplitPieces.lookUp(currentItem(), known = given, beyondLast = fresh) { query, cursors ->
