@@ -628,7 +628,7 @@ fun archive(fileName: String, mimeType: String?): Archive? {
 /** MediaMapper's rules, for a message the worker read instead of TDLib. */
 private fun mapped(raw: RawVideo): MediaItem? {
     if (raw.withheld) return null
-    val name = raw.fileName.orEmpty()
+    val name = MediaText.fullName(raw.fileName.orEmpty(), raw.caption)
     val mime = raw.mimeType.orEmpty()
     val round = raw.kind == "round"
     if (raw.kind == "document" && !MediaText.looksLikeVideo(name, mime) && !MediaText.looksLikeVideoArchive(name, raw.size.toLong())) return null

@@ -154,6 +154,8 @@ object MediaText {
      * file name: a caption is somebody's text, so it is only believed for a shape this exact.
      */
     fun archiveName(fileName: String, caption: String?): String {
+        val full = fullName(fileName, caption)
+        if (full != fileName) return full
         val name = fileName.trim()
         if (name.isEmpty() || caption.isNullOrBlank()) return fileName
         val suffix = ARCHIVE_SUFFIX.find(name)?.value ?: return fileName
@@ -169,6 +171,39 @@ object MediaText {
         val names = qualityTags(line).isNotEmpty() || MediaName.parse(line).episode != null
         if (!names || hasNonVideoWord(line) || hasNonVideoWord(name.dropLast(suffix.length))) return fileName
         return line + suffix
+    }
+
+    /** A name with a stem this long was likely cut: Telegram keeps about 60 to 64 characters. */
+    const val CUT_STEM_CHARS = 56
+
+    /** Letters and digits a cut stem has to keep before a caption's line can be compared with it. */
+    private const val CUT_STEM_LETTERS = 24
+
+    /** Whether [fileName]'s stem is long enough to have been cut. No regex: asked of every name. */
+    fun looksCut(fileName: String): Boolean = fileName.trim().lastIndexOf('.') >= CUT_STEM_CHARS
+
+    /**
+     * The whole name of a file Telegram cut, taken from the caption's first line, or [fileName] as
+     * it is. Upload bots write the full old name there, so it gives back the part number, the inner
+     * extension, the episode and the quality. A caption is somebody's text: the line is believed only
+     * when the stem is cut length, the line is longer, both start the same once separators and the
+     * signs Telegram drops are folded away, and both end in the same extension.
+     */
+    fun fullName(fileName: String, caption: String?): String {
+        if (caption.isNullOrBlank() || !looksCut(fileName)) return fileName
+        val name = fileName.trim()
+        val dot = name.lastIndexOf('.')
+        val first = captionOf(caption).lineSequence().firstOrNull { it.isNotBlank() } ?: return fileName
+        val line = oneLine(first, MediaName.MAX_NAME_CHARS + 1) ?: return fileName
+        if (line.length > MediaName.MAX_NAME_CHARS || line.length <= name.length) return fileName
+        if ('/' in line || '\\' in line || !line.endsWith(name.substring(dot), ignoreCase = true)) return fileName
+        val stem = folded(name.substring(0, dot))
+        if (stem.length < CUT_STEM_LETTERS) return fileName
+        return if (folded(line).startsWith(stem)) line else fileName
+    }
+
+    private fun folded(text: String): String = buildString {
+        for (c in text) if (c.isLetterOrDigit()) append(c.lowercaseChar())
     }
 
     /** Words that make an archive name an album, not a video: the whole word between separators, `_` and `.` included. */

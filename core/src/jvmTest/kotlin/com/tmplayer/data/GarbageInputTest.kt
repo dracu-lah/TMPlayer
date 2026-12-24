@@ -495,6 +495,10 @@ class GarbageInputTest {
                 fileName = name, caption = caption, width = Int.MAX_VALUE, height = -1,
             )
             survive("versionsAmong", name) { VideoCopies.versionsAmong(here, listOf(here, here.copy(messageId = 0))) }
+            survive("fullName", caption) {
+                MediaText.fullName("$name.mkv", caption)
+                MediaText.fullName("x".repeat(60) + name, "x".repeat(60) + caption)
+            }
             survive("archiveName", caption) {
                 MediaText.looksLikeVideoArchive(MediaText.archiveName("$name.zip", caption), Long.MAX_VALUE)
             }

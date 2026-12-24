@@ -148,8 +148,9 @@ object MediaMapper {
         chatId = message.chatId,
         messageId = message.id,
         fileId = video.video.id,
-        title = displayTitle(video.fileName, caption, L.mediaUntitledVideo),
-        fileName = video.fileName,
+        // A name Telegram cut, whole again from the caption: see MediaText.fullName.
+        title = displayTitle(MediaText.fullName(video.fileName, caption), caption, L.mediaUntitledVideo),
+        fileName = MediaText.fullName(video.fileName, caption),
         sizeBytes = size,
         durationSec = video.duration,
         mimeType = video.mimeType.orEmpty(),
