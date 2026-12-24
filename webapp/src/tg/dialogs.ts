@@ -10,6 +10,20 @@ import { factsOf, folderSummary, inFolder, readFolders, wantsArchive, forgetHeld
 import { restrictions, type Reasons } from './sensitive'
 import type { ChatItem } from './types'
 import type { BookFolder } from '../store/chats'
+import { upgradeLinks, type Link } from './upgrades'
+
+// Groups upgraded to supergroups, as the lists show them (upgrades.ts).
+
+const upgrades = upgradeLinks()
+let tellUpgrades: (links: Link[]) => void = () => {}
+export function onUpgrades(fn: (links: Link[]) => void) {
+    tellUpgrades = fn
+}
+/** After a list's read: told again each time, so what arrives for the old chat later is carried too. */
+function sayUpgrades() {
+    const links = upgrades.links()
+    if (links.length) tellUpgrades(links)
+}
 
 // The chat list
 
@@ -17,6 +31,7 @@ import type { BookFolder } from '../store/chats'
 export function forgetDialogs() {
     topicHead = null
     forgetTopics()
+    upgrades.clear()
     dialogs = null
     dialogsLoading = null
     dialogsSoFar = []
@@ -41,6 +56,7 @@ export function chatItem(peer: Peer, pinned: boolean): ChatItem {
     if (small) thumbnails.set(small.uniqueFileId, small)
     const self = peer.type === 'user' && peer.isSelf
     noteChatTitle(peer.id, peer.displayName)
+    upgrades.note(peer)
     const raw = (peer as { raw?: { creator?: boolean; restrictionReason?: Reasons } }).raw
     return {
         id: peer.id,
@@ -97,6 +113,7 @@ export async function chatList(tg: TelegramClient, refresh: boolean, onBatch: (c
             if (mine === epoch) {
                 dialogs = out
                 dialogsAt = Date.now()
+                sayUpgrades()
             }
             return out
         })().finally(() => (dialogsLoading = null))
@@ -128,6 +145,7 @@ async function freshenHead(tg: TelegramClient): Promise<ChatItem[]> {
         const rest = kept.filter((c) => !seen.has(c.id)).map((c) => (c.pinned ? { ...c, pinned: false } : c))
         dialogs = [...head, ...rest]
         dialogsAt = Date.now()
+        sayUpgrades()
         return dialogs
     } catch {
         if (mine === epoch) dialogsAt = Date.now()
@@ -163,7 +181,10 @@ export async function archivedList(tg: TelegramClient, onBatch: (chats: ChatItem
                     for (const fn of archivedListeners) fn(soFar)
                 }
             }
-            if (mine === epoch) archived = out
+            if (mine === epoch) {
+                archived = out
+                sayUpgrades()
+            }
             return out
         })().finally(() => (archivedLoading = null))
         return await archivedLoading
