@@ -1,7 +1,9 @@
 package com.tmplayer.data
 
 import com.tmplayer.online.GenreBook
+import com.tmplayer.online.MetaKeep
 import com.tmplayer.platform.PlainLock
+import com.tmplayer.platform.nowMillis
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -49,6 +51,8 @@ object LibraryIndex {
     private var owner = AccountStamp(0L, null)
     private var epoch = 0L
     private var read = false
+    /** Genres of a file not read yet are not to be taken from it ([purgeGenres]). */
+    private var dropKeptGenres = false
     private var truncated = false
 
     var limit: Int = MAX
@@ -147,7 +151,8 @@ object LibraryIndex {
             var changed = false
             for ((id, mask) in bits) {
                 val entry = entries[id] ?: continue
-                if (entry.genres == GenreBook.clean(mask) && entry.genresAt != 0) continue
+                // The same answer again only moves its date, at most once a day.
+                if (entry.genres == GenreBook.clean(mask) && entry.genresAt != 0 && at - entry.genresAt < MetaKeep.DAY_MS / 1000) continue
                 entries[id] = entry.copy(genres = GenreBook.clean(mask), genresAt = at)
                 changed = true
             }
@@ -156,13 +161,15 @@ object LibraryIndex {
         if (any) changed()
     }
 
-    /** Drops the genres, the kept file's too. */
-    suspend fun purgeGenres() {
-        loader?.invoke()
+    /** Drops the genres, the kept file's too, read or not yet. */
+    fun purgeGenres() {
         lock.locked {
             drain()
             stripGenres()
+            if (!read) dropKeptGenres = true
         }
+        // A removal is saved at once, which reads the file first and writes it without them.
+        removed.update { it + 1 }
         changed()
     }
 
@@ -305,7 +312,10 @@ object LibraryIndex {
         lock.locked {
             if (at != epoch || read) return@locked
             drain()
-            kept?.entries?.forEach { old ->
+            val oldest = nowMillis() / 1000 - MetaKeep.MAX_TTL_MS / 1000
+            kept?.entries?.forEach { entry ->
+                // A genre is an online answer: kept no longer than the answers themselves.
+                val old = if (entry.genresAt != 0 && (dropKeptGenres || entry.genresAt < oldest)) entry.copy(genres = 0, genresAt = 0) else entry
                 if (old.id in gone || old.chatId in goneChats) return@forEach
                 val now = entries[old.id]
                 if (now == null) entries[old.id] = old
@@ -316,6 +326,7 @@ object LibraryIndex {
             gone.clear()
             goneChats.clear()
             read = true
+            dropKeptGenres = false
             if (!genres) stripGenres()
         }
     }
@@ -332,6 +343,7 @@ object LibraryIndex {
         gone.clear()
         goneChats.clear()
         read = false
+        dropKeptGenres = false
         truncated = false
         epoch++
     }

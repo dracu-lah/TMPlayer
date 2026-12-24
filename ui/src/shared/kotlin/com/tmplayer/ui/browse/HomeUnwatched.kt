@@ -24,6 +24,10 @@ internal const val UNWATCHED_AFTER_MS = 3_000L
 private const val DAY_MS = 86_400_000L
 private const val SPARE = 2
 
+/** What the row was read for: it is read again when any of these differs. */
+internal fun unwatchedKey(seen: Set<String>, allowed: Set<Long>?, added: Any?, removals: Int, day: Long): List<Any?> =
+    listOf(seen, allowed, added, removals, day)
+
 /**
  * The videos for Home's Unwatched row, newest first, one per show, from the library on the device.
  * Nothing is read while the row is off. It is read again after watching, when the kids lock or
@@ -39,11 +43,13 @@ internal fun rememberUnwatched(
     val allowed by ChatGate.allowed.collectAsState()
     val added by AddedChats.ids.collectAsState()
     val items by model.unwatched.collectAsState()
+    // A video deleted from its chat leaves the row: the index counts its removals.
+    val removals by LibraryIndex.removals.collectAsState()
     val seen = remember(continueWatching, watched) {
         continueWatching.mapTo(HashSet()) { ProgressKeys.of(it.chatId, it.messageId) }
             .also { keys -> watched.forEach { keys.add(ProgressKeys.of(it.chatId, it.messageId)) } }
     }
-    val key: List<Any?> = listOf(seen, allowed, added, nowMillis() / DAY_MS)
+    val key: List<Any?> = unwatchedKey(seen, allowed, added, removals, nowMillis() / DAY_MS)
     LaunchedEffect(model, on, key) {
         if (!on || model.unwatchedKey == key) return@LaunchedEffect
         if (model.unwatchedKey == null) delay(UNWATCHED_AFTER_MS)

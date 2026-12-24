@@ -4,6 +4,8 @@ import com.tmplayer.json.JSONObject
 import com.tmplayer.online.Genre
 import com.tmplayer.online.GenreBook
 import com.tmplayer.online.MetaExtras
+import com.tmplayer.online.MetadataCache
+import com.tmplayer.online.OnlineMetadata
 import com.tmplayer.online.MetadataStore
 import com.tmplayer.online.MetaInfo
 import com.tmplayer.online.MetaKind
@@ -14,6 +16,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 import java.io.File
+import java.nio.file.Files
 
 class LibraryGenreTest {
 
@@ -86,6 +89,64 @@ class LibraryGenreTest {
         LibraryIndex.setGenres(mapOf("1:1" to comedy), 100)
         PlayPolicy.storeBuild = false
         assertEquals("nothing was stored while it was the Play build", 0, ask().withGenre)
+    }
+
+    private val now = (System.currentTimeMillis() / 1000).toInt()
+    private val day = 86_400
+
+    /** Saved, forgotten and left to be read again, as at the next start. */
+    private fun restart(disk: LibraryIndexDisk) {
+        runBlocking { disk.save() }
+        LibraryIndex.clear()
+        LibraryIndex.loader = disk::load
+    }
+
+    private fun online(dir: File) =
+        OnlineMetadata("build-key", MetadataStore(File(dir, "metadata.properties")), MetadataCache(File(dir, "cache")), "test")
+
+    @Test
+    fun `genres older than 180 days are dropped when the file is read`() {
+        val disk = LibraryIndexDisk(File(Files.createTempDirectory("genres").toFile(), "index"))
+        LibraryIndex.setGenres(mapOf("1:1" to comedy), now - 181 * day)
+        restart(disk)
+        assertEquals(0, ask().withGenre)
+        assertEquals(1, ask().known)
+    }
+
+    @Test
+    fun `the same genres learnt again move their date`() {
+        val disk = LibraryIndexDisk(File(Files.createTempDirectory("genres").toFile(), "index"))
+        LibraryIndex.setGenres(mapOf("1:1" to comedy), now - 181 * day)
+        LibraryIndex.setGenres(mapOf("1:1" to comedy), now)
+        restart(disk)
+        assertEquals(1, ask().withGenre)
+    }
+
+    @Test
+    fun `purging the online answers drops the genres of a file not read yet`() {
+        val dir = Files.createTempDirectory("genres").toFile()
+        val disk = LibraryIndexDisk(File(dir, "index"))
+        LibraryIndex.setGenres(mapOf("1:1" to comedy), now)
+        restart(disk)
+        online(dir).purge()
+        assertEquals(0, ask().withGenre)
+        assertEquals(1, ask().known)
+    }
+
+    @Test
+    fun `a title the viewer picked that has no genres takes the old ones off`() {
+        val dir = Files.createTempDirectory("genres").toFile()
+        val item = MediaItem(
+            chatId = 1, messageId = 1, fileId = 1, title = "clip.mp4", sizeBytes = 1, durationSec = 600,
+            mimeType = "video/mp4", thumbnailFileId = 0, miniThumbnail = null, date = 1, fileName = "clip.mp4",
+        )
+        val online = online(dir).apply { setEnabled(true) }
+        val info = MetaInfo(MetaProvider.Tmdb, "1", MetaKind.Film, "Harbour Notes")
+        LibraryIndex.setGenres(mapOf("1:1" to comedy), now)
+        online.noteGenres(item, info)
+        assertEquals("an answer that says nothing leaves them", 1, ask().withGenre)
+        online.noteGenres(item, info, replaces = true)
+        assertEquals(0, ask().withGenre)
     }
 
     @Test

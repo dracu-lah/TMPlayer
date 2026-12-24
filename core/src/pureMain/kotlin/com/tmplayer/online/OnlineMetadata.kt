@@ -168,9 +168,12 @@ class OnlineMetadata(
         com.tmplayer.data.LibraryIndex.genresOn = value
     }
 
-    /** Keeps the genres of [info] with [item] in the index, for the Genre chip. No request. */
-    fun noteGenres(item: MediaItem, info: MetaInfo) {
-        if (!store.now.enabled || info.genreMask == 0L) return
+    /**
+     * Keeps the genres of [info] with [item] in the index, for the Genre chip. No request.
+     * [replaces]: the viewer picked this title, so one without genres takes the old ones off.
+     */
+    fun noteGenres(item: MediaItem, info: MetaInfo, replaces: Boolean = false) {
+        if (!store.now.enabled || (info.genreMask == 0L && !replaces)) return
         com.tmplayer.data.LibraryIndex.setGenres(mapOf(item.id to info.genreMask), (now() / 1000).toInt())
     }
 
@@ -2822,6 +2825,7 @@ class OnlineMetadata(
     /** Every answer and picture, from the disk and from memory. */
     fun purge() {
         cache.purge()
+        com.tmplayer.data.LibraryIndex.purgeGenres()
         memory.clear()
         transientMissUntil.clear()
         resolveItemMemory.clear()

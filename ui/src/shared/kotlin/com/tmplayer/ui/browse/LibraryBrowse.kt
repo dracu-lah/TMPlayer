@@ -79,10 +79,12 @@ class LibraryBrowse(
                 return
             }
             val item = fetch(hit.entry.chatId, hit.entry.messageId)
-            if (item != null) {
+            if (item != null && !item.sensitive) {
                 pick = Picked(item)
                 return
             }
+            // Marked 18+ since it was listed: never picked, and the index learns it.
+            if (item != null) LibraryIndex.note(listOf(item))
             gone.add(hit.entry.id)
         }
         pick = Picked(null)
@@ -91,7 +93,8 @@ class LibraryBrowse(
     /** Plays the picked video if it is still there, else quietly shows another. */
     suspend fun play(item: MediaItem, seen: Set<String>, onPlay: (MediaItem) -> Unit) {
         val now = fetch(item.chatId, item.messageId)
-        if (now == null) {
+        if (now == null || now.sensitive) {
+            if (now != null) LibraryIndex.note(listOf(now))
             gone.add(item.id)
             pickOne(seen)
         } else if (LibraryIndex.shows(now.chatId)) {
