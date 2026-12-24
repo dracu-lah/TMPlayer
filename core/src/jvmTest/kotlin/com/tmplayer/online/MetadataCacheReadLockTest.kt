@@ -3,6 +3,7 @@ package com.tmplayer.online
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -31,6 +32,23 @@ class MetadataCacheReadLockTest {
             }
             assertEquals("https://example.test/logo.png", logo?.url)
             assertEquals(MetaExtras(), extras)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `a write that cannot land leaves no temporary file behind`() {
+        val dir = Files.createTempDirectory("tm-meta-tmp").toFile()
+        try {
+            val cache = MetadataCache(dir)
+            cache.putLogo("title", LogoAnswer("https://example.test/one.png"))
+            // A folder with something in it where the entry goes: neither delete nor rename can pass.
+            val entry = File(dir, "logos").listFiles()!!.single()
+            entry.delete()
+            File(entry, "held").mkdirs()
+            cache.putLogo("title", LogoAnswer("https://example.test/two.png"))
+            assertEquals(emptyList<String>(), File(dir, "logos").listFiles()!!.map { it.name }.filter { it.endsWith(".tmp") })
         } finally {
             dir.deleteRecursively()
         }

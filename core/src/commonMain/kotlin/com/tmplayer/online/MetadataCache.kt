@@ -2,6 +2,9 @@ package com.tmplayer.online
 
 import com.tmplayer.json.JSONObject
 import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 
 /**
@@ -322,19 +325,31 @@ class MetadataCache(
         if (file.lastModified() == seen) file.delete()
     }
 
+    /** How [write] puts the temporary file in place. Only a test changes it. */
+    internal var move: (File, File) -> Unit = { from, to ->
+        Files.move(from.toPath(), to.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+    }
+
     /**
      * Writes through a temporary file. A full disk or a folder that went away means "not cached"
      * (HX10), never an exception out of a lookup that a tile or a page is waiting on; false then.
+     * Windows refuses to replace a file a reader has open, so the move is tried a few times.
      */
     private fun write(file: File, bytes: ByteArray): Boolean {
         val temp = File(file.parentFile, file.name + ".tmp")
         return runCatching {
             temp.writeBytes(bytes)
-            if (!temp.renameTo(file)) {
-                file.delete()
-                temp.renameTo(file)
+            var attempt = 1
+            while (true) {
+                try {
+                    move(temp, file)
+                    break
+                } catch (e: IOException) {
+                    if (attempt++ >= MOVE_ATTEMPTS) throw e
+                    Thread.sleep(MOVE_RETRY_MS)
+                }
             }
-            file.isFile
+            true
         }.getOrElse {
             com.tmplayer.platform.Logger.w("MetadataCache", "not cached: ${it.message}")
             temp.delete()
@@ -346,6 +361,9 @@ class MetadataCache(
         MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }
 
     companion object {
+        private const val MOVE_ATTEMPTS = 5
+        private const val MOVE_RETRY_MS = 20L
+
         /** How long a season's episode list is trusted: see [season]. */
         const val SEASON_TTL_MS = MetaKeep.SEASON_TTL_MS
 
