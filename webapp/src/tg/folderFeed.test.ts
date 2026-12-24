@@ -1,7 +1,7 @@
 // `node --test src/tg/folderFeed.test.ts` (pnpm test:tg): a folder's videos never jump while members are read.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { lanesOf, nextLanes, olderInChats, readLane, shownVideos } from './folderFeed.ts'
+import { lanesOf, nextLanes, olderInChats, readLane, shownVideos, stateKey } from './folderFeed.ts'
 
 const v = (date: number) => ({ date, messageId: date })
 const dates = (list: { date: number }[]) => list.map((x) => x.date)
@@ -24,4 +24,10 @@ test('a window that reached the end of the account needs no member read', () => 
     assert.deepEqual(nextLanes(lanes, 8), [])
     assert.deepEqual(dates(shownVideos([v(1), v(2)], lanes)), [2, 1])
     assert.equal(olderInChats(lanes), false)
+})
+
+test('a folder keeps its read when a new message only reorders its chats', () => {
+    assert.equal(stateKey(5, [3, 1, -2]), stateKey(5, [-2, 3, 1]))
+    assert.notEqual(stateKey(5, [1, 2]), stateKey(5, [1, 2, 3]))
+    assert.notEqual(stateKey(5, [1, 2]), stateKey(6, [1, 2]))
 })

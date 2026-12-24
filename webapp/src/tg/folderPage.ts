@@ -4,7 +4,7 @@
 import type { Message, TelegramClient } from '@mtcute/web'
 import { rules, type Video } from '../rules'
 import { folderChats } from './dialogs'
-import { lanesOf, nextLanes, olderInChats, readLane, shownVideos, type Lane } from './folderFeed'
+import { lanesOf, nextLanes, olderInChats, readLane, shownVideos, stateKey, type Lane } from './folderFeed'
 import { addedSetOf, DOC_FILTER, newestOf, PAGE, tilesOf, VIDEO_FILTER } from './library'
 import { chatProtects, itemOf, rawOf, videoId } from './media'
 import type { FolderPage, ListView, ResumeMark, Tile, VideoItem } from './types'
@@ -119,7 +119,7 @@ export async function folderPage(tg: TelegramClient, id: number, view: ListView 
     const gate = addedSetOf(view)
     const list = found.chats.filter((c) => !gate || gate.has(c.id))
     const members = list.map((c) => c.id)
-    const key = `${id}:${members.join()}`
+    const key = stateKey(id, members)
     let s = states.get(key)
     if (!s || (mode === 'open' && Date.now() - s.time > KEEP_MS)) {
         s = await open(tg, members)

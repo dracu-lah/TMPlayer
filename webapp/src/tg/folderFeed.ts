@@ -33,3 +33,6 @@ export function shownVideos<T extends { date: number; messageId: number }>(video
 
 /** Some chat holds videos older than the page read of it: the page says to open a chat for those. */
 export const olderInChats = (lanes: readonly Lane[]) => lanes.every((l) => l.read || l.done) && lanes.some((l) => !l.done)
+
+/** What a folder page's read is kept under. The order of the chats is not part of it: a new message reorders them. */
+export const stateKey = (id: number, members: readonly number[]) => `${id}:${[...members].sort((a, b) => a - b).join()}`

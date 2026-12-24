@@ -1028,6 +1028,45 @@ class HomeViewModel(
         }
     }
 
+    private val _folderOwn = MutableStateFlow<List<ChatSummary>>(emptyList())
+
+    /** Members of the added folders that the chat list has not brought, read by [learnFolderMembers]. */
+    internal val folderOwn: StateFlow<List<ChatSummary>> = _folderOwn.asStateFlow()
+
+    private var folderWanted: List<Long> = emptyList()
+    private val folderLearned = HashSet<Long>()
+    private var folderLearn: Job? = null
+
+    /**
+     * Reads [ids], the folder members Home has no chat for, so their rows can show them: all of them, but
+     * not at the start and [FOLDER_LEARN_STEP] at a time, while Home is on screen and nothing plays.
+     */
+    internal fun learnFolderMembers(ids: List<Long>) {
+        folderWanted = ids
+        if (folderLearn?.isActive == true || ids.all { it in folderLearned }) return
+        folderLearn = viewModelScope.launch {
+            delay(FOLDER_LEARN_AFTER_MS)
+            while (true) {
+                untilIdle()
+                val wait = Td.floodWaitRemainingSeconds()
+                if (wait > 0) {
+                    delay(wait * 1_000L)
+                    continue
+                }
+                val batch = folderWanted.asSequence().filterNot { it in folderLearned }.take(FOLDER_LEARN_STEP).toList()
+                if (batch.isEmpty()) return@launch
+                folderLearned += batch
+                val found = runCatchingCancellable { source.chatSummaries(batch) }.getOrElse {
+                    // Asked again when the list next changes.
+                    folderLearned -= batch.toSet()
+                    return@launch
+                }
+                _folderOwn.update { now -> now + found.filter { f -> f.id in batch && now.none { it.id == f.id } } }
+                delay(FOLDER_LEARN_STEP_MS)
+            }
+        }
+    }
+
     /**
      * Asks Telegram for Home's rows again, keeping the tiles up meanwhile: the pull to refresh,
      * the television's Refresh, coming back to the app, and [AUTO_REFRESH_MS] while Home is open.
@@ -1427,6 +1466,10 @@ class HomeViewModel(
         _art.value = emptyMap()
         _own.value = emptyList()
         chatsAsked.clear()
+        folderLearn?.cancel()
+        folderLearned.clear()
+        folderWanted = emptyList()
+        _folderOwn.value = emptyList()
         order = emptyList()
         filled = false
         stale.clear()
@@ -1655,6 +1698,11 @@ class HomeViewModel(
         /** Chats Home reads by itself while the chat list is not there ([learnChats]). */
         const val OWN_CHATS = 64
 
+        /** [learnFolderMembers]: how long after it is first asked, how many chats a step, and the pause between. */
+        const val FOLDER_LEARN_AFTER_MS = 10_000L
+        const val FOLDER_LEARN_STEP = 16
+        const val FOLDER_LEARN_STEP_MS = 2_000L
+
         /** See all pages whose read is kept at once: going back and in again finds the same pages. */
         const val FEEDS_KEPT = 4
 
@@ -1871,11 +1919,12 @@ fun rememberHomeRows(
     // starred), allowed by the kids lock, and not marked 18+ unless those show.
     val book by com.tmplayer.data.FolderBooks.book.collectAsState()
     val addedFolders = layout?.folders.orEmpty().filterNot { it in hidden }
-    val folderChats = remember(addedFolders, book, chats, added, kidsAllowed, marked, favourites) {
+    val folderOwn by model.folderOwn.collectAsState()
+    val folderChats = remember(addedFolders, book, chats, folderOwn, added, kidsAllowed, marked, favourites) {
         if (addedFolders.isEmpty()) {
             emptyMap()
         } else {
-            val byId = chats.associateBy { it.id }
+            val byId = (folderOwn + chats).associateBy { it.id }
             addedFolders.associateWith { id ->
                 book.members(id).orEmpty().filter { member ->
                     val chat = byId[member]
@@ -1890,6 +1939,17 @@ fun rememberHomeRows(
         // Members further down than the chat list has come: read one by one, from what TDLib knows.
         val missing = addedFolders.flatMap { book.members(it).orEmpty() }.filter { added?.contains(it) == true }
         if (missing.isNotEmpty()) model.learnChats(missing.take(HomeLayout.CHOSEN_MAX))
+    }
+    // Every member the chat list has not brought, old chats too: read later, in small steps.
+    LaunchedEffect(model, addedFolders, book, chats, added, kidsAllowed, favourites) {
+        val members = addedFolders.flatMap { book.members(it).orEmpty() }
+        if (members.isEmpty()) return@LaunchedEffect
+        val listed = chats.mapTo(HashSet()) { it.id }
+        model.learnFolderMembers(
+            members.distinct().filter {
+                it !in listed && (com.tmplayer.data.AddedChats.shows(added, it) || it in favourites) && com.tmplayer.data.KidsLock.allows(kidsAllowed, it)
+            },
+        )
     }
     val folderReads by model.folderFeed.reads.collectAsState()
     // What Edit Home calls empty: no chat to show, or chats read and found with no video.

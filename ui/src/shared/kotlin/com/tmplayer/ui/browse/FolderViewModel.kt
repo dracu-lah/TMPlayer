@@ -182,6 +182,9 @@ class FolderViewModel(
     private var holding = false
     private val wanted = HashSet<Long>()
 
+    /** The videos behind the cards last put on screen: whatever is read next, they stay. */
+    private var onScreen: List<MediaItem> = emptyList()
+
     init {
         viewModelScope.launch {
             combine(source.book, source.gate, source.sizes) { book, gate, limits -> Triple(book, gate, limits) }
@@ -204,6 +207,7 @@ class FolderViewModel(
         sizes = limits
         // A chat the gate now closes leaves the screen at once, before anything is read again.
         val allowed = visible.toHashSet()
+        onScreen = onScreen.filter { it.chatId in allowed }
         _state.update { now ->
             now.copy(
                 folder = folder.info,
@@ -352,15 +356,21 @@ class FolderViewModel(
 
     private suspend fun publish(state: FolderFeed.State, reading: Boolean, failure: String? = null) {
         if (!stamp.isCurrent || (holding && reading)) return
+        // A refresh that reached its end replaces the old list; anything else only adds to what is shown.
+        val before = if (holding && failure == null) emptyList() else onScreen
         holding = false
         // Once reading stops, whatever was found; while it runs, only what will not move.
         val at = if (reading) cap else state.reads
+        // Held before the size limits, so a later publish sizes it again.
+        var kept: List<MediaItem> = emptyList()
         val (found, videos, full) = withContext(work) {
-            val shown = FolderFeed.shown(state, MAX_VIDEOS, at)
+            val shown = FolderFeed.keeping(before, FolderFeed.shown(state, MAX_VIDEOS, at), MAX_VIDEOS)
             val sized = sized(shown)
+            kept = shown
             Triple(sized, FolderFeed.cards(sized), shown.size >= MAX_VIDEOS)
         }
         val allowed = members.toHashSet()
+        onScreen = kept.filter { video -> video.chatId in allowed }
         _state.update {
             it.copy(
                 videos = videos.filter { video -> video.chatId in allowed },

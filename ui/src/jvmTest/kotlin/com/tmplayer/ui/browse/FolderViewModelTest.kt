@@ -50,10 +50,14 @@ class FolderViewModelTest {
         val failing = HashSet<Long>()
         var searched = FolderFeed.Window(emptyList(), Int.MAX_VALUE)
 
+        /** Set, a page waits for it: what is on screen while a read is under way. */
+        var hold: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
         override suspend fun window() = searched
 
         override suspend fun page(chatId: Long, cursors: MediaCursors): MediaPage {
             asked += chatId
+            hold?.await()
             if (chatId in failing) throw java.io.IOException("no line")
             val all = videos[chatId].orEmpty()
             val from = cursors.video.toInt()
@@ -145,6 +149,42 @@ class FolderViewModelTest {
         assertEquals(FolderViewModel.FIRST_READS, source.asked.size)
         assertEquals(24, model.state.value.videos.size)
         assertTrue(model.state.value.more)
+    }
+
+    @Test
+    fun `cards on screen stay while further chats are read`() = page {
+        val source = Fake((1L..20L).associate { chat(it, 3) }, (1L..20L).toList())
+        val model = model(source)
+        advanceUntilIdle()
+        val before = model.state.value.videos.map { it.id }
+        assertEquals(24, before.size)
+        val hold = kotlinx.coroutines.CompletableDeferred<Unit>()
+        source.hold = hold
+        model.loadMore()
+        // Not advanceUntilIdle: that runs past the page's time limit while it is held.
+        testScheduler.runCurrent()
+        assertTrue("gone while reading: ${before - model.state.value.videos.map { it.id }.toSet()}", model.state.value.videos.map { it.id }.containsAll(before))
+        hold.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(before, model.state.value.videos.map { it.id }.filter { it in before })
+        assertEquals(48, model.state.value.videos.size)
+    }
+
+    @Test
+    fun `cards on screen stay when a rule folder gains a chat`() = page {
+        val source = Fake((1L..21L).associate { chat(it, 3) }, (1L..20L).toList())
+        val model = model(source)
+        advanceUntilIdle()
+        val before = model.state.value.videos.map { it.id }
+        val hold = kotlinx.coroutines.CompletableDeferred<Unit>()
+        source.hold = hold
+        // A chat not read before, so the restart has something to wait for.
+        source.book.value = FolderBook(listOf(BookFolder(ChatFolderSummary(5, "Sample", ""), listOf(21L) + (1L..20L))))
+        advanceUntilIdle()
+        assertTrue("gone while reading: ${before - model.state.value.videos.map { it.id }.toSet()}", model.state.value.videos.map { it.id }.containsAll(before))
+        hold.complete(Unit)
+        advanceUntilIdle()
+        assertTrue(model.state.value.videos.map { it.id }.containsAll(before))
     }
 
     @Test

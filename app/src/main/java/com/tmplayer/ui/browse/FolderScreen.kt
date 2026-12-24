@@ -119,6 +119,8 @@ internal class FolderActions(
     val openChat: ((Long) -> (() -> Unit)?) = { null },
     val openHere: () -> Unit = {},
     val hide: () -> Unit = {},
+    /** "Add folder", offered when none of the folder's chats is added. */
+    val addFolder: (FolderNoneAdded) -> Unit = {},
 )
 
 /**
@@ -242,6 +244,7 @@ internal fun FolderRoute(
                 scope.launch { queueSeason(context, SettingsStore(context), request, byPress = true) { chat }?.let(onMessage) }
             },
             openChat = { id -> chats.firstOrNull { it.id == id }?.let { chat -> { onOpenChat(chat) } } },
+            addFolder = { addWholeFolder(settings, it, onMessage) },
         ),
         rows = videoLayout == com.tmplayer.data.VideoLayout.Details,
     )
@@ -370,12 +373,21 @@ internal fun FolderScreen(
     val title = { chatId: Long -> page.names[chatId].orEmpty() }
     val playFocus = remember { FocusRequester() }
     val empty = !page.loading && page.videos.isEmpty() && page.failure == null && !page.missed
+    val chatsFocus = remember { FocusRequester() }
+    /** True once the remote has been on another pill: it is then not moved again. */
+    var elsewhere by remember { mutableStateOf(false) }
+    // Empty because none of the folder's chats is added: said so, with the way to add them.
+    val noneAdded = rememberFolderNoneAdded(page.folder?.id)?.takeIf { empty }
 
     if (!touch) {
-        LaunchedEffect(Unit) {
+        // Play newest, and the chats when there is nothing to play: the button leaves with the videos.
+        LaunchedEffect(empty, noneAdded != null) {
+            // With no chat added the empty state's own button takes the remote.
+            if (elsewhere || noneAdded != null) return@LaunchedEffect
+            val target = if (empty) chatsFocus else playFocus
             repeat(10) {
                 withFrameNanos { }
-                if (runCatching { playFocus.requestFocus() }.isSuccess) return@LaunchedEffect
+                if (runCatching { target.requestFocus() }.isSuccess) return@LaunchedEffect
             }
         }
     }
@@ -446,7 +458,9 @@ internal fun FolderScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (!empty) playPill()
-                    PillButton(s.browseChatsCount(page.chats.size), TmIcons.Chats, onClick = actions.openChats)
+                    Box(Modifier.focusRequester(chatsFocus)) {
+                        PillButton(s.browseChatsCount(page.chats.size), TmIcons.Chats, onClick = actions.openChats)
+                    }
                     PillButton(orderLabel, TmIcons.Sort, onClick = flipOrder)
                     PillButton(s.gridFilterUnwatched, if (page.unwatched) TmIcons.Check else null) { onUnwatched(!page.unwatched) }
                     PillButton(s.commonSearch, TmIcons.Search, showLabel = false, onClick = actions.search)
@@ -585,6 +599,18 @@ internal fun FolderScreen(
                         if (touch) full("head") { head() }
                         if (records.isNotEmpty()) full("continue") { continueRow() }
                         when {
+                            noneAdded != null -> full("empty") {
+                                com.tmplayer.ui.components.BigEmpty(
+                                    s.browseFolderNoneAdded(name = noneAdded.name, count = noneAdded.members.size) + "\n" + s.browseFolderNoneAddedBlurb,
+                                    icon = TmIcons.Video,
+                                    actionLabel = s.browseAddFolder,
+                                    onAction = { actions.addFolder(noneAdded) },
+                                    secondLabel = s.pickerChooseChats,
+                                    onSecondAction = actions.chooseChats,
+                                    takeFocus = !elsewhere,
+                                    scrollable = false,
+                                )
+                            }
                             byChat -> page.chats.forEach { chatId ->
                                 full("chat-$chatId") {
                                     ChatRow(chatId, title(chatId), page.chatFound[chatId], watch, page.unwatched, corrections, gap, columns, onChatShown, card)

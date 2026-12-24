@@ -213,7 +213,10 @@ private const val GATE_RUN = -1
 /** Where the user is. Deliberately three screens deep and no more. */
 internal sealed interface Screen {
     data object Chats : Screen
-    data class Media(val chat: ChatSummary) : Screen
+    /** [folder] is the folder's page the chat was opened from, where Back returns. */
+    data class Media(val chat: ChatSummary, val folder: Int? = null) : Screen {
+        val back: Screen get() = folder?.let { Folder(it) } ?: Chats
+    }
     data object Settings : Screen
     data object Downloads : Screen
     data object About : Screen
@@ -247,6 +250,7 @@ internal val ScreenSaver = listSaver<Screen, Any>(
                 screen.chat.title,
                 screen.chat.photoFileId,
                 screen.chat.kind.name,
+                screen.folder ?: 0,
             )
         }
     },
@@ -260,6 +264,7 @@ internal val ScreenSaver = listSaver<Screen, Any>(
                     photoFileId = saved[3] as Int,
                     kind = ChatKind.valueOf(saved[4] as String),
                 ),
+                folder = (saved.getOrNull(5) as? Int)?.takeIf { it != 0 },
             )
             SCREEN_SETTINGS -> Screen.Settings
             SCREEN_DOWNLOADS -> Screen.Downloads
@@ -2340,7 +2345,7 @@ private fun Root() {
                     // Backing out of a chat is the viewer asking for the chat list. Honour that
                     // for the rest of the session rather than jumping them back in.
                     autoOpened = true
-                    screen = Screen.Chats
+                    screen = current.back
                 }
                 com.tmplayer.ui.components.PredictivePageBack(pageBack, onBack = leaveChat)
                 // Another chat is another screen (WP-94): its own remembered state, shelf and scroll,
@@ -2523,7 +2528,10 @@ private fun Root() {
                         onPlay = { item, chatTitle -> play(item, chatTitle = chatTitle) },
                         onResume = { resumeMedia(it) },
                         onSetWatched = { item, chatTitle, watched -> setWatched(item, chatTitle, watched) },
-                        onOpenChat = { openChat(it) },
+                        onOpenChat = {
+                            openChat(it)
+                            screen = Screen.Media(it, folder = current.id)
+                        },
                         onOpenChats = { id ->
                             scope.launch { settings.setChatFilter(com.tmplayer.ui.browse.ChatPageChoice(folder = id).key) }
                             pickedTabKey = BrowseSection.encode(BrowseSection.of(com.tmplayer.ui.browse.BrowseTab.Chats))

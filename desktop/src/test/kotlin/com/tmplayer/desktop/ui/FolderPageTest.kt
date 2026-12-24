@@ -89,6 +89,7 @@ class FolderPageTest {
         chooseChats = {},
         changeIcon = {},
         setOnHome = { asked += "home $it" },
+        addFolder = { asked += "add ${it.id}" },
     )
 
     @Composable
@@ -134,6 +135,23 @@ class FolderPageTest {
         onNodeWithText("No videos yet").assertIsDisplayed()
         onNodeWithText("Play newest").assertDoesNotExist()
         onNodeWithText("2 chats").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a folder with no chat added says why and offers to add it`() = runComposeUiTest {
+        com.tmplayer.data.AddedChats.set(com.tmplayer.data.AddedChoice(com.tmplayer.data.AddedMode.Picked, listOf(com.tmplayer.data.AddedChat(9L, "Other"))))
+        com.tmplayer.data.FolderBooks.update(com.tmplayer.data.Accounts.stamp) {
+            com.tmplayer.data.FolderBook(listOf(com.tmplayer.data.BookFolder(ChatFolderSummary(5, "Recipes"), listOf(10L, 11L))), 7)
+        }
+        try {
+            setContent { TmMaterialTheme(dark = true) { view(page(list = emptyList()).copy(chats = emptyList())) } }
+            onNodeWithText("No videos yet").assertDoesNotExist()
+            onNodeWithText("Add folder").performClick()
+            assertEquals(listOf("add 5"), asked)
+        } finally {
+            com.tmplayer.data.FolderBooks.clear()
+            com.tmplayer.data.AddedChats.set(com.tmplayer.data.AddedChoice())
+        }
     }
 
     @Test

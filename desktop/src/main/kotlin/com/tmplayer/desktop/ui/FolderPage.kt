@@ -167,6 +167,7 @@ internal fun FolderRoute(state: ShellState, chats: ChatListViewModel, model: Fol
     var hiding by remember { mutableStateOf(false) }
     val guard = com.tmplayer.ui.browse.rememberKidsGuard(state.settings)
     val toast = com.tmplayer.ui.components.rememberActionToast()
+    val say = com.tmplayer.ui.components.rememberToast()
     if (hiding && folder != null) {
         com.tmplayer.ui.browse.FolderHidden(state.settings, folder.id, folder.title, toast, onUndone = { hiding = false }) {
             hiding = false
@@ -195,6 +196,7 @@ internal fun FolderRoute(state: ShellState, chats: ChatListViewModel, model: Fol
             setOnHome = { on -> guard { folder?.let { scope.launch { state.settings.setHomeFolder(it.id, on) } } } },
             openHere = { guard { folder?.let { scope.launch { state.settings.setOpenOn(it.id) } } } },
             hide = { guard { hiding = true } },
+            addFolder = { com.tmplayer.ui.browse.addWholeFolder(state.settings, it, say) },
         ),
     )
 
@@ -230,6 +232,8 @@ internal class FolderPageActions(
     val setOnHome: (Boolean) -> Unit,
     val openHere: () -> Unit = {},
     val hide: () -> Unit = {},
+    /** "Add folder", offered when none of the folder's chats is added. */
+    val addFolder: (com.tmplayer.ui.browse.FolderNoneAdded) -> Unit = {},
 )
 
 /**
@@ -281,6 +285,8 @@ internal fun FolderView(
     }
     val title = { chatId: Long -> page.names[chatId].orEmpty() }
     val empty = !page.loading && page.videos.isEmpty() && page.failure == null && !page.missed
+    // Empty because none of the folder's chats is added: said so, with the way to add them.
+    val noneAdded = com.tmplayer.ui.browse.rememberFolderNoneAdded(page.folder?.id)?.takeIf { empty }
     val headerItems = if (records.isEmpty()) 0 else 1
     val cellCount = if (byChat || waiting) 0 else shelf.size
     val nav = rememberKeyboardNav(remember(grid, headerItems, cellCount) { GridSurface(grid, { headerItems }, { cellCount }) })
@@ -424,6 +430,15 @@ internal fun FolderView(
                             repeat(3) { MediaGridSkeletonRow(columns, FOLDER_GAP, dense = false) }
                         }
                     }
+                    noneAdded != null -> full("empty") {
+                        FolderNote(
+                            TmIcons.Video,
+                            s.browseFolderNoneAdded(name = noneAdded.name, count = noneAdded.members.size) + "\n" + s.browseFolderNoneAddedBlurb,
+                            s.browseAddFolder,
+                            second = s.pickerChooseChats,
+                            onSecond = actions.chooseChats,
+                        ) { actions.addFolder(noneAdded) }
+                    }
                     empty -> full("empty") { FolderNote(TmIcons.Video, s.foldersNoVideos) }
                     byChat -> page.chats.forEach { chatId ->
                         full("chat-$chatId") {
@@ -465,7 +480,14 @@ private fun FolderLine(text: String) = Text(text, style = MaterialTheme.typograp
 
 /** An empty state inside the grid: [EmptyNote]'s picture and words, at its own height. */
 @Composable
-private fun FolderNote(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, action: String? = null, onAction: () -> Unit = {}) {
+private fun FolderNote(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    text: String,
+    action: String? = null,
+    second: String? = null,
+    onSecond: () -> Unit = {},
+    onAction: () -> Unit = {},
+) {
     Column(
         Modifier.fillMaxWidth().padding(vertical = 40.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -474,6 +496,7 @@ private fun FolderNote(icon: androidx.compose.ui.graphics.vector.ImageVector, te
         EmptyArt(icon)
         Text(text, color = Tone.muted, textAlign = TextAlign.Center)
         if (action != null) TextButton(onClick = onAction) { Text(action) }
+        if (second != null) TextButton(onClick = onSecond) { Text(second) }
     }
 }
 
