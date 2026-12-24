@@ -1,5 +1,11 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -342,11 +348,38 @@ private fun IconChip(icon: androidx.compose.ui.graphics.vector.ImageVector, size
  * remote reaches them like any other button (Down from the last row, Left and Right between them).
  */
 @Composable
-fun KeepPlaceCard(onYes: () -> Unit, onNotNow: () -> Unit, start: Dp, end: Dp, modifier: Modifier = Modifier, focus: FocusRequester? = null) {
+fun KeepPlaceCard(
+    onYes: () -> Unit,
+    onNotNow: () -> Unit,
+    start: Dp,
+    end: Dp,
+    modifier: Modifier = Modifier,
+    focus: FocusRequester? = null,
+    /** Another device already syncs: the card asks to use it here. */
+    found: Boolean = false,
+    /** The other device's chosen chats, one press ([KeepPlaceCardState.useOffer]). */
+    offer: com.tmplayer.data.SyncChats? = null,
+    onUseOffer: () -> Unit = {},
+    /** Called once the card has stood on screen for [SEEN_AFTER_MS]. */
+    onSeen: () -> Unit = {},
+) {
     val s = com.tmplayer.ui.i18n.LocalStrings.current
+    val from = offer?.device?.ifBlank { s.syncplaceConflictOtherDevice }.orEmpty()
+    val offerText = when {
+        offer == null -> null
+        offer.all -> s.syncplaceOfferAll(from)
+        offer.ids.isNotEmpty() -> s.syncplaceOfferChats(offer.ids.size, from)
+        else -> s.syncplaceOfferFolders(from)
+    }
+    var onScreen by remember { mutableStateOf(false) }
+    LaunchedEffect(onScreen) {
+        if (!onScreen) return@LaunchedEffect
+        kotlinx.coroutines.delay(SEEN_AFTER_MS)
+        onSeen()
+    }
     HomeAskCard(
         icon = TmIcons.History,
-        title = s.syncplaceCardTitle,
+        title = if (found) s.syncplaceCardFoundTitle else s.syncplaceCardTitle,
         body = s.syncplaceCardBody,
         hint = s.syncplaceCardHint,
         yes = s.syncplaceCardYes,
@@ -356,10 +389,14 @@ fun KeepPlaceCard(onYes: () -> Unit, onNotNow: () -> Unit, start: Dp, end: Dp, m
         start = start,
         end = end,
         leaveTo = androidx.compose.ui.focus.FocusDirection.Up,
-        modifier = modifier,
+        // Composed is not seen: at least half of it has to be inside the window.
+        modifier = modifier.onGloballyPositioned { onScreen = it.boundsInWindow().height >= it.size.height / 2f && it.size.height > 0 },
         focus = focus,
+        extra = offerText?.let { text -> { leave -> OfferRow(text, tv = !isTouch(), onUse = { leave(); onUseOffer() }) } },
     )
 }
+
+internal const val SEEN_AFTER_MS = 1_000L
 
 /**
  * Home's card on a weak device: animations are all on, and it may run smoother with them reduced.
@@ -425,6 +462,8 @@ private fun HomeAskCard(
     leaveTo: androidx.compose.ui.focus.FocusDirection,
     modifier: Modifier = Modifier,
     focus: FocusRequester? = null,
+    /** A further answer under the two buttons; [leave] moves the remote off the card first. */
+    extra: (@Composable (leave: () -> Unit) -> Unit)? = null,
 ) {
     val touch = isTouch()
     // The card goes the moment a button is pressed; the remote or the keyboard must not be on it
@@ -480,5 +519,6 @@ private fun HomeAskCard(
                 }
             }
         }
+        extra?.invoke(::leave)
     }
 }

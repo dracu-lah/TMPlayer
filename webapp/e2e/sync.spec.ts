@@ -36,11 +36,29 @@ async function shot(page: Page, info: TestInfo, name: string) {
 }
 
 const card = (page: Page) => page.locator('.keep-place')
+/** A video left part way, so Home has a Continue watching row for the question to stand under. */
+async function leftPartWay(page: Page) {
+    await page.goto('/')
+    await homeReady(page)
+    await page.evaluate(
+        () =>
+            new Promise<void>((resolve, reject) => {
+                const open = indexedDB.open('tmplayer-app')
+                open.onerror = () => reject(open.error)
+                open.onsuccess = () => {
+                    const tx = open.result.transaction('kv', 'readwrite')
+                    tx.objectStore('kv').put({ chatId: -1009999999, messageId: 3 * 1048576, position: 20, length: 60, time: Date.now() }, `resume:${-1009999999}:${3 * 1048576}`)
+                    tx.oncomplete = () => (open.result.close(), resolve())
+                }
+            }),
+    )
+}
 const homeReady = (page: Page) => expect(page.locator('.home-row .card, .home-row .continue-card').first()).toBeVisible()
 
-test('the question is asked once, at the end of a Home that has rows, and "Not now" touches nothing in Saved Messages', async ({ context, page }, info) => {
+test('the question stands under Continue watching, and "Not now" touches nothing in Saved Messages', async ({ context, page }, info) => {
     const key = unique()
     await start(context, page, key)
+    await leftPartWay(page)
     await page.goto('/')
     await homeReady(page)
     await expect(card(page)).toBeVisible()
@@ -59,12 +77,15 @@ test('the question is asked once, at the end of a Home that has rows, and "Not n
     expect(await cloud(page, key)).toEqual([])
 })
 
-test('the card counts as shown when it first appears: leaving Home without answering never asks again', async ({ context, page }) => {
+test('the card counts once it has been seen for a second: after three visits it is left to Settings', async ({ context, page }) => {
     const key = unique()
     await start(context, page, key)
-    await page.goto('/')
-    await expect(card(page)).toBeVisible()
-    await page.goto('/chats')
+    await leftPartWay(page)
+    for (let visit = 0; visit < 3; visit++) {
+        await page.goto('/')
+        await card(page).scrollIntoViewIfNeeded()
+        await page.waitForTimeout(1500)
+    }
     await page.goto('/')
     await homeReady(page)
     await expect(card(page)).toHaveCount(0)
@@ -74,6 +95,7 @@ test('the card counts as shown when it first appears: leaving Home without answe
 test('"Yes, sync it" by the keyboard turns the sync on and sends one file, the account\'s own, edited in place after', async ({ context, page }, info) => {
     const key = unique()
     await start(context, page, key)
+    await leftPartWay(page)
     await page.goto('/')
     await expect(card(page)).toBeVisible()
     const yes = card(page).getByRole('button', { name: 'Yes, sync it' })

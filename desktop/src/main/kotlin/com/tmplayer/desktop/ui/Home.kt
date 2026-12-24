@@ -423,7 +423,7 @@ internal fun HomeRowsView(
     val watch = rememberSeriesWatch(state)
     // In line with the page header's title, whatever the window's width.
     val side = pageMargin()
-    // "Keep my place on all my devices?", asked once at the end of Home (FQ12).
+    // "Keep my place on all my devices?", asked under Continue watching (FQ12).
     val toast = com.tmplayer.ui.components.rememberToast()
     val keepPlace = com.tmplayer.ui.browse.rememberKeepPlaceCardState(state.settings, eligible = rows.isNotEmpty() && rowsReady, say = toast)
     // The slim sponsor card under Continue watching, else under the first row (place 2, S4a): let in
@@ -433,7 +433,9 @@ internal fun HomeRowsView(
     val sponsor = com.tmplayer.ui.sponsor.LocalSponsor.current
     // The weak device's card comes first: the other Home cards wait until it is answered.
     val effectsCard = com.tmplayer.ui.theme.EffectsNotice.shown() && shownRows.none { it is HomeRow.Recent && it.noneChosen }
-    val homeSettled = rows.isNotEmpty() && rowsReady && !keepPlace.visible && !effectsCard
+    // The question stands under Continue watching: with no such row there is nothing to wait for.
+    val keepAsked = keepPlace.visible && shownRows.any { it is HomeRow.Continue && it.records.isNotEmpty() }
+    val homeSettled = rows.isNotEmpty() && rowsReady && !keepAsked && !effectsCard
     if (sponsor != null) {
         LaunchedEffect(sponsor, homeSettled) {
             if (homeSettled) { val _ = sponsor.claimCard(com.tmplayer.data.SponsorPlace.Home) }
@@ -666,6 +668,14 @@ internal fun HomeRowsView(
                                     ShelfStrips(state, side, sizes, row.entries, { titles[it].orEmpty() }) { openSeries = it }
                                 }
                             }
+                            // "Keep my place on all my devices?" (FQ12), right under Continue watching.
+                            if (layout.isOn(com.tmplayer.data.HomeOrder.HINTS) && !effectsCard && keepPlace.visible && row is HomeRow.Continue && row.records.isNotEmpty()) {
+                                com.tmplayer.ui.browse.KeepPlaceCard(
+                                    onYes = keepPlace::yes, onNotNow = keepPlace::notNow, start = side, end = side,
+                                    modifier = Modifier.padding(top = 16.dp), found = keepPlace.found, offer = keepPlace.offer,
+                                    onUseOffer = keepPlace::useOffer, onSeen = keepPlace::shown,
+                                )
+                            }
                             if (sponsorCard && sponsor != null && row.key == sponsorUnder) {
                                 com.tmplayer.ui.about.SponsorCard(
                                     text = s.supportPlaceCard,
@@ -684,14 +694,6 @@ internal fun HomeRowsView(
                     if (movedHero) item(key = HERO_LOWER, contentType = "featured") { hero(featuredHeight(maxWidth, maxHeight), null) }
                     if (effectsCard && movedHero) item(key = "effects-card") { com.tmplayer.ui.browse.EffectsCard(state.settings, side, side) }
                     rowsOf(shownRows.subList(cut, shownRows.size))
-                    // Asked once, last: "Keep my place on all my devices?" (FQ12). Counted as shown when
-                    // its item comes into the list, so it is one showing and never again.
-                    if (layout.isOn(com.tmplayer.data.HomeOrder.HINTS) && !effectsCard && keepPlace.visible) {
-                        item(key = "keep-place", contentType = "keep-place") {
-                            LaunchedEffect(Unit) { keepPlace.shown() }
-                            com.tmplayer.ui.browse.KeepPlaceCard(onYes = keepPlace::yes, onNotNow = keepPlace::notNow, start = side, end = side)
-                        }
-                    }
                     item(key = "edit-home", contentType = "edit-home") {
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                             com.tmplayer.ui.browse.EditHomeButton(onClick = onOpenHomeSettings)

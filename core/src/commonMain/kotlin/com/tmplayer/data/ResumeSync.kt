@@ -17,6 +17,8 @@ import dev.g000sha256.tdl.dto.MessageDocument
 import dev.g000sha256.tdl.dto.MessageSendOptions
 import dev.g000sha256.tdl.dto.MessageText
 import dev.g000sha256.tdl.dto.SearchMessagesFilterDocument
+import kotlin.io.encoding.ExperimentalEncodingApi
+import kotlin.io.encoding.Base64
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -783,13 +785,68 @@ object ResumeSync {
         }
     }
 
+    /** What one look found: whether there is a file to sync with, and the chats another device chose in it. */
+    class SyncPeek(val found: Boolean, val chats: SyncChats?) {
+        /** The answer as kept beside the card: the file's own format holding the chats alone; null with no file. */
+        @OptIn(ExperimentalEncodingApi::class)
+        fun encoded(): String? =
+            if (!found) null else Base64.encode(SyncDocuments.encode(SyncDocument(account = KEPT_ACCOUNT, chats = chats)).bytes)
+
+        companion object {
+            private const val KEPT_ACCOUNT = 1L
+
+            @OptIn(ExperimentalEncodingApi::class)
+            fun chatsOf(encoded: String): SyncChats? {
+                val bytes = runCatching { Base64.decode(encoded) }.getOrNull() ?: return null
+                return (SyncDocuments.decode(bytes, KEPT_ACCOUNT) as? SyncRead.Ok)?.doc?.chats?.takeIf { it.offers }
+            }
+        }
+    }
+
+    /** The choice of chats another device put in the file, for the offer at the chat question of a new one. */
+    suspend fun offeredChats(): SyncChats? = peek()?.chats
+
     /**
-     * The choice of chats another device put in the file, for the offer at the chat question of a
-     * new one. Reads only: nothing is written, sync is not turned on, and the run lock is not held.
-     * Saved Messages only, since a new device does not know of a chosen channel. Null on anything
-     * that goes wrong, a newer or another account's file included; nothing of it is logged.
+     * Takes another device's choice of chats, from Home's card: "All chats" as it is there, else its
+     * chats and folders beside whatever was picked here. Chats this account does not have, and
+     * everything while the kids lock holds, are left alone. True when the choice was written.
      */
-    suspend fun offeredChats(): SyncChats? {
+    suspend fun takeChats(settings: SettingsStore, offer: SyncChats): Boolean {
+        val owner = Accounts.stamp
+        return withContext(Dispatchers.IO + AccountOwner(owner)) {
+            if (settings.kidsLockedNow()) return@withContext false
+            val current = settings.addedChats.first()
+            val next = if (offer.all) {
+                current.copy(mode = AddedMode.All)
+            } else {
+                val td = Td.sessionFor(owner, connectWaitMs)?.client ?: return@withContext false
+                val theirs = offer.ids.mapNotNull { id -> td.getChat(id).valueOrNull?.let { AddedChat(id, it.title) } }
+                val follows = SyncDocuments.followable(offer.folders, FolderBooks.book.value)
+                if (theirs.isEmpty() && follows.isEmpty()) return@withContext false
+                val picked = current.mode == AddedMode.Picked
+                val ids = follows.mapTo(HashSet()) { it.id }
+                AddedChoice(
+                    mode = AddedMode.Picked,
+                    chats = ((if (picked) current.chats else emptyList()) + theirs).distinctBy { it.id },
+                    folders = current.folders.filter { it.id !in ids } + follows,
+                )
+            }
+            if (Accounts.stamp != owner) return@withContext false
+            settings.setAddedChoice(next)
+            true
+        }
+    }
+
+    /** True while the line is one the viewer pays for. */
+    fun onMeteredLine(): Boolean = connectivity?.metered?.value == true
+
+    /**
+     * Looks for the account's sync file, for the offers a new device makes before sync is on. Reads only: nothing is written, sync is not turned on, and the run lock is not held.
+     * Saved Messages only, since a new device does not know of a chosen channel. Null on anything
+     * that goes wrong before an answer; a newer or another account's file reads as no file. Nothing
+     * of it is logged.
+     */
+    suspend fun peek(): SyncPeek? {
         val owner = Accounts.stamp
         return withContext(Dispatchers.IO + AccountOwner(owner)) {
             try {
@@ -798,14 +855,20 @@ object ResumeSync {
                 val saved = td.createPrivateChat(myId, false).valueOrNull?.id ?: myId
                 val now = System.currentTimeMillis()
                 var remote = SyncDocument(account = myId)
+                var found = false
                 for (message in findFiles(td, saved, 0L)) {
                     val read = download(td, message) as? Download.Bytes ?: continue
                     val ok = SyncDocuments.decode(read.bytes, myId)
                     // A newer format: nothing of this account's files is offered.
-                    if (ok is SyncRead.TooNew) return@withContext null
-                    if (ok is SyncRead.Ok) remote = SyncDocuments.merge(remote, ok.doc, now)
+                    if (ok is SyncRead.TooNew) return@withContext SyncPeek(found = false, chats = null)
+                    if (ok is SyncRead.Ok) {
+                        found = true
+                        remote = SyncDocuments.merge(remote, ok.doc, now)
+                    }
                 }
-                remote.chats?.takeIf { it.offers && Accounts.stamp == owner }
+                // An empty answer over a dropped line is no answer: it is asked again on a later visit.
+                if (Accounts.stamp != owner || (!found && !Td.connected.value)) null
+                else SyncPeek(found, remote.chats?.takeIf { it.offers })
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

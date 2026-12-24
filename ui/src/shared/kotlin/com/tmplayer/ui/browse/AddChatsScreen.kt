@@ -1784,7 +1784,7 @@ private fun SwitchRow(title: String, detail: String, on: Boolean, tv: Boolean, o
 
 /** The one press that takes another device's choice of chats (EG2-2), above the list. */
 @Composable
-private fun OfferRow(text: String, tv: Boolean, onUse: () -> Unit, modifier: Modifier = Modifier) {
+internal fun OfferRow(text: String, tv: Boolean, onUse: () -> Unit, modifier: Modifier = Modifier) {
     val s = LocalStrings.current
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusVisibleAsState()

@@ -4660,6 +4660,7 @@
   },
   "syncplace": {
     "card_body": "Satu file kecil di Pesan Tersimpan membagikan posisi, Tonton nanti, favorit, dan judul yang diperbaiki antar perangkat.",
+    "card_found_title": "Perangkat Anda yang lain sudah sinkron. Pakai di sini?",
     "card_hint": "Kamu bisa mengubahnya kapan saja di Pengaturan, Privasi dan kunci.",
     "card_no": "Nanti saja",
     "card_title": "Sinkronkan kemajuanmu di semua perangkat?",

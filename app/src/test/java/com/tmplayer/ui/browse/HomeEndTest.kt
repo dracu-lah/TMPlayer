@@ -114,7 +114,9 @@ class HomeEndTest {
             ) {
             TMPlayerTheme {
                 Box(Modifier.fillMaxSize().background(Tone.background)) {
-                    OfflineHomeScope(rows) { shown ->
+                    // The keep my place card stands under Continue watching: here that row is the last one,
+                    // so the card is part of Home's foot.
+                    OfflineHomeScope(if (card) rows + HomeRow.Continue(listOf(record)) else rows) { shown ->
                     HomePane(
                         rows = shown,
                         watch = SeriesWatch(point = { null }, finished = { false }),

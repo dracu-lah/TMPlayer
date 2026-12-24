@@ -277,19 +277,67 @@ class KeepPlaceTest {
 
     @Test
     @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
-    fun `the question is shown once and sync is off until a yes`() {
+    fun `the question is seen on three visits at most and sync stays off`() {
         runBlocking { settings.setResumeSync(false) }
         val visits = Visits()
-        rule.waitUntil(WRITE_MS) { visits.state.visible }
-        // Nothing is on before the answer.
-        assertFalse(runBlocking { settings.resumeSyncNow() })
-        visits.state.shown()
+        repeat(com.tmplayer.data.KEEP_PLACE_MAX_VISITS) { visit ->
+            com.tmplayer.ui.browse.forgetKeepPlaceVisits()
+            rule.waitUntil(WRITE_MS) { visits.state.visible }
+            assertTrue("still asked on visit ${visit + 1}", runBlocking { settings.keepPlaceCardPending.first() })
+            visits.state.shown()
+            // A Home drawn again in the same run is the same visit.
+            visits.state.shown()
+            if (visit < com.tmplayer.data.KEEP_PLACE_MAX_VISITS - 1) visits.open()
+        }
         rule.waitUntil(WRITE_MS) { !runBlocking { settings.keepPlaceCardPending.first() } }
-        // Still drawn for this visit, gone for the next: a new Home asks nothing.
-        assertTrue(visits.state.visible)
-        assertFalse(runBlocking { settings.resumeSyncNow() })
         visits.open()
-        assertFalse("not asked again", visits.state.visible)
+        assertFalse("not asked a fourth time", visits.state.visible)
+        assertFalse(runBlocking { settings.resumeSyncNow() })
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun `composed for less than a second is not seen`() {
+        var seen = 0
+        rule.mainClock.autoAdvance = false
+        rule.setContent { TMPlayerTheme { KeepPlaceCard(onYes = {}, onNotNow = {}, start = 16.dp, end = 16.dp, onSeen = { seen++ }) } }
+        rule.mainClock.advanceTimeBy(600)
+        assertEquals(0, seen)
+        rule.mainClock.advanceTimeBy(800)
+        assertEquals(1, seen)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun `a file from another device changes the words and offers its chats`() {
+        var used = 0
+        val offer = com.tmplayer.data.SyncChats(all = false, ids = listOf(1L, 2L), at = 1L, device = "Living room TV")
+        rule.setContent {
+            TMPlayerTheme { KeepPlaceCard(onYes = {}, onNotNow = {}, start = 16.dp, end = 16.dp, found = true, offer = offer, onUseOffer = { used++ }) }
+        }
+        rule.onNodeWithText("Your other device already syncs. Use it here?").assertExists()
+        rule.onNode(hasText("Use the 2 chats from Living room TV", substring = true) and hasClickAction()).performClick()
+        assertEquals(1, used)
+    }
+
+    /** One look per device: none on mobile data, none without an answer, and the answer is kept. */
+    @Test
+    fun `the other device is looked for once`() = runBlocking {
+        var looks = 0
+        val offer = com.tmplayer.data.SyncChats(all = false, ids = listOf(1L), at = 1L, device = "TV")
+        var answer: com.tmplayer.data.ResumeSync.SyncPeek? = null
+        val peek: suspend () -> com.tmplayer.data.ResumeSync.SyncPeek? = { looks++; answer }
+        com.tmplayer.ui.browse.lookForSync(settings, { true }, peek)
+        assertEquals("not on mobile data", 0, looks)
+        com.tmplayer.ui.browse.lookForSync(settings, { false }, peek)
+        assertFalse("offline is not an answer", settings.keepPlaceLookedNow())
+        answer = com.tmplayer.data.ResumeSync.SyncPeek(found = true, chats = offer)
+        com.tmplayer.ui.browse.lookForSync(settings, { false }, peek)
+        com.tmplayer.ui.browse.lookForSync(settings, { false }, peek)
+        assertEquals(2, looks)
+        val kept = settings.keepPlaceFound.first()!!
+        assertEquals(listOf(1L), com.tmplayer.data.ResumeSync.SyncPeek.chatsOf(kept)?.ids)
+        assertFalse("nothing is turned on", settings.resumeSyncNow())
     }
 
     @Test

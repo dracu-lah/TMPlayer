@@ -4660,6 +4660,7 @@
   },
   "syncplace": {
     "card_body": "Eine kleine Datei in deinen Gespeicherten Nachrichten teilt Fortschritt, „Später ansehen“, Favoriten und korrigierte Titel zwischen Geräten.",
+    "card_found_title": "Dein anderes Gerät synchronisiert bereits. Auch hier nutzen?",
     "card_hint": "Du kannst das jederzeit in den Einstellungen unter Datenschutz und Sperre ändern.",
     "card_no": "Jetzt nicht",
     "card_title": "Deinen Fortschritt auf allen Geräten synchronisieren?",

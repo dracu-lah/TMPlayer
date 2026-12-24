@@ -4660,6 +4660,7 @@
   },
   "syncplace": {
     "card_body": "One small file in your Saved Messages shares places, Watch later, favourites and fixed titles between devices.",
+    "card_found_title": "Your other device already syncs. Use it here?",
     "card_hint": "You can change this any time in Settings, Privacy and lock.",
     "card_no": "Not now",
     "card_title": "Sync your progress across devices?",

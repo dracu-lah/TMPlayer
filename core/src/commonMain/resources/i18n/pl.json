@@ -4660,6 +4660,7 @@
   },
   "syncplace": {
     "card_body": "Jeden mały plik w Twoich Zapisanych wiadomościach dzieli miejsca, Obejrzyj później, ulubione i poprawione tytuły między urządzeniami.",
+    "card_found_title": "Twoje drugie urządzenie już synchronizuje. Użyć tego tutaj?",
     "card_hint": "Możesz to zmienić w dowolnej chwili: Ustawienia, Prywatność i blokada.",
     "card_no": "Nie teraz",
     "card_title": "Synchronizować postęp między urządzeniami?",

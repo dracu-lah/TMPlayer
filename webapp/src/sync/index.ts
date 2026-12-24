@@ -53,6 +53,10 @@ import {
 const STATE_KEY = 'sync:state'
 const STATUS_KEY = 'sync:status'
 const CARD_KEY = 'sync:card'
+const VISITS_KEY = 'sync:card:visits'
+const LOOKED_KEY = 'sync:card:looked'
+/** The visits to Home the question is shown on before it is left to Settings. */
+const MAX_VISITS = 3
 /** The copy of both sides' main lists taken before a destructive answer (SyncAnswerBackup), in IndexedDB. */
 const BACKUP_KEY = 'sync:before'
 /** How long that copy is kept. */
@@ -83,6 +87,9 @@ const [status, setStatus] = createRoot(() => createSignal<Status | null>(null))
 const [running, setRunning] = createRoot(() => createSignal(false))
 const [cardSeen, setCardSeen] = createRoot(() => createSignal(true))
 const [loaded, setLoaded] = createRoot(() => createSignal(false))
+const [visits, setVisits] = createRoot(() => createSignal(0))
+const [found, setFound] = createRoot(() => createSignal(false))
+let visitCounted = false
 
 /** The switch: on only once the viewer turned it on. */
 export const syncOn = () => state().on
@@ -103,6 +110,9 @@ export async function loadSync(): Promise<void> {
         if (kept.kind !== 'done') logStatus('stored', kept)
     }
     setCardSeen((await kvRead<boolean>(CARD_KEY)) === true)
+    const seen = await kvRead<number>(VISITS_KEY)
+    setVisits(typeof seen === 'number' && seen > 0 ? seen : 0)
+    setFound((await kvRead<string>(LOOKED_KEY)) === 'found')
     setLoaded(true)
 }
 
@@ -461,13 +471,39 @@ export function stopSync() {
 // ---- Home's question ---------------------------------------------------------------------------
 
 /** Whether Home asks now: never asked and sync not already on (a switch turned on in Settings, or by an earlier visit, never shows it). */
-export const keepPlacePending = () => loaded() && !cardSeen() && !state().on
+export const keepPlacePending = () => loaded() && !cardSeen() && !state().on && visits() < MAX_VISITS
+/** Another device already syncs: the card asks to use it here. */
+export const keepPlaceFound = found
 
-/** Counted as shown, for good: one showing, then never again. */
+/** Seen on this visit: one count however often Home is drawn again. */
 export function keepPlaceShown() {
-    if (cardSeen()) return
+    if (visitCounted || cardSeen()) return
+    visitCounted = true
+    const next = visits() + 1
+    // Only what is kept: the signal stays, so the card does not leave under the viewer.
+    kvWrite(VISITS_KEY, next)
+}
+
+/** "Not now": counted as answered, for good. */
+export function keepPlaceNotNow() {
     setCardSeen(true)
     kvWrite(CARD_KEY, true)
+}
+
+/**
+ * The one look for another device's sync file: once per device, never on mobile data, reading only.
+ * A failed read is no answer and is left for a later visit.
+ */
+export async function lookForSync(): Promise<void> {
+    const line = (navigator as { connection?: { type?: string } }).connection?.type
+    if (line === 'cellular' || !navigator.onLine || (await kvRead<string>(LOOKED_KEY))) return
+    try {
+        const there = (await deps().transport.files(0)).some((f) => f.bytes && !f.failed)
+        kvWrite(LOOKED_KEY, there ? 'found' : 'none')
+        setFound(there)
+    } catch {
+        return
+    }
 }
 
 /** "Yes, keep it": the switch on and a first sync at once. */

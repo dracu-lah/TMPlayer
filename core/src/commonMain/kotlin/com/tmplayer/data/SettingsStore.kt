@@ -92,6 +92,12 @@ private val SYNC_OLD_COPY = stringPreferencesKey("sync_old_copy")
 // "Keep my place on all my devices": the Home card that asks once (answered or left), and when this
 // device last wrote the file, so a restart does not start the few minutes' pause over.
 private val KEEP_PLACE_CARD_SEEN = booleanPreferencesKey("keep_place_card_seen")
+private val KEEP_PLACE_VISITS = intPreferencesKey("keep_place_card_visits")
+private val KEEP_PLACE_LOOKED = booleanPreferencesKey("keep_place_looked")
+private val KEEP_PLACE_OFFER = stringPreferencesKey("keep_place_offer")
+
+/** How many visits to Home the question about syncing is shown on before it is left to Settings. */
+const val KEEP_PLACE_MAX_VISITS = 3
 private val KEEP_PLACE_WROTE_AT = longPreferencesKey("keep_place_wrote_at")
 private val SKIP_SILENCE = booleanPreferencesKey("skip_silence")
 private val BACKGROUND_AUDIO = booleanPreferencesKey("background_audio")
@@ -2084,11 +2090,34 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     /**
      * Whether the one question about keeping the viewer's place on all their devices still waits
-     * to be asked on Home: not once it was shown, answered or sync was turned on in Settings.
+     * to be asked on Home: not once it was answered, seen on [KEEP_PLACE_MAX_VISITS] visits or sync
+     * was turned on in Settings.
      */
-    val keepPlaceCardPending: Flow<Boolean> = read { !(it[KEEP_PLACE_CARD_SEEN] ?: false) && !(it[RESUME_SYNC] ?: false) }
+    val keepPlaceCardPending: Flow<Boolean> = read {
+        !(it[KEEP_PLACE_CARD_SEEN] ?: false) && !(it[RESUME_SYNC] ?: false) && (it[KEEP_PLACE_VISITS] ?: 0) < KEEP_PLACE_MAX_VISITS
+    }
 
-    /** The card was shown (or answered): it is not shown again, whatever came of it. */
+    /** One more visit to Home on which the question was on screen. */
+    suspend fun countKeepPlaceVisit() {
+        prefs.edit { it[KEEP_PLACE_VISITS] = (it[KEEP_PLACE_VISITS] ?: 0) + 1 }
+    }
+
+    suspend fun kidsLockedNow(): Boolean = prefs.data.first().let { KidsLock.inForce(it[KIDS_LOCK] == true, it[APP_PIN] != null) }
+
+    /** Whether this device has already looked for the account's sync file. */
+    suspend fun keepPlaceLookedNow(): Boolean = prefs.data.first()[KEEP_PLACE_LOOKED] ?: false
+
+    /** What that one look found ([ResumeSync.SyncPeek.encoded]); null while it found no file. */
+    val keepPlaceFound: Flow<String?> = read { it[KEEP_PLACE_OFFER] }
+
+    suspend fun setKeepPlaceLooked(found: String?) {
+        prefs.edit {
+            it[KEEP_PLACE_LOOKED] = true
+            if (found != null) it[KEEP_PLACE_OFFER] = found
+        }
+    }
+
+    /** The card was answered: it is not shown again, whatever came of it. */
     suspend fun setKeepPlaceCardSeen() {
         prefs.edit { it[KEEP_PLACE_CARD_SEEN] = true }
     }

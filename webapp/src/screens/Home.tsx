@@ -319,6 +319,10 @@ export function Home() {
                             </Match>
                             <Match when={true}>
                                 <Row row={row()} index={index()} selfId={page()?.selfId ?? null} />
+                                {/* The one question about keeping the place on every device: right under Continue watching, only when that row is there. */}
+                                <Show when={row().kind === 'continue' && isRowOn(HINTS)}>
+                                    <KeepPlaceCard eligible={!!page()?.settled && !firstRun() && !allOff()} />
+                                </Show>
                                 {/* Sponsor card (2026-12-07): under the first row, once the page has settled; the shared clock decides. */}
                                 <Show when={index() === 0}>
                                     <SponsorHomeCard eligible={!!page()?.settled && !firstRun() && !allOff()} />
@@ -336,12 +340,8 @@ export function Home() {
             <FolderIconDialog />
             <FolderMenu />
             <WorkStatusLine status={footStatus()} onRetry={refresh.ask} />
-            {/* The one question about keeping the place on every device: after a Home that has rows, never over a first run or an empty page. */}
             {/* Safari clears a tab's storage after 7 days unused: said once to a signed in iPhone tab (WP-56). */}
             <SafariClearsCard />
-            <Show when={isRowOn(HINTS)}>
-                <KeepPlaceCard eligible={!!page()?.settled && content().length > 0 && !firstRun() && !allOff()} />
-            </Show>
         </>
     )
 }

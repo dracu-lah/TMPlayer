@@ -187,7 +187,7 @@ internal fun HomePane(
     noFavourites: Boolean = false,
     /** The phone's "Choose favourites": the chat list, its rows answering a tap with a star. Null leaves the card without a button. */
     onChooseFavourites: (() -> Unit)? = null,
-    /** The one question about keeping the viewer's place on all their devices, asked once at the end of Home. */
+    /** The one question about keeping the viewer's place on all their devices, asked under Continue watching. */
     keepPlace: KeepPlaceCardState? = null,
     /** False when Settings turned the carousel off: Home opens on its rows, Recently added among them. */
     carouselOn: Boolean = true,
@@ -1162,6 +1162,15 @@ internal fun HomePane(
                                     ShelfRows(row.entries, watch, touch, isFirst, first, chatTitle, onPlay, onHoldMedia, start, end, rowTiles, seeAllEnd, endClearance = rowEndClearance, tileFocus = ::tileFocus) { opened.open(it) }
                                 }
                             }
+                            // "Keep my place on all my devices?" (FQ12), right under Continue watching and
+                            // only when that row has a card. The remote never lands on it by itself.
+                            if (hintsOn && !effectsCard && keepPlace?.visible == true && row is HomeRow.Continue && row.records.isNotEmpty()) {
+                                KeepPlaceCard(
+                                    onYes = keepPlace::yes, onNotNow = keepPlace::notNow, start = start, end = rowEnd,
+                                    modifier = Modifier.padding(top = 16.dp), found = keepPlace.found, offer = keepPlace.offer,
+                                    onUseOffer = keepPlace::useOffer, onSeen = keepPlace::shown,
+                                )
+                            }
                             // Under Continue watching, or under the first row when there is none.
                             if (sponsorCard && sponsor != null && row === (listed.firstOrNull { it is HomeRow.Continue } ?: listed.firstOrNull())) {
                                 com.tmplayer.ui.about.SponsorCard(
@@ -1278,14 +1287,6 @@ internal fun HomePane(
                             } else if (card.shown) {
                                 FavouritesHintCard(s.homeFavouritesHint(if (touch) "phone" else "tv"), start = start, end = rowEnd, onDismiss = card.dismiss)
                             }
-                        }
-                    }
-                    // Asked once, last: "Keep my place on all my devices?" (FQ12). Counted as shown when
-                    // its item comes into the list, so it is one showing and never again.
-                    if (hintsOn && !effectsCard && keepPlace?.visible == true) {
-                        item(key = KEEP_PLACE_KEY, contentType = KEEP_PLACE_KEY) {
-                            LaunchedEffect(Unit) { keepPlace.shown() }
-                            KeepPlaceCard(onYes = keepPlace::yes, onNotNow = keepPlace::notNow, start = start, end = rowEnd, modifier = Modifier.padding(top = 16.dp))
                         }
                     }
                     item(key = EDIT_HOME_KEY, contentType = EDIT_HOME_KEY) {

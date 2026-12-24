@@ -4660,6 +4660,7 @@
   },
   "syncplace": {
     "card_body": "Um pequeno arquivo nas suas Mensagens salvas compartilha posições, Assistir mais tarde, favoritos e títulos corrigidos entre os dispositivos.",
+    "card_found_title": "Seu outro aparelho já sincroniza. Usar aqui?",
     "card_hint": "Você pode mudar isso quando quiser em Configurações, Privacidade e bloqueio.",
     "card_no": "Agora não",
     "card_title": "Sincronizar seu progresso entre dispositivos?",
