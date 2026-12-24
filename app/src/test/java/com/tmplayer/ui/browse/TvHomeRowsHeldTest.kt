@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -45,7 +46,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * Mi TV, 2026-12-25: going back up to the hero threw away the row composed ahead, so the next Down
- * composed it inside the key press (232 to 272 ms).
+ * composed it inside the key press (232 to 272 ms), and Up from the lower rows built the hero again.
  */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -195,5 +196,42 @@ class TvHomeRowsHeldTest {
         assertEquals("the heading stands at the top", 0f, top, 0.5f)
         press(Key.DirectionDown)
         assertEquals(tile, focused())
+    }
+
+    @Test
+    fun `the hero stays composed, out of a screen reader's sight, while the remote is in the lower rows`() {
+        show()
+        repeat(5) { press(Key.DirectionDown) }
+        assertEquals("the hero was let go of", 0, heroDropped)
+        rule.onNodeWithText("Play", useUnmergedTree = true).assertIsNotDisplayed()
+        toHero()
+        rule.onNodeWithText("Play", useUnmergedTree = true).assertIsDisplayed()
+        assertEquals("the hero was built again", 0, heroBuilt)
+    }
+
+    @Test
+    fun `Up from a lower row goes one row up, not to the held hero`() {
+        show()
+        val places = mutableListOf<String>()
+        repeat(6) {
+            press(Key.DirectionDown)
+            places += focused()
+        }
+        repeat(5) {
+            press(Key.DirectionUp)
+            places.removeAt(places.lastIndex)
+            assertEquals(places.last(), focused())
+        }
+    }
+
+    @Test
+    fun `the hero is let go of once Home is not the page shown`() {
+        show()
+        repeat(5) { press(Key.DirectionDown) }
+        assertEquals(0, heroDropped)
+        paneShown = false
+        rule.waitForIdle()
+        press(Key.DirectionUp)
+        assertEquals("the hidden page still holds the hero", 1, heroDropped)
     }
 }

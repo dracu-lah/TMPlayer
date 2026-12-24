@@ -857,6 +857,7 @@ internal fun HomePane(
                     }
                     if (carousel) {
                         if (!touch) item(key = FEATURED_KEY, contentType = FEATURED_KEY) {
+                            KeepHeroComposed(paneShown)
                             TvFeaturedCarousel(
                                 picks = featured,
                                 height = carouselHeight,
@@ -2194,6 +2195,20 @@ private val STRIP_GAP = 12.dp
  */
 private suspend fun LazyListState.backToHero(heroAt: Int) {
     if (firstVisibleItemIndex <= heroAt) scrollBy(-3f * layoutInfo.viewportSize.height) else scrollToItem(0)
+}
+
+/**
+ * Holds the lazy item it is in (the television's hero) composed once scrolled away, while Home is
+ * the page [shown], so Up from the rows does not build it again in the middle of the glide. A held
+ * item is not among the visible ones, so the carousel reads as off screen and stands still.
+ */
+@Composable
+private fun KeepHeroComposed(shown: Boolean) {
+    val item = androidx.compose.ui.layout.LocalPinnableContainer.current
+    androidx.compose.runtime.DisposableEffect(item, shown) {
+        val held = if (shown) item?.pin() else null
+        onDispose { held?.release() }
+    }
 }
 
 /** The lazy key of the phone's featured carousel at the top of Home. */
