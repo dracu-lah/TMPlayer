@@ -235,7 +235,7 @@ object ChatListLoad {
             // new row has it. It stays as it was where that read is left out or fails.
             val byId = known.filter { it.sensitiveKnown }.associateBy { it.id }
             val head = only?.let { (ids.take(ChatSnapshot.MAX_ENTRIES) + archived.orEmpty().take(ARCHIVE_PINS)).toHashSet() }
-            val fresh = ids.filter { it !in byId && (only == null || it in only || it == myId || it in head!!) }
+            val fresh = ids.filter { it !in byId && (only == null || it in only || it == myId || head?.contains(it) == true) }
             val fetched = fresh.chunked(CHUNK).flatMap { chunk ->
                 val got = chunk.map { id -> async { tryRead { calls.summary(id, myId) }.getOrNull() } }.awaitAll()
                 dropped += got.count { it == null }

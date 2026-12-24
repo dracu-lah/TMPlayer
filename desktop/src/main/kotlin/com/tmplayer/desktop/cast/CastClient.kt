@@ -2,6 +2,7 @@ package com.tmplayer.desktop.cast
 
 import com.tmplayer.cast.ReceiverMedia
 import com.tmplayer.cast.RemoteTrack
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.platform.Logger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -158,7 +159,7 @@ class CastClient(val device: CastDevice) {
         }
         val transport = transportId ?: throw IOException("The receiver did not start")
         send(transport, CastNamespaces.CONNECTION, JSONObject().put("type", "CONNECT").put("userAgent", "TMPlayer"))
-        val _ = runCatching { request(transport, CastNamespaces.MEDIA, JSONObject().put("type", "GET_STATUS")) }
+        val _ = runCatchingCancellable { request(transport, CastNamespaces.MEDIA, JSONObject().put("type", "GET_STATUS")) }
     }
 
     private fun runningApp(status: JSONObject): String? =
@@ -174,7 +175,7 @@ class CastClient(val device: CastDevice) {
             )
         }
         val apps = status.optJSONArray("applications")
-        val app = (0 until (apps?.length() ?: 0)).map { apps!!.getJSONObject(it) }
+        val app = (0 until (apps?.length() ?: 0)).mapNotNull { apps?.optJSONObject(it) }
             .firstOrNull { it.optString("appId") == CastNamespaces.DEFAULT_MEDIA_RECEIVER }
         if (app != null) {
             transportId = app.optString("transportId").ifBlank { null }

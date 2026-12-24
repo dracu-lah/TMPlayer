@@ -1,5 +1,7 @@
 package com.tmplayer.ui.online
 
+import com.tmplayer.data.runCatchingCancellable
+import com.tmplayer.data.runCatchingInterruptible
 import com.tmplayer.ui.components.Micro
 import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.overhang
@@ -160,13 +162,13 @@ fun rememberMetaExtrasState(info: MetaInfo?, infoSettled: Boolean): MetaState<Me
         // The page waits a moment for the guide so its first paint already lists the run; a slow
         // answer lands when it comes, and each source asked so far is kept, so nothing is asked twice.
         value = MetaState(resolved, false)
-        val quick = withTimeoutOrNull(ANIME_GUIDE_WAIT_MS) { withContext(Dispatchers.IO) { runCatching { online.animeExtras(info, resolved) }.getOrNull() } }
+        val quick = withTimeoutOrNull(ANIME_GUIDE_WAIT_MS) { withContext(Dispatchers.IO) { runCatchingCancellable { online.animeExtras(info, resolved) }.getOrNull() } }
         if (quick != null) {
             value = MetaState(quick, true)
             return@produceState
         }
         value = MetaState(resolved, true)
-        value = MetaState(withContext(Dispatchers.IO) { runCatching { online.animeExtras(info, resolved) }.getOrNull() } ?: resolved, true)
+        value = MetaState(withContext(Dispatchers.IO) { runCatchingCancellable { online.animeExtras(info, resolved) }.getOrNull() } ?: resolved, true)
     }
     return extras
 }
@@ -575,22 +577,18 @@ private fun PersonCard(person: MetaPerson, loadPhoto: Boolean) {
             Text(initials(person.name), style = MaterialTheme.typography.titleMedium, color = Tone.muted)
             if (loadPhoto) MetaPicture(person.photoUrl, Modifier.fillMaxSize(), maxWidth = FACE_PIXELS)
         }
-        Text(
+        com.tmplayer.ui.components.WholeWordsText(
             person.name,
+            width = face + 16.dp,
             style = MaterialTheme.typography.labelMedium,
             color = if (focused) Tone.accent else Tone.text,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
         )
         if (person.role.isNotBlank()) {
-            Text(
+            com.tmplayer.ui.components.WholeWordsText(
                 person.role,
+                width = face + 16.dp,
                 style = MaterialTheme.typography.bodySmall,
                 color = Tone.muted,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
             )
         }
     }
@@ -713,7 +711,7 @@ fun MoreLikeThisRow(
                 if (back.done) return@LaunchedEffect
                 val placed = if (tv) runCatching { returnFocus.requestFocus() }.isSuccess else true
                 if (placed && back.claim()) {
-                    val _ = runCatching { returnView.bringIntoView() }
+                    val _ = runCatchingInterruptible { returnView.bringIntoView() }
                     return@LaunchedEffect
                 }
             }

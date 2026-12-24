@@ -45,14 +45,14 @@ class LibraryIndexDisk(private val base: File) {
         Accounts.onPurge { folder -> delete(Accounts.scopedFile(base, folder.ifEmpty { null })) }
         scope.launch {
             LibraryIndex.version.drop(1).debounce(SAVE_SETTLE_MS).collect {
-                runCatching { save() }.onFailure { Logger.w(TAG, "the video index was not saved", it) }
+                runCatchingCancellable { save() }.onFailure { Logger.w(TAG, "the video index was not saved", it) }
             }
         }
         // A removal does not wait out the settle: a switch within it would leave the file as it was.
         val seen = LibraryIndex.removals.value
         scope.launch {
             LibraryIndex.removals.collect {
-                if (it != seen) runCatching { save() }.onFailure { e -> Logger.w(TAG, "the video index was not saved", e) }
+                if (it != seen) runCatchingCancellable { save() }.onFailure { e -> Logger.w(TAG, "the video index was not saved", e) }
             }
         }
         scope.launch {

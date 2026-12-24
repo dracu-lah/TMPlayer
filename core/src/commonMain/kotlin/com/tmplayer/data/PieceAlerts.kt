@@ -137,9 +137,9 @@ object PieceAlerts {
                 kept += gap
                 continue
             }
-            val pieces = runCatching {
+            val pieces = runCatchingCancellable {
                 SplitPieces.lookUp(gap.lead()) { query, cursors ->
-                    runCatching { repository.mediaPage(gap.chatId, cursors, query = query) }.getOrNull()
+                    runCatchingCancellable { repository.mediaPage(gap.chatId, cursors, query = query) }.getOrNull()
                 }
             }.onFailure { Logger.w(TAG, "pieces not checked: ${it.message}") }.getOrNull().orEmpty()
             // One piece found is the lead alone: the search came back empty, which says nothing.

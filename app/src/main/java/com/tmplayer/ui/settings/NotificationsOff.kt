@@ -22,6 +22,7 @@ import com.tmplayer.data.BackgroundChecks
 import com.tmplayer.data.CardIds
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.NotificationAsk
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.CardCloseButton
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
@@ -86,7 +87,7 @@ internal fun NotificationsOffCard(onDismiss: (() -> Unit)? = null) {
 internal fun ForgetClosedNotificationsOffCard(canNotify: Boolean, settings: SettingsStore) {
     LaunchedEffect(canNotify) {
         if (canNotify) {
-            val _ = runCatching { settings.reviveCard(CardIds.NOTIFICATIONS_OFF) }
+            val _ = runCatchingCancellable { settings.reviveCard(CardIds.NOTIFICATIONS_OFF) }
         }
     }
 }

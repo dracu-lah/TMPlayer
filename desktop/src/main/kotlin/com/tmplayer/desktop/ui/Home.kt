@@ -1,5 +1,6 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.Micro
 import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.joinMotion
@@ -88,7 +89,6 @@ import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.ShelfEntry
 import com.tmplayer.data.WatchLaterRecord
 import com.tmplayer.ui.browse.BrowseSection
-import com.tmplayer.ui.browse.ChatFilter
 import com.tmplayer.ui.browse.BrowseTab
 import com.tmplayer.ui.browse.ChatListViewModel
 import com.tmplayer.ui.browse.ContinueCardArt
@@ -136,12 +136,8 @@ internal object HomeLayoutMemory {
     }
 }
 
-/** A tile of the Folders row: the Chats page on that folder; its Back comes back to Home. */
-internal fun openFolder(state: ShellState, folderId: Int) {
-    state.chatFilter = ChatFilter.All
-    state.chatFolder = folderId
-    state.showChats(BrowseSection.of(BrowseTab.Chats))
-}
+/** A tile of the Folders row: the folder's page; its Back comes back to Home. */
+internal fun openFolder(state: ShellState, folderId: Int) = state.showFolder(folderId)
 
 /**
  * Home on the desktop: the same rows as the phone and the television (see
@@ -187,7 +183,7 @@ fun HomePage(state: ShellState, chats: ChatListViewModel) {
     val named by remember { state.watched.lists.visible }.collectAsState(initial = emptyList())
     val upNextDismissed by state.settings.upNextDismissed.collectAsState(initial = emptyMap())
     // Places a finish left behind before 1.29.13, dropped once per profile.
-    LaunchedEffect(state, com.tmplayer.data.Accounts.stamp) { val _ = runCatching { com.tmplayer.data.HistoryEdits.tidyFinished(state.settings, state.watched) } }
+    LaunchedEffect(state, com.tmplayer.data.Accounts.stamp) { val _ = runCatchingCancellable { com.tmplayer.data.HistoryEdits.tidyFinished(state.settings, state.watched) } }
     val rows = rememberHomeRows(model, list, favourites, history, later, watched.values, upNextDismissed, recentMinStarred = 1, layout = layout, lists = named, onNeedFolders = { chats.wantFolders(com.tmplayer.ui.browse.FolderReader.Home) })
     // With nothing of its own to show yet, Home waits on the chat list, or says why it failed,
     // rather than greet somebody with starred chats as a first run. With starred chats it waits a

@@ -11,6 +11,7 @@ import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.ShowEdits
 import com.tmplayer.data.WatchLaterRecord
 import com.tmplayer.data.WatchedStore
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.i18n.LocalStrings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -60,7 +61,7 @@ fun rememberShowActions(
             onWatchLater = { add ->
                 val show = currentSeries
                 scope.launch {
-                    val done = runCatching {
+                    val done = runCatchingCancellable {
                         if (add) {
                             watched.watchLater.add(WatchLaterRecord.ofShow(show, chatTitle, System.currentTimeMillis()))
                         } else {
@@ -85,7 +86,7 @@ fun rememberShowActions(
                 // too, as a finished video does.
                 val finishesShow = choice.watched && show.episodes.count { !w.finishedEpisode(it) } <= choice.count
                 scope.launch {
-                    val done = runCatching {
+                    val done = runCatchingCancellable {
                         if (choice.watched) {
                             ShowEdits.applyWatched(settings, watched, choice, chatTitle, System.currentTimeMillis()) { w.pick(it, progress) }
                         } else {
@@ -96,7 +97,7 @@ fun rememberShowActions(
                     val count = done.getOrNull()?.first
                     val undo = done.getOrNull()?.second
                     if (count != null && finishesShow) {
-                        val _ = runCatching { watched.watchLater.removeShow(chatId, show.key) }
+                        val _ = runCatchingCancellable { watched.watchLater.removeShow(chatId, show.key) }
                     }
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                         when {

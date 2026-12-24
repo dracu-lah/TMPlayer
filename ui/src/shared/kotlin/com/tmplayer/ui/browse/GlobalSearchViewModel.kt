@@ -8,6 +8,7 @@ import com.tmplayer.data.AllChatsCursor
 import com.tmplayer.data.AllChatsPage
 import com.tmplayer.data.AllChatsSearch
 import com.tmplayer.data.ChatBrief
+import com.tmplayer.data.runCatchingCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import com.tmplayer.data.ChatGate
@@ -1020,7 +1021,7 @@ class GlobalSearchViewModel(
             return
         }
         job = viewModelScope.launch {
-            runCatching { if (windowed()) fetchWindow(now.query, cursor, now.filters) else fetch(serverQuery, cursor, now.filters) }
+            runCatchingCancellable { if (windowed()) fetchWindow(now.query, cursor, now.filters) else fetch(serverQuery, cursor, now.filters) }
                 .onSuccess { page ->
                     cursor = page.cursor
                     keepNext(now.query, now.filters, page)
@@ -1379,7 +1380,7 @@ class GlobalSearchViewModel(
                 }
                 val forum = forums[chat.id] ?: run {
                     looked++
-                    runCatching { source.isForum(chat.id) }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+                    runCatchingCancellable { source.isForum(chat.id) }.onFailure { if (it is CancellationException) throw it }.getOrNull()
                         ?.also { forums[chat.id] = it }
                 }
                 if (forum == true) asking += chat

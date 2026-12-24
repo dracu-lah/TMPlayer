@@ -438,7 +438,7 @@ object GlobalSearch {
         // alone, mid-video (device pass 2026-12-12). A set [SplitPieces.join] leaves as it is
         // (names that could be ordinary files, not cut alike) stays as its files.
         fun setKey(item: MediaItem): Pair<Long, String>? = item.splitPiece?.let { item.chatId to it.key }
-        val freshSets = fresh.filter { setKey(it) != null }.groupBy { setKey(it)!! }
+        val freshSets = fresh.mapNotNull { item -> setKey(item)?.let { it to item } }.groupBy({ it.first }, { it.second })
         val placing = if (freshSets.isEmpty()) fresh else {
             val held = HashMap<Pair<Long, String>, MutableList<Pair<Building, MediaItem>>>()
             for (group in building) for (copy in group.copies) {

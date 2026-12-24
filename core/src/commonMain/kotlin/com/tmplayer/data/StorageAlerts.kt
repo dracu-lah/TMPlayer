@@ -73,7 +73,7 @@ object StorageAlerts {
      */
     suspend fun check(settings: SettingsStore, disk: DiskInfo, now: Long): Pair<String, String>? {
         if (!settings.noticeOnNow(Notice.LowStorage)) return null
-        val cache = runCatching { settings.cachedVideosNow() }.getOrDefault(emptyList())
+        val cache = runCatchingCancellable { settings.cachedVideosNow() }.getOrDefault(emptyList())
             .distinctBy { it.fileId }
             .sumOf { it.sizeBytes.coerceAtLeast(0L) }
         val reason = reason(disk.freeBytes, disk.totalBytes, cache)

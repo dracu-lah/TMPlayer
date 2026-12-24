@@ -1049,6 +1049,6 @@ class ChatRepository(private val td: TdlClient) {
  * straight into the chat. Null when there is no session yet or TDLib has not answered within
  * [timeoutMs], and the caller then shows the list it showed before.
  */
-suspend fun savedMessagesNow(timeoutMs: Long = 5_000): ChatSummary? = runCatching {
+suspend fun savedMessagesNow(timeoutMs: Long = 5_000): ChatSummary? = runCatchingCancellable {
     kotlinx.coroutines.withTimeoutOrNull(timeoutMs) { ChatRepository(Td.awaitAuthorizedSession().client).savedMessages() }
 }.getOrNull()

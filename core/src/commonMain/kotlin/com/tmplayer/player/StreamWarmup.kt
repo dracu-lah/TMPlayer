@@ -12,6 +12,8 @@ import com.tmplayer.data.ShelfEntry
 import com.tmplayer.data.SplitPieces
 import com.tmplayer.data.Td
 import com.tmplayer.data.WatchPoint
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.platform.Background
 import com.tmplayer.platform.Logger
 import kotlinx.coroutines.CancellationException
@@ -432,15 +434,18 @@ object StreamWarmup {
                         warmedDcs.add(dc)
                 }
                 if (shouldPing) {
-                    val result = runCatching {
-                        calls.downloadFile(fileId, DC_PING_PRIORITY, 0L, pingLen, false)
-                    }.getOrNull()
-                    if (result == null || result.errorMessage != null) {
-                        synchronized(this@StreamWarmup) {
-                            if (warmedDcsOwner == owner) warmedDcs.remove(dc)
+                    try {
+                        val result = runCatchingCancellable {
+                            calls.downloadFile(fileId, DC_PING_PRIORITY, 0L, pingLen, false)
+                        }.getOrNull()
+                        sent = result != null && result.errorMessage == null
+                    } finally {
+                        // A ping that failed or was cancelled warmed nothing: the data center stays unseen.
+                        if (!sent) {
+                            synchronized(this@StreamWarmup) {
+                                if (warmedDcsOwner == owner) warmedDcs.remove(dc)
+                            }
                         }
-                    } else {
-                        sent = true
                     }
                 }
             }
@@ -662,7 +667,7 @@ object StreamWarmup {
             withContext(NonCancellable) {
                 lock.withLock {
                     if (OwnedSessions.mayAct(owner) && !isClaimed(fileId) && !OfflineDownloads.isDownloading(fileId)) {
-                        val _ = runCatching { calls.cancelDownloadFile(fileId, onlyIfPending = false) }
+                        val _ = runCatching { calls.cancelDownloadFile(fileId, onlyIfPending = false) }.logFailure("StreamWarmup", "cancelDownloadFile")
                     }
                 }
             }
@@ -739,7 +744,7 @@ object StreamWarmup {
                 if (file.local.isDownloadingCompleted || file.local.downloadedSize <= 0L) return@withLock
                 Logger.i(TAG, "Low storage: file $fileId was warmed and not played, deleting it again")
                 HotSliceCache.invalidate(owner, fileId)
-                val _ = runCatching { calls.deleteFile(fileId) }
+                val _ = runCatchingCancellable { calls.deleteFile(fileId) }.logFailure("StreamWarmup", "deleteFile")
             }
         }
     }

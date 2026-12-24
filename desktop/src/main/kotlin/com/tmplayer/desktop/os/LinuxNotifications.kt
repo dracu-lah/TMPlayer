@@ -429,8 +429,8 @@ internal object LinuxNotificationText {
     /** "42 %, 1.2 GB of 2.9 GB, 3.1 MB/s", or as much of it as is known. */
     fun progressBody(done: Long, total: Long?, bytesPerSecond: Long?): String = buildString {
         val pct = percent(done, total)
-        if (pct != null) {
-            append(L.downloadsNotifyProgress(L.messages.formatter.number(pct), StreamStats.formatBytes(done), StreamStats.formatBytes(total!!)))
+        if (pct != null && total != null) {
+            append(L.downloadsNotifyProgress(L.messages.formatter.number(pct), StreamStats.formatBytes(done), StreamStats.formatBytes(total)))
         } else {
             append(StreamStats.formatBytes(done))
         }

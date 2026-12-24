@@ -1,6 +1,7 @@
 package com.tmplayer.cast
 
 import com.tmplayer.data.Td
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.platform.Logger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -62,7 +63,7 @@ class CastRecovery(
         /** The same reopening of Telegram's connections the player's Try again does. */
         fun reconnectTelegram() {
             Logger.i(TAG, "Reopening the connections to Telegram for a stalled cast read")
-            scope.launch { val _ = runCatching { Td.retryConnecting() } }
+            scope.launch { val _ = runCatchingCancellable { Td.retryConnecting() } }
         }
     }
 }
