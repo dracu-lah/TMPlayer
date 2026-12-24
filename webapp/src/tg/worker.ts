@@ -10,7 +10,7 @@ import { findChatSubtitles, forgetChatSubtitles } from './chatsubs'
 import { provePassword, twoStepOn, type Proof, type TwoStepClient } from './twoStep'
 import { homePage, rowShown } from './home'
 import { chatPage, forgetAll, joinedFor, listTiles, searchAll, setCopyContext, videoCounts, playerTitle, watchInfo } from './library'
-import { archivedList, chatList, folderChats, folderList, rankChats, topicSources } from './dialogs'
+import { archivedList, chatList, folderChats, folderList, onUpgrades, rankChats, topicSources } from './dialogs'
 import { recentPage } from './recent'
 import { folderChatRow, folderPage } from './folderPage'
 import { followed, type FollowAsk } from './follow'
@@ -54,6 +54,7 @@ const base = new BaseTelegramClient({
 const tg = new TelegramClient({ client: base })
 // The line to Telegram as mtcute reports it, for the page's "Can't reach Telegram" banner (net.ts).
 base.onConnectionState.add((link) => postMessage({ link }))
+onUpgrades((upgrades) => postMessage({ upgrades }))
 
 /** How long a sign out waits for Telegram before forgetting the account on this device anyway. */
 const LOG_OUT_WAIT_MS = 5_000

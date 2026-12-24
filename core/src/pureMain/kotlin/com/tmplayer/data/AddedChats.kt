@@ -62,6 +62,9 @@ interface AddedChatsSource {
      */
     suspend fun migrateHiddenChats(everything: List<AddedChat>) {}
 
+    /** Emits when what [followUpgrades] carries into may have changed. */
+    val upgradeTriggers: Flow<Any?> get() = addedChats
+
     /** Carries the choices of upgraded groups to their supergroups ([ChatUpgrades]). */
     suspend fun followUpgrades(links: Map<Long, Long>) {}
 
@@ -149,7 +152,9 @@ object AddedChats {
             ProfileTurn.opened.collectLatest { stamp ->
                 // Upgrades Telegram names go into the open profile's choices.
                 launch {
-                    ChatUpgrades.seen.collect { links ->
+                    // Again on each change of the choices: an old id restored or synced later, or a write that
+                    // failed. A pass with nothing to carry writes nothing, so it cannot feed itself.
+                    combine(ChatUpgrades.seen, store.upgradeTriggers) { links, _ -> links }.collect { links ->
                         if (links.isEmpty()) return@collect
                         // A write that fails must not end this job, or the gate stops updating.
                         runCatchingCancellable { store.followUpgrades(links) }.onFailure {

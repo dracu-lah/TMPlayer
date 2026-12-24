@@ -135,8 +135,9 @@ export async function readStored(key: string): Promise<unknown> {
     }
 }
 
-export function write(key: string, value: unknown) {
-    if (!writesOpen()) return
+/** Writes `key`; false when the browser did not keep it (the session still has it). */
+export function writeKept(key: string, value: unknown): Promise<boolean> {
+    if (!writesOpen()) return Promise.resolve(false)
     // A line put (back) is newer than any removal of it: an Undo must not be taken off again by a sync.
     const tomb = tombOf(key)
     if (tomb) removeRaw(tomb)
@@ -147,11 +148,19 @@ export function write(key: string, value: unknown) {
     memory.set(key, value)
     const at = stor(key)
     const done = db ? note(at, { v: value }) : () => {}
-    if (db)
-        stored((s) => set(at, value, s)).then(done, (e) => {
+    if (!db) return Promise.resolve(true)
+    return stored((s) => set(at, value, s)).then(
+        () => (done(), true),
+        (e) => {
             console.warn('[store] not saved', key, e)
             setStorageWorks(false)
-        })
+            return false
+        },
+    )
+}
+
+export function write(key: string, value: unknown) {
+    void writeKept(key, value)
 }
 
 export function remove(key: string, quiet = false) {

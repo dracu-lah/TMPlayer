@@ -1317,6 +1317,11 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             val key = chatId.toString()
             nowFavorite = if (current.remove(key)) false else current.add(key)
             prefs[FAVORITES] = current
+            // A star the viewer set on an upgraded group is theirs, not the carried one ([SyncDocuments.collect]).
+            val own = "own:$chatId"
+            val marks = prefs[CHAT_UPGRADES].orEmpty()
+            if (nowFavorite && chatId in upgradesDone(prefs, UpgradeTarget.Favorites).values) prefs[CHAT_UPGRADES] = marks + own
+            if (!nowFavorite && own in marks) prefs[CHAT_UPGRADES] = marks - own
             // When it was unstarred, for the sync (HX96 review); starred again, the time is no news.
             if (!nowFavorite) SyncRemovals.favourite(prefs, chatId) else prefs.remove(longPreferencesKey(SyncDocuments.FAVOURITE_REMOVAL_PREFIX + key))
             SyncRemovals.prune(prefs)
@@ -4180,7 +4185,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     suspend fun kidsChatsNow(): Set<Long> = kidsChatsOf(prefs.data.first())
 
     /** Where a chat's id is chosen: each is carried, and remembered, on its own. */
-    private enum class UpgradeTarget(val mark: String) { Added("added"), Kids("kids"), Favorites("fav"), Chat("chat"), Rows("rows") }
+    private enum class UpgradeTarget(val mark: String) { Added("added"), LeftOut("out"), Kids("kids"), Favorites("fav"), Chat("chat"), Rows("rows") }
 
     private fun upgradesDone(prefs: Preferences, target: UpgradeTarget): Map<Long, Long> =
         if (target == UpgradeTarget.Rows) {
@@ -4201,8 +4206,8 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     }
 
     private fun holdsChat(prefs: Preferences, target: UpgradeTarget, id: Long): Boolean = when (target) {
-        UpgradeTarget.Added ->
-            AddedChats.decode(prefs[ADDED_CHATS]).any { it.id == id } || AddedFolders.decode(prefs[ADDED_FOLDERS]).any { id in it.leftOut }
+        UpgradeTarget.Added -> AddedChats.decode(prefs[ADDED_CHATS]).any { it.id == id }
+        UpgradeTarget.LeftOut -> AddedFolders.decode(prefs[ADDED_FOLDERS]).any { id in it.leftOut }
         UpgradeTarget.Kids -> id.toString() in prefs[KIDS_CHATS].orEmpty()
         UpgradeTarget.Favorites -> id.toString() in prefs[FAVORITES].orEmpty()
         UpgradeTarget.Chat ->
@@ -4213,14 +4218,13 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     private fun carry(prefs: MutablePreferences, target: UpgradeTarget, links: Map<Long, Long>) {
         when (target) {
-            UpgradeTarget.Added -> {
+            UpgradeTarget.Added ->
                 prefs[ADDED_CHATS]?.let { prefs[ADDED_CHATS] = AddedChats.encode(ChatUpgrades.chats(AddedChats.decode(it), links)) }
-                // A group taken out of a followed folder stays out under its new id.
-                prefs[ADDED_FOLDERS]?.let { stored ->
-                    writeFolders(prefs, AddedFolders.decode(stored).map { folder ->
-                        folder.copy(leftOut = folder.leftOut + links.filterKeys { it in folder.leftOut }.values)
-                    })
-                }
+            // A group taken out of a followed folder stays out under its new id.
+            UpgradeTarget.LeftOut -> prefs[ADDED_FOLDERS]?.let { stored ->
+                writeFolders(prefs, AddedFolders.decode(stored).map { folder ->
+                    folder.copy(leftOut = folder.leftOut + links.filterKeys { it in folder.leftOut }.values)
+                })
             }
             UpgradeTarget.Kids -> prefs[KIDS_CHATS]?.let { prefs[KIDS_CHATS] = ChatUpgrades.ids(it, links) }
             UpgradeTarget.Favorites -> prefs[FAVORITES]?.let { prefs[FAVORITES] = ChatUpgrades.ids(it, links) }
@@ -4235,6 +4239,14 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             }
         }
     }
+
+    /** What an upgrade is carried into: a change brings [followUpgrades] back, for an old id that arrived or a write that failed. */
+    override val upgradeTriggers: Flow<Any?> = read { prefs ->
+        listOf(
+            prefs[ADDED_CHATS], prefs[ADDED_FOLDERS], prefs[KIDS_CHATS], prefs[FAVORITES],
+            prefs[HOME_CHANNELS_ORDER], prefs[HOME_CHANNELS_OFF],
+        )
+    }.distinctUntilChanged()
 
     /**
      * Carries what was chosen for each upgraded group to its supergroup ([ChatUpgrades]): the added

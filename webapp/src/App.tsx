@@ -3,14 +3,14 @@ import { enterPage } from './ui/pageEnter'
 import { createEffect, createMemo, createSignal, ErrorBoundary, lazy, Match, on, onCleanup, onMount, Show, Switch, type Component, type ParentProps } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import { A, Route, Router, useLocation, useNavigate } from '@solidjs/router'
-import { api, errorText, sessionHere, useHere } from './tg/rpc'
+import { api, errorText, onUpgrades, sessionHere, useHere } from './tg/rpc'
 import { linkLine, online, unreachable, watchReach } from './net'
 import { back, entryState, me, sessionEndedElsewhere, setMe } from './session'
 import { closeTopLayer, locked, picker, shieldPage } from './accounts'
 import { holdClose, openModal } from './ui/confirmCore'
 import { afterSessionRead, attachSignedIn, cleanStaleProfiles, pinResetting, sessionUnreadable, showCarriedNotice } from './accountFlows'
 import { loadSubmaker } from './submakerBase'
-import { chatsGated as gated, loadSettings, setChatsGateWaived } from './store'
+import { chatsGated as gated, followUpgrades, loadSettings, setChatsGateWaived } from './store'
 import { openSync, stopSync } from './sync'
 import { followFolders } from './screens/followFolders'
 import { SyncConflictAsk } from './ui/SyncConflict'
@@ -177,6 +177,8 @@ function Shell(props: ParentProps) {
         // Sync across my devices: what was kept is read, and a sync follows if the viewer turned it on.
         // Folders added whole: what joined or left them since the last visit.
         if (user) (openSync(), void followFolders())
+        // A group upgraded to a supergroup: what was chosen for it follows to the new id.
+        if (user) onUpgrades((links) => void followUpgrades(links, user.id))
     })
     // Every other page, not only the one after signing in: a visitor already signed in who never
     // chose (an answer left open before choosing was required) meets the gate on their next visit.

@@ -9,12 +9,14 @@ import { showCrashCard } from '../crash'
 import { createFloodClock, floodSeconds } from './flood'
 import { noteNames } from '../logs'
 import { names, picker } from '../accounts'
+import { cleanLinks } from '../ui/upgrades'
 
 type Out =
     | { id: number; value: unknown }
     | { id: number; error: RpcError }
     | { id: number; event: unknown; ask?: number }
     | { link: string }
+    | { upgrades: unknown }
 
 interface Pending {
     method: string
@@ -37,6 +39,7 @@ function start() {
         const msg = ev.data
         // The line to Telegram as mtcute reports it: offline, connecting, updating or connected.
         if ('link' in msg) return void (worker === w && typeof msg.link === 'string' && setLink(msg.link.slice(0, 16)))
+        if ('upgrades' in msg) return void (worker === w && heardUpgrades(cleanLinks(msg.upgrades)))
         const call = pending.get(msg.id)
         if (!call) return
         if ('event' in msg) {
@@ -80,6 +83,18 @@ function start() {
     }
     worker = w
     started(w)
+}
+
+/** Upgraded groups the worker's chat lists showed; the last word is kept until someone listens. */
+let upgrades: [number, number][] = []
+let upgradeListener: ((links: [number, number][]) => void) | null = null
+function heardUpgrades(links: [number, number][]) {
+    upgrades = links
+    if (links.length) upgradeListener?.(links)
+}
+export function onUpgrades(fn: (links: [number, number][]) => void) {
+    upgradeListener = fn
+    if (upgrades.length) fn(upgrades)
 }
 
 const restartListeners = new Set<() => void>()
