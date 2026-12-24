@@ -412,8 +412,8 @@ class TvUxChecklist(
     }
 
     /**
-     * safeArea: every node fully drawn (not a peek) sits inside 48 dp across and 27 dp down. Three things may
-     * stand in the margin, each by a later decision: see [avatarRing], [nextRow] and [rowGround].
+     * safeArea: every node fully drawn (not a peek) sits inside 48 dp across and 27 dp down. Two things may
+     * stand in the margin, each by a later decision: see [avatarRing] and [nextRow].
      */
     fun safeArea(h: Float = 48f, v: Float = 27f) {
         val w = activity.window.decorView.width.toFloat(); val hgt = activity.window.decorView.height.toFloat()
@@ -427,7 +427,7 @@ class TvUxChecklist(
             if (b.width >= w - 2f && b.height >= hgt - 2f) continue
             if (b.left < inside.left || b.top < inside.top || b.right > inside.right || b.bottom > inside.bottom) {
                 val name = nameOf(n)
-                if (avatarRing(name, b, inside) || nextRow(n, b, inside) || rowGround(n, b, inside)) continue
+                if (avatarRing(name, b, inside) || nextRow(n, b, inside)) continue
                 if (seen.add(name)) add("safeArea", name, "at ${rectDp(b)} dp, outside the ${h.toInt()} x ${v.toInt()} dp safe area")
             }
         }
@@ -453,15 +453,6 @@ class TvUxChecklist(
         val along = b.right <= inside.right || goesOn(SemanticsProperties.HorizontalScrollAxisRange)
         return down && along
     }
-
-    /**
-     * A full width list row's ground bleeds its own 12 dp padding into both margins, so its picture stands on
-     * 48 dp (tv-motion-ui-2026-12-22.md, History and Lists rows: "48, the focus ground bleeds").
-     */
-    private fun rowGround(n: SemanticsNode, b: Rect, inside: Rect): Boolean =
-        n.config.contains(SemanticsProperties.Focused) && b.width >= inside.width && b.top >= inside.top && b.bottom <= inside.bottom &&
-            b.left >= inside.left - dp(12f) && b.right <= inside.right + dp(12f) &&
-            generateSequence(n.parent) { it.parent }.any { it.config.contains(SemanticsProperties.VerticalScrollAxisRange) }
 
     /** targets: every focusable's focus rect is at least [minDp] dp tall; the [compact] ones at least 40. */
     fun targets(minDp: Float = 48f, compact: List<String> = emptyList()) {
@@ -577,10 +568,11 @@ class TvUxChecklist(
     }
 
     /** One rest and focused pair of frames for [start], and the rules that read them. */
-    private fun measure(start: SemanticsNode, screenW: Float, screenH: Float) {
+    private fun measure(start: SemanticsNode, screenW: Float, screenH: Float, sameList: Boolean = false) {
         run {
             val node = current(start) ?: run { skipped += "${nameOf(start)}: gone"; null } ?: return
-            val other = (current(start)?.let { n -> focusables().filter { it.id != n.id && !it.boundsInRoot.overlaps(n.boundsInRoot) } } ?: emptyList())
+            fun listOf(n: SemanticsNode) = generateSequence(n.parent) { it.parent }.firstOrNull { it.config.contains(SemanticsProperties.VerticalScrollAxisRange) }?.id
+            val other = (current(start)?.let { n -> focusables().filter { it.id != n.id && !it.boundsInRoot.overlaps(n.boundsInRoot) && (!sameList || listOf(it) == listOf(n)) } } ?: emptyList())
                 .minByOrNull { (it.boundsInRoot.center - node.boundsInRoot.center).getDistance() } ?: return
             // Once on the node first, so a list scrolls it into its place before anything is read.
             if (!focus(node)) { skipped += "${nameOf(node)}: refused the focus"; return }
@@ -591,7 +583,7 @@ class TvUxChecklist(
             if (!focus(restNode)) { skipped += "${nameOf(restNode)}: refused the focus back"; return }
             val after = focusables().associate { it.id to layoutRect(it) }
             val focusedNode = current(node) ?: return
-            val focusedFrame = frame(tips = false)
+            val focusedFrame = frame()
             val name = nameOf(focusedNode)
             val otherBefore = before[other.id]; val otherAfter = after[other.id]
             if (otherBefore == null || otherAfter == null) { skipped += "$name: its neighbour left the tree"; return }
@@ -603,6 +595,12 @@ class TvUxChecklist(
             }
 
             val restRect = layoutRect(restNode); val nowRect = layoutRect(focusedNode)
+            // The node's own list scrolled while the remote was elsewhere (Search keeps a row of posters
+            // whole while the remote is on the keys): the same frames-of-different-places as above.
+            if (!sameList && (restRect.center - nowRect.center).getDistance() > 1.5f) {
+                measure(start, screenW, screenH, sameList = true)
+                return
+            }
             val tol = dp(0.5f) + 1f
             if (abs(restRect.width - nowRect.width) > tol || abs(restRect.height - nowRect.height) > tol) {
                 add("focusSizeStable", name, "layout ${sizeDp(restRect)} at rest, ${sizeDp(nowRect)} focused")
@@ -623,14 +621,18 @@ class TvUxChecklist(
             // test: a card that fills when a child has the remote (the accent colours, WP-06) changes
             // its whole look between the two frames, which is the neighbour's change and not growth of
             // the node. A container that holds the node itself, or a list, is never skipped.
-            var otherArea = otherRect
-            var up = other.parent
-            while (up != null && up.parent != null) {
-                val r = layoutRect(up)
-                if (r.overlaps(restRect.inflate(dp(4f)))) break
-                otherArea = r
-                up = up.parent
+            fun areaOf(start: SemanticsNode): Rect {
+                var area = layoutRect(start)
+                var up = start.parent
+                while (up != null && up.parent != null) {
+                    val r = layoutRect(up)
+                    if (r.overlaps(restRect.inflate(dp(4f)))) break
+                    area = r
+                    up = up.parent
+                }
+                return area
             }
+            val otherArea = areaOf(other)
             val skip = otherArea.inflate(max(dp(6f), 0.1f * max(other.size.width, other.size.height).toFloat())).takeUnless { it.overlaps(restRect) }
             var baseline = rest
             var skipNow = skip
@@ -647,14 +649,17 @@ class TvUxChecklist(
                     val still = current(node)?.let { layoutRect(it) }
                     if (still != null && (still.center - restRect.center).getDistance() <= tol) {
                         baseline = frame(tips = false)
-                        skipNow = layoutRect(current(far) ?: far).inflate(dp(1f))
+                        skipNow = areaOf(current(far) ?: far).inflate(dp(1f))
                     }
                 }
                 if (baseline === rest) {
                     // No neutral frame (a pair alone on the screen, or a list that moved): leave out the
-                    // neighbour's own rect and 1 dp round it. A growth is symmetric, so what it adds on
-                    // the node's other sides still shows; one only towards the neighbour would not.
-                    skipNow = otherArea.inflate(dp(1f)).takeUnless { it.overlaps(restRect) }
+                    // neighbour's own rect, its design growth (user, 2026-12-23, AN-1: subtle growth) and 1 dp
+                    // round it. A growth is symmetric, so what it adds on the node's other sides still
+                    // shows; one only towards the neighbour would not.
+                    val gx = otherArea.width * (FocusStyle.TvScale - 1f) / 2 + dp(1f)
+                    val gy = otherArea.height * (FocusStyle.TvScale - 1f) / 2 + dp(1f)
+                    skipNow = Rect(otherArea.left - gx, otherArea.top - gy, otherArea.right + gx, otherArea.bottom + gy).takeUnless { it.overlaps(restRect) }
                 }
                 // Put the remote back where the next check expects it.
                 current(node)?.let { if (!focus(it)) skipped += "${nameOf(it)}: refused the focus back after the neutral frame" }
@@ -702,7 +707,8 @@ class TvUxChecklist(
         val gl = layout.left - drawn.left; val gr = drawn.right - layout.right
         val gt = layout.top - drawn.top; val gb = drawn.bottom - layout.bottom
         val grew = dp(2f)
-        fun cut(a: Float, b: Float) = max(a, b) > grew && min(a, b) < max(a, b) / 3
+        // A side that ends inside the layout is a caption under a picture that alone grows, not a cut: a cut stops at the edge.
+        fun cut(a: Float, b: Float) = max(a, b) > grew && min(a, b) < max(a, b) / 3 && min(a, b) > -dp(1f)
         if (cut(gl, gr) || cut(gt, gb)) {
             add("drawnInsideClip", name, "drawn growth left ${dpOf(gl)} right ${dpOf(gr)} top ${dpOf(gt)} bottom ${dpOf(gb)} dp: a container cut it")
         }

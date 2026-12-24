@@ -33,6 +33,7 @@ import com.tmplayer.ui.theme.Danger
 import androidx.tv.material3.Text as TvText
 import androidx.tv.material3.MaterialTheme as TvTheme
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
@@ -3048,14 +3049,25 @@ internal fun TvPill(
                 Icon(icon, contentDescription = null, tint = foreground, modifier = Modifier.size(18.dp))
             }
             if (showLabel) {
-                TvText(
-                    label,
-                    style = TvTheme.typography.labelLarge,
-                    fontWeight = if (selected || focused) FontWeight.SemiBold else FontWeight.Normal,
-                    color = foreground,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                // The width is the heavier weight's at all times, so focus and choice never move the pills beside it.
+                Box(contentAlignment = Alignment.Center) {
+                    TvText(
+                        label,
+                        modifier = Modifier.alpha(0f).clearAndSetSemantics {},
+                        style = TvTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    TvText(
+                        label,
+                        style = TvTheme.typography.labelLarge,
+                        fontWeight = if (selected || focused) FontWeight.SemiBold else FontWeight.Normal,
+                        color = foreground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

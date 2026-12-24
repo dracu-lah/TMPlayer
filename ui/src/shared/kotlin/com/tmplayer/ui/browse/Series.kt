@@ -637,8 +637,9 @@ fun CopyChip(
             .then(if (minTarget) Modifier.minimumInteractiveComponentSize() else Modifier)
             .clip(shape)
             .background(fill)
-            // A chosen chip is filled like a focused one, so under the remote it takes the stroke inside.
-            .focusRing(focused, shape, rest = restFill)
+            // A chosen chip is filled like a focused one (near enough to read as one on a television),
+            // so under the remote it takes the stroke inside.
+            .focusRing(focused, shape, rest = if (tv && chosen) Tone.focusFill else restFill)
             .border(1.dp, if (chosen || focused) Color.Transparent else Tone.buttonEdge, shape)
             .padding(horizontal = 14.dp, vertical = if (tv) 8.dp else 6.dp),
     )
