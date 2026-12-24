@@ -435,6 +435,8 @@ private fun Browse(state: ShellState, player: PlayerContent) {
     // "Open on" (folders plan, FD-G): once a start, from where Back is Home. A start already sent
     // elsewhere (a crash loop opens Chats) is left alone.
     LaunchedEffect(Unit) {
+        if (state.openedOn) return@LaunchedEffect
+        state.openedOn = true
         val target = runCatching { com.tmplayer.ui.browse.startOn(state.settings) }.getOrNull() ?: return@LaunchedEffect
         if (state.destination != Destination.Home || state.openChat != null) return@LaunchedEffect
         if (target == com.tmplayer.data.HomeLayout.OPEN_CHATS) state.go(Destination.Chats) else if (target > 0) openFolder(state, target)

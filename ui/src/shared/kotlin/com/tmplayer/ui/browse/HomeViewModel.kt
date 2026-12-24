@@ -1822,7 +1822,7 @@ fun rememberHomeRows(
     // The added folders' members, through the same gate as every row: added to TMPlayer (or
     // starred), allowed by the kids lock, and not marked 18+ unless those show.
     val book by com.tmplayer.data.FolderBooks.book.collectAsState()
-    val addedFolders = layout?.folders.orEmpty()
+    val addedFolders = layout?.folders.orEmpty().filterNot { it in hidden }
     val folderChats = remember(addedFolders, book, chats, added, kidsAllowed, marked, favourites) {
         if (addedFolders.isEmpty()) {
             emptyMap()

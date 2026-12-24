@@ -33,13 +33,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.material3.Surface
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.tmplayer.data.MediaItem
-import com.tmplayer.ui.lock.PinPad
-import com.tmplayer.ui.lock.PinPurpose
 import com.tmplayer.data.ChatFolderSummary
 import com.tmplayer.data.ChatSummary
 import com.tmplayer.data.FolderMarkChoice
@@ -191,12 +185,10 @@ fun HomeEditHost(
         scope.launch { settings.setHomeRowOn(target.key, false) }
         offerUndo(s.homeRowRemoved(target.title)) { settings.setHomeRowOn(target.key, true) }
     }
-    // Changing what a folder is here asks for the PIN, as Edit Home's page in Settings does.
-    val lock by settings.appLock.collectAsState(initial = null)
-    var guarded by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val kidsGuard = rememberKidsGuard(settings)
     fun guard(act: () -> Unit) {
         edit.menu = null
-        if (lock?.pinSet == false) act() else guarded = act
+        kidsGuard(act)
     }
     val asked = HomeRowAsk.remove
     LaunchedEffect(asked) {
@@ -339,22 +331,6 @@ fun HomeEditHost(
                 )
             },
         )
-    }
-    guarded?.let { act ->
-        Dialog(onDismissRequest = { guarded = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-            Surface(Modifier.fillMaxSize()) {
-                PinPad(
-                    settings = settings,
-                    purpose = PinPurpose.Check,
-                    title = s.lockEnterForSettings,
-                    onDone = {
-                        guarded = null
-                        act()
-                    },
-                    onCancel = { guarded = null },
-                )
-            }
-        }
     }
     edit.playing?.let { folder ->
         if (onPlay != null) {

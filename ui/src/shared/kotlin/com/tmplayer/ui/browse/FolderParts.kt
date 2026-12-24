@@ -29,6 +29,15 @@ import com.tmplayer.ui.settings.HomeOrderEditor
 import com.tmplayer.ui.settings.HomeOrderRow
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.DisposableEffect
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
+import com.tmplayer.ui.components.ActionToaster
+import com.tmplayer.ui.lock.PinPurpose
+import com.tmplayer.ui.lock.PinPad
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Surface
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.viewModelScope
@@ -59,6 +68,80 @@ object HiddenFolders {
 fun KeepHiddenFolders(settings: SettingsStore) {
     val layout by settings.homeLayout.collectAsState(initial = null)
     LaunchedEffect(layout?.hidden) { layout?.let { HiddenFolders.ids = it.hidden } }
+}
+
+/**
+ * Runs a change to what a folder is here: after the PIN under the kids lock, as Edit Home asks it,
+ * and at once for everyone else.
+ */
+@Composable
+fun rememberKidsGuard(settings: SettingsStore): (() -> Unit) -> Unit {
+    val s = LocalStrings.current
+    val scope = rememberCoroutineScope()
+    var guarded by remember { mutableStateOf<(() -> Unit)?>(null) }
+    guarded?.let { act ->
+        Dialog(onDismissRequest = { guarded = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(Modifier.fillMaxSize()) {
+                PinPad(
+                    settings = settings,
+                    purpose = PinPurpose.Check,
+                    title = s.lockEnterForSettings,
+                    onDone = {
+                        guarded = null
+                        act()
+                    },
+                    onCancel = { guarded = null },
+                )
+            }
+        }
+    }
+    return { act -> scope.launch { if (settings.appLock.first().kids) guarded = act else act() } }
+}
+
+/**
+ * Hide folder from the folder's own page: hidden at once with an Undo, then [onDone] leaves the
+ * page. With no [toast] (a television) the Undo stands in a dialog.
+ */
+@Composable
+fun FolderHidden(settings: SettingsStore, folderId: Int, title: String, toast: ActionToaster?, onUndone: () -> Unit, onDone: () -> Unit) {
+    val s = LocalStrings.current
+    val scope = rememberCoroutineScope()
+    // The page is gone by the time the toast is pressed, and its scope with it.
+    fun undo() {
+        val _ = CoroutineScope(Dispatchers.Default).launch { settings.setFolderHidden(folderId, false) }
+    }
+    LaunchedEffect(folderId) {
+        settings.setFolderHidden(folderId, true)
+        if (toast != null) {
+            toast(s.foldersHidden(title), s.browseUndo, byPress = true) { undo() }
+            onDone()
+        }
+    }
+    if (toast != null) return
+    val first = remember { FocusRequester() }
+    TmAlertDialog(
+        textTakesFocus = true,
+        modifier = LocalHeldWindow.current(),
+        onDismissRequest = onDone,
+        text = { Text(s.foldersHidden(title)) },
+        confirmButton = {
+            HeroPill(s.commonDone, onDone, focus = first, icon = null, calm = true)
+            LaunchedEffect(Unit) { val _ = runCatching { first.requestFocus() } }
+        },
+        dismissButton = {
+            HeroPill(
+                s.browseUndo,
+                {
+                    scope.launch {
+                        settings.setFolderHidden(folderId, false)
+                        onUndone()
+                    }
+                },
+                icon = null,
+                calm = true,
+            )
+        },
+    )
 }
 
 /** The added folders Home has found no video in, for Edit Home, which reads none itself. */

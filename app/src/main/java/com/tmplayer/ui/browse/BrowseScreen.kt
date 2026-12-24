@@ -509,7 +509,7 @@ internal fun BrowseScreen(
         .collectAsState(initial = ChatPageChoice())
     val chatFilter = chatChoice.filter
     // The folder chip chosen, while Telegram still has that folder.
-    val chatFolder = chatChoice.folderIn(folders)
+    val chatFolder = chatChoice.folderIn(folders.filterNot { it.id in com.tmplayer.ui.browse.HiddenFolders.ids })
     val chatSort by remember(browseSettings) { browseSettings.chatSort.map(ChatSort::decode) }
         .collectAsState(initial = ChatSort.Recent)
     val historyTab by remember(browseSettings) { browseSettings.historyTab.map(HistoryTab::decode) }

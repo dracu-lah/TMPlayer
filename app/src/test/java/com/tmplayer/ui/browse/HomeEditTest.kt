@@ -379,6 +379,62 @@ class HomeEditTest {
     }
 
     @Test
+    fun `the app's lock alone asks no PIN to hide a folder, the kids lock does`() {
+        runBlocking { settings.setPin("1234") }
+        folderMenu(tv = false, "phone-folder-hold-pin")
+        rule.onNodeWithText("Open TMPlayer here").performClick()
+        rule.waitUntil(5_000) { runBlocking { settings.homeLayout.first() }.openOn == 2 }
+        runBlocking { settings.setKidsLock(true) }
+        rule.runOnUiThread { edit[0]!!.openFolder("folders", "Folders", woodwork, listOf(woodwork)) }
+        rule.waitForIdle()
+        rule.onNodeWithText("Hide folder").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Woodwork is hidden").assertDoesNotExist()
+        assertEquals(emptySet<Int>(), runBlocking { settings.homeLayout.first() }.hidden)
+    }
+
+    private fun emptyFolderAndOpenOn(name: String) {
+        folders((folderRows[0] as HomeRow.Folders).folders)
+        rule.setContent {
+            TmMaterialTheme(dark = true) {
+                androidx.compose.foundation.layout.Column {
+                    OpenOnSetting(settings, HomeLayout(openOn = 2), remote = false)
+                    HomeFoldersDialog(settings, HomeLayout(folders = listOf(2)), remote = false) {}
+                }
+            }
+        }
+        rule.runOnUiThread { HomeEmptyFolders.ids = setOf(2) }
+        rule.waitForIdle()
+        rule.onNodeWithText("No videos yet").assertExists()
+        shoot("$name-empty")
+        rule.runOnUiThread { HomeEmptyFolders.ids = emptySet() }
+    }
+
+    @Test
+    fun `an added folder with no video says so`() = emptyFolderAndOpenOn("phone-folder")
+
+    @Test
+    fun `an added folder with no video says so at large text`() {
+        org.robolectric.RuntimeEnvironment.setFontScale(1.3f)
+        emptyFolderAndOpenOn("phone-folder-13")
+    }
+
+    @Test
+    @Config(qualifiers = "ar-ldrtl-w393dp-h851dp-port-night-xhdpi")
+    fun `the folder list right to left`() = emptyFolderAndOpenOn("rtl-folder")
+
+    @Test
+    fun `the Open on setting`() {
+        folders((folderRows[0] as HomeRow.Folders).folders)
+        rule.setContent { TmMaterialTheme(dark = true) { OpenOnSetting(settings, HomeLayout(openOn = 2), remote = false) } }
+        rule.onNodeWithText("Open on: Woodwork").assertExists()
+        shoot("phone-open-on-setting")
+        rule.onNodeWithText("Open on: Woodwork").performClick()
+        rule.waitForIdle()
+        shoot("phone-open-on-choices")
+    }
+
+    @Test
     fun `Open TMPlayer here is kept`() {
         folderMenu(tv = false, "phone-folder-hold-open")
         rule.onNodeWithText("Open TMPlayer here").performClick()

@@ -447,6 +447,9 @@ class ShellState(
         folderPage = folderId
     }
 
+    /** "Open on" was followed: once a start, not again when the app's lock comes and goes. */
+    var openedOn = false
+
     fun closeFolder() {
         folderPage = null
     }
