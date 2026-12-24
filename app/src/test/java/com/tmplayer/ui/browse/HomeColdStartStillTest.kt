@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -23,6 +24,7 @@ import com.tmplayer.data.ChatSummary
 import com.tmplayer.data.FormFactor
 import com.tmplayer.data.HomeCache
 import com.tmplayer.data.HomeLayout
+import com.tmplayer.data.HomeOrder
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.SizeFilter
 import com.tmplayer.i18n.L
@@ -79,6 +81,8 @@ class HomeColdStartStillTest {
     private val models = mutableListOf<HomeViewModel>()
     private var run by mutableStateOf(0)
     private var television = true
+    /** What Settings holds; this start draws before it has been read, on the saved one. */
+    private var layout = HomeLayout()
 
     /** A lookup service that knows the two films, or nothing at all. */
     private class Films(private val known: Boolean) : HttpTransport {
@@ -157,8 +161,13 @@ class HomeColdStartStillTest {
                     if (run > 0) key(run) {
                         val model = remember { model(if (run == 1) answering else silent) }
                         val chats = if (run == 1) listOf(chat) else emptyList()
-                        val rows = rememberHomeRows(model, chats, emptySet(), emptyList(), recentMinStarred = 1, layout = HomeLayout())
+                        val rows = rememberHomeRows(model, chats, emptySet(), emptyList(), recentMinStarred = 1, layout = layout.takeIf { run == 1 })
+                        val savedHero by model.savedHero.collectAsState()
+                        val savedLayout by model.savedLayout.collectAsState()
+                        val drawn = layout.takeIf { run == 1 } ?: savedLayout ?: HomeLayout()
                         HomePane(
+                            savedHero = savedHero, onHero = model::noteHero,
+                            layout = drawn, carouselOn = drawn.carousel,
                             rows = rows, watch = SeriesWatch(point = { null }, finished = { false }), art = emptyMap(),
                             chatTitle = { "Weekend" }, start = 48.dp, end = 48.dp, bottom = 0.dp, onRowShown = {}, onArtWanted = {},
                             onResume = {}, onPlay = { _, _ -> }, onHoldMedia = { _, _ -> }, onSeeContinue = {}, onOpenChat = {},
@@ -248,6 +257,24 @@ class HomeColdStartStillTest {
     fun `phone - with pages to feature the first frame has them`() {
         television = false
         assertStill(featured = true)
+    }
+
+    @Test
+    fun `TV - a carousel moved below a row is there from the first frame`() {
+        layout = HomeLayout(order = listOf(HomeOrder.RECENT, HomeOrder.CAROUSEL))
+        lookups(known = true)
+        lastRun(featured = true)
+        val seen = thisStart()
+        assertEquals("the first frame with rows is the settled Home, got ${seen.distinct()}", listOf(seen.last()), seen.distinct())
+    }
+
+    @Test
+    fun `TV - a carousel switched off leaves no room from the first frame`() {
+        layout = HomeLayout(carousel = false)
+        lookups(known = true)
+        lastRun(featured = false)
+        val seen = thisStart()
+        assertEquals("the first frame with rows is the settled Home, got ${seen.distinct()}", listOf(seen.last()), seen.distinct())
     }
 
     private companion object {

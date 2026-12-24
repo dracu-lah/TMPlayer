@@ -411,6 +411,29 @@ class HomeViewModel(
 
     private val _builtRows = MutableStateFlow<List<HomeRow>>(emptyList())
 
+    private val _savedHero = MutableStateFlow<List<String>?>(null)
+
+    /**
+     * The carousel's pages as last decided, by key ([HomeCache.Snapshot.heroKeys]): null is not
+     * known, empty is nothing to feature.
+     */
+    val savedHero: StateFlow<List<String>?> = _savedHero.asStateFlow()
+
+    private val _savedLayout = MutableStateFlow<HomeLayout?>(null)
+
+    /** Home's layout as last drawn, for the frames before Settings is read; null when not known. */
+    val savedLayout: StateFlow<HomeLayout?> = _savedLayout.asStateFlow()
+
+    /** Home's carousel decided on [keys]. */
+    fun noteHero(keys: List<String>) {
+        _savedHero.value = keys
+    }
+
+    /** Settings was read: [layout] is what Home draws. */
+    fun noteLayout(layout: HomeLayout) {
+        _savedLayout.value = layout.drawnOnly()
+    }
+
     /** Current size bounds applied to Home items, kept in sync for frame-1 cached row filtering. */
     @Volatile internal var currentMinBytes: Long = SizeFilter.homeMin(SizeFilter.DEFAULT_MIN)
     @Volatile internal var currentMaxBytes: Long = SizeFilter.DEFAULT_MAX
@@ -860,6 +883,8 @@ class HomeViewModel(
             _partial.value = snapshot.partial
             _art.value = snapshot.art
             _own.value = snapshot.chats
+            _savedHero.value = snapshot.heroKeys
+            _savedLayout.value = snapshot.layout
             freshWallAt = snapshot.savedAt
             snapshot.art.values.forEach(RecordItems::keep)
             restored = true
@@ -922,7 +947,8 @@ class HomeViewModel(
                 _art,
                 _own,
                 _builtRows,
-            ) { (loaded, recent, partial), art, own, builtRows ->
+                combine(_savedHero, _savedLayout) { h, l -> h to l },
+            ) { (loaded, recent, partial), art, own, builtRows, (hero, layout) ->
                 HomeCache.Snapshot(
                     loaded = loaded,
                     recent = recent,
@@ -932,6 +958,8 @@ class HomeViewModel(
                     chats = own,
                     stamp = owner,
                     rows = builtRows,
+                    heroKeys = hero,
+                    layout = layout,
                 )
             }.collectLatest { snapshot ->
                 // Settled, not mid-refresh: a row at a time arriving should not write ten times.
@@ -996,8 +1024,10 @@ class HomeViewModel(
      * hundred chats every few minutes. Rows answer one by one and replace their own tiles only,
      * keyed as before, so the list does not jump and the remote stays on its tile.
      */
-    fun refreshInPlace(background: Boolean = false) {
+    fun refreshInPlace(background: Boolean = false, asked: Boolean = !background) {
         refreshedAt = clock()
+        // Asked for: a carousel held off as "nothing to feature" may come now ([noHeroHeld]).
+        if (asked) _savedHero.value = null
         if (!background) {
             manualRefreshToken++
             heroSettledAtMs = -1L
@@ -1039,7 +1069,7 @@ class HomeViewModel(
     /** [refreshInPlace] when the rows are older than [STALE_MS]: for the app coming back to the front. */
     fun refreshIfStale() {
         val at = refreshedAt
-        if (at == 0L || clock() - at > STALE_MS) refreshInPlace()
+        if (at == 0L || clock() - at > STALE_MS) refreshInPlace(asked = false)
     }
 
     /** Asks again for every row whose fetches failed, past their retries. */
@@ -1393,6 +1423,8 @@ class HomeViewModel(
         freshWallAt = 0L
         lastRows = emptyList()
         _builtRows.value = emptyList()
+        _savedHero.value = null
+        _savedLayout.value = null
         rowsSettled = false
         heroSettledAtMs = -1L
         heroInitialDwell = true
@@ -2061,6 +2093,8 @@ fun rememberHomeRows(
             job.join()
         }
     }
+    // Kept with the saved Home, for the next start's frames before Settings is read.
+    LaunchedEffect(layout) { layout?.let(model::noteLayout) }
     PrefetchHomeArt(rows, model)
     val liveForWarmup by model.live.collectAsState()
     val warmDcsReady = model.rowsSettled && liveForWarmup && rows.isNotEmpty()

@@ -2867,7 +2867,10 @@ private fun Root() {
                     homeRowsReady = homeViewModel.loadState(homeRows.value).ready,
                     homeFromSaved = homeViewModel.restored,
                     homeAllWatched = homeViewModel.allWatched,
-                    homeLayout = homeLayout ?: com.tmplayer.data.HomeLayout(),
+                    // Until the setting is read, the layout Home had last: for drawing only.
+                    homeLayout = homeLayout ?: homeViewModel.savedLayout.collectAsStateWithLifecycle().value ?: com.tmplayer.data.HomeLayout(),
+                    homeSavedHero = homeViewModel.savedHero.collectAsStateWithLifecycle().value,
+                    onHomeHero = homeViewModel::noteHero,
                     homeChannels = homeViewModel.channels,
                     onOpenHomeSettings = {
                         openSettings()

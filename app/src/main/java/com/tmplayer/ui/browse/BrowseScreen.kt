@@ -327,6 +327,9 @@ internal fun BrowseScreen(
     homeFromSaved: Boolean = false,
     /** Which of Home's rows Settings has on: the carousel, and every row off for the all-off card. */
     homeLayout: com.tmplayer.data.HomeLayout = com.tmplayer.data.HomeLayout(),
+    /** The carousel's pages as last decided, and the way to keep them ([HomeViewModel.savedHero]). */
+    homeSavedHero: List<String>? = null,
+    onHomeHero: (List<String>) -> Unit = {},
     /** What My channels' editor lists. */
     homeChannels: List<ChatSummary> = emptyList(),
     /** Settings, on its Home page. */
@@ -810,6 +813,8 @@ internal fun BrowseScreen(
                             OfflineHomeScope(homeRows) { shownRows ->
                             HomePane(
                                 layout = homeLayout,
+                                savedHero = homeSavedHero,
+                                onHero = onHomeHero,
                                 rows = shownRows,
                                 rowsReady = homeRowsReady,
                                 allWatched = homeAllWatched,

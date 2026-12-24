@@ -259,6 +259,10 @@ internal fun HomePane(
     topNotice: (@Composable () -> Unit)? = null,
     /** Edit Home's choices: where the carousel and the hint cards stand, and whether they show. */
     layout: com.tmplayer.data.HomeLayout = com.tmplayer.data.HomeLayout(),
+    /** The carousel's pages as last decided ([HomeViewModel.savedHero]). */
+    savedHero: List<String>? = null,
+    /** The carousel's pages were decided ([HomeViewModel.noteHero]). */
+    onHero: (List<String>) -> Unit = {},
 ) {
     val s = LocalStrings.current
     val touch = isTouch()
@@ -367,8 +371,16 @@ internal fun HomePane(
             OfflineHomeRows.hero(rows)?.let { listOf(com.tmplayer.data.FeaturedPick(com.tmplayer.data.ShelfEntry.File(it.toMediaItem()))) }.orEmpty()
         }
     }
+    // Until this run's are decided, the last run's pages; after a run with none, none.
+    val noHero = noHeroHeld(savedHero)
+    val savedPages = rememberSavedPages(savedHero, rows, art)
     // A page the viewer has stays the same video at the same place when the rows are read again.
-    val featured = rememberHeldPages(offlineHero ?: onlineFeatured, rows)
+    val featured = rememberHeldPages(offlineHero ?: if (noHero) emptyList() else onlineFeatured ?: savedPages, rows)
+    // What the next start draws: the pages up, or those found while this visit stays without them.
+    val heroKeys = (if (noHero) onlineFeatured else featured)
+        .takeIf { onlineFeatured != null && carouselOn && offlineHero == null && recent?.loaded == true }
+        ?.map { it.key }
+    LaunchedEffect(heroKeys, savedHero == null) { heroKeys?.let(onHero) }
     val hero = carouselOn && (recent != null || offlineHero != null) && featured?.isEmpty() != true
     // Recently added is a row of its own as well, under Continue watching (user, 2026-10-23),
     // unless Settings turned the row off and kept the carousel it feeds. Its "no chosen chats"
@@ -1340,10 +1352,11 @@ internal fun HomePane(
             }
             // The focused row asks to be brought into view with room round it, which scrolled the
             // carousel above it half away; Home opens at its top, the carousel whole over the row.
-            if (carousel) {
-                withFrameNanos { }
-                listState.scrollToItem(0)
-            }
+            // The same for a card above the first row (the effects card), with no carousel: the
+            // start focus must not have scrolled it away.
+            withFrameNanos { }
+            val firstAt = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == firstKey }?.index ?: 0
+            if (carousel || firstAt > 0) listState.scrollToItem(0)
         }
     }
 
