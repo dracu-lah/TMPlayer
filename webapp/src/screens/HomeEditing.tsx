@@ -12,7 +12,7 @@ import { growFrom } from '../ui/motion'
 import { form } from '../form'
 import { CAROUSEL, chatKey, CONTINUE, encodeOrder, folderOf, FOLDERS, HINTS, mergeOrder, moveKey, MY_CHANNELS, NAME_MAX, orderedChannels, parseOrder, parseRowNames, RECENT, rowName } from '../ui/homeOrder'
 import { splitName } from '../ui/folderMark'
-import { hiddenFolders, onHome, setHomeFolder, setRowName, shownFolders, unhideFolder } from './folderActions'
+import { emptyFolders, hiddenFolders, onHome, setHomeFolder, setRowName, shownFolders, unhideFolder } from './folderActions'
 import type { ChatFolder } from '../tg/folders'
 import type { ChatItem } from '../tg/types'
 
@@ -133,7 +133,7 @@ export function AddFolderDialog(props: { folders: ChatFolder[]; open: boolean; o
     })
     const rows = createMemo(() => {
         const names = parseRowNames(settings().homeRowNames)
-        const row = (folder: ChatFolder, on: boolean) => ({ key: `folder-${folder.id}`, title: names.get(`folder-${folder.id}`) ?? splitName(folder.title).name, on, movable: false })
+        const row = (folder: ChatFolder, on: boolean) => ({ key: `folder-${folder.id}`, title: names.get(`folder-${folder.id}`) ?? splitName(folder.title).name, on, movable: false, note: emptyFolders().has(folder.id) ? t('folders.no_videos') : undefined })
         return [...shownFolders(props.folders).map((f) => row(f, onHome(f.id))), ...hiddenFolders(props.folders).map((f) => row(f, false))]
     })
     const toggle = (key: string, on: boolean) => {
@@ -246,6 +246,8 @@ export interface OrderRow {
     on: boolean
     /** False for a row that stays at the foot of the list: shown or hidden only. */
     movable?: boolean
+    /** A line under a row that is on. */
+    note?: string
 }
 
 /**
@@ -310,8 +312,8 @@ export function OrderList(props: { rows: OrderRow[]; onOrder: (keys: string[]) =
                         >
                             <span class="set-text">
                                 <span class="set-title" dir="auto">{row().title}</span>
-                                <Show when={!row().on}>
-                                    <span class="set-sub">{t('common.off')}</span>
+                                <Show when={!row().on || row().note}>
+                                    <span class="set-sub">{row().on ? row().note : t('common.off')}</span>
                                 </Show>
                             </span>
                             <Show when={row().movable !== false}>
