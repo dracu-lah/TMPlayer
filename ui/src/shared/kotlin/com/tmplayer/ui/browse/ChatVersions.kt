@@ -76,11 +76,13 @@ object ChatVersions {
 
     /** [find] over Telegram, after the page has settled. */
     suspend fun search(item: MediaItem): MediaItem {
-        if (keyOf(item) == null) return item
+        // The asking is for this profile: a switch during the wait must not ask the next one's client.
+        val owner = keyOf(item)?.stamp ?: return item
         delay(SETTLE_MS)
         return withContext(Dispatchers.Default) {
             runCatchingCancellable {
-                val repository = ChatRepository(Td.awaitAuthorizedSession().client)
+                val session = Td.sessionFor(owner) ?: return@runCatchingCancellable item
+                val repository = ChatRepository(session.client)
                 find(item) { title, cursors ->
                     runCatchingCancellable { repository.mediaPage(item.chatId, cursors, query = title) }.getOrNull()
                 }
