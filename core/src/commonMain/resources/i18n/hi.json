@@ -1562,6 +1562,7 @@
     "row_scroll_on": "आगे स्क्रॉल करें",
     "row_show": "दिखाएँ",
     "row_shows": "शो",
+    "row_unwatched": "बिना देखे वीडियो",
     "row_watch_later": "बाद में देखें",
     "rows_failed": "{count, plural, one {# चैट फिलहाल पढ़ी नहीं जा सकी.} other {# चैट फिलहाल पढ़ी नहीं जा सकीं.}}",
     "see_all": "सभी देखें",

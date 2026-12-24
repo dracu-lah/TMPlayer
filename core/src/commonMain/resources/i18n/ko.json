@@ -1562,6 +1562,7 @@
     "row_scroll_on": "앞으로 스크롤",
     "row_show": "표시",
     "row_shows": "시리즈",
+    "row_unwatched": "안 본 동영상",
     "row_watch_later": "나중에 볼 영상",
     "rows_failed": "{count, plural, other {지금은 채팅 #개를 읽을 수 없어요.}}",
     "see_all": "모두 보기",

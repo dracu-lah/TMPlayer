@@ -1562,6 +1562,7 @@
     "row_scroll_on": "Rolar para frente",
     "row_show": "Mostrar",
     "row_shows": "Séries",
+    "row_unwatched": "Vídeos não assistidos",
     "row_watch_later": "Assistir mais tarde",
     "rows_failed": "{count, plural, one {# chat não pôde ser lido por enquanto.} many {# chats não puderam ser lidos por enquanto.} other {# chats não puderam ser lidos por enquanto.}}",
     "see_all": "Ver tudo",

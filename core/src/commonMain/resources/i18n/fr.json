@@ -1562,6 +1562,7 @@
     "row_scroll_on": "Défiler en avant",
     "row_show": "Afficher",
     "row_shows": "Séries",
+    "row_unwatched": "Vidéos non vues",
     "row_watch_later": "À regarder plus tard",
     "rows_failed": "{count, plural, one {# discussion n'a pas pu être lue pour l'instant.} other {# discussions n'ont pas pu être lues pour l'instant.} many {# discussions n'ont pas pu être lues pour l'instant.}}",
     "see_all": "Tout voir",

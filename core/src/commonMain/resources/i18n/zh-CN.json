@@ -1562,6 +1562,7 @@
     "row_scroll_on": "向前滚动",
     "row_show": "显示",
     "row_shows": "剧集",
+    "row_unwatched": "未观看的视频",
     "row_watch_later": "稍后观看",
     "rows_failed": "{count, plural, other {暂时无法读取 # 个聊天。}}",
     "see_all": "查看全部",

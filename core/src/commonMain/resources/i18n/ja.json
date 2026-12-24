@@ -1562,6 +1562,7 @@
     "row_scroll_on": "次へスクロール",
     "row_show": "表示",
     "row_shows": "シリーズ",
+    "row_unwatched": "未視聴の動画",
     "row_watch_later": "あとで見る",
     "rows_failed": "{count, plural, other {#件のチャットを今は読み取れませんでした。}}",
     "see_all": "すべて表示",

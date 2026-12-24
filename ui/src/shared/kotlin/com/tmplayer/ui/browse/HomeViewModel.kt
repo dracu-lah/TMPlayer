@@ -655,6 +655,10 @@ class HomeViewModel(
     /** The New episodes row's tiles, empty until a show in progress turns one up. */
     val newEpisodes: StateFlow<List<NewEpisode>> = _newEpisodes.asStateFlow()
 
+    /** The Unwatched row's videos as last read, and what they were read for ([rememberUnwatched]). */
+    internal val unwatched = MutableStateFlow<List<MediaItem>>(emptyList())
+    internal var unwatchedKey: List<Any?>? = null
+
     private var showsJob: Job? = null
 
     /** The chats whose grid Home has prefetched this run, at most [PREFETCH_CHATS] of them. */
@@ -1426,6 +1430,8 @@ class HomeViewModel(
         freshWallAt = 0L
         lastRows = emptyList()
         _builtRows.value = emptyList()
+        unwatched.value = emptyList()
+        unwatchedKey = null
         _savedHero.value = null
         _savedLayout.value = null
         rowsSettled = false
@@ -1788,6 +1794,7 @@ fun rememberHomeRows(
     val partial by model.partial.collectAsState()
     val fresh by model.newEpisodes.collectAsState()
     val upNext by model.upNext.collectAsState()
+    val unwatched = rememberUnwatched(model, layout?.isOn(com.tmplayer.data.HomeOrder.UNWATCHED) == true, continueWatching, watched)
     val stalled by model.stalled.collectAsState()
     LaunchedEffect(model, continueWatching, watched, upNextDismissed) { model.followShows(continueWatching, watched, upNextDismissed) }
     // Recently added's search across chats only while it or the carousel is on; turned back on,
@@ -1897,7 +1904,7 @@ fun rememberHomeRows(
         model.channels = channels
         HomeChannelOrder.ids = channels.map { it.id }
     }
-    val rows by produceState(model.lastRows, folderChats, folderReads, channels, folders, continueWatching, watchLater, chats, own, favourites, loaded, recent, partial, fresh, upNext, corrections, recentMinStarred, autoFill, stalled, layout, added, kidsAllowed, lists, marks) {
+    val rows by produceState(model.lastRows, folderChats, folderReads, channels, folders, continueWatching, watchLater, chats, own, favourites, loaded, recent, partial, fresh, upNext, corrections, recentMinStarred, autoFill, stalled, layout, added, kidsAllowed, lists, marks, unwatched) {
         suspend fun buildOnce(first: Boolean) {
             // The setting not read yet: nothing is picked, built or fetched (see [layout]).
             val layout = layout ?: return
@@ -1959,7 +1966,7 @@ fun rememberHomeRows(
             // the placeholders stay (below): an empty Home built from stand-ins reads as "nothing to show".
             val standIns = if (stalled) loaded + home.filter { it.id !in loaded }.associate { it.id to emptyList() } else loaded
             val recentIn = if (stalled) recent ?: emptyList() else recent
-            val inputs = listOf(continueWatching, watchLater, home, favourites, standIns, recentIn, partial, fresh, upNext, corrections, recentMinStarred, autoFill, chatsPending, layout, recentFrom, noneChosen, lists, answered, kidsAllowed, marks, channels, folderChats, folderReads)
+            val inputs = listOf(continueWatching, watchLater, home, favourites, standIns, recentIn, partial, fresh, upNext, corrections, recentMinStarred, autoFill, chatsPending, layout, recentFrom, noneChosen, lists, answered, kidsAllowed, marks, channels, folderChats, folderReads, unwatched)
             if (value.isNotEmpty() && homeMemo.same(homeMemo.built, inputs) && !homeMemo.heroDeferred) return
             if (value.isNotEmpty()) delay(HomeViewModel.ROWS_SETTLE_MS)
             // Whether the rows come from last session's saved Home rather than this run's answers:
@@ -1986,6 +1993,7 @@ fun rememberHomeRows(
                     chatsPending = chatsPending, layout = layout, recentFrom = recentFrom, noneChosen = noneChosen,
                     lists = lists, hidden = hidden, upNext = upNext, channels = channels, folders = folders,
                     folderVideos = HomeRows.folderRows(layout, folders, folderChats, folderReads, hidden),
+                    unwatched = unwatched,
                 )
                 val rows = HomeRows.buildStalled(stalled, answered) { stand -> if (stand) buildWith(standIns, recentIn) else buildWith(loaded, recent) }
                 emptied = rows.isEmpty() && read().any { hidden.hides(it) }
@@ -2442,6 +2450,20 @@ internal object HomeLiveMerge {
                         else -> {
                             anyChanged = true
                             row.copy(entries = entries, more = more, chatIds = chatIds)
+                        }
+                    }
+                }
+                is HomeRow.Unwatched -> {
+                    val entries = row.entries.filter { it !is com.tmplayer.data.ShelfEntry.File || (kidsOk(it.item.chatId) && com.tmplayer.data.AddedChats.shows(addedChats, it.item.chatId)) }
+                    when {
+                        entries.isEmpty() -> {
+                            anyChanged = true
+                            null
+                        }
+                        entries.size == row.entries.size -> row
+                        else -> {
+                            anyChanged = true
+                            row.copy(entries = entries)
                         }
                     }
                 }

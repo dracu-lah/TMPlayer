@@ -1562,6 +1562,7 @@
     "row_scroll_on": "Weiterscrollen",
     "row_show": "Einblenden",
     "row_shows": "Serien",
+    "row_unwatched": "Ungesehene Videos",
     "row_watch_later": "Später ansehen",
     "rows_failed": "{count, plural, one {# Chat konnte vorerst nicht gelesen werden.} other {# Chats konnten vorerst nicht gelesen werden.}}",
     "see_all": "Alle anzeigen",

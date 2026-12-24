@@ -21,6 +21,12 @@ object HomeOrder {
     const val RECENT = "recent"
     const val WATCH_LATER = "watch-later"
     const val NEW_EPISODES = "new-episodes"
+
+    /** The videos of the added chats nobody has started ([HomeRow.Unwatched]). */
+    const val UNWATCHED = "unwatched"
+
+    /** Rows that start off: shown only once the viewer switches them on ([HomeLayout.added]). */
+    val OPTIONAL = setOf(UNWATCHED, WATCH_LATER, NEW_EPISODES)
     private const val CHAT_PREFIX = "chat-"
 
     /** The viewer's own channels ([HomeRow.MyChannels]). */
@@ -149,9 +155,9 @@ object HomeOrder {
 
     /**
      * What Edit Home lists: all Home can draw, in the order Home draws it. The carousel, Continue
-     * watching, Recently added and My channels, Folders ([folders]: there is a row of them to show), then a row for each starred chat in the chat list's order
-     * ([HomeRows.favouriteChats]); Watch later and New episodes are on the History page, not Home
-     * (Home fills itself, [HomeRows]). Each [Entry]'s [Entry.chatTitle] is set for a chat's row only.
+     * watching, Recently added and My channels, Folders ([folders]: there is a row of them to show), the rows that start
+     * off ([OPTIONAL]), then a row for each starred chat in the chat list's order
+     * ([HomeRows.favouriteChats]). Each [Entry]'s [Entry.chatTitle] is set for a chat's row only.
      */
     fun editorRows(
         starred: List<ChatSummary>,
@@ -168,6 +174,9 @@ object HomeOrder {
             add(Entry(MY_CHANNELS))
             if (folders) add(Entry(FOLDERS))
             added.distinctBy { it.id }.forEach { add(Entry(folderKey(it.id), folderName = it.title)) }
+            add(Entry(UNWATCHED))
+            add(Entry(WATCH_LATER))
+            add(Entry(NEW_EPISODES))
             starred.distinctBy { it.id }.forEach { add(Entry(chatKey(it.id), it.title)) }
             // The named lists on Home (HX43), after the chats, as Home builds them.
             lists.distinctBy { it.id }.forEach { add(Entry(NamedListRules.homeKey(it.id), listName = it.name)) }

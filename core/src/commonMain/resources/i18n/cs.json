@@ -1562,6 +1562,7 @@
     "row_scroll_on": "Posunout dál",
     "row_show": "Zobrazit",
     "row_shows": "Seriály",
+    "row_unwatched": "Nezhlédnutá videa",
     "row_watch_later": "Přehrát později",
     "rows_failed": "{count, plural, one {# chat se zatím nepodařilo načíst.} few {# chaty se zatím nepodařilo načíst.} many {# chatu se zatím nepodařilo načíst.} other {# chatů se zatím nepodařilo načíst.}}",
     "see_all": "Zobrazit vše",

@@ -1562,6 +1562,7 @@
     "row_scroll_on": "向前捲動",
     "row_show": "顯示",
     "row_shows": "影集",
+    "row_unwatched": "未觀看的影片",
     "row_watch_later": "稍後觀看",
     "rows_failed": "{count, plural, other {暫時無法讀取 # 個聊天。}}",
     "see_all": "查看全部",

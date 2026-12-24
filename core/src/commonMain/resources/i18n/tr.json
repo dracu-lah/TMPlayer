@@ -1562,6 +1562,7 @@
     "row_scroll_on": "İleri kaydır",
     "row_show": "Göster",
     "row_shows": "Diziler",
+    "row_unwatched": "İzlenmemiş videolar",
     "row_watch_later": "Daha sonra izle",
     "rows_failed": "{count, plural, one {# sohbet şimdilik okunamadı.} other {# sohbet şimdilik okunamadı.}}",
     "see_all": "Tümünü gör",

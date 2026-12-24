@@ -1562,6 +1562,7 @@
     "row_scroll_on": "Przewiń dalej",
     "row_show": "Pokaż",
     "row_shows": "Seriale",
+    "row_unwatched": "Nieobejrzane wideo",
     "row_watch_later": "Obejrzyj później",
     "rows_failed": "{count, plural, one {Nie udało się teraz odczytać # czatu.} few {Nie udało się teraz odczytać # czatów.} many {Nie udało się teraz odczytać # czatów.} other {Nie udało się teraz odczytać # czatu.}}",
     "see_all": "Zobacz wszystko",
