@@ -110,12 +110,13 @@ test.describe('Share', () => {
         await expect(menu.getByRole('button', { name: 'Share' })).toHaveCount(0)
     })
 
-    test('a video page has a Share round button', async ({ page }) => {
+    test('a video page has Share in More', async ({ page }) => {
         await stubShare(page)
         await page.goto('/chat/-1001234567890')
         await page.locator('.card').filter({ hasText: 'Plain Clip' }).click()
         await expect(page).toHaveURL(/\/video\//)
-        await page.locator('.detail-round', { hasText: 'Share' }).click()
+        await page.locator('.detail-round', { hasText: 'More' }).click()
+        await page.locator('dialog.detail-more-menu[open]').getByRole('button', { name: 'Share' }).click()
         const [sent] = await shared(page)
         expect(sent!.url).toMatch(/^https:\/\/t\.me\/linkroom\/\d+$/)
     })

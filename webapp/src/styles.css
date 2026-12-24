@@ -1077,6 +1077,16 @@ html[data-motion="reduce"] .loader { animation-duration: var(--loop-slow); }
   background: var(--fg); color: var(--bg); font-size: 1rem; line-height: 1.25rem; font-weight: 600; cursor: pointer;
 }
 .detail-rounds { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }
+/* A title page's one row (DR-1): it never wraps; ActionRow takes its steps until it fits. */
+.detail-row { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.detail-row > .detail-play { flex: 1 0 auto; height: 48px; padding: 0 16px; white-space: nowrap; }
+.detail-row > .detail-round { flex: none; }
+.detail-row.no-words > .detail-round { width: 48px; }
+.detail-row.no-words .detail-round-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.detail-row.tight { gap: 4px; }
+.detail-row.tight > .detail-play { padding: 0 12px; }
+.detail-row.bare > .detail-play { flex: 1 1 0; min-width: 48px; padding: 0; }
+.detail-round-coming { pointer-events: none; opacity: .5; }
 .detail-round { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 72px; padding: 0; border: 0; background: none; color: var(--fg); cursor: pointer; }
 .detail-round-disc { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; background: var(--surface-high); transition: background-color var(--fade-in) var(--settle), transform var(--fade-in) var(--settle); }
 .detail-round:disabled { opacity: .5; cursor: default; }
@@ -1140,6 +1150,12 @@ html[data-motion="reduce"] .loader { animation-duration: var(--loop-slow); }
 :root[data-form="desktop"] .detail-actions { flex-direction: row; flex-wrap: wrap; align-items: flex-start; gap: 16px; }
 :root[data-form="desktop"] .detail-play { min-width: 176px; height: 56px; }
 :root[data-form="desktop"] .detail-rounds { justify-content: flex-start; gap: 8px; }
+:root[data-form="desktop"] .detail-actions > .detail-row { flex: 0 0 100%; }
+:root[data-form="desktop"] .detail-row > .detail-play { flex: 0 0 auto; height: 56px; padding: 0 28px; }
+:root[data-form="desktop"] .detail-row.tight > .detail-play { min-width: 48px; padding: 0 12px; }
+:root[data-form="desktop"] .detail-row.bare > .detail-play { flex: 1 1 0; padding: 0; }
+:root[data-form="desktop"] .detail-row > .detail-round-coming .detail-round-disc { width: 56px; height: 56px; }
+:root[data-form="desktop"] .detail-row.no-words > .detail-round { width: 56px; }
 :root[data-form="desktop"] .detail-round { width: 72px; }
 :root[data-form="desktop"] .detail-round-disc { width: 56px; height: 56px; }
 /* A video's page: what TMDB adds (the title's wide picture, genres and age rating, its score, the overview, the cast), and the copies line. */
