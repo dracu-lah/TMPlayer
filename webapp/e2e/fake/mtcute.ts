@@ -265,7 +265,8 @@ const messages = new Map<number, Msg[]>([
             msg(clips, 'Native Clip.mp4', { file: 'h264-aac.mp4', video: true }),
             msg(clips, 'Tail Index.mp4', { file: 'tail-index.mp4' }),
             msg(clips, 'Matroska Clip.mkv', { file: 'h264-aac.mkv' }),
-            msg(clips, 'Transport Clip.ts', { file: 'h264-aac.ts' }),
+            // Sent as a video: a document .ts this small reads as source code and is not listed.
+            msg(clips, 'Transport Clip.ts', { file: 'h264-aac.ts', video: true }),
             msg(clips, 'Surround Clip.mkv', { file: 'h264-ac3.mkv' }),
             msg(clips, 'Webm Clip.webm', { file: 'vp9-opus.webm' }),
             msg(clips, 'Old Clip.avi', { file: 'mpeg4.avi' }),
