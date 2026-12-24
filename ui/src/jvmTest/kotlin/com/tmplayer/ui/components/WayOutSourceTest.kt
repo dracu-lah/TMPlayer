@@ -19,6 +19,8 @@ class WayOutSourceTest {
 
     /** Windows whose way out is another part: each file must still hold the line that draws it. */
     private val ownWayOut = mapOf(
+        // A plain menu with no Close (user, 2026-12-24): Back, and the remote's Menu key.
+        "TvAccountSheet.kt" to "event.key == Key.Menu",
         "SponsorScan.kt" to "SupportButton(s.commonBack, onBack",
         "SponsorSheet.kt" to "s.supportSheetClose",
         "SponsorThanks.kt" to "SupportButton(s.supportThanksDone, onDone",
