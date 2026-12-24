@@ -1,5 +1,8 @@
 package com.tmplayer.ui.settings
 
+import com.tmplayer.ui.lock.ProfileFlow
+import com.tmplayer.ui.components.Toaster
+import kotlinx.coroutines.CoroutineScope
 import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.tvPressScale
@@ -3808,6 +3811,65 @@ fun SettingsScreen(
         )
     }
 
+    SettingsQuestions(
+        confirmingClear = confirmingClear,
+        onClearAnswered = { confirmingClear = false },
+        prompt = prompt,
+        onPromptAnswered = { prompt = null },
+        storageSections = storageSections,
+        storagePicks = storagePicks,
+        onClearStorage = onClearStorage,
+        settings = settings,
+        scope = scope,
+        toast = toast,
+        favorites = favorites,
+        allowedChats = allowedChats,
+        remoteHere = remoteHere,
+        handOnFrom = handOnFrom,
+        chooseChatsRow = chooseChatsRow,
+        clearHistoryRow = clearHistoryRow,
+        postersRow = postersRow,
+        resumeSyncRow = resumeSyncRow,
+        profileFlow = profileFlow,
+        backup = backup,
+        onLoggedOut = onLoggedOut,
+    )
+
+    if (showUpdate) {
+        UpdateDialog(onDismiss = { showUpdate = false; Updates.dismiss() })
+    }
+}
+
+/**
+ * What Settings asks before it does something: apart from the screen, whose one method had more
+ * registers than the check allows (scripts/perf/check-method-size.py).
+ */
+@Composable
+private fun SettingsQuestions(
+    confirmingClear: Boolean,
+    onClearAnswered: () -> Unit,
+    prompt: Prompt?,
+    onPromptAnswered: () -> Unit,
+    storageSections: List<FreeUpReview.Section>,
+    storagePicks: FreeUpReview.Picks,
+    onClearStorage: (Set<FreeUpReview.Group>) -> Unit,
+    settings: SettingsStore,
+    scope: CoroutineScope,
+    toast: Toaster,
+    favorites: Set<Long>,
+    allowedChats: Set<Long>?,
+    remoteHere: Boolean,
+    handOnFrom: suspend (self: String, next: List<FocusRequester>, above: List<FocusRequester>) -> Unit,
+    chooseChatsRow: FocusRequester,
+    clearHistoryRow: FocusRequester,
+    postersRow: FocusRequester,
+    resumeSyncRow: FocusRequester,
+    profileFlow: ProfileFlow?,
+    backup: BackupActions,
+    onLoggedOut: () -> Unit,
+) {
+    val s = LocalStrings.current
+
     // A download ticked on Storage is asked about first (the page counts whole groups, so the
     // review's own question, which counts items, cannot say how many): Keep them is the first press.
     if (confirmingClear) {
@@ -3821,10 +3883,10 @@ fun SettingsScreen(
             confirmLabel = s.downloadsReviewConfirm(size = f.bytes(FreeUpReview.clearBytes(storagePicks, storageSections))),
             cancelLabel = s.downloadsKeepThem,
             onConfirm = {
-                confirmingClear = false
+                onClearAnswered()
                 onClearStorage(clearedGroups(storagePicks, storageSections))
             },
-            onDismiss = { confirmingClear = false },
+            onDismiss = { onClearAnswered() },
         )
     }
 
@@ -3835,10 +3897,10 @@ fun SettingsScreen(
             detail = s.confirmRemoveAfterWatchingDetail,
             confirmLabel = s.confirmTurnOn,
             onConfirm = {
-                prompt = null
+                onPromptAnswered()
                 scope.launch { settings.setRemoveAfterWatching(true) }
             },
-            onDismiss = { prompt = null },
+            onDismiss = { onPromptAnswered() },
         )
 
         Prompt.TestVersions -> TvConfirm(
@@ -3847,13 +3909,13 @@ fun SettingsScreen(
             detail = s.confirmTestVersionsDetail,
             confirmLabel = s.confirmTurnOn,
             onConfirm = {
-                prompt = null
+                onPromptAnswered()
                 scope.launch {
                     settings.setUpdateTestVersions(true)
                     Updates.testVersionsSwitched(on = true, skipped = settings.updatePrefs.skippedVersion())
                 }
             },
-            onDismiss = { prompt = null },
+            onDismiss = { onPromptAnswered() },
         )
 
         Prompt.DeleteResumeSync -> TvConfirm(
@@ -3861,7 +3923,7 @@ fun SettingsScreen(
             message = s.settingsResumeSyncDeleteMessage,
             confirmLabel = s.commonDelete,
             onConfirm = {
-                prompt = null
+                onPromptAnswered()
                 scope.launch {
                     // The rows under the switch go: focus back on the switch on a TV.
                     launch { resumeSyncRow.settle() }
@@ -3871,7 +3933,7 @@ fun SettingsScreen(
                     toast(if (deleted) s.settingsResumeSyncDeleted else s.settingsResumeSyncDeleteFailed, if (deleted) ToastKind.Success else ToastKind.Error, byPress = true)
                 }
             },
-            onDismiss = { prompt = null },
+            onDismiss = { onPromptAnswered() },
         )
 
         Prompt.ReplaceResumeSync -> TvConfirm(
@@ -3879,12 +3941,12 @@ fun SettingsScreen(
             message = s.settingsResumeSyncReplaceMessage,
             confirmLabel = s.settingsResumeSyncReplace,
             onConfirm = {
-                prompt = null
+                onPromptAnswered()
                 com.tmplayer.platform.Background.scope.launch {
                     com.tmplayer.data.ResumeSync.sync(settings, manual = true, replace = true)
                 }
             },
-            onDismiss = { prompt = null },
+            onDismiss = { onPromptAnswered() },
         )
 
         Prompt.ClearFavorites -> TvConfirm(
@@ -3893,7 +3955,7 @@ fun SettingsScreen(
             detail = s.settingsClearFavouritesUntouched,
             confirmLabel = s.commonClear,
             onConfirm = {
-                prompt = null
+                onPromptAnswered()
                 scope.launch {
                     val count = favorites.size
                     // The row goes with the favourites: the remote moves on first, to Clear history
@@ -3903,7 +3965,7 @@ fun SettingsScreen(
                     toast(s.settingsFavouritesCleared(count), ToastKind.Success, byPress = true)
                 }
             },
-            onDismiss = { prompt = null },
+            onDismiss = { onPromptAnswered() },
         )
 
         Prompt.RemoveAllAccounts -> TvConfirm(
@@ -3911,14 +3973,14 @@ fun SettingsScreen(
             message = s.profilesRemoveAllBody,
             confirmLabel = s.profilesRemoveAll,
             onConfirm = {
-                prompt = null
+                onPromptAnswered()
                 profileFlow?.removeAll(deleteDownloads = false) { onLoggedOut() }
             },
-            onDismiss = { prompt = null },
+            onDismiss = { onPromptAnswered() },
         )
 
         is Prompt.Restore -> {
-            val plan = (prompt as Prompt.Restore).plan
+            val plan = prompt.plan
             TvConfirm(
                 title = s.backupRestoreTitle,
                 message = BackupWords.restoreMessage(plan),
@@ -3926,18 +3988,14 @@ fun SettingsScreen(
                 confirmLabel = s.backupRestoreConfirm,
                 destructive = false,
                 onConfirm = {
-                    prompt = null
+                    onPromptAnswered()
                     backup.apply(plan.backup)
                 },
-                onDismiss = { prompt = null },
+                onDismiss = { onPromptAnswered() },
             )
         }
 
         null -> Unit
-    }
-
-    if (showUpdate) {
-        UpdateDialog(onDismiss = { showUpdate = false; Updates.dismiss() })
     }
 }
 
