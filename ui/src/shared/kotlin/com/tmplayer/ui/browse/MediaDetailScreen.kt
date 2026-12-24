@@ -220,6 +220,7 @@ fun MediaDetailScreen(
         }
         if (com.tmplayer.ui.components.usesFloatingChrome()) {
             if (!tv) {
+                com.tmplayer.ui.components.StatusBarShade(with(density) { topInsetPx.toDp() }, Modifier.align(Alignment.TopCenter))
                 com.tmplayer.ui.components.CollapsingTopBar(
                     title = title,
                     visible = barVisible,
