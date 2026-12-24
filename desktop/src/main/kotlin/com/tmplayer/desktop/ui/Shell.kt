@@ -913,7 +913,7 @@ internal fun computerName(): String = sequenceOf(
 
 /** The palette, in a function of its own: the chat list it reads changes with every message. */
 @Composable
-private fun ShellPalette(
+private fun androidx.compose.foundation.layout.BoxScope.ShellPalette(
     state: ShellState,
     search: com.tmplayer.ui.browse.GlobalSearchViewModel,
     chats: androidx.compose.runtime.State<UiState<com.tmplayer.ui.browse.BrowseData>>,

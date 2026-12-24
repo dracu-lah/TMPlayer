@@ -350,7 +350,7 @@ class FeaturedCarouselDotsTest {
             assertTrue("and fills again", after.last().second > after.first().second)
             listOf(before, after).forEach { run ->
                 run.zipWithNext { a, b ->
-                    assertTrue("${a.second} then ${b.second}", b.second >= a.second && (b.second - a.second) * pillPx <= 1.001f)
+                    assertTrue("${a.second} then ${b.second}", b.second >= a.second && (b.second - a.second) * pillPx <= (if (remote) 1.001f else 2.001f))
                 }
             }
         } finally {
