@@ -265,7 +265,7 @@ private fun EndedCard(
                 Modifier.weight(1f).focusRequester(replay).onFocusChanged { onReplayFocus(it.isFocused) }.downTo(entry.takeIf { state.next == null }).testTag(PLAYER_END_REPLAY_TAG),
             )
             EndButton(
-                if (state.episode) s.playerEndBackSeries else s.playerEndBack, actions.onBack, primary = false,
+                if (state.episode) s.playerEndBackSeries else s.commonBack, actions.onBack, primary = false,
                 Modifier.weight(1f).downTo(entry.takeIf { state.next == null }).testTag(PLAYER_END_BACK_TAG),
             )
         }

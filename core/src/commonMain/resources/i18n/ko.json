@@ -4778,6 +4778,7 @@
     "tv_home_row": "TMPlayer 줄에는 별표한 채팅에 최근 추가된 것이 나옵니다.",
     "tv_home_title": "TV 홈 화면에서",
     "videos_chats": "채팅과 채널: 올라온 모든 동영상이 최신순으로 여기 있습니다.",
+    "videos_links": "{form, select, desktop {내 채팅에 있는 동영상 링크를 창에 끌어다 놓으면 열리고, 백업 파일을 놓으면 복원됩니다.} other {내 채팅에 있는 동영상 링크를 TMPlayer로 열거나 여기로 공유하면 재생됩니다.}}",
     "videos_saved": "저장한 메시지: Telegram에서 동영상을 여기로 전달하면 TMPlayer에 나타납니다.",
     "videos_search": "{form, select, tv {입력하거나 리모컨 마이크로 검색하세요.} other {채팅이나 동영상을 검색하세요.}}",
     "videos_title": "동영상을 가져오는 곳"

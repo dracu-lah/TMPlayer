@@ -4778,6 +4778,7 @@
     "tv_home_row": "La ligne de TMPlayer montre les ajouts récents dans vos discussions favorites.",
     "tv_home_title": "Sur l'écran d'accueil de la TV",
     "videos_chats": "Vos discussions et canaux : chaque vidéo qui y est publiée est ici, la plus récente en premier.",
+    "videos_links": "{form, select, desktop {Déposez sur la fenêtre le lien d'une vidéo de vos discussions pour l'ouvrir, ou un fichier de sauvegarde pour la restaurer.} other {Ouvrez avec TMPlayer le lien d'une vidéo de vos discussions, ou partagez-le ici, et elle se lance.}}",
     "videos_saved": "Messages enregistrés : transférez-y une vidéo depuis Telegram et elle apparaît dans TMPlayer.",
     "videos_search": "{form, select, tv {Rechercher, en tapant ou avec le micro de votre télécommande.} other {Recherchez une discussion ou une vidéo.}}",
     "videos_title": "D'où viennent vos vidéos"

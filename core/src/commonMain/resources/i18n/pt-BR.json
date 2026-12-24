@@ -4778,6 +4778,7 @@
     "tv_home_row": "A fileira do TMPlayer mostra o que foi adicionado recentemente às conversas com estrela.",
     "tv_home_title": "Na tela inicial da TV",
     "videos_chats": "Suas conversas e canais: todo vídeo postado neles está aqui, os mais novos primeiro.",
+    "videos_links": "{form, select, desktop {Solte na janela o link de um vídeo das suas conversas para abri-lo, ou um arquivo de backup para restaurá-lo.} other {Abra com o TMPlayer o link de um vídeo das suas conversas, ou compartilhe aqui, e ele é reproduzido.}}",
     "videos_saved": "Mensagens salvas: encaminhe qualquer vídeo para cá pelo Telegram e ele aparece no TMPlayer.",
     "videos_search": "{form, select, tv {Busque digitando ou com o microfone do controle remoto.} other {Busque uma conversa ou um vídeo.}}",
     "videos_title": "De onde vêm seus vídeos"

@@ -3566,7 +3566,7 @@ fun SettingsScreen(
             Scaffold(
                 topBar = {
                     PageHeader(
-                        { M3Text(titleOf(page!!), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                        { page?.let { M3Text(titleOf(it), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) } },
                         TmIcons.ArrowBack,
                         s.aboutBackToSettings,
                         { closePage() },

@@ -4778,6 +4778,7 @@
     "tv_home_row": "TMPlayerの行には、スターを付けたチャットに最近追加されたものが表示されます。",
     "tv_home_title": "テレビのホーム画面",
     "videos_chats": "チャットとチャンネル: 投稿された動画がすべて新しい順にここに並びます。",
+    "videos_links": "{form, select, desktop {チャット内の動画のリンクをウィンドウにドロップすると開きます。バックアップファイルをドロップすると復元できます。} other {チャット内の動画のリンクを TMPlayer で開くか、ここに共有すると再生されます。}}",
     "videos_saved": "保存済みメッセージ: Telegramから動画をここへ転送すると、TMPlayerに表示されます。",
     "videos_search": "{form, select, tv {文字入力やリモコンのマイクで検索。} other {チャットや動画を検索。}}",
     "videos_title": "動画の出どころ"

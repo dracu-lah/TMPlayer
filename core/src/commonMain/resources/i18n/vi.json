@@ -4778,6 +4778,7 @@
     "tv_home_row": "Hàng của TMPlayer hiển thị những gì mới được thêm vào các cuộc trò chuyện bạn gắn sao.",
     "tv_home_title": "Trên màn hình chính của TV",
     "videos_chats": "Cuộc trò chuyện và kênh của bạn: mọi video được đăng trong đó đều ở đây, mới nhất trước.",
+    "videos_links": "{form, select, desktop {Thả liên kết đến một video trong các cuộc trò chuyện của bạn vào cửa sổ để mở, hoặc thả tệp sao lưu để khôi phục.} other {Mở liên kết đến một video trong các cuộc trò chuyện của bạn bằng TMPlayer, hoặc chia sẻ vào đây, video sẽ phát.}}",
     "videos_saved": "Tin nhắn đã lưu: chuyển tiếp bất kỳ video nào vào đây từ Telegram và nó sẽ hiện trong TMPlayer.",
     "videos_search": "{form, select, tv {Tìm kiếm bằng cách gõ hoặc bằng micrô của điều khiển.} other {Tìm một cuộc trò chuyện hoặc video.}}",
     "videos_title": "Video của bạn đến từ đâu"

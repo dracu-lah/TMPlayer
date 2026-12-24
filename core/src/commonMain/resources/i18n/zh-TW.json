@@ -4778,6 +4778,7 @@
     "tv_home_row": "TMPlayer 的列會顯示你加上星號的聊天中最近新增的內容。",
     "tv_home_title": "在電視主畫面上",
     "videos_chats": "你的聊天和頻道：其中發布的每部影片都在這裡，最新的在前。",
+    "videos_links": "{form, select, desktop {將你聊天中某部影片的連結拖到視窗上即可開啟，拖入備份檔即可還原。} other {用 TMPlayer 開啟你聊天中某部影片的連結，或分享到這裡，即可播放。}}",
     "videos_saved": "已儲存的訊息：在 Telegram 中把任何影片轉傳到這裡，它就會出現在 TMPlayer 中。",
     "videos_search": "{form, select, tv {搜尋，可以輸入，也可以用遙控器的麥克風。} other {搜尋聊天或影片。}}",
     "videos_title": "你的影片從哪裡來"

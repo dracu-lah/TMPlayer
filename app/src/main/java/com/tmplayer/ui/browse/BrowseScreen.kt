@@ -1918,7 +1918,7 @@ private fun <T : Any> ContinueSection(
     var held by remember { mutableStateOf<Pair<String, Int>?>(null) }
     val refocus = remember { FocusRequester() }
     val heldGone = held?.let { (key, _) -> records.none { text(it).key == key } } == true
-    val standIn: T? = if (heldGone) records.getOrNull(minOf(held!!.second, records.lastIndex)) else null
+    val standIn: T? = held?.takeIf { heldGone }?.let { records.getOrNull(minOf(it.second, records.lastIndex)) }
     val holdThis: (T) -> Unit = { record ->
         if (ticked != null) {
             onTick(record)

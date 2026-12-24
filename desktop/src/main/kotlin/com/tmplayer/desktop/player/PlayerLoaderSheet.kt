@@ -363,7 +363,7 @@ private fun BoxScope.StalledPanel(
                 if (onDownloadFirst != null) {
                     PressOutlinedButton(onClick = onDownloadFirst) { Text(s.playerDownloadFirst, color = Color.White) }
                 }
-                TextButton(onClick = onBack) { Text(s.playerGoBack, color = Color.White) }
+                TextButton(onClick = onBack) { Text(s.commonBack, color = Color.White) }
             }
         }
     }

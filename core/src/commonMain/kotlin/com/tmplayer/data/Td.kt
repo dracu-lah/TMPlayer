@@ -1846,7 +1846,7 @@ object Td {
     suspend fun awaitAuthorizedSession(): TdSession =
         combine(_auth, _session) { auth, session ->
             session?.takeIf { auth is AuthState.Ready }
-        }.first { it != null }!!
+        }.filterNotNull().first()
 
     /** Remote-only work waits without a timeout until this exact session has a connection. */
     suspend fun awaitConnectedSession(): TdSession {

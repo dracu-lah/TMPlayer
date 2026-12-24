@@ -4778,6 +4778,7 @@
     "tv_home_row": "Kanál TMPlayer zobrazuje nejnovější videa z vašich chatů.",
     "tv_home_title": "V launcheru televize",
     "videos_chats": "Vaše chaty a kanály: každé video v nich zveřejněné je tady, nejnovější první.",
+    "videos_links": "{form, select, desktop {Přetažením odkazu na video z vašich chatů do okna ho otevřete, přetažením souboru zálohy ji obnovíte.} other {Otevřete odkaz na video z vašich chatů v TMPlayeru nebo ho sem nasdílejte a video se přehraje.}}",
     "videos_saved": "Uložené zprávy: přepošlete sem libovolné video z Telegramu a objeví se v TMPlayeru.",
     "videos_search": "{form, select, tv {Hledejte psaním nebo mikrofonem ovladače.} other {Hledejte chat nebo video.}}",
     "videos_title": "Odkud jsou vaše videa"

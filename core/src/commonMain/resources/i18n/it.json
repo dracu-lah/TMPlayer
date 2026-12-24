@@ -4778,6 +4778,7 @@
     "tv_home_row": "La riga di TMPlayer mostra le novità aggiunte alle tue chat con stella.",
     "tv_home_title": "Nella schermata Home della TV",
     "videos_chats": "Le tue chat e i tuoi canali: ogni video pubblicato lì è qui, dal più recente.",
+    "videos_links": "{form, select, desktop {Trascina sulla finestra il link di un video delle tue chat per aprirlo, o un file di backup per ripristinarlo.} other {Apri con TMPlayer il link di un video delle tue chat, o condividilo qui, e parte la riproduzione.}}",
     "videos_saved": "Messaggi salvati: inoltra qui un video da Telegram e comparirà in TMPlayer.",
     "videos_search": "{form, select, tv {Cerca scrivendo o con il microfono del telecomando.} other {Cerca una chat o un video.}}",
     "videos_title": "Da dove arrivano i tuoi video"

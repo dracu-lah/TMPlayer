@@ -137,8 +137,8 @@ fun rememberMatchedState(item: MediaItem, showOnly: Boolean = false): MetaState<
         // produceState keeps its value across new keys: an answer that arrived after the first
         // frame (always so on the web) would otherwise never be taken.
         value = Verdict(quick, found, !asks)
-        if (asks) {
-            value = Verdict(withContext(Dispatchers.IO) { OnlineMetadata.current?.matched(item, name, found!!) }, found, true)
+        if (asks && found != null) {
+            value = Verdict(withContext(Dispatchers.IO) { OnlineMetadata.current?.matched(item, name, found) }, found, true)
         }
     }
     // A verdict for an earlier answer than the one in hand is not one yet.

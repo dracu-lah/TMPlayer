@@ -4594,8 +4594,9 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         var back: UiScale? = null
         prefs.edit {
             val old = it[UI_SCALE_TENTATIVE] ?: return@edit
-            back = UiScale.from(old, unchosenUiScale)
-            putUiScale(it, back!!)
+            val put = UiScale.from(old, unchosenUiScale)
+            back = put
+            putUiScale(it, put)
             it.remove(UI_SCALE_TENTATIVE)
         }
         return back

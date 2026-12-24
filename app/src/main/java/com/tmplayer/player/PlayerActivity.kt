@@ -2504,7 +2504,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         statusRetry?.text = L.commonTryAgain
         statusReload?.text = L.commonTryAgain
         statusOpenWith?.text = L.playerOpenInAnotherApp
-        statusBack?.text = L.playerGoBack
+        statusBack?.text = L.commonBack
         // Last button on every form factor, under Go back: the answer first, the report the quiet last stop.
         statusLogs = PlayerErrorSheet.addSendLogs(statusOpenWith)
         statusCopy = findViewById<android.widget.Button>(R.id.status_copy).apply {
@@ -10808,6 +10808,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             val store = bookmarkStore
             track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) { val _ = runCatching { store.delete(mark.chatId, mark.messageId, mark.id) } })
             showGestureFeedback(L.playerBookmarkDeleted)
+        },
+        restore = { mark ->
+            val store = bookmarkStore
+            track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) { val _ = runCatching { store.restore(listOf(mark)) } })
         },
         jump = { mark ->
             playing?.seekTo(mark.positionMs)

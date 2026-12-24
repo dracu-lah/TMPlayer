@@ -4778,6 +4778,7 @@
     "tv_home_row": "Rząd TMPlayera pokazuje, co ostatnio dodano w czatach oznaczonych gwiazdką.",
     "tv_home_title": "Na ekranie głównym telewizora",
     "videos_chats": "Twoje czaty i kanały: każdy wysłany w nich film jest tutaj, od najnowszych.",
+    "videos_links": "{form, select, desktop {Upuść na okno link do filmu wideo ze swoich czatów, aby go otworzyć, lub plik kopii zapasowej, aby ją przywrócić.} other {Otwórz w TMPlayerze link do nagrania wideo ze swoich czatów lub udostępnij go tutaj, a zacznie się odtwarzać.}}",
     "videos_saved": "Zapisane wiadomości: przekaż tu dowolny film z Telegrama, a pojawi się w TMPlayerze.",
     "videos_search": "{form, select, tv {Szukaj, pisząc lub mikrofonem pilota.} other {Szukaj czatu lub filmu.}}",
     "videos_title": "Skąd biorą się Twoje filmy"

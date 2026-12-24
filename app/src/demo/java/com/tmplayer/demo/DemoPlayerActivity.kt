@@ -173,7 +173,7 @@ open class DemoPlayerActivity : FragmentActivity(), TrackPickerHost {
             setOnClickListener { retry() }
         }
         findViewById<Button>(R.id.status_back).apply {
-            text = L.playerGoBack
+            text = L.commonBack
             setOnClickListener { finish() }
         }
         val controls = PlayerControls(

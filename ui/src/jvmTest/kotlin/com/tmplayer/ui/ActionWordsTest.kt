@@ -25,6 +25,7 @@ class ActionWordsTest {
         Act("common.try_again", "Try again", retired = listOf("commonRetry", "commonReload", "playerReload")),
         Act("common.open_elsewhere", "Open in another app", "OpenExternal", Regex("s\\.commonOpenElsewhere\\b"), listOf("gridOpenInOtherPlayer")),
         Act("common.delete", "Delete"),
+        Act("common.back", "Back", retired = listOf("playerGoBack", "playerEndBack")),
         Act("player.quiet_loud_scenes", "Quiet loud scenes", retired = listOf("settingsNightMode", "playerNightModeChip")),
         Act("player.copies", "Versions", retired = listOf("searchCopies")),
         Act("detail.watch_later_add", "Add to Watch later", "Clock", Regex("detailWatchLaterAdd\\b")),
