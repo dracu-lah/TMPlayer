@@ -202,6 +202,7 @@ private val LOCK_ON_OPEN = booleanPreferencesKey("app_lock_on_open")
 private val LOCK_BIOMETRIC = booleanPreferencesKey("app_lock_biometric")
 private val KIDS_LOCK = booleanPreferencesKey("kids_lock")
 private val KIDS_CHATS = stringSetPreferencesKey("kids_chats")
+private val CHAT_UPGRADES = stringSetPreferencesKey("chat_upgrades") // ChatUpgrades.encode, the links followed
 
 private val SETUP = stringPreferencesKey("setup")
 private val TOUR = stringPreferencesKey("tour")
@@ -4152,6 +4153,36 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     suspend fun setKidsLock(on: Boolean) {
         val updated = prefs.edit { it[KIDS_LOCK] = on }
         notifyLaunchFlags(updated)
+    }
+
+    /** The chats the kids lock allows, as stored, whether or not the lock is on. */
+    suspend fun kidsChatsNow(): Set<Long> = kidsChatsOf(prefs.data.first())
+
+    /**
+     * Carries what was chosen for each upgraded group to its supergroup ([ChatUpgrades]): the added
+     * chats, the kids lock's allowed chats, favourites, My channels, the chat opened last and the
+     * chat's own sort and filters. One edit, and each link once: the old entries stay, and a later
+     * removal is the viewer's. The choice's own time is left alone, as nobody chose anything now.
+     */
+    override suspend fun followUpgrades(links: Map<Long, Long>) {
+        prefs.edit { prefs ->
+            val done = ChatUpgrades.decode(prefs[CHAT_UPGRADES].orEmpty())
+            val fresh = links.filterKeys { it !in done }
+            if (fresh.isEmpty()) return@edit
+            prefs[ADDED_CHATS]?.let { prefs[ADDED_CHATS] = AddedChats.encode(ChatUpgrades.chats(AddedChats.decode(it), fresh)) }
+            prefs[KIDS_CHATS]?.let { prefs[KIDS_CHATS] = ChatUpgrades.ids(it, fresh) }
+            prefs[FAVORITES]?.let { prefs[FAVORITES] = ChatUpgrades.ids(it, fresh) }
+            for (rows in listOf(HOME_CHANNELS_ORDER, HOME_CHANNELS_OFF)) {
+                prefs[rows]?.let { prefs[rows] = HomeOrder.encode(ChatUpgrades.rowKeys(HomeOrder.parse(it), fresh)) }
+            }
+            for ((old, new) in fresh) {
+                if (prefs[LAST_CHAT] == old) prefs[LAST_CHAT] = new
+                for (key in listOf(::videoSortKey, ::videoFilterKey, ::videoFacetsKey)) {
+                    prefs[key(old)]?.let { if (prefs[key(new)] == null) prefs[key(new)] = it }
+                }
+            }
+            prefs[CHAT_UPGRADES] = ChatUpgrades.encode(done + fresh)
+        }
     }
 
     /** The chats the kids lock allows, replacing the last choice whole. */

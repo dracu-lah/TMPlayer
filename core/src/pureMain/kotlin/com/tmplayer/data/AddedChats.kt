@@ -61,6 +61,9 @@ interface AddedChatsSource {
      */
     suspend fun migrateHiddenChats(everything: List<AddedChat>) {}
 
+    /** Carries the choices of upgraded groups to their supergroups ([ChatUpgrades]). */
+    suspend fun followUpgrades(links: Map<Long, Long>) {}
+
     /** The open profile's folders and their members, for the folders added whole. */
     val folderBook: Flow<FolderBook> get() = flowOf(FolderBook())
 }
@@ -143,6 +146,8 @@ object AddedChats {
         source = store
         job = Background.scope.launch {
             ProfileTurn.opened.collectLatest { stamp ->
+                // Upgrades Telegram names go into the open profile's choices.
+                launch { ChatUpgrades.seen.collect { if (it.isNotEmpty()) store.followUpgrades(it) } }
                 // Both, before the first answer: the gate is never open on the ticks alone while
                 // the members are still coming off the disk.
                 combine(store.addedChats, store.folderBook) { answer, folders -> answer to folders }
