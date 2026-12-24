@@ -115,15 +115,16 @@ object LowStorageStreams {
 
     /**
      * Records a probe of `[start, end)` of [fileId], [size] bytes long, about to be fetched, if it
-     * keeps the disk within the window and its slack ([LowStorageWindow.probeFits]); false, and
-     * nothing recorded, when it would not, and the read is fetched as a seek instead.
+     * keeps the disk within its limit, [disk] being what is held and free now
+     * ([LowStorageWindow.probeFits]); false, and nothing recorded, when it would not, and the read
+     * is fetched as a seek instead.
      */
     @Synchronized
-    fun probe(fileId: Int, start: Long, end: Long, size: Long): Boolean {
+    fun probe(fileId: Int, start: Long, end: Long, size: Long, disk: LowStorageWindow.Disk = LowStorageWindow.Disk()): Boolean {
         val state = files[fileId] ?: return true
         if (OfflineDownloads.isDownloading(fileId)) return true
         val index = indexAt(fileId)
-        if (!LowStorageWindow.probeFits(state.ranges, start, end, size, state.window, index)) return false
+        if (!LowStorageWindow.probeFits(state.ranges, start, end, size, state.window, index, disk)) return false
         state.ranges = LowStorageWindow.merge(state.ranges + LowStorageWindow.indexRange(start, end, size, index))
         return true
     }

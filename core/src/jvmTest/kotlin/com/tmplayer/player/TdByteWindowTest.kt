@@ -703,4 +703,26 @@ class TdByteWindowTest {
             LowStorageStreams.revoke(77)
         }
     }
+
+    @Test
+    fun `an index read after far seeks in Low storage mode is still a probe`() = runBlocking {
+        val mb = 1024L * 1024
+        val size = 4_000 * mb
+        val calls = FakeWindowCalls(File(dir, "probe.mkv").apply { writeBytes(ByteArray(16)) }, fileSize = size)
+        LowStorageStreams.allow(78, LowStorageWindow.WINDOW_BYTES)
+        val window = TdByteWindow(calls, Any())
+        try {
+            window.watch(78)
+            window.lookUp()
+            window.requestUnlessOnDisk(0L)
+            window.requestUnlessOnDisk(700 * mb)
+            window.awaitBytesAt(size - mb)
+            val probe = calls.downloads.first { it.offset == size - mb }
+            assertTrue("asked ${probe.limit}", probe.limit in 1..mb)
+            assertEquals(0, calls.deletes.get())
+        } finally {
+            window.close()
+            LowStorageStreams.revoke(78)
+        }
+    }
 }

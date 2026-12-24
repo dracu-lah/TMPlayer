@@ -975,7 +975,7 @@ class TdByteWindow internal constructor(
         if (end - target < PROBE_BYTES / 2) end += PROBE_BYTES
         end = minOf(end, s.size)
         if (end <= target) return null
-        if (lowStorage && !LowStorageStreams.probe(fileId, start, end, s.size)) return null
+        if (lowStorage && !LowStorageStreams.probe(fileId, start, end, s.size, diskNow(s, start))) return null
         var probe = Window(start, end)
         ph.armProbe(probe)
         Logger.i(TAG, "File $fileId probed at $target: $start to $end on its own, the stream stays at ${ph.mainAt}")
