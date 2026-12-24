@@ -58,6 +58,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -521,18 +522,25 @@ internal fun BoxScope.SearchPalette(
                     contentPadding = PaddingValues(8.dp),
                 ) {
                     itemsIndexed(rows, key = { _, row -> row.key }) { index, row ->
-                        PaletteLine(
-                            row = row,
-                            ui = ui,
-                            selected = index == selected,
-                            progress = { watch.point(it)?.fraction },
-                            onHover = { if (row.pickable) selectedKey = row.key },
-                            onClick = { pick(row) },
-                            onPlay = { pick(row, play = true) },
-                            onRemove = (row as? PaletteRow.Recent)?.let { r -> { scope.launch { state.settings.removeRecentSearch(r.query) } } },
-                            onRetry = search::retry,
-                            onRetryTopics = search::retryTopics,
-                        )
+                        val group = when (row) {
+                            is PaletteRow.TopVideo -> row.group
+                            is PaletteRow.Video -> row.group
+                            else -> null
+                        }
+                        WithVideoMenu(state, group, ui.chats, watch.finished, onDetails = { pick(row) }) {
+                            PaletteLine(
+                                row = row,
+                                ui = ui,
+                                selected = index == selected,
+                                progress = { watch.point(it)?.fraction },
+                                onHover = { if (row.pickable) selectedKey = row.key },
+                                onClick = { pick(row) },
+                                onPlay = { pick(row, play = true) },
+                                onRemove = (row as? PaletteRow.Recent)?.let { r -> { scope.launch { state.settings.removeRecentSearch(r.query) } } },
+                                onRetry = search::retry,
+                                onRetryTopics = search::retryTopics,
+                            )
+                        }
                     }
                 }
                 // A long run of results is one hold away from its end.
@@ -701,6 +709,31 @@ private fun buildRows(
     if (places.isNotEmpty()) {
         add(PaletteRow.Heading(s.searchGoTo))
         places.forEach { add(PaletteRow.GoTo(it)) }
+    }
+}
+
+/** A result card's right click: the menu every other card has ([TileMenu]); other lines are left as they are. */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun WithVideoMenu(
+    state: ShellState,
+    group: ResultGroup?,
+    chats: Map<Long, com.tmplayer.data.ChatBrief>,
+    finished: (com.tmplayer.data.MediaItem) -> Boolean,
+    onDetails: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    var open by remember(group?.key) { mutableStateOf(false) }
+    val press = if (group == null) Modifier else Modifier.onPointerEvent(PointerEventType.Press) { if (it.buttons.isSecondaryPressed) open = true }
+    Box(press) {
+        content()
+        if (group != null) Box(Modifier.align(Alignment.TopEnd)) {
+            val item = group.lead
+            TileMenu(
+                state, item, chats[item.chatId]?.title.orEmpty(), expanded = open, onDismiss = { open = false },
+                extra = null, watchedToggle = finished(item), onDetails = onDetails,
+            )
+        }
     }
 }
 
