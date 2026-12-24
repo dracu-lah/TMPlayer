@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { carryUpgrades, cleanLinks, type UpgradeIo } from './upgrades.ts'
+import { carryUpgrades, cleanLinks, unmarkRestored, type UpgradeIo } from './upgrades.ts'
 
 const OLD = -500
 const NEW = -1_000_000_000_900
@@ -118,4 +118,18 @@ test('garbage: links, marks and stored values', async () => {
     await f.run()
     assert.equal(f.state.own.has(`added:${NEW}`), false)
     assert.equal(f.state.own.has(`star:${NEW}`), false)
+})
+
+test('a restore that brings the old star back carries it again, past an earlier removal', async () => {
+    const f = fake({ [`star:${OLD}`]: star })
+    await f.run()
+    f.state.own.delete(`star:${OLD}`)
+    f.state.own.delete(`star:${NEW}`)
+    f.state.own.set(`xs:${NEW}`, 7)
+    f.state.own.set(`star:${OLD}`, { chatId: OLD, time: 8 })
+    await f.run()
+    assert.ok(!f.state.own.has(`star:${NEW}`), 'marked done, so still off')
+    await unmarkRestored([OLD, 7], f.io)
+    await f.run()
+    assert.ok(f.state.own.has(`star:${NEW}`))
 })

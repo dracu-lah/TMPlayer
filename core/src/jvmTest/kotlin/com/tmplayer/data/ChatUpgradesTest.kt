@@ -143,10 +143,13 @@ class ChatUpgradesTest {
     fun `a failed write does not stop the added chats from updating`() = runBlocking {
         val answers = MutableStateFlow(AddedChoice(AddedMode.Picked, listOf(AddedChat(1, "One"))))
         val tried = CompletableDeferred<Unit>()
+        var tries = 0
+        val again = CompletableDeferred<Unit>()
         val failing = object : AddedChatsSource {
             override val addedChats = answers
             override suspend fun followUpgrades(links: Map<Long, Long>) {
                 tried.complete(Unit)
+                if (++tries > 1) again.complete(Unit)
                 error("disk full")
             }
         }
@@ -159,9 +162,52 @@ class ChatUpgradesTest {
             delay(100)
             answers.value = AddedChoice(AddedMode.Picked, listOf(AddedChat(2, "Two")))
             val _ = withTimeout(5_000) { AddedChats.choice.first { it.chats.map { chat -> chat.id } == listOf(2L) } }
+            // Tried again on that change, not only after a restart.
+            withTimeout(5_000) { again.await() }
         } finally {
             AddedChats.unfollowForTest()
             AddedChats.set(AddedChoice())
         }
+    }
+
+    @Test
+    fun `an old star restored while the app runs is carried without a restart`() = runBlocking {
+        val store = store()
+        AddedChats.unfollowForTest()
+        AddedChats.unreadForTest()
+        try {
+            ChatUpgrades.learn(503, 903)
+            AddedChats.follow(store)
+            store.restoreEntries { mapOf("favorite_chats" to setOf("-503")) }
+            val _ = withTimeout(5_000) { store.favorites.first { -1_000_000_000_903L in it } }
+        } finally {
+            AddedChats.unfollowForTest()
+            AddedChats.set(AddedChoice())
+        }
+    }
+
+    @Test
+    fun `a restore that brings only a left out folder chat is carried`() = runBlocking {
+        val store = store()
+        store.setAddedChats(listOf(AddedChat(old, "Family")))
+        store.followUpgrades(links)
+        store.restoreEntries { mapOf("added_folders" to AddedFolders.encode(listOf(AddedFolder(3, "Home", leftOut = setOf(old))))) }
+        store.followUpgrades(links)
+        assertEquals(setOf(old, new), store.addedChats.first().folders.single().leftOut)
+    }
+
+    @Test
+    fun `a carried star never beats a removal made on another device, a star set by hand does`() = runBlocking {
+        val store = store()
+        store.toggleFavorite(old)
+        store.followUpgrades(links)
+        suspend fun starredAt() = SyncDocuments.collect(
+            settings = store.rawEntries(), watched = emptyMap(), base = SyncBase(), remoteFavourites = emptyMap(),
+            account = 1, now = 9_000, appVersion = "t",
+        ).favourites
+        assertEquals(mapOf(old to 9_000L, new to 1L), starredAt())
+        store.toggleFavorite(new)
+        store.toggleFavorite(new)
+        assertEquals(9_000L, starredAt()[new])
     }
 }

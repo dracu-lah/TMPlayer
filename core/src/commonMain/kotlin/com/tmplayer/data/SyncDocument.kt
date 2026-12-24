@@ -293,7 +293,8 @@ object SyncDocuments {
      * Removals of places and favourites are told from [base], what this device held after its
      * last sync; removals of marks and Watch later lines are written by the stores as they happen.
      * A favourite's time is the file's own for it ([remoteFavourites]), the last sync's for one
-     * this device already had then, and [now] for one starred since.
+     * this device already had then, and [now] for one starred since. A star a group upgrade carried
+     * ([ChatUpgrades]) is no new choice: it is dated 1, so a removal made elsewhere still wins.
      */
     fun collect(
         settings: Map<String, Any>,
@@ -312,8 +313,11 @@ object SyncDocuments {
         val resume = Backups.resumeOf(settings).mapNotNull(::strip)
         val resumeKeys = resume.mapTo(HashSet()) { ProgressKeys.of(it.chatId, it.messageId) }
         val favouriteIds = Backups.favouritesOf(settings)
+        val marks = (settings["chat_upgrades"] as? Set<*>).orEmpty().filterIsInstance<String>()
+        val carried = ChatUpgrades.decode(marks.filter { it.startsWith("fav:") }.mapTo(HashSet()) { it.removePrefix("fav:") })
+            .values.filterTo(HashSet()) { "own:$it" !in marks }
         val favourites = favouriteIds.associateWith { id ->
-            remoteFavourites[id] ?: if (id in base.favourites && base.at > 0) base.at else now
+            remoteFavourites[id] ?: if (id in base.favourites && base.at > 0) base.at else if (id in carried) 1L else now
         }
         // A place or a favourite gone since the last sync is dated with the time the viewer removed it,
         // as the settings noted it (RESUME_REMOVAL_PREFIX); without one, just after that sync (HX96),

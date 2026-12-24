@@ -48,6 +48,17 @@ export async function carryUpgrades(links: readonly (readonly [number, number])[
     }
 }
 
+/**
+ * A restore brought these stars back (none was here before): an upgraded group among them is carried again,
+ * as the apps clear their marks on a restore. A removal of the new chat's star before now does not stop that.
+ */
+export async function unmarkRestored(favouritesIn: readonly number[], io: Pick<UpgradeIo, 'read' | 'write'>): Promise<void> {
+    for (const id of favouritesIn) {
+        const done = marks(await io.read(`upg:${id}`))
+        if (done.delete('star')) await io.write(`upg:${id}`, [...done])
+    }
+}
+
 async function carryChat(old: number, next: number, me: number, io: UpgradeIo) {
     const done = marks(await io.read(`upg:${old}`))
     const before = done.size
@@ -64,7 +75,9 @@ async function carryChat(old: number, next: number, me: number, io: UpgradeIo) {
     const star = object(await io.read(`star:${old}`))
     if (star && !done.has('star')) {
         // `xs:` is the viewer's own removal of a star (store/kv.ts): a later choice than the old chat's.
-        if ((await io.read(`star:${next}`)) !== undefined || (await io.read(`xs:${next}`)) !== undefined) done.add('star')
+        const removed = await io.read(`xs:${next}`)
+        const later = removed !== undefined && !(typeof removed === 'number' && typeof star.time === 'number' && removed < star.time)
+        if ((await io.read(`star:${next}`)) !== undefined || later) done.add('star')
         else if (await io.write(`star:${next}`, { ...star, chatId: next })) {
             done.add('star')
             io.starred(next)
