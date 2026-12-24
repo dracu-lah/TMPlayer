@@ -286,7 +286,7 @@ fun FeedbackBody(state: State, logsAvailable: Boolean, actions: FeedbackActions)
                 style = MaterialTheme.typography.displaySmall.copy(
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 34.sp,
+                    fontSize = 34.sp, // size-ok: a code read across the room
                     letterSpacing = 2.sp,
                     textAlign = TextAlign.Center,
                 ),

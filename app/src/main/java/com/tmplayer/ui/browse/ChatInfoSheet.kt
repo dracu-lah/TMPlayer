@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.theme.DOT_SEPARATOR
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -201,7 +202,7 @@ internal fun ChatInfoBody(info: ChatInfo?, title: String, photoFileId: Int, mini
 private fun facts(info: ChatInfo): String? {
     val kind = info.summary.kind
     val count = info.memberCount?.let { if (kind == ChatKind.Channel) L.chatsInfoSubscribers(it) else L.chatsInfoMembers(it) }
-    return listOfNotNull(kind.label.takeIf { kind != ChatKind.Saved }, count).joinToString("  ·  ").ifBlank { null }
+    return listOfNotNull(kind.label.takeIf { kind != ChatKind.Saved }, count).joinToString(DOT_SEPARATOR).ifBlank { null }
 }
 
 private fun copy(context: Context, text: String, said: String) {

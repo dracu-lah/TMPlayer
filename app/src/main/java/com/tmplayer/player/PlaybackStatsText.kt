@@ -1,5 +1,6 @@
 package com.tmplayer.player
 
+import com.tmplayer.ui.theme.DOT_SEPARATOR
 import com.tmplayer.i18n.L
 import java.util.Locale
 
@@ -72,7 +73,7 @@ object PlaybackStatsText {
     }
 
     const val ONE_SECOND_MS = 1_000L
-    private const val SEPARATOR = "  ·  "
+    private const val SEPARATOR = DOT_SEPARATOR
     private const val MAX_ENGINE = 20
     private const val MAX_DECODER = 64
     private const val MAX_FIGURE = 9_999_999

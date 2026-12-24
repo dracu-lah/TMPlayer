@@ -1,5 +1,6 @@
 package com.tmplayer.data
 
+import com.tmplayer.ui.theme.DOT_SEPARATOR
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -1807,7 +1808,7 @@ class DownloadService : Service() {
         /** The file id the notification's buttons carry, since no real file has it. */
         private const val EVERYTHING = 0
 
-        private const val DOT = "  ·  "
+        private const val DOT = DOT_SEPARATOR
 
         private val FAILED_TEXT: String get() = L.downloadsFailed
     }

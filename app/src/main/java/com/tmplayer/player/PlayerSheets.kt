@@ -1,5 +1,6 @@
 package com.tmplayer.player
 
+import com.tmplayer.ui.theme.DOT_SEPARATOR
 import com.tmplayer.ui.components.Micro
 import android.view.ViewGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -1047,7 +1048,7 @@ internal fun CopiesSheet(
     val heading = listOfNotNull(
         s.detailVersions(choices.rows.size),
         if (chats.size > 1) s.detailCopyInChats(chats.size) else chats.firstOrNull(),
-    ).joinToString("  ·  ")
+    ).joinToString(DOT_SEPARATOR)
     fun ticked(row: com.tmplayer.data.VersionChoices.VersionRow) = row.same.any { it.id == playing } && playingQuality == 0
     ChoiceSheet(
         title = heading,
@@ -1105,7 +1106,7 @@ internal fun CopiesSheet(
                         detail = listOfNotNull(
                             s.detailTelegramQualityDetail,
                             q.sizeBytes.takeIf { it > 0 }?.let { s.formatter.size(it) },
-                        ).joinToString("  ·  "),
+                        ).joinToString(DOT_SEPARATOR),
                         selected = on,
                         modifier = if (on) Modifier.focusRequester(focus) else Modifier,
                     ) { if (on) onClose() else onQuality(q.height) }

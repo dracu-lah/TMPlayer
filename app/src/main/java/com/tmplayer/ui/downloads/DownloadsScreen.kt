@@ -1,5 +1,6 @@
 package com.tmplayer.ui.downloads
 
+import com.tmplayer.ui.theme.DOT_SEPARATOR
 import com.tmplayer.data.logFailure
 import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.Micro
@@ -3081,7 +3082,7 @@ private const val ONGOING = 0
 private const val COMPLETED = 1
 
 /** The separator these rows join their figures with, spaced as the rest of the app spaces it. */
-internal const val DOT = "  ·  "
+internal const val DOT = DOT_SEPARATOR
 
 /** How far a card on this screen sits in from the sides of the list. */
 private val CARD_EDGE = 16.dp

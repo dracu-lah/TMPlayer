@@ -1,5 +1,6 @@
 package com.tmplayer.player
 
+import com.tmplayer.ui.theme.DOT_SEPARATOR
 import com.tmplayer.ui.components.tvPressScale
 import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.StepList
@@ -286,7 +287,7 @@ class TrackPickerFragment : Fragment() {
                 if (group.type != trackType) continue
                 for (index in 0 until group.length) {
                     val format = group.getTrackFormat(index)
-                    val detail = tags(format).ifEmpty { null }?.joinToString("  ·  ")
+                    val detail = tags(format).ifEmpty { null }?.joinToString(DOT_SEPARATOR)
                     val badges = soundTags(format)
                     if (!group.isTrackSupported(index)) {
                         unsupported += Option(group, index, describe(group, index, number + unsupported.size), detail, badges)
@@ -339,7 +340,7 @@ class TrackPickerFragment : Fragment() {
                         key = "track$index",
                         title = option.label,
                         detail = listOfNotNull(if (selected) L.tracksPlayingNow else null, option.detail)
-                            .ifEmpty { null }?.joinToString("  ·  "),
+                            .ifEmpty { null }?.joinToString(DOT_SEPARATOR),
                         selected = selected,
                         tags = option.tags,
                     ) { choose(option) },
@@ -364,7 +365,7 @@ class TrackPickerFragment : Fragment() {
             Line(
                 key = "unsupported$index",
                 title = option.label,
-                detail = listOfNotNull(L.tracksNotSupported, option.detail).joinToString("  ·  "),
+                detail = listOfNotNull(L.tracksNotSupported, option.detail).joinToString(DOT_SEPARATOR),
                 selected = false,
                 enabled = false,
                 tags = option.tags,
@@ -1348,7 +1349,7 @@ class TrackPickerFragment : Fragment() {
             number++
             if ((seen[Triple(option.label, option.detail, option.tags)] ?: 0) < 2) return@map option
             val tag = L.tracksTrackNumber(number.toString())
-            Option(option.group, option.trackIndex, option.label, listOfNotNull(option.detail, tag).joinToString("  ·  "), option.tags)
+            Option(option.group, option.trackIndex, option.label, listOfNotNull(option.detail, tag).joinToString(DOT_SEPARATOR), option.tags)
         }
     }
 

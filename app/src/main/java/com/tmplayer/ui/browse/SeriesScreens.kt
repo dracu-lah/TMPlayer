@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.theme.DOT_SEPARATOR
 import com.tmplayer.data.logFailure
 import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.TopMessageHost
@@ -63,7 +64,7 @@ internal fun SeriesCard(
     /** A long press or a held OK: the show's menu ([ShowMenu]), as a video's tile opens its panel (HX20). */
     onLongClick: (() -> Unit)? = null,
 ) {
-    val summary = listOfNotNull(seriesSummary(series), seriesProgressLine(progress)).joinToString("  ·  ")
+    val summary = listOfNotNull(seriesSummary(series), seriesProgressLine(progress)).joinToString(DOT_SEPARATOR)
     VideoTile(
         title = series.title,
         // A show whose newest episode is 18+ reveals first, then opens (LG7).

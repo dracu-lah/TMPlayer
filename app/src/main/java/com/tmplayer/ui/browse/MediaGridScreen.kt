@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.theme.DOT_SEPARATOR
 import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.origin
 import com.tmplayer.ui.components.rememberPressSink
@@ -3462,7 +3463,7 @@ private fun MetaLine(
         )
     }
     // Drawn with the middle dot, read with commas: a screen reader says "middle dot" for the mark.
-    val text = remember(facts) { facts.joinToString("  ·  ") }
+    val text = remember(facts) { facts.joinToString(DOT_SEPARATOR) }
     val spoken = remember(facts) { facts.joinToString(", ") }
     val style = if (isTouch()) {
         if (poster) M3MaterialTheme.typography.labelSmall else M3MaterialTheme.typography.labelMedium

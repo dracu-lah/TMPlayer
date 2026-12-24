@@ -157,7 +157,7 @@ fun TitleReportBody(state: State, onAgree: (Boolean) -> Unit, onIncludeChat: (Bo
                 style = MaterialTheme.typography.displaySmall.copy(
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 44.sp,
+                    fontSize = 44.sp, // size-ok: a code read across the room
                     letterSpacing = 3.sp,
                     textAlign = TextAlign.Center,
                 ),

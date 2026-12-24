@@ -1,5 +1,6 @@
 package com.tmplayer.player
 
+import com.tmplayer.ui.theme.DOT_SEPARATOR
 import android.annotation.SuppressLint
 import android.app.PictureInPictureParams
 import android.content.Context
@@ -4637,7 +4638,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             episode?.label,
             // The chat, as YouTube names the channel: the length and size belong in Playback details.
             chatTitle.ifBlank { mediaSubtitle }.takeIf { it.isNotBlank() },
-        ).joinToString("  ·  ")
+        ).joinToString(DOT_SEPARATOR)
         controls?.setTitle(name, detail)
     }
 
@@ -6404,7 +6405,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val detail = listOfNotNull(
             episode?.label,
             chatTitle.takeIf { it.isNotBlank() },
-        ).joinToString("  ·  ")
+        ).joinToString(DOT_SEPARATOR)
         return MediaMetadata.Builder()
             .setTitle(name)
             .setDisplayTitle(name)
@@ -6423,7 +6424,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val parsed = SeriesShelf.episodeOf(here)
         val episode = _episodes.value.current ?: EpisodeNeighbours.tagOf(here)
         val name = (episode?.show ?: parsed.title).ifBlank { parsed.title }.ifBlank { mediaTitle }
-        return listOfNotNull(name, episode?.label).filter { it.isNotBlank() }.joinToString("  ·  ")
+        return listOfNotNull(name, episode?.label).filter { it.isNotBlank() }.joinToString(DOT_SEPARATOR)
     }
 
     /** The thumbnail as JPEG bytes, for [sessionMetadata]; null until one has been read. */
@@ -10018,7 +10019,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 L.playerDownloadedPercent(percent),
                 rate,
                 left,
-            ).filter { it.isNotBlank() }.joinToString("  ·  ")
+            ).filter { it.isNotBlank() }.joinToString(DOT_SEPARATOR)
             return
         }
 
@@ -10039,7 +10040,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             showLoadingProgress(fraction)
             // The loader's own line is [tickLoader]'s, which follows every stage of the wait.
             renderLoaderStatus()
-            statusDetail.text = listOf(rate, left).filter { it.isNotBlank() }.joinToString("  ·  ")
+            statusDetail.text = listOf(rate, left).filter { it.isNotBlank() }.joinToString(DOT_SEPARATOR)
         } else {
             rebufferText.text = L.playerLoadingRate(rate)
         }
@@ -12388,7 +12389,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      */
     private fun renderStatusText() {
         statusText.text = listOfNotNull(statusMessage.takeIf { it.isNotBlank() }, resumeNotice)
-            .joinToString("  ·  ")
+            .joinToString(DOT_SEPARATOR)
         renderLoaderStatus()
     }
 
@@ -14082,7 +14083,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     listOf(
                         Translator.messages.formatter.duration(item.durationSec.toLong()),
                         Translator.messages.formatter.size(item.sizeBytes),
-                    ).filter { it.isNotEmpty() }.joinToString("  ·  "),
+                    ).filter { it.isNotEmpty() }.joinToString(DOT_SEPARATOR),
                 )
             }
 

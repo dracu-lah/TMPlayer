@@ -18,6 +18,9 @@ import com.tmplayer.data.CoverSize
  * The spacing scale: a 4 dp grid. Gaps, paddings and insets are one of these steps, so two things
  * that should line up do and the space between groups reads as a rhythm.
  */
+/** Between the facts of one line: size, length, date. */
+const val DOT_SEPARATOR = "  ·  "
+
 object Space {
     /** The grid itself. */
     val Grid = 4.dp

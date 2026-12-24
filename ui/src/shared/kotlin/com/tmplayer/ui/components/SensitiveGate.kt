@@ -1,5 +1,6 @@
 package com.tmplayer.ui.components
 
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +27,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.tmplayer.data.AccountSensitive
 import com.tmplayer.data.Accounts
 import com.tmplayer.data.MediaItem
@@ -159,7 +159,7 @@ fun SensitiveCover(miniThumbnail: ByteArray?, modifier: Modifier = Modifier.fill
                 Text(
                     if (isTouch()) s.settingsSensitiveTap else s.settingsSensitivePressOk,
                     color = Color.White,
-                    fontSize = 12.sp,
+                    fontSize = MaterialTheme.typography.labelMedium.fontSize,
                     modifier = Modifier.padding(horizontal = 8.dp),
                 )
             }
@@ -173,7 +173,7 @@ fun SensitiveChip(modifier: Modifier = Modifier) {
     Text(
         LocalStrings.current.settingsSensitiveLabel,
         color = Color.White,
-        fontSize = 13.sp,
+        fontSize = MaterialTheme.typography.labelMedium.fontSize,
         fontWeight = FontWeight.Bold,
         modifier = modifier.background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 3.dp),
     )
