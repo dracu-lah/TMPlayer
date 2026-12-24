@@ -172,6 +172,7 @@ export function rawOf(msg: Message, chatProtected: boolean): RawVideo | null {
         date: Math.floor(msg.date.getTime() / 1000),
         topicId: topicOf(msg),
         albumId: msg.groupedId ? msg.groupedId.toString() : null,
+        senderId: msg.sender?.id ?? 0,
         canBeSaved: !chatProtected && !raw?.noforwards,
         selfDestructs: !!media?.ttlSeconds,
         withheld: restrictions(raw?.restrictionReason).withheld || !!raw?.fromScheduled,

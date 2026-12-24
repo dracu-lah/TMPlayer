@@ -29,6 +29,8 @@ interface RawVideo {
     val topicId: Double
     /** The album (grouped_id) as a decimal string, or null for a post on its own. */
     val albumId: String?
+    /** Who posted it, or absent: files of one cut name are joined only from one known sender. */
+    val senderId: Double?
     /** The message's own "can be saved" (false under the chat's "restrict saving content"). */
     val canBeSaved: Boolean
     /** A timer or "view once": never listed. */
@@ -69,6 +71,7 @@ interface Video {
     val date: Double
     val topicId: Double
     val albumId: String?
+    val senderId: Double?
     /** True when the album's photo is this video's picture (the worker draws it from the photo's message). */
     val albumPhoto: Boolean
     /** False: stream only, nothing kept (ContentProtection.StreamOnly). */

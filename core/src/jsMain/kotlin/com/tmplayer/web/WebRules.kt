@@ -654,6 +654,7 @@ private fun mapped(raw: RawVideo): MediaItem? {
         height = raw.height.toInt(),
         topicId = raw.topicId.toInt(),
         albumId = raw.albumId?.toLongOrNull() ?: 0L,
+        senderId = raw.senderId?.toLong() ?: 0L,
     )
     return when (ContentProtection.verdict(raw.canBeSaved, chatProtected = false, selfDestructs = false)) {
         ContentProtection.Verdict.Full -> item
@@ -694,6 +695,7 @@ private fun toItem(video: Video): MediaItem = MediaItem(
     topicId = video.topicId.toInt(),
     albumId = video.albumId?.toLongOrNull() ?: 0L,
     albumPhotoFileId = if (video.albumPhoto) 1 else 0,
+    senderId = video.senderId?.toLong() ?: 0L,
 )
 
 private fun toWeb(item: MediaItem): Video = plain(
@@ -711,6 +713,7 @@ private fun toWeb(item: MediaItem): Video = plain(
     "date" to item.date.toDouble(),
     "topicId" to item.topicId.toDouble(),
     "albumId" to item.albumId.takeIf { it != 0L }?.toString(),
+    "senderId" to item.senderId.toDouble(),
     "albumPhoto" to (item.albumPhotoFileId != 0),
     "canBeSaved" to item.canBeSaved,
     "round" to MediaText.isRound(item),

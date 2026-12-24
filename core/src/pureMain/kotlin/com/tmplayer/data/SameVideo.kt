@@ -238,6 +238,8 @@ object SameVideo {
             }
         }
         if (!a.split && !b.split && a.lead.fileId != 0 && a.lead.fileId == b.lead.fileId) return true
+        // One name Telegram cut, two sizes: maybe two episodes that lost their numbers.
+        if (!a.split && !b.split && SplitPieces.cutTwins(a.lead, b.lead)) return false
         // Two parts of one video are two files to watch, never copies (HX99): "S01E05 Part 1" and
         // "Part 2", "(1 of 2)" and "(2 of 2)", or one file name under the captions "Part 1" and
         // "Part 2". Their lengths agree and their names otherwise match, so without this the second

@@ -146,7 +146,7 @@ object VideoCopies {
         val merged = TitleMerge.merge(claims)
         val wanted = merged.keys[self.id] ?: key
         return pool.filter { item ->
-            item.id != here.id && item.pieces.none { it.id == here.id } &&
+            item.id != here.id && item.pieces.none { it.id == here.id } && !SplitPieces.cutTwins(here, item) &&
                 (playing == null || item.splitPiece?.let { item.chatId to it.key } != playing) &&
                 (item.pieces.isEmpty() || SplitPieces.report(item.pieces).playable > 0) &&
                 (merged.keys[item.id] ?: keyOf(whole(item))) == wanted

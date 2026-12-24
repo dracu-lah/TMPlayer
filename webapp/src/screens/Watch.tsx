@@ -46,7 +46,7 @@ export function Watch() {
             throw e
         }
         // Opened on one piece of a video cut into pieces (Continue watching, an address): the rest of its pieces are found in the chat.
-        if (found && !found.joined && found.fileName && looksSplit(found.fileName)) found = (await api.joined(chatId, messageId).catch(() => null)) ?? found
+        if (found && !found.joined && found.fileName && looksSplit(found.fileName, found.size)) found = (await api.joined(chatId, messageId).catch(() => null)) ?? found
         // Gone from the chat: it leaves Continue watching, Watched and Watch later (HX21), which
         // the page need not say on top of saying the video is gone.
         if (found === null) void forgetGone([{ chatId, messageId }], false)

@@ -36,7 +36,9 @@ export function isRarSetName(fileName: string): boolean {
 }
 
 /** A name that may be one piece of a cut video ("Name.mkv.001", "Name.part3", "Name.part001.mkv"), the cheap look before asking the chat for the rest. */
-export function looksSplit(fileName: string): boolean {
+export function looksSplit(fileName: string, size = 0): boolean {
+    // A name Telegram cut the part number out of (core's SplitPieces.cutRuns): long, and a full part's size.
+    if (size >= 1_900_000_000 && /^.{56,}\.(rar|zip|mkv|mp4)$/i.test(fileName.trim())) return true
     return /(?:\.\d{1,4}|[._ -]part\s?\d+)$|part\s?\d+\.\w{2,4}$/i.test(fileName.trim())
 }
 
@@ -484,6 +486,8 @@ async function mountRar(file: JoinedFile, volumes: boolean): Promise<boolean> {
             const one = await rarWalk(volumeOf(source, starts[i], sizes[i]))
             if (one.kind === 'locked') throw problem('encrypted')
             if (one.kind !== 'entries') throw problem('unreadable')
+            // The set was put together by order in the chat: a volume that says another number is out of place.
+            if (i > 0 && one.volume !== undefined && one.volume !== i) throw problem('unreadable')
             walks.push(one.entries)
         }
         const first = splitVideo(walks[0])
