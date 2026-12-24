@@ -364,7 +364,8 @@ internal fun HomePane(
             OfflineHomeRows.hero(rows)?.let { listOf(com.tmplayer.data.FeaturedPick(com.tmplayer.data.ShelfEntry.File(it.toMediaItem()))) }.orEmpty()
         }
     }
-    val featured = offlineHero ?: onlineFeatured
+    // A page the viewer has stays the same video at the same place when the rows are read again.
+    val featured = rememberHeldPages(offlineHero ?: onlineFeatured, rows)
     val hero = carouselOn && (recent != null || offlineHero != null) && featured?.isEmpty() != true
     // Recently added is a row of its own as well, under Continue watching (user, 2026-10-23),
     // unless Settings turned the row off and kept the carousel it feeds. Its "no chosen chats"
@@ -2120,6 +2121,18 @@ private fun rememberFeatured(
         decided = com.tmplayer.ui.online.mixedFeatured(candidates.orEmpty(), latestResumable, resumeFirst = true, scope = this)
     }
     return if (!enabled && !hasOwnPosters) emptyList() else decided
+}
+
+/** [decided] with the pages already up kept at their places ([com.tmplayer.data.HomeFeatured.hold]). */
+@Composable
+private fun rememberHeldPages(decided: List<com.tmplayer.data.FeaturedPick>?, rows: List<HomeRow>): List<com.tmplayer.data.FeaturedPick>? {
+    val up = remember { arrayOfNulls<List<com.tmplayer.data.FeaturedPick>>(1) }
+    val off = com.tmplayer.online.OnlineMetadata.current?.settings?.collectAsState()?.value?.enabled != true
+    return remember(decided, rows, off) {
+        // Lookups off with nothing to feature stays nothing.
+        val next = if (off && decided?.isEmpty() == true) decided else com.tmplayer.data.HomeFeatured.hold(up[0], decided, rows)
+        next.also { up[0] = it }
+    }
 }
 
 /**

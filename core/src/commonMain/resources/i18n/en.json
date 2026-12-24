@@ -1209,8 +1209,11 @@
     "title": "Fix this video"
   },
   "folders": {
+    "play_newest": "Play newest",
     "add_to_home": "Add to Home",
-    "by_chat": "By chat",
+    "no_videos": "No videos yet",
+    "newest_from": "Newest from {count} chats",
+    "older_in_chats": "Open a chat for older videos",
     "change_icon": "Change icon",
     "color_blue": "Blue",
     "color_cyan": "Cyan",
@@ -1241,10 +1244,11 @@
     "icon_tv": "TV",
     "icon_video": "Video",
     "icon_work": "Work",
-    "newest_from": "Newest from {count} chats",
-    "no_videos": "No videos yet",
-    "older_in_chats": "Open a chat for older videos",
-    "play_newest": "Play newest"
+    "videos_in": "Videos in {name}",
+    "by_chat": "By chat",
+    "open_here": "Open TMPlayer here",
+    "hide": "Hide folder",
+    "hidden": "{name} is hidden"
   },
   "format": {
     "eta_almost": "almost there",

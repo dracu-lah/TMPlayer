@@ -1210,7 +1210,6 @@
   },
   "folders": {
     "play_newest": "नवीनतम चलाएँ",
-    "by_chat": "चैट के अनुसार",
     "add_to_home": "होम में जोड़ें",
     "no_videos": "अभी कोई वीडियो नहीं",
     "newest_from": "{count} चैट से नवीनतम",
@@ -1244,7 +1243,12 @@
     "icon_travel": "यात्रा",
     "icon_tv": "टीवी",
     "icon_video": "वीडियो",
-    "icon_work": "काम"
+    "icon_work": "काम",
+    "videos_in": "{name} के वीडियो",
+    "by_chat": "चैट के अनुसार",
+    "open_here": "TMPlayer यहीं खोलें",
+    "hide": "फ़ोल्डर छिपाएँ",
+    "hidden": "{name} छिपा दिया गया"
   },
   "format": {
     "eta_almost": "बस होने ही वाला है",

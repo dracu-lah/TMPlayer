@@ -1210,7 +1210,6 @@
   },
   "folders": {
     "play_newest": "播放最新",
-    "by_chat": "依聊天",
     "add_to_home": "加到首頁",
     "no_videos": "還沒有影片",
     "newest_from": "來自 {count} 個聊天的最新內容",
@@ -1244,7 +1243,12 @@
     "icon_travel": "旅行",
     "icon_tv": "電視",
     "icon_video": "影片",
-    "icon_work": "工作"
+    "icon_work": "工作",
+    "videos_in": "{name} 中的影片",
+    "by_chat": "依聊天",
+    "open_here": "開啟 TMPlayer 時顯示這裡",
+    "hide": "隱藏資料夾",
+    "hidden": "已隱藏 {name}"
   },
   "format": {
     "eta_almost": "快好了",

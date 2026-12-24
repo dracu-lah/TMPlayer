@@ -1210,7 +1210,6 @@
   },
   "folders": {
     "play_newest": "Putar terbaru",
-    "by_chat": "Menurut chat",
     "add_to_home": "Tambahkan ke Beranda",
     "no_videos": "Belum ada video",
     "newest_from": "Terbaru dari {count} chat",
@@ -1244,7 +1243,12 @@
     "icon_travel": "Perjalanan",
     "icon_tv": "TV",
     "icon_video": "Video",
-    "icon_work": "Kerja"
+    "icon_work": "Kerja",
+    "videos_in": "Video di {name}",
+    "by_chat": "Per chat",
+    "open_here": "Buka TMPlayer di sini",
+    "hide": "Sembunyikan folder",
+    "hidden": "{name} disembunyikan"
   },
   "format": {
     "eta_almost": "hampir selesai",

@@ -432,8 +432,8 @@ internal fun PhonePages(
                 }
                 // A chat and About open and close with no travel: only the page that lands fades in.
                 from == null || to == null -> fadeIn(Motion.standard(Motion.Fast)) togetherWith ExitTransition.None
-                // Between tabs the slide is a heavy effect; reduced motion is in it.
-                reducedMotion || !moves || !Motion.heavy -> fadeIn(Motion.standard(Motion.Fast)) togetherWith fadeOut(Motion.standard(Motion.Fast))
+                // Between tabs the slide is Full only; reduced motion is in it.
+                reducedMotion || !moves -> fadeIn(Motion.standard(Motion.Fast)) togetherWith fadeOut(Motion.standard(Motion.Fast))
                 else -> (
                     fadeIn(Motion.standard(Motion.Normal)) +
                         slideInHorizontally(Motion.standard(Motion.Normal)) { width -> (if (to >= from) width else -width) / TouchScreens.SLIDE_PART }

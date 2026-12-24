@@ -102,8 +102,6 @@
   --dur-fast: 100ms;
   --dur-150: 150ms;
   --dur-normal: 200ms;
-  --ease: cubic-bezier(.2, 0, 0, 1);
-  --ease-decelerate: cubic-bezier(0, 0, 0, 1);
   /* What only shows time or work (Motion.Loops): a spinner's turn, a placeholder's breath, the one second tick of a bar. */
   --loop-spin: 800ms; --loop-wait: 1.2s; --loop-slow: 2s; --loop-float: 3s; --loop-tick: 1s;
   --parallax: 0.4;
@@ -1079,6 +1077,16 @@ html[data-motion="reduce"] .loader { animation-duration: var(--loop-slow); }
   background: var(--fg); color: var(--bg); font-size: 1rem; line-height: 1.25rem; font-weight: 600; cursor: pointer;
 }
 .detail-rounds { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }
+/* A title page's one row (DR-1): it never wraps; ActionRow takes its steps until it fits. */
+.detail-row { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.detail-row > .detail-play { flex: 1 0 auto; height: 48px; padding: 0 16px; white-space: nowrap; }
+.detail-row > .detail-round { flex: none; }
+.detail-row.no-words > .detail-round { width: 48px; }
+.detail-row.no-words .detail-round-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.detail-row.tight { gap: 4px; }
+.detail-row.tight > .detail-play { padding: 0 12px; }
+.detail-row.bare > .detail-play { flex: 1 1 0; min-width: 48px; padding: 0; }
+.detail-round-coming { pointer-events: none; opacity: .5; }
 .detail-round { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 72px; padding: 0; border: 0; background: none; color: var(--fg); cursor: pointer; }
 .detail-round-disc { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; background: var(--surface-high); transition: background-color var(--fade-in) var(--settle), transform var(--fade-in) var(--settle); }
 .detail-round:disabled { opacity: .5; cursor: default; }
@@ -1142,6 +1150,12 @@ html[data-motion="reduce"] .loader { animation-duration: var(--loop-slow); }
 :root[data-form="desktop"] .detail-actions { flex-direction: row; flex-wrap: wrap; align-items: flex-start; gap: 16px; }
 :root[data-form="desktop"] .detail-play { min-width: 176px; height: 56px; }
 :root[data-form="desktop"] .detail-rounds { justify-content: flex-start; gap: 8px; }
+:root[data-form="desktop"] .detail-actions > .detail-row { flex: 0 0 100%; }
+:root[data-form="desktop"] .detail-row > .detail-play { flex: 0 0 auto; height: 56px; padding: 0 28px; }
+:root[data-form="desktop"] .detail-row.tight > .detail-play { min-width: 48px; padding: 0 12px; }
+:root[data-form="desktop"] .detail-row.bare > .detail-play { flex: 1 1 0; padding: 0; }
+:root[data-form="desktop"] .detail-row > .detail-round-coming .detail-round-disc { width: 56px; height: 56px; }
+:root[data-form="desktop"] .detail-row.no-words > .detail-round { width: 56px; }
 :root[data-form="desktop"] .detail-round { width: 72px; }
 :root[data-form="desktop"] .detail-round-disc { width: 56px; height: 56px; }
 /* A video's page: what TMDB adds (the title's wide picture, genres and age rating, its score, the overview, the cast), and the copies line. */
@@ -1369,7 +1383,32 @@ html[data-motion="reduce"] .round-button.spinning .icon { animation-duration: va
 .folder-tile { display: flex; flex-direction: column; gap: 8px; color: inherit; text-decoration: none; text-align: center; }
 .folder-art { aspect-ratio: 1; display: grid; place-items: center; border-radius: var(--r-m); font-size: 2.375rem; line-height: 1; }
 @media (min-width: 840px) { .folder-art { font-size: 3.125rem; } }
-@media (hover: hover) { .folder-tile:hover .folder-art { background: var(--surface-high) !important; } }
+/* A folder's mark (ui/FolderArt.tsx): a dark shade of its colour with a white glyph, the plain colour under the pointer or the remote (the focus role, no outline). */
+.folder-mark { position: relative; display: grid; place-items: center; overflow: hidden; border-radius: var(--r-m); color: #fff; isolation: isolate; background: linear-gradient(135deg, color-mix(in srgb, var(--tile-fill) 72%, #000), color-mix(in srgb, var(--tile-fill) 54%, #000)); }
+.folder-mark::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--tile-fill); opacity: 0; transition: opacity var(--focus-out) var(--settle); }
+.folder-tile:is(:focus-visible, .focused) .folder-mark::before { opacity: 1; transition: opacity var(--focus-in) var(--settle); }
+@media (hover: hover) { .folder-tile:hover .folder-mark::before { opacity: 1; transition: opacity var(--focus-in) var(--settle); } }
+.folder-tile:focus-visible { outline: none; }
+.folder-letter { position: absolute; top: 58%; translate: 0 -50%; font-size: .75rem; line-height: 1; font-weight: 700; }
+:is(.folder-mark, .folder-dot)[data-hue="red"] { --tile-fill: var(--hue-red); }
+:is(.folder-mark, .folder-dot)[data-hue="orange"] { --tile-fill: var(--hue-orange); }
+:is(.folder-mark, .folder-dot)[data-hue="violet"] { --tile-fill: var(--hue-violet); }
+:is(.folder-mark, .folder-dot)[data-hue="green"] { --tile-fill: var(--hue-green); }
+:is(.folder-mark, .folder-dot)[data-hue="cyan"] { --tile-fill: var(--hue-cyan); }
+:is(.folder-mark, .folder-dot)[data-hue="blue"] { --tile-fill: var(--hue-blue); }
+:is(.folder-mark, .folder-dot)[data-hue="pink"] { --tile-fill: var(--hue-pink); }
+:is(.folder-mark, .folder-dot)[data-hue="slate"] { --tile-fill: var(--hue-slate); }
+.folder-icons { width: min(30rem, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; }
+.folder-icons .folder-preview { width: 96px; height: 96px; margin-inline: auto; }
+.folder-preview-name { text-align: center; margin: 0; }
+.folder-glyphs { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
+.folder-hues { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
+@media (max-width: 599px) { .folder-glyphs { grid-template-columns: repeat(6, 1fr); } .folder-hues { grid-template-columns: repeat(4, 1fr); } }
+.folder-cell { display: grid; place-items: center; min-height: 44px; min-width: 0; padding: 0; border: 0; border-radius: var(--r-m); background: none; color: inherit; cursor: pointer; }
+.folder-cell[aria-pressed="true"] { background: var(--surface-high); }
+.folder-glyphs .folder-cell:is(:focus-visible, .focused) { background: var(--fg); color: var(--bg); outline: none; }
+.folder-hues .folder-cell:is(:focus-visible, .focused) { background: var(--fg); outline: none; }
+.folder-dot { width: 26px; height: 26px; border-radius: 50%; background: var(--tile-fill); }
 .channel-art { width: 100%; height: auto; overflow: hidden; background: var(--surface-high); }
 .channel-art img, .channel-art .initial { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; display: grid; place-items: center; }
 .home-edit { display: flex; width: max-content; margin: 8px auto 24px; }
@@ -1910,6 +1949,10 @@ button.trailer-close, .trailer-fallback a.button { min-height: 48px; min-width: 
   background: rgba(0, 0, 0, .64); color: #fff; font-size: 0.6875rem; line-height: 1rem; pointer-events: none;
 }
 .row-more { position: relative; flex: none; }
+/* The menu fades as it goes, too (the small role); a browser without the part closes it at once. */
+.row-more::details-content { opacity: 0; transition: opacity var(--small-out) var(--settle), content-visibility var(--small-out) allow-discrete; }
+.row-more[open]::details-content { opacity: 1; transition-duration: var(--small-in); }
+@starting-style { .row-more[open]::details-content { opacity: 0; } }
 .row-more-button { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: var(--muted); }
 .row-more-button:focus-visible { color: var(--fg); background: var(--surface-high); }
 @media (hover: hover) { .row-more-button:hover { color: var(--fg); background: var(--surface-high); } }
@@ -2196,10 +2239,10 @@ input[type=checkbox]:where(:not(.pick *)):disabled { opacity: .5; cursor: defaul
 input[type=checkbox]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (forced-colors: active) { input[type=checkbox]:where(:not(.pick *)) { appearance: auto; } input[type=checkbox]:where(:not(.pick *))::after { content: none; } }
 /* A radio's dot grows. */
-.pc-radio::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); opacity: 0; scale: calc(1 - .6 * var(--travel)); transition: opacity var(--dur-fast) var(--ease), scale var(--dur-normal) var(--ease-decelerate); }
+.pc-radio::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); opacity: 0; scale: calc(1 - .6 * var(--travel)); transition: opacity var(--small-in) var(--settle), scale var(--small-in) var(--settle); }
 .pc-choice[aria-checked="true"] .pc-radio::after { opacity: 1; scale: 1; }
 /* Chips, segments and tabs: the chosen fill fades. */
-.pc-season { transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.pc-season { transition: background-color var(--highlight-in) var(--settle), color var(--highlight-in) var(--settle); }
 .set .segmented label { transition: background-color var(--fade-in) var(--settle), color var(--fade-in) var(--settle); }
 
 /*
@@ -2229,7 +2272,7 @@ dialog.confirm.card-menu[open] { transition-duration: var(--small-in); }
 
 /* The player's sheets rise as they open (player/sheets.tsx). */
 @keyframes menu-rise { from { opacity: 0; translate: 0 calc(8px * var(--travel)); } }
-.pc-sheet { animation: menu-rise var(--dur-normal) var(--ease-decelerate); }
+.pc-sheet { animation: menu-rise var(--part-in) var(--settle); }
 /* Small: a menu grows from 0.9 at its owner's edge and goes back the same way (presence() in ui/linger.ts keeps a closing one
    on screen, inert). Transitions, so it turns round from where it is. */
 .pop-menu, .you-menu:not(.in-sheet), .row-more[open] > .row-more-menu { transition: opacity var(--small-in) var(--settle), scale var(--small-in) var(--settle); }
@@ -2242,3 +2285,34 @@ html[data-motion="subtle"] :is(.nav-highlight, .switch)::after, html[data-motion
 html[data-motion="subtle"] :is(.toast-icon, .toast-draw, .sponsor-art) { animation: none; stroke-dashoffset: 0; }
 html[data-motion="subtle"] .pc-play-glyph, html[data-motion="subtle"] .pc-panel.opening { animation-name: fade; }
 html[data-motion="subtle"] .pc[data-variant="phone"] :is(.pc-top, .pc-bottom > *) { transform: none; }
+/* A folder's own page (screens/Folder.tsx). */
+.folder-head { display: flex; align-items: center; gap: 16px; margin-block: 8px 16px; min-width: 0; }
+.folder-mark-button { flex: none; padding: 0; border: 0; border-radius: var(--r-m); background: none; cursor: pointer; }
+.folder-mark-button:is(:focus-visible, .focused) .folder-mark::before { opacity: 1; }
+.folder-mark-button:focus-visible { outline: none; }
+.folder-head-art { width: 3.5rem; height: 3.5rem; }
+.folder-head-art > svg { width: 1.75rem; height: 1.75rem; }
+.folder-icons .folder-cell > svg { width: 1.5rem; height: 1.5rem; }
+.folder-head-words { min-width: 0; }
+.folder-head-words .page-title { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folder-head-words .link { min-height: 0; padding-block: 0; }
+.folder-actions .picker-scopes { margin: 0; }
+.folder-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block-end: 16px; }
+
+/* Chats' folders (FolderPicker.tsx): chips above the list, a side list where there is room. */
+.folder-picker { margin-block: 0 12px; }
+.folder-picker .history-tab, .folder-sheet .history-tab { display: inline-flex; flex: none; align-items: center; gap: 6px; white-space: nowrap; }
+.folder-chip-mark { flex: none; width: 20px; height: 20px; border-radius: 6px; }
+.folder-sheet { width: min(24rem, calc(100vw - 32px)); max-height: calc(100dvh - 32px); }
+.folder-sheet[open] { display: flex; flex-direction: column; gap: 4px; }
+.folder-menu[open] { display: flex; flex-direction: column; gap: 8px; }
+.folder-videos { display: flex; align-items: center; min-height: 64px; }
+.folder-layout-page { min-width: 0; }
+@media (min-width: 900px) {
+  .folder-layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 24px; align-items: start; }
+  .folder-layout .folder-picker { flex-direction: column; margin: 0; }
+  .folder-layout .folder-picker .history-tab { height: 44px; overflow: hidden; }
+}
+.folder-picker .folder-chip-name { overflow: hidden; text-overflow: ellipsis; }
+.folder-count { margin-inline-start: auto; font-variant-numeric: tabular-nums; opacity: .7; }
+.folder-sheet .history-tab { flex: none; min-height: 44px; }

@@ -1210,7 +1210,6 @@
   },
   "folders": {
     "play_newest": "최신 영상 재생",
-    "by_chat": "채팅별",
     "add_to_home": "홈에 추가",
     "no_videos": "아직 동영상이 없습니다",
     "newest_from": "채팅 {count}개의 최신 항목",
@@ -1244,7 +1243,12 @@
     "icon_travel": "여행",
     "icon_tv": "TV",
     "icon_video": "동영상",
-    "icon_work": "업무"
+    "icon_work": "업무",
+    "videos_in": "{name}의 동영상",
+    "by_chat": "채팅별",
+    "open_here": "TMPlayer를 여기서 열기",
+    "hide": "폴더 숨기기",
+    "hidden": "{name} 숨김"
   },
   "format": {
     "eta_almost": "거의 다 됐어요",

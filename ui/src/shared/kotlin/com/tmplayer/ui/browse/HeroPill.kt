@@ -142,6 +142,7 @@ fun HeroPill(
         small -> 16.dp
         inRow -> 20.dp
         hero -> HERO_HOME_SIDE_PAD
+        (compact || large) && LocalSqueezedPill.current -> HERO_SQUEEZED_SIDE_PAD
         compact -> HERO_COMPACT_SIDE_PAD
         tvLarge -> HERO_TV_SIDE_PAD
         large -> 26.dp
@@ -277,6 +278,10 @@ const val HERO_DETAILS_ALPHA = 0.15f
 internal val HERO_COMPACT_MIN = 160.dp
 internal val HERO_COMPACT_MAX = 200.dp
 internal val HERO_COMPACT_SIDE_PAD = 12.dp
+internal val HERO_SQUEEZED_SIDE_PAD = 8.dp
+
+/** Set by a row too narrow for its buttons (DR-1): Play gives up side padding before a button leaves. */
+internal val LocalSqueezedPill = androidx.compose.runtime.compositionLocalOf { false }
 
 /** On a tablet or a phone on its side, a full-width pill would be a bar; this is its widest. */
 private val HERO_PILL_MAX = 420.dp

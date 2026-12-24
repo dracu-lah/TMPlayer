@@ -4,7 +4,7 @@
 // Back), and so does a press on the backdrop. Only one is ever open: a second ask while it is up
 // gets the first one's answer. The page keeps no host for it: it is drawn into the body on the first
 // ask and its markup comes out again when the answer is in.
-import { createEffect, createSignal, onMount, Show } from 'solid-js'
+import { createEffect, createSignal, on, onMount, Show } from 'solid-js'
 import { render } from 'solid-js/web'
 import { t } from '../i18n'
 import { locked } from '../accounts'
@@ -66,18 +66,21 @@ export function askConfirm(options: ConfirmOptions): Promise<boolean> {
 }
 
 function ConfirmDialog() {
-    return <Show when={pending()} keyed>{(p) => <Question p={p} />}</Show>
+    // Not keyed: asked again while the last one still fades, the same dialog turns round from where it is.
+    return <Show when={pending()}>{(p) => <Question p={p()} />}</Show>
 }
 
 function Question(props: { p: Pending }) {
-    const o = props.p.options
+    const o = () => props.p.options
     let dialog!: HTMLDialogElement
     let cancel!: HTMLButtonElement
     let yes = false
     // Where the browser has no modal dialog (iOS before 15.4) the question is shown in place and Tab is kept inside by hand.
     const [native, setNative] = createSignal(true)
-    onMount(() => {
-        holdClose(dialog, working)
+    const open = () => {
+        yes = false
+        done = false
+        dialog.removeAttribute('aria-hidden')
         setNative(openModal(dialog))
         // Cancel first, on every form: a key press or the remote's OK on the open dialog keeps everything.
         try {
@@ -85,16 +88,21 @@ function Question(props: { p: Pending }) {
         } catch {}
         // Whatever happened, the question is either open or answered, never stuck.
         if (!isOpen(dialog)) finish()
+    }
+    onMount(() => {
+        holdClose(dialog, working)
+        open()
     })
+    createEffect(on(() => props.p, open, { defer: true }))
     createEffect(() => {
-        if (o.closeWhen?.() && isOpen(dialog)) dialog.close()
+        if (o().closeWhen?.() && isOpen(dialog)) dialog.close()
     })
     const confirm = async () => {
         if (working()) return
-        if (o.run) {
+        if (o().run) {
             setWorking(true)
             try {
-                await o.run()
+                await o().run!()
             } catch {}
         }
         yes = true
@@ -105,18 +113,20 @@ function Question(props: { p: Pending }) {
     }
     let done = false
     const finish = () => {
-        if (done) return
+        // A close still queued from the last question must not answer the one now open.
+        if (done || (isOpen(dialog) && !working())) return
         done = true
         // The answer goes out at once; the closed dialog stays in the page only while it fades (styles.css).
         props.p.answered = true
         dialog.setAttribute('aria-hidden', 'true')
         props.p.settle(yes)
-        setTimeout(() => pending() === props.p && setPending(null), LEAVE_MS)
+        const answered = props.p
+        setTimeout(() => pending() === answered && setPending(null), LEAVE_MS)
     }
     return (
         <dialog
             classList={{ 'confirm confirm-ask': true, 'confirm-fallback': !native() }}
-            data-while-locked={o.whileLocked ? '' : undefined}
+            data-while-locked={o().whileLocked ? '' : undefined}
             ref={dialog}
             aria-labelledby="confirm-title"
             aria-describedby="confirm-message"
@@ -136,17 +146,17 @@ function Question(props: { p: Pending }) {
                 next.focus()
             }}
         >
-            <h2 id="confirm-title">{o.title}</h2>
-            <p id="confirm-message">{o.message}</p>
-            <Show when={o.detail}>
-                <p class="muted">{o.detail}</p>
+            <h2 id="confirm-title">{o().title}</h2>
+            <p id="confirm-message">{o().message}</p>
+            <Show when={o().detail}>
+                <p class="muted">{o().detail}</p>
             </Show>
             <div class="confirm-buttons">
                 <button class="link" type="button" ref={cancel} disabled={working()} onClick={() => dialog.close()}>
                     {t('common.cancel')}
                 </button>
-                <button class={o.danger === false ? 'primary' : 'primary danger'} type="button" disabled={working()} onClick={confirm}>
-                    {working() && o.busy ? o.busy : o.confirm}
+                <button class={o().danger === false ? 'primary' : 'primary danger'} type="button" disabled={working()} onClick={confirm}>
+                    {working() && o().busy ? o().busy : o().confirm}
                 </button>
             </div>
         </dialog>
