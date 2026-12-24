@@ -2959,11 +2959,13 @@ internal fun TileCaption(
         description ?: text.takeIf { '\u00b7' in it }?.replace(Regex("\\s*\u00b7\\s*"), ", ")
     }
     val spoken = if (read == null) Modifier else Modifier.semantics { contentDescription = read }
+    // Right to left, each fact is isolated so a number stays beside its unit ("270" and "MB").
+    val drawn = com.tmplayer.ui.components.factsLine(text)
     if (isTouch()) {
-        M3Text(text, style = style, color = ink(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = spoken)
+        M3Text(drawn, style = style, color = ink(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = spoken)
     } else {
         // The television's scale already holds every caption style at 14 sp or more (TvTypeScale).
-        androidx.compose.foundation.text.BasicText(text, style = style, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = spoken)
+        androidx.compose.foundation.text.BasicText(drawn, style = style, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = spoken)
     }
 }
 
