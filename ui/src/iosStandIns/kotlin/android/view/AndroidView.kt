@@ -46,6 +46,10 @@ open class View(context: Context?, attrs: AttributeSet?, @Suppress("UNUSED_PARAM
         fun onLongClick(v: View): Boolean
     }
 
+    fun interface OnKeyListener {
+        fun onKey(v: View, keyCode: Int, event: KeyEvent): Boolean
+    }
+
     fun interface OnTouchListener {
         fun onTouch(v: View, event: MotionEvent): Boolean
     }
@@ -639,6 +643,9 @@ open class View(context: Context?, attrs: AttributeSet?, @Suppress("UNUSED_PARAM
         onLongClick = listener
         if (listener != null) isLongClickable = true
     }
+
+    /** No key reaches a View on iOS (an iPad keyboard's go to the activity), so nothing calls it. */
+    fun setOnKeyListener(@Suppress("UNUSED_PARAMETER") listener: OnKeyListener?) {}
 
     fun setOnTouchListener(listener: OnTouchListener?) {
         onTouch = listener
