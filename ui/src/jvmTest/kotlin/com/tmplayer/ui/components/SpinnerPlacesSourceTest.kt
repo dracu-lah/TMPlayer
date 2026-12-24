@@ -44,6 +44,8 @@ class SpinnerPlacesSourceTest {
         // A one-line status: words say what runs, and nothing of a known shape follows in that place.
         "WorkStatusLine.kt" to 3,
         "WorkStatusLine.tsx" to 1,
+        // The forgotten PIN dialog, while Telegram is asked: a line of words beside it.
+        "Profiles.tsx" to 1,
         "GlobalStatusLine.kt" to 1,
         "ConnectionBanner.kt" to 1,
         "ConnectionStatus.kt" to 2,
