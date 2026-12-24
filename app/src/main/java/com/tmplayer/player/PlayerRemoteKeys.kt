@@ -290,6 +290,18 @@ object PlayerRemoteKeys {
         }
     }
 
+    /**
+     * Whether Back takes the transport row down before it leaves. A panel opened from the row always
+     * gets its press. On a television the row does too, unless it came by itself at the start
+     * ([cameByItself]); on a phone it does not.
+     */
+    fun backTakesRow(tv: Boolean, panelOpen: Boolean, cameByItself: Boolean): Boolean =
+        panelOpen || (tv && !cameByItself)
+
+    /** [was], until a key other than Back goes down: from then on the row is the viewer's. */
+    fun stillCameByItself(was: Boolean, keyCode: Int, action: Int): Boolean =
+        was && !(action == KeyEvent.ACTION_DOWN && keyCode != KeyEvent.KEYCODE_BACK)
+
     /** The Stop key: the position is saved and the player is left, as Back does. */
     fun isStop(keyCode: Int): Boolean = keyCode == KeyEvent.KEYCODE_MEDIA_STOP
 
