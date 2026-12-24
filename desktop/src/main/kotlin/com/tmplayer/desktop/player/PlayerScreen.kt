@@ -3449,6 +3449,7 @@ private fun PlayerSession.Body(modifier: Modifier) {
                 current.chatTitle.takeIf { it.isNotBlank() },
             ).joinToString("  ·  ")
             castTitle[0] = com.tmplayer.desktop.cast.CastTitle(title, subtitle)
+            val titleLine = rememberPlayerTitle(item, episode)
 
             // The first run's one line about the keys (WP-47), through the hint registry: shown with
             // the controls, once, and never again (a first run only, as the registry allows a hint
@@ -3466,7 +3467,7 @@ private fun PlayerSession.Body(modifier: Modifier) {
                 }
             }
 
-            OverlayLayer(latest, title, subtitle)
+            OverlayLayer(latest, titleLine.text, subtitle)
             CardsLayer(latest)
             SheetsLayer(latest, title, subtitle)
             DialogsLayer(latest)

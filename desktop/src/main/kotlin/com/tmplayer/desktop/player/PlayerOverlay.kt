@@ -167,6 +167,9 @@ import androidx.compose.ui.input.key.type
 import com.tmplayer.ui.components.tipFadeIn
 import com.tmplayer.ui.components.PressButton
 
+/** A title line that ends in its year ([com.tmplayer.data.TitleLine]). */
+private val ENDS_IN_YEAR = Regex("""\(\d{4}\)$""")
+
 /** What a menu entry asks for, beyond the plain [PlayerAction]s. */
 /**
  * The copies of the video playing ([copies], itself among them) and which is playing, for the
@@ -649,7 +652,8 @@ internal fun BoxScope.PlayerOverlay(
                 if (subtitle.isNotBlank()) {
                     Text(subtitle, color = OnArtMuted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Text(title, color = Color.White, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // A name too long for the line is cut in its middle when it ends in the year, which stays.
+                Text(title, color = Color.White, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = if (ENDS_IN_YEAR.containsMatchIn(title)) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis)
                 Spacer(Modifier.height(4.dp))
                 TimesAndBar(positionMs, bufferedMs, status.durationMs, status.chapters, loop, bookmarks, showRemaining, onToggleRemaining, onSeekTo)
                 Spacer(Modifier.height(4.dp))
