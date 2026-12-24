@@ -243,7 +243,13 @@ class WatchCacheRules(
             }
         }
         val cap = CacheShelf.recentCap(rule.totalBytes, rule.freeBytes - toLoad, held.values.sum())
-        if (cap <= 0) evictAllBut(keepFileIds) else { val _ = evictOverCap(cap, keepFileIds) }
+        if (cap <= 0) {
+            val mb = 1_000_000
+            Logger.i(TAG, "One played video is kept: little room, ${rule.freeBytes / mb} MB free of ${rule.totalBytes / mb} MB")
+            evictAllBut(keepFileIds)
+        } else {
+            val _ = evictOverCap(cap, keepFileIds)
+        }
     }
 
     /**
