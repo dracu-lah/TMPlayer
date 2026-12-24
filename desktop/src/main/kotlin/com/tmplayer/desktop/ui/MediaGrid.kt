@@ -1860,7 +1860,7 @@ private val PLAY_KEYS = setOf(Key.Enter, Key.NumPadEnter, Key.Spacebar, Key.P)
 private val TICK_KEYS = setOf(Key.Enter, Key.NumPadEnter, Key.Spacebar)
 // From OsInfo rather than os.name, which the browser build has no answer for: a Mac browser
 // gets Cmd+click and Ctrl+click as the Mac app does.
-private val IS_MAC: Boolean get() = com.tmplayer.desktop.os.OsInfo.isMac
+internal val IS_MAC: Boolean get() = com.tmplayer.desktop.os.OsInfo.isMac
 private const val HOVER_INTENT_MS = 300L
 private const val LOAD_AHEAD = 8
 

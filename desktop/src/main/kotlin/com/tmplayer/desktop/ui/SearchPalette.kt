@@ -717,7 +717,7 @@ private fun buildRows(
 /** A result card's right click: the menu every other card has ([TileMenu]); other lines are left as they are. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun WithVideoMenu(
+internal fun WithVideoMenu(
     state: ShellState,
     group: ResultGroup?,
     chats: Map<Long, com.tmplayer.data.ChatBrief>,

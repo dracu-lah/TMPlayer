@@ -17,6 +17,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.input.key.Key
@@ -120,4 +122,13 @@ class ChatsVideosDesktopTest {
         assertEquals("night train", asked.first())
         assertTrue(asked.toString(), "n" !in asked)
     }
+    @Test
+    fun `a right click on a video opens its menu, not its page`() = page("night", chats, "desktop-chats-search-menu.png") {
+        waitUntil(timeoutMillis = 5_000) { model.state.value.groups.size == 1 && !model.state.value.busy }
+        onNodeWithTag(CHATS_VIDEO_TAG).performMouseInput { rightClick() }
+        waitForIdle()
+        assertEquals(null, shell.detail)
+        onNodeWithText(com.tmplayer.i18n.L.detailOpenDetails).assertExists()
+    }
+
 }

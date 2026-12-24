@@ -68,6 +68,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.isPrimaryPressed
+import androidx.compose.ui.input.pointer.isCtrlPressed
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -77,6 +82,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import com.tmplayer.ui.theme.Focus
 import kotlinx.coroutines.delay
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.sign
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -167,6 +173,8 @@ internal fun FeaturedCarousel(
     topFade: Dp? = null,
     /** False while Home is covered or the window is away: the pages hold and nothing is drawn for them. */
     active: Boolean = true,
+    /** The video's own menu, at a right click or the menu key: Home hands it the card menu's lines. */
+    menu: @Composable (pick: FeaturedPick, playing: MediaItem, open: Boolean, onDismiss: () -> Unit) -> Unit = { _, _, _, _ -> },
 ) {
     Box(modifier.fillMaxWidth().height(height)) {
         if (picks == null) {
@@ -208,8 +216,17 @@ internal fun FeaturedCarousel(
             delay(TOUCH_HOLD_MS)
             touchHeld = false
         }
+        // The pick whose menu is up, and where the pointer asked for it.
+        var menuFor by remember { mutableStateOf<FeaturedPick?>(null) }
+        var menuOpen by remember { mutableStateOf(false) }
+        var menuAt by remember { mutableStateOf(Offset.Zero) }
+        fun openMenu(at: Offset) {
+            menuFor = latest.getOrNull(pager.currentPage) ?: return
+            menuAt = at
+            menuOpen = true
+        }
         val auto = count > 1 && !still
-        val paused = !active || hovered || focusedWithin || dragged || touchHeld
+        val paused = !active || hovered || focusedWithin || dragged || touchHeld || menuOpen
         // Ticks a pixel of the dot's fill at a time ([HeroDwell]), so an idle Home draws nothing between.
         val progress = remember { mutableFloatStateOf(0f) }
         var progressPage by remember { mutableIntStateOf(-1) }
@@ -320,6 +337,10 @@ internal fun FeaturedCarousel(
                 }
                 // Sideways scrolls turn the page here, one per gesture, before the pager could
                 // scroll by them; an upright one is the page's and is left alone.
+                .onPointerEvent(PointerEventType.Press) { event ->
+                    val macContext = IS_MAC && event.keyboardModifiers.isCtrlPressed && event.buttons.isPrimaryPressed
+                    if (event.buttons.isSecondaryPressed || macContext) openMenu(event.changes.first().position)
+                }
                 .onPointerEvent(PointerEventType.Scroll, PointerEventPass.Initial) { event ->
                     if (count < 2) return@onPointerEvent
                     val change = event.changes.firstOrNull() ?: return@onPointerEvent
@@ -332,6 +353,10 @@ internal fun FeaturedCarousel(
                 .onFocusChanged { focusedWithin = it.hasFocus }
                 .onPreviewKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    if (focusedSelf && GridNav.isMenuKey(event)) {
+                        openMenu(Offset.Zero)
+                        return@onPreviewKeyEvent true
+                    }
                     val back = if (rtl) Key.DirectionRight else Key.DirectionLeft
                     val on = if (rtl) Key.DirectionLeft else Key.DirectionRight
                     when {
@@ -408,6 +433,11 @@ internal fun FeaturedCarousel(
                         alpha = (1f - abs(o).coerceIn(0f, 1f) * 2f).coerceIn(0f, 1f)
                     },
                 )
+            }
+            menuFor?.let { pick ->
+                Box(Modifier.align(Alignment.TopStart).absoluteOffset { IntOffset(menuAt.x.roundToInt(), menuAt.y.roundToInt()) }) {
+                    menu(pick, playTarget(pick, watch), menuOpen) { menuOpen = false }
+                }
             }
             // Which page is up, at the foot of the end, level with Play; a click goes to that page.
             // The pages also turn by the arrow keys, a drag, a sideways swipe and the auto advance.
