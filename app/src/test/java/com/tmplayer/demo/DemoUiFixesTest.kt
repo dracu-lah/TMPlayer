@@ -175,6 +175,31 @@ class DemoUiFixesTest {
     }
 
     @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `empty Downloads on a television has the remote on a button`() {
+        com.tmplayer.data.FormFactor.override(true)
+        try {
+            rule.setContent {
+                TMPlayerTheme {
+                    Box(Modifier.fillMaxSize().background(Tone.background)) { DemoDownloadsScreen(onPlay = {}, onBack = {}) }
+                }
+            }
+            val root = rule.activity.window.decorView.parent
+            for ((method, value) in listOf("ensureTouchMode" to false, "windowFocusChanged" to true)) {
+                org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(
+                    root, method,
+                    org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, value),
+                )
+            }
+            rule.waitForIdle()
+            val held = rule.onAllNodes(androidx.compose.ui.test.isFocused() and hasText(L.browseGoToChats)).fetchSemanticsNodes()
+            assertEquals("the button has the remote", 1, held.size)
+        } finally {
+            com.tmplayer.data.FormFactor.override(false)
+        }
+    }
+
+    @Test
     fun `Settings, Account says Leaves the demo once`() {
         rule.setContent {
             TMPlayerTheme {

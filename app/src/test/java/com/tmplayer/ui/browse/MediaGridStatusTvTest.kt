@@ -82,18 +82,20 @@ class MediaGridStatusTvTest {
 
     private fun nameOf(index: Int) = SeriesShelf.tileTitle(videos[index])
 
-    private fun show() {
+    private fun show(backLabel: String? = null) {
         FormFactor.override(true)
         Motion.reduced = true
         PageQueries.cache.put(QueryKey.ChatMedia(chatId), ChatGrid(items = videos, cursors = MediaCursors(), endReached = true))
         rule.setContent {
             TMPlayerTheme {
+                androidx.compose.runtime.CompositionLocalProvider(LocalChatBackLabel provides backLabel) {
                 Box(Modifier.fillMaxSize().background(Tone.background)) {
                     MediaGridScreen(
                         chatId = chatId, chatTitle = "Lantern", chatPhotoFileId = 0, chatMiniThumbnail = null, isFavorite = false,
                         minSizeBytes = 0L, maxSizeBytes = Long.MAX_VALUE, watchProgress = emptyMap(), onToggleFavorite = {}, onPlay = {},
                         telegramConnected = true, offline = false, onOfflineAction = {}, connectionNotice = ConnectionNotice.Hidden,
                     )
+                }
                 }
             }
         }
@@ -108,6 +110,14 @@ class MediaGridStatusTvTest {
         )
         rule.waitUntil(30_000) { rule.onAllNodesWithText(nameOf(0)).fetchSemanticsNodes().isNotEmpty() }
         rule.waitForIdle()
+    }
+
+    @Test
+    fun `the header's Back names the page it goes to`() {
+        val home = chatBackLabel(com.tmplayer.i18n.Translator.load("en"), null)
+        show(home)
+        rule.onNodeWithContentDescription(home).assertExists()
+        assertTrue("not the chats", rule.onAllNodesWithContentDescription(L.gridBackToChats).fetchSemanticsNodes().isEmpty())
     }
 
     @Test

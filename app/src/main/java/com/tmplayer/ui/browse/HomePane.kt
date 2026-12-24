@@ -371,8 +371,9 @@ internal fun HomePane(
             OfflineHomeRows.hero(rows)?.let { listOf(com.tmplayer.data.FeaturedPick(com.tmplayer.data.ShelfEntry.File(it.toMediaItem()))) }.orEmpty()
         }
     }
-    // Until this run's are decided, the last run's pages; after a run with none, none.
-    val noHero = noHeroHeld(savedHero)
+    // Until this run's are decided, the last run's pages; after a run with none, none. A saved Home
+    // with no decision at all (the first start after an update) draws none either.
+    val noHero = noHeroHeld(savedHero, fromSaved)
     val savedPages = rememberSavedPages(savedHero, rows, art)
     // A page the viewer has stays the same video at the same place when the rows are read again.
     val featured = rememberHeldPages(offlineHero ?: if (noHero) emptyList() else onlineFeatured ?: savedPages, rows)
@@ -380,6 +381,8 @@ internal fun HomePane(
     // pages still in the rows would keep every newer one out, start after start.
     val heroKeys = onlineFeatured
         .takeIf { onlineFeatured != null && carouselOn && offlineHero == null && recent?.loaded == true }
+        // Nothing is not noted while pages stand: the next start would open without them.
+        ?.takeIf { it.isNotEmpty() || featured.isNullOrEmpty() }
         ?.map { it.key }
     LaunchedEffect(heroKeys, savedHero == null) { heroKeys?.let(onHero) }
     val hero = carouselOn && (recent != null || offlineHero != null) && featured?.isEmpty() != true
@@ -480,10 +483,12 @@ internal fun HomePane(
     val landing = remember { HomeFolderReturn.landing }
     // The same for a My channels tile.
     val landingChat = remember { HomeChannelReturn.landing }
+    // And for a chat row's See all tile, by the row's key.
+    val landingSeeAll = remember { HomeChannelReturn.seeAll }
     val landingFocus = remember { FocusRequester() }
     // Set once the remote has been put back after the player, which the first row's own focus
     // grab below then leaves alone.
-    val restored = remember { booleanArrayOf(landing != null || landingChat != null) }
+    val restored = remember { booleanArrayOf(landing != null || landingChat != null || landingSeeAll != null) }
     // Each row's tiles, by row key, for putting the remote back into the row it was in.
     val rowFocus = remember { HashMap<String, FocusRequester>() }
     // A row taken off from a hold menu, or put back: the remote goes to the row now in its place.
@@ -945,7 +950,7 @@ internal fun HomePane(
                             is HomeRow.WatchLater -> onSeeWatchLater
                             // Always: the list's page is also where it is renamed, taken off Home or deleted.
                             is HomeRow.Listed -> { { onSeeList(row.listId) } }
-                            is HomeRow.Chat -> { { onOpenChat(row.chatId) } }
+                            is HomeRow.Chat -> { { if (!touch) HomeChannelReturn.seeAll = row.key; onOpenChat(row.chatId) } }
                             is HomeRow.Recent, is HomeRow.FolderVideos -> { { seeAllKey = row.key } }
                             is HomeRow.NewEpisodes, is HomeRow.MyChannels, is HomeRow.Folders -> null
                         }?.takeIf { row.hasMore || row is HomeRow.Listed }
@@ -953,7 +958,12 @@ internal fun HomePane(
                         // video lands, as a television's rows end (user, 2026-10-28); a phone keeps it
                         // on the heading. On the heading it took a press of its own, Up or Right, and
                         // Up stopping there made going up two presses a row.
-                        val seeAllEnd = if (touch || seeAll == null) null else SeeAllEnd(seeAll, poster = row is HomeRow.Recent || row is HomeRow.Chat || row is HomeRow.FolderVideos, label = title)
+                        val seeAllEnd = if (touch || seeAll == null) null else SeeAllEnd(
+                            seeAll,
+                            poster = row is HomeRow.Recent || row is HomeRow.Chat || row is HomeRow.FolderVideos,
+                            label = title,
+                            landing = landingFocus.takeIf { row.key == landingSeeAll },
+                        )
                         // This row's tiles, for the remote to be put back into: back from its See all
                         // page, or from the player.
                         val tilesFocus = remember { FocusRequester() }
@@ -1355,7 +1365,7 @@ internal fun HomePane(
     LaunchedEffect(firstKey, firstReady) {
         // Back from the player the remote goes back where it was (below), and a row arriving
         // above afterwards (Continue watching after a first play) does not move it.
-        if (!touch && (HomeFocusMemory.away || HomeFolderReturn.landing != null || HomeChannelReturn.landing != null || (restored[0] && focusedSpot[0] != null))) return@LaunchedEffect
+        if (!touch && (HomeFocusMemory.away || HomeFolderReturn.landing != null || HomeChannelReturn.landing != null || HomeChannelReturn.seeAll != null || (restored[0] && focusedSpot[0] != null))) return@LaunchedEffect
         if (!touch && firstReady && mayTakeFocus()) {
             // The banner first when there is one: the top of the page is where the remote starts,
             // and a ring on a card under a whole banner was a second thing that looked selected.
@@ -1433,10 +1443,14 @@ internal fun HomePane(
         if (focusedSpot[0] == null) { val _ = runCatching { first.requestFocus() } }
     }
 
-    LaunchedEffect(landing, landingChat, firstReady) {
-        if ((landing == null && landingChat == null) || !firstReady) return@LaunchedEffect
+    LaunchedEffect(landing, landingChat, landingSeeAll, firstReady) {
+        if ((landing == null && landingChat == null && landingSeeAll == null) || !firstReady) return@LaunchedEffect
         val at = listed.indexOfFirst {
-            if (landingChat != null) it is HomeRow.MyChannels else it.key == com.tmplayer.data.HomeOrder.FOLDERS
+            when {
+                landingSeeAll != null -> it.key == landingSeeAll
+                landingChat != null -> it is HomeRow.MyChannels
+                else -> it.key == com.tmplayer.data.HomeOrder.FOLDERS
+            }
         }
         if (!touch && at >= 0) {
             val index = at + if (carousel || (movedHero && at >= heroSlot)) 1 else 0
@@ -1455,6 +1469,7 @@ internal fun HomePane(
         }
         HomeFolderReturn.landing = null
         HomeChannelReturn.landing = null
+        HomeChannelReturn.seeAll = null
         // The tile is gone: the first row, as Home opens.
         if (!touch && focusedSpot[0] == null) { val _ = runCatching { first.requestFocus() } }
     }
@@ -1521,7 +1536,13 @@ private fun ShelfRows(
     onOpenSeries: (Series) -> Unit,
 ) {
     val poster = remember(entries) { SeriesShelf.posterKeys(entries).isNotEmpty() }
-    TileRow(start, end, modifier, endClearance = endClearance, seeAll = seeAll?.copy(width = if (poster) posterWidth(touch) else wideWidth(touch), poster = poster)) {
+    TileRow(
+        start, end, modifier,
+        // Back from the chat its See all opened: the row starts at that tile.
+        row = com.tmplayer.ui.components.rememberAheadListState(if (seeAll?.landing != null) entries.size else 0),
+        endClearance = endClearance,
+        seeAll = seeAll?.copy(width = if (poster) posterWidth(touch) else wideWidth(touch), poster = poster),
+    ) {
         entries(entries, poster, watch, touch, if (isFirstRow) entries.firstOrNull() else null, first, chatTitle, onPlay, onHold, onOpenSeries, tileFocus)
     }
 }
@@ -2036,7 +2057,14 @@ private val TV_SHORTEST_ROW = 160.dp
  * A television's See all at a row's end: what it opens, and its tile's size. [label] is the row's
  * heading, written on the tile under "See all" and spoken with it, so the tile clearly belongs to its row.
  */
-private data class SeeAllEnd(val onClick: () -> Unit, val width: Dp = 0.dp, val poster: Boolean = false, val label: String = "")
+private data class SeeAllEnd(
+    val onClick: () -> Unit,
+    val width: Dp = 0.dp,
+    val poster: Boolean = false,
+    val label: String = "",
+    /** Asks this tile for the remote, on coming back from what it opened. */
+    val landing: FocusRequester? = null,
+)
 
 private const val SEE_ALL_TILE = "see-all"
 
@@ -2054,7 +2082,7 @@ private fun SeeAllTile(end: SeeAllEnd) {
         onClick = end.onClick,
         poster = end.poster,
         showTitle = false,
-        modifier = Modifier.width(end.width),
+        modifier = Modifier.width(end.width).then(end.landing?.let { Modifier.focusRequester(it) } ?: Modifier),
     ) {
         Column(
             // The app's accent, faint over the surface, so it reads as the row's way on without
@@ -2344,9 +2372,13 @@ internal object HomeFolderReturn {
     }
 }
 
-/** A chat opened from a My channels tile on a television: Back comes home to that tile. */
+/** A chat opened from Home on a television: Back comes home to the tile it was opened from. */
 internal object HomeChannelReturn {
+    /** The My channels tile, by chat. */
     var landing: Long? = null
+
+    /** The See all tile of a chat's row, by the row's key. */
+    var seeAll: String? = null
 }
 
 /** How many frames after coming back the remote's place on Home is held against other claims. */
