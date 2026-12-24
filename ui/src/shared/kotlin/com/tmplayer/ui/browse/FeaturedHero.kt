@@ -13,12 +13,16 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
@@ -27,6 +31,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.layout.height
@@ -60,10 +65,14 @@ import com.tmplayer.data.SeriesShelf
 import com.tmplayer.i18n.Messages
 import com.tmplayer.online.MetaExtras
 import com.tmplayer.online.MetaInfo
+import com.tmplayer.online.MetaScore
+import com.tmplayer.online.withProviderScore
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.online.RatingLine
+import com.tmplayer.ui.online.StarRating
 import com.tmplayer.ui.online.rememberMetaExtras
 import com.tmplayer.ui.theme.Motion
+import com.tmplayer.ui.theme.Space
 import com.tmplayer.ui.theme.boundedRedraw
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.rememberMotionAllowed
@@ -85,10 +94,18 @@ import com.tmplayer.ui.theme.rememberReducedMotion
  * "Film  ·  2021  ·  1h 56m left".
  */
 fun featuredFactsLine(pick: FeaturedPick, meta: MetaInfo?, extras: MetaExtras?, s: Messages, leftSec: Long? = null): String {
+    val facts = featuredFacts(pick, meta, extras, s, leftSec)
+    return listOfNotNull(facts.kind, facts.year, facts.genres.joinToString(", ").ifEmpty { null }, facts.length)
+        .joinToString(FACTS_SEPARATOR)
+}
+
+/** The parts of [featuredFactsLine], apart so a row with no room for all of them can drop some. */
+private class FeaturedFacts(val kind: String, val year: String?, val genres: List<String>, val length: String?)
+
+private fun featuredFacts(pick: FeaturedPick, meta: MetaInfo?, extras: MetaExtras?, s: Messages, leftSec: Long?): FeaturedFacts {
     val series = pick.series
     val item = pick.item
     val year = meta?.year ?: item.titleYear ?: SeriesShelf.episodeOf(item).year
-    val genres = extras?.genres?.take(2)?.joinToString(", ")?.ifBlank { null }
     val length = if (leftSec != null && leftSec > 0) {
         s.browseTimeLeft(s.formatter.duration(leftSec))
     } else if (series != null) {
@@ -96,19 +113,73 @@ fun featuredFactsLine(pick: FeaturedPick, meta: MetaInfo?, extras: MetaExtras?, 
     } else {
         (extras?.runtimeMin?.let { it * 60L } ?: item.durationSec.toLong().takeIf { it > 0 })?.let { s.formatter.duration(it) }
     }
-    return listOfNotNull(
+    return FeaturedFacts(
         if (pick.isShow) s.homeFeaturedSeries else s.homeFeaturedFilm,
         year?.toString(),
-        genres,
+        extras?.genres.orEmpty().take(2).filter { it.isNotBlank() },
         length,
-    ).joinToString(FACTS_SEPARATOR)
+    )
+}
+
+/**
+ * A phone's facts and score on one line: the star and the figure, the year, Film or Series, up to
+ * two genres and the length. Where that is too wide the second genre goes, then the first, then
+ * Film or Series; never the score, the year or the length. Only a line that still does not fit
+ * (very large text on a narrow phone) goes on to a second one.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ScoredFacts(facts: FeaturedFacts, score: MetaScore?, textAlign: TextAlign) {
+    val s = LocalStrings.current
+    val style = MaterialTheme.typography.bodyMedium
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val room = constraints.maxWidth
+        fun parts(genres: Int, kind: Boolean) = listOfNotNull(
+            facts.year,
+            facts.kind.takeIf { kind },
+            facts.genres.take(genres).joinToString(", ").ifEmpty { null },
+            facts.length,
+        )
+        fun width(text: String) = measurer.measure(text, style, softWrap = false).size.width
+        fun fits(parts: List<String>): Boolean {
+            val value = score?.outOfTen
+            var total = parts.sumOf { width(it) }
+            var count = parts.size
+            if (value != null) {
+                total += with(density) { style.fontSize.roundToPx() + Space.X1.roundToPx() } + width(s.formatter.decimal(value, 1))
+                count++
+            }
+            // A pixel a part of slack: each is rounded on its own.
+            return total + (count - 1).coerceAtLeast(0) * width(FACTS_SEPARATOR) + count <= room
+        }
+        val line = (facts.genres.size downTo 0).map { parts(it, kind = true) }.firstOrNull(::fits)
+            ?: parts(genres = 0, kind = false)
+        FlowRow(
+            Modifier.fillMaxWidth().testTag(FEATURED_FACTS_TAG).semantics(mergeDescendants = true) {},
+            horizontalArrangement = if (textAlign == TextAlign.Center) Arrangement.Center else Arrangement.Start,
+        ) {
+            val scored = score?.outOfTen != null
+            if (score != null && scored) StarRating(score, style = style)
+            line.forEachIndexed { i, part ->
+                // The separator goes with the part after it, so a break never leaves one behind.
+                Row {
+                    if (scored || i > 0) Text(FACTS_SEPARATOR, style = style, color = Tone.text, maxLines = 1, softWrap = false)
+                    Text(part, style = style, color = Tone.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
 }
 
 /**
  * The facts line and, where the provider has one, the overview cut to [overviewLines] lines, under
  * a carousel page's name. The words stand on the page's own ground, so they take the page's
  * text colours in either theme. The extras are asked for here, once per title, and kept with the
- * rest of the answers; until they arrive the line has what the name and Telegram say.
+ * rest of the answers; until they arrive the line has what the name and Telegram say. With
+ * [scoreOnFacts] (a phone) the score opens the facts line ([ScoredFacts]) instead of taking a row
+ * of its own, so nothing under it moves when it arrives.
  */
 @Composable
 fun FeaturedInfo(
@@ -121,9 +192,10 @@ fun FeaturedInfo(
     leftSec: Long? = null,
     /** What the provider has beyond the name; only a test gives it, the page asks for it here. */
     extras: MetaExtras? = rememberMetaExtras(meta),
+    scoreOnFacts: Boolean = false,
 ) {
     val s = LocalStrings.current
-    val facts = remember(pick, meta, extras, s, leftSec) { featuredFactsLine(pick, meta, extras, s, leftSec) }
+    val provider = meta?.provider ?: com.tmplayer.online.MetaProvider.Tmdb
     val overview = meta?.overview?.trim().orEmpty()
     // No spacedBy: a gap above a part that is not drawn would be a gap with nothing under it, so
     // each part carries its own gap above it.
@@ -134,15 +206,22 @@ fun FeaturedInfo(
             else -> Alignment.Start
         },
     ) {
-        Text(
-            facts,
-            style = MaterialTheme.typography.bodyMedium,
-            color = Tone.text,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = textAlign,
-        )
-        extras?.let { RatingLine(it, Modifier.padding(top = INFO_GAP), meta?.provider ?: com.tmplayer.online.MetaProvider.Tmdb) }
+        if (scoreOnFacts) {
+            val facts = remember(pick, meta, extras, s, leftSec) { featuredFacts(pick, meta, extras, s, leftSec) }
+            val score = remember(extras, provider) { extras?.let { MetaScore.rating(it.withProviderScore(provider).scores) } }
+            ScoredFacts(facts, score, textAlign)
+        } else {
+            val facts = remember(pick, meta, extras, s, leftSec) { featuredFactsLine(pick, meta, extras, s, leftSec) }
+            Text(
+                facts,
+                style = MaterialTheme.typography.bodyMedium,
+                color = Tone.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = textAlign,
+            )
+            extras?.let { RatingLine(it, Modifier.padding(top = INFO_GAP), provider) }
+        }
         if (overview.isNotEmpty() && overviewLines > 0) {
             val style = MaterialTheme.typography.bodyMedium
             Text(
@@ -465,6 +544,8 @@ const val DOT_FILL_TAG = "carouselDotFill"
 val DotFillFraction = androidx.compose.ui.semantics.SemanticsPropertyKey<() -> Float>("dotFillFraction")
 
 private const val FACTS_SEPARATOR = "  ·  "
+
+internal const val FEATURED_FACTS_TAG = "featuredFacts"
 
 /** A page not up: a quiet mark, still visible over a picture's fade. */
 private const val OFF_ALPHA = 0.32f
