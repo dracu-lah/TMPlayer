@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.LayoutDirection
 import com.tmplayer.data.Effects
 import com.tmplayer.ui.components.CloseButton
@@ -63,6 +64,8 @@ import com.tmplayer.ui.theme.TMPlayerTheme
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.Tv
 import kotlinx.coroutines.flow.Flow
+
+internal const val EPISODES_SIDE_PANEL = "episodesSidePanel"
 
 /**
  * The player's episode list (CP40) over the dimmed video: the shared [EpisodesPanel] in a bottom
@@ -181,6 +184,8 @@ class PlayerEpisodes(
                 }
                 .width(width + endInset)
                 .fillMaxHeight()
+                // Pushed off its edge by a finger; a television has no finger.
+                .then(if (touch) Modifier.testTag(EPISODES_SIDE_PANEL).pushAway(shown.value != null, ::close) else Modifier)
                 .then(if (tvSafe) Modifier.padding(end = Tv.SafeH, top = Tv.SafeV, bottom = Tv.SafeV) else Modifier),
         ) {
             Box(

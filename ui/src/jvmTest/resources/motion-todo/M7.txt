@@ -1,4 +1,0 @@
-# M7: bare motion left before MS-1. Only shrinks; delete with the task.
-app/src/main/java/com/tmplayer/player/BackendEngine.kt 1
-app/src/main/java/com/tmplayer/player/FineTimeBar.kt 2
-app/src/main/java/com/tmplayer/player/PlayerControls.kt 1

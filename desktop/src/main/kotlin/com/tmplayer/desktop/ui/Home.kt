@@ -520,6 +520,14 @@ internal fun HomeRowsView(
                     verticalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
                     val hero: @Composable (Dp, Dp?) -> Unit = { height, topFade ->
+                        val heroDetails: (com.tmplayer.data.FeaturedPick) -> Unit = { pick ->
+                            val show = com.tmplayer.data.HomeFeatured.showOf(pick, rows)
+                            if (show != null) {
+                                openSeries = show
+                            } else {
+                                state.openDetail(DetailRequest(pick.item, titles[pick.item.chatId].orEmpty(), outsideChat = true))
+                            }
+                        }
                         FeaturedCarousel(
                             picks = featured,
                             height = height,
@@ -529,13 +537,12 @@ internal fun HomeRowsView(
                             watch = watch,
                             chatTitle = { titles[it].orEmpty() },
                             onPlay = { state.openPlayer(it, startFromBeginning = false) },
-                            onDetails = { pick ->
-                                val show = com.tmplayer.data.HomeFeatured.showOf(pick, rows)
-                                if (show != null) {
-                                    openSeries = show
-                                } else {
-                                    state.openDetail(DetailRequest(pick.item, titles[pick.item.chatId].orEmpty(), outsideChat = true))
-                                }
+                            onDetails = heroDetails,
+                            menu = { pick, playing, open, onDismiss ->
+                                TileMenu(
+                                    state, playing, titles[playing.chatId].orEmpty(), expanded = open, onDismiss = onDismiss,
+                                    extra = null, watchedToggle = watch.finished(playing), onDetails = { heroDetails(pick) },
+                                )
                             },
                         )
                     }

@@ -17,7 +17,7 @@ class MotionGuardTest {
         .first { it.resolve("docs/agents/motion.md").isFile }
 
     private val kotlin = Regex(
-        """\b(tween|spring)\s*(<[^<>()]*>)?\(|setDuration\s*\(|\.setDuration|\b\w*Interpolator\s*\(""" +
+        """\b(tween|spring)\s*(<[^<>()]*>)?\(|setDuration\s*\((?!\s*duration\b)|\b\w*Interpolator\s*\(""" +
             """|CubicBezierEasing\s*\(|durationMillis\s*=\s*\d|\bkeyframes\s*[<({]|\.duration\s*=\s*\d""" +
             """|\b(fadeIn|fadeOut|scaleIn|scaleOut|expandIn|shrinkOut|expandVertically|expandHorizontally|shrinkVertically|shrinkHorizontally)\(\s*\)""",
     )
@@ -91,6 +91,9 @@ class MotionGuardTest {
         for (line in listOf("transition: opacity 120ms", "animation: x .3s linear", "cubic-bezier(0,0,1,1)")) assertTrue(line, css.containsMatchIn(line))
         assertTrue(!css.containsMatchIn("transition: opacity var(--fade-in) var(--settle)"))
         assertTrue(!kotlin.containsMatchIn("Motion.enter(Motion.Role.Part, shown)"))
+        // A video's length is not a motion.
+        assertTrue(!kotlin.containsMatchIn("timeBar.setDuration(duration)"))
+        assertTrue(!kotlin.containsMatchIn(".setDurationUs(length)"))
         assertTrue(xml.containsMatchIn("""android:duration="200""""))
     }
 }

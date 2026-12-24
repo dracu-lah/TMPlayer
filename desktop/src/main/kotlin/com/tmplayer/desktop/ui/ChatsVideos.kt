@@ -115,15 +115,17 @@ internal fun desktopChatsVideoRows(
         onFilters = { state.searchEverywhere(query) },
         button = { label, onClick -> TextButton(onClick = onClick) { Text(label) } },
     ) { group, modifier ->
-        SearchResultCard(
-            group = group,
-            chats = briefs,
-            progress = { item -> watch.point(item)?.fraction },
-            modifier = modifier
-                .clip(RoundedCornerShape(Corner.Medium))
-                .testTag(CHATS_VIDEO_TAG)
-                // no-press: a list row, as the chat rows above it
-                .clickable { com.tmplayer.ui.components.SensitiveGate.openOrReveal(group.asItem()) { open(group) } },
-        )
+        WithVideoMenu(state, group, briefs, watch.finished, onDetails = { open(group) }) {
+            SearchResultCard(
+                group = group,
+                chats = briefs,
+                progress = { item -> watch.point(item)?.fraction },
+                modifier = modifier
+                    .clip(RoundedCornerShape(Corner.Medium))
+                    .testTag(CHATS_VIDEO_TAG)
+                    // no-press: a list row, as the chat rows above it
+                    .clickable { com.tmplayer.ui.components.SensitiveGate.openOrReveal(group.asItem()) { open(group) } },
+            )
+        }
     }
 }

@@ -5,6 +5,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.positionInParent
+import com.tmplayer.ui.components.glideSlot
+import com.tmplayer.ui.components.glideMark
+import com.tmplayer.ui.components.GlideMark
 import com.tmplayer.ui.components.Micro
 import com.tmplayer.ui.components.tvPressScale
 import com.tmplayer.ui.components.pressScale
@@ -400,12 +403,26 @@ fun SeasonStopTabs(
     ) {
         Box(Modifier.weight(1f)) {
             val room = rememberGlideRoom()
+            val mark = remember { GlideMark() }
+            val underlineColor = Tone.primaryAction
             EdgeStep(start = 24.dp + room, end = 24.dp + room, enabled = tv) {
                 Row(
                     Modifier
                         .then(if (tv) Modifier.focusProperties { onEnter = { chosenFocus.requestFocus() } } else Modifier)
                         .glideJumps(horizontal = true).overhang(room)
-                        .horizontalScroll(scroll).padding(horizontal = room),
+                        .horizontalScroll(scroll).padding(horizontal = room)
+                        // The chosen season's underline, gliding to the season picked.
+                        .glideMark(mark, over = true) { rect, alpha ->
+                            val barH = 2.5.dp.toPx()
+                            val barW = (rect.width - 20.dp.toPx()).coerceAtLeast(12.dp.toPx())
+                            drawRoundRect(
+                                color = underlineColor,
+                                topLeft = Offset(rect.left + (rect.width - barW) / 2f, rect.bottom - barH),
+                                size = Size(barW, barH),
+                                cornerRadius = CornerRadius(barH / 2f, barH / 2f),
+                                alpha = alpha,
+                            )
+                        },
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -416,7 +433,6 @@ fun SeasonStopTabs(
                         val chosen = season.number == selected
                         val held = season.state == EpisodeGuide.State.InChat
                         LaunchedEffect(focused) { if (focused && tv) onSelect(season.number) }
-                        val underlineColor = Tone.primaryAction
                         val shape = RoundedCornerShape(Corner.Small)
                         val fill = when {
                             focused -> Tone.focusFill
@@ -439,20 +455,8 @@ fun SeasonStopTabs(
                                 .clip(shape)
                                 .background(fill)
                                 .focusRing(focused, shape)
-                                .drawWithContent {
-                                    drawContent()
-                                    if (chosen && !focused) {
-                                        val barH = 2.5.dp.toPx()
-                                        val inset = 10.dp.toPx()
-                                        val barW = (size.width - inset * 2f).coerceAtLeast(12.dp.toPx())
-                                        drawRoundRect(
-                                            color = underlineColor,
-                                            topLeft = Offset((size.width - barW) / 2f, size.height - barH),
-                                            size = Size(barW, barH),
-                                            cornerRadius = CornerRadius(barH / 2f, barH / 2f),
-                                        )
-                                    }
-                                }
+                                // A focused tab has its own fill; the underline stands under the chosen one.
+                                .glideSlot(mark, chosen && !focused)
                                 .semantics {
                                     role = Role.Tab
                                     this.selected = chosen
