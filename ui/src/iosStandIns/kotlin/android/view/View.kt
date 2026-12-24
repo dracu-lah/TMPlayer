@@ -303,6 +303,8 @@ class WindowManager {
         var rotationAnimation: Int = 0
 
         companion object {
+            /** Set by a page on its way out; no iOS dialog has a window to set it on (DialogWindowProvider). */
+            const val FLAG_NOT_FOCUSABLE = 0x00000008
             const val FLAG_KEEP_SCREEN_ON = 0x00000080
             const val FLAG_DIM_BEHIND = 0x00000002
             const val FLAG_SECURE = 0x00002000

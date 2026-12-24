@@ -56,8 +56,9 @@ These are easy to miss because they are not in a file called "deploy":
 - **The pre-push hook** (`.githooks/pre-push`, via `core.hooksPath`) runs `scripts/ci-local.sh` on
   the maintainer's machine before any push (2026-12-09: kept short). It runs the groups for what changed:
   a push of test files only runs those test classes; the web group is the type check, the node tests and a
-  smoke set of four e2e specs (about 3 minutes, not the 25 of the whole suite); Kotlin for iOS is left to the
-  Apple CI and `--all`. `scripts/ci-local.sh --all` (or `--full`) runs everything, WebKit and iOS included.
+  smoke set of four e2e specs (about 3 minutes, not the 25 of the whole suite); Kotlin for iOS is compiled
+  (about 5 minutes, no linking) when a change could break it. `scripts/ci-local.sh --all` (or `--full`)
+  runs everything, WebKit included.
   While working, `scripts/ci-local.sh --fast` (about 3 minutes: dash check, Kotlin compiles, web type
   check and node tests) catches the broken build early; a fast pass is not recorded, so the hook still
   runs the full gate. `SKIP_LOCAL_CI=1 git push` skips it; use that only for changes that cannot affect a build, such as

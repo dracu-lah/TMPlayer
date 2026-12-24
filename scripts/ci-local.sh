@@ -2,7 +2,7 @@
 # The checks CI used to run on every push, run here first (docs/agents/CI-LOCAL-PLAN.md).
 #
 #   scripts/ci-local.sh              what changed against origin/main (what the pre-push hook runs)
-#   scripts/ci-local.sh --all        every group, whatever changed, and the full versions (WebKit, iOS compile, debug APK, the whole e2e)
+#   scripts/ci-local.sh --all        every group, whatever changed, and the full versions (WebKit, debug APK, the whole e2e)
 #   scripts/ci-local.sh --fast       about 3 minutes: dash check, Kotlin compiles, web type check and node tests.
 #                                    No unit-test run of core/ui/app and no e2e. A fast pass is NOT recorded as a
 #                                    pass, so the hook still runs the full gate. Use it while working.
@@ -92,8 +92,9 @@ if [ "$mode" != named ]; then
       fi
     fi
   fi
-  # Kotlin for iOS is compiled by the Apple CI and the nightly run; --all and --full add it here (it took 5 minutes).
-  [ "$FULL" = 1 ] && has '^(ios|iosApp|altstore)/|^(core|ui)/src/|^app/src/main/(java|res)/|^scripts/ios-setup\.sh$|^gradle/|^(build|settings)\.gradle\.kts$|^gradle\.properties$' && want+=(ios)
+  # Kotlin for iOS is compiled before every push that could break it (about 5 minutes): :ios copies
+  # Android's screens and player and lists their files, so a change under app/ alone can break it.
+  has '^(ios|iosApp|altstore)/|^(core|ui)/src/|^app/src/main/(java|res)/|^scripts/ios-setup\.sh$|^gradle/|^(build|settings)\.gradle\.kts$|^gradle\.properties$' && want+=(ios)
   has '^(webapp|core)/|^gradle/|^(build|settings)\.gradle\.kts$|^gradle\.properties$' && want+=(web)
   has '^site/|^scripts/site-' && want+=(site)
 fi

@@ -71,6 +71,11 @@ val generateBuildInfo = tasks.register("generateBuildInfo") {
         .flatMap { Regex("<dimen\\s+name=\"([a-z0-9_]+)\"").findAll(it.readText()).map { m -> m.groupValues[1] }.toList() }
         .distinct().sorted()
     inputs.property("dimens", dimens)
+    // The window styles FloatingWindow and the TV's account sheet name. A dot is an underscore, as in Android's R.
+    val styles = res.resolve("values").listFiles().orEmpty().filter { it.extension == "xml" }
+        .flatMap { Regex("<style\\s+name=\"([A-Za-z0-9_.]+)\"").findAll(it.readText()).map { m -> m.groupValues[1].replace('.', '_') }.toList() }
+        .distinct().sorted()
+    inputs.property("styles", styles)
     inputs.property("promo", promo)
     outputs.dir(out)
     doLast {
@@ -258,6 +263,10 @@ val generateBuildInfo = tasks.register("generateBuildInfo") {
                 dimens.forEachIndexed { index, name -> appendLine("        const val $name = ${0x7F070000 + index}") }
                 appendLine("    }")
                 appendLine()
+                appendLine("    object style {")
+                styles.forEachIndexed { index, name -> appendLine("        const val $name = ${0x7F100000 + index}") }
+                appendLine("    }")
+                appendLine()
                 appendLine("    object id {")
                 viewIds.forEachIndexed { index, name -> appendLine("        const val $name = ${0x7F0B0000 + index}") }
                 appendLine("    }")
@@ -370,6 +379,8 @@ val androidScreensForIos = tasks.register<Sync>("androidScreensForIos") {
             "VersionFacts",
             // Storage size formatting through Android's Formatter; iOS twin in AndroidSystemOnIos.kt.
             "AndroidSizeText",
+            // Android 14's data transfer job, scheduled by DownloadService alone.
+            "DownloadJob",
         ).forEach { exclude("com/tmplayer/data/$it.kt") }
     }
     // The build flavour without a store: no Play updates, no Play billing (the same no-op providers).
@@ -508,6 +519,8 @@ val androidPlayerForIos = tasks.register<Sync>("androidPlayerForIos") {
             "SessionPrivacy", "BrightnessCarry", "SteadyRefreshRate",
             // The engine chip's popover (Auto, HW, SW), which replaced the engine sheet (2026-12-12).
             "EnginePopover",
+            // The press sink of the player's Views and the pull down into the small window.
+            "PressSink", "PlayerPull",
             "BareText",
             "browse/SubtitleBrowser", "browse/SubtitleBrowserSheet", "browse/StorageRoots",
         )
