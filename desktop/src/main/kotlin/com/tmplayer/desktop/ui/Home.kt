@@ -498,7 +498,7 @@ internal fun HomeRowsView(
                 return@Column
             }
             BoxWithConstraints(Modifier.fillMaxSize()) {
-                val sizes = CardSizes.of(state.posterWidth, maxWidth - side * 2)
+                val sizes = CardSizes.of(state.posterWidth, maxWidth - side * 2, landscape = com.tmplayer.ui.components.LocalLandscapeCards.current)
                 LazyColumn(
                     Modifier.fillMaxSize().homeEndScrolls(list).remembersRemoteItem(),
                     state = list,
@@ -750,7 +750,7 @@ private fun RowPage(
         val fed = feed?.state?.collectAsState()?.value
         LaunchedEffect(feed, row) { (feed ?: return@LaunchedEffect).reshape(row) }
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val sizes = CardSizes.of(state.posterWidth, maxWidth - side * 2, peek = false)
+            val sizes = CardSizes.of(state.posterWidth, maxWidth - side * 2, peek = false, landscape = com.tmplayer.ui.components.LocalLandscapeCards.current)
             val fedEntries = fed?.entries
             // Each kind of card in its own grid, a row of cells at a time, so the grid stays lazy.
             val sections: List<Pair<Dp, List<Pair<String, @Composable () -> Unit>>>> = remember(row, art, sizes, fedEntries) {
@@ -806,7 +806,7 @@ private fun RowPage(
                         com.tmplayer.ui.components.PageFoot(fed.loading, fed.failure, onRetry = feed::loadMore) {
                             // A line of placeholder cards shaped as the page's last grid, where the next ones land.
                             val width = sections.lastOrNull()?.first ?: sizes.card
-                            val poster = width == sizes.poster
+                            val poster = width == sizes.poster && sizes.poster != sizes.card
                             val shimmer = com.tmplayer.ui.components.rememberShimmer()
                             Row(horizontalArrangement = Arrangement.spacedBy(CARD_GAP)) {
                                 repeat(sizes.columnsFor(width)) { index ->
@@ -1067,7 +1067,7 @@ private data class CardSizes(val card: Dp, val wide: Dp, val poster: Dp, private
     fun columnsFor(width: Dp): Int = (((available + CARD_GAP) / (width + CARD_GAP)).toInt()).coerceAtLeast(1)
 
     companion object {
-        fun of(base: Dp, available: Dp, peek: Boolean = true): CardSizes {
+        fun of(base: Dp, available: Dp, peek: Boolean = true, landscape: Boolean = false): CardSizes {
             fun fit(size: Dp): Dp {
                 if (available <= 0.dp) return size
                 val slice = if (peek) PEEK else 0f
@@ -1076,7 +1076,8 @@ private data class CardSizes(val card: Dp, val wide: Dp, val poster: Dp, private
                 val fits = ((available + CARD_GAP) / (size + CARD_GAP) - slice).toInt().coerceAtLeast(1)
                 return listOf(fits, fits + 1).map(::widthFor).minBy { (it - size).value.let(Math::abs) }.coerceAtLeast(size * 0.75f)
             }
-            return CardSizes(fit(base), fit(base * CONTINUE_SHARE), fit(base * POSTER_SHARE), available)
+            // Card shape set to Landscape: a poster card is as wide as any other.
+            return CardSizes(fit(base), fit(base * CONTINUE_SHARE), fit(if (landscape) base else base * POSTER_SHARE), available)
         }
     }
 }
