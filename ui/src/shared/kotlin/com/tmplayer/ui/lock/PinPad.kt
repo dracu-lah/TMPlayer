@@ -57,6 +57,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -559,6 +561,15 @@ private fun PadKey(
         !enabled -> Tone.muted
         else -> Tone.text
     }
+    // A television never steps a word under 14 sp: where "Abbrechen" does not fit at that, the key is
+    // the cross, named for TalkBack and in its tooltip.
+    val measurer = rememberTextMeasurer()
+    val wordStyle = MaterialTheme.typography.labelLarge.copy(fontSize = TV_WORD_FLOOR)
+    val room = with(LocalDensity.current) { (size - WORD_PADDING * 2).roundToPx() }
+    val cross = small && tv && icon == null &&
+        remember(label, wordStyle, room) { measurer.measure(label, wordStyle, maxLines = 1, softWrap = false).size.width > room }
+    @Suppress("NAME_SHADOWING")
+    val icon = if (cross) TmIcons.Close else icon
     // A key drawn as a glyph (the backspace) has its name in a tooltip; a digit or a word says
     // what it is already.
     if (icon != null) {
@@ -608,8 +619,8 @@ private fun PadKeyBody(
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Clip,
-                autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = MaterialTheme.typography.labelLarge.fontSize),
-                modifier = Modifier.padding(horizontal = 6.dp),
+                autoSize = TextAutoSize.StepBased(minFontSize = if (tv) TV_WORD_FLOOR else 9.sp, maxFontSize = MaterialTheme.typography.labelLarge.fontSize),
+                modifier = Modifier.padding(horizontal = WORD_PADDING),
             )
             else -> Text(
                 label,
@@ -621,6 +632,11 @@ private fun PadKeyBody(
         }
     }
 }
+
+/** Ten feet away, no word of the pad is smaller. */
+private val TV_WORD_FLOOR = 14.sp
+
+private val WORD_PADDING = 6.dp
 
 /** The digit a key stands for: the top row, the number pad, and a remote's number keys. */
 internal fun digitOf(key: Key): Char? = when (key) {
