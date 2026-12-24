@@ -1569,9 +1569,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // file, since stopping the player leaves TDLib fetching (3.5 MB/s on the 1 GB TV after the
         // sheet was up, 2026-10-23).
         player?.stop()
-        if (fileId > 0 && !OfflineDownloads.isDownloading(fileId)) {
+        if (fileId > 0) {
             val id = fileId
-            lifecycleScope.launch { Td.cancelDownload(id) }
+            lifecycleScope.launch { cancelUnlessFetching(id) { Td.cancelDownload(id) } }
         }
         decoderPlan = null
         beyondDevice = true
@@ -8260,11 +8260,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun stopPieceDownloads() {
         val ids = heldPieceIds.ifEmpty { pieceBounds.map { it.first } }
         for (id in ids) {
-            if (OfflineDownloads.isDownloading(id)) continue
             App.backgroundScope.launch {
                 if (WatchCache.isPlaying(id)) return@launch
                 if (Td.localFileAvailability(id) == LocalFileAvailability.Complete) return@launch
-                val _ = runCatching { Td.cancelDownload(id) }
+                cancelUnlessFetching(id) { Td.cancelDownload(id) }
             }
         }
     }
@@ -11247,7 +11246,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
         // Not [stopDownload], which leaves alone a file this player is still holding, as it is here.
         val id = fileId
-        if (!downloadComplete && id > 0 && !OfflineDownloads.isDownloading(id)) {
+        // Whatever its row says: the queue is held just below, and its stop leaves a file this
+        // player holds alone, so this is the only cancel it gets.
+        if (!downloadComplete && id > 0) {
             App.backgroundScope.launch { val _ = runCatching { Td.cancelDownload(id) } }
         }
         downloadsHeldForTheCard = OfflineDownloads.active.value.values.filter { it.busy }.map { it.fileId }
@@ -13432,15 +13433,13 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (downloadComplete) return
         val id = fileId
         if (id <= 0) return
-        // Not this one: a download the viewer asked to keep is being fetched by the service, and
-        // closing a player that happened to be watching the same file is not a reason to abandon
-        // it. Only the bytes this screen pulled in for itself are the player's to cancel.
-        if (OfflineDownloads.isDownloading(id)) return
         App.backgroundScope.launch {
             // Opened again straight away: the new player's download is the same file, and a late
             // cancel would stop it.
             if (WatchCache.isPlaying(id)) return@launch
-            val _ = runCatching { Td.cancelDownload(id) }
+            // Not one the service is fetching this moment: closing a player that happened to watch
+            // it is no reason to abandon it.
+            cancelUnlessFetching(id) { Td.cancelDownload(id) }
         }
     }
 
