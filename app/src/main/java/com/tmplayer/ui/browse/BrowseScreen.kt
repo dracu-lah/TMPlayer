@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.data.DetailAction
 import com.tmplayer.ui.components.origin
 import com.tmplayer.ui.components.rememberPressSink
 import com.tmplayer.ui.components.Micro
@@ -742,6 +743,15 @@ internal fun BrowseScreen(
             onSelectNone = { ticked = emptySet() },
             onRemove = askRemoveTicked,
             onDone = leaveSelecting,
+            onMore = tickedShown.singleOrNull()?.takeIf { touchHere }?.let { key ->
+                {
+                    when (historyTab) {
+                        HistoryTab.Continue -> mediaMenu = continuing.firstOrNull { SettingsStore.progressKey(it.chatId, it.messageId) == key }
+                        HistoryTab.Watched -> watchedMenu = watchedShown.firstOrNull { it.key == key }
+                        HistoryTab.WatchLater -> laterMenu = laterShown.firstOrNull { it.id == key }
+                    }
+                }
+            },
         )
     }
 
@@ -948,7 +958,8 @@ internal fun BrowseScreen(
                                     pageOpen = details.top != null,
                                     text = { it.cardText() },
                                     onResume = openResume,
-                                    onHold = { mediaMenu = it },
+                                    // On a phone a hold ticks and the bar's dots open the menu (UX-A).
+                                    onHold = { if (touchHere) startSelecting(SettingsStore.progressKey(it.chatId, it.messageId)) else mediaMenu = it },
                                     dayOf = { it.updatedAt },
                                     ticked = tickedOrNull,
                                     onTick = { tick(SettingsStore.progressKey(it.chatId, it.messageId)) },
@@ -968,7 +979,7 @@ internal fun BrowseScreen(
                                     mayTakeFocus = listMayTakeFocus,
                                     pageOpen = details.top != null,
                                     onResume = openLater,
-                                    onHold = { laterMenu = it },
+                                    onHold = { if (touchHere) startSelecting(it.id) else laterMenu = it },
                                     ticked = tickedOrNull,
                                     onTick = { tick(it.id) },
                                     refocusSignal = listRefocus,
@@ -991,7 +1002,7 @@ internal fun BrowseScreen(
                                     mayTakeFocus = listMayTakeFocus,
                                     pageOpen = details.top != null,
                                     onResume = openWatched,
-                                    onHold = { watchedMenu = it },
+                                    onHold = { if (touchHere) startSelecting(it.key) else watchedMenu = it },
                                     dayOf = { it.watchedAt },
                                     dayText = { record, day -> record.cardText(now, day) },
                                     ticked = tickedOrNull,
@@ -1582,35 +1593,44 @@ focusConfirm = true,
     // Back leaves select mode before it leaves the page.
     BackHandler(enabled = selecting) { leaveSelecting() }
 
+    // History's held menus are the video's own, the same as everywhere (UX-B), with the list's Remove.
+    val recordMenu: @Composable (MediaItem, String, String, PageLines, () -> Unit, (Boolean) -> Unit, () -> Unit) -> Unit =
+        { item, title, key, lines, onPlay, onSetWatched, close ->
+            MediaDetailOpened(
+                item = item,
+                chatTitle = title,
+                watched = homeWatch.point(item),
+                finished = homeWatch.finished(item),
+                onPlay = onPlay,
+                onSetWatched = onSetWatched,
+                onDownload = {
+                    if (onDownloadMedia != null) {
+                        onDownloadMedia(item, title)
+                    } else {
+                        panelScope.launch { queueDownloads(panelContext, SettingsStore(panelContext), listOf(item), byPress = true) { title }?.let(onMessage) }
+                    }
+                },
+                onSelectVideos = if (selecting) null else ({ startSelecting(key) }),
+                onOpenChat = chatsNow.firstOrNull { it.id == item.chatId }?.let { chat -> { onOpenChat(chat) } },
+                onDismiss = close,
+                asMenu = true,
+                onOpenDetails = { details.open(item to title) },
+                pageLines = lines,
+            )
+        }
     watchedMenu?.let { record ->
-        TvMenu(
-            title = record.title,
-            subtitle = listOf(
-                WatchedWhen.phrase(record.watchedAt, System.currentTimeMillis()),
-                record.chatTitle,
-            ).filter { it.isNotBlank() }.joinToString("  ·  "),
-            onDismiss = { watchedMenu = null },
-            actions = listOf(
-                MenuAction(s.browsePlayAgain, TmIcons.Play, detail = s.browseFromTheStart) {
-                    watchedMenu = null
-                    onOpenWatched(record)
-                },
-                // On the Watched list taking the tick off is taking it out of History, so it is
-                // called that, as on Continue watching: one action with one name.
-                MenuAction(
-                    label = s.browseRemoveFromHistory,
-                    icon = TmIcons.History,
-                    detail = s.browseWatchedRemoveDetail,
-                    destructive = true,
-                ) {
-                    watchedMenu = null
-                    removeWatched(record)
-                },
-                MenuAction(s.browseSelect, TmIcons.Checklist) {
-                    watchedMenu = null
-                    startSelecting(record.key)
-                },
+        // On the Watched list taking the tick off is taking it out of History, so it is called that:
+        // one action with one name.
+        recordMenu(
+            record.toMediaItem(), record.chatTitle, record.key,
+            PageLines(
+                remove = MenuAction(s.browseRemoveFromHistory, TmIcons.History, s.browseWatchedRemoveDetail, destructive = true) { removeWatched(record) },
+                drop = setOf(DetailAction.RemoveFromHistory, DetailAction.MarkUnwatched),
+                onStartOver = null,
             ),
+            { onOpenWatched(record) },
+            { onSetMediaWatched(record.toMediaItem(), record.chatTitle, it) },
+            { watchedMenu = null },
         )
     }
 
@@ -1650,6 +1670,10 @@ focusConfirm = true,
             onDetails = { record -> showDetail(record.toMediaItem(), record.chatTitle) },
             onMessage = onMessage,
             onDismiss = { openList = null },
+            watch = homeWatch,
+            onSetWatched = onSetMediaWatched,
+            onPlayVideo = onOpenWatchLater,
+            onStartDownload = onDownloadMedia,
             // Play all and Shuffle (WP-32): the list's own order, or a seeded one, the first video opened at once
             // (not through its page, whatever "Open the video's page first" says: the press asked to play).
             onPlay = { list, shuffle ->
@@ -1664,75 +1688,49 @@ focusConfirm = true,
     }
 
     laterMenu?.let { record ->
-        TvMenu(
-            title = record.title,
-            subtitle = record.chatTitle.ifBlank { null },
-            onDismiss = { laterMenu = null },
-            actions = listOf(
-                // A show saved whole opens its page, where Play carries on from the episode up next.
-                if (record.isShow) {
+        val remove = MenuAction(s.detailWatchLaterRemove, TmIcons.Close, destructive = true) { removeLater(record) }
+        if (record.isShow) {
+            // A show saved whole opens its page, where Play carries on from the episode up next.
+            TvMenu(
+                title = record.title,
+                subtitle = record.chatTitle.ifBlank { null },
+                onDismiss = { laterMenu = null },
+                actions = listOf(
                     MenuAction(s.detailOpenDetails, TmIcons.Info) {
                         laterMenu = null
                         openLater(record)
-                    }
-                } else {
-                    MenuAction(s.commonPlay, TmIcons.Play) {
+                    },
+                    MenuAction(s.browseSelect, TmIcons.Checklist) {
                         laterMenu = null
-                        onOpenWatchLater(record)
-                    }
-                },
-                MenuAction(
-                    label = s.detailWatchLaterRemove,
-                    icon = TmIcons.Close,
-                    destructive = true,
-                ) {
-                    laterMenu = null
-                    removeLater(record)
-                },
-                MenuAction(s.browseSelect, TmIcons.Checklist) {
-                    laterMenu = null
-                    startSelecting(record.id)
-                },
-            ),
-        )
+                        startSelecting(record.id)
+                    },
+                    remove.copy(onSelect = { laterMenu = null; remove.onSelect() }),
+                ),
+            )
+        } else {
+            recordMenu(
+                record.toMediaItem(), record.chatTitle, record.id,
+                PageLines(remove, drop = setOf(DetailAction.RemoveWatchLater, DetailAction.RemoveFromHistory)),
+                { onOpenWatchLater(record) },
+                { onSetMediaWatched(record.toMediaItem(), record.chatTitle, it) },
+                { laterMenu = null },
+            )
+        }
     }
 
     mediaMenu?.let { record ->
-        TvMenu(
-            title = record.title,
-            subtitle = s.browseWatchedUpTo(s.formatter.clock(record.positionMs)),
-            onDismiss = { mediaMenu = null },
-            actions = listOf(
-                MenuAction(s.commonResume, TmIcons.Play, detail = s.browseResumeDetail) {
-                    mediaMenu = null
-                    onResumeMedia(record)
-                },
-                MenuAction(s.gridPlayFromStart, TmIcons.Refresh) {
-                    mediaMenu = null
-                    onRestartMedia(record)
-                },
-                MenuAction(
-                    label = s.gridMarkWatched,
-                    icon = TmIcons.Check,
-                    detail = s.browseMarkWatchedDetail,
-                ) {
-                    mediaMenu = null
-                    onMarkMediaWatched(record)
-                },
-                MenuAction(
-                    label = s.browseRemoveFromHistory,
-                    icon = TmIcons.History,
-                    detail = s.browseRemoveFromHistoryDetail,
-                    destructive = true,
-                ) {
-                    mediaMenu = null
+        recordMenu(
+            record.toMediaItem(), record.chatTitle, SettingsStore.progressKey(record.chatId, record.messageId),
+            PageLines(
+                remove = MenuAction(s.browseRemoveFromHistory, TmIcons.History, s.browseRemoveFromHistoryDetail, destructive = true) {
                     if (touchHere) removeContinue(record) else confirmForget = record
                 },
-                MenuAction(s.browseSelect, TmIcons.Checklist) {
-                    mediaMenu = null
-                    startSelecting(SettingsStore.progressKey(record.chatId, record.messageId))
-                },
+                drop = setOf(DetailAction.RemoveFromHistory),
+                onStartOver = { onRestartMedia(record) },
             ),
+            { onResumeMedia(record) },
+            { watched -> if (watched) onMarkMediaWatched(record) else onSetMediaWatched(record.toMediaItem(), record.chatTitle, false) },
+            { mediaMenu = null },
         )
     }
 }
@@ -2059,7 +2057,7 @@ private fun <T : Any> ContinueSection(
  * card outside select mode, drawn as it is.
  */
 @Composable
-private fun TickedCard(ticked: Boolean?, row: Boolean, content: @Composable () -> Unit) {
+internal fun TickedCard(ticked: Boolean?, row: Boolean, content: @Composable () -> Unit) {
     if (ticked == null) {
         content()
         return
@@ -2090,6 +2088,7 @@ private fun TickedCard(ticked: Boolean?, row: Boolean, content: @Composable () -
  * History's select mode bar, in place of its chips: how many are ticked, Select all (or none once
  * all are), Remove (n) and Done. On a television Up from the first row reaches it.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun HistorySelectionBar(
     count: Int,
@@ -2100,10 +2099,14 @@ internal fun HistorySelectionBar(
     onSelectNone: () -> Unit,
     onRemove: () -> Unit,
     onDone: () -> Unit,
+    /** The one ticked video's menu, behind the dots; null with none or several ticked. */
+    onMore: (() -> Unit)? = null,
 ) {
     val s = LocalStrings.current
     val label = s.browseSelectedCount(count)
     if (isTouch()) {
+        // As the chat grid's bar: words only where there is room for them beside the count.
+        val iconsOnly = rememberLargeFont() || androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
         Row(
             Modifier.fillMaxWidth().padding(start = insets.start, end = insets.end, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -2111,40 +2114,44 @@ internal fun HistorySelectionBar(
             com.tmplayer.ui.components.IconTip(s.commonDone, side = com.tmplayer.ui.components.TipSide.Below) {
                 PressIconButton(onClick = onDone) { M3Icon(TmIcons.Close, contentDescription = s.commonDone) }
             }
-            M3Text(
-                label,
-                style = M3MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (rememberLargeFont()) {
-                // At a large font the words would push the count out of the row, and the count is
-                // what the viewer needs to see: the two actions shrink to icons with their names.
-                val toggleLabel = if (all) s.browseSelectNone else s.browseSelectAll
-                com.tmplayer.ui.components.IconTip(toggleLabel, side = com.tmplayer.ui.components.TipSide.Below) {
-                    PressIconButton(onClick = if (all) onSelectNone else onSelectAll) { M3Icon(TmIcons.Check, contentDescription = toggleLabel) }
+            // The actions drop under the count where the two do not fit side by side, so it is never cut.
+            androidx.compose.foundation.layout.FlowRow(Modifier.weight(1f)) {
+                M3Text(
+                    label,
+                    style = M3MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    modifier = Modifier.align(Alignment.CenterVertically),
+                )
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                    if (iconsOnly) {
+                        val toggleLabel = if (all) s.browseSelectNone else s.browseSelectAll
+                        com.tmplayer.ui.components.IconTip(toggleLabel, side = com.tmplayer.ui.components.TipSide.Below) {
+                            PressIconButton(onClick = if (all) onSelectNone else onSelectAll) { M3Icon(TmIcons.Check, contentDescription = toggleLabel) }
+                        }
+                        com.tmplayer.ui.components.IconTip(removeLabel, side = com.tmplayer.ui.components.TipSide.Below) {
+                            PressIconButton(onClick = onRemove, enabled = count > 0) { M3Icon(TmIcons.Delete, contentDescription = removeLabel) }
+                        }
+                    } else {
+                        androidx.compose.material3.TextButton(onClick = if (all) onSelectNone else onSelectAll) {
+                            M3Text(if (all) s.browseSelectNone else s.browseSelectAll, maxLines = 1)
+                        }
+                        PressButton(
+                            onClick = onRemove,
+                            enabled = count > 0,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        ) {
+                            M3Icon(TmIcons.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            M3Text(removeLabel, maxLines = 1)
+                        }
+                    }
+                    if (onMore != null) SelectionDots(onMore)
                 }
-                com.tmplayer.ui.components.IconTip(removeLabel, side = com.tmplayer.ui.components.TipSide.Below) {
-                    PressIconButton(onClick = onRemove, enabled = count > 0) { M3Icon(TmIcons.Delete, contentDescription = removeLabel) }
-                }
-                return
-            }
-            androidx.compose.material3.TextButton(onClick = if (all) onSelectNone else onSelectAll) {
-                M3Text(if (all) s.browseSelectNone else s.browseSelectAll, maxLines = 1)
-            }
-            PressButton(
-                onClick = onRemove,
-                enabled = count > 0,
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-            ) {
-                M3Icon(TmIcons.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                M3Text(removeLabel, maxLines = 1)
             }
         }
         return
     }
+
     Row(
         Modifier.fillMaxWidth().padding(start = insets.start, end = insets.end, top = 4.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),

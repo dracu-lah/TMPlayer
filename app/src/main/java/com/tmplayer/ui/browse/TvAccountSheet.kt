@@ -142,7 +142,7 @@ internal fun TvAccountSheet(
     /** The standing sync status as a sentence, a row after Settings that opens the sync switch; null for none. */
     syncNote: String? = null,
     onSyncNote: (() -> Unit)? = null,
-    /** "Your lists" (M10), a row after Watch later; null leaves it out. */
+    /** "Your lists" (M10), a row after Settings; null leaves it out. */
     onLists: (() -> Unit)? = null,
 ) {
     val s = LocalStrings.current
@@ -302,13 +302,14 @@ internal fun SheetPanel(
                         SheetRow("favourites", TmIcons.StarOutline, s.browseTabFavourites, favouriteCount.takeIf { it > 0 }?.let { s.navTileStarred(formatter.number(it)) }, onFavourites, Modifier.focusRequester(first), isFirst = true)
                         SheetRow("history", TmIcons.History, s.browseTabHistory, historyNotes, onHistory)
                         SheetRow("watch-later", TmIcons.Clock, s.browseTabWatchLater, null, onWatchLater)
-                        if (onLists != null) SheetRow("lists", TmIcons.List, s.listsOpen, null, onLists)
                         Divider()
                         SheetRow("settings", TmIcons.Settings, s.navSettings, null, onSettings)
                         // The sync that stands (stopped, needs you): once its pill has left the bar, this row is where it lives.
                         if (syncNote != null && onSyncNote != null) {
                             SheetRow("sync", TmIcons.Warning, syncNote, null, onSyncNote, ink = Tone.caution, labelLines = 2)
                         }
+                        // After Settings, which stays three presses from the entry (the checklist's reach rule).
+                        if (onLists != null) SheetRow("lists", TmIcons.List, s.listsOpen, null, onLists)
                         if (onSwitchOrAdd != null) {
                             SheetRow("switch", if (several) TmIcons.Person else TmIcons.PersonAdd, if (several) s.profilesSwitchOrAdd else s.profilesAdd, null, onSwitchOrAdd)
                         }

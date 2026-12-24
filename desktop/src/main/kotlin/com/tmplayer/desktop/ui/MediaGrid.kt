@@ -1432,7 +1432,7 @@ internal fun Poster(
             val showing = lifted || menu || focused
             // History's tick box: on hover, and on every card once select mode is on. A click on it
             // ticks the card without opening anything; Ctrl and Shift clicks still pick as anywhere.
-            if (selection?.history == true && (showing || selection.active)) {
+            if (selection != null && (showing || selection.active)) {
                 TickBox(selected, Modifier.align(Alignment.TopStart).padding(TileBadgeInset)) { selection.toggle(index) }
             }
             // The top end corner: the caller's mark, else on a poster the resolution (720p and up, FormatFacts.tileTag).
@@ -1461,7 +1461,8 @@ internal fun Poster(
                     // The tooltip wraps the whole disc: inside it the glyph sat in a top-left Box and the
                     // Play drew 2 dp up and left of the circle's middle.
                     // Offline and not on this device (R4): no Play disc, the press opens the page that says why.
-                    if (!needsInternet) Box(Modifier.align(Alignment.Center)) {
+                    // None while choosing either: a click in the middle of a poster ticks it.
+                    if (!needsInternet && !ticksOnClick) Box(Modifier.align(Alignment.Center)) {
                         BarTooltip(s.playerPlay, null) {
                             Surface(
                                 onClick = { state.openPlayer(item, startFromBeginning = false) },

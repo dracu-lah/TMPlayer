@@ -298,7 +298,6 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
             copyInDownloads = copyKept,
             cached = item.onDevice,
             downloading = queued,
-            canSelect = request.selectThis != null,
             // Another app is the desktop's one hand off: there is no share sheet, so Share is dropped below.
             canHandOff = true,
             hasClipboard = true,

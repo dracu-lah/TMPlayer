@@ -214,6 +214,8 @@ fun TopResultCard(
     modifier: Modifier = Modifier,
     sideBySide: Boolean = false,
     artModifier: Modifier = Modifier,
+    /** A touch hold on the picture; a remote's keys are the caller's, on [modifier]. */
+    onHold: (() -> Unit)? = null,
 ) {
     val s = LocalStrings.current
     val item = remember(group) { group.asItem() }
@@ -233,6 +235,7 @@ fun TopResultCard(
         WideTitleCard(
             title = title,
             onClick = onClick,
+            onLongClick = onHold,
             modifier = size.then(artModifier),
             cover = rememberCover(item),
             backdropUrl = own ?: meta?.backdropUrl ?: meta?.posterUrl,

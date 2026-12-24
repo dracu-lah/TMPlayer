@@ -96,6 +96,7 @@ import com.tmplayer.ui.components.bottomFade
 import com.tmplayer.ui.components.dropStaleArrowRepeats
 import com.tmplayer.ui.components.edgeFade
 import com.tmplayer.ui.components.glideJumps
+import com.tmplayer.ui.components.holdKeys
 import com.tmplayer.ui.components.holdable
 import com.tmplayer.ui.components.keepTopInSight
 import com.tmplayer.ui.components.pageKeys
@@ -146,6 +147,8 @@ internal fun TvSearchScreen(
     onOpenGroup: (ResultGroup) -> Unit,
     /** Long OK on a film: plays it, from its saved point when it has one. */
     onPlayGroup: (ResultGroup) -> Unit = {},
+    /** Held OK or Menu on a result: its menu, never a video starting. */
+    onHoldGroup: (ResultGroup) -> Unit = {},
     onFilters: (SearchFilters) -> Unit,
     onSort: (SearchSort) -> Unit,
     onLoadMore: () -> Unit,
@@ -805,7 +808,7 @@ internal fun TvSearchScreen(
                                         progress = progress,
                                         onClick = { onOpenGroup(best) },
                                         onPlay = { onPlayGroup(best) },
-                                        modifier = Modifier.onFocusChanged {
+                                        modifier = Modifier.holdKeys { onHoldGroup(best) }.onFocusChanged {
                                             if (it.hasFocus) focusedGroup = best else if (focusedGroup?.key == best.key) focusedGroup = null
                                         },
                                         // One grid row tall beside the keyboard, so the count and the
@@ -831,7 +834,7 @@ internal fun TvSearchScreen(
                                     },
                                     onBlurred = { if (focusedGroup?.key == group.key) focusedGroup = null },
                                     onClick = { onOpenGroup(group) },
-                                    onHold = { if (!group.isShow) onPlayGroup(group) },
+                                    onHold = { onHoldGroup(group) },
                                 )
                             }
                             if (state.loadingMore) {
@@ -1323,6 +1326,7 @@ internal fun TvSearchPage(
             .take(GlobalSearch.RECENT_SHOWN)
     }
     var opened by remember { mutableStateOf<Pair<com.tmplayer.data.Series, String>?>(null) }
+    var held by remember { mutableStateOf<ResultGroup?>(null) }
     val titleOf: (Long) -> String = { id -> state.chats[id]?.title ?: chats.firstOrNull { it.id == id }?.title.orEmpty() }
     // Which groups the search by topic name may ask, in the chat list's order (U14).
     LaunchedEffect(chats) { search.chatList = chats }
@@ -1364,6 +1368,7 @@ internal fun TvSearchPage(
                 }
             }
         },
+        onHoldGroup = { held = it },
         onFilters = search::setFilters,
         onSort = search::setSort,
         onLoadMore = search::loadMore,
@@ -1389,6 +1394,18 @@ internal fun TvSearchPage(
         onCloseWhereToWatch = search::closeWhereToWatch,
         onRetryTitles = search::retryTitles,
     )
+    held?.let { group ->
+        ResultMenu(
+            group = group,
+            watch = watch,
+            titleOf = titleOf,
+            onPlay = { onPlayMedia(it, titleOf(it.chatId)) },
+            onDetails = { onOpenMedia(it, titleOf(it.chatId)) },
+            onOpenShow = { opened = it to titleOf(group.lead.chatId) },
+            onMessage = onMessage,
+            onDismiss = { held = null },
+        )
+    }
     opened?.let { (series, chatTitle) ->
         SeriesOpened(
             series = series, watch = watch, onPlay = { onPlayMedia(it, chatTitle) }, onDismiss = { opened = null }, onDownload = onDownloadSeason, chatTitle = chatTitle,

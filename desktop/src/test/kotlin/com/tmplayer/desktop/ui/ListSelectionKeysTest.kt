@@ -9,6 +9,11 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performMultiModalInput
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
@@ -114,5 +119,30 @@ class ListSelectionKeysTest {
         assertFalse("the player must not open while a selection is up", shell.nowPlaying != null)
         press(Key.Spacebar)
         count(1)
+    }
+
+    @Test
+    fun `the tick box under the pointer starts choosing, then clicks and Shift+click pick and never play`() = runComposeUiTest {
+        grid(videos)
+        onNode(poster(0)).performMouseInput { moveTo(center) }
+        waitForIdle()
+        onNode(isToggleable()).performClick()
+        count(1)
+        onNode(poster(2)).performMouseInput { click() }
+        // A click waits out a possible second click before it acts.
+        mainClock.advanceTimeBy(1_000)
+        count(2)
+        onNode(poster(4)).performMultiModalInput {
+            key { keyDown(Key.ShiftLeft) }
+            mouse { click() }
+            key { keyUp(Key.ShiftLeft) }
+        }
+        mainClock.advanceTimeBy(1_000)
+        count(4)
+        assertFalse("the player must not open while a selection is up", shell.nowPlaying != null)
+        onNode(poster(4)).requestFocus()
+        press(Key.Escape)
+        waitForIdle()
+        onNodeWithText("4 selected").assertDoesNotExist()
     }
 }

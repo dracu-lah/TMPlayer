@@ -213,3 +213,34 @@ private val OK_KEYS = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
  * on some), and the keyboard's context menu key on anything with a keyboard plugged in.
  */
 private val INFO_KEYS = setOf(Key.Info, Key.Menu)
+
+/**
+ * The hold, Menu and info keys for a card that handles its own OK ([holdable] is for one that does
+ * not): read on the way down to it, so a held OK or Menu opens [onHold] and never also presses it.
+ */
+@Composable
+fun Modifier.holdKeys(onHold: () -> Unit): Modifier {
+    val held = remember { booleanArrayOf(false) }
+    return onPreviewKeyEvent { event ->
+        val down = event.type == KeyEventType.KeyDown
+        when {
+            event.key in INFO_KEYS -> {
+                if (down && event.nativeKeyEvent.repeatCount == 0) onHold()
+                true
+            }
+            event.key !in OK_KEYS -> false
+            down && event.nativeKeyEvent.repeatCount == 0 -> {
+                held[0] = false
+                false
+            }
+            down -> {
+                if (!held[0]) {
+                    held[0] = true
+                    onHold()
+                }
+                true
+            }
+            else -> held[0].also { held[0] = false }
+        }
+    }
+}
