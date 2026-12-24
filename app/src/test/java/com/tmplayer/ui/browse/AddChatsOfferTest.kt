@@ -43,6 +43,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
@@ -185,6 +186,8 @@ class AddChatsOfferTest {
     @Config(sdk = [28], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
     fun `television, an offer not yet drawn leaves the remote on the list`() {
         val model = model(found())
+        // A list still loading spins for ever: frames are spaced out, or idling never ends.
+        ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
         val activity = open(model, tv = true, complete = false)
         assertTrue(node(activity, "Pixel 8", part = true) == null)
         assertTrue("the remote stands somewhere", focused(activity).isNotEmpty())
