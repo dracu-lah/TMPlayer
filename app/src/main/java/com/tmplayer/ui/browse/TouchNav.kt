@@ -151,6 +151,7 @@ import kotlinx.coroutines.flow.collectLatest
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.FloatingTone
+import com.tmplayer.data.Effects
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.Avatar
 import com.tmplayer.ui.theme.Tone
@@ -447,21 +448,13 @@ internal fun TouchNavHost(
 
                 CompositionLocalProvider(LocalBackdrop provides backdrop) {
 
+                val barMotion = com.tmplayer.ui.theme.rememberMotion()
                 AnimatedVisibility(
                     visible = barShown,
                     modifier = Modifier.align(if (rail) Alignment.CenterStart else Alignment.BottomCenter),
-                    // Back up on a spring, a touch of give as it lands, and away on a plain ease: the
-                    // bar answers a pull at once and leaves without fuss. A rail comes from its edge.
-                    enter = when {
-                        reduced -> fadeIn(Motion.standard(0))
-                        rail -> slideInHorizontally(BAR_SPRING) { -it } + fadeIn(Motion.standard(Motion.Fast))
-                        else -> slideInVertically(BAR_SPRING) { it } + fadeIn(Motion.standard(Motion.Fast))
-                    },
-                    exit = when {
-                        reduced -> fadeOut(Motion.standard(0))
-                        rail -> slideOutHorizontally(Motion.standard(Motion.Normal)) { -it } + fadeOut(Motion.standard(Motion.Fast))
-                        else -> slideOutVertically(Motion.standard(Motion.Normal)) { it } + fadeOut(Motion.standard(Motion.Fast))
-                    },
+                    // A sheet's move: from its edge and back the way it came; Subtle only fades, Off cuts.
+                    enter = barEnter(rail, barMotion),
+                    exit = barExit(rail, barMotion),
                 ) {
                     val shown = lastShown[0]
                     // The search field grows out of the bar's Search button.
@@ -898,7 +891,7 @@ internal fun BarPill(
             // coming in from another page, then held to the finger).
             val place = remember { Animatable((index ?: 0).toFloat()) }
             val slide = com.tmplayer.ui.theme.rememberMotion()
-            val spring = Motion.barSlide<Float>(slide)
+            val spring = Motion.highlight<Float>(slide)
             LaunchedEffect(index, position == null) {
                 if (position != null || index == null) return@LaunchedEffect
                 if (reduced) place.snapTo(index.toFloat()) else place.animateTo(index.toFloat(), spring)
@@ -1533,19 +1526,15 @@ private fun AccountMenu(
             .navigationBarsPadding()
             .padding(top = com.tmplayer.ui.components.FloatingChrome.PageButton + 16.dp, end = 16.dp, start = 16.dp, bottom = 16.dp),
     ) {
+        val popover = com.tmplayer.ui.theme.rememberMotion()
         AnimatedVisibility(
             visible = open,
             modifier = Modifier.align(Alignment.TopEnd),
-            enter = if (reduced) {
-                fadeIn(Motion.standard(0))
-            } else {
-                fadeIn(Motion.standard(Motion.Fast)) + scaleIn(Motion.standard(Motion.Normal), initialScale = 0.85f, transformOrigin = origin)
-            },
-            exit = if (reduced) {
-                fadeOut(Motion.standard(0))
-            } else {
-                fadeOut(Motion.standard(Motion.Fast)) + scaleOut(Motion.standard(Motion.Fast), targetScale = 0.9f, transformOrigin = origin)
-            },
+            // Small: grows out of the account's picture, and goes back into it.
+            enter = fadeIn(Motion.enter(Motion.Role.Small, popover)) +
+                if (popover == Effects.Full) scaleIn(Motion.enter(Motion.Role.Small, popover), initialScale = Motion.SmallFrom, transformOrigin = origin) else EnterTransition.None,
+            exit = fadeOut(Motion.leave(Motion.Role.Small, popover)) +
+                if (popover == Effects.Full) scaleOut(Motion.leave(Motion.Role.Small, popover), targetScale = Motion.SmallFrom, transformOrigin = origin) else ExitTransition.None,
         ) {
             // A card as wide as three tiles need: the tiles' labels and counts do not break in two.
             val widest = POPOVER_WIDTH * LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
@@ -1861,11 +1850,21 @@ internal val POPOVER_ROW = 48.dp
 private const val POPOVER_LISTS = 3
 private val POPOVER_SHAPE = RoundedCornerShape(20.dp)
 
-/** The bar coming back: quick, with a little give as it lands. */
-private val BAR_SPRING = androidx.compose.animation.core.spring<IntOffset>(
-    dampingRatio = 0.82f,
-    stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
-)
+/** The bar (or the rail) coming back from its edge, a [Motion.Role.Part] move. */
+private fun barEnter(rail: Boolean, shown: Effects): EnterTransition {
+    val fade = fadeIn(Motion.enter(Motion.Role.Part, shown))
+    if (shown != Effects.Full) return fade
+    val move = Motion.enter<IntOffset>(Motion.Role.Part, shown)
+    return fade + if (rail) slideInHorizontally(move) { -it } else slideInVertically(move) { it }
+}
+
+/** [barEnter] backwards. */
+private fun barExit(rail: Boolean, shown: Effects): ExitTransition {
+    val fade = fadeOut(Motion.leave(Motion.Role.Part, shown))
+    if (shown != Effects.Full) return fade
+    val move = Motion.leave<IntOffset>(Motion.Role.Part, shown)
+    return fade + if (rail) slideOutHorizontally(move) { -it } else slideOutVertically(move) { it }
+}
 
 /** How much the highlight stretches per button a second it is moving, and the most it stretches. */
 private const val STRETCH_PER_SPEED = 0.025f

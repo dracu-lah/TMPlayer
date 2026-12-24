@@ -6,7 +6,7 @@ import { rules } from '../rules'
 import { thumbnails } from './media'
 import { noteChatTitle } from './hints'
 import { forgetTopics, type ForumChat } from './topics'
-import { factsOf, folderSummary, inFolder, parseFolders, wantsArchive, type ChatFolder, type DialogFacts, type FolderRules } from './folders'
+import { factsOf, folderSummary, inFolder, readFolders, wantsArchive, type ChatFolder, type DialogFacts, type FolderRules } from './folders'
 import { restrictions, type Reasons } from './sensitive'
 import type { ChatItem } from './types'
 
@@ -177,7 +177,7 @@ let folders: FolderRules[] = []
 /** The viewer's Telegram folders, in Telegram's order: one read, nothing else asked. */
 export async function folderList(tg: TelegramClient): Promise<ChatFolder[]> {
     const mine = epoch
-    const read = parseFolders(await tg.call({ _: 'messages.getDialogFilters' }))
+    const read = readFolders(await tg.call({ _: 'messages.getDialogFilters' }))
     if (mine === epoch) folders = read
     return read.map(folderSummary)
 }

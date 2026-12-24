@@ -1212,6 +1212,11 @@
     "title": "Popraw to wideo"
   },
   "folders": {
+    "play_newest": "Odtwórz najnowsze",
+    "add_to_home": "Dodaj do ekranu głównego",
+    "no_videos": "Nie ma jeszcze filmów",
+    "newest_from": "Najnowsze z czatów: {count}",
+    "older_in_chats": "Starsze filmy znajdziesz w czatach",
     "change_icon": "Zmień ikonę",
     "color_blue": "Niebieski",
     "color_cyan": "Morski",
@@ -1241,7 +1246,12 @@
     "icon_travel": "Podróże",
     "icon_tv": "TV",
     "icon_video": "Wideo",
-    "icon_work": "Praca"
+    "icon_work": "Praca",
+    "videos_in": "Filmy w folderze {name}",
+    "by_chat": "Według czatów",
+    "open_here": "Otwieraj TMPlayer tutaj",
+    "hide": "Ukryj folder",
+    "hidden": "Folder {name} jest ukryty"
   },
   "format": {
     "eta_almost": "prawie gotowe",

@@ -57,6 +57,13 @@ export interface Settings {
     homeOff: string
     /** My channels in the viewer's order, the channels left out of it (both as "chat-<id>" keys) and the viewer's own name for the row. */
     homeChannelOrder: string
+    folderMarks: string
+    /** Folders with a video row on Home and folders hidden here (ids, comma separated), and the folder TMPlayer opens on (0 is Home). */
+    homeFolders: string
+    /** The viewer's own names for folder rows (ui/homeOrder.ts, parseRowNames). */
+    homeRowNames: string
+    hiddenFolders: string
+    openOn: number
     homeChannelsOff: string
     homeChannelsName: string
     /** Preview pictures (the apps' Trickplay switch, owner 2026-12-08), on by default: frames over the seek bar and a tile's storyboard on hover or focus. Off, the bar shows the time alone and no storyboard is read. */
@@ -95,6 +102,11 @@ export const DEFAULTS: Settings = {
     homeChannelOrder: '',
     homeChannelsOff: '',
     homeChannelsName: '',
+    folderMarks: '',
+    homeFolders: '',
+    homeRowNames: '',
+    hiddenFolders: '',
+    openOn: 0,
     previewPictures: true,
     showSensitive: false,
 }

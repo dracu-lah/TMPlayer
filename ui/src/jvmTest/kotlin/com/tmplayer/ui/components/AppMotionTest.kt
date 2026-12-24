@@ -138,10 +138,10 @@ class AppMotionTest {
 
     @Test
     fun theBarHighlightGlidesAtFullWithNoBounceAndIsThereAtOnceElse() {
-        val full = Motion.barSlide<Float>(Effects.Full) as SpringSpec<Float>
-        assertTrue(full.dampingRatio >= Motion.Springs.SpatialDamping)
-        assertTrue(Motion.barSlide<Float>(Effects.Subtle) is SnapSpec<Float>)
-        assertTrue(Motion.barSlide<Float>(Effects.Off) is SnapSpec<Float>)
+        val full = Motion.highlight<Float>(Effects.Full) as SpringSpec<Float>
+        assertTrue(full.dampingRatio >= 1f)
+        assertTrue(Motion.highlight<Float>(Effects.Subtle) is SnapSpec<Float>)
+        assertTrue(Motion.highlight<Float>(Effects.Off) is SnapSpec<Float>)
         assertTrue(Motion.progress<Float>(Effects.Subtle) is TweenSpec<Float>)
         assertTrue(Motion.progress<Float>(Effects.Off) is SnapSpec<Float>)
     }

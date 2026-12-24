@@ -7,7 +7,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -490,11 +489,11 @@ internal fun rememberHeroTurn(key: String, motion: HeroTurnMotion): HeroTurn {
             turn.loadKey = key
             // The new words are composed once the picture's fade is over: composing them beside it
             // drops the fade's frames on a stick.
-            if (motion.moves) turn.words.animateTo(0f, tween(motion.pictureMs, easing = Motion.Accelerate))
+            if (motion.moves) turn.words.animateTo(0f, Motion.settle(motion.pictureMs))
             if (motion.wordsMs > 0) {
                 turn.words.snapTo(0f)
                 swap()
-                turn.words.animateTo(1f, tween(motion.wordsMs, easing = Motion.Decelerate))
+                turn.words.animateTo(1f, Motion.settle(motion.wordsMs))
             } else {
                 turn.words.snapTo(1f)
                 swap()

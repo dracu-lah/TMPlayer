@@ -1212,6 +1212,11 @@
     "title": "Dieses Video korrigieren"
   },
   "folders": {
+    "play_newest": "Neuestes abspielen",
+    "add_to_home": "Zu Start hinzufügen",
+    "no_videos": "Noch keine Videos",
+    "newest_from": "Neueste aus {count} Chats",
+    "older_in_chats": "Ältere Videos findest du in den Chats",
     "change_icon": "Symbol ändern",
     "color_blue": "Blau",
     "color_cyan": "Cyan",
@@ -1241,7 +1246,12 @@
     "icon_travel": "Reisen",
     "icon_tv": "TV",
     "icon_video": "Video",
-    "icon_work": "Arbeit"
+    "icon_work": "Arbeit",
+    "videos_in": "Videos in {name}",
+    "by_chat": "Nach Chat",
+    "open_here": "TMPlayer hier öffnen",
+    "hide": "Ordner ausblenden",
+    "hidden": "{name} ist ausgeblendet"
   },
   "format": {
     "eta_almost": "gleich geschafft",
