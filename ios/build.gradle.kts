@@ -71,6 +71,11 @@ val generateBuildInfo = tasks.register("generateBuildInfo") {
         .flatMap { Regex("<dimen\\s+name=\"([a-z0-9_]+)\"").findAll(it.readText()).map { m -> m.groupValues[1] }.toList() }
         .distinct().sorted()
     inputs.property("dimens", dimens)
+    // The window styles FloatingWindow and the TV's account sheet name. A dot is an underscore, as in Android's R.
+    val styles = res.resolve("values").listFiles().orEmpty().filter { it.extension == "xml" }
+        .flatMap { Regex("<style\\s+name=\"([A-Za-z0-9_.]+)\"").findAll(it.readText()).map { m -> m.groupValues[1].replace('.', '_') }.toList() }
+        .distinct().sorted()
+    inputs.property("styles", styles)
     inputs.property("promo", promo)
     outputs.dir(out)
     doLast {
@@ -258,6 +263,10 @@ val generateBuildInfo = tasks.register("generateBuildInfo") {
                 dimens.forEachIndexed { index, name -> appendLine("        const val $name = ${0x7F070000 + index}") }
                 appendLine("    }")
                 appendLine()
+                appendLine("    object style {")
+                styles.forEachIndexed { index, name -> appendLine("        const val $name = ${0x7F100000 + index}") }
+                appendLine("    }")
+                appendLine()
                 appendLine("    object id {")
                 viewIds.forEachIndexed { index, name -> appendLine("        const val $name = ${0x7F0B0000 + index}") }
                 appendLine("    }")
@@ -339,6 +348,8 @@ val androidScreensForIos = tasks.register<Sync>("androidScreensForIos") {
         include("com/tmplayer/ui/**", "com/tmplayer/data/**", "com/tmplayer/MainActivity.kt", "com/tmplayer/App.kt")
         // The Search key the activities take when nothing on screen did (plain Kotlin over KeyEvent).
         include("com/tmplayer/SearchKeyGuard.kt")
+        // App.kt's two helpers: the pictures given back once the app is left, and Android 9's blend mode warm up.
+        include("com/tmplayer/AwayTrim.kt", "com/tmplayer/WarmClasses.kt")
         include("com/tmplayer/player/PlayerBookmarkSheets.kt", "com/tmplayer/player/SmootherPick.kt")
         exclude("com/tmplayer/ui/browse/DebugFakeChats.kt")
         // The Android television's accessibility check, called by MainActivity alone.
@@ -370,6 +381,8 @@ val androidScreensForIos = tasks.register<Sync>("androidScreensForIos") {
             "VersionFacts",
             // Storage size formatting through Android's Formatter; iOS twin in AndroidSystemOnIos.kt.
             "AndroidSizeText",
+            // Android 14's data transfer job, scheduled by DownloadService alone.
+            "DownloadJob",
         ).forEach { exclude("com/tmplayer/data/$it.kt") }
     }
     // The build flavour without a store: no Play updates, no Play billing (the same no-op providers).
@@ -508,6 +521,8 @@ val androidPlayerForIos = tasks.register<Sync>("androidPlayerForIos") {
             "SessionPrivacy", "BrightnessCarry", "SteadyRefreshRate",
             // The engine chip's popover (Auto, HW, SW), which replaced the engine sheet (2026-12-12).
             "EnginePopover",
+            // The press sink of the player's Views and the pull down into the small window.
+            "PressSink", "PlayerPull",
             "BareText",
             "browse/SubtitleBrowser", "browse/SubtitleBrowserSheet", "browse/StorageRoots",
         )
