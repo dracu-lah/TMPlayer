@@ -86,6 +86,10 @@ class ChatRepository(private val td: TdlClient) {
             return if (isAllLoaded(result.code, result.message)) ChatLoad.AllLoaded else ChatLoad.Failed(result.message)
         }
 
+        override suspend fun ruled(id: Int): Boolean = td.getChatFolder(id).value().let {
+            it.includeContacts || it.includeNonContacts || it.includeBots || it.includeGroups || it.includeChannels
+        }
+
         override suspend fun chatIds(list: ChatListRef, limit: Int): List<Long> =
             td.getChats(list.td(), limit).value().chatIds.toList()
 
@@ -542,24 +546,36 @@ class ChatRepository(private val td: TdlClient) {
      * either search found, which is all it needs to see which chats are busy.
      */
     suspend fun recentMedia(limit: Int = RECENT_LIMIT, settled: Boolean = false): List<MediaItem> =
-        recentWindow(limit, settled).videos
+        recentWindow(settled) {
+            coroutineScope {
+                listOf(SearchMessagesFilterVideo(), SearchMessagesFilterDocument()).map { filter ->
+                    async { td.searchMessages(ChatListMain(), "", "", limit, filter, null, 0, 0).valueOrNull }
+                }.map { it.await() }
+            }
+        }.videos
 
-    /** The search across the account shared by every folder's row ([FolderFeed.Window]). */
-    suspend fun folderWindow(): FolderFeed.Window = recentWindow(FOLDER_WINDOW, settled = true)
+    /**
+     * The search across the account shared by every folder's row ([FolderFeed.Window]). It covers the
+     * archive too, since a folder holds archived chats, and throws when either search fails: half an
+     * answer would read as "there is nothing newer" and hide videos.
+     */
+    suspend fun folderWindow(): FolderFeed.Window = recentWindow(settled = true) {
+        folderSearches { list, filter -> td.searchMessages(list, "", "", FOLDER_WINDOW, filter, null, 0, 0).value() }
+    }
 
-    private suspend fun recentWindow(limit: Int, settled: Boolean): FolderFeed.Window = withContext(Dispatchers.IO) {
+    private suspend fun recentWindow(
+        settled: Boolean,
+        searches: suspend () -> List<dev.g000sha256.tdl.dto.FoundMessages?>,
+    ): FolderFeed.Window = withContext(Dispatchers.IO) {
         val stamp = Accounts.stamp
         coroutineScope {
-            val filters = listOf(SearchMessagesFilterVideo(), SearchMessagesFilterDocument())
-            val answers = filters.map { filter ->
-                async { td.searchMessages(ChatListMain(), "", "", limit, filter, null, 0, 0).valueOrNull }
-            }.map { it.await() }
+            val answers = searches()
             val lists = answers.map { it?.messages?.toList().orEmpty() }
             // The two answers reach back unevenly (forty videos of a busy account are the last hour,
             // forty documents last week): with [settled] only what both were read back past is listed
             // ([RecentHorizon]), so a chat's old documents never stand above its newer videos.
             val horizon = if (settled) {
-                RecentHorizon.horizon(answers.mapIndexed { i, answer -> RecentHorizon.Answer(lists[i].map { it.date }, answer?.nextOffset?.isNotEmpty() == true) })
+                FolderFeed.horizon(answers.mapIndexed { i, answer -> RecentHorizon.Answer(lists[i].map { it.date }, answer?.nextOffset?.isNotEmpty() == true) })
             } else {
                 null
             }
@@ -967,6 +983,18 @@ class ChatRepository(private val td: TdlClient) {
     companion object {
         const val PAGE_SIZE = 40
 
+        /**
+         * The two searches of [folderWindow], side by side: over no one chat list, which is every chat,
+         * archived ones included. Either failing fails both.
+         */
+        internal suspend fun <T> folderSearches(
+            ask: suspend (dev.g000sha256.tdl.dto.ChatList?, dev.g000sha256.tdl.dto.SearchMessagesFilter) -> T,
+        ): List<T> = coroutineScope {
+            listOf(SearchMessagesFilterVideo(), SearchMessagesFilterDocument())
+                .map { filter -> async { ask(null, filter) } }
+                .map { it.await() }
+        }
+
         internal suspend fun chatOrder(
             main: suspend () -> List<Long>?,
             archived: suspend () -> List<Long>?,
@@ -1049,6 +1077,6 @@ class ChatRepository(private val td: TdlClient) {
  * straight into the chat. Null when there is no session yet or TDLib has not answered within
  * [timeoutMs], and the caller then shows the list it showed before.
  */
-suspend fun savedMessagesNow(timeoutMs: Long = 5_000): ChatSummary? = runCatching {
+suspend fun savedMessagesNow(timeoutMs: Long = 5_000): ChatSummary? = runCatchingCancellable {
     kotlinx.coroutines.withTimeoutOrNull(timeoutMs) { ChatRepository(Td.awaitAuthorizedSession().client).savedMessages() }
 }.getOrNull()

@@ -328,15 +328,15 @@ private fun filterOf(folder: ChatFolderSummary): ChatFilter? {
  * left out, so there is never a second "Channels". HX29 had moved the folders into Add chats only,
  * and the viewer's own folders went missing from this page (user, 2026-12-11).
  */
-fun chatPageChips(folders: List<ChatFolderSummary>): List<ChatPageChip> = buildList {
+fun chatPageChips(folders: List<ChatFolderSummary>, hidden: Set<Int> = HiddenFolders.ids): List<ChatPageChip> = buildList {
     add(ChatPageChip.Filter(ChatFilter.All))
-    folders.distinctBy { it.id }.filter { filterOf(it) == null }.forEach { add(ChatPageChip.Folder(it)) }
+    folders.distinctBy { it.id }.filter { it.id !in hidden && filterOf(it) == null }.forEach { add(ChatPageChip.Folder(it)) }
     ChatFilter.entries.filter { it != ChatFilter.All }.forEach { add(ChatPageChip.Filter(it)) }
 }
 
 /** The folders the Chats page shows as chips, in their order: Home's Folders row lists the same. */
-fun chipFolders(folders: List<ChatFolderSummary>): List<ChatFolderSummary> =
-    chatPageChips(folders).mapNotNull { (it as? ChatPageChip.Folder)?.folder }
+fun chipFolders(folders: List<ChatFolderSummary>, hidden: Set<Int> = emptySet()): List<ChatFolderSummary> =
+    chatPageChips(folders, hidden).mapNotNull { (it as? ChatPageChip.Folder)?.folder }
 
 /**
  * The chats [section] lists, ranked against [query].
@@ -425,6 +425,9 @@ enum class EmptyTabNext {
 
     /** Back to every chat, with Telegram's filters cleared. */
     GoToChats,
+
+    /** A folder with chats and none of them added: "Add folder", beside "Choose chats". */
+    AddFolder,
 }
 
 /**
@@ -434,6 +437,7 @@ enum class EmptyTabNext {
  * History tabs) offers Go to Chats, and a page that is already every chat offers nothing.
  *
  * @param folderRead how the chosen folder chip's members were read, or null when no folder is chosen.
+ * @param noneAdded the chosen folder has chats and none of them is added ([noneAdded]).
  */
 fun emptyTabNext(
     tab: BrowseSection,
@@ -441,9 +445,11 @@ fun emptyTabNext(
     filter: ChatFilter = ChatFilter.All,
     history: HistoryTab? = null,
     folderRead: FolderRead? = null,
+    noneAdded: Boolean = false,
 ): EmptyTabNext = when {
     query.isNotBlank() -> EmptyTabNext.SearchAllChats
     history != null -> EmptyTabNext.GoToChats
+    tab.isChats && folderRead != null && noneAdded -> EmptyTabNext.AddFolder
     tab.isChats && folderRead == FolderRead.NotLoaded -> EmptyTabNext.ReadFoldersAgain
     tab.isChats && folderRead == FolderRead.Loading -> EmptyTabNext.None
     tab.isChats && folderRead != null -> EmptyTabNext.GoToChats

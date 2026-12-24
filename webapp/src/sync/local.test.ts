@@ -289,3 +289,11 @@ test('a noted removal travels although the last sync never held the place; a wat
     const done = await applyLocal(apply(emptyDoc(1), older), { ...writer, putResume: () => false })
     assert.equal(done.resumed.size, 0)
 })
+
+test("a newer choice here keeps the folders another device chose", () => {
+    const folders = [{ id: 4, name: 'Trips', out: [9] }]
+    const remote = { ...emptyDoc(1), chats: { all: false, ids: [1], at: NOW - 100, device: 'TV', folders } }
+    const doc = collect(lists({ chosen: { all: false, ids: [2], at: NOW - 1 } }), noBase(), remote, 1, NOW, 'web')
+    assert.deepEqual(doc.chats?.ids, [2])
+    assert.deepEqual(doc.chats?.folders, folders)
+})

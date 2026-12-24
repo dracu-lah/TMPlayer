@@ -144,13 +144,13 @@ class FeedbackSender(
                 if (_state.value is State.Opening) _state.value = State.Sent(done.code, done.logsCode)
                 return@launch
             }
-            val stored = runCatching { store.read() }.getOrNull()
+            val stored = runCatchingCancellable { store.read() }.getOrNull()
             val draft = when {
                 stored == null -> FeedbackDraft(kind = kind)
                 stored.message.isBlank() && stored.pending == null -> stored.copy(kind = kind)
                 else -> stored
             }.let { if (!logsAvailable) it.copy(includeLogs = false) else it }
-            shots = if (shotsAvailable) runCatching { shotStore?.read(draft.id) }.getOrNull().orEmpty().take(FeedbackShots.MAX_COUNT) else emptyList()
+            shots = if (shotsAvailable) runCatchingCancellable { shotStore?.read(draft.id) }.getOrNull().orEmpty().take(FeedbackShots.MAX_COUNT) else emptyList()
             if (_state.value !is State.Opening) return@launch
             _state.value = if (draft.pending != null || draft.filed != null) State.Queued(draft, facts, logs = null) else State.Editing(draft, facts, shots = shots)
         }
@@ -189,9 +189,9 @@ class FeedbackSender(
 
     /** Writes the draft and its screenshots; a blank draft leaves nothing of either. */
     private suspend fun keep(draft: FeedbackDraft) {
-        val _ = runCatching { store.write(if (draft.isBlank) null else draft) }
+        val _ = runCatchingCancellable { store.write(if (draft.isBlank) null else draft) }.logFailure("FeedbackSender", "store.write")
         val pictures = shotStore ?: return
-        val _ = runCatching { if (draft.isBlank || shots.isEmpty()) pictures.clear() else pictures.write(draft.id, shots) }
+        val _ = runCatchingCancellable { if (draft.isBlank || shots.isEmpty()) pictures.clear() else pictures.write(draft.id, shots) }
     }
 
     /** What the viewer picked, in order: a null is a file that could not be read. Over three, or not a safe picture, is said under them. */
@@ -321,7 +321,7 @@ class FeedbackSender(
                 is LogUpload.Outcome.Sent -> {
                     // Kept the moment it exists: a cancel or a kill from here never sends the logs twice.
                     draft = draft.copy(logsCode = got.code)
-                    val _ = runCatching { store.write(draft) }
+                    val _ = runCatchingCancellable { store.write(draft) }.logFailure("FeedbackSender", "store.write")
                     if (_state.value is State.Sending) _state.value = State.Sending(draft, facts)
                 }
                 is LogUpload.Outcome.SlowDown -> return queue(draft, facts, logs, got.retryAfterSeconds)
@@ -352,7 +352,7 @@ class FeedbackSender(
                 else -> {
                     val status = (outcome as? TitleUpload.Outcome.Failed)?.status ?: 0
                     val kept = draft.copy(pending = null)
-                    val _ = runCatching { store.write(kept) }
+                    val _ = runCatchingCancellable { store.write(kept) }.logFailure("FeedbackSender", "store.write")
                     _state.value = State.Refused(kept, facts, status)
                     return
                 }
@@ -360,7 +360,7 @@ class FeedbackSender(
             // Filed: what is left is only its screenshots, which never send the words again.
             draft = draft.copy(pending = null, filed = code)
             if (shots.isNotEmpty()) {
-                val _ = runCatching { store.write(draft) }
+                val _ = runCatchingCancellable { store.write(draft) }.logFailure("FeedbackSender", "store.write")
                 if (_state.value is State.Sending) _state.value = State.Sending(draft, facts)
             }
         }
@@ -376,7 +376,7 @@ class FeedbackSender(
 
     /** Keeps what the screenshots have come to, in the store and in the step, so a cancel or a kill from here sends only the rest. */
     private suspend fun progress(draft: FeedbackDraft, facts: Feedback.Facts) {
-        val _ = runCatching { store.write(draft) }
+        val _ = runCatchingCancellable { store.write(draft) }.logFailure("FeedbackSender", "store.write")
         if (_state.value is State.Sending) _state.value = State.Sending(draft, facts)
     }
 
@@ -414,7 +414,7 @@ class FeedbackSender(
     /** Everything of a sent report leaves the device: the draft, its pictures and the list in memory. */
     private suspend fun finish() {
         shots = emptyList()
-        val _ = runCatching { store.write(null) }
+        val _ = runCatchingCancellable { store.write(null) }.logFailure("FeedbackSender", "store.write")
         val _ = runCatching { shotStore?.clear() }
     }
 
@@ -472,7 +472,7 @@ class FeedbackSender(
      */
     suspend fun flush() {
         if (_state.value !is State.Idle) return
-        val draft = runCatching { store.read() }.getOrNull() ?: return
+        val draft = runCatchingCancellable { store.read() }.getOrNull() ?: return
         if (draft.includeLogs && draft.logsCode == null && draft.filed == null) return
         var current = draft
         if (current.filed == null) {
@@ -482,11 +482,11 @@ class FeedbackSender(
             current = current.copy(pending = null, filed = outcome.code)
         }
         // The pictures that were announced, from the folder: whatever of them is still there goes, the rest is counted missed by the inbox's file only.
-        val list = if (shotsAvailable) runCatching { shotStore?.read(current.id) }.getOrNull().orEmpty() else emptyList()
+        val list = if (shotsAvailable) runCatchingCancellable { shotStore?.read(current.id) }.getOrNull().orEmpty() else emptyList()
         if (list.isNotEmpty()) {
             if (_state.value !is State.Idle) return
-            val _ = runCatching { store.write(current) }
-            val got = sendShots(current, list) { next -> if (_state.value is State.Idle) { val _ = runCatching { store.write(next) } } }
+            val _ = runCatchingCancellable { store.write(current) }.logFailure("FeedbackSender", "store.write")
+            val got = sendShots(current, list) { next -> if (_state.value is State.Idle) { val _ = runCatchingCancellable { store.write(next) }.logFailure("FeedbackSender", "store.write") } }
             if (got is ShotsRun.Wait) return
         }
         if (_state.value is State.Idle) {
@@ -576,7 +576,7 @@ object FeedbackReports {
         val current = sender ?: return
         Background.scope.launch {
             delay(FLUSH_DELAY_MS)
-            val _ = runCatching { current.flush() }
+            val _ = runCatchingCancellable { current.flush() }
         }
     }
 }

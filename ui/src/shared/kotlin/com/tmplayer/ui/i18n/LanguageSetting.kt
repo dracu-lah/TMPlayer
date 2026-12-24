@@ -10,6 +10,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.WhatsNew
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.i18n.LanguageNotice
 import com.tmplayer.i18n.Languages
 import com.tmplayer.i18n.Strings
@@ -93,10 +95,10 @@ fun rememberWhatsNew(settings: SettingsStore, installed: String, hold: Boolean =
     LaunchedEffect(hold) {
         if (hold || decided) return@LaunchedEffect
         decided = true
-        val lastSeen = runCatching { settings.lastSeenVersion.first() }.getOrNull() ?: return@LaunchedEffect
+        val lastSeen = runCatchingCancellable { settings.lastSeenVersion.first() }.getOrNull() ?: return@LaunchedEffect
         val launch = runCatching { WhatsNew.onLaunch(lastSeen, installed) }.getOrNull()
             ?: return@LaunchedEffect
-        val _ = launch.remember?.let { runCatching { settings.setLastSeenVersion(it) } }
+        val _ = launch.remember?.let { runCatchingCancellable { settings.setLastSeenVersion(it) }.logFailure("LanguageSetting", "settings.setLastSeenVersion") }
         if (launch.show) state.showing = true
         if (launch.remember != null && lastSeen.isNotBlank()) state.updated = true
     }

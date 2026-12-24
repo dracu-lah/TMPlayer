@@ -1,5 +1,6 @@
 package com.tmplayer.ui.lock
 
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.tvPressScale
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -238,7 +239,7 @@ class ProfileFlow(
     private suspend fun resumePaused() {
         // Inside the work, waited for: the next work (a retry) starts only after it, so its wait
         // never records a set that this resume then takes away.
-        withContext(NonCancellable) { runCatching { platform.switchCancelled() } }
+        withContext(NonCancellable) { runCatchingCancellable { platform.switchCancelled() } }
     }
 
     /** The open profile's work stops first, the line saying what it waits for, with a Cancel. */
@@ -290,7 +291,7 @@ class ProfileFlow(
         // The app lock from the store, now and as it changes, on the app's scope: no screen sets it.
         runCatching { platform.appLockNow() }.getOrNull()?.let { lockRead.value = it }
         scope.launch {
-            runCatching {
+            runCatchingCancellable {
                 platform.appLock.collect {
                     lockRead.value = it ?: AppLockSettings()
                     afterLockRead()

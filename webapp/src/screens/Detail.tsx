@@ -455,7 +455,7 @@ function Page(props: { item: VideoItem; info: WatchInfo | null; infoSettled: boo
                 </Show>
                 <Show when={overview()}>
                     <section class="detail-overview">
-                        <p class="detail-synopsis" classList={{ open: more() }} ref={synopsis}>{overview()}</p>
+                        <p class="detail-synopsis" dir="auto" classList={{ open: more() }} ref={synopsis}>{overview()}</p>
                         <Show when={cut() || more()}>
                             <button type="button" class="link detail-more" onClick={() => setMore(!more())}>{more() ? t('common.less') : t('common.more')}</button>
                         </Show>

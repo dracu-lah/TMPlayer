@@ -174,6 +174,9 @@ Found while pinning the table (WP-69):
 - **Key prompts (TMDB, OMDb).** On the field OK opens the keyboard when it is let go, never on its press
   (the keyboard took the press's release as a key); the keyboard's Done, or Enter, puts the remote on OK;
   with the keyboard down the arrows leave the field (`confirmFieldKeys`, `TvKeyDialogTest`).
+- **Search inside a folder.** The Folder pill stands after Filters. OK on it opens a row of folder pills
+  under the line; OK on a folder searches it. With a folder chosen the pill carries its name and OK lets it
+  go. "Search the rest of" the folder leads the count line, as "Search my other chats" does. No new key.
 
 ## Who may claim a key today
 

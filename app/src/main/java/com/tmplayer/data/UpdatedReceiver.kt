@@ -31,7 +31,7 @@ class UpdatedReceiver : BroadcastReceiver() {
         val pending = goAsync()
         Background.scope.launch {
             try {
-                runCatching { AfterUpdate.afterReplace(context.applicationContext) }
+                runCatchingCancellable { AfterUpdate.afterReplace(context.applicationContext) }
                     .onFailure { Logger.w("UpdatedReceiver", "after the update", it) }
             } finally {
                 pending.finish()

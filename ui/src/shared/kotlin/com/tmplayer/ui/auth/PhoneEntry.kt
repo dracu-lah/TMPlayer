@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.Country
 import com.tmplayer.data.PhoneCountries
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.SkeletonBox
 import com.tmplayer.ui.components.rememberShimmer
 import com.tmplayer.ui.i18n.LocalStrings
@@ -254,7 +255,7 @@ fun rememberEntryCountry(entry: PhoneEntry, countries: List<Country>): Country? 
     val shared = PhoneRules.candidates(countries, entry.dial).size > 1
     val areaIso by produceState<String?>(null, shared, entry.dial, entry.sentNational.take(AREA_DIGITS)) {
         value = if (shared && entry.sentNational.isNotEmpty()) {
-            runCatching { com.tmplayer.data.Td.phoneCountry(entry.dial + entry.sentNational) }.getOrNull()
+            runCatchingCancellable { com.tmplayer.data.Td.phoneCountry(entry.dial + entry.sentNational) }.getOrNull()
         } else {
             null
         }

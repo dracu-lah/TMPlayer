@@ -73,6 +73,8 @@ export interface AddedChat {
 }
 
 export const ADDED_MODE = 'addedMode'
+/** When the chats were last chosen, carried in the sync file (SyncChats). */
+export const ADDED_AT = 'addedAt'
 
 const [addedMode, setAddedModeSignal] = createSignal<AddedMode>('unanswered')
 /** Live, for every list that browses and for the picker's own ticks. */
@@ -122,6 +124,7 @@ export function setAddedChats(chats: readonly { chatId: number; title: string }[
     setAddedIdsSignal(next)
     // "All chats" (HX86) is the mode 'all' with the ticks kept beside it, so switching it off brings them back.
     setAddedMode(all ? 'all' : 'picked')
+    write(ADDED_AT, now)
 }
 
 function setAddedMode(mode: AddedMode) {

@@ -55,7 +55,7 @@ class BackgroundChecks : JobService() {
 
     override fun onStartJob(params: JobParameters): Boolean {
         running = scope.launch {
-            runCatching {
+            runCatchingCancellable {
                 when (params.jobId) {
                     JOB_NEW_VIDEOS -> checkChats(applicationContext)
                     JOB_SPONSOR -> {
@@ -244,7 +244,7 @@ class BackgroundChecks : JobService() {
          */
         suspend fun checkUpdate(context: Context) {
             if (App.inFront) return
-            if (runCatching { AutoUpdater.runIfDue(context) }.getOrDefault(false)) return
+            if (runCatchingCancellable { AutoUpdater.runIfDue(context) }.getOrDefault(false)) return
             if (!AppNotices.allowed(context, Notice.UpdateReady)) return
             val release = UpdateAlerts.check(SettingsStore(context)) { App.inFront } ?: return
             AppNotices.postUpdate(context, release)

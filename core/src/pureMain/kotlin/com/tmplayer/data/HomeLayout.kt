@@ -53,6 +53,10 @@ data class HomeLayout(
     val folderMarks: Map<Int, FolderMarkChoice> = emptyMap(),
     /** The folders whose videos the viewer added to Home, in the order added. Never added by itself. */
     val folders: List<Int> = emptyList(),
+    /** The folders hidden here: left out of Home, Chats and the lists of folders. */
+    val hidden: Set<Int> = emptySet(),
+    /** Where the app starts: [OPEN_HOME], [OPEN_CHATS] or a folder id. */
+    val openOn: Int = OPEN_HOME,
     /** The viewer's own names for rows, by key. Only folder rows take one today. */
     val rowNames: Map<String, String> = emptyMap(),
 ) {
@@ -128,6 +132,8 @@ data class HomeLayout(
             folderMarks: String? = null,
             folders: String? = null,
             rowNames: String? = null,
+            hidden: String? = null,
+            openOn: Int? = null,
         ): HomeLayout = HomeLayout(
             carousel = carousel ?: true,
             continueWatching = continueWatching ?: true,
@@ -142,7 +148,23 @@ data class HomeLayout(
             folderMarks = FolderMarks.parse(folderMarks),
             folders = folderIds(folders),
             rowNames = rowNames(rowNames),
+            hidden = folderIds(hidden).toSet(),
+            openOn = openOn?.takeIf { it == OPEN_CHATS || it > 0 } ?: OPEN_HOME,
         )
+
+        const val OPEN_HOME = 0
+        const val OPEN_CHATS = -1
+
+        /**
+         * Where a start goes for the stored [openOn]: [OPEN_HOME], [OPEN_CHATS] or a folder id.
+         * A folder that is not in [present], is [hidden], or has nothing the kids lock shows
+         * ([locked]) starts on Home.
+         */
+        fun startTarget(openOn: Int, present: Set<Int>, hidden: Set<Int>, locked: Boolean): Int = when {
+            openOn == OPEN_CHATS -> OPEN_CHATS
+            openOn > 0 && openOn in present && openOn !in hidden && !locked -> openOn
+            else -> OPEN_HOME
+        }
 
         /**
          * The added chats ([chosen], [AddedChats.ids]) Home reads for Recently added, in [chats]'

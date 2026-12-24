@@ -84,7 +84,7 @@ class NoticeLinkActivity : Activity() {
                 if (allowed) {
                     if (which == NoticeActions.LINK_STAR) {
                         val store = SettingsStore(applicationContext)
-                        App.backgroundScope.launch { val _ = runCatching { store.markSupportStarred() } }
+                        App.backgroundScope.launch { val _ = runCatchingCancellable { store.markSupportStarred() }.logFailure("NoticeActions", "store.markSupportStarred") }
                     }
                     val _ = runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 }

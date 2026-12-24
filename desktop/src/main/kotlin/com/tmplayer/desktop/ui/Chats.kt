@@ -62,6 +62,7 @@ import com.tmplayer.ui.components.ScrollToTop
 import com.tmplayer.ui.components.FastScroller
 import com.tmplayer.ui.components.TmDropdownMenu
 import com.tmplayer.ui.components.TmFilterChip
+import com.tmplayer.ui.components.UiState
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -133,7 +134,7 @@ fun ChatsPage(
     val layout by remember(state) { state.settings.homeLayout }.collectAsState(initial = com.tmplayer.data.HomeLayout())
     val marks = com.tmplayer.ui.components.rememberFolderMarks(remember(folders) { com.tmplayer.ui.browse.chipFolders(folders) }, layout.folderMarks)
     val folderStatus by model.folderStatus.collectAsState()
-    val chatFolder = if (favouritesOnly) null else com.tmplayer.ui.browse.ChatPageChoice(folder = state.chatFolder).folderIn(folders)
+    val chatFolder = if (favouritesOnly) null else com.tmplayer.ui.browse.ChatPageChoice(folder = state.chatFolder).folderIn(folders.filterNot { it.id in com.tmplayer.ui.browse.HiddenFolders.ids })
     com.tmplayer.ui.browse.ChatPageFolderReads(chatFolder != null, folders.map { it.id }) { wanted ->
         if (wanted) model.wantFolders(com.tmplayer.ui.browse.FolderReader.ChatsPage) else model.unwantFolders(com.tmplayer.ui.browse.FolderReader.ChatsPage)
     }
@@ -160,6 +161,10 @@ fun ChatsPage(
     var openSeries by remember { mutableStateOf<com.tmplayer.data.Series?>(null) }
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
+        // From 900 dp the folders stand down the side, and the chips keep the order and the filters.
+        val hiddenFolders = com.tmplayer.ui.browse.HiddenFolders.ids
+        val railFolders = remember(folders, hiddenFolders) { com.tmplayer.ui.browse.chipFolders(folders, hiddenFolders) }
+        val sideList = !favouritesOnly && railFolders.isNotEmpty() && folderWide()
         // The chat list keeps itself live on its own (HX44): titles, photos, order, unread counts,
         // mutes and a newly appeared chat all arrive through TDLib's own updates. F5 and Ctrl+R
         // refresh it anyway, as Home's do, for anyone who reaches for them.
@@ -188,6 +193,24 @@ fun ChatsPage(
                 )
             },
         )
+        Row(Modifier.fillMaxWidth().weight(1f)) {
+        if (sideList) {
+            val listed = (ui as? UiState.Content)?.value?.chatsFor(BrowseSection.of(BrowseTab.Chats)).orEmpty()
+            val counts = remember(listed) { listed.flatMap { it.folderIds }.groupingBy { it }.eachCount() }
+            FolderSideList(
+                railFolders,
+                marks,
+                counts,
+                selected = chatFolder,
+                onAll = {
+                    state.chatFilter = ChatFilter.All
+                    state.chatFolder = null
+                    state.showChats(BrowseSection.of(BrowseTab.Chats))
+                },
+                onFolder = { state.showFolderChats(it) },
+            )
+        }
+        Column(Modifier.weight(1f).fillMaxHeight()) {
         if (!favouritesOnly) {
             ChoiceChips(
                 buildList {
@@ -200,7 +223,9 @@ fun ChatsPage(
                         )
                     }
                     // All chats, the viewer's Telegram folders, then TMPlayer's own filters.
-                    com.tmplayer.ui.browse.chatPageChips(folders).forEach { chip ->
+                    com.tmplayer.ui.browse.chatPageChips(folders).filterNot {
+                        sideList && (it is com.tmplayer.ui.browse.ChatPageChip.Folder || it.choice.filter == ChatFilter.All)
+                    }.forEach { chip ->
                         add(
                             Choice(
                                 chip.key,
@@ -218,6 +243,9 @@ fun ChatsPage(
                 },
             )
         }
+        folders.firstOrNull { it.id == chatFolder }?.let { folder ->
+            FolderVideosLine(folder.title, marks[folder.id], { state.showFolder(folder.id) }, Modifier.padding(horizontal = pageMargin(), vertical = 4.dp))
+        }
         StateBox(ui, onRetry = { model.retry() }, onAction = { action -> action.runOnChatsList { model.load() } }, skeleton = { ChatListSkeleton() }) { data ->
             LaunchedEffect(data.chats) { state.noteChatTitles(data.chats) }
             val filter = state.chatFilter
@@ -226,7 +254,8 @@ fun ChatsPage(
             val videos = if (favouritesOnly) emptyList() else desktopChatsVideoRows(state, query, filter, data.chats) { openSeries = it }
             if (visible.isEmpty() && videos.isEmpty()) {
                 val folderRead = chatFolder?.let { folderStatus.read(it) }
-                val next = com.tmplayer.ui.browse.emptyTabNext(section, query, filter, folderRead = folderRead)
+                val noneAdded = com.tmplayer.ui.browse.rememberFolderNoneAdded(chatFolder)
+                val next = com.tmplayer.ui.browse.emptyTabNext(section, query, filter, folderRead = folderRead, noneAdded = noneAdded != null)
                 EmptyNote(
                     icon = when {
                         favouritesOnly && query.isBlank() -> TmIcons.StarOutline
@@ -235,6 +264,8 @@ fun ChatsPage(
                     text = when {
                         query.isNotBlank() -> s.chatsNoMatch(query)
                         favouritesOnly -> s.chatsFavouritesEmpty
+                        next == com.tmplayer.ui.browse.EmptyTabNext.AddFolder && noneAdded != null ->
+                            s.browseFolderNoneAdded(name = noneAdded.name, count = noneAdded.members.size) + "\n" + s.browseFolderNoneAddedBlurb
                         folderRead == com.tmplayer.ui.browse.FolderRead.Loading -> s.browseFolderLoading
                         folderRead == com.tmplayer.ui.browse.FolderRead.NotLoaded -> s.browseFolderNotLoaded
                         folderRead != null -> s.browseEmptyFolder
@@ -247,12 +278,17 @@ fun ChatsPage(
                         com.tmplayer.ui.browse.EmptyTabNext.SearchAllChats -> s.searchAllChats
                         com.tmplayer.ui.browse.EmptyTabNext.ReadFoldersAgain -> s.commonTryAgain
                         com.tmplayer.ui.browse.EmptyTabNext.GoToChats -> s.browseGoToChats
+                        com.tmplayer.ui.browse.EmptyTabNext.AddFolder -> s.browseAddFolder
                         com.tmplayer.ui.browse.EmptyTabNext.None -> null
                     },
+                    secondLabel = if (next == com.tmplayer.ui.browse.EmptyTabNext.AddFolder) s.pickerChooseChats else null,
+                    onSecondAction = { com.tmplayer.ui.browse.AddChatsRequest.ask() },
                     onAction = {
                         when (next) {
                             com.tmplayer.ui.browse.EmptyTabNext.SearchAllChats -> state.searchEverywhere(query)
                             com.tmplayer.ui.browse.EmptyTabNext.ReadFoldersAgain -> model.retryFolders()
+                            com.tmplayer.ui.browse.EmptyTabNext.AddFolder ->
+                                noneAdded?.let { com.tmplayer.ui.browse.addWholeFolder(state.settings, it, toast) }
                             else -> {
                                 state.chatFilter = ChatFilter.All
                                 state.chatFolder = null
@@ -303,6 +339,8 @@ fun ChatsPage(
                     ),
                 )
             }
+        }
+        }
         }
     }
     openSeries?.let { series -> SeriesPage(state, series, rememberSeriesWatch(state), onClose = { openSeries = null }) }

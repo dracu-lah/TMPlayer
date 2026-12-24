@@ -510,7 +510,7 @@ internal fun BrowseScreen(
         .collectAsState(initial = ChatPageChoice())
     val chatFilter = chatChoice.filter
     // The folder chip chosen, while Telegram still has that folder.
-    val chatFolder = chatChoice.folderIn(folders)
+    val chatFolder = chatChoice.folderIn(folders.filterNot { it.id in com.tmplayer.ui.browse.HiddenFolders.ids })
     val chatSort by remember(browseSettings) { browseSettings.chatSort.map(ChatSort::decode) }
         .collectAsState(initial = ChatSort.Recent)
     val historyTab by remember(browseSettings) { browseSettings.historyTab.map(HistoryTab::decode) }
@@ -812,6 +812,9 @@ internal fun BrowseScreen(
                                 onEditHome = onOpenHomeSettings,
                                 undoToast = com.tmplayer.ui.components.rememberActionToast().takeIf { touch },
                                 remote = !touch,
+                                onPlay = onPlayMedia,
+                                finished = homeWatch.finished,
+                                onOpenFolder = FolderPageRequest::ask,
                             ) {
                             OfflineHomeScope(homeRows) { shownRows ->
                             HomePane(
@@ -1043,6 +1046,8 @@ internal fun BrowseScreen(
                                 query,
                                 chatFilter,
                                 folderRead = chatFolder?.let { folderStatus.read(it) },
+                                noneAdded = rememberFolderNoneAdded(chatFolder),
+                                chats = data.chatsFor(tab),
                                 onRetryFolders = onRetryFolders,
                                 onGoToChats = goToChats,
                             )
@@ -1269,6 +1274,10 @@ internal fun BrowseScreen(
             search.setFilters(com.tmplayer.data.SearchFilters())
             search.setSort(com.tmplayer.data.SearchSort.BestMatch)
             search.type("")
+        }
+        // Opened from a folder's page the search keeps to that folder, until it is shut.
+        LaunchedEffect(tvSearchOpen) {
+            if (tvSearchOpen) FolderSearchAsk.take()?.let(search::setFolder) else search.setFolder(null)
         }
         val barFocus = remember { FocusRequester() }
         val pageFocus = remember { FocusRequester() }
@@ -3471,8 +3480,11 @@ private fun EmptyTab(
      * trip through the rail. Null where the tab is already all of them.
      */
     onGoToChats: (() -> Unit)? = null,
+    noneAdded: FolderNoneAdded? = null,
+    chats: List<ChatSummary> = emptyList(),
 ) {
     val s = LocalStrings.current
+    val context = LocalContext.current
     // Each empty tab says what to do about it, in its own words.
     val message = when {
         query.isNotBlank() -> s.browseEmptyNoMatch(query)
@@ -3484,6 +3496,8 @@ private fun EmptyTab(
             s.browseEmptyWatchLater
         tab == BrowseSection.of(BrowseTab.Favorites) ->
             if (isTouch()) s.browseEmptyFavouritesTouch else s.browseEmptyFavourites
+        tab.isChats && folderRead != null && noneAdded != null ->
+            s.browseFolderNoneAdded(name = noneAdded.name, count = noneAdded.members.size) + "\n" + s.browseFolderNoneAddedBlurb
         // Folders are made and filled in Telegram itself, so a read empty one says where to go.
         tab.isChats && folderRead == FolderRead.Loading -> s.browseFolderLoading
         tab.isChats && folderRead == FolderRead.NotLoaded -> s.browseFolderNotLoaded
@@ -3500,7 +3514,17 @@ private fun EmptyTab(
     val icon = emptyTabIcon(tab, query, filter, history, folder = folderRead != null)
     // One decision for the three platforms (emptyTabNext): Search all chats for a search, Go to
     // Chats for every other tab that fills from them.
-    when (com.tmplayer.ui.browse.emptyTabNext(tab, query, filter, history, folderRead)) {
+    val folderToast = com.tmplayer.ui.components.rememberToast()
+    when (com.tmplayer.ui.browse.emptyTabNext(tab, query, filter, history, folderRead, noneAdded != null)) {
+        com.tmplayer.ui.browse.EmptyTabNext.AddFolder ->
+            BigEmpty(
+                message,
+                icon = icon,
+                actionLabel = s.browseAddFolder,
+                onAction = { noneAdded?.let { addWholeFolder(SettingsStore(context), it, folderToast) } },
+                secondLabel = s.pickerChooseChats,
+                onSecondAction = { AddChatsRequest.ask() },
+            )
         com.tmplayer.ui.browse.EmptyTabNext.SearchAllChats ->
             // The remote stays in the search field: a button that took it here closed the keyboard on
             // the letter that stopped matching.

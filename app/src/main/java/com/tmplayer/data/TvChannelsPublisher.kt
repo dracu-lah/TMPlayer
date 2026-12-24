@@ -122,7 +122,7 @@ object TvChannelsPublisher {
                 // The one choke point (HX88): asked under the lock, so a publish that waited behind
                 // a clear for a hidden or no longer open profile never puts its cards back.
                 if (!com.tmplayer.data.OutsideWrites.mayWriteNow(stamp)) return@withLock
-                runCatching { publishLocked(context, programs, names) }.onFailure { Log.w(TAG, "channels not written", it) }
+                runCatchingCancellable { publishLocked(context, programs, names) }.onFailure { Log.w(TAG, "channels not written", it) }
             }
         }
     }

@@ -143,9 +143,11 @@ object StoryboardMaps {
         val rows = text.lineSequence()
             .map { it.trim() }
             .filter { it.isNotEmpty() && '=' !in it && !it.startsWith("#") }
-            .map { line -> line.split(SEPARATORS).map { it.toDoubleOrNull() } }
-            .filter { numbers -> numbers.size >= 3 && numbers.all { it != null } }
-            .map { numbers -> numbers.map { it!! } }
+            // A line with anything but numbers on it is no tile line.
+            .mapNotNull { line ->
+                val words = line.split(SEPARATORS)
+                words.mapNotNull { it.toDoubleOrNull() }.takeIf { it.size == words.size && it.size >= 3 }
+            }
             .toList()
         if (rows.size < 2) return emptyList()
         // Seconds unless the moments run far past the video's length, which only milliseconds do.

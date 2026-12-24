@@ -83,10 +83,8 @@ class TdFolderSource(private val sizeLimits: Flow<Pair<Long, Long>>) : FolderSou
 
     override val sizes: Flow<Pair<Long, Long>> get() = sizeLimits
 
-    /** A search that found nothing may only have failed (no line), so the chats are then asked themselves. */
-    override suspend fun window(): FolderFeed.Window =
-        repository().folderWindow().takeUnless { it.horizon == null && it.videos.isEmpty() }
-            ?: FolderFeed.Window(emptyList(), Int.MAX_VALUE)
+    /** Throws when a search fails: the page then asks the chats themselves. */
+    override suspend fun window(): FolderFeed.Window = repository().folderWindow()
 
     override suspend fun page(chatId: Long, cursors: MediaCursors): MediaPage =
         repository().mediaPage(chatId, cursors, pageSize = HomeReads.CHAT_PAGE)

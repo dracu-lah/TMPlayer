@@ -119,6 +119,29 @@ export interface Removal {
     at: number
 }
 
+/** A folder followed whole, as the apps write it. */
+export interface SyncFolder {
+    id: number
+    name: string
+    out: number[]
+}
+
+/** Which chats the viewer chose, when and where (SyncChats): offered to a new device, never applied by a sync. */
+export interface SyncChats {
+    all: boolean
+    ids: number[]
+    at: number
+    device: string
+    folders: SyncFolder[]
+}
+
+export const MAX_CHOSEN = 2_000
+const MAX_CHOSEN_FOLDERS = 100
+const FOLDER_NAME_MAX = 64
+
+/** Whether there is anything to offer: an empty pick is not. */
+export const offers = (c: SyncChats) => c.all || c.ids.length > 0 || c.folders.length > 0
+
 export interface SyncDoc {
     account: number
     updatedAt: number
@@ -135,6 +158,8 @@ export interface SyncDoc {
     corrections: CorrectionRec[]
     /** The name of the device that wrote the file last (HX96, SyncDocument.device); absent when not known. */
     device?: string
+    /** The newest choice of chats; absent when no device has said. */
+    chats?: SyncChats
 }
 
 /** A device name is kept to this (SyncConflicts.NAME_MAX). */
@@ -184,6 +209,40 @@ export function validKey(list: SyncList, key: string): boolean {
     }
 }
 
+const idsOf = (v: unknown): number[] =>
+    Array.isArray(v) ? [...new Set(v.slice(0, MAX_CHOSEN).filter((n): n is number => Number.isSafeInteger(n) && n !== 0))] : []
+
+/** The file's choice of chats, or null when it has none or it cannot be read (SyncDocuments.chatsFrom). */
+function chatsFrom(v: unknown): SyncChats | null {
+    const j = obj(v)
+    if (!j || typeof j.all !== 'boolean') return null
+    const at = int(j.at)
+    if (at === null || at <= 0) return null
+    const folders: SyncFolder[] = []
+    for (const f of objs(j.folders, MAX_CHOSEN_FOLDERS)) {
+        const id = int(f.id)
+        if (id === null || id <= 0 || typeof f.name !== 'string' || folders.some((x) => x.id === id)) continue
+        folders.push({ id, name: f.name.slice(0, FOLDER_NAME_MAX), out: idsOf(f.out) })
+    }
+    return { all: j.all, ids: idsOf(j.ids), at, device: str(j.device, NAME_MAX).replace(/\n/g, ' ').trim(), folders }
+}
+
+/** The choice as the file carries it. */
+const chatsJson = (c: SyncChats): Json => ({
+    all: c.all,
+    ids: c.ids,
+    at: c.at,
+    ...(c.device ? { device: c.device } : {}),
+    ...(c.folders.length ? { folders: c.folders.map((f) => ({ id: f.id, name: f.name, ...(f.out.length ? { out: f.out } : {}) })) } : {}),
+})
+
+/** The choice made last; the same moment is settled the same way whichever is read first. */
+function newerChats(a?: SyncChats, b?: SyncChats): SyncChats | undefined {
+    if (!a || !b) return a ?? b
+    if (a.at !== b.at) return a.at > b.at ? a : b
+    return JSON.stringify(chatsJson(a)) >= JSON.stringify(chatsJson(b)) ? a : b
+}
+
 export function decodeJson(root: Json): { doc: SyncDoc } | { tooNew: number } | { notSync: true } {
     if (root.format !== FORMAT) return { notSync: true }
     const version = num(root.version)
@@ -194,6 +253,8 @@ export function decodeJson(root: Json): { doc: SyncDoc } | { tooNew: number } | 
     doc.appVersion = str(root.app, 40)
     const device = str(root.device, NAME_MAX).replace(/\n/g, ' ').trim()
     if (device) doc.device = device
+    const chats = chatsFrom(root.chats)
+    if (chats) doc.chats = chats
     for (const j of objs(root.resume, MAX_RESUME * 2)) {
         const chat = int(j.chat)
         const msg = int(j.message)
@@ -320,6 +381,7 @@ export function clamped(doc: SyncDoc, now: number): SyncDoc {
     const t = (at: number) => (at >= limit ? now : at)
     return {
         ...doc,
+        ...(doc.chats && doc.chats.at >= limit ? { chats: { ...doc.chats, at: now } } : {}),
         resume: doc.resume.map((r) => (r.updatedAt >= limit ? { ...r, updatedAt: now } : r)),
         watched: doc.watched.map((w) => (w.watchedAt >= limit ? { ...w, watchedAt: now } : w)),
         later: doc.later.map((l) => (l.addedAt >= limit ? { ...l, addedAt: now } : l)),
@@ -366,6 +428,13 @@ export interface Dropped {
 const noneDropped = (): Dropped => ({ resume: 0, watched: 0, later: 0, removals: 0, bookmarks: 0, corrections: 0 })
 export const droppedTotal = (d: Dropped) => d.resume + d.watched + d.later + d.removals + d.bookmarks + d.corrections
 
+/**
+ * ContinueRules.closed, the apps' rule: a place no newer than its removal, or than its watched mark,
+ * is gone. One saved after either is a rewatch.
+ */
+export const placeClosed = (updatedAt: number, markedAt: number | undefined, removedAt: number | undefined): boolean =>
+    (removedAt !== undefined && updatedAt <= removedAt) || (markedAt !== undefined && updatedAt <= markedAt)
+
 /** [a] and [b] as one file, with how many entries the caps left out (SyncDocuments.mergeCounting). */
 export function mergeCounting(left: SyncDoc, right: SyncDoc, now: number): { doc: SyncDoc; dropped: Dropped } {
     const a = clamped(left, now)
@@ -389,7 +458,7 @@ export function mergeCounting(left: SyncDoc, right: SyncDoc, now: number): { doc
 
     const resumeAll = [...groupBy([...a.resume, ...b.resume], resumeKey)]
         .flatMap(([key, all]) => {
-            const kept = all.filter((r) => r.updatedAt >= removedAt('resume', key))
+            const kept = all.filter((r) => !placeClosed(r.updatedAt, undefined, removalAt.get(`resume|${key}`)))
             return kept.length ? [newest(kept, (r) => r.updatedAt, (r) => r.positionMs)] : []
         })
         .sort((x, y) => y.updatedAt - x.updatedAt || (resumeKey(x) < resumeKey(y) ? -1 : 1))
@@ -449,6 +518,7 @@ export function mergeCounting(left: SyncDoc, right: SyncDoc, now: number): { doc
     // Named lists are the apps' to merge (NamedListRules); here the two copies' are only joined, by id, the newest winning for each.
     const newerFile = a.updatedAt > b.updatedAt || (a.updatedAt === b.updatedAt && a.appVersion >= b.appVersion) ? a : b
     const lists = a.lists !== undefined && b.lists !== undefined ? unionLists(a.lists, b.lists) : (a.lists ?? b.lists)
+    const chats = newerChats(a.chats, b.chats)
     const doc: SyncDoc = {
         account: Math.max(a.account, b.account),
         updatedAt: newerFile.updatedAt,
@@ -460,6 +530,7 @@ export function mergeCounting(left: SyncDoc, right: SyncDoc, now: number): { doc
         favourites,
         removed,
         ...(lists !== undefined ? { lists } : {}),
+        ...(chats ? { chats } : {}),
         bookmarks,
         corrections,
     }
@@ -557,7 +628,8 @@ export function apply(local: SyncDoc, merged: SyncDoc): SyncApply {
     }
     // A watched mark ends a place saved no later than it, here as on the device that marked it (the
     // merge itself keeps to removals). A place saved after the mark is a rewatch, and stays.
-    // Accepted limit: marks never expire, so a device with a slow clock loses its rewatches.
+    // Accepted limit: times are each device's own clock, so one running minutes slow loses a rewatch begun
+    // within those minutes after a mark or a removal made elsewhere.
     const localResume = new Map(local.resume.map((r) => [resumeKey(r), r]))
     const mergedResume = new Map(merged.resume.map((r) => [resumeKey(r), r]))
     const resumeIn = merged.resume.filter((m) => {
@@ -574,7 +646,7 @@ export function apply(local: SyncDoc, merged: SyncDoc): SyncApply {
         }
         if (mergedResume.has(key)) continue
         const at = removedAt('resume', key)
-        if (at !== undefined && at > mine.updatedAt) resumeOut.set(key, at)
+        if (at !== undefined && placeClosed(mine.updatedAt, undefined, at)) resumeOut.set(key, at)
     }
 
     const covered = (line: LaterRec) => !line.series && (watchedAt(keyOf(line.chat, line.msg)) ?? Number.MIN_SAFE_INTEGER) >= line.addedAt
@@ -649,6 +721,7 @@ export function toJson(doc: SyncDoc): Json {
         app: doc.appVersion,
         // Only when known: a file without it reads the same in every build (SyncDocuments.json).
         ...(doc.device ? { device: doc.device.slice(0, NAME_MAX) } : {}),
+        ...(doc.chats ? { chats: chatsJson(doc.chats) } : {}),
         resume: doc.resume.map((r) => ({ chat: r.chat, message: r.msg, file: r.file, title: r.title, chatTitle: r.chatTitle, size: r.size, durationSec: r.durationSec, positionMs: r.positionMs, durationMs: r.durationMs, updatedAt: r.updatedAt, ...(r.state ? { state: r.state } : {}) })),
         watched: doc.watched.map((w) => ({ chat: w.chat, message: w.msg, file: w.file, title: w.title, chatTitle: w.chatTitle, size: w.size, durationSec: w.durationSec, watchedAt: w.watchedAt, manual: w.manual })),
         watchLater: doc.later.map((l) => ({ chat: l.chat, message: l.msg, file: l.file, title: l.title, fileName: l.fileName, chatTitle: l.chatTitle, size: l.size, durationSec: l.durationSec, mime: l.mime, addedAt: l.addedAt, ...(l.series ? { series: l.series } : {}) })),

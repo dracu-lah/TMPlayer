@@ -34,8 +34,8 @@ object LogUpload {
      * Same host, same rules: a build with no address offers no title reports either.
      */
     fun titlesUrl(url: String?): String? {
-        if (!available(url)) return null
-        val u = url!!.trim().substringBefore('?').substringBefore('#').trimEnd('/')
+        if (url == null || !available(url)) return null
+        val u = url.trim().substringBefore('?').substringBefore('#').trimEnd('/')
         val base = if (u.endsWith("/v1/report")) u.removeSuffix("/v1/report") else u
         return "$base/v1/titles"
     }

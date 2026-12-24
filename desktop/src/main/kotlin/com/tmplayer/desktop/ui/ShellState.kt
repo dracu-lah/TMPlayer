@@ -1,5 +1,6 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.browse.AddChatsState
 import com.tmplayer.ui.browse.HistoryTab
 import com.tmplayer.ui.browse.ChatSort
@@ -427,12 +428,38 @@ class ShellState(
     fun go(to: Destination) {
         openChat = null
         chatToRefocus = null
+        folderPage = null
         details.clear()
         detailUnderPlayer = false
         if (to != Destination.Settings) settingsUnlocked = false
         // A panel opened from another panel (Settings to Downloads) keeps the page under both.
         if (to.isModal && !destination.isModal) underlay = destination
         destination = to
+    }
+
+    /** The Telegram folder whose page lies over the destination it was opened from; a chat opened from it lies over it. */
+    var folderPage by mutableStateOf<Int?>(null)
+        private set
+
+    fun showFolder(folderId: Int) {
+        openChat = null
+        details.clear()
+        detailUnderPlayer = false
+        folderPage = folderId
+    }
+
+    /** "Open on" was followed: once a start, not again when the app's lock comes and goes. */
+    var openedOn = false
+
+    fun closeFolder() {
+        folderPage = null
+    }
+
+    /** The Chats page on a folder's chats. */
+    fun showFolderChats(folderId: Int) {
+        chatFilter = ChatFilter.All
+        chatFolder = folderId
+        showChats(BrowseSection.of(BrowseTab.Chats))
     }
 
     fun openChat(chat: ChatSummary) {
@@ -514,7 +541,7 @@ class ShellState(
         // warming so the actual file Play will open is warmed.
         CopyHandoff.offer(item.versions, item.versions.associate { it.chatId to chatTitleOf(it.chatId) }.filterValues { it.isNotBlank() })
         Background.scope.launch {
-            val picked = runCatching { settings.copyToPlay(item) }.getOrDefault(item)
+            val picked = runCatchingCancellable { settings.copyToPlay(item) }.getOrDefault(item)
             warmResolvedStream(picked, fromStart = startFromBeginning)
             withContext(Dispatchers.Main) { nowPlaying = PlayRequest(picked, startFromBeginning, chatTitleOf(picked.chatId)) }
         }
@@ -530,7 +557,7 @@ class ShellState(
         com.tmplayer.player.StreamWarmup.noteItemProtection(item)
         if (!item.isJoined && item.parts.size <= 1 && item.fileId <= 0) return
         Background.scope.launch {
-            val picked = if (item.versions.size > 1) runCatching { settings.copyToPlay(item) }.getOrDefault(item) else item
+            val picked = if (item.versions.size > 1) runCatchingCancellable { settings.copyToPlay(item) }.getOrDefault(item) else item
             warmResolvedStream(picked, fromStart)
         }
     }
@@ -761,7 +788,7 @@ class ShellState(
                 true
             }
             command && event.key == Key.Two -> {
-                if (destination != Destination.Chats || openChat != null) {
+                if (destination != Destination.Chats || openChat != null || folderPage != null) {
                     showChats(if (chatSection.onChatsPage) chatSection else BrowseSection.of(BrowseTab.Chats))
                 }
                 true

@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.StorageChart
 import com.tmplayer.data.StorageNudge
+import com.tmplayer.data.runCatchingCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -115,7 +116,7 @@ fun StorageNudgeHost(
     LaunchedEffect(quiet, refresh) {
         if (!quiet || popup != null || StorageNudgeSession.shown) return@LaunchedEffect
         delay(SETTLE_MS)
-        val next = runCatching { StorageNudgeFlow.next(settings, clock(), measuring) }.getOrNull() ?: return@LaunchedEffect
+        val next = runCatchingCancellable { StorageNudgeFlow.next(settings, clock(), measuring) }.getOrNull() ?: return@LaunchedEffect
         StorageNudgeSession.shown = true
         // Up at once, not a frame later: another window deciding in this very moment must see it.
         StorageNudgeSession.up = quietNow

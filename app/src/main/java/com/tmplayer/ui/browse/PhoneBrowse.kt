@@ -18,6 +18,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.TouchPullRefresh
 import com.tmplayer.data.KidsLock
 import com.tmplayer.data.WorkStatus
@@ -164,11 +166,13 @@ internal fun PhoneBrowse(
         search.setSort(SearchSort.BestMatch)
         search.type("")
     }
+    // Opened from a folder's page: the search keeps to that folder.
+    LaunchedEffect(searchOpen) { if (searchOpen) FolderSearchAsk.take()?.let(search::setFolder) }
     // The filters this device kept, put back once, and kept again as they change.
     LaunchedEffect(search) {
-        val kept = runCatching { settings.searchFilters.first() }.getOrNull()
+        val kept = runCatchingCancellable { settings.searchFilters.first() }.getOrNull()
         if (kept != null && (search.state.value.filters.isDefault || search.state.value.chatsFirst)) search.restoreFilters(kept)
-        search.onFiltersChanged = { chosen -> scope.launch { val _ = runCatching { settings.setSearchFilters(chosen) } } }
+        search.onFiltersChanged = { chosen -> scope.launch { val _ = runCatchingCancellable { settings.setSearchFilters(chosen) }.logFailure("PhoneBrowse", "settings.setSearchFilters") } }
     }
 
     // Back after the process was stopped: the model is new, the saved filters are not.
@@ -321,7 +325,7 @@ internal fun PhoneBrowse(
                 text = searchText,
                 onText = { searchText = it },
                 onSubmit = { search.submit(searchText.text) },
-                onClose = { searchOpen = false },
+                onClose = { searchOpen = false; search.setFolder(null) },
                 fieldModifier = field,
                 // The kids lock on the idle page too: its chats, starred chats and Continue watching
                 // only from the chats a child may open, whatever the lists above hand in.
@@ -352,6 +356,8 @@ internal fun PhoneBrowse(
                 onRetryMore = search::retryMore,
                 onRetry = search::retry,
                 onSearchOthers = search::searchOtherChats,
+                onFolder = search::setFolder,
+                onSearchFolderRest = search::searchFolderRest,
                 onWhereToWatch = search::openWhereToWatch,
                 onCloseWhereToWatch = search::closeWhereToWatch,
                 onRetryTitles = search::retryTitles,

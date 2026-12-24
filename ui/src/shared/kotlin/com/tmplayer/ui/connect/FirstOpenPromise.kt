@@ -12,6 +12,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.Td
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.theme.Tone
 
@@ -24,7 +25,7 @@ import com.tmplayer.ui.theme.Tone
  */
 @Composable
 fun FirstOpenPromise(settings: SettingsStore, modifier: Modifier = Modifier) {
-    val first by produceState(false, settings) { value = runCatching { !settings.wasSignedIn() }.getOrDefault(false) }
+    val first by produceState(false, settings) { value = runCatchingCancellable { !settings.wasSignedIn() }.getOrDefault(false) }
     val stalled by Td.signInStalled.collectAsState()
     if (first && !stalled) FirstOpenPromiseView(modifier)
 }
