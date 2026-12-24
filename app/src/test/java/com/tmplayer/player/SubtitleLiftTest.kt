@@ -65,4 +65,19 @@ class SubtitleLiftTest {
         assertEquals(SubtitleLift.Place(136, hidden = false), SubtitleLift.place(true, false, 1000, 880, room = 0, gap = 16, tv = false))
         assertEquals(SubtitleLift.Place(0, hidden = false), SubtitleLift.place(true, false, 1000, null, room = null, gap = 16, tv = false))
     }
+
+    private fun centreLift(linesHeight: Int, tv: Boolean = false) = SubtitleLift.place(
+        true, false, textBottom = 1000, rowTop = 880, room = null, gap = 8, tv = tv,
+        linesHeight = linesHeight, centreFoot = 700, maxCentreLift = 56,
+    ).centreLift
+
+    @Test
+    fun `a phone's centre buttons move up by what the lines miss, and only so far`() {
+        // The lines end at 872 once lifted: 164 high leaves them exactly clear of a foot at 700.
+        assertEquals(0, centreLift(164))
+        assertEquals(40, centreLift(204))
+        assertEquals(56, centreLift(400))
+        assertEquals(0, centreLift(0))
+        assertEquals(0, centreLift(204, tv = true))
+    }
 }

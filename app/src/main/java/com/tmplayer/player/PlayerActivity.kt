@@ -447,6 +447,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** The lines on screen, for a [subtitleTwin] that comes up while one is showing. */
     private var shownCues: List<Cue> = emptyList()
 
+    /** How far a phone's centre buttons stand raised for the lines, and the screen height it was measured on. */
+    private var centreRaised = 0
+    private var centreRaisedIn = 0
+
     /** The lines on screen as the track gave them, fitted again when the look changes. */
     private var trackCues: List<Cue> = emptyList()
 
@@ -1569,9 +1573,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // file, since stopping the player leaves TDLib fetching (3.5 MB/s on the 1 GB TV after the
         // sheet was up, 2026-10-23).
         player?.stop()
-        if (fileId > 0 && !OfflineDownloads.isDownloading(fileId)) {
+        if (fileId > 0) {
             val id = fileId
-            lifecycleScope.launch { Td.cancelDownload(id) }
+            lifecycleScope.launch { cancelUnlessFetching(id) { Td.cancelDownload(id) } }
         }
         decoderPlan = null
         beyondDevice = true
@@ -5460,6 +5464,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
         subtitleView.setCues(cues)
         subtitleTwin?.setCues(cues)
+        // A taller line than the row came up over may need the centre buttons higher.
+        if (controlsUp && !FormFactor.isTv(this)) liftSubtitles()
     }
 
     /** Fits the subtitles again after 3D changed, as the picture's next layout would. */
@@ -8260,11 +8266,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun stopPieceDownloads() {
         val ids = heldPieceIds.ifEmpty { pieceBounds.map { it.first } }
         for (id in ids) {
-            if (OfflineDownloads.isDownloading(id)) continue
             App.backgroundScope.launch {
                 if (WatchCache.isPlaying(id)) return@launch
                 if (Td.localFileAvailability(id) == LocalFileAvailability.Complete) return@launch
-                val _ = runCatching { Td.cancelDownload(id) }
+                cancelUnlessFetching(id) { Td.cancelDownload(id) }
             }
         }
     }
@@ -11247,7 +11252,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
         // Not [stopDownload], which leaves alone a file this player is still holding, as it is here.
         val id = fileId
-        if (!downloadComplete && id > 0 && !OfflineDownloads.isDownloading(id)) {
+        // Whatever its row says: the queue is held just below, and its stop leaves a file this
+        // player holds alone, so this is the only cancel it gets.
+        if (!downloadComplete && id > 0) {
             App.backgroundScope.launch { val _ = runCatching { Td.cancelDownload(id) } }
         }
         downloadsHeldForTheCard = OfflineDownloads.active.value.values.filter { it.busy }.map { it.fileId }
@@ -12087,6 +12094,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             val bar = if (tv) null else {
                 SubtitleLift.barTop(root, findViewById(R.id.controls_timebar), cluster, (SubtitleLift.BAR_REACH_DP * density).toInt())
             }
+            val centre = findViewById<View>(R.id.controls_center)
             val place = SubtitleLift.place(
                 controlsUp = controlsUp,
                 pickerOpen = pickerOpen,
@@ -12095,7 +12103,19 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 room = if (tv) roomUnderCentre(lines = 1) else null,
                 gap = ((if (bar != null) SubtitleLift.BAR_GAP_DP else 8) * density).toInt(),
                 tv = tv,
+                linesHeight = if (tv || subtitleView.visibility != View.VISIBLE) {
+                    0
+                } else {
+                    SubtitleLift.linesHeight(shownCues, subtitleView.width, subtitleTextFraction() * subtitleView.height, subtitleScriptFace)
+                },
+                centreFoot = if (tv) null else SubtitleLift.centreFoot(root, centre, CENTRE_DISCS.map { findViewById(it) }),
+                maxCentreLift = (SubtitleLift.CENTRE_LIFT_DP * density).toInt(),
             )
+            // While the row is up the buttons only ever go higher, so they do not bob with each line.
+            val before = if (controlsUp && centreRaisedIn == root.height) centreRaised else 0
+            centreRaised = maxOf(before, place.centreLift)
+            centreRaisedIn = root.height
+            centre.riseTo(-centreRaised.toFloat(), com.tmplayer.ui.theme.Motion.Role.Part, entering = centreRaised > 0)
             for (view in listOfNotNull(subtitleView, subtitleTwin)) {
                 view.riseTo(-place.lift.toFloat(), com.tmplayer.ui.theme.Motion.Role.Part, entering = place.lift > 0)
                 view.moveTo(com.tmplayer.ui.theme.Motion.Role.Part, entering = place.lift > 0)
@@ -13432,15 +13452,13 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (downloadComplete) return
         val id = fileId
         if (id <= 0) return
-        // Not this one: a download the viewer asked to keep is being fetched by the service, and
-        // closing a player that happened to be watching the same file is not a reason to abandon
-        // it. Only the bytes this screen pulled in for itself are the player's to cancel.
-        if (OfflineDownloads.isDownloading(id)) return
         App.backgroundScope.launch {
             // Opened again straight away: the new player's download is the same file, and a late
             // cancel would stop it.
             if (WatchCache.isPlaying(id)) return@launch
-            val _ = runCatching { Td.cancelDownload(id) }
+            // Not one the service is fetching this moment: closing a player that happened to watch
+            // it is no reason to abandon it.
+            cancelUnlessFetching(id) { Td.cancelDownload(id) }
         }
     }
 
@@ -13699,6 +13717,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     }
 
     companion object {
+        /** Pause and the two 10 s buttons, whose foot the raised subtitles stay under. */
+        private val CENTRE_DISCS = listOf(R.id.center_play_pause, R.id.center_seek_back_frame, R.id.center_seek_forward_frame)
+
         private const val CAST_RECHECK_MS = 60_000L
         private const val EXTRA_FILE_ID = "file_id"
 
