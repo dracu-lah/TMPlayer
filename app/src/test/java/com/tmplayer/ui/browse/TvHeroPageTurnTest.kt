@@ -19,6 +19,7 @@ import com.tmplayer.data.FeaturedPick
 import com.tmplayer.data.FormFactor
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.ShelfEntry
+import com.tmplayer.data.Thumbnails
 import com.tmplayer.online.HttpRequest
 import com.tmplayer.online.HttpResponse
 import com.tmplayer.online.HttpTransport
@@ -27,8 +28,10 @@ import com.tmplayer.online.MetadataStore
 import com.tmplayer.online.OnlineMetadata
 import com.tmplayer.ui.DrainMainLooperRule
 import com.tmplayer.ui.theme.Motion
+import com.tmplayer.ui.online.HeroLogoLog
 import com.tmplayer.ui.theme.TMPlayerTheme
 import org.junit.After
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -74,6 +77,8 @@ class TvHeroPageTurnTest {
         private fun film(id: Int, title: String) =
             """{"results":[{"id":$id,"title":"$title","original_title":"$title","release_date":"2019-05-01","overview":"About $title."}]}"""
 
+        var gone = false
+
         override suspend fun send(request: HttpRequest): HttpResponse {
             val url = request.url
             val body = when {
@@ -81,6 +86,7 @@ class TvHeroPageTurnTest {
                 "search/movie" in url && "Paper" in url -> film(78, "Paper Moons")
                 "movie/77/images" in url ->
                     """{"logos":[{"file_path":"/turn-logo.png","iso_639_1":"en","width":200,"height":80,"aspect_ratio":2.5,"vote_average":5.0,"vote_count":3}]}"""
+                "/turn-logo.png" in url && gone -> return HttpResponse(404, body = ByteArray(0))
                 "/turn-logo.png" in url -> return HttpResponse(200, body = png)
                 else -> """{"results":[]}"""
             }
@@ -104,9 +110,13 @@ class TvHeroPageTurnTest {
     private val paper = pick(2, "Paper.Moons")
     private var picks by mutableStateOf(listOf(night, paper))
 
+    private val films = TwoFilms()
+    private lateinit var online: OnlineMetadata
+
     private fun open() {
         val store = MetadataStore(dir.newFile()).apply { update { it.copy(enabled = true) } }
-        OnlineMetadata.current = OnlineMetadata("turn-key", store, MetadataCache(dir.newFolder()), "test", TwoFilms(), sleep = {})
+        online = OnlineMetadata("turn-key", store, MetadataCache(dir.newFolder()), "test", films, sleep = {})
+        OnlineMetadata.current = online
         FormFactor.override(true)
         Motion.reduced = true
         rule.setContent {
@@ -134,6 +144,33 @@ class TvHeroPageTurnTest {
     private fun showsSecondWithoutALogo() {
         rule.waitUntil(10_000) { rule.onAllNodes(hasText("About Paper Moons.")).fetchSemanticsNodes().isNotEmpty() }
         rule.onNode(hasTestTag(HERO_LOGO_TAG)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `the page before keeps its logo when the picture cache drops it, and is counted`() {
+        val lines = mutableListOf<String>()
+        HeroLogoLog.sink = { lines.add(it) }
+        try {
+            open()
+            rule.onNodeWithText("Details").requestFocus()
+            rule.onNodeWithText("Details").performKeyInput { pressKey(Key.DirectionRight) }
+            showsSecondWithoutALogo()
+            rule.waitForIdle()
+            // Gone from the picture cache and from the disk, and not to be fetched again.
+            films.gone = true
+            online.purgeImages()
+            Thumbnails.trim(true)
+            rule.onNodeWithText("Details").performKeyInput { pressKey(Key.DirectionLeft) }
+            rule.onNodeWithText("Play").performKeyInput { pressKey(Key.DirectionLeft) }
+            rule.waitUntil(10_000) { rule.onAllNodes(hasText("About Night Train.")).fetchSemanticsNodes().isNotEmpty() }
+            rule.waitForIdle()
+            rule.onNode(hasTestTag(HERO_LOGO_TAG)).assertExists()
+        } finally {
+            HeroLogoLog.sink = null
+        }
+        assertTrue("$lines", lines.any { it.startsWith("heroLogo result=shown source=tmdb ms=") })
+        assertTrue("$lines", lines.any { it.startsWith("heroLogo result=unsettled source=none ms=") })
+        assertTrue("$lines", lines.size <= 5 && lines.none { "Night" in it || "Weekend" in it })
     }
 
     @Test

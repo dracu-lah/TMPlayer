@@ -1210,9 +1210,7 @@
   },
   "folders": {
     "play_newest": "播放最新",
-    "videos_in": "{name} 中的视频",
     "search": "搜索此文件夹",
-    "by_chat": "按聊天",
     "add_to_home": "添加到首页",
     "no_videos": "还没有视频",
     "newest_from": "来自 {count} 个聊天的最新内容",
@@ -1246,7 +1244,12 @@
     "icon_travel": "旅行",
     "icon_tv": "电视",
     "icon_video": "视频",
-    "icon_work": "工作"
+    "icon_work": "工作",
+    "videos_in": "{name} 中的视频",
+    "by_chat": "按聊天",
+    "open_here": "打开 TMPlayer 时显示这里",
+    "hide": "隐藏文件夹",
+    "hidden": "已隐藏 {name}"
   },
   "format": {
     "eta_almost": "快好了",

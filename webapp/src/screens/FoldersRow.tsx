@@ -8,10 +8,12 @@ import { t } from '../i18n'
 import { me } from '../session'
 import { addedShows, settings } from '../store'
 import { Icon } from '../ui/Icon'
-import { folderMark } from '../ui/folderMark'
+import { splitName } from '../ui/folderMark'
+import { FolderArt, marksOf } from '../ui/FolderArt'
 import { chatKey, myChannels, orderedChannels, parseOrder, steadyChannels } from '../ui/homeOrder'
 import { accountContent } from '../ui/sensitive'
 import { showAll } from '../ui/sensitiveRules'
+import { pruneHomeFolders } from './folderActions'
 import { holdMenu } from '../ui/CardMenu'
 import type { ChatFolder } from '../tg/folders'
 import type { ChatItem } from '../tg/types'
@@ -34,7 +36,11 @@ createRoot(() =>
 
 /** The folders and a way to read them again. A read that fails keeps what was there: with none, there is no row. */
 export function useFolders() {
-    const load = () => api.folders().then(setFolders, () => {})
+    const load = () =>
+        api.folders().then((list) => {
+            setFolders(list)
+            if (me() !== null) pruneHomeFolders(new Set(list.map((f) => f.id)))
+        }, () => {})
     void load()
     onBackOnline(load)
     return { folders, load }
@@ -90,25 +96,19 @@ function TileRow(props: { id: string; title: string; count: number; menu: () => 
     )
 }
 
-export function FoldersRow(props: { folders: ChatFolder[]; menu: () => void }) {
+export function FoldersRow(props: { folders: ChatFolder[]; menu: (folder?: ChatFolder) => void }) {
+    const marks = createMemo(() => marksOf(props.folders))
     return (
-        <TileRow id="row-folders" title={t('home.row_folders')} count={props.folders.length} menu={props.menu}>
+        <TileRow id="row-folders" title={t('home.row_folders')} count={props.folders.length} menu={() => props.menu()}>
             <For each={props.folders}>
-                {(folder) => {
-                    const mark = folderMark(folder)
-                    return (
-                        <li>
-                            <A class="folder-tile" href={`/chats?folder=${folder.id}`} {...holdMenu(() => props.menu())}>
-                                <span class="folder-art" style={{ background: mark.ground }} aria-hidden="true">
-                                    <Show when={mark.emoji} fallback={<Icon icon={mark.icon} size={40} />}>
-                                        {mark.emoji}
-                                    </Show>
-                                </span>
-                                <span class="folder-name" dir="auto">{mark.name}</span>
-                            </A>
-                        </li>
-                    )
-                }}
+                {(folder) => (
+                    <li>
+                        <A class="folder-tile" href={`/folder/${folder.id}`} {...holdMenu(() => props.menu(folder))}>
+                            <Show when={marks().get(folder.id)}>{(mark) => <FolderArt mark={mark()} class="folder-art" size={40} />}</Show>
+                            <span class="folder-name" dir="auto">{splitName(folder.title).name}</span>
+                        </A>
+                    </li>
+                )}
             </For>
         </TileRow>
     )

@@ -123,7 +123,7 @@ class DetailClearanceTest {
         )
 
         val playBounds = compose.onNodeWithTag(PLAY_PILL_TAG).fetchSemanticsNode().boundsInRoot
-        // The round Download shares Play's top edge; the capped bar (Watch later, Watched, More) sits under Play.
+        // Download and every other button share Play's row.
         val downloadBounds = compose.onNodeWithContentDescription(L.gridDownload).fetchSemanticsNode().boundsInRoot
         assertEquals(
             "$tag: Download round centre (${downloadBounds.center.y}) is on Play's row centre (${playBounds.center.y})",
@@ -133,10 +133,7 @@ class DetailClearanceTest {
         )
         for (key in listOf("AddWatchLater", "MarkWatched", "more-overflow")) {
             val bounds = compose.onNodeWithTag(PRIORITY_ACTION_TAG_PREFIX + key).fetchSemanticsNode().boundsInRoot
-            assertTrue(
-                "$tag: bar action '$key' top (${bounds.top}) is under Play (bottom ${playBounds.bottom})",
-                bounds.top >= playBounds.bottom - 1f,
-            )
+            assertEquals("$tag: '$key' is on Play's row", playBounds.center.y, bounds.center.y, 2.5f)
         }
 
         // Secondary actions (Not same, Fix, Open with, List, Chat) live inside the More sheet, not beside Play.

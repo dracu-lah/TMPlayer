@@ -1,6 +1,0 @@
-# M4: bare motion left before MS-1. Only shrinks; delete with the task.
-app/src/main/java/com/tmplayer/ui/browse/BrowseScreen.kt 1
-app/src/main/java/com/tmplayer/ui/browse/PageExit.kt 1
-desktop/src/main/kotlin/com/tmplayer/desktop/ui/DetailPane.kt 3
-desktop/src/main/kotlin/com/tmplayer/desktop/ui/ModalPage.kt 1
-ui/src/shared/kotlin/com/tmplayer/ui/components/SlideUpPage.kt 2

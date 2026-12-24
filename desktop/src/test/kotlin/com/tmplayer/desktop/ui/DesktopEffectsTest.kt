@@ -86,11 +86,10 @@ class DesktopEffectsTest {
         SystemDefaults.followEffects(scope, settings)
         setContent { TmMaterialTheme(dark = true) { Surface { SettingsPage(shell, "2.0.0", initialCategory = SettingsCategory.Appearance) } } }
         waitForIdle()
-        assertTrue("Full by default on a slow computer too", Frost.on && Motion.heavy)
+        assertTrue("Full by default on a slow computer too", Frost.on)
         onNode(row()).performScrollTo().assertIsOff().performClick()
         waitUntil(timeoutMillis = 5_000) { Motion.level == Effects.Subtle }
         assertFalse(Frost.on)
-        assertFalse(Motion.heavy)
         assertEquals(Effects.Subtle, runBlocking { settings.effectsChoice.first() })
         onNode(row()).performScrollTo().assertIsOn()
         waitForIdle()
@@ -100,7 +99,7 @@ class DesktopEffectsTest {
 
         onNode(row()).performClick()
         waitUntil(timeoutMillis = 5_000) { Motion.level == Effects.Full }
-        assertTrue(Frost.on && Motion.heavy)
+        assertTrue(Frost.on)
     }
 
     @Test

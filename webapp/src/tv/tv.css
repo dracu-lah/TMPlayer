@@ -253,6 +253,13 @@ html[data-form=tv] .strip {
 }
 
 /* A folder tile (the apps' HomeTiles): under the remote it grows with no outline, and its name says which it is too. */
+html[data-form=tv] .folder-actions .picker-scopes { gap: calc(var(--dp) * 8); }
+html[data-form=tv] .folder-actions .history-tab { height: calc(var(--dp) * 40); border-radius: 999px; padding-inline: calc(var(--dp) * 16); }
+html[data-form=tv] .folder-head { gap: calc(var(--dp) * 16); margin-block: 0 calc(var(--dp) * 16); }
+html[data-form=tv] .folder-head-art { width: calc(var(--dp) * 64); height: calc(var(--dp) * 64); border-radius: calc(var(--dp) * 16); }
+html[data-form=tv] .folder-head-art > svg { width: calc(var(--dp) * 32); height: calc(var(--dp) * 32); }
+html[data-form=tv] .folder-head .page-title { margin: 0; }
+html[data-form=tv] .folder-head .link { font-size: calc(var(--dp) * 14); line-height: calc(var(--dp) * 20); }
 html[data-form=tv] .strip.folder-strip { grid-auto-columns: calc(var(--dp) * 128); }
 html[data-form=tv] .folder-tile { padding: calc(var(--dp) * 8); gap: calc(var(--dp) * 8); color: var(--muted); transition: transform var(--focus-in) var(--settle); }
 html[data-form=tv] .folder-art { border-radius: calc(var(--dp) * 12); color: var(--fg); font-size: calc(var(--dp) * 45); }
@@ -307,7 +314,7 @@ html[data-form=tv][data-tv-keys] .star.on:focus { color: var(--on-focus-fill); }
 html[data-form=tv] .picker-actions { gap: calc(var(--dp) * 10); margin-bottom: calc(var(--dp) * 6); }
 html[data-form=tv] .picker-actions > .link { order: -1; margin-inline-start: 0; }
 html[data-form=tv] .picker-scopes { gap: calc(var(--dp) * 6); }
-html[data-form=tv] .picker-scopes .history-tab { font-size: calc(var(--dp) * 14); line-height: calc(var(--dp) * 18); padding: calc(var(--dp) * 4) calc(var(--dp) * 12); }
+html[data-form=tv] .picker-scopes .history-tab { height: calc(var(--dp) * 32); border-radius: calc(var(--dp) * 8); font-size: calc(var(--dp) * 14); line-height: calc(var(--dp) * 18); padding: calc(var(--dp) * 4) calc(var(--dp) * 12); }
 html[data-form=tv][data-tv-keys] .picker-scopes .history-tab:focus { outline: none; background: var(--focus-fill); color: var(--on-focus-fill); border-color: transparent; transform: scale(var(--focus-scale)); }
 html[data-form=tv] .picker-count-more { gap: calc(var(--dp) * 4) calc(var(--dp) * 12); margin-bottom: calc(var(--dp) * 6); }
 html[data-form=tv] .picker-count-more > .link { order: -1; }
@@ -527,6 +534,8 @@ html[data-form=tv] .detail-play {
 html[data-form=tv] .detail-play .icon { width: calc(var(--dp) * 26); height: calc(var(--dp) * 26); }
 html[data-form=tv][data-tv-keys] .detail-play:focus { outline: none; background: var(--focus-fill); color: var(--on-focus-fill); }
 html[data-form=tv] .detail-rounds { justify-content: flex-start; gap: calc(var(--dp) * 8); }
+html[data-form=tv] .detail-actions > .detail-row { flex: 0 0 100%; gap: calc(var(--dp) * 8); }
+html[data-form=tv] .detail-row > .detail-play { flex: 0 0 auto; height: calc(var(--dp) * 52); padding: 0 calc(var(--dp) * 28); }
 html[data-form=tv] .detail-round { width: calc(var(--dp) * 76); gap: calc(var(--dp) * 6); }
 html[data-form=tv] .detail-round-disc { width: calc(var(--dp) * 52); height: calc(var(--dp) * 52); }
 html[data-form=tv] .detail-round-disc .icon { width: calc(var(--dp) * 22); height: calc(var(--dp) * 22); }
@@ -551,3 +560,24 @@ html[data-form=tv] .empty-actions .link { margin-inline-start: 0; align-self: au
 html[data-form=tv] .empty-actions .button { font-size: calc(var(--dp) * 16); }
 /* The remote's place on an outline button is the fill (the primary one is already the accent, and grows). */
 html[data-form=tv][data-tv-keys] .empty-actions .outline-button:focus { outline: none; background: var(--focus-fill); color: var(--on-focus-fill); border-color: transparent; }
+
+/* Change icon from a couch: big choices, the one under the remote filled with the text's colour and grown, no outline. */
+html[data-form=tv] .folder-icons { width: calc(var(--dp) * 720); max-width: calc(100vw - var(--dp) * 96); }
+html[data-form=tv] .folder-icons .folder-preview { width: calc(var(--dp) * 56); height: calc(var(--dp) * 56); }
+html[data-form=tv] .folder-glyphs, html[data-form=tv] .folder-hues { gap: calc(var(--dp) * 8); }
+html[data-form=tv] .folder-cell { min-height: calc(var(--dp) * 56); transition: transform var(--focus-in) var(--settle); }
+html[data-form=tv] .folder-icons .folder-cell > svg { width: calc(var(--dp) * 32); height: calc(var(--dp) * 32); }
+html[data-form=tv] .folder-dot { width: calc(var(--dp) * 36); height: calc(var(--dp) * 36); }
+html[data-form=tv][data-tv-keys] .folder-cell:focus { outline: none; background: var(--fg); transform: scale(1.12); }
+html[data-form=tv][data-tv-keys] .folder-glyphs .folder-cell:focus { color: var(--bg); }
+
+/* The sheets of rows (Add a folder, Choose channels, Rename row): read from a couch. */
+html[data-form=tv] .home-channels .set-title { font-size: calc(var(--dp) * 16); line-height: calc(var(--dp) * 22); }
+html[data-form=tv] .home-channels .set-sub { font-size: calc(var(--dp) * 14); line-height: calc(var(--dp) * 18); }
+
+/* Chats' folders as the TV's rail. */
+html[data-form=tv] .folder-layout { grid-template-columns: calc(var(--dp) * 210) minmax(0, 1fr); gap: calc(var(--dp) * 24); }
+html[data-form=tv] .folder-layout .folder-picker .history-tab { height: calc(var(--dp) * 48); gap: calc(var(--dp) * 10); }
+html[data-form=tv] .folder-chip-mark { width: calc(var(--dp) * 28); height: calc(var(--dp) * 28); }
+html[data-form=tv] .folder-videos { font-size: calc(var(--dp) * 16); }
+html[data-form=tv] .folder-chip-mark > svg { width: calc(var(--dp) * 16); height: calc(var(--dp) * 16); }

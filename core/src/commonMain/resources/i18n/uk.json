@@ -1210,9 +1210,7 @@
   },
   "folders": {
     "play_newest": "Відтворити найновіше",
-    "videos_in": "Відео в папці {name}",
     "search": "Пошук у цій папці",
-    "by_chat": "За чатами",
     "add_to_home": "Додати на головну",
     "no_videos": "Відео ще немає",
     "newest_from": "Найновіше з чатів: {count}",
@@ -1246,7 +1244,12 @@
     "icon_travel": "Подорожі",
     "icon_tv": "ТБ",
     "icon_video": "Відео",
-    "icon_work": "Робота"
+    "icon_work": "Робота",
+    "videos_in": "Відео в папці {name}",
+    "by_chat": "За чатами",
+    "open_here": "Відкривати TMPlayer тут",
+    "hide": "Сховати папку",
+    "hidden": "Папку {name} сховано"
   },
   "format": {
     "eta_almost": "майже готово",

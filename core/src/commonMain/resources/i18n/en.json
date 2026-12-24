@@ -1216,6 +1216,8 @@
     "color_cyan": "Cyan",
     "color_green": "Green",
     "color_slate": "Slate",
+    "hidden": "{name} is hidden",
+    "hide": "Hide folder",
     "icon_art": "Art",
     "icon_automatic": "Automatic",
     "icon_book": "Book",
@@ -1244,6 +1246,7 @@
     "newest_from": "Newest from {count} chats",
     "no_videos": "No videos yet",
     "older_in_chats": "Open a chat for older videos",
+    "open_here": "Open TMPlayer here",
     "play_newest": "Play newest",
     "search": "Search this folder",
     "videos_in": "Videos in {name}"

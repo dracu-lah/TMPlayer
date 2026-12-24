@@ -1210,9 +1210,7 @@
   },
   "folders": {
     "play_newest": "Riproduci il più recente",
-    "videos_in": "Video in {name}",
     "search": "Cerca in questa cartella",
-    "by_chat": "Per chat",
     "add_to_home": "Aggiungi a Home",
     "no_videos": "Ancora nessun video",
     "newest_from": "I più recenti da {count} chat",
@@ -1246,7 +1244,12 @@
     "icon_travel": "Viaggi",
     "icon_tv": "TV",
     "icon_video": "Video",
-    "icon_work": "Lavoro"
+    "icon_work": "Lavoro",
+    "videos_in": "Video in {name}",
+    "by_chat": "Per chat",
+    "open_here": "Apri TMPlayer qui",
+    "hide": "Nascondi cartella",
+    "hidden": "{name} è nascosta"
   },
   "format": {
     "eta_almost": "quasi finito",

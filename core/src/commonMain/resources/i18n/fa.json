@@ -1210,9 +1210,7 @@
   },
   "folders": {
     "play_newest": "پخش جدیدترین",
-    "videos_in": "ویدیوهای {name}",
     "search": "جستجو در این پوشه",
-    "by_chat": "بر اساس گفتگو",
     "add_to_home": "افزودن به خانه",
     "no_videos": "هنوز ویدیویی نیست",
     "newest_from": "جدیدترین‌ها از {count} گفتگو",
@@ -1246,7 +1244,12 @@
     "icon_travel": "سفر",
     "icon_tv": "تلویزیون",
     "icon_video": "ویدیو",
-    "icon_work": "کار"
+    "icon_work": "کار",
+    "videos_in": "ویدیوهای {name}",
+    "by_chat": "بر اساس گفتگو",
+    "open_here": "TMPlayer اینجا باز شود",
+    "hide": "پنهان کردن پوشه",
+    "hidden": "{name} پنهان شد"
   },
   "format": {
     "eta_almost": "تقریباً تمام شد",

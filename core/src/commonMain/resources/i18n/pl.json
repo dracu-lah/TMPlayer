@@ -1210,9 +1210,7 @@
   },
   "folders": {
     "play_newest": "Odtwórz najnowsze",
-    "videos_in": "Filmy w folderze {name}",
     "search": "Szukaj w tym folderze",
-    "by_chat": "Według czatu",
     "add_to_home": "Dodaj do ekranu głównego",
     "no_videos": "Nie ma jeszcze filmów",
     "newest_from": "Najnowsze z czatów: {count}",
@@ -1246,7 +1244,12 @@
     "icon_travel": "Podróże",
     "icon_tv": "TV",
     "icon_video": "Wideo",
-    "icon_work": "Praca"
+    "icon_work": "Praca",
+    "videos_in": "Filmy w folderze {name}",
+    "by_chat": "Według czatów",
+    "open_here": "Otwieraj TMPlayer tutaj",
+    "hide": "Ukryj folder",
+    "hidden": "Folder {name} jest ukryty"
   },
   "format": {
     "eta_almost": "prawie gotowe",
