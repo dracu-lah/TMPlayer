@@ -23,6 +23,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.derivedStateOf
@@ -58,6 +59,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -532,6 +534,13 @@ internal fun HomePane(
     val brandRoomPx = with(LocalDensity.current) { (if (carousel) BRAND_TOP else 4.dp + BRAND_TOP).toPx() }
     val brandFade: () -> Float = { brandFadeOf(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset, brandRoomPx) }
     val brandShown by remember(listState, brandRoomPx) { androidx.compose.runtime.derivedStateOf { brandFade() > 0f } }
+    if (touch) {
+        // The account's picture leaves with the name, rather than float over the rows' tiles.
+        DisposableEffect(listState, brandRoomPx) {
+            PhoneHomeTop.shown = brandFade
+            onDispose { PhoneHomeTop.shown = { 1f } }
+        }
+    }
     LaunchedEffect(carousel) {
         // On a television too: a carousel arriving after the rows otherwise sits above the screen,
         // out of reach of Up.
@@ -1264,8 +1273,14 @@ internal fun HomePane(
                     .height(under + 48.dp)
                     .graphicsLayer { alpha = ground }
                     .drawWithCache {
-                        val brush = com.tmplayer.ui.theme.Scrims.statusTop(background, size.height)
-                        onDrawBehind { drawRect(brush) }
+                        // Whole behind the clock and the icons, so no heading reads through them,
+                        // then the soft fade under the bar.
+                        val solid = under.toPx()
+                        val brush = com.tmplayer.ui.theme.Scrims.statusTop(background, size.height - solid)
+                        onDrawBehind {
+                            drawRect(background, size = size.copy(height = solid))
+                            translate(top = solid) { drawRect(brush, size = size.copy(height = size.height - solid)) }
+                        }
                     },
             )
         }
@@ -2315,6 +2330,14 @@ internal fun PhoneHomeBrand(modifier: Modifier, onArt: Boolean, fade: () -> Floa
         layout = com.tmplayer.ui.components.BrandLayout.Row,
         color = if (onArt) Tone.onArt else Tone.text,
     )
+}
+
+/**
+ * How much of the top corner's furniture a phone's Home shows: 1 at the top, 0 once the rows have
+ * run up to it ([brandFadeOf]). The shell's account picture reads it where it draws.
+ */
+internal object PhoneHomeTop {
+    var shown by androidx.compose.runtime.mutableStateOf<() -> Float>({ 1f })
 }
 
 /** How long after its work ends Home still puts the page back where the viewer left it. */
