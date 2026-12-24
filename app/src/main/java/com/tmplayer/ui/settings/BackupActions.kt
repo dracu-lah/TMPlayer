@@ -11,12 +11,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import com.tmplayer.BuildConfig
+import com.tmplayer.data.Accounts
 import com.tmplayer.data.Backup
+import com.tmplayer.data.BackupFound
 import com.tmplayer.data.BackupRead
 import com.tmplayer.data.BackupService
 import com.tmplayer.data.BackupWords
+import com.tmplayer.data.Backups
 import com.tmplayer.data.RestorePlan
 import com.tmplayer.data.RestoreRun
+import com.tmplayer.data.SavedMessagesBackup
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.WatchedStore
 import com.tmplayer.data.runCatchingCancellable
@@ -52,7 +56,7 @@ internal class BackupActions(
  * a "no app can perform this action" screen and do not throw, so the picker is asked for first
  * (documentRoute) and the launch is pinned to the app that answers. Those get the plain way
  * round instead: the file is written to the shared Download folder, the toast says where, and
- * Restore reads the newest backup found there. A file is never read whole if it is larger than any
+ * Restore reads the newest backup found there or in Saved Messages. A file is never read whole if it is larger than any
  * backup could be, so picking a film by mistake cannot exhaust the memory.
  *
  * [onPlan] receives what a picked file would change, for the confirm prompt; [say] is the toast.
@@ -64,9 +68,10 @@ internal fun rememberBackupActions(
 ): BackupActions {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val settings = remember { SettingsStore(context) }
     val service = remember {
         BackupService(
-            settings = SettingsStore(context),
+            settings = settings,
             watched = WatchedStore(context),
             metadata = OnlineMetadata.current?.store,
             appVersion = BuildConfig.VERSION_NAME,
@@ -138,8 +143,19 @@ internal fun rememberBackupActions(
             val picked = if (openContract.route == DocumentRoute.None) null else runCatching { opener.launch(arrayOf(MIME, "text/*", "application/octet-stream")) }
             if (picked == null || picked.isFailure) {
                 scope.launch {
-                    val newest = withContext(Dispatchers.IO) { runCatching { SharedDownloads.newest(context) }.getOrNull() }
-                    if (newest == null) say(L.backupNoneFound(SharedDownloads.place(context))) else offer(newest)
+                    // The Download folder and Saved Messages, the newer of the two: a TV that was
+                    // reinstalled finds only the second. A profile switch meanwhile drops it.
+                    val owner = Accounts.stamp
+                    val (folder, saved) = withContext(Dispatchers.IO) {
+                        runCatching { SharedDownloads.newest(context) }.getOrNull() to SavedMessagesBackup.newest(settings)
+                    }
+                    if (Accounts.stamp != owner) return@launch
+                    val newest = Backups.newer(folder, (saved as? BackupFound.Text)?.text)
+                    when {
+                        newest != null -> offer(newest)
+                        saved is BackupFound.Failed -> say(saved.reason)
+                        else -> say(L.backupNoneFound(SharedDownloads.place(context)))
+                    }
                 }
             }
         },

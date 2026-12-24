@@ -4,11 +4,16 @@ import com.tmplayer.i18n.L
 import com.tmplayer.platform.Logger
 import dev.g000sha256.tdl.TdlClient
 import dev.g000sha256.tdl.TdlResult
+import dev.g000sha256.tdl.dto.File as TdFile
 import dev.g000sha256.tdl.dto.FormattedText
 import dev.g000sha256.tdl.dto.InputDocument
 import dev.g000sha256.tdl.dto.InputFileLocal
 import dev.g000sha256.tdl.dto.InputMessageDocument
+import dev.g000sha256.tdl.dto.MessageDocument
+import dev.g000sha256.tdl.dto.MessageSenderChat
+import dev.g000sha256.tdl.dto.MessageSenderUser
 import dev.g000sha256.tdl.dto.MessageSendOptions
+import dev.g000sha256.tdl.dto.SearchMessagesFilterDocument
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
@@ -24,6 +29,31 @@ sealed interface BackupSend {
     /** [reason] is plain words for the viewer, never a stack trace. */
     data class Failed(val reason: String) : BackupSend
 }
+
+/** What looking for a backup on Telegram came to. */
+sealed interface BackupFound {
+    /** The newest backup's text, not yet read: it goes the way a picked file goes. */
+    data class Text(val text: String) : BackupFound
+
+    /** No backup there, or nobody to ask (not signed in, no line, another profile by now). */
+    data object None : BackupFound
+
+    /** There is one, and it could not be fetched; [reason] is plain words for the viewer. */
+    data class Failed(val reason: String) : BackupFound
+}
+
+/** One document in a place a backup is sent to, as far as choosing between them needs it. */
+internal class BackupCandidate(
+    val date: Int,
+    val id: Long,
+    val name: String,
+    val size: Long,
+    /** Posted by this account itself. */
+    val own: Boolean,
+    val forwarded: Boolean,
+    val sending: Boolean,
+    val fetch: suspend () -> BackupFound,
+)
 
 /** Where a backup goes; Telegram's Saved Messages in the app, a fake in tests. */
 fun interface BackupSender {
@@ -87,6 +117,109 @@ object SavedMessagesBackup : BackupSender {
             folder?.deleteRecursively()
         }
     }
+
+    /**
+     * The newest backup in the viewer's own Saved Messages, and in their own sync channel when
+     * backups go there ([SyncDestinations.chatForBackup]). It only reads: nothing is sent,
+     * changed or deleted. The text is untrusted, like a picked file's.
+     */
+    suspend fun newest(settings: SettingsStore?): BackupFound {
+        val owner = kotlinx.coroutines.currentCoroutineContext()[AccountOwner]?.stamp ?: Accounts.stamp
+        val session = Td.sessionFor(owner) ?: return BackupFound.None
+        return try {
+            val td = session.client
+            val myId = td.getMe().valueOrNull?.id ?: return BackupFound.None
+            val saved = td.createPrivateChat(myId, false).valueOrNull?.id ?: myId
+            val chat = SyncDestinations.chatForBackup(settings, myId, saved, TdChannelProbe(td))
+            val found = listOf(saved, chat).distinct().flatMap { candidates(td, it, saved, myId) }
+            pick(found) { Accounts.stamp == owner }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logger.w(TAG_LOG, "Looking for a backup failed", e)
+            BackupFound.Failed(Failures.humanise(e))
+        }
+    }
+
+    /**
+     * The newest of [found] that reads as a backup, one made by a newer version included (the
+     * restore says so itself): only the account's own, not forwarded, not still sending, rightly
+     * named and no bigger than a backup can be. A damaged file passes to the next older one; a
+     * fetch that fails does not, or an old backup would stand in for the new one unsaid. Nothing
+     * once [stillOwner] says another profile is open.
+     */
+    internal suspend fun pick(found: List<BackupCandidate>, stillOwner: () -> Boolean): BackupFound {
+        val usable = found
+            .filter { it.own && !it.forwarded && !it.sending && it.size <= MAX_READ_BYTES && isBackupName(it.name) }
+            .sortedWith(compareByDescending<BackupCandidate> { it.date }.thenByDescending { it.id })
+        for (candidate in usable.take(MAX_TRIED)) {
+            if (!stillOwner()) return BackupFound.None
+            val got = candidate.fetch()
+            if (!stillOwner()) return BackupFound.None
+            when (got) {
+                is BackupFound.Text -> if (Backups.decode(got.text) != BackupRead.NotABackup) return got
+                is BackupFound.Failed -> return got
+                BackupFound.None -> Unit
+            }
+        }
+        return BackupFound.None
+    }
+
+    private fun isBackupName(name: String) = name.startsWith("tmplayer-backup-") && name.endsWith(".json")
+
+    private suspend fun candidates(td: TdlClient, chat: Long, saved: Long, myId: Long): List<BackupCandidate> {
+        val searched = answered { td.searchChatMessages(chat, null, TAG, null, 0, 0, SEARCH_LIMIT, SearchMessagesFilterDocument()) }
+            ?.valueOrNull?.messages?.toList().orEmpty()
+        // Not indexed yet, or search not answering: the newest messages.
+        val messages = searched.ifEmpty {
+            answered { td.getChatHistory(chat, 0, 0, SEARCH_LIMIT, false) }?.valueOrNull?.messages?.toList().orEmpty()
+        }
+        return messages.filterNotNull().mapNotNull { message ->
+            val document = (message.content as? MessageDocument)?.document ?: return@mapNotNull null
+            val sender = message.senderId
+            BackupCandidate(
+                date = message.date,
+                id = message.id,
+                name = document.fileName,
+                size = maxOf(document.document.size, document.document.expectedSize),
+                // The channel is one only its owner is in (checked above), and posts carry its name.
+                own = (sender is MessageSenderUser && sender.userId == myId) ||
+                    (chat != saved && sender is MessageSenderChat && sender.chatId == chat),
+                forwarded = message.forwardInfo != null || message.importInfo != null,
+                sending = message.sendingState != null,
+                fetch = { fetch(td, document.document) },
+            )
+        }
+    }
+
+    /** The file's text, TDLib's kept copy first, then fetched; as [ResumeSync] reads its own. */
+    private suspend fun fetch(td: TdlClient, file: TdFile): BackupFound {
+        if (file.local?.isDownloadingCompleted == true) {
+            val kept = answered { td.readFilePart(file.id, 0, 0) }
+            kept?.valueOrNull?.data?.let { return text(it) }
+            if (Failures.isOutsideCache(kept?.errorMessage)) {
+                OutsideCacheRead.fromDisk(td, file.id, MAX_READ_BYTES)?.let { return text(it) }
+            }
+        }
+        val got = answered { td.downloadFile(file.id, DOWNLOAD_PRIORITY, 0, 0, true) }
+            ?: return BackupFound.Failed(Failures.DEFAULT)
+        if (got !is TdlResult.Success) return BackupFound.Failed(Failures.humanise(got.errorMessage ?: "download"))
+        val data = answered { td.readFilePart(file.id, 0, 0) }
+        val bytes = data?.valueOrNull?.data
+            ?: (if (Failures.isOutsideCache(data?.errorMessage)) OutsideCacheRead.fromDisk(td, file.id, MAX_READ_BYTES) else null)
+            ?: return BackupFound.Failed(Failures.humanise(data?.errorMessage ?: "read"))
+        return text(bytes)
+    }
+
+    private fun text(bytes: ByteArray): BackupFound =
+        if (bytes.size > MAX_READ_BYTES) BackupFound.None else BackupFound.Text(bytes.decodeToString())
+
+    /** [call] with a time limit of its own on each try and a flood wait waited out; null: no answer. */
+    private suspend fun <T> answered(call: suspend () -> TdlResult<T>): TdlResult<T>? =
+        waitingOutFlood(3, 60, { r: TdlResult<T>? -> (r as? TdlResult.Failure)?.let { Failures.floodWaitSeconds(it.message) } }) {
+            OwnedSessions.ensure()
+            withTimeoutOrNull(CALL_TIMEOUT_MS) { call() }
+        }
 
     /** One post of the file to [chat]: Telegram's own word that it arrived, [PostOutcome.raw] the error text when it did not. */
     private suspend fun post(td: TdlClient, chat: Long, options: MessageSendOptions, content: InputMessageDocument): PostOutcome =
@@ -153,6 +286,16 @@ object SavedMessagesBackup : BackupSender {
     private const val FOLDER_PREFIX = "backup-"
     private const val CONFIRM_TRIES = 15
     private const val CONFIRM_STEP_MS = 2_000L
+    private const val TAG_LOG = "SavedMessagesBackup"
+
+    /** No backup comes near it. */
+    internal const val MAX_READ_BYTES = 32L * 1024 * 1024
+    private const val SEARCH_LIMIT = 30
+
+    /** Damaged files read past before giving up. */
+    private const val MAX_TRIED = 5
+    private const val CALL_TIMEOUT_MS = 45_000L
+    private const val DOWNLOAD_PRIORITY = 28
 }
 
 /**
