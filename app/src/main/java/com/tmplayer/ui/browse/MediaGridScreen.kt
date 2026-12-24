@@ -2958,17 +2958,25 @@ internal fun TileCaption(
     ink: androidx.compose.ui.graphics.ColorProducer,
     /** What a screen reader says in place of [text], where the drawn separators would be read out (WP-17). */
     description: String? = null,
+    /** Stand-ins for [text], shortest last, taken in turn while it does not fit its line ([shorterFacts]). */
+    shorter: List<String> = emptyList(),
 ) {
     // Callers that join their facts with the middle dot get commas for a screen reader without saying so.
     val read = remember(text, description) {
         description ?: text.takeIf { '\u00b7' in it }?.replace(Regex("\\s*\u00b7\\s*"), ", ")
     }
     val spoken = if (read == null) Modifier else Modifier.semantics { contentDescription = read }
+    val window = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+    var step by remember(text, window) { androidx.compose.runtime.mutableIntStateOf(0) }
+    val shown = if (step == 0) text else shorter[step - 1]
+    val fit: (androidx.compose.ui.text.TextLayoutResult) -> Unit = remember(text, window, shorter) {
+        { if (step < shorter.size && it.isLineEllipsized(0)) step++ }
+    }
     if (isTouch()) {
-        M3Text(text, style = style, color = ink(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = spoken)
+        M3Text(shown, style = style, color = ink(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = spoken, onTextLayout = fit)
     } else {
         // The television's scale already holds every caption style at 14 sp or more (TvTypeScale).
-        androidx.compose.foundation.text.BasicText(text, style = style, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = spoken)
+        androidx.compose.foundation.text.BasicText(shown, style = style, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = spoken, onTextLayout = fit)
     }
 }
 
@@ -3448,7 +3456,31 @@ private fun MetaLine(
     } else {
         if (poster) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium
     }
-    TileCaption(text, style, ink, description = spoken)
+    val shorter = remember(facts) {
+        shorterFacts(
+            text,
+            listOfNotNull(
+                com.tmplayer.data.QualityRead.of(item),
+                s.formatter.size(item.sizeBytes),
+                s.formatter.duration(item.durationSec.toLong()),
+                (item.titleYear ?: item.parsedName.year)?.toString(),
+            ),
+        )
+    }
+    TileCaption(text, style, ink, description = spoken, shorter = shorter)
+}
+
+/**
+ * What a line of facts says where it does not fit: [line] with the facts in [leastFirst] dropped
+ * whole, one more each time, so no number is ever cut. At least one fact stays.
+ */
+internal fun shorterFacts(line: String, leastFirst: List<String>): List<String> {
+    var facts = line.split('\u00b7').map { it.trim() }.filter { it.isNotEmpty() }
+    return leastFirst.mapNotNull { drop ->
+        if (facts.size < 2 || drop !in facts) return@mapNotNull null
+        facts = facts - drop
+        facts.joinToString("  \u00b7  ")
+    }
 }
 
 /** The television's Compact cover size: a poster about 100 dp wide, where a caption and a badge have to give way. */
