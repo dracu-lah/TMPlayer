@@ -128,7 +128,7 @@ object SameVideo {
             // The newest file of each number, in order; pieces far apart in size are not one cut.
             val numbered = set.mapNotNull { candidate -> candidate.second.part?.let { it to candidate.first } }
             val ordered = numbered.groupBy({ it.first }, { it.second }).sortedByKey().values.map { it.first() }
-            if (ordered.size > 1 && alikeInSize(ordered)) {
+            if (ordered.size > 1 && (alikeInSize(ordered) || timeCut(ordered))) {
                 listOf(Candidate(ordered, split = true, durationOf))
             } else {
                 ordered.map { Candidate(listOf(it), split = false, durationOf) }
@@ -210,6 +210,10 @@ object SameVideo {
     // it is a rating ("Rated 4 of 5") or a ranking ("Top 5 of 10"), never a part (HX96 review).
     // "Part 2 of 3" is read by PART_WORD.
     private val PART_OF = Regex("""(?:[(\[]\s*|^\s*)(\d{1,2})\s+of\s+(\d{1,2})(?:\s*[)\]]|\s*$)""", RegexOption.IGNORE_CASE)
+
+    /** "Name.part001.mkv" files that are each a whole video: one upload cut by time, of any sizes. */
+    private fun timeCut(pieces: List<MediaItem>): Boolean =
+        pieces.all { it.splitPiece?.certain == false } && SplitPieces.wholeVideos(pieces)
 
     /** Pieces of one cut are about the same size: none more than twice another. Unknown sizes pass. */
     private fun alikeInSize(pieces: List<MediaItem>): Boolean {

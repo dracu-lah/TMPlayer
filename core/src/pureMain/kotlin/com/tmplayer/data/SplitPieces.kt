@@ -29,7 +29,7 @@ data class SplitPiece(
     val clipKey: String? = null,
 ) {
     /** What pieces of one file share, whatever separators or case each was written with. */
-    val key: String get() = clipKey ?: SplitPieces.keyOf(base)
+    val key: String get() = (clipKey ?: SplitPieces.keyOf(base)) + if (rarVolume) " rar" else ""
 }
 
 /**
@@ -143,7 +143,8 @@ object SplitPieces {
     fun keyOf(base: String): String {
         val lower = base.trim().lowercase()
         val extension = lower.substringAfterLast('.', "")
-        val stem = if (extension in MediaText.VIDEO_EXTENSIONS) lower.substringBeforeLast('.') else lower
+        // ".zip" and ".rar" too: Telegram drops them off a long name, leaving "Name.001" beside "Name.zip.002".
+        val stem = if (extension in MediaText.VIDEO_EXTENSIONS || extension == "zip" || extension == "rar") lower.substringBeforeLast('.') else lower
         return stem.replace(SEPARATORS, " ").trim()
     }
 
@@ -158,7 +159,9 @@ object SplitPieces {
      * set whose other pieces are not listed (yet) is still folded, as a set of one, so it never
      * reads as a copy of anything.
      */
-    fun join(items: List<MediaItem>): List<MediaItem> {
+    fun join(items: List<MediaItem>): List<MediaItem> = joinBare(joinNamed(items))
+
+    private fun joinNamed(items: List<MediaItem>): List<MediaItem> {
         if (items.none { it.splitPiece != null }) return items
         // A list that holds the joined video already holds its pieces in it.
         val done = items.filter { it.isJoined }.mapNotNullTo(HashSet()) { item -> item.splitPiece?.let { item.chatId to it.key } }
@@ -179,7 +182,14 @@ object SplitPieces {
             val pieces = members.map { it.value } + listOfNotNull(oldStyle?.value)
             val ordered = ordered(pieces)
             val certain = pieces.all { it.splitPiece?.certain != false }
-            if (!certain && (ordered.size < 2 || !cutAlike(ordered))) continue
+            // "Name.001" naming no video is one only as a set cut alike and as large as a video.
+            if (!certain && pieces.all { isNumberOnly(it) } &&
+                (ordered.size < 2 || !cutAlike(ordered) || ordered.sumOf { it.sizeBytes } < MediaText.UNNAMED_SET_PIECE_BYTES)
+            ) {
+                pieces.forEach { replaced[it.id] = null }
+                continue
+            }
+            if (!certain && (ordered.size < 2 || wholeVideos(ordered) || !cutAlike(ordered))) continue
             // One small piece with a plain name is a photo pack or a backup more often than a video.
             if (ordered.size == 1 && MediaText.isSmallUnnamedPiece(ordered[0].fileName, ordered[0].sizeBytes)) {
                 pieces.forEach { replaced[it.id] = null }
@@ -201,6 +211,121 @@ object SplitPieces {
             }
         }
     }
+
+    /** A piece named by its number alone ("Name.001"): nothing in the name says it is a video. */
+    private fun isNumberOnly(item: MediaItem): Boolean =
+        item.fileName.trim().lastOrNull()?.isDigit() == true && item.splitPiece?.certain == false &&
+            !MediaText.looksLikeVideo(item.fileName, "")
+
+    /**
+     * Whether [ordered] files named like ordinary ones are whole videos each: a later one states a
+     * length of its own, which takes a header, and a raw byte piece after the first has none. Such
+     * files play one after another ([MediaItem.parts]), their bytes never joined. A later file sent
+     * as a document states no length and is judged by its size alone ([cutAlike]).
+     */
+    fun wholeVideos(ordered: List<MediaItem>): Boolean = ordered.drop(1).any { it.durationSec > 0 }
+
+    /** The number of a file named by a number alone, "001.mkv", or null for any other name. */
+    fun bareNumber(fileName: String): Int? {
+        val name = fileName.trim()
+        // Asked of every name in a listing: no regex unless it opens as such a name does.
+        if (name.length < 5 || name[0] != '0' || name[3] != '.') return null
+        val match = BARE_NUMBER.matchEntire(name) ?: return null
+        if (match.groupValues[2].lowercase() !in MediaText.VIDEO_EXTENSIONS) return null
+        return match.groupValues[1].toIntOrNull()
+    }
+
+    /**
+     * [items] with each run of bare numbered files that is one video folded into its first file:
+     * with [MediaItem.pieces] where the files are raw byte pieces, with [MediaItem.parts] where
+     * each is a whole video ([wholeVideos]). A bare number says nothing about what it belongs to
+     * (episodes are named so too), so only a run from 001, next to each other in the chat, counts,
+     * and only with one of two signs: cut at one of Telegram's upload limits by one known sender
+     * and not all of one length, or raw pieces of one size to the byte ([sameSize]).
+     */
+    private fun joinBare(items: List<MediaItem>): List<MediaItem> {
+        if (items.none { bareNumber(it.fileName) != null }) return items
+        val held = items.flatMapTo(HashSet()) { item -> (item.pieces + item.parts).map { it.id } }
+        val replaced = HashMap<String, MediaItem?>()
+        for (chat in items.groupBy { it.chatId }.values) {
+            val inOrder = chat.sortedBy { it.messageId }
+            var start = 0
+            while (start < inOrder.size) {
+                var end = start + 1
+                if (bareStart(inOrder[start])) {
+                    while (end < inOrder.size && follows(inOrder[end - 1], inOrder[end])) end++
+                    val run = inOrder.subList(start, end).toList()
+                    if (run.size > 1 && run.none { it.id in held }) {
+                        val whole = wholeVideos(run)
+                        val atLimit = run.first().senderId != 0L && cutAtLimit(run) && !episodeLong(run)
+                        if (atLimit && (whole || cutAlike(run)) || !whole && sameSize(run)) {
+                            val joined = if (whole) run.first().copy(parts = run).keptReads(run.first()) else joined(run)
+                            val at = run.maxWith(compareBy<MediaItem> { it.date }.thenBy { it.messageId })
+                            run.forEach { replaced[it.id] = null }
+                            replaced[at.id] = joined
+                        }
+                    }
+                }
+                start = end
+            }
+        }
+        if (replaced.isEmpty() && held.isEmpty()) return items
+        return items.mapNotNull { item ->
+            when {
+                item.id in replaced -> replaced[item.id]
+                item.id in held && item.pieces.isEmpty() && item.parts.isEmpty() && bareNumber(item.fileName) != null -> null
+                else -> item
+            }
+        }
+    }
+
+    private fun bareStart(item: MediaItem): Boolean =
+        item.pieces.isEmpty() && item.parts.isEmpty() && bareNumber(item.fileName) == 1
+
+    /** Whether [next] is the file after [last] of one bare numbered run. */
+    private fun follows(last: MediaItem, next: MediaItem): Boolean {
+        if (next.pieces.isNotEmpty() || next.parts.isNotEmpty() || next.senderId != last.senderId) return false
+        val number = bareNumber(next.fileName) ?: return false
+        if (number != (bareNumber(last.fileName) ?: return false) + 1) return false
+        if (next.fileName.substringAfterLast('.').lowercase() != last.fileName.substringAfterLast('.').lowercase()) return false
+        return serverId(next.messageId) - serverId(last.messageId) in 1..BARE_GAP
+    }
+
+    /** TDLib's message ids are Telegram's own shifted by 20 bits; the web app's are Telegram's own. */
+    private fun serverId(messageId: Long): Long =
+        if (messageId and ((1L shl 20) - 1) == 0L) messageId shr 20 else messageId
+
+    /** Every file but the last close under one of Telegram's upload limits, the same one, and none larger. */
+    private fun cutAtLimit(run: List<MediaItem>): Boolean {
+        val full = run.first().sizeBytes
+        val limit = BARE_LIMITS.firstOrNull { full in it } ?: return false
+        return run.dropLast(1).all { it.sizeBytes in limit && it.sizeBytes in full - full / 10..full + full / 10 } &&
+            run.last().sizeBytes in 1..limit.last
+    }
+
+    /**
+     * Two or more parts before the last of one size to the byte, and the last no larger: what a
+     * splitter writes and episodes never do, so it holds at any size and with the sender unknown.
+     */
+    private fun sameSize(run: List<MediaItem>): Boolean {
+        val full = run.first().sizeBytes
+        return run.size > 2 && full > 0 && run.dropLast(1).all { it.sizeBytes == full } && run.last().sizeBytes in 1..full
+    }
+
+    /** Every file states a length and all are within a tenth: full episodes, not one video cut up. */
+    private fun episodeLong(run: List<MediaItem>): Boolean {
+        val lengths = run.map { it.durationSec }
+        val longest = lengths.max()
+        return lengths.all { it > 0 } && longest - lengths.min() <= longest / 10
+    }
+
+    /** Messages between two files of one run, at most: a chat's other posts, or Saved Messages' shared ids. */
+    private const val BARE_GAP = 10L
+
+    /** About 1.9 to 2.0 GB and 3.8 to 4.0 GB: what a splitter cuts to for an upload limit of 2000 or 4000 MiB. */
+    private val BARE_LIMITS = listOf(1_900_000_000L..2000L * 1024 * 1024, 3_800_000_000L..4000L * 1024 * 1024)
+
+    private val BARE_NUMBER = Regex("""^(0\d{2})\.([A-Za-z0-9]{2,4})$""")
 
     /**
      * One item for [pieces] (one cut video's pieces, in order, see [ordered]): the first, with all
@@ -237,7 +362,7 @@ object SplitPieces {
 
     /** A piece's number; a plain "Name.rar" folded into an old style set is its volume 1. */
     private fun numberOf(item: MediaItem): Int? =
-        item.splitPiece?.number ?: if (item.fileName.endsWith(".rar", ignoreCase = true)) 1 else null
+        item.splitPiece?.number ?: bareNumber(item.fileName) ?: if (item.fileName.endsWith(".rar", ignoreCase = true)) 1 else null
 
     /** The posts of [pieces] [ordered] leaves out: a piece number posted more than once. */
     fun duplicates(pieces: List<MediaItem>): List<MediaItem> {
@@ -362,7 +487,8 @@ object SplitPieces {
         beyondLast: Boolean = false,
         fetch: suspend (query: String, cursors: MediaCursors) -> MediaPage?,
     ): List<MediaItem>? {
-        val wanted = lead.splitPiece ?: return null
+        val wanted = lead.splitPiece
+            ?: return if (known.isEmpty() && bareNumber(lead.fileName) == 1) lookUpBare(lead, fetch) else null
         if (!beyondLast && known.size > 1 && report(known).complete) return ordered(known)
         val query = MediaName.parse(lead.fileName).title.ifBlank { wanted.key }
         val found = LinkedHashMap<String, MediaItem>()
@@ -392,6 +518,23 @@ object SplitPieces {
             if (whole()) break
         }
         return ordered(found.values.toList())
+    }
+
+    /**
+     * [lookUp] for a bare "001.mkv" handed with no pieces: a saved record holds neither them nor
+     * the sender, so the chat's plain listing is read back to [lead], and the pieces it joins there
+     * are the answer. Parts are newer than the first, so they are met before it.
+     */
+    private suspend fun lookUpBare(lead: MediaItem, fetch: suspend (query: String, cursors: MediaCursors) -> MediaPage?): List<MediaItem>? {
+        val found = LinkedHashMap<String, MediaItem>()
+        var cursors = MediaCursors()
+        for (read in 0 until EpisodeNeighbours.MAX_PAGES) {
+            val page = fetch("", cursors) ?: break
+            page.items.forEach { if (it.chatId == lead.chatId) found.putIfMissing(it.id, it) }
+            if (lead.id in found || page.endReached || page.cursors.allDone || page.cursors == cursors) break
+            cursors = page.cursors
+        }
+        return join(found.values.toList()).firstOrNull { it.pieces.firstOrNull()?.id == lead.id }?.pieces
     }
 
     /**
@@ -461,7 +604,7 @@ object SplitPieces {
      * video, so it plays as one.
      */
     fun worthLookingUp(fileName: String, handed: List<MediaItem> = emptyList()): Boolean {
-        if (handed.isNotEmpty()) return true
+        if (handed.isNotEmpty() || bareNumber(fileName) == 1) return true
         val piece = pieceOf(fileName) ?: return false
         return piece.certain || fileName.trim().substringAfterLast('.', "").lowercase() !in MediaText.VIDEO_EXTENSIONS
     }
@@ -476,7 +619,7 @@ object SplitPieces {
     fun forPlayer(found: List<MediaItem>): List<MediaItem> {
         if (found.all { it.splitPiece?.certain == true }) return found
         val ordered = ordered(found)
-        return if (ordered.size >= 2 && ordered.all { it.sizeBytes > 0 } && cutAlike(ordered)) found else emptyList()
+        return if (ordered.size >= 2 && ordered.all { it.sizeBytes > 0 } && !wholeVideos(ordered) && cutAlike(ordered)) found else emptyList()
     }
 
     /**

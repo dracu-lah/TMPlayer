@@ -100,6 +100,11 @@ object MediaText {
         // An old style volume (`.r00`) is a row of its own among the archives, as before.
         if (name.length > 4 && name[name.length - 3] in "rR" && name[name.length - 4] == '.' && name.takeLast(2).all { it.isDigit() }) return false
         val piece = SplitPieces.pieceOf(name)
+        // "Name.001": Telegram drops ".zip" off a long name, so the number alone lists it, and the
+        // first bytes say what it is. [SplitPieces.join] leaves out what turns out to be no set.
+        if (piece != null && !piece.certain && !byNameOnly && name.last().isDigit()) {
+            return piece.base.isNotBlank() && !isAudioPack(piece.base) && !hasNonVideoWord(piece.base)
+        }
         // A volume of a release-named RAR set (`.part1.rar`) is a piece of one video, listed through its piece branch; a lone volume of any other name is no archive of one video.
         val whole = name.endsWith(".zip", ignoreCase = true) || (name.endsWith(".rar", ignoreCase = true) && !RAR_VOLUME.containsMatchIn(name))
         val base = when {
@@ -135,7 +140,8 @@ object MediaText {
     /** A piece of a ZIP or RAR taken for a video by its size alone, its name saying nothing. */
     fun isUnnamedPiece(fileName: String, sizeBytes: Long): Boolean {
         val piece = SplitPieces.pieceOf(fileName.trim()) ?: return false
-        return !isReleaseName(piece.base.dropLast(4)) && looksLikeVideoArchive(fileName, sizeBytes)
+        val boxed = piece.base.endsWith(".zip", ignoreCase = true) || piece.base.endsWith(".rar", ignoreCase = true)
+        return boxed && !isReleaseName(piece.base.dropLast(4)) && looksLikeVideoArchive(fileName, sizeBytes)
     }
 
     /** An [isUnnamedPiece] too small to be a video where it is the only one of its set. */
