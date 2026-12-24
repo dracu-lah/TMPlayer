@@ -402,7 +402,7 @@ internal fun TvTopBar(
             onHistory = go { nav.onHistory(HistoryTab.Continue) },
             onWatchLater = go { nav.onHistory(HistoryTab.WatchLater) },
             onSettings = go(nav.onSettings),
-            onLists = go { ListsPageRequest.ask(); nav.onHistory(HistoryTab.Continue) },
+            onLists = go { ListsPageRequest.open { nav.onHistory(HistoryTab.Continue) } },
             onSwitchOrAdd = (nav.onSwitchProfile ?: nav.onSwitchOrAdd)?.let(go),
             onRefresh = onRefresh?.let { refresh -> { profileOpen = false; refresh() } },
             onUpdate = go(nav.onUpdate),

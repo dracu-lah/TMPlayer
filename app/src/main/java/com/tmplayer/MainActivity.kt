@@ -560,6 +560,8 @@ class MainActivity : FragmentActivity() {
                 // Shared screens (a video's copies) open their sheets as the phone's own sheet.
                 androidx.compose.runtime.CompositionLocalProvider(
                     com.tmplayer.ui.components.LocalSheetHost provides com.tmplayer.ui.components.PhoneSheetHost,
+                    // The start's loader goes on from the system splash: same ground and word (SL-1).
+                    com.tmplayer.ui.components.LocalStartArt provides com.tmplayer.ui.start.startArt(),
                 ) {
                     // Where each tap lands, for a page it opens to grow out of (see PageMotion).
                     // On a TV, banners and lines with buttons are reached from the screen's edge (HX22).
@@ -1856,7 +1858,8 @@ private fun Root() {
         }
         var earlyShown by remember { mutableStateOf(false) }
         LaunchedEffect(earlyHome) { if (earlyHome) earlyShown = true }
-        val holdForHome = reached && !earlyShown && !setupPending && !gateUp && !(appLock?.onOpen == true && !appUnlocked) && !homeHoldOver && !com.tmplayer.ui.browse.HomeFirstPaint.ready
+        // Held only while the start is not over: after it, Home opens with its own placeholders (SL-1).
+        val holdForHome = reached && !com.tmplayer.ui.components.StartLoader.done && !earlyShown && !setupPending && !gateUp && !(appLock?.onOpen == true && !appUnlocked) && !homeHoldOver && !com.tmplayer.ui.browse.HomeFirstPaint.ready
         // The reviewer demo (CP35): Google Play build only (Store.demo is null elsewhere), and only
         // while no profile is signed in.
         val demoBook = com.tmplayer.data.Accounts.book
@@ -1916,6 +1919,13 @@ private fun Root() {
                     ?: if (holdForHome) LocalStrings.current.loginGettingReady else null
             },
             modifier = Modifier.zIndex(1f),
+            // The slider follows what the start has really done, each read from state already here.
+            steps = com.tmplayer.ui.components.StartSteps(
+                settingsRead = appLock != null && kidsGateRead && addedGateRead,
+                accountKnown = signedInMark != null,
+                savedHomeRead = com.tmplayer.ui.components.StartLoader.savedHomeRead,
+                telegramReached = reached,
+            ),
         ) {
             // What it is doing now, and past the long wait, why it may be stuck with Retry, a
             // proxy and the logs: the desktop's help, on the phone and the TV too. On a first open the

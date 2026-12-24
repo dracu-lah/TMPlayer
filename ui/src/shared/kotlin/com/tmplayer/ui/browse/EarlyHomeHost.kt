@@ -17,6 +17,7 @@ import com.tmplayer.data.EarlyHome
 import com.tmplayer.data.HomeCache
 import com.tmplayer.data.PendingPress
 import com.tmplayer.ui.components.PlayPress
+import com.tmplayer.ui.components.StartLoader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -39,7 +40,11 @@ import kotlinx.coroutines.withContext
  * [blocked] is whatever else keeps the plain start: safe mode, the first run's setup or the chats gate.
  */
 @Composable
-fun rememberEarlyHome(auth: AuthState, appLocked: Boolean, blocked: Boolean): Boolean {
+fun rememberEarlyHome(
+    auth: AuthState,
+    appLocked: Boolean,
+    blocked: Boolean,
+): Boolean {
     var firstFrameDrawn by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         withFrameNanos { }
@@ -50,6 +55,8 @@ fun rememberEarlyHome(auth: AuthState, appLocked: Boolean, blocked: Boolean): Bo
         haveRows = withContext(Dispatchers.IO) {
             runCatching { HomeCache.load()?.isEmpty == false }.getOrDefault(false)
         }
+        // The disk was looked at for a saved Home, found or not: a real step of the start (SL-1).
+        StartLoader.savedHomeRead = true
     }
     val kidsRead by ChatGate.loaded.collectAsState()
     val addedRead by AddedChats.loaded.collectAsState()

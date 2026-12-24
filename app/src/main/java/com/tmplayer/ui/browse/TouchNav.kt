@@ -569,7 +569,7 @@ internal fun TouchNavHost(
                     onFavourites = { chrome.youOpen = false; nav.onFavourites() },
                     onHistory = { chrome.youOpen = false; nav.onHistory(HistoryTab.Continue) },
                     onWatchLater = { chrome.youOpen = false; nav.onHistory(HistoryTab.WatchLater) },
-                    onLists = { chrome.youOpen = false; ListsPageRequest.ask(); nav.onHistory(HistoryTab.Continue) },
+                    onLists = { chrome.youOpen = false; ListsPageRequest.open { nav.onHistory(HistoryTab.Continue) } },
                     onSettings = { chrome.youOpen = false; nav.onSettings() },
                     onUpdate = { chrome.youOpen = false; nav.onUpdate() },
                     onAbout = { chrome.youOpen = false; (nav.onAbout ?: nav.onSettings)() },

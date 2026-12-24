@@ -1,5 +1,8 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.ui.components.StartArt
+import com.tmplayer.ui.components.LocalStartArt
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,6 +17,9 @@ import androidx.compose.ui.use
 import com.tmplayer.i18n.L
 import com.tmplayer.ui.components.BrandLoader
 import com.tmplayer.ui.components.BrandLoaderHandOff
+import com.tmplayer.ui.components.StartLoader
+import com.tmplayer.data.UiScale
+import com.tmplayer.ui.theme.UiScaled
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.TmMaterialTheme
 import com.tmplayer.ui.theme.TmSchemes
@@ -70,7 +76,49 @@ class BrandLoaderRenderTest {
     }
 
     @Test
+    fun `only the slider moves, on a card of 128 dp in the middle whatever the interface size`() {
+        for (scale in listOf(UiScale.Default, UiScale.Largest)) {
+            val (empty, full) = listOf(0f, 1f).map { at ->
+                ImageComposeScene(960, 540, Density(1f)) {
+                    TmMaterialTheme(dark = true) { UiScaled(scale) { BrandLoader(label = L.signinConnecting, at = at) } }
+                }.use { pixels(frames(it, listOf(100L)).single()) }
+            }
+            val changed = empty.indices.filter { empty[it] != full[it] }
+            assertTrue(changed.isNotEmpty())
+            // The card's left and top edges: the slider runs 16 to 112 across, about 109 down.
+            val left = 480 - 64
+            val top = 270 - 64
+            for (i in changed) {
+                assertTrue("x ${i % 960}", i % 960 in left + 4..left + 124)
+                assertTrue("y ${i / 960}", i / 960 in top + 97..top + 121)
+            }
+        }
+    }
+
+    @Test
+    fun `the start fills and thins away over the screen under it, once`() {
+        StartLoader.reset()
+        val under = Color(0xFFFF00FF.toInt())
+        ImageComposeScene(400, 300, Density(1f)) {
+            TmMaterialTheme(dark = true) {
+                Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxSize().background(under))
+                    BrandLoaderHandOff(null)
+                }
+            }
+        }.use { scene ->
+            // Drawn from frame one, with nothing to wait for.
+            assertEquals(TmSchemes.Dark.background.toArgb(), corner(scene.render(0)))
+            for (ms in 16L..600L step 16L) scene.render(ms * 1_000_000L)
+            assertTrue(StartLoader.done)
+            assertTrue(!StartLoader.up)
+            assertEquals(under.toArgb(), corner(scene.render(620_000_000L)))
+        }
+    }
+
+    @Test
     fun `the loader fades out over the screen under it, then leaves`() {
+        StartLoader.finish()
         val label = mutableStateOf<String?>(L.signinConnecting)
         val under = Color(0xFFFF00FF.toInt())
         ImageComposeScene(400, 300, Density(1f)) {
@@ -135,7 +183,7 @@ class BrandLoaderRenderTest {
 
     @Composable
     private fun Loader(sweepAt: Float?) {
-        BrandLoader(label = L.signinConnecting, sweepAt = sweepAt)
+        BrandLoader(label = L.signinConnecting, at = sweepAt)
     }
 
     private fun frames(scene: ImageComposeScene, millis: List<Long>): List<ByteArray> {

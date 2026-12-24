@@ -392,6 +392,10 @@ internal fun BrowseScreen(
     // The lists' page, by the list it opens on ("" for the first); null while it is closed.
     var openList by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     val listsAsked by ListsPageRequest.pending.collectAsStateWithLifecycle()
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        ListsPageRequest.hosts++
+        onDispose { ListsPageRequest.hosts-- }
+    }
     LaunchedEffect(listsAsked) {
         if (listsAsked) {
             openList = ""
@@ -1662,6 +1666,8 @@ focusConfirm = true,
         )
     }
 
+    // Home's carousel does not turn under the page.
+    CoversHome(openList != null && listsStore != null)
     if (openList != null && listsStore != null) {
         ListPage(
             initial = openList,

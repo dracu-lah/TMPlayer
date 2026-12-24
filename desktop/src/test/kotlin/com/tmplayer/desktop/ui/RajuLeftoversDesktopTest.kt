@@ -67,7 +67,7 @@ class RajuLeftoversDesktopTest {
     fun `the loader carries the one line of what is coming`() = runComposeUiTest {
         setContent {
             TmMaterialTheme(dark = true) {
-                BrandLoader(label = L.stateConnecting, sweepAt = 0.5f, below = { FirstOpenPromiseView() })
+                BrandLoader(label = L.stateConnecting, at = 0.5f, below = { FirstOpenPromiseView() })
             }
         }
         has(L.stateFirstOpenPromise)
@@ -77,7 +77,7 @@ class RajuLeftoversDesktopTest {
     private fun frame() {
         ImageComposeScene(1000, 700, Density(1f)) {
             TmMaterialTheme(dark = true) {
-                BrandLoader(label = L.stateConnecting, sweepAt = 0.5f, below = { FirstOpenPromiseView() })
+                BrandLoader(label = L.stateConnecting, at = 0.5f, below = { FirstOpenPromiseView() })
             }
         }.use { scene ->
             scene.render(0)
