@@ -186,8 +186,12 @@ internal fun TvFeaturedCarousel(
         // The page the carousel turns to next by itself, its picture decoded ahead.
         val pictures = rememberHeroPictures(picks)
         val keysOfPages = remember(picks) { picks.map { it.key } }
+        // The logos of the page up, the next and the one before are the hero's own to keep.
+        val logos = remember { com.tmplayer.ui.online.HeroLogoHold() }
+        for (index in listOf(0, 1, count - 1).map { (restIndex + it) % count }.distinct()) {
+            key(picks[index].key) { HoldPageLogo(picks[index], logos) }
+        }
         if (count > 1) {
-            PrefetchNextHeroLogo(picks[(restIndex + 1) % count])
             val next = pictures.next(keysOfPages, currentKey)
             val nextPick = picks.firstOrNull { it.key == next }
             if (auto && !turn.hurrying && nextPick != null) {
@@ -233,17 +237,19 @@ internal fun TvFeaturedCarousel(
             },
         )
 
-        TvHeroPage(
-            pick = shown,
-            pictured = pictured,
-            turn = turn,
-            chatTitle = chatTitle,
-            watch = watch,
-            start = start,
-            barred = header != null,
-            onPictureAsked = onPictureAsked,
-            modifier = Modifier.matchParentSize(),
-        )
+        androidx.compose.runtime.CompositionLocalProvider(com.tmplayer.ui.online.LocalHeroLogoHold provides logos) {
+            TvHeroPage(
+                pick = shown,
+                pictured = pictured,
+                turn = turn,
+                chatTitle = chatTitle,
+                watch = watch,
+                start = start,
+                barred = header != null,
+                onPictureAsked = onPictureAsked,
+                modifier = Modifier.matchParentSize(),
+            )
+        }
 
         // What Play starts, worked out as the phone's page does.
         val series = pick.series
@@ -504,10 +510,10 @@ internal fun rememberHeroTurn(key: String, motion: HeroTurnMotion): HeroTurn {
     return turn
 }
 
-/** The next page's match and logo, ready before the turn. */
+/** A page's match and logo, ready before the turn and held after it. */
 @Composable
-private fun PrefetchNextHeroLogo(next: FeaturedPick) {
-    com.tmplayer.ui.online.PrefetchHeroLogo(rememberFeaturedMetaState(next).value)
+private fun HoldPageLogo(pick: FeaturedPick, logos: com.tmplayer.ui.online.HeroLogoHold) {
+    com.tmplayer.ui.online.HoldHeroLogo(rememberFeaturedMetaState(pick).value, logos)
 }
 
 /** The next page's picture, decoded and its colour read, before the turn. */
