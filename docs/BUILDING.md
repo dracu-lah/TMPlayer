@@ -281,8 +281,8 @@ scripts/perf/check-profile.py APK MAPPING app/src/main/baseline-prof.txt  # shar
 scripts/perf/check-method-size.py APK MAPPING                             # methods too large to compile or load
 ```
 
-Both run by themselves after `assemblePreview` and in the release workflow, and the first after
-`bundleRelease -PtmPlay=true` too. The profile check fails when a package or a library a start runs
+Both run by themselves after `assemblePreview`, `installPreview` and `bundleRelease -PtmPlay=true`,
+and on a release's APK, built in the workflow or prebuilt. The profile check fails when a package or a library a start runs
 falls out of the profile, or when a rule matches no class. The size check fails on a `com.tmplayer` method over 8,000 code units or 255 registers, unless
 `method-size-allow.txt` lists it with a ceiling for both. Ceilings only go down. It does not replace
 starting each preview APK once.

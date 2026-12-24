@@ -699,7 +699,8 @@ androidComponents {
 
 // No method of ours too large to be compiled, or past the registers that once made R8 write code
 // Android refused to load at start, and a baseline profile that still covers what a start runs:
-// read off R8's output, so a preview or Play bundle build fails by itself and no device is needed.
+// read off R8's output, so a preview build or install, or a Play bundle, fails by itself and no
+// device is needed.
 // Not for release: F-Droid's own assembleRelease must not need python (release.yml runs the same
 // scripts).
 fun perfCheck(task: String, script: String, outputs: String, extension: String, mappingFile: String, vararg more: String) =
@@ -718,10 +719,14 @@ val previewChecks = listOf(
     perfCheck("checkPreviewMethodSize", "check-method-size.py", "outputs/apk/preview", "apk", "outputs/mapping/preview/mapping.txt"),
     perfCheck("checkPreviewProfile", "check-profile.py", "outputs/apk/preview", "apk", "outputs/mapping/preview/mapping.txt", "app/src/main/baseline-prof.txt"),
 )
-tasks.matching { it.name == "assemblePreview" }.configureEach { finalizedBy(previewChecks) }
+// installPreview does not run assemblePreview, so it asks for them itself.
+tasks.matching { it.name == "assemblePreview" || it.name == "installPreview" }.configureEach { finalizedBy(previewChecks) }
 if (playBuild) {
-    val bundleCheck = perfCheck("checkBundleProfile", "check-profile.py", "outputs/bundle/release", "aab", "outputs/mapping/release/mapping.txt", "app/src/main/baseline-prof.txt")
-    tasks.matching { it.name == "bundleRelease" }.configureEach { finalizedBy(bundleCheck) }
+    val bundleChecks = listOf(
+        perfCheck("checkBundleMethodSize", "check-method-size.py", "outputs/bundle/release", "aab", "outputs/mapping/release/mapping.txt"),
+        perfCheck("checkBundleProfile", "check-profile.py", "outputs/bundle/release", "aab", "outputs/mapping/release/mapping.txt", "app/src/main/baseline-prof.txt"),
+    )
+    tasks.matching { it.name == "bundleRelease" }.configureEach { finalizedBy(bundleChecks) }
 }
 
 // The :core models that are immutable in fact though the compiler cannot see it; the file says which.
