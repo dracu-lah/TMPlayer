@@ -25,7 +25,7 @@ export async function loadSettings() {
     ])
     const cleanedRows = cleanHomeChats(chatRows)
     setHomeChatRows(cleanedRows)
-    // Keys of settings since removed (`rows`, the As rows layout) and values that do not hold up are dropped (ui/stored.ts): the defaults stand, and the next write leaves them behind.
+    // Keys of settings since removed (`rows`, the As rows layout) and values that do not hold up are not read (ui/stored.ts): the defaults stand.
     const known = cleanSettings(saved)
     // The default smallest size is 50 MB (2026-12). Never set is told from chosen: the old implicit 400 MB is
     // never set, and so is a 0 the settings file carries without `sizeChosen` (it was the default of 2026-11,
