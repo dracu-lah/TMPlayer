@@ -15,15 +15,20 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.SeriesProgress
+import com.tmplayer.ui.browse.DetailListRow
+import com.tmplayer.ui.browse.DetailRowFacts
 import com.tmplayer.ui.browse.SeriesArt
 import com.tmplayer.ui.theme.TmMaterialTheme
 import com.tmplayer.ui.theme.Tone
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -50,13 +55,15 @@ class CardShapeLandscapeTest {
                                 SeriesArt(showNamed(name, i + 1L), SeriesProgress(0, 1, null), Modifier.width(width).testTag("card$i"), poster = true)
                             }
                         }
-                        // A film's card: the art and the mark, as the grids lay them.
+                        // A film's card: the art and the mark, as the grids lay them; a portrait one's cover carries the name.
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             names.forEach { name ->
-                                if (landscape) {
-                                    Box(Modifier.width(width).aspectRatio(16f / 9f)) {
+                                Box(Modifier.width(width).aspectRatio(if (landscape) 16f / 9f else 2f / 3f)) {
+                                    if (landscape) {
                                         LandscapeArt(null, null, null, 0, CoverArt.of(1L, name), Modifier.fillMaxSize())
                                         LandscapeMark(name, null, Modifier.fillMaxSize())
+                                    } else {
+                                        GeneratedCover(CoverArt.of(1L, name).copy(title = name), Modifier.fillMaxSize(), compact = false, showTitle = true)
                                     }
                                 }
                             }
@@ -79,6 +86,54 @@ class CardShapeLandscapeTest {
         compose.waitForIdle()
         assertEquals(16f / 9f, shape(), 0.02f)
         compose.shot(name)
+        clearOfTheTop()
+    }
+
+    /** No name touches the top edge of its card, on a show's or a film's. */
+    private fun clearOfTheTop() {
+        val titles = compose.onAllNodesWithTag(WIDE_CARD_TITLE_TAG, useUnmergedTree = true).fetchSemanticsNodes()
+        assertEquals(names.size * 2, titles.size)
+        val cards = names.indices.map { compose.onNodeWithTag("card$it").fetchSemanticsNode().boundsInRoot }
+        val height = cards.first().height
+        // A film's card sits one row under the show's, the same height and one gap down.
+        val tops = listOf(cards.first().top, cards.first().bottom + with(compose.density) { 12.dp.toPx() })
+        for (title in titles) {
+            val top = title.positionInRoot.y
+            val cardTop = tops.last { it <= top + 0.5f }
+            assertTrue("name at ${top - cardTop} px of $height", top - cardTop >= with(compose.density) { 6.dp.toPx() })
+        }
+    }
+
+    /** The smallest television card, a compact cover at the largest text. */
+    @Test fun smallestTelevisionCard() = landscape("landscape-tv-compact-font2", 150.dp, 2f)
+
+    /** A Details row's frame is 2:3, so what is drawn into it stays a portrait card. */
+    @Test
+    fun detailsRowKeepsPortraitArt() {
+        compose.mainClock.autoAdvance = false
+        var inside: Boolean? = null
+        compose.setContent {
+            CompositionLocalProvider(LocalLandscapeCards provides true) {
+                TmMaterialTheme(dark = true) {
+                    Box(Modifier.testTag("page").background(Tone.background).width(420.dp).padding(12.dp)) {
+                        DetailListRow(
+                            facts = DetailRowFacts(title = names.first(), year = 2019, runtime = "1 season, 1 ep"),
+                            art = { art ->
+                                inside = LocalLandscapeCards.current
+                                SeriesArt(showNamed(names.first(), 1L), SeriesProgress(0, 1, null), art.testTag("rowArt"), compact = true, poster = true, clip = false)
+                            },
+                            large = false,
+                        )
+                    }
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.shot("landscape-details-row")
+        assertEquals(false, inside)
+        val art = compose.onNodeWithTag("rowArt", useUnmergedTree = true).getBoundsInRoot()
+        assertEquals(2f / 3f, (art.right - art.left) / (art.bottom - art.top), 0.02f)
+        compose.onAllNodesWithTag(WIDE_CARD_TITLE_TAG, useUnmergedTree = true).assertCountEquals(0)
     }
 
     @Test fun phone() = landscape("landscape-phone", 200.dp, 1f)

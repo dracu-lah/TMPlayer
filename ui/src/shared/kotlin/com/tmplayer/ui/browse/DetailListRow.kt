@@ -21,6 +21,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -133,7 +134,11 @@ fun DetailListRow(
                     .clip(RoundedCornerShape(Corner.Small))
                     // The picture's own colour behind it, so the frame holds its shape while it loads.
                     .background(Tone.surfaceHigh),
-            ) { art(Modifier.fillMaxSize()) }
+            ) {
+                // The row's frame is 2:3 whatever Card shape says: a landscape card drawn into it was
+                // a cropped wide picture with the name over it.
+                CompositionLocalProvider(com.tmplayer.ui.components.LocalLandscapeCards provides false) { art(Modifier.fillMaxSize()) }
+            }
             DetailRowText(facts, large, storyLines, bigFont, Modifier.weight(1f))
         }
         if (onPlay != null) {

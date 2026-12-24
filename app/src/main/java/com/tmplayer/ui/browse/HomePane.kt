@@ -2024,6 +2024,9 @@ private fun SeeAllTile(end: SeeAllEnd) {
         showTitle = false,
         modifier = Modifier.width(end.width),
     ) {
+        // Card shape set to Landscape: the tile is 16:9 and only about 90 dp tall, so the chevron
+        // stands beside "See all" and each line of words is one line.
+        val short = com.tmplayer.ui.components.LocalLandscapeCards.current
         Column(
             // The app's accent, faint over the surface, so it reads as the row's way on without
             // shouting over the pictures beside it (user, 2026-10-28: "too big").
@@ -2031,22 +2034,38 @@ private fun SeeAllTile(end: SeeAllEnd) {
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Icon(TmIcons.ChevronRight, contentDescription = null, tint = Tone.accent, modifier = Modifier.size(32.dp))
-            Spacer(Modifier.height(4.dp))
-            Text(
-                s.homeSeeAll,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = Tone.accent,
-                maxLines = 2,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 12.dp),
-            )
+            val chevron: @Composable (Dp) -> Unit = { size ->
+                Icon(TmIcons.ChevronRight, contentDescription = null, tint = Tone.accent, modifier = Modifier.size(size))
+            }
+            if (!short) {
+                chevron(32.dp)
+                Spacer(Modifier.height(4.dp))
+            }
+            val words: @Composable (Modifier) -> Unit = { modifier ->
+                Text(
+                    s.homeSeeAll,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = Tone.accent,
+                    maxLines = if (short) 1 else 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = modifier,
+                )
+            }
+            if (short) {
+                Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    words(Modifier.weight(1f, fill = false))
+                    chevron(20.dp)
+                }
+            } else {
+                words(Modifier.padding(horizontal = 12.dp))
+            }
             // The row it belongs to, small and muted under the words: "See all" alone could be any row's.
             if (end.label.isNotBlank()) Text(
                 end.label,
                 style = MaterialTheme.typography.labelMedium,
                 color = Tone.muted,
-                maxLines = 2,
+                maxLines = if (short) 1 else 2,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 2.dp),

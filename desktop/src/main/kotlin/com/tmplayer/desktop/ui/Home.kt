@@ -754,25 +754,25 @@ private fun RowPage(
             val sizes = CardSizes.of(state.posterWidth, maxWidth - side * 2, peek = false, landscape = com.tmplayer.ui.components.LocalLandscapeCards.current)
             val fedEntries = fed?.entries
             // Each kind of card in its own grid, a row of cells at a time, so the grid stays lazy.
-            val sections: List<Pair<Dp, List<Pair<String, @Composable () -> Unit>>>> = remember(row, art, sizes, fedEntries) {
+            val sections: List<CardSection> = remember(row, art, sizes, fedEntries) {
                 when (row) {
                     is HomeRow.Continue -> listOf(
-                        sizes.wide to (row.records + row.more).map { record ->
+                        sizes.wide cards (row.records + row.more).map { record ->
                             "r-${record.chatId}_${record.messageId}" to @Composable { ContinueCell(state, record, art, titles, onArtWanted) }
                         },
                     )
                     is HomeRow.WatchLater -> listOf(
-                        sizes.card to (row.records + row.more).map { record ->
+                        sizes.card cards (row.records + row.more).map { record ->
                             "l-${record.id}" to @Composable { LaterCell(state, record, art, onLaterArtWanted, onOpenSeries) }
                         },
                     )
                     is HomeRow.Listed -> listOf(
-                        sizes.card to row.records.map { record ->
+                        sizes.card cards row.records.map { record ->
                             "l-${record.id}" to @Composable { LaterCell(state, record, art, onLaterArtWanted, onOpenSeries, laterLine = false) }
                         },
                     )
                     is HomeRow.NewEpisodes -> listOf(
-                        sizes.card to row.episodes.map { episode -> "n-${episode.item.id}" to @Composable { NewEpisodeCell(state, episode, titles) } },
+                        sizes.card cards row.episodes.map { episode -> "n-${episode.item.id}" to @Composable { NewEpisodeCell(state, episode, titles) } },
                     )
                     is HomeRow.Chat -> shelfSections(state, sizes, fedEntries ?: (row.entries + SeriesShelf.arrange(row.more)), { row.title }, onOpenSeries)
                     is HomeRow.Recent -> shelfSections(state, sizes, fedEntries ?: row.entries, { titles[it].orEmpty() }, onOpenSeries)
@@ -806,8 +806,9 @@ private fun RowPage(
                     item(key = "foot", contentType = "foot") {
                         com.tmplayer.ui.components.PageFoot(fed.loading, fed.failure, onRetry = feed::loadMore) {
                             // A line of placeholder cards shaped as the page's last grid, where the next ones land.
-                            val width = sections.lastOrNull()?.first ?: sizes.card
-                            val poster = width == sizes.poster && sizes.poster != sizes.card
+                            val width = sections.lastOrNull()?.width ?: sizes.card
+                            // The section says so: a landscape poster card is as wide as any other.
+                            val poster = sections.lastOrNull()?.poster == true
                             val shimmer = com.tmplayer.ui.components.rememberShimmer()
                             Row(horizontalArrangement = Arrangement.spacedBy(CARD_GAP)) {
                                 repeat(sizes.columnsFor(width)) { index ->
@@ -824,6 +825,11 @@ private fun RowPage(
     }
 }
 
+/** One grid of a See all page: cards [width] wide, the films' and shows' own where [poster]. */
+private data class CardSection(val width: Dp, val cells: List<Pair<String, @Composable () -> Unit>>, val poster: Boolean = false)
+
+private infix fun Dp.cards(cells: List<Pair<String, @Composable () -> Unit>>) = CardSection(this, cells)
+
 /** Lines of cards ahead of a See all page's foot that its next page is asked for at. */
 private const val FEED_LINES_AHEAD = 3
 
@@ -834,12 +840,12 @@ private fun shelfSections(
     entries: List<ShelfEntry>,
     chatTitle: (Long) -> String,
     onOpenSeries: (Series) -> Unit,
-): List<Pair<Dp, List<Pair<String, @Composable () -> Unit>>>> {
+): List<CardSection> {
     val (posters, videos) = entries.distinctBy { it.key }.partition(SeriesShelf::isPoster)
     return listOf(
-        sizes.poster to posters.map { entry -> entry.key to @Composable { ShelfCell(state, entry, true, chatTitle, onOpenSeries) } },
-        sizes.card to videos.map { entry -> entry.key to @Composable { ShelfCell(state, entry, false, chatTitle, onOpenSeries) } },
-    ).filter { it.second.isNotEmpty() }
+        CardSection(sizes.poster, posters.map { entry -> entry.key to @Composable { ShelfCell(state, entry, true, chatTitle, onOpenSeries) } }, poster = true),
+        sizes.card cards videos.map { entry -> entry.key to @Composable { ShelfCell(state, entry, false, chatTitle, onOpenSeries) } },
+    ).filter { it.cells.isNotEmpty() }
 }
 
 /** The list key of a carousel Edit Home moved below some rows. */
