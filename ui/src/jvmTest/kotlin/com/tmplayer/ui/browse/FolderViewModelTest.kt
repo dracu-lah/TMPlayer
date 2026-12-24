@@ -161,7 +161,8 @@ class FolderViewModelTest {
         val hold = kotlinx.coroutines.CompletableDeferred<Unit>()
         source.hold = hold
         model.loadMore()
-        advanceUntilIdle()
+        // Not advanceUntilIdle: that runs past the page's time limit while it is held.
+        testScheduler.runCurrent()
         assertTrue("gone while reading: ${before - model.state.value.videos.map { it.id }.toSet()}", model.state.value.videos.map { it.id }.containsAll(before))
         hold.complete(Unit)
         advanceUntilIdle()

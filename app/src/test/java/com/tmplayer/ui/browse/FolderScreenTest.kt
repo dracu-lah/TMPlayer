@@ -217,11 +217,16 @@ class FolderScreenTest {
 
     @Test
     fun aFolderWithNoChatAddedOffersToAddIt() {
-        com.tmplayer.data.AddedChats.set(com.tmplayer.data.AddedChoice(com.tmplayer.data.AddedMode.Picked, listOf(com.tmplayer.data.AddedChat(9L, "Other"))))
+        // Through the store: the app follows it, and its answer would replace one only set here.
+        val store = com.tmplayer.data.SettingsStore(rule.activity)
+        val choice = com.tmplayer.data.AddedChoice(com.tmplayer.data.AddedMode.Picked, listOf(com.tmplayer.data.AddedChat(9L, "Other")))
+        kotlinx.coroutines.runBlocking { store.setAddedChoice(choice) }
+        com.tmplayer.data.AddedChats.set(choice)
         com.tmplayer.data.FolderBooks.update(com.tmplayer.data.Accounts.stamp) {
             com.tmplayer.data.FolderBook(listOf(com.tmplayer.data.BookFolder(ChatFolderSummary(1, "Recipes"), listOf(1L, 2L, 3L))), 7)
         }
         try {
+            rule.waitUntil(5_000) { com.tmplayer.data.AddedChats.ids.value == setOf(9L) }
             show(page(0).copy(chats = emptyList()))
             rule.onNode(hasText("No videos yet")).assertDoesNotExist()
             assertFocused("Add folder")
@@ -229,6 +234,7 @@ class FolderScreenTest {
             assertEquals(listOf(1), addAsked)
         } finally {
             com.tmplayer.data.FolderBooks.clear()
+            kotlinx.coroutines.runBlocking { store.setAddedChoice(com.tmplayer.data.AddedChoice()) }
             com.tmplayer.data.AddedChats.set(com.tmplayer.data.AddedChoice())
         }
     }
