@@ -270,7 +270,7 @@ object SettingsMap {
         row("audio_language", sub, "settings.audio_language", PTD, listOf("settings.track_languages_note"))
         row("learnt_languages", sub, "settings.learnt_languages", PTD, listOf("settings.learnt_languages_empty"))
         row("downmix", sub, "settings.downmix", PTD, onOff("settings.downmix"))
-        row("even_volume", sub, "player.even_volume", PTD, onOff("settings.even_volume"))
+        row("even_volume", sub, "player.even_volume", PT, onOff("settings.even_volume"))
         // Volume boost and Night mode (WP-24): the stored values the player's menu also switches, with the
         // plain line that Dolby and DTS sound sent to the speakers is not touched by either.
         row("volume_boost", sub, "settings.volume_boost", PT, onOff("settings.volume_boost") + "settings.sound_untouched")

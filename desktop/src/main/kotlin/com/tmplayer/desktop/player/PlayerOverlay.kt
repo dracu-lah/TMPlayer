@@ -166,6 +166,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import com.tmplayer.ui.components.tipFadeIn
 import com.tmplayer.ui.components.PressButton
+import com.tmplayer.ui.components.PressTextButton
 
 /** What a menu entry asks for, beyond the plain [PlayerAction]s. */
 /**
@@ -2204,8 +2205,8 @@ internal fun BoxScope.StatusSheet(
                         }
                         // Otherwise Try again takes the keyboard, so Enter answers the sheet.
                         val retry = remember { FocusRequester() }
-                        TextButton(onClick = onRetry, modifier = Modifier.focusRequester(retry)) { Text(s.commonTryAgain) }
-                        TextButton(onClick = onBack) { Text(s.commonBack) }
+                        PressTextButton(onClick = onRetry, modifier = Modifier.focusRequester(retry)) { Text(s.commonTryAgain) }
+                        PressTextButton(onClick = onBack) { Text(s.commonBack) }
                         if (!(phase.noRoom && onFreeUpSpace != null)) LaunchedEffect(phase) { val _ = runCatching { retry.requestFocus() } }
                     }
                     // The logs to send with a report of it: saved and shown, or straight to GitHub.
@@ -2214,7 +2215,7 @@ internal fun BoxScope.StatusSheet(
                     // What went wrong, in words a report or a forum post can carry.
                     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
                     var copied by remember(phase) { mutableStateOf(false) }
-                    TextButton(onClick = {
+                    PressTextButton(onClick = {
                         clipboard.setText(androidx.compose.ui.text.AnnotatedString(failureDetails(phase)))
                         copied = true
                     }, modifier = Modifier.testTag("copy-details")) { Text(if (copied) s.playerDetailsCopied else s.playerCopyDetails) }
@@ -2225,8 +2226,8 @@ internal fun BoxScope.StatusSheet(
                     Spacer(Modifier.height(12.dp))
                     Row {
                         val now = remember { FocusRequester() }
-                        TextButton(onClick = { onPlayNext(phase.next) }, modifier = Modifier.focusRequester(now)) { Text(s.playerPlayNow) }
-                        TextButton(onClick = onCancelNext) { Text(s.commonCancel) }
+                        PressTextButton(onClick = { onPlayNext(phase.next) }, modifier = Modifier.focusRequester(now)) { Text(s.playerPlayNow) }
+                        PressTextButton(onClick = onCancelNext) { Text(s.commonCancel) }
                         // Keyed on the episode, not the second, so the count does not steal focus each tick.
                         LaunchedEffect(phase.next) { val _ = runCatching { now.requestFocus() } }
                     }
@@ -2236,8 +2237,8 @@ internal fun BoxScope.StatusSheet(
                     Spacer(Modifier.height(12.dp))
                     Row {
                         val again = remember { FocusRequester() }
-                        TextButton(onClick = onWatchAgain, modifier = Modifier.focusRequester(again)) { Text(s.playerWatchAgain) }
-                        TextButton(onClick = onBack) { Text(s.commonBack) }
+                        PressTextButton(onClick = onWatchAgain, modifier = Modifier.focusRequester(again)) { Text(s.playerWatchAgain) }
+                        PressTextButton(onClick = onBack) { Text(s.commonBack) }
                         LaunchedEffect(Unit) { val _ = runCatching { again.requestFocus() } }
                     }
                 }
@@ -2256,7 +2257,7 @@ internal fun BoxScope.StatusSheet(
                     Row {
                         PressButton(onClick = onKeepWatching, modifier = Modifier.focusRequester(keep)) { Text(s.playerKeepWatching) }
                         Spacer(Modifier.width(8.dp))
-                        TextButton(onClick = onBack) { Text(s.commonBack) }
+                        PressTextButton(onClick = onBack) { Text(s.commonBack) }
                     }
                     // Enter answers it from the keyboard, as the remote's OK does on TV.
                     LaunchedEffect(phase) { val _ = runCatching { keep.requestFocus() } }

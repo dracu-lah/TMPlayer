@@ -432,10 +432,7 @@ internal fun SubtitlesRows(state: ShellState) {
     Toggle(s.settingsDownmix, if (desktop.downmix) s.settingsDownmixOn else s.settingsDownmixOff, desktop.downmix, icon = TmIcons.VolumeUp) { on ->
         state.extras.prefs.update { it.copy(downmix = on) }
     }
-    val evenVolume by settings.evenVolume.collectAsState(initial = true)
-    Toggle(s.playerEvenVolume, if (evenVolume) s.settingsEvenVolumeOn else s.settingsEvenVolumeOff, evenVolume, icon = TmIcons.VolumeUp) { on ->
-        scope.launch { settings.setEvenVolume(on) }
-    }
+    // No Even out volume here: the computer's player never reads it and its FFmpeg has no filter for it.
     // Set from the player's sound menu; here to be seen and taken away.
     val deviceAudioDelay by settings.deviceAudioDelay.collectAsState(initial = 0L)
     if (deviceAudioDelay != 0L) {

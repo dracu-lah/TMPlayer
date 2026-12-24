@@ -13,6 +13,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -114,6 +115,25 @@ fun PressOutlinedButton(
         elevation = elevation,
         border = border,
         contentPadding = contentPadding,
+        interactionSource = source,
+        content = content,
+    )
+}
+
+/** [TextButton] that sinks under a press, for a sheet whose words are its buttons. */
+@Composable
+fun PressTextButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    interactionSource: MutableInteractionSource? = null,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val source = interactionSource ?: remember { MutableInteractionSource() }
+    TextButton(
+        onClick = onClick,
+        modifier = modifier.pressScale(source, Micro.PillPressScale),
+        enabled = enabled,
         interactionSource = source,
         content = content,
     )

@@ -78,8 +78,8 @@ class PlayerEpisodesPanelTest {
 
     private val items = (1..500).map { episode(1, it) } + (1..6).map { episode(2, it) } + (1..6).map { episode(3, it) }
 
-    private fun state(playing: MediaItem): EpisodesState {
-        val steps = EpisodeNeighbours.around(playing, items)
+    private fun state(playing: MediaItem, from: List<MediaItem> = items): EpisodesState {
+        val steps = EpisodeNeighbours.around(playing, from)
         return EpisodesState(
             series = steps.series!!,
             playing = playing,
@@ -110,7 +110,7 @@ class PlayerEpisodesPanelTest {
         ReflectionHelpers.callInstanceMethod<Any>(root, "windowFocusChanged", ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, true))
     }
 
-    private fun open(tv: Boolean, playing: MediaItem): PlayerEpisodes {
+    private fun open(tv: Boolean, playing: MediaItem, from: List<MediaItem> = items): PlayerEpisodes {
         FormFactor.override(tv)
         val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup().get()
         activity.setTheme(R.style.Theme_TMPlayer_Player)
@@ -121,7 +121,7 @@ class PlayerEpisodesPanelTest {
             onClosed = { closed++ },
         )
         activity.setContentView(root)
-        panel.open(state(playing))
+        panel.open(state(playing, from))
         idle()
         if (tv) ShadowDialog.getLatestDialog()?.window?.decorView?.parent?.let { leaveTouchMode(it) }
         idle()
@@ -228,6 +228,31 @@ class PlayerEpisodesPanelTest {
         rule.onNodeWithText("Episode 150").assertIsDisplayed()
         back()
         assertFalse(panel.isOpen)
+    }
+
+    private fun seasonTabInView(tv: Boolean) {
+        val long = (1..10).flatMap { season -> (1..4).map { episode(season, it) } }
+        open(tv = tv, playing = long.first { it.messageId == 8002L }, from = long)
+        val tab = rule.onNode(hasText("Season 8"))
+        tab.assertIsDisplayed()
+        val node = tab.fetchSemanticsNode()
+        assertEquals("the open season's tab is cut", node.size.width.toFloat(), node.boundsInRoot.width, 1f)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun `a phone's season row scrolls the open season in`() = seasonTabInView(tv = false)
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `a television's season row scrolls the open season in`() = seasonTabInView(tv = true)
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `a card of the player's list says the length, not the number a second time`() {
+        open(tv = true, playing = items[299])
+        waitFocused("Episode 300")
+        assertEquals(0, rule.onAllNodes(hasText("S1 E300", substring = true)).fetchSemanticsNodes().size)
     }
 
     private fun androidx.compose.ui.test.SemanticsNodeInteraction.performClickAndIdle() {

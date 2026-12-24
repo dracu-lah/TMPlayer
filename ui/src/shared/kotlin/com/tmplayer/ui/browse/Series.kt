@@ -1,5 +1,10 @@
 package com.tmplayer.ui.browse
 
+import kotlin.math.roundToInt
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.positionInParent
 import com.tmplayer.ui.components.Micro
 import com.tmplayer.ui.components.tvPressScale
 import com.tmplayer.ui.components.pressScale
@@ -360,9 +365,28 @@ fun SeasonStopTabs(
     val tv = !isTouch()
     val chosenFocus = focusRequester ?: remember { FocusRequester() }
     val baselineColor = Tone.outline.copy(alpha = 0.45f)
+    // The open season is brought into the row (season 8 of 10 stood off its end). Not while the row has
+    // the remote or the keyboard: stepping along it scrolls by itself.
+    val scroll = rememberScrollState()
+    var chosenAt by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var rowFocused by remember { mutableStateOf(false) }
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val margin = with(LocalDensity.current) { 48.dp.roundToPx() }
+    LaunchedEffect(selected, chosenAt, scroll.viewportSize, scroll.maxValue) {
+        val (x, width) = chosenAt ?: return@LaunchedEffect
+        val view = scroll.viewportSize
+        if (rowFocused || view <= 0 || scroll.maxValue == Int.MAX_VALUE) return@LaunchedEffect
+        val start = if (rtl) scroll.maxValue + view - x - width else x
+        if (start < scroll.value) {
+            scroll.scrollTo((start - margin).coerceAtLeast(0))
+        } else if (start + width > scroll.value + view) {
+            scroll.scrollTo((start + width + margin - view).coerceIn(0, scroll.maxValue))
+        }
+    }
     Row(
         modifier
             .fillMaxWidth()
+            .onFocusChanged { rowFocused = it.hasFocus }
             .drawWithContent {
                 drawContent()
                 val stroke = 1.dp.toPx()
@@ -381,7 +405,7 @@ fun SeasonStopTabs(
                     Modifier
                         .then(if (tv) Modifier.focusProperties { onEnter = { chosenFocus.requestFocus() } } else Modifier)
                         .glideJumps(horizontal = true).overhang(room)
-                        .horizontalScroll(rememberScrollState()).padding(horizontal = room),
+                        .horizontalScroll(scroll).padding(horizontal = room),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -401,6 +425,13 @@ fun SeasonStopTabs(
                         }
                         Row(
                             Modifier
+                                .then(
+                                    if (chosen) {
+                                        Modifier.onPlaced { chosenAt = it.positionInParent().x.roundToInt() to it.size.width }
+                                    } else {
+                                        Modifier
+                                    },
+                                )
                                 .pressScale(interactions, Micro.PillPressScale)
                                 .then(if (chosen) Modifier.focusRequester(chosenFocus) else Modifier)
                                 .alpha(if (held || focused || chosen) 1f else QUIET_SEASON)
@@ -728,6 +759,9 @@ private fun EpisodeLine(
     val codeLabel = remember(episode, s) {
         EpisodeLabel.of(s, episode.season, episode.episode, SeriesShelf.episodeOf(episode.item).lastEpisode, episode.partLetter)
     }
+    // The player's list has the number before the name and the season on its tab, and the code again
+    // was cut at its end: only a file of several episodes still needs it there.
+    val showCode = !compact || (SeriesShelf.episodeOf(episode.item).lastEpisode ?: 0) > episode.episode
     val epNumberPrefix = remember(episode.episode, episode.partLetter) {
         "${episode.episode}${episode.partLetter.orEmpty()}."
     }
@@ -849,14 +883,16 @@ private fun EpisodeLine(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     if (badge != null) EpisodeBadge(badge)
-                    Text(
-                        codeLabel,
-                        style = subStyle,
-                        color = Tone.muted,
-                        maxLines = 1,
-                    )
+                    if (showCode) {
+                        Text(
+                            codeLabel,
+                            style = subStyle,
+                            color = Tone.muted,
+                            maxLines = 1,
+                        )
+                    }
                     if (meta.isNotEmpty()) {
-                        Box(Modifier.size(3.dp).clip(CircleShape).background(Tone.muted))
+                        if (showCode) Box(Modifier.size(3.dp).clip(CircleShape).background(Tone.muted))
                         Text(
                             meta,
                             style = subStyle,
