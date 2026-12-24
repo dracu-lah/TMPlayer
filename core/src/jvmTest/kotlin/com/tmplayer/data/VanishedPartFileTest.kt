@@ -211,6 +211,17 @@ class VanishedPartFileTest {
         assertEquals("the upload still", 100, TelegramQualities.storedFileOf(unsized, 100, 1_000))
     }
 
+    @Test
+    fun `a stored download of the upload resumes beside a copy of unknown size`() {
+        val unsized = upload.copy(qualities = listOf(TelegramQuality(101, 854, 480, "h264", 0)))
+        assertEquals("its id changed", 100, TelegramQualities.storedFileOf(unsized, 7, 1_000, ofUpload = true))
+        assertEquals("the old id is the copy's now", 100, TelegramQualities.storedFileOf(unsized, 101, 1_000, ofUpload = true))
+        assertNull("a size nothing has", TelegramQualities.storedFileOf(unsized, 7, 450, ofUpload = true))
+        assertNull("may be the copy, recorded with the upload's size", TelegramQualities.storedFileOf(unsized, 7, 1_000))
+        val twins = unsized.copy(qualities = unsized.qualities + TelegramQuality(102, 1280, 720, "h264", 1_000))
+        assertNull("two files of that size", TelegramQualities.storedFileOf(twins, 7, 1_000, ofUpload = true))
+    }
+
     /** The launch sweep over [message] as listed now, with a part file under each of [files]. */
     private suspend fun sweptOver(message: MediaItem, files: Map<Int, File>) {
         val run = object : TdFiles by Run(files, emptyMap()) {

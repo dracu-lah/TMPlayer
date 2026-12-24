@@ -177,7 +177,8 @@ class DownloadServiceVanishedPartFileTest {
         telegram.messages[2L] = 88 to 2_000_000L
         telegram.copies[2L] = listOf(90 to 0L)
         telegram.install()
-        start(request(7, 2))
+        // A copy is saved from the player, which records no type and, with no size of its own, the upload's size.
+        start(request(7, 2).copy(mimeType = ""))
         await(12)
         assertEquals(setOf(12), OfflineDownloads.active.value.keys)
         assertEquals(OfflineDownloads.Stage.Failed, OfflineDownloads.active.value[12]?.stage)
