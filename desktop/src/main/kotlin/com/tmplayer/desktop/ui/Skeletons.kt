@@ -91,15 +91,16 @@ internal fun VideoGridSkeleton(
 @Composable
 internal fun PosterSkeleton(shimmer: Shimmer, poster: Boolean, index: Int = 0, nameBelow: Boolean = true, modifier: Modifier = Modifier) {
     val type = MaterialTheme.typography
+    val onArt = poster && com.tmplayer.ui.components.LocalLandscapeCards.current
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         SkeletonBox(
             shimmer,
-            Modifier.padding(bottom = 4.dp).fillMaxWidth().aspectRatio(if (poster) 2f / 3f else 16f / 9f),
+            Modifier.padding(bottom = 4.dp).fillMaxWidth().aspectRatio(if (poster && !onArt) 2f / 3f else 16f / 9f),
             MaterialTheme.shapes.medium,
         )
         val name = NAME_FRACTIONS[index % NAME_FRACTIONS.size]
         if (poster) {
-            if (nameBelow) SkeletonText(shimmer, type.bodyMedium, lines = 2, fraction = name)
+            if (nameBelow && !onArt) SkeletonText(shimmer, type.bodyMedium, lines = 2, fraction = name)
             SkeletonText(shimmer, type.labelSmall, fraction = 0.5f)
         } else {
             if (nameBelow) SkeletonText(shimmer, type.titleSmall, fraction = name)

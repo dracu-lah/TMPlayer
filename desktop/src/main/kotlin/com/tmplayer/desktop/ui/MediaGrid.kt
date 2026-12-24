@@ -330,8 +330,9 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
         topicBar?.let { bar ->
             com.tmplayer.ui.browse.TopicTabs(bar, model::selectTopic, Modifier.padding(bottom = 12.dp), edge = pageMargin())
         }
+        val landscapeCards = com.tmplayer.ui.components.LocalLandscapeCards.current
         val skeleton: @Composable () -> Unit = {
-            VideoGridSkeleton(if (postersLast) CHAT_POSTER_WIDTH * POSTER_SHARE else CHAT_POSTER_WIDTH, posters = postersLast)
+            VideoGridSkeleton(if (postersLast && !landscapeCards) CHAT_POSTER_WIDTH * POSTER_SHARE else CHAT_POSTER_WIDTH, posters = postersLast)
         }
         StateBox(
             ui,
@@ -748,13 +749,14 @@ internal fun VideoGrid(
     // Ctrl+A picks every video the chat lets anyone keep, as Select all in the bar does.
     val pickable = { cells.filter { it.canBeSaved }.map { it.id } }
     val rows = layout == com.tmplayer.data.VideoLayout.Details
+    val landscapeCards = com.tmplayer.ui.components.LocalLandscapeCards.current
     BoxWithConstraints(Modifier.fillMaxSize().selectAllKey({ pickable().isNotEmpty() }) { selection.selectAll(pickable()) }) {
       CompositionLocalProvider(LocalGridSelection provides selection, LocalDownloadIndex provides index) {
         LazyVerticalGrid(
             columns = when {
                 // Rows: as many 460 dp columns as fit, at most three, so a wide window never stretches a story line.
                 rows -> GridCells.Fixed(detailRowColumns(maxWidth - pageMargin() * 2))
-                posters.isEmpty() -> GridCells.Adaptive(posterWidth)
+                posters.isEmpty() || landscapeCards -> GridCells.Adaptive(posterWidth)
                 else -> GridCells.Adaptive(posterWidth * POSTER_SHARE)
             },
             state = grid,
@@ -1090,9 +1092,12 @@ internal fun MediaTile(
         art = {
             val meta = com.tmplayer.ui.online.rememberMeta(item, showOnly = true)
             val own = com.tmplayer.ui.browse.rememberOwnPosterUrl(item)
+            val landscape = poster && com.tmplayer.ui.components.LocalLandscapeCards.current
             Box(Modifier.fillMaxSize()) {
                 com.tmplayer.ui.components.SensitiveShield(item) {
-                    if (poster) {
+                    if (landscape) {
+                        com.tmplayer.ui.components.LandscapeArt(meta, own, item.miniThumbnail, item.thumbnailFileId, rememberCover(item), Modifier.fillMaxSize(), thumbnailKey = item.thumbnailKey)
+                    } else if (poster) {
                         PosterArt(item.miniThumbnail, item.thumbnailFileId, rememberCover(item), own ?: meta?.posterUrl, Modifier.fillMaxSize(), showCoverTitle = false, thumbnailKey = item.thumbnailKey)
                     } else {
                         // On Home, the show's or the film's own picture over the frame once a match arrives.
@@ -1100,6 +1105,10 @@ internal fun MediaTile(
                             MediaArt(item.miniThumbnail, item.thumbnailFileId, Modifier.fillMaxSize(), cover = rememberCover(item), showCoverTitle = false, thumbnailKey = item.thumbnailKey)
                         }
                     }
+                }
+                if (landscape) {
+                    val covered = com.tmplayer.ui.components.SensitiveGate.hidden(item)
+                    com.tmplayer.ui.components.LandscapeMark(remember(item) { SeriesShelf.posterTitle(item) }, meta.takeUnless { covered }, Modifier.fillMaxSize())
                 }
                 // The title's one score at the bottom end, only when it is already on the device;
                 // clear of the progress line on the art's foot.
@@ -1176,6 +1185,8 @@ internal fun Poster(
     /** The art draws its own chip at the top end (Continue's time left): the part mark moves to the start corner. */
     endChipOnArt: Boolean = false,
 ) {
+    // Card shape set to Landscape: a poster card is 16:9 and wears its name on the art.
+    val onArt = poster && com.tmplayer.ui.components.LocalLandscapeCards.current
     val s = LocalStrings.current
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
@@ -1385,7 +1396,7 @@ internal fun Poster(
             Modifier
                 .padding(bottom = 4.dp)
                 .fillMaxWidth()
-                .aspectRatio(if (poster) 2f / 3f else 16f / 9f)
+                .aspectRatio(if (poster && !onArt) 2f / 3f else 16f / 9f)
                 .graphicsLayer { scaleX = scale; scaleY = scale }
                 .clip(MaterialTheme.shapes.medium)
                 .then(if (focused || selected) Modifier.border(Focus.Ring, Tone.accent, MaterialTheme.shapes.medium) else Modifier),
@@ -1483,7 +1494,7 @@ internal fun Poster(
         }
         // The name cleaned of its release tags, a film of several copies by the film's own name
         // (see SeriesShelf.tileTitle); the detail pane keeps the whole file name.
-        if (titleBelow) {
+        if (titleBelow && !onArt) {
             val title = spokenTitle
             if (poster) {
                 Text(title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)

@@ -236,43 +236,45 @@ fun HomePage(state: ShellState, chats: ChatListViewModel) {
     com.tmplayer.ui.browse.OfflineHomeScope(rows) { offlineRows ->
     // Home's thumbnails are kept on the disk for the next cold start (HomeThumbs, SP1).
     androidx.compose.runtime.CompositionLocalProvider(com.tmplayer.ui.components.LocalKeepThumbnails provides true) {
-    HomeRowsView(
-        savedHero = savedHero,
-        onHero = model::noteHero,
-        rowsReady = model.loadState(rows).ready,
-        allWatched = model.allWatched,
-        layout = drawn,
-        onOpenHomeSettings = { state.openSettings(SettingsCategory.Library) },
-        state = state,
-        rows = offlineRows,
-        chats = list.ifEmpty { ownChats },
-        stalled = stalled,
-        art = art,
-        onRowShown = { row ->
-            when (row) {
-                is HomeRow.Chat -> model.request(row.chatId)
-                is HomeRow.Recent -> model.requestRecent()
-                is HomeRow.FolderVideos -> model.folderShown(row.folderId)
-                is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes, is HomeRow.MyChannels, is HomeRow.Folders -> Unit
-            }
-        },
-        onRowSeen = { row ->
-            when (row) {
-                is HomeRow.Chat -> model.rowShown(row.chatId)
-                is HomeRow.Recent -> model.requestRecent()
-                is HomeRow.FolderVideos -> model.folderShown(row.folderId)
-                is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes, is HomeRow.MyChannels, is HomeRow.Folders -> Unit
-            }
-        },
-        onRowLeft = { row ->
-            if (row is HomeRow.Chat) model.rowGone(row.chatId)
-            if (row is HomeRow.FolderVideos) model.folderGone(row.folderId)
-        },
-        onArtWanted = model::requestArt,
-        onLaterArtWanted = model::requestArt,
-        onRefresh = refreshHome,
-        seeAll = model::seeAll,
-    )
+    com.tmplayer.ui.browse.SavedCardShape(model) {
+        HomeRowsView(
+            savedHero = savedHero,
+            onHero = model::noteHero,
+            rowsReady = model.loadState(rows).ready,
+            allWatched = model.allWatched,
+            layout = drawn,
+            onOpenHomeSettings = { state.openSettings(SettingsCategory.Library) },
+            state = state,
+            rows = offlineRows,
+            chats = list.ifEmpty { ownChats },
+            stalled = stalled,
+            art = art,
+            onRowShown = { row ->
+                when (row) {
+                    is HomeRow.Chat -> model.request(row.chatId)
+                    is HomeRow.Recent -> model.requestRecent()
+                    is HomeRow.FolderVideos -> model.folderShown(row.folderId)
+                    is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes, is HomeRow.MyChannels, is HomeRow.Folders -> Unit
+                }
+            },
+            onRowSeen = { row ->
+                when (row) {
+                    is HomeRow.Chat -> model.rowShown(row.chatId)
+                    is HomeRow.Recent -> model.requestRecent()
+                    is HomeRow.FolderVideos -> model.folderShown(row.folderId)
+                    is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes, is HomeRow.MyChannels, is HomeRow.Folders -> Unit
+                }
+            },
+            onRowLeft = { row ->
+                if (row is HomeRow.Chat) model.rowGone(row.chatId)
+                if (row is HomeRow.FolderVideos) model.folderGone(row.folderId)
+            },
+            onArtWanted = model::requestArt,
+            onLaterArtWanted = model::requestArt,
+            onRefresh = refreshHome,
+            seeAll = model::seeAll,
+        )
+    }
     }
     }
     }
@@ -516,7 +518,7 @@ internal fun HomeRowsView(
                 return@Column
             }
             BoxWithConstraints(Modifier.fillMaxSize()) {
-                val sizes = CardSizes.of(state.posterWidth, maxWidth - side * 2)
+                val sizes = CardSizes.of(state.posterWidth, maxWidth - side * 2, landscape = com.tmplayer.ui.components.LocalLandscapeCards.current)
                 LazyColumn(
                     Modifier.fillMaxSize().homeEndScrolls(list).remembersRemoteItem(),
                     state = list,
@@ -769,28 +771,28 @@ private fun RowPage(
         val fed = feed?.state?.collectAsState()?.value
         LaunchedEffect(feed, row) { (feed ?: return@LaunchedEffect).reshape(row) }
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val sizes = CardSizes.of(state.posterWidth, maxWidth - side * 2, peek = false)
+            val sizes = CardSizes.of(state.posterWidth, maxWidth - side * 2, peek = false, landscape = com.tmplayer.ui.components.LocalLandscapeCards.current)
             val fedEntries = fed?.entries
             // Each kind of card in its own grid, a row of cells at a time, so the grid stays lazy.
-            val sections: List<Pair<Dp, List<Pair<String, @Composable () -> Unit>>>> = remember(row, art, sizes, fedEntries) {
+            val sections: List<CardSection> = remember(row, art, sizes, fedEntries) {
                 when (row) {
                     is HomeRow.Continue -> listOf(
-                        sizes.wide to (row.records + row.more).map { record ->
+                        sizes.wide cards (row.records + row.more).map { record ->
                             "r-${record.chatId}_${record.messageId}" to @Composable { ContinueCell(state, record, art, titles, onArtWanted) }
                         },
                     )
                     is HomeRow.WatchLater -> listOf(
-                        sizes.card to (row.records + row.more).map { record ->
+                        sizes.card cards (row.records + row.more).map { record ->
                             "l-${record.id}" to @Composable { LaterCell(state, record, art, onLaterArtWanted, onOpenSeries) }
                         },
                     )
                     is HomeRow.Listed -> listOf(
-                        sizes.card to row.records.map { record ->
+                        sizes.card cards row.records.map { record ->
                             "l-${record.id}" to @Composable { LaterCell(state, record, art, onLaterArtWanted, onOpenSeries, laterLine = false) }
                         },
                     )
                     is HomeRow.NewEpisodes -> listOf(
-                        sizes.card to row.episodes.map { episode -> "n-${episode.item.id}" to @Composable { NewEpisodeCell(state, episode, titles) } },
+                        sizes.card cards row.episodes.map { episode -> "n-${episode.item.id}" to @Composable { NewEpisodeCell(state, episode, titles) } },
                     )
                     is HomeRow.Chat -> shelfSections(state, sizes, fedEntries ?: (row.entries + SeriesShelf.arrange(row.more)), { row.title }, onOpenSeries)
                     is HomeRow.Recent -> shelfSections(state, sizes, fedEntries ?: row.entries, { titles[it].orEmpty() }, onOpenSeries)
@@ -824,8 +826,9 @@ private fun RowPage(
                     item(key = "foot", contentType = "foot") {
                         com.tmplayer.ui.components.PageFoot(fed.loading, fed.failure, onRetry = feed::loadMore) {
                             // A line of placeholder cards shaped as the page's last grid, where the next ones land.
-                            val width = sections.lastOrNull()?.first ?: sizes.card
-                            val poster = width == sizes.poster
+                            val width = sections.lastOrNull()?.width ?: sizes.card
+                            // The section says so: a landscape poster card is as wide as any other.
+                            val poster = sections.lastOrNull()?.poster == true
                             val shimmer = com.tmplayer.ui.components.rememberShimmer()
                             Row(horizontalArrangement = Arrangement.spacedBy(CARD_GAP)) {
                                 repeat(sizes.columnsFor(width)) { index ->
@@ -842,6 +845,11 @@ private fun RowPage(
     }
 }
 
+/** One grid of a See all page: cards [width] wide, the films' and shows' own where [poster]. */
+private data class CardSection(val width: Dp, val cells: List<Pair<String, @Composable () -> Unit>>, val poster: Boolean = false)
+
+private infix fun Dp.cards(cells: List<Pair<String, @Composable () -> Unit>>) = CardSection(this, cells)
+
 /** Lines of cards ahead of a See all page's foot that its next page is asked for at. */
 private const val FEED_LINES_AHEAD = 3
 
@@ -852,12 +860,12 @@ private fun shelfSections(
     entries: List<ShelfEntry>,
     chatTitle: (Long) -> String,
     onOpenSeries: (Series) -> Unit,
-): List<Pair<Dp, List<Pair<String, @Composable () -> Unit>>>> {
+): List<CardSection> {
     val (posters, videos) = entries.distinctBy { it.key }.partition(SeriesShelf::isPoster)
     return listOf(
-        sizes.poster to posters.map { entry -> entry.key to @Composable { ShelfCell(state, entry, true, chatTitle, onOpenSeries) } },
-        sizes.card to videos.map { entry -> entry.key to @Composable { ShelfCell(state, entry, false, chatTitle, onOpenSeries) } },
-    ).filter { it.second.isNotEmpty() }
+        CardSection(sizes.poster, posters.map { entry -> entry.key to @Composable { ShelfCell(state, entry, true, chatTitle, onOpenSeries) } }, poster = true),
+        sizes.card cards videos.map { entry -> entry.key to @Composable { ShelfCell(state, entry, false, chatTitle, onOpenSeries) } },
+    ).filter { it.cells.isNotEmpty() }
 }
 
 /** The list key of a carousel Edit Home moved below some rows. */
@@ -1090,7 +1098,7 @@ private data class CardSizes(val card: Dp, val wide: Dp, val poster: Dp, private
     fun columnsFor(width: Dp): Int = (((available + CARD_GAP) / (width + CARD_GAP)).toInt()).coerceAtLeast(1)
 
     companion object {
-        fun of(base: Dp, available: Dp, peek: Boolean = true): CardSizes {
+        fun of(base: Dp, available: Dp, peek: Boolean = true, landscape: Boolean = false): CardSizes {
             fun fit(size: Dp): Dp {
                 if (available <= 0.dp) return size
                 val slice = if (peek) PEEK else 0f
@@ -1099,7 +1107,8 @@ private data class CardSizes(val card: Dp, val wide: Dp, val poster: Dp, private
                 val fits = ((available + CARD_GAP) / (size + CARD_GAP) - slice).toInt().coerceAtLeast(1)
                 return listOf(fits, fits + 1).map(::widthFor).minBy { (it - size).value.let(Math::abs) }.coerceAtLeast(size * 0.75f)
             }
-            return CardSizes(fit(base), fit(base * CONTINUE_SHARE), fit(base * POSTER_SHARE), available)
+            // Card shape set to Landscape: a poster card is as wide as any other.
+            return CardSizes(fit(base), fit(base * CONTINUE_SHARE), fit(if (landscape) base else base * POSTER_SHARE), available)
         }
     }
 }

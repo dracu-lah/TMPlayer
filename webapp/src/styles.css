@@ -2319,3 +2319,13 @@ html[data-motion="subtle"] .pc[data-variant="phone"] :is(.pc-top, .pc-bottom > *
 .folder-picker .folder-chip-name { overflow: hidden; text-overflow: ellipsis; }
 .folder-count { margin-inline-start: auto; font-variant-numeric: tabular-nums; opacity: .7; }
 .folder-sheet .history-tab { flex: none; min-height: 44px; }
+
+/* Card shape set to Landscape: rows and grids in 16:9; the Details layout's rows keep their posters. */
+html[data-cards="landscape"] :is(.cards, .strip) .card-art,
+html[data-cards="landscape"] :is(.cards, .strip) .skeleton.poster { aspect-ratio: 16 / 9; }
+html[data-cards="landscape"] .cards:not(.continue-cards) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+html[data-cards="landscape"] .strip:not(.continues, .folder-strip) { grid-auto-columns: 220px; }
+@media (min-width: 600px) { html[data-cards="landscape"] .cards:not(.continue-cards) { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); } }
+html[data-form=tv][data-cards="landscape"] .cards:not(.continue-cards) { grid-template-columns: repeat(auto-fill, minmax(calc(var(--dp) * 208), 1fr)); }
+html[data-form=tv][data-cards="landscape"] .strip:not(.continues, .folder-strip) { grid-auto-columns: calc(var(--dp) * 208); }
+.card-poster.fitted { object-fit: contain; background: var(--surface-high); }

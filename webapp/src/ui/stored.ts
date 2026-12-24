@@ -42,6 +42,7 @@ const SETTINGS = {
     homeRecent: z.boolean(),
     homeStarred: z.boolean(),
     homeHideWatched: z.boolean(),
+    cardsLandscape: z.boolean(),
     // The apps' remember_searches: recent searches are kept to pick again (on by default).
     rememberSearches: z.boolean(),
     // "Animations and effects" (ui/effects.ts); '' until chosen. reduceMotion is its older form, read only.

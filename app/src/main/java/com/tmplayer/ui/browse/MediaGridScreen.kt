@@ -760,7 +760,8 @@ fun MediaGridScreen(
             val landscape = maxWidth > maxHeight
             // The Details layout is one count of rows across for posters and wide cards alike.
             val rowColumns = if (rows) TileGrid.rowColumns(maxWidth - edge * 2, touch) else 0
-            val posterColumns = if (rows) rowColumns else TileGrid.posterColumns(maxWidth - edge * 2, touch, landscape, gridDensity.fontScale, com.tmplayer.ui.theme.LocalCoverSize.current)
+            val landscapeCards = com.tmplayer.ui.components.LocalLandscapeCards.current
+            val posterColumns = if (rows) rowColumns else if (landscapeCards) TileGrid.wideColumns(maxWidth - edge * 2, touch, landscape, com.tmplayer.ui.theme.LocalCoverSize.current) else TileGrid.posterColumns(maxWidth - edge * 2, touch, landscape, gridDensity.fontScale, com.tmplayer.ui.theme.LocalCoverSize.current)
             val wideColumns = if (rows) rowColumns else TileGrid.wideColumns(maxWidth - edge * 2, touch, landscape, com.tmplayer.ui.theme.LocalCoverSize.current)
             val columns = TileGrid.columns(posterColumns, wideColumns)
             // A show is one tile that opens its seasons and episodes, and a film posted several
@@ -2837,6 +2838,8 @@ internal fun VideoTile(
     needsInternet: Boolean = false,
     art: @Composable BoxScope.() -> Unit,
 ) {
+    // Card shape set to Landscape: a poster card is 16:9 and wears its name on the art.
+    val onArt = poster && com.tmplayer.ui.components.LocalLandscapeCards.current
     val touch = isTouch()
     val interactions = remember { MutableInteractionSource() }
     // Kept as a State and, on a television, read only where it is drawn (the ring, the grow and
@@ -2909,7 +2912,7 @@ internal fun VideoTile(
         Box(
             Modifier
                 .fillMaxWidth()
-                .aspectRatio(if (poster) 2f / 3f else 16f / 9f)
+                .aspectRatio(if (poster && !onArt) 2f / 3f else 16f / 9f)
                 // The page this card opens grows out of its picture.
                 .origin(interactions)
                 // The grow and the rounded corners in one layer: a scale layer with a clip layer
@@ -2937,7 +2940,7 @@ internal fun VideoTile(
         // Two lines, and always two where a row of tiles sits under this one, so the pictures
         // beneath a short name stay in a straight line with the rest.
         val lines = if (poster || dense) 2 else 1
-        if (!showTitle) {
+        if (!showTitle || onArt) {
             // The name is on the art; the facts under it are the whole caption.
         } else if (touch) {
             M3Text(
@@ -3234,10 +3237,13 @@ internal fun MediaArt(
     val meta = com.tmplayer.ui.online.rememberMetaState(item, showOnly = true)
     // The picture the viewer chose for this video ("Fix this video"), over any online poster.
     val own = com.tmplayer.ui.browse.rememberOwnPosterUrl(item)
+    val landscape = poster && !thumb && com.tmplayer.ui.components.LocalLandscapeCards.current
     Box(modifier) {
         // An 18+ video stays a blurred minithumbnail until revealed (LG7): the picture below is not even composed.
         com.tmplayer.ui.components.SensitiveShield(item) {
-            if (poster) {
+            if (landscape) {
+                com.tmplayer.ui.components.LandscapeArt(meta.value, own, item.miniThumbnail, item.thumbnailFileId, cover, Modifier.fillMaxSize(), compact, item.thumbnailKey)
+            } else if (poster) {
                 PosterArt(
                     item.miniThumbnail,
                     item.thumbnailFileId,
@@ -3263,6 +3269,11 @@ internal fun MediaArt(
                     )
                 }
             }
+        }
+
+        if (landscape) {
+            val covered = com.tmplayer.ui.components.SensitiveGate.hidden(item)
+            com.tmplayer.ui.components.LandscapeMark(remember(item) { SeriesShelf.posterTitle(item) }, meta.value.takeUnless { covered }, Modifier.fillMaxSize())
         }
 
         // What the download queue is doing with this video, if anything. Read through

@@ -178,11 +178,14 @@ export function cardLayout(width: number): GridLayout {
     const vw = window.innerWidth
     // The TV layout: the app's 126 dp posters, 12 dp apart, 20 dp between rows (tv.css).
     const dp = form() === 'tv' ? tvDp() : 0
-    const [min, gap, rowGap] = dp ? [126 * dp, 12 * dp, 20 * dp] : vw < 600 ? [0, 10, 16] : vw < 840 ? [140, 16, 20] : [156, 24, 24]
-    const cols = min ? Math.max(1, Math.floor((width + gap) / (min + gap))) : 3
+    const wide = document.documentElement.dataset.cards === 'landscape'
+    let [min, gap, rowGap] = dp ? [126 * dp, 12 * dp, 20 * dp] : vw < 600 ? [0, 10, 16] : vw < 840 ? [140, 16, 20] : [156, 24, 24]
+    // Landscape cards, as `.cards` lays them out: 2 on a phone, then 220 px (a TV's 208 dp).
+    if (wide) min = dp ? 208 * dp : vw < 600 ? 0 : 220
+    const cols = min ? Math.max(1, Math.floor((width + gap) / (min + gap))) : wide ? 2 : 3
     const card = (width - gap * (cols - 1)) / cols
     // The 2:3 art, the name under it (two lines) and the facts.
-    return { cols, estimate: Math.round(card * 1.5 + (dp ? 62 * dp : 6 + 36 + 4 + 16) + rowGap) }
+    return { cols, estimate: Math.round(card * (wide ? 9 / 16 : 1.5) + (dp ? 62 * dp : 6 + 36 + 4 + 16) + rowGap) }
 }
 
 /**

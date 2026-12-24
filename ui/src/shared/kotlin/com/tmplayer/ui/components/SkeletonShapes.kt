@@ -123,8 +123,11 @@ fun CardSkeleton(
     index: Int = 0,
 ) {
     Column(modifier.width(width)) {
-        SkeletonBox(shimmer, Modifier.fillMaxWidth().aspectRatio(if (poster) 2f / 3f else 16f / 9f), TmShape.Poster)
+        // Card shape set to Landscape: a poster card is 16:9 and has no name line under it.
+        val onArt = poster && LocalLandscapeCards.current
+        SkeletonBox(shimmer, Modifier.fillMaxWidth().aspectRatio(if (poster && !onArt) 2f / 3f else 16f / 9f), TmShape.Poster)
         captionParts(caption, poster).forEachIndexed { at, part ->
+            if (onArt && at == 0) return@forEachIndexed
             Spacer(Modifier.height(part.gapBefore))
             val share = if (at == 0) NAME_FRACTIONS[index.mod(NAME_FRACTIONS.size)] else part.fraction
             TextLineSkeleton(shimmer, part.style, lines = part.lines, fraction = share)
