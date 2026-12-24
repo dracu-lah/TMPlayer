@@ -525,6 +525,8 @@ val androidPlayerForIos = tasks.register<Sync>("androidPlayerForIos") {
             "EnginePopover",
             // The press sink of the player's Views and the pull down into the small window.
             "PressSink", "PlayerPull",
+            // The finger's push that sends a side panel off its edge.
+            "PushAway",
             "BareText",
             "browse/SubtitleBrowser", "browse/SubtitleBrowserSheet", "browse/StorageRoots",
         )
