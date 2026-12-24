@@ -1,5 +1,6 @@
 package com.tmplayer.ui.settings
 
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.tvPressScale
 import com.tmplayer.ui.components.StepList
@@ -2786,7 +2787,7 @@ fun SettingsScreen(
                                         if (!resumeSyncRunning) {
                                             toast(s.syncplaceConflictRestored, ToastKind.Success, byPress = true)
                                             com.tmplayer.platform.Background.scope.launch {
-                                                runCatching { com.tmplayer.data.ResumeSync.restoreBefore(settings) }
+                                                runCatchingCancellable { com.tmplayer.data.ResumeSync.restoreBefore(settings) }
                                             }
                                         }
                                     },
@@ -3851,7 +3852,7 @@ fun SettingsScreen(
                     // The rows under the switch go: focus back on the switch on a TV.
                     launch { resumeSyncRow.settle() }
                     val deleted = withContext(kotlinx.coroutines.NonCancellable) {
-                        runCatching { com.tmplayer.data.ResumeSync.turnOffAndDelete(settings) }.getOrDefault(false)
+                        runCatchingCancellable { com.tmplayer.data.ResumeSync.turnOffAndDelete(settings) }.getOrDefault(false)
                     }
                     toast(if (deleted) s.settingsResumeSyncDeleted else s.settingsResumeSyncDeleteFailed, if (deleted) ToastKind.Success else ToastKind.Error, byPress = true)
                 }
@@ -3963,7 +3964,7 @@ private fun KidsChatsSheet(
     // The browse list leaves out what the lock hides, so the choice is made from everything the
     // account had at the last sync, with anything newer from the live list added.
     val every by produceState(initialValue = chats, chats) {
-        val remembered = runCatching { SettingsStore(context).cachedChatSnapshot() }.getOrNull().orEmpty()
+        val remembered = runCatchingCancellable { SettingsStore(context).cachedChatSnapshot() }.getOrNull().orEmpty()
         value = (chats + remembered).distinctBy { it.id }
     }
     val first = remember { FocusRequester() }

@@ -566,7 +566,7 @@ class TelegramPlayerMedia(
             }
         } catch (cancelled: CancellationException) {
             withContext(NonCancellable) {
-                if (!OfflineDownloads.isDownloading(fileId)) { val _ = runCatching { Td.cancelDownload(fileId) }.logFailure("PlayerMedia", "cancelDownload") }
+                if (!OfflineDownloads.isDownloading(fileId)) { val _ = runCatchingCancellable { Td.cancelDownload(fileId) }.logFailure("PlayerMedia", "cancelDownload") }
             }
             throw cancelled
         } finally {
@@ -605,7 +605,7 @@ class TelegramPlayerMedia(
         background.launch {
             // Opened again straight away (a retry, the same episode): leave the new one be.
             if (ActiveStreams.isOpen(fileId)) return@launch
-            val _ = runCatching { Td.cancelDownload(fileId) }.logFailure("PlayerMedia", "cancelDownload")
+            val _ = runCatchingCancellable { Td.cancelDownload(fileId) }.logFailure("PlayerMedia", "cancelDownload")
         }
     }
 

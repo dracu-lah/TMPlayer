@@ -71,12 +71,12 @@ object LocalDownloads {
 
     /** The records of every download whose file is really there, as Offline Home's "On this phone" row draws them. */
     suspend fun presentRecords(settings: SettingsStore): List<ResumeRecord> = withContext(Dispatchers.IO) {
-        runCatching { settings.downloadsNow() }.getOrDefault(emptyList()).filter { presentVideo(it) != null }
+        runCatchingCancellable { settings.downloadsNow() }.getOrDefault(emptyList()).filter { presentVideo(it) != null }
     }
 
     /** [MediaItem.id] of every present download, for the grid to tell Downloaded from Cached. */
     suspend fun presentIds(settings: SettingsStore): Set<String> = withContext(Dispatchers.IO) {
-        runCatching { settings.downloadsNow() }.getOrDefault(emptyList())
+        runCatchingCancellable { settings.downloadsNow() }.getOrDefault(emptyList())
             .filter { presentVideo(it) != null }
             .map { "${it.chatId}:${it.messageId}" }
             .toSet()
@@ -84,7 +84,7 @@ object LocalDownloads {
 
     /** What the files in the Downloads folder come to, measured on the disk. */
     suspend fun indexedBytes(settings: SettingsStore): Long = withContext(Dispatchers.IO) {
-        runCatching { settings.downloadsNow() }.getOrDefault(emptyList())
+        runCatchingCancellable { settings.downloadsNow() }.getOrDefault(emptyList())
             .sumOf { record -> LocalVideo.of(null, record.localPath)?.length() ?: 0L }
     }
 
@@ -105,9 +105,9 @@ object LocalDownloads {
             return video.file?.absolutePath ?: video.uri().toString()
         }
         // Proven, or nothing is handed over: the number can name another video now.
-        val current = runCatching { Td.provenFileId(chatId, messageId, fileId, sizeBytes) }.getOrNull()
+        val current = runCatchingCancellable { Td.provenFileId(chatId, messageId, fileId, sizeBytes) }.getOrNull()
             ?: return null
-        return runCatching { Td.localFilePath(current) }.getOrNull()
+        return runCatchingCancellable { Td.localFilePath(current) }.getOrNull()
     }
 
     /**
@@ -131,7 +131,7 @@ object LocalDownloads {
             is LocalVideo.InTree -> if (video.exists() && !video.delete()) return@withContext false
             null -> Unit
         }
-        runCatching { settings.forgetDownload(record.chatId, record.messageId, owner = owner) }.isSuccess
+        runCatchingCancellable { settings.forgetDownload(record.chatId, record.messageId, owner = owner) }.isSuccess
     }
 
     /**
@@ -160,7 +160,7 @@ object LocalDownloads {
             val owner = kotlinx.coroutines.currentCoroutineContext()[AccountOwner]?.stamp ?: Accounts.stamp
             // Only the proven file: a stored id can name another video's now. Without proof nothing
             // is deleted and the record stays.
-            val fileId = runCatching {
+            val fileId = runCatchingCancellable {
                 Td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes)
             }.getOrNull()
             if (fileId == null) {
@@ -168,14 +168,14 @@ object LocalDownloads {
                     return@withContext false
                 }
                 if (!OwnedSessions.mayAct(owner)) return@withContext false
-                return@withContext runCatching { settings.forgetDownload(record.chatId, record.messageId, owner = owner) }.isSuccess
+                return@withContext runCatchingCancellable { settings.forgetDownload(record.chatId, record.messageId, owner = owner) }.isSuccess
             }
             // After the lookup, which suspends (HX88): never another profile's file of that id. A
             // job of a profile no longer open stops here with its record kept.
             if (runCatching { OwnedSessions.ensure() }.isFailure) return@withContext false
-            val _ = runCatching { Td.deleteFile(fileId, "a download was removed") }
-            if (runCatching { Td.localDownloadedBytes(fileId) }.getOrDefault(0L) > 0) return@withContext false
-            runCatching { settings.forgetDownload(record.chatId, record.messageId, owner = owner) }.isSuccess
+            val _ = runCatchingCancellable { Td.deleteFile(fileId, "a download was removed") }.logFailure("LocalDownloads", "deleteFile")
+            if (runCatchingCancellable { Td.localDownloadedBytes(fileId) }.getOrDefault(0L) > 0) return@withContext false
+            runCatchingCancellable { settings.forgetDownload(record.chatId, record.messageId, owner = owner) }.isSuccess
         }
     }
 
@@ -187,7 +187,7 @@ object LocalDownloads {
      */
     suspend fun deleteAll(settings: SettingsStore): Int {
         var removed = 0
-        for (record in runCatching { settings.downloadsNow() }.getOrDefault(emptyList())) {
+        for (record in runCatchingCancellable { settings.downloadsNow() }.getOrDefault(emptyList())) {
             if (record.localPath != null && delete(settings, record)) removed++
         }
         return removed

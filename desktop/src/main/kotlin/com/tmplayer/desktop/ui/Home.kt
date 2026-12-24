@@ -773,8 +773,14 @@ private fun RowPage(
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val sizes = CardSizes.of(state.posterWidth, maxWidth - side * 2, peek = false, landscape = com.tmplayer.ui.components.LocalLandscapeCards.current)
             val fedEntries = fed?.entries
+            // Laid out once for the row and the viewer's corrections, not again as each card's art
+            // or a new width arrives.
+            val corrections by com.tmplayer.data.VideoCorrections.state.collectAsState()
+            val moreEntries = remember(row, corrections) {
+                if (row is HomeRow.Chat) SeriesShelf.arrange(row.more, corrections) else emptyList()
+            }
             // Each kind of card in its own grid, a row of cells at a time, so the grid stays lazy.
-            val sections: List<CardSection> = remember(row, art, sizes, fedEntries) {
+            val sections: List<CardSection> = remember(row, art, sizes, fedEntries, moreEntries) {
                 when (row) {
                     is HomeRow.Continue -> listOf(
                         sizes.wide cards (row.records + row.more).map { record ->
@@ -794,7 +800,7 @@ private fun RowPage(
                     is HomeRow.NewEpisodes -> listOf(
                         sizes.card cards row.episodes.map { episode -> "n-${episode.item.id}" to @Composable { NewEpisodeCell(state, episode, titles) } },
                     )
-                    is HomeRow.Chat -> shelfSections(state, sizes, fedEntries ?: (row.entries + SeriesShelf.arrange(row.more)), { row.title }, onOpenSeries)
+                    is HomeRow.Chat -> shelfSections(state, sizes, fedEntries ?: (row.entries + moreEntries), { row.title }, onOpenSeries)
                     is HomeRow.Recent -> shelfSections(state, sizes, fedEntries ?: row.entries, { titles[it].orEmpty() }, onOpenSeries)
                     is HomeRow.FolderVideos -> shelfSections(state, sizes, fedEntries ?: row.entries, { titles[it].orEmpty() }, onOpenSeries)
                     // No See all: every channel is in the row itself.

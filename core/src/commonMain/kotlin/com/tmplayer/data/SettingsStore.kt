@@ -966,7 +966,7 @@ private class WarmLaunchPrefs(val store: DataStore<Preferences>) {
                     if (first) {
                         first = false
                         if (p[THEME_CHOICE] == null && p.asMap().isNotEmpty()) {
-                            val _ = runCatching {
+                            val _ = runCatchingCancellable {
                                 store.updateData { cur ->
                                     if (cur[THEME_CHOICE] == null && cur.asMap().isNotEmpty()) {
                                         cur.toMutablePreferences().apply { this[THEME_CHOICE] = ThemeChoice.System.name }.toPreferences()
@@ -974,7 +974,7 @@ private class WarmLaunchPrefs(val store: DataStore<Preferences>) {
                                         cur
                                     }
                                 }
-                            }
+                            }.logFailure("SettingsStore", "updateData")
                         }
                         migDone.complete(Unit)
                     }

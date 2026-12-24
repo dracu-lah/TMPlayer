@@ -360,7 +360,7 @@ class App : Application() {
         if (!com.tmplayer.data.FormFactor.isTv(this)) com.tmplayer.data.LauncherShortcuts.follow(this, backgroundScope)
         if (com.tmplayer.data.FormFactor.isTv(this)) {
             com.tmplayer.data.OutsideSurfaces.follow(backgroundScope) {
-                val _ = runCatching { com.tmplayer.data.TvChannelsPublisher.clearPrograms(this@App) }
+                val _ = runCatchingCancellable { com.tmplayer.data.TvChannelsPublisher.clearPrograms(this@App) }.logFailure("App", "clearPrograms")
                 val _ = runCatching { com.tmplayer.data.WatchNextPublisher.clearAll(this@App) }
             }
         }

@@ -457,34 +457,34 @@ object OfflineDownloads {
         // The database could not be told: the stored queue stays as it is, unrestored and not
         // written over (the rows are nobody's, so nothing persists them), for a later start.
         if (marker == null) return
-        val stored = runCatching { settings.downloadQueueNow() }.getOrDefault(emptyList())
+        val stored = runCatchingCancellable { settings.downloadQueueNow() }.getOrDefault(emptyList())
         // A queue of another TDLib database (Sign in again, a sign out and in, an ended session):
         // its file ids are other files now. Dropped, never offered (HX88).
-        val storedFor = runCatching { settings.downloadQueueDatabaseNow() }.getOrNull()
+        val storedFor = runCatchingCancellable { settings.downloadQueueDatabaseNow() }.getOrNull()
         val old = beforeMarkers ?: (database == DATABASE_OF_STORE && Td.databaseFromBeforeMarkers(owner.folder, marker))
         val usable = if (stored.isEmpty() || DatabaseMarker.matches(storedFor, marker, old)) stored else emptyList()
         val live = _active.value
-        val busy = runCatching { settings.downloadBusyNow() }.getOrDefault(DownloadBusy.NONE)
+        val busy = runCatchingCancellable { settings.downloadBusyNow() }.getOrDefault(DownloadBusy.NONE)
         var order = -usable.size.toLong()
         val restored = usable.filter { it.fileId !in live }.mapNotNull { request ->
             // A file the last run finished and recorded is not a download to offer resuming: the
             // queue is written before the work, so it outlives its own entries. One that finished
             // without a record is different: it was fetched and never moved into Downloads, and
             // Resume is what moves it.
-            val availability = runCatching { Td.localFileAvailability(request.fileId) }
+            val availability = runCatchingCancellable { Td.localFileAvailability(request.fileId) }
                 .getOrDefault(LocalFileAvailability.Missing)
             val record = runCatching { settings.downloadRecord(request.chatId, request.messageId) }.getOrNull()
             if (record?.localPath != null) return@mapNotNull null
             // The stored id may name another, whole file in this session: it is this video's only
             // when the message says so. Asked for a whole file alone, so a launch rarely waits.
             val whole = availability == LocalFileAvailability.Complete
-            val proven = whole && runCatching {
+            val proven = whole && runCatchingCancellable {
                 Td.mayFetchAs(request.chatId, request.messageId, request.fileId, request.sizeBytes)
             }.getOrDefault(false)
             if (proven && record != null) return@mapNotNull null
             val fits = (!whole || proven) &&
-                runCatching { Td.fileIdFits(request.fileId, request.sizeBytes) }.getOrDefault(false)
-            val done = if (fits) runCatching { Td.localDownloadedBytes(request.fileId) }.getOrDefault(0L) else 0L
+                runCatchingCancellable { Td.fileIdFits(request.fileId, request.sizeBytes) }.getOrDefault(false)
+            val done = if (fits) runCatchingCancellable { Td.localDownloadedBytes(request.fileId) }.getOrDefault(0L) else 0L
             request.fileId to Progress(
                 request = request,
                 downloadedBytes = done,
@@ -572,7 +572,7 @@ object OfflineDownloads {
         // Another video's row holds that file now.
         if (active.value[fileId]?.request?.let { it.chatId to it.messageId != message } == true) return false
         Td.cancelDownload(fileId)
-        val cached = runCatching { settings.cachedVideosNow() }.getOrNull() ?: return false
+        val cached = runCatchingCancellable { settings.cachedVideosNow() }.getOrNull() ?: return false
         if (cached.any { it.fileId == fileId || it.chatId to it.messageId == message }) return false
         Td.deleteFile(fileId, "an unfinished download was removed by the viewer")
         return Td.localDownloadedBytes(fileId) <= 0

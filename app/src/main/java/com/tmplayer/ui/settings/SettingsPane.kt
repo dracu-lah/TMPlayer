@@ -1,5 +1,8 @@
 package com.tmplayer.ui.settings
 
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
+import com.tmplayer.data.runCatchingInterruptible
 import com.tmplayer.ui.components.tvPressScale
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
@@ -318,7 +321,7 @@ internal fun TvSettingsPane(
                         if (jumping[0]) return@onPreviewKeyEvent true
                         jumping[0] = true
                         if (PageKeys.isPageOrChannel(event.key) && hints != null) {
-                            scope.launch { val _ = runCatching { hints.markHintSeen(HintIds.PAGE_KEY_ARRIVED) } }
+                            scope.launch { val _ = runCatchingCancellable { hints.markHintSeen(HintIds.PAGE_KEY_ARRIVED) }.logFailure("SettingsPane", "markHintSeen") }
                         }
                         scope.launch {
                             try {
@@ -635,7 +638,7 @@ internal class SettingsBreadcrumb {
         }
         if (list != null && base != null) {
             val total = list.layoutInfo.totalItemsCount
-            if (total > 0) { val _ = runCatching { list.scrollToItem((base + row).coerceIn(0, total - 1)) } }
+            if (total > 0) { val _ = runCatchingInterruptible { list.scrollToItem((base + row).coerceIn(0, total - 1)) } }
             repeat(EXACT_FRAMES) {
                 androidx.compose.runtime.withFrameNanos { }
                 if (take(row)) return true

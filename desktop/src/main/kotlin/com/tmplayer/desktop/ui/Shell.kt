@@ -775,7 +775,7 @@ private fun Browse(state: ShellState, player: PlayerContent) {
                 quiet = quiet,
                 refresh = landed,
                 now = { System.currentTimeMillis() },
-                measure = { runCatching { measureStorage(state).chart() }.getOrNull() },
+                measure = { runCatchingCancellable { measureStorage(state).chart() }.getOrNull() },
                 onOpenReview = { openFreeUp(state) },
             )
         }

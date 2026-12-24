@@ -1,5 +1,7 @@
 package com.tmplayer.ui.online
 
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import kotlin.math.roundToInt
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
@@ -199,7 +201,7 @@ private fun rememberLookup(
  */
 internal suspend fun askUntilKnown(online: OnlineMetadata, query: MetaQuery, answer: (MetaState<MetaInfo>) -> Unit) {
     online.epoch.untilKnown(
-        ask = { withContext(Dispatchers.IO) { runCatching { online.lookup(query) }.getOrNull() } },
+        ask = { withContext(Dispatchers.IO) { runCatchingCancellable { online.lookup(query) }.getOrNull() } },
         unknown = { it == null || it == MetaResult.Unavailable },
         answer = { got ->
             val info = (got as? MetaResult.Found)?.info
@@ -232,7 +234,7 @@ fun rememberTitleLogoReady(meta: MetaInfo?, metaSettled: Boolean): Boolean {
     val known = remember(meta) { logoInMemory(online, meta) }
     val ready by produceState(known, meta) {
         if (value) return@produceState
-        val _ = runCatching { prefetchTitleLogo(meta) }
+        val _ = runCatchingCancellable { prefetchTitleLogo(meta) }.logFailure("Meta", "prefetchTitleLogo")
         value = true
     }
     return ready
@@ -952,7 +954,7 @@ internal suspend fun <T : Any> retried(attempt: suspend () -> T?): T? {
 
 /** [meta]'s logo answer, asked again while it is not settled; "none" for this visit after the last. */
 internal suspend fun settledLogo(online: OnlineMetadata, meta: MetaInfo): com.tmplayer.online.LogoAnswer =
-    retried { withContext(Dispatchers.IO) { runCatching { online.logoAnswer(meta) }.getOrNull() } }
+    retried { withContext(Dispatchers.IO) { runCatchingCancellable { online.logoAnswer(meta) }.getOrNull() } }
         ?: com.tmplayer.online.LogoAnswer(null)
 
 /**
@@ -994,7 +996,7 @@ private suspend fun metaFor(item: MediaItem, showOnly: Boolean): MetaInfo? {
     val query = (correction?.pick?.forcing(base, renamed ?: item.title) ?: base)
         ?.let { if (showOnly) it.showOnly() else it } ?: return null
     return (online.peek(query) as? MetaResult.Found)?.info
-        ?: (withContext(Dispatchers.IO) { runCatching { online.lookup(query) }.getOrNull() } as? MetaResult.Found)?.info
+        ?: (withContext(Dispatchers.IO) { runCatchingCancellable { online.lookup(query) }.getOrNull() } as? MetaResult.Found)?.info
 }
 
 /**

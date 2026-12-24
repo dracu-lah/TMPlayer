@@ -1,5 +1,6 @@
 package com.tmplayer.ui.auth
 
+import com.tmplayer.data.runCatchingInterruptible
 import com.tmplayer.i18n.L
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.nav.BackHandler
@@ -1621,7 +1622,7 @@ internal fun LoginForm(
     val keyboardUp = WindowInsets.isImeVisible
     if (touch) {
         LaunchedEffect(keyboardUp, scroll.maxValue) {
-            if (keyboardUp) { val _ = runCatching { scroll.animateScrollTo(scroll.maxValue) } }
+            if (keyboardUp) { val _ = runCatchingInterruptible { scroll.animateScrollTo(scroll.maxValue) } }
         }
     }
 

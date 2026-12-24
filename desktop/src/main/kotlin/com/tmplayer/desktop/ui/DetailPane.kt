@@ -2,6 +2,8 @@ package com.tmplayer.desktop.ui
 
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.ToastKind
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.focusGroup
@@ -378,7 +380,7 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
                 if (mark) {
                     // Marking forgets the place, so it is said with Undo, which puts the place back.
                     outlives.launch {
-                        val undo = runCatching { com.tmplayer.data.HistoryEdits.markWatched(state.settings, state.watched, item, title) }.getOrNull()
+                        val undo = runCatchingCancellable { com.tmplayer.data.HistoryEdits.markWatched(state.settings, state.watched, item, title) }.getOrNull()
                         if (undo != null && !undo.isEmpty) {
                             val name = com.tmplayer.ui.browse.continueCardTitle(item, s.messages).ifBlank { item.title }
                             undoToast(s.mainMarkedWatched(name), s.browseUndo) {
@@ -395,7 +397,7 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
             // The pane stays: Resume turns into Play, and the line under the title says Undo.
             DetailAction.RemoveFromHistory -> {
                 outlives.launch {
-                    val undo = runCatching { com.tmplayer.data.HistoryEdits.removeVideo(state.settings, state.watched, item) }.getOrNull()
+                    val undo = runCatchingCancellable { com.tmplayer.data.HistoryEdits.removeVideo(state.settings, state.watched, item) }.getOrNull()
                     if (undo != null && !undo.isEmpty) {
                         undoToast(s.browseRemovedFromHistory(1), s.browseUndo) {
                             outlives.launch { val _ = runCatching { com.tmplayer.data.HistoryEdits.undo(state.settings, state.watched, undo) } }
@@ -407,7 +409,7 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
             DetailAction.AddWatchLater, DetailAction.RemoveWatchLater -> {
                 val add = action == DetailAction.AddWatchLater
                 outlives.launch {
-                    val _ = runCatching { setWatchLater(state.watched, item, title, add) }
+                    val _ = runCatchingCancellable { setWatchLater(state.watched, item, title, add) }.logFailure("DetailPane", "setWatchLater")
                     toast(if (add) s.detailWatchLaterAdded(item.title) else s.detailWatchLaterRemoved(item.title))
                 }
                 return
@@ -436,7 +438,7 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
                     return@launch
                 }
                 val file = record?.localPath?.let(::File)?.takeIf { it.isFile }
-                    ?: runCatching {
+                    ?: runCatchingCancellable {
                         Td.provenFileId(item.chatId, item.messageId, item.fileId, item.sizeBytes)?.let { Td.localFilePath(it) }
                     }
                         .getOrNull()?.let(::File)
@@ -458,7 +460,7 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
                 val _ = runCatching { com.tmplayer.data.HandMerge.split(item, state.settings::correct) }
             }
             DetailAction.JoinCopies -> outlives.launch {
-                val _ = runCatching { com.tmplayer.data.HandMerge.rejoin(item, state.settings::correct) }
+                val _ = runCatchingCancellable { com.tmplayer.data.HandMerge.rejoin(item, state.settings::correct) }.logFailure("DetailPane", "rejoin")
             }
             DetailAction.SameVideoAs -> Unit
             // The desktop never sets canReport: reporting is the Android app's (CP35 DM14).
@@ -514,7 +516,7 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
         )
         LaunchedEffect(item.id) {
             if (item.versions.size > 1) {
-                val pick = runCatching { state.settings.copyToPlay(item) }.getOrNull()
+                val pick = runCatchingCancellable { state.settings.copyToPlay(item) }.getOrNull()
                 if (pick != null && pick.id != item.id) {
                     turnTo(pick)
                     return@LaunchedEffect
@@ -547,7 +549,7 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
                 },
                 onPickCopy = { copy ->
                     scope.launch {
-                        val _ = runCatching { state.settings.setCopyPick(copy) }
+                        val _ = runCatchingCancellable { state.settings.setCopyPick(copy) }.logFailure("DetailPane", "setCopyPick")
                         turnTo(copy)
                     }
                 },
@@ -589,7 +591,7 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
             item,
             onPick = { card ->
                 joining = false
-                outlives.launch { val _ = runCatching { com.tmplayer.data.HandMerge.join(item, card, state.settings::correct) } }
+                outlives.launch { val _ = runCatchingCancellable { com.tmplayer.data.HandMerge.join(item, card, state.settings::correct) }.logFailure("DetailPane", "join") }
                 close()
             },
             onDismiss = { joining = false },
@@ -607,7 +609,7 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
                 // On the process's scope: the dialog goes now. The review the viewer ticked lives in
                 // the window, not in this pane.
                 outlives.launch {
-                    val fault = runCatching { com.tmplayer.ui.browse.saveFix(state.settings, fixState, title.ifBlank { null }) }.getOrNull()
+                    val fault = runCatchingCancellable { com.tmplayer.ui.browse.saveFix(state.settings, fixState, title.ifBlank { null }) }.getOrNull()
                     // Everything else was saved; only the picture could not be kept: say why.
                     if (fault != null) toast(s.fixOwnSavedNot(com.tmplayer.ui.browse.ownPosterMessage(fault, s)), ToastKind.Error)
                 }

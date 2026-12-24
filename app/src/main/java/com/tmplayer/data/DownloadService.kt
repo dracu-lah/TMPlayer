@@ -967,7 +967,7 @@ class DownloadService : Service() {
                 val _ = runCatchingCancellable { client.cancelDownloadFile(request.fileId, onlyIfPending = false) }
                     .logFailure(TAG, "cancelDownloadFile")
             }
-            val result = runCatching {
+            val result = runCatchingCancellable {
                 client.downloadFile(
                     fileId = request.fileId,
                     priority = DOWNLOAD_PRIORITY,
@@ -1163,7 +1163,7 @@ class DownloadService : Service() {
     private suspend fun resourceAndRequeue(request: DownloadRequest): Boolean {
         if (request.chatId == 0L || request.messageId == 0L) return false
         if (!resourced.add(request.fileId)) return false
-        val fresh = runCatching { Td.refreshMedia(request.chatId, request.messageId) }.getOrNull()
+        val fresh = runCatchingCancellable { Td.refreshMedia(request.chatId, request.messageId) }.getOrNull()
         // No answer is no verdict: Try again asks once more.
         if (fresh == null) {
             resourced.remove(request.fileId)
@@ -1255,7 +1255,7 @@ class DownloadService : Service() {
         com.tmplayer.App.backgroundScope.launch {
             // Hidden behind its PIN (HX88): no result with its titles in the shade; the Downloads
             // screen has it once the profile is open again.
-            if (!ProfileUnlock.hiddenNow()) { val _ = runCatching { AppNotices.postDownloadResult(app, result, reason.takeIf { result.total == 1 }) } }
+            if (!ProfileUnlock.hiddenNow()) { val _ = runCatchingCancellable { AppNotices.postDownloadResult(app, result, reason.takeIf { result.total == 1 }) }.logFailure("DownloadService", "postDownloadResult") }
         }
     }
 
