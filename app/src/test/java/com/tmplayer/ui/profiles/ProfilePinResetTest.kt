@@ -61,6 +61,7 @@ class ProfilePinResetTest {
     @After
     fun tearDown() {
         kit?.close()
+        com.tmplayer.data.FormFactor.override(false)
         ProfileUnlock.lock()
         AppLockSession.lock()
         SettingsUnlock.lock()
@@ -112,6 +113,55 @@ class ProfilePinResetTest {
             assertNull(k.profile().pinReset)
         }
         assertTrue(k.platform.telegram.tried.isEmpty())
+        assertTrue(pinIs("1234"))
+    }
+
+    @Test
+    fun `Forgot on a sleeping profile with no note says so without making it live`() {
+        val k = kit("Asha", "Ben", noted = null)
+        runBlocking { k.switcher.switchTo(k.ids[1]) }
+        val flow = k.flow()
+        reset(flow) { it == ProfileFlow.ResetState.Off }
+        rule.waitForIdle()
+        assertNull(flow.status)
+        assertEquals(k.ids[1], k.book.list.value.activeId)
+    }
+
+    @Test
+    fun `a reset left without success gives the live account back`() {
+        val k = kit("Asha", "Ben")
+        runBlocking { k.switcher.switchTo(k.ids[1]) }
+        val flow = k.flow()
+        asks(flow)
+        assertEquals(k.ids[0], k.book.list.value.activeId)
+        rule.runOnUiThread { flow.back(k.ids[0]) }
+        waitUntil { k.book.list.value.activeId == k.ids[1] && flow.status == null }
+        assertTrue(pinIs("1234"))
+    }
+
+    @Test
+    fun `the pass ends with a lock, two minutes without input, and a PIN change left by the app`() {
+        val k = kit()
+        var now = 1_000L
+        val flow = ProfileFlow(k.switcher, k.platform, k.scope, clock = { now })
+        val id = k.ids[0]
+        fun passed() {
+            asks(flow)
+            rule.runOnUiThread { flow.submitPassword("correct horse") }
+            waitUntil { flow.resetPass == id }
+        }
+        passed()
+        rule.runOnUiThread { ProfileUnlock.lock() }
+        assertNull(flow.resetPass)
+        assertEquals(ProfileFlow.Stage.Picker, flow.stage)
+        passed()
+        now += 120_001L
+        rule.runOnUiThread { flow.pinChosen(id, "0000") }
+        assertNull(flow.resetPass)
+        assertEquals(ProfileFlow.Stage.Picker, flow.stage)
+        rule.runOnUiThread { flow.pinAccepted(id, ProfileFlow.PinWhy.ChangePin) }
+        rule.runOnUiThread { SettingsUnlock.appLeft() }
+        assertEquals(ProfileFlow.Stage.Picker, flow.stage)
         assertTrue(pinIs("1234"))
     }
 
@@ -273,6 +323,15 @@ class ProfilePinResetTest {
     fun `a remote walks from the pad to Forgot, Back leaves without opening anything`() {
         val k = kit()
         val flow = k.flow()
+        com.tmplayer.data.FormFactor.override(true)
+        // A remote, not a finger: out of touch mode, with the window focused, before the pad asks for focus.
+        val viewRoot = rule.activity.window.decorView.parent
+        for ((method, value) in listOf("ensureTouchMode" to false, "windowFocusChanged" to true)) {
+            org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(
+                viewRoot, method,
+                org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, value),
+            )
+        }
         rule.setContent { TmMaterialTheme(dark = true) { ProfilesGate(flow, signInStep = false) { Text("shell") } } }
         rule.waitForIdle()
         rule.onNodeWithText("1").assertIsFocused()

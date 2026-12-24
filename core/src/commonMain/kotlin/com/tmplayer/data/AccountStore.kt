@@ -26,18 +26,20 @@ private const val TAG = "Accounts"
 class AccountStore(val file: File) {
     private val backup: File get() = File(file.path + ".bak")
 
-    fun read(): AccountList? = sequenceOf(file, backup).firstNotNullOfOrNull { candidate ->
-        runCatching {
-            candidate.takeIf { it.isFile && it.length() in 1..MAX_BYTES }?.readText()?.let(AccountCodec::decode)
-        }.getOrNull()
-    }
+    fun read(): AccountList? = sequenceOf(file, backup).firstNotNullOfOrNull(::decode)
+
+    private fun decode(candidate: File): AccountList? = runCatching {
+        candidate.takeIf { it.isFile && it.length() in 1..MAX_BYTES }?.readText()?.let(AccountCodec::decode)
+    }.getOrNull()
 
     /** False when the disk refused; the list in memory is still the one in use. */
     fun write(list: AccountList): Boolean = runCatching {
         file.parentFile?.mkdirs()
         val temp = File(file.path + ".tmp")
         temp.writeText(AccountCodec.encode(list))
-        if (file.isFile) {
+        // A main file that cannot be read never replaces the good copy before it: a kill before
+        // the last rename would then leave neither, and no PIN.
+        if (file.isFile && decode(file) != null) {
             backup.delete()
             if (!file.renameTo(backup)) file.delete()
         }

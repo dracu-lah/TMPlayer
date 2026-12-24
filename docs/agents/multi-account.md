@@ -439,8 +439,9 @@ Shared (`ui/src/shared/.../ui/lock`, phone, tablet, TV, desktop and iOS alike):
   report). TDLib says yes to any text when the account has no two-step password, so `hasPassword`
   is read before and after the check and both must be true. `getMe().id` = the profile's
   `telegramId` = its `pinReset`. Every doubt is a no. A right password gives a pass for one
-  profile and one new PIN, in memory only, gone with Cancel, a switch, the app lock, the app
-  leaving the screen or the process. The app lock, the kids lock and the allowed chats are
+  profile and one new PIN, in memory only, gone with Cancel, a switch, a lock, the app lock, the
+  app leaving the screen (a desktop: its windows minimised or hidden), two minutes without input or
+  the process. A reset that switched profiles and did not succeed switches back. The app lock, the kids lock and the allowed chats are
   untouched; the password hint and recovery address are never shown.
 - `pinReset` per profile: null never looked, 0 off or unreadable, else the Telegram id two-step
   verification was on for. Written only right after a right PIN on the open profile, or a change of
