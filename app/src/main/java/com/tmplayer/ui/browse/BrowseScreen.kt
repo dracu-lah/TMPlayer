@@ -747,6 +747,24 @@ internal fun BrowseScreen(
         onPickTab(BrowseSection.of(BrowseTab.Chats))
         query = ""
     }
+    // A phone's Back on any section but Home goes to a page of the browser, never out of the app.
+    // History, Favourites and Saved go back to Home or the chat list, whichever they were opened
+    // from; one opened from another of the three keeps that answer, so two never loop. First
+    // composed, so the star mode, a folder, select mode, the search and a sheet all come before it.
+    var openedFrom by rememberSaveable { mutableStateOf("") }
+    var sectionSeen by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(tab) {
+        val key = BrowseSection.encode(tab)
+        if (sectionSeen == key) return@LaunchedEffect
+        val before = BrowseSection.decode(sectionSeen)
+        if (before != null && (before.isHome || before.onChatsPage)) openedFrom = sectionSeen
+        sectionSeen = key
+    }
+    BackHandler(enabled = isTouch() && !tab.isHome) {
+        val back = if (tab.onChatsPage) null else BrowseSection.decode(openedFrom)
+        onPickTab(back ?: BrowseSection.of(BrowseTab.Home))
+        query = ""
+    }
     // Star mode lives on the chat list: leaving it (another tab, a folder) ends the mode, and Back does.
     LaunchedEffect(tab) { if (!tab.isChats) starMode = false }
     BackHandler(enabled = starMode) { starMode = false }
