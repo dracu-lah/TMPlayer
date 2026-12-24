@@ -446,8 +446,8 @@ fun MediaGridScreen(
             sorting = false
             if (picked != sort) recentScope.launch { recentStore.setVideoSort(chatId, picked) }
         },
+        // A filter keeps the menu open, the grid changing behind it; a sort closes it (M11).
         onFilter = { picked ->
-            sorting = false
             filterPaused = false
             if (picked != filter) recentScope.launch { recentStore.setVideoFilter(chatId, picked) }
         },
@@ -481,7 +481,6 @@ fun MediaGridScreen(
         facets = facets,
         languages = gridLanguages,
         onFacets = { picked ->
-            sorting = false
             filterPaused = false
             if (picked != facets) recentScope.launch { recentStore.setVideoFacets(chatId, picked) }
         },
@@ -1549,6 +1548,7 @@ fun MediaGridScreen(
             recentSearches = recentSearches,
             onClearRecent = clearRecent,
             onSort = { sorting = true },
+            onPlayAll = menu.onPlayAll,
             sortPopover = { anchor ->
                 VideoMenuPopover(open = sorting, anchor = anchor, state = menu, onDismiss = { sorting = false })
             },
@@ -1621,6 +1621,7 @@ fun MediaGridScreen(
                     recentSearches = recentSearches,
                     onClearRecent = clearRecent,
                     onSort = { sorting = true },
+                    onPlayAll = menu.onPlayAll,
                     filtered = filtersOn,
                     onChatInfo = { chatInfoOpen = true },
                     onTyping = { typing = it },
@@ -1721,6 +1722,8 @@ internal fun TouchMediaScaffold(
     sortPopover: (@Composable (anchor: PopoverAnchor) -> Unit)? = null,
     /** A filter is on: the Sort button is drawn in the accent, so the filtered state shows from the bar. */
     filtered: Boolean = false,
+    /** Play all, as the Sort menu's first line; null leaves it out. */
+    onPlayAll: (() -> Unit)? = null,
     /** The topic row of a group with topics, under the title. Null for every other chat. */
     topicTabs: (@Composable () -> Unit)? = null,
     /** Opens with the search already showing, for the screenshot fixture. */
@@ -1906,6 +1909,7 @@ internal fun TouchMediaScaffold(
                             // The star pops as it fills and dips as it empties.
                             glyph = { StarIcon(isFavorite, TmIcons.Star, TmIcons.StarOutline, on = Tone.accent, off = Tone.text) },
                         )
+                        onPlayAll?.let { FloatingBarIcon(TmIcons.Play, s.browsePlayAll, it, caption = caption(s.browsePlayAll)) }
                         // Search and Sort at the end, Sort last, where the thumb reaches first.
                         FloatingBarIcon(TmIcons.Search, s.gridSearchThisChat, { searching = true }, caption = caption(s.commonSearch))
                         onSort?.let {
@@ -2042,6 +2046,8 @@ internal fun Header(
     onSort: (() -> Unit)? = null,
     /** A filter is on: the Sort pill's glyph is drawn in the accent. */
     filtered: Boolean = false,
+    /** Play all, as the Sort menu's first line; null leaves it out. */
+    onPlayAll: (() -> Unit)? = null,
     /** Opens the chat's info panel, from a button beside its name; null leaves it out. */
     onChatInfo: (() -> Unit)? = null,
     /** Told whether the search field is being typed into (its text field holds the focus). */
@@ -2147,6 +2153,7 @@ internal fun Header(
                 onClick = onToggleFavorite,
             )
             onSort?.let { Pill(if (filtered) s.gridFilterOn else s.gridSort, TmIcons.Sort, tintWhenIdle = if (filtered) Tone.accent else Tone.text, showLabel = false, modifier = Modifier.focusRequester(sortField), onClick = it) }
+            onPlayAll?.let { Pill(s.browsePlayAll, TmIcons.Play, showLabel = false, onClick = it) }
             // The options of the tile the remote left, a button for a remote with no Menu key (WP-14).
             // Its slot is kept from the first frame, so Refresh does not move when the remote first lands on a tile.
             optionsTarget?.let { target ->

@@ -142,6 +142,8 @@ internal fun TvAccountSheet(
     /** The standing sync status as a sentence, a row after Settings that opens the sync switch; null for none. */
     syncNote: String? = null,
     onSyncNote: (() -> Unit)? = null,
+    /** "Your lists" (M10), a row after Watch later; null leaves it out. */
+    onLists: (() -> Unit)? = null,
 ) {
     val s = LocalStrings.current
     val motion = rememberMotion()
@@ -196,6 +198,7 @@ internal fun TvAccountSheet(
                         onWatchLater = go(onWatchLater),
                         onSettings = go(onSettings),
                         onSwitchOrAdd = onSwitchOrAdd?.let(go),
+                        onLists = onLists?.let(go),
                         onRefresh = onRefresh?.let(go),
                         onUpdate = go(onUpdate),
                         onAbout = go(onAbout),
@@ -236,6 +239,7 @@ internal fun SheetPanel(
     title: String,
     syncNote: String? = null,
     onSyncNote: (() -> Unit)? = null,
+    onLists: (() -> Unit)? = null,
 ) {
     val s = LocalStrings.current
     val scroll = rememberScrollState()
@@ -298,6 +302,7 @@ internal fun SheetPanel(
                         SheetRow("favourites", TmIcons.StarOutline, s.browseTabFavourites, favouriteCount.takeIf { it > 0 }?.let { s.navTileStarred(formatter.number(it)) }, onFavourites, Modifier.focusRequester(first), isFirst = true)
                         SheetRow("history", TmIcons.History, s.browseTabHistory, historyNotes, onHistory)
                         SheetRow("watch-later", TmIcons.Clock, s.browseTabWatchLater, null, onWatchLater)
+                        if (onLists != null) SheetRow("lists", TmIcons.List, s.listsOpen, null, onLists)
                         Divider()
                         SheetRow("settings", TmIcons.Settings, s.navSettings, null, onSettings)
                         // The sync that stands (stopped, needs you): once its pill has left the bar, this row is where it lives.

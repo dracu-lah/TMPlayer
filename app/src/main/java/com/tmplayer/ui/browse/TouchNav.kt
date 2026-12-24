@@ -569,6 +569,7 @@ internal fun TouchNavHost(
                     onFavourites = { chrome.youOpen = false; nav.onFavourites() },
                     onHistory = { chrome.youOpen = false; nav.onHistory(HistoryTab.Continue) },
                     onWatchLater = { chrome.youOpen = false; nav.onHistory(HistoryTab.WatchLater) },
+                    onLists = { chrome.youOpen = false; ListsPageRequest.ask(); nav.onHistory(HistoryTab.Continue) },
                     onSettings = { chrome.youOpen = false; nav.onSettings() },
                     onUpdate = { chrome.youOpen = false; nav.onUpdate() },
                     onAbout = { chrome.youOpen = false; (nav.onAbout ?: nav.onSettings)() },
@@ -1439,6 +1440,7 @@ private fun AccountMenu(
     onFavourites: () -> Unit,
     onHistory: () -> Unit,
     onWatchLater: () -> Unit,
+    onLists: () -> Unit,
     onSettings: () -> Unit,
     onUpdate: () -> Unit,
     onAbout: () -> Unit,
@@ -1475,6 +1477,7 @@ private fun AccountMenu(
             onFavourites = onFavourites,
             onHistory = onHistory,
             onWatchLater = onWatchLater,
+            onLists = onLists,
             onSettings = onSettings,
             onUpdate = onUpdate,
             onAbout = onAbout,
@@ -1569,7 +1572,7 @@ private fun AccountMenu(
  *    48 dp buttons: Refresh (where the page has one) and the switcher (with two profiles or more);
  * 2. your library as one row of three tiles: Favourites, History, Watch later, with the old "Your
  *    viewing" counts on the tiles they belong to ([LibraryTiles]);
- * 3. two plain rows: Settings, and Add account (Switch or add account with two profiles or more);
+ * 3. plain rows: Your lists, Settings, and Add account (Switch or add account with two profiles or more);
  * 4. the version as the app's tile and "v1.28.7" ([VersionMark]), which goes to About; an update
  *    waiting is the amber words beside it, a button to the update window.
  *
@@ -1594,6 +1597,8 @@ internal fun AccountMenuContent(
     onAbout: () -> Unit,
     onSwitchProfile: (() -> Unit)?,
     onSwitchOrAdd: (() -> Unit)?,
+    /** "Your lists" (M10); null leaves the row out. */
+    onLists: (() -> Unit)? = null,
 ) {
     val s = LocalStrings.current
     // The row's action: the picker with two profiles or more (it has the Add tile), Add account with one.
@@ -1615,6 +1620,7 @@ internal fun AccountMenuContent(
             onWatchLater = onWatchLater,
             firstFocus = first,
         )
+        if (onLists != null) PopoverRow(TmIcons.List, s.listsOpen, null, onClick = onLists)
         PopoverRow(TmIcons.Settings, s.navSettings, null, onClick = onSettings)
         if (rowAction != null) {
             PopoverRow(

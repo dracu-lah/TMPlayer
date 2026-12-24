@@ -44,6 +44,23 @@ import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.Tv
 
 /**
+ * Asks the browse screen to open "Your lists" (M10), from the account menu, which stands on every
+ * page: History is gone to as usual and the lists' page opens over it.
+ */
+object ListsPageRequest {
+    private val asked = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val pending: kotlinx.coroutines.flow.StateFlow<Boolean> get() = asked
+
+    fun ask() {
+        asked.value = true
+    }
+
+    fun taken() {
+        asked.value = false
+    }
+}
+
+/**
  * The viewer's lists (HX43) on a phone and a television: a page in a window of its own, as a show's
  * page is, so Back closes it and what opens from it (a show's page, a video's page, the player)
  * comes up over it and Back lands here again.
@@ -72,6 +89,7 @@ internal fun ListPage(
     var selected by rememberSaveable { mutableStateOf(initial?.ifEmpty { null }) }
     var menu by remember { mutableStateOf<Pair<VisibleList, ListCard>?>(null) }
     val actions = rememberListPageActions(store, onMessage)
+    val undoToast = com.tmplayer.ui.components.rememberActionToast()
     val sides = if (touch) PaddingValues(horizontal = 16.dp) else PaddingValues(horizontal = Tv.SafeH)
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         com.tmplayer.PerfPage("lists")
@@ -125,6 +143,8 @@ internal fun ListPage(
                 }
             }
             if (touch) FloatingBackButton(icon = TmIcons.ArrowBack, label = s.commonBack, onClick = onDismiss)
+            // This page is a window of its own: its messages (Undo after a remove) are drawn in it.
+            com.tmplayer.ui.components.TopMessageHost()
         }
     }
     menu?.let { (list, card) ->
@@ -139,7 +159,7 @@ internal fun ListPage(
                 add(
                     MenuAction(s.listsRemove, TmIcons.Close, destructive = true) {
                         menu = null
-                        actions.remove(list, tile.title, card.records.mapTo(HashSet()) { it.id })
+                        actions.remove(list, tile.title, card.records.mapTo(HashSet()) { it.id }, undoToast)
                     },
                 )
             },

@@ -160,6 +160,8 @@ internal fun ChatBar(
     sortAnchor: com.tmplayer.ui.components.PopoverAnchor,
     /** A filter is on in this chat: the Sort button is drawn in the accent. */
     filtered: Boolean = false,
+    /** Play all, as the Sort menu's first line; null leaves it out. */
+    onPlayAll: (() -> Unit)? = null,
 ) {
     val s = LocalStrings.current
     val command = if (OsInfo.isMac) "⌘" else "Ctrl+"
@@ -236,8 +238,9 @@ internal fun ChatBar(
             }
         } else {
             BarPill {
-                // One width for all three whatever their captions, one gap between them.
+                // One width for all whatever their captions, one gap between them.
                 EqualWidthRow(FloatingChrome.DesktopBarGap) {
+                    onPlayAll?.let { BarIcon(TmIcons.Play, s.browsePlayAll, null, it, caption = s.browsePlayAll) }
                     // Each with its name under it, as the phone's bar has them.
                     BarIcon(TmIcons.Search, s.gridSearchThisChat, "${command}F", onOpenSearch, caption = s.commonSearch)
                     BarTooltip(if (favourite) s.browseRemoveFavourite else s.browseAddFavourite, null) {
