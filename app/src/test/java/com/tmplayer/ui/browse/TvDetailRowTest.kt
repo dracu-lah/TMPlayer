@@ -13,7 +13,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -284,6 +286,63 @@ class TvDetailRowTest {
             }
             assertTrue("$next", all.last().right <= (960 - 48) * density + 1f)
             if (next.first == null) rule.onNodeWithTag(order[0]).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun `a watched video keeps Watched a pill like its neighbours, Play again and Trailer beside it`() {
+        FormFactor.override(true)
+        Motion.reduced = true
+        val before = com.tmplayer.online.OnlineMetadata.current
+        try {
+            com.tmplayer.online.OnlineMetadata.current = com.tmplayer.online.OnlineMetadata(
+                buildKey = "test-key",
+                store = com.tmplayer.online.MetadataStore(dir.newFile()),
+                cache = com.tmplayer.online.MetadataCache(dir.newFolder()),
+                appVersion = "test",
+                http = tvDetailTmdb(trailerKnown = true),
+            )
+            val item = clip.copy(title = "Meadow.Morning.2008.1080p.mkv", fileName = "Meadow.Morning.2008.1080p.mkv", durationSec = 5_400)
+            val watched = listOf(
+                row(DetailAction.Play, L.commonPlay),
+                DetailRow(DetailAction.MarkUnwatched, L.gridMarkUnwatched, com.tmplayer.ui.icons.TmIcons.Close, onSelect = {},
+                    stateIcon = com.tmplayer.ui.icons.TmIcons.Check),
+                row(DetailAction.AddWatchLater, L.detailWatchLaterAdd),
+                row(DetailAction.AddToList, L.listsAddTo),
+                row(DetailAction.InDownloads, L.detailRoundDownloaded),
+            )
+            rule.setContent {
+                TMPlayerTheme {
+                    // A little over the default size stands for the Mi TV's wider letters, where the row overflowed.
+                    val density = androidx.compose.ui.platform.LocalDensity.current
+                    CompositionLocalProvider(
+                        LocalSeriesWatch provides SeriesWatch.None,
+                        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, 1.1f),
+                    ) {
+                        Box(Modifier.fillMaxSize().background(Tone.background)) {
+                            MediaDetailScreen(item, "Clips", null, true, watched, onClose = {})
+                        }
+                    }
+                }
+            }
+            enterRemoteMode()
+            val trailer = PRIORITY_ACTION_TAG_PREFIX + "trailer"
+            rule.waitUntil(20_000) { rule.onAllNodesWithTag(trailer).fetchSemanticsNodes().isNotEmpty() }
+            rule.mainClock.advanceTimeBy(2_000)
+            rule.waitForIdle()
+            val density = rule.activity.resources.displayMetrics.density
+            listOf(order[0], trailer, order[1], order[2], order[3]).forEach { tag ->
+                val button = bounds(tag)
+                assertEquals(tag, 48f * density, button.height, 1f)
+                assertTrue("$tag is round: $button", button.width > button.height * 1.3f)
+            }
+            assertTrue(bounds(order[3]).right <= (960 - 48) * density + 1f)
+            val file = java.io.File("../build/device-test/review/detail-row", "tv-watched.png").absoluteFile
+            file.parentFile?.mkdirs()
+            val bitmap = rule.onAllNodes(isRoot())[0].captureToImage().asAndroidBitmap()
+            file.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        } finally {
+            com.tmplayer.online.OnlineMetadata.current = before
         }
     }
 

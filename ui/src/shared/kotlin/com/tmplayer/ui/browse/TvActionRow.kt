@@ -65,7 +65,8 @@ private class TvAction(
 
 /**
  * The television's one row: Play, Download, Trailer, Watch later, Watched and More, pills of one
- * height with an icon and a word. Where the words do not all fit (a large font, a long language)
+ * height with an icon and a word. Where the words do not all fit, the pills first narrow their sides
+ * and gaps; where they still do not (a large font, a long language)
  * they leave Watched first, then Watch later, Download, Trailer and More; a button without its word
  * is round and names itself under it while focused, in a line that is held for it. Only if the
  * rounds still do not fit do Watched and then Watch later go to More ([onDropped] is told which).
@@ -116,15 +117,19 @@ internal fun TvActionRow(
             TvAction("more-overflow", s.commonMore, null, listOf(s.commonMore), TmIcons.MoreVert, onMore)
                 .takeIf { moreAlways || dropped().isNotEmpty() },
         )
-        fun wide(item: TvAction) = item.words.maxOf(::textWidth) + TV_PILL_CHROME
+        // "Play again" alone once turned Watched into a bare circle: sides and gaps give way before a word does.
+        var squeeze = false
+        fun gap() = if (squeeze) TV_ROW_GAP_SQUEEZED else TV_ROW_GAP
+        fun wide(item: TvAction) = item.words.maxOf(::textWidth) + if (squeeze) TV_PILL_CHROME - 8.dp else TV_PILL_CHROME
         // Play as [HeroPill] draws it in this row: its icon, its word and its sides.
-        val playNeeds = textWidth(playLabel) + TV_PILL_CHROME + 8.dp
+        fun playNeeds() = textWidth(playLabel) + TV_PILL_CHROME + if (squeeze) -8.dp else 8.dp
         fun total(all: List<TvAction>, rounds: Set<Any>): Dp {
-            var sum = playNeeds
-            all.forEach { sum += TV_ROW_GAP + if (it.key in rounds) HERO_COMPACT_HEIGHT else wide(it) }
+            var sum = playNeeds()
+            all.forEach { sum += gap() + if (it.key in rounds) HERO_COMPACT_HEIGHT else wide(it) }
             return sum
         }
         val rounds = HashSet<Any>()
+        squeeze = total(items(), rounds) > maxWidth
         for (key in listOf<Any>(DetailAction.MarkWatched, DetailAction.AddWatchLater, DetailAction.Download, "trailer", "more-overflow")) {
             if (total(items(), rounds) <= maxWidth) break
             rounds += key
@@ -138,6 +143,7 @@ internal fun TvActionRow(
         val nameStyle = MaterialTheme.typography.labelMedium
         // The line under a round button, held whether or not one is focused.
         val nameLine = if (named) lineHeightOf(nameStyle) else 0.dp
+        androidx.compose.runtime.CompositionLocalProvider(LocalSqueezedPill provides squeeze) {
         Row(
             modifier
                 .focusProperties {
@@ -145,7 +151,7 @@ internal fun TvActionRow(
                 }
                 .focusRestorer(playFocus ?: FocusRequester.Default)
                 .focusGroup(),
-            horizontalArrangement = Arrangement.spacedBy(TV_ROW_GAP),
+            horizontalArrangement = Arrangement.spacedBy(gap()),
             verticalAlignment = Alignment.Top,
         ) {
             // One height for all, however tall a script's letters are.
@@ -176,6 +182,7 @@ internal fun TvActionRow(
                                 on = row?.on ?: false,
                                 caption = item.word.takeIf { !round },
                                 captionStyle = style,
+                                calmOn = true,
                                 toggles = row?.let { togglesOn(it.action) },
                             )
                             if (named) {
@@ -189,6 +196,7 @@ internal fun TvActionRow(
                     }
                 }
             }
+        }
         }
     }
 }
@@ -227,6 +235,9 @@ internal fun tvBadgeHeight(): Dp = lineHeightOf(MaterialTheme.typography.labelMe
 
 /** Between the television row's buttons. */
 internal val TV_ROW_GAP = 12.dp
+
+/** [TV_ROW_GAP] where the words would not all fit with it. */
+private val TV_ROW_GAP_SQUEEZED = 8.dp
 
 /** A television pill less its word: 16 dp sides, a 22 dp icon and the 8 dp after it. */
 private val TV_PILL_CHROME = 62.dp

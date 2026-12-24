@@ -766,13 +766,23 @@ internal fun SecondaryRoundIconButton(
     caption: String? = null,
     toggles: Boolean? = null,
     captionStyle: TextStyle? = null,
+    /**
+     * The television's row: a switched on button wears a muted accent, never the bright fill, which across
+     * a room read as the remote standing on it.
+     */
+    calmOn: Boolean = false,
 ) {
     val tick = rememberToggleTick()
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusVisibleAsState()
     val hovered by interactions.collectIsHoveredAsState()
     val playHaptics = rememberHaptics()
-    val rest = if (on) Tone.selectedFill else Tone.surfaceHigh
+    val calm = on && calmOn
+    val rest = when {
+        calm -> MaterialTheme.colorScheme.secondaryContainer
+        on -> Tone.selectedFill
+        else -> Tone.surfaceHigh
+    }
     val fill by androidx.compose.animation.animateColorAsState(
         when {
             focused -> focusFillOver(rest)
@@ -784,10 +794,24 @@ internal fun SecondaryRoundIconButton(
     )
     val ink = when {
         focused -> Tone.onFocusFill
+        calm -> MaterialTheme.colorScheme.onSecondaryContainer
         on -> Tone.onSelected
         !enabled -> Tone.muted
         else -> Tone.text
     }
+    // The tiles' own tick disc round the icon: it says "on" across a room, focused or not, beside
+    // neighbours of the same shape.
+    val disc = if (focused) ink else MaterialTheme.colorScheme.primary
+    val mark: @Composable () -> Unit = {
+        if (calm) {
+            Box(Modifier.size(22.dp).background(disc, CircleShape), contentAlignment = Alignment.Center) {
+                SwapIcon(icon, fill, size = 16.dp)
+            }
+        } else {
+            SwapIcon(icon, ink, size = 22.dp)
+        }
+    }
+    val captionSide = if (LocalSqueezedPill.current) HERO_COMPACT_SIDE_PAD else 16.dp
     // With a caption the button is a stadium that wears its words (the phone Series page's
     // "Download season" was a bare icon); it grows in height for a long translation, so it wraps.
     val shape = if (caption == null) CircleShape else RoundedCornerShape(HERO_COMPACT_HEIGHT / 2)
@@ -819,14 +843,14 @@ internal fun SecondaryRoundIconButton(
         contentAlignment = Alignment.Center,
     ) {
         if (caption == null) {
-            SwapIcon(icon, ink, size = 22.dp)
+            mark()
         } else {
             Row(
-                Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                Modifier.padding(horizontal = captionSide, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                SwapIcon(icon, ink, size = 22.dp)
+                mark()
                 CapFontScale(ROUND_CAPTION_MAX_SCALE) {
                     Text(
                         caption,
