@@ -349,8 +349,8 @@ class DesktopDownloadRunner(
         val held = OfflineDownloads.ordered.count { !it.busy }
         for (row in OfflineDownloads.ordered) {
             if (row.busy) continue
-            if (runCatching { Td.localFileAvailability(row.fileId) }.getOrNull() == LocalFileAvailability.Complete &&
-                runCatching {
+            if (runCatchingCancellable { Td.localFileAvailability(row.fileId) }.getOrNull() == LocalFileAvailability.Complete &&
+                runCatchingCancellable {
                     Td.mayFetchAs(row.request.chatId, row.request.messageId, row.fileId, row.request.sizeBytes)
                 }.getOrDefault(false)
             ) {
@@ -497,7 +497,7 @@ class DesktopDownloadRunner(
                 val _ = runCatchingCancellable { session.client.cancelDownloadFile(request.fileId, onlyIfPending = false) }
                     .logFailure(TAG, "cancelDownloadFile")
             }
-            val result = runCatching {
+            val result = runCatchingCancellable {
                 session.client.downloadFile(
                     fileId = request.fileId,
                     priority = DOWNLOAD_PRIORITY,
@@ -556,7 +556,7 @@ class DesktopDownloadRunner(
         if (request.chatId == 0L || request.messageId == 0L) return false
         if (!OwnedSessions.mayAct(ownerNow())) return false
         if (!resourced.add(request.fileId)) return false
-        val fresh = runCatching { Td.refreshMedia(request.chatId, request.messageId) }.getOrNull()
+        val fresh = runCatchingCancellable { Td.refreshMedia(request.chatId, request.messageId) }.getOrNull()
         // No answer is no verdict: Try again asks once more.
         if (fresh == null) {
             resourced.remove(request.fileId)
@@ -658,7 +658,7 @@ class DesktopDownloadRunner(
         if (!Td.mayKeepDownload(request.chatId, request.messageId)) {
             Logger.i(TAG, "Not moving ${request.title} into Downloads: its chat does not allow saving")
             withContext(NonCancellable) {
-                val _ = runCatching { settings.rememberCachedVideo(request.item(), request.chatTitle) }
+                val _ = runCatchingCancellable { settings.rememberCachedVideo(request.item(), request.chatTitle) }.logFailure("DesktopDownloads", "rememberCachedVideo")
                 synchronized(lock) { requests.remove(fileId) }
                 ownRows { OfflineDownloads.forget(fileId) }
                 persistNow()
@@ -712,8 +712,8 @@ class DesktopDownloadRunner(
             // It belongs to the viewer now: no cache rule may count it, and TDLib, whose copy has
             // just left its directory, is told so instead of finding out on the next stream. Only
             // while its profile's client is the live one (invariant 3).
-            val _ = runCatching { settings.forgetCachedVideo(request.chatId, request.messageId) }
-            if (OwnedSessions.mayAct(owner)) { val _ = runCatching { Td.deleteFile(fileId, "it is in Downloads now") } }
+            val _ = runCatchingCancellable { settings.forgetCachedVideo(request.chatId, request.messageId) }.logFailure("DesktopDownloads", "forgetCachedVideo")
+            if (OwnedSessions.mayAct(owner)) { val _ = runCatchingCancellable { Td.deleteFile(fileId, "it is in Downloads now") }.logFailure("DesktopDownloads", "deleteFile") }
             synchronized(lock) {
                 requests.remove(fileId)
                 stamps.forget(fileId)
@@ -771,11 +771,11 @@ class DesktopDownloadRunner(
             .filter { it.fileId != request.fileId && it.stage != OfflineDownloads.Stage.Failed }
             .map { it.request }
         val result = DownloadResults.record(request, ok, outstanding)
-        if (result == null || !runCatching { settings.noticeOnNow(Notice.Downloads) }.getOrDefault(true)) {
+        if (result == null || !runCatchingCancellable { settings.noticeOnNow(Notice.Downloads) }.getOrDefault(true)) {
             notifier.cancel(notifierId)
             return
         }
-        val private = runCatching {
+        val private = runCatchingCancellable {
             DownloadResults.isPrivate(request.chatId, ChatGate.awaitReady(), settings.appLock.first())
         }.getOrDefault(false)
         val words = DownloadResults.words(result, private, reason.takeIf { result.total == 1 })

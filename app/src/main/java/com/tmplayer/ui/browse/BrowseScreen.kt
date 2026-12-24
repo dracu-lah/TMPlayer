@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.data.runCatchingInterruptible
 import com.tmplayer.ui.components.origin
 import com.tmplayer.ui.components.rememberPressSink
 import com.tmplayer.ui.components.Micro
@@ -2007,7 +2008,7 @@ private fun <T : Any> ContinueSection(
     LaunchedEffect(refocusSignal) {
         if (refocusSignal == 0 || !autoFocus) return@LaunchedEffect
         androidx.compose.runtime.withFrameNanos { }
-        val _ = runCatching { listState.scrollToItem(0) }
+        val _ = runCatchingInterruptible { listState.scrollToItem(0) }
         androidx.compose.runtime.withFrameNanos { }
         val _ = runCatching { first.requestFocus() }
     }
@@ -2512,7 +2513,7 @@ private fun ChipRowItems(
                 val onScreen = LocalPageOnScreen.current
                 if (chip.selected && size != IntSize.Zero && onScreen) {
                     LaunchedEffect(Unit) {
-                        val _ = runCatching { view.bringIntoView(Rect(-margin, 0f, size.width + margin, size.height.toFloat())) }
+                        val _ = runCatchingInterruptible { view.bringIntoView(Rect(-margin, 0f, size.width + margin, size.height.toFloat())) }
                     }
                 }
                 val last = chip === chips.last()
@@ -3081,7 +3082,7 @@ internal fun ChatSection(
                     }
                     settled = 0
                     val placed = runCatching { backFocus.requestFocus() }.getOrDefault(false)
-                    if (!placed) { val _ = runCatching { shownGrid.scrollToItem(index) } }
+                    if (!placed) { val _ = runCatchingInterruptible { shownGrid.scrollToItem(index) } }
                 }
             }
             ChatListReturn.forget()

@@ -1,5 +1,7 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.Micro
 import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.fromSkeleton
@@ -618,7 +620,7 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
                 layout = layout,
                 onLayout = { picked ->
                     sorting = false
-                    if (picked != layout) sortScope.launch { runCatching { state.settings.setVideoLayout(picked) } }
+                    if (picked != layout) sortScope.launch { runCatchingCancellable { state.settings.setVideoLayout(picked) } }
                 },
                 onSort = { picked ->
                     sorting = false
@@ -674,13 +676,13 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
                         showAllThisVisit = false
                     } else {
                         showAllThisVisit = false
-                        sortScope.launch { runCatching { state.settings.setHideSmallClips(on) }.onFailure { toast(com.tmplayer.data.Failures.humanise(it)) } }
+                        sortScope.launch { runCatchingCancellable { state.settings.setHideSmallClips(on) }.onFailure { toast(com.tmplayer.data.Failures.humanise(it)) } }
                     }
                 },
                 customLimits = if (com.tmplayer.data.SizeFilter.hasCustomLimits(min, max)) com.tmplayer.data.SizeFilter.describe(min, max) else null,
                 onResetLimits = {
                     showAllThisVisit = false
-                    sortScope.launch { runCatching { state.settings.resetSizeLimits() }.onFailure { toast(com.tmplayer.data.Failures.humanise(it)) } }
+                    sortScope.launch { runCatchingCancellable { state.settings.resetSizeLimits() }.onFailure { toast(com.tmplayer.data.Failures.humanise(it)) } }
                 },
             ),
             onDismiss = { sorting = false },
@@ -1602,7 +1604,7 @@ internal fun TileMenu(
         DropdownMenuItem(text = { Text(if (later) s.detailWatchLaterRemove else s.detailWatchLaterAdd) }, onClick = {
             onDismiss()
             scope.launch {
-                val _ = runCatching { setWatchLater(state.watched, item, title, add = !later) }
+                val _ = runCatchingCancellable { setWatchLater(state.watched, item, title, add = !later) }.logFailure("MediaGrid", "setWatchLater")
                 toast(if (later) s.detailWatchLaterRemoved(item.title) else s.detailWatchLaterAdded(item.title))
             }
         })
@@ -1652,7 +1654,7 @@ internal fun TileMenu(
                         return@launch
                     }
                     val file = record?.localPath?.let(::File)?.takeIf { it.isFile }
-                        ?: runCatching {
+                        ?: runCatchingCancellable {
                             Td.provenFileId(item.chatId, item.messageId, item.fileId, item.sizeBytes)?.let { Td.localFilePath(it) }
                         }
                             .getOrNull()?.let(::File)
@@ -1791,7 +1793,7 @@ internal fun MetaInviteDialog(state: ShellState) {
     fun answer(turnOn: Boolean) {
         answered = true
         if (turnOn) online.setEnabled(true)
-        scope.launch { val _ = runCatching { state.settings.markOnlineMetaInviteSeen(turnedOn = turnOn) } }
+        scope.launch { val _ = runCatchingCancellable { state.settings.markOnlineMetaInviteSeen(turnedOn = turnOn) }.logFailure("MediaGrid", "markOnlineMetaInviteSeen") }
     }
     TmAlertDialog(
         onDismissRequest = { answer(turnOn = false) },
@@ -1826,7 +1828,7 @@ internal fun MetaNoticeCard(state: ShellState, modifier: Modifier = Modifier) {
     val toast = rememberToast()
     val scope = rememberCoroutineScope()
     fun dismiss() {
-        scope.launch { val _ = runCatching { state.settings.setOnlineMetaNoticeDismissed() } }
+        scope.launch { val _ = runCatchingCancellable { state.settings.setOnlineMetaNoticeDismissed() }.logFailure("MediaGrid", "setOnlineMetaNoticeDismissed") }
     }
     // The floating chrome's own look (its shadow, fill and edge), as it floats over the posters.
     val shape = RoundedCornerShape(NOTICE_CORNER)

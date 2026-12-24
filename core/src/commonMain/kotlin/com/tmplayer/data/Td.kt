@@ -1021,7 +1021,7 @@ object Td {
         delay(LOG_OUT_NUDGE_MS)
         if (td !== current || !_endingSession.value) return
         Logger.i(TAG, "logging out is slow; reopening connections")
-        val _ = runCatching { tellNetworkType(td, force = true) }
+        val _ = runCatchingCancellable { tellNetworkType(td, force = true) }.logFailure("Td", "tellNetworkType")
         delay(LOG_OUT_GIVE_UP_MS)
         if (td !== current || !_endingSession.value) return
         Logger.i(TAG, "logging out did not finish; starting a new client")
@@ -1524,7 +1524,7 @@ object Td {
             replay()
             return
         }
-        val _ = runCatching { current?.logOut() }
+        val _ = runCatchingCancellable { current?.logOut() }.logFailure("Td", "logOut")
     }
 
     /**
@@ -1577,7 +1577,7 @@ object Td {
         scope.launch {
             // What TDLib says of the file first, so the log tells a dead download from a slow line.
             if (fileId > 0) {
-                runCatching { current?.getFile(fileId) }.getOrNull()?.valueOrNull?.let { f ->
+                runCatchingCancellable { current?.getFile(fileId) }.getOrNull()?.valueOrNull?.let { f ->
                     Logger.i(
                         TAG,
                         OpeningStall.downloadStateLine(
@@ -1593,10 +1593,10 @@ object Td {
                 }
             }
             // Then whether its bytes still come, however slowly: such a download is kept (HX111).
-            val arriving = if (fileId > 0) runCatching { sampleArriving(fileId) }.getOrDefault(false) else false
-            val _ = runCatching { retryConnecting() }
+            val arriving = if (fileId > 0) runCatchingCancellable { sampleArriving(fileId) }.getOrDefault(false) else false
+            val _ = runCatchingCancellable { retryConnecting() }.logFailure("Td", "retryConnecting")
             if (dropDownload && !arriving) {
-                val _ = runCatching { dropStalledDownload(fileId) }
+                val _ = runCatchingCancellable { dropStalledDownload(fileId) }.logFailure("Td", "dropStalledDownload")
             }
         }
     }
@@ -1983,7 +1983,7 @@ object Td {
      */
     suspend fun mayKeepDownload(chatId: Long, messageId: Long): Boolean {
         if (chatId == 0L || messageId == 0L) return true
-        return runCatching { refreshMedia(chatId, messageId) }.getOrNull()?.canBeSaved ?: true
+        return runCatchingCancellable { refreshMedia(chatId, messageId) }.getOrNull()?.canBeSaved ?: true
     }
 
     /** Verifies both TDLib's flag and the actual file before promising offline playback. */
@@ -2118,7 +2118,7 @@ object Td {
     suspend fun deleteFile(fileId: Int, why: String?) {
         val td = current ?: return
         val held = if (why != null) localDownloadedBytes(fileId) else 0L
-        val _ = runCatching { td.deleteFile(fileId) }
+        val _ = runCatchingCancellable { td.deleteFile(fileId) }.logFailure("Td", "deleteFile")
         if (held > 0) Logger.i(TAG, "Deleted file $fileId, ${held / 1_000_000} MB: $why")
     }
 
@@ -2181,7 +2181,7 @@ object Td {
      */
     suspend fun clearPicturesAndPreviews() {
         val td = current ?: return
-        val _ = runCatching {
+        val _ = runCatchingCancellable {
             td.optimizeStorage(
                 size = 0,
                 ttl = Int.MAX_VALUE,
@@ -2193,7 +2193,7 @@ object Td {
                 returnDeletedFileStatistics = false,
                 chatLimit = 0,
             )
-        }
+        }.logFailure("Td", "optimizeStorage")
     }
 
     /**
@@ -2224,7 +2224,7 @@ object Td {
         fileTypes: Array<FileType>,
     ): Boolean {
         val td = current ?: return false
-        return runCatching {
+        return runCatchingCancellable {
             td.optimizeStorage(
                 size = sizeBytes,
                 ttl = ttlSeconds,
@@ -2253,7 +2253,7 @@ object Td {
      */
     suspend fun trimStorage(maxBytes: Long = cacheCeilingBytes()) {
         val td = current ?: return
-        val _ = runCatching {
+        val _ = runCatchingCancellable {
             td.optimizeStorage(
                 size = maxBytes,
                 ttl = CACHE_TTL_SECONDS,
@@ -2265,7 +2265,7 @@ object Td {
                 returnDeletedFileStatistics = false,
                 chatLimit = 0,
             )
-        }
+        }.logFailure("Td", "optimizeStorage")
     }
 
     /**
@@ -2276,7 +2276,7 @@ object Td {
      */
     suspend fun cancelDownload(fileId: Int) {
         val td = current ?: return
-        val _ = runCatching { td.cancelDownloadFile(fileId, onlyIfPending = false) }
+        val _ = runCatchingCancellable { td.cancelDownloadFile(fileId, onlyIfPending = false) }.logFailure("Td", "cancelDownloadFile")
     }
 
     /**

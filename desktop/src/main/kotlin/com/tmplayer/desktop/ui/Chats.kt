@@ -3,6 +3,7 @@ package com.tmplayer.desktop.ui
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.foundation.focusGroup
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.fromSkeleton
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.lazy.grid.itemsIndexed
@@ -321,7 +322,7 @@ fun ChatsPage(
                         onTurnOffAll = {
                             val whole = model.wholeList()
                             scope.launch {
-                                runCatching { state.settings.turnOffAllChats(model.everything.value, whole) }
+                                runCatchingCancellable { state.settings.turnOffAllChats(model.everything.value, whole) }
                                     .onFailure { System.err.println("Chats: turning off All chats failed: $it") }
                             }
                         },

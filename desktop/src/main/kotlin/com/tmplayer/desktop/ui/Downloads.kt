@@ -1,5 +1,7 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.ToastKind
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
@@ -155,7 +157,7 @@ fun DownloadsPage(state: ShellState, downloadsDir: File = DesktopPaths.profileDo
     // The storage card's figures, and Free up space: its review, a run under way, the line it left.
     var figures by remember { mutableStateOf<StorageFigures?>(null) }
     var refresh by remember { mutableStateOf(0) }
-    LaunchedEffect(refresh, history.size, cached.size) { figures = runCatching { measureStorage(state) }.getOrNull() }
+    LaunchedEffect(refresh, history.size, cached.size) { figures = runCatchingCancellable { measureStorage(state) }.getOrNull() }
     // Up at once when the player sent the viewer here for room ("Not enough space").
     var freeingUp by remember { mutableStateOf(state.downloadsFreeUp) }
     // Asked for room: the device counts as short, so Low storage mode is offered while it is off.
@@ -232,7 +234,7 @@ fun DownloadsPage(state: ShellState, downloadsDir: File = DesktopPaths.profileDo
                         DownloadIndex.FileState.Missing -> null
                         DownloadIndex.FileState.Legacy ->
                             if (DownloadIndex.legacyAvailability(record) == LocalFileAvailability.Complete) {
-                                runCatching { Td.localFilePath(DownloadIndex.provenOrNone(record)) }
+                                runCatchingCancellable { Td.localFilePath(DownloadIndex.provenOrNone(record)) }
                                     .getOrNull()?.let(::File)
                             } else {
                                 null
@@ -343,7 +345,7 @@ fun DownloadsPage(state: ShellState, downloadsDir: File = DesktopPaths.profileDo
                 onShowInFolder = {
                     scope.launch {
                         val file = record.localPath?.let(::File)
-                            ?: runCatching { Td.localFilePath(DownloadIndex.provenOrNone(record)) }
+                            ?: runCatchingCancellable { Td.localFilePath(DownloadIndex.provenOrNone(record)) }
                                 .getOrNull()?.let(::File)
                         if (file == null || !file.exists()) toast(s.downloadsFileGone) else OpenExternal.reveal(file)
                     }
@@ -672,19 +674,19 @@ internal fun rememberDownloadSources(state: ShellState): DownloadSources {
     val legacy = remember { mutableStateMapOf<String, LocalFileAvailability>() }
     LaunchedEffect(history) {
         history.filter { it.localPath == null }.forEach { record ->
-            legacy[record.key] = runCatching { DownloadIndex.legacyAvailability(record) }.getOrDefault(LocalFileAvailability.Missing)
+            legacy[record.key] = runCatchingCancellable { DownloadIndex.legacyAvailability(record) }.getOrDefault(LocalFileAvailability.Missing)
         }
     }
     val cachedBytes = remember { mutableStateMapOf<String, Long>() }
     LaunchedEffect(cached) {
         cached.forEach { record ->
             val id = DownloadIndex.provenOrNone(record)
-            cachedBytes[record.key] = runCatching { Td.localDownloadedBytes(id) }.getOrDefault(0L)
+            cachedBytes[record.key] = runCatchingCancellable { Td.localDownloadedBytes(id) }.getOrDefault(0L)
         }
     }
     val keptBytes = remember { mutableStateMapOf<String, Long>() }
     LaunchedEffect(history) {
-        history.forEach { record -> keptBytes[record.key] = runCatching { DownloadIndex.bytesHeld(record) }.getOrDefault(0L) }
+        history.forEach { record -> keptBytes[record.key] = runCatchingCancellable { DownloadIndex.bytesHeld(record) }.getOrDefault(0L) }
     }
     return DownloadSources(history, cached, legacy, cachedBytes, keptBytes)
 }
@@ -776,12 +778,12 @@ internal suspend fun runFreeUp(
                     val record = recents.firstOrNull { it.key == item.key } ?: return@forEach
                     // Only the proven file is deleted; without proof nothing is, and the record stays.
                     val id = DownloadIndex.provenOrNone(record)
-                    if (id != 0) { val _ = runCatching { Td.deleteFile(id, "removed by the viewer") } }
+                    if (id != 0) { val _ = runCatchingCancellable { Td.deleteFile(id, "removed by the viewer") }.logFailure("Downloads", "deleteFile") }
                     // Only forgotten once the bytes have gone: TDLib keeps a file a player has open.
-                    if (id == 0 || runCatching { Td.localDownloadedBytes(id) }.getOrDefault(0L) > 0) {
+                    if (id == 0 || runCatchingCancellable { Td.localDownloadedBytes(id) }.getOrDefault(0L) > 0) {
                         skipped++
                     } else {
-                        val _ = runCatching { state.settings.forgetCachedVideo(record.chatId, record.messageId) }
+                        val _ = runCatchingCancellable { state.settings.forgetCachedVideo(record.chatId, record.messageId) }.logFailure("Downloads", "forgetCachedVideo")
                         freed += item.bytes
                     }
                 }
@@ -791,7 +793,7 @@ internal suspend fun runFreeUp(
                 }
                 // What the clear really gave back, measured again after it (Q2).
                 com.tmplayer.data.FreeUpReview.Group.Pictures -> if (com.tmplayer.data.FreeUpReview.wholePicked(picks, section)) {
-                    freed += runCatching { com.tmplayer.data.StorageLedger.clearPictures() }.getOrDefault(0L)
+                    freed += runCatchingCancellable { com.tmplayer.data.StorageLedger.clearPictures() }.getOrDefault(0L)
                 }
                 com.tmplayer.data.FreeUpReview.Group.Unmatched -> Unit
             }
@@ -827,7 +829,7 @@ internal fun FreeUpReviewHost(
                 on = lowStorageTurned,
             ) {
                 lowStorageTurned = true
-                scope.launch { val _ = runCatching { state.settings.setLowStorageMode(true) } }
+                scope.launch { val _ = runCatchingCancellable { state.settings.setLowStorageMode(true) }.logFailure("Downloads", "setLowStorageMode") }
             }
         } else {
             null
@@ -843,7 +845,7 @@ private fun unfinishedAlso(line: String, row: OfflineDownloads.Progress): String
 private suspend fun dropUnfinished(state: ShellState, fileId: Int): Boolean {
     val request = OfflineDownloads.active.value[fileId]?.request
     OfflineDownloads.cancel(state.downloads, fileId)
-    return request != null && runCatching { OfflineDownloads.deletePart(state.settings, request) }.getOrDefault(false)
+    return request != null && runCatchingCancellable { OfflineDownloads.deletePart(state.settings, request) }.getOrDefault(false)
 }
 
 /** How many downloads are coming down right now, for the badge on the side bar and the rail. */

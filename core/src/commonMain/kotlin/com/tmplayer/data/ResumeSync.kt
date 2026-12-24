@@ -275,7 +275,7 @@ object ResumeSync {
                     if (ran && !echo) {
                         val now = System.currentTimeMillis()
                         lastAutoAt[owner.folder.orEmpty()] = now
-                        val _ = runCatching { settings.setResumeSyncWroteAt(now) }
+                        val _ = runCatchingCancellable { settings.setResumeSyncWroteAt(now) }.logFailure("ResumeSync", "setResumeSyncWroteAt")
                     }
                     ran
                 }
@@ -287,7 +287,7 @@ object ResumeSync {
             fun load() {
                 val owner = Accounts.stamp
                 Background.scope.launch(AccountOwner(owner)) {
-                    val stored = runCatching { settings.resumeSyncWroteAtNow() }.getOrDefault(0L)
+                    val stored = runCatchingCancellable { settings.resumeSyncWroteAtNow() }.getOrDefault(0L)
                     val key = owner.folder.orEmpty()
                     lastAutoAt[key] = maxOf(lastAutoAt[key] ?: 0L, stored)
                     // How the last run ended, in the log of this run too: a report sent days later still says why.
@@ -306,14 +306,14 @@ object ResumeSync {
      * never blocks playback.
      */
     suspend fun pullFor(settings: SettingsStore) {
-        if (!runCatching { settings.resumeSyncNow() }.getOrDefault(false)) return
+        if (!runCatchingCancellable { settings.resumeSyncNow() }.getOrDefault(false)) return
         val now = System.currentTimeMillis()
         // Waiting out a failure or a flood wait: the player does not knock on Telegram meanwhile.
         if (SyncRetry.holdUntil(storedStatus(settings), forStart = false) > now) return
         if (now - lastPullAt < MIN_PULL_INTERVAL_MS) return
         lastPullAt = now
         // runCatching goes outside the timeout: inside it would swallow the timeout's own cancellation.
-        val _ = runCatching { withTimeoutOrNull(PULL_TIMEOUT_MS) { sync(settings, push = false) } }
+        val _ = runCatchingCancellable { withTimeoutOrNull(PULL_TIMEOUT_MS) { sync(settings, push = false) } }.logFailure("ResumeSync", "withTimeoutOrNull")
     }
 
     /**
@@ -356,7 +356,7 @@ object ResumeSync {
                     val raw = if (ran is Outcome.Failed && ran.floodWaitS <= 0 && floodSeen > 0) ran.copy(floodWaitS = floodSeen) else ran
                     val outcome = settle(raw, lineDown.get() || !Td.connected.value)
                     if (outcome != Outcome.Off) {
-                        val _ = runCatching {
+                        val _ = runCatchingCancellable {
                             val before = storedStatus(settings)
                             val status = SyncRetry.after(before, statusOf(outcome), floodWaitS = (outcome as? Outcome.Failed)?.floodWaitS ?: 0, random = Random.nextDouble())
                             // Only while sync is on (HX96), but "another account" is that run's own word that it turned sync off.
@@ -364,7 +364,7 @@ object ResumeSync {
                             if (status.kind != SyncStatus.Kind.Done || before?.kind != SyncStatus.Kind.Done) logStatus(if (manual) "manual" else "run", status)
                             // Sync now or Try again that failed is tried again by itself too (the scheduler's own runs already are).
                             if (status.retryAt > 0L) scheduler(settings).retryLater()
-                        }
+                        }.logFailure("ResumeSync", "setResumeSyncStatusIfOn")
                         if (OwnedSessions.mayAct(owner)) _tried.value = true
                     }
                     outcome
@@ -378,7 +378,7 @@ object ResumeSync {
 
     /** The status the last run stored, null before any or when it cannot be read. */
     private suspend fun storedStatus(settings: SettingsStore): SyncStatus? =
-        runCatching { settings.resumeSyncStatus.first() }.getOrNull()
+        runCatchingCancellable { settings.resumeSyncStatus.first() }.getOrNull()
 
     /**
      * One line per run that did not go through (and the first that did after one), so a report
@@ -455,8 +455,8 @@ object ResumeSync {
         Background.scope.launch(AccountOwner(owner)) {
             // Kept until a sync applies it (HX96 review): this one failing does not lose it, and the
             // question is not asked again while the file is the one it answered.
-            val asked = runCatching { settings.syncConflictNow() }.getOrNull()
-            runCatching { settings.setSyncConflictAnswer(SyncAnswer(choice, asked?.at ?: 0L, System.currentTimeMillis())) }
+            val asked = runCatchingCancellable { settings.syncConflictNow() }.getOrNull()
+            runCatchingCancellable { settings.setSyncConflictAnswer(SyncAnswer(choice, asked?.at ?: 0L, System.currentTimeMillis())) }
             conflictDeferred.remove(owner.folder.orEmpty())
             runCatching { sync(settings, manual = true, choice = choice) }
         }
@@ -486,7 +486,7 @@ object ResumeSync {
         // reads "Choose which lists to keep" and asks again at once ([SyncWords.action]).
         val owner = Accounts.stamp
         conflictDeferred += owner.folder.orEmpty()
-        Background.scope.launch(AccountOwner(owner)) { runCatching { settings.setSyncConflict(null) } }
+        Background.scope.launch(AccountOwner(owner)) { runCatchingCancellable { settings.setSyncConflict(null) } }
     }
 
     /**
@@ -503,10 +503,10 @@ object ResumeSync {
         withContext(Dispatchers.IO + AccountOwner(owner)) {
           current = currentCoroutineContext()[Job]
           try {
-            val known = runCatching { settings.resumeSyncFileNow() }.getOrDefault(0L)
-            val knownFileChat = runCatching { settings.syncFileChatNow() }.getOrDefault(0L)
-            val knownLegacy = runCatching { settings.resumeSyncMessageNow() }.getOrDefault(0L)
-            val choice = runCatching { settings.syncChannelNow() }.getOrNull()
+            val known = runCatchingCancellable { settings.resumeSyncFileNow() }.getOrDefault(0L)
+            val knownFileChat = runCatchingCancellable { settings.syncFileChatNow() }.getOrDefault(0L)
+            val knownLegacy = runCatchingCancellable { settings.resumeSyncMessageNow() }.getOrDefault(0L)
+            val choice = runCatchingCancellable { settings.syncChannelNow() }.getOrNull()
             settings.setResumeSync(false)
             settings.setSyncOldCopy("")
             val session = Td.sessionFor(owner) ?: return@withContext false
