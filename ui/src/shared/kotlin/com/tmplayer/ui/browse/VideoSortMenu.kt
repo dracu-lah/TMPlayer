@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import com.tmplayer.data.VideoFacets
 import com.tmplayer.data.VideoFilter
 import com.tmplayer.data.VideoSort
+import com.tmplayer.online.Genre
 import com.tmplayer.i18n.Messages
 import com.tmplayer.ui.components.ChoiceGroup
 import com.tmplayer.ui.components.GroupedChoice
@@ -102,6 +103,7 @@ fun videoFiltersLabel(filter: VideoFilter, facets: VideoFacets, s: Messages): St
     if (facets.subtitles) add(s.gridFilterSubtitles)
     facets.language?.let { add(videoLanguageLabel(it, s)) }
     facets.year?.let { add(it.toString()) }
+    facets.genre?.let { bit -> Genre.entries.firstOrNull { it.bit == bit }?.let { add(genreName(it, s)) } }
     if (facets.added != VideoFacets.Added.Any) add(videoAddedLabel(facets.added, s))
 }.takeIf { it.isNotEmpty() }?.joinToString(", ")
 
@@ -167,6 +169,8 @@ class VideoMenuState(
      */
     val layout: com.tmplayer.data.VideoLayout = com.tmplayer.data.VideoLayout.DEFAULT,
     val onLayout: ((com.tmplayer.data.VideoLayout) -> Unit)? = null,
+    /** The genres this chat has enough videos of ([ChatGenres.offered]); no Genre group while there are none. */
+    val genres: List<Genre> = emptyList(),
 )
 
 /**
@@ -223,6 +227,10 @@ fun videoMenuGroups(state: VideoMenuState, s: Messages): List<ChoiceGroup> = bui
     if (years.isNotEmpty()) {
         add(ChoiceGroup(s.gridSortYear, listOf(GroupedChoice(s.gridFilterAny, TmIcons.Grid, facets.year == null) { pick(facets.copy(year = null)) }) +
             years.map { year -> GroupedChoice(year.toString(), TmIcons.Clock, facets.year == year) { pick(facets.copy(year = year)) } }))
+    }
+    if (state.genres.isNotEmpty()) {
+        add(ChoiceGroup(s.libraryGenre, listOf(GroupedChoice(s.gridFilterAny, TmIcons.Grid, facets.genre == null) { pick(facets.copy(genre = null)) }) +
+            state.genres.map { genre -> GroupedChoice(genreName(genre, s), TmIcons.Trailer, facets.genre == genre.bit) { pick(facets.copy(genre = genre.bit)) } }))
     }
     add(ChoiceGroup(s.gridFilterAddedLabel, VideoFacets.Added.entries.map { added ->
         GroupedChoice(videoAddedLabel(added, s), if (added == VideoFacets.Added.Any) TmIcons.Grid else TmIcons.History, facets.added == added) { pick(facets.copy(added = added)) }

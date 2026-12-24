@@ -200,6 +200,24 @@ object LibraryIndex {
         }
     }
 
+    /**
+     * The genres known in one chat, for its Sort and filter: how many of its videos are held, and
+     * the genre bits by [LibraryEntry.id] of those that have any. Nothing while the chat may not be
+     * shown or genres are not kept.
+     */
+    suspend fun chatGenres(chatId: Long): Pair<Int, Map<String, Long>> {
+        loader?.invoke()
+        ChatGate.awaitBrowsing()
+        return withContext(Dispatchers.Default) {
+            if (!genres || !shows(chatId)) return@withContext 0 to emptyMap<String, Long>()
+            val held = lock.locked {
+                drain()
+                entries.values.filter { it.chatId == chatId }
+            }
+            held.size to held.filter { it.genres != 0L }.associate { it.id to it.genres }
+        }
+    }
+
     /** [query], answered again after every change of the index, the kids lock or the added chats. */
     @OptIn(ExperimentalCoroutinesApi::class)
     fun results(query: LibraryQuery): Flow<LibraryResult> =

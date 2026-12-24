@@ -243,7 +243,9 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
         // Which of its videos are listed (see VideoFilter), remembered per chat beside the order.
         val filter by remember(chat.id) { state.settings.videoFilter(chat.id) }.collectAsState(initial = com.tmplayer.data.VideoFilter.DEFAULT)
         // And what a video is (U6): length, picture, HDR, subtitles, language, when added; per chat.
-        val facets by remember(chat.id) { state.settings.videoFacets(chat.id) }.collectAsState(initial = com.tmplayer.data.VideoFacets.NONE)
+        val storedFacets by remember(chat.id) { state.settings.videoFacets(chat.id) }.collectAsState(initial = com.tmplayer.data.VideoFacets.NONE)
+        val chatGenres = com.tmplayer.ui.browse.rememberChatGenres(chat.id)
+        val facets = chatGenres.effective(storedFacets)
         // "Show them" over the grid: the filters set aside while this chat is open, kept for next time.
         var filterPaused by remember(chat.id) { mutableStateOf(false) }
         val clearFilter: () -> Unit = {
@@ -379,11 +381,12 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
                 com.tmplayer.data.VideoSorting.sort(entries, shownSort, progressOf, lastPlayed = { touchTimes[SettingsStore.progressKey(it.chatId, it.messageId)] })
             }
             val noPosterStamp = com.tmplayer.ui.browse.DebugGridTools.stamp
-            val screened = remember(sortedAll, shownFilter, shownFacets, progress, watchedList) {
+            val screened = remember(sortedAll, shownFilter, shownFacets, progress, watchedList, chatGenres) {
                 com.tmplayer.data.VideoFaceting.screen(
                     com.tmplayer.data.VideoFiltering.filter(sortedAll, shownFilter, progressOf),
                     shownFacets,
                     System.currentTimeMillis() / 1000,
+                    chatGenres.bits,
                 )
             }
             // Debug runs only: "No poster only" leaves out the tiles that already show a picture.
@@ -601,6 +604,7 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
                 sort = sort,
                 filter = filter,
                 layout = layout,
+                genres = chatGenres.offered,
                 onLayout = { picked ->
                     sorting = false
                     if (picked != layout) sortScope.launch { runCatching { state.settings.setVideoLayout(picked) } }
