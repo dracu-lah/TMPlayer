@@ -8900,9 +8900,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val ids = withTimeoutOrNull(3_000) {
             withContext(Dispatchers.IO) { OnlineMetadata.current?.idsFor(currentItem()) }
         } ?: com.tmplayer.online.VideoIds()
-        return SubtitleTarget(
-            fileName = mediaTitle,
-            sizeBytes = size,
+        return onlineSubtitleTarget(mediaFileName, mediaTitle, mediaCaption, size).copy(
             hash = hash,
             languages = OnlineSubtitles.languagesFor(tracks.textLanguage, trackPrefsNow.subtitleLanguages),
             imdb = ids.imdb,
