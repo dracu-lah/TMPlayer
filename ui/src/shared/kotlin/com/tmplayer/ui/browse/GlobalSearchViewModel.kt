@@ -14,6 +14,7 @@ import com.tmplayer.data.ChatFolderSummary
 import com.tmplayer.data.FolderBook
 import com.tmplayer.data.FolderBooks
 import com.tmplayer.data.runCatchingCancellable
+import kotlin.time.TimeSource
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import com.tmplayer.data.ChatGate
@@ -31,6 +32,7 @@ import com.tmplayer.data.KidsLock
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.MessageLookup
 import com.tmplayer.data.PageQueries
+import com.tmplayer.data.PerfLog
 import com.tmplayer.data.PlayPolicy
 import com.tmplayer.data.QueryCache
 import com.tmplayer.data.QueryKey
@@ -499,6 +501,15 @@ class GlobalSearchViewModel(
         /** The chosen chats in the order they were streamed, which the cursor counts in; empty for the window search. */
         val order: List<Long> = emptyList(),
     )
+
+    /** The local half of a search, its cost noted once for the TV round. */
+    private fun searchLocal(query: SearchQuery, allowed: Set<Long>?): List<MediaItem> {
+        val videos = known() + alsoKnown
+        val start = TimeSource.Monotonic.markNow()
+        val found = GlobalSearch.localVideos(videos, query, allowed, ::onlineNames)
+        PerfLog.note("search local ${videos.size} videos, ${start.elapsedNow().inWholeMilliseconds} ms")
+        return found
+    }
 
     private fun keyOf(query: SearchQuery, filters: SearchFilters) =
         QueryKey.Search(query.server, "${filters.serverSide.first}:${filters.serverSide.second}${if (everyChat) ":every" else ""}${addedScope()}")
@@ -1351,7 +1362,7 @@ class GlobalSearchViewModel(
             _state.update { it.copy(query = query) }
             localJob?.cancel()
             localJob = viewModelScope.launch {
-                val local = withContext(work) { GlobalSearch.localVideos(known() + alsoKnown, query, allowed, ::onlineNames) }
+                val local = withContext(work) { searchLocal(query, allowed) }
                 localNow = local
                 regroup { s -> GlobalSearch.merge(GlobalSearch.order(s.groups, query, s.sort), local, query, s.sort, identityNow) }
             }
@@ -1429,7 +1440,7 @@ class GlobalSearchViewModel(
             // The local half, off the main thread: no connection needed and no wait. What was
             // listed and still answers the new words stays up until Telegram's answer takes its
             // place.
-            val local = withContext(work) { GlobalSearch.localVideos(known() + alsoKnown, query, allowed, ::onlineNames) }
+            val local = withContext(work) { searchLocal(query, allowed) }
             val narrowed = if (refined.isEmpty()) emptyList() else withContext(work) {
                 refined.filter { KidsLock.allows(allowed, it.chatId) && GlobalSearch.matchesLocally(it, query, onlineNames(it)) }
             }

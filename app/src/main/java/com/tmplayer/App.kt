@@ -317,6 +317,7 @@ class App : Application() {
         // What a chat's grid keeps once it is left, and the shelves kept for a quick reopen, on the
         // same measure (Mi TV 2026-12-06: three chats left 21 MB of listings behind on a 160 MB heap).
         val tight = com.tmplayer.data.LowEndProbe.isMemoryTight(this)
+        com.tmplayer.data.MediaItem.keepLongCaptions = !com.tmplayer.data.MemoryBudget.small(memory, tight)
         com.tmplayer.data.PageQueries.keptItems = com.tmplayer.data.MemoryBudget.keptGridItems(memory, tight)
         com.tmplayer.ui.browse.ShelfMemo.chats = com.tmplayer.data.MemoryBudget.keptShelves(memory, tight)
         com.tmplayer.ui.browse.ShelfMemo.maxItems = com.tmplayer.data.MemoryBudget.shelfItems(memory, tight)

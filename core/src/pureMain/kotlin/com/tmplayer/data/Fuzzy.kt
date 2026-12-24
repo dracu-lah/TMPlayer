@@ -218,11 +218,21 @@ object Fuzzy {
         return found.all { it }
     }
 
+    /** The typed [query], read once for as many [score]s as there are names. */
+    internal fun prepare(query: String): Prepared = Prepared(query)
+
     /** [items] that answer [query], best first and otherwise in the order they arrived. */
     fun <T> rank(items: List<T>, query: String, key: (T) -> String): List<T> {
         if (query.isBlank()) return items
-        val prepared = Prepared(query)
+        val prepared = prepare(query)
         return ranked(items) { if (prepared.words.isEmpty()) 1 else score(fold(key(it)), prepared) }
+    }
+
+    /** [rank] of videos by [MediaItem.searchText], each folded once for all the words ever typed. */
+    internal fun rankVideos(items: List<MediaItem>, query: String): List<MediaItem> {
+        if (query.isBlank()) return items
+        val prepared = prepare(query)
+        return ranked(items) { if (prepared.words.isEmpty()) 1 else score(it.searchFolded, prepared) }
     }
 
     private inline fun <T> ranked(items: List<T>, score: (T) -> Int): List<T> = items

@@ -55,6 +55,31 @@ class ScaleCpuTest {
         assertTrue("grouping grows faster than the videos: $times", perItemLarge < perItemSmall * 8 + 0.05)
     }
 
+    /**
+     * The local search of 5,000 names as a word is typed that few names hold. "Before" asks the typed words of
+     * every field's text afresh, as [GlobalSearch.matchesLocally] did before it kept the folding.
+     */
+    @Test
+    fun `five thousand names are searched without folding them at every letter`() {
+        val typed = listOf("ha", "har", "harb", "harbo", "harbou")
+        fun old(items: List<MediaItem>) = typed.forEach { word ->
+            val text = GlobalSearch.parse(word).titleWords.joinToString(" ")
+            items.count { item ->
+                listOf(SeriesShelf.tileTitle(item), item.fileName, item.searchText).any { Fuzzy.score(it, text) > 0 }
+            }
+        }
+        fun now(items: List<MediaItem>) = typed.forEach { GlobalSearch.localVideos(items, GlobalSearch.parse(it, 2030)) }
+        repeat(3) { chat(2_000).let { old(it); now(it) } }
+        // Names that do not answer are the dear ones: every field is read for them.
+        val items = chat(5_000)
+        items.forEach { SeriesShelf.tileTitle(it) }
+        val before = timed { old(items) }
+        val first = timed { now(items) }
+        val again = timed { now(items) }
+        report("local search of 5,000 names, five searches: before $before ms, now $first ms, again $again ms")
+        assertTrue("kept folding is slower: $again against $before", again <= before + 50)
+    }
+
     @Test
     fun `home picks its chats out of three thousand quickly`() {
         val chats = (1L..3_000L).map { ChatSummary(it, "Chat $it", null, 0, ChatKind.Channel, isPinned = it in 11L..15L) }

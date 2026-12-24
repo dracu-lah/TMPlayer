@@ -119,24 +119,25 @@ object ChatSearch {
     fun matches(text: String, raw: String): Boolean = Fuzzy.starts(Fuzzy.fold(text), Fuzzy.Prepared(raw))
 
     /** [matches] over everything a search inside a chat is matched against ([MediaItem.searchText]). */
-    fun matches(item: MediaItem, raw: String): Boolean = matches(item.searchText, raw)
+    fun matches(item: MediaItem, raw: String): Boolean = Fuzzy.starts(item.searchFolded, Fuzzy.prepare(raw))
 
     /**
      * The videos of [chatId] (and [topicId], 0 for all) among [known] that answer [raw], best first,
      * each once by message id. What is already loaded, so it is shown before Telegram answers.
      */
     fun local(known: List<MediaItem>, chatId: Long, raw: String, topicId: Int = 0): List<MediaItem> {
-        if (Fuzzy.tokens(raw).isEmpty()) return emptyList()
+        val prepared = Fuzzy.prepare(raw)
+        if (prepared.plain.isEmpty()) return emptyList()
         val mine = known.asSequence()
             .filter { it.chatId == chatId && (topicId == 0 || it.topicId == topicId) }
             .distinctBy { it.messageId }
-            .filter { matches(it, raw) }
+            .filter { Fuzzy.starts(it.searchFolded, prepared) }
             .toList()
         return rank(mine, raw)
     }
 
     /** Telegram's answer ranked against what was typed, dropping what does not answer it at all. */
-    fun rank(items: List<MediaItem>, raw: String): List<MediaItem> = Fuzzy.rank(items, raw) { it.searchText }
+    fun rank(items: List<MediaItem>, raw: String): List<MediaItem> = Fuzzy.rankVideos(items, raw)
 
     /**
      * Pages of several spellings as one answer: each message once, ranked against what was typed,
