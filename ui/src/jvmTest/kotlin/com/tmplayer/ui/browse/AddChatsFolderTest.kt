@@ -13,6 +13,7 @@ import com.tmplayer.data.ChatSummary
 import com.tmplayer.data.FolderBook
 import com.tmplayer.data.FolderBooks
 import com.tmplayer.data.SettingsStore
+import com.tmplayer.i18n.L
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -168,10 +169,11 @@ class AddChatsFolderTest {
         model.done(chats)
         eventually { model.state.value.error != null }
         assertEquals(emptyList<AddedFolder>(), stored().folders)
-        addWholeFolder(store, FolderNoneAdded(5, "Woodwork", listOf(1L)), myId = { 0L })
-        runBlocking { delay(300) }
+        val said = java.util.Collections.synchronizedList(mutableListOf<String>())
+        addWholeFolder(store, FolderNoneAdded(5, "Woodwork", listOf(1L)), said::add, myId = { 0L })
+        eventually { said.toList() == listOf(L.chatsSomeNotLoaded) }
         assertEquals(emptyList<AddedFolder>(), stored().folders)
-        addWholeFolder(store, FolderNoneAdded(5, "Woodwork", listOf(1L)), myId = { 7L })
+        addWholeFolder(store, FolderNoneAdded(5, "Woodwork", listOf(1L)), said::add, myId = { 7L })
         eventually { stored().folders.singleOrNull()?.account == 7L }
     }
 

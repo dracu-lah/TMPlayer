@@ -257,7 +257,7 @@ fun ChatsPage(
                             com.tmplayer.ui.browse.EmptyTabNext.SearchAllChats -> state.searchEverywhere(query)
                             com.tmplayer.ui.browse.EmptyTabNext.ReadFoldersAgain -> model.retryFolders()
                             com.tmplayer.ui.browse.EmptyTabNext.AddFolder ->
-                                noneAdded?.let { com.tmplayer.ui.browse.addWholeFolder(state.settings, it) }
+                                noneAdded?.let { com.tmplayer.ui.browse.addWholeFolder(state.settings, it, toast) }
                             else -> {
                                 state.chatFilter = ChatFilter.All
                                 state.chatFolder = null

@@ -3504,13 +3504,14 @@ private fun EmptyTab(
     val icon = emptyTabIcon(tab, query, filter, history, folder = folderRead != null)
     // One decision for the three platforms (emptyTabNext): Search all chats for a search, Go to
     // Chats for every other tab that fills from them.
+    val folderToast = com.tmplayer.ui.components.rememberToast()
     when (com.tmplayer.ui.browse.emptyTabNext(tab, query, filter, history, folderRead, noneAdded != null)) {
         com.tmplayer.ui.browse.EmptyTabNext.AddFolder ->
             BigEmpty(
                 message,
                 icon = icon,
                 actionLabel = s.browseAddFolder,
-                onAction = { noneAdded?.let { addWholeFolder(SettingsStore(context), it) } },
+                onAction = { noneAdded?.let { addWholeFolder(SettingsStore(context), it, folderToast) } },
                 secondLabel = s.pickerChooseChats,
                 onSecondAction = { AddChatsRequest.ask() },
             )

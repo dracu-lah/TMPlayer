@@ -11,9 +11,12 @@ import com.tmplayer.data.ChatGate
 import com.tmplayer.data.FolderBooks
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.Td
+import com.tmplayer.i18n.L
 import com.tmplayer.platform.Background
 import com.tmplayer.ui.i18n.LocalStrings
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** A folder page with nothing on it because none of the folder's chats is added. */
 @Immutable
@@ -38,11 +41,17 @@ fun rememberFolderNoneAdded(folderId: Int?): FolderNoneAdded? {
 }
 
 /** "Add folder": the whole folder, beside the viewer's own picks. */
-fun addWholeFolder(settings: SettingsStore, folder: FolderNoneAdded, myId: suspend () -> Long = { Td.myId() }) {
+fun addWholeFolder(
+    settings: SettingsStore,
+    folder: FolderNoneAdded,
+    say: (String) -> Unit,
+    myId: suspend () -> Long = { Td.myId() },
+) {
     val known = FolderBooks.book.value.account
     Background.scope.launch {
         val account = known.takeIf { it != 0L } ?: myId()
         // With no account to tie it to, nothing is stored: the page keeps offering the folder.
+        if (account == 0L) return@launch withContext(Dispatchers.Main) { say(L.chatsSomeNotLoaded) }
         settings.addFolder(AddedFolder(folder.id, folder.name, account = account))
     }
 }
