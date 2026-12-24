@@ -73,3 +73,58 @@ test('a chat that is not added is in no chip, count or pick', async ({ page }) =
     await expect(page.locator('.search-field input')).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Your videos' })).toHaveCount(0)
 })
+
+test('Year and Genre come from the answers the cards asked for, on the chat and on Search (DSC-C)', async ({ page, context }) => {
+    await fakeCase(context, 'genres')
+    await page.route('**/tmdb/**', (route) => {
+        const url = new URL(route.request().url())
+        if (url.pathname !== '/tmdb/poster') return route.fulfill({ status: 404 })
+        const year = Number(url.searchParams.get('y')) || 2000
+        return route.fulfill({ json: { match: true, id: String(year), kind: 'film', title: `Paper Kite ${year}`, year, poster: null, genreIds: [35] } })
+    })
+    await page.setViewportSize({ width: 1280, height: 4000 })
+    await page.goto('/chats')
+    await page.getByRole('link', { name: /Quiet Room/ }).first().click()
+    await expect(page.getByRole('link', { name: /Paper Kite/ }).first()).toBeVisible({ timeout: 20_000 })
+
+    // The menu reads the genres as it opens; opened again until the cards' answers are all in.
+    const sort = page.getByRole('button', { name: /^Sort/ }).first()
+    await expect(async () => {
+        await sort.click()
+        await expect(page.getByRole('group', { name: 'Genre' })).toBeVisible({ timeout: 1000 })
+    }).toPass({ timeout: 20_000 })
+    await expect(page.getByRole('group', { name: 'Year' })).toBeVisible()
+    await page.getByRole('group', { name: 'Year' }).getByRole('menuitemradio', { name: '2005' }).click()
+    await expect(page.getByRole('link', { name: /Paper Kite/ })).toHaveCount(1)
+
+    await goInApp(page, '/search')
+    const chips = page.locator('.library-browse')
+    await chips.getByRole('button', { name: 'Genre' }).click()
+    await chips.getByRole('group', { name: 'Genre' }).getByRole('button', { name: 'Comedy' }).click()
+    await expect(page).toHaveURL(/\/search\?gen=\d+$/)
+    await expect(chips.locator('.search-count')).toHaveText('24 videos in your chats')
+})
+
+test('Read all videos in this chat reads to the start (DSC-G)', async ({ page }) => {
+    await page.goto('/chats')
+    await page.getByRole('link', { name: /Test Clips/ }).first().click()
+    await expect(page.getByRole('link', { name: /Reel/ }).first()).toBeVisible({ timeout: 20_000 })
+    const sort = page.getByRole('button', { name: /^Sort/ }).first()
+    const readAll = page.getByRole('menuitem', { name: 'Read all videos in this chat' })
+    await sort.click()
+    await readAll.click()
+    await expect(page.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0, { timeout: 20_000 })
+    await sort.click()
+    await expect(page.getByRole('menu')).toBeVisible()
+    await expect(readAll).toHaveCount(0)
+})
+
+test('the Home rows that start off show once switched on (DSC-F)', async ({ page }) => {
+    await page.goto('/')
+    await expect(page.getByRole('heading', { name: /Recently added/ })).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByRole('heading', { name: 'Unwatched videos' })).toHaveCount(0)
+    await page.goto('/settings/home')
+    await page.getByRole('button', { name: 'Show: Unwatched videos' }).click()
+    await page.goto('/')
+    await expect(page.getByRole('heading', { name: 'Unwatched videos' })).toBeVisible({ timeout: 20_000 })
+})
