@@ -1750,10 +1750,10 @@
     "pick_another": "Another one",
     "read_all": "Read all videos in this chat",
     "read_limit": "Showing your newest {count} videos.",
-    "session_note": "These are the videos listed here since this page was opened.",
     "read_stop": "Stop",
     "read_wait": "Telegram asked to slow down. Reading goes on in {time}.",
     "reading": "Reading: {count} so far",
+    "session_note": "These are the videos listed here since this page was opened.",
     "watched_all": "You have watched everything here."
   },
   "link": {

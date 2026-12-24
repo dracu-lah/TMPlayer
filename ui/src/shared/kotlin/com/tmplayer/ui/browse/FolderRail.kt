@@ -153,7 +153,7 @@ internal fun RailEntry(
             .focusRing(focused, round)
             .semantics(mergeDescendants = true) { selected = chosen }
             .clickable(interactionSource = interactions, indication = null, role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp), // size-ok: the rail row as Add chats drew it
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

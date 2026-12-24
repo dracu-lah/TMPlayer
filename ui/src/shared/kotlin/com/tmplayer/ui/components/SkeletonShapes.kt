@@ -272,7 +272,7 @@ fun RowSkeletons(
         repeat(rows.coerceIn(1, MAX_ROW_SKELETONS)) { index ->
             Row(
                 if (card) {
-                    Modifier.fillMaxWidth().clip(TmShape.Large).background(Tone.surface).padding(horizontal = 14.dp, vertical = 12.dp)
+                    Modifier.fillMaxWidth().clip(TmShape.Large).background(Tone.surface).padding(horizontal = 14.dp, vertical = 12.dp) // size-ok: the height of what it stands for
                 } else {
                     Modifier.fillMaxWidth()
                 },
@@ -314,8 +314,8 @@ fun HeroSkeleton(shimmer: Shimmer, modifier: Modifier = Modifier, pillHeight: Dp
             verticalArrangement = Arrangement.spacedBy(Space.X2),
         ) {
             // A shade of the art's own tone stands out from it, the way the real words do.
-            SkeletonBox(shimmer, Modifier.fillMaxWidth(0.8f).height(30.dp), TmShape.Small)
-            SkeletonBox(shimmer, Modifier.fillMaxWidth(0.5f).height(14.dp), TmShape.ExtraSmall)
+            SkeletonBox(shimmer, Modifier.fillMaxWidth(0.8f).height(30.dp), TmShape.Small) // size-ok: the height of what it stands for
+            SkeletonBox(shimmer, Modifier.fillMaxWidth(0.5f).height(14.dp), TmShape.ExtraSmall) // size-ok: the height of what it stands for
             SkeletonBox(shimmer, Modifier.padding(top = Space.X1).width(160.dp).height(pillHeight), CircleShape)
         }
     }

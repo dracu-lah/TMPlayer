@@ -66,7 +66,7 @@ fun PickCard(
 ) {
     val s = LocalStrings.current
     Dialog(onDismissRequest = onClose) {
-        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) { // size-ok: a dialog card, between Large and ExtraLarge
             val first = remember { FocusRequester() }
             LaunchedEffect(item == null) {
                 // The dialog's buttons are not laid out on its first frame: asked then, the remote is left on nothing.

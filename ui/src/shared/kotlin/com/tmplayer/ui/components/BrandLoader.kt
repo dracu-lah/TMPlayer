@@ -297,7 +297,7 @@ private class LoaderSizes(val gap: Dp, val side: Dp) {
 private val CARD = 128.dp
 
 /** The slider is the logo's blue, never the viewer's accent. */
-private val SLIDER = Color(0xFF2AABEE)
+private val SLIDER = Color(0xFF2AABEE) // size-ok: the logo's own blue
 
 private const val TV_SAFE = 0.05f
 

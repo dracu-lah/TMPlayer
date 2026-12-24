@@ -105,7 +105,7 @@ fun SeriesArt(
             // Above the episodes pill. No logo while the 18+ cover holds.
             val covered = com.tmplayer.ui.components.SensitiveGate.hidden(cover)
             // The episodes pill grows with the font size; the name stays clear of it.
-            val pillGrowth = with(androidx.compose.ui.platform.LocalDensity.current) { (16.sp.toDp() - 16.dp).coerceAtLeast(0.dp) }
+            val pillGrowth = with(androidx.compose.ui.platform.LocalDensity.current) { (16.sp.toDp() - 16.dp).coerceAtLeast(0.dp) } // size-ok: the pill label grows with the text
             com.tmplayer.ui.components.LandscapeMark(series.title, meta.takeUnless { covered }, Modifier.fillMaxSize(), bottomInset = EPISODES_PILL + 2.dp + pillGrowth)
         }
         val fraction = if (progress.total == 0) 0f else progress.watched.toFloat() / progress.total
@@ -121,7 +121,7 @@ fun SeriesArt(
                     .heightIn(min = EPISODES_PILL)
                     // A rounded fill, not a clip layer per tile; see TileBadge.
                     .background(TileBadgeFill, CircleShape)
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                    .padding(horizontal = 8.dp, vertical = 3.dp), // size-ok: the badge pill, tighter than the grid
             )
             if (fraction > 0f) ProgressLine(fraction, inset = inset)
         }
