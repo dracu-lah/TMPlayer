@@ -29,8 +29,8 @@ class FolderGateTest {
         dir.deleteRecursively()
     }
 
-    private fun book(members: List<Long>?, title: String = "Woodwork", id: Int = 5, account: Long = ME) =
-        FolderBook(listOf(BookFolder(ChatFolderSummary(id, title, "Custom", -1), members)), account)
+    private fun book(members: List<Long>?, title: String = "Woodwork", id: Int = 5, account: Long = ME, rules: Boolean = false) =
+        FolderBook(listOf(BookFolder(ChatFolderSummary(id, title, "Custom", -1), members, rules)), account)
 
     /** The app's own wiring: a store and the folder book on disk, followed by the gate. */
     private fun followed(choice: AddedChoice = picked, folders: FolderBook? = null): SettingsStore {
@@ -102,9 +102,16 @@ class FolderGateTest {
     }
 
     @Test
-    fun `a folder read half way, or gone, takes nothing away during use`() {
-        assertEquals(setOf(1L, 2L, 3L, 4L), show(book(listOf(1, 2, 3, 4))))
-        assertEquals(setOf(1L, 2L, 3L, 4L), show(book(listOf(3))))
+    fun `a chat taken out of a hand made folder, or the folder emptied, leaves at once`() {
+        assertEquals(setOf(1L, 2L, 3L, 4L), show(book(listOf(3, 4))))
+        assertEquals(setOf(1L, 2L, 4L), show(book(listOf(4))))
+        assertEquals(setOf(1L, 2L), show(book(emptyList())))
+    }
+
+    @Test
+    fun `a rule folder read half way, or gone, takes nothing away during use`() {
+        assertEquals(setOf(1L, 2L, 3L, 4L), show(book(listOf(1, 2, 3, 4), rules = true)))
+        assertEquals(setOf(1L, 2L, 3L, 4L), show(book(listOf(3), rules = true)))
         assertEquals(setOf(1L, 2L, 3L, 4L), show(book(null)))
         assertEquals(setOf(1L, 2L, 3L, 4L), show(FolderBook()))
     }
@@ -252,6 +259,14 @@ class FolderGateTest {
         assertEquals(listOf(AddedFolder(5, "Wood\twork", setOf(3L, 4L), account = 7)), back)
         val kept = listOf(followed.copy(leftOut = setOf(-100L, 2L)), AddedFolder(9, "two\nlines"))
         assertEquals(listOf(kept[0], AddedFolder(9, "two lines")), AddedFolders.decode(AddedFolders.encode(kept)))
+    }
+
+    @Test
+    fun `turning off All chats beside a followed folder adds no chat`() {
+        val saved = ChatSummary(ME, "Saved Messages", null, 0, ChatKind.Saved)
+        val all = picked.copy(mode = AddedMode.All, chats = emptyList())
+        assertEquals(emptyList<AddedChat>(), AddedChats.turningOffAll(all, listOf(saved), true).chats)
+        assertEquals(listOf(ME), AddedChats.turningOffAll(all.copy(folders = emptyList()), listOf(saved), true).chats.map { it.id })
     }
 
     @Test

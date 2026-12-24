@@ -104,9 +104,9 @@ object AddedChats {
     private var book = FolderBook()
 
     /**
-     * What each followed folder has added since the profile opened. It only grows while the folder
-     * stays followed, so a folder read half way, or a chat that leaves a rule folder ("Unread"),
-     * takes nothing away during use.
+     * What each followed rule folder ("Unread") has added since the profile opened. It only grows
+     * while the folder stays followed, so a chat that leaves it by its rules takes nothing away
+     * during use. A hand made folder is held by nothing: a chat taken out of it leaves at once.
      */
     private val held = HashMap<Int, MutableSet<Long>>()
     private var heldFor: AccountStamp? = null
@@ -191,9 +191,11 @@ object AddedChats {
         for (folder in answer.folders) {
             // Another account's: nothing of it stays, held or not.
             if (AddedFolders.foreign(folder, book)) held.remove(folder.id)
-            val seen = held.getOrPut(folder.id) { LinkedHashSet() }
-            seen += AddedFolders.members(folder, book)
-            seen.forEach { if (it !in folder.leftOut) all += it }
+            val entry = book.folder(folder.id)
+            if (entry?.rules == true) held.getOrPut(folder.id) { LinkedHashSet() } else if (entry?.members != null) held.remove(folder.id)
+            val now = AddedFolders.members(folder, book)
+            val seen = held[folder.id]?.also { it += now }
+            (seen ?: now).forEach { if (it !in folder.leftOut) all += it }
         }
         return all
     }
@@ -335,13 +337,14 @@ object AddedChats {
      * The answer once the viewer turns "All chats" off from a chat's menu: the picks kept beside the
      * switch come back, as when the picker's switch goes off ([ChatPicking.afterAllOff]): a chat the
      * viewer has since left is dropped once [listComplete], and with nothing kept the answer is Saved
-     * Messages, never an empty set. [choice] unchanged when the switch is not on.
+     * Messages, never an empty set; beside a followed folder that is not needed and nothing is
+     * added. [choice] unchanged when the switch is not on.
      */
     fun turningOffAll(choice: AddedChoice, everything: List<ChatSummary>, listComplete: Boolean): AddedChoice {
         if (choice.mode != AddedMode.All) return choice
         val titles = choice.chats.associate { it.id to it.title }
         val byId = everything.associateBy { it.id }
-        val back = ChatPicking.afterAllOff(choice.chats.mapTo(LinkedHashSet()) { it.id }, everything, listComplete)
+        val back = ChatPicking.afterAllOff(choice.chats.mapTo(LinkedHashSet()) { it.id }, everything, listComplete, choice.folders.isNotEmpty())
         return choice.copy(mode = AddedMode.Picked, chats = back.map { id -> AddedChat(id, byId[id]?.title ?: titles[id].orEmpty()) })
     }
 

@@ -7,7 +7,12 @@ package com.tmplayer.data
  * of the main list is loaded. Null means never read, which is not the same as an empty folder.
  */
 @androidx.compose.runtime.Immutable
-data class BookFolder(val info: ChatFolderSummary, val members: List<Long>? = null) {
+data class BookFolder(
+    val info: ChatFolderSummary,
+    val members: List<Long>? = null,
+    /** Telegram fills it by rules (all channels, not read), as last read; not kept on disk. */
+    val rules: Boolean = false,
+) {
     val id: Int get() = info.id
 }
 
@@ -40,12 +45,13 @@ data class FolderBook(
      */
     fun withInfo(infos: List<ChatFolderSummary>): FolderBook {
         val known = folders.associateBy { it.id }
-        return capped(infos.map { BookFolder(it, known[it.id]?.members) }).copy(account = account)
+        return capped(infos.map { BookFolder(it, known[it.id]?.members, known[it.id]?.rules == true) }).copy(account = account)
     }
 
     /** [members] as just read. A folder absent from the map (a failed read) keeps what it had. */
-    fun withMembers(members: Map<Int, List<Long>>): FolderBook =
-        capped(folders.map { folder -> members[folder.id]?.let { folder.copy(members = it) } ?: folder }).copy(account = account)
+    fun withMembers(members: Map<Int, List<Long>>, rules: Set<Int> = emptySet()): FolderBook = capped(
+        folders.map { folder -> members[folder.id]?.let { folder.copy(members = it, rules = folder.id in rules) } ?: folder },
+    ).copy(account = account)
 
     /** This book as [id]'s: another account's members are dropped. 0, not known, changes nothing. */
     fun ownedBy(id: Long): FolderBook = when {
