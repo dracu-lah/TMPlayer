@@ -162,6 +162,9 @@ object EpisodeNeighbours {
             // Not a show, but a numbered course: "Lecture 5", "Part 3", "Day 14". The search is for
             // the course's name, and empty when there is none, which lists the chat plainly.
             ?: LessonSteps.lessonOf(item)?.searchFor
+            // A film in parts, so the player looks for the next one; a bare "001.mkv" lists the chat plainly.
+            ?: item.parsedName.takeIf { it.part != null }?.title
+            ?: "".takeIf { SplitPieces.bareNumber(item.fileName) != null }
     }
 
     /**

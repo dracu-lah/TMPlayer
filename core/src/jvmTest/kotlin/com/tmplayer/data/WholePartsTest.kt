@@ -83,7 +83,7 @@ class WholePartsTest {
         val items = listOf(file(10, "001.mkv", 2000 * mb, 7200), file(11, "002.mkv", 2000 * mb, 0), file(12, "003.mkv", 90 * mb, 0))
         val joined = SplitPieces.join(items.reversed()).single()
         assertEquals(listOf("001.mkv", "002.mkv", "003.mkv"), joined.pieces.map { it.fileName })
-        assertEquals(3, SplitPieces.report(joined).playable)
+        assertEquals(3, SplitPieces.report(joined)!!.playable)
         assertEquals(3, SplitPieces.forPlayer(joined.pieces).size)
         assertEquals(1, SplitPieces.join(SplitPieces.join(items)).size)
     }

@@ -176,6 +176,7 @@ object MediaMapper {
         val item = video(message)
             ?.let { if (topic != 0) it.copy(topicId = topic) else it }
             ?.let { if (message.mediaAlbumId != 0L) it.copy(albumId = message.mediaAlbumId) else it }
+            ?.copy(senderId = senderOf(message.senderId))
             ?.let { if (marked) it.copy(sensitive = true) else it }
             ?: return null
         return when (ContentProtection.verdict(message.canBeSaved, chatProtected, selfDestructs = false)) {
@@ -187,6 +188,11 @@ object MediaMapper {
                 item.copy(canBeSaved = false)
             }
         }
+    }
+
+    private fun senderOf(sender: dev.g000sha256.tdl.dto.MessageSender): Long = when (sender) {
+        is dev.g000sha256.tdl.dto.MessageSenderUser -> sender.userId
+        is dev.g000sha256.tdl.dto.MessageSenderChat -> sender.chatId
     }
 
     private fun video(message: Message): MediaItem? = when (val content = message.content) {

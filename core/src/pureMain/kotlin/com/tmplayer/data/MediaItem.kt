@@ -136,6 +136,11 @@ data class MediaItem(
      * it for drawing or keeping: [thumbnailKey] is the one to use, empty for a protected video.
      */
     internal val pictureKey: String = "",
+    /**
+     * Who posted it, a user's or a chat's id, or 0 where unknown (the web app, the Home cache).
+     * Only tells bare numbered files of two senders apart ([SplitPieces.join]); not part of equality.
+     */
+    val senderId: Long = 0,
 ) {
     /**
      * Telegram's stable id of the picture [thumbnailFileId] names (`file.remote.uniqueId`), or empty
