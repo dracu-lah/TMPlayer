@@ -1,5 +1,7 @@
 package com.tmplayer.player
 
+import com.tmplayer.data.CacheShelf
+
 /**
  * How much of a partially downloaded Telegram file can be read right now.
  *
@@ -210,7 +212,9 @@ object LowStorageWindow {
         val here = held.firstOrNull { offset >= it.start && offset < it.end }
         if (here != null) {
             val spare = (budget - counted(held, indexStart, size)).coerceAtLeast(0)
-            val shortEnd = if (size > 0) minOf(size, here.end + spare) else here.end + spare
+            // Never more than a window in one request: ranges merged by many seeks can run for
+            // gigabytes, of which only scraps are on the disk.
+            val shortEnd = minOf(if (size > 0) minOf(size, here.end + spare) else here.end + spare, offset + window)
             if (shortEnd - offset > ROLL_MARGIN_BYTES) {
                 return Request(shortEnd - offset, deleteFirst = false, ranges = merge(held + Range(offset, shortEnd)))
             }
@@ -226,18 +230,47 @@ object LowStorageWindow {
     fun keepBudget(window: Long): Long = 2 * window + SLACK_BYTES
 
     /**
-     * [plan] for a file that is being played: it asks for a delete only when the ranges held pass
-     * [keepBudget]. Below that, what would have been a delete and restart (a roll, a seek past the
-     * window) goes out as a plain request from [offset] with the old ranges kept, so the stretch
-     * being read is not thrown away under the player (RZ9D and RAYD logs, 2026-12-21: "deleting
-     * file ... to restart" 6 s after start). The disk is thus bounded by [keepBudget] plus one
-     * window, not by the film.
+     * What the disk says at the moment of a request, null where it cannot be told.
+     *
+     * @property held the bytes of the file really on the disk (TDLib's downloaded size).
+     * @property free what the volume has left.
+     * @property ready the bytes already there in one stretch from the requested offset on.
      */
-    fun planKeeping(ranges: List<Range>, offset: Long, size: Long, window: Long, roll: Boolean = false, indexStart: Long = NO_INDEX): Request {
+    data class Disk(val held: Long? = null, val free: Long? = null, val ready: Long = 0) {
+        /** What a request for [limit] bytes can add to the disk. */
+        fun fresh(limit: Long): Long = limit - ready.coerceIn(0, limit)
+
+        /** Whether fetching [fresh] bytes would eat into the space kept clear. */
+        fun fills(fresh: Long): Boolean =
+            fresh > 0 && free != null && free >= 0 && free - fresh < CacheShelf.HEADROOM_BYTES
+    }
+
+    /**
+     * [plan] for a file that is being played: it asks for a delete only when what the file really
+     * holds on the disk, plus what this request can add, passes [keepBudget], or would eat into
+     * the free space kept clear ([CacheShelf.HEADROOM_BYTES]). Below that, what would have been a
+     * delete and restart (a roll, a seek past the window) goes out as a plain request from
+     * [offset] with the old ranges kept, so the stretch being read is not thrown away under the
+     * player (RZ9D and RAYD logs, 2026-12-21: "deleting file ... to restart" 6 s after start).
+     *
+     * [Disk.held] counts and not the ranges: each far seek asks for a whole window and may fetch a
+     * few megabytes of it, and counting the asked ranges deleted the file at the second far seek.
+     * With no figure (null, or nothing above 0) the ranges stand in, which can only overstate.
+     * The disk is looked at whatever [plan] said, ranges being only what was asked for. Each
+     * request is bounded by the window, so the disk stays within [keepBudget], not the film.
+     */
+    fun planKeeping(ranges: List<Range>, offset: Long, size: Long, window: Long, roll: Boolean = false, indexStart: Long = NO_INDEX, disk: Disk = Disk()): Request {
         val asked = plan(ranges, offset, size, window, roll, indexStart)
+        val real = disk.held?.takeIf { it > 0 }
+        val held = real ?: bytes(ranges)
+        val fresh = disk.fresh(asked.limit)
+        // The ranges standing in for the disk only ever turn down what [plan] would delete for.
+        val over = fresh > 0 && held > keepBudget(window) - fresh && (real != null || asked.deleteFirst)
+        val wanted = Range(offset, offset + asked.limit)
+        // With nothing held there is nothing a delete would free.
+        if ((over || disk.fills(fresh)) && held > 0) return Request(asked.limit, deleteFirst = true, ranges = listOf(wanted))
         if (!asked.deleteFirst) return asked
-        if (bytes(ranges) + asked.limit > keepBudget(window)) return asked
-        return Request(asked.limit, deleteFirst = false, ranges = merge(ranges + Range(offset, offset + asked.limit)))
+        return Request(asked.limit, deleteFirst = false, ranges = merge(ranges + wanted))
     }
 
     /**
@@ -301,11 +334,18 @@ object LowStorageWindow {
     }
 
     /**
-     * Whether a probe of `[start, end)` (a small fetch of its own, see `TdByteWindow`) still keeps
-     * what [ranges] hold within the window and its slack, the known index aside ([counted]).
+     * Whether a probe of `[start, end)` (a small fetch of its own, see `TdByteWindow`) keeps the
+     * disk within its limit: by what is really held and free, as [planKeeping] judges, or with no
+     * figure held by what [ranges] ask for, within the window and its slack, the known index aside
+     * ([counted]).
      */
-    fun probeFits(ranges: List<Range>, start: Long, end: Long, size: Long, window: Long, indexStart: Long = NO_INDEX): Boolean =
-        counted(ranges + indexRange(start, end, size, indexStart), indexStart, size) <= window + SLACK_BYTES
+    fun probeFits(ranges: List<Range>, start: Long, end: Long, size: Long, window: Long, indexStart: Long = NO_INDEX, disk: Disk = Disk()): Boolean {
+        val fresh = disk.fresh((end - start).coerceAtLeast(0))
+        if (disk.fills(fresh)) return false
+        val held = disk.held?.takeIf { it > 0 }
+            ?: return counted(ranges + indexRange(start, end, size, indexStart), indexStart, size) <= window + SLACK_BYTES
+        return fresh == 0L || held <= keepBudget(window) - fresh
+    }
 
     /**
      * The range held for `[start, end)` read as an index: up to the end of the file when it lies
