@@ -2,7 +2,7 @@
 import { createResource, createSignal, onCleanup } from 'solid-js'
 import { call } from '../tg/rpc'
 import { onBackOnline } from '../net'
-import { addedIds, addedMode, addedView, progress } from '../store'
+import { addedIds, addedMode, addedView, follows, progress } from '../store'
 
 /**
  * `words` are what is searched (blank asks nothing); `everyChat` widens one ask to every chat.
@@ -19,10 +19,10 @@ export function useVideoSearch(words: () => string | undefined, everyChat: () =>
         () => {
             const q = words()?.trim()
             // The added chats travel with every ask, even one the gate itself did not change (a watched tick): `addedView()` is cheap.
-            return q ? ([q, addedMode(), [...(addedIds() ?? [])].join(), everyChat()] as const) : false
+            return q ? ([q, addedMode(), [...(addedIds() ?? [])].join(), follows().through.join(), everyChat()] as const) : false
         },
         // A search names the video the viewer is after, so the size floor stands aside for it (as the apps' chat search).
-        async ([q, , , wide]) => {
+        async ([q, , , , wide]) => {
             asking?.abort()
             const ask = new AbortController()
             asking = ask

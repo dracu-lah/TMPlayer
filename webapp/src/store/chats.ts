@@ -3,7 +3,8 @@
 import { createSignal } from 'solid-js'
 import { cleanHomeChats, type HomeChatRow } from '../ui/stored'
 import { cleanPref, isDefault, type ChatPref } from '../ui/filterPref'
-import { all, read, remove, write } from './kv'
+import { all, read, readStored, remove, write } from './kv'
+import { NO_FOLLOWS, readFollows, type BookFolder, type Follows } from '../ui/follows'
 
 // Starred chats
 
@@ -95,37 +96,7 @@ export const chatsGated = () => addedMode() === 'unanswered' && !chatsGateWaived
 export const ADDED_FOLDERS = 'added_folders'
 export const FOLDER_BOOK = 'folder-book'
 
-/** A folder's members as last read; `rules` when Telegram fills it by kind. */
-export interface BookFolder {
-    id: number
-    title: string
-    members?: number[]
-}
-
-export interface Follows {
-    stored: string
-    /** The Telegram user id the members were read on; 0 while never read. */
-    account: number
-    folders: BookFolder[]
-    /** The folders followed now, and the chats they show. */
-    on: number[]
-    through: number[]
-}
-
-export const NO_FOLLOWS: Follows = { stored: '', account: 0, folders: [], on: [], through: [] }
-
-/** What the browser kept, or nothing: a value that does not hold up follows no folder. */
-export function readFollows(stored: unknown, book: unknown): Follows {
-    if (typeof stored !== 'string' || !stored) return NO_FOLLOWS
-    const o = (book && typeof book === 'object' ? book : {}) as Record<string, unknown>
-    const nums = (v: unknown) => (Array.isArray(v) ? v.filter((n): n is number => Number.isSafeInteger(n)) : [])
-    const folders = (Array.isArray(o.folders) ? o.folders : []).flatMap((f): BookFolder[] => {
-        const e = (f && typeof f === 'object' ? f : {}) as Record<string, unknown>
-        if (!Number.isSafeInteger(e.id) || typeof e.title !== 'string') return []
-        return [{ id: e.id as number, title: e.title, ...(Array.isArray(e.members) ? { members: nums(e.members) } : {}) }]
-    })
-    return { stored, account: Number.isSafeInteger(o.account) ? (o.account as number) : 0, folders, on: nums(o.on), through: nums(o.through) }
-}
+export { NO_FOLLOWS, readFollows, type BookFolder, type Follows }
 
 const [follows, setFollowsSignal] = createSignal<Follows>(NO_FOLLOWS)
 export { follows, setFollowsSignal }
@@ -142,6 +113,17 @@ export function setFollows(next: Follows) {
     const { stored, ...book } = next
     write(ADDED_FOLDERS, stored)
     write(FOLDER_BOOK, book)
+}
+
+/** The follows as the browser keeps them now, for a tab whose own copy may be old; a change made here while reading stands. */
+export async function rereadFollows(): Promise<Follows> {
+    const was = follows()
+    const [stored, book] = await Promise.all([readStored(ADDED_FOLDERS), readStored(FOLDER_BOOK)])
+    if (follows() === was) {
+        const next = readFollows(stored, book)
+        if (JSON.stringify(next) !== JSON.stringify(was)) setFollowsSignal(next)
+    }
+    return follows()
 }
 
 let union: { ticks: ReadonlySet<number> | null; through: readonly number[]; all: ReadonlySet<number> } | null = null

@@ -50,6 +50,7 @@ export {
     addedChats,
     follows,
     setFollows,
+    rereadFollows,
     type Follows,
     type BookFolder,
     type AddedChat,

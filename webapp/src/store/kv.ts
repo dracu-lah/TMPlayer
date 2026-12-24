@@ -125,6 +125,16 @@ export async function removedAt(key: string): Promise<number | undefined> {
     return typeof at === 'number' ? at : undefined
 }
 
+/** What the database holds now, past the session's copy (which another tab does not reach); the copy where it cannot be read. */
+export async function readStored(key: string): Promise<unknown> {
+    if (!db) return memory.get(key)
+    try {
+        return await stored((s) => get<unknown>(stor(key), s))
+    } catch {
+        return memory.get(key)
+    }
+}
+
 export function write(key: string, value: unknown) {
     if (!writesOpen()) return
     // A line put (back) is newer than any removal of it: an Undo must not be taken off again by a sync.

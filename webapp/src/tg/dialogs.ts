@@ -27,7 +27,6 @@ export function forgetDialogs() {
     folders = []
     facts.clear()
     held.clear()
-    titles.clear()
     epoch++
 }
 
@@ -273,14 +272,11 @@ export async function rankChats(query: string): Promise<number[]> {
 
 /** What each rule folder ("Unread") has added since the page opened: a chat that leaves it by its rules stays until then. */
 const held = new Map<number, Set<number>>()
-/** The folders' names a moment ago, to see a rename happen. */
-const titles = new Map<number, string>()
-
 /**
  * Every folder as Telegram lists it, with the members of the `wanted` ones (core's followFolders reads this).
  * Null while the chat list answers empty: that early, nothing may be told from it.
  */
-export async function folderMembers(tg: TelegramClient, wanted: ReadonlySet<number>): Promise<(BookFolder & { was?: string })[] | null> {
+export async function folderMembers(tg: TelegramClient, wanted: ReadonlySet<number>): Promise<BookFolder[] | null> {
     const main = await chatList(tg, false, () => {})
     if (!main.length) return null
     await folderList(tg)
@@ -289,9 +285,7 @@ export async function folderMembers(tg: TelegramClient, wanted: ReadonlySet<numb
     const all = read.some((f) => wantsArchive(f, main)) ? [...main, ...(await archivedList(tg, () => {}))] : main
     const unknown = factsOf(null)
     return listed.map((f) => {
-        const before = titles.get(f.id)
-        titles.set(f.id, f.title)
-        const entry = { id: f.id, title: f.title, ...(before !== undefined && before !== f.title ? { was: before } : {}) }
+        const entry = { id: f.id, title: f.title }
         if (!wanted.has(f.id)) return entry
         const now = all.filter((c) => inFolder(f, c, facts.get(c.id) ?? unknown)).map((c) => c.id)
         if (!(f.contacts || f.nonContacts || f.groups || f.channels || f.bots)) {

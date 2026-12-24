@@ -23,7 +23,7 @@ import { Icon } from '../ui/Icon'
 import { EmptyState } from '../ui/EmptyState'
 import { PageBar } from '../ui/PageBar'
 import { VirtualGrid, type GridLayout } from '../ui/VirtualGrid'
-import { adding, afterAllOff, allTicked, changed, counted, freshTicks, headStart, needsConfirm, pickRows, refine, RECOMMEND_BY_MS, savedId, scanOrder, SCOPES, selectAll, visibleIds, type Band, type PickRow, type Scope, type Suggestion } from '../ui/picking'
+import { adding, afterAllOff, allTicked, changed, counted, freshTicks, headStart, needsConfirm, pickRows, refine, RECOMMEND_BY_MS, savedId, scanOrder, SCOPES, visibleIds, type Band, type PickRow, type Scope, type Suggestion } from '../ui/picking'
 import { COUNT_DWELL_MS, createCountPlan } from '../ui/pickCount'
 import { createDwell } from '../ui/dwell'
 import { REFUSED, UNKNOWN } from '../tg/counts'
@@ -111,6 +111,8 @@ export function AddChats() {
         setUnticked(new Set([...unticked(), ...ids]))
         setTicked(new Set([...ticked()].filter((id) => !ids.has(id))))
     }
+    // Select all writes a pick only for a row not ticked yet: a followed chat stays the folder's.
+    const pickUnshown = () => pickOn(visible().filter((id) => !shown().has(id)))
     let seeded = false
     const [seededNow, setSeededNow] = createSignal(false)
     // "All chats" (HX86): every chat counts, the ticks are disabled but kept, and off brings them back.
@@ -377,7 +379,7 @@ export function AddChats() {
         if (needsConfirm(n)) {
             setAsking(n)
             confirmAll.showModal()
-        } else pickOn(selectAll(shown(), visible()))
+        } else pickUnshown()
     }
     const allOn = () => allTicked(shown(), visible())
     onMount(() => {
@@ -426,7 +428,7 @@ export function AddChats() {
         const chosen = [...ticked()].map((chatId) => ({ chatId, title: byId.get(chatId) ?? oldNames.get(chatId) ?? '' }))
         setAddedChats(chosen, allChats())
         if (!allChats()) {
-            leaveOut(unticked())
+            leaveOut(ticked(), unticked())
             void followFolders({ ticked: [...ticked()], unticked: [...unticked()] })
         }
         leaving = true
@@ -474,7 +476,7 @@ export function AddChats() {
                         )}
                     </For>
                 </div>
-                <button class="link" type="button" onClick={() => { touched = true; if (allOn()) pickOff(visible()); else selectAllNow() }} disabled={!visible().length || allChats()}>
+                <button class="link" type="button" onClick={() => { touched = true; if (allOn()) pickOff(new Set(visible().filter((id) => shown().has(id)))); else selectAllNow() }} disabled={!visible().length || allChats()}>
                     {allOn() ? t('common.clear') : t('browse.select_all')}
                 </button>
             </div>
@@ -546,7 +548,7 @@ export function AddChats() {
                         type="button"
                         onClick={() => {
                             confirmAll.close()
-                            pickOn(selectAll(shown(), visible()))
+                            pickUnshown()
                         }}
                     >
                         {t('browse.select_all')}

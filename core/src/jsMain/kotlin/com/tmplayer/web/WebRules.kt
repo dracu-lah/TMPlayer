@@ -1442,12 +1442,11 @@ fun playerKeyAction(
 // Folders added whole ([AddedFolders], the apps' FolderBook): the page keeps the follows as the
 // apps' `added_folders` text, and the members read last beside them. The web has no kids lock.
 
-/** One folder's chats: [members] null when they were not read; [was] its name a moment ago. */
+/** One folder's chats: [members] null when they were not read. */
 external interface WebBookFolder {
     val id: Double
     val title: String
     val members: Array<Double>?
-    val was: String?
 }
 
 /** What the viewer just did: a folder's switch on ([add]) or off ([drop]), and the picker's Done. */
@@ -1494,10 +1493,9 @@ fun followFolders(
     val titles = now.associate { it.id.toInt() to it.title }
     val fresh = now.mapNotNull { f -> f.members?.let { m -> f.id.toInt() to m.map { it.toLong() } } }.toMap()
     var follows = AddedFolders.decode(stored)
-    if (listed) {
-        val renamed = now.mapNotNull { f -> f.was?.let { f.id.toInt() to (it to f.title) } }.toMap()
-        follows = AddedFolders.listed(follows, titles.keys, renamed)
-    }
+    // The web sees no rename happen (nothing tells it of folder changes), so every new name is told
+    // apart by its chats ([AddedFolders.settled]).
+    if (listed) follows = AddedFolders.listed(follows, titles.keys, emptyMap())
     val settled = AddedFolders.settled(follows, old, titles, fresh, me)
     follows = settled.followed
     edit.drop?.let { id -> follows = follows.filter { it.id != id.toInt() } }
