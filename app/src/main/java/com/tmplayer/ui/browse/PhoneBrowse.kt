@@ -118,6 +118,8 @@ internal fun PhoneBrowse(
     sections: List<BrowseSection>,
     /** The active filter chip on the Chats page, carried into search when opened from its top bar (T2.4). */
     chatFilter: ChatFilter = ChatFilter.All,
+    /** The folder chip chosen there, carried the same way. */
+    chatFolder: Int? = null,
     favourites: Set<Long>,
     downloadCount: Int,
     updateVersion: String?,
@@ -282,8 +284,10 @@ internal fun PhoneBrowse(
         searchOpen = true
     }
     val currentChatFilter by rememberUpdatedState(chatFilter)
+    val currentChatFolder by rememberUpdatedState(chatFolder)
     val openChatsSearch = {
         search.setChatsFirst(true, searchChatTypeOf(currentChatFilter))
+        currentChatFolder?.let(search::setFolder)
         searchText = searchText.copy(selection = TextRange(0, searchText.text.length))
         searchOpen = true
     }

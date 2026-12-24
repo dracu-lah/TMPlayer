@@ -1040,6 +1040,7 @@ internal fun BrowseScreen(
                             tvChatsVideoRows(
                                 query = query,
                                 filter = chatFilter,
+                                folder = chatFolder,
                                 source = videoSearch,
                                 onSearched = onSearched,
                                 chats = data.chats,
@@ -1259,6 +1260,7 @@ internal fun BrowseScreen(
             },
             sections = sections,
             chatFilter = chatFilter,
+            chatFolder = chatFolder,
             favourites = favorites,
             downloadCount = downloadCount,
             updateVersion = updateVersion,
