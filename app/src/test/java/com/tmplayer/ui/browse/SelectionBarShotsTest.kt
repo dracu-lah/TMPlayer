@@ -80,9 +80,14 @@ class SelectionBarShotsTest {
         for (node in nodes) {
             val layouts = mutableListOf<TextLayoutResult>()
             node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
-            assertTrue("$words is cut", layouts.none { it.hasVisualOverflow || (0 until it.lineCount).any(it::isLineEllipsized) })
+            assertTrue("$words is cut", layouts.none { it.isCut() })
+            assertTrue("$words is clipped", node.size.width <= node.boundsInRoot.width + 1f)
         }
     }
+
+    /** Not `hasVisualOverflow`: the semantics layout reports it for a whole one-line text too. */
+    private fun TextLayoutResult.isCut(): Boolean = didOverflowHeight || multiParagraph.didExceedMaxLines ||
+        (0 until lineCount).any { isLineEllipsized(it) || getLineRight(it) - getLineLeft(it) > size.width + 1f }
 
     /** Every button has a spoken name, is 48 dp to touch, stays on the screen and lies on no other. */
     private fun checkButtons(density: Float, width: Int) {

@@ -160,7 +160,9 @@ class SelectManyTest {
             rule.onAllNodes(isRoot()).let { roots -> roots[roots.fetchSemanticsNodes().lastIndex] }.performKeyInput { pressKey(key) }
             rule.waitForIdle()
         }
-        press(Key.Menu)
+        // To the card: the one-time tip over it is a window of its own that takes no keys on a device.
+        rule.onAllNodes(androidx.compose.ui.test.isFocused() and hasText(name, substring = true))[0].performKeyInput { pressKey(Key.Menu) }
+        rule.waitForIdle()
         runCatching { rule.waitUntil(30_000) { count(hasText(L.browseSelect)) > 0 } }.onFailure {
             val roots = rule.onAllNodes(isRoot())
             throw AssertionError((0 until roots.fetchSemanticsNodes().size).joinToString("\n") { n -> "ROOT $n " + roots[n].printToString(12).lines().filter { "Text =" in it || "Focused = 'true'" in it }.joinToString(";") { l -> l.trim() } }, it)
