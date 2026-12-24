@@ -201,6 +201,8 @@ class SeriesWatch(
      * [NewEpisodes.touchTimes]). Only the "New" badge reads it; without it no show is new.
      */
     val touchedAt: (MediaItem) -> Long? = { null },
+    /** [com.tmplayer.data.ProgressKeys.of] of every video started or watched, for the Search page's Unwatched. */
+    val seen: Set<String> = emptySet(),
 ) {
     private val onList = finished
     val finished: (MediaItem) -> Boolean = { item -> Watching.counts(onList(item), point(item)) }
