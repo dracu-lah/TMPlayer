@@ -113,6 +113,9 @@ echo "Built from $expect_commit on $(info built), unit tests $(info tests)"
 if [ "$platform" = android ]; then
   "$root/scripts/verify-apk-signer.sh" "$work/TMPlayer-$v-universal.apk" "$v" "$code"
   "$root/scripts/check-16kb.sh" "$work/TMPlayer-$v-universal.apk"
+  # release.yml skips both for a prebuilt APK: method sizes and the baseline profile, off R8's mapping.
+  python3 -I "$root/scripts/perf/check-method-size.py" "$work/TMPlayer-$v-universal.apk" "$work/mapping-$v.txt"
+  python3 -I "$root/scripts/perf/check-profile.py" "$work/TMPlayer-$v-universal.apk" "$work/mapping-$v.txt" "$root/app/src/main/baseline-prof.txt"
   mkdir -p "$dir/dist" "$dir/mapping"
   mv "$work/TMPlayer-$v-universal.apk" "$dir/dist/"
   mv "$work/mapping-$v.txt" "$dir/mapping/"
