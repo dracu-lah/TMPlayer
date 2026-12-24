@@ -17,6 +17,7 @@ import com.tmplayer.data.EarlyHome
 import com.tmplayer.data.HomeCache
 import com.tmplayer.data.PendingPress
 import com.tmplayer.ui.components.PlayPress
+import com.tmplayer.ui.components.StartLoader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -43,8 +44,6 @@ fun rememberEarlyHome(
     auth: AuthState,
     appLocked: Boolean,
     blocked: Boolean,
-    /** The disk was looked at for a saved Home, found or not: a real step of the start (SL-1). */
-    onLooked: () -> Unit = {},
 ): Boolean {
     var firstFrameDrawn by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -56,7 +55,8 @@ fun rememberEarlyHome(
         haveRows = withContext(Dispatchers.IO) {
             runCatching { HomeCache.load()?.isEmpty == false }.getOrDefault(false)
         }
-        onLooked()
+        // The disk was looked at for a saved Home, found or not: a real step of the start (SL-1).
+        StartLoader.savedHomeRead = true
     }
     val kidsRead by ChatGate.loaded.collectAsState()
     val addedRead by AddedChats.loaded.collectAsState()

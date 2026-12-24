@@ -90,6 +90,12 @@ object StartLoader {
     var done by mutableStateOf(false)
         private set
 
+    /**
+     * The disk was looked at for a saved Home. Kept here and not as a state of the Android root:
+     * one more local there made R8 write a method ART refuses to load (VerifyError at start).
+     */
+    var savedHomeRead by mutableStateOf(false)
+
     internal var value by mutableFloatStateOf(0f)
     internal var alpha by mutableFloatStateOf(1f)
 
@@ -132,6 +138,7 @@ object StartLoader {
         word = false
         run = 0
         hosts = 0
+        savedHomeRead = false
     }
 }
 
