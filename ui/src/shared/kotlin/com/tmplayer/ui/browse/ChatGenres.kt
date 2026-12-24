@@ -5,7 +5,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import com.tmplayer.data.LibraryIndex
-import com.tmplayer.data.LibraryResult
+import com.tmplayer.data.LibraryRules
 import com.tmplayer.data.VideoFacets
 import com.tmplayer.online.Genre
 import com.tmplayer.ui.i18n.LocalStrings
@@ -24,10 +24,7 @@ fun rememberChatGenres(chatId: Long): ChatGenres {
     val version by LibraryIndex.version.collectAsState()
     val held by produceState(ChatGenres(), chatId, version, s) {
         val (known, bits) = LibraryIndex.chatGenres(chatId)
-        val counts = HashMap<Int, Int>()
-        for (mask in bits.values) for (genre in Genre.entries) if (mask and (1L shl genre.bit) != 0L) counts[genre.bit] = (counts[genre.bit] ?: 0) + 1
-        val result = LibraryResult.NONE.copy(known = known, withGenre = bits.size, genres = counts)
-        value = ChatGenres(bits, genreChoices(result) { genreName(it, s) })
+        value = ChatGenres(bits, LibraryRules.genreChoices(known, bits.size, LibraryRules.genreCounts(bits.values)) { genreName(it, s) })
     }
     return held
 }
