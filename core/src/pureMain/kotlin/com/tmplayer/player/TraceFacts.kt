@@ -60,7 +60,7 @@ object TraceFacts {
         "Counters" to listOf(
             "cnt.rendered", "cnt.dropped", "cnt.skipped", "cnt.dropRun", "cnt.toKeyframe", "cnt.offsetUs", "cnt.inits", "cnt.releases",
         ),
-        "Timings" to listOf("t.open", "t.firstFrame", "t.seek", "t.seekFrame", "t.decoderInit"),
+        "Timings" to listOf("t.open", "t.firstFrame", "t.seek", "t.seekFrame", "t.decoderInit", "t.rebufferWait"),
         "Format" to listOf(
             "fmt.container", "fmt.codecs", "fmt.size", "fmt.fps", "fmt.bitrate", "fmt.depth", "fmt.color", "fmt.dv",
             "fmt.audio", "fmt.channels", "fmt.passthrough",
