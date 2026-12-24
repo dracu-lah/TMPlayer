@@ -304,6 +304,13 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
                 // The star says it, filled or not; a message about it would only repeat that.
                 onToggleFavourite = { scope.launch { state.settings.toggleFavorite(chat.id) } },
                 onSort = { sorting = true },
+                // Play all again in the chat's bar (M11), one press from the chat.
+                onPlayAll = (ui as? UiState.Content)?.value?.items?.firstOrNull()?.let { first ->
+                    {
+                        com.tmplayer.data.PlayAll.arm(com.tmplayer.data.PlayAll.Request(first.chatId, first.messageId, com.tmplayer.data.PlayAll.Mode.Chat))
+                        state.openPlayer(first, startFromBeginning = false)
+                    }
+                },
                 sortAnchor = sortAnchor,
                 filtered = filtersOn,
             )
@@ -607,8 +614,8 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
                     sorting = false
                     if (picked != sort) sortScope.launch { state.settings.setVideoSort(chat.id, picked) }
                 },
+                // A filter keeps the menu open, the grid changing behind it; a sort closes it (M11).
                 onFilter = { picked ->
-                    sorting = false
                     filterPaused = false
                     if (picked != filter) sortScope.launch { state.settings.setVideoFilter(chat.id, picked) }
                 },
@@ -646,7 +653,6 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
                 facets = facets,
                 languages = gridLanguages,
                 onFacets = { picked ->
-                    sorting = false
                     filterPaused = false
                     if (picked != facets) sortScope.launch { state.settings.setVideoFacets(chat.id, picked) }
                 },

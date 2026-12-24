@@ -3614,6 +3614,7 @@
     "favourites_empty": "Žádný chat nemá hvězdičku",
     "find_setting": "Najít nastavení",
     "find_voice_prompt": "Řekněte název nastavení",
+    "fold_changed": "Změněno: {names}",
     "follow_system_contrast": "Podle systému",
     "forget": "Zapomenout",
     "forget_last": "Zapomenout poslední chat",

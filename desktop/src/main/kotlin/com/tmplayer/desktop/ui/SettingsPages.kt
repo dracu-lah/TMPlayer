@@ -261,17 +261,6 @@ internal fun PlaybackRows(
     Toggle(s.settingsAutoplay, if (autoplay) s.settingsAutoplayOn else s.settingsAutoplayOff, autoplay, icon = TmIcons.Play) {
         scope.launch { settings.setAutoplayNext(it) }
     }
-    // After a video that is not an episode, and whether Repeat this video outlasts it (EG-F30, EG-F52).
-    Toggle(s.settingsPlayChatOrder, if (playChatOrder) s.settingsPlayChatOrderOn else s.settingsPlayChatOrderOff, playChatOrder, icon = TmIcons.Layers) {
-        scope.launch { settings.setPlayChatOrder(it) }
-    }
-    // Play all and Shuffle past what was watched (WP-32).
-    Toggle(s.settingsPlayAllSkipWatched, if (playAllSkipWatched) s.settingsPlayAllSkipWatchedOn else s.settingsPlayAllSkipWatchedOff, playAllSkipWatched, icon = TmIcons.CheckCircle) {
-        scope.launch { settings.setPlayAllSkipWatched(it) }
-    }
-    Toggle(s.settingsKeepRepeat, if (keepRepeat) s.settingsKeepRepeatOn else s.settingsKeepRepeatOff, keepRepeat, icon = TmIcons.Repeat) {
-        scope.launch { settings.setKeepRepeat(it) }
-    }
     // Preview pictures (TP1): real frames over the seek bar, the same switch as the phone's and the TV's.
     if (com.tmplayer.data.Trickplay.PICTURES_SHOWN) {
         val previews by settings.trickplay.collectAsState(initial = true)
@@ -321,22 +310,22 @@ internal fun PlaybackRows(
             onDismiss = { addingTv = false },
         )
     }
-    // The picture (HX114, issue #40: "every video too dark"): mpv's tone mapping curve and the
-    // range the decoded picture is read with. Automatic is mpv's own, as every build before; a
-    // change applies from the next video.
-    Group(s.settingsPicture)
-    val tone by settings.pictureToneMapping.collectAsState(initial = ToneMapChoice.Auto)
-    Setting(s.settingsPictureTone, s.settingsPictureToneDetail, icon = TmIcons.Palette) {
-        Segments(ToneMapChoice.entries, tone, { s.toneWord(it) }) { scope.launch { settings.setPictureToneMapping(it) } }
-    }
-    val range by settings.pictureRange.collectAsState(initial = RangeChoice.Auto)
-    Setting(s.settingsPictureRange, s.settingsPictureRangeDetail, icon = TmIcons.Image) {
-        Segments(RangeChoice.entries, range, { s.rangeWord(it) }) { scope.launch { settings.setPictureRange(it) } }
-    }
-    // The mouse where the phone has its gestures, then the decoder choice last, under Advanced:
+    // The mouse where the phone has its gestures, then Advanced, ending in the decoder choice:
     // a first screen with "Force software decoding" on it read as jargon (Raju pass 2, 11.3).
     Group(s.settingsPageMouse)
     MouseRows(state)
+    val tone by settings.pictureToneMapping.collectAsState(initial = ToneMapChoice.Auto)
+    val range by settings.pictureRange.collectAsState(initial = RangeChoice.Auto)
+    // Closed over a setting the viewer changed, the row names it: nothing hides without a sign.
+    val changed = listOfNotNull(
+        s.settingsPlayChatOrder.takeIf { playChatOrder },
+        s.settingsPlayAllSkipWatched.takeIf { playAllSkipWatched },
+        s.settingsKeepRepeat.takeIf { keepRepeat },
+        s.settingsPictureTone.takeIf { tone != ToneMapChoice.Auto },
+        s.settingsPictureRange.takeIf { range != RangeChoice.Auto },
+        s.settingsEngine.takeIf { desktop.engine != DesktopEngineChoice.Automatic },
+        s.settingsSoftwareDecoding.takeIf { desktop.softwareDecoding != DesktopSettings.defaultSoftwareDecoding() },
+    )
     // Remembered "Advanced" fold (T3.57): closed by default, auto-opened when Settings search jumps here.
     val foldInteractions = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val foldShape = androidx.compose.foundation.shape.RoundedCornerShape(com.tmplayer.ui.theme.Corner.Medium)
@@ -351,7 +340,12 @@ internal fun PlaybackRows(
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
     ) {
-        Text(s.settingsAdvanced, style = MaterialTheme.typography.titleSmall, color = Tone.muted, modifier = Modifier.weight(1f))
+        androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+            Text(s.settingsAdvanced, style = MaterialTheme.typography.titleSmall, color = Tone.muted)
+            if (!advancedOpen && changed.isNotEmpty()) {
+                Text(s.settingsFoldChanged(changed.joinToString(", ")), style = MaterialTheme.typography.bodySmall, color = Tone.muted)
+            }
+        }
         androidx.compose.material3.Icon(
             if (advancedOpen) TmIcons.ChevronUp else TmIcons.ChevronDown,
             contentDescription = s.settingsAdvanced,
@@ -360,6 +354,27 @@ internal fun PlaybackRows(
         )
     }
     if (advancedOpen) {
+        // After a video that is not an episode, and whether Repeat this video outlasts it (EG-F30, EG-F52).
+        Toggle(s.settingsPlayChatOrder, if (playChatOrder) s.settingsPlayChatOrderOn else s.settingsPlayChatOrderOff, playChatOrder, icon = TmIcons.Layers) {
+            scope.launch { settings.setPlayChatOrder(it) }
+        }
+        // Play all and Shuffle past what was watched (WP-32).
+        Toggle(s.settingsPlayAllSkipWatched, if (playAllSkipWatched) s.settingsPlayAllSkipWatchedOn else s.settingsPlayAllSkipWatchedOff, playAllSkipWatched, icon = TmIcons.CheckCircle) {
+            scope.launch { settings.setPlayAllSkipWatched(it) }
+        }
+        Toggle(s.settingsKeepRepeat, if (keepRepeat) s.settingsKeepRepeatOn else s.settingsKeepRepeatOff, keepRepeat, icon = TmIcons.Repeat) {
+            scope.launch { settings.setKeepRepeat(it) }
+        }
+        // The picture (HX114, issue #40: "every video too dark"): mpv's tone mapping curve and the
+        // range the decoded picture is read with. Automatic is mpv's own, as every build before; a
+        // change applies from the next video.
+        Group(s.settingsPicture)
+        Setting(s.settingsPictureTone, s.settingsPictureToneDetail, icon = TmIcons.Palette) {
+            Segments(ToneMapChoice.entries, tone, { s.toneWord(it) }) { scope.launch { settings.setPictureToneMapping(it) } }
+        }
+        Setting(s.settingsPictureRange, s.settingsPictureRangeDetail, icon = TmIcons.Image) {
+            Segments(RangeChoice.entries, range, { s.rangeWord(it) }) { scope.launch { settings.setPictureRange(it) } }
+        }
         // The default engine, with what TMPlayer recommends for this computer and why: the phone's row says the same.
         Setting(s.settingsEngine, s.adviceLine(EngineAdvisor.forDesktop()), icon = TmIcons.Play) {
             Segments(DesktopEngine.offered(), desktop.engine, { if (it == DesktopEngineChoice.Mpv) s.playerEngineMpv else s.settingsEngineAutomatic }) { choice ->

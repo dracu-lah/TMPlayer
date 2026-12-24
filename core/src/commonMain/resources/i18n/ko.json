@@ -3614,6 +3614,7 @@
     "favourites_empty": "별표를 단 채팅이 없어요",
     "find_setting": "설정 찾기",
     "find_voice_prompt": "설정 이름을 말해 주세요",
+    "fold_changed": "변경됨: {names}",
     "follow_system_contrast": "시스템 설정 따르기",
     "forget": "지우기",
     "forget_last": "마지막 채팅 잊기",

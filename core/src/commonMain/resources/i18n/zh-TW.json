@@ -3614,6 +3614,7 @@
     "favourites_empty": "沒有已加星號的聊天",
     "find_setting": "尋找設定",
     "find_voice_prompt": "說出一個設定名稱",
+    "fold_changed": "已變更：{names}",
     "follow_system_contrast": "跟隨系統",
     "forget": "忘記",
     "forget_last": "忘記上次的聊天",

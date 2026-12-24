@@ -758,7 +758,7 @@ private fun desktopSearchRows(state: ShellState): List<SettingsRow> {
     return remember(updates) {
         SettingsMap.on(DeviceForm.Desktop).filter { row ->
             when (row.need) {
-                null, SettingsNeed.Advanced -> true
+                null, SettingsNeed.Advanced, SettingsNeed.Gestures -> true
                 SettingsNeed.Updates, SettingsNeed.UpdateFeed -> updates
                 SettingsNeed.CrashReports -> com.tmplayer.desktop.DesktopCrashReports.available
                 SettingsNeed.OnlineSubtitles -> OnlineSubtitles.current?.inBuild == true

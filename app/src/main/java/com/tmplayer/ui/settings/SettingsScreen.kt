@@ -617,6 +617,7 @@ fun SettingsScreen(
     var pickingDecoder by remember { mutableStateOf(false) }
     // Playback's Advanced group, collapsed until asked for (PR5).
     var playbackAdvancedOpen by rememberSaveable { mutableStateOf(false) }
+    var gesturesOpen by rememberSaveable { mutableStateOf(false) }
     var whatsNew by remember { mutableStateOf(false) }
     var reporting by rememberSaveable { mutableStateOf<com.tmplayer.data.FeedbackReport.Kind?>(null) }
     var onlineDialog by remember { mutableStateOf<OnlineDialog?>(null) }
@@ -956,6 +957,7 @@ fun SettingsScreen(
     val openHit: (SettingsRow) -> Unit = { row ->
         SettingsPage.of(row.group)?.let { target ->
             if (row.need == SettingsNeed.Advanced) playbackAdvancedOpen = true
+            if (row.need == SettingsNeed.Gestures) gesturesOpen = true
             seek.aim(row, form, s)
             cameFromStep = null
             showPage(target)
@@ -1681,36 +1683,6 @@ fun SettingsScreen(
                             onToggle = { scope.launch { settings.setAutoplayNext(!autoplayNext) } },
                         )
                     }
-                    // After a video that is not an episode, and whether Repeat this video outlasts it
-                    // (EG-F30, EG-F52): two rows under the autoplay switch they belong to.
-                    switchItem {
-                        ToggleRow(
-                            title = s.settingsPlayChatOrder,
-                            subtitle = if (playChatOrder) s.settingsPlayChatOrderOn else s.settingsPlayChatOrderOff,
-                            icon = TmIcons.Layers,
-                            checked = playChatOrder,
-                            onToggle = { scope.launch { settings.setPlayChatOrder(!playChatOrder) } },
-                        )
-                    }
-                    // Play all and Shuffle past what was watched (WP-32): the way forward only.
-                    switchItem {
-                        ToggleRow(
-                            title = s.settingsPlayAllSkipWatched,
-                            subtitle = if (playAllSkipWatched) s.settingsPlayAllSkipWatchedOn else s.settingsPlayAllSkipWatchedOff,
-                            icon = TmIcons.CheckCircle,
-                            checked = playAllSkipWatched,
-                            onToggle = { scope.launch { settings.setPlayAllSkipWatched(!playAllSkipWatched) } },
-                        )
-                    }
-                    switchItem {
-                        ToggleRow(
-                            title = s.settingsKeepRepeat,
-                            subtitle = if (keepRepeat) s.settingsKeepRepeatOn else s.settingsKeepRepeatOff,
-                            icon = TmIcons.Repeat,
-                            checked = keepRepeat,
-                            onToggle = { scope.launch { settings.setKeepRepeat(!keepRepeat) } },
-                        )
-                    }
                     if (rotationHonoured) item { VideosOpenRow(videosOpen) { pickingVideosOpen = true } }
                     // The default player (which absorbs "Open videos in another app"), the engine and
                     // its two switches, and the collapsed Advanced group (PR4, PR5).
@@ -1720,6 +1692,43 @@ fun SettingsScreen(
                         advancedOpen = playbackAdvancedOpen,
                         vlcShown = vlcShown,
                         onToggleAdvanced = { playbackAdvancedOpen = !playbackAdvancedOpen },
+                        changedAbove = listOfNotNull(
+                            s.settingsPlayChatOrder.takeIf { playChatOrder },
+                            s.settingsPlayAllSkipWatched.takeIf { playAllSkipWatched },
+                            s.settingsKeepRepeat.takeIf { keepRepeat },
+                        ),
+                        advancedRows = {
+                            // After a video that is not an episode, and whether Repeat this video outlasts it
+                            // (EG-F30, EG-F52): folded into Advanced with Play all skips watched.
+                            switchItem {
+                                ToggleRow(
+                                    title = s.settingsPlayChatOrder,
+                                    subtitle = if (playChatOrder) s.settingsPlayChatOrderOn else s.settingsPlayChatOrderOff,
+                                    icon = TmIcons.Layers,
+                                    checked = playChatOrder,
+                                    onToggle = { scope.launch { settings.setPlayChatOrder(!playChatOrder) } },
+                                )
+                            }
+                            // Play all and Shuffle past what was watched (WP-32): the way forward only.
+                            switchItem {
+                                ToggleRow(
+                                    title = s.settingsPlayAllSkipWatched,
+                                    subtitle = if (playAllSkipWatched) s.settingsPlayAllSkipWatchedOn else s.settingsPlayAllSkipWatchedOff,
+                                    icon = TmIcons.CheckCircle,
+                                    checked = playAllSkipWatched,
+                                    onToggle = { scope.launch { settings.setPlayAllSkipWatched(!playAllSkipWatched) } },
+                                )
+                            }
+                            switchItem {
+                                ToggleRow(
+                                    title = s.settingsKeepRepeat,
+                                    subtitle = if (keepRepeat) s.settingsKeepRepeatOn else s.settingsKeepRepeatOff,
+                                    icon = TmIcons.Repeat,
+                                    checked = keepRepeat,
+                                    onToggle = { scope.launch { settings.setKeepRepeat(!keepRepeat) } },
+                                )
+                            }
+                        },
                         decoderRow = {
                             // Hardware first, or the app's own software decoder for a device whose decoder
                             // draws broken frames. The player's error sheet offers the other one too.
@@ -1891,8 +1900,16 @@ fun SettingsScreen(
                     // The player's own gestures, on the same page as the rest of what plays (Raju pass 2, 11.1):
                     // touch only, a remote has a button for every one of them.
                     if (touch) {
-                        sectionTitle { s.settingsPageGestures }
-                        gestureRows()
+                        item {
+                            val changed = changedGestures(touchPrefs, s)
+                            ActionRow(
+                                title = s.settingsPageGestures,
+                                subtitle = if (gesturesOpen || changed.isEmpty()) s.settingsPageGesturesSummary else s.settingsFoldChanged(changed.joinToString(", ")),
+                                icon = if (gesturesOpen) TmIcons.ChevronUp else TmIcons.ChevronDown,
+                                onClick = { gesturesOpen = !gesturesOpen },
+                            )
+                        }
+                        if (gesturesOpen) gestureRows()
                     }
                 }
 
@@ -5184,3 +5201,18 @@ private const val APPEARANCE_UNDO_MS = 10_000L
 /** Clear can be pressed: the storage is measured and something is ticked. The remote lands on it then. */
 private fun storageClearOn(splitRead: Boolean, sections: List<FreeUpReview.Section>, picks: FreeUpReview.Picks): Boolean =
     splitRead && FreeUpReview.canClear(picks, sections)
+
+/** The titles of the gesture rows that are not at their defaults, for their closed group. */
+private fun changedGestures(prefs: TouchPrefs, s: com.tmplayer.i18n.Strings): List<String> {
+    val usual = TouchPrefs()
+    return listOfNotNull(
+        s.settingsHaptics.takeIf { prefs.haptics != usual.haptics },
+        s.settingsTapPlays.takeIf { prefs.tapPlaysPauses != usual.tapPlaysPauses },
+        s.settingsDoubleTap.takeIf { prefs.doubleTapMs != usual.doubleTapMs },
+        s.settingsHoldSpeed.takeIf { prefs.holdSpeed != usual.holdSpeed },
+        s.settingsSeekGesture.takeIf { prefs.seekGesture != usual.seekGesture },
+        s.settingsBrightnessGesture.takeIf { prefs.brightnessGesture != usual.brightnessGesture },
+        s.settingsRememberBrightness.takeIf { prefs.rememberBrightness != usual.rememberBrightness },
+        s.settingsVolumeGesture.takeIf { prefs.volumeGesture != usual.volumeGesture },
+    )
+}

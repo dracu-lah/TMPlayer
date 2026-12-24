@@ -290,8 +290,21 @@ class ListPageActions(private val lists: ListsStore, private val s: Messages, pr
     fun rename(id: String, name: String) = listWrite(say, s) { lists.rename(id, name); "" }
     fun setHome(id: String, on: Boolean) = listWrite(say, s) { lists.setHome(id, on); "" }
     fun delete(list: VisibleList) = listWrite(say, s) { lists.delete(list.info.id); s.listsDeleted(list.info.name) }
-    fun remove(list: VisibleList, title: String, ids: Set<String>) =
-        listWrite(say, s) { lists.remove(list.info.id, ids); s.listsRemoved(title, list.info.name) }
+    /** [undo] says the line with Undo, which puts the lines taken out back in; null says it plain. */
+    fun remove(list: VisibleList, title: String, ids: Set<String>, undo: ((String, String, () -> Unit) -> Unit)? = null) {
+        val taken = list.records.filter { it.id in ids }
+        val back = { listWrite(say, s) { taken.forEach { lists.add(list.info.id, it) }; "" } }
+        listWrite(say, s) {
+            lists.remove(list.info.id, ids)
+            val line = s.listsRemoved(title, list.info.name)
+            if (undo == null || taken.isEmpty()) {
+                line
+            } else {
+                withContext(Dispatchers.Main) { undo(line, s.searchUndo, back) }
+                ""
+            }
+        }
+    }
 }
 
 @Composable

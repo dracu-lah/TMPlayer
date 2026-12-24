@@ -3614,6 +3614,7 @@
     "favourites_empty": "Aucune discussion en favori",
     "find_setting": "Trouver un paramètre",
     "find_voice_prompt": "Dites le nom d'un paramètre",
+    "fold_changed": "Modifié : {names}",
     "follow_system_contrast": "Suivre le système",
     "forget": "Oublier",
     "forget_last": "Oublier la dernière discussion",

@@ -12,6 +12,7 @@ import com.tmplayer.ui.components.GlideVisit
 import com.tmplayer.ui.components.arrive
 import com.tmplayer.ui.theme.rememberFocusScale
 import com.tmplayer.ui.components.glideJumps
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.ui.platform.testTag
 import com.tmplayer.ui.theme.focusScale
@@ -388,6 +389,13 @@ internal fun BrowseScreen(
     val s = LocalStrings.current
     // The lists' page, by the list it opens on ("" for the first); null while it is closed.
     var openList by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val listsAsked by ListsPageRequest.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(listsAsked) {
+        if (listsAsked) {
+            openList = ""
+            ListsPageRequest.taken()
+        }
+    }
     // An unfinished video wins the landing tab, otherwise Recent, so the first screen is never
     // empty. Those are read from disk after the first frame, so the tab settles once they arrive;
     // an explicit pick always wins. [picked] is hoisted rather than remembered here because

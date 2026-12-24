@@ -3614,6 +3614,7 @@
     "favourites_empty": "কোনো চ্যাটে স্টার দেওয়া নেই",
     "find_setting": "সেটিং খুঁজুন",
     "find_voice_prompt": "একটি সেটিংয়ের নাম বলুন",
+    "fold_changed": "পরিবর্তিত: {names}",
     "follow_system_contrast": "সিস্টেম অনুসরণ করুন",
     "forget": "ভুলে যান",
     "forget_last": "শেষ চ্যাট ভুলে যান",
