@@ -14,11 +14,12 @@ import kotlin.coroutines.cancellation.CancellationException
  * below it the system sends the one final event and this is a plain Back.
  */
 @Composable
-fun PredictivePageBack(progress: MutableFloatState, enabled: Boolean = true, onBack: () -> Unit) {
+fun PredictivePageBack(progress: MutableFloatState, enabled: Boolean = true, keepOnBack: Boolean = false, onBack: () -> Unit) {
     PredictiveBackHandler(enabled) { events ->
         try {
             events.collect { progress.floatValue = it.progress }
-            progress.floatValue = 0f
+            // A page host keeps the shrunk page as it was, and clears this once the next page rests.
+            if (!keepOnBack) progress.floatValue = 0f
             onBack()
         } catch (cancelled: CancellationException) {
             progress.floatValue = 0f
