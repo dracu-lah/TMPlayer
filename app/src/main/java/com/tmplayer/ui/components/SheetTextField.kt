@@ -61,7 +61,7 @@ fun SheetTextField(
         Modifier
             .fillMaxWidth()
             .padding(vertical = 8.dp)
-            .heightIn(min = 52.dp)
+            .heightIn(min = if (isTouch()) 52.dp else 56.dp)
             .background(Tone.surfaceHigh, RoundedCornerShape(Corner.Medium))
             .border(if (focused) 2.dp else 1.dp, if (focused) Tone.accent else Tone.outline, RoundedCornerShape(Corner.Medium))
             .padding(horizontal = 16.dp, vertical = 14.dp),

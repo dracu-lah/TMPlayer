@@ -270,7 +270,7 @@ fun ToastCard(
         ) { ToastGlyph(kind, tint, animateIcon, if (compact) ToastLayout.BadgeGlyph else ToastLayout.Glyph) }
         Text(
             message,
-            style = MaterialTheme.typography.bodyMedium.let { if (large) it.copy(fontSize = ToastLayout.TvText, lineHeight = 26.sp) else it },
+            style = if (large) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium,
             color = Tone.text,
             maxLines = if (compact) 1 else ToastLayout.MessageMaxLines,
             overflow = TextOverflow.Ellipsis,
