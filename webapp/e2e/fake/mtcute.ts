@@ -418,7 +418,7 @@ function folderFilters() {
         { _: 'dialogFilterDefault' },
         // `folderrenamed`: another name, same chats; `folderswapped`: another name and none of them; `folderjoined`: one more.
         folder(2, flags.has('folderswapped') ? 'Crates' : flags.has('folderrenamed') ? 'Reels' : '\u{1F3AC} Shelf', {
-            includePeers: flags.has('folderswapped') ? [channel(quiet.id)] : [channel(clips.id), channel(-7001), ...(flags.has('folderjoined') ? [channel(quiet.id)] : [])],
+            includePeers: flags.has('folderswapped') ? [channel(copies.id)] : [channel(clips.id), channel(-7001), ...(flags.has('folderjoined') ? [channel(quiet.id)] : [])],
         }),
         folder(3, 'Every channel there is in this account', { emoticon: '\u{1F4E2}', broadcasts: true }),
         folder(4, 'Empty', {}),
