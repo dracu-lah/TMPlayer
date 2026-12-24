@@ -524,7 +524,9 @@ internal fun HomePane(
     // The carousel arrives after the rows under it (Recently added is read last), and a list keeps
     // its first row on screen when something is put above it: Home would open scrolled past the
     // carousel. Until the viewer has scrolled, the carousel's arrival takes Home back to its top.
-    var scrolled by remember { mutableStateOf(false) }
+    // A phone's Home built again after a folder's page, a chat or Settings comes back to the place
+    // it was left at, which is the viewer's own scroll too.
+    var scrolled by remember { mutableStateOf(touch && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) }
     LaunchedEffect(listState) {
         snapshotFlow { listState.isScrollInProgress }.first { it }
         scrolled = true
