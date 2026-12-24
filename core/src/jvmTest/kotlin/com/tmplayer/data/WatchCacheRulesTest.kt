@@ -347,4 +347,28 @@ class WatchCacheRulesTest {
         play(2)
         assertEquals(listOf(1), td.deleted)
     }
+
+    @Test
+    fun `the same file queued from another chat survives a restart that renumbered it`() = runBlocking {
+        play(1)
+        // Queued from chat 9 and stored as file 40; in this run its message answers file 1.
+        settings.saveDownloadQueue(
+            listOf(
+                DownloadRequest(
+                    fileId = 40, title = "Episode 1", sizeBytes = 100, chatId = 9, messageId = 5, chatTitle = "Other",
+                    durationSec = 60, mimeType = "video/x-matroska", fileName = "v.mkv",
+                ),
+            ),
+            database = "db",
+        )
+        val renumbered = object : TdFiles by td {
+            override suspend fun provenFileId(chatId: Long, messageId: Long, storedFileId: Int, sizeBytes: Long) =
+                if (chatId == 9L) 1 else storedFileId
+        }
+        val after = WatchCacheRules(settings, { root }, renumbered, busy = { emptySet() }, now = { clock })
+        td.bytes[2] = 100
+        after.claim(item(2), "Chat")
+        val _ = after.clearAll()
+        assertFalse(1 in td.deleted)
+    }
 }

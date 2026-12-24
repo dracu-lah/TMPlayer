@@ -460,34 +460,8 @@ class WatchCacheRules(
         return freed
     }
 
-    /** What an eviction must leave alone: downloads by file and message, the queue by message. */
-    private class Kept(
-        val fileIds: Set<Int>,
-        val downloaded: Set<Pair<Long, Long>>,
-        val queued: Set<Pair<Long, Long>>,
-    )
-
-    /**
-     * Null when a list cannot be read, and nothing is deleted then.
-     *
-     * Files as well as messages, because one remote video forwarded into two chats is one file in
-     * TDLib: a record from the chat it was watched in must not spend the copy the viewer
-     * downloaded from the other. A download from before the Downloads folder is still TDLib's
-     * file, under the id the message answers with now, so it is asked for beside the stored one.
-     */
-    private suspend fun kept(): Kept? {
-        val history = runCatchingCancellable { settings.downloadHistory.first() }.getOrNull() ?: return null
-        val queued = runCatchingCancellable { settings.downloadQueueNow() }.getOrNull() ?: return null
-        // All at once: an unanswered question costs its time limit once, not once a row.
-        val proven = coroutineScope {
-            history.filter { it.localPath == null }.map { async { resolve(it) } }.awaitAll()
-        }
-        return Kept(
-            fileIds = history.map { it.fileId }.toSet() + proven.filterNotNull(),
-            downloaded = history.map { it.chatId to it.messageId }.toSet(),
-            queued = queued.map { it.chatId to it.messageId }.toSet(),
-        )
-    }
+    /** [keptFiles] as this profile's records stand. */
+    private suspend fun kept(): KeptFiles? = keptFiles(settings) { chat, message, file, size -> proven(chat, message, file, size) }
 
     /**
      * Downloaded since it was cached: it belongs to the viewer now, so the cache lets go of the
@@ -577,4 +551,45 @@ class WatchCacheRules(
          */
         private fun canonical(path: String): String = runCatching { File(path).canonicalPath }.getOrDefault(path)
     }
+}
+
+/** What an eviction must leave alone: downloads and the queue, each by message and by file. */
+class KeptFiles(
+    val fileIds: Set<Int>,
+    val downloaded: Set<Pair<Long, Long>>,
+    val queued: Set<Pair<Long, Long>>,
+) {
+    /** Whether the cached [record], whose file is [fileId] in this run, is one of them. */
+    fun holds(record: ResumeRecord, fileId: Int): Boolean {
+        val message = record.chatId to record.messageId
+        return message in downloaded || message in queued || fileId in fileIds
+    }
+}
+
+/**
+ * Null when a list cannot be read, and nothing is deleted then.
+ *
+ * Files as well as messages, because one remote video forwarded into two chats is one file in
+ * TDLib: a record from the chat it was watched in must not spend the copy the viewer downloaded, or
+ * queued, from the other. A download from before the Downloads folder is still TDLib's file, under
+ * the id the message answers with now, and so is a queued part file after a restart, so both are
+ * asked for ([prove]) beside the stored ones.
+ */
+suspend fun keptFiles(
+    settings: SettingsStore,
+    prove: suspend (chatId: Long, messageId: Long, fileId: Int, sizeBytes: Long) -> Int?,
+): KeptFiles? {
+    val history = runCatchingCancellable { settings.downloadHistory.first() }.getOrNull() ?: return null
+    val queued = runCatchingCancellable { settings.downloadQueueNow() }.getOrNull() ?: return null
+    // All at once: an unanswered question costs its time limit once, not once a row.
+    val proven = coroutineScope {
+        history.filter { it.localPath == null }
+            .map { async { runCatchingCancellable { prove(it.chatId, it.messageId, it.fileId, it.sizeBytes) }.getOrNull() } } +
+            queued.map { async { runCatchingCancellable { prove(it.chatId, it.messageId, it.fileId, it.sizeBytes) }.getOrNull() } }
+    }.awaitAll()
+    return KeptFiles(
+        fileIds = history.map { it.fileId }.toSet() + proven.filterNotNull(),
+        downloaded = history.map { it.chatId to it.messageId }.toSet(),
+        queued = queued.map { it.chatId to it.messageId }.toSet(),
+    )
 }

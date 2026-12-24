@@ -506,7 +506,7 @@ object OfflineDownloads {
             val marked = if (interruptedFolders.add(owner.folder)) restored.keys.intersect(busy.ids) else emptySet()
             kills = if (marked.isEmpty()) 0 else (busy.kills + 1).coerceAtMost(DownloadBusy.MAX_KILLS)
             val resumable = if (kills < DownloadBusy.MAX_KILLS) marked else emptySet()
-            _active.value = restored.mapValues { (id, row) -> row.copy(interrupted = id in resumable) } + _active.value
+            _active.update { restored.mapValues { (id, row) -> row.copy(interrupted = id in resumable) } + it }
             rowsOwner = owner
             restoredFor = owner to generation
             true
@@ -519,6 +519,9 @@ object OfflineDownloads {
         // Apart, so a launch or a press on a notification never waits for Telegram's answers.
         val _ = figures.launch { measureRestored(owner, generation, restored.values.filter { it.downloadedBytes == 0L }) }
     }
+
+    /** A test's place to act between a measured row being read and written. */
+    internal var beforeMeasuredWrite: (() -> Unit)? = null
 
     private val figures = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -537,9 +540,15 @@ object OfflineDownloads {
             }.logFailure("OfflineDownloads", "measure a restored row").getOrDefault(0L)
             synchronized(this) {
                 if (Accounts.stamp != owner || rowsGeneration != generation) return
-                val now = _active.value[request.fileId]
-                if (done > 0 && now != null && now.request == request && now.downloadedBytes == 0L) {
-                    _active.value = _active.value + (request.fileId to now.copy(downloadedBytes = done))
+                // Checked inside the update: [forget] takes no lock, and a row it removed stays gone.
+                _active.update { map ->
+                    val now = map[request.fileId]
+                    beforeMeasuredWrite?.invoke()
+                    if (done > 0 && now != null && now.request == request && now.downloadedBytes == 0L) {
+                        map + (request.fileId to now.copy(downloadedBytes = done))
+                    } else {
+                        map
+                    }
                 }
             }
         }

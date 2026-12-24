@@ -178,4 +178,41 @@ class DesktopVanishedPartFileTest {
         assertTrue(others.isFile && own.isFile)
         assertEquals("tried again next launch", false, settings.downloadsMigratedNow())
     }
+
+    private fun playhead(name: String, vararg args: Any): Any? {
+        val companion = com.tmplayer.player.TdByteWindow.Companion
+        return companion.javaClass.declaredMethods.single { it.name.substringBefore('$') == name }
+            .apply { isAccessible = true }.invoke(companion, *args)
+    }
+
+    private fun until(what: () -> Boolean) {
+        val end = System.currentTimeMillis() + 10_000
+        while (!what() && System.currentTimeMillis() < end) Thread.sleep(20)
+    }
+
+    private fun asked() = telegram.calls.toList().filter { it == "cancelDownloadFile" || it == "downloadFile" }
+
+    @Test
+    fun `Download waits while the player streams the video, cancels once, then fetches`() = runBlocking {
+        telegram.files[12] = FakeTelegram.Held(2_000_000, dir.resolve("part").apply { writeBytes(ByteArray(900_000)) })
+        telegram.messages[2L] = 12 to 2_000_000L
+        telegram.install()
+        val request = DownloadRequest(
+            fileId = 12, title = "Harbour", sizeBytes = 2_000_000, chatId = 7, messageId = 2, chatTitle = "c",
+            durationSec = 60, mimeType = "video/x-matroska", fileName = "v.mkv",
+        )
+        val open = playhead("takePlayhead", com.tmplayer.data.Accounts.stamp, 12)!!
+        try {
+            DesktopDownloadRunner(settings, downloadsDir = { downloads }, isOpen = { false }).download(request)
+            until { OfflineDownloads.active.value[12]?.stage == OfflineDownloads.Stage.Yielding }
+            Thread.sleep(500)
+            assertEquals(OfflineDownloads.Stage.Yielding, OfflineDownloads.active.value[12]?.stage)
+            assertEquals(emptyList<String>(), asked())
+        } finally {
+            playhead("letGo", open)
+        }
+        until { OfflineDownloads.active.value[12]?.stage == OfflineDownloads.Stage.Failed }
+        // The fake refuses the fetch: what matters is that it was asked, after one cancel.
+        assertEquals(listOf("cancelDownloadFile", "downloadFile"), asked())
+    }
 }

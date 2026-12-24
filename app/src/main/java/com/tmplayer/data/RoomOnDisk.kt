@@ -113,6 +113,8 @@ object RoomOnDisk {
         measureKept: (suspend (SettingsStore) -> Long)? = null,
         /** False for a stream to another app, which keeps what it reads whatever Low storage mode says. */
         lowStorageAllowed: Boolean = true,
+        /** The proven file of a queued or downloaded video, for [notQueued]. */
+        proveFile: suspend (Long, Long, Int, Long) -> Int? = ::provenFile,
     ): Decision = coroutineScope {
         if (alreadyCached) return@coroutineScope Decision(CacheShelf.Plan.Proceed, emptyMap())
         val free = readFreeBytes()
@@ -137,7 +139,7 @@ object RoomOnDisk {
             }
             .awaitAll()
             .filterNotNull()
-        val offered = notQueued(settings, owned)
+        val offered = notQueued(settings, owned, proveFile)
         val held = offered.map { it.first }
 
         // A video the viewer downloaded on purpose is kept whole whatever the mode, so it needs
@@ -164,20 +166,23 @@ object RoomOnDisk {
 
     /**
      * The cached videos that may be given up for room, as [WatchCacheRules.evictAllBut] has it:
-     * never a queued or busy one, whose part file is the download's. None while the queue cannot
-     * be read.
+     * never a downloaded, queued or busy one, by message or by file ([keptFiles]). None while a
+     * list cannot be read.
      */
     internal suspend fun notQueued(
         settings: SettingsStore,
         owned: List<Pair<CacheShelf.Held, ResumeRecord>>,
+        proveFile: suspend (Long, Long, Int, Long) -> Int? = ::provenFile,
     ): List<Pair<CacheShelf.Held, ResumeRecord>> {
-        val queued = runCatchingCancellable { settings.downloadQueueNow() }.logFailure("RoomOnDisk", "settings.downloadQueueNow")
-            .getOrNull()?.mapTo(HashSet()) { it.chatId to it.messageId } ?: return emptyList()
+        val kept = keptFiles(settings, proveFile) ?: return emptyList()
         val busy = OfflineDownloads.active.value.keys
         return owned.filterNot { (held, record) ->
-            (record.chatId to record.messageId) in queued || held.fileId in busy || record.fileId in busy
+            kept.holds(record, held.fileId) || held.fileId in busy || record.fileId in busy
         }
     }
+
+    private suspend fun provenFile(chatId: Long, messageId: Long, fileId: Int, sizeBytes: Long): Int? =
+        Td.provenFileId(chatId, messageId, fileId, sizeBytes)
 
     /** Fills in a refusal's [CacheShelf.Plan.NotEnoughSpace.reclaimBytes], calling [measure] only then. */
     internal suspend fun quoteKept(plan: CacheShelf.Plan, measure: suspend () -> Long): CacheShelf.Plan =

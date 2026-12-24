@@ -495,4 +495,35 @@ class VanishedPartFileTest {
         assertEquals(listOf(3L), settings.cachedVideosNow().map { it.messageId })
         assertTrue(part.exists())
     }
+
+    @Test
+    fun `a row cancelled while its figure is being written stays cancelled`() = runBlocking {
+        val telegram = FakeTelegram()
+        telegram.files[88] = FakeTelegram.Held(2_000_000, file("part", 900_000))
+        telegram.messages[2L] = 88 to 2_000_000L
+        telegram.install()
+        val reached = java.util.concurrent.CountDownLatch(1)
+        OfflineDownloads.beforeMeasuredWrite = {
+            OfflineDownloads.forget(12)
+            reached.countDown()
+        }
+        try {
+            settings.saveDownloadQueue(
+                listOf(
+                    DownloadRequest(
+                        fileId = 12, title = "Harbour", sizeBytes = 2_000_000, chatId = 7, messageId = 2, chatTitle = "c",
+                        durationSec = 60, mimeType = "video/x-matroska", fileName = "v.mkv",
+                    ),
+                ),
+                database = "db",
+            )
+            OfflineDownloads.restore(settings, database = "db")
+            assertTrue(reached.await(10, java.util.concurrent.TimeUnit.SECONDS))
+            Thread.sleep(200)
+            assertTrue(OfflineDownloads.active.value.isEmpty())
+        } finally {
+            OfflineDownloads.beforeMeasuredWrite = null
+            telegram.uninstall()
+        }
+    }
 }

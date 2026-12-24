@@ -471,16 +471,32 @@ class DesktopDownloadRunner(
         }
 
         var error: String? = null
-        // A download TDLib already runs for this file, from a player now closed, would ignore the
-        // offset below ([DownloadRequest.FETCH_FROM]): cancelled first, the bytes stay on disk.
-        if (!TdByteWindow.isStreaming(request.fileId)) {
-            val _ = runCatchingCancellable { session.client.cancelDownloadFile(request.fileId, onlyIfPending = false) }
-                .logFailure(TAG, "cancelDownloadFile")
-        }
         // TDLib allows one synchronous request per file: the player asking for the same video from
         // a seek position replaces this one. That is somebody else's request arriving, not this
         // download failing, so the request is made again.
-        for (attempt in 1..MAX_TAKEOVERS) {
+        var takeovers = 0
+        // A download TDLib already runs for this file, from a player now closed, would ignore the
+        // offset below ([DownloadRequest.FETCH_FROM]): cancelled first, the bytes stay on disk.
+        var anothers = true
+        while (true) {
+            // While a player streams this file the download is the player's, and the row says it
+            // waits: taking it back would starve the reads, and a pause could then lose parts.
+            if (TdByteWindow.isStreaming(request.fileId)) {
+                anothers = true
+                while (TdByteWindow.isStreaming(request.fileId)) {
+                    ownRows { OfflineDownloads.stage(request.fileId, OfflineDownloads.Stage.Yielding, onlyFrom = OfflineDownloads.Stage.Running) }
+                    delay(TAKEOVER_BACKOFF_MS)
+                }
+                ownRows {
+                    OfflineDownloads.stage(request.fileId, OfflineDownloads.Stage.Running, onlyFrom = OfflineDownloads.Stage.Yielding)
+                    OfflineDownloads.stage(request.fileId, OfflineDownloads.Stage.Running, onlyFrom = OfflineDownloads.Stage.Offline)
+                }
+            }
+            if (anothers) {
+                anothers = false
+                val _ = runCatchingCancellable { session.client.cancelDownloadFile(request.fileId, onlyIfPending = false) }
+                    .logFailure(TAG, "cancelDownloadFile")
+            }
             val result = runCatching {
                 session.client.downloadFile(
                     fileId = request.fileId,
@@ -492,11 +508,12 @@ class DesktopDownloadRunner(
             }
             (result.exceptionOrNull() as? CancellationException)?.let { throw it }
             error = result.exceptionOrNull()?.message ?: result.getOrNull()?.errorMessage
-            if (error == null || !error.contains(TAKEN_OVER, ignoreCase = true)) break
+            if (error?.contains(TAKEN_OVER, ignoreCase = true) != true) break
             if (Td.localFileAvailability(request.fileId) == LocalFileAvailability.Complete) {
                 error = null
                 break
             }
+            if (++takeovers >= MAX_TAKEOVERS) break
             delay(TAKEOVER_BACKOFF_MS)
         }
         ticker.cancel()
