@@ -320,7 +320,7 @@ fun TvChoiceRow(
     Row(
         modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
+            .heightIn(min = if (isTouch()) 52.dp else 56.dp)
             .tvPressScale(interactions)
             .clip(shape)
             // The current choice tinted as well as ticked, as the phone's popover draws it.

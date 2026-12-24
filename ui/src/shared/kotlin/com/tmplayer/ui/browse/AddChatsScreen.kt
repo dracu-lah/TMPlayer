@@ -1596,7 +1596,7 @@ private fun itemRow(item: ChatPicking.Item): ChatPicking.Row = when (item) {
 private fun FoldRow(label: String, modifier: Modifier, onOpen: () -> Unit) {
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusVisibleAsState()
-    val round = RoundedCornerShape(12.dp)
+    val round = RoundedCornerShape(Corner.Medium)
     Row(
         modifier
             .fillMaxWidth()
@@ -1789,7 +1789,7 @@ private fun PickRow(
     // star's colours), so a focus move draws the row it leaves and the one it reaches again and
     // composes neither (HX76: the two rows composed again were 35 of PickRow's 81 samples a hold).
     val focused = interactions.collectIsFocusVisibleAsState()
-    val round = RoundedCornerShape(12.dp)
+    val round = RoundedCornerShape(Corner.Medium)
     val onFocus = Tone.onFocusFill
     val text = Tone.text
     val muted = Tone.muted

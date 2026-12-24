@@ -164,7 +164,7 @@ internal fun SendPanel(
                         style = MaterialTheme.typography.displayMedium.copy(
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 56.sp,
+                            fontSize = 56.sp, // size-ok: a code read across the room
                             letterSpacing = 4.sp,
                             textAlign = TextAlign.Center,
                         ),

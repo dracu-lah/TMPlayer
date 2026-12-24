@@ -2,6 +2,7 @@ package com.tmplayer.ui.browse
 
 import androidx.compose.ui.unit.DpSize
 import com.tmplayer.ui.components.RowSkeletons
+import com.tmplayer.ui.theme.DOT_SEPARATOR
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.platform.LocalContext
@@ -104,7 +105,7 @@ private fun LinkStepSheet(step: LinkStep, flow: LinkFlow) {
             val facts = listOfNotNull(
                 (if (preview.isChannel) L.chatsKindChannels else L.chatsKindGroups),
                 preview.memberCount.takeIf { it > 0 }?.let { if (preview.isChannel) s.chatsInfoSubscribers(it) else s.chatsInfoMembers(it) },
-            ).joinToString("  ·  ")
+            ).joinToString(DOT_SEPARATOR)
             NotMemberSheet(
                 title = preview.title,
                 facts = facts,
@@ -128,7 +129,7 @@ private fun LinkStepSheet(step: LinkStep, flow: LinkFlow) {
                 info.summary.kind.label,
                 info.memberCount?.let { if (channel) s.chatsInfoSubscribers(it) else s.chatsInfoMembers(it) },
                 info.username?.let { "@$it" },
-            ).joinToString("  ·  ")
+            ).joinToString(DOT_SEPARATOR)
             NotMemberSheet(
                 title = info.summary.title,
                 facts = facts,
@@ -211,7 +212,7 @@ internal fun MoreVideosSheet(
                 val detail = listOfNotNull(
                     s.formatter.duration(item.durationSec.toLong()).takeIf { item.durationSec > 0 },
                     s.formatter.size(item.sizeBytes).takeIf { item.sizeBytes > 0 },
-                ).joinToString("  ·  ")
+                ).joinToString(DOT_SEPARATOR)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     MediaPreview(
                         miniThumbnail = item.miniThumbnail,
@@ -284,7 +285,7 @@ internal fun PinnedEntry(pinned: com.tmplayer.data.PinnedPost, onPlay: (MediaIte
         com.tmplayer.ui.components.TvChoiceRow(
             title = if (video != null) video.title else s.gridPinnedOpen,
             detail = listOfNotNull(s.gridPinnedLabel, if (video == null) s.gridPinnedLinkDetail else pinned.text.takeIf { it != video.title && it.isNotBlank() })
-                .joinToString("  ·  "),
+                .joinToString(DOT_SEPARATOR),
             icon = TmIcons.Pin,
             onClick = {
                 if (video != null) onPlay(video) else pinned.link?.let(LinkRequests::ask)

@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.theme.DOT_SEPARATOR
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import com.tmplayer.ui.theme.Tone
@@ -730,7 +731,7 @@ private val TEXT_GAP = 10.dp
 /** What the app's name takes above the words on Home: its 12 dp gap, 32 dp line and a breath. */
 private val BRAND_ROOM_ABOVE = 52.dp
 
-private const val SEPARATOR = "  ·  "
+private const val SEPARATOR = DOT_SEPARATOR
 
 /** The most a title logo takes over the phone's carousel: about two lines of the name. */
 private val LOGO_MAX_WIDTH = 260.dp

@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.theme.DOT_SEPARATOR
 import com.tmplayer.ui.components.origin
 import com.tmplayer.ui.components.StepList
 import com.tmplayer.ui.components.joinMotion
@@ -447,7 +448,10 @@ internal fun HomePane(
     val showAsk by HomeLaunch.show.collectAsState()
     // Not before this window has focus: the launcher is still on top while the app comes up, and a
     // page opened then never got the remote's focus on its Play button.
-    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    // Kept behind another tab ([KeptPane]) counts as not focused: nothing turns, opens or restores.
+    val paneShown = LocalPaneShown.current
+    val visit = LocalPaneVisit.current
+    val windowFocused = LocalWindowInfo.current.isWindowFocused && paneShown
     // Where the remote stands on Home, for putting it back after the player (see [HomeFocusMemory]).
     val shellLifecycle = LocalLifecycleOwner.current.lifecycle
     val shellState by shellLifecycle.currentStateFlow.collectAsState()
@@ -480,15 +484,23 @@ internal fun HomePane(
     // freshly built Home makes is not taken for the remote leaving it.
     val homeHad = remember { booleanArrayOf(false) }
     // Back from a folder opened from this Home: its tile takes the remote again.
-    val landing = remember { HomeFolderReturn.landing }
+    val landing = remember(visit) { HomeFolderReturn.landing }
     // The same for a My channels tile.
-    val landingChat = remember { HomeChannelReturn.landing }
+    val landingChat = remember(visit) { HomeChannelReturn.landing }
     // And for a chat row's See all tile, by the row's key.
-    val landingSeeAll = remember { HomeChannelReturn.seeAll }
+    val landingSeeAll = remember(visit) { HomeChannelReturn.seeAll }
     val landingFocus = remember { FocusRequester() }
     // Set once the remote has been put back after the player, which the first row's own focus
     // grab below then leaves alone.
-    val restored = remember { booleanArrayOf(landing != null || landingChat != null || landingSeeAll != null) }
+    val restored = remember { booleanArrayOf(false) }
+    if (landing != null || landingChat != null || landingSeeAll != null) restored[0] = true
+    // Left for another tab: the remote went on purpose, so the player over that tab puts nothing back.
+    LaunchedEffect(paneShown) {
+        if (!paneShown) {
+            focusedSpot[0] = null
+            HomeFocusMemory.forget()
+        }
+    }
     // Each row's tiles, by row key, for putting the remote back into the row it was in.
     val rowFocus = remember { HashMap<String, FocusRequester>() }
     // A row taken off from a hold menu, or put back: the remote goes to the row now in its place.
@@ -1444,7 +1456,7 @@ internal fun HomePane(
         if (focusedSpot[0] == null) { val _ = runCatching { first.requestFocus() } }
     }
 
-    LaunchedEffect(landing, landingChat, landingSeeAll, firstReady) {
+    LaunchedEffect(landing, landingChat, landingSeeAll, firstReady, visit) {
         if ((landing == null && landingChat == null && landingSeeAll == null) || !firstReady) return@LaunchedEffect
         val at = listed.indexOfFirst {
             when {
@@ -1475,7 +1487,7 @@ internal fun HomePane(
         if (!touch && focusedSpot[0] == null) { val _ = runCatching { first.requestFocus() } }
     }
 
-    seeAllRow?.let { row ->
+    seeAllRow?.takeIf { paneShown }?.let { row ->
         RowSeeAll(
             row = row,
             title = homeRowTitle(row, LocalStrings.current),
@@ -1494,7 +1506,8 @@ internal fun HomePane(
             },
         )
     }
-    opened.series?.let { series ->
+    // Not composed behind another tab: its Back would answer for a page nobody can see.
+    opened.series?.takeIf { paneShown }?.let { series ->
         SeriesOpened(
             series = series,
             watch = watch,
@@ -1838,7 +1851,7 @@ private fun telegramFacts(chat: String, item: MediaItem): String {
             chat.ifBlank { null },
             com.tmplayer.data.QualityRead.of(item),
             item.sizeBytes.takeIf { it > 0 }?.let { s.formatter.size(it) },
-        ).joinToString("  ·  ")
+        ).joinToString(DOT_SEPARATOR)
     }
 }
 

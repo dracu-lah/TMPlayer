@@ -90,7 +90,7 @@ fun rememberGlobalLine(
 val TV_STATUS_MAX_WIDTH = 560.dp
 
 /** The smallest the status line's text is drawn on a television (a 10-foot read). */
-private val TV_STATUS_TEXT = 16.sp
+private val TV_STATUS_TEXT = 16.sp // size-ok: the floor under a smaller interface size
 
 /**
  * The status pill for a [GlobalLine]: a spinner and a few words, in the snackbar's shape on a

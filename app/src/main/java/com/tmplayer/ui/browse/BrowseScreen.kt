@@ -2,6 +2,7 @@ package com.tmplayer.ui.browse
 
 import com.tmplayer.data.DetailAction
 import com.tmplayer.data.runCatchingInterruptible
+import com.tmplayer.ui.theme.DOT_SEPARATOR
 import com.tmplayer.ui.components.origin
 import com.tmplayer.ui.components.rememberPressSink
 import com.tmplayer.ui.components.Micro
@@ -869,7 +870,7 @@ internal fun BrowseScreen(
                                 chatTitle = { titles[it].orEmpty() },
                                 start = insets.start,
                                 // The safe area the page leaves to Home on a television (see the pane's column).
-                                end = insets.end + if (touch) 0.dp else Tv.SafeH,
+                                end = if (touch) insets.end else Tv.SafeH,
                                 bottom = insets.bottom,
                                 onRowShown = onHomeRowShown,
                                 onRowSeen = onHomeRowSeen,
@@ -945,11 +946,13 @@ internal fun BrowseScreen(
                                 // No Refresh here: History is read off this device and cannot be
                                 // behind, so the button would be one that visibly does nothing.
                                 if (historyHas) {
-                                    HeaderAction(label = s.browseSelect, icon = TmIcons.Checklist, onClick = { startSelecting(null) })
+                                    // Icons alone (named under them in focus), so no chip gives way to them.
+                                    HeaderAction(label = s.browseSelect, icon = TmIcons.Checklist, onClick = { startSelecting(null) }, showLabel = false)
                                     HeaderAction(
                                         label = if (showsWatchLater) s.browseClearWatchLater else s.browseClearHistory,
                                         icon = TmIcons.Delete,
                                         onClick = askClear,
+                                        showLabel = false,
                                     )
                                 }
                             }
@@ -1108,7 +1111,7 @@ internal fun BrowseScreen(
                                     }
                                     // The top bar names the page; the search line carries its buttons.
                                     Spacer(Modifier.height(4.dp))
-                                    SearchRow(query = query, placeholder = if (tab.onChatsPage) s.searchAllChats else s.browseSearchChats, insets = insets, onQuery = { query = it }, actions = chatActions, onFocusChange = { searchRowFocused = it })
+                                    SearchRow(query = query, placeholder = if (tab.onChatsPage) s.searchAllChats else s.browseSearchChats, insets = insets, onQuery = { query = it }, actions = chatActions.takeIf { tab == BrowseSection.of(BrowseTab.Favorites) && favorites.isNotEmpty() }, onFocusChange = { searchRowFocused = it })
                                     Spacer(Modifier.height(if (tab.onChatsPage) 4.dp else 20.dp))
                                 }
                                 // Up from the top of the list reaches the chips, and Up again the search.
@@ -1157,7 +1160,8 @@ internal fun BrowseScreen(
                                     // A first run's chat list says how to get a first video in (CP42).
                                     if (query.isBlank() && tab != BrowseSection.of(BrowseTab.Saved)) {
                                         FirstVideoTip(
-                                            nothingPlayed = continueWatching.isEmpty() && watchedHistory.isEmpty(),
+                                            // Nor for an account whose chats already have videos, which Home's rows show.
+                                            nothingPlayed = continueWatching.isEmpty() && watchedHistory.isEmpty() && homeRowsReady && homeRows.none { it.hasVideos() },
                                             start = insets.start,
                                             end = insets.end,
                                         )
@@ -1275,7 +1279,7 @@ internal fun BrowseScreen(
         // Left Downloads by the bar: that is a page change too, so the pane arrives.
         val fromDownloads = remember { returnToRail == RailReturn.Downloads }
         // On a television a tab arrives from its own side: Home from the start, the others from the end.
-        val arrives = if (touch) Modifier else Modifier.arrive(tab, dx = if (tab.isHome) (-TAB_SLIDE) else TAB_SLIDE, ms = Glide.PageMs, first = fromDownloads)
+        val arrives = if (touch) Modifier else Modifier.arrive(tab to LocalPaneVisit.current, dx = if (tab.isHome) (-TAB_SLIDE) else TAB_SLIDE, ms = Glide.PageMs, first = fromDownloads)
         Box(Modifier.fillMaxSize().padding(top = under).then(arrives)) { GlideVisit(tab) { paneOf(tab) } }
     }
     // Every way to refresh (the pull, the account menu's row, F5 and Ctrl+R, the TV's menu, the screen
@@ -1489,7 +1493,12 @@ internal fun BrowseScreen(
             Column(
                 Modifier
                     .fillMaxSize()
-                    .padding(top = if (underBar) 0.dp else TV_BAR_HEIGHT, end = if (homeShown) 0.dp else Tv.SafeH)
+                    .padding(top = if (underBar) 0.dp else TV_BAR_HEIGHT, end = when {
+                        homeShown -> 0.dp
+                        tvSearchOpen -> Tv.SafeH
+                        // With a list's own room for focus, its controls end at the safe area.
+                        else -> Tv.SafeH - Tv.FocusClearance
+                    })
                     // Every page below the bar is clipped at the bar's foot, never drawn up under it.
                     .then(if (underBar) Modifier else Modifier.clipToBounds())
                     // The bar is read first, then this page as one group (WP-90).
@@ -1516,9 +1525,15 @@ internal fun BrowseScreen(
                         pageOpen = details.top != null,
                         account = (state as? UiState.Content)?.value?.account ?: account,
                     )
-                } else {
+                } else if (!tab.isHome) {
                     pane(tab)
                 }
+                // Home stays behind the other tabs, so coming back to it builds nothing.
+                val keptFor = ((state as? UiState.Content)?.value?.account ?: account)?.let { it.username to it.name }
+                val keptContext = LocalContext.current
+                val kids by remember(keptContext) { SettingsStore(keptContext.applicationContext).appLock.map { it.kids } }
+                    .collectAsState(initial = false)
+                com.tmplayer.ui.browse.KeptPane(shown = homeShown, dropKey = keptFor to kids) { pane(BrowseSection.of(BrowseTab.Home)) }
             }
             TvTopBar(
                 nav = tvNav,
@@ -1883,7 +1898,7 @@ private fun ResumeRecord.cardText() = VideoCardText(
     detail = buildString {
         append(L.messages.formatter.clock(positionMs))
         if (remainingMs > 0) {
-            append("  ·  ")
+            append(DOT_SEPARATOR)
             append(L.browseTimeLeft(L.messages.formatter.clock(remainingMs)))
         }
     },
@@ -1951,7 +1966,7 @@ private fun WatchLaterRecord.cardText() = VideoCardText(
         listOfNotNull(
             durationSec.takeIf { it > 0 }?.let { L.messages.formatter.duration(it.toLong()) },
             sizeBytes.takeIf { it > 0 }?.let { L.messages.formatter.size(it) },
-        ).joinToString("  ·  ")
+        ).joinToString(DOT_SEPARATOR)
     },
     chatTitle = chatTitle,
     chatId = chatId,
@@ -2031,9 +2046,10 @@ private fun <T : Any> ContinueSection(
 
     // The same start inset the chat list uses, so the cards line up under their heading instead of
     // butting against the rail.
+    val bleed = if (isTouch()) 0.dp else LIST_ROW_PAD
     val padding = PaddingValues(
-        start = insets.start,
-        end = insets.end,
+        start = (insets.start - bleed).coerceAtLeast(0.dp),
+        end = (insets.end - bleed).coerceAtLeast(0.dp),
         // Room above the first row for a focused tile to grow into; nothing on a phone.
         top = if (isTouch()) 0.dp else Tv.FocusClearance,
         bottom = insets.bottom,
@@ -2058,7 +2074,7 @@ private fun <T : Any> ContinueSection(
                     contentPadding = padding,
                 ) {
                     sections.forEach { (day, members) ->
-                    if (day != null) item(key = "day-$day") { DayHeading(day) }
+                    if (day != null) item(key = "day-$day") { Box(Modifier.padding(start = bleed)) { DayHeading(day) } }
                     items(members, key = { text(it).key }) { record ->
                         val card = cardOf(record, day)
                         TickedCard(ticked?.let { card.key in it }, row = true) {
@@ -3763,3 +3779,10 @@ private fun unlessHidden(hidden: Boolean, content: @Composable RowScope.() -> Un
 
 /** The room a television's chat row keeps under it as the remote scrolls down to it (D4). */
 private val CHAT_FOOT_ROOM = 72.dp
+
+private fun HomeRow.hasVideos(): Boolean = when (this) {
+    is HomeRow.Recent -> entries.isNotEmpty()
+    is HomeRow.Chat -> entries.isNotEmpty()
+    is HomeRow.FolderVideos -> entries.isNotEmpty()
+    else -> false
+}

@@ -1,5 +1,6 @@
 package com.tmplayer.data
 
+import com.tmplayer.ui.theme.DOT_SEPARATOR
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -658,7 +659,7 @@ class FolderExportService : Service() {
         val title = if (FolderExport.runningToGallery) L.downloadsSaveToGalleryTitle else L.downloadsSaveToFolderTitle
         return builder()
             .setContentTitle(progress?.line ?: title)
-            .setContentText(listOfNotNull(progress?.title, progress?.bytesLine).joinToString("  ·  "))
+            .setContentText(listOfNotNull(progress?.title, progress?.bytesLine).joinToString(DOT_SEPARATOR))
             .setOngoing(true)
             .setProgress(1000, ((progress?.overall ?: 0f) * 1000).toInt(), progress == null)
             .addAction(Notification.Action.Builder(null, L.commonCancel, cancelIntent).build())

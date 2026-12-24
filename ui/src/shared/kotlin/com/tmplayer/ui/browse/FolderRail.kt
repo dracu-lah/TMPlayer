@@ -138,7 +138,7 @@ internal fun RailEntry(
 ) {
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusVisibleAsState()
-    val round = RoundedCornerShape(12.dp)
+    val round = RoundedCornerShape(com.tmplayer.ui.theme.Corner.Medium)
     val ink = when {
         focused -> Tone.onFocusFill
         dim -> Tone.muted

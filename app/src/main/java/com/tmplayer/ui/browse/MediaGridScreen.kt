@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.theme.DOT_SEPARATOR
 import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.origin
 import com.tmplayer.ui.components.rememberPressSink
@@ -2253,7 +2254,7 @@ private fun TouchRecentSearches(
             Row(
                 Modifier
                     .pressScale(recentPress, Micro.PillPressScale)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(Corner.Large))
                     .clickable(interactionSource = recentPress, indication = androidx.compose.foundation.LocalIndication.current, role = Role.Button) { onPick(recent) }
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -3140,6 +3141,9 @@ internal fun VideoRowThumb(item: MediaItem, fraction: Float, modifier: Modifier 
     }
 }
 
+/** A television list row's own padding: its list bleeds by this, so the pictures stand on the page's margin. */
+internal val LIST_ROW_PAD = 12.dp
+
 /**
  * The frame of a row in a list: a small 16:9 [art] at the start, [text] taking the rest of the
  * width and, with [onMore], the More button at the end. No card behind a row on either: on a television the row the remote is on fills and
@@ -3179,7 +3183,7 @@ private fun ListRow(
                             .holdOrPress(interactions, onClick, onLongClick)
                     },
                 )
-                .padding(if (touch) 10.dp else 12.dp),
+                .padding(if (touch) 10.dp else LIST_ROW_PAD),
             horizontalArrangement = Arrangement.spacedBy(if (touch) 14.dp else 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -3528,7 +3532,7 @@ private fun MetaLine(
         )
     }
     // Drawn with the middle dot, read with commas: a screen reader says "middle dot" for the mark.
-    val text = remember(facts) { facts.joinToString("  ·  ") }
+    val text = remember(facts) { facts.joinToString(DOT_SEPARATOR) }
     val spoken = remember(facts) { facts.joinToString(", ") }
     val style = if (isTouch()) {
         if (poster) M3MaterialTheme.typography.labelSmall else M3MaterialTheme.typography.labelMedium

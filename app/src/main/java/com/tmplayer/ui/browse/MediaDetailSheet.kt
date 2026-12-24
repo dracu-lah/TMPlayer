@@ -1,6 +1,7 @@
 package com.tmplayer.ui.browse
 
 import androidx.compose.runtime.key
+import com.tmplayer.ui.theme.DOT_SEPARATOR
 import com.tmplayer.data.logFailure
 import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.ToastKind
@@ -579,7 +580,7 @@ private fun HoldMenu(
         com.tmplayer.data.VideoCopies.qualityLabel(item) ?: facts.resolution,
         facts.videoCodec,
         chatTitle.ifBlank { null },
-    ).joinToString("  ·  ").ifBlank { null }
+    ).joinToString(DOT_SEPARATOR).ifBlank { null }
     val details = onOpenDetails?.let { open ->
         MenuAction(s.detailOpenDetails, TmIcons.Info, s.detailOpenDetailsDetail) { open(); onDismiss() }
     }

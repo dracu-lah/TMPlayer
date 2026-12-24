@@ -1,5 +1,6 @@
 package com.tmplayer.player
 
+import com.tmplayer.ui.theme.DOT_SEPARATOR
 import android.graphics.Color
 import android.os.SystemClock
 import android.text.TextUtils
@@ -1954,7 +1955,7 @@ class PlayerControls(
     /** The repeat's mark after the time, with the separator the player's other readouts use. */
     private fun loopBadge(): String {
         val marked = loop ?: return ""
-        return "  ·  " + if (marked.complete) L.playerLoopBadge else L.playerLoopBadgeStart
+        return DOT_SEPARATOR + if (marked.complete) L.playerLoopBadge else L.playerLoopBadgeStart
     }
 
     /**

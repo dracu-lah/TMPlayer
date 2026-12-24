@@ -185,7 +185,7 @@ object TvStatusRules {
 }
 
 /** The smallest the text is drawn on a television (a 10-foot read). */
-private val TV_PILL_TEXT = 16.sp
+private val TV_PILL_TEXT = 16.sp // size-ok: the floor under a smaller interface size
 
 /**
  * The television's one status pill ([TvStatusRules.pick]): a small spinner where work runs and a few words that fit

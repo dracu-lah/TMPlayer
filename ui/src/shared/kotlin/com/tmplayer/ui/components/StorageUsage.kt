@@ -209,7 +209,7 @@ private fun Centre(number: String, unit: String, hole: Dp, modifier: Modifier) {
             if (unit.isNotEmpty()) {
                 Text(
                     unit,
-                    style = base.copy(fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = Tone.muted,
                     maxLines = 1,
                 )

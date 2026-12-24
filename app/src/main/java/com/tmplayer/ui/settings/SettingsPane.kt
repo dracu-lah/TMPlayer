@@ -557,7 +557,7 @@ private fun RailItem(
         // an ellipsis (Mi TV, 2026-11-25) and the rail is no wider and no taller for it.
         Text(
             label,
-            style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 20.sp),
+            style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 20.sp), // size-ok: two lines fit the 48 dp item
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = ink,
             maxLines = 2,

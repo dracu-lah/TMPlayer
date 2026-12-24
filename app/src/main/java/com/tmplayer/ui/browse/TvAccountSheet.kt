@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.theme.DOT_SEPARATOR
 import androidx.compose.animation.ExitTransition
 import com.tmplayer.ui.components.tvPressScale
 import com.tmplayer.data.Effects
@@ -248,7 +249,7 @@ internal fun SheetPanel(
     val historyNotes = listOfNotNull(
         watchingCount.takeIf { it > 0 }?.let { s.navTileWatching(formatter.number(it)) },
         watchedCount.takeIf { it > 0 }?.let { s.navTileWatched(formatter.number(it)) },
-    ).joinToString("  ·  ").takeIf { it.isNotEmpty() }
+    ).joinToString(DOT_SEPARATOR).takeIf { it.isNotEmpty() }
     Box(
         Modifier
             .width(width)
@@ -424,9 +425,9 @@ private fun SheetRow(
             Icon(icon, contentDescription = null, tint = foreground, modifier = Modifier.size(ICON_COLUMN))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-            Text(label, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp, lineHeight = if (labelLines > 1) 22.sp else 24.sp), color = foreground, maxLines = labelLines, overflow = TextOverflow.Ellipsis)
+            Text(label, style = MaterialTheme.typography.titleMedium.copy(lineHeight = if (labelLines > 1) 22.sp else 24.sp), color = foreground, maxLines = labelLines, overflow = TextOverflow.Ellipsis) // size-ok: two lines fit the row's height
             if (sub != null) {
-                Text(sub, style = MaterialTheme.typography.bodySmall.copy(fontSize = 14.sp, lineHeight = 18.sp), color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(sub, style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

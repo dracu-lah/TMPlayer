@@ -1,5 +1,6 @@
 package com.tmplayer.player.browse
 
+import com.tmplayer.ui.theme.DOT_SEPARATOR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -297,7 +298,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.FolderList(
                         }
                         ChoiceLine(
                             title = isolate(file.name),
-                            detail = listOfNotNull(sizes.size(file.size), note).joinToString("  ·  "),
+                            detail = listOfNotNull(sizes.size(file.size), note).joinToString(DOT_SEPARATOR),
                             icon = TmIcons.Subtitles,
                             enabled = file.note == SubtitleBrowser.Note.None,
                             modifier = Modifier.pageTile(tiles, entry.key).then(focus),
