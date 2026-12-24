@@ -370,6 +370,8 @@ val androidScreensForIos = tasks.register<Sync>("androidScreensForIos") {
             "VersionFacts",
             // Storage size formatting through Android's Formatter; iOS twin in AndroidSystemOnIos.kt.
             "AndroidSizeText",
+            // Android 14's data transfer job, scheduled by DownloadService alone.
+            "DownloadJob",
         ).forEach { exclude("com/tmplayer/data/$it.kt") }
     }
     // The build flavour without a store: no Play updates, no Play billing (the same no-op providers).

@@ -59,6 +59,7 @@ object OfflineDownloads {
     internal fun resetForTest() {
         dropRows()
         cancelFetch = sendCancel
+        playerHas = { false }
         synchronized(this) { interruptedFolders.clear() }
     }
 
@@ -342,9 +343,18 @@ object OfflineDownloads {
      * call, for a player that opened in between.
      */
     fun stopFetch(fileId: Int) {
-        if (TdByteWindow.isStreaming(fileId)) return
-        val _ = figures.launch { if (!TdByteWindow.isStreaming(fileId)) cancelFetch(fileId) }
+        if (playing(fileId)) return
+        val _ = figures.launch { if (!playing(fileId)) cancelFetch(fileId) }
     }
+
+    /**
+     * Whether a player outside [TdByteWindow] has the file open: iOS's streams, which report to
+     * its ActiveStreams and open no window. Set by that platform; asked beside `isStreaming`.
+     */
+    @Volatile var playerHas: (Int) -> Boolean = { false }
+
+    /** A player has the file open, by either way of knowing. */
+    private fun playing(fileId: Int): Boolean = TdByteWindow.isStreaming(fileId) || playerHas(fileId)
 
     private val sendCancel: suspend (Int) -> Unit = { Td.cancelDownload(it) }
 
@@ -601,11 +611,11 @@ object OfflineDownloads {
         // Another video's row holds that file now.
         if (active.value[fileId]?.request?.let { it.chatId to it.messageId != message } == true) return false
         // A player has it open: its fetch and its bytes are not to be touched.
-        if (TdByteWindow.isStreaming(fileId)) return false
+        if (playing(fileId)) return false
         Td.cancelDownload(fileId)
         val cached = runCatching { settings.cachedVideosNow() }.getOrNull() ?: return false
         if (cached.any { it.fileId == fileId || it.chatId to it.messageId == message }) return false
-        if (TdByteWindow.isStreaming(fileId)) return false
+        if (playing(fileId)) return false
         Td.deleteFile(fileId, "an unfinished download was removed by the viewer")
         return Td.localDownloadedBytes(fileId) <= 0
     }

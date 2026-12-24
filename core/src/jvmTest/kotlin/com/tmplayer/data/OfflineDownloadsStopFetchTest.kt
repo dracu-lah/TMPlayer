@@ -42,6 +42,16 @@ class OfflineDownloadsStopFetchTest {
         assertEquals(request.fileId, withTimeout(5_000) { sent.receive() })
     }
 
+    @Test fun `a player that opens no window keeps its fetch too`() = runBlocking {
+        val sent = Channel<Int>(Channel.UNLIMITED)
+        OfflineDownloads.cancelFetch = { sent.send(it) }
+        OfflineDownloads.playerHas = { it == request.fileId }
+        OfflineDownloads.stopFetch(request.fileId)
+        OfflineDownloads.stopFetch(42)
+        assertEquals(42, withTimeout(5_000) { sent.receive() })
+        assertNull(sent.tryReceive().getOrNull())
+    }
+
     @Test fun `only a running or moving row is fetching`() {
         val fetching = OfflineDownloads.Stage.entries.filter { stage ->
             OfflineDownloads.note(OfflineDownloads.Progress(request, 0, 1, stage))
