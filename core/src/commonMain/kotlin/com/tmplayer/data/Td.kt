@@ -2078,6 +2078,20 @@ object Td {
         return TelegramQualities.storedFileOf(fresh.copy(qualities = copies), storedFileId, sizeBytes)
     }
 
+    /**
+     * Whether [item] is whole on the disk, for a badge or a card drawn from a list kept from an
+     * earlier run: a stored file id can name a thumbnail or another video now, and a finished one
+     * of those is not this video. The size rules out most without asking; a match is still proven
+     * by the message ([mayFetchAs]), since the pieces of a cut video are all one size. A cut video
+     * needs every piece. An unknown size proves nothing.
+     */
+    suspend fun wholeOnDevice(item: MediaItem): Boolean = item.pieces.ifEmpty { listOf(item) }.all { piece ->
+        piece.sizeBytes > 0 &&
+            fileIdFits(piece.fileId, piece.sizeBytes) &&
+            localFileAvailability(piece.fileId) == LocalFileAvailability.Complete &&
+            mayFetchAs(piece.chatId, piece.messageId, piece.fileId, piece.sizeBytes)
+    }
+
     /** The size TDLib has for a file, 0 while it does not know. */
     suspend fun knownSize(fileId: Int): Long {
         val file = current?.getFile(fileId)?.valueOrNull ?: return 0L

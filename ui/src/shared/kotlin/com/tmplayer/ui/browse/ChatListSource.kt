@@ -12,14 +12,20 @@ import com.tmplayer.data.TdSession
 import dev.g000sha256.tdl.dto.ChatListArchive
 import dev.g000sha256.tdl.dto.ChatListFolder
 import dev.g000sha256.tdl.dto.ChatListMain
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
-import kotlinx.coroutines.flow.merge
 
 /**
  * Where [ChatListViewModel] reads the chat list from: TDLib ([TdChatListSource]) in the apps, a
@@ -115,23 +121,50 @@ private class TdChatListSession(private val session: TdSession) : ChatListSessio
     override suspend fun summary(chatId: Long) = repository.summaryOrThrow(chatId)
     override suspend fun folderMembers(ids: Set<Int>) = repository.folderMembership(ids)
 
-    override val folderChanges get() = merge(
+    // Every one of these is a view of TDLib's one stream of updates, and a start brings thousands.
+    // Read off the caller's thread, so the main thread sees only the updates that match.
+    override val folderChanges get() = readTogether(
         client.chatAddedToListUpdates.mapNotNull { (it.chatList as? ChatListFolder)?.chatFolderId },
         client.chatRemovedFromListUpdates.mapNotNull { (it.chatList as? ChatListFolder)?.chatFolderId },
         client.chatPositionUpdates.mapNotNull { (it.position.list as? ChatListFolder)?.chatFolderId },
     )
 
-    override val titles get() = client.chatTitleUpdates.map { it.chatId to it.title }
+    override val titles get() = client.chatTitleUpdates.map { it.chatId to it.title }.readOffCaller()
     override val photos get() = client.chatPhotoUpdates.map {
         Triple(it.chatId, it.photo?.minithumbnail?.data, it.photo?.small?.id ?: 0)
-    }
+    }.readOffCaller()
     override val positions get() = client.chatPositionUpdates.mapNotNull { update ->
         val list = update.position.list
         if (list !is ChatListMain && list !is ChatListArchive) return@mapNotNull null
         ChatPositionChange(update.chatId, update.position.order, update.position.isPinned, list is ChatListArchive)
-    }
-    override val unreadCounts get() = client.chatReadInboxUpdates.map { it.chatId to it.unreadCount }
+    }.readOffCaller()
+    override val unreadCounts get() = client.chatReadInboxUpdates.map { it.chatId to it.unreadCount }.readOffCaller()
     override val mutes get() = client.chatNotificationSettingsUpdates.map {
         it.chatId to (!it.notificationSettings.useDefaultMuteFor && it.notificationSettings.muteFor > 0)
+    }.readOffCaller()
+}
+
+/**
+ * This flow filtered on a background thread, in its own order, and listening from the moment it is
+ * collected: `flowOn` would subscribe a dispatch later, and TDLib's updates are not replayed.
+ */
+internal fun <T> Flow<T>.readOffCaller(): Flow<T> = readTogether(this)
+
+/**
+ * [readOffCaller] for several sources as one flow. `merge` would not do: it starts its collectors a
+ * dispatch after it is collected, however each source is read.
+ */
+internal fun <T> readTogether(vararg sources: Flow<T>): Flow<T> = flow {
+    coroutineScope {
+        val matched = Channel<T>(Channel.UNLIMITED)
+        // Undispatched: each subscription is made before this returns, everything after it on Default.
+        val reading = sources.map { source ->
+            launch(Dispatchers.Default, CoroutineStart.UNDISPATCHED) { source.collect { matched.send(it) } }
+        }
+        launch {
+            reading.joinAll()
+            matched.close()
+        }
+        for (update in matched) emit(update)
     }
 }

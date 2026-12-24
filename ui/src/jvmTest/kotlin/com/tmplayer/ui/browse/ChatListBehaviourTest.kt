@@ -26,12 +26,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
@@ -71,8 +72,9 @@ class ChatListBehaviourTest {
 
     @After fun tearDown() {
         // A model left collecting would be resumed with no main dispatcher, which kills the gate's
-        // shared flow for every test after this one.
-        onMain { models.forEach { it.viewModelScope.cancel() } }
+        // shared flow for every test after this one. Joined: work of its off the main thread ends
+        // after the cancel and comes back to Main, which the next test's setMain must not meet.
+        runBlocking { models.forEach { it.viewModelScope.coroutineContext.job.cancelAndJoin() } }
         AddedChats.set(AddedChoice())
         ChatGate.set(null)
         Dispatchers.resetMain()
@@ -87,7 +89,7 @@ class ChatListBehaviourTest {
     }
 
     /** TDLib as far as the chat list asks: [main] and [archive] in Telegram's order. */
-    private class FakeAccount(count: Int = 0, var folders: List<Int> = emptyList()) : ChatListSession, ChatListSource {
+    internal class FakeAccount(count: Int = 0, var folders: List<Int> = emptyList()) : ChatListSession, ChatListSource {
         val rows = HashMap<Long, ChatSummary>()
         val main = ArrayList<Long>()
         val archive = ArrayList<Long>()
@@ -97,6 +99,8 @@ class ChatListBehaviourTest {
         var owner = 0L
         var onMyId: () -> Unit = {}
         var summaries = 0
+        /** How many times the order was read back: a round trip for every chat each time. */
+        @Volatile var orderReads = 0
         var online = true
 
         /** When set, the connected sync waits for it. */
@@ -162,7 +166,10 @@ class ChatListBehaviourTest {
             return ChatListLoad.sync(calls, limit, known, ChatRepository.ARCHIVE_LIMIT, only)
         }
 
-        override suspend fun order(limit: Int): List<Long> = main.take(limit) + archive
+        override suspend fun order(limit: Int): List<Long> {
+            orderReads++
+            return main.take(limit) + archive
+        }
         override suspend fun membership(): FolderMembership = ChatListLoad.membership(calls, ChatRepository.FOLDER_LIMIT)
         override suspend fun summary(chatId: Long): ChatSummary? {
             if (flooded.remove(chatId)) throw RuntimeException("FLOOD_WAIT_1")
@@ -337,6 +344,68 @@ class ChatListBehaviourTest {
         eventually { asked }
         runBlocking { delay(300) }
         assertEquals(listOf(2L), members())
+    }
+
+    /** A message a tenth of a second in chat [id], moving it to the top, for two seconds. */
+    private fun busyChat(account: FakeAccount, id: Long) = runBlocking {
+        repeat(20) {
+            onMain {
+                account.main.remove(id)
+                account.main.add(0, id)
+                account.positions.tryEmit(ChatPositionChange(id, order = 100L + it, isPinned = false, archived = false))
+                account.unreadCounts.tryEmit(id to it + 1)
+            }
+            delay(100)
+        }
+    }
+
+    private fun hidden(account: FakeAccount) = onMain {
+        ChatListViewModel(null, source = account, hiddenSettleMs = 4_000L).also(models::add)
+    }.also {
+        it.settled()
+        it.await { data -> data.chats.size == 5 }
+        eventually { account.positions.subscriptionCount.value > 0 && account.unreadCounts.subscriptionCount.value > 0 }
+    }
+
+    @Test
+    fun `with the Chats page away a busy chat costs no order read until the window ends, then one`() {
+        val account = FakeAccount(5)
+        val model = hidden(account)
+        busyChat(account, 4)
+        assertEquals(0, account.orderReads)
+        // Counts are never late.
+        assertEquals(20, model.await { true }.chats.first { it.id == 4L }.unreadCount)
+        eventually { account.orderReads > 0 }
+        runBlocking { delay(500) }
+        assertEquals(1, account.orderReads)
+        assertEquals(listOf(4L, 1L, 2L, 3L, 5L), model.await { true }.ids())
+    }
+
+    @Test
+    fun `opening the Chats page reads the order at once, and a new chat is not held back`() {
+        val account = FakeAccount(5)
+        val model = hidden(account)
+        account.add(9)
+        onMain {
+            account.main.remove(9L)
+            account.main.add(0, 9L)
+            account.positions.tryEmit(ChatPositionChange(9, order = 5L, isPinned = false, archived = false))
+        }
+        model.await { 9L in it.ids() }
+        assertEquals(0, account.orderReads)
+        val gone = ChatOrderWatch.show()
+        try {
+            val opened = System.nanoTime()
+            model.await { it.ids().first() == 9L }
+            assertTrue((System.nanoTime() - opened) / 1_000_000 < 1_000)
+            assertEquals(1, account.orderReads)
+            // Shown, it follows each burst as before.
+            busyChat(account, 3)
+            model.await { it.ids().first() == 3L }
+            assertTrue(account.orderReads in 3..8)
+        } finally {
+            gone()
+        }
     }
 
     @Test

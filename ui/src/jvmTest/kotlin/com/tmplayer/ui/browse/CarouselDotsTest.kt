@@ -23,6 +23,11 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.tmplayer.ui.theme.Motion
+import androidx.compose.runtime.MonotonicFrameClock
+import androidx.compose.runtime.MutableFloatState
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -103,6 +108,49 @@ class CarouselDotsTest {
         assertEquals(80L, heroDwellStepMs(400, weak = true))
         assertEquals(33L, heroDwellStepMs(400))
         assertEquals(Motion.HeroAdvanceMs / 32, heroDwellStepMs(32, weak = true))
+    }
+
+    @Test
+    fun `a phone steps two pixels at a time and draws half as often`() {
+        assertEquals(212L, heroDwellStepMs(66, stepPx = 2))
+        assertEquals(106L, heroDwellStepMs(66))
+        assertEquals(Motion.HeroAdvanceMs * 2, heroDwellStepMs(0, stepPx = 2))
+        assertEquals(Motion.HeroAdvanceMs * 2, heroDwellStepMs(-4, stepPx = 2))
+    }
+
+    /** One page of the dwell on a 66 px pill: each new fill is one drawn frame, each frame wait one asked for. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun page(stepPx: Int): Triple<Int, Int, Long> {
+        var draws = 0
+        var asked = 0
+        var took = 0L
+        runTest {
+            val fill = mutableFloatStateOf(0f)
+            val counted = object : MutableFloatState by fill {
+                override var floatValue: Float
+                    get() = fill.floatValue
+                    set(value) {
+                        if (value != fill.floatValue) draws++
+                        fill.floatValue = value
+                    }
+            }
+            val frames = object : MonotonicFrameClock {
+                override suspend fun <R> withFrameNanos(onFrame: (Long) -> R): R {
+                    asked++
+                    return onFrame(testScheduler.currentTime * 1_000_000)
+                }
+            }
+            withContext(frames) { HeroDwell().run(counted, heroDwellStepMs(66, stepPx = stepPx)) }
+            took = testScheduler.currentTime
+            assertEquals(1f, fill.floatValue)
+        }
+        return Triple(draws, asked, took)
+    }
+
+    @Test
+    fun `a page of the dwell asks for one frame and draws once a step`() {
+        assertEquals(Triple(67, 1, Motion.HeroAdvanceMs), page(stepPx = 1))
+        assertEquals(Triple(34, 1, Motion.HeroAdvanceMs), page(stepPx = 2))
     }
 
     @Test

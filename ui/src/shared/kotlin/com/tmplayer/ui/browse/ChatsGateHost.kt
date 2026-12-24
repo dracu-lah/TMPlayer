@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
@@ -80,11 +81,17 @@ fun rememberChatsGate(chatsViewModel: ChatListViewModel, setupPending: Boolean, 
     val choice by AddedChats.choice.collectAsState()
     val loaded by AddedChats.loaded.collectAsState()
     val kids by ChatGate.allowed.collectAsState()
-    val state by chatsViewModel.state.collectAsState()
-    val everything by chatsViewModel.everything.collectAsState()
-    val paging by chatsViewModel.paging.collectAsState()
-    val refreshing by chatsViewModel.refreshing.collectAsState()
-    val connected by Td.connected.collectAsState()
+    val state = chatsViewModel.state.collectAsState()
+    val everything = chatsViewModel.everything.collectAsState()
+    val paging = chatsViewModel.paging.collectAsState()
+    val refreshing = chatsViewModel.refreshing.collectAsState()
+    val connected = Td.connected.collectAsState()
+    // The list changes with every message, and this returns a value, so what it reads composes the
+    // whole shell again. Only the answers taken from the list are read here.
+    val chatsLoaded by remember(chatsViewModel) { derivedStateOf { state.value is UiState.Content || everything.value.isNotEmpty() } }
+    val complete by remember(chatsViewModel) {
+        derivedStateOf { listComplete(everything.value, connected.value, refreshing.value, paging.value) }
+    }
     val waived by ChatsGate.waived.collectAsState()
     // A new account never meets the last one's waiver.
     LaunchedEffect(signedIn) { if (!signedIn) ChatsGate.clearWaiver() }
@@ -95,13 +102,13 @@ fun rememberChatsGate(chatsViewModel: ChatListViewModel, setupPending: Boolean, 
     val kidsRead by ChatGate.loaded.collectAsState()
     // Closed until read is not "a child's profile".
     if (!loaded || !signedIn || (!kidsRead && ChatGate.following)) return ChatsGate.Move.None
-    val total = remember(everything, kids) { KidsLock.chats(everything, kids).size }
+    val total by remember(chatsViewModel, kids) { derivedStateOf { KidsLock.chats(everything.value, kids).size } }
     return ChatsGate.decide(
         mode = choice.mode,
         setupPending = setupPending,
         kidsLocked = kids != null,
-        chatsLoaded = state is UiState.Content || everything.isNotEmpty(),
-        listComplete = listComplete(everything, connected, refreshing, paging),
+        chatsLoaded = chatsLoaded,
+        listComplete = complete,
         total = total,
         waitedOut = waitedOut,
         waived = waived,
@@ -179,15 +186,17 @@ fun rememberSetupFlow(
     val loaded by AddedChats.loaded.collectAsState()
     val kids by ChatGate.allowed.collectAsState()
     val kidsRead by ChatGate.loaded.collectAsState()
-    val state by chatsViewModel.state.collectAsState()
-    val everything by chatsViewModel.everything.collectAsState()
+    val state = chatsViewModel.state.collectAsState()
+    val everything = chatsViewModel.everything.collectAsState()
     val connected by Td.connected.collectAsState()
+    // As in [rememberChatsGate]: only the answers taken from the list are read here.
+    val chatsLoaded by remember(chatsViewModel) { derivedStateOf { state.value is UiState.Content || everything.value.isNotEmpty() } }
     val waived by ChatsGate.waived.collectAsState()
     val armed by rememberUpdatedState(signedIn && setupPending)
     val offlineSure by remember {
         waitedOutFlow(snapshotFlow { armed }, SetupFlow.OFFLINE_AFTER_MS)
     }.collectAsState(initial = false)
-    val total = remember(everything, kids) { KidsLock.chats(everything, kids).size }
+    val total by remember(chatsViewModel, kids) { derivedStateOf { KidsLock.chats(everything.value, kids).size } }
     return SetupFlow.next(
         SetupFlow.Inputs(
             pending = signedIn && setupPending,
@@ -197,7 +206,7 @@ fun rememberSetupFlow(
             replay = replay,
             kidsLocked = kids != null,
             waived = waived,
-            chatsLoaded = state is UiState.Content || everything.isNotEmpty(),
+            chatsLoaded = chatsLoaded,
             total = total,
             connected = connected,
             offlineSure = offlineSure,

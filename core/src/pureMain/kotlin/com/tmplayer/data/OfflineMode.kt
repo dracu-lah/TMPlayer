@@ -132,19 +132,19 @@ object OfflineHomeRows {
         rows.firstNotNullOfOrNull { it as? HomeRow.Continue }?.takeIf { it.onPhone }?.records?.firstOrNull()
 
     /**
-     * The videos whose watch cache is worth asking about, as (key, file id): Continue watching and
+     * The videos whose watch cache is worth asking about, as (key, video): Continue watching and
      * Watch later, the ones not already known to be downloads, in row order, at most [CACHE_CHECKS].
      */
-    fun cacheCandidates(rows: List<HomeRow>, downloads: List<ResumeRecord>): List<Pair<String, Int>> {
+    fun cacheCandidates(rows: List<HomeRow>, downloads: List<ResumeRecord>): List<Pair<String, MediaItem>> {
         val have = downloads.mapTo(HashSet()) { ProgressKeys.of(it.chatId, it.messageId) }
-        val out = LinkedHashMap<String, Int>()
+        val out = LinkedHashMap<String, MediaItem>()
         for (row in rows) {
-            val found: List<Pair<String, Int>> = when (row) {
-                is HomeRow.Continue -> (row.records + row.more).map { ProgressKeys.of(it.chatId, it.messageId) to it.fileId }
-                is HomeRow.WatchLater -> (row.records + row.more).map { it.key to it.fileId }
+            val found: List<Pair<String, MediaItem>> = when (row) {
+                is HomeRow.Continue -> (row.records + row.more).map { ProgressKeys.of(it.chatId, it.messageId) to it.toMediaItem() }
+                is HomeRow.WatchLater -> (row.records + row.more).map { it.key to it.toMediaItem() }
                 else -> emptyList()
             }
-            for ((key, fileId) in found) if (key !in have && out.size < CACHE_CHECKS) if (key !in out) out[key] = fileId
+            for ((key, video) in found) if (key !in have && out.size < CACHE_CHECKS) if (key !in out) out[key] = video
             if (out.size >= CACHE_CHECKS) break
         }
         return out.map { it.key to it.value }
