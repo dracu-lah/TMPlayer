@@ -210,7 +210,9 @@ internal fun SeriesPoster(
             SeriesArt(series, progress, Modifier.fillMaxWidth(), poster = poster, fresh = remember(series, watch) { watch.newEpisodes(series) > 0 })
         }
         // The poster's own lines (see Poster), so a show sits level with the videos beside it.
-        if (poster) {
+        if (poster && com.tmplayer.ui.components.LocalLandscapeCards.current) {
+            // The name is on the art.
+        } else if (poster) {
             Text(series.title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
         } else {
             Text(series.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)

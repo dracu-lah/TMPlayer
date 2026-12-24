@@ -51,7 +51,9 @@ fun SignInFooter(onTryDemo: (() -> Unit)? = null) {
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.navigationBars)
             .padding(horizontal = if (tv) Tv.SafeH else 24.dp)
-            .padding(top = if (tv) 16.dp else 6.dp, bottom = if (tv) Tv.SafeV else 10.dp),
+            // With the demo's button a television has no height to spare: the step's own margin
+            // is the gap, or the logo and the buttons over it are cut.
+            .padding(top = if (!tv) 6.dp else if (onTryDemo != null) 0.dp else 16.dp, bottom = if (tv) Tv.SafeV else 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (onTryDemo != null) TryDemoButton(onTryDemo)

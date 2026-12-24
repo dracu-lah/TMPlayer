@@ -2907,7 +2907,9 @@ private fun TvDownloads(
                         .keepTopInSight(listState).dropStaleArrowRepeats().pageKeys(listState, pageTiles)
                         .focusProperties {
                             onExit = {
-                                if (requestedFocusDirection == FocusDirection.Up && !picking && runCatching { lineFocus.requestFocus() }.getOrDefault(false)) cancelFocusChange()
+                                // Redirected, never cancelled: the top bar's own Up reads a cancelled
+                                // move as "nothing above" and would take the remote over the line.
+                                if (requestedFocusDirection == FocusDirection.Up && !picking) { val _ = runCatching { lineFocus.requestFocus() } }
                             }
                         }
                         .focusGroup(),

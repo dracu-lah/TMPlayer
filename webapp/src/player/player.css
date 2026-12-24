@@ -600,6 +600,13 @@ html[data-motion="subtle"] .pc-wave { opacity: 0; }
 .pc-msone { padding: 0 0 8px; }
 .pc-msone-wait { display: flex; align-items: center; gap: 12px; margin: 16px 24px; color: var(--muted); font-size: 0.9375rem; line-height: 1.25rem; }
 .pc-msone-spin { width: 18px; height: 18px; flex: none; border-radius: 50%; border: 2px solid rgba(255,255,255,.25); border-top-color: var(--accent); animation: spin var(--loop-spin) linear infinite; }
+.pc-msone-skeleton li { display: grid; gap: 8px; padding: 14px 24px; }
+.pc-msone-skeleton i { display: block; width: 70%; height: 14px; border-radius: 6px; background: rgba(255,255,255,.14); animation: waiting var(--loop-wait) var(--settle) infinite alternate; }
+.pc-msone-skeleton i + i { width: 40%; height: 10px; }
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) .pc-msone-skeleton i { animation: none; }
+}
+html[data-motion="reduce"] .pc-msone-skeleton i { animation: none; }
 .pc-msone-state { margin: 12px 24px; display: flex; flex-direction: column; gap: 8px; }
 .pc-msone-state p { margin: 0; font-size: 0.9375rem; line-height: 1.25rem; }
 .pc-msone-state .pc-msone-message { color: var(--muted); font-size: 0.875rem; overflow-wrap: anywhere; white-space: pre-line; }

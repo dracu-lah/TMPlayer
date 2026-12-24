@@ -13,6 +13,7 @@ import { names, writesOpen } from '../accounts'
 import { language, t } from '../i18n'
 import { MAX_BYTES, REMOVAL_DAYS, decode, encode, type SyncChats, type SyncDoc } from './format'
 import { freshState, lookForFile, parseState, peekChats, runSync, type Deps, type Outcome, type RunOptions, type State } from './run'
+import { MIN_GAP_MS, writePace } from './schedule.ts'
 import { after, failing, holdUntil, readTiming, scrub, type Timing } from './retry'
 import { log } from '../logs'
 import type { Choice, Conflict } from './conflict'
@@ -68,7 +69,7 @@ export const BACKUP_KEEP_MS = 30 * 24 * 60 * 60 * 1000
 export const START_DELAY_MS = 8_000
 export const SETTLE_MS = 20_000
 export const LEAVE_SETTLE_MS = 2_000
-export const MIN_GAP_MS = 3 * 60 * 1000
+export { MIN_GAP_MS }
 export const LEAVE_GAP_MS = 30 * 1000
 
 /** What the last run came to, for the Settings row (SyncStatus), and when it tries again by itself (T11). */
@@ -274,6 +275,7 @@ const statusOf = (o: Outcome, at: number): Status | null => {
 }
 
 let lastRunAt = 0
+const pace = writePace()
 
 // ---- the question when this browser and the file disagree (HX96, SyncConflicts) -------------------
 
@@ -333,6 +335,7 @@ const runs = oneAtATime<SyncOptions, Outcome>(
             } else if (outcome.kind !== 'off') setConflict(null)
             if (outcome.kind === 'done' && outcome.received > 0) syncWrote()
             lastRunAt = Date.now()
+            if (outcome.kind === 'done' && outcome.wrote) pace.wrote(lastRunAt)
             const fresh = statusOf(outcome, lastRunAt)
             if (fresh) {
                 const before = status()
@@ -358,7 +361,8 @@ export async function syncedAt(): Promise<number> {
 
 // ---- the schedule (SyncScheduler) ---------------------------------------------------------------
 
-type Why = 'turnedOn' | 'start' | 'settled' | 'left' | 'retry'
+/** 'place': the player's own saves, which keep the full gap so nothing extra goes out during playback. */
+type Why = 'turnedOn' | 'start' | 'settled' | 'place' | 'left' | 'retry'
 let timer = 0
 let due = 0
 
@@ -373,7 +377,7 @@ function logStatus(source: string, s: Status) {
 function ask(why: Why) {
     if (!state().on || !me()) return
     const delay = why === 'turnedOn' ? 0 : why === 'start' ? START_DELAY_MS : why === 'left' ? LEAVE_SETTLE_MS : why === 'retry' ? 0 : SETTLE_MS
-    const gap = why === 'turnedOn' ? 0 : why === 'left' ? LEAVE_GAP_MS : MIN_GAP_MS
+    const gap = why === 'turnedOn' ? 0 : why === 'left' ? LEAVE_GAP_MS : why === 'place' || why === 'retry' ? MIN_GAP_MS : pace.gap(Date.now())
     // After a failure: the back off, and a flood wait; a start or the line back waits only for the flood wait (T11).
     const hold = why === 'turnedOn' ? 0 : holdUntil(status(), why === 'start')
     const at = Math.max(Date.now() + delay, lastRunAt + gap, hold)
@@ -399,9 +403,9 @@ let hooked = false
 export function startSync() {
     if (!hooked) {
         hooked = true
-        onListsChanged(() => {
+        onListsChanged((place) => {
             // What a sync writes itself is not a reason for another.
-            if (!running()) ask('settled')
+            if (!running()) ask(place ? 'place' : 'settled')
         })
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'hidden') ask('left')
@@ -464,6 +468,7 @@ export function stopSync() {
     timer = 0
     due = 0
     lastRunAt = 0
+    pace.reset()
     try {
         localStorage.removeItem(SHARED_KEY)
     } catch {}

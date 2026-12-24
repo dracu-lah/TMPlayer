@@ -1,5 +1,7 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.ui.unit.DpSize
+import com.tmplayer.ui.components.RowSkeletons
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.platform.LocalContext
@@ -38,7 +40,6 @@ import com.tmplayer.ui.components.ChoiceList
 import com.tmplayer.ui.components.ChoiceSheet
 import com.tmplayer.ui.components.FocusOnOpen
 import com.tmplayer.ui.components.MediaPreview
-import com.tmplayer.ui.components.Spinner
 import com.tmplayer.ui.components.rememberToast
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
@@ -89,10 +90,10 @@ private fun LinkStepSheet(step: LinkStep, flow: LinkFlow) {
     val first = remember { FocusRequester() }
     when (step) {
         is LinkStep.Opening -> ChoiceSheet(title = s.linkOpening, onDismiss = flow::dismiss, onClose = flow::dismiss) {
-            Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Spinner(size = 22.dp, strokeWidth = 2.dp)
-                Spacer(Modifier.width(14.dp))
+            Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(step.link.url.removePrefix("https://"), style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
+                // What the link opens: a picture, a name and a line of facts.
+                RowSkeletons(1, leading = DpSize(56.dp, 56.dp), leadingShape = CircleShape, label = s.linkOpening)
             }
         }
         is LinkStep.Failed -> ChoiceSheet(title = s.linkOpening, note = step.message, onDismiss = flow::dismiss, onClose = flow::dismiss, closeFocus = first) {
@@ -232,11 +233,7 @@ internal fun MoreVideosSheet(
                 }
             }
             when {
-                state.loading -> Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Spinner(size = 18.dp, strokeWidth = 2.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Text(s.commonLoading, color = Tone.muted)
-                }
+                state.loading -> RowSkeletons(2, Modifier.padding(16.dp), leading = DpSize(48.dp, 48.dp), label = s.commonLoading)
                 // A flow: Try again wraps under the words at a large font rather than squeezing them.
                 state.failure != null && !state.done -> @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
                 androidx.compose.foundation.layout.FlowRow(

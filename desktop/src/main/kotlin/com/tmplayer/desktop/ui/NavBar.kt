@@ -749,6 +749,7 @@ private fun BoxScope.ProfilePopover(
                     firstFocus = first,
                 )
                 MenuDivider()
+                PopoverRow(TmIcons.List, s.listsOpen, null, onClick = close { state.openLists() })
                 PopoverRow(TmIcons.Settings, s.navSettings, null, shortcut = "$COMMAND,", onClick = close { state.go(Destination.Settings) })
                 if (profileFlow != null) {
                     PopoverRow(

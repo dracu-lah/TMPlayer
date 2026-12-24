@@ -1,5 +1,8 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.i18n.L
+import com.tmplayer.data.MediaItem
+import com.tmplayer.data.ShelfEntry
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -234,6 +237,28 @@ class HomeFoldersRowTest {
         settle()
         assertFocused("Channel 9")
         assertNull(HomeChannelReturn.landing)
+    }
+
+    @Test
+    fun backFromAChatRowsSeeAll_theRemoteIsOnThatTile() {
+        val entries = (1..9).map { i ->
+            ShelfEntry.File(
+                MediaItem(
+                    chatId = 7, messageId = i.toLong(), fileId = i, title = "Clip $i", sizeBytes = 900_000_000L, durationSec = 600,
+                    mimeType = "video/mp4", thumbnailFileId = 0, miniThumbnail = null, date = 1000 - i,
+                ),
+            )
+        }
+        show(rows = listOf(HomeRow.Folders(folders), HomeRow.Chat(7, "Family", entries, loaded = true, complete = false)))
+        press(Key.DirectionDown)
+        repeat(entries.size) { press(Key.DirectionRight) }
+        fun onSeeAll() = rule.onAllNodes(isFocused() and hasText(L.homeSeeAll) and hasText("Family")).fetchSemanticsNodes().size
+        fun held() = rule.onAllNodes(isFocused()).fetchSemanticsNodes().map { it.config.toString() }
+        assertEquals("Right past the last video, got ${held()}", 1, onSeeAll())
+        press(Key.DirectionCenter)
+        homeUp = true
+        settle()
+        assertEquals("back on See all, got ${held()}", 1, onSeeAll())
     }
 
     /** P7: a Home that starts with channels has its first tile under the remote with no key pressed. */

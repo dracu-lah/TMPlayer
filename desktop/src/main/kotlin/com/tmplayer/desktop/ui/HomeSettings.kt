@@ -70,6 +70,13 @@ internal fun HomeLayoutRows(state: ShellState, chatList: List<com.tmplayer.data.
         layout.hideWatched,
         icon = TmIcons.VisibilityOff,
     ) { scope.launch { settings.setHomeHideWatched(it) } }
+    val landscape by settings.cardsLandscape.collectAsState(initial = false)
+    Toggle(
+        s.settingsCardShape,
+        if (landscape) s.settingsCardShapeLandscape else s.settingsCardShapePortrait,
+        landscape,
+        icon = TmIcons.Grid,
+    ) { scope.launch { settings.setCardsLandscape(it) } }
     // Group versions of an episode (issue #43): on a show's page, one row per episode or one per version.
     val groupVersions by settings.groupEpisodeVersions.collectAsState(initial = true)
     Toggle(

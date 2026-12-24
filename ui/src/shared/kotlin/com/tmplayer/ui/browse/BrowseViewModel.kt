@@ -884,7 +884,7 @@ class ChatListViewModel(
         val session = source.connected() ?: return
         val stamp = Accounts.stamp
         val owner = session.myId()
-        val found = runCatching { session.folderMembers(due.mapTo(HashSet()) { it.id }) }.getOrNull() ?: return
+        val found = runCatchingCancellable { session.folderMembers(due.mapTo(HashSet()) { it.id }) }.getOrNull() ?: return
         if (session.isCurrent()) keepFolders(found, owner, stamp)
     }
 

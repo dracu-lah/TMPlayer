@@ -515,7 +515,7 @@ private fun FeaturedPage(
                     markBox = MarkBox.Hero,
                     maxLines = titleLines,
                 )
-                if (showInfo) FeaturedInfo(pick, meta, Modifier.fillMaxWidth(), overviewLines = shownOverview, leftSec = leftSec)
+                if (showInfo) FeaturedInfo(pick, meta, Modifier.fillMaxWidth(), overviewLines = shownOverview, leftSec = leftSec, scoreOnFacts = true)
                 FeaturedPlayButton(pick, watch, chatTitle, onPlay, onHold, isCurrent, Modifier.padding(top = 2.dp))
             }
             return@Box
@@ -539,7 +539,7 @@ private fun FeaturedPage(
                 markBox = MarkBox.Hero,
                 maxLines = titleLines,
             )
-            if (showInfo) FeaturedInfo(pick, meta, Modifier.fillMaxWidth(), overviewLines = minOf(2, shownOverview), textAlign = TextAlign.Center, leftSec = leftSec)
+            if (showInfo) FeaturedInfo(pick, meta, Modifier.fillMaxWidth(), overviewLines = minOf(2, shownOverview), textAlign = TextAlign.Center, leftSec = leftSec, scoreOnFacts = true)
             FeaturedPlayButton(pick, watch, chatTitle, onPlay, onHold, isCurrent, Modifier.padding(top = 2.dp))
         }
     }

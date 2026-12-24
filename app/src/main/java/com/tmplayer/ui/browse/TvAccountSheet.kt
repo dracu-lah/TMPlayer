@@ -142,6 +142,8 @@ internal fun TvAccountSheet(
     /** The standing sync status as a sentence, a row after Settings that opens the sync switch; null for none. */
     syncNote: String? = null,
     onSyncNote: (() -> Unit)? = null,
+    /** "Your lists" (M10), a row after Settings; null leaves it out. */
+    onLists: (() -> Unit)? = null,
 ) {
     val s = LocalStrings.current
     val motion = rememberMotion()
@@ -196,6 +198,7 @@ internal fun TvAccountSheet(
                         onWatchLater = go(onWatchLater),
                         onSettings = go(onSettings),
                         onSwitchOrAdd = onSwitchOrAdd?.let(go),
+                        onLists = onLists?.let(go),
                         onRefresh = onRefresh?.let(go),
                         onUpdate = go(onUpdate),
                         onAbout = go(onAbout),
@@ -236,6 +239,7 @@ internal fun SheetPanel(
     title: String,
     syncNote: String? = null,
     onSyncNote: (() -> Unit)? = null,
+    onLists: (() -> Unit)? = null,
 ) {
     val s = LocalStrings.current
     val scroll = rememberScrollState()
@@ -304,6 +308,8 @@ internal fun SheetPanel(
                         if (syncNote != null && onSyncNote != null) {
                             SheetRow("sync", TmIcons.Warning, syncNote, null, onSyncNote, ink = Tone.caution, labelLines = 2)
                         }
+                        // After Settings, which stays three presses from the entry (the checklist's reach rule).
+                        if (onLists != null) SheetRow("lists", TmIcons.List, s.listsOpen, null, onLists)
                         if (onSwitchOrAdd != null) {
                             SheetRow("switch", if (several) TmIcons.Person else TmIcons.PersonAdd, if (several) s.profilesSwitchOrAdd else s.profilesAdd, null, onSwitchOrAdd)
                         }

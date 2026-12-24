@@ -77,6 +77,9 @@ enum class SettingsNeed {
     /** Playback's Advanced group opened; search opens it on the way to the row. */
     Advanced,
 
+    /** Playback's Player gestures group opened; search opens it as it does [Advanced]. */
+    Gestures,
+
     /** Android 12 or later (wallpaper colours, frame-rate matching). */
     Android12,
 
@@ -194,9 +197,6 @@ object SettingsMap {
     val rows: List<SettingsRow> = buildList {
         val g = SettingsGroup.Playback
         row("autoplay", g, "settings.autoplay", PTD, onOff("settings.autoplay"))
-        row("play_chat_order", g, "settings.play_chat_order", PTD, onOff("settings.play_chat_order"))
-        row("play_all_skip_watched", g, "settings.play_all_skip_watched", PTD, onOff("settings.play_all_skip_watched"))
-        row("keep_repeat", g, "settings.keep_repeat", PTD, onOff("settings.keep_repeat"))
         row("videos_open", g, "settings.videos_open", P, listOf("settings.videos_open_sideways", "settings.videos_open_follow", "settings.videos_open_upright"), SettingsNeed.Rotation)
         row("default_player", g, "settings.default_player", PT, listOf("settings.default_player_ask"))
         row("player_engine", g, "settings.engine", PT, listOf("settings.engine_automatic_detail", "settings.engine_vlc_detail"), SettingsNeed.Vlc)
@@ -225,31 +225,36 @@ object SettingsMap {
         // For a TV that discovery never finds: opens the same address dialog as the Cast picker's last line. A television has no casting.
         row("add_tv", g, "cast.add_entry", PD, listOf("settings.add_tv_detail"))
         row("advanced", g, "settings.advanced", PT, listOf("settings.advanced_detail"))
+        row("play_chat_order", g, "settings.play_chat_order", PTD, onOff("settings.play_chat_order"), SettingsNeed.Advanced)
+        row("play_all_skip_watched", g, "settings.play_all_skip_watched", PTD, onOff("settings.play_all_skip_watched"), SettingsNeed.Advanced)
+        row("keep_repeat", g, "settings.keep_repeat", PTD, onOff("settings.keep_repeat"), SettingsNeed.Advanced)
         row("frame_rate_matching", g, "settings.frame_rate_matching", T, onOff("settings.frame_rate_matching"), SettingsNeed.Advanced)
         row("tunneled", g, "settings.tunneled", T, listOf("settings.tunneled_detail"), SettingsNeed.Advanced)
         // A phone's output and the desktop's mpv never pass a bitstream through, so the row would change nothing there.
         row("audio_passthrough", g, "settings.audio_passthrough", T, onOff("settings.audio_passthrough"), SettingsNeed.Advanced)
         row("playback_stats", g, "settings.playback_stats", PT, onOff("settings.playback_stats"), SettingsNeed.Advanced)
         // The picture (HX114): HDR tone mapping and the video range. A phone and a television draw them last,
-        // in Playback's Advanced group; the desktop draws them in the open, before its mouse rows.
+        // in Playback's Advanced group, as the desktop does.
         row("picture_tone", g, "settings.picture_tone", PT, listOf("settings.picture_tone_detail"), SettingsNeed.Advanced)
         row("picture_range", g, "settings.picture_range", PT, listOf("settings.picture_range_detail"), SettingsNeed.Advanced)
 
         // Touch only (a remote has a button for each), then the mouse where the phone has these: the player's
         // own controls, after the rows about what plays. The decoder choice on a desktop comes last, under Advanced.
         val m = g
-        row("haptics", m, "settings.haptics", P, listOf("settings.haptics_detail"))
-        row("tap_plays", m, "settings.tap_plays", P, onOff("settings.tap_plays"))
-        row("double_tap", m, "settings.double_tap", P, listOf("settings.double_tap_detail"))
-        row("hold_speed", m, "settings.hold_speed", P, listOf("settings.hold_speed_detail"))
-        row("seek_gesture", m, "settings.seek_gesture", P, listOf("settings.seek_gesture_detail"))
-        row("brightness_gesture", m, "settings.brightness_gesture", P, listOf("settings.brightness_gesture_detail"))
-        row("remember_brightness", m, "settings.remember_brightness", P, listOf("settings.remember_brightness_detail"))
-        row("volume_gesture", m, "settings.volume_gesture", P, listOf("settings.volume_gesture_detail"))
+        // One row for the player's touch gestures, opened in place: eight rows few people change (M13).
+        row("gestures", m, "settings.page_gestures", P, listOf("settings.page_gestures_summary"))
+        row("haptics", m, "settings.haptics", P, listOf("settings.haptics_detail"), SettingsNeed.Gestures)
+        row("tap_plays", m, "settings.tap_plays", P, onOff("settings.tap_plays"), SettingsNeed.Gestures)
+        row("double_tap", m, "settings.double_tap", P, listOf("settings.double_tap_detail"), SettingsNeed.Gestures)
+        row("hold_speed", m, "settings.hold_speed", P, listOf("settings.hold_speed_detail"), SettingsNeed.Gestures)
+        row("seek_gesture", m, "settings.seek_gesture", P, listOf("settings.seek_gesture_detail"), SettingsNeed.Gestures)
+        row("brightness_gesture", m, "settings.brightness_gesture", P, listOf("settings.brightness_gesture_detail"), SettingsNeed.Gestures)
+        row("remember_brightness", m, "settings.remember_brightness", P, listOf("settings.remember_brightness_detail"), SettingsNeed.Gestures)
+        row("volume_gesture", m, "settings.volume_gesture", P, listOf("settings.volume_gesture_detail"), SettingsNeed.Gestures)
 
         val mouse = g
-        row("picture_tone_desktop", mouse, "settings.picture_tone", D, listOf("settings.picture_tone_detail"))
-        row("picture_range_desktop", mouse, "settings.picture_range", D, listOf("settings.picture_range_detail"))
+        row("picture_tone_desktop", mouse, "settings.picture_tone", D, listOf("settings.picture_tone_detail"), SettingsNeed.Advanced)
+        row("picture_range_desktop", mouse, "settings.picture_range", D, listOf("settings.picture_range_detail"), SettingsNeed.Advanced)
         row("mouse_hold_speed", mouse, "settings.hold_speed", D, listOf("settings.hold_speed_detail_desktop"))
         row("wheel_seeks", mouse, "settings.wheel_seeks", D, onOff("settings.wheel_seeks"))
         // Esc outside full screen leaves the video, or does nothing (WP-47): a stray Esc cannot close one.
@@ -368,6 +373,7 @@ object SettingsMap {
         row("home_recent", h, "settings.home_recent", PTD, onOff("settings.home_recent"))
         row("home_starred_rows", h, "settings.home_starred_rows", PTD, onOff("settings.home_starred_rows"))
         row("home_hide_watched", h, "settings.home_hide_watched", PTD, onOff("settings.home_hide_watched"))
+        row("card_shape", h, "settings.card_shape", PTD, listOf("settings.card_shape_portrait", "settings.card_shape_landscape"))
         row("home_order", h, "settings.home_order", PTD, listOf("settings.home_order_hint", "settings.home_order_hint_tv"))
 
         val lib = SettingsGroup.Library

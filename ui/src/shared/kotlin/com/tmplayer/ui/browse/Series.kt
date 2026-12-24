@@ -2523,7 +2523,7 @@ private fun SeriesPortraitActions(
             DetailRow(
                 if (on) com.tmplayer.data.DetailAction.RemoveWatchLater else com.tmplayer.data.DetailAction.AddWatchLater,
                 if (on) s.detailWatchLaterRemove else s.detailWatchLaterAdd,
-                TmIcons.Bookmark,
+                TmIcons.Clock,
                 onSelect = { showActions.onWatchLater(!on) },
                 stateIcon = TmIcons.Clock.takeIf { on },
             )

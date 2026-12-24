@@ -1,5 +1,6 @@
 package com.tmplayer.desktop.ui
 
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -87,19 +88,34 @@ internal fun VideoGridSkeleton(
     }
 }
 
+/** One row of cards at a grid's foot while its next page is read; [posters] 2:3, else 16:9. */
+@Composable
+internal fun MoreCardsSkeleton(posters: Boolean, label: String? = null) {
+    val shimmer = rememberShimmer()
+    val words = rememberSkeletonLabel(label)
+    BoxWithConstraints(Modifier.fillMaxWidth().skeletonSemantics(words)) {
+        val gap = 16.dp
+        val columns = ((maxWidth + gap) / (MORE_CARD + gap)).toInt().coerceIn(1, 12)
+        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+            repeat(columns) { PosterSkeleton(shimmer, posters, it, modifier = Modifier.weight(1f)) }
+        }
+    }
+}
+
 /** One [Poster] as placeholders: the art, the name and the line of facts under it. */
 @Composable
 internal fun PosterSkeleton(shimmer: Shimmer, poster: Boolean, index: Int = 0, nameBelow: Boolean = true, modifier: Modifier = Modifier) {
     val type = MaterialTheme.typography
+    val onArt = poster && com.tmplayer.ui.components.LocalLandscapeCards.current
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         SkeletonBox(
             shimmer,
-            Modifier.padding(bottom = 4.dp).fillMaxWidth().aspectRatio(if (poster) 2f / 3f else 16f / 9f),
+            Modifier.padding(bottom = 4.dp).fillMaxWidth().aspectRatio(if (poster && !onArt) 2f / 3f else 16f / 9f),
             MaterialTheme.shapes.medium,
         )
         val name = NAME_FRACTIONS[index % NAME_FRACTIONS.size]
         if (poster) {
-            if (nameBelow) SkeletonText(shimmer, type.bodyMedium, lines = 2, fraction = name)
+            if (nameBelow && !onArt) SkeletonText(shimmer, type.bodyMedium, lines = 2, fraction = name)
             SkeletonText(shimmer, type.labelSmall, fraction = 0.5f)
         } else {
             if (nameBelow) SkeletonText(shimmer, type.titleSmall, fraction = name)
@@ -172,6 +188,8 @@ internal fun SubtitleSkeleton(modifier: Modifier = Modifier, label: String? = nu
     val words = rememberSkeletonLabel(label)
     SkeletonText(shimmer, MaterialTheme.typography.bodyMedium, modifier.width(96.dp).skeletonSemantics(words))
 }
+
+private val MORE_CARD = 160.dp
 
 /** Enough to fill a tall window; the grid draws only the ones that are in sight. */
 private const val SKELETON_CARDS = 36

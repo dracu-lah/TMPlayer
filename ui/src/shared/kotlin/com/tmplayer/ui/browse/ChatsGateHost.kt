@@ -1,5 +1,12 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
+import com.tmplayer.ui.theme.Corner
+import com.tmplayer.data.DeviceForm
+import com.tmplayer.ui.components.deviceForm
+import com.tmplayer.ui.components.ChatListSkeleton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +19,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import com.tmplayer.data.runCatchingCancellable
-import com.tmplayer.ui.components.IndeterminateSpinner
 import kotlinx.coroutines.launch
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -117,7 +123,7 @@ internal fun waitedOutFlow(armed: Flow<Boolean>, ms: Long): Flow<Boolean> = arme
 
 /**
  * What the gate shows during [ChatsGate.Move.Wait], the same on the phone, the television and the
- * desktop: the spinner with "Loading your chats" under it (ON-7), and after
+ * desktop: the chat list's skeleton with "Loading your chats" over it (ON-7), and after
  * [ChatsGate.WAY_OUT_MS] a quiet Continue without choosing, which waives the gate for this visit
  * (nothing is written, it asks again next start). The remote lands on the button as it appears.
  */
@@ -133,9 +139,15 @@ fun ChatsGateWaiting(modifier: Modifier = Modifier) {
     LaunchedEffect(wayOut) {
         if (wayOut) { val _ = runCatching { focus.requestFocus() } }
     }
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            IndeterminateSpinner(color = Tone.accent)
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        // The picker is a list of chats: its rows stand here while the list is read.
+        ChatListSkeleton(columns = if (deviceForm() == DeviceForm.Tv) 2 else 1, label = s.pickerLoading)
+        // On a card of its own, so the words and the button read over the rows.
+        Column(
+            Modifier.padding(24.dp).clip(RoundedCornerShape(Corner.Large)).background(Tone.surfaceHigh).padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
             Text(s.pickerLoading, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
             if (wayOut) {
                 QuietButton(s.pickerContinueWithout, modifier = Modifier.focusRequester(focus), onClick = ChatsGate::waive)

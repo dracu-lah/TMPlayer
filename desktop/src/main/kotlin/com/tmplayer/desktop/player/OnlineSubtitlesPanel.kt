@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -246,11 +245,9 @@ internal fun BoxScope.OnlineSubtitlesPanel(
             }
             val shown = result
             if (shown == null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Text(if (msone) s.msoneSearching else if (submaker) s.submakerSearching else s.onlineSearching, color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp)
-                }
+                val searching = if (msone) s.msoneSearching else if (submaker) s.submakerSearching else s.onlineSearching
+                Text(searching, color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp)
+                com.tmplayer.ui.components.RowSkeletons(3, Modifier.padding(top = 10.dp), label = searching)
                 // A search that runs long says so, with Try again, rather than spinning in silence.
                 var slow by remember(attempt) { mutableStateOf(false) }
                 LaunchedEffect(attempt) {

@@ -114,5 +114,5 @@ object SlowAnswer {
      */
     const val AFTER_MS = 15_000L
     val MESSAGE: String get() = L.commonSlowAnswer
-    val RETRY: String get() = L.commonRetry
+    val RETRY: String get() = L.commonTryAgain
 }

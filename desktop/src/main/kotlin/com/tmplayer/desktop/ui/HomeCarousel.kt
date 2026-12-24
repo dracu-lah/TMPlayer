@@ -35,6 +35,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -589,31 +591,31 @@ private fun FeaturedPage(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 HeroPill(label = playLabel, onClick = { onPlay(playItem) }, modifier = Modifier.warmUpOnIntent(playItem))
-                RoundButton(TmIcons.Info, s.detailOpenDetails, size = com.tmplayer.ui.browse.HERO_PILL_HEIGHT) { onDetails(pick) }
+                DetailsPill(s.detailOpenDetails, height = com.tmplayer.ui.browse.HERO_PILL_HEIGHT) { onDetails(pick) }
             }
         }
     }
 }
 
-/** A round button over the picture in the floating look: Details. */
+/** Details over the picture in the floating look: the sign and the word, as the television's button says it. */
 @Composable
-private fun RoundButton(icon: ImageVector, label: String, size: Dp, onClick: () -> Unit) {
+private fun DetailsPill(label: String, height: Dp, onClick: () -> Unit) {
     val press = remember { MutableInteractionSource() }
-    BarTooltip(label, null) {
-        Box(
-            Modifier
-                .size(size)
-                .pressScale(press)
-                .clip(CircleShape)
-                .background(FloatingTone.menu.copy(alpha = 0.85f))
-                .border(floatingBorder(), CircleShape)
-                .focusDrawn(press.collectIsFocusVisibleAsState(), focusRingColor(), CircleShape)
-                .clickable(interactionSource = press, indication = androidx.compose.foundation.LocalIndication.current, role = Role.Button, onClick = onClick)
-                .semantics { contentDescription = label },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(icon, contentDescription = null, tint = Tone.text, modifier = Modifier.size(22.dp))
-        }
+    Row(
+        Modifier
+            .height(height)
+            .pressScale(press)
+            .clip(CircleShape)
+            .background(FloatingTone.menu.copy(alpha = 0.85f))
+            .border(floatingBorder(), CircleShape)
+            .focusDrawn(press.collectIsFocusVisibleAsState(), focusRingColor(), CircleShape)
+            .clickable(interactionSource = press, indication = androidx.compose.foundation.LocalIndication.current, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(TmIcons.Info, contentDescription = null, tint = Tone.text, modifier = Modifier.size(22.dp))
+        Text(label, color = Tone.text, style = MaterialTheme.typography.labelLarge, maxLines = 1)
     }
 }
 

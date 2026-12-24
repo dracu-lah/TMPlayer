@@ -167,7 +167,7 @@ class TvSearchStreamingTest {
         rule.runOnUiThread { state = state.copy(searching = false, chatsRead = 40, slowChats = 40, endReached = true) }
         rule.waitForIdle()
         rule.onNodeWithText("40 chats are slow to answer.").assertExists()
-        rule.onNodeWithText("Retry").assertExists()
+        rule.onNodeWithText("Try again").assertExists()
         rule.onAllNodesWithText("Nothing found", substring = true).assertCountEquals(0)
     }
 

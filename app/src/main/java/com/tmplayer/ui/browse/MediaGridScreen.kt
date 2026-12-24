@@ -439,6 +439,7 @@ fun MediaGridScreen(
     }
     val filtersOn = filter != com.tmplayer.data.VideoFilter.All || !facets.isDefault
     var gridLanguages by remember(chatId) { mutableStateOf(emptyList<String>()) }
+    var gridYears by remember(chatId) { mutableStateOf(emptyList<Int>()) }
     // One menu for the order, the Show filter and the one size switch ("Hide small clips"), the
     // same groups on every device.
     // What "Select all" and "Play random" mean, which is every video the listing has fetched so far. The bar lives
@@ -456,8 +457,8 @@ fun MediaGridScreen(
             sorting = false
             if (picked != sort) recentScope.launch { recentStore.setVideoSort(chatId, picked) }
         },
+        // A filter keeps the menu open, the grid changing behind it; a sort closes it (M11).
         onFilter = { picked ->
-            sorting = false
             filterPaused = false
             if (picked != filter) recentScope.launch { recentStore.setVideoFilter(chatId, picked) }
         },
@@ -490,8 +491,8 @@ fun MediaGridScreen(
         }),
         facets = facets,
         languages = gridLanguages,
+        years = gridYears,
         onFacets = { picked ->
-            sorting = false
             filterPaused = false
             if (picked != facets) recentScope.launch { recentStore.setVideoFacets(chatId, picked) }
         },
@@ -687,6 +688,11 @@ fun MediaGridScreen(
         selected = if (selected.containsKey(item.id)) selected - item.id else selected + (item.id to item)
     }
 
+    fun startSelecting(item: MediaItem) {
+        selected = mapOf(item.id to item)
+        selecting = true
+    }
+
     // Only while there is a selection to leave, so Back still leaves the chat the rest of the time.
     BackHandler(enabled = selecting) { leaveSelection() }
 
@@ -761,7 +767,8 @@ fun MediaGridScreen(
             val landscape = maxWidth > maxHeight
             // The Details layout is one count of rows across for posters and wide cards alike.
             val rowColumns = if (rows) TileGrid.rowColumns(maxWidth - edge * 2, touch) else 0
-            val posterColumns = if (rows) rowColumns else TileGrid.posterColumns(maxWidth - edge * 2, touch, landscape, gridDensity.fontScale, com.tmplayer.ui.theme.LocalCoverSize.current)
+            val landscapeCards = com.tmplayer.ui.components.LocalLandscapeCards.current
+            val posterColumns = if (rows) rowColumns else if (landscapeCards) TileGrid.wideColumns(maxWidth - edge * 2, touch, landscape, com.tmplayer.ui.theme.LocalCoverSize.current) else TileGrid.posterColumns(maxWidth - edge * 2, touch, landscape, gridDensity.fontScale, com.tmplayer.ui.theme.LocalCoverSize.current)
             val wideColumns = if (rows) rowColumns else TileGrid.wideColumns(maxWidth - edge * 2, touch, landscape, com.tmplayer.ui.theme.LocalCoverSize.current)
             val columns = TileGrid.columns(posterColumns, wideColumns)
             // A show is one tile that opens its seasons and episodes, and a film posted several
@@ -782,15 +789,16 @@ fun MediaGridScreen(
             // out from those same videos then is used for the first frame, rather than a frame or
             // two of skeleton while it is worked out again.
             val noPosterStamp = com.tmplayer.ui.browse.DebugGridTools.stamp
-            val shelfInputs = listOf(list.items, watchProgress, grouping, order, corrections, watchedVideos, shownFilter, shownFacets, touchTimes, noPosterStamp)
-            val shelfBefore = remember(chatId) { ShelfMemo.match(chatId, shelfInputs) }
-            val arrangedShelf by produceState(shelfBefore, list.items, watchProgress, grouping, order, corrections, watchedVideos, shownFilter, shownFacets, touchTimes, noPosterStamp) {
+            val played = if (order == com.tmplayer.data.VideoSort.LastPlayed) touchTimes else emptyMap()
+            val inputs = shelfInputs(list.items, watchProgress, grouping, order, corrections, watchedVideos, shownFilter, shownFacets, played, noPosterStamp)
+            val shelfBefore = remember(chatId) { ShelfMemo.match(chatId, inputs) }
+            val arrangedShelf by produceState(shelfBefore, *inputs.toTypedArray()) {
                 value = withContext(Dispatchers.Default) {
                     // Each tile's online question read here, off the main thread, where the tiles
                     // would otherwise each read it as they scroll in ([MediaItem.metaQuery]).
                     if (com.tmplayer.online.OnlineMetadata.current != null) list.items.forEach { it.metaQuery }
-                    arrangeShelf(list.items, watchProgress, grouping, order, watchedVideos.keys, corrections, shownFilter, shownFacets, touchTimes = touchTimes, extraScreen = com.tmplayer.ui.browse.DebugGridTools.screener())
-                }.also { ShelfMemo.keep(chatId, shelfInputs, it, list.items.size) }
+                    arrangeShelf(list.items, watchProgress, grouping, order, watchedVideos.keys, corrections, shownFilter, shownFacets, touchTimes = played, extraScreen = com.tmplayer.ui.browse.DebugGridTools.screener())
+                }.also { ShelfMemo.keep(chatId, inputs, it, list.items.size) }
             }
             val (shelf, repeatedCaptions, posterKeys) = arrangedShelf ?: run {
                 MediaGridSkeleton()
@@ -816,6 +824,7 @@ fun MediaGridScreen(
             val filterUnknown = arrangedShelf?.unknown ?: 0
             val filterLabel = videoFiltersLabel(shownFilter, shownFacets, s)
             LaunchedEffect(arrangedShelf?.languages) { arrangedShelf?.languages?.let { if (grouping) gridLanguages = it } }
+            LaunchedEffect(arrangedShelf?.years) { arrangedShelf?.years?.let { if (grouping) gridYears = it } }
             // Every loaded video hidden: the empty state with Clear filters, in the grid's place.
             val hidesAll = filterLabel != null && shelf.isEmpty() && filterTotal > 0
             // Pages the grid asked for by itself while the filters kept it short (U6): a few, then Keep looking.
@@ -1080,7 +1089,7 @@ fun MediaGridScreen(
                                                 onLongClick = if (selecting) null else {
                                                     {
                                                         tileReturn.open(shelved.key)
-                                                        heldMenuOf = item
+                                                        if (touch) startSelecting(item) else heldMenuOf = item
                                                     }
                                                 },
                                                 onFocused = {
@@ -1133,7 +1142,7 @@ fun MediaGridScreen(
                                             onLongClick = if (selecting) null else {
                                                 {
                                                     tileReturn.open(shelved.key)
-                                                    heldMenuOf = item
+                                                    if (touch) startSelecting(item) else heldMenuOf = item
                                                 }
                                             },
                                             onFocused = {
@@ -1252,10 +1261,8 @@ fun MediaGridScreen(
                         finished = key in watchedVideos,
                         onSetWatched = { onSetWatched(item, it) },
                         onPlay = { onPlay(item) },
-                        onSelectVideos = if (item.chatId != chatId) null else ({
-                            selected = mapOf(item.id to item)
-                            selecting = true
-                        }),
+                        // Only a tile of this grid can be ticked: not an episode of a show's page.
+                        onSelectVideos = if (selecting || item.chatId != chatId || listedItems.none { it.id == item.id }) null else ({ startSelecting(item) }),
                         onDownload = { downloadThese(listOf(item)) },
                         onRemoved = viewModel::refreshLocalAvailability,
                         onDismiss = { heldMenuOf = null },
@@ -1278,10 +1285,6 @@ fun MediaGridScreen(
                             finished = SettingsStore.progressKey(item.watchedBy.chatId, item.watchedBy.messageId) in watchedVideos,
                             onSetWatched = { onSetWatched(item, it) },
                             onPlay = { onPlay(item) },
-                            onSelectVideos = if (item.chatId != chatId) null else ({
-                                selected = mapOf(item.id to item)
-                                selecting = true
-                            }),
                             onDownload = { downloadThese(listOf(item)) },
                             onRemoved = viewModel::refreshLocalAvailability,
                             onDismiss = { details.clear() },
@@ -1516,7 +1519,10 @@ fun MediaGridScreen(
     }
 
     // Null while every ticked video comes from a chat that restricts saving content.
-    val downloadSelected = { downloadThese(selected.values.toList()) }
+    // No Download while only videos of a chat that restricts saving are ticked.
+    val downloadSelected: (() -> Unit)? = if (selected.isNotEmpty() && selected.values.none { it.canBeSaved }) null else ({ downloadThese(selected.values.toList()) })
+    // The bar's dots: the one ticked video's whole menu (UX-A).
+    val selectionMenu: (() -> Unit)? = selected.values.singleOrNull()?.let { only -> { heldMenuOf = only } }
         .takeIf { selected.isEmpty() || selected.values.any { it.canBeSaved } }
 
     markAsk?.let { watched ->
@@ -1559,6 +1565,7 @@ fun MediaGridScreen(
             recentSearches = recentSearches,
             onClearRecent = clearRecent,
             onSort = { sorting = true },
+            onPlayAll = menu.onPlayAll,
             sortPopover = { anchor ->
                 VideoMenuPopover(open = sorting, anchor = anchor, state = menu, onDismiss = { sorting = false })
             },
@@ -1576,6 +1583,7 @@ fun MediaGridScreen(
                         onCancel = { leaveSelection() },
                         edge = edge,
                         shown = listedItems.size,
+                        onMore = selectionMenu,
                     )
                 }
             },
@@ -1631,6 +1639,7 @@ fun MediaGridScreen(
                     recentSearches = recentSearches,
                     onClearRecent = clearRecent,
                     onSort = { sorting = true },
+                    onPlayAll = menu.onPlayAll,
                     filtered = filtersOn,
                     onChatInfo = { chatInfoOpen = true },
                     onTyping = { typing = it },
@@ -1731,6 +1740,8 @@ internal fun TouchMediaScaffold(
     sortPopover: (@Composable (anchor: PopoverAnchor) -> Unit)? = null,
     /** A filter is on: the Sort button is drawn in the accent, so the filtered state shows from the bar. */
     filtered: Boolean = false,
+    /** Play all, as the Sort menu's first line; null leaves it out. */
+    onPlayAll: (() -> Unit)? = null,
     /** The topic row of a group with topics, under the title. Null for every other chat. */
     topicTabs: (@Composable () -> Unit)? = null,
     /** Opens with the search already showing, for the screenshot fixture. */
@@ -1916,6 +1927,7 @@ internal fun TouchMediaScaffold(
                             // The star pops as it fills and dips as it empties.
                             glyph = { StarIcon(isFavorite, TmIcons.Star, TmIcons.StarOutline, on = Tone.accent, off = Tone.text) },
                         )
+                        onPlayAll?.let { FloatingBarIcon(TmIcons.Play, s.browsePlayAll, it, caption = caption(s.browsePlayAll)) }
                         // Search and Sort at the end, Sort last, where the thumb reaches first.
                         FloatingBarIcon(TmIcons.Search, s.gridSearchThisChat, { searching = true }, caption = caption(s.commonSearch))
                         onSort?.let {
@@ -2052,6 +2064,8 @@ internal fun Header(
     onSort: (() -> Unit)? = null,
     /** A filter is on: the Sort pill's glyph is drawn in the accent. */
     filtered: Boolean = false,
+    /** Play all, as the Sort menu's first line; null leaves it out. */
+    onPlayAll: (() -> Unit)? = null,
     /** Opens the chat's info panel, from a button beside its name; null leaves it out. */
     onChatInfo: (() -> Unit)? = null,
     /** Told whether the search field is being typed into (its text field holds the focus). */
@@ -2089,7 +2103,8 @@ internal fun Header(
                 modifier = Modifier.size(52.dp).clip(CircleShape),
             )
             Spacer(Modifier.width(16.dp))
-            Column {
+            // Gives way to the info button: a long name would otherwise squeeze it to no width.
+            Column(Modifier.weight(1f, fill = false)) {
                 Text(
                     chatTitle,
                     style = MaterialTheme.typography.headlineLarge,
@@ -2157,6 +2172,7 @@ internal fun Header(
                 onClick = onToggleFavorite,
             )
             onSort?.let { Pill(if (filtered) s.gridFilterOn else s.gridSort, TmIcons.Sort, tintWhenIdle = if (filtered) Tone.accent else Tone.text, showLabel = false, modifier = Modifier.focusRequester(sortField), onClick = it) }
+            onPlayAll?.let { Pill(s.browsePlayAll, TmIcons.Play, showLabel = false, onClick = it) }
             // The options of the tile the remote left, a button for a remote with no Menu key (WP-14).
             // Its slot is kept from the first frame, so Refresh does not move when the remote first lands on a tile.
             optionsTarget?.let { target ->
@@ -2285,6 +2301,8 @@ internal fun SelectionBar(
      * not the chat (WP-44), so the action says the number. 0 keeps the plain words.
      */
     shown: Int = 0,
+    /** The dots, on a phone: the one ticked video's menu; null leaves them out. */
+    onMore: (() -> Unit)? = null,
 ) {
     val s = LocalStrings.current
     val label = s.gridSelectedCount(count)
@@ -2292,8 +2310,48 @@ internal fun SelectionBar(
 
     if (isTouch()) {
         // At the foot, where the sticky bar was; Close is the round button at the top start.
-        val largeFont = rememberLargeFont()
-        StickyActionBar(compact = rememberCompactChrome(), fill = true) {
+        // Words only where there is room for them beside the count: not on a phone held upright, nor at a large font.
+        val iconsOnly = rememberLargeFont() || androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
+        val compact = rememberCompactChrome()
+        if (iconsOnly) {
+            // The words would push the count out of the bar, so the actions are icons, named for a
+            // screen reader and in a tooltip. Where even those leave the count no room (a narrow
+            // phone, a large font, a big number), the count stands over the bar, never cut.
+            val style = M3MaterialTheme.typography.titleSmall
+            val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+            val buttons = 1 + (if (onMark == null) 0 else if (onMore == null) 2 else 1) +
+                (if (onDownload == null) 0 else 1) + (if (onMore == null) 0 else 1)
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val needed = with(androidx.compose.ui.platform.LocalDensity.current) { measurer.measure(label, style, maxLines = 1).size.width.toDp() }
+                // 32 the bar's margins, 16 its own ends, 14 before the words.
+                val beside = needed <= maxWidth - (32 + 16 + 14).dp - com.tmplayer.ui.components.FloatingChrome.Icon * buttons
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (!beside) {
+                        androidx.compose.material3.Surface(
+                            color = FloatingTone.menu,
+                            contentColor = Tone.text,
+                            shape = androidx.compose.foundation.shape.CircleShape,
+                            modifier = Modifier.padding(bottom = 8.dp),
+                        ) {
+                            M3Text(label, style = style, maxLines = 1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                        }
+                    }
+                    StickyActionBar(compact = compact, fill = beside) {
+                        if (beside) M3Text(label, style = style, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 14.dp))
+                        FloatingBarIcon(TmIcons.Check, selectAllLabel, onSelectAll)
+                        if (onMark != null) {
+                            FloatingBarIcon(TmIcons.Visibility, s.gridMarkWatched, { onMark(true) }, enabled = count > 0)
+                            // With one ticked the dots' menu has it, and the bar keeps room for the count.
+                            if (onMore == null) FloatingBarIcon(TmIcons.Close, s.gridMarkUnwatched, { onMark(false) }, enabled = count > 0)
+                        }
+                        if (onDownload != null) FloatingBarIcon(TmIcons.Download, s.gridDownloadSelected, onDownload, enabled = count > 0)
+                        if (onMore != null) FloatingBarIcon(TmIcons.MoreVert, s.commonMoreOptions, onMore)
+                    }
+                }
+            }
+            return
+        }
+        StickyActionBar(compact = compact, fill = true) {
             M3Text(
                 label,
                 style = M3MaterialTheme.typography.titleSmall,
@@ -2301,18 +2359,6 @@ internal fun SelectionBar(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(start = 14.dp),
             )
-            if (largeFont) {
-                // At a large font the words would push the count out of the bar, and the count is
-                // what the viewer needs to see: the two actions shrink to icons, named for a screen
-                // reader and in a tooltip.
-                FloatingBarIcon(TmIcons.Check, selectAllLabel, onSelectAll)
-                if (onMark != null) {
-                    FloatingBarIcon(TmIcons.Visibility, s.gridMarkWatched, { onMark(true) }, enabled = count > 0)
-                    FloatingBarIcon(TmIcons.Close, s.gridMarkUnwatched, { onMark(false) }, enabled = count > 0)
-                }
-                if (onDownload != null) FloatingBarIcon(TmIcons.Download, s.gridDownloadSelected, onDownload, enabled = count > 0)
-                return@StickyActionBar
-            }
             TextButton(onClick = onSelectAll) { M3Text(selectAllLabel, maxLines = 1) }
             // Icons named for a screen reader and in a tooltip: the words would crowd out the count.
             if (onMark != null) {
@@ -2335,6 +2381,7 @@ internal fun SelectionBar(
                 Spacer(Modifier.width(8.dp))
                 M3Text(s.gridDownloadSelected, maxLines = 1)
             }
+            if (onMore != null) FloatingBarIcon(TmIcons.MoreVert, s.commonMoreOptions, onMore)
         }
         return
     }
@@ -2359,6 +2406,15 @@ internal fun SelectionBar(
             Pill(s.gridMarkUnwatched, TmIcons.Close, onClick = { onMark(false) })
         }
         Pill(s.commonCancel, TmIcons.Close, onClick = onCancel)
+    }
+}
+
+/** The dots at the end of History's selection row: the one ticked video's menu. */
+@Composable
+internal fun SelectionDots(onClick: () -> Unit) {
+    val label = LocalStrings.current.commonMoreOptions
+    com.tmplayer.ui.components.IconTip(label, side = com.tmplayer.ui.components.TipSide.Above) {
+        PressIconButton(onClick = onClick) { M3Icon(TmIcons.MoreVert, contentDescription = label) }
     }
 }
 
@@ -2829,6 +2885,8 @@ internal fun VideoTile(
     needsInternet: Boolean = false,
     art: @Composable BoxScope.() -> Unit,
 ) {
+    // Card shape set to Landscape: a poster card is 16:9 and wears its name on the art.
+    val onArt = poster && com.tmplayer.ui.components.LocalLandscapeCards.current
     val touch = isTouch()
     val interactions = remember { MutableInteractionSource() }
     // Kept as a State and, on a television, read only where it is drawn (the ring, the grow and
@@ -2901,7 +2959,7 @@ internal fun VideoTile(
         Box(
             Modifier
                 .fillMaxWidth()
-                .aspectRatio(if (poster) 2f / 3f else 16f / 9f)
+                .aspectRatio(if (poster && !onArt) 2f / 3f else 16f / 9f)
                 // The page this card opens grows out of its picture.
                 .origin(interactions)
                 // The grow and the rounded corners in one layer: a scale layer with a clip layer
@@ -2929,7 +2987,7 @@ internal fun VideoTile(
         // Two lines, and always two where a row of tiles sits under this one, so the pictures
         // beneath a short name stay in a straight line with the rest.
         val lines = if (poster || dense) 2 else 1
-        if (!showTitle) {
+        if (!showTitle || onArt) {
             // The name is on the art; the facts under it are the whole caption.
         } else if (touch) {
             M3Text(
@@ -3226,10 +3284,13 @@ internal fun MediaArt(
     val meta = com.tmplayer.ui.online.rememberMetaState(item, showOnly = true)
     // The picture the viewer chose for this video ("Fix this video"), over any online poster.
     val own = com.tmplayer.ui.browse.rememberOwnPosterUrl(item)
+    val landscape = poster && !thumb && com.tmplayer.ui.components.LocalLandscapeCards.current
     Box(modifier) {
         // An 18+ video stays a blurred minithumbnail until revealed (LG7): the picture below is not even composed.
         com.tmplayer.ui.components.SensitiveShield(item) {
-            if (poster) {
+            if (landscape) {
+                com.tmplayer.ui.components.LandscapeArt(meta.value, own, item.miniThumbnail, item.thumbnailFileId, cover, Modifier.fillMaxSize(), compact, item.thumbnailKey)
+            } else if (poster) {
                 PosterArt(
                     item.miniThumbnail,
                     item.thumbnailFileId,
@@ -3255,6 +3316,11 @@ internal fun MediaArt(
                     )
                 }
             }
+        }
+
+        if (landscape) {
+            val covered = com.tmplayer.ui.components.SensitiveGate.hidden(item)
+            com.tmplayer.ui.components.LandscapeMark(remember(item) { SeriesShelf.posterTitle(item) }, meta.value.takeUnless { covered }, Modifier.fillMaxSize())
         }
 
         // What the download queue is doing with this video, if anything. Read through
@@ -3643,7 +3709,27 @@ internal data class Shelved(
     val unknown: Int = 0,
     /** The languages the loaded names state, for the Language group ([com.tmplayer.data.VideoFaceting.languagesIn]). */
     val languages: List<String> = emptyList(),
+    /** The years they state, for the Year group ([com.tmplayer.data.VideoFaceting.yearsIn]). */
+    val years: List<Int> = emptyList(),
 )
+
+/**
+ * What a grid's shelf is made from: it is laid out again when one of these changes. Of the saved
+ * positions and the watched list [arrangeShelf] reads only which videos are in them, so a position
+ * that moved on does not rebuild a chat of thousands.
+ */
+internal fun shelfInputs(
+    items: List<MediaItem>,
+    watchProgress: Map<String, WatchPoint>,
+    grouping: Boolean,
+    order: com.tmplayer.data.VideoSort,
+    corrections: Map<String, com.tmplayer.data.VideoCorrection>,
+    watched: Map<String, *>,
+    filter: com.tmplayer.data.VideoFilter,
+    facets: com.tmplayer.data.VideoFacets,
+    played: Map<String, Long>,
+    stamp: Any?,
+): List<Any?> = listOf(items, watchProgress.keys, grouping, order, corrections, watched.keys, filter, facets, played, stamp)
 
 /**
  * What a chat's listing draws, in the chat's own order: shows folded into one entry each while
@@ -3699,7 +3785,8 @@ internal fun arrangeShelf(
     val shown = extraScreen?.invoke(faceted.shown) ?: faceted.shown
     val posters = SeriesShelf.posterKeys(shown)
     val languages = if (grouping) com.tmplayer.data.VideoFaceting.languagesIn(led, keep = facets.language) else emptyList()
-    return Shelved(shown, MediaMapper.repeatedCaptionLines(items), posters, total = led.size, unknown = faceted.unknown, languages = languages)
+    val years = if (grouping) com.tmplayer.data.VideoFaceting.yearsIn(led, keep = facets.year) else emptyList()
+    return Shelved(shown, MediaMapper.repeatedCaptionLines(items), posters, total = led.size, unknown = faceted.unknown, languages = languages, years = years)
 }
 
 /**

@@ -117,9 +117,10 @@ class FolderMarksTest {
             HomeCache.Snapshot(loaded = emptyMap(), recent = null, partial = emptySet(), art = emptyMap(), savedAt = 10L, rows = rows),
         )
         assertEquals(rows, HomeCache.decodeBinary(now)!!.rows)
-        // Version 3 is the same frame without the colour's four bytes.
+        // Version 3 is the same frame without the colour's four bytes, and without the three bytes
+        // version 7 ends on (the carousel's pages, the drawn layout, the card shape).
         val at = (0..now.size - 4).first { i -> (0..3).all { now[i + it] == 0x5A.toByte() } }
-        val old = now.copyOfRange(0, at) + now.copyOfRange(at + 4, now.size)
+        val old = now.copyOfRange(0, at) + now.copyOfRange(at + 4, now.size - 3)
         old[4] = 3
         var hash = 0x811C9DC5.toInt()
         for (i in 9 until old.size) hash = (hash xor (old[i].toInt() and 0xFF)) * 0x01000193

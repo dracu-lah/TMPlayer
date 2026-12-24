@@ -26,13 +26,13 @@ import org.junit.Test
 class DetailActionsTest {
 
     /** The phone's grid: everything a platform can offer is on. */
-    private val phoneGrid = DetailContext(canBeSaved = true, canSelect = true, canHandOff = true, hasClipboard = true)
+    private val phoneGrid = DetailContext(canBeSaved = true, canHandOff = true, hasClipboard = true)
 
     @Test
     fun `a fresh video on the phone's grid`() {
         assertEquals(
-            listOf(Play, MarkWatched, Download),
-            DetailActions.of(phoneGrid),
+            listOf(Play, DetailAction.SelectVideos, MarkWatched, Download),
+            DetailActions.of(phoneGrid.copy(canSelect = true)),
         )
     }
 
@@ -122,7 +122,7 @@ class DetailActionsTest {
 
     @Test
     fun `the television has no other app and no clipboard`() {
-        val tv = DetailContext(canBeSaved = true, inDownloads = true, canSelect = true)
+        val tv = DetailContext(canBeSaved = true, inDownloads = true)
         assertEquals(listOf(Play, MarkWatched, InDownloads, RemoveDownload), DetailActions.of(tv))
     }
 
@@ -236,5 +236,40 @@ class DetailActionsTest {
         assertEquals(held.indexOf(DetailAction.CancelDownload) - 1, held.indexOf(DetailAction.ResumeDownload))
         assertFalse(DetailAction.ResumeDownload in DetailActions.of(phoneGrid.copy(downloading = true)))
         assertFalse(DetailAction.ResumeDownload in DetailActions.of(phoneGrid.copy(downloadHeld = true)))
+    }
+
+    @Test
+    fun `the held menu, page by line`() {
+        val list = DetailContext(canBeSaved = true, canSelect = true, watchLater = false, lists = true, canHandOff = true, canStreamElsewhere = true)
+        val rows = listOf(
+            "chat grid" to (list to "Play,SelectVideos,MarkWatched,AddWatchLater,AddToList,Download,OpenElsewhere"),
+            "history, part way" to (list.copy(resumeMs = 5_000, canRemoveFromHistory = true, outsideChat = true) to
+                "Resume,SelectVideos,MarkWatched,AddWatchLater,AddToList,Download,RemoveFromHistory|StartOver,OpenElsewhere,OpenChat"),
+            "watch later" to (list.copy(watchLater = true, outsideChat = true) to
+                "Play,SelectVideos,MarkWatched,RemoveWatchLater,AddToList,Download|OpenElsewhere,OpenChat"),
+            "restricted chat, and a kids profile on it" to (list.copy(canBeSaved = false) to "Play,SelectVideos,MarkWatched,AddWatchLater,AddToList"),
+            "home" to (DetailContext(canBeSaved = true, watchLater = false, outsideChat = true) to "Play,MarkWatched,AddWatchLater,Download,OpenChat"),
+        )
+        for ((page, row) in rows) {
+            val (context, expected) = row
+            // Details is the menu's own line.
+            val menu = DetailActions.heldMenu(DetailActions.of(context), own = 1)
+            val got = menu.main.joinToString(",") { it.name } + menu.more.joinToString(",") { it.name }.let { if (it.isEmpty()) "" else "|$it" }
+            assertEquals(page, expected, got)
+        }
+        val restricted = DetailActions.of(list.copy(canBeSaved = false, cached = true))
+        assertTrue(restricted.none(DetailActions::keepsACopy))
+        assertFalse(listOf(Download, Share, DetailAction.CopyLink).any { it in restricted })
+    }
+
+    @Test
+    fun `a paused download keeps Resume and Cancel on the held menu's download line, not under More`() {
+        val held = DetailContext(
+            canBeSaved = true, canSelect = true, watchLater = false, lists = true, canHandOff = true,
+            canStreamElsewhere = true, outsideChat = true, downloading = true, downloadHeld = true,
+        )
+        val menu = DetailActions.heldMenu(DetailActions.of(held), own = 1)
+        assertTrue(menu.main.containsAll(listOf(DetailAction.ResumeDownload, DetailAction.CancelDownload)))
+        assertTrue(DetailActions.beforePageRemove(DetailAction.ResumeDownload))
     }
 }

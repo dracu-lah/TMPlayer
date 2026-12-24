@@ -1,5 +1,10 @@
 package com.tmplayer.ui.trailer
 
+import androidx.compose.foundation.layout.aspectRatio
+import com.tmplayer.ui.components.skeletonSemantics
+import com.tmplayer.ui.components.rememberSkeletonLabel
+import com.tmplayer.ui.components.rememberShimmer
+import com.tmplayer.ui.components.SkeletonBox
 import com.tmplayer.ui.components.Micro
 import com.tmplayer.ui.components.pressScale
 import androidx.compose.foundation.background
@@ -77,7 +82,6 @@ import com.tmplayer.online.TrailerEmbed
 import com.tmplayer.online.TrailerPageLabels
 import com.tmplayer.online.TrailerPhase
 import com.tmplayer.online.TrailerRules
-import com.tmplayer.ui.components.IndeterminateSpinner
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
@@ -347,10 +351,10 @@ internal fun TrailerDialog(
             if (page != null) AndroidView(factory = { page.view }, modifier = Modifier.fillMaxSize())
             when {
                 state.fallsBack -> Notice(s.trailerUnavailableInApp, Modifier.align(Alignment.Center))
-                state.phase == TrailerPhase.Loading -> IndeterminateSpinner(
-                    color = Color.White,
-                    strokeWidth = 3.dp,
-                    modifier = Modifier.align(Alignment.Center).size(if (remote) 56.dp else 44.dp),
+                // The picture's own 16:9 frame, until the trailer draws in it.
+                state.phase == TrailerPhase.Loading -> SkeletonBox(
+                    rememberShimmer(raised = true),
+                    Modifier.align(Alignment.Center).aspectRatio(16f / 9f).skeletonSemantics(rememberSkeletonLabel()),
                 )
                 else -> Unit
             }

@@ -1,0 +1,217 @@
+package com.tmplayer.ui.browse
+
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.printToString
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.dp
+import com.tmplayer.data.ChatGrid
+import com.tmplayer.data.FormFactor
+import com.tmplayer.data.MediaCursors
+import com.tmplayer.data.MediaItem
+import com.tmplayer.data.PageQueries
+import com.tmplayer.data.QueryKey
+import com.tmplayer.data.SeriesShelf
+import com.tmplayer.i18n.L
+import com.tmplayer.ui.DrainMainLooperRule
+import com.tmplayer.ui.components.ConnectionNotice
+import com.tmplayer.ui.components.holdKeys
+import com.tmplayer.ui.theme.Motion
+import com.tmplayer.ui.theme.TMPlayerTheme
+import com.tmplayer.ui.theme.Tone
+import java.io.File
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** UX-A on the real video grid: a hold on a phone ticks, a remote's menu has Select, and Menu never presses. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w393dp-h851dp-xhdpi")
+class SelectManyTest {
+
+    @get:Rule
+    val rule = createAndroidComposeRule<ComponentActivity>()
+
+    @get:Rule
+    val drain = DrainMainLooperRule()
+
+    private val chatId = -7_101L
+
+    @After
+    fun tearDown() {
+        PageQueries.cache.remove { it.chatId == chatId }
+        FormFactor.override(false)
+        Motion.reduced = false
+    }
+
+    private fun video(index: Int, saved: Boolean): MediaItem {
+        val word = "Harbour" + index.toString(26).map { 'a' + (it.digitToInt(26)) }.joinToString("")
+        return MediaItem(
+            chatId = chatId, messageId = (10_000 - index).toLong() * 16, fileId = index + 1, title = word, sizeBytes = 900L * 1024 * 1024,
+            durationSec = 5_000, mimeType = "video/mp4", thumbnailFileId = 0, miniThumbnail = null,
+            date = 1_700_000_000 - index, fileName = "$word.mp4", canBeSaved = saved,
+        )
+    }
+
+    private fun show(total: Int = 8, saved: Boolean = true, tv: Boolean = false): String {
+        val videos = (0 until total).map { video(it, saved) }
+        FormFactor.override(tv)
+        Motion.reduced = true
+        PageQueries.cache.put(QueryKey.ChatMedia(chatId), ChatGrid(items = videos, cursors = MediaCursors(), endReached = true))
+        rule.setContent {
+            TMPlayerTheme {
+                Box(Modifier.fillMaxSize().background(Tone.background)) {
+                    MediaGridScreen(
+                        chatId = chatId, chatTitle = "Harbour", chatPhotoFileId = 0, chatMiniThumbnail = null, isFavorite = false,
+                        minSizeBytes = 0L, maxSizeBytes = Long.MAX_VALUE, watchProgress = emptyMap(), onToggleFavorite = {}, onPlay = {},
+                        telegramConnected = true, offline = false, onOfflineAction = {}, connectionNotice = ConnectionNotice.Hidden,
+                    )
+                }
+            }
+        }
+        val first = SeriesShelf.tileTitle(videos[0])
+        rule.waitUntil(30_000) { rule.onAllNodes(hasText(first, substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitForIdle()
+        return first
+    }
+
+    /** A remote's window: out of touch mode, so tiles take the focus. */
+    private fun remote(window: android.view.Window = rule.activity.window) {
+        val viewRoot = window.decorView.parent
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(
+            viewRoot, "ensureTouchMode",
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, false),
+        )
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(
+            viewRoot, "windowFocusChanged",
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, true),
+        )
+        rule.waitForIdle()
+    }
+
+    private fun count(matcher: androidx.compose.ui.test.SemanticsMatcher) = rule.onAllNodes(matcher).fetchSemanticsNodes().size
+
+    private fun hold(name: String) {
+        rule.onAllNodes(hasText(name, substring = true))[0].performTouchInput { longClick() }
+        rule.waitForIdle()
+    }
+
+    private val download get() = hasText(L.gridDownloadSelected) or hasContentDescription(L.gridDownloadSelected)
+
+    @Test
+    fun `a hold on a phone ticks the card and opens the bar, with no menu`() {
+        val name = show()
+        hold(name)
+        assertEquals(1, count(hasText(L.gridSelectedCount(1))))
+        assertEquals(1, count(download))
+        assertEquals("the dots for the one ticked", 1, count(hasContentDescription(L.commonMoreOptions)))
+        assertEquals(0, count(hasText(L.detailOpenDetails)))
+    }
+
+    @Test
+    fun `a chat that restricts saving ticks but offers no Download`() {
+        hold(show(saved = false))
+        assertEquals(1, count(hasText(L.gridSelectedCount(1))))
+        assertEquals(0, count(download))
+    }
+
+    @Test
+    fun `Select all takes three thousand videos`() {
+        hold(show(total = 3_000))
+        rule.onAllNodes(hasText(L.gridSelectAllShown(3_000)) or hasContentDescription(L.gridSelectAllShown(3_000)))[0].performClick()
+        rule.waitForIdle()
+        assertEquals(1, count(hasText(L.gridSelectedCount(3_000))))
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `held OK, then Select in the menu, opens the bar on a television and Back leaves it`() {
+        val name = show(tv = true)
+        remote()
+        rule.onAllNodes(androidx.compose.ui.test.isFocusable() and hasText(name, substring = true))[0].requestFocus()
+        rule.waitForIdle()
+        fun press(key: Key) {
+            rule.onAllNodes(isRoot()).let { roots -> roots[roots.fetchSemanticsNodes().lastIndex] }.performKeyInput { pressKey(key) }
+            rule.waitForIdle()
+        }
+        // To the card: the one-time tip over it is a window of its own that takes no keys on a device.
+        rule.onAllNodes(androidx.compose.ui.test.isFocused() and hasText(name, substring = true))[0].performKeyInput { pressKey(Key.Menu) }
+        rule.waitForIdle()
+        runCatching { rule.waitUntil(30_000) { count(hasText(L.browseSelect)) > 0 } }.onFailure {
+            val roots = rule.onAllNodes(isRoot())
+            throw AssertionError((0 until roots.fetchSemanticsNodes().size).joinToString("\n") { n -> "ROOT $n " + roots[n].printToString(12).lines().filter { "Text =" in it || "Focused = 'true'" in it }.joinToString(";") { l -> l.trim() } }, it)
+        }
+        // A device's touch mode is one for every window; here the menu's window has its own, and in
+        // touch mode no row takes the focus, so the remote's first Down landed on Close.
+        remote(org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!)
+        assertEquals("the remote starts on Play", 1, count(androidx.compose.ui.test.isFocused() and hasText(L.commonPlay)))
+        // Play, Details, Select.
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        press(Key.DirectionCenter)
+        assertEquals(1, count(hasText(L.gridSelectedCount(1))))
+        // A key sent to a Compose root never reaches the activity, which is where a device's Back goes.
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        assertEquals(0, count(hasText(L.gridSelectedCount(1))))
+    }
+
+    @Test
+    fun `Menu and a held OK open the menu and never press the card`() {
+        var pressed = 0
+        var held = 0
+        FormFactor.override(true)
+        rule.setContent { Box(Modifier.size(100.dp).testTag("card").holdKeys { held++ }.clickable { pressed++ }) }
+        remote()
+        rule.onNodeWithTag("card").requestFocus()
+        rule.onNodeWithTag("card").performKeyInput { pressKey(Key.Menu) }
+        rule.waitForIdle()
+        assertEquals(1, held)
+        rule.onNodeWithTag("card").performKeyInput {
+            keyDown(Key.DirectionCenter)
+            advanceEventTime(1_000)
+            keyUp(Key.DirectionCenter)
+        }
+        rule.waitForIdle()
+        assertEquals(2, held)
+        assertEquals(0, pressed)
+    }
+
+    @Test
+    fun `every place that starts choosing is one a person can reach`() {
+        val dir = File("src/main/java/com/tmplayer/ui/browse")
+        val starting = dir.listFiles().orEmpty().filter { "selecting = true" in it.readText() }
+        assertTrue(starting.isNotEmpty())
+        for (file in starting) {
+            // The function that sets it is called from a hold and from a menu's Select.
+            assertTrue("${file.name}: a hold starts it", Regex("""(onHold|LongClick)[\s\S]{0,400}?startSelecting\(""").containsMatchIn(file.readText()))
+            assertTrue("${file.name}: a menu starts it", Regex("""(onSelectVideos|MenuAction)[\s\S]{0,400}?startSelecting\(""").containsMatchIn(file.readText()))
+        }
+    }
+}

@@ -139,6 +139,12 @@ Found while pinning the table (WP-69):
   (a remote cannot reach an Undo line). Plain OK still plays; Cancel and Back close. Pinned by
   `EpisodeMarksMenuTest` (app). A show with nothing to mark (one episode, or all watched) opens nothing.
 
+- **One menu for a video (UX-B), and Select (UX-A).** Held OK, Menu or Info on a video opens the same
+  lines on every page: Play or Resume, Details, Select (a chat's grid and History), Watched, Watch later,
+  list, download, the page's Remove, the rest under More past 8 lines. Select ticks that card: OK ticks
+  more, Back leaves choosing and the remote stays on the card. A search result's Menu or held OK opens
+  its menu (a show's: the show menu) and never plays (`holdKeys` on the top card, `holdable` on a poster).
+  On a phone a hold ticks and the bar's dots open the menu.
 - **Options without a Menu key (WP-14).** A video tile and a History row keep Menu, Info and a held OK
   for their options (`Holdable.kt`) and OK plays at once. A remote with none of those (Google TV)
   has the "Options for {name}" button in the video grid's header (beside Sort, hidden until a tile

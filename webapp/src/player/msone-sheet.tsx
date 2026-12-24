@@ -206,10 +206,11 @@ export function MsoneSheet(props: {
                 <ServiceBadge service="msone" size={24} name />
                 <Switch>
                     <Match when={phase() === 'checking' || phase() === 'searching'}>
-                        <p class="pc-msone-wait" role="status">
-                            <span class="pc-msone-spin" aria-hidden="true" />
-                            {phase() === 'checking' ? t('msone.checking') : t('msone.searching')}
-                        </p>
+                        <p class="pc-msone-wait" role="status">{phase() === 'checking' ? t('msone.checking') : t('msone.searching')}</p>
+                        {/* The hits' shapes: a name and a line of facts each. */}
+                        <ul class="pc-msone-hits pc-msone-skeleton" aria-hidden="true">
+                            <For each={[0, 1, 2]}>{() => <li><i /><i /></li>}</For>
+                        </ul>
                     </Match>
                     <Match when={phase() === 'state'}>
                         <div class="pc-msone-state" role="status">

@@ -535,6 +535,44 @@ class TvDownloadsCompactTest {
     @Test
     fun `coming from the top bar the remote lands on the first row`() {
         keep(3)
+        val ux = showUnderBar()
+        val first = focusedTag()
+        assertTrue("on the first or second row, not '$first' '${focusedName(ux)}'", first == card(3) || first == card(2))
+    }
+
+    /**
+     * The page as the app has it, under the top bar. The bar's own Up handling moves the remote
+     * itself, so a list that redirects its exit must not read as "nothing above" to it.
+     */
+    @Test
+    fun `under the top bar, Up from the first row goes to the storage line, then the tabs, then the bar`() {
+        keep(9)
+        val ux = showUnderBar()
+        // Down from the bar lands on the first or second row.
+        if (focusedTag() != card(9)) ux.key(KeyEvent.KEYCODE_DPAD_UP, 300)
+        assertEquals(card(9), focusedTag())
+        ux.key(KeyEvent.KEYCODE_DPAD_UP, 300)
+        assertEquals("after Up: ${focusedName(ux)}", STORAGE_CARD_TAG, focusedTag())
+        ux.key(KeyEvent.KEYCODE_DPAD_UP, 300)
+        assertTrue("on a tab: '${focusedName(ux)}'", focusedName(ux).startsWith(L.downloadsOnThisDevice))
+        ux.key(KeyEvent.KEYCODE_DPAD_UP, 300)
+        assertTrue("on the bar: '${focusedName(ux)}'", focusedName(ux).startsWith("bar item"))
+    }
+
+    @Test
+    fun `under the top bar, Up from the queue's heading goes to the storage line`() {
+        queue(50, OfflineDownloads.Stage.Running)
+        queue(51, OfflineDownloads.Stage.Paused)
+        val ux = showUnderBar()
+        // From wherever entry landed up to the heading's pill, then one more.
+        repeat(3) { if (!focusedName(ux).startsWith(L.commonPauseAll)) ux.key(KeyEvent.KEYCODE_DPAD_UP, 300) }
+        assertTrue("on the heading: '${focusedName(ux)}'", focusedName(ux).startsWith(L.commonPauseAll))
+        ux.key(KeyEvent.KEYCODE_DPAD_UP, 300)
+        assertEquals("after Up: ${focusedName(ux)}", STORAGE_CARD_TAG, focusedTag())
+    }
+
+    /** Down from a bar item opens the page under it, then goes into it. */
+    private fun showUnderBar(): TvUxChecklist {
         FormFactor.override(true)
         Motion.reduced = true
         val ux = TvUxChecklist(rule, "downloads")
@@ -563,7 +601,7 @@ class TvDownloadsCompactTest {
                         )
                     },
                 ) {
-                    if (opened.value) DownloadsScreen(onPlay = {}, onBack = {}, onBrowse = {}, onDownloadSeason = {})
+                    if (opened.value) DownloadsScreen(onPlay = {}, onBack = {}, onBrowse = {}, onDownloadSeason = {}, tdFiles = cache)
                 }
             }
         }
@@ -575,8 +613,7 @@ class TvDownloadsCompactTest {
         settle(ux)
         ux.key(KeyEvent.KEYCODE_DPAD_DOWN, 300)
         settle(ux, 2)
-        val first = focusedTag()
-        assertTrue("on the first or second row, not '$first' '${focusedName(ux)}'", first == card(3) || first == card(2))
+        return ux
     }
 
     /** A video playing left behind: in the watch cache, with no file of its own. */

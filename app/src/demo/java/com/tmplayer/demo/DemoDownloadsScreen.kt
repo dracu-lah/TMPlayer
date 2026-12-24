@@ -38,7 +38,7 @@ import com.tmplayer.ui.icons.TmIcons
  * [DemoDownloads] only, never the real downloads or the store. The remote starts on the first card.
  */
 @Composable
-fun DemoDownloadsScreen(onPlay: (DemoClip) -> Unit, onBack: () -> Unit) {
+fun DemoDownloadsScreen(onPlay: (DemoClip) -> Unit, onBack: () -> Unit, onBrowse: () -> Unit = onBack) {
     val context = LocalContext.current
     val states by DemoDownloads.state.collectAsStateWithLifecycle()
     BackHandler(onBack = onBack)
@@ -62,7 +62,14 @@ fun DemoDownloadsScreen(onPlay: (DemoClip) -> Unit, onBack: () -> Unit) {
             onBack = onBack,
         )
         if (clips.isEmpty()) {
-            BigEmpty(L.demoDownloadsEmpty, icon = TmIcons.Download, takeFocus = false)
+            // A television needs something under the remote: the real page's way on, to the chats.
+            val tv = com.tmplayer.data.FormFactor.isTv(context)
+            BigEmpty(
+                L.demoDownloadsEmpty,
+                icon = TmIcons.Download,
+                actionLabel = if (tv) L.browseGoToChats else null,
+                onAction = if (tv) onBrowse else null,
+            )
             return@Column
         }
         LazyColumn(

@@ -78,7 +78,7 @@ internal class SettingsNeeds(
     }
 
     private fun needMet(row: SettingsRow): Boolean = when (row.need) {
-        null, SettingsNeed.Advanced -> true
+        null, SettingsNeed.Advanced, SettingsNeed.Gestures -> true
         SettingsNeed.Rotation -> rotation
         SettingsNeed.Vlc -> vlc
         SettingsNeed.Android12 -> android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S

@@ -170,7 +170,7 @@ fun GlobalStatusPill(
             )
             if (touch) {
                 when (shown) {
-                    GlobalLine.SlowAnswer -> onRetry?.let { retry -> TextButton(onClick = retry) { Text(s.commonRetry) } }
+                    GlobalLine.SlowAnswer -> onRetry?.let { retry -> TextButton(onClick = retry) { Text(s.commonTryAgain) } }
                     is GlobalLine.SyncNeedsYou -> {
                         if (shown.kind == SyncStatus.Kind.Failed) {
                             // Failing again and again: the way out is a try now or the logs, not Settings.

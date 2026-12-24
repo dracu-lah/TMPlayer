@@ -424,6 +424,16 @@ class HomeViewModel(
     /** Home's layout as last drawn, for the frames before Settings is read; null when not known. */
     val savedLayout: StateFlow<HomeLayout?> = _savedLayout.asStateFlow()
 
+    private val _savedLandscape = MutableStateFlow<Boolean?>(null)
+
+    /** Card shape as Home was last drawn, for the frames before Settings is read; null when not known. */
+    val savedLandscape: StateFlow<Boolean?> = _savedLandscape.asStateFlow()
+
+    /** Settings was read: Home's cards are [landscape] ones, or portrait. */
+    fun noteLandscape(landscape: Boolean) {
+        _savedLandscape.value = landscape
+    }
+
     /** Home's carousel decided on [keys]. */
     fun noteHero(keys: List<String>) {
         _savedHero.value = keys
@@ -885,6 +895,7 @@ class HomeViewModel(
             _own.value = snapshot.chats
             _savedHero.value = snapshot.heroKeys
             _savedLayout.value = snapshot.layout
+            _savedLandscape.value = snapshot.cardsLandscape
             freshWallAt = snapshot.savedAt
             snapshot.art.values.forEach(RecordItems::keep)
             restored = true
@@ -947,8 +958,8 @@ class HomeViewModel(
                 _art,
                 _own,
                 _builtRows,
-                combine(_savedHero, _savedLayout) { h, l -> h to l },
-            ) { (loaded, recent, partial), art, own, builtRows, (hero, layout) ->
+                combine(_savedHero, _savedLayout, _savedLandscape) { h, l, c -> Triple(h, l, c) },
+            ) { (loaded, recent, partial), art, own, builtRows, (hero, layout, landscape) ->
                 HomeCache.Snapshot(
                     loaded = loaded,
                     recent = recent,
@@ -960,6 +971,7 @@ class HomeViewModel(
                     rows = builtRows,
                     heroKeys = hero,
                     layout = layout,
+                    cardsLandscape = landscape,
                 )
             }.collectLatest { snapshot ->
                 // Settled, not mid-refresh: a row at a time arriving should not write ten times.
@@ -1428,6 +1440,7 @@ class HomeViewModel(
         _builtRows.value = emptyList()
         _savedHero.value = null
         _savedLayout.value = null
+        _savedLandscape.value = null
         rowsSettled = false
         heroSettledAtMs = -1L
         heroInitialDwell = true

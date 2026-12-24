@@ -42,6 +42,8 @@ export interface Settings {
     homeRecent: boolean
     homeStarred: boolean
     homeHideWatched: boolean
+    /** The apps' card_shape_landscape: films and shows as 16:9 cards. Off (Portrait) by default. */
+    cardsLandscape: boolean
     /** Recent searches are kept to pick again (the apps' `remember_searches`), on by default. */
     rememberSearches: boolean
     effects: '' | 'full' | 'subtle' | 'off'
@@ -91,6 +93,7 @@ export const DEFAULTS: Settings = {
     homeRecent: true,
     homeStarred: true,
     homeHideWatched: false,
+    cardsLandscape: false,
     rememberSearches: true,
     effects: '',
     reduceMotion: 'auto',
@@ -131,9 +134,12 @@ function savedTheme(): Theme {
 }
 
 /** Animations and High contrast on the page: `html[data-motion]` is reduce at Off and subtle at Subtle (else absent, and the system's own query decides), `html[data-contrast]` high or off (styles.css). */
-export function applyLook(s: { effects?: Settings['effects']; reduceMotion?: Settings['reduceMotion']; contrast: Settings['contrast'] }) {
+export function applyLook(s: { effects?: Settings['effects']; reduceMotion?: Settings['reduceMotion']; contrast: Settings['contrast']; cardsLandscape?: boolean }) {
     if (typeof document === 'undefined') return
     const root = document.documentElement
+    // Card shape: the stylesheet and the grid's row height read it (`html[data-cards="landscape"]`).
+    if (s.cardsLandscape) root.dataset.cards = 'landscape'
+    else delete root.dataset.cards
     const mark = motionMark(effectsOf(s))
     if (mark) root.dataset.motion = mark
     else delete root.dataset.motion
@@ -171,5 +177,5 @@ export function setSetting<K extends keyof Settings>(key: K, value: Settings[K])
     setSettings(next)
     write('settings', next)
     if (key === 'theme') applyTheme(value as Theme)
-    if (key === 'effects' || key === 'contrast') applyLook(next)
+    if (key === 'effects' || key === 'contrast' || key === 'cardsLandscape') applyLook(next)
 }

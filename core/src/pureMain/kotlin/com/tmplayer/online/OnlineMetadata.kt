@@ -1555,7 +1555,7 @@ class OnlineMetadata(
      * details found, and the IMDb id from its extras (kept like a detail page's). Nulls when the
      * details are off or found nothing; never throws.
      */
-    suspend fun idsFor(item: MediaItem): VideoIds = runCatching {
+    suspend fun idsFor(item: MediaItem): VideoIds = runCatchingCancellable {
         val query = com.tmplayer.data.VideoCorrections.queryOf(item) ?: return VideoIds()
         val info = (lookup(query) as? MetaResult.Found)?.info ?: return VideoIds()
         val imdb = providerExtras(info)?.imdbId?.trim()?.lowercase()?.takeIf { IMDB_ID.matches(it) }

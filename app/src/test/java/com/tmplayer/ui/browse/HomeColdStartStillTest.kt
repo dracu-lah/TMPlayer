@@ -42,6 +42,7 @@ import com.tmplayer.ui.DrainMainLooperRule
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.TMPlayerTheme
 import com.tmplayer.ui.theme.Tone
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -130,6 +131,17 @@ class HomeColdStartStillTest {
         override suspend fun mediaItem(chatId: Long, messageId: Long): MediaItem? = awaitCancellation()
     }
 
+    private val late = object : HomeSource {
+        override suspend fun chatMedia(chatId: Long): List<MediaItem> = videos.also { library.await() }
+        override suspend fun recentMedia(): List<MediaItem> = videos.also { library.await() }
+        override suspend fun mediaItem(chatId: Long, messageId: Long): MediaItem? = null
+    }
+
+    /** The TDLib of the start under test: silent, or one that answers only once [library] is in. */
+    private var start: HomeSource = silent
+    private val library = CompletableDeferred<Unit>()
+    private val online = MutableStateFlow(false)
+
     @Before
     fun setUp() {
         HomeCache.file = File(dir.newFolder(), "home-cache.json")
@@ -154,7 +166,11 @@ class HomeColdStartStillTest {
     }
 
     private fun model(source: HomeSource) =
-        HomeViewModel(source, sizeLimits = { 0L to SizeFilter.CEILING }, cached = true, connected = MutableStateFlow(source === answering), signedIn = { source === answering })
+        HomeViewModel(
+            source, sizeLimits = { 0L to SizeFilter.CEILING }, cached = true,
+            connected = if (source === late) online else MutableStateFlow(source === answering),
+            signedIn = { source === answering || (source === late && online.value) },
+        )
             .also(models::add)
 
     /** Home as the shell draws it. [run] 1 is the last run, with Telegram; 2 is this start, without. */
@@ -165,7 +181,7 @@ class HomeColdStartStillTest {
             TMPlayerTheme {
                 Box(Modifier.fillMaxSize().background(Tone.background)) {
                     if (run > 0) key(run) {
-                        val model = remember { model(if (run == 1) answering else silent) }
+                        val model = remember { model(if (run == 1) answering else start) }
                         val chats = if (run == 1) listOf(chat) else emptyList()
                         val rows = rememberHomeRows(model, chats, emptySet(), emptyList(), recentMinStarred = 1, layout = layout.takeIf { run == 1 })
                         val savedHero by model.savedHero.collectAsState()
@@ -177,6 +193,7 @@ class HomeColdStartStillTest {
                             rows = rows, watch = SeriesWatch(point = { null }, finished = { false }), art = emptyMap(),
                             chatTitle = { "Weekend" }, start = 48.dp, end = 48.dp, bottom = 0.dp, onRowShown = {}, onArtWanted = {},
                             onResume = {}, onPlay = { _, _ -> }, onHoldMedia = { _, _ -> }, onSeeContinue = {}, onOpenChat = {},
+                            fromSaved = model.restored,
                             rowsReady = model.rowsSettled, noNetwork = MutableStateFlow(false),
                         )
                     }
@@ -229,7 +246,11 @@ class HomeColdStartStillTest {
     private fun thisStart(): List<Pair<Float, Boolean>> {
         run = 2
         val seen = mutableListOf<Pair<Float, Boolean>>()
-        repeat(150) {
+        repeat(if (start === late) 400 else 150) { turn ->
+            if (start === late && turn == 40) {
+                online.value = true
+                library.complete(Unit)
+            }
             frame()
             rowTop()?.let { seen += it to pageUp() }
         }
@@ -281,6 +302,73 @@ class HomeColdStartStillTest {
         lastRun(featured = false)
         val seen = thisStart()
         assertEquals("the first frame with rows is the settled Home, got ${seen.distinct()}", listOf(seen.last()), seen.distinct())
+    }
+
+    /** The copy an older version wrote: the same rows, with no word on the carousel. */
+    private fun forgetDecision() {
+        HomeCache.save(HomeCache.load()!!.copy(heroKeys = null))
+        HomeCache.clearMemoryForTest()
+        assertEquals(null, HomeCache.load()?.heroKeys)
+        HomeCache.clearMemoryForTest()
+    }
+
+    private fun assertStillWithoutDecision(featured: Boolean, source: HomeSource) {
+        start = source
+        lookups(known = featured)
+        lastRun(featured)
+        forgetDecision()
+        val seen = thisStart()
+        assertEquals("rows never move and no carousel comes, got ${seen.distinct()}", listOf(seen.last()), seen.distinct())
+        assertEquals("no page in this visit", false, seen.last().second)
+    }
+
+    @Test
+    fun `TV - first start after an update, nothing to feature, the rows stay where they open`() =
+        assertStillWithoutDecision(featured = false, source = silent)
+
+    @Test
+    fun `TV - first start after an update, pages to feature wait for the next visit`() =
+        assertStillWithoutDecision(featured = true, source = silent)
+
+    @Test
+    fun `TV - a library arriving late moves nothing, with a decision of nothing`() {
+        start = late
+        assertStill(featured = false)
+    }
+
+    @Test
+    fun `TV - a library arriving late moves nothing, with pages decided`() {
+        start = late
+        assertStill(featured = true)
+    }
+
+    @Test
+    fun `TV - a library arriving late moves nothing, with no decision and nothing to feature`() =
+        assertStillWithoutDecision(featured = false, source = late)
+
+    @Test
+    fun `TV - saved pages still up are not noted as nothing`() {
+        lookups(known = false)
+        val entries = videos.map { ShelfEntry.File(it) }
+        val saved = entries.map { FeaturedPick(it).key }
+        val noted = mutableListOf<List<String>>()
+        FormFactor.override(true)
+        Motion.reduced = true
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            TMPlayerTheme {
+                HomePane(
+                    rows = listOf(HomeRow.Recent(entries, loaded = true)), watch = SeriesWatch(point = { null }, finished = { false }),
+                    art = emptyMap(), chatTitle = { "Weekend" }, start = 48.dp, end = 48.dp, bottom = 0.dp, onRowShown = {},
+                    onArtWanted = {}, onResume = {}, onPlay = { _, _ -> }, onHoldMedia = { _, _ -> }, onSeeContinue = {},
+                    onOpenChat = {}, rowsReady = true, noNetwork = MutableStateFlow(false),
+                    savedHero = saved, onHero = { noted += it },
+                )
+            }
+        }
+        repeat(300) { frame() }
+        assertTrue("the saved pages are up", pageUp())
+        assertEquals("nothing noted over them", emptyList<List<String>>(), noted.filter { it.isEmpty() })
     }
 
     @Test

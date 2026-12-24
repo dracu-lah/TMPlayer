@@ -68,9 +68,9 @@ class HomeCacheDrawnTest {
 
     @Test
     fun `a version 6 file opens as before`() {
-        // Version 6 ends where version 7's two "is it there" bytes begin.
+        // Version 6 ends where version 7's two "is it there" bytes and the card shape byte begin.
         val seven = HomeCache.encodeBinary(snapshot())
-        val six = seven.copyOf(seven.size - 2).also { it[4] = 6 }
+        val six = seven.copyOf(seven.size - 3).also { it[4] = 6 }
         val read = read(checksummed(six))
         assertNotNull(read)
         assertEquals(listOf(night.messageId), read!!.recent!!.map { it.messageId })
@@ -79,12 +79,25 @@ class HomeCacheDrawnTest {
     }
 
     @Test
+    fun `the card shape is kept, and unknown where it was not`() {
+        for (shape in listOf(true, false, null)) {
+            assertEquals(shape, read(HomeCache.encodeBinary(snapshot().copy(cardsLandscape = shape)))!!.cardsLandscape)
+        }
+        HomeCache.save(snapshot())
+        HomeCache.save(snapshot().copy(cardsLandscape = true))
+        HomeCache.clearMemoryForTest()
+        assertEquals(true, HomeCache.load()?.cardsLandscape)
+    }
+
+    @Test
     fun `a lying count or a cut tail is no cache`() {
         val bytes = HomeCache.encodeBinary(snapshot(hero = emptyList()))
-        // The tail: hero there (1), its count (4 bytes), no layout (1).
-        val lying = bytes.copyOf().also { ByteBuffer.wrap(it).putInt(it.size - 5, Int.MAX_VALUE) }
+        // The tail: hero there (1), its count (4 bytes), no layout (1), the card shape (1).
+        val lying = bytes.copyOf().also { ByteBuffer.wrap(it).putInt(it.size - 6, Int.MAX_VALUE) }
         assertNull(read(checksummed(lying)))
-        for (cut in 1..6) assertNull(read(checksummed(bytes.copyOf(bytes.size - cut))))
+        // One byte short is a file from before the card shape was written: it opens, shape not known.
+        assertNull(read(checksummed(bytes.copyOf(bytes.size - 1)))!!.cardsLandscape)
+        for (cut in 2..6) assertNull(read(checksummed(bytes.copyOf(bytes.size - cut))))
     }
 
     @Test

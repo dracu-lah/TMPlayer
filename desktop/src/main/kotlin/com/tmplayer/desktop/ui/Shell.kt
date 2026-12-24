@@ -33,7 +33,6 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
@@ -775,7 +774,7 @@ private fun Browse(state: ShellState, player: PlayerContent) {
                 quiet = quiet,
                 refresh = landed,
                 now = { System.currentTimeMillis() },
-                measure = { runCatching { measureStorage(state).chart() }.getOrNull() },
+                measure = { runCatchingCancellable { measureStorage(state).chart() }.getOrNull() },
                 onOpenReview = { openFreeUp(state) },
             )
         }
@@ -873,7 +872,8 @@ private fun SetupOverlay(
                 }
                 com.tmplayer.ui.sponsor.FirstRunSponsorStep(state.settings, host)
             }
-            else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Tone.accent) }
+            // The stored answer is being read: the chat picker's rows, which is what this step leads to.
+            else -> ChatListSkeleton()
         }
     }
 }

@@ -1,5 +1,7 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.Micro
 import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.fromSkeleton
@@ -66,7 +68,6 @@ import androidx.compose.foundation.shape.CircleShape
 import com.tmplayer.ui.components.ScrollToTop
 import com.tmplayer.ui.components.FastScroller
 import com.tmplayer.ui.components.TmAlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import com.tmplayer.ui.components.TmDropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -183,6 +184,9 @@ import androidx.compose.foundation.rememberScrollState
  * limits, sponsored messages), [GridCells.Adaptive] on the poster width the toolbar steps, a
  * scrollbar, and the next page fetched as the end comes into view.
  */
+/** A grid's videos laid out and sorted, and the [items] they were made from. */
+private class DesktopShelf(val items: List<com.tmplayer.data.MediaItem>, val entries: List<com.tmplayer.data.ShelfEntry>)
+
 @Composable
 fun MediaGridPage(state: ShellState, chat: ChatSummary) {
     val s = LocalStrings.current
@@ -252,6 +256,7 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
         }
         val filtersOn = filter != com.tmplayer.data.VideoFilter.All || !facets.isDefault
         var gridLanguages by remember(chat.id) { mutableStateOf(emptyList<String>()) }
+        var gridYears by remember(chat.id) { mutableStateOf(emptyList<Int>()) }
         // Small videos left out by "Hide small clips", said by the row that ends the grid. A
         // search ignores the floor, so it hides nothing.
         val sizeHidden by model.sizeHidden.collectAsState()
@@ -304,6 +309,13 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
                 // The star says it, filled or not; a message about it would only repeat that.
                 onToggleFavourite = { scope.launch { state.settings.toggleFavorite(chat.id) } },
                 onSort = { sorting = true },
+                // Play all again in the chat's bar (M11), one press from the chat.
+                onPlayAll = (ui as? UiState.Content)?.value?.items?.firstOrNull()?.let { first ->
+                    {
+                        com.tmplayer.data.PlayAll.arm(com.tmplayer.data.PlayAll.Request(first.chatId, first.messageId, com.tmplayer.data.PlayAll.Mode.Chat))
+                        state.openPlayer(first, startFromBeginning = false)
+                    }
+                },
                 sortAnchor = sortAnchor,
                 filtered = filtersOn,
             )
@@ -323,8 +335,9 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
         topicBar?.let { bar ->
             com.tmplayer.ui.browse.TopicTabs(bar, model::selectTopic, Modifier.padding(bottom = 12.dp), edge = pageMargin())
         }
+        val landscapeCards = com.tmplayer.ui.components.LocalLandscapeCards.current
         val skeleton: @Composable () -> Unit = {
-            VideoGridSkeleton(if (postersLast) CHAT_POSTER_WIDTH * POSTER_SHARE else CHAT_POSTER_WIDTH, posters = postersLast)
+            VideoGridSkeleton(if (postersLast && !landscapeCards) CHAT_POSTER_WIDTH * POSTER_SHARE else CHAT_POSTER_WIDTH, posters = postersLast)
         }
         StateBox(
             ui,
@@ -369,14 +382,27 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
                 }
             }
             val touchTimes = remember(resumes, watchedList) { com.tmplayer.data.NewEpisodes.touchTimes(resumes, watchedList.values) }
-            val sortedAll = remember(content.items, grouping, corrections, shownSort, progress, watchedList, touchTimes) {
-                val entries = if (grouping) {
-                    com.tmplayer.data.SeriesShelf.arrange(content.items, corrections)
-                } else {
-                    com.tmplayer.data.SeriesShelf.foldFilmCopies(content.items, corrections).map { com.tmplayer.data.ShelfEntry.File(it) }
+            // Worked out off the main thread, as Android's is: grouping and sorting read every file name
+            // through the name parser. Only which videos are started or watched counts, not how far,
+            // so a saved position alone does not lay the listing out again.
+            val startedKeys = progress.keys
+            val watchedKeys = watchedList.keys
+            val playedTimes = if (shownSort == com.tmplayer.data.VideoSort.LastPlayed) touchTimes else emptyMap()
+            val shelf by produceState<DesktopShelf?>(null, content.items, grouping, corrections, shownSort, startedKeys, watchedKeys, playedTimes) {
+                value = withContext(Dispatchers.Default) {
+                    val entries = if (grouping) {
+                        com.tmplayer.data.SeriesShelf.arrange(content.items, corrections)
+                    } else {
+                        com.tmplayer.data.SeriesShelf.foldFilmCopies(content.items, corrections).map { com.tmplayer.data.ShelfEntry.File(it) }
+                    }
+                    DesktopShelf(content.items, com.tmplayer.data.VideoSorting.sort(entries, shownSort, progressOf, lastPlayed = { playedTimes[SettingsStore.progressKey(it.chatId, it.messageId)] }))
                 }
-                com.tmplayer.data.VideoSorting.sort(entries, shownSort, progressOf, lastPlayed = { touchTimes[SettingsStore.progressKey(it.chatId, it.messageId)] })
             }
+            val laidOut = shelf ?: run {
+                skeleton()
+                return@StateBox
+            }
+            val sortedAll = laidOut.entries
             val noPosterStamp = com.tmplayer.ui.browse.DebugGridTools.stamp
             val screened = remember(sortedAll, shownFilter, shownFacets, progress, watchedList) {
                 com.tmplayer.data.VideoFaceting.screen(
@@ -396,15 +422,17 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
             val shortGrid = arranged.size < AUTO_SCREENFUL
             LoadMoreNearEnd(
                 grid,
-                enabled = !content.endReached && !content.loadingMore &&
+                // Not while a newer page is still being laid out: the old listing is still as short.
+                enabled = !content.endReached && !content.loadingMore && laidOut.items === content.items &&
                     com.tmplayer.data.VideoFaceting.mayAutoLoad(autoFiltering, arranged.size, AUTO_SCREENFUL, autoPages),
             ) {
                 if (autoFiltering && shortGrid) autoPages++
                 model.loadMore()
             }
             val keepLooking = autoFiltering && !content.endReached && autoPages >= com.tmplayer.data.VideoFaceting.AUTO_PAGES
-            LaunchedEffect(sortedAll, grouping, facets.language) {
+            LaunchedEffect(sortedAll, grouping, facets.language, facets.year) {
                 if (grouping) gridLanguages = com.tmplayer.data.VideoFaceting.languagesIn(sortedAll, keep = facets.language)
+                if (grouping) gridYears = com.tmplayer.data.VideoFaceting.yearsIn(sortedAll, keep = facets.year)
             }
             // The newest listing of a chat the kids lock allows, for the name check in Settings.
             LaunchedEffect(content.items) { com.tmplayer.data.NameReport.remember(chat.id, content.items) }
@@ -601,14 +629,14 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
                 layout = layout,
                 onLayout = { picked ->
                     sorting = false
-                    if (picked != layout) sortScope.launch { runCatching { state.settings.setVideoLayout(picked) } }
+                    if (picked != layout) sortScope.launch { runCatchingCancellable { state.settings.setVideoLayout(picked) } }
                 },
                 onSort = { picked ->
                     sorting = false
                     if (picked != sort) sortScope.launch { state.settings.setVideoSort(chat.id, picked) }
                 },
+                // A filter keeps the menu open, the grid changing behind it; a sort closes it (M11).
                 onFilter = { picked ->
-                    sorting = false
                     filterPaused = false
                     if (picked != filter) sortScope.launch { state.settings.setVideoFilter(chat.id, picked) }
                 },
@@ -645,8 +673,8 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
                 },
                 facets = facets,
                 languages = gridLanguages,
+                years = gridYears,
                 onFacets = { picked ->
-                    sorting = false
                     filterPaused = false
                     if (picked != facets) sortScope.launch { state.settings.setVideoFacets(chat.id, picked) }
                 },
@@ -657,13 +685,13 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
                         showAllThisVisit = false
                     } else {
                         showAllThisVisit = false
-                        sortScope.launch { runCatching { state.settings.setHideSmallClips(on) }.onFailure { toast(com.tmplayer.data.Failures.humanise(it)) } }
+                        sortScope.launch { runCatchingCancellable { state.settings.setHideSmallClips(on) }.onFailure { toast(com.tmplayer.data.Failures.humanise(it)) } }
                     }
                 },
                 customLimits = if (com.tmplayer.data.SizeFilter.hasCustomLimits(min, max)) com.tmplayer.data.SizeFilter.describe(min, max) else null,
                 onResetLimits = {
                     showAllThisVisit = false
-                    sortScope.launch { runCatching { state.settings.resetSizeLimits() }.onFailure { toast(com.tmplayer.data.Failures.humanise(it)) } }
+                    sortScope.launch { runCatchingCancellable { state.settings.resetSizeLimits() }.onFailure { toast(com.tmplayer.data.Failures.humanise(it)) } }
                 },
             ),
             onDismiss = { sorting = false },
@@ -742,13 +770,14 @@ internal fun VideoGrid(
     // Ctrl+A picks every video the chat lets anyone keep, as Select all in the bar does.
     val pickable = { cells.filter { it.canBeSaved }.map { it.id } }
     val rows = layout == com.tmplayer.data.VideoLayout.Details
+    val landscapeCards = com.tmplayer.ui.components.LocalLandscapeCards.current
     BoxWithConstraints(Modifier.fillMaxSize().selectAllKey({ pickable().isNotEmpty() }) { selection.selectAll(pickable()) }) {
       CompositionLocalProvider(LocalGridSelection provides selection, LocalDownloadIndex provides index) {
         LazyVerticalGrid(
             columns = when {
                 // Rows: as many 460 dp columns as fit, at most three, so a wide window never stretches a story line.
                 rows -> GridCells.Fixed(detailRowColumns(maxWidth - pageMargin() * 2))
-                posters.isEmpty() -> GridCells.Adaptive(posterWidth)
+                posters.isEmpty() || landscapeCards -> GridCells.Adaptive(posterWidth)
                 else -> GridCells.Adaptive(posterWidth * POSTER_SHARE)
             },
             state = grid,
@@ -780,7 +809,7 @@ internal fun VideoGrid(
             if (loadingMore) {
                 item(key = "more", span = { GridItemSpan(maxLineSpan) }) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(Modifier.size(28.dp))
+                        MoreCardsSkeleton(posters.isNotEmpty())
                         footerSlow?.invoke()
                     }
                 }
@@ -1084,9 +1113,12 @@ internal fun MediaTile(
         art = {
             val meta = com.tmplayer.ui.online.rememberMeta(item, showOnly = true)
             val own = com.tmplayer.ui.browse.rememberOwnPosterUrl(item)
+            val landscape = poster && com.tmplayer.ui.components.LocalLandscapeCards.current
             Box(Modifier.fillMaxSize()) {
                 com.tmplayer.ui.components.SensitiveShield(item) {
-                    if (poster) {
+                    if (landscape) {
+                        com.tmplayer.ui.components.LandscapeArt(meta, own, item.miniThumbnail, item.thumbnailFileId, rememberCover(item), Modifier.fillMaxSize(), thumbnailKey = item.thumbnailKey)
+                    } else if (poster) {
                         PosterArt(item.miniThumbnail, item.thumbnailFileId, rememberCover(item), own ?: meta?.posterUrl, Modifier.fillMaxSize(), showCoverTitle = false, thumbnailKey = item.thumbnailKey)
                     } else {
                         // On Home, the show's or the film's own picture over the frame once a match arrives.
@@ -1094,6 +1126,10 @@ internal fun MediaTile(
                             MediaArt(item.miniThumbnail, item.thumbnailFileId, Modifier.fillMaxSize(), cover = rememberCover(item), showCoverTitle = false, thumbnailKey = item.thumbnailKey)
                         }
                     }
+                }
+                if (landscape) {
+                    val covered = com.tmplayer.ui.components.SensitiveGate.hidden(item)
+                    com.tmplayer.ui.components.LandscapeMark(remember(item) { SeriesShelf.posterTitle(item) }, meta.takeUnless { covered }, Modifier.fillMaxSize())
                 }
                 // The title's one score at the bottom end, only when it is already on the device;
                 // clear of the progress line on the art's foot.
@@ -1170,6 +1206,8 @@ internal fun Poster(
     /** The art draws its own chip at the top end (Continue's time left): the part mark moves to the start corner. */
     endChipOnArt: Boolean = false,
 ) {
+    // Card shape set to Landscape: a poster card is 16:9 and wears its name on the art.
+    val onArt = poster && com.tmplayer.ui.components.LocalLandscapeCards.current
     val s = LocalStrings.current
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
@@ -1379,7 +1417,7 @@ internal fun Poster(
             Modifier
                 .padding(bottom = 4.dp)
                 .fillMaxWidth()
-                .aspectRatio(if (poster) 2f / 3f else 16f / 9f)
+                .aspectRatio(if (poster && !onArt) 2f / 3f else 16f / 9f)
                 .graphicsLayer { scaleX = scale; scaleY = scale }
                 .clip(MaterialTheme.shapes.medium)
                 .then(if (focused || selected) Modifier.border(Focus.Ring, Tone.accent, MaterialTheme.shapes.medium) else Modifier),
@@ -1415,7 +1453,7 @@ internal fun Poster(
             val showing = lifted || menu || focused
             // History's tick box: on hover, and on every card once select mode is on. A click on it
             // ticks the card without opening anything; Ctrl and Shift clicks still pick as anywhere.
-            if (selection?.history == true && (showing || selection.active)) {
+            if (selection != null && (showing || selection.active)) {
                 TickBox(selected, Modifier.align(Alignment.TopStart).padding(TileBadgeInset)) { selection.toggle(index) }
             }
             // The top end corner: the caller's mark, else on a poster the resolution (720p and up, FormatFacts.tileTag).
@@ -1444,7 +1482,8 @@ internal fun Poster(
                     // The tooltip wraps the whole disc: inside it the glyph sat in a top-left Box and the
                     // Play drew 2 dp up and left of the circle's middle.
                     // Offline and not on this device (R4): no Play disc, the press opens the page that says why.
-                    if (!needsInternet) Box(Modifier.align(Alignment.Center)) {
+                    // None while choosing either: a click in the middle of a poster ticks it.
+                    if (!needsInternet && !ticksOnClick) Box(Modifier.align(Alignment.Center)) {
                         BarTooltip(s.playerPlay, null) {
                             Surface(
                                 onClick = { state.openPlayer(item, startFromBeginning = false) },
@@ -1477,7 +1516,7 @@ internal fun Poster(
         }
         // The name cleaned of its release tags, a film of several copies by the film's own name
         // (see SeriesShelf.tileTitle); the detail pane keeps the whole file name.
-        if (titleBelow) {
+        if (titleBelow && !onArt) {
             val title = spokenTitle
             if (poster) {
                 Text(title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
@@ -1585,7 +1624,7 @@ internal fun TileMenu(
         DropdownMenuItem(text = { Text(if (later) s.detailWatchLaterRemove else s.detailWatchLaterAdd) }, onClick = {
             onDismiss()
             scope.launch {
-                val _ = runCatching { setWatchLater(state.watched, item, title, add = !later) }
+                val _ = runCatchingCancellable { setWatchLater(state.watched, item, title, add = !later) }.logFailure("MediaGrid", "setWatchLater")
                 toast(if (later) s.detailWatchLaterRemoved(item.title) else s.detailWatchLaterAdded(item.title))
             }
         })
@@ -1635,7 +1674,7 @@ internal fun TileMenu(
                         return@launch
                     }
                     val file = record?.localPath?.let(::File)?.takeIf { it.isFile }
-                        ?: runCatching {
+                        ?: runCatchingCancellable {
                             Td.provenFileId(item.chatId, item.messageId, item.fileId, item.sizeBytes)?.let { Td.localFilePath(it) }
                         }
                             .getOrNull()?.let(::File)
@@ -1774,7 +1813,7 @@ internal fun MetaInviteDialog(state: ShellState) {
     fun answer(turnOn: Boolean) {
         answered = true
         if (turnOn) online.setEnabled(true)
-        scope.launch { val _ = runCatching { state.settings.markOnlineMetaInviteSeen(turnedOn = turnOn) } }
+        scope.launch { val _ = runCatchingCancellable { state.settings.markOnlineMetaInviteSeen(turnedOn = turnOn) }.logFailure("MediaGrid", "markOnlineMetaInviteSeen") }
     }
     TmAlertDialog(
         onDismissRequest = { answer(turnOn = false) },
@@ -1809,7 +1848,7 @@ internal fun MetaNoticeCard(state: ShellState, modifier: Modifier = Modifier) {
     val toast = rememberToast()
     val scope = rememberCoroutineScope()
     fun dismiss() {
-        scope.launch { val _ = runCatching { state.settings.setOnlineMetaNoticeDismissed() } }
+        scope.launch { val _ = runCatchingCancellable { state.settings.setOnlineMetaNoticeDismissed() }.logFailure("MediaGrid", "setOnlineMetaNoticeDismissed") }
     }
     // The floating chrome's own look (its shadow, fill and edge), as it floats over the posters.
     val shape = RoundedCornerShape(NOTICE_CORNER)

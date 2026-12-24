@@ -132,6 +132,22 @@ class VideoFacetsTest {
     }
 
     @Test
+    fun `year comes from the name, filters, round trips and refuses garbage`() {
+        val old = video("A 2001 Tamil.mkv")
+        val none = video("lesson.mkv")
+        assertEquals(VideoFaceting.Verdict.Pass, verdict(old, VideoFacets(year = 2001)))
+        assertEquals(VideoFaceting.Verdict.Fail, verdict(old, VideoFacets(year = 2002)))
+        assertEquals(VideoFaceting.Verdict.Fail, verdict(none, VideoFacets(year = 2001)))
+        assertEquals(VideoFacets(year = 2001), VideoFacets.decode(VideoFacets(year = 2001).encode()))
+        assertEquals(VideoFacets.NONE, VideoFacets.decode("yr=99999999999;yr=-4;yr=soon;yr="))
+        assertEquals(1, VideoFacets(year = 2001).count)
+        val shelf = listOf(old, video("B 2020.mkv"), video("C 2020.mkv"), none).map { ShelfEntry.File(it) }
+        assertEquals(listOf(2020, 2001), VideoFaceting.yearsIn(shelf))
+        assertEquals(listOf(2020), VideoFaceting.yearsIn(shelf, limit = 1))
+        assertEquals(listOf(2020, 1999), VideoFaceting.yearsIn(shelf, keep = 1999, limit = 2))
+    }
+
+    @Test
     fun `twenty thousand videos are screened from facts read once and kept on each item`() {
         val items = (1..20_000).map { i -> video("Show.S01E${i % 20 + 1}.${if (i % 50 == 0) "HDR." else ""}1080p.mkv", seconds = if (i % 7 == 0) 0 else 1_400) }
         val shelf = items.map { ShelfEntry.File(it) }

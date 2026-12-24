@@ -67,12 +67,15 @@ class SignInDemoLinkTest {
     @After
     fun tearDown() = FormFactor.override(false)
 
-    private fun pane(tv: Boolean, demo: Boolean = true, fontScale: Float = 1f) {
+    private fun pane(tv: Boolean, demo: Boolean = true, fontScale: Float = 1f, appTheme: Boolean = false) {
         FormFactor.override(tv)
         rule.setContent {
             val base = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(base.density, fontScale)) {
-                TmMaterialTheme(dark = true) {
+                // The app's own theme carries the television's type sizes.
+                val theme: @androidx.compose.runtime.Composable (@androidx.compose.runtime.Composable () -> Unit) -> Unit =
+                    { body -> if (appTheme) com.tmplayer.ui.theme.TMPlayerTheme { body() } else TmMaterialTheme(dark = true) { body() } }
+                theme {
                     androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = Tone.background, contentColor = Tone.text) {
                         CompositionLocalProvider(androidx.tv.material3.LocalContentColor provides Tone.text) {
                             Column(Modifier.fillMaxSize()) {
@@ -150,6 +153,17 @@ class SignInDemoLinkTest {
         press(Key.DirectionCenter)
         assertEquals(1, opened)
         shot("tv")
+    }
+
+    /** 1080p, xhdpi: the step over the link has to fit, or its logo and buttons are cut. */
+    @Test
+    fun `on a television the step stands whole over the link`() {
+        pane(tv = true, appTheme = true)
+        val scrolls = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+            .fetchSemanticsNodes()
+        assertTrue("the step is there", scrolls.isNotEmpty())
+        scrolls.forEach { assertEquals("nothing scrolled off", 0f, it.config[SemanticsProperties.VerticalScrollAxisRange].maxValue(), 0f) }
+        shot("tv-rest")
     }
 
     @Test

@@ -1,5 +1,19 @@
 package com.tmplayer.ui.sponsor
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.MaterialTheme
+import com.tmplayer.ui.components.TextLineSkeleton
+import com.tmplayer.ui.components.SkeletonBox
+import com.tmplayer.ui.components.skeletonSemantics
+import com.tmplayer.ui.components.rememberSkeletonLabel
+import com.tmplayer.ui.components.rememberShimmer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -10,8 +24,6 @@ import androidx.compose.ui.Modifier
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.logFailure
 import com.tmplayer.data.runCatchingCancellable
-import com.tmplayer.ui.components.IndeterminateSpinner
-import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -49,8 +61,21 @@ fun FirstRunSponsorStep(settings: SettingsStore, host: SponsorHost?, modifier: M
         // Not cancelled by the screen going away under it: the next start must not wait for the card again.
         withContext(NonCancellable) { val _ = runCatchingCancellable { settings.markSetupDone() }.logFailure("FirstRunSponsorStep", "settings.markSetupDone") }
     }
-    // Under the card, and for the moment before it: the plain spinner the other setup waits use.
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { IndeterminateSpinner(color = Tone.accent) }
+    // Under the card, and for the moment before it: the card's own shape, a heading, its words and a button.
+    val shimmer = rememberShimmer()
+    val type = MaterialTheme.typography
+    val label = rememberSkeletonLabel()
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.widthIn(max = 420.dp).padding(24.dp).skeletonSemantics(label),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            TextLineSkeleton(shimmer, type.headlineSmall, fraction = 0.6f)
+            TextLineSkeleton(shimmer, type.bodyMedium, lines = 3)
+            SkeletonBox(shimmer, Modifier.width(200.dp).height(48.dp), CircleShape)
+        }
+    }
 }
 
 /** How long the card waits for the sponsor flow's gates and prices, in milliseconds. */

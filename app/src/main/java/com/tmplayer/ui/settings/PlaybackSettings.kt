@@ -71,6 +71,10 @@ internal fun LazyListScope.playerRows(
      */
     vlcShown: Boolean,
     onToggleAdvanced: () -> Unit,
+    /** Titles of the folded rows [advancedRows] draws that are not at their defaults. */
+    changedAbove: List<String> = emptyList(),
+    /** Rows of the screen's own that are folded into Advanced, first in it. */
+    advancedRows: LazyListScope.() -> Unit = {},
     /** The decoder, beside the engine it is part of. */
     decoderRow: LazyListScope.() -> Unit,
 ) {
@@ -95,14 +99,17 @@ internal fun LazyListScope.playerRows(
     // switch that changed nothing (U20). Its key is still read for old backups.
     item {
         val s = LocalStrings.current
+        // Closed over a setting the viewer changed, the row names it: nothing hides without a sign.
+        val changed = changedAbove + changedPlayer(settings, touch)
         ActionRow(
             title = s.settingsAdvanced,
-            subtitle = s.settingsAdvancedDetail,
+            subtitle = if (advancedOpen || changed.isEmpty()) s.settingsAdvancedDetail else s.settingsFoldChanged(changed.joinToString(", ")),
             icon = if (advancedOpen) TmIcons.ChevronUp else TmIcons.ChevronDown,
             onClick = onToggleAdvanced,
         )
     }
     if (!advancedOpen) return
+    advancedRows()
     // The television's own: frame-rate matching (Android 12 and later, where the display can be
     // asked) and tunneled playback. Not drawn on a phone, which has neither.
     if (!touch && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -209,6 +216,26 @@ internal fun LazyListScope.playerRows(
             },
             onWrap = { scope.launch { settings.setPictureRange(ranges.first()) } },
         )
+    }
+}
+
+/** The titles of Advanced's own rows that are not at their defaults, as the rows are drawn here. */
+@Composable
+private fun changedPlayer(settings: SettingsStore, touch: Boolean): List<String> {
+    val s = LocalStrings.current
+    val matching by settings.frameRateMatching.collectAsStateWithLifecycle(initialValue = true)
+    val tunneled by settings.tunneledMode.collectAsStateWithLifecycle(initialValue = TunneledMode.Auto)
+    val passthrough by settings.audioPassthrough.collectAsStateWithLifecycle(initialValue = true)
+    val stats by settings.playbackStats.collectAsStateWithLifecycle(initialValue = false)
+    val tone by settings.pictureToneMapping.collectAsStateWithLifecycle(initialValue = ToneMapChoice.Auto)
+    val range by settings.pictureRange.collectAsStateWithLifecycle(initialValue = RangeChoice.Auto)
+    return buildList {
+        if (!touch && !matching && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) add(s.settingsFrameRateMatching)
+        if (!touch && tunneled != TunneledMode.Auto) add(s.settingsTunneled)
+        if (!touch && !passthrough) add(s.settingsAudioPassthrough)
+        if (stats) add(s.settingsPlaybackStats)
+        if (tone != ToneMapChoice.Auto) add(s.settingsPictureTone)
+        if (range != RangeChoice.Auto) add(s.settingsPictureRange)
     }
 }
 

@@ -3,6 +3,7 @@ package com.tmplayer.desktop.ui
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.foundation.focusGroup
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.fromSkeleton
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.lazy.grid.itemsIndexed
@@ -321,7 +322,7 @@ fun ChatsPage(
                         onTurnOffAll = {
                             val whole = model.wholeList()
                             scope.launch {
-                                runCatching { state.settings.turnOffAllChats(model.everything.value, whole) }
+                                runCatchingCancellable { state.settings.turnOffAllChats(model.everything.value, whole) }
                                     .onFailure { System.err.println("Chats: turning off All chats failed: $it") }
                             }
                         },
@@ -735,9 +736,18 @@ private fun ChatRowMenu(
 ) {
     val s = LocalStrings.current
     @Composable
-    fun entry(label: String, key: String?, icon: ImageVector, action: () -> Unit) {
+    fun entry(label: String, key: String?, icon: ImageVector, detail: String? = null, action: () -> Unit) {
         DropdownMenuItem(
-            text = { Text(label) },
+            text = {
+                if (detail == null) {
+                    Text(label)
+                } else {
+                    Column(Modifier.widthIn(max = 280.dp).padding(vertical = 6.dp)) {
+                        Text(label)
+                        Text(detail, color = Tone.muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
             leadingIcon = { Icon(icon, contentDescription = null) },
             trailingIcon = key?.let { { Text(it, color = Tone.muted, style = MaterialTheme.typography.labelMedium) } },
             onClick = {
@@ -747,16 +757,16 @@ private fun ChatRowMenu(
         )
     }
     TmDropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        entry(s.commonOpen, s.keysEnter, TmIcons.Folder, onOpen)
+        entry(s.commonOpen, s.keysEnter, TmIcons.Folder, action = onOpen)
         entry(
             if (favourite) s.chatsUnfavourite else s.chatsFavourite,
             "S",
             if (favourite) TmIcons.Star else TmIcons.StarOutline,
-            onStar,
+            action = onStar,
         )
         // Private to this computer too: the chat leaves TMPlayer's lists, never Telegram.
         if (!actions.allChatsOn) {
-            actions.onHide?.let { hide -> entry(s.browseRemoveChat, "H", TmIcons.VisibilityOff) { hide(chat) } }
+            actions.onHide?.let { hide -> entry(s.browseRemoveChat, "H", TmIcons.VisibilityOff, s.browseRemoveChatDetailChosen) { hide(chat) } }
         } else {
             actions.onTurnOffAll?.let { off -> entry(s.browseTurnOffAllChats, "H", TmIcons.VisibilityOff) { off() } }
         }

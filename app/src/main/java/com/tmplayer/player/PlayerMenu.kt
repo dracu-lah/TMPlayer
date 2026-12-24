@@ -271,6 +271,25 @@ object PlayerMenu {
     }
 
     /**
+     * The lines few reach for (UX-E), by the names the phone's and the television's entries share:
+     * they keep their order on the More picture and sound page at the end of the list.
+     */
+    val FOLDED = setOf(
+        "RotatePicture", "Stereo", "ZoomOut", "ZoomIn", "ResetZoom", "PassthroughOff", "AbLoop", "NextFrame", "PreviousFrame",
+    )
+
+    /**
+     * [names] as the list draws them and as the page behind [door] does: the folded lines leave the
+     * list, and [door] stands where the Help lines ([help]) begin. No door for an empty page.
+     */
+    fun fold(names: List<String>, help: Set<String>, door: String): Pair<List<String>, List<String>> {
+        val (page, main) = names.partition { it in FOLDED }
+        if (page.isEmpty()) return main to page
+        val at = main.indexOfFirst { it in help }.takeIf { it >= 0 } ?: main.size
+        return main.take(at) + door + main.drop(at) to page
+    }
+
+    /**
      * The television's More menu.
      *
      * [pictureInPicture] is whether the device can do it at all (Android TV has supported it since

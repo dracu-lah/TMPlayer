@@ -20,12 +20,13 @@ import { SizeLimits } from './SizeLimits'
 type Key = Parameters<typeof t>[0]
 
 /** Home's four switches: the setting, its search row, icon and words. The page draws them as rows, the TV as panels. */
-export const HOME_SWITCHES: { id: string; row: string; key: 'carousel' | 'homeContinue' | 'homeRecent' | 'homeStarred' | 'homeHideWatched'; icon: IconData; title: Key; on: Key; off: Key }[] = [
+export const HOME_SWITCHES: { id: string; row: string; key: 'carousel' | 'homeContinue' | 'homeRecent' | 'homeStarred' | 'homeHideWatched' | 'cardsLandscape'; icon: IconData; title: Key; on: Key; off: Key }[] = [
     { id: 'carousel', row: 'home_carousel', key: 'carousel', icon: Home03Icon, title: 'settings.home_carousel', on: 'settings.home_carousel_on', off: 'settings.home_carousel_off' },
     { id: 'home-continue', row: 'home_continue', key: 'homeContinue', icon: VideoReplayIcon, title: 'settings.home_continue', on: 'settings.home_continue_on', off: 'settings.home_continue_off' },
     { id: 'home-recent', row: 'home_recent', key: 'homeRecent', icon: Clock01Icon, title: 'settings.home_recent', on: 'settings.home_recent_on', off: 'settings.home_recent_off' },
     { id: 'home-starred', row: 'home_starred_rows', key: 'homeStarred', icon: StarIcon, title: 'settings.home_starred_rows', on: 'settings.home_starred_rows_on', off: 'settings.home_starred_rows_off' },
     { id: 'home-hide-watched', row: 'home_hide_watched', key: 'homeHideWatched', icon: ViewOffIcon, title: 'settings.home_hide_watched', on: 'settings.home_hide_watched_on', off: 'settings.home_hide_watched_off' },
+    { id: 'card-shape', row: 'card_shape', key: 'cardsLandscape', icon: Image01Icon, title: 'settings.card_shape', on: 'settings.card_shape_landscape', off: 'settings.card_shape_portrait' },
 ]
 
 /**

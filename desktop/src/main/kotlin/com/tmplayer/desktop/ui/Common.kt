@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import com.tmplayer.ui.components.TmAlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -103,12 +102,15 @@ fun <T> StateBox(
     if (state is UiState.Loading) waited[0] = true
     when (state) {
         is UiState.Content -> CompositionLocalProvider(LocalFromSkeleton provides waited) { content(state.value) }
-        is UiState.Loading -> if (skeleton != null) {
+        // A caller with no shape of its own gets the grid of cards (Home, before its chats are read).
+        is UiState.Loading -> {
             // From a second on, one line says what loads, a third of the way down (below the first
             // row); the skeleton itself says it to a screen reader (LocalSkeletonLabel).
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val labelTop = maxHeight / 3
-                CompositionLocalProvider(LocalSkeletonLabel provides state.label) { skeleton() }
+                CompositionLocalProvider(LocalSkeletonLabel provides state.label) {
+                    if (skeleton != null) skeleton() else VideoGridSkeleton(HOME_CARD, posters = true)
+                }
                 if (rememberSkeletonLabelDue(UiState.Loading::class)) {
                     Surface(
                         shape = MaterialTheme.shapes.medium,
@@ -140,11 +142,6 @@ fun <T> StateBox(
                     if (onRetry != null) SlowAnswerLine(UiState.Loading::class, onRetry, slowAfterMs)
                 }
             }
-        } else Centred {
-            CircularProgressIndicator()
-            Text(state.label, color = Tone.muted)
-            state.tip?.let { Text(it, color = Tone.muted, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center) }
-            if (onRetry != null) SlowAnswerLine(UiState.Loading::class, onRetry, slowAfterMs)
         }
         is UiState.Empty -> Centred {
             EmptyArt(state.picture, modifier = Modifier.padding(bottom = 4.dp))
@@ -492,3 +489,6 @@ fun ChatAvatar(miniThumbnail: ByteArray?, photoFileId: Int, title: String, size:
         }
     }
 }
+
+/** A poster card's least width, for the wait that has no shape of its own. */
+private val HOME_CARD = 150.dp

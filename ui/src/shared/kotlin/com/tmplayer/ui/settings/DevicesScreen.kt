@@ -1,5 +1,7 @@
 package com.tmplayer.ui.settings
 
+import androidx.compose.ui.unit.DpSize
+import com.tmplayer.ui.components.RowSkeletons
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -46,7 +48,6 @@ import com.tmplayer.data.AccountSession
 import com.tmplayer.data.AccountSessions
 import com.tmplayer.data.DeviceForm
 import com.tmplayer.i18n.Messages
-import com.tmplayer.ui.components.IndeterminateSpinner
 import com.tmplayer.ui.components.deviceForm
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
@@ -126,10 +127,7 @@ fun DevicesScreen(onClose: () -> Unit, modifier: Modifier = Modifier, preview: L
                     Text(s.sessionsFailed(error.orEmpty()), style = MaterialTheme.typography.bodyMedium, color = Tone.danger)
                     SetupButton(s.commonTryAgain, primary = true, onClick = { error = null; scope.launch { reload() } })
                 }
-                list == null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    IndeterminateSpinner(Modifier.size(20.dp), strokeWidth = 2.dp, color = Tone.accent)
-                    Text(s.sessionsLoading, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
-                }
+                list == null -> RowSkeletons(3, leading = DpSize(36.dp, 36.dp), leadingShape = CircleShape, card = true, label = s.sessionsLoading)
                 else -> {
                     val now = System.currentTimeMillis() / 1000
                     val mine = list.filter { it.current }
