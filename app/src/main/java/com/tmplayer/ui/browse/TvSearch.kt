@@ -1,5 +1,8 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.foundation.focusGroup
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -341,7 +344,13 @@ internal fun TvSearchScreen(
         Column(Modifier.weight(1f).fillMaxHeight().padding(start = 24.dp - Tv.FocusClearance)) {
         // The strip lies over the list's foot rather than under it, so the list never changes size
         // (nothing jumps) and with no card focused the results run to the safe edge.
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        Box(
+            Modifier.weight(1f).fillMaxWidth()
+                // Down from the last row stays where it is: the focus search found the keyboard beside
+                // the list next, which is reached by Left or Up.
+                .focusProperties { onExit = { if (requestedFocusDirection == FocusDirection.Down) cancelFocusChange() } }
+                .focusGroup(),
+        ) {
         WholeCardInView(grid, foot = STRIP) {
             StepList(grid) {
                 LazyVerticalGrid(
@@ -356,7 +365,7 @@ internal fun TvSearchScreen(
                         .softVerticalEdges(Tone.background, CARD_CLEARANCE, atTop = { grid.canScrollBackward }),
                     // Under the top bar, which names the page and carries the clock, the field leads.
                     // Room under the last row for the strip it is scrolled clear of.
-                    contentPadding = PaddingValues(start = Tv.FocusClearance, end = Tv.SafeH, top = 4.dp, bottom = STRIP),
+                    contentPadding = PaddingValues(start = Tv.FocusClearance, end = Tv.SafeH, top = 4.dp, bottom = STRIP + CARD_CLEARANCE),
                     horizontalArrangement = Arrangement.spacedBy(20.dp),
                     verticalArrangement = Arrangement.spacedBy(20.dp),
                 ) {

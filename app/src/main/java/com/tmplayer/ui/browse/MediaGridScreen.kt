@@ -2972,11 +2972,13 @@ internal fun TileCaption(
     val fit: (androidx.compose.ui.text.TextLayoutResult) -> Unit = remember(text, window, shorter) {
         { if (step < shorter.size && it.isLineEllipsized(0)) step++ }
     }
+    // Right to left, each fact is isolated so a number stays beside its unit ("270" and "MB").
+    val drawn = com.tmplayer.ui.components.factsLine(shown)
     if (isTouch()) {
-        M3Text(shown, style = style, color = ink(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = spoken, onTextLayout = fit)
+        M3Text(drawn, style = style, color = ink(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = spoken, onTextLayout = fit)
     } else {
         // The television's scale already holds every caption style at 14 sp or more (TvTypeScale).
-        androidx.compose.foundation.text.BasicText(shown, style = style, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = spoken, onTextLayout = fit)
+        androidx.compose.foundation.text.BasicText(drawn, style = style, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = spoken, onTextLayout = fit)
     }
 }
 

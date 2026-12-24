@@ -210,7 +210,9 @@ private const val TV_HELD_MS = 600L
 fun Modifier.pressScale(interactions: InteractionSource, depth: Float = Micro.PressScale): Modifier {
     val sink = rememberPressSink(interactions, depth)
     val placed = origin(interactions)
-    if (rememberMotion() != Effects.Full) return placed
+    // The layer stays at every effects level (the sink rests at 1 below Full): taken out of a row that
+    // was up, it left the row without the card drawn before it until the row was drawn again for
+    // something else ("Reduce animations" in Settings).
     return placed.graphicsLayer {
         scaleX = sink.value
         scaleY = sink.value
