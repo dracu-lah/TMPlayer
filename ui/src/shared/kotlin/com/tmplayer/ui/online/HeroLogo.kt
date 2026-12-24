@@ -1,16 +1,29 @@
 package com.tmplayer.ui.online
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import com.tmplayer.data.Thumbnails
+import com.tmplayer.online.FanartApi
+import com.tmplayer.online.MetaImageSize
 import com.tmplayer.online.MetaInfo
 import com.tmplayer.online.OnlineMetadata
+import kotlin.math.roundToInt
+import kotlin.time.TimeSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -62,9 +75,105 @@ data class HeroLogoPicture(
     val ratio: Float get() = width.toFloat() / height.coerceAtLeast(1)
 }
 
+/**
+ * A logo placed and sized by its ink box, [left], [top], [width] by [height] pixels of [image], with
+ * the whole picture drawn, so a glow round the ink spills past the box. Nothing may clip it.
+ */
+class InkPainter(
+    private val image: ImageBitmap,
+    private val left: Int,
+    private val top: Int,
+    private val width: Int,
+    private val height: Int,
+    private val filterQuality: FilterQuality,
+) : Painter() {
+    private var alpha = 1f
+    private var filter: ColorFilter? = null
+
+    override val intrinsicSize: Size get() = Size(width.toFloat(), height.toFloat())
+
+    // Both taken here: Painter's own way of applying them is a layer the size of the box.
+    override fun applyAlpha(alpha: Float): Boolean {
+        this.alpha = alpha
+        return true
+    }
+
+    override fun applyColorFilter(colorFilter: ColorFilter?): Boolean {
+        filter = colorFilter
+        return true
+    }
+
+    override fun DrawScope.onDraw() {
+        val sx = size.width / width
+        val sy = size.height / height
+        drawImage(
+            image,
+            dstOffset = IntOffset((-left * sx).roundToInt(), (-top * sy).roundToInt()),
+            dstSize = IntSize((image.width * sx).roundToInt(), (image.height * sy).roundToInt()),
+            alpha = alpha,
+            colorFilter = filter,
+            filterQuality = filterQuality,
+        )
+    }
+}
+
+/** Where the debug build hears how each hero logo went; null in every other build. No title in a line. */
+object HeroLogoLog {
+    var sink: ((String) -> Unit)? = null
+}
+
+/** The lines [HeroLogoLog] gets in one visit of Home. */
+private const val HERO_LOGO_LINES = 5
+
+/**
+ * What the hero keeps for one visit of Home: the decoded logos of the page up, the next and the one
+ * before ([HoldHeroLogo]), which a television's small picture cache drops while cards load, and the
+ * count of lines logged.
+ */
+class HeroLogoHold {
+    private val slots = HashMap<Any, Pair<String, HeroLogoPicture>>()
+    private var logged = 0
+
+    internal operator fun get(url: String): HeroLogoPicture? = slots.values.firstOrNull { it.first == url }?.second
+
+    internal fun put(slot: Any, url: String, logo: HeroLogoPicture) {
+        slots[slot] = url to logo
+    }
+
+    internal fun drop(slot: Any) {
+        slots.remove(slot)
+    }
+
+    internal fun count(result: String, url: String?, ms: Long) {
+        val sink = HeroLogoLog.sink ?: return
+        if (logged >= HERO_LOGO_LINES) return
+        logged++
+        sink("heroLogo result=$result source=${logoSource(url)} ms=$ms")
+    }
+}
+
+val LocalHeroLogoHold = staticCompositionLocalOf<HeroLogoHold?> { null }
+
+internal fun logoSource(url: String?): String = when {
+    url == null -> "none"
+    url.startsWith("https://image.tmdb.org/") -> "tmdb"
+    url.startsWith("https://${FanartApi.ASSETS_HOST}/") -> "fanart"
+    "wikimedia.org/" in url -> "wikidata"
+    else -> "other"
+}
+
+/**
+ * The file of the logo at [url] sharp enough for a television: TMDB's original where [url] names its
+ * 500 px copy, and that copy when the original cannot be had. The kept address stays as it is.
+ */
+internal suspend fun <T : Any> heroLogoFile(url: String, pixels: Int, fetch: suspend (String) -> T?): T? {
+    val sharp = MetaImageSize.atLeast(url, pixels)
+    return (if (sharp != url) fetch(sharp) else null) ?: fetch(url)
+}
+
 /** The page's ink for a hero logo that would not read on the page, as every other title logo is inked. */
 @Composable
-fun heroLogoTint(logo: HeroLogoPicture): androidx.compose.ui.graphics.ColorFilter? =
+fun heroLogoTint(logo: HeroLogoPicture): ColorFilter? =
     logoTint(LogoScan(logo.light, logo.shade, logo.left, logo.top, logo.width, logo.height))
 
 /** What a hero's title is: its place held for a logo, the name in type, or the logo. */
@@ -92,9 +201,21 @@ private const val HERO_LOGO_PIXELS = 900
 fun rememberHeroLogo(meta: MetaInfo?, settled: Boolean, waitMs: Long, visit: Any): HeroLogoState {
     val online = OnlineMetadata.current
     val enabled = online?.settings?.collectAsState()?.value?.enabled == true
-    var state by remember(visit) { mutableStateOf(peekHero(online.takeIf { enabled }, meta) ?: HeroLogoState.Held) }
+    val hold = LocalHeroLogoHold.current
+    val began = remember(visit) { TimeSource.Monotonic.markNow() }
+    val atOnce = remember(visit) { peekHero(online.takeIf { enabled }, meta, hold) }
+    var state by remember(visit) { mutableStateOf(atOnce ?: HeroLogoState.Held) }
     var expired by remember(visit) { mutableStateOf(waitMs <= 0L) }
+    // One line a visit of a page.
+    var counted by remember(visit) { mutableStateOf(atOnce != null) }
+    fun count(result: String, url: String?) {
+        hold?.count(result, url, began.elapsedNow().inWholeMilliseconds)
+    }
     LaunchedEffect(visit) {
+        if (atOnce != null) {
+            val url = meta?.let { online?.peekLogo(it)?.url }
+            count(if (atOnce is HeroLogoState.Shown) "shown" else "none", url)
+        }
         if (!expired) {
             delay(waitMs)
             expired = true
@@ -102,14 +223,30 @@ fun rememberHeroLogo(meta: MetaInfo?, settled: Boolean, waitMs: Long, visit: Any
     }
     val off = online == null || !enabled
     LaunchedEffect(visit, meta, off, settled) {
-        if (state !is HeroLogoState.Held) return@LaunchedEffect
+        if (counted) return@LaunchedEffect
         if (off || (meta == null && settled)) {
-            state = HeroLogoState.Name
+            if (state is HeroLogoState.Held) state = HeroLogoState.Name
+            if (!off) {
+                counted = true
+                count("none", null)
+            }
             return@LaunchedEffect
         }
         if (meta == null || online == null) return@LaunchedEffect
-        val loaded = loadHeroLogo(online, meta)
-        if (state is HeroLogoState.Held) state = loaded?.let { HeroLogoState.Shown(it) } ?: HeroLogoState.Name
+        // Asked even once the name is set, so a logo that came too late is counted as that.
+        val loaded = loadHeroLogo(online, meta, hold)
+        val inTime = state is HeroLogoState.Held
+        if (inTime) state = loaded.logo?.let { HeroLogoState.Shown(it) } ?: HeroLogoState.Name
+        counted = true
+        count(
+            when {
+                loaded.logo != null -> if (inTime) "shown" else "late"
+                !loaded.settled -> "unsettled"
+                loaded.url == null -> "none"
+                else -> "failed"
+            },
+            loaded.url,
+        )
     }
     LaunchedEffect(visit, expired) {
         if (expired && state is HeroLogoState.Held) state = HeroLogoState.Name
@@ -117,19 +254,30 @@ fun rememberHeroLogo(meta: MetaInfo?, settled: Boolean, waitMs: Long, visit: Any
     return state
 }
 
-/** The next page's logo fetched and decoded before the turn. */
+/** A neighbouring page's logo fetched, decoded and held in [hold] while this is composed. */
 @Composable
-fun PrefetchHeroLogo(meta: MetaInfo?) {
+fun HoldHeroLogo(meta: MetaInfo?, hold: HeroLogoHold) {
     val online = OnlineMetadata.current ?: return
     val settings by online.settings.collectAsState()
-    if (meta == null || !settings.enabled) return
-    LaunchedEffect(meta) { loadHeroLogo(online, meta) }
+    val slot = remember { Any() }
+    DisposableEffect(hold) { onDispose { hold.drop(slot) } }
+    LaunchedEffect(meta, settings.enabled) {
+        if (meta == null || !settings.enabled) {
+            hold.drop(slot)
+            return@LaunchedEffect
+        }
+        val loaded = loadHeroLogo(online, meta, hold)
+        val url = loaded.url
+        val logo = loaded.logo
+        if (url != null && logo != null) hold.put(slot, url, logo) else hold.drop(slot)
+    }
 }
 
-private fun peekHero(online: OnlineMetadata?, meta: MetaInfo?): HeroLogoState? {
+private fun peekHero(online: OnlineMetadata?, meta: MetaInfo?, hold: HeroLogoHold?): HeroLogoState? {
     if (online == null || meta == null) return null
     val known = online.peekLogo(meta) ?: return null
     val url = known.url ?: return HeroLogoState.Name
+    hold?.get(url)?.let { return HeroLogoState.Shown(it) }
     val picture = Thumbnails.peekOnline(url, HERO_LOGO_PIXELS, full = true) ?: return null
     val scan = LogoTone.known(url, picture) ?: return null
     return HeroLogoState.Shown(picture.withScan(scan))
@@ -138,18 +286,29 @@ private fun peekHero(online: OnlineMetadata?, meta: MetaInfo?): HeroLogoState? {
 /** [picture] with the box and the lightness of its ink, as a hero draws it. */
 fun scanHeroLogo(picture: ImageBitmap): HeroLogoPicture = picture.withScan(scanLogo(picture))
 
-private suspend fun loadHeroLogo(online: OnlineMetadata, meta: MetaInfo): HeroLogoPicture? {
+/** What one ask for a hero logo came to. */
+private class HeroLogoLoad(val settled: Boolean, val url: String?, val logo: HeroLogoPicture?)
+
+private suspend fun loadHeroLogo(online: OnlineMetadata, meta: MetaInfo, hold: HeroLogoHold?): HeroLogoLoad {
+    var url: String? = null
     return try {
-        val known = online.peekLogo(meta)
-        val url = (if (known != null) known.url else withContext(Dispatchers.IO) { online.logo(meta) }) ?: return null
-        val picture = Thumbnails.peekOnline(url, HERO_LOGO_PIXELS, full = true)
-            ?: Thumbnails.online(url, HERO_LOGO_PIXELS, alpha = true, full = true) { online.image(url) }
-            ?: return null
-        picture.withScan(LogoTone.known(url, picture) ?: withContext(Dispatchers.Default) { LogoTone.of(url, picture) })
+        val answer = online.peekLogo(meta)
+            ?: withContext(Dispatchers.IO) { online.logoAnswer(meta) }
+            ?: return HeroLogoLoad(settled = false, url = null, logo = null)
+        val address = answer.url ?: return HeroLogoLoad(settled = true, url = null, logo = null)
+        url = address
+        hold?.get(address)?.let { return HeroLogoLoad(true, address, it) }
+        val picture = Thumbnails.peekOnline(address, HERO_LOGO_PIXELS, full = true)
+            ?: Thumbnails.online(address, HERO_LOGO_PIXELS, alpha = true, full = true) {
+                heroLogoFile(address, Thumbnails.lighter(HERO_LOGO_PIXELS, full = true)) { online.image(it) }
+            }
+            ?: return HeroLogoLoad(true, address, null)
+        val scan = LogoTone.known(address, picture) ?: withContext(Dispatchers.Default) { LogoTone.of(address, picture) }
+        HeroLogoLoad(true, address, picture.withScan(scan))
     } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
     } catch (e: Exception) {
-        null
+        HeroLogoLoad(true, url, null)
     }
 }
 

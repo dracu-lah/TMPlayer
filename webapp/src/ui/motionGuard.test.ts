@@ -45,7 +45,7 @@ test('a script reads its lengths and curve from the CSS', () => {
 test('what opens and closes is a transition, never a keyframe', () => {
     const styles = files(/\.css$/).map(([, text]) => own(text)).join('\n')
     assert.doesNotMatch(styles, /\.(pop-menu|you-menu|toast|row-more-menu)(?![\w-])[^{}]*\{[^}]*(?<![\w-])animation\s*:/)
-    assert.doesNotMatch(styles, /animation: menu-rise (?!var\(--dur-normal\) var\(--ease-decelerate\); \}\n)/)
+    assert.doesNotMatch(styles, /animation: menu-rise (?!var\(--part-in\) var\(--settle\); \}\n)/)
 })
 
 test('a thrown sheet keeps the speed and never passes its place', () => {

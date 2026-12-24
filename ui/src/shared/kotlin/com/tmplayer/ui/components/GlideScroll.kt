@@ -1,7 +1,6 @@
 package com.tmplayer.ui.components
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -154,7 +153,7 @@ class HeldArrow {
  * [key] changes, and on the first composition only with [first]. Full slides and fades, Subtle only
  * fades, Off and the system's switch do nothing. Layer only: no layout, no off-screen buffer.
  */
-fun Modifier.arrive(key: Any?, dx: Dp = 0.dp, dy: Dp = 0.dp, ms: Int = Motion.Normal, first: Boolean = false): Modifier = composed {
+fun Modifier.arrive(key: Any?, dx: Dp = 0.dp, dy: Dp = 0.dp, ms: Int = Motion.Medium, first: Boolean = false): Modifier = composed {
     val shown = rememberMotion()
     val progress = remember { Animatable(1f) }
     val seen = remember { arrayOf<Any?>(if (first) Unseen else key) }
@@ -165,7 +164,8 @@ fun Modifier.arrive(key: Any?, dx: Dp = 0.dp, dy: Dp = 0.dp, ms: Int = Motion.No
         seen[0] = key
         if (shown == Effects.Off) return@LaunchedEffect
         progress.snapTo(0f)
-        progress.animateTo(1f, tween(ms, easing = Motion.Standard))
+        // Subtle only fades, in the short length of a large thing.
+        progress.animateTo(1f, Motion.settle(if (shown == Effects.Full) ms else minOf(ms, Motion.Short)))
     }
     val sign = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
     graphicsLayer {
@@ -214,8 +214,8 @@ fun LazyItemScope.joinMotion(few: Boolean = false): Modifier {
     val shown = rememberMotion()
     if (shown == Effects.Off || !(few || Motion.television)) return Modifier
     return Modifier.animateItem(
-        fadeInSpec = tween(Motion.FocusInMs),
-        placementSpec = if (shown == Effects.Full) tween<IntOffset>(Glide.RowMs, easing = Motion.Standard) else null,
-        fadeOutSpec = tween(Motion.FocusOutMs),
+        fadeInSpec = Motion.enter(Motion.Role.Room, shown),
+        placementSpec = if (shown == Effects.Full) Motion.enter<IntOffset>(Motion.Role.Room, shown) else null,
+        fadeOutSpec = Motion.leave(Motion.Role.Room, shown),
     )
 }

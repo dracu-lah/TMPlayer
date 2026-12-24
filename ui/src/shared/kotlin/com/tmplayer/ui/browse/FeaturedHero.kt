@@ -278,7 +278,7 @@ private fun rememberDotMark(on: Boolean, still: Boolean, offAlpha: Float, large:
     val focused by interactions.collectIsFocusedAsState()
     val share = animateFloatAsState(
         if (on) 1f else 0f,
-        Motion.standard(if (still) 0 else if (large) Motion.Normal else Motion.Slow),
+        Motion.settle(if (still) 0 else Motion.Short),
         label = "dotWidth",
     )
     val ink = animateColorAsState(

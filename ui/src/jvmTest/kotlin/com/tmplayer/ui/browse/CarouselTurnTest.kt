@@ -63,12 +63,12 @@ class CarouselTurnTest {
     @Test
     fun fullSubtleAndOff() {
         val full = HeroTurnMotion.of(Effects.Full)
-        assertEquals(HeroTurnMotion(Motion.Normal, 50, Motion.Normal, 400), full)
+        assertEquals(HeroTurnMotion(Motion.Medium, 50, Motion.Medium, Motion.Medium), full)
         val subtle = HeroTurnMotion.of(Effects.Subtle)
         assertEquals(0, subtle.wordsLagMs)
         // The tint changes with the short fade.
         assertEquals(subtle.pictureMs, subtle.tintMs)
-        assertEquals(Motion.Fast, subtle.pictureMs)
+        assertEquals(Motion.Short, subtle.pictureMs)
         assertEquals(HeroTurnMotion(0, 0, 0, 0), HeroTurnMotion.of(Effects.Off))
         // The system's "remove animations" wins over the setting.
         assertEquals(HeroTurnMotion.of(Effects.Off), HeroTurnMotion.of(Motion.shown(Effects.Full, systemStill = true)))

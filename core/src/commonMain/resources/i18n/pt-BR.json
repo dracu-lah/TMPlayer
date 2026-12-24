@@ -1210,6 +1210,11 @@
     "title": "Corrigir este vídeo"
   },
   "folders": {
+    "play_newest": "Reproduzir o mais novo",
+    "add_to_home": "Adicionar ao Início",
+    "no_videos": "Ainda não há vídeos",
+    "newest_from": "Mais novos de {count} conversas",
+    "older_in_chats": "Abra uma conversa para ver vídeos mais antigos",
     "change_icon": "Alterar ícone",
     "color_blue": "Azul",
     "color_cyan": "Ciano",
@@ -1239,7 +1244,12 @@
     "icon_travel": "Viagem",
     "icon_tv": "TV",
     "icon_video": "Vídeo",
-    "icon_work": "Trabalho"
+    "icon_work": "Trabalho",
+    "videos_in": "Vídeos em {name}",
+    "by_chat": "Por conversa",
+    "open_here": "Abrir o TMPlayer aqui",
+    "hide": "Ocultar pasta",
+    "hidden": "{name} está oculta"
   },
   "format": {
     "eta_almost": "quase lá",

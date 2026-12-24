@@ -158,7 +158,7 @@ internal fun TvActionRow(
                     val round = item.key in rounds
                     val width = if (round) HERO_COMPACT_HEIGHT else wide(item)
                     if (item.row?.placeholder == true) {
-                        TvActionPlace(width)
+                        TvActionPlace(width, HERO_COMPACT_HEIGHT)
                     } else {
                         var focused by remember { mutableStateOf(false) }
                         Column(Modifier.width(width), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -198,11 +198,11 @@ internal fun TvActionRow(
 
 /** The place of a button still on its way, so nothing shifts when it comes. */
 @Composable
-private fun TvActionPlace(width: Dp) {
+internal fun TvActionPlace(width: Dp, height: Dp) {
     SkeletonBox(
         rememberShimmer(),
-        Modifier.width(width).height(HERO_COMPACT_HEIGHT).clearAndSetSemantics {},
-        RoundedCornerShape(HERO_COMPACT_HEIGHT / 2),
+        Modifier.width(width).height(height).clearAndSetSemantics {},
+        RoundedCornerShape(height / 2),
     )
 }
 

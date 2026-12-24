@@ -3424,16 +3424,19 @@ private fun TouchChatRow(
                 ) {
                     ChatMarkers(chat, size = 16.dp)
                     if (favorite) {
-                        // Starred a moment ago from the hold menu: the star pops in on a spring.
-                        // Any other time (a scroll, a launch) it is simply there.
-                        val pop = LocalJustStarred.current == chat.id && !(rememberReducedMotion() || Motion.reduced)
+                        // Starred a moment ago from the hold menu: the star comes in like any small
+                        // thing. Any other time (a scroll, a launch) it is simply there.
+                        val motion = com.tmplayer.ui.theme.rememberMotion()
+                        val pop = LocalJustStarred.current == chat.id && motion != com.tmplayer.data.Effects.Off
                         val shown = remember { androidx.compose.animation.core.MutableTransitionState(!pop).apply { targetState = true } }
                         androidx.compose.animation.AnimatedVisibility(
                             visibleState = shown,
-                            enter = androidx.compose.animation.scaleIn(
-                                androidx.compose.animation.core.spring(dampingRatio = 0.4f, stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
-                                initialScale = 0.3f,
-                            ) + androidx.compose.animation.fadeIn(Motion.standard(Motion.Fast)),
+                            enter = androidx.compose.animation.fadeIn(Motion.enter(Motion.Role.Small, motion)) +
+                                if (motion != com.tmplayer.data.Effects.Full) {
+                                    androidx.compose.animation.EnterTransition.None
+                                } else {
+                                    androidx.compose.animation.scaleIn(Motion.enter(Motion.Role.Small, motion), initialScale = Motion.SmallFrom)
+                                },
                         ) {
                             M3Icon(
                                 TmIcons.Star,

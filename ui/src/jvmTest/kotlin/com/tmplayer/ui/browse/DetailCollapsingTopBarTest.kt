@@ -1,5 +1,8 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -88,8 +91,29 @@ class DetailCollapsingTopBarTest {
         DetailRow(DetailAction.Download, "Download", TmIcons.Download, onSelect = {}),
     )
 
+    private val bookmarks = (1..12).map { n ->
+        com.tmplayer.data.Bookmark(
+            chatId = 11L,
+            messageId = 201L,
+            id = n.toLong(),
+            positionMs = n * 60_000L,
+            note = "Chapter $n harbour sequence",
+        )
+    }
+
+    private val verticalScroller = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+
+    /** Taps the cut synopsis where it stands, as a finger does, and checks that it opened. */
+    private fun openSynopsisByTap() {
+        val words = compose.onNodeWithText("Line 0", substring = true)
+        val cut = words.fetchSemanticsNode().size.height
+        words.performClick()
+        compose.waitForIdle()
+        val whole = words.fetchSemanticsNode().size.height
+        assertTrue("a tap opens the synopsis: $cut before, $whole after", whole > cut * 2)
+    }
+
     private fun scrollVerticallyByPx(dy: Float) {
-        val verticalScroller = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
         val node = compose.onNode(verticalScroller).fetchSemanticsNode()
         val action = checkNotNull(node.config[SemanticsActions.ScrollBy].action)
         compose.runOnIdle { action(0f, dy) }
@@ -117,6 +141,8 @@ class DetailCollapsingTopBarTest {
                             finished = false,
                             rows = detailRows,
                             onClose = {},
+                            bookmarks = bookmarks,
+                            onOpenBookmark = {},
                             modifier = Modifier.fillMaxSize(),
                             topEndAction = {
                                 PageDiscButton(
@@ -138,9 +164,10 @@ class DetailCollapsingTopBarTest {
         val initialBackBounds = compose.onNodeWithContentDescription(L.commonBack).fetchSemanticsNode().boundsInRoot
         assertTrue("floating Back (${initialBackBounds.top}) sits below 28 dp status bar", initialBackBounds.top >= 28f)
 
-        // The synopsis is clamped to a few lines: opening it (as a viewer does) gives the page its length.
-        compose.onNodeWithText("Line 0", substring = true).performClick()
-        compose.waitForIdle()
+        openSynopsisByTap()
+        // The words alone are capped, so the bookmarks are what lets the page scroll past its art.
+        val reach = compose.onNode(verticalScroller).fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].maxValue()
+        assertTrue("the page ($reach) must be able to scroll past its 324 dp art", reach > 324f)
 
         // Scroll past the art: CollapsingTopBar fades in while Back stays at the exact same bounds.
         scrollVerticallyByPx(700f)
@@ -191,6 +218,142 @@ class DetailCollapsingTopBarTest {
         scrollVerticallyByPx(-1_000f)
         compose.waitForIdle()
         compose.onNodeWithTag(COLLAPSING_TOP_BAR_TAG).assertDoesNotExist()
+    }
+
+    /** Nothing of the one row (DR-1) lies over the words under it. */
+    @Test
+    fun synopsisOpensByTapUnderTheOneRowOnAPhoneAndADesktop() {
+        var upright by mutableStateOf(true)
+        compose.setContent {
+            androidx.compose.runtime.key(upright) {
+                TmMaterialTheme(dark = true) {
+                    CompositionLocalProvider(
+                        LocalFloatingChromeOverride provides true,
+                        LocalUprightRowOverride provides upright,
+                    ) {
+                        Box(Modifier.size(360.dp, 640.dp)) {
+                            MediaDetailScreen(
+                                item = sampleVideo("Harbour Chronicles"),
+                                chatTitle = "Film Club",
+                                watched = null,
+                                finished = false,
+                                rows = detailRows + DetailRow(DetailAction.Share, "Share", TmIcons.Check, onSelect = {}),
+                                onClose = {},
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        openSynopsisByTap()
+        upright = false
+        compose.waitForIdle()
+        openSynopsisByTap()
+    }
+
+    private data class Shape(
+        val width: Int,
+        val height: Int,
+        val scale: Float = 1f,
+        val rtl: Boolean = false,
+        val long: Boolean = false,
+        val tail: Boolean = false,
+        val tag: String = "en",
+    )
+
+    /**
+     * On a phone the title never rests under the round Back and Cast: the bar is there from the
+     * moment the title reaches their lower edge, on a page too short to scroll its art away too.
+     */
+    @Test
+    fun barFollowsTheTitleOnShortAndLongPagesAtEveryShape() {
+        var shape by mutableStateOf(Shape(360, 640))
+        compose.setContent {
+            androidx.compose.runtime.key(shape) {
+                val s = com.tmplayer.i18n.Translator.load(shape.tag)
+                TmMaterialTheme(dark = true) {
+                    CompositionLocalProvider(
+                        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(1f, shape.scale),
+                        com.tmplayer.ui.i18n.LocalStrings provides s,
+                        LocalFloatingChromeOverride provides true,
+                        LocalUprightRowOverride provides true,
+                        LocalTopChromeInsetsOverride provides WindowInsets(top = 28),
+                        LocalLayoutDirection provides if (shape.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                    ) {
+                        Box(Modifier.size(shape.width.dp, shape.height.dp).testTag("page")) {
+                            MediaDetailScreen(
+                                item = sampleVideo(if (shape.long) "The Extraordinary Voyage Across Seven Stormy Northern Archipelagos" else "Harbour Notes"),
+                                chatTitle = "Film Club",
+                                watched = null,
+                                finished = false,
+                                rows = detailRows,
+                                onClose = {},
+                                bookmarks = if (shape.tail) bookmarks else emptyList(),
+                                onOpenBookmark = {},
+                                modifier = Modifier.fillMaxSize(),
+                                topEndAction = { PageDiscButton(TmIcons.Cast, "Cast", onClick = {}, prominent = true) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        val shapes = listOf(
+            Shape(360, 640),
+            Shape(360, 640, long = true),
+            Shape(360, 640, tail = true),
+            Shape(360, 640, long = true, scale = 1.3f, tag = "de"),
+            Shape(360, 640, long = true, scale = 2f),
+            Shape(360, 640, rtl = true, tag = "ar"),
+            Shape(360, 640, tag = "de"),
+            Shape(360, 800, tag = "de"),
+            Shape(320, 568, scale = 2f, long = true),
+            Shape(740, 360),
+            Shape(740, 360, scale = 2f, long = true, rtl = true, tag = "ar"),
+        )
+        val pictures = mapOf(Shape(360, 640, tag = "de") to "page-end-360-de", Shape(360, 640, rtl = true, tag = "ar") to "page-end-360-ar-rtl")
+        for (case in shapes) {
+            shape = case
+            compose.waitForIdle()
+            val back = com.tmplayer.i18n.Translator.load(case.tag).commonBack
+            fun bar() = compose.onAllNodes(androidx.compose.ui.test.hasTestTag(COLLAPSING_TOP_BAR_TAG)).fetchSemanticsNodes().isNotEmpty()
+            fun check() {
+                val button = compose.onNodeWithContentDescription(back).fetchSemanticsNode().boundsInRoot
+                val title = compose.onAllNodes(
+                    SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and
+                        SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription),
+                ).fetchSemanticsNodes().single().positionInRoot.y
+                if (title < button.bottom - 1f) assertTrue("$case: title at $title under the buttons (${button.bottom}) with no bar", bar())
+            }
+            assertFalse("$case: hidden at rest", bar())
+            // The synopsis opened by a tap, as when the fault was seen.
+            if (case.height == 640 && case.width == 360 && !case.tail) openSynopsisByTap()
+            check()
+            // Every stretch of the way, then the end.
+            repeat(20) {
+                scrollVerticallyByPx(20f)
+                compose.waitForIdle()
+                check()
+            }
+            scrollVerticallyByPx(5_000f)
+            compose.waitForIdle()
+            check()
+            if (case == Shape(360, 640)) {
+                val reach = compose.onNode(verticalScroller).fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].maxValue()
+                println("short page reaches $reach")
+                assertTrue("$case: the bar is there at the end ($reach)", bar())
+            }
+            pictures[case]?.let { name ->
+                val bitmap = compose.onNodeWithTag("page").captureToImage().asSkiaBitmap()
+                val data = org.jetbrains.skia.Image.makeFromBitmap(bitmap).encodeToData(org.jetbrains.skia.EncodedImageFormat.PNG)!!
+                java.io.File("../design/detail-row-2026-12-24", "$name.png").writeBytes(data.bytes)
+            }
+            scrollVerticallyByPx(-5_000f)
+            compose.waitForIdle()
+            assertFalse("$case: hidden again at the top", bar())
+        }
     }
 
     @Test
@@ -249,15 +412,6 @@ class DetailCollapsingTopBarTest {
 
     @Test
     fun wideDetailShowsCollapsingTopBarOnceScrolledPastHeroArt() {
-        val bookmarks = (1..12).map { n ->
-            com.tmplayer.data.Bookmark(
-                chatId = 11L,
-                messageId = 201L,
-                id = n.toLong(),
-                positionMs = n * 60_000L,
-                note = "Chapter $n harbour sequence",
-            )
-        }
         compose.setContent {
             TmMaterialTheme(dark = true) {
                 Box(Modifier.size(1000.dp, 500.dp)) {

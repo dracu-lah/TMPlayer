@@ -1210,6 +1210,11 @@
     "title": "Opravit toto video"
   },
   "folders": {
+    "play_newest": "Přehrát nejnovější",
+    "add_to_home": "Přidat na Domů",
+    "no_videos": "Zatím žádná videa",
+    "newest_from": "Nejnovější z chatů: {count}",
+    "older_in_chats": "Starší videa najdete po otevření chatu",
     "change_icon": "Změnit ikonu",
     "color_blue": "Modrá",
     "color_cyan": "Azurová",
@@ -1239,7 +1244,12 @@
     "icon_travel": "Cestování",
     "icon_tv": "TV",
     "icon_video": "Video",
-    "icon_work": "Práce"
+    "icon_work": "Práce",
+    "videos_in": "Videa ve složce {name}",
+    "by_chat": "Po chatech",
+    "open_here": "Otevírat TMPlayer zde",
+    "hide": "Skrýt složku",
+    "hidden": "Složka {name} je skrytá"
   },
   "format": {
     "eta_almost": "skoro hotovo",

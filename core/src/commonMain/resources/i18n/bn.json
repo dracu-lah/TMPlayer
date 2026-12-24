@@ -1210,6 +1210,11 @@
     "title": "এই ভিডিও ঠিক করুন"
   },
   "folders": {
+    "play_newest": "সর্বশেষটি চালান",
+    "add_to_home": "হোমে যোগ করুন",
+    "no_videos": "এখনও কোনো ভিডিও নেই",
+    "newest_from": "{count}টি চ্যাট থেকে সর্বশেষ",
+    "older_in_chats": "পুরোনো ভিডিওর জন্য কোনো চ্যাট খুলুন",
     "change_icon": "আইকন বদলান",
     "color_blue": "নীল",
     "color_cyan": "সায়ান",
@@ -1239,7 +1244,12 @@
     "icon_travel": "ভ্রমণ",
     "icon_tv": "টিভি",
     "icon_video": "ভিডিও",
-    "icon_work": "কাজ"
+    "icon_work": "কাজ",
+    "videos_in": "{name}-এর ভিডিও",
+    "by_chat": "চ্যাট অনুযায়ী",
+    "open_here": "TMPlayer এখানে খুলুন",
+    "hide": "ফোল্ডার লুকান",
+    "hidden": "{name} লুকানো হয়েছে"
   },
   "format": {
     "eta_almost": "প্রায় শেষ",
