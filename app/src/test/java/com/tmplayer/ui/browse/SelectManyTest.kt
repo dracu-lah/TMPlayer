@@ -176,7 +176,9 @@ class SelectManyTest {
         press(Key.DirectionDown)
         press(Key.DirectionCenter)
         assertEquals(1, count(hasText(L.gridSelectedCount(1))))
-        press(Key.Back)
+        // A key sent to a Compose root never reaches the activity, which is where a device's Back goes.
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
         assertEquals(0, count(hasText(L.gridSelectedCount(1))))
     }
 

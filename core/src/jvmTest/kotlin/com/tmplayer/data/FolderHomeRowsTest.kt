@@ -107,8 +107,8 @@ class FolderHomeRowsTest {
     @Test
     fun `a version 5 file is still read`() {
         val now = HomeCache.encodeBinary(cache(listOf(HomeRow.Folders(listOf(folder(2).copy(color = 3))))))
-        // Version 5 ends at the rows: without the two "none" bytes version 7 added after them.
-        val bytes = now.copyOf(now.size - 2)
+        // Version 5 ends at the rows: without the three bytes version 7 added after them.
+        val bytes = now.copyOf(now.size - 3)
         bytes[4] = 5
         var sum = -0x7ee3623b
         for (i in 9 until bytes.size) sum = (sum xor (bytes[i].toInt() and 0xFF)) * 0x01000193
