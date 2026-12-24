@@ -5824,6 +5824,14 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             audioTrackConfig: androidx.media3.exoplayer.audio.AudioSink.AudioTrackConfig,
         ) {
             soundBitstream = AudioPolicy.bitstreamEncoding(audioTrackConfig.encoding)
+            // What did open, to read beside Media3's "Audio sink error" line for a try that did not (a smaller
+            // buffer or a second try is silent otherwise).
+            Log.i(
+                "TMPlayer",
+                "Audio output: encoding ${audioTrackConfig.encoding}, ${audioTrackConfig.sampleRate} Hz, " +
+                    "channel mask ${audioTrackConfig.channelConfig}, buffer ${audioTrackConfig.bufferSize} bytes, " +
+                    "tunneled ${audioTrackConfig.tunneling}, offload ${audioTrackConfig.offload}",
+            )
         }
 
         override fun onAudioUnderrun(
