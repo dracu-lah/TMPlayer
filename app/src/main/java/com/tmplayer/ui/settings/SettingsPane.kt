@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -434,7 +435,9 @@ internal fun SettingsHeader(
         val work by com.tmplayer.ui.browse.TvBarSignals.statusWork.collectAsState()
         val connection by com.tmplayer.ui.browse.TvBarSignals.statusConnection.collectAsState()
         val standing by com.tmplayer.ui.browse.TvBarSignals.syncStanding.collectAsState()
-        Box(Modifier.width(HEADER_END_WIDTH)) {
+        // Beside Find a setting the pill takes only what it needs: held at its widest while empty, it cut
+        // the breadcrumb ("Darstellung und Spr..."). About has no Find and keeps the pill's fixed place.
+        Box(if (find != null) Modifier.widthIn(max = HEADER_END_WIDTH) else Modifier.width(HEADER_END_WIDTH)) {
             com.tmplayer.ui.components.TvStatusPill(
                 input = com.tmplayer.ui.components.TvStatusInput(line, sync, work, connection, standing = standing || syncStays),
                 // With Find a setting present the pill hugs it, so Find stays the header's last item on the trailing edge.
