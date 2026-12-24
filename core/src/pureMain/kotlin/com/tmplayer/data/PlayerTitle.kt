@@ -25,7 +25,8 @@ object PlayerTitle {
     /**
      * [parsed] is the name as [SeriesShelf.episodeOf] reads it (the viewer's rename included),
      * [fallback] the file's own name, [renamed] whether the viewer gave the title. [matchTitle] and
-     * [matchYear] are a match already judged certain. An episode keeps the show's name alone: its
+     * [matchYear] are a match already judged certain, [picked] whether the viewer chose it by hand:
+     * a renamed video takes a year from a match only then. An episode keeps the show's name alone: its
      * number has the line under it, and a year there is as often the season's as the show's.
      */
     fun line(
@@ -35,6 +36,7 @@ object PlayerTitle {
         renamed: Boolean = false,
         matchTitle: String? = null,
         matchYear: Int? = null,
+        picked: Boolean = false,
     ): TitleLine {
         if (episode != null || parsed.isSeries) {
             return TitleLine((episode?.show ?: parsed.title).ifBlank { parsed.title }.ifBlank { fallback })
@@ -45,7 +47,7 @@ object PlayerTitle {
             matched != null -> matchYear ?: parsed.year
             // The file's own name as it is already says whatever year it says.
             parsed.title.isBlank() -> null
-            renamed -> parsed.year ?: matchYear
+            renamed -> parsed.year ?: matchYear.takeIf { picked }
             else -> parsed.year
         }
         return TitleLine(name, year?.takeUnless { holds(name, it) })
@@ -60,7 +62,8 @@ object PlayerTitle {
     ): TitleLine {
         val parsed = SeriesShelf.episodeOf(item, corrections)
         val sure = match?.takeIf { certain(parsed, it) }?.info
-        return line(parsed, episode, item.title, corrections[item.id]?.title != null, sure?.title, sure?.year)
+        val correction = corrections[item.id]
+        return line(parsed, episode, item.title, correction?.title != null, sure?.title, sure?.year, correction?.pick != null)
     }
 
     /**
@@ -91,6 +94,8 @@ object PlayerTitle {
         if (online == null || !online.settings.value.enabled) return null
         val correction = VideoCorrections.current[item.id]
         if (correction?.wrongMatch == true) return null
+        // A renamed video shows its own name, so there is nothing to ask unless a title was picked for it.
+        if (correction?.title != null && correction.pick == null) return null
         val name = SeriesShelf.episodeOf(item)
         if (name.isSeries) return null
         val base = correction?.title?.let { MetaQuery.of(it, null) } ?: item.metaQuery

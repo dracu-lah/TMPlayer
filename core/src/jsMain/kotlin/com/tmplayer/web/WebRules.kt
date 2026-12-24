@@ -259,6 +259,8 @@ fun playerTitle(video: Video, showName: String?, renamed: String?, matchTitle: S
         renamed = renamed != null,
         matchTitle = matchTitle,
         matchYear = matchYear,
+        // The page asks about a renamed video only when a title was picked for it (asksMatch).
+        picked = matchYear != null,
     ).text
 }
 

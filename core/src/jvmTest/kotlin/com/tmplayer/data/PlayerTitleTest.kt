@@ -69,7 +69,9 @@ class PlayerTitleTest {
 
     @Test
     fun `the viewer's own title comes first`() {
-        assertEquals("Desert Cut (1984)", line("Dune.mkv", match("Dune", 1984), renamed = "Desert Cut"))
+        assertEquals("Desert Cut", line("Dune.mkv", match("Dune", 1984), renamed = "Desert Cut"))
+        val picked = VideoCorrection(title = "Desert Cut", pick = PosterPick(1))
+        assertEquals("Desert Cut (1984)", PlayerTitle.of(video("Dune.mkv"), null, match("Dune", 1984), mapOf("7:1" to picked)).text)
         assertEquals("Desert Cut (1990)", line("Dune.1984.mkv", match("Dune", 1984), renamed = "Desert Cut (1990)"))
     }
 
