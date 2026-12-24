@@ -2,13 +2,14 @@
 // logo's card and takes its slider to SPLASH_TO in SPLASH_MS; real steps take it on, and finish()
 // fills it while the ground fades. startLoader.test.ts holds these numbers to the Kotlin file.
 
+import { settle } from './motion.ts'
+
 export const SPLASH_TO = 0.15
 export const SPLASH_MS = 700
 export const FILL_MS = 160
 export const FADE_FROM = 120
 export const FADE_MS = 160
 
-const SETTLE = 'cubic-bezier(0.24, 0.18, 0.16, 0.95)'
 /** The knob's travel from one end of the slider to the other, in the mark's own units. */
 const TRAVEL = 768
 const FLOORS = { script: 0.3, language: 0.45, session: 0.6 } as const
@@ -32,7 +33,7 @@ function slide(root: HTMLElement, to: number, ms: number) {
     ]
     for (const [name, at] of parts) {
         const el = root.querySelector<SVGElement>(name)
-        el?.animate?.([{ transform: getComputedStyle(el).transform }, { transform: at(to) }], { duration: ms, easing: SETTLE, fill: 'forwards' })
+        el?.animate?.([{ transform: getComputedStyle(el).transform }, { transform: at(to) }], { duration: ms, easing: settle(), fill: 'forwards' })
     }
 }
 
@@ -52,6 +53,6 @@ export function finish() {
     over = true
     if (!root.animate) return root.remove()
     if (!still()) slide(root, 1, FILL_MS)
-    const fade = root.animate([{ opacity: 1 }, { opacity: 0 }], { delay: FADE_FROM, duration: FADE_MS, easing: SETTLE, fill: 'forwards' })
+    const fade = root.animate([{ opacity: 1 }, { opacity: 0 }], { delay: FADE_FROM, duration: FADE_MS, easing: settle(), fill: 'forwards' })
     fade.onfinish = () => root.remove()
 }
