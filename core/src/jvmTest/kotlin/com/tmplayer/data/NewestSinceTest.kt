@@ -32,6 +32,48 @@ class NewestSinceTest {
         emptyMap(),
     )
 
+    private val searched = mutableListOf<Long>()
+
+    private suspend fun round(chats: List<Long>, marks: Map<Long, Long>, waiting: List<Long>, news: Set<Long>) =
+        NewestSince.round(chats, marks, waiting, NewVideoAlerts.MAX_CHATS, lastId = { if (it in news) 20L else 10L }) { chatId, _ ->
+            searched += chatId
+            listOf(video(20).copy(chatId = chatId))
+        }
+
+    @Test
+    fun `of forty starred chats only the one with news is searched`() = runBlocking {
+        val chats = (1L..40L).toList()
+        val marks = chats.associateWith { 10L }
+        val round = round(chats, marks, emptyList(), news = setOf(39L))
+        assertEquals(listOf(39L), searched)
+        val diff = NewVideoAlerts.diff(chats, marks, round.latest, emptyMap())
+        assertEquals(listOf(39L), diff.news.map { it.chatId })
+        assertEquals(marks + (39L to 20L), diff.seen)
+    }
+
+    @Test
+    fun `thirty chats with news are 24 now and the other six at the next check`() = runBlocking {
+        val chats = (1L..30L).toList()
+        var marks = chats.associateWith { 10L }
+        val now = round(chats, marks, emptyList(), news = chats.toSet())
+        assertEquals(chats.take(24).toSet(), now.latest.keys)
+        assertEquals(chats.drop(24), now.waiting)
+        marks = NewVideoAlerts.diff(chats, marks, now.latest, emptyMap()).seen
+        // The first 24 post again meanwhile: the six left over still go first.
+        val next = NewestSince.round(chats, marks, now.waiting, 24, lastId = { 30L }) { _, _ -> emptyList() }
+        assertTrue(next.latest.keys.containsAll(chats.drop(24)))
+    }
+
+    @Test
+    fun `starred chats go before the others, and a chat that says nothing is read`() = runBlocking {
+        val read = mutableListOf<Long>()
+        NewestSince.round(listOf(1L, 2L, 3L), mapOf(1L to 10L, 2L to 10L), emptyList(), 2, lastId = { null }, first = { it == 3L }) { chatId, _ ->
+            read += chatId
+            emptyList()
+        }
+        assertEquals(listOf(3L, 1L), read)
+    }
+
     @Test
     fun `thirty new videos give thirty`() = runBlocking {
         val diff = news(100, NewestSince.read(100L, chat(130)))

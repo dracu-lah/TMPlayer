@@ -1,7 +1,6 @@
 package com.tmplayer.data
 
 import com.tmplayer.i18n.L
-import com.tmplayer.platform.Logger
 import dev.g000sha256.tdl.TdlClient
 import kotlinx.coroutines.flow.first
 
@@ -18,7 +17,7 @@ import kotlinx.coroutines.flow.first
  */
 object NewVideoAlerts {
 
-    /** The most starred chats one check looks at, newest star order aside. */
+    /** The most chats one check reads; the rest with something new are first at the next one. */
     const val MAX_CHATS = 24
 
     /** Messages asked for per chat, kind of post and page ([NewestSince] reads on where needed). */
@@ -26,8 +25,6 @@ object NewVideoAlerts {
 
     /** The video titles quoted under one chat's notification. */
     private const val MAX_TITLES = 3
-
-    private const val TAG = "NewVideoAlerts"
 
     /** What one chat has posted since the last check. [titles] are the newest first. */
     data class ChatNews(val chatId: Long, val chat: String, val count: Int, val titles: List<String>)
@@ -41,7 +38,7 @@ object NewVideoAlerts {
     /**
      * Compares each starred chat's newest videos ([latest], by chat, any order) with [seen].
      *
-     * A chat missing from [latest] (its fetch failed) keeps its old mark and reports nothing. A chat
+     * A chat missing from [latest] (not read this time, or its fetch failed) keeps its old mark and reports nothing. A chat
      * no longer [starred] loses its mark, so starring it again starts afresh. [keep] is the size
      * limits: a video they hide is not news, but still moves the mark, so it never counts later.
      */
@@ -111,27 +108,33 @@ object NewVideoAlerts {
      */
     suspend fun check(td: TdlClient, settings: SettingsStore, allowed: Set<Long>?): Alert? {
         if (!settings.newVideoAlertsNow()) return null
-        val starred = KidsLock.favourites(settings.favorites.first(), allowed).take(MAX_CHATS)
+        val starred = KidsLock.favourites(settings.favorites.first(), allowed).toList()
         val seen = settings.newVideoSeenNow()
         if (starred.isEmpty()) {
             if (seen.isNotEmpty()) settings.setNewVideoSeen(emptyMap())
             return null
         }
         val repository = ChatRepository(td)
-        val latest = HashMap<Long, List<MediaItem>>()
         val titles = HashMap<Long, String>()
-        // One chat at a time: a small device has the memory for one chat's pages, not two dozen's.
-        for (chatId in starred) {
-            runCatchingCancellable {
-                titles[chatId] = td.getChat(chatId).valueOrNull?.title.orEmpty()
-                latest[chatId] = NewestSince.read(repository, chatId, seen[chatId], PAGE)
-            }.onFailure { Logger.w(TAG, "chat not checked: ${it.message}") }
-        }
+        val round = NewestSince.round(
+            chats = starred,
+            marks = seen,
+            waiting = settings.newVideoWaitingNow(),
+            max = MAX_CHATS,
+            // TDLib answers getChat from memory for a chat it knows: no search for a quiet one.
+            lastId = { chatId ->
+                val chat = td.getChat(chatId).valueOrNull
+                titles[chatId] = chat?.title.orEmpty()
+                chat?.lastMessage?.id
+            },
+        ) { chatId, mark -> NewestSince.read(repository, chatId, mark, PAGE) }
+        val latest = round.latest
         // A clip does not ping: the alerts keep a floor of their own (SizeFilter.NOTIFY_MIN).
         val min = SizeFilter.notifyMin(settings.minSizeBytes.first())
         val max = settings.maxSizeBytes.first()
         val diff = diff(starred, seen, latest, titles) { SizeFilter.matches(it.sizeBytes, min, max) }
         settings.setNewVideoSeen(diff.seen)
+        settings.setNewVideoWaiting(round.waiting)
         val lock = settings.appLock.first()
         return alert(diff.news, private = lock.pinSet && lock.onOpen)
     }
