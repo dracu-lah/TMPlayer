@@ -1,6 +1,9 @@
 package com.tmplayer.data
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -75,6 +78,52 @@ class SavedMessagesBackupReadTest {
             BackupFound.Text(backup(9))
         }
         assertEquals(BackupFound.None, pick(slow) { open })
+    }
+
+    @Test
+    fun `a look that failed is said beside the folder's older file`() {
+        val choice = RestoreChoice.of(backup(10), BackupFound.Failed("no line"))
+        assertEquals(backup(10), choice.text)
+        assertEquals("no line", choice.failure)
+        assertEquals(null, RestoreChoice.of(backup(10), BackupFound.None).failure)
+        assertEquals(backup(20), RestoreChoice.of(backup(10), BackupFound.Text(backup(20))).text)
+    }
+
+    @Test
+    fun `only search and history both unanswered count as not asked`() = runBlocking {
+        suspend fun look(search: List<Int>?, history: List<Int>?) =
+            SavedMessagesBackup.searchThenHistory({ search }, { history })
+        assertEquals(null, look(null, null))
+        assertEquals(listOf(1), look(null, listOf(1)))
+        assertEquals(listOf(1), look(emptyList(), listOf(1)))
+        assertEquals(emptyList<Int>(), look(emptyList(), null))
+        assertEquals(listOf(2), look(listOf(2), null))
+    }
+
+    @Test
+    fun `a press while a look runs is ignored, and a stopped look gives no result`() = runBlocking {
+        val once = OneLook()
+        val gate = CompletableDeferred<Unit>()
+        var started = 0
+        var delivered = 0
+        val look: suspend CoroutineScope.() -> Unit = {
+            started++
+            gate.await()
+            delivered++
+        }
+        once.start(this, look)
+        once.start(this, look)
+        yield()
+        assertEquals(1, started)
+        assertEquals(true, once.running.value)
+        once.stop()
+        gate.complete(Unit)
+        yield()
+        assertEquals(0, delivered)
+        assertEquals(false, once.running.value)
+        once.start(this, look)
+        yield()
+        assertEquals(2, started)
     }
 
     @Test

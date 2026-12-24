@@ -15,10 +15,15 @@ import dev.g000sha256.tdl.dto.MessageSenderUser
 import dev.g000sha256.tdl.dto.MessageSendOptions
 import dev.g000sha256.tdl.dto.SearchMessagesFilterDocument
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
@@ -40,6 +45,41 @@ sealed interface BackupFound {
 
     /** There is one, and it could not be fetched; [reason] is plain words for the viewer. */
     data class Failed(val reason: String) : BackupFound
+}
+
+/** What Restore offers ([text], null: nothing) and what it has to say besides. */
+class RestoreChoice(val text: String?, val failure: String?) {
+    companion object {
+        /**
+         * The newer of the [folder]'s file and the one [saved] found. A look that failed is said
+         * even when the folder has a file: that one may be older than what could not be read.
+         */
+        fun of(folder: String?, saved: BackupFound) = RestoreChoice(
+            Backups.newer(folder, (saved as? BackupFound.Text)?.text),
+            (saved as? BackupFound.Failed)?.reason,
+        )
+    }
+}
+
+/** One look at a time: a press while one runs does nothing, [stop] drops the one under way. */
+class OneLook {
+    private val state = MutableStateFlow(false)
+    val running: StateFlow<Boolean> = state.asStateFlow()
+    private var job: Job? = null
+
+    fun start(scope: CoroutineScope, look: suspend CoroutineScope.() -> Unit) {
+        if (job?.isActive == true) return
+        state.value = true
+        val started = scope.launch(start = CoroutineStart.LAZY, block = look)
+        job = started
+        started.invokeOnCompletion { if (job === started) state.value = false }
+        started.start()
+    }
+
+    fun stop() {
+        job?.cancel()
+        state.value = false
+    }
 }
 
 /** One document in a place a backup is sent to, as far as choosing between them needs it. */
@@ -131,8 +171,10 @@ object SavedMessagesBackup : BackupSender {
             val myId = td.getMe().valueOrNull?.id ?: return BackupFound.None
             val saved = td.createPrivateChat(myId, false).valueOrNull?.id ?: myId
             val chat = SyncDestinations.chatForBackup(settings, myId, saved, TdChannelProbe(td))
-            val found = listOf(saved, chat).distinct().flatMap { candidates(td, it, saved, myId) }
-            pick(found) { Accounts.stamp == owner }
+            val places = listOf(saved, chat).distinct().map { candidates(td, it, saved, myId) }
+            // A place that would not answer may hold the newest one: not the same as none there.
+            if (null in places) return BackupFound.Failed(Failures.DEFAULT)
+            pick(places.filterNotNull().flatten()) { Accounts.stamp == owner }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -167,13 +209,15 @@ object SavedMessagesBackup : BackupSender {
 
     private fun isBackupName(name: String) = name.startsWith("tmplayer-backup-") && name.endsWith(".json")
 
-    private suspend fun candidates(td: TdlClient, chat: Long, saved: Long, myId: Long): List<BackupCandidate> {
-        val searched = answered { td.searchChatMessages(chat, null, TAG, null, 0, 0, SEARCH_LIMIT, SearchMessagesFilterDocument()) }
-            ?.valueOrNull?.messages?.toList().orEmpty()
-        // Not indexed yet, or search not answering: the newest messages.
-        val messages = searched.ifEmpty {
-            answered { td.getChatHistory(chat, 0, 0, SEARCH_LIMIT, false) }?.valueOrNull?.messages?.toList().orEmpty()
-        }
+    /** The documents in [chat] that could be backups, or null when it could not be read. */
+    private suspend fun candidates(td: TdlClient, chat: Long, saved: Long, myId: Long): List<BackupCandidate>? {
+        val messages = searchThenHistory(
+            search = {
+                answered { td.searchChatMessages(chat, null, TAG, null, 0, 0, SEARCH_LIMIT, SearchMessagesFilterDocument()) }
+                    ?.valueOrNull?.messages?.toList()
+            },
+            history = { answered { td.getChatHistory(chat, 0, 0, SEARCH_LIMIT, false) }?.valueOrNull?.messages?.toList() },
+        ) ?: return null
         return messages.filterNotNull().mapNotNull { message ->
             val document = (message.content as? MessageDocument)?.document ?: return@mapNotNull null
             val sender = message.senderId
@@ -190,6 +234,15 @@ object SavedMessagesBackup : BackupSender {
                 fetch = { fetch(td, document.document) },
             )
         }
+    }
+
+    /**
+     * The search's messages; when it finds none or does not answer, the newest messages (not
+     * indexed yet). Null, for both, is "could not ask": only when neither answered.
+     */
+    internal suspend fun <T> searchThenHistory(search: suspend () -> List<T>?, history: suspend () -> List<T>?): List<T>? {
+        val searched = search()
+        return if (!searched.isNullOrEmpty()) searched else history() ?: searched
     }
 
     /** The file's text, TDLib's kept copy first, then fetched; as [ResumeSync] reads its own. */

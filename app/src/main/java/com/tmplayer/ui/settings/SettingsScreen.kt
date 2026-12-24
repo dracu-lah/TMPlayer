@@ -715,6 +715,7 @@ fun SettingsScreen(
             },
         )
     }
+    StopBackupLookOnLeave(backup, page)
     // The name is built only for a profiler: a release has none.
     if (com.tmplayer.data.PerfTag.sink != null) {
         val perfName = page?.let { "settings." + it.name.lowercase() } ?: "settings"
@@ -2521,9 +2522,13 @@ fun SettingsScreen(
                         item {
                             ActionRow(
                                 title = s.backupRestore,
-                                subtitle = if (restoring) s.backupRestoring else s.backupRestoreDetail,
+                                subtitle = when {
+                                    restoring -> s.backupRestoring
+                                    backup.looking -> s.browseSearching
+                                    else -> s.backupRestoreDetail
+                                },
                                 icon = TmIcons.Refresh,
-                                busy = s.backupRestoring.takeIf { restoring },
+                                busy = s.backupRestoring.takeIf { restoring } ?: s.browseSearching.takeIf { backup.looking },
                                 onClick = { if (!restoring) backup.restore() },
                             )
                         }
