@@ -422,6 +422,7 @@ class AccountSwitcher(
                     l.replace(it.copy(telegramId = 0L, name = "", photo = null, adding = false, pin = null, pinFailures = 0, pinWaitLeftMs = 0L, pinWaitStamp = 0L))
                 } ?: l
             }
+            book.settle()
             val _ = target.photo?.let { runCatching { File(it).delete() } }
             return SignOutResult.SignedOut(null, partial, remoteEnded)
         }
@@ -556,6 +557,7 @@ class AccountSwitcher(
             done = true
             l.replace(now.copy(pin = made.pin, pinFailures = 0, pinWaitLeftMs = 0L, pinWaitStamp = 0L))
         }
+        if (done) book.settle()
         done
     }
 

@@ -230,12 +230,22 @@ object AccountCodec {
             photo = text(p, "photo")?.takeIf { it.isNotBlank() && it.length <= PATH_MAX },
             createdAt = p.optLong("createdAt", 0L).coerceAtLeast(0L),
             adding = p.optBoolean("adding", false),
-            pin = text(p, "pin")?.takeIf { it.isNotBlank() && it.length <= PIN_MAX },
+            pin = pinOf(p),
             pinFailures = p.optInt("pinFailures", 0).coerceIn(0, 10_000),
             pinWaitLeftMs = p.optLong("pinWaitLeftMs", 0L).coerceIn(0L, ProfilePin.WAIT_MS),
             pinWaitStamp = p.optLong("pinWaitStamp", 0L),
             label = text(p, "label")?.let(AccountRules::cleanLabel),
         )
+    }
+
+    /**
+     * The stored PIN. A missing key or JSON null is no PIN; anything else that is not a usable line
+     * is [ProfilePin.DAMAGED], which locks and never verifies.
+     */
+    private fun pinOf(json: JSONObject): String? {
+        val value = json.opt("pin")
+        if (value == null || value == JSONObject.NULL) return null
+        return (value as? String)?.takeIf { it.isNotBlank() && it.length <= PIN_MAX } ?: ProfilePin.DAMAGED
     }
 
     /** A string field, or null when it is missing, null or another type. */
@@ -244,11 +254,15 @@ object AccountCodec {
 
 /**
  * A profile's own PIN (optional, 4 digits, off by default): five wrong in a row and the pad waits
- * 30 seconds, then five more. Forgetting it means signing that profile out.
+ * 30 seconds, then five more. A forgotten one is reset with the account's Telegram two-step
+ * password, or by clearing the app's storage.
  */
 object ProfilePin {
     const val TRIES = 5
     const val WAIT_MS = 30_000L
+
+    /** What a stored PIN that cannot be read becomes: not four parts, so no digits ever match it. */
+    const val DAMAGED = "damaged"
 
     /** [profile] with [pin] set, or cleared for null. False when [pin] is not 4 digits. */
     fun set(profile: Profile, pin: String?): Profile? {
