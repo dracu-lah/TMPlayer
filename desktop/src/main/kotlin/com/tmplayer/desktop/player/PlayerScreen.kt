@@ -895,11 +895,13 @@ private class PlayerSession(
         // Taken in the order the saves were asked for, so a late tick never undoes a close's save.
         val at = System.currentTimeMillis()
         val session = here.sessionFor(forget)
+        // Forgotten once already: a repeat must not date the removal anew over a rewatch elsewhere.
+        val again = forget && here.forgetAgain()
         playerScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) {
             val flushed = runCatching {
                 when {
                     forget -> {
-                        settings.clearResumePosition(it.chatId, it.messageId, it, owner = accountOwner, copies = copiesNow())
+                        settings.clearResumePosition(it.chatId, it.messageId, it, owner = accountOwner, copies = copiesNow(), onlyIfStored = again)
                         true
                     }
                     heartbeat && !leaving ->
@@ -1327,6 +1329,8 @@ private class PlayerSession(
             showFlash(Flash.Kind.Text, L.playerMarkedUnwatched)
         } else {
             markedHere.add(key)
+            // Noted by this mark, so the ticks after it are repeats.
+            finishedHere.getOrPut(key) { com.tmplayer.data.FinishedHere(System::currentTimeMillis) }.forgetAgain()
             val chat = item.chatId
             val message = item.messageId
             recordWatched(current, status.durationMs, manual = true) { settings.clearResumePosition(chat, message, owner = accountOwner, copies = copiesNow()) }

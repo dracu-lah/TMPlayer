@@ -13598,10 +13598,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // player closes is older than the close's save and is dropped ([SettingsStore.heartbeatResumePosition]).
         val at = System.currentTimeMillis()
         val session = finishedHere.sessionFor(forget)
+        // Forgotten once already: a repeat must not date the removal anew over a rewatch elsewhere.
+        val again = forget && finishedHere.forgetAgain()
         val write = App.backgroundScope.launch {
             val _ = runCatching {
                 when {
-                    forget -> store.clearResumePosition(chat, message, here, owner = accountOwner, copies = copies)
+                    forget -> store.clearResumePosition(chat, message, here, owner = accountOwner, copies = copies, onlyIfStored = again)
                     heartbeat && !leaving -> store.heartbeatResumePosition(chat, message, position, duration, description, owner = accountOwner, nowMs = at, sessionAt = session)
                     else -> store.saveResumePosition(chat, message, position, duration, description, owner = accountOwner, nowMs = at, sessionAt = session)
                 }
@@ -13702,6 +13704,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         } else {
             onWatchedList = true
             markedWatchedHere = true
+            finishedHere.forgetAgain() // Noted by this mark, so the ticks after it are repeats.
             val record = watchedRecord(manual = true)
             val item = currentItem()
             val versions = copies

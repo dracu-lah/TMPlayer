@@ -5411,9 +5411,11 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * Forgets where one video was left: this copy's place, and the place of any other copy of the
      * same video ([VideoCopies.sameVideo]), so Start over or Mark as watched on one copy does not
      * leave another's older place to resume from. [item] names the video when this copy has no
-     * place of its own to read it from (Start over on a copy never played).
+     * place of its own to read it from (Start over on a copy never played). [onlyIfStored] is for a
+     * player forgetting again what it has forgotten ([FinishedHere.forgetAgain]): a removal is
+     * noted only for a place really there.
      */
-    suspend fun clearResumePosition(chatId: Long, messageId: Long, item: MediaItem? = null, owner: AccountStamp? = null, copies: List<MediaItem> = emptyList()) = owned(owner) {
+    suspend fun clearResumePosition(chatId: Long, messageId: Long, item: MediaItem? = null, owner: AccountStamp? = null, copies: List<MediaItem> = emptyList(), onlyIfStored: Boolean = false) = owned(owner) {
         val folder = activeWriteFolder(owner)
         liveResume.awaitFolded(folder)
         val ownerCheck = owner ?: currentCoroutineContext()[AccountOwner]?.stamp
@@ -5423,7 +5425,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         prefs.edit {
             val played = item ?: recordOf(it, chatId, messageId, null)?.toMediaItem()
             playedItem = played
-            noteRemoved(it, progressKey(chatId, messageId))
+            if (!onlyIfStored || it[resumeKey(chatId, messageId)] != null) noteRemoved(it, progressKey(chatId, messageId))
             it.remove(resumeKey(chatId, messageId))
             it.remove(durationKey(chatId, messageId))
             it.remove(metaKey(chatId, messageId))
@@ -5431,7 +5433,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             // Copies the caller names, found by code or id where sameVideo cannot tell (a bare-code copy).
             for (copy in copies) {
                 if (copy.chatId == chatId && copy.messageId == messageId) continue
-                noteRemoved(it, progressKey(copy.chatId, copy.messageId))
+                if (!onlyIfStored || it[resumeKey(copy.chatId, copy.messageId)] != null) noteRemoved(it, progressKey(copy.chatId, copy.messageId))
                 it.remove(resumeKey(copy.chatId, copy.messageId))
                 it.remove(durationKey(copy.chatId, copy.messageId))
                 it.remove(metaKey(copy.chatId, copy.messageId))

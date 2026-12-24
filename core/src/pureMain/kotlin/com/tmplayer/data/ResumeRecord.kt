@@ -324,6 +324,12 @@ class FinishedHere(private val clock: () -> Long) {
     /** This viewing forgot its place: the next one it keeps begins a viewing of its own. */
     private var spent = false
 
+    /** This finish's removal is noted: the forgets after it are repeats until a place is kept again. */
+    private var noted = false
+
+    /** Whether the forget about to be made repeats one of this finish. Counts it as made. */
+    fun forgetAgain(): Boolean = noted.also { noted = true }
+
     /**
      * When the viewing on screen began: the opening, Watch again, or keeping a place again after a
      * finish (a seek back). A removal made after this keeps the viewing's later saves out.
@@ -342,6 +348,7 @@ class FinishedHere(private val clock: () -> Long) {
 
     /** The [sessionAt] for a save about to be made, which [forgets] the place or keeps it. */
     fun sessionFor(forgets: Boolean): Long {
+        if (!forgets) noted = false
         if (forgets) {
             spent = true
         } else if (spent) {
@@ -353,6 +360,7 @@ class FinishedHere(private val clock: () -> Long) {
 
     /** A new video, or Watch again: nothing finished, a viewing that begins now. */
     fun clear() {
+        noted = false
         from = -1L
         spent = false
         sessionAt = clock()
