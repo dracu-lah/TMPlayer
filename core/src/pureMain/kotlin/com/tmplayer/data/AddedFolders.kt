@@ -69,7 +69,8 @@ object AddedFolders {
      * [fresh] the members just read, [before] the book from before that read. A follow with no
      * account gets this one. A renamed folder (a rename nobody saw happen) is the same folder while
      * any of its chats is one [before] had, and takes the new name; with none shared it is another
-     * folder and is not followed any more. A folder not read now waits.
+     * folder and is not followed any more. A folder not read now, or whose members [before] never
+     * had (a restore on a fresh device), waits: there is nothing to tell it apart by.
      */
     fun settled(
         folders: List<AddedFolder>,
@@ -86,6 +87,7 @@ object AddedFolders {
             val now = fresh[folder.id]
             when {
                 folder.account != account || title == null || title == plain(folder.name) || now == null -> folder
+                before.members(folder.id) == null -> folder
                 before.members(folder.id).orEmpty().toHashSet().let { old -> now.any { it in old } } -> folder.copy(name = title)
                 else -> null.also { stopped += folder.name }
             }

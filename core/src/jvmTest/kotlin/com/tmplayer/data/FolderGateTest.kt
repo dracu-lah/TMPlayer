@@ -254,6 +254,13 @@ class FolderGateTest {
     }
 
     @Test
+    fun `members never read do not drop a renamed folder`() {
+        val fresh = book(null, title = "Carving")
+        val settled = AddedFolders.settled(listOf(followed), fresh, mapOf(5 to "Carving"), mapOf(5 to listOf(8L)), ME)
+        assertEquals(AddedFolders.Settled(listOf(followed), emptyList()), settled)
+    }
+
+    @Test
     fun `turning off All chats beside a followed folder adds no chat`() {
         val saved = ChatSummary(ME, "Saved Messages", null, 0, ChatKind.Saved)
         val all = picked.copy(mode = AddedMode.All, chats = emptyList())
