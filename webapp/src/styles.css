@@ -1061,7 +1061,8 @@ html[data-motion="reduce"] .loader { animation-duration: var(--loop-slow); }
 .detail-body { position: relative; margin-top: -88px; padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); display: flex; flex-direction: column; gap: 16px; }
 .detail-head { display: flex; flex-direction: column; gap: 8px; }
 .detail-code { margin: 0; color: var(--accent); font-size: 1rem; line-height: 1.375rem; font-weight: 600; }
-.detail-title { margin: 0; font-size: 2rem; line-height: 2.375rem; font-weight: 700; overflow-wrap: anywhere; }
+/* Never wider than 15vw a letter size, so large system text on a narrow phone does not cut a word in two. */
+.detail-title { margin: 0; font-size: min(2rem, 15vw); line-height: 1.1875; font-weight: 700; overflow-wrap: anywhere; }
 .detail-facts { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; font-size: 1rem; line-height: 1.375rem; font-weight: 600; }
 .detail-sep { margin: 0 8px; font-weight: 400; color: var(--muted); }
 .detail-badge { padding: 0 5px; border: 1.5px solid currentColor; border-radius: 5px; line-height: 1.25rem; }
