@@ -328,7 +328,7 @@ export class JoinedFile implements MediaFile {
 }
 
 /** Why a video kept in a ZIP or a RAR cannot play, as the player says it (core's player.zip_* and player.rar_*; `too_large` and `volumes` are a RAR's alone). */
-export type ZipFailure = 'compressed' | 'encrypted' | 'no_video' | 'unreadable' | 'too_large' | 'volumes' | 'end_missing'
+export type ZipFailure = 'compressed' | 'encrypted' | 'no_video' | 'unreadable' | 'too_large' | 'volumes' | 'end_missing' | 'seven'
 
 export class ZipProblem extends Error {
     readonly kind: ZipFailure
@@ -360,6 +360,7 @@ const ZIP_KEYS = {
     volumes: 'player.zip_unreadable',
     // A raw-piece set with no end record in its tail: the last pieces are not in the chat yet.
     end_missing: 'player.zip_last_missing',
+    seven: 'grid.archive_reason',
 } as const
 
 const RAR_KEYS = {
@@ -371,6 +372,7 @@ const RAR_KEYS = {
     // A later volume of a set without the first: the video's start is not here.
     volumes: 'player.rar_first_missing',
     end_missing: 'player.rar_unreadable',
+    seven: 'grid.archive_reason',
 } as const
 
 /** Pieces of a video missing from the chat: with the first gone nothing starts, a later gap plays up to it (core's player.pieces_*). */
@@ -384,6 +386,11 @@ export class PiecesProblem extends Error {
         this.total = total
         this.name = 'PiecesProblem'
     }
+}
+
+/** 7z's signature: recognised to say so, nothing here opens one. */
+function looksLike7z(head: Uint8Array): boolean {
+    return [0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c].every((byte, i) => head[i] === byte)
 }
 
 /** The joined bytes as a ZIP source: a read that fails or runs off the end is null, never a throw. */
@@ -420,6 +427,7 @@ export async function mountZip(file: JoinedFile, expectZip: boolean, volumes = f
         return false
     }
     if (looksLikeRar(head)) return mountRar(file, volumes)
+    if (looksLike7z(head)) throw new ZipProblem('seven')
     // A video's own first bytes win over a name that says ZIP (MKV pieces named ".zip.001"): played joined, as it is.
     if (looksLikeVideo(head)) return false
     if (!looksLikeZip(head)) {
