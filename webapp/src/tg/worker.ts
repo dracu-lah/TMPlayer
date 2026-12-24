@@ -9,8 +9,8 @@ import { cryptoProvider } from './crypto'
 import { findChatSubtitles, forgetChatSubtitles } from './chatsubs'
 import { provePassword, twoStepOn, type Proof, type TwoStepClient } from './twoStep'
 import { homePage, rowShown } from './home'
-import { browse, chatPage, forgetAll, forgetVideos, joinedFor, libraryItems, listTiles, noteGenres, searchAll, setCopyContext, videoCounts, watchInfo } from './library'
-import { archivedList, chatList, folderChats, folderList, rankChats, topicSources } from './dialogs'
+import { browse, chatPage, forgetAll, forgetVideos, joinedFor, libraryItems, listTiles, noteGenres, playerTitle, searchAll, setCopyContext, videoCounts, watchInfo } from './library'
+import { archivedList, chatList, folderChats, folderList, onUpgrades, rankChats, topicSources } from './dialogs'
 import { recentPage } from './recent'
 import { folderChatRow, folderPage } from './folderPage'
 import { followed, type FollowAsk } from './follow'
@@ -54,6 +54,7 @@ const base = new BaseTelegramClient({
 const tg = new TelegramClient({ client: base })
 // The line to Telegram as mtcute reports it, for the page's "Can't reach Telegram" banner (net.ts).
 base.onConnectionState.add((link) => postMessage({ link }))
+onUpgrades((upgrades) => postMessage({ upgrades }))
 
 /** How long a sign out waits for Telegram before forgetting the account on this device anyway. */
 const LOG_OUT_WAIT_MS = 5_000
@@ -657,6 +658,11 @@ export const api = {
     /** The watch page's parts round the player: episodes and the ones either side, or more from the chat. Null when the message is gone. */
     async watch(_: Ctx, chatId: number, messageId: number, view: ChatView): Promise<WatchInfo | null> {
         return watchInfo(tg, chatId, messageId, view)
+    },
+
+    /** The title line of the player's controls; null when the message is gone. */
+    async playerTitle(_: Ctx, chatId: number, messageId: number, showName: string | null, renamed: string | null, matchTitle: string | null, matchYear: number | null): Promise<string | null> {
+        return playerTitle(tg, chatId, messageId, showName, renamed, matchTitle, matchYear)
     },
 
     /** Where a video saved at `savedMs` opens, and what to keep when it is left at `positionMs` (the app's ResumeRewind). */

@@ -61,7 +61,8 @@ object EpisodeNeighbours {
             .filterIsInstance<ShelfEntry.Show>()
             .map { it.series }
             .firstOrNull { series -> series.episodes.any { holds(it, current) } }
-            ?: return partsAround(current, arranged) ?: LessonSteps.around(current, all) ?: EpisodeSteps(current = tagOf(current))
+            ?: return partsAround(current, arranged) ?: LessonSteps.around(current, all)
+                ?: bareAround(current, all) ?: EpisodeSteps(current = tagOf(current))
         val episodes = show.episodes
         val at = episodes.indexOfFirst { holds(it, current) }
         val before = episodes.getOrNull(at - 1)
@@ -76,6 +77,22 @@ object EpisodeNeighbours {
             previousTag = before?.let { episode -> previous?.let { tag(episode, it, show.title) } },
             nextTag = after?.let { episode -> next?.let { tag(episode, it, show.title) } },
             series = show,
+        )
+    }
+
+    /** The files either side of a bare "001.mkv" that was left as a file of its own. */
+    private fun bareAround(current: MediaItem, items: List<MediaItem>): EpisodeSteps? {
+        val number = SplitPieces.bareNumber(current.fileName) ?: return null
+        val previous = SplitPieces.bareNeighbour(current, items, -1)
+        val next = SplitPieces.bareNeighbour(current, items, 1)
+        if (previous == null && next == null) return null
+        fun tag(part: Int) = EpisodeTag(code = L.gridPartNumber(part))
+        return EpisodeSteps(
+            previous = previous,
+            next = next,
+            current = tag(number),
+            previousTag = previous?.let { tag(number - 1) },
+            nextTag = next?.let { tag(number + 1) },
         )
     }
 
@@ -162,6 +179,9 @@ object EpisodeNeighbours {
             // Not a show, but a numbered course: "Lecture 5", "Part 3", "Day 14". The search is for
             // the course's name, and empty when there is none, which lists the chat plainly.
             ?: LessonSteps.lessonOf(item)?.searchFor
+            // A film in parts, so the player looks for the next one; a bare "001.mkv" lists the chat plainly.
+            ?: item.parsedName.takeIf { it.part != null }?.title
+            ?: "".takeIf { SplitPieces.bareNumber(item.fileName) != null }
     }
 
     /**

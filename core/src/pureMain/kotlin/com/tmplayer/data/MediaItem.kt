@@ -136,6 +136,11 @@ data class MediaItem(
      * it for drawing or keeping: [thumbnailKey] is the one to use, empty for a protected video.
      */
     internal val pictureKey: String = "",
+    /**
+     * Who posted it, a user's or a chat's id, or 0 where unknown (the web app, the Home cache).
+     * Only tells bare numbered files of two senders apart ([SplitPieces.join]); not part of equality.
+     */
+    val senderId: Long = 0,
 ) {
     /**
      * Telegram's stable id of the picture [thumbnailFileId] names (`file.remote.uniqueId`), or empty
@@ -172,6 +177,8 @@ data class MediaItem(
     @Volatile private var fileTileTitleRead: Any? = null
     @Volatile private var parsedNameAloneRead: ParsedName? = null
     @Volatile private var searchTextRead: String? = null
+    @Volatile private var searchFoldedRead: String? = null
+    @Volatile private var tileFoldedRead: Pair<String, String>? = null
     @Volatile private var genericNameRead: Int = 0
     @Volatile private var filmKeyRead: Any? = null
     @Volatile private var copyKeyRead: Any? = null
@@ -205,6 +212,8 @@ data class MediaItem(
         fileTileTitleRead = from.fileTileTitleRead
         parsedNameAloneRead = from.parsedNameAloneRead
         searchTextRead = from.searchTextRead
+        searchFoldedRead = from.searchFoldedRead
+        tileFoldedRead = from.tileFoldedRead
         genericNameRead = from.genericNameRead
         alternateKeysRead = from.alternateKeysRead
         looseHintRead = from.looseHintRead
@@ -221,6 +230,15 @@ data class MediaItem(
     }
 
     companion object {
+        /** False on a small heap ([MemoryBudget.small]), set by the app at its start. */
+        var keepLongCaptions: Boolean = true
+
+        /** A caption over this many letters is a long one. */
+        const val LONG_CAPTION = 500
+
+        /** Counts the folding, for tests. */
+        internal var onFold: ((String) -> Unit)? = null
+
         /**
          * [fresh], a new answer for a list already [held] (looked up by [id]), with each video the
          * list had kept as the instance already held, or, where only something past its names
@@ -427,6 +445,27 @@ data class MediaItem(
     val searchText: String
         get() = searchTextRead
             ?: listOf(fileName, title, caption).filter { it.isNotBlank() }.distinct().joinToString("\n").also { searchTextRead = it }
+
+    /**
+     * [searchText] as search reads it ([Fuzzy.fold]), made at the first question and kept, so a
+     * list is folded once and not at every letter typed.
+     */
+    internal val searchFolded: String
+        get() = searchFoldedRead ?: folded(searchText).also { if (keepsFolded) searchFoldedRead = it }
+
+    /** [title], the name the video's tile goes by, folded; kept while the tile keeps that name. */
+    internal fun foldedTitle(title: String): String {
+        tileFoldedRead?.let { if (it.first == title) return it.second }
+        return folded(title).also { if (keepsFolded) tileFoldedRead = title to it }
+    }
+
+    private fun folded(text: String): String {
+        onFold?.invoke(text)
+        return Fuzzy.fold(text)
+    }
+
+    /** A small heap keeps nothing of a video with a long caption: it is folded as asked. */
+    private val keepsFolded: Boolean get() = keepLongCaptions || caption.length <= LONG_CAPTION
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true

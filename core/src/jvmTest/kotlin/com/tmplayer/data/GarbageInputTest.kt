@@ -495,6 +495,14 @@ class GarbageInputTest {
                 fileName = name, caption = caption, width = Int.MAX_VALUE, height = -1,
             )
             survive("versionsAmong", name) { VideoCopies.versionsAmong(here, listOf(here, here.copy(messageId = 0))) }
+            survive("looksLikeVideo", name) {
+                MediaText.looksLikeVideo(name, caption, Long.MAX_VALUE)
+                MediaText.looksLikeVideo(name, "", Long.MAX_VALUE)
+            }
+            survive("fullName", caption) {
+                MediaText.fullName("$name.mkv", caption)
+                MediaText.fullName("x".repeat(60) + name, "x".repeat(60) + caption)
+            }
             survive("archiveName", caption) {
                 MediaText.looksLikeVideoArchive(MediaText.archiveName("$name.zip", caption), Long.MAX_VALUE)
             }
@@ -700,6 +708,10 @@ class GarbageInputTest {
                 AccountCodec.decode("{\"v\":1,\"active\":\"main\",\"profiles\":[{\"id\":\"main\",\"folder\":null,\"name\":" + org.json.JSONObject.quote(text) + "},$text]}")
                 AccountCodec.decode("{\"v\":1,\"profiles\":[{\"id\":\"p1\",\"folder\":\"p1\",\"pin\":" + org.json.JSONObject.quote(text) + "}]}")
                     ?.profiles?.firstOrNull()?.let { ProfilePin.check(it, "1234", 0L) }
+                // A stored pin of any text is never "no PIN".
+                val locked = AccountCodec.decode("{\"v\":1,\"profiles\":[{\"id\":\"p1\",\"folder\":\"p1\",\"pinReset\":$text,\"pin\":" + org.json.JSONObject.quote(text) + "}]}")
+                    ?: AccountCodec.decode("{\"v\":1,\"profiles\":[{\"id\":\"p1\",\"folder\":\"p1\",\"pin\":" + org.json.JSONObject.quote(text) + "}]}")
+                org.junit.Assert.assertNotNull(locked?.profiles?.firstOrNull()?.pin)
             }
             survive("ResumeSyncDoc.decode", text) { ResumeSyncDoc.decode(text) }
             // HX87: the stored reason a sync channel is not used, and Telegram's words for a refused post.
@@ -1788,6 +1800,9 @@ class GarbageInputTest {
             }
         }
         for (body in bytes) survive("ArchiveSniff", body.decodeToString()) { ArchiveSniff.kind(body); ArchiveSniff.videoHead(body); ArchiveSniff.archiveOrRaw(true, body) }
+        val rar5 = byteArrayOf(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00)
+        val rar4 = byteArrayOf(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00)
+        for (body in bytes + bytes.map { rar5 + it } + bytes.map { rar4 + it }) survive("RarArchive.volumeNumber", body.size) { RarArchive.volumeNumber(body) }
         assertNoFailures()
     }
 

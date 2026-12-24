@@ -38,6 +38,7 @@ import com.tmplayer.data.MediaFacts
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.MediaName
 import com.tmplayer.data.MediaText
+import com.tmplayer.data.PlayerTitle
 import com.tmplayer.data.PosterPick
 import com.tmplayer.data.QualityHabit
 import com.tmplayer.data.QualityRead
@@ -261,6 +262,24 @@ fun parse(fileName: String, caption: String?): Parsed {
         "airDate" to name.airDate,
         "code" to name.episodeCode,
     )
+}
+
+/**
+ * The title line of the player's controls ([PlayerTitle]): [showName] set for an episode, [renamed]
+ * the viewer's own title, [matchTitle] and [matchYear] a match the poster worker accepted.
+ */
+fun playerTitle(video: Video, showName: String?, renamed: String?, matchTitle: String?, matchYear: Int?): String {
+    val item = toItem(video)
+    return PlayerTitle.line(
+        parsed = renamed?.let { MediaName.parse(it) } ?: item.parsedName,
+        episode = showName?.let { EpisodeTag(code = "", show = it) },
+        fallback = item.title,
+        renamed = renamed != null,
+        matchTitle = matchTitle,
+        matchYear = matchYear,
+        // The page asks about a renamed video only when a title was picked for it (asksMatch).
+        picked = matchYear != null,
+    ).text
 }
 
 /** The poster lookup's question for [video], or null when its name holds nothing worth asking (MetaQuery.of). */
@@ -656,10 +675,10 @@ fun archive(fileName: String, mimeType: String?): Archive? {
 /** MediaMapper's rules, for a message the worker read instead of TDLib. */
 private fun mapped(raw: RawVideo): MediaItem? {
     if (raw.withheld) return null
-    val name = raw.fileName.orEmpty()
+    val name = MediaText.fullName(raw.fileName.orEmpty(), raw.caption)
     val mime = raw.mimeType.orEmpty()
     val round = raw.kind == "round"
-    if (raw.kind == "document" && !MediaText.looksLikeVideo(name, mime) && !MediaText.looksLikeVideoArchive(name, raw.size.toLong())) return null
+    if (raw.kind == "document" && !MediaText.looksLikeVideo(name, mime, raw.size.toLong()) && !MediaText.looksLikeVideoArchive(name, raw.size.toLong())) return null
     val fallback = when (raw.kind) {
         "document" -> L.mediaUntitledFile
         "animation" -> L.mediaUntitledClip
@@ -682,6 +701,7 @@ private fun mapped(raw: RawVideo): MediaItem? {
         height = raw.height.toInt(),
         topicId = raw.topicId.toInt(),
         albumId = raw.albumId?.toLongOrNull() ?: 0L,
+        senderId = raw.senderId?.toLong() ?: 0L,
     )
     return when (ContentProtection.verdict(raw.canBeSaved, chatProtected = false, selfDestructs = false)) {
         ContentProtection.Verdict.Full -> item
@@ -722,6 +742,7 @@ private fun toItem(video: Video): MediaItem = MediaItem(
     topicId = video.topicId.toInt(),
     albumId = video.albumId?.toLongOrNull() ?: 0L,
     albumPhotoFileId = if (video.albumPhoto) 1 else 0,
+    senderId = video.senderId?.toLong() ?: 0L,
 )
 
 private fun toWeb(item: MediaItem): Video = plain(
@@ -739,6 +760,7 @@ private fun toWeb(item: MediaItem): Video = plain(
     "date" to item.date.toDouble(),
     "topicId" to item.topicId.toDouble(),
     "albumId" to item.albumId.takeIf { it != 0L }?.toString(),
+    "senderId" to item.senderId.toDouble(),
     "albumPhoto" to (item.albumPhotoFileId != 0),
     "canBeSaved" to item.canBeSaved,
     "round" to MediaText.isRound(item),

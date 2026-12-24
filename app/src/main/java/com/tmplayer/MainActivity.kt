@@ -378,9 +378,9 @@ private object TouchScreens {
 
     /**
      * Where a screen stands along the bar, left to right, for which way the next one slides in:
-     * Home, Chats, Search, then the picture's pages. Null for a chat, Settings, About and the Add chats picker, which
-     * are not places on the bar: a chat and About change without a slide, and Settings is pushed
-     * over whatever opened it ([isPushed]).
+     * Home, Chats, Search, then the picture's pages. Null for a chat, a folder, Settings, About and the Add chats
+     * picker, which are not places on the bar: About changes without a slide, and the others are
+     * pushed over whatever opened them ([isPushed]).
      */
     fun order(screen: Screen, tab: BrowseSection?): Int? = when (screen) {
         is Screen.Chats -> when {
@@ -393,11 +393,19 @@ private object TouchScreens {
     }
 
     /**
-     * Settings, which the picture's popover opens as a screen of its own rather than a tab: it
-     * comes in from the end and goes back out towards it, the way a pushed screen does, and no
-     * swipe leads into it.
+     * Settings, a folder's page and a chat, each a screen of its own rather than a tab: it comes in
+     * from the end and goes back out towards it, the way a pushed screen does, and no swipe leads
+     * into it.
      */
-    fun isPushed(screen: Screen): Boolean = screen is Screen.Settings
+    fun isPushed(screen: Screen): Boolean = depth(screen) > 0
+
+    /** How deep a pushed screen stands: going to a lower one is going back. */
+    fun depth(screen: Screen): Int = when (screen) {
+        is Screen.Folder -> 1
+        is Screen.Media -> 2
+        is Screen.Settings -> 3
+        is Screen.Chats, is Screen.Downloads, is Screen.About, is Screen.AddChats -> 0
+    }
 
     /** How far a screen slides in as it fades: a twelfth of the width, as the browser's pages do. */
     const val SLIDE_PART = 12
@@ -413,20 +421,33 @@ internal fun PhonePages(
     pickedTab: BrowseSection?,
     reducedMotion: Boolean,
     endSign: Int,
+    /** How far a Back gesture has got: the page it began on shrinks, and goes on from there as it leaves. */
+    pageBack: androidx.compose.runtime.MutableFloatState? = null,
     content: @Composable androidx.compose.animation.AnimatedContentScope.(Screen) -> Unit,
 ) {
     val moves = com.tmplayer.ui.theme.rememberMotion() == com.tmplayer.data.Effects.Full
+    // Each page's height in the stack, so the one going back is drawn over the one it uncovers.
+    val heights = remember { HashMap<String, Float>() }
+    val resting by remember(pageBack) { derivedStateOf { (pageBack?.floatValue ?: 0f) <= 0f } }
+    val gestured = remember { arrayOf(TouchScreens.key(screen)) }
+    if (resting) gestured[0] = TouchScreens.key(screen)
+    ReopenedPageRests(TouchScreens.key(screen), gestured, resting, pageBack)
     AnimatedContent(
         targetState = screen,
         contentKey = { TouchScreens.key(it) },
         transitionSpec = {
             val from = TouchScreens.order(initialState, pickedTab)
             val to = TouchScreens.order(targetState, pickedTab)
-            val push = TouchScreens.isPushed(targetState) && initialState !is Screen.About && initialState !is Screen.AddChats
-            val pop = TouchScreens.isPushed(initialState) && targetState !is Screen.About && targetState !is Screen.AddChats
-            when {
-                // Settings, pushed over the page that opened it and popped back off:
-                // in from the end and out towards it, the way a pushed screen moves.
+            val deeper = TouchScreens.depth(targetState) - TouchScreens.depth(initialState)
+            val push = TouchScreens.isPushed(targetState) && deeper > 0 &&
+                initialState !is Screen.About && initialState !is Screen.AddChats
+            val pop = TouchScreens.isPushed(initialState) && deeper < 0 &&
+                targetState !is Screen.About && targetState !is Screen.AddChats
+            val height = (heights[TouchScreens.key(initialState)] ?: 0f) + if (pop) -1f else 1f
+            heights[TouchScreens.key(targetState)] = height
+            val change = when {
+                // A pushed screen, over the page that opened it and popped back off:
+                // in from the end and out towards it.
                 (push || pop) && (reducedMotion || !moves) -> fadeIn(Motion.standard(Motion.Fast)) togetherWith fadeOut(Motion.standard(Motion.Fast))
                 push || pop -> {
                     val sign = if (push) endSign else -endSign
@@ -434,11 +455,11 @@ internal fun PhonePages(
                         fadeIn(Motion.standard(Motion.Normal)) +
                             slideInHorizontally(Motion.standard(Motion.Normal)) { width -> sign * width / TouchScreens.PUSH_PART }
                         ) togetherWith (
-                        fadeOut(Motion.standard(Motion.Fast)) +
+                        fadeOut(Motion.standard(Motion.Normal)) +
                             slideOutHorizontally(Motion.standard(Motion.Normal)) { width -> -sign * width / TouchScreens.PUSH_PART }
                         )
                 }
-                // A chat and About open and close with no travel: only the page that lands fades in.
+                // About and the Add chats picker open and close with no travel: only the page that lands fades in.
                 from == null || to == null -> fadeIn(Motion.standard(Motion.Fast)) togetherWith ExitTransition.None
                 // Between tabs the slide is Full only; reduced motion is in it.
                 reducedMotion || !moves -> fadeIn(Motion.standard(Motion.Fast)) togetherWith fadeOut(Motion.standard(Motion.Fast))
@@ -447,10 +468,37 @@ internal fun PhonePages(
                         slideInHorizontally(Motion.standard(Motion.Normal)) { width -> (if (to >= from) width else -width) / TouchScreens.SLIDE_PART }
                     ) togetherWith com.tmplayer.ui.browse.barPageExit()
             }
+            change.apply { targetContentZIndex = height }
         },
         label = "phoneScreen",
-        content = content,
-    )
+    ) { shown ->
+        val key = TouchScreens.key(shown)
+        // The gesture's progress goes back to nought only once the page that landed is at rest.
+        val landed = transition.currentState == androidx.compose.animation.EnterExitState.Visible &&
+            transition.targetState == androidx.compose.animation.EnterExitState.Visible
+        LaunchedEffect(landed, resting) {
+            if (landed && !resting && key == TouchScreens.key(screen) && key != gestured[0]) pageBack?.floatValue = 0f
+        }
+        val shrink = if (key == gestured[0]) pageBack?.floatValue ?: 0f else 0f
+        androidx.compose.foundation.layout.Box(Modifier.pageBackScale(shrink, reducedMotion || !moves)) { content(shown) }
+    }
+}
+
+/**
+ * The page a Back gesture left, opened again before the change ended, is the one [gestured] names,
+ * so nothing else would give it its full size back.
+ */
+@Composable
+private fun ReopenedPageRests(
+    current: String,
+    gestured: Array<String>,
+    resting: Boolean,
+    pageBack: androidx.compose.runtime.MutableFloatState?,
+) {
+    val away = remember { booleanArrayOf(false) }
+    if (resting) away[0] = false else if (current != gestured[0]) away[0] = true
+    val back = !resting && away[0] && current == gestured[0]
+    LaunchedEffect(back) { if (back) pageBack?.floatValue = 0f }
 }
 
 /**
@@ -2348,7 +2396,7 @@ private fun Root() {
                     autoOpened = true
                     screen = current.back
                 }
-                com.tmplayer.ui.components.PredictivePageBack(pageBack, onBack = leaveChat)
+                com.tmplayer.ui.components.PredictivePageBack(pageBack, keepOnBack = true, onBack = leaveChat)
                 // Another chat is another screen (WP-94): its own remembered state, shelf and scroll,
                 // so nothing of the chat left shows under the new chat's header.
                 androidx.compose.runtime.key(current.chat.id) {
@@ -2458,7 +2506,7 @@ private fun Root() {
                     if (tvBar && settingsCameFrom is Screen.Downloads) tvBarHold++
                     screen = settingsCameFrom
                 }
-                com.tmplayer.ui.components.PredictivePageBack(pageBack, onBack = leaveSettings)
+                com.tmplayer.ui.components.PredictivePageBack(pageBack, keepOnBack = true, onBack = leaveSettings)
                 val lock = appLock
                 // With no PIN there is nothing to ask, and a PIN set from inside Settings must not
                 // lock the viewer out of the page they set it on.
@@ -2513,7 +2561,7 @@ private fun Root() {
                     com.tmplayer.ui.browse.HomeFolderReturn.back()
                     screen = Screen.Chats
                 }
-                com.tmplayer.ui.components.PredictivePageBack(pageBack, onBack = leaveFolder)
+                com.tmplayer.ui.components.PredictivePageBack(pageBack, keepOnBack = true, onBack = leaveFolder)
                 androidx.compose.runtime.key(current.id) {
                     com.tmplayer.ui.browse.FolderRoute(
                         folderId = current.id,
@@ -2555,7 +2603,7 @@ private fun Root() {
 
             is Screen.About -> {
                 val leaveAbout = { screen = Screen.Settings }
-                com.tmplayer.ui.components.PredictivePageBack(pageBack, onBack = leaveAbout)
+                com.tmplayer.ui.components.PredictivePageBack(pageBack, keepOnBack = true, onBack = leaveAbout)
                 AboutScreen(onBack = leaveAbout)
             }
 
@@ -2693,15 +2741,14 @@ private fun Root() {
                         }
                     },
                 ) {
-                    PhonePages(screen, pickedTab, reducedMotion, endSign) { shown ->
+                    PhonePages(screen, pickedTab, reducedMotion, endSign, pageBack) { shown ->
                         val key = TouchScreens.key(shown)
                         com.tmplayer.PerfLeaving({ transition.targetState == androidx.compose.animation.EnterExitState.PostExit }) {
                             holder.SaveableStateProvider(key) {
                                 CompositionLocalProvider(LocalTouchPageKey provides key) {
                                     com.tmplayer.ui.browse.ListPickerHost(watchedStore.lists, toast) {
                                         androidx.compose.foundation.layout.Box(
-                                            Modifier.pageBackScale(pageBack.floatValue, com.tmplayer.ui.theme.rememberReducedMotion())
-                                                .deafWhile { transition.targetState == androidx.compose.animation.EnterExitState.PostExit },
+                                            Modifier.deafWhile { transition.targetState == androidx.compose.animation.EnterExitState.PostExit },
                                         ) { screens(shown) }
                                     }
                                 }

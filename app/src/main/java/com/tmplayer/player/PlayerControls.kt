@@ -1292,7 +1292,9 @@ class PlayerControls(
      * the start over the bar, the second line over the name; on a phone in the top bar beside back,
      * the second line under the name ([titleOnTop]).
      */
-    fun setTitle(name: String, detail: String) {
+    fun setTitle(name: String, detail: String, keepEnd: Boolean = false) {
+        // A name too long for the line is cut in its middle when it ends in the year, which stays.
+        title.ellipsize = if (keepEnd) android.text.TextUtils.TruncateAt.MIDDLE else android.text.TextUtils.TruncateAt.END
         title.text = name
         title.visibility = if (name.isBlank()) View.GONE else View.VISIBLE
         showDetail(detail)

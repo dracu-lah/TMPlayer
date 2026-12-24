@@ -128,7 +128,7 @@ object SameVideo {
             // The newest file of each number, in order; pieces far apart in size are not one cut.
             val numbered = set.mapNotNull { candidate -> candidate.second.part?.let { it to candidate.first } }
             val ordered = numbered.groupBy({ it.first }, { it.second }).sortedByKey().values.map { it.first() }
-            if (ordered.size > 1 && alikeInSize(ordered)) {
+            if (ordered.size > 1 && (alikeInSize(ordered) || timeCut(ordered))) {
                 listOf(Candidate(ordered, split = true, durationOf))
             } else {
                 ordered.map { Candidate(listOf(it), split = false, durationOf) }
@@ -211,6 +211,10 @@ object SameVideo {
     // "Part 2 of 3" is read by PART_WORD.
     private val PART_OF = Regex("""(?:[(\[]\s*|^\s*)(\d{1,2})\s+of\s+(\d{1,2})(?:\s*[)\]]|\s*$)""", RegexOption.IGNORE_CASE)
 
+    /** "Name.part001.mkv" files that are each a whole video: one upload cut by time, of any sizes. */
+    private fun timeCut(pieces: List<MediaItem>): Boolean =
+        pieces.all { it.splitPiece?.certain == false } && SplitPieces.wholeVideos(pieces)
+
     /** Pieces of one cut are about the same size: none more than twice another. Unknown sizes pass. */
     private fun alikeInSize(pieces: List<MediaItem>): Boolean {
         val sizes = pieces.map { it.sizeBytes }.filter { it > 0 }
@@ -234,6 +238,8 @@ object SameVideo {
             }
         }
         if (!a.split && !b.split && a.lead.fileId != 0 && a.lead.fileId == b.lead.fileId) return true
+        // One name Telegram cut, two sizes: maybe two episodes that lost their numbers.
+        if (!a.split && !b.split && SplitPieces.cutTwins(a.lead, b.lead)) return false
         // Two parts of one video are two files to watch, never copies (HX99): "S01E05 Part 1" and
         // "Part 2", "(1 of 2)" and "(2 of 2)", or one file name under the captions "Part 1" and
         // "Part 2". Their lengths agree and their names otherwise match, so without this the second

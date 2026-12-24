@@ -76,8 +76,13 @@ class HomeKeepsPlaceAcrossScreensTest {
     /** The headings on screen and where: a row kept composed above the screen reports its top as 0. */
     private fun places() = (1..8).map { "Row $it" }.mapNotNull { name -> top(name)?.takeIf { it > 0f }?.let { name to it } }
 
+    /** The headings and the card above the end: under the cards asked at the end, no heading need be left on screen. */
+    private fun placesAtEnd() = places() + listOfNotNull(
+        com.tmplayer.i18n.L.messages.homeFavouritesStar.let { hint -> top(hint)?.takeIf { it > 0f }?.let { hint to it } },
+    )
+
     /** Home over eight rows, scrolled down past its first; [carousel]: under a carousel, the first video on the phone. */
-    private fun showScrolled(carousel: Boolean): List<Pair<String, Float>> {
+    private fun showScrolled(carousel: Boolean, hint: Boolean = false, toEnd: Boolean = false): List<Pair<String, Float>> {
         FormFactor.override(false)
         Motion.reduced = true
         val rows = buildList {
@@ -110,11 +115,20 @@ class HomeKeepsPlaceAcrossScreensTest {
             }
         }
         rule.waitForIdle()
-        repeat(if (carousel) 4 else 2) {
+        repeat(if (toEnd) 14 else if (hint) 8 else if (carousel) 4 else 2) {
             rule.onRoot().performTouchInput { swipeUp(startY = height * 0.7f, endY = height * 0.35f, durationMillis = 600) }
             rule.waitForIdle()
         }
-        return places().also { assertTrue("scrolled past Row 1: $it", it.isNotEmpty() && it.first().first != "Row 1") }
+        if (hint) {
+            // The card shows once the store answered: scroll on to the end under it.
+            rule.waitUntil(5_000) { rule.onAllNodesWithText("Not now").fetchSemanticsNodes().isNotEmpty() }
+            rule.onRoot().performTouchInput { swipeUp(startY = height * 0.7f, endY = height * 0.2f, durationMillis = 600) }
+            rule.waitForIdle()
+        }
+        // At the very end no heading is on screen: that test reads the cards instead.
+        if (toEnd) return emptyList()
+        val seen = if (hint) placesAtEnd() else places()
+        return seen.also { assertTrue("scrolled past Row 1: $it", it.isNotEmpty() && it.first().first != "Row 1") }
     }
 
     private fun leaveAndReturn(leave: () -> Unit, back: () -> Unit) {
@@ -141,9 +155,30 @@ class HomeKeepsPlaceAcrossScreensTest {
     }
 
     @Test
+    fun `Home left at its very end, under a closable card, is where it was after a folder's page`() {
+        val seen = showScrolled(carousel = false, hint = true)
+        leaveAndReturn({ screen = Screen.Folder(3) }, { screen = Screen.Chats })
+        assertEquals(seen, placesAtEnd())
+    }
+
+    @Test
     fun `Home is where it was left after Continue watching's See all`() {
         val seen = showScrolled(carousel = true)
         leaveAndReturn({ tab = BrowseSection.of(BrowseTab.History) }, { tab = BrowseSection.of(BrowseTab.Home) })
         assertEquals(seen, places())
+    }
+
+    /** The card under the last row ("Star a chat...") is read from the store after the page is drawn. */
+    @Test
+    fun `Home's very end stays put after a folder's page, under the card that says how to star a chat`() {
+        showScrolled(carousel = false, toEnd = true)
+        val hint = com.tmplayer.i18n.L.messages.homeFavouritesStar
+        rule.waitUntil(5_000) { rule.onAllNodesWithText(hint).fetchSemanticsNodes().isNotEmpty() }
+        rule.onRoot().performTouchInput { swipeUp(startY = height * 0.7f, endY = height * 0.2f, durationMillis = 600) }
+        rule.waitForIdle()
+        val seen = top(hint)
+        assertTrue("the card is on screen: $seen", seen != null && seen > 0f)
+        leaveAndReturn({ screen = Screen.Folder(3) }, { screen = Screen.Chats })
+        assertEquals(seen, top(hint))
     }
 }

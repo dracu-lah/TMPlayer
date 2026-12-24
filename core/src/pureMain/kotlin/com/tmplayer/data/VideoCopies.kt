@@ -146,7 +146,9 @@ object VideoCopies {
         val merged = TitleMerge.merge(claims)
         val wanted = merged.keys[self.id] ?: key
         return pool.filter { item ->
-            item.id != here.id && item.pieces.none { it.id == here.id } &&
+            item.id != here.id && item.pieces.none { it.id == here.id } && !SplitPieces.cutTwins(here, item) &&
+                // The other files of the cut name a proven RAR set came from.
+                !(here.splitPiece?.rarVolume == true && MediaText.looksCut(item.fileName) && item.fileName.equals(here.splitPiece?.base, ignoreCase = true)) &&
                 (playing == null || item.splitPiece?.let { item.chatId to it.key } != playing) &&
                 (item.pieces.isEmpty() || SplitPieces.report(item.pieces).playable > 0) &&
                 (merged.keys[item.id] ?: keyOf(whole(item))) == wanted

@@ -95,4 +95,5 @@ export {
     syncPutPick,
 } from './store/sync.ts'
 export { loadSettings } from './store/load.ts'
+export { followUpgrades, carriedAdded } from './store/upgrades.ts'
 export { clearAll } from './store/clear.ts'

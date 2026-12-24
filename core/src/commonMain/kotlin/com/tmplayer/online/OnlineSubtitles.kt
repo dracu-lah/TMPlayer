@@ -263,6 +263,7 @@ class OnlineSubtitles(
 
         val queries = buildList {
             target.hash?.let { add("os|hash:$it$tail" to OpenSubtitlesApi.Query(hash = it, languages = languages, includeMachine = machine)) }
+            idQuery(target, parsed, languages, machine)?.let { add("os|id:${idKey(it)}|${parsed.season}|${parsed.episode}$tail" to it) }
             // OpenSubtitles answers a title under three letters with a 400, "Query is too short".
             if (name.length >= MIN_QUERY) {
                 add(
@@ -283,7 +284,8 @@ class OnlineSubtitles(
         // Nor does an answer in other languages only: the hash query often finds English alone,
         // and the name query may still hold the first wanted language.
         fun inWanted(found: List<SubtitleHit>): Boolean = found.any { iso1(it.language) == languages[0] }
-        fun settles(found: List<SubtitleHit>): Boolean = inWanted(relevant(found, parsed))
+        // An answer to an id settles only when its title agrees, so a wrong poster never ends the search.
+        fun settles(found: List<SubtitleHit>): Boolean = inWanted(found.filter { agrees(it, parsed) })
         if (keyRefused(a)) {
             problem = SubtitleNotice.Unavailable
         } else {
@@ -298,9 +300,11 @@ class OnlineSubtitles(
                 }
                 when (val reply = withBackoff { api.search(query, a.host) }) {
                     is Reply.Ok -> {
-                        cache.putSearch(key, reply.value)
-                        hits = (hits + reply.value).distinctBy { it.id }
-                        if (settles(reply.value)) break
+                        val byId = query.tmdb != null || query.imdb != null
+                        val found = if (byId) reply.value.map { it.copy(byId = true) } else reply.value
+                        cache.putSearch(key, found)
+                        hits = (hits + found).distinctBy { it.id }
+                        if (settles(found)) break
                     }
                     Reply.Forbidden, Reply.Unauthorized -> {
                         refuseKey()
@@ -327,7 +331,7 @@ class OnlineSubtitles(
         // hand over a file today.
         var subdlProblem: SubtitleNotice? = null
         val fallback = a.subdlKey.isNotBlank() && !a.subdlRefused && name.isNotBlank() &&
-            (hits.isEmpty() || !inWanted(relevant(hits, parsed)) || problem != null || a.quotaUsed(now()) || a.anonQuotaUsed(now()))
+            (hits.isEmpty() || !settles(hits) || problem != null || a.quotaUsed(now()) || a.anonQuotaUsed(now()))
         if (fallback) {
             val key = "subdl|${name.lowercase(Locale.ROOT)}|${parsed.season}|${parsed.episode}$tail"
             val cached = cache.search(key)
@@ -352,6 +356,7 @@ class OnlineSubtitles(
         val order = languages.withIndex().associate { (i, code) -> code to i }
         val sorted = relevant(hits, parsed).sortedWith(
             compareByDescending<SubtitleHit> { it.hashMatch }
+                .thenBy { it.byId && !agrees(it, parsed) }
                 .thenByDescending { relevance(it, parsed) }
                 .thenBy { order[iso1(it.language)] ?: order.size }
                 .thenBy { it.provider.ordinal }
@@ -814,19 +819,45 @@ class OnlineSubtitles(
      * A title with no Latin letters in it ("ഹാർബർ നോട്ട്സ്") cannot be compared with release
      * names, which are written in Latin letters, so nothing is dropped for one of those.
      */
-    private fun relevant(hits: List<SubtitleHit>, parsed: ParsedName): List<SubtitleHit> {
+    private fun relevant(hits: List<SubtitleHit>, parsed: ParsedName): List<SubtitleHit> =
+        hits.filter { it.byId || agrees(it, parsed) }
+
+    /** Whether [hit]'s title reads as this video's, or nothing here can tell. */
+    private fun agrees(hit: SubtitleHit, parsed: ParsedName): Boolean {
         val title = titleWords(parsed.title)
-        if (title.none { word -> word.any { it in 'a'..'z' } }) return hits
-        return hits.filter { hit ->
-            if (hit.hashMatch || hit.provider != SubtitleProvider.OpenSubtitles) return@filter true
-            val theirs = releaseTitle(hit)
-            if (hit.featureTitle.isBlank()) return@filter title.any { it in theirs }
-            // OpenSubtitles' own filing: the show or film has to be this one, word for word, or
-            // one name has to hold the other whole ("Thor & Loki Blood Brothers" stays, ranked
-            // under "Loki"; "Entourage" goes, whatever its release group is called).
-            title.any { it in theirs } && (theirs.containsAll(title) || title.containsAll(theirs))
-        }
+        if (title.none { word -> word.any { it in 'a'..'z' } }) return true
+        if (hit.hashMatch || hit.provider != SubtitleProvider.OpenSubtitles) return true
+        val theirs = releaseTitle(hit)
+        if (hit.featureTitle.isBlank()) return title.any { it in theirs }
+        // OpenSubtitles' own filing: the show or film has to be this one, word for word, or
+        // one name has to hold the other whole ("Thor & Loki Blood Brothers" stays, ranked
+        // under "Loki"; "Entourage" goes, whatever its release group is called).
+        return title.any { it in theirs } && (theirs.containsAll(title) || title.containsAll(theirs))
     }
+
+    /**
+     * The search by the video's TMDB or IMDb id, or null without a well formed one. A show's id is
+     * asked only for a numbered episode, and a film's never for one: the other way round the id
+     * names something else.
+     */
+    private fun idQuery(target: SubtitleTarget, parsed: ParsedName, languages: List<String>, machine: Boolean): OpenSubtitlesApi.Query? {
+        if (!target.searchById || target.show != (parsed.episode != null)) return null
+        val tmdb = target.tmdb?.let { TMDB_ID.matchEntire(it.trim())?.groupValues?.get(1) }
+        val imdb = target.imdb?.let { IMDB_TITLE_ID.matchEntire(it.trim().lowercase(Locale.ROOT))?.groupValues?.get(1) }
+        if (tmdb == null && imdb == null) return null
+        return OpenSubtitlesApi.Query(
+            tmdb = tmdb,
+            imdb = imdb.takeIf { tmdb == null },
+            show = target.show,
+            season = parsed.season.takeIf { target.show },
+            episode = parsed.episode,
+            languages = languages,
+            includeMachine = machine,
+        )
+    }
+
+    private fun idKey(query: OpenSubtitlesApi.Query): String =
+        (if (query.show) "show:" else "film:") + (query.tmdb?.let { "tmdb$it" } ?: "imdb${query.imdb}")
 
     /**
      * The words of the title a hit is for. OpenSubtitles' own filing ([SubtitleHit.featureTitle])
@@ -1001,8 +1032,9 @@ class OnlineSubtitles(
         }
 
         /**
-         * Groups [hits] by normalized language code, placing languages in [order] first and sorting
-         * hash matches ("Fits this file") ahead of other hits within each group.
+         * Groups [hits] by normalized language code, placing languages in [order] first. Within a
+         * group hash matches ("Fits this file") lead and the rest keep the order they came in,
+         * which is [search]'s: the right title and episode before the more downloaded one.
          */
         fun groupByLanguage(
             hits: List<SubtitleHit>,
@@ -1018,7 +1050,7 @@ class OnlineSubtitles(
             return byLang.entries
                 .sortedWith(compareBy<Map.Entry<String, MutableList<SubtitleHit>>> { rank[it.key] ?: Int.MAX_VALUE }.thenBy { languageName(it.key) })
                 .map { (code, list) ->
-                    code to list.sortedWith(compareByDescending<SubtitleHit> { it.hashMatch }.thenByDescending { it.downloads })
+                    code to list.sortedByDescending { it.hashMatch }
                 }
         }
 
@@ -1030,6 +1062,10 @@ class OnlineSubtitles(
         )
 
         private const val MAX_LANGUAGES = 5
+
+        /** A TMDB id, and an IMDb title id: the digits as OpenSubtitles takes them, no leading zeros. */
+        private val TMDB_ID = Regex("0*([1-9]\\d{0,9})")
+        private val IMDB_TITLE_ID = Regex("tt0*([1-9]\\d{0,9})")
 
         /** A track or UI language as OpenSubtitles' two letter code; Portuguese keeps its two kinds. */
         fun iso1(code: String?): String? {

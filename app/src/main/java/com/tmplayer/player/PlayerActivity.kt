@@ -450,6 +450,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** The lines on screen, for a [subtitleTwin] that comes up while one is showing. */
     private var shownCues: List<Cue> = emptyList()
 
+    /** How far a phone's centre buttons stand raised for the lines, and the screen height it was measured on. */
+    private var centreRaised = 0
+    private var centreRaisedIn = 0
+
     /** The lines on screen as the track gave them, fitted again when the look changes. */
     private var trackCues: List<Cue> = emptyList()
 
@@ -1572,9 +1576,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // file, since stopping the player leaves TDLib fetching (3.5 MB/s on the 1 GB TV after the
         // sheet was up, 2026-10-23).
         player?.stop()
-        if (fileId > 0 && !OfflineDownloads.isDownloading(fileId)) {
+        if (fileId > 0) {
             val id = fileId
-            lifecycleScope.launch { Td.cancelDownload(id) }
+            lifecycleScope.launch { cancelUnlessFetching(id) { Td.cancelDownload(id) } }
         }
         decoderPlan = null
         beyondDevice = true
@@ -2087,6 +2091,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** The subtitle tracks as last written to the log, and whether their first lines have been. See [logSubtitleTracks]. */
     private var subtitleLogLine: String? = null
     private var firstCuesLogged = false
+
+    private val titleHost by lazy { PlayerTitleHost(lifecycleScope) }
 
     /** What the track choice is filed under: the series name, or this video's own. */
     private val seriesKey: String
@@ -4635,15 +4641,13 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      */
     private fun renderControlsTitle() {
         val here = currentItem()
-        val parsed = SeriesShelf.episodeOf(here)
         val episode = _episodes.value.current ?: EpisodeNeighbours.tagOf(here)
-        val name = (episode?.show ?: parsed.title).ifBlank { parsed.title }.ifBlank { mediaTitle }
         val detail = listOfNotNull(
             episode?.label,
             // The chat, as YouTube names the channel: the length and size belong in Playback details.
             chatTitle.ifBlank { mediaSubtitle }.takeIf { it.isNotBlank() },
         ).joinToString(DOT_SEPARATOR)
-        controls?.setTitle(name, detail)
+        titleHost.show(controls, here, episode, detail)
     }
 
     /**
@@ -5465,6 +5469,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
         subtitleView.setCues(cues)
         subtitleTwin?.setCues(cues)
+        // A taller line than the row came up over may need the centre buttons higher.
+        if (controlsUp && !FormFactor.isTv(this)) liftSubtitles()
     }
 
     /** Fits the subtitles again after 3D changed, as the picture's next layout would. */
@@ -5681,13 +5687,15 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         waitingForWholeFilm = true
         showStatus(L.playerDownloadingWhole)
         val session = Td.awaitConnectedSession()
-        val result = session.client.downloadFile(
-            fileId = fileId,
-            priority = DOWNLOAD_PRIORITY,
-            offset = DownloadRequest.FETCH_FROM,
-            limit = 0,
-            synchronous = true,
-        )
+        val result = com.tmplayer.data.OfflineDownloads.playerFetching(fileId) {
+            session.client.downloadFile(
+                fileId = fileId,
+                priority = DOWNLOAD_PRIORITY,
+                offset = DownloadRequest.FETCH_FROM,
+                limit = 0,
+                synchronous = true,
+            )
+        }
         waitingForWholeFilm = false
         val error = result.errorMessage
         if (error != null) {
@@ -8034,10 +8042,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // missing is looked for in the chat before it is said to be missing.
         val given = pieces
         val whole = !fresh && given.size > 1 && com.tmplayer.data.SplitPieces.report(given).complete
-        if (!whole && (given.isNotEmpty() || com.tmplayer.data.SplitPieces.pieceOf(mediaFileName) != null)) {
+        if (!whole && (given.isNotEmpty() || com.tmplayer.data.SplitPieces.pieceOf(mediaFileName) != null ||
+                com.tmplayer.data.SplitPieces.bareNumber(mediaFileName) == 1 || com.tmplayer.data.SplitPieces.maybeCutRar(mediaFileName))
+        ) {
             val repository = ChatRepository(client)
             val found = com.tmplayer.data.runCatchingCancellable {
-                com.tmplayer.data.SplitPieces.lookUp(currentItem(), known = given, beyondLast = fresh) { query, cursors ->
+                com.tmplayer.data.SplitPieces.lookUp(currentItem(), known = given, beyondLast = fresh, head = repository::headOf) { query, cursors ->
                     com.tmplayer.data.runCatchingCancellable { repository.mediaPage(chatId, cursors, query = query, topicId = mediaTopicId) }.getOrNull()
                 }
             }.getOrNull().orEmpty()
@@ -8274,11 +8284,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun stopPieceDownloads() {
         val ids = heldPieceIds.ifEmpty { pieceBounds.map { it.first } }
         for (id in ids) {
-            if (OfflineDownloads.isDownloading(id)) continue
             App.backgroundScope.launch {
                 if (WatchCache.isPlaying(id)) return@launch
                 if (Td.localFileAvailability(id) == LocalFileAvailability.Complete) return@launch
-                val _ = runCatchingCancellable { Td.cancelDownload(id) }.logFailure("PlayerActivity", "cancelDownload")
+                cancelUnlessFetching(id) { Td.cancelDownload(id) }
             }
         }
     }
@@ -8521,7 +8530,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 autoplay = autoplay,
                 nextUpDismissed = nextUpDismissed,
                 sleepAtTheEnd = sleepAtTheEnd,
-                askBeforeAutoplay = StillWatching.askBeforeAutoplay(autoplayedInARow),
+                askBeforeAutoplay = asksBeforeAutoplay(),
                 nextUpShown = nextUpShown,
                 unseen = unseen,
             )
@@ -8537,7 +8546,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     return@launch
                 }
                 BackgroundPlayback.AtTheEnd.AskFirst -> {
-                    askStillWatching(L.playerStillWatchingAutoplay(StillWatching.AUTOPLAY_LIMIT), next)
+                    val why = if (autoplayedInARow >= StillWatching.AUTOPLAY_LIMIT) {
+                        L.playerStillWatchingAutoplay(StillWatching.AUTOPLAY_LIMIT)
+                    } else {
+                        L.playerStillWatchingIdle
+                    }
+                    askStillWatching(why, next)
                     return@launch
                 }
                 is BackgroundPlayback.AtTheEnd.Next -> Unit
@@ -8577,7 +8591,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         autoplay = com.tmplayer.data.PlayAll.playsOn(playAllMode, autoplayNext),
         nextUpDismissed = nextUpDismissed,
         sleepAtTheEnd = sleepAtTheEnd,
-        askBeforeAutoplay = StillWatching.askBeforeAutoplay(autoplayedInARow),
+        askBeforeAutoplay = asksBeforeAutoplay(),
         nextUpShown = nextUpShown,
         unseen = true,
     ) is BackgroundPlayback.AtTheEnd.Next
@@ -8902,13 +8916,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val ids = withTimeoutOrNull(3_000) {
             withContext(Dispatchers.IO) { OnlineMetadata.current?.idsFor(currentItem()) }
         } ?: com.tmplayer.online.VideoIds()
-        return SubtitleTarget(
-            fileName = mediaTitle,
-            sizeBytes = size,
+        return onlineSubtitleTarget(mediaFileName, mediaTitle, mediaCaption, size).copy(
             hash = hash,
             languages = OnlineSubtitles.languagesFor(tracks.textLanguage, trackPrefsNow.subtitleLanguages),
             imdb = ids.imdb,
             tmdb = ids.tmdb,
+            show = ids.show,
             durationMs = player?.duration?.takeIf { it > 0 && it != C.TIME_UNSET },
         )
     }
@@ -11235,12 +11248,23 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 if (sleepAt in 1..now) {
                     sleepAt = 0L
                     askStillWatching(L.playerStillWatchingSleep, next = null)
-                } else if (exo.isPlaying && StillWatching.askAfterIdle(now - lastInputAt)) {
+                } else if (exo.isPlaying && asksInTheMiddle(exo, now - lastInputAt)) {
                     askStillWatching(L.playerStillWatchingIdle, next = null)
                 }
             }
         }
     }
+
+    /** "Still watching?" before another episode: after a run of them, or after hours without a press. */
+    private fun asksBeforeAutoplay(): Boolean =
+        StillWatching.askBeforeAutoplay(autoplayedInARow, SystemClock.elapsedRealtime() - lastInputAt)
+
+    /** [StillWatching.askAfterIdle] for what [exo] plays now. */
+    private fun asksInTheMiddle(exo: Player, idleMs: Long): Boolean = StillWatching.askAfterIdle(
+        idleMs,
+        leftMs = if (exo.isCurrentMediaItemLive) 0L else StillWatching.leftMs(exo.duration, exo.currentPosition),
+        repeats = repeatsAtTheEnd() || abLoop?.complete == true,
+    )
 
     /** Any key or touch is somebody watching. */
     override fun onUserInteraction() {
@@ -11270,7 +11294,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
         // Not [stopDownload], which leaves alone a file this player is still holding, as it is here.
         val id = fileId
-        if (!downloadComplete && id > 0 && !OfflineDownloads.isDownloading(id)) {
+        // Whatever its row says: the queue is held just below, and its stop leaves a file this
+        // player holds alone, so this is the only cancel it gets.
+        if (!downloadComplete && id > 0) {
             App.backgroundScope.launch { val _ = runCatchingCancellable { Td.cancelDownload(id) }.logFailure("PlayerActivity", "cancelDownload") }
         }
         downloadsHeldForTheCard = OfflineDownloads.active.value.values.filter { it.busy }.map { it.fileId }
@@ -11787,7 +11813,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     if (duration <= 0 || nextUpDismissed || repeatsAtTheEnd() || locked || inPictureInPicture) continue
                     // Autoplay is going to stop and ask, or the sleep timer to stop: nothing
                     // is starting in thirty seconds, so nothing says it is.
-                    if (sleepAtTheEnd || StillWatching.askBeforeAutoplay(autoplayedInARow)) continue
+                    if (sleepAtTheEnd || asksBeforeAutoplay()) continue
                     val position = exo.currentPosition
                     val left = duration - position
                     val credits = SkipSegments.creditsStart(skipCtl.segments(duration), duration)
@@ -12111,6 +12137,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             val bar = if (tv) null else {
                 SubtitleLift.barTop(root, findViewById(R.id.controls_timebar), cluster, (SubtitleLift.BAR_REACH_DP * density).toInt())
             }
+            val centre = findViewById<View>(R.id.controls_center)
             val place = SubtitleLift.place(
                 controlsUp = controlsUp,
                 pickerOpen = pickerOpen,
@@ -12119,7 +12146,19 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 room = if (tv) roomUnderCentre(lines = 1) else null,
                 gap = ((if (bar != null) SubtitleLift.BAR_GAP_DP else 8) * density).toInt(),
                 tv = tv,
+                linesHeight = if (tv || subtitleView.visibility != View.VISIBLE) {
+                    0
+                } else {
+                    SubtitleLift.linesHeight(shownCues, subtitleView.width, subtitleTextFraction() * subtitleView.height, subtitleScriptFace)
+                },
+                centreFoot = if (tv) null else SubtitleLift.centreFoot(root, centre, CENTRE_DISCS.map { findViewById(it) }),
+                maxCentreLift = (SubtitleLift.CENTRE_LIFT_DP * density).toInt(),
             )
+            // While the row is up the buttons only ever go higher, so they do not bob with each line.
+            val before = if (controlsUp && centreRaisedIn == root.height) centreRaised else 0
+            centreRaised = maxOf(before, place.centreLift)
+            centreRaisedIn = root.height
+            centre.riseTo(-centreRaised.toFloat(), com.tmplayer.ui.theme.Motion.Role.Part, entering = centreRaised > 0)
             for (view in listOfNotNull(subtitleView, subtitleTwin)) {
                 view.riseTo(-place.lift.toFloat(), com.tmplayer.ui.theme.Motion.Role.Part, entering = place.lift > 0)
                 view.moveTo(com.tmplayer.ui.theme.Motion.Role.Part, entering = place.lift > 0)
@@ -13473,15 +13512,13 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (downloadComplete) return
         val id = fileId
         if (id <= 0) return
-        // Not this one: a download the viewer asked to keep is being fetched by the service, and
-        // closing a player that happened to be watching the same file is not a reason to abandon
-        // it. Only the bytes this screen pulled in for itself are the player's to cancel.
-        if (OfflineDownloads.isDownloading(id)) return
         App.backgroundScope.launch {
             // Opened again straight away: the new player's download is the same file, and a late
             // cancel would stop it.
             if (WatchCache.isPlaying(id)) return@launch
-            val _ = runCatchingCancellable { Td.cancelDownload(id) }.logFailure("PlayerActivity", "cancelDownload")
+            // Not one the service is fetching this moment: closing a player that happened to watch
+            // it is no reason to abandon it.
+            cancelUnlessFetching(id) { Td.cancelDownload(id) }
         }
     }
 
@@ -13740,6 +13777,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     }
 
     companion object {
+        /** Pause and the two 10 s buttons, whose foot the raised subtitles stay under. */
+        private val CENTRE_DISCS = listOf(R.id.center_play_pause, R.id.center_seek_back_frame, R.id.center_seek_forward_frame)
+
         private const val CAST_RECHECK_MS = 60_000L
         private const val EXTRA_FILE_ID = "file_id"
 

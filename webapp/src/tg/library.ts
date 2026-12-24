@@ -4,7 +4,7 @@
 // gets the kept answer.
 import type { Message, TelegramClient } from '@mtcute/web'
 import { rules, type Rules, type Shelf, type ShelfTile, type Video } from '../rules'
-import { chatProtects, itemOf, photosAmong, rawOf, thumbnails, videoId } from './media'
+import { chatProtects, itemOf, mediaOf, photosAmong, rawOf, thumbnails, videoId } from './media'
 import { forgetChatTitles, noteChatTitle } from './hints'
 import { forgetSponsored, loadSponsored } from './sponsored'
 import { tally } from '../ui/searchTally'
@@ -15,6 +15,7 @@ import { versionsOf } from './episodeVersions'
 import { touchesFor } from './touchCache'
 import { createVideoCounter } from './counts'
 import { createGoneCheck, type Ref } from './goneCheck'
+import { cutSet } from './cutSet.ts'
 import { forgetDialogs } from './dialogs'
 import { forgetRecent } from './recent'
 import { forgetFolderPages } from './folderPage'
@@ -254,8 +255,8 @@ async function albumPhotosFor(tg: TelegramClient, r: Rules, s: ChatState, messag
         if (Date.now() - (s.albumsWithout.get(album) ?? -Infinity) < ALBUM_RETRY_MS) continue
         const raw = rawOf(msg, s.protected)
         const v = raw ? r.video(raw) : null
-        const m = msg.media
-        const framed = !!m && (m.type === 'video' || m.type === 'document') && m.thumbnails.length > 0
+        const m = mediaOf(msg)
+        const framed = !!m && m.thumbnails.length > 0
         if (v && r.wantsAlbum(v, framed)) anchors.set(album, msg)
     }
     let reads = 0
@@ -935,8 +936,7 @@ async function spelledAcross(
         ),
     )
     const found = answers.flat().filter((msg) => {
-        const m = msg.media
-        const name = m && (m.type === 'video' || m.type === 'document') ? (m.fileName ?? '') : ''
+        const name = mediaOf(msg)?.fileName ?? ''
         return r.chatSearchMatches(`${name} ${msg.text ?? ''}`, query)
     })
     // Of a video hit's album only the photo is wanted (its caption and picture).
@@ -1180,9 +1180,56 @@ export async function joinedFor(tg: TelegramClient, chatId: number, messageId: n
         const shelf = r.shelf([...s.videos.values()], 'Newest', 0, r.sizeLimits().ceiling, [], [])
         const tile = shelf.tiles.find((t) => t.kind === 'file' && t.pieces.includes(id))
         const own = s.items.get(id)
-        if (!tile || !own) return null
+        if (!tile || !own) return cutRarSet(tg, s, id)
         if (!tile.piecesFirstMissing || done(s) || round >= MORE_PAGES) return joinedItem(tile, own, s.items)
         await load(s, () => loadPage(tg, s))
+    }
+}
+
+/** A RAR whose name Telegram may have cut the part number out of (core's SplitPieces.maybeCutRar). */
+const CUT_RAR = /^.{56,}\.rar$/i
+
+/**
+ * The item for one file of a RAR set of one cut name, its parts numbered by their own headers
+ * (core's SplitPieces.provenSet), never by their place in the chat. Null when fewer than two prove
+ * a number, this one among them, or two sizes claim one number.
+ */
+async function cutRarSet(tg: TelegramClient, s: ChatState, id: string): Promise<VideoItem | null> {
+    const asked = s.videos.get(id)
+    const own = s.items.get(id)
+    const name = asked?.fileName.trim()
+    if (!asked || !own || !name || !CUT_RAR.test(name) || /[._ -]part\s?\d+\.rar$/i.test(name)) return null
+    // The message behind each file, fetched once; a failure ends the lookup (cutSet).
+    const messages = new Map<string, Message | null>()
+    const byNumber = await cutSet(
+        { id, size: asked.size },
+        {
+            files: () => [...s.videos.values()].filter((v) => v.fileName.trim().toLowerCase() === name.toLowerCase() && s.items.has(v.id)).map((v) => ({ id: v.id, size: v.size })),
+            done: () => done(s),
+            more: () => load(s, () => loadPage(tg, s)),
+            head: async (file) => {
+                if (!messages.has(file.id)) {
+                    const [msg] = (await tg.getMessages(s.id, s.videos.get(file.id)!.messageId)) as (Message | null)[]
+                    messages.set(file.id, msg)
+                }
+                const msg = messages.get(file.id)
+                if (!msg?.media || msg.media.type !== 'document') return null
+                return tg.downloadAsBuffer(msg.media, { limit: 4096 }).catch(() => null)
+            },
+        },
+    )
+    if (!byNumber) return null
+    const numbers = [...byNumber.keys()].sort((a, b) => a - b)
+    const total = numbers[numbers.length - 1]
+    // From part 1 up to the first gap plays.
+    let playable = 0
+    while (byNumber.has(playable + 1)) playable++
+    const files = Array.from({ length: playable }, (_, i) => s.items.get(byNumber.get(i + 1)!.id)!)
+    return {
+        ...own,
+        fileName: `${name.slice(0, -4)}.part${numbers[0]}.rar`,
+        size: [...byNumber.values()].reduce((n, p) => n + Math.max(0, p.size), 0),
+        joined: { files: files.map((p) => ({ key: p.key, size: p.size })), total, firstMissing: playable < total ? playable + 1 : 0 },
     }
 }
 
@@ -1214,6 +1261,14 @@ const watchKept = new Map<string, { version: number; view: string; info: WatchIn
  * EpisodeNeighbours, through WebRules' `steps`), or the chat's other cards when it is not an
  * episode. `steps` arranges the whole chat, so the answer is kept until the chat or the view changes.
  */
+/** The player's title line for a video (the apps' PlayerTitle); null when the message is gone. */
+export async function playerTitle(tg: TelegramClient, chatId: number, messageId: number, showName: string | null, renamed: string | null, matchTitle: string | null, matchYear: number | null): Promise<string | null> {
+    const r = await rules()
+    const s = await stateFor(tg, chatId)
+    const current = s.videos.get(`${chatId}:${messageId}`) ?? (await addMessage(tg, s, messageId))
+    return current ? r.playerTitle(current, showName, renamed, matchTitle, matchYear) : null
+}
+
 export async function watchInfo(tg: TelegramClient, chatId: number, messageId: number, view: ChatView): Promise<WatchInfo | null> {
     const r = await rules()
     rulesNow = r

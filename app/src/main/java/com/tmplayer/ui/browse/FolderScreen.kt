@@ -116,7 +116,7 @@ internal class FolderActions(
     /** Download season and Download unwatched on a show's page; null leaves them out. */
     val downloadSeason: ((SeasonDownloadRequest, String) -> Unit)? = null,
     /** A show's "Go to the chat". */
-    val openChat: ((Long) -> (() -> Unit)?) = { null },
+    val chatOpener: ((Long) -> (() -> Unit)?) = { null },
     val openHere: () -> Unit = {},
     val hide: () -> Unit = {},
     /** "Add folder", offered when none of the folder's chats is added. */
@@ -243,7 +243,7 @@ internal fun FolderRoute(
             downloadSeason = { request, chat ->
                 scope.launch { queueSeason(context, SettingsStore(context), request, byPress = true) { chat }?.let(onMessage) }
             },
-            openChat = { id -> chats.firstOrNull { it.id == id }?.let { chat -> { onOpenChat(chat) } } },
+            chatOpener = { id -> chats.firstOrNull { it.id == id }?.let { chat -> { onOpenChat(chat) } } },
             addFolder = { addWholeFolder(settings, it, onMessage) },
         ),
         rows = videoLayout == com.tmplayer.data.VideoLayout.Details,
@@ -658,7 +658,7 @@ internal fun FolderScreen(
             chatTitle = title(series.cover.chatId),
             onOpen = { openSeries.open(series) },
             onDismiss = { heldSeries = null },
-            onOpenChat = actions.openChat(series.cover.chatId),
+            onOpenChat = actions.chatOpener(series.cover.chatId),
         )
     }
     openSeries.series?.let { series ->
@@ -671,7 +671,7 @@ internal fun FolderScreen(
             onLongClick = { actions.hold(it, title(it.chatId)) },
             onDownload = actions.downloadSeason?.let { download -> { request -> download(request, chat) } },
             chatTitle = chat,
-            onOpenChat = actions.openChat(series.cover.chatId),
+            onOpenChat = actions.chatOpener(series.cover.chatId),
         )
     }
 

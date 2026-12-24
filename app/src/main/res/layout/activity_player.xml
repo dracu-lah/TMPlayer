@@ -11,19 +11,20 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
+    <!-- The transport controls, one design for both devices. See player_controls.xml. -->
+    <include layout="@layout/player_controls" />
+
     <!--
       Sits above the video but below any dialog. The bottom margin is overscan clearance: 48dp
       keeps descenders off a TV's crop boundary, and the overscan inset alone is 20dp. While the
-      transport row is up the activity lifts this view clear of it.
+      transport row is up the activity lifts this view clear of it. Drawn over the controls, whose
+      shades dimmed the lines; it takes no touch and no focus, so the buttons under it still do.
     -->
     <androidx.media3.ui.SubtitleView
         android:id="@+id/subtitles"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:layout_marginBottom="@dimen/player_subtitle_bottom" />
-
-    <!-- The transport controls, one design for both devices. See player_controls.xml. -->
-    <include layout="@layout/player_controls" />
 
     <!--
       Full-screen while the video opens.

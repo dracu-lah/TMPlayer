@@ -98,6 +98,15 @@ class ArtTintTest {
     }
 
     @Test
+    fun aPictureIsAveragedOnce() {
+        val bmp = solidBitmap(32, 32, Color.Red)
+        val first = averageArtBitmap(bmp)
+        // Repainted behind its back: a second read of the pixels would answer blue.
+        Canvas(bmp).drawRect(0f, 0f, 32f, 32f, Paint().apply { color = Color.Blue })
+        assertEquals(first, averageArtBitmap(bmp))
+    }
+
+    @Test
     fun rememberArtTintSnapsWhenMotionReducedAndComputesOncePerPageOnTvIncludingAsyncArrival() {
         Motion.television = true
         val redField = BackdropArt(field = solidBitmap(32, 32, Color(0xFFD32F2F)))

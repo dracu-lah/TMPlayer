@@ -5,7 +5,7 @@ package com.tmplayer.data
  * video, or a video like an archive. Pure and total: any bytes, empty or random, answer null or a kind.
  */
 object ArchiveSniff {
-    enum class Kind { Zip, Rar4, Rar5 }
+    enum class Kind { Zip, Rar4, Rar5, SevenZip }
 
     private val EBML = byteArrayOf(0x1A, 0x45, 0xDF.toByte(), 0xA3.toByte())
     private const val TS_SYNC: Byte = 0x47
@@ -16,11 +16,14 @@ object ArchiveSniff {
     private val RAR4 = byteArrayOf(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00)
     private val RAR5 = byteArrayOf(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00)
 
-    /** The archive [head] (a file's first bytes) opens as, or null when it is neither a ZIP nor a RAR. */
+    private val SEVEN_ZIP = byteArrayOf(0x37, 0x7A, 0xBC.toByte(), 0xAF.toByte(), 0x27, 0x1C)
+
+    /** The archive [head] (a file's first bytes) opens as, or null when it is no ZIP, RAR or 7z. */
     fun kind(head: ByteArray): Kind? = when {
         startsWith(head, RAR5) -> Kind.Rar5
         startsWith(head, RAR4) -> Kind.Rar4
         startsWith(head, ZIP) -> Kind.Zip
+        startsWith(head, SEVEN_ZIP) -> Kind.SevenZip
         else -> null
     }
 

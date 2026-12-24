@@ -653,6 +653,11 @@ fun SettingsScreen(
     // Filled by the first refresh, never read during composition: reading it is a blocking
     // statvfs().
     var disk by remember { mutableStateOf(DiskInfo.EMPTY) }
+    // The Storage page says what playing keeps here: the last video, or several while there is room.
+    var keepsSeveral by remember { mutableStateOf(false) }
+    LaunchedEffect(lowStorage, split.cachedBytes) {
+        keepsSeveral = withContext(Dispatchers.IO) { !WatchCache.keepsOne(context, split.cachedBytes) }
+    }
     var busy by remember { mutableStateOf<String?>(null) }
     var prompt by remember { mutableStateOf<Prompt?>(null) }
     val backup = rememberBackupActions(onPlan = { prompt = Prompt.Restore(it) }, say = { toast(it) })
@@ -2430,7 +2435,7 @@ fun SettingsScreen(
                     // rather than among them: it is a setting, and the Downloads page is the list).
                     // Turning it on is asked first; off deletes nothing.
                     sectionTitle { s.storageTidyTitle }
-                    item { FactRow(s.storageTidyRecent, s.storageTidyRecentValue, TmIcons.Play) }
+                    item { FactRow(s.storageTidyRecent, if (keepsSeveral) s.storageTidyRecentRoomValue else s.storageTidyRecentValue, TmIcons.Play) }
                     item { FactRow(s.storageTidyPictures, s.storageTidyPicturesValue, TmIcons.Image) }
                     switchItem {
                         ToggleRow(
@@ -2452,7 +2457,11 @@ fun SettingsScreen(
                     // phone also holds downloads the viewer deletes themselves.
                     settingsNote {
                         Text(
-                            if (touch) s.settingsStorageNotePhone else s.settingsStorageNoteTv,
+                            when {
+                                !touch -> s.settingsStorageNoteTv
+                                keepsSeveral -> s.settingsStorageNotePhoneRoom
+                                else -> s.settingsStorageNotePhone
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = Tone.muted,
                             modifier = Modifier.padding(horizontal = if (touch) 16.dp else 4.dp, vertical = 8.dp),

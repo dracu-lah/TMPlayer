@@ -31,6 +31,10 @@ data class SubtitleTarget(
     val tmdb: String? = null,
     /** The video's length when known, so a SubMaker translation can tell it has reached the end. */
     val durationMs: Long? = null,
+    /** [imdb] and [tmdb] are a show's, so only an episode of it can be asked for by them. */
+    val show: Boolean = false,
+    /** False once the viewer typed their own words: OpenSubtitles is then not asked by id. */
+    val searchById: Boolean = true,
 ) {
     /** What a SubMaker translation job is kept under for this video: its hash, else its name and size. */
     val videoKey: String get() = hash ?: "$fileName|$sizeBytes"
@@ -57,6 +61,8 @@ data class SubtitleHit(
     val featureSeason: Int? = null,
     val featureEpisode: Int? = null,
     val featureYear: Int? = null,
+    /** Found by the video's TMDB or IMDb id, so listed even under a title that reads differently. */
+    val byId: Boolean = false,
     /** MSone: who translated it, and their page (https only, blank when none). */
     val translator: String = "",
     val translatorUrl: String = "",
@@ -81,6 +87,7 @@ data class SubtitleHit(
         .put("hash", hashMatch)
         .put("hi", hearingImpaired)
         .put("machine", machine)
+        .apply { if (byId) put("by_id", true) }
         .put("feature", featureTitle)
         .apply {
             featureSeason?.let { put("feature_season", it) }
@@ -106,6 +113,7 @@ data class SubtitleHit(
                 hashMatch = o.optBoolean("hash"),
                 hearingImpaired = o.optBoolean("hi"),
                 machine = o.optBoolean("machine"),
+                byId = o.optBoolean("by_id"),
                 featureTitle = o.optString("feature"),
                 featureSeason = o.optInt("feature_season", 0).takeIf { it > 0 },
                 featureEpisode = o.optInt("feature_episode", 0).takeIf { it > 0 },

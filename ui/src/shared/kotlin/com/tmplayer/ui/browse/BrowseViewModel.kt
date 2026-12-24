@@ -17,7 +17,6 @@ import com.tmplayer.data.ChatSummary
 import com.tmplayer.data.ForumTopicSummary
 import com.tmplayer.data.arrangeChats
 import com.tmplayer.data.Failures
-import com.tmplayer.data.Fuzzy
 import com.tmplayer.data.MediaCursors
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.MediaPage
@@ -2305,7 +2304,7 @@ class MediaListViewModel(
     private fun keep(items: List<MediaItem>): List<MediaItem> {
         // A search names the video the viewer is after, so the size limits stand aside for it: an
         // episode a little smaller than its neighbours is exactly the one a viewer goes looking for.
-        if (query.isNotBlank()) return Fuzzy.rank(items, query) { it.searchText }
+        if (query.isNotBlank()) return com.tmplayer.data.ChatSearch.rank(items, query)
         val split = SizeFilter.split(items, minSizeBytes, maxSizeBytes) { it.sizeBytes }
         hiddenBySize += split.hidden
         return split.kept

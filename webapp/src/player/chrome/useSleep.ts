@@ -3,7 +3,7 @@
 import { createSignal, onCleanup, onMount } from 'solid-js'
 import { t } from '../../i18n'
 import { onGlobal } from '../../ui/globalInput'
-import { IDLE_LIMIT, noteInput, sleepState, watching } from '../extras'
+import { askAfterIdle, IDLE_LIMIT, msLeft, noteInput, sleepState, watching } from '../extras'
 
 export type StillWhy = 'idle' | 'autoplay' | 'sleep' | 'sleep_end'
 
@@ -11,7 +11,7 @@ export function useSleep(
     v: HTMLVideoElement,
     listen: (name: 'play' | 'pause', fn: () => void) => void,
     /** What the sheet says it did, and the sheet that asks "Still watching?". */
-    ui: { flash: (text: string) => void; ask: () => void },
+    ui: { flash: (text: string) => void; ask: () => void; repeating: () => boolean },
 ) {
     const [sleepAt, setSleepAt] = createSignal(sleepState.at)
     const [sleepEnd, setSleepEnd] = createSignal(sleepState.end)
@@ -87,9 +87,9 @@ export function useSleep(
         const left = IDLE_LIMIT - (Date.now() - watching.lastInput)
         idleTimer = window.setTimeout(() => {
             if (v.paused) return
-            if (Date.now() - watching.lastInput >= IDLE_LIMIT) askStill('idle')
+            if (askAfterIdle(Date.now() - watching.lastInput, msLeft(v.duration, v.currentTime), ui.repeating())) askStill('idle')
             else armIdle()
-        }, Math.max(1000, left))
+        }, left > 0 ? Math.max(1000, left) : 30_000) // past the limit and put off: look again, Repeat may come on
     }
     listen('play', armIdle)
     listen('pause', () => clearTimeout(idleTimer))

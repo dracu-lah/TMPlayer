@@ -209,6 +209,10 @@ private val LOCK_ON_OPEN = booleanPreferencesKey("app_lock_on_open")
 private val LOCK_BIOMETRIC = booleanPreferencesKey("app_lock_biometric")
 private val KIDS_LOCK = booleanPreferencesKey("kids_lock")
 private val KIDS_CHATS = stringSetPreferencesKey("kids_chats")
+// The upgrades carried, so none is carried twice: "<target>:<old>><new>" for the account's lists, and
+// Home's rows, which are the device's, apart. See [SettingsStore.followUpgrades].
+private val CHAT_UPGRADES = stringSetPreferencesKey("chat_upgrades")
+private val CHAT_UPGRADE_ROWS = stringSetPreferencesKey("chat_upgrade_rows")
 
 private val SETUP = stringPreferencesKey("setup")
 private val TOUR = stringPreferencesKey("tour")
@@ -1320,6 +1324,11 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             val key = chatId.toString()
             nowFavorite = if (current.remove(key)) false else current.add(key)
             prefs[FAVORITES] = current
+            // A star the viewer set on an upgraded group is theirs, not the carried one ([SyncDocuments.collect]).
+            val own = "own:$chatId"
+            val marks = prefs[CHAT_UPGRADES].orEmpty()
+            if (nowFavorite && chatId in upgradesDone(prefs, UpgradeTarget.Favorites).values) prefs[CHAT_UPGRADES] = marks + own
+            if (!nowFavorite && own in marks) prefs[CHAT_UPGRADES] = marks - own
             // When it was unstarred, for the sync (HX96 review); starred again, the time is no news.
             if (!nowFavorite) SyncRemovals.favourite(prefs, chatId) else prefs.remove(longPreferencesKey(SyncDocuments.FAVOURITE_REMOVAL_PREFIX + key))
             SyncRemovals.prune(prefs)
@@ -4208,9 +4217,101 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         notifyLaunchFlags(updated)
     }
 
+    /** The chats the kids lock allows, as stored, whether or not the lock is on. */
+    suspend fun kidsChatsNow(): Set<Long> = kidsChatsOf(prefs.data.first())
+
+    /** Where a chat's id is chosen: each is carried, and remembered, on its own. */
+    private enum class UpgradeTarget(val mark: String) { Added("added"), LeftOut("out"), Kids("kids"), Favorites("fav"), Chat("chat"), Rows("rows") }
+
+    private fun upgradesDone(prefs: Preferences, target: UpgradeTarget): Map<Long, Long> =
+        if (target == UpgradeTarget.Rows) {
+            ChatUpgrades.decode(prefs[CHAT_UPGRADE_ROWS].orEmpty())
+        } else {
+            val head = "${target.mark}:"
+            ChatUpgrades.decode(prefs[CHAT_UPGRADES].orEmpty().filter { it.startsWith(head) }.mapTo(HashSet()) { it.removePrefix(head) })
+        }
+
+    private fun setUpgradesDone(prefs: MutablePreferences, target: UpgradeTarget, done: Map<Long, Long>) {
+        if (target == UpgradeTarget.Rows) {
+            prefs[CHAT_UPGRADE_ROWS] = ChatUpgrades.encode(done)
+        } else {
+            val head = "${target.mark}:"
+            val others = prefs[CHAT_UPGRADES].orEmpty().filterNot { it.startsWith(head) }
+            prefs[CHAT_UPGRADES] = (others + ChatUpgrades.encode(done).map { head + it }).toSet()
+        }
+    }
+
+    private fun holdsChat(prefs: Preferences, target: UpgradeTarget, id: Long): Boolean = when (target) {
+        UpgradeTarget.Added -> AddedChats.decode(prefs[ADDED_CHATS]).any { it.id == id }
+        UpgradeTarget.LeftOut -> AddedFolders.decode(prefs[ADDED_FOLDERS]).any { id in it.leftOut }
+        UpgradeTarget.Kids -> id.toString() in prefs[KIDS_CHATS].orEmpty()
+        UpgradeTarget.Favorites -> id.toString() in prefs[FAVORITES].orEmpty()
+        UpgradeTarget.Chat ->
+            prefs[LAST_CHAT] == id || listOf(videoSortKey(id), videoFilterKey(id), videoFacetsKey(id)).any { prefs[it] != null }
+        UpgradeTarget.Rows ->
+            HomeOrder.chatKey(id).let { it in HomeOrder.parse(prefs[HOME_CHANNELS_ORDER]) || it in HomeOrder.parse(prefs[HOME_CHANNELS_OFF]) }
+    }
+
+    private fun carry(prefs: MutablePreferences, target: UpgradeTarget, links: Map<Long, Long>) {
+        when (target) {
+            UpgradeTarget.Added ->
+                prefs[ADDED_CHATS]?.let { prefs[ADDED_CHATS] = AddedChats.encode(ChatUpgrades.chats(AddedChats.decode(it), links)) }
+            // A group taken out of a followed folder stays out under its new id.
+            UpgradeTarget.LeftOut -> prefs[ADDED_FOLDERS]?.let { stored ->
+                writeFolders(prefs, AddedFolders.decode(stored).map { folder ->
+                    folder.copy(leftOut = folder.leftOut + links.filterKeys { it in folder.leftOut }.values)
+                })
+            }
+            UpgradeTarget.Kids -> prefs[KIDS_CHATS]?.let { prefs[KIDS_CHATS] = ChatUpgrades.ids(it, links) }
+            UpgradeTarget.Favorites -> prefs[FAVORITES]?.let { prefs[FAVORITES] = ChatUpgrades.ids(it, links) }
+            UpgradeTarget.Chat -> for ((old, new) in links) {
+                if (prefs[LAST_CHAT] == old) prefs[LAST_CHAT] = new
+                for (key in listOf(::videoSortKey, ::videoFilterKey, ::videoFacetsKey)) {
+                    prefs[key(old)]?.let { if (prefs[key(new)] == null) prefs[key(new)] = it }
+                }
+            }
+            UpgradeTarget.Rows -> for (rows in listOf(HOME_CHANNELS_ORDER, HOME_CHANNELS_OFF)) {
+                prefs[rows]?.let { prefs[rows] = HomeOrder.encode(ChatUpgrades.rowKeys(HomeOrder.parse(it), links)) }
+            }
+        }
+    }
+
+    /** What an upgrade is carried into: a change brings [followUpgrades] back, for an old id that arrived or a write that failed. */
+    override val upgradeTriggers: Flow<Any?> = read { prefs ->
+        listOf(
+            prefs[ADDED_CHATS], prefs[ADDED_FOLDERS], prefs[KIDS_CHATS], prefs[FAVORITES],
+            prefs[HOME_CHANNELS_ORDER], prefs[HOME_CHANNELS_OFF],
+        )
+    }.distinctUntilChanged()
+
+    /**
+     * Carries what was chosen for each upgraded group to its supergroup ([ChatUpgrades]): the added
+     * chats and those left out of followed folders, the kids lock's allowed chats, favourites, My
+     * channels, the chat opened last and the chat's own sort and filters. One edit. The old entries
+     * stay. A link is marked only where the old id was found and carried, so one that arrives later
+     * (an older device's choice, a backup) is still carried, and a removal after that is the
+     * viewer's. The choice's own time is left alone, as nobody chose anything now.
+     */
+    override suspend fun followUpgrades(links: Map<Long, Long>) {
+        prefs.edit { prefs ->
+            for (target in UpgradeTarget.entries) {
+                val done = upgradesDone(prefs, target)
+                val found = links.filter { (old, _) -> old !in done && holdsChat(prefs, target, old) }
+                if (found.isEmpty()) continue
+                carry(prefs, target, found)
+                setUpgradesDone(prefs, target, done + found)
+            }
+        }
+    }
+
     /** The chats the kids lock allows, replacing the last choice whole. */
     suspend fun setKidsChats(chats: Set<Long>) {
-        prefs.edit { it[KIDS_CHATS] = chats.map(Long::toString).toSet() }
+        prefs.edit { prefs ->
+            prefs[KIDS_CHATS] = chats.map(Long::toString).toSet()
+            // A parent who saw both chats and allowed this set has answered for them: nothing is added later.
+            val answered = ChatUpgrades.seen.value.filter { (old, new) -> old in chats || new in chats }
+            if (answered.isNotEmpty()) setUpgradesDone(prefs, UpgradeTarget.Kids, upgradesDone(prefs, UpgradeTarget.Kids) + answered)
+        }
     }
 
     /**
@@ -5542,7 +5643,15 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         val updated = prefs.edit { prefs ->
             val now = prefs.asMap().mapKeys { it.key.name }
             val written = writes(now)
+            // Upgrades whose old id a list no longer holds: if the restore brings it back, they are carried again.
+            val gone = UpgradeTarget.entries.associateWith { target ->
+                upgradesDone(prefs, target).filterKeys { !holdsChat(prefs, target, it) }
+            }
             for ((name, value) in written) prefs.putRaw(name, value)
+            for ((target, links) in gone) {
+                val back = links.keys.filterTo(HashSet()) { holdsChat(prefs, target, it) }
+                if (back.isNotEmpty()) setUpgradesDone(prefs, target, upgradesDone(prefs, target) - back)
+            }
             if (
                 now.isEmpty() &&
                 "theme_choice" !in written &&

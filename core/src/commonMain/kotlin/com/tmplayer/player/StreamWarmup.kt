@@ -50,6 +50,19 @@ object StreamWarmup {
     @Volatile
     var allowed: () -> Boolean = { false }
 
+    /**
+     * Whether [owner]'s download queue has been read, so a queued video is known as one. A platform
+     * that restores a queue sets this; one with no queue has nothing to wait for.
+     */
+    @Volatile
+    var queueRead: (owner: AccountStamp) -> Boolean = { true }
+
+    /** Waits up to [QUEUE_WAIT_MS] for [queueRead]; false is a skip, nothing is asked for. */
+    private suspend fun queueKnown(owner: AccountStamp): Boolean = withTimeoutOrNull(QUEUE_WAIT_MS) {
+        while (!queueRead(owner)) delay(QUEUE_POLL_MS)
+        true
+    } == true
+
     /** Whether Low storage mode is on, which keeps a warm-up to the head and the index only. */
     @Volatile
     var lowStorage: () -> Boolean = { false }
@@ -398,6 +411,7 @@ object StreamWarmup {
 
     private suspend fun runDcWarmup(owner: AccountStamp, candidates: List<MediaItem>, delayMs: Long) {
         if (delayMs > 0L) delay(delayMs)
+        if (!queueKnown(owner)) return
         if (!OwnedSessions.mayAct(owner) || !mayWarmDcsNow() || playingAny()) return
         val calls = openCalls(owner) ?: return
         for (item in candidates) {
@@ -407,7 +421,12 @@ object StreamWarmup {
             }
             if (doneAll) return
             val fileId = item.fileId
-            if (isClaimed(fileId) || OfflineDownloads.isDownloading(fileId)) continue
+            // By message as well: a restored row can hold the file id of an earlier run.
+            if (isClaimed(fileId) || OfflineDownloads.isDownloading(fileId) ||
+                OfflineDownloads.holdsMessage(item.chatId, item.messageId)
+            ) {
+                continue
+            }
             val file = calls.getFile(fileId).valueOrNull ?: continue
             if (file.local.isDownloadingCompleted) continue
             val actualSize = if (file.size > 0) file.size else file.expectedSize
@@ -535,6 +554,7 @@ object StreamWarmup {
         mode: Mode,
         canBeSaved: Boolean?,
     ) {
+        if (!queueKnown(owner)) return
         val started = System.currentTimeMillis()
         val calls = openCalls(owner) ?: return
         if (!OwnedSessions.mayAct(owner)) return
@@ -814,9 +834,12 @@ object StreamWarmup {
         allowed = { false }
         lowStorage = { false }
         unmetered = { true }
+        queueRead = { true }
         detailWarmer = null
         sessionProvider = null
     }
 
     private const val TAG = "StreamWarmup"
+    private const val QUEUE_WAIT_MS = 3_000L
+    private const val QUEUE_POLL_MS = 100L
 }

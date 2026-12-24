@@ -251,6 +251,7 @@ fun main(args: Array<String>) {
                 com.tmplayer.player.StreamWarmup.unmetered = {
                     !DesktopConnectivity.metered.value && DesktopConnectivity.canTryInternet()
                 }
+                com.tmplayer.player.StreamWarmup.queueRead = { com.tmplayer.data.OfflineDownloads.rowsOwner == it }
                 com.tmplayer.player.StreamWarmup.allowed = { true }
             }
         }

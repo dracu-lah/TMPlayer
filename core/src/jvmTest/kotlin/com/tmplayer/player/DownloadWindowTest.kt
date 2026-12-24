@@ -1,5 +1,6 @@
 package com.tmplayer.player
 
+import com.tmplayer.data.CacheShelf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -584,5 +585,83 @@ class DownloadWindowTest {
     fun `over budget a played file may be deleted again`() {
         val huge = listOf(r(0, 2 * w + LowStorageWindow.SLACK_BYTES))
         assertTrue(LowStorageWindow.planKeeping(huge, 700 * mb, film, w, roll = true).deleteFirst)
+    }
+
+    @Test
+    fun `many far seeks count what is on the disk, not what was asked for`() {
+        var ranges = LowStorageWindow.planKeeping(emptyList(), 0, film, w).ranges
+        var held = 0L
+        for (at in 1..30) {
+            val request = LowStorageWindow.planKeeping(ranges, at * 100 * mb, film, w, disk = LowStorageWindow.Disk(held = held + 1))
+            assertFalse("seek $at", request.deleteFirst)
+            ranges = request.ranges
+            held += 5 * mb
+        }
+    }
+
+    @Test
+    fun `many far seeks that each fetch a window never pass the budget`() {
+        var ranges = emptyList<LowStorageWindow.Range>()
+        var held = 0L
+        var peak = 0L
+        var deletes = 0
+        for (at in 0..40) {
+            val offset = (at % 19) * 210 * mb
+            val request = LowStorageWindow.planKeeping(ranges, offset, film, w, roll = at % 7 == 3, disk = LowStorageWindow.Disk(held = held))
+            if (request.deleteFirst) {
+                deletes++
+                held = 0
+            }
+            ranges = request.ranges
+            held += request.limit
+            peak = maxOf(peak, held)
+        }
+        assertTrue("peak $peak", peak <= LowStorageWindow.keepBudget(w))
+        assertTrue(deletes > 0)
+    }
+
+    @Test
+    fun `a nearly full disk deletes however little is held`() {
+        val held = listOf(r(0, w))
+        val headroom = CacheShelf.HEADROOM_BYTES
+        fun far(free: Long) = LowStorageWindow.planKeeping(held, 700 * mb, film, w, disk = LowStorageWindow.Disk(held = 5 * mb, free = free))
+        assertTrue(far(headroom + w - 1).deleteFirst)
+        assertTrue(far(0).deleteFirst)
+        assertFalse(far(headroom + w).deleteFirst)
+        // Not known, or garbage: the held bytes alone decide.
+        assertFalse(far(-1).deleteFirst)
+        assertFalse(far(Long.MAX_VALUE).deleteFirst)
+    }
+
+    @Test
+    fun `an unknown or wrong size never lets a stream grow past the budget`() {
+        for (size in listOf(0L, -1L, 3 * mb)) {
+            var ranges = emptyList<LowStorageWindow.Range>()
+            var held = 0L
+            for (at in 0..20) {
+                val request = LowStorageWindow.planKeeping(ranges, at * 500 * mb, size, w, disk = LowStorageWindow.Disk(held = held))
+                if (request.deleteFirst) held = 0
+                assertTrue(request.limit in 1..w)
+                ranges = request.ranges
+                held += request.limit
+                assertTrue("size $size held $held", held <= LowStorageWindow.keepBudget(w))
+            }
+        }
+        // A held figure TDLib cannot mean falls back to the ranges, which overstate.
+        val two = listOf(r(0, w), r(500 * mb, 500 * mb + w))
+        for (bad in listOf<Long?>(null, 0L, -5L)) {
+            assertTrue(LowStorageWindow.planKeeping(two, 1_500 * mb, film, w, disk = LowStorageWindow.Disk(held = bad)).deleteFirst)
+        }
+        assertTrue(LowStorageWindow.planKeeping(two, 1_500 * mb, film, w, disk = LowStorageWindow.Disk(held = Long.MAX_VALUE)).deleteFirst)
+    }
+
+    @Test
+    fun `a seek inside a long merged range asks for one window at most`() {
+        // Scrubbed back from 3 GB in 150 MB steps: the asked windows merged into one long range.
+        val merged = listOf(r(0, 3_200 * mb))
+        val plain = LowStorageWindow.plan(merged, 100 * mb, film, w)
+        assertTrue("asked ${plain.limit / mb} MB", plain.limit <= w)
+        val kept = LowStorageWindow.planKeeping(merged, 100 * mb, film, w)
+        assertTrue("asked ${kept.limit / mb} MB", kept.limit <= w)
     }
 }

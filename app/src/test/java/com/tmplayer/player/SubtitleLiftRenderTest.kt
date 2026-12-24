@@ -6,6 +6,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Looper
 import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.fragment.app.FragmentActivity
 import androidx.media3.common.Player
@@ -71,6 +72,8 @@ class SubtitleLiftRenderTest {
         bottomFraction: Float = 0.08f,
         lines: String = "A first line of the dialogue\nand a second one under it",
         rtl: Boolean = false,
+        /** A gesture bar under the row, which lifts it, in dp. */
+        bottomInset: Int = 0,
     ): Shot {
         FormFactor.override(false)
         val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup().get()
@@ -117,11 +120,26 @@ class SubtitleLiftRenderTest {
 
         val cluster = root.findViewById<View>(R.id.controls_cluster)
         val density = root.resources.displayMetrics.density
+        if (bottomInset > 0) {
+            (cluster.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin += (bottomInset * density).toInt()
+            cluster.requestLayout()
+            repeat(3) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100)) }
+        }
         val gap = (SubtitleLift.BAR_GAP_DP * density).toInt()
         val textBottom = SubtitleLift.textBottom(root, subtitles, bottomFraction)
         val bar = root.findViewById<View>(R.id.controls_timebar)
         val rowTop = checkNotNull(SubtitleLift.barTop(root, bar, cluster, (SubtitleLift.BAR_REACH_DP * density).toInt()))
-        val place = SubtitleLift.place(true, false, textBottom, rowTop, room = null, gap = gap, tv = false)
+        val centre = root.findViewById<View>(R.id.controls_center)
+        val discs = listOf(R.id.center_play_pause, R.id.center_seek_back_frame, R.id.center_seek_forward_frame)
+        val textSize = subtitles.height * if (bandShare < 1f) 0.1f else fraction
+        val linesHeight = SubtitleLift.linesHeight(listOf(Cue.Builder().setText(lines).build()), subtitles.width, textSize, null)
+        val place = SubtitleLift.place(
+            true, false, textBottom, rowTop, room = null, gap = gap, tv = false,
+            linesHeight = linesHeight,
+            centreFoot = SubtitleLift.centreFoot(root, centre, discs.map { root.findViewById(it) }),
+            maxCentreLift = (SubtitleLift.CENTRE_LIFT_DP * density).toInt(),
+        )
+        centre.translationY = -place.centreLift.toFloat()
         val dir = File("../build/device-test/review").absoluteFile.apply { mkdirs() }
         fun picture(file: String) {
             val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
@@ -133,13 +151,12 @@ class SubtitleLiftRenderTest {
         subtitles.translationY = -place.lift.toFloat()
         picture("subtitle-lift-$name.png")
         val origin = IntArray(2).also(root::getLocationInWindow)
-        val discFoot = listOf(R.id.center_play_pause, R.id.center_seek_back_frame, R.id.center_seek_forward_frame).maxOf { id ->
+        val discFoot = discs.maxOf { id ->
             val disc = root.findViewById<View>(id)
             val at = IntArray(2).also(disc::getLocationInWindow)
             if (disc.visibility == View.VISIBLE) at[1] - origin[1] + disc.height else 0
         }
-        val textHeight = if (bandShare < 1f) subtitles.layoutParams.height * 0.1f else root.height * fraction
-        val textTop = (textBottom - place.lift - textHeight * LINE * lines.split("\n").size).toInt()
+        val textTop = textBottom - place.lift - linesHeight
         return Shot(textBottom, rowTop, place.lift, place.hidden, gap, discFoot, textTop)
     }
 
@@ -155,7 +172,25 @@ class SubtitleLiftRenderTest {
 
     @Test
     @Config(sdk = [35], qualifiers = "w873dp-h393dp-land-night-xhdpi")
-    fun landscapeTwoLines() = assertUnderTheDiscs(shot("land"))
+    fun landscapeTwoLines() = assertUnderTheDiscs(shot("land", bottomInset = 24))
+
+    /** A phone 393 dp high held sideways with the system's text at 1.3. */
+    @Test
+    @Config(sdk = [35], qualifiers = "w873dp-h393dp-land-night-xhdpi", fontScale = 1.3f)
+    fun landscapeTwoLinesLargeText() = assertUnderTheDiscs(shot("land-large", bottomInset = 24))
+
+    /** The shades of the controls lie under the lines: a line's white is as bright with them up as without. */
+    @Test
+    @Config(sdk = [35], qualifiers = "w873dp-h393dp-land-night-xhdpi")
+    fun theLayoutDrawsSubtitlesOverTheControls() {
+        val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup().get()
+        val root = LayoutInflater.from(activity).inflate(R.layout.activity_player, null) as FrameLayout
+        val subtitles = root.findViewById<View>(R.id.subtitles)
+        assertTrue(root.indexOfChild(subtitles) > root.indexOfChild(root.findViewById(R.id.player_controls)))
+        assertTrue(root.indexOfChild(subtitles) < root.indexOfChild(root.findViewById(R.id.status_overlay)))
+        assertEquals(false, subtitles.isClickable)
+        assertEquals(false, subtitles.isFocusable)
+    }
 
     @Test
     @Config(sdk = [35], qualifiers = "w873dp-h393dp-land-night-xhdpi")
@@ -195,7 +230,6 @@ class SubtitleLiftRenderTest {
     }
 
     private companion object {
-        const val LINE = 1.2f
         const val THREE = "A first line of the dialogue\nand a second one under it\nand a third"
     }
 }

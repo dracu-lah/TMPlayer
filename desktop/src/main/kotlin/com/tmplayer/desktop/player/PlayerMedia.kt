@@ -324,17 +324,19 @@ class TelegramPlayerMedia(
         val given = handed
         if (!beyondLast && given.size > 1 && SplitPieces.report(given).complete) return given
         // A ZIP that is not split plays through the same stream, as a set of one.
-        if (item.splitPiece == null && com.tmplayer.data.Archives.opensAsContainer(item.fileName)) return listOf(item)
+        val container = item.splitPiece == null && com.tmplayer.data.Archives.opensAsContainer(item.fileName)
+        // A RAR of a cut name may be one part of a set, which its header tells.
+        if (container && !SplitPieces.maybeCutRar(item.fileName)) return listOf(item)
         if (!SplitPieces.worthLookingUp(item.fileName, handed = given)) return null
         val found = runCatchingCancellable {
             val repository = ChatRepository(Td.awaitAuthorizedSession().client)
-            SplitPieces.lookUp(item, known = given, beyondLast = beyondLast) { query, cursors ->
+            SplitPieces.lookUp(item, known = given, beyondLast = beyondLast, head = repository::headOf) { query, cursors ->
                 runCatchingCancellable { repository.mediaPage(item.chatId, cursors, query = query, topicId = item.topicId) }.getOrNull()
             }
         }.getOrNull().orEmpty()
         val kept = runCatchingCancellable { SplitPieces.among(item, DesktopServices.settings.downloadsNow().map { it.toMediaItem() }) }.getOrNull()?.takeIf { it.size > 1 }
         // A "Name.001" with no fellow piece cut alike plays as the one file it is.
-        return SplitPieces.forPlayer(SplitPieces.best(given, found, kept)).ifEmpty { null }
+        return SplitPieces.forPlayer(SplitPieces.best(given, found, kept)).ifEmpty { listOf(item).takeIf { container } }
     }
 
     /**
@@ -553,20 +555,22 @@ class TelegramPlayerMedia(
         }
         try {
             val session = Td.awaitConnectedSession()
-            val result = session.client.downloadFile(
-                fileId = fileId,
-                priority = WHOLE_FILE_PRIORITY,
-                offset = DownloadRequest.FETCH_FROM,
-                limit = 0,
-                synchronous = true,
-            )
+            val result = OfflineDownloads.playerFetching(fileId) {
+                session.client.downloadFile(
+                    fileId = fileId,
+                    priority = WHOLE_FILE_PRIORITY,
+                    offset = DownloadRequest.FETCH_FROM,
+                    limit = 0,
+                    synchronous = true,
+                )
+            }
             result.errorMessage?.let { throw IOException(Failures.humanise(it)) }
             if (Td.localFileAvailability(fileId) != LocalFileAvailability.Complete) {
                 throw IOException(L.playerDownloadIncomplete)
             }
         } catch (cancelled: CancellationException) {
             withContext(NonCancellable) {
-                if (!OfflineDownloads.isDownloading(fileId)) { val _ = runCatchingCancellable { Td.cancelDownload(fileId) }.logFailure("PlayerMedia", "cancelDownload") }
+                if (!OfflineDownloads.isFetching(fileId)) { val _ = runCatchingCancellable { Td.cancelDownload(fileId) }.logFailure("PlayerMedia", "cancelDownload") }
             }
             throw cancelled
         } finally {
@@ -601,10 +605,10 @@ class TelegramPlayerMedia(
      */
     private fun stopDownload(fileId: Int) {
         ActiveStreams.closed(fileId)
-        if (OfflineDownloads.isDownloading(fileId)) return
         background.launch {
             // Opened again straight away (a retry, the same episode): leave the new one be.
-            if (ActiveStreams.isOpen(fileId)) return@launch
+            // A paused or waiting download is not fetching, so the player's fetch stops with it.
+            if (ActiveStreams.isOpen(fileId) || OfflineDownloads.isFetching(fileId)) return@launch
             val _ = runCatchingCancellable { Td.cancelDownload(fileId) }.logFailure("PlayerMedia", "cancelDownload")
         }
     }

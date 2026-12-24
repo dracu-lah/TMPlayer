@@ -26,18 +26,20 @@ private const val TAG = "Accounts"
 class AccountStore(val file: File) {
     private val backup: File get() = File(file.path + ".bak")
 
-    fun read(): AccountList? = sequenceOf(file, backup).firstNotNullOfOrNull { candidate ->
-        runCatching {
-            candidate.takeIf { it.isFile && it.length() in 1..MAX_BYTES }?.readText()?.let(AccountCodec::decode)
-        }.getOrNull()
-    }
+    fun read(): AccountList? = sequenceOf(file, backup).firstNotNullOfOrNull(::decode)
+
+    private fun decode(candidate: File): AccountList? = runCatching {
+        candidate.takeIf { it.isFile && it.length() in 1..MAX_BYTES }?.readText()?.let(AccountCodec::decode)
+    }.getOrNull()
 
     /** False when the disk refused; the list in memory is still the one in use. */
     fun write(list: AccountList): Boolean = runCatching {
         file.parentFile?.mkdirs()
         val temp = File(file.path + ".tmp")
         temp.writeText(AccountCodec.encode(list))
-        if (file.isFile) {
+        // A main file that cannot be read never replaces the good copy before it: a kill before
+        // the last rename would then leave neither, and no PIN.
+        if (file.isFile && decode(file) != null) {
             backup.delete()
             if (!file.renameTo(backup)) file.delete()
         }
@@ -197,6 +199,12 @@ class AccountBook(
             if (store.file.exists()) Logger.w(TAG, "the account list could not be read; starting with the login on this device's own folders")
         }
         if (read == null || recovered != read) store.write(recovered)
+        // A list with a PIN is written twice, so the copy before holds it too and a damaged file
+        // never falls back to a list without it (the version before wrote it once).
+        if (recovered.profiles.any { it.pin != null }) {
+            store.write(recovered)
+            store.write(recovered)
+        }
         if (recovered != read && read != null) Logger.i(TAG, "a switch or an add was cut short; reopening ${recovered.activeId}")
         _list = MutableStateFlow(recovered)
         onChange(recovered)
@@ -218,6 +226,14 @@ class AccountBook(
         _list.value = after
         onChange(after)
         after
+    }
+
+    /**
+     * Writes the list as it is once more, so the copy before it (`.bak`) is the same list: after a
+     * PIN is set or removed, a damaged file never falls back to one from before.
+     */
+    fun settle() {
+        synchronized(lock) { val _ = store.write(_list.value) }
     }
 
     /** Takes the keys of the profile on [folder] out of every store ("" for the adopted profile's plain keys). */

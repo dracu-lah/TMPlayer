@@ -45,6 +45,35 @@ object RarArchive {
     fun looksLikeRar(head: ByteArray): Boolean = versionOf(head) != 0
 
     /** What the player says about the RAR in [source]: the video it can stream, or why it cannot. */
+    /**
+     * Which volume of its set a file's first bytes ([head]) say it is, counted from 1; null where
+     * they say none. RAR5 states it in its first header. RAR 4 states only which is the first
+     * there (its number is at the file's end), so no later volume of one proves anything.
+     */
+    fun volumeNumber(head: ByteArray): Int? = when (versionOf(head)) {
+        4 -> {
+            val flags = if (head.size >= SIG4.size + HEAD4_BASE && head[SIG4.size + 2].toInt() == T4_MAIN) u16(head, SIG4.size + 3) else 0
+            1.takeIf { flags and F4_MAIN_FIRST_VOLUME != 0 }
+        }
+        5 -> volumeNumber5(head)
+        else -> null
+    }
+
+    private fun volumeNumber5(head: ByteArray): Int? {
+        // The checksum, the header's size, then its type, flags, the optional sizes and the archive's flags.
+        val cursor = Vint(head, SIG5.size + 4)
+        cursor.next() ?: return null
+        if (cursor.next() != T5_MAIN.toLong()) return null
+        val flags = cursor.next() ?: return null
+        if (flags and H5_EXTRA != 0L) cursor.next() ?: return null
+        if (flags and H5_DATA != 0L) cursor.next() ?: return null
+        val archive = cursor.next() ?: return null
+        if (archive and MAIN5_VOLUME == 0L) return null
+        if (archive and MAIN5_VOLUME_NUMBER == 0L) return 1
+        val number = cursor.next() ?: return null
+        return if (number in 1L until MAX_VOLUMES) number.toInt() + 1 else null
+    }
+
     suspend fun inspect(source: ZipSource): ZipVerdict {
         val walked = try {
             walk(source)
@@ -102,6 +131,8 @@ object RarArchive {
             for (index in 1 until known.size) {
                 val walked = walk(Volume(source, starts[index], known[index]))
                 if (walked.headersLocked) return ZipVerdict(ZipVerdict.Kind.Encrypted, video, rar = true)
+                // The set was put together by order in the chat: a volume that says another number is out of place.
+                if (walked.volume != null && walked.volume != index.toLong()) return ZipVerdict(ZipVerdict.Kind.Unreadable, video, rar = true)
                 walks += walked.entries ?: return ZipVerdict(ZipVerdict.Kind.Unreadable, video, rar = true)
             }
             followVolumes(video, walks, starts, known)
@@ -139,6 +170,8 @@ object RarArchive {
                 ZipBlocker.Compressed -> return ZipVerdict(ZipVerdict.Kind.Compressed, video, rar = true)
                 null -> Unit
             }
+            // Every part states the whole video's size: another size is a part of another cut of it.
+            if (part.uncompressedSize != video.uncompressedSize) return ZipVerdict(ZipVerdict.Kind.Unreadable, video, rar = true)
             // The headers' sizes are outside data: a part must lie inside its volume, and all of them inside the video.
             val length = part.compressedSize
             if (length < 0 || part.dataStart < 0 || length > sizes[index] - part.dataStart || length > video.uncompressedSize - have) {
@@ -183,7 +216,7 @@ object RarArchive {
         null
     }
 
-    private class Walked(val entries: List<ZipEntry>?, val huge: Boolean = false, val headersLocked: Boolean = false)
+    private class Walked(val entries: List<ZipEntry>?, val huge: Boolean = false, val headersLocked: Boolean = false, val volume: Long? = null)
 
     private suspend fun walk(source: ZipSource): Walked {
         val total = source.size
@@ -203,6 +236,7 @@ object RarArchive {
     private const val T4_END = 0x7B
     private const val F4_LONG = 0x8000
     private const val F4_MAIN_PASSWORD = 0x0080
+    private const val F4_MAIN_FIRST_VOLUME = 0x0100
     private const val F4_SPLIT_BEFORE = 0x01
     private const val F4_SPLIT_AFTER = 0x02
     private const val F4_PASSWORD = 0x04
@@ -281,6 +315,8 @@ object RarArchive {
 
     // ---- RAR 5.0 ----------------------------------------------------------------------------
 
+    private const val MAIN5_VOLUME = 0x1L
+    private const val MAIN5_VOLUME_NUMBER = 0x2L
     private const val T5_MAIN = 1
     private const val T5_FILE = 2
     private const val T5_ENCRYPTION = 4
@@ -299,6 +335,7 @@ object RarArchive {
         var pos = start
         val found = ArrayList<ZipEntry>()
         var blocks = 0
+        var volume: Long? = null
         while (pos + 6 <= total) {
             if (blocks++ >= MAX_BLOCKS) return Walked(null, huge = true)
             // The checksum, then the size of the rest of the header as a variable length number.
@@ -324,7 +361,7 @@ object RarArchive {
 
             when (type) {
                 T5_ENCRYPTION -> return Walked(null, headersLocked = true)
-                T5_END -> return Walked(found)
+                T5_END -> return Walked(found, volume = volume)
                 T5_FILE -> {
                     val fileFlags = cursor.next() ?: return Walked(null)
                     val unpacked = cursor.next() ?: return Walked(null)
@@ -355,12 +392,13 @@ object RarArchive {
                         splitAfter = flags and H5_SPLIT_AFTER != 0L,
                     )
                 }
-                T5_MAIN -> Unit
+                // The archive's flags, then its volume number where it says one (from the second volume on).
+                T5_MAIN -> if (((cursor.next() ?: 0L) and MAIN5_VOLUME_NUMBER) != 0L) volume = cursor.next()
             }
             // Past this header by its data, never past the end and never back: dataStart is beyond pos.
             pos = if (dataSize > total - dataStart) total else dataStart + dataSize
         }
-        return Walked(found)
+        return Walked(found, volume = volume)
     }
 
     /**

@@ -265,7 +265,8 @@ const messages = new Map<number, Msg[]>([
             msg(clips, 'Native Clip.mp4', { file: 'h264-aac.mp4', video: true }),
             msg(clips, 'Tail Index.mp4', { file: 'tail-index.mp4' }),
             msg(clips, 'Matroska Clip.mkv', { file: 'h264-aac.mkv' }),
-            msg(clips, 'Transport Clip.ts', { file: 'h264-aac.ts' }),
+            // Sent as a video: a document .ts this small reads as source code and is not listed.
+            msg(clips, 'Transport Clip.ts', { file: 'h264-aac.ts', video: true }),
             msg(clips, 'Surround Clip.mkv', { file: 'h264-ac3.mkv' }),
             msg(clips, 'Webm Clip.webm', { file: 'vp9-opus.webm' }),
             msg(clips, 'Old Clip.avi', { file: 'mpeg4.avi' }),
@@ -369,6 +370,13 @@ if (flags.has('links')) {
     messages.set(backRoom.id, [msg(backRoom, 'Back.Clip.mp4', { file: 'h264-aac.mp4', video: true })])
     messages.set(sealedRoom.id, [msg(sealedRoom, 'Sealed.Clip.mp4', { file: 'h264-aac.mp4', video: true })])
     dialogs.splice(1, 0, linkRoom, backRoom, sealedRoom)
+}
+
+// `upgraded`: a basic group Telegram upgraded to a supergroup, both listed, linked by the old raw chat's migratedTo.
+if (flags.has('upgraded')) {
+    const oldYard = peer(-600, 'Old Yard', 'chat', { raw: { _: 'chat', id: 600, migratedTo: { _: 'inputChannel', channelId: 900, accessHash: 1 } } })
+    const newYard = peer(-1000000000900, 'New Yard', 'chat', { raw: { _: 'channel', id: 900 } })
+    dialogs.splice(1, 0, oldYard, newYard)
 }
 
 // `forums`: three groups with topics turned on, among the first chats of the list (/chat/-1010 to -1012), for the search by topic name.

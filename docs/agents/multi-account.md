@@ -433,8 +433,33 @@ Shared (`ui/src/shared/.../ui/lock`, phone, tablet, TV, desktop and iOS alike):
   `ProfilesGate` (a notice, a panel) is drawn while "ask when the app opens" is shut or the lock is
   unread, and the app lock closing drops the notice and any panel past a PIN. A sign out acts only on
   the profile its question named, checked after the backup.
-- Forgetting a profile's PIN has no way out in the app (only clearing TMPlayer's storage removes
-  every profile): the user's call, see the B1 report.
+- A forgotten profile PIN is reset with the account's Telegram two-step password, checked by
+  Telegram on the profile's own live session ("Forgot the PIN?" on the pad). Nothing is deleted.
+  Rules: the password goes to Telegram and nowhere else (never stored, logged, saved state or a
+  report). TDLib says yes to any text when the account has no two-step password, so `hasPassword`
+  is read before and after the check and both must be true. `getMe().id` = the profile's
+  `telegramId` = its `pinReset`. Every doubt is a no. A right password gives a pass for one
+  profile and one new PIN, in memory only, gone with Cancel, a switch, a lock, the app lock, the
+  app leaving the screen (a desktop: its windows minimised or hidden), two minutes without input,
+  five minutes after the password whatever is pressed, or the process. The time counts a computer's
+  sleep (`SuspendClock`). A reset that switched profiles and did not succeed switches back, also one
+  left while the switch or its question was still up. Two-step seen off at a reset is noted at once. The app lock, the kids lock and the allowed chats are
+  untouched; the password hint and recovery address are never shown.
+- `pinReset` per profile: null never looked, 0 off or unreadable, else the Telegram id two-step
+  verification was on for. Written only right after a right PIN on the open profile, or a change of
+  PIN by someone who gave the old one; "off" also whenever a reset sees it. Never "on" at a start, a first PIN or a reset. Setting or
+  removing a PIN clears it. No note means no way back through Telegram (user security review,
+  2026-12-24): whoever holds an unlocked phone can turn two-step verification on with a password of
+  their own, so a note taken without the PIN would hand them the profile. An owner who had already
+  forgotten the PIN before this version has only the storage way.
+- A stored PIN that is blank, too long or not text reads as `damaged`, which locks and never
+  verifies; a PIN's rounds are capped. A list with a PIN is written twice, so `accounts.json.bak`
+  never lacks it. Not protected: both files deleted or unreadable (a computer's owner, or anyone
+  with the files), since nothing is encrypted; clearing storage; Telegram itself; someone who
+  knows the two-step password or can reset it by its recovery mail; a patient child on an account
+  without it, who turns it on and waits for the owner's next PIN.
+- Without two-step verification (or with an ended session) the only way is clearing TMPlayer's
+  storage (a computer: deleting its data folder), which removes every profile.
 
 ### What shows a profile outside the app, and its lock rule
 

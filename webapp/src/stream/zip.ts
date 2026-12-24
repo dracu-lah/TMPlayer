@@ -32,7 +32,7 @@ export const MAX_DIRECTORY = 16 * 1024 * 1024
 export const TAIL_READ = 22 + 65_535
 
 /** The extensions of a video (MediaText.VIDEO_EXTENSIONS). */
-const VIDEO_EXTENSIONS = new Set(['mkv', 'mp4', 'm4v', 'avi', 'mov', 'webm', 'ts', 'm2ts', 'mts', 'flv', 'wmv', 'mpg', 'mpeg', '3gp', 'ogv', 'divx', 'vob', 'asf', 'rmvb'])
+const VIDEO_EXTENSIONS = new Set(['mkv', 'mp4', 'm4v', 'avi', 'mov', 'webm', 'ts', 'm2ts', 'mts', 'flv', 'wmv', 'mpg', 'mpeg', '3gp', 'ogv', 'divx', 'vob', 'asf', 'rmvb', 'm2v', 'mpe', 'f4v', '3g2', 'ogm', 'rm', 'mk3d', 'tp', 'trp', 'wtv', 'mxf'])
 
 const SIG_EOCD = 0x06054b50
 const SIG_EOCD64 = 0x06064b50

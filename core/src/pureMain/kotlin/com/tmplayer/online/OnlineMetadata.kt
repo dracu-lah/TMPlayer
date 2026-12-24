@@ -1576,7 +1576,7 @@ class OnlineMetadata(
         val query = com.tmplayer.data.VideoCorrections.queryOf(item) ?: return VideoIds()
         val info = (lookup(query) as? MetaResult.Found)?.info ?: return VideoIds()
         val imdb = providerExtras(info)?.imdbId?.trim()?.lowercase()?.takeIf { IMDB_ID.matches(it) }
-        VideoIds(tmdb = info.id.takeIf { info.provider == MetaProvider.Tmdb && it.all(Char::isDigit) }, imdb = imdb)
+        VideoIds(tmdb = info.id.takeIf { info.provider == MetaProvider.Tmdb && it.all(Char::isDigit) }, imdb = imdb, show = info.kind == MetaKind.Show)
     }.getOrDefault(VideoIds())
 
     /**

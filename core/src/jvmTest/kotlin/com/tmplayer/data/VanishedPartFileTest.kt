@@ -447,6 +447,23 @@ class VanishedPartFileTest {
     }
 
     @Test
+    fun `removing a paused row leaves the part file a player has open`() = runBlocking {
+        val own = file("temp/133", 700)
+        telegram.files[88] = FakeTelegram.Held(2_000_000, own)
+        telegram.messages[2L] = 88 to 2_000_000L
+        telegram.install()
+        val window = com.tmplayer.player.TdByteWindow(SilentCalls, Any())
+        window.watch(88)
+        try {
+            assertEquals(false, OfflineDownloads.deletePart(settings, DownloadRequest.from(item(12, 2L), "Chat")))
+            assertTrue(own.exists())
+            assertTrue(telegram.deleted.isEmpty())
+        } finally {
+            window.close()
+        }
+    }
+
+    @Test
     fun `removing a row leaves a file that is also the recently played video`() = runBlocking {
         val own = file("temp/132", 700)
         telegram.files[88] = FakeTelegram.Held(2_000_000, own)

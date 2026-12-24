@@ -528,6 +528,10 @@ val androidPlayerForIos = tasks.register<Sync>("androidPlayerForIos") {
             // The finger's push that sends a side panel off its edge.
             "PushAway",
             "BareText",
+            // The controls' title line and its one lookup (PY-1).
+            "PlayerTitleHost",
+            // What a closing player cancels, and a low memory TV's smaller sound buffer.
+            "PlayerExitFetch", "LowEndPcmCap", "OnlineNames",
             "browse/SubtitleBrowser", "browse/SubtitleBrowserSheet", "browse/StorageRoots",
         )
             .forEach { include("com/tmplayer/player/$it.kt") }
