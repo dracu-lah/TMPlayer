@@ -45,7 +45,7 @@ fun addWholeFolder(
     settings: SettingsStore,
     folder: FolderNoneAdded,
     say: (String) -> Unit,
-    myId: suspend () -> Long = { Td.myId() },
+    myId: suspend () -> Long = com.tmplayer.data.Accounts.stamp.let { owner -> { Td.ownerId(owner) } },
 ) {
     val known = FolderBooks.book.value.account
     Background.scope.launch {

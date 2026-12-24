@@ -1872,6 +1872,9 @@ object Td {
             awaitConnectedSession()
         }
 
+    /** [owner]'s account id, asked on its own session ([sessionFor]); 0 while that profile cannot answer. */
+    suspend fun ownerId(owner: AccountStamp): Long = sessionFor(owner)?.client?.getMe()?.valueOrNull?.id ?: 0L
+
     /**
      * When Telegram's flood wait expires, as a wall-clock stamp, or zero when nothing is waiting.
      *

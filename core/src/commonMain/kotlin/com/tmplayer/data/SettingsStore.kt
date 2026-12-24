@@ -5581,8 +5581,10 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * place, the length, the description and the sync delays) taken out in one edit and handed
      * back as stored, so Undo ([putBackResume]) writes exactly them again. An id with nothing
      * stored is skipped, so removing the same card twice takes nothing the second time.
+     * [removedAt] dates an id's removal other than now: a cleanup of places already finished dates
+     * each just after the place it takes, so a newer rewatch elsewhere stays.
      */
-    suspend fun takeResume(ids: Collection<String>): Map<String, Any> {
+    suspend fun takeResume(ids: Collection<String>, removedAt: Map<String, Long> = emptyMap()): Map<String, Any> {
         if (ids.isEmpty()) return emptyMap()
         val folder = activeWriteFolder()
         liveResume.awaitFolded(folder)
@@ -5610,7 +5612,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             }
             val at = System.currentTimeMillis()
             // Noted first: the place's own time is read before its lines go.
-            for ((key, _) in doomed) key.name.removePrefixOrNull("resume_")?.takeIf(::isPlaceKey)?.let { noteRemoved(prefs, it, at) }
+            for ((key, _) in doomed) key.name.removePrefixOrNull("resume_")?.takeIf(::isPlaceKey)?.let { noteRemoved(prefs, it, removedAt[it] ?: at) }
             for ((key, value) in doomed) {
                 if (key.name !in taken) taken[key.name] = value
                 prefs.remove(key)

@@ -794,7 +794,7 @@ object ResumeSync {
         return withContext(Dispatchers.IO + AccountOwner(owner)) {
             try {
                 val td = Td.sessionFor(owner, connectWaitMs)?.client ?: return@withContext null
-                val myId = Td.myId().takeIf { it != 0L } ?: return@withContext null
+                val myId = td.getMe().valueOrNull?.id ?: return@withContext null
                 val saved = td.createPrivateChat(myId, false).valueOrNull?.id ?: myId
                 val now = System.currentTimeMillis()
                 var remote = SyncDocument(account = myId)

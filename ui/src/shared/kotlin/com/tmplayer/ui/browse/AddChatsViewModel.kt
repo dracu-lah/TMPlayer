@@ -59,7 +59,7 @@ class AddChatsViewModel(
     /** Whether [countRest] counts the whole account in the background; a test of the row counts turns it off. */
     private val countsRest: Boolean = true,
     /** The signed in account's id, for a folder followed before the folder book knows it. */
-    private val myId: suspend () -> Long = { Td.myId() },
+    private val myId: suspend () -> Long = com.tmplayer.data.Accounts.stamp.let { owner -> { Td.ownerId(owner) } },
     /** Looks for another device's choice of chats ([ResumeSync.offeredChats]); only the required chat question asks. */
     private val peek: (suspend () -> SyncChats?)? = settings?.let { { ResumeSync.offeredChats() } },
     /** Turns sync on, for a viewer who took that choice. */

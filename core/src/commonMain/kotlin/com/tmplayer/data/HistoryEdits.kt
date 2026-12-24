@@ -275,13 +275,12 @@ object HistoryEdits {
         val stale = settings.continueWatching.first()
             .associateBy { ProgressKeys.of(it.chatId, it.messageId) }
             .filter { (key, record) -> record.updatedAt <= (marks[key]?.watchedAt ?: Long.MIN_VALUE) }
-        val taken = settings.takeResume(stale.keys)
+        val taken = settings.takeResume(stale.keys, stale.mapValues { it.value.updatedAt + 1 })
         // Out of the base, or the next sync dates the removal after the last one instead.
         if (stale.isNotEmpty()) {
             val base = settings.resumeSyncBaseNow()
             settings.setResumeSyncBase(base.copy(resumeKeys = base.resumeKeys - stale.keys))
         }
-        for ((key, record) in stale) settings.noteResumeRemovals(listOf(key), record.updatedAt + 1)
         pushLater(settings, taken.isNotEmpty())
         settings.setFinishedPlacesTidied()
     }

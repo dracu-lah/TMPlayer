@@ -76,6 +76,7 @@ class TdSessionPolicyTest {
         "ui/src/shared/kotlin/com/tmplayer/ui/browse/ChatInfoLoad.kt" to (1 to screenRead),
         "ui/src/shared/kotlin/com/tmplayer/ui/browse/ChatListSource.kt" to (2 to "the chat list's session waits; each read is checked with isCurrent, and its view model is per profile"),
         "ui/src/shared/kotlin/com/tmplayer/ui/browse/Copies.kt" to (1 to screenRead),
+        "ui/src/shared/kotlin/com/tmplayer/ui/browse/FolderViewModel.kt" to (1 to "the folder page's reads, offline too (authorized, not connected), for the screen on screen in the shell keyed on the open profile; it writes nothing"),
         "ui/src/shared/kotlin/com/tmplayer/ui/browse/GlobalSearchViewModel.kt" to (4 to screenRead),
         "ui/src/shared/kotlin/com/tmplayer/ui/browse/HomeViewModel.kt" to (3 to "Home's reads, its snapshot stamped"),
         "ui/src/shared/kotlin/com/tmplayer/ui/browse/LinkFlow.kt" to (2 to "a link the viewer pressed, a read"),
