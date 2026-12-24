@@ -1,5 +1,7 @@
 package com.tmplayer.data
 
+import com.tmplayer.platform.stripCombiningMarks
+
 
 /**
  * Forgiving text matching for the two search boxes.
@@ -46,8 +48,8 @@ object Fuzzy {
     }
 
     /**
-     * The words of [text] as they were typed, only split and lower cased, never folded: what
-     * Telegram is asked, whose files carry the vowel signs and accents of their names.
+     * The words of [text] as they were typed, only split and lower cased, never folded: the
+     * Indian words Telegram is asked keep the vowel signs of their names.
      */
     fun typedWords(text: String): List<String> {
         val builder = StringBuilder(text.length)
@@ -104,6 +106,13 @@ object Fuzzy {
         val e = episode.toIntOrNull()?.takeIf { it in 0..999 && episode.length <= 3 } ?: return null
         return "s" + s.toString().padStart(2, '0') + "e" + e.toString().padStart(2, '0')
     }
+
+    /**
+     * The words Telegram is asked beside the query as typed: [typedWords], with the accents off
+     * every word of another script, since release names are mostly written without them.
+     */
+    fun serverWords(text: String): List<String> =
+        typedWords(text).map { if (it.any(NameFold::isIndian)) it else stripCombiningMarks(it) }
 
     /** A typed query, read once. */
     internal class Prepared(raw: String) {
@@ -269,10 +278,15 @@ object Fuzzy {
         // Nor for numbers and episode codes: "s01e02" one letter from "s01e01" is the next episode.
         if (word.length < MIN_TYPO_LENGTH || word.any { it.isDigit() }) return 0
         var two = false
+        // Typed without signs, a typo is measured against the name without its own.
+        val signless = word.any(NameFold::isIndian) && word.none(NameFold::isMark)
         var start = from
         while (start < to) {
             var end = text.indexOf(' ', start)
             if (end < 0 || end > to) end = to
+            if (signless && nearlyEqual(text.substring(start, end).filterNot(NameFold::isMark), word)) {
+                if (end - start >= MIN_TYPO_LENGTH) return TYPO
+            }
             val length = end - start
             if (length >= MIN_TYPO_LENGTH && length - word.length in -2..2) {
                 if (length - word.length in -1..1) {
@@ -291,13 +305,14 @@ object Fuzzy {
     /**
      * Whether [word] agrees with a word of [text] once the vowel signs of both are left out. Signs
      * typed ask for [MIN_BARE] letters besides them: two letters and another sign is another word.
+     * Typed without signs, any length is found.
      * Only the Indian scripts keep their signs, so no other word is looked at twice.
      */
     private fun bare(text: String, from: Int, to: Int, word: String, atStart: Boolean): Boolean {
         if (word.none(NameFold::isIndian)) return false
         val letters = word.filterNot(NameFold::isMark)
         if (letters.isEmpty()) return false
-        if (letters.length < MIN_BARE) return false
+        if (letters.length < MIN_BARE && letters.length < word.length) return false
         for (start in from until to) {
             if (NameFold.isMark(text[start]) || (atStart && !opensWord(text, from, start))) continue
             var at = start
@@ -313,25 +328,36 @@ object Fuzzy {
 
     private fun opensWord(text: String, from: Int, at: Int): Boolean = at == from || text[at - 1] == ' '
 
-    /** Whether [word] is what up to [MAX_JOINED] neighbouring words of [text] spell together, or how they begin. */
+    /**
+     * Whether [word] is what up to [MAX_JOINED] neighbouring words of [text] spell together, or how
+     * they begin. So that short words do not hit across a border ("then" in "The Night", "asin" in
+     * "As In"), one of the parts has [MIN_PART] letters, and a last part that stops inside its word
+     * has as many.
+     */
     private fun joinedInName(text: String, from: Int, to: Int, word: String): Boolean {
         for (start in from until to) {
             if (text[start] != word[0] || !opensWord(text, from, start)) continue
             var at = start
             var i = 0
             var words = 1
+            var part = 0
+            var longest = 0
             while (at < to && i < word.length) {
                 if (text[at] == ' ') {
                     if (words == MAX_JOINED) break
                     words++
+                    part = 0
                 } else if (text[at] == word[i]) {
                     i++
+                    part++
+                    longest = maxOf(longest, part)
                 } else {
                     break
                 }
                 at++
             }
-            if (i == word.length && words > 1) return true
+            val whole = at == to || text[at] == ' '
+            if (i == word.length && words > 1 && longest >= MIN_PART && (whole || part >= MIN_PART)) return true
         }
         return false
     }
@@ -437,5 +463,6 @@ object Fuzzy {
     private const val MIN_BARE = 3
     private const val MIN_JOINED = 4
     private const val MAX_JOINED = 4
+    private const val MIN_PART = 3
     private const val WHOLE_QUERY_BONUS = 8
 }

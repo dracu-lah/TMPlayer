@@ -99,21 +99,90 @@ class NameFoldTest {
     }
 
     @Test
-    fun `Telegram is asked the words as typed`() {
+    fun `Telegram is asked Indian words as typed and others without their accents too`() {
         val word = "\u0915\u093E\u0932\u093E"
         assertEquals(
-            listOf("$word Pok\u00E9mon", "${word}_pok\u00E9mon", "$word.pok\u00E9mon", "pok\u00E9mon", word),
+            listOf("$word Pok\u00E9mon", "$word pokemon", "${word}_pokemon", "$word.pokemon", "pokemon", word),
             ChatSearch.spellings("$word Pok\u00E9mon"),
         )
-        assertEquals(listOf("${word}_two", "$word.two"), GlobalSearch.variants("$word two"))
+        assertEquals(listOf("amelie_poulain", "amelie.poulain"), GlobalSearch.variants("Am\u00E9lie Poulain"))
+        assertEquals("Am\u00E9lie Poulain", ChatSearch.spellings("Am\u00E9lie Poulain").first())
+        assertEquals("as many requests as without the accent", ChatSearch.spellings("Amelie Poulain").size + 1, ChatSearch.spellings("Am\u00E9lie Poulain").size)
         assertEquals("$word$word", AllChatsSearch.fallbackQuery("$word$word ab"))
+    }
+
+    @Test
+    fun `short words do not hit across the border of two words`() {
+        for ((name, typed) in listOf("The Night" to "then", "As In" to "asin", "For All" to "fora")) {
+            assertEquals("$typed in $name", 0, Fuzzy.score(name, typed))
+            assertFalse("$typed in $name", ChatSearch.matches(name, typed))
+        }
+        assertTrue(ChatSearch.matches("Spider-Kid 2", "spiderkid"))
+        assertTrue(ChatSearch.matches("Harbour Don't", "dont"))
+        assertTrue(ChatSearch.matches("Spider Kidnap", "spiderkid"))
+    }
+
+    @Test
+    fun `the two Malayalam au signs are one, and so are the two ways of writing nta`() {
+        val au = "\u0D17\u0D57\u0D30\u0D3F"
+        for (other in listOf("\u0D17\u0D4C\u0D30\u0D3F", "\u0D17\u0D46\u0D57\u0D30\u0D3F")) {
+            assertEquals(au, NameFold.fold(other))
+            assertTrue(ChatSearch.matches(au, other))
+            assertTrue(ChatSearch.matches(other, au))
+        }
+        val nta = "\u0D0E\u0D28\u0D4D\u0D31\u0D46"
+        for (other in listOf("\u0D0E\u0D7B\u0D4D\u0D31\u0D46", "\u0D0E\u0D7B\u0D31\u0D46")) {
+            assertEquals(nta, NameFold.fold(other))
+            assertTrue(ChatSearch.matches(nta, other))
+        }
+    }
+
+    /**
+     * What was found before the folding is found still. Left out, as the plan has it: a word with
+     * other vowel signs and fewer than three letters, and a word behind an invisible character,
+     * which no longer parts two words.
+     */
+    @Test
+    fun `old hits are hits still`() {
+        val raja = "\u0930\u093E\u091C\u093E"
+        val kamaleen = "\u0915\u093E\u092E\u0932\u0940\u0928"
+        val inChat = listOf(
+            raja to "\u0930\u091C",
+            raja to "\u0930",
+            raja to raja,
+            kamaleen to "\u0915\u092E",
+            kamaleen to "\u0915\u092E\u0932\u0940\u0928",
+            "Am\u00E9lie (1080p).mkv" to "amelie",
+            "Amelie.mkv" to "am\u00E9lie",
+            "Pokemon" to "pok\u00E9mon",
+            "The.Office_(US)" to "office us",
+            "Harbour Lights 1x01.mkv" to "harbour s01e01",
+            "Night_Train-2019.mkv" to "train night",
+            "Breaking Bad Season 1" to "season 1",
+            "Harbour" to "harb",
+            "\u0641\u064A\u0644\u0645 \u0627\u0644\u0639\u0627\u0626\u0644\u0629" to "\u0627\u0644\u0639\u0627\u0626\u0644\u0629",
+        )
+        for ((name, typed) in inChat) {
+            assertTrue("$name by $typed", Fuzzy.score(name, typed) > 0)
+            assertTrue("$name by $typed inside a chat", ChatSearch.matches(name, typed))
+        }
+        val across = listOf(
+            "Friends S03E12.mkv" to "freinds",
+            "Severance" to "sevrance",
+            "Breaking Bad Season 1" to "breaking bad zebra",
+            "L'amour" to "amour",
+            "Harbour" to "bour",
+            // Signs left out and a letter wrong besides.
+            kamaleen to "\u0915\u092E\u0930\u0940\u0928".filterNot { it == '\u0940' },
+        )
+        for ((name, typed) in across) assertTrue("$name by $typed", Fuzzy.score(name, typed) > 0)
     }
 
     @Test
     fun `the Indian blocks agree with the JDK, nuktas gone, chillus and digits as they should be`() {
         val nuktas = setOf('\u093C', '\u09BC', '\u0A3C', '\u0ABC', '\u0B3C', '\u0C3C', '\u0CBC')
         for (code in 0x0900..0x0DFF) {
-            if (!Character.isDefined(code) || code in 0x0D7A..0x0D7F || Character.isDigit(code)) continue
+            if (!Character.isDefined(code) || code == 0x0D4C || code in 0x0D7A..0x0D7F || Character.isDigit(code)) continue
             val c = code.toChar().toString()
             val expected = Normalizer.normalize(c, Normalizer.Form.NFD).filterNot { it in nuktas }
             assertEquals("U+%04X".format(code), expected, NameFold.fold(c))

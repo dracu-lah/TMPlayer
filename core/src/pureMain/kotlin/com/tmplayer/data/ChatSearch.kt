@@ -85,8 +85,8 @@ object ChatSearch {
     fun spellings(raw: String): List<String> {
         val typed = clean(raw)
         if (typed.isEmpty()) return emptyList()
-        // As typed, never folded ([Fuzzy.typedWords]): the names Telegram holds keep their vowel signs.
-        val words = Fuzzy.typedWords(typed)
+        // The query goes as typed; its words never folded beyond their accents ([Fuzzy.serverWords]).
+        val words = Fuzzy.serverWords(typed)
         // Telegram's search ignores case, so two spellings that differ only by it are one question.
         val out = LinkedHashMap<String, String>()
         fun ask(spelling: String) {

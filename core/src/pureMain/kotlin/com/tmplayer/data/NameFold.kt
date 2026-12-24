@@ -94,7 +94,13 @@ object NameFold {
             '\u0CCB' -> out.append("\u0CC6\u0CC2\u0CD5")
             '\u0D4A' -> out.append("\u0D46\u0D3E")
             '\u0D4B' -> out.append("\u0D47\u0D3E")
-            '\u0D4C' -> out.append("\u0D46\u0D57")
+            // Malayalam au, written as one sign, in two parts, or as its length mark alone: one.
+            '\u0D4C', '\u0D57' -> {
+                if (out.isNotEmpty() && out.last() == '\u0D46') out.deleteAt(out.lastIndex)
+                out.append('\u0D57')
+            }
+            // A chillu already brings its virama, so one typed after it is not a second.
+            '\u0D4D' -> if (out.isEmpty() || out.last() != '\u0D4D') out.append(c)
             '\u0DDA' -> out.append("\u0DD9\u0DCA")
             '\u0DDC' -> out.append("\u0DD9\u0DCF")
             '\u0DDD' -> out.append("\u0DD9\u0DCF\u0DCA")
