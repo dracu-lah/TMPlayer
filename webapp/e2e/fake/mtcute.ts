@@ -416,7 +416,10 @@ function folderFilters() {
     const folder = (id: number, text: string, extra: object) => ({ _: 'dialogFilter', id, title: { _: 'textWithEntities', text, entities: [] }, pinnedPeers: [], includePeers: [], excludePeers: [], ...extra })
     return [
         { _: 'dialogFilterDefault' },
-        folder(2, '\u{1F3AC} Shelf', { includePeers: [channel(clips.id), channel(-7001)] }),
+        // `folderrenamed`: another name, same chats; `folderswapped`: another name and none of them; `folderjoined`: one more.
+        folder(2, flags.has('folderswapped') ? 'Crates' : flags.has('folderrenamed') ? 'Reels' : '\u{1F3AC} Shelf', {
+            includePeers: flags.has('folderswapped') ? [channel(quiet.id)] : [channel(clips.id), channel(-7001), ...(flags.has('folderjoined') ? [channel(quiet.id)] : [])],
+        }),
         folder(3, 'Every channel there is in this account', { emoticon: '\u{1F4E2}', broadcasts: true }),
         folder(4, 'Empty', {}),
     ]

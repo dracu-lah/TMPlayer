@@ -11,6 +11,7 @@ import { chatPage, forgetAll, joinedFor, listTiles, searchAll, setCopyContext, v
 import { archivedList, chatList, folderChats, folderList, rankChats, topicSources } from './dialogs'
 import { recentPage } from './recent'
 import { folderChatRow, folderPage } from './folderPage'
+import { followed, type FollowAsk } from './follow'
 import { messageLink, telegramLook, type LinkAnswer } from './links'
 import { findTopics, keepWhole, keptTopics, telegramTopics, topicWords } from './topics'
 import { clickSponsored, reportSponsored, viewSponsored } from './sponsored'
@@ -335,6 +336,10 @@ export const api = {
 
     async folders(_: Ctx) {
         return folderList(tg)
+    },
+    /** Folders added whole, settled against what Telegram lists now (core's followFolders). */
+    async followFolders(_: Ctx, ask: FollowAsk) {
+        return followed(tg, ask)
     },
     /** One folder's chats, for the Chats page narrowed to it. */
     async folderChats(_: Ctx, id: number) {

@@ -7,8 +7,10 @@ import { A, useNavigate, useParams } from '@solidjs/router'
 import { call, errorText } from '../tg/rpc'
 import { onBackOnline } from '../net'
 import { t } from '../i18n'
-import { settings, watchedTick } from '../store'
+import { addedMode, follows, settings, watchedTick } from '../store'
+import { followFolders } from './followFolders'
 import { PageBar } from '../ui/PageBar'
+import { showToast } from '../ui/Toast'
 import { holdMenu } from '../ui/CardMenu'
 import { FolderMenu, openFolderMenu } from './FolderMenu'
 import { folderView, onHome, toggleHome } from './folderActions'
@@ -55,6 +57,16 @@ export function Folder() {
     }
     createEffect(on(id, () => (setPage(null), void run('open'))))
     createEffect(on([unwatched, watchedTick, () => `${settings().sizeMin}:${settings().sizeMax}`], () => void (page() && run('view')), { defer: true }))
+    // What the folders added whole show changed: other chats are read.
+    createEffect(on(() => follows().through.join(), () => void (page() && run('open')), { defer: true }))
+    const whole = () => follows().on.includes(id())
+    const [adding, setAdding] = createSignal(false)
+    const follow = async (on: boolean) => {
+        if (adding()) return
+        setAdding(true)
+        if (!(await followFolders(on ? { add: id() } : { drop: id() }))) showToast({ text: t('chats.some_not_loaded') })
+        setAdding(false)
+    }
     onBackOnline(() => error() && !busy() && run(page() ? 'more' : 'open'))
     const atEnd = () => {
         const p = page()
@@ -107,8 +119,10 @@ export function Folder() {
             }>
                 <Show when={page()!.held} fallback={<p class="muted">{t('browse.no_chats')}</p>}>
                 <div class="notice home-none-chosen">
-                    <p>{t('browse.no_chats_added')}</p>
-                    <A class="outline-button" href="/added-chats" data-tv-first>{t('picker.choose_chats')}</A>
+                    <p dir="auto">{t('browse.folder_none_added', { name: name(), count: page()!.held })}</p>
+                    <p class="muted">{t('browse.folder_none_added_blurb')}</p>
+                    <button type="button" class="primary" data-tv-first disabled={adding()} onClick={() => void follow(true)}>{t('browse.add_folder')}</button>
+                    <A class="outline-button" href="/added-chats">{t('picker.choose_chats')}</A>
                 </div>
                 </Show>
             </Show>
@@ -140,7 +154,16 @@ export function Folder() {
                     </ul>
                 </section>
             </Show>
-            {/* Whole folder (FD-B) attaches here, between Continue watching and the videos: its switch belongs to the folder's chats. */}
+            {/* The whole folder (FD-B): the chats it holds now and the ones it gains. Only beside picks: with every chat shown there is nothing to add. */}
+            <Show when={addedMode() === 'picked' && page()?.held && page()!.chats > 0}>
+                <button type="button" role="switch" class="picker-all" aria-checked={whole()} disabled={adding()} onClick={() => void follow(!whole())}>
+                    <span class="picker-all-text">
+                        <span class="picker-all-title">{t('picker.whole_folder')}</span>
+                        <span class="muted small">{t('picker.whole_folder_detail', { count: page()!.held })}</span>
+                    </span>
+                    <span class="switch" aria-hidden="true" />
+                </button>
+            </Show>
             <Show when={byChat()} fallback={<VideoList cards={cards()} label={name()} onEnd={atEnd} />}>
                 <For each={page()?.list ?? []}>{(chat) => <ChatVideos chat={chat} unwatched={unwatched()} />}</For>
             </Show>

@@ -231,3 +231,42 @@ test('a folder page reopened after sign out shows nothing of the account', async
     await expect(page.locator('.folder-head')).toHaveCount(0)
     await expect(page.getByText('Shelf')).toHaveCount(0)
 })
+
+test('a whole folder is added, keeps its new chats and a rename, and stops once as another folder', async ({ page, context }) => {
+    await fakeCase(context, 'folders')
+    await noSizeFloor(page)
+    // Picked, with a chat the folder does not hold.
+    await page.goto('/added-chats')
+    await page.getByRole('checkbox', { name: 'Test Shows' }).check()
+    await page.getByRole('button', { name: 'Done' }).click()
+    await page.goto('/folder/2')
+    await expect(page.getByText('Shelf has 2 chats, none added yet')).toBeVisible({ timeout: 20_000 })
+    await page.getByRole('button', { name: 'Add folder' }).click()
+    const whole = page.getByRole('switch', { name: /Whole folder/ })
+    await expect(whole).toHaveAttribute('aria-checked', 'true', { timeout: 20_000 })
+    await expect(page.locator('.card').first()).toBeVisible({ timeout: 20_000 })
+
+    // Renamed while closed, and one chat more: still followed, the newcomer ticked without a pick.
+    await fakeCase(context, 'folders', 'folderrenamed', 'folderjoined')
+    await page.goto('/folder/2')
+    await expect(whole).toHaveAttribute('aria-checked', 'true', { timeout: 20_000 })
+    await expect(whole).toContainText('3 chats')
+    await page.goto('/added-chats')
+    await expect(page.getByRole('checkbox', { name: 'Test Clips' })).toBeChecked({ timeout: 20_000 })
+    await expect(page.getByRole('checkbox', { name: 'Archived Reels' })).toBeChecked()
+    // Unticked: left out of the folder, and stays out.
+    await page.getByRole('checkbox', { name: 'Archived Reels' }).uncheck()
+    await page.getByRole('button', { name: 'Done' }).click()
+    await page.goto('/added-chats')
+    await expect(page.getByRole('checkbox', { name: 'Test Clips' })).toBeChecked({ timeout: 20_000 })
+    await expect(page.getByRole('checkbox', { name: 'Archived Reels' })).not.toBeChecked()
+
+    // The id is another folder now: said once, and nothing of it stays.
+    await fakeCase(context, 'folders', 'folderswapped')
+    await page.goto('/folder/2')
+    await expect(page.getByText('Reels is another folder now')).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByText('none added yet')).toBeVisible()
+    await page.reload()
+    await expect(page.getByText('none added yet')).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByText('is another folder now')).toHaveCount(0)
+})

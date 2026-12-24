@@ -89,13 +89,78 @@ export { chatsGateWaived, setChatsGateWaived }
 /** A signed in visitor who has never chosen which chats to watch meets the chooser first (the gate). */
 export const chatsGated = () => addedMode() === 'unanswered' && !chatsGateWaived()
 
+// Folders added whole (the apps' AddedFolders): the follows as the apps' `added_folders` text, and beside them
+// (`folder-book`) what core's rules last made of them, so the gate answers from disk before the first read.
+
+export const ADDED_FOLDERS = 'added_folders'
+export const FOLDER_BOOK = 'folder-book'
+
+/** A folder's members as last read; `rules` when Telegram fills it by kind. */
+export interface BookFolder {
+    id: number
+    title: string
+    members?: number[]
+}
+
+export interface Follows {
+    stored: string
+    /** The Telegram user id the members were read on; 0 while never read. */
+    account: number
+    folders: BookFolder[]
+    /** The folders followed now, and the chats they show. */
+    on: number[]
+    through: number[]
+}
+
+export const NO_FOLLOWS: Follows = { stored: '', account: 0, folders: [], on: [], through: [] }
+
+/** What the browser kept, or nothing: a value that does not hold up follows no folder. */
+export function readFollows(stored: unknown, book: unknown): Follows {
+    if (typeof stored !== 'string' || !stored) return NO_FOLLOWS
+    const o = (book && typeof book === 'object' ? book : {}) as Record<string, unknown>
+    const nums = (v: unknown) => (Array.isArray(v) ? v.filter((n): n is number => Number.isSafeInteger(n)) : [])
+    const folders = (Array.isArray(o.folders) ? o.folders : []).flatMap((f): BookFolder[] => {
+        const e = (f && typeof f === 'object' ? f : {}) as Record<string, unknown>
+        if (!Number.isSafeInteger(e.id) || typeof e.title !== 'string') return []
+        return [{ id: e.id as number, title: e.title, ...(Array.isArray(e.members) ? { members: nums(e.members) } : {}) }]
+    })
+    return { stored, account: Number.isSafeInteger(o.account) ? (o.account as number) : 0, folders, on: nums(o.on), through: nums(o.through) }
+}
+
+const [follows, setFollowsSignal] = createSignal<Follows>(NO_FOLLOWS)
+export { follows, setFollowsSignal }
+
+export function setFollows(next: Follows) {
+    const now = follows()
+    if (JSON.stringify(next) === JSON.stringify(now)) return
+    setFollowsSignal(next)
+    if (!next.stored) {
+        remove(ADDED_FOLDERS)
+        remove(FOLDER_BOOK)
+        return
+    }
+    const { stored, ...book } = next
+    write(ADDED_FOLDERS, stored)
+    write(FOLDER_BOOK, book)
+}
+
+let union: { ticks: ReadonlySet<number> | null; through: readonly number[]; all: ReadonlySet<number> } | null = null
+/** The ticks and what the followed folders add to them. */
+function picked(): ReadonlySet<number> {
+    const ticks = addedIds()
+    const { through } = follows()
+    if (!through.length) return ticks ?? new Set()
+    if (union?.ticks !== ticks || union.through !== through) union = { ticks, through, all: new Set([...(ticks ?? []), ...through]) }
+    return union.all
+}
+
 /**
  * The chats a list may draw from, or null for every chat: the same shape the apps' gate has, so
  * one question is asked wherever videos are listed. Null while nobody has answered and under
  * 'all'; a set, possibly empty, once chats have been picked.
  */
 export function addedGate(): ReadonlySet<number> | null {
-    return addedMode() === 'picked' ? (addedIds() ?? new Set()) : null
+    return addedMode() === 'picked' ? picked() : null
 }
 
 /** Whether a chat's videos may be listed. */

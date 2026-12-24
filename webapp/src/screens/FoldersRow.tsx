@@ -14,6 +14,7 @@ import { chatKey, myChannels, orderedChannels, parseOrder, steadyChannels } from
 import { accountContent } from '../ui/sensitive'
 import { showAll } from '../ui/sensitiveRules'
 import { pruneHomeFolders } from './folderActions'
+import { followFolders } from './followFolders'
 import { holdMenu } from '../ui/CardMenu'
 import type { ChatFolder } from '../tg/folders'
 import type { ChatItem } from '../tg/types'
@@ -40,6 +41,7 @@ export function useFolders() {
         api.folders().then((list) => {
             setFolders(list)
             if (me() !== null) pruneHomeFolders(new Set(list.map((f) => f.id)))
+            void followFolders()
         }, () => {})
     void load()
     onBackOnline(load)
