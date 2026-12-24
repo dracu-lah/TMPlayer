@@ -178,28 +178,33 @@ internal fun TvFeaturedCarousel(
         val pick = picks[index]
         val shown = picks[shownIndex]
         val pictured = picks.firstOrNull { it.key == turn.pictureKey } ?: shown
-        // Every page's title logo looked up, fetched and decoded ahead, from the page up on, so a
-        // turn shows the next page's logo at once. It rests with the picture while a key is held.
+        // The page whose logo and neighbours are held ready: it rests with the picture while a key is
+        // held. Nothing of another page is fetched or decoded while a turn runs, which a 1 GB stick
+        // cannot do beside the fade: no prefetch of every page here, unlike the phone's.
         val restIndex = picks.indexOfFirst { it.key == turn.loadKey }.coerceAtLeast(0)
-        com.tmplayer.ui.online.PrefetchTitleLogos(remember(picks) { picks.map { it.item to it.isShow } }, restIndex)
         // The page the carousel turns to next by itself, its picture decoded ahead.
         val pictures = rememberHeroPictures(picks)
         val keysOfPages = remember(picks) { picks.map { it.key } }
         // The logos of the page up, the next and the one before are the hero's own to keep.
         val logos = remember { com.tmplayer.ui.online.HeroLogoHold() }
+        // The page come to rest on, none while a key is held: a neighbour's wait starts from there.
+        val rest = turn.loadKey.takeUnless { turn.hurrying }
         for (index in listOf(0, 1, count - 1).map { (restIndex + it) % count }.distinct()) {
-            key(picks[index].key) { HoldPageLogo(picks[index], logos) }
+            // The page up at once; a neighbour once the turn is over, as its picture is.
+            key(picks[index].key) { HoldPageLogo(picks[index], logos, now = index == restIndex, rest = rest) }
         }
         if (count > 1) {
             val next = pictures.next(keysOfPages, currentKey)
             val nextPick = picks.firstOrNull { it.key == next }
-            if (auto && !turn.hurrying && nextPick != null) {
+            // With reduced motion or a screen reader too: Right turns the page there as well.
+            if (!turn.hurrying && nextPick != null) {
                 key(next) { PrepareNextHeroPicture(nextPick, chatTitle, pictures) }
             }
         }
         // Worked out from the page the remote is on at the press, not the one last composed, so no
         // press of a held key is lost.
-        val go: (Int) -> Unit = { way ->
+        val go: (Int, androidx.compose.ui.input.key.KeyEvent) -> Unit = { way, event ->
+            turn.pressed(event.nativeKeyEvent)
             val now = latest
             val at = now.indexOfFirst { it.key == currentKey }.coerceAtLeast(0)
             now.getOrNull((at + way).mod(now.size.coerceAtLeast(1)))?.let {
@@ -232,9 +237,13 @@ internal fun TvFeaturedCarousel(
             },
             onTurn = { next ->
                 turn.way = 1
+                turn.held = false
                 currentKey = next
             },
         )
+
+        // The far pages' logo files, on the disk before a quick turn reaches them.
+        com.tmplayer.ui.online.WarmHeroLogos(remember(picks) { picks.map { it.item to it.isShow } }, restIndex, rest)
 
         androidx.compose.runtime.CompositionLocalProvider(com.tmplayer.ui.online.LocalHeroLogoHold provides logos) {
             TvHeroPage(
@@ -302,7 +311,7 @@ internal fun TvFeaturedCarousel(
                         // Back a page, round to the last from the first (as Right on Details goes
                         // round the other way): one press turns the page, the place stays.
                         if (event.type == KeyEventType.KeyDown && event.key == back && count > 1) {
-                            go(-1)
+                            go(-1, event)
                             true
                         } else {
                             false
@@ -316,7 +325,7 @@ internal fun TvFeaturedCarousel(
                     .onFocusChanged { if (it.isFocused) spot.intValue = 1 }
                     .onPreviewKeyEvent { event ->
                         if (event.type == KeyEventType.KeyDown && event.key == forward && count > 1) {
-                            go(1)
+                            go(1, event)
                             true
                         } else {
                             false
@@ -436,8 +445,8 @@ private fun CarouselTurns(
 /**
  * A turn from the page drawn to the page the remote is on: the picture starts cross-fading at once
  * ([pictureKey]), the words follow [HeroTurnMotion.wordsLagMs] later ([shownKey]) and fade in. A
- * key within [HERO_HURRY_MS] of the last cuts instead, and a hurried turn loads no picture until
- * the key has rested [HERO_REST_MS].
+ * held key's repeat, or a key within [HERO_HURRY_MS] of the last ([pressed]), cuts instead, and a
+ * hurried turn loads no picture until the key has rested [HERO_REST_MS].
  */
 @androidx.compose.runtime.Stable
 internal class HeroTurn(key: String) {
@@ -462,6 +471,19 @@ internal class HeroTurn(key: String) {
     /** The side the page turns from: 1 the end, -1 the start. */
     var way = 1
     var lastAt = Long.MIN_VALUE / 2
+
+    /**
+     * The press that asked for this turn is a repeat, or came within [HERO_HURRY_MS] of the one
+     * before. Known at the press: a held key repeats only after 400 to 500 ms.
+     */
+    var held = false
+    private var pressAt = Long.MIN_VALUE / 2
+
+    /** A press of the remote that turns the page. */
+    fun pressed(event: android.view.KeyEvent) {
+        held = event.repeatCount > 0 || event.eventTime - pressAt < HERO_HURRY_MS
+        pressAt = event.eventTime
+    }
 }
 
 @Composable
@@ -477,7 +499,7 @@ internal fun rememberHeroTurn(key: String, motion: HeroTurnMotion): HeroTurn {
             return@LaunchedEffect
         }
         val now = withFrameMillis { it }
-        val hurried = now - turn.lastAt < HERO_HURRY_MS
+        val hurried = turn.held || now - turn.lastAt < HERO_HURRY_MS
         turn.lastAt = now
         fun swap() {
             turn.shownKey = key
@@ -509,10 +531,22 @@ internal fun rememberHeroTurn(key: String, motion: HeroTurnMotion): HeroTurn {
     return turn
 }
 
-/** A page's match and logo, ready before the turn and held after it. */
+/**
+ * A page's match and logo, ready before the turn and held after it: [now] for the page up, else
+ * [HERO_PREPARE_AFTER_MS] after the carousel came to [rest]. Once held it stays, so a neighbour that becomes the page up starts
+ * nothing again.
+ */
 @Composable
-private fun HoldPageLogo(pick: FeaturedPick, logos: com.tmplayer.ui.online.HeroLogoHold) {
-    com.tmplayer.ui.online.HoldHeroLogo(rememberFeaturedMetaState(pick).value, logos)
+private fun HoldPageLogo(pick: FeaturedPick, logos: com.tmplayer.ui.online.HeroLogoHold, now: Boolean, rest: String?) {
+    var due by remember { mutableStateOf(now) }
+    LaunchedEffect(now, rest) {
+        if (!now && !due) {
+            if (rest == null) return@LaunchedEffect
+            delay(HERO_PREPARE_AFTER_MS)
+        }
+        due = true
+    }
+    if (due || now) com.tmplayer.ui.online.HoldHeroLogo(rememberFeaturedMetaState(pick).value, logos)
 }
 
 /** The next page's picture, decoded and its colour read, before the turn. */

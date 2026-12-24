@@ -16,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import com.tmplayer.data.HomeRow
-import com.tmplayer.data.LocalFileAvailability
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.OfflineHome
 import com.tmplayer.data.OfflineHomeRows
@@ -65,10 +64,9 @@ fun OfflineHomeScope(rows: List<HomeRow>, content: @Composable (List<HomeRow>) -
     // meanwhile, so the cards do not go back to a skeleton for a row that changed.
     val cachedOrNull by produceState<Set<String>?>(null, candidates) {
         value = if (candidates.isEmpty()) emptySet() else withContext(Dispatchers.Default) {
-            candidates.filter { (_, fileId) ->
-                runCatchingCancellable { Td.localFileAvailability(fileId) }.getOrDefault(LocalFileAvailability.Missing) ==
-                    LocalFileAvailability.Complete
-            }.mapTo(HashSet()) { it.first }
+            // The badge's own check: a stored file number alone can name another video now.
+            candidates.filter { (_, video) -> runCatchingCancellable { Td.wholeOnDevice(video) }.getOrDefault(false) }
+                .mapTo(HashSet()) { it.first }
         }
     }
     val settled = shell.settled && cachedOrNull != null

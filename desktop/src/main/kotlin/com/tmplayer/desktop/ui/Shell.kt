@@ -490,7 +490,8 @@ private fun Browse(state: ShellState, player: PlayerContent) {
         state.chooseChatsAllowed = !setupPending && !gateUp
         onDispose { state.chooseChatsAllowed = false }
     }
-    val chatsUi by chats.state.collectAsState()
+    // Handed down as a State: a new message changes the list, and reading it here composes the shell.
+    val chatsUi = chats.state.collectAsState()
     DownloadToasts(state)
     // Half watched entries that can no longer become a card are swept once per sign in, as on the
     // phone. Left alone they are invisible: the page skips them, so nothing can ever clear them.
@@ -610,7 +611,7 @@ private fun Browse(state: ShellState, player: PlayerContent) {
                 SettingsPage(
                     state,
                     BuildInfo.VERSION,
-                    chatList = (chatsUi as? UiState.Content)?.value?.chats.orEmpty(),
+                    chatList = (chatsUi.value as? UiState.Content)?.value?.chats.orEmpty(),
                     account = account,
                     initialCategory = state.settingsAsk,
                     onInitialTaken = { state.settingsAsk = null },
@@ -713,12 +714,7 @@ private fun Browse(state: ShellState, player: PlayerContent) {
         DetailPaneHost(state)
         if (state.shortcutsOpen && !state.playerUp) ShellShortcutsDialog(onClose = { state.shortcutsOpen = false })
         if (state.paletteOpen && !state.playerUp) {
-            SearchPalette(
-                state = state,
-                search = searchModel,
-                chats = (chatsUi as? UiState.Content)?.value?.chats.orEmpty(),
-                onOpenSeries = { searchSeries = it },
-            )
+            ShellPalette(state, searchModel, chatsUi, onOpenSeries = { searchSeries = it })
         }
 
         // Telegram links from the palette and pinned posts (CP79), and videos off the grids (CP81).
@@ -922,3 +918,19 @@ internal fun computerName(): String = sequenceOf(
     { java.io.File("/etc/hostname").takeIf { it.isFile && it.length() < 256 }?.readText() },
     { System.getProperty("os.name") },
 ).firstNotNullOfOrNull { read -> runCatching { read() }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() } }.orEmpty()
+
+/** The palette, in a function of its own: the chat list it reads changes with every message. */
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.ShellPalette(
+    state: ShellState,
+    search: com.tmplayer.ui.browse.GlobalSearchViewModel,
+    chats: androidx.compose.runtime.State<UiState<com.tmplayer.ui.browse.BrowseData>>,
+    onOpenSeries: (com.tmplayer.data.Series) -> Unit,
+) {
+    SearchPalette(
+        state = state,
+        search = search,
+        chats = (chats.value as? UiState.Content)?.value?.chats.orEmpty(),
+        onOpenSeries = onOpenSeries,
+    )
+}

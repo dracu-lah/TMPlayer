@@ -257,7 +257,7 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
     val watchedList by state.watched.watched.collectAsState(initial = emptyMap())
     val laterKeys by state.watched.watchLater.keys.collectAsState(initial = emptySet())
     val history by state.settings.downloadHistory.collectAsState(initial = emptyList())
-    val downloads by OfflineDownloads.active.collectAsState()
+    val downloads = OfflineDownloads.active.collectAsState()
     val key = SettingsStore.progressKey(item.chatId, item.messageId)
     val point = progress[key]
     val finished = key in watchedList
@@ -266,8 +266,11 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
     // on its way), and a second size of it is not what anybody asked for.
     val otherCopies = item.versions.filter { it.id != item.id }
     val copyKept = record == null && otherCopies.any { copy -> history.any { it.chatId == copy.chatId && it.messageId == copy.messageId } }
-    val coming = downloads[item.fileId]?.takeIf { it.busy }
-        ?: otherCopies.firstNotNullOfOrNull { copy -> downloads[copy.fileId]?.takeIf { it.busy } }
+    // These entries only: the queue changes every second, whichever video is coming down.
+    val coming = com.tmplayer.ui.components.rememberFromDownloads(downloads, item) { active ->
+        active[item.fileId]?.takeIf { it.busy }
+            ?: otherCopies.firstNotNullOfOrNull { copy -> active[copy.fileId]?.takeIf { it.busy } }
+    }.value
     val queued = coming != null
     val title = request.chatTitle.ifBlank { state.chatTitleOf(item.chatId) }
     val chat = state.chatOf(item.chatId)

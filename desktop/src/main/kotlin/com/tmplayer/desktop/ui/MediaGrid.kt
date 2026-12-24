@@ -1576,9 +1576,10 @@ internal fun TileMenu(
     val scope = rememberCoroutineScope()
     val toast = rememberToast()
     val undoToast = com.tmplayer.ui.components.rememberActionToast()
-    val downloads by OfflineDownloads.active.collectAsState()
+    val downloads = OfflineDownloads.active.collectAsState()
     val record = LocalDownloadIndex.current[item.id]
-    val row = downloads[item.fileId]
+    // This video's own entry only: the queue changes every second, whichever video is coming down.
+    val row = com.tmplayer.ui.components.rememberFromDownloads(downloads, item.fileId) { it[item.fileId] }.value
     val title = chatTitle.ifBlank { state.chatTitleOf(item.chatId) }
     val laterKeys by state.watched.watchLater.keys.collectAsState(initial = emptySet())
     val later = SettingsStore.progressKey(item.chatId, item.messageId) in laterKeys

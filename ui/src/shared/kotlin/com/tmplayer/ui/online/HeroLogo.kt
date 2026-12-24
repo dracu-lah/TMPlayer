@@ -17,11 +17,14 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import com.tmplayer.data.MediaItem
 import com.tmplayer.data.Thumbnails
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.online.FanartApi
 import com.tmplayer.online.MetaImageSize
 import com.tmplayer.online.MetaInfo
 import com.tmplayer.online.OnlineMetadata
+import com.tmplayer.ui.browse.HERO_PREPARE_AFTER_MS
 import kotlin.math.roundToInt
 import kotlin.time.TimeSource
 import kotlinx.coroutines.Dispatchers
@@ -270,6 +273,33 @@ fun HoldHeroLogo(meta: MetaInfo?, hold: HeroLogoHold) {
         val url = loaded.url
         val logo = loaded.logo
         if (url != null && logo != null) hold.put(slot, url, logo) else hold.drop(slot)
+    }
+}
+
+/**
+ * The logo files of the pages beyond the neighbours of [from] put on the disk, one after another, so
+ * a quick turn after a turn does not show a page without its logo. Nothing is decoded. [rest] is the
+ * page come to rest on, null while a key is held: a turn cancels what was on its way.
+ */
+@Composable
+fun WarmHeroLogos(items: List<Pair<MediaItem, Boolean>>, from: Int, rest: String?) {
+    val online = OnlineMetadata.current ?: return
+    val settings by online.settings.collectAsState()
+    LaunchedEffect(items, from, rest, settings.enabled) {
+        if (rest == null || !settings.enabled) return@LaunchedEffect
+        // Past the turn and the neighbours' own wait.
+        delay(2 * HERO_PREPARE_AFTER_MS)
+        // The first three are the page up and its neighbours, held by [HoldHeroLogo].
+        for (page in prefetchOrder(items.size, from).drop(3)) {
+            val (item, show) = items[page]
+            runCatchingCancellable {
+                val info = metaFor(item, show) ?: return@runCatchingCancellable
+                withContext(Dispatchers.IO) {
+                    val url = online.logoAnswer(info)?.url ?: return@withContext
+                    heroLogoFile(url, Thumbnails.lighter(HERO_LOGO_PIXELS, full = true)) { online.image(it) }
+                }
+            }
+        }
     }
 }
 

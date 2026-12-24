@@ -998,16 +998,30 @@ private const val BACKDROPS_AHEAD = 2
  * [item]'s match as a tile or a carousel page would find it (the viewer's own name for it first),
  * from memory, the disk or the providers; null when lookups are off or nothing matched.
  */
-private suspend fun metaFor(item: MediaItem, showOnly: Boolean): MetaInfo? {
+internal suspend fun metaFor(item: MediaItem, showOnly: Boolean): MetaInfo? {
     val online = OnlineMetadata.current ?: return null
     if (!online.settings.value.enabled) return null
     val correction = com.tmplayer.data.VideoCorrections.state.value[item.id]
-    val renamed = correction?.title
-    val base = MetaQuery.of(renamed ?: item.nameForParsing, if (renamed != null) null else item.caption)
-    val query = (correction?.pick?.forcing(base, renamed ?: item.title) ?: base)
-        ?.let { if (showOnly) it.showOnly() else it } ?: return null
-    return (online.peek(query) as? MetaResult.Found)?.info
+    // Off the main thread: working out a question reads the name with regular expressions, and a
+    // carousel asks for several pages in the frames of its turn.
+    val (query, known) = withContext(Dispatchers.Default) {
+        val query = askedQuery(item, correction, showOnly)
+        query to query?.let { online.peek(it) as? MetaResult.Found }
+    }
+    if (query == null) return null
+    return known?.info
         ?: (withContext(Dispatchers.IO) { runCatchingCancellable { online.lookup(query) }.getOrNull() } as? MetaResult.Found)?.info
+}
+
+/**
+ * The question a page asks about [item]: its own kept one ([MediaItem.metaQuery], with the chat's
+ * language and nothing for a camera's made up name), the viewer's name for it in place of that
+ * after a rename, and their chosen poster forced. Everything that fetches ahead asks this too.
+ */
+internal fun askedQuery(item: MediaItem, correction: com.tmplayer.data.VideoCorrection?, showOnly: Boolean): MetaQuery? {
+    val renamed = correction?.title
+    val base = if (renamed == null) item.metaQuery else MetaQuery.of(renamed, null)
+    return (correction?.pick?.forcing(base, renamed ?: item.title) ?: base)?.let { if (showOnly) it.showOnly() else it }
 }
 
 /**
@@ -1136,9 +1150,7 @@ private class FeaturedTarget(val item: MediaItem, val query: MetaQuery?, val nam
 
 private fun featuredTarget(pick: com.tmplayer.data.FeaturedPick, correction: com.tmplayer.data.VideoCorrection?): FeaturedTarget {
     val item = pick.item
-    val renamed = correction?.title
-    val base = if (renamed == null) item.metaQuery else MetaQuery.of(renamed, null)
-    val query = (correction?.pick?.forcing(base, renamed ?: item.title) ?: base)?.let { if (pick.isShow) it.showOnly() else it }
+    val query = askedQuery(item, correction, pick.isShow)
     val name = com.tmplayer.data.SeriesShelf.episodeOf(item, onlyThis(item, correction))
     return FeaturedTarget(item, query, name, correction?.wrongMatch == true)
 }

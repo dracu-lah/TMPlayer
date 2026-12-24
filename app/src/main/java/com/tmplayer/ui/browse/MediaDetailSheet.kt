@@ -55,6 +55,7 @@ import com.tmplayer.ui.components.TvConfirm
 import com.tmplayer.ui.components.TvMenu
 import com.tmplayer.ui.components.ignoreStrayRelease
 import com.tmplayer.ui.components.isTouch
+import com.tmplayer.ui.components.rememberFromDownloads
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Tv
@@ -119,14 +120,17 @@ internal fun MediaDetailOpened(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val touch = isTouch()
-    val downloads by OfflineDownloads.active.collectAsStateWithLifecycle()
+    val downloads = OfflineDownloads.active.collectAsStateWithLifecycle()
     // The demo's own downloader (CP35): its clips are not on the app's queue or in its index.
     val demoDownloads = LocalDemoDownloads.current
     val demoState = demoDownloads?.state?.invoke(item)
     // Another copy of the same film on the queue counts too: the film is coming down, and a second
     // size of it is not what anybody asked for. Its Cancel then acts on that copy.
-    val downloading = downloads[item.fileId]
-        ?: item.versions.firstNotNullOfOrNull { copy -> downloads[copy.fileId]?.takeIf { copy.id != item.id } }
+    // Its own entry only: the queue changes every second, whichever video is coming down.
+    val downloading = rememberFromDownloads(downloads, item) { active ->
+        active[item.fileId]
+            ?: item.versions.firstNotNullOfOrNull { copy -> active[copy.fileId]?.takeIf { copy.id != item.id } }
+    }.value
     // Pressed, and still being planned against the disk: the button shows it took the press and
     // a second press does not plan it twice. See [QueueingDownloads].
     val planning by QueueingDownloads.fileIds.collectAsStateWithLifecycle()
@@ -167,8 +171,7 @@ internal fun MediaDetailOpened(
     ) {
         value = offlineHome.offline && !inDownloads && item.locality == MediaItem.Locality.Remote &&
             !offlineHome.plays(item.chatId, item.messageId) &&
-            com.tmplayer.data.runCatchingCancellable { Td.localFileAvailability(item.fileId) }
-                .getOrDefault(com.tmplayer.data.LocalFileAvailability.Missing) != com.tmplayer.data.LocalFileAvailability.Complete
+            !com.tmplayer.data.runCatchingCancellable { Td.wholeOnDevice(item) }.getOrDefault(false)
     }
     // Room on the volume downloads go to, measured off the UI thread (a statvfs), for the
     // "x GB free" on the download line.

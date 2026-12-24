@@ -8,6 +8,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.platform.LocalDensity
+import com.tmplayer.data.DeviceForm
+import com.tmplayer.ui.components.deviceForm
 import com.tmplayer.ui.theme.Motion
 import kotlinx.coroutines.delay
 import kotlin.math.roundToLong
@@ -18,16 +20,24 @@ private const val MIN_DWELL_STEP_MS = 33L
 /** The same on a weak device ([Motion.lowEnd]): at most a dozen redraws a second. */
 private const val WEAK_DWELL_STEP_MS = 80L
 
-/** How long the pill's fill takes to move one of its [fillPx] pixels, so it looks smooth and draws no more than that. */
-fun heroDwellStepMs(fillPx: Int, dwellMs: Long = Motion.HeroAdvanceMs, weak: Boolean = false): Long =
-    (dwellMs / fillPx.coerceAtLeast(1)).coerceAtLeast(if (weak) WEAK_DWELL_STEP_MS else MIN_DWELL_STEP_MS)
+/**
+ * A phone's pixels are a third of a dp, so two of them a step still reads as a filling and draws half
+ * as often. A weak television takes two as well: each step alone costs it a whole frame.
+ */
+private const val WIDE_STEP_PX = 2
+
+/** How long the pill's fill takes to move [stepPx] of its [fillPx] pixels, so it looks smooth and draws no more than that. */
+fun heroDwellStepMs(fillPx: Int, dwellMs: Long = Motion.HeroAdvanceMs, weak: Boolean = false, stepPx: Int = 1): Long =
+    (dwellMs * stepPx / fillPx.coerceAtLeast(1)).coerceAtLeast(if (weak) WEAK_DWELL_STEP_MS else MIN_DWELL_STEP_MS)
 
 /** [heroDwellStepMs] for the Home hero's pill on this screen's density; [large] is the television's. */
 @Composable
 fun rememberHeroDwellStepMs(large: Boolean = false): Long {
     val density = LocalDensity.current
     val pill = if (large) TV_HERO_DOT_PILL_WIDTH else HERO_DOT_PILL_WIDTH
-    return heroDwellStepMs(with(density) { pill.roundToPx() }, weak = Motion.lowEnd)
+    val wide = if (large) Motion.lowEnd else deviceForm() == DeviceForm.Phone
+    val stepPx = if (wide) WIDE_STEP_PX else 1
+    return heroDwellStepMs(with(density) { pill.roundToPx() }, weak = Motion.lowEnd, stepPx = stepPx)
 }
 
 /**

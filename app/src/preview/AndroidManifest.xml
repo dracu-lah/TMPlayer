@@ -7,6 +7,8 @@
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
+        <!-- Lets simpleperf and Perfetto read our trace sections and call stacks (Android 10 on). The release has no such flag. -->
+        <profileable android:shell="true" />
         <receiver
             android:name="com.tmplayer.dev.NameDumpReceiver"
             android:exported="true"
