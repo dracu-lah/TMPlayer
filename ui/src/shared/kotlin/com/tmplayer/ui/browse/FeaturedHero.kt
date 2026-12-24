@@ -1,5 +1,11 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
@@ -414,7 +420,8 @@ private fun Dot(
  * the time passes. A step changes one layer's place and records nothing again, so it redraws
  * neither the marks nor the page round them (on Android 9 a layer recorded again costs a second
  * frame), and the leading end of a short fill keeps the pill's round shape. The step redraws the pill
- * alone, not the window ([boundedRedraw]).
+ * alone, not the window ([boundedRedraw]). The window's corners are wiped by drawing, in a buffer of
+ * its own: a layer's outline clip has hard edges, and the start of the fill looked squarer than the dots.
  */
 @Composable
 private fun PillFill(width: Dp, height: Dp, fill: () -> Float, ink: () -> Color) {
@@ -426,9 +433,17 @@ private fun PillFill(width: Dp, height: Dp, fill: () -> Float, ink: () -> Color)
             .testTag(DOT_FILL_TAG)
             .semantics { this[DotFillFraction] = fill }
             .boundedRedraw()
-            .graphicsLayer {
-                shape = CircleShape
-                clip = true
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithCache {
+                val outside = Path().apply {
+                    fillType = PathFillType.EvenOdd
+                    addRect(Rect(Offset.Zero, size))
+                    addRoundRect(RoundRect(Rect(Offset.Zero, size), CornerRadius(size.height / 2f)))
+                }
+                onDrawWithContent {
+                    drawContent()
+                    drawPath(outside, Color.Black, blendMode = BlendMode.DstOut)
+                }
             },
     ) {
         Spacer(

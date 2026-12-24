@@ -140,7 +140,7 @@ fun HeroPill(
     }
     val horizontalPad = when {
         small -> 16.dp
-        inRow -> 20.dp
+        inRow -> if (LocalSqueezedPill.current) HERO_COMPACT_SIDE_PAD else 20.dp
         hero -> HERO_HOME_SIDE_PAD
         (compact || large) && LocalSqueezedPill.current -> HERO_SQUEEZED_SIDE_PAD
         compact -> HERO_COMPACT_SIDE_PAD

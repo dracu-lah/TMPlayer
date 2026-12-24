@@ -80,6 +80,28 @@ class PauseControlsRowTest {
     private var shapes = 0
 
     @Test
+    fun `on a television a button's name stands clear of the time bar`() {
+        val (controls, disc) = row(tv = true)
+        controls.show()
+        val frame = disc.rootView
+        val button = frame.findViewById<View>(R.id.control_subtitles)
+        assertTrue(button.requestFocus())
+        idle(1_000)
+        val tip = texts(frame).single { it.text.toString() == "Subtitles" && it.id == View.NO_ID }
+        val at = IntArray(2)
+        tip.getLocationInWindow(at)
+        val bar = IntArray(2)
+        frame.findViewById<View>(R.id.controls_timebar).getLocationInWindow(bar)
+        assertTrue("tip ${at[1]}+${tip.height} over the bar at ${bar[1]}", tip.height > 0 && at[1] + tip.height <= bar[1])
+    }
+
+    private fun texts(view: View): List<TextView> = when (view) {
+        is TextView -> listOf(view)
+        is android.view.ViewGroup -> (0 until view.childCount).flatMap { texts(view.getChildAt(it)) }
+        else -> emptyList()
+    }
+
+    @Test
     fun `on a television OK on picture shape steps the shape and keeps the remote on it, never on the disc`() {
         val (controls, disc) = row(tv = true)
         controls.show()

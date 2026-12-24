@@ -478,10 +478,12 @@ internal fun HomePane(
     val homeHad = remember { booleanArrayOf(false) }
     // Back from a folder opened from this Home: its tile takes the remote again.
     val landing = remember { HomeFolderReturn.landing }
+    // The same for a My channels tile.
+    val landingChat = remember { HomeChannelReturn.landing }
     val landingFocus = remember { FocusRequester() }
     // Set once the remote has been put back after the player, which the first row's own focus
     // grab below then leaves alone.
-    val restored = remember { booleanArrayOf(landing != null) }
+    val restored = remember { booleanArrayOf(landing != null || landingChat != null) }
     // Each row's tiles, by row key, for putting the remote back into the row it was in.
     val rowFocus = remember { HashMap<String, FocusRequester>() }
     // A row taken off from a hold menu, or put back: the remote goes to the row now in its place.
@@ -1068,7 +1070,12 @@ internal fun HomePane(
                                 }
                                 }
                                 // The tile's own inset is taken back, so the pictures line up with the heading.
-                                is HomeRow.MyChannels -> TileRow(start - HomeTileInset, end, rowTiles, endClearance = rowEndClearance) {
+                                is HomeRow.MyChannels -> TileRow(
+                                    start - HomeTileInset, end, rowTiles,
+                                    // Back from a chat opened here: the row starts at that tile.
+                                    row = rememberLazyListState(row.channels.indexOfFirst { it.id == landingChat }.coerceAtLeast(0)),
+                                    endClearance = rowEndClearance,
+                                ) {
                                     items(row.channels, key = { "c-${it.id}" }) { chat ->
                                         val interactions = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                                         val focused = interactions.collectIsFocusedAsState()
@@ -1079,9 +1086,10 @@ internal fun HomePane(
                                             press = com.tmplayer.ui.components.rememberPressSink(interactions, com.tmplayer.ui.components.Micro.PillPressScale),
                                             modifier = Modifier
                                                 .then(if (isFirst && chat === row.channels.firstOrNull()) Modifier.focusRequester(first) else Modifier)
+                                                .then(if (chat.id == landingChat) Modifier.focusRequester(landingFocus) else Modifier)
                                                 .homeTilePlace(touch, focused)
                                                 .origin(interactions)
-                                                .holdable(interactions, onClick = { onOpenChat(chat.id) }, onHold = { edit?.open(row.key, title) }),
+                                                .holdable(interactions, onClick = { if (!touch) HomeChannelReturn.landing = chat.id; onOpenChat(chat.id) }, onHold = { edit?.open(row.key, title) }),
                                         )
                                     }
                                 }
@@ -1347,7 +1355,7 @@ internal fun HomePane(
     LaunchedEffect(firstKey, firstReady) {
         // Back from the player the remote goes back where it was (below), and a row arriving
         // above afterwards (Continue watching after a first play) does not move it.
-        if (!touch && (HomeFocusMemory.away || HomeFolderReturn.landing != null || (restored[0] && focusedSpot[0] != null))) return@LaunchedEffect
+        if (!touch && (HomeFocusMemory.away || HomeFolderReturn.landing != null || HomeChannelReturn.landing != null || (restored[0] && focusedSpot[0] != null))) return@LaunchedEffect
         if (!touch && firstReady && mayTakeFocus()) {
             // The banner first when there is one: the top of the page is where the remote starts,
             // and a ring on a card under a whole banner was a second thing that looked selected.
@@ -1425,16 +1433,19 @@ internal fun HomePane(
         if (focusedSpot[0] == null) { val _ = runCatching { first.requestFocus() } }
     }
 
-    LaunchedEffect(landing, firstReady) {
-        if (landing == null || !firstReady) return@LaunchedEffect
-        val at = listed.indexOfFirst { it.key == com.tmplayer.data.HomeOrder.FOLDERS }
+    LaunchedEffect(landing, landingChat, firstReady) {
+        if ((landing == null && landingChat == null) || !firstReady) return@LaunchedEffect
+        val at = listed.indexOfFirst {
+            if (landingChat != null) it is HomeRow.MyChannels else it.key == com.tmplayer.data.HomeOrder.FOLDERS
+        }
         if (!touch && at >= 0) {
             val index = at + if (carousel || (movedHero && at >= heroSlot)) 1 else 0
+            val spot = listed[at].key
             listState.scrollToItem(index)
             var settled = 0
             for (frame in 0 until RESTORE_FRAMES) {
                 withFrameNanos { }
-                if (focusedSpot[0] == com.tmplayer.data.HomeOrder.FOLDERS) {
+                if (focusedSpot[0] == spot) {
                     if (++settled >= RESTORE_SETTLED_FRAMES) break
                 } else {
                     settled = 0
@@ -1443,7 +1454,8 @@ internal fun HomePane(
             }
         }
         HomeFolderReturn.landing = null
-        // The folder is gone: the first row, as Home opens.
+        HomeChannelReturn.landing = null
+        // The tile is gone: the first row, as Home opens.
         if (!touch && focusedSpot[0] == null) { val _ = runCatching { first.requestFocus() } }
     }
 
@@ -2330,6 +2342,11 @@ internal object HomeFolderReturn {
         landing = opened
         opened = null
     }
+}
+
+/** A chat opened from a My channels tile on a television: Back comes home to that tile. */
+internal object HomeChannelReturn {
+    var landing: Long? = null
 }
 
 /** How many frames after coming back the remote's place on Home is held against other claims. */

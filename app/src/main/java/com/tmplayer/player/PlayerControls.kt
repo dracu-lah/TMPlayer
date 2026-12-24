@@ -792,7 +792,10 @@ class PlayerControls(
         tip.moveTo(Motion.Role.Small, entering = false).alpha(0f).withEndAction { if (tipFor == null) tip.visibility = View.GONE }.start()
     }
 
-    /** Centred over [anchor], kept inside the frame. */
+    /**
+     * Centred over [anchor], kept inside the frame. For a button of the bottom block it stands over
+     * the whole block: right over the button it covered the start of the time bar.
+     */
     private fun placeTip(anchor: View) {
         val tip = focusTip ?: return
         val at = IntArray(2)
@@ -802,7 +805,13 @@ class PlayerControls(
         val gap = 10 * container.resources.displayMetrics.density
         val maxX = (container.width - tip.width).toFloat().coerceAtLeast(0f)
         tip.translationX = (at[0] - origin[0] + (anchor.width - tip.width) / 2f).coerceIn(0f, maxX)
-        tip.translationY = (at[1] - origin[1] - tip.height - gap).coerceAtLeast(0f)
+        var top = at[1]
+        if (generateSequence(anchor.parent) { it.parent }.any { it === cluster }) {
+            val block = IntArray(2)
+            cluster.getLocationInWindow(block)
+            top = block[1]
+        }
+        tip.translationY = (top - origin[1] - tip.height - gap).coerceAtLeast(0f)
     }
 
     /** A press does its thing and buys the row more time on screen; so does focus landing. */

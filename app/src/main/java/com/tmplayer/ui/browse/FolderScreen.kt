@@ -486,7 +486,7 @@ internal fun FolderScreen(
                         contentPadding = PaddingValues(
                             start = side,
                             end = side,
-                            top = if (touch) 0.dp else Tv.FocusClearance,
+                            top = if (touch) 0.dp else gap,
                             bottom = if (touch) 24.dp else Tv.SafeV,
                         ),
                         horizontalArrangement = Arrangement.spacedBy(gap),

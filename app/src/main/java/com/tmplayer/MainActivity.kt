@@ -2933,6 +2933,9 @@ private fun Root() {
                 // Another chat is another screen (WP-94): its own remembered state, shelf and scroll,
                 // so nothing of the chat left shows under the new chat's header.
                 androidx.compose.runtime.key(current.chat.id) {
+                androidx.compose.runtime.CompositionLocalProvider(
+                    com.tmplayer.ui.browse.LocalChatBackLabel provides com.tmplayer.ui.browse.chatBackLabel(com.tmplayer.ui.i18n.LocalStrings.current, pickedTab),
+                ) {
                 MediaGridScreen(
                     onBack = leaveChat,
                     chatId = current.chat.id,
@@ -2959,6 +2962,7 @@ private fun Root() {
                     onOfflineAction = toast,
                     connectionNotice = connectionNotice,
                 )
+                }
                 }
             }
 
