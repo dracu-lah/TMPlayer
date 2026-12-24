@@ -1,9 +1,6 @@
 package com.tmplayer.ui.downloads
 
 import androidx.activity.ComponentActivity
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -34,7 +31,8 @@ class RowMenuIconTest {
 
     @Test fun `the share icon is drawn light`() {
         rule.setContent {
-            TMPlayerTheme { Box(Modifier.background(Tone.background)) { RowMenuIcon(TmIcons.Share, danger = false) } }
+            // A Surface as the menu is one: it sets the content colour the icon follows.
+            TMPlayerTheme { androidx.compose.material3.Surface(color = Tone.background) { RowMenuIcon(TmIcons.Share, danger = false) } }
         }
         val bitmap = rule.onRoot().captureToImage().asAndroidBitmap()
         val light = (0 until bitmap.width).any { x ->
