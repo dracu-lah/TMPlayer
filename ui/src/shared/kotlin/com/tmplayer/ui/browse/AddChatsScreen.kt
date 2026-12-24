@@ -1580,7 +1580,6 @@ private val TV_RAIL = listOf(
     ChatPicking.Scope.People,
     ChatPicking.Scope.Archived,
 )
-private val RAIL_WIDTH = 210.dp
 
 /** The icon a scope wears in the rail, from the shared set, so the rail reads at a glance across the room. */
 private fun railIcon(scope: ChatPicking.Scope) = when (scope) {
@@ -1596,65 +1595,6 @@ private val PANEL_WIDTH = 240.dp
 private fun itemRow(item: ChatPicking.Item): ChatPicking.Row = when (item) {
     is ChatPicking.Item.Chat -> item.row
     is ChatPicking.Item.Folded -> ChatPicking.Row(Long.MIN_VALUE + item.band.ordinal, "", item.band)
-}
-
-/** One stop of the television's rail: a scope (marked when it is the one shown) or Search. */
-@Composable
-private fun RailEntry(
-    label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
-    mark: com.tmplayer.data.FolderMark? = null,
-    detail: String?,
-    chosen: Boolean,
-    dim: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val interactions = remember { MutableInteractionSource() }
-    val focused by interactions.collectIsFocusVisibleAsState()
-    val round = RoundedCornerShape(12.dp)
-    val ink = when {
-        focused -> Tone.onFocusFill
-        dim -> Tone.muted
-        else -> Tone.text
-    }
-    Row(
-        modifier
-            .fillMaxWidth()
-            .tvPressScale(interactions)
-            .clip(round)
-            .background(if (focused) Tone.focusFill else if (chosen) Tone.surface else Color.Transparent)
-            .focusRing(focused, round)
-            .semantics(mergeDescendants = true) { selected = chosen }
-            .clickable(interactionSource = interactions, indication = null, role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (mark != null) {
-            com.tmplayer.ui.components.FolderMarkTile(mark, 24.dp)
-        } else if (icon != null) {
-            Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(22.dp))
-        }
-        Text(
-            label,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium,
-            color = ink,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-        if (detail != null) {
-            Text(
-                detail,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (focused) Tone.onFocusFill else Tone.muted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
 }
 
 /** The one row that stands for a band's chats with no videos; pressing it opens them in place. */
