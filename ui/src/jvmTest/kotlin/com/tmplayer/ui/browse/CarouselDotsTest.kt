@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
@@ -44,6 +46,23 @@ class CarouselDotsTest {
     @After
     fun reset() {
         Motion.reduced = false
+        Motion.lowEnd = false
+    }
+
+    @Test
+    fun `a weak television's pill fills two pixels a step, a strong one's one`() {
+        var step = 0L
+        compose.setContent {
+            // A density that draws the television's pill 37 pixels wide.
+            CompositionLocalProvider(LocalDensity provides Density(37f / TV_HERO_DOT_PILL_WIDTH.value)) {
+                step = rememberHeroDwellStepMs(large = true)
+            }
+        }
+        compose.waitForIdle()
+        assertEquals(189L, step)
+        compose.runOnIdle { Motion.lowEnd = true }
+        compose.waitForIdle()
+        assertEquals(378L, step)
     }
 
     @Test

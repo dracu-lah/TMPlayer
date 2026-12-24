@@ -20,8 +20,11 @@ private const val MIN_DWELL_STEP_MS = 33L
 /** The same on a weak device ([Motion.lowEnd]): at most a dozen redraws a second. */
 private const val WEAK_DWELL_STEP_MS = 80L
 
-/** A phone's pixels are a third of a dp, so two of them a step still reads as a filling and draws half as often. */
-private const val PHONE_STEP_PX = 2
+/**
+ * A phone's pixels are a third of a dp, so two of them a step still reads as a filling and draws half
+ * as often. A weak television takes two as well: each step alone costs it a whole frame.
+ */
+private const val WIDE_STEP_PX = 2
 
 /** How long the pill's fill takes to move [stepPx] of its [fillPx] pixels, so it looks smooth and draws no more than that. */
 fun heroDwellStepMs(fillPx: Int, dwellMs: Long = Motion.HeroAdvanceMs, weak: Boolean = false, stepPx: Int = 1): Long =
@@ -32,7 +35,8 @@ fun heroDwellStepMs(fillPx: Int, dwellMs: Long = Motion.HeroAdvanceMs, weak: Boo
 fun rememberHeroDwellStepMs(large: Boolean = false): Long {
     val density = LocalDensity.current
     val pill = if (large) TV_HERO_DOT_PILL_WIDTH else HERO_DOT_PILL_WIDTH
-    val stepPx = if (!large && deviceForm() == DeviceForm.Phone) PHONE_STEP_PX else 1
+    val wide = if (large) Motion.lowEnd else deviceForm() == DeviceForm.Phone
+    val stepPx = if (wide) WIDE_STEP_PX else 1
     return heroDwellStepMs(with(density) { pill.roundToPx() }, weak = Motion.lowEnd, stepPx = stepPx)
 }
 
