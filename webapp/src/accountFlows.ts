@@ -24,6 +24,7 @@ import {
     heldElsewhere,
     keepPhoto,
     leaveIntent,
+    leavePinGiven,
     markChosen,
     names,
     namesFor,
@@ -38,8 +39,10 @@ import {
     setPending,
     tabChose,
     takeIntent,
+    takePinGiven,
     unlock,
     unlockedId,
+    writesOpen,
     type Intent,
 } from './accounts'
 import { api, openSession, sessionOpen, stopSession } from './tg/rpc'
@@ -53,6 +56,7 @@ import { askConfirm } from './ui/Confirm'
 import { boundedLogOut } from './ui/boundedLogOut'
 import { leavingPage } from './ui/modalHistory'
 import { showToast } from './ui/Toast'
+import { failure } from './errors'
 import { t } from './i18n'
 import type { Me } from './tg/types'
 
@@ -141,7 +145,10 @@ async function wipeLocal(id: string) {
 
 const verified = new Set<string>()
 /** The picker's pad took `id`'s PIN for the step the viewer is about to take on it. */
-export const pinVerified = (id: string) => void verified.add(id)
+export function pinVerified(id: string) {
+    verified.add(id)
+    if (id === activeId && sessionOpen()) void noteTwoStepNow(true)
+}
 /** The picker closed: a PIN entered for options counts no longer. */
 export const forgetVerified = () => verified.clear()
 const needsPin = (id: string) => B.needsPinFor(freshBook(), id, activeId, unlockedId(), verified)
@@ -149,6 +156,9 @@ const needsPin = (id: string) => B.needsPinFor(freshBook(), id, activeId, unlock
 /** The PIN was right for opening `id`: this tab may open it now, and only it. */
 export function pinOpened(id: string) {
     unlock(id)
+    // The note "Forgot the PIN?" keeps is read from the profile's own session: now, or once it is live.
+    if (id === activeId && sessionOpen()) void noteTwoStepNow(true)
+    else leavePinGiven(id)
 }
 
 // ---- Switching ----
@@ -459,9 +469,9 @@ export function showCarriedNotice() {
     const intent = peekIntent()
     if (intent?.kind !== 'notice') return
     takeIntent()
-    const text = { same: t('accounts.same_account'), removed: t('accounts.signed_out_toast'), hereOnly: t('accounts.signed_out_here_only'), cancelled: t('accounts.add_cancelled'), failed: t('accounts.signout_failed'), deleted: t('accounts.removed_toast') }[intent.text]
+    const text = { same: t('accounts.same_account'), removed: t('accounts.signed_out_toast'), hereOnly: t('accounts.signed_out_here_only'), cancelled: t('accounts.add_cancelled'), failed: t('accounts.signout_failed'), deleted: t('accounts.removed_toast'), pinSet: t('accounts.pin_set_toast') }[intent.text]
     // A line a reload carried over: the removals are done things, a failure is an error, the rest are notes.
-    showToast({ kind: intent.text === 'failed' ? 'error' : intent.text === 'removed' || intent.text === 'deleted' ? 'success' : 'info', text })
+    showToast({ kind: intent.text === 'failed' ? 'error' : intent.text === 'removed' || intent.text === 'deleted' || intent.text === 'pinSet' ? 'success' : 'info', text })
 }
 
 function peekIntent(): Intent | null {
@@ -476,6 +486,10 @@ function peekIntent(): Intent | null {
  * to the picker, which asks every PIN again. Returns 'leaving' when the page is about to go.
  */
 export async function afterSessionRead(user: Me | null): Promise<'ok' | 'leaving' | 'signedOut'> {
+    if (pendingWork?.kind === 'pinReset') {
+        showPinReset(!!user)
+        return 'leaving'
+    }
     if (pendingWork) {
         try {
             if (pendingWork.kind === 'removeAll') await continueRemoveAll()
@@ -518,6 +532,10 @@ export async function cleanStaleProfiles() {
 
 /** The session could not be read at all (a broken store): with other profiles, this one needs attention. */
 export function sessionUnreadable(): boolean {
+    if (pendingWork?.kind === 'pinReset') {
+        showPinReset(false)
+        return true
+    }
     if (pendingWork) {
         toPicker()
         return true
@@ -544,6 +562,7 @@ export async function attachSignedIn(user: Me): Promise<boolean> {
     saveBook(B.setActive(result.book, activeId))
     markChosen()
     setAddingFrom(null)
+    void noteTwoStepNow(takePinGiven())
     if (!photoOf(activeId) && freshBook().profiles.length > 1) void fetchPhoto()
     return true
 }
@@ -596,7 +615,10 @@ export async function changePin(id: string, pin: string | null): Promise<boolean
     if (needsPin(id)) return false
     saveBook(B.setPin(freshBook(), id, pin ? await B.makePin(pin, crypto) : null))
     // A PIN just set on the open profile: this tab keeps it open.
-    if (pin && id === activeId) unlock(id)
+    if (pin && id === activeId) {
+        unlock(id)
+        if (sessionOpen()) void noteTwoStepNow(true)
+    }
     return true
 }
 
@@ -604,4 +626,137 @@ export async function changePin(id: string, pin: string | null): Promise<boolean
 export function renameProfile(id: string, name: string) {
     if (needsPin(id)) return
     saveBook(B.rename(freshBook(), id, name))
+}
+
+// ---- A forgotten PIN (forgotten-pin.md) ----
+//
+// The PIN is reset with the account's Telegram two-step password, asked on the profile's own session,
+// and only where two-step verification was on when the PIN was last known (the `reset` note). Every
+// doubt is a no. Nothing is deleted.
+
+/**
+ * Keeps the note from the open profile's session. `given`: its PIN was just entered, so the note is
+ * what Telegram says now; else only a first note is written. No answer leaves it as it was.
+ */
+async function noteTwoStepNow(given: boolean) {
+    const p = B.find(freshBook(), activeId)
+    if (pendingWork || !sessionOpen() || !p?.pin || p.userId === null || (!given && p.reset !== null)) return
+    try {
+        const answer = await api.twoStepOn()
+        // The PIN changed or the page left its profile meanwhile: the answer is dropped.
+        if (!answer || !writesOpen() || B.find(freshBook(), activeId)?.pin?.hash !== p.pin.hash) return
+        saveBook(B.noteTwoStep(freshBook(), activeId, answer.on, answer.id, !given))
+    } catch {}
+}
+
+/**
+ * "Forgot the PIN?": whatever the PIN was asked for is given up, and the profile's own page starts
+ * with the reset pending, showing nothing of the profile (as a pending sign out does).
+ */
+export async function forgotPin(id: string) {
+    if (!B.find(freshBook(), id)?.pin) return
+    verified.clear()
+    // This page's own client holds the profile's lock; any other holder is another tab.
+    if (!(id === activeId && sessionOpen()) && (await heldElsewhere(id, true))) return showToast({ kind: 'warning', text: t('accounts.open_elsewhere') })
+    if (!(await okToLeave())) return
+    await leave()
+    setPending({ kind: 'pinReset', id })
+    relock()
+    goHome()
+}
+
+/** How long the reset waits for Telegram before saying it cannot be reached. */
+const RESET_WAIT_MS = 20_000
+
+/** Set once this page, holding a pending reset, has read its session: the dialog shows over nothing of the profile. */
+const [resetting, setResetting] = createSignal<{ signedIn: boolean } | null>(null)
+export const pinResetting = resetting
+/** A right password, for this page's profile and one new PIN: in memory only. */
+let pass: string | null = null
+export const dropPass = () => void (pass = null)
+
+function showPinReset(signedIn: boolean) {
+    // The PIN went meanwhile (another tab): nothing to reset.
+    if (!B.find(freshBook(), activeId)?.pin) return cancelPinReset()
+    setResetting({ signedIn })
+}
+
+/** Back to the picker's locked pad: the old PIN stays. */
+export function cancelPinReset() {
+    dropPass()
+    setPending(null)
+    relock()
+    chooseInTab(null)
+    goHome()
+}
+
+export type ResetNo = 'off' | 'ended' | 'offline' | { problem: string }
+
+function within<T>(call: Promise<T>): Promise<T> {
+    return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('no answer')), RESET_WAIT_MS)
+        call.then(resolve, reject).finally(() => clearTimeout(timer))
+    })
+}
+
+function resetFailed(e: unknown): ResetNo {
+    if ((e as { code?: number }).code === 401) return 'ended'
+    // Telegram's own wait is said as it is; anything else is "cannot be reached".
+    const said = failure(e)
+    return said?.wait ? { problem: said.text } : 'offline'
+}
+
+/** Whether to ask the password: two-step verification is on now, and was on when the PIN was last known. */
+export async function askPinReset(): Promise<'ask' | ResetNo> {
+    if (!resetting()?.signedIn) return 'ended'
+    if (navigator.onLine === false) return 'offline'
+    try {
+        const answer = await within(api.twoStepOn())
+        const p = B.find(freshBook(), activeId)
+        if (!answer || !p?.pin) return 'offline'
+        if (p.userId === null) return 'off'
+        if (answer.id !== p.userId) return 'ended'
+        // A profile never looked at (from before this version, or one that could not open since): its first note.
+        saveBook(B.noteTwoStep(freshBook(), activeId, answer.on, answer.id, true))
+        const noted = B.find(freshBook(), activeId)
+        return answer.on && noted && B.canReset(noted) ? 'ask' : 'off'
+    } catch (e) {
+        return resetFailed(e)
+    }
+}
+
+/** Checks the password with Telegram; 'right' lets this page set one new PIN. */
+export async function proveForPinReset(password: string): Promise<'right' | 'wrong' | ResetNo> {
+    dropPass()
+    const p = B.find(freshBook(), activeId)
+    if (!resetting() || !p?.pin || !B.canReset(p)) return 'off'
+    if (navigator.onLine === false) return 'offline'
+    try {
+        const proof = await within(api.provePassword(password, p.userId!))
+        const now = B.find(freshBook(), activeId)
+        if (!now?.pin || now.userId !== p.userId || !B.canReset(now)) return 'off'
+        if (proof === 'wrong') return 'wrong'
+        if (proof !== 'right') return proof === 'other' ? 'ended' : 'off'
+        pass = activeId
+        return 'right'
+    } catch (e) {
+        return resetFailed(e)
+    }
+}
+
+/** The new PIN, taken only with the pass of a right password; the profile then opens. */
+export async function resetPin(pin: string): Promise<boolean> {
+    if (pass !== activeId || pendingWork?.kind !== 'pinReset') return false
+    const made = await B.makePin(pin, crypto)
+    const book = freshBook()
+    const p = B.find(book, activeId)
+    // The pass ended while the PIN was hashed, or the profile went.
+    if (pass !== activeId || !p?.pin || p.userId === null) return false
+    saveBook(B.setActive(B.noteTwoStep(B.setPin(book, activeId, made), activeId, true, p.userId, false), activeId))
+    dropPass()
+    setPending(null)
+    unlock(activeId)
+    leaveIntent({ kind: 'notice', text: 'pinSet' })
+    reloadInto(activeId)
+    return true
 }

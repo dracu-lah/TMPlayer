@@ -499,3 +499,41 @@ test('someone who never set a PIN is not locked out by old or damaged values', (
     // An entry with no usable id is still left out.
     assert.deepEqual(B.readBook(storedBook({ id: '../x', pin: GOOD_PIN }, { name: 'n' }, 7, null)), B.defaultBook())
 })
+
+// ---- "Forgot the PIN?": whether two-step verification was on (forgotten-pin.md) ----
+
+test('the two-step note: missing or null is never looked, anything odd is off', () => {
+    const read = (reset: unknown) => B.readBook(storedBook({ id: 'main', userId: 1, pin: GOOD_PIN, reset })).profiles[0].reset
+    assert.equal(read(undefined), null)
+    assert.equal(read(null), null)
+    assert.equal(read(0), 0)
+    assert.equal(read(1), 1)
+    for (const bad of ['1', -1, 1.5, [1], {}, true]) assert.equal(read(bad), 0, JSON.stringify(bad))
+    assert.equal(B.readBook(B.writeBook(B.readBook(storedBook({ id: 'main', reset: 7 })))).profiles[0].reset, 7)
+})
+
+test('the note is written for a PIN profile of that account alone, and only its first without a PIN given', () => {
+    const book = B.readBook(storedBook({ id: 'main', userId: 5, pin: GOOD_PIN }))
+    const noted = (b: B.Book) => b.profiles[0].reset
+    assert.equal(noted(B.noteTwoStep(book, 'main', true, 5, true)), 5)
+    assert.equal(noted(B.noteTwoStep(book, 'main', false, 5, true)), 0)
+    assert.equal(noted(B.noteTwoStep(book, 'main', true, 6, false)), null)
+    const off = B.noteTwoStep(book, 'main', false, 5, false)
+    assert.equal(noted(B.noteTwoStep(off, 'main', true, 5, true)), 0)
+    assert.equal(noted(B.noteTwoStep(off, 'main', true, 5, false)), 5)
+    const open = B.readBook(storedBook({ id: 'main', userId: 5 }))
+    assert.equal(noted(B.noteTwoStep(open, 'main', true, 5, false)), null)
+    assert.ok(B.canReset(B.noteTwoStep(book, 'main', true, 5, true).profiles[0]))
+    assert.ok(!B.canReset(off.profiles[0]))
+    assert.ok(!B.canReset(book.profiles[0]))
+    assert.ok(!B.canReset(B.readBook(storedBook({ id: 'main', pin: GOOD_PIN, reset: 5 })).profiles[0]))
+    // Setting or removing a PIN forgets the note.
+    assert.equal(noted(B.setPin(off, 'main', GOOD_PIN)), null)
+    assert.equal(noted(B.setPin(off, 'main', null)), null)
+})
+
+test('a pending PIN reset is taken for a profile that exists', () => {
+    const book = B.defaultBook()
+    assert.deepEqual(B.readPending('{"kind":"pinReset","id":"main"}', book), { kind: 'pinReset', id: 'main' })
+    assert.equal(B.readPending('{"kind":"pinReset","id":"zzzzzz"}', book), null)
+})

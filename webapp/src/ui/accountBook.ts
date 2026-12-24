@@ -52,6 +52,11 @@ export interface Profile {
     /** Wrong PINs in a row; five lock the profile for 30 s. */
     fails: number
     lockedUntil: number
+    /**
+     * "Forgot the PIN?" (the apps' `pinReset`): null never looked, 0 two-step verification was off (or
+     * unreadable), else the Telegram id it was on for when this profile was last read with its PIN.
+     */
+    reset: number | null
     added: number
 }
 
@@ -93,6 +98,7 @@ function readProfile(entry: unknown): Profile | null {
         pin: e.pin === undefined || e.pin === null ? null : or(PIN, e.pin, DAMAGED_PIN),
         fails: or(z.number().check(z.int(), z.gte(0), z.lte(1000)), e.fails, 0),
         lockedUntil: or(z.number().check(z.gte(0)), e.lockedUntil, 0),
+        reset: e.reset === undefined || e.reset === null ? null : or(z.number().check(z.int(), z.gte(0)), e.reset, 0),
         added: or(z.number().check(z.gte(0)), e.added, 0),
     }
 }
@@ -105,7 +111,7 @@ export function defaultBook(): Book {
 }
 
 function blank(id: string, now: number, state: ProfileState = 'ok'): Profile {
-    return { id, name: '', userId: null, state, pin: null, fails: 0, lockedUntil: 0, added: now }
+    return { id, name: '', userId: null, state, pin: null, fails: 0, lockedUntil: 0, reset: null, added: now }
 }
 
 /** The stored book, or the adopted profile alone when nothing (or nothing usable) is stored. */
@@ -235,9 +241,9 @@ export const pickerAtLaunch = (book: Book) => book.profiles.length >= 2 || book.
 /** A tab hidden longer than this locks its PIN profile again. */
 export const RELOCK_HIDDEN_MS = 60_000
 
-/** Work a reload carries on in a profile's page without opening its screens: signing it out, or Remove all. */
+/** Work a reload carries on in a profile's page without opening its screens: signing it out, Remove all, or a forgotten PIN. */
 export interface Pending {
-    kind: 'signout' | 'removeAll'
+    kind: 'signout' | 'removeAll' | 'pinReset'
     id: string
 }
 
@@ -305,7 +311,7 @@ export function readPending(text: string | null | undefined, book: Book): Pendin
     if (!text || text.length > 200) return null
     try {
         const v = JSON.parse(text) as { kind?: unknown; id?: unknown }
-        if ((v.kind === 'signout' || v.kind === 'removeAll') && typeof v.id === 'string' && find(book, v.id)) return { kind: v.kind, id: v.id }
+        if ((v.kind === 'signout' || v.kind === 'removeAll' || v.kind === 'pinReset') && typeof v.id === 'string' && find(book, v.id)) return { kind: v.kind, id: v.id }
     } catch {}
     return null
 }
@@ -425,7 +431,21 @@ export async function makePin(pin: string, crypto: Crypto, rounds = PIN_ROUNDS):
     return { salt: b64(salt), hash: b64(await derive(crypto.subtle, pin, salt, rounds)), rounds }
 }
 
-export const setPin = (book: Book, id: string, pin: Pin | null): Book => (find(book, id) ? patch(book, id, { pin, fails: 0, lockedUntil: 0 }) : book)
+export const setPin = (book: Book, id: string, pin: Pin | null): Book => (find(book, id) ? patch(book, id, { pin, fails: 0, lockedUntil: 0, reset: null }) : book)
+
+/**
+ * Notes whether two-step verification is on for a PIN profile, as its own account (`userId`) answered.
+ * `onlyIfMissing`: a read without the PIN given writes the first note only, so turning two-step
+ * verification on later, without the PIN, never makes a reset possible.
+ */
+export function noteTwoStep(book: Book, id: string, on: boolean, userId: number, onlyIfMissing: boolean): Book {
+    const p = find(book, id)
+    if (!p?.pin || p.userId !== userId || (onlyIfMissing && p.reset !== null)) return book
+    return patch(book, id, { reset: on ? userId : 0 })
+}
+
+/** Whether the PIN may be reset by the two-step password: it was on, for the account the profile is. */
+export const canReset = (p: Profile): boolean => p.userId !== null && p.reset === p.userId
 
 export type PinAnswer = { ok: true; book: Book } | { ok: false; left: number; book: Book } | { locked: number; book: Book }
 

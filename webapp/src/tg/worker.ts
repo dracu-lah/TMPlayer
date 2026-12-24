@@ -2,10 +2,12 @@
 // main thread. The page talks to it through `api` below by message (./rpc.ts), and never loads
 // mtcute itself.
 import { BaseTelegramClient, SentCode as MtSentCode, TelegramClient, User, type Message, type tl } from '@mtcute/web'
+import { computeSrpParams } from '@mtcute/web/utils.js'
 import { rules, type Rules, type Video } from '../rules'
 import { holdTouches } from './touchCache'
 import { cryptoProvider } from './crypto'
 import { findChatSubtitles, forgetChatSubtitles } from './chatsubs'
+import { provePassword, twoStepOn, type Proof, type TwoStepClient } from './twoStep'
 import { homePage, rowShown } from './home'
 import { chatPage, forgetAll, joinedFor, listTiles, searchAll, setCopyContext, videoCounts, watchInfo } from './library'
 import { archivedList, chatList, folderChats, folderList, rankChats, topicSources } from './dialogs'
@@ -24,10 +26,11 @@ import type { ChatInfo, ChatItem, ChatPage, ChatSubtitle, ChatsEvent, ChatView, 
 // is X five times), with its own storage, to try the sign in steps without a real account.
 const testMode = import.meta.env.DEV && import.meta.env.VITE_TG_TEST === '1'
 
+const tgCrypto = cryptoProvider()
 const base = new BaseTelegramClient({
     apiId: __TG_API_ID__,
     apiHash: __TG_API_HASH__,
-    crypto: cryptoProvider(),
+    crypto: tgCrypto,
     // The profile's own session (HX88), from the name the page gave this worker: the adopted profile's is `tmplayer` as always.
     storage: storageOfWorker(self.name, testMode),
     testMode,
@@ -305,6 +308,16 @@ export const api = {
 
     async checkPassword(_: Ctx, password: string): Promise<Me> {
         return me(await tg.checkPassword(password))
+    },
+
+    /** Whether two-step verification is on, for "Forgot the PIN?" (./twoStep.ts). */
+    async twoStepOn(_: Ctx): Promise<{ id: number; on: boolean } | null> {
+        return twoStepOn(tg as unknown as TwoStepClient)
+    },
+
+    /** Proves the two-step password of account `expectedId`; nothing is signed in, changed or kept. */
+    async provePassword(_: Ctx, password: string, expectedId: number): Promise<Proof> {
+        return provePassword(tg as unknown as TwoStepClient, (request: tl.account.RawPassword, text) => computeSrpParams(tgCrypto, request, text), password, expectedId)
     },
 
     /** True when Telegram confirmed the logout; false when it did not answer in time or refused (this device forgets the account anyway). */

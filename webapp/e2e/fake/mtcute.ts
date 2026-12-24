@@ -110,6 +110,11 @@ async function live(): Promise<Set<string>> {
 /** When the fake flood wait ends (ms, real time): it starts at the first read after `flood:N` is set. */
 let floodEnds = 0
 
+/** The SRP answer the real one computes: here it carries the text, for the fake to weigh. */
+export async function computeSrpParams(_crypto: unknown, _request: unknown, password: string) {
+    return { _: 'inputCheckPasswordSRP', password }
+}
+
 export class BaseTelegramClient {
     private listeners: ((state: string) => void)[] = []
     private state = ''
@@ -587,6 +592,13 @@ export class TelegramClient {
         if (q._ === 'messages.getDialogFilters') {
             if (flags.has('foldersbad')) return { _: 'messages.dialogFilters', filters: [null, { _: 'dialogFilter', id: 'x' }] }
             return { _: 'messages.dialogFilters', filters: flags.has('folders') ? folderFilters() : flags.has('onefolder') ? folderFilters().slice(0, 2) : [] }
+        }
+        // "Forgot the PIN?": `twostep` (read live) turns two-step verification on, its password `correct horse`.
+        // Without it Telegram says yes to any password, as the real one does.
+        if (q._ === 'account.getPassword') return { _: 'account.password', hasPassword: (await live()).has('twostep') }
+        if (q._ === 'account.getPasswordSettings') {
+            if ((await live()).has('twostep') && (q as { password?: { password?: string } }).password?.password !== 'correct horse') throw rpcError('PASSWORD_HASH_INVALID')
+            return { _: 'account.passwordSettings' }
         }
         // The account's 18+ choice (LG8): on, and changeable, unless the case says `sensitiveoff`.
         if (q._ === 'account.getContentSettings') return { _: 'account.contentSettings', sensitiveEnabled: !flags.has('sensitiveoff'), sensitiveCanChange: true }
