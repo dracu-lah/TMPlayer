@@ -239,39 +239,66 @@ object LowStorageWindow {
     data class Disk(val held: Long? = null, val free: Long? = null, val ready: Long = 0) {
         /** What a request for [limit] bytes can add to the disk. */
         fun fresh(limit: Long): Long = limit - ready.coerceIn(0, limit)
-
-        /** Whether fetching [fresh] bytes would eat into the space kept clear. */
-        fun fills(fresh: Long): Boolean =
-            fresh > 0 && free != null && free >= 0 && free - fresh < CacheShelf.HEADROOM_BYTES
     }
 
     /**
-     * [plan] for a file that is being played: it asks for a delete only when what the file really
-     * holds on the disk, plus what this request can add, passes [keepBudget], or would eat into
-     * the free space kept clear ([CacheShelf.HEADROOM_BYTES]). Below that, what would have been a
-     * delete and restart (a roll, a seek past the window) goes out as a plain request from
-     * [offset] with the old ranges kept, so the stretch being read is not thrown away under the
+     * The new bytes a request may add: up to [keepBudget] held, and while that leaves the free
+     * space kept clear ([CacheShelf.HEADROOM_BYTES]) alone. Whatever the disk says, up to
+     * [MIN_WINDOW_BYTES] may be held, or a disk already under that line could play nothing.
+     */
+    fun room(window: Long, held: Long, free: Long?): Long {
+        val budget = keepBudget(window) - held
+        if (free == null || free < 0) return budget.coerceAtLeast(0)
+        return minOf(budget, maxOf(free - CacheShelf.HEADROOM_BYTES, MIN_WINDOW_BYTES - held)).coerceAtLeast(0)
+    }
+
+    /**
+     * [plan] for a file that is being played: it deletes only when there is no room ([room]) for
+     * what the request would add and none can be made another way. Otherwise what would have been
+     * a delete and restart (a roll, a seek past the window) goes out as a plain request from
+     * [offset] with what is held kept, so the stretch being read is not thrown away under the
      * player (RZ9D and RAYD logs, 2026-12-21: "deleting file ... to restart" 6 s after start).
+     *
+     * With no room for all of it, the request is cut to what is there from [offset] plus the room,
+     * not deleted for: when [READY_BYTES] are there already, or when [plan] asked for no delete
+     * and at least that much new fits. A delete frees the file, and the request after it asks for
+     * no more than then fits.
      *
      * [Disk.held] counts and not the ranges: each far seek asks for a whole window and may fetch a
      * few megabytes of it, and counting the asked ranges deleted the file at the second far seek.
-     * With no figure (null, or nothing above 0) the ranges stand in, which can only overstate.
-     * The disk is looked at whatever [plan] said, ranges being only what was asked for. Each
-     * request is bounded by the window, so the disk stays within [keepBudget], not the film.
+     * With no figure (null, or nothing above 0) the ranges stand in, which can only overstate, so
+     * they only ever turn down what [plan] would delete for.
+     *
+     * The ranges answered end where this request ends ([asked]), so that the window rolls there.
      */
     fun planKeeping(ranges: List<Range>, offset: Long, size: Long, window: Long, roll: Boolean = false, indexStart: Long = NO_INDEX, disk: Disk = Disk()): Request {
-        val asked = plan(ranges, offset, size, window, roll, indexStart)
-        val real = disk.held?.takeIf { it > 0 }
-        val held = real ?: bytes(ranges)
-        val fresh = disk.fresh(asked.limit)
-        // The ranges standing in for the disk only ever turn down what [plan] would delete for.
-        val over = fresh > 0 && held > keepBudget(window) - fresh && (real != null || asked.deleteFirst)
-        val wanted = Range(offset, offset + asked.limit)
-        // With nothing held there is nothing a delete would free.
-        if ((over || disk.fills(fresh)) && held > 0) return Request(asked.limit, deleteFirst = true, ranges = listOf(wanted))
-        if (!asked.deleteFirst) return asked
-        return Request(asked.limit, deleteFirst = false, ranges = merge(ranges + wanted))
+        val plain = plan(ranges, offset, size, window, roll, indexStart)
+        val held = disk.held?.takeIf { it > 0 } ?: if (plain.deleteFirst) bytes(ranges) else 0
+        val room = room(window, held, disk.free)
+        fun keeping(limit: Long) = Request(limit, deleteFirst = false, ranges = asked(ranges, Range(offset, offset + limit)))
+        if (disk.fresh(plain.limit) <= room) return keeping(plain.limit)
+        if (disk.ready >= READY_BYTES || (!plain.deleteFirst && room >= READY_BYTES)) {
+            return keeping(minOf(plain.limit, disk.ready.coerceAtLeast(0) + room))
+        }
+        // The delete gives back what is really held, so the room is judged by the disk without it.
+        // What the ranges only stand in for is not on the disk and gives nothing back.
+        val real = disk.held?.coerceAtLeast(0) ?: 0
+        val freed = disk.free?.takeIf { it >= 0 }?.let { if (real > Long.MAX_VALUE - it) Long.MAX_VALUE else it + real }
+        val limit = minOf(plain.limit, room(window, 0, freed)).coerceAtLeast(1)
+        return Request(limit, deleteFirst = true, ranges = listOf(Range(offset, offset + limit)))
     }
+
+    /**
+     * [ranges] with [wanted] asked for: a stretch [wanted] runs into is cut where [wanted] ends.
+     * Ranges merged by earlier seeks reach far past what this request fetches, and a range that
+     * claims more than was asked never rolls, so playback waited at its end.
+     */
+    private fun asked(ranges: List<Range>, wanted: Range): List<Range> = merge(
+        merge(ranges).map { if (it.start <= wanted.end && it.end > wanted.end) Range(it.start, wanted.end) else it } + wanted,
+    )
+
+    /** Enough on the disk from a request's offset to play from while nothing new fits. */
+    const val READY_BYTES = 8L * 1024 * 1024
 
     /**
      * Whether reading at [position] should roll the window on now.
@@ -341,10 +368,9 @@ object LowStorageWindow {
      */
     fun probeFits(ranges: List<Range>, start: Long, end: Long, size: Long, window: Long, indexStart: Long = NO_INDEX, disk: Disk = Disk()): Boolean {
         val fresh = disk.fresh((end - start).coerceAtLeast(0))
-        if (disk.fills(fresh)) return false
         val held = disk.held?.takeIf { it > 0 }
-            ?: return counted(ranges + indexRange(start, end, size, indexStart), indexStart, size) <= window + SLACK_BYTES
-        return fresh == 0L || held <= keepBudget(window) - fresh
+        if (fresh > 0 && fresh > room(window, held ?: 0, disk.free)) return false
+        return held != null || counted(ranges + indexRange(start, end, size, indexStart), indexStart, size) <= window + SLACK_BYTES
     }
 
     /**
