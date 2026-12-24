@@ -3271,6 +3271,8 @@
     "filters": "Filter",
     "filters_count": "Filter ({count})",
     "flood_wait": "{seconds, plural, other {Telegram meminta menunggu. Mencari lagi dalam # detik}}",
+    "folder": "Folder",
+    "folder_rest": "Cari di sisa {name}",
     "from_recent": "Dari chat terbarumu",
     "go_to": "Buka",
     "group_titles": "{count, plural, other {Judul (#)}}",

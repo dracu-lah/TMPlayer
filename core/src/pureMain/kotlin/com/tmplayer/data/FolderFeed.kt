@@ -18,9 +18,16 @@ object FolderFeed {
 
     /** The window from the searches' findings: only what every search was read back past is kept. */
     fun window(videos: List<MediaItem>, answers: List<RecentHorizon.Answer>): Window {
-        val horizon = RecentHorizon.horizon(answers)
+        val horizon = horizon(answers)
         return Window(videos.filter { RecentHorizon.settled(it.date, horizon) }, horizon)
     }
+
+    /**
+     * [RecentHorizon.horizon], except that a search which found nothing yet has more to give was read
+     * back to nowhere: then nothing is known, and every member is read itself.
+     */
+    fun horizon(answers: List<RecentHorizon.Answer>): Int? =
+        if (answers.any { it.more && it.dates.isEmpty() }) Int.MAX_VALUE else RecentHorizon.horizon(answers)
 
     /** One folder's read so far: a lane for each member, what was found, and the pages asked for. */
     data class State(val lanes: List<FeedLane>, val videos: List<MediaItem>, val reads: Int = 0)

@@ -3271,6 +3271,8 @@
     "filters": "Filtry",
     "filters_count": "Filtry ({count})",
     "flood_wait": "{seconds, plural, one {Telegram prosi o chwilę. Ponowne wyszukiwanie za # sekundę} few {Telegram prosi o chwilę. Ponowne wyszukiwanie za # sekundy} many {Telegram prosi o chwilę. Ponowne wyszukiwanie za # sekund} other {Telegram prosi o chwilę. Ponowne wyszukiwanie za # sekundy}}",
+    "folder": "Folder",
+    "folder_rest": "Przeszukaj resztę folderu {name}",
     "from_recent": "Z Twoich ostatnich czatów",
     "go_to": "Przejdź do",
     "group_titles": "{count, plural, one {Tytuł (#)} few {Tytuły (#)} many {Tytuły (#)} other {Tytuły (#)}}",

@@ -3271,6 +3271,8 @@
     "filters": "絞り込み",
     "filters_count": "絞り込み（{count}）",
     "flood_wait": "{seconds, plural, other {Telegram から待つよう求められました。#秒後にもう一度検索します}}",
+    "folder": "フォルダ",
+    "folder_rest": "{name} の残りを検索",
     "from_recent": "最近のチャットから",
     "go_to": "移動",
     "group_titles": "{count, plural, other {タイトル(#)}}",

@@ -169,6 +169,9 @@ internal fun PhoneSearchScreen(
     onRetry: () -> Unit,
     /** "Search my other chats" (HX62): the same words over the chats that were not added, once. */
     onSearchOthers: () -> Unit = {},
+    /** The Folder chip's choice, and "Search the rest of" the folder. */
+    onFolder: (Int?) -> Unit = {},
+    onSearchFolderRest: () -> Unit = {},
     /** "Where to watch" for a title not in the viewer's chats (HX41), and its close. */
     onWhereToWatch: (com.tmplayer.online.PosterChoice) -> Unit = {},
     onCloseWhereToWatch: () -> Unit = {},
@@ -338,6 +341,7 @@ internal fun PhoneSearchScreen(
                         onClearFilters = { onFilters(SearchFilters()) },
                         onShowAllKinds = { onFilters(state.filters.copy(kind = com.tmplayer.data.SearchKind.All)) },
                         onSearchOthers = onSearchOthers,
+                        onSearchFolderRest = onSearchFolderRest,
                         onWhereToWatch = { keyboard?.hide(); onWhereToWatch(it) },
                         onRetryTitles = onRetryTitles,
                         onAddChats = { keyboard?.hide(); onClose(); com.tmplayer.ui.browse.AddChatsRequest.ask() },
@@ -371,7 +375,7 @@ internal fun PhoneSearchScreen(
                     contentPadding = PaddingValues(horizontal = 16.dp + gutter),
                 )
             }
-            if (state.chatsFirst || (query.isNotBlank() && (state.groups.isNotEmpty() || !state.filters.isDefault || state.sort != SearchSort.BestMatch))) {
+            if (state.folder != null || state.chatsFirst || (query.isNotBlank() && (state.groups.isNotEmpty() || !state.filters.isDefault || state.sort != SearchSort.BestMatch))) {
                 SearchFilterChips(
                     filters = state.filters,
                     sort = state.sort,
@@ -380,6 +384,9 @@ internal fun PhoneSearchScreen(
                     modifier = Modifier.padding(top = 6.dp),
                     contentPadding = PaddingValues(horizontal = 16.dp + gutter),
                     chatsFirst = state.chatsFirst,
+                    folder = state.folder,
+                    folders = state.folders,
+                    onFolder = onFolder,
                 )
             }
 
@@ -723,6 +730,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.results(
     onSearchOthers: () -> Unit,
     onAddChats: () -> Unit,
     onSearchWord: (String) -> Unit,
+    onSearchFolderRest: () -> Unit = {},
     onWhereToWatch: (com.tmplayer.online.PosterChoice) -> Unit = {},
     onRetryTitles: () -> Unit = {},
     /** The box holds a pasted post or invite link: its answer is the offer above, not "Nothing found for ''". */
@@ -838,6 +846,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.results(
                 if (state.canSearchOthers) {
                     TextButton(onClick = onSearchOthers) { Text(LocalStrings.current.searchOtherChats) }
                 }
+                state.folder?.takeIf { state.folderRest }?.let { folder ->
+                    TextButton(onClick = onSearchFolderRest) { Text(LocalStrings.current.searchFolderRest(folder.title)) }
+                }
             }
         }
     }
@@ -891,6 +902,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.results(
                     }
                     // One main way on and the rest as text links (Raju pass 2, 4.7): two pills with
                     // similar words side by side left the viewer weighing them.
+                    state.folder?.takeIf { state.folderRest }?.let { folder ->
+                        TextButton(onClick = onSearchFolderRest) { Text(s.searchFolderRest(folder.title)) }
+                    }
                     EmptySearchWays(
                         canSearchOthers = state.canSearchOthers,
                         canAddChats = state.canAddChats,

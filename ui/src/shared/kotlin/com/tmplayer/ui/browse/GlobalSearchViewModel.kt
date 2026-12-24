@@ -7,7 +7,11 @@ import com.tmplayer.data.AddedChatsSearch
 import com.tmplayer.data.AllChatsCursor
 import com.tmplayer.data.AllChatsPage
 import com.tmplayer.data.AllChatsSearch
+import com.tmplayer.data.BookFolder
 import com.tmplayer.data.ChatBrief
+import com.tmplayer.data.ChatFolderSummary
+import com.tmplayer.data.FolderBook
+import com.tmplayer.data.FolderBooks
 import com.tmplayer.data.runCatchingCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -59,6 +63,18 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** A folder page's Search button leaves its folder here; the search page takes it as it opens. */
+object FolderSearchAsk {
+    private var pending: Int? = null
+
+    fun ask(folderId: Int) {
+        pending = folderId
+    }
+
+    /** The folder asked for, once; null for a search opened any other way. */
+    fun take(): Int? = pending.also { pending = null }
+}
 
 /** Where the search across every chat gets its pages: Telegram in the app, a fixture in the promo build. */
 fun interface VideoSearchSource {
@@ -351,6 +367,15 @@ data class GlobalSearchState(
     val chatsFirst: Boolean = false,
     /** "Search only my chats" is on ([com.tmplayer.online.MetaSettings.searchOnlyMine]). */
     val onlyMyChats: Boolean = true,
+    /** The search keeps to this folder's chats ([GlobalSearchViewModel.setFolder]); null searches as usual. */
+    val folder: ChatFolderSummary? = null,
+    /** The folders the Folder chip offers: those with a chat the viewer may see. */
+    val folders: List<ChatFolderSummary> = emptyList(),
+    /**
+     * One search over the account answered for the folder; "Search the rest" reads its chats one by
+     * one ([GlobalSearchViewModel.searchFolderRest]).
+     */
+    val folderRest: Boolean = false,
 ) {
     /**
      * "Nothing found" may be said: the list is empty and every chat was read. Never while a chat
@@ -396,7 +421,7 @@ data class GlobalSearchState(
     val noneAddedNote: Boolean get() = addedOnly && !everyChat
 
     /** The search covered every chat because none was added yet: said above the results, with the way to choose. */
-    val everyChatNote: Boolean get() = !addedOnly && !allChatsOn && !everyChat && !query.isEmpty && groups.isNotEmpty()
+    val everyChatNote: Boolean get() = folder == null && !addedOnly && !allChatsOn && !everyChat && !query.isEmpty && groups.isNotEmpty()
 
     /** "Add more chats" is worth offering: not while every chat already counts. */
     val canAddChats: Boolean get() = !allChatsOn
@@ -459,6 +484,10 @@ class GlobalSearchViewModel(
     private val work: CoroutineDispatcher = Dispatchers.Default,
     /** Where any film or show is looked up by name (HX41); none for a fixture that does not offer it. */
     private val titleSource: TitleSource? = if (source === VideoSearchSource.Telegram) TitleSource.Online else null,
+    /** The folders and their chats, for the search inside one. */
+    private val folderBook: StateFlow<FolderBook> = FolderBooks.book,
+    /** Folders the viewer hid: never offered, never searched in. The one place they are left out. */
+    private val hiddenFolders: () -> Set<Int> = { emptySet() },
 ) : ViewModel(com.tmplayer.platform.JobFailures.viewModelScope("GlobalSearch")) {
 
     /** Telegram's pages for one query, as the [cache] keeps them: before the kids lock and hidden chats. */
@@ -474,17 +503,92 @@ class GlobalSearchViewModel(
         QueryKey.Search(query.server, "${filters.serverSide.first}:${filters.serverSide.second}${if (everyChat) ":every" else ""}${addedScope()}")
 
     /** The chosen chats, as part of a kept answer's key: another set of chats is another answer. */
-    private fun addedScope(): String = pickedIds(choice.value)?.let { ":added=${it.sorted().hashCode()}" }.orEmpty()
+    private fun addedScope(): String = pickedIds(choice.value)?.let { ":added=${it.sorted().hashCode()}" }.orEmpty() +
+        folderId?.let { ":folder=$it" }.orEmpty()
 
     /** The chats searched under [answer], folders added whole included; null: every chat. */
     private fun pickedIds(answer: com.tmplayer.data.AddedChoice): Set<Long>? =
         if (answer.mode != com.tmplayer.data.AddedMode.Picked) null
         else com.tmplayer.data.AddedChats.withFolders(answer).mapTo(LinkedHashSet()) { it.id }
 
+    /** The folder searched in, null for none, and whether its chats are now being read one by one. */
+    @Volatile
+    private var folderId: Int? = null
+
+    @Volatile
+    private var folderWalk = false
+
+    private fun shownFolder(id: Int): BookFolder? = folderBook.value.folder(id)?.takeIf { it.id !in hiddenFolders() }
+
+    /** The searched folder's chats the viewer may see: the folder, inside the kids lock and the added chats. */
+    private fun folderChats(): List<Long> {
+        val allowed = gate.value
+        return folderId?.let { shownFolder(it)?.members }.orEmpty().filter { KidsLock.allows(allowed, it) }
+    }
+
+    private fun folderChoices(): List<ChatFolderSummary> {
+        val allowed = gate.value
+        return folderBook.value.folders
+            .filter { folder -> shownFolder(folder.id) != null && folder.members.orEmpty().any { KidsLock.allows(allowed, it) } }
+            .map { it.info }
+    }
+
+    private fun folderInfo(): ChatFolderSummary? = folderId?.let { shownFolder(it)?.info }
+
+    /** A folder holds archived chats too. */
+    private fun serving(filters: SearchFilters): SearchFilters =
+        if (folderId == null) filters else filters.copy(includeArchived = true)
+
+    /**
+     * Keeps the search to folder [id]'s chats, or with null to the usual ones again, and searches the
+     * words on screen anew.
+     */
+    fun setFolder(id: Int?) {
+        val next = id?.takeIf { shownFolder(it) != null }
+        if (next == folderId) return
+        folderId = next
+        folderWalk = false
+        everyChat = false
+        // Cards of the old scope must not stand under the new one, not even for a moment.
+        _state.update { it.copy(folder = folderInfo(), folderRest = false, groups = emptyList(), topics = emptyList(), suggestions = emptyList()) }
+        val text = _state.value.query.text
+        if (_state.value.query.isEmpty) return
+        startVideos(text, settle = 0, force = true)
+        findTopics(GlobalSearch.clean(text), settle = 0, force = true)
+    }
+
+    /** "Search the rest of" the folder: its chats one by one, added to what the one search found. */
+    fun searchFolderRest() {
+        val now = _state.value
+        if (folderId == null || !now.folderRest || now.busy || !source.readsChatsOneByOne) return
+        folderWalk = true
+        order = folderChats()
+        cursor = AllChatsCursor()
+        missedFailed = emptyList()
+        missedSlow = emptyList()
+        job?.cancel()
+        _state.update { it.copy(folderRest = false, stillSearching = true, endReached = false, chatsRead = 0, chatsTotal = order.size) }
+        job = viewModelScope.launch {
+            try {
+                source.ready()
+                val round = streamRound(now.query, serving(now.filters), order, untilEnough = true)
+                cursor = cursorAfter(0, round.read)
+                _state.update { it.copy(stillSearching = false, endReached = cursor.done) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: VideoSearchSource.Offline) {
+                _state.update { it.copy(stillSearching = false, offline = true) }
+            } catch (e: Exception) {
+                _state.update { it.copy(stillSearching = false, error = Failures.humanise(e), errorKind = classifySearchError(e)) }
+            }
+        }
+    }
+
     /** A first page, kept as the start of a fresh answer for [query]. */
     private fun keepFirst(query: SearchQuery, filters: SearchFilters, page: AllChatsPage) {
         // A page that missed chats is not kept: Try again must ask again, not list it back.
-        if (page.failedChats > 0) return
+        // A folder's chats change under it, so its answers are not kept either.
+        if (page.failedChats > 0 || folderId != null) return
         val cache = cache ?: return
         cache.put(keyOf(query, filters), Answer(serverQuery, listOf(page), page.cursor, order))
         // The last [KEPT_QUERIES] searches are kept, the least recently used going first.
@@ -511,7 +615,7 @@ class GlobalSearchViewModel(
 
     /** A further page, appended to the answer kept for [query] while it is still there. */
     private fun keepNext(query: SearchQuery, filters: SearchFilters, page: AllChatsPage) {
-        if (page.failedChats > 0) return
+        if (page.failedChats > 0 || folderId != null) return
         cache?.update<Answer>(keyOf(query, filters)) { it?.copy(pages = it.pages + page, cursor = page.cursor) }
     }
 
@@ -634,13 +738,22 @@ class GlobalSearchViewModel(
     private var everyChatWords = ""
 
     /** The chats the cards may come from: the added chats under the kids lock, the lock alone for the one-off. */
-    private fun activeGate(): Set<Long>? = if (everyChat) wholeGate.value else gate.value
+    private fun activeGate(): Set<Long>? = when {
+        folderId != null -> folderChats().toSet()
+        everyChat -> wholeGate.value
+        else -> gate.value
+    }
 
-    private suspend fun fetch(query: String, cursor: AllChatsCursor, filters: SearchFilters): AllChatsPage =
-        if (everyChat) source.everyChatPage(query, cursor, filters) else source.page(query, cursor, filters)
+    private suspend fun fetch(query: String, cursor: AllChatsCursor, filters: SearchFilters): AllChatsPage {
+        if (folderId == null) return if (everyChat) source.everyChatPage(query, cursor, filters) else source.page(query, cursor, filters)
+        // Telegram cannot search a folder: one search over the account, kept to the folder's chats.
+        val page = source.everyChatPage(query, cursor, serving(filters))
+        val members = activeGate()
+        return page.copy(items = page.items.filter { KidsLock.allows(members, it.chatId) })
+    }
 
     /** Search reads chosen chats one window of them at a time ([ChatRepository.searchAddedChats]): a page is some chats, not the account. */
-    private fun windowed(): Boolean = !everyChat && addedOnlyNow()
+    private fun windowed(): Boolean = folderId == null && !everyChat && addedOnlyNow()
 
     /**
      * One page of a window of chosen chats for [query]. A window that found nothing is asked the
@@ -680,7 +793,7 @@ class GlobalSearchViewModel(
     // by side, and a chat that does not answer in [AddedChatsSearch.CHAT_TIMEOUT_MS] is let go.
 
     /** Chosen chats are streamed one by one: the viewer picked chats and the source can read one alone. */
-    private fun streaming(): Boolean = windowed() && source.readsChatsOneByOne
+    private fun streaming(): Boolean = (windowed() || folderWalk) && source.readsChatsOneByOne
 
     /** The chosen chats of the search on screen, in the order they are read, which the cursor counts in. */
     private var order: List<Long> = emptyList()
@@ -829,7 +942,7 @@ class GlobalSearchViewModel(
         job = viewModelScope.launch {
             try {
                 source.ready()
-                val round = streamRound(now.query, now.filters, chats, untilEnough = false)
+                val round = streamRound(now.query, serving(now.filters), chats, untilEnough = false)
                 keepNext(now.query, now.filters, round.page)
                 _state.update { it.copy(stillSearching = false) }
             } catch (e: CancellationException) {
@@ -881,11 +994,24 @@ class GlobalSearchViewModel(
                 if (!_state.value.query.isEmpty) startVideos(text, settle = 0, force = true)
             }
         }
+        // A folder renamed, emptied or deleted in Telegram while it is searched.
+        viewModelScope.launch {
+            var seen = folderChats()
+            folderBook.collect {
+                val gone = folderId?.let { shownFolder(it) == null } == true
+                if (gone) setFolder(null)
+                _state.update { it.copy(folder = folderInfo(), folders = folderChoices()) }
+                val now = folderChats()
+                if (!gone && folderId != null && now != seen && !_state.value.query.isEmpty) startVideos(_state.value.query.text, settle = 0, force = true)
+                seen = now
+            }
+        }
         // The kids lock coming on, or a chat removed in the picker, while results are listed
         // takes its chats out of them at once.
         viewModelScope.launch {
-            gate.collect { browsing ->
-                val allowed = if (everyChat) wholeGate.value else browsing
+            gate.collect {
+                val allowed = activeGate()
+                _state.update { it.copy(folders = folderChoices()) }
                 if (allowed != null) _state.update { s ->
                     s.copy(
                         groups = s.groups.filter { g -> g.copies.all { KidsLock.allows(allowed, it.chatId) } },
@@ -1014,7 +1140,7 @@ class GlobalSearchViewModel(
                 val from = cursor.chatsSearched
                 try {
                     source.ready()
-                    val round = streamRound(now.query, now.filters, order.drop(from), untilEnough = true)
+                    val round = streamRound(now.query, serving(now.filters), order.drop(from), untilEnough = true)
                     cursor = cursorAfter(from, round.read)
                     keepNext(now.query, now.filters, round.page.copy(cursor = cursor))
                     _state.update { it.copy(loadingMore = false, moreFailed = false, endReached = cursor.done) }
@@ -1235,6 +1361,7 @@ class GlobalSearchViewModel(
         rememberJob?.cancel()
         cursor = AllChatsCursor()
         asked = ""
+        folderWalk = false
         if (query.isEmpty) {
             // Cleared, or down to one letter: whatever was waiting to be asked is dropped, and the
             // screen goes back to its recent searches.
@@ -1247,6 +1374,8 @@ class GlobalSearchViewModel(
                 chatsFirst = now.chatsFirst,
                 onlyMyChats = onlyMyChats,
                 tooShort = tooShort,
+                folder = folderInfo(),
+                folders = folderChoices(),
             )
             return
         }
@@ -1265,8 +1394,10 @@ class GlobalSearchViewModel(
             topicsSearching = now.topicsSearching,
             topicsError = now.topicsError,
             topicsPartial = now.topicsPartial,
-            addedOnly = addedOnlyNow(),
-                allChatsOn = allChatsNow(),
+            addedOnly = folderId == null && addedOnlyNow(),
+            allChatsOn = allChatsNow(),
+            folder = folderInfo(),
+            folders = folderChoices(),
             everyChat = everyChat,
             onlyMyChats = onlyMyChats,
             // The titles stay up until the new words' own answer replaces them ([findTitles]).
@@ -1278,7 +1409,7 @@ class GlobalSearchViewModel(
             chatsFirst = now.chatsFirst,
         )
         val key = keyOf(query, now.filters)
-        val kept = cache?.peek<Answer>(key, PageQueries.SEARCH_STALE_MS)
+        val kept = if (folderId != null) null else cache?.peek<Answer>(key, PageQueries.SEARCH_STALE_MS)
         if (kept != null) {
             serverQuery = kept.data.serverQuery
             cursor = kept.data.cursor
@@ -1288,7 +1419,7 @@ class GlobalSearchViewModel(
             missedSlow = emptyList()
         }
         // Narrower words than a kept search ("res" then "resi"): its cards, narrowed here, at once.
-        val refined = if (kept == null) refinable(query, now.filters) else emptyList()
+        val refined = if (kept == null && folderId == null) refinable(query, now.filters) else emptyList()
         // "Search my other chats" asks the same words again: what the added chats gave stays listed.
         val widening = everyChat && now.groups.isNotEmpty() && !now.query.isEmpty && now.query.server == query.server
         // Another chat type, the archive, or another set of chats: nothing listed for the old scope is carried.
@@ -1358,8 +1489,8 @@ class GlobalSearchViewModel(
             _state.update { it.copy(topics = emptyList(), topicsSearching = false, topicsError = null, topicsPartial = false) }
             return
         }
-        val allowed = gate.value
-        val includeArchived = _state.value.filters.includeArchived
+        val allowed = activeGate()
+        val includeArchived = serving(_state.value.filters).includeArchived
         topicJob = viewModelScope.launch {
             val order = withContext(work) { chats.withIndex().associate { it.value.id to it.index } }
             val candidates = withContext(work) {
@@ -1476,6 +1607,13 @@ class GlobalSearchViewModel(
                         remember(query.text)
                     }
                 }
+                return
+            }
+            if (folderId != null) {
+                val found = fetch(serverQuery, AllChatsCursor(), filters)
+                absorb(found, keepTo = query, fresh = fresh)
+                noteFailed(found)
+                _state.update { it.copy(searching = false, stillSearching = false, endReached = true, folderRest = source.readsChatsOneByOne && folderChats().isNotEmpty()) }
                 return
             }
             val windows = windowed()

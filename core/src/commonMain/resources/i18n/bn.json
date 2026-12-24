@@ -3271,6 +3271,8 @@
     "filters": "ফিল্টার",
     "filters_count": "ফিল্টার ({count})",
     "flood_wait": "{seconds, plural, one {Telegram অপেক্ষা করতে বলেছে। # সেকেন্ড পরে আবার সার্চ হবে} other {Telegram অপেক্ষা করতে বলেছে। # সেকেন্ড পরে আবার সার্চ হবে}}",
+    "folder": "ফোল্ডার",
+    "folder_rest": "{name} এর বাকি অংশে খুঁজুন",
     "from_recent": "আপনার সাম্প্রতিক চ্যাট থেকে",
     "go_to": "এখানে যান",
     "group_titles": "{count, plural, one {টাইটেল (#)} other {টাইটেল (#)}}",

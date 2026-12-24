@@ -1264,6 +1264,10 @@ internal fun BrowseScreen(
             search.setSort(com.tmplayer.data.SearchSort.BestMatch)
             search.type("")
         }
+        // Opened from a folder's page the search keeps to that folder, until it is shut.
+        LaunchedEffect(tvSearchOpen) {
+            if (tvSearchOpen) FolderSearchAsk.take()?.let(search::setFolder) else search.setFolder(null)
+        }
         val barFocus = remember { FocusRequester() }
         val pageFocus = remember { FocusRequester() }
         // The account's picture, which Back from Settings returns the remote to.

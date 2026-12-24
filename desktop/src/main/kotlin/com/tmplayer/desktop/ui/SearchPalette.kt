@@ -60,6 +60,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -512,7 +513,7 @@ internal fun BoxScope.SearchPalette(
                         }
                     }
                 }
-                if (!query.isEmpty && (ui.groups.isNotEmpty() || !ui.filters.isDefault || ui.sort != SearchSort.BestMatch)) {
+                if (ui.folder != null || !query.isEmpty && (ui.groups.isNotEmpty() || !ui.filters.isDefault || ui.sort != SearchSort.BestMatch)) {
                     FilterRow(ui, search)
                 }
                 androidx.compose.material3.HorizontalDivider(color = Tone.outline)
@@ -523,18 +524,25 @@ internal fun BoxScope.SearchPalette(
                     contentPadding = PaddingValues(8.dp),
                 ) {
                     itemsIndexed(rows, key = { _, row -> row.key }) { index, row ->
-                        PaletteLine(
-                            row = row,
-                            ui = ui,
-                            selected = index == selected,
-                            progress = { watch.point(it)?.fraction },
-                            onHover = { if (row.pickable) selectedKey = row.key },
-                            onClick = { pick(row) },
-                            onPlay = { pick(row, play = true) },
-                            onRemove = (row as? PaletteRow.Recent)?.let { r -> { scope.launch { state.settings.removeRecentSearch(r.query) } } },
-                            onRetry = search::retry,
-                            onRetryTopics = search::retryTopics,
-                        )
+                        val group = when (row) {
+                            is PaletteRow.TopVideo -> row.group
+                            is PaletteRow.Video -> row.group
+                            else -> null
+                        }
+                        WithVideoMenu(state, group, ui.chats, watch.finished, onDetails = { pick(row) }) {
+                            PaletteLine(
+                                row = row,
+                                ui = ui,
+                                selected = index == selected,
+                                progress = { watch.point(it)?.fraction },
+                                onHover = { if (row.pickable) selectedKey = row.key },
+                                onClick = { pick(row) },
+                                onPlay = { pick(row, play = true) },
+                                onRemove = (row as? PaletteRow.Recent)?.let { r -> { scope.launch { state.settings.removeRecentSearch(r.query) } } },
+                                onRetry = search::retry,
+                                onRetryTopics = search::retryTopics,
+                            )
+                        }
                     }
                 }
                 // A long run of results is one hold away from its end.
@@ -648,6 +656,7 @@ private fun buildRows(
     // Offline too: the search runs again once back, and Retry asks sooner. While chosen chats are
     // streamed, "Searching your chats: 12 of 40".
     searchStatus(ui)?.let { add(PaletteRow.Note(it, retry = com.tmplayer.ui.browse.searchRetryable(ui))) }
+    ui.folder?.takeIf { ui.folderRest }?.let { add(PaletteRow.Action(s.searchFolderRest(it.title)) { search.searchFolderRest() }) }
     // What was covered (HX62): the count, the one-off look at the chats not added, and, when none
     // was added yet, that every chat was searched, with the way to choose.
     searchCountLine(ui)?.let { add(PaletteRow.Note(it)) }
@@ -702,6 +711,31 @@ private fun buildRows(
     if (places.isNotEmpty()) {
         add(PaletteRow.Heading(s.searchGoTo))
         places.forEach { add(PaletteRow.GoTo(it)) }
+    }
+}
+
+/** A result card's right click: the menu every other card has ([TileMenu]); other lines are left as they are. */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun WithVideoMenu(
+    state: ShellState,
+    group: ResultGroup?,
+    chats: Map<Long, com.tmplayer.data.ChatBrief>,
+    finished: (com.tmplayer.data.MediaItem) -> Boolean,
+    onDetails: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    var open by remember(group?.key) { mutableStateOf(false) }
+    val press = if (group == null) Modifier else Modifier.onPointerEvent(PointerEventType.Press) { if (it.buttons.isSecondaryPressed) open = true }
+    Box(press) {
+        content()
+        if (group != null) Box(Modifier.align(Alignment.TopEnd)) {
+            val item = group.lead
+            TileMenu(
+                state, item, chats[item.chatId]?.title.orEmpty(), expanded = open, onDismiss = { open = false },
+                extra = null, watchedToggle = finished(item), onDetails = onDetails,
+            )
+        }
     }
 }
 
@@ -867,6 +901,9 @@ private fun FilterRow(ui: GlobalSearchState, search: GlobalSearchViewModel) {
         onSort = search::setSort,
         modifier = Modifier.padding(bottom = 10.dp),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
+        folder = ui.folder,
+        folders = ui.folders,
+        onFolder = search::setFolder,
     )
 }
 

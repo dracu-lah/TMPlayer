@@ -3111,6 +3111,7 @@ private fun Root() {
                         },
                         onChooseChats = { com.tmplayer.ui.browse.AddChatsRequest.ask() },
                         onSearch = {
+                            com.tmplayer.ui.browse.FolderSearchAsk.ask(current.id)
                             if (touch) {
                                 touchChrome.searchAsked = true
                             } else {

@@ -3271,6 +3271,8 @@
     "filters": "Bộ lọc",
     "filters_count": "Bộ lọc ({count})",
     "flood_wait": "{seconds, plural, other {Telegram yêu cầu chờ. Tìm lại sau # giây}}",
+    "folder": "Thư mục",
+    "folder_rest": "Tìm trong phần còn lại của {name}",
     "from_recent": "Từ các cuộc trò chuyện gần đây của bạn",
     "go_to": "Đi đến",
     "group_titles": "{count, plural, other {Tiêu đề (#)}}",
