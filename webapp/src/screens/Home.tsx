@@ -45,14 +45,11 @@ const Hero = lazy(() => import('./Hero').then((m) => ({ default: m.Hero })))
 // Shared with the player's end screen, which offers its Recently added row (HX107).
 const last = lastHome
 const setLast = setLastHome
-/** The rows on screen are the last visit's, read from this browser's storage, until Telegram answers (UX2 stale while revalidate). */
-const [fromDisk, setFromDisk] = createSignal(false)
 // Signed out: the rows in memory are the account's, so none stays for the next one (the stored copy goes with clearAll).
 createRoot(() =>
     createEffect(() => {
         if (me() === null) {
             setLast(null)
-            setFromDisk(false)
         }
     }),
 )
@@ -87,13 +84,11 @@ export function Home() {
                 const kept = pageOf(raw, { minBytes: settings().sizeMin, maxBytes: settings().sizeMax })
                 if (!kept) return
                 setLast(kept)
-                setFromDisk(true)
             })
             .catch(() => {})
     })
     const apply = (page: HomePage) => {
         const merged = mergePendingRows(last(), page)
-        if (page.settled || merged === page) setFromDisk(false)
         if (merged.settled && merged.rows.length) keepSnapshot(merged)
         setLast(merged)
         setKeptAt(Date.now())
@@ -224,12 +219,6 @@ export function Home() {
                 <RefreshButton busy={refresh.busy()} onRefresh={refresh.ask} />
             </div>
             <WorkStatusLine status={headStatus()} onRetry={refresh.ask} />
-            {/* The rows are the last visit's: a thin line says they are being updated (no spinner, no words drawn; a reader hears it). */}
-            <Show when={fromDisk() && busy() && !error()}>
-                <div class="home-updating" role="status">
-                    <span class="visually-hidden">{t('home.updating')}</span>
-                </div>
-            </Show>
             <PullToRefresh onRefresh={refresh.ask} />
             <Show when={heroFirst()}>
                 <Carousel />
