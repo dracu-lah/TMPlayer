@@ -130,6 +130,9 @@ Use the part; a screen writes no motion of its own.
 | sheet and page drags, player swipes, mini player | follow, then `LetGo` |
 | `fadingFill`, `FadeOver`, `Crossfade` of art, scrims, tint, `fromSkeleton` | `Fade` |
 
+A leaving window (`FloatingWindow`, the television's account sheet) is faded by Android itself
+(`app/src/main/res/anim/tm_window_out.xml`), so focus is back on the first frame; a weak television cuts.
+
 Never a bare Material `Switch`, `Checkbox`, `RadioButton`, `FilterChip`, `Button` or `IconButton`.
 Material's own `ModalBottomSheet` keeps its spring (0.9, 700): it cannot be told apart from `Part`.
 

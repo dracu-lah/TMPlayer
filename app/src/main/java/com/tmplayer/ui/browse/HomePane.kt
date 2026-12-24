@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.origin
 import com.tmplayer.ui.components.StepList
 import com.tmplayer.ui.components.joinMotion
 import com.tmplayer.ui.components.overhang
@@ -1044,6 +1045,7 @@ internal fun HomePane(
                                             modifier = Modifier
                                                 .then(if (isFirst && chat === row.channels.firstOrNull()) Modifier.focusRequester(first) else Modifier)
                                                 .homeTilePlace(touch, focused)
+                                                .origin(interactions)
                                                 .holdable(interactions, onClick = { onOpenChat(chat.id) }, onHold = { edit?.open(row.key, title) }),
                                         )
                                     }
@@ -1066,6 +1068,7 @@ internal fun HomePane(
                                                     .then(if (isFirst && folder === row.folders.firstOrNull()) Modifier.focusRequester(first) else Modifier)
                                                     .then(if (folder.id == landing) Modifier.focusRequester(landingFocus) else Modifier)
                                                     .homeTilePlace(touch, focused)
+                                                    .origin(interactions)
                                                     .holdable(interactions, onClick = { onOpenFolder(folder.id) }, onHold = { edit?.openFolder(row.key, title, folder, row.folders) }),
                                             )
                                         }
