@@ -1212,6 +1212,7 @@
     "title": "修正此视频"
   },
   "folders": {
+    "stopped_following": "{name} 现在是另一个文件夹，TMPlayer 已停止跟随。",
     "play_newest": "播放最新",
     "add_to_home": "添加到首页",
     "no_videos": "还没有视频",

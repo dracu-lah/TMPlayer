@@ -1212,6 +1212,7 @@
     "title": "이 영상 수정"
   },
   "folders": {
+    "stopped_following": "{name}은(는) 이제 다른 폴더라서 TMPlayer가 더 이상 따라가지 않습니다.",
     "play_newest": "최신 영상 재생",
     "add_to_home": "홈에 추가",
     "no_videos": "아직 동영상이 없습니다",

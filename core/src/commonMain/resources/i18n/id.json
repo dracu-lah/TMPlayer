@@ -1212,6 +1212,7 @@
     "title": "Perbaiki video ini"
   },
   "folders": {
+    "stopped_following": "{name} sekarang folder lain, jadi TMPlayer berhenti mengikutinya.",
     "play_newest": "Putar terbaru",
     "add_to_home": "Tambahkan ke Beranda",
     "no_videos": "Belum ada video",

@@ -1212,6 +1212,7 @@
     "title": "Fix this video"
   },
   "folders": {
+    "stopped_following": "{name} is another folder now, so TMPlayer stopped following it.",
     "play_newest": "Play newest",
     "add_to_home": "Add to Home",
     "no_videos": "No videos yet",

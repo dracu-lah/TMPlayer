@@ -1212,6 +1212,7 @@
     "title": "Correggi questo video"
   },
   "folders": {
+    "stopped_following": "{name} ora è un’altra cartella, quindi TMPlayer ha smesso di seguirla.",
     "play_newest": "Riproduci il più recente",
     "add_to_home": "Aggiungi a Home",
     "no_videos": "Ancora nessun video",

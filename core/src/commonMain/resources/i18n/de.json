@@ -1212,6 +1212,7 @@
     "title": "Dieses Video korrigieren"
   },
   "folders": {
+    "stopped_following": "{name} ist jetzt ein anderer Ordner, deshalb folgt TMPlayer ihm nicht mehr.",
     "play_newest": "Neuestes abspielen",
     "add_to_home": "Zu Start hinzufügen",
     "no_videos": "Noch keine Videos",

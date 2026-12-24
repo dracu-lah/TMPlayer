@@ -1212,6 +1212,7 @@
     "title": "Bu videoyu düzelt"
   },
   "folders": {
+    "stopped_following": "{name} artık başka bir klasör, bu yüzden TMPlayer onu izlemeyi bıraktı.",
     "play_newest": "En yeniyi oynat",
     "add_to_home": "Ana Sayfaya ekle",
     "no_videos": "Henüz video yok",

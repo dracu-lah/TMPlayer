@@ -1212,6 +1212,7 @@
     "title": "Sửa video này"
   },
   "folders": {
+    "stopped_following": "{name} giờ là một thư mục khác nên TMPlayer đã ngừng theo dõi.",
     "play_newest": "Phát video mới nhất",
     "add_to_home": "Thêm vào Trang chủ",
     "no_videos": "Chưa có video",

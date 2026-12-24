@@ -48,7 +48,7 @@ class AddChatsFolderTest {
     private val dir = Files.createTempDirectory("add-folder").toFile()
     private val store by lazy { SettingsStore(SettingsStore.openDataStore(dir.resolve(SettingsStore.FILE_NAME))) }
 
-    private fun picker(): AddChatsViewModel = AddChatsViewModel(store, null).also { model ->
+    private fun picker(me: Long = 7): AddChatsViewModel = AddChatsViewModel(store, null, myId = { me }).also { model ->
         model.open()
         model.knowMembers(chats)
         eventually { model.state.value.added.isNotEmpty() }
@@ -96,7 +96,7 @@ class AddChatsFolderTest {
 
     @Test
     fun `opened on a followed folder, its chats show ticked and Done changes nothing`() {
-        start(9, followed = AddedFolder(5, "Woodwork", setOf(2L)))
+        start(9, followed = AddedFolder(5, "Woodwork", setOf(2L), account = 7))
         val before = stored()
         val model = picker()
         assertEquals(setOf(9L, 1L, 3L), model.state.value.chosen)
@@ -118,6 +118,42 @@ class AddChatsFolderTest {
         done(model)
         assertEquals(listOf(9L, 3L), stored().chats.map { it.id })
         assertEquals(setOf(1L), stored().folders.single().leftOut)
+    }
+
+    @Test
+    fun `a rename settled while the picker is open is not undone by Done`() {
+        start(9, followed = AddedFolder(5, "Woodwork", account = 7))
+        val model = picker()
+        runBlocking { store.settleFolders { list -> list.map { it.copy(name = "Carving") } } }
+        model.toggle(9)
+        done(model)
+        assertEquals("Carving", stored().folders.single().name)
+    }
+
+    @Test
+    fun `a folder dropped while the picker is open is not brought back by Done`() {
+        start(9, followed = AddedFolder(5, "Woodwork", account = 7))
+        val model = picker()
+        runBlocking { store.settleFolders { emptyList() } }
+        model.toggle(9)
+        done(model)
+        assertEquals(emptyList<AddedFolder>(), stored().folders)
+    }
+
+    @Test
+    fun `with no account id a follow is never stored, and Done says it failed`() {
+        start(9)
+        val model = picker(me = 0)
+        model.followFolder(folder, setOf(1, 2, 3))
+        assertEquals(true, model.follows(5))
+        model.done(chats)
+        eventually { model.state.value.error != null }
+        assertEquals(emptyList<AddedFolder>(), stored().folders)
+        addWholeFolder(store, FolderNoneAdded(5, "Woodwork", listOf(1L)), myId = { 0L })
+        runBlocking { delay(300) }
+        assertEquals(emptyList<AddedFolder>(), stored().folders)
+        addWholeFolder(store, FolderNoneAdded(5, "Woodwork", listOf(1L)), myId = { 7L })
+        eventually { stored().folders.singleOrNull()?.account == 7L }
     }
 
     @Test

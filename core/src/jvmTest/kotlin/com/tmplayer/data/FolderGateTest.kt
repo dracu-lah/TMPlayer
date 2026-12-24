@@ -125,8 +125,19 @@ class FolderGateTest {
     }
 
     @Test
-    fun `an id that now carries another name adds nothing, one shared chat or not`() {
-        assertEquals(setOf(1L, 2L), show(book(listOf(2, 8, 9), title = "Gossip")))
+    fun `a rename not seen keeps the folder while a chat is shared, and drops it otherwise`() {
+        val before = book(listOf(3, 4), title = "Carving")
+        // Until it is read and settled, nothing of it shows.
+        assertEquals(setOf(1L, 2L), show(before))
+        fun settled(fresh: List<Long>?, stored: AddedFolder = followed) =
+            AddedFolders.settled(listOf(stored), before, mapOf(5 to "Carving"), fresh?.let { mapOf(5 to it) }.orEmpty(), ME)
+        assertEquals(listOf(followed.copy(name = "Carving")), settled(listOf(4, 9)).followed)
+        assertEquals(AddedFolders.Settled(emptyList(), listOf("Woodwork")), settled(listOf(8, 9)))
+        assertEquals(listOf(followed), settled(null).followed)
+        assertEquals(listOf(followed.copy(name = "Carving")), settled(listOf(3), followed.copy(account = 0)).followed)
+        // Another account's is left as it is.
+        val theirs = followed.copy(account = ME + 1)
+        assertEquals(listOf(theirs), settled(listOf(8), theirs).followed)
     }
 
     @Test
@@ -207,13 +218,47 @@ class FolderGateTest {
     }
 
     @Test
-    fun `an offline start answers from the disk, the folder included`() = runBlocking {
-        FolderBooks.file = File(dir, "folder-book")
-        FolderBooks.update(Accounts.stamp) { book(listOf(3)) }
+    fun `an offline start answers from the disk, the folder included`() {
+        followed(folders = book(listOf(3)))
+        gate(setOf(1L, 2L, 3L))
+        surfaces(setOf(1L, 2L, 3L))
+    }
+
+    @Test
+    fun `the new video check asks Telegram about no chat the gate keeps out`() = runBlocking {
+        val telegram = FakeTelegram()
+        telegram.install()
+        try {
+            ChatGate.set(setOf(1L))
+            val settings = followed(folders = book(listOf(3)))
+            settings.setNewVideoAlerts(true)
+            listOf(1L, 3L, 9L).forEach { settings.toggleFavorite(it) }
+            gate(setOf(1L, 2L, 3L))
+            NewVideoAlerts.check(telegram.client, settings, ChatGate.readBrowsing()?.chats)
+            assertEquals(setOf(1L), telegram.chatsAsked.toSet())
+            ChatGate.set(null)
+            telegram.chatsAsked.clear()
+            NewVideoAlerts.check(telegram.client, settings, ChatGate.readBrowsing()?.chats)
+            assertEquals(setOf(1L, 3L), telegram.chatsAsked.toSet())
+        } finally {
+            telegram.uninstall()
+        }
+    }
+
+    @Test
+    fun `a follow with no account is never stored`() = runBlocking {
         val settings = SettingsStore(SettingsStore.openDataStore(dir.resolve(SettingsStore.FILE_NAME)))
-        settings.setAddedChoice(picked)
-        AddedChats.set(settings.addedChats.first(), settings.folderBook.first())
-        assertEquals(setOf(1L, 2L, 3L), AddedChats.ids.value)
+        settings.setAddedChoice(picked.copy(folders = emptyList()))
+        settings.addFolder(followed.copy(account = 0))
+        assertTrue(settings.addedChats.first().folders.isEmpty())
+    }
+
+    @Test
+    fun `turning off All chats beside a followed folder adds no chat`() {
+        val saved = ChatSummary(ME, "Saved Messages", null, 0, ChatKind.Saved)
+        val all = picked.copy(mode = AddedMode.All, chats = emptyList())
+        assertEquals(emptyList<AddedChat>(), AddedChats.turningOffAll(all, listOf(saved), true).chats)
+        assertEquals(listOf(ME), AddedChats.turningOffAll(all.copy(folders = emptyList()), listOf(saved), true).chats.map { it.id })
     }
 
     @Test
@@ -259,14 +304,6 @@ class FolderGateTest {
         assertEquals(listOf(AddedFolder(5, "Wood\twork", setOf(3L, 4L), account = 7)), back)
         val kept = listOf(followed.copy(leftOut = setOf(-100L, 2L)), AddedFolder(9, "two\nlines"))
         assertEquals(listOf(kept[0], AddedFolder(9, "two lines")), AddedFolders.decode(AddedFolders.encode(kept)))
-    }
-
-    @Test
-    fun `turning off All chats beside a followed folder adds no chat`() {
-        val saved = ChatSummary(ME, "Saved Messages", null, 0, ChatKind.Saved)
-        val all = picked.copy(mode = AddedMode.All, chats = emptyList())
-        assertEquals(emptyList<AddedChat>(), AddedChats.turningOffAll(all, listOf(saved), true).chats)
-        assertEquals(listOf(ME), AddedChats.turningOffAll(all.copy(folders = emptyList()), listOf(saved), true).chats.map { it.id })
     }
 
     @Test

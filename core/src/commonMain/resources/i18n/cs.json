@@ -1212,6 +1212,7 @@
     "title": "Opravit toto video"
   },
   "folders": {
+    "stopped_following": "{name} je teď jiná složka, proto ji TMPlayer přestal sledovat.",
     "play_newest": "Přehrát nejnovější",
     "add_to_home": "Přidat na Domů",
     "no_videos": "Zatím žádná videa",

@@ -2,6 +2,7 @@ package com.tmplayer.ui.browse
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.tmplayer.data.AddedChats
@@ -9,7 +10,9 @@ import com.tmplayer.data.AddedFolder
 import com.tmplayer.data.ChatGate
 import com.tmplayer.data.FolderBooks
 import com.tmplayer.data.SettingsStore
+import com.tmplayer.data.Td
 import com.tmplayer.platform.Background
+import com.tmplayer.ui.i18n.LocalStrings
 import kotlinx.coroutines.launch
 
 /** A folder page with nothing on it because none of the folder's chats is added. */
@@ -35,7 +38,23 @@ fun rememberFolderNoneAdded(folderId: Int?): FolderNoneAdded? {
 }
 
 /** "Add folder": the whole folder, beside the viewer's own picks. */
-fun addWholeFolder(settings: SettingsStore, folder: FolderNoneAdded) {
-    val account = FolderBooks.book.value.account
-    Background.scope.launch { settings.addFolder(AddedFolder(folder.id, folder.name, account = account)) }
+fun addWholeFolder(settings: SettingsStore, folder: FolderNoneAdded, myId: suspend () -> Long = { Td.myId() }) {
+    val known = FolderBooks.book.value.account
+    Background.scope.launch {
+        val account = known.takeIf { it != 0L } ?: myId()
+        // With no account to tie it to, nothing is stored: the page keeps offering the folder.
+        settings.addFolder(AddedFolder(folder.id, folder.name, account = account))
+    }
+}
+
+/** Says once, as a toast, which folders are no longer followed. */
+@Composable
+fun FolderStoppedNotice(model: ChatListViewModel, say: (String) -> Unit) {
+    val names by model.stoppedFollowing.collectAsState()
+    val s = LocalStrings.current
+    LaunchedEffect(names) {
+        if (names.isEmpty()) return@LaunchedEffect
+        say(s.foldersStoppedFollowing(names.joinToString(", ")))
+        model.stoppedFollowingShown()
+    }
 }

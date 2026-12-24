@@ -1212,6 +1212,7 @@
     "title": "تصحيح هذا الفيديو"
   },
   "folders": {
+    "stopped_following": "أصبح {name} مجلدًا آخر، لذا توقف TMPlayer عن متابعته.",
     "play_newest": "تشغيل الأحدث",
     "add_to_home": "إضافة إلى الرئيسية",
     "no_videos": "لا توجد فيديوهات بعد",

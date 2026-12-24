@@ -1212,6 +1212,7 @@
     "title": "修正這部影片"
   },
   "folders": {
+    "stopped_following": "{name} 現在是另一個資料夾，TMPlayer 已停止跟隨。",
     "play_newest": "播放最新",
     "add_to_home": "加到首頁",
     "no_videos": "還沒有影片",

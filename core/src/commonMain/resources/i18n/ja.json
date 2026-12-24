@@ -1212,6 +1212,7 @@
     "title": "この動画を修正"
   },
   "folders": {
+    "stopped_following": "{name} は別のフォルダになったため、TMPlayer は追従をやめました。",
     "play_newest": "最新を再生",
     "add_to_home": "ホームに追加",
     "no_videos": "動画はまだありません",

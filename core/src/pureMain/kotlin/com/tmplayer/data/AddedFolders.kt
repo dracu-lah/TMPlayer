@@ -47,7 +47,7 @@ object AddedFolders {
     /** Whether [book] is known to belong to another account than the one [folder] was added on. */
     fun foreign(folder: AddedFolder, book: FolderBook): Boolean = book.account != 0L && folder.account != book.account
 
-    /** Whether [folder]'s id now carries another name: another folder, for all that can be told. */
+    /** Whether [folder]'s id now carries another name: nothing shows until [settled] has told which folder it is. */
     fun renamed(folder: AddedFolder, book: FolderBook): Boolean =
         book.folder(folder.id)?.let { plain(it.info.title) != plain(folder.name) } == true
 
@@ -60,6 +60,38 @@ object AddedFolders {
             val names = renamed[folder.id]
             if (names != null && plain(names.first) == plain(folder.name)) folder.copy(name = plain(names.second)) else folder
         }
+
+    /** [followed] after [settled], with the old names of those no longer followed. */
+    data class Settled(val followed: List<AddedFolder>, val stopped: List<String>)
+
+    /**
+     * [folders] against a fresh read of [account]'s folders: [titles] as Telegram lists them now,
+     * [fresh] the members just read, [before] the book from before that read. A follow with no
+     * account gets this one. A renamed folder (a rename nobody saw happen) is the same folder while
+     * any of its chats is one [before] had, and takes the new name; with none shared it is another
+     * folder and is not followed any more. A folder not read now waits.
+     */
+    fun settled(
+        folders: List<AddedFolder>,
+        before: FolderBook,
+        titles: Map<Int, String>,
+        fresh: Map<Int, List<Long>>,
+        account: Long,
+    ): Settled {
+        val stopped = mutableListOf<String>()
+        val followed = folders.mapNotNull { stored ->
+            if (account == 0L) return@mapNotNull stored
+            val folder = if (stored.account == 0L) stored.copy(account = account) else stored
+            val title = titles[folder.id]?.let(::plain)
+            val now = fresh[folder.id]
+            when {
+                folder.account != account || title == null || title == plain(folder.name) || now == null -> folder
+                before.members(folder.id).orEmpty().toHashSet().let { old -> now.any { it in old } } -> folder.copy(name = title)
+                else -> null.also { stopped += folder.name }
+            }
+        }
+        return Settled(followed, stopped)
+    }
 
     /** [folders] with [chatIds] left out of each, for a chat the viewer removed. */
     fun leavingOut(folders: List<AddedFolder>, chatIds: Set<Long>): List<AddedFolder> =

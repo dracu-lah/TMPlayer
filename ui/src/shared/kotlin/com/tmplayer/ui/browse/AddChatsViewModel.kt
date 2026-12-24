@@ -11,6 +11,7 @@ import com.tmplayer.data.AddedMode
 import com.tmplayer.data.ChatCount
 import com.tmplayer.data.ChatCountCalls
 import com.tmplayer.data.ChatFolderSummary
+import com.tmplayer.i18n.L
 import com.tmplayer.data.ChatPicking
 import com.tmplayer.data.ChatSuggestions
 import com.tmplayer.data.ChatSummary
@@ -53,6 +54,8 @@ class AddChatsViewModel(
     private val writeChoice: (suspend (AddedChoice) -> Unit)? = settings?.let { store -> store::setAddedChoice },
     /** Whether [countRest] counts the whole account in the background; a test of the row counts turns it off. */
     private val countsRest: Boolean = true,
+    /** The signed in account's id, for a folder followed before the folder book knows it. */
+    private val myId: suspend () -> Long = { Td.myId() },
 ) : ViewModel(com.tmplayer.platform.JobFailures.viewModelScope("AddChats")) {
 
     /**
@@ -235,7 +238,7 @@ class AddChatsViewModel(
             when {
                 now.allChats == on -> now
                 on -> now.copy(allChats = true)
-                else -> now.copy(allChats = false, ticked = ChatPicking.afterAllOff(now.ticked, chats, listComplete))
+                else -> now.copy(allChats = false, ticked = ChatPicking.afterAllOff(now.ticked, chats, listComplete, now.followed.isNotEmpty()))
             }
         }
     }
@@ -254,7 +257,8 @@ class AddChatsViewModel(
     /** Whether [folder] is still the folder the book knows by its id, on this account. */
     private fun followed(folder: AddedFolder): Boolean {
         val book = FolderBooks.book.value
-        return !AddedFolders.foreign(folder, book) && !AddedFolders.renamed(folder, book)
+        // 0 is not known yet: Done fills it in.
+        return (folder.account == 0L || !AddedFolders.foreign(folder, book)) && !AddedFolders.renamed(folder, book)
     }
 
     /** Whether the "Whole folder" switch of [folderId] is on. */
@@ -534,11 +538,16 @@ class AddChatsViewModel(
             val known = addedNames.associate { it.id to it.title }
             val chosen = ticked.map { id -> AddedChat(id, byId[id]?.title ?: known[id].orEmpty()) }
             try {
+                val followed = writable(folders)
+                if (followed == null) {
+                    _state.update { it.copy(saving = false, error = L.chatsSomeNotLoaded) }
+                    return@launch
+                }
                 // "All chats" on keeps the ticks beside the switch; off writes a plain pick (HX86).
                 when {
-                    all && writeChoice != null -> writeChoice.invoke(AddedChoice(AddedMode.All, chosen, folders))
-                    write != null && (writeChoice == null || (folders.isEmpty() && openedFolders.isEmpty())) -> write.invoke(chosen)
-                    else -> writeChoice?.invoke(AddedChoice(AddedMode.Picked, chosen, folders))
+                    all && writeChoice != null -> writeChoice.invoke(AddedChoice(AddedMode.All, chosen, followed))
+                    write != null && (writeChoice == null || (followed.isEmpty() && openedFolders.isEmpty())) -> write.invoke(chosen)
+                    else -> writeChoice?.invoke(AddedChoice(AddedMode.Picked, chosen, followed))
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -553,6 +562,30 @@ class AddChatsViewModel(
             openedAll = all
             openedFolders = _state.value.followed
             _state.update { it.copy(saving = false, saved = true, justAdded = added) }
+        }
+    }
+
+    /**
+     * [folders] as they may be written now. What the picker only carried from its opening is read
+     * from the store again, so a rename settled meanwhile stays, and a folder dropped meanwhile is
+     * not brought back. Null when a folder has no account to be tied to: 0 is never stored.
+     */
+    private suspend fun writable(folders: List<AddedFolder>): List<AddedFolder>? {
+        val stored = settings?.addedChats?.first()?.folders?.associateBy { it.id }
+        val opening = openedFolders.associateBy { it.id }
+        return folders.mapNotNull { folder ->
+            val before = opening[folder.id]
+            val carried = before != null && before.name == folder.name && before.account == folder.account
+            val now = if (carried && stored != null) {
+                val kept = stored[folder.id] ?: return@mapNotNull null
+                folder.copy(name = kept.name, account = kept.account)
+            } else {
+                folder
+            }
+            if (now.account != 0L) return@mapNotNull now
+            val account = FolderBooks.book.value.account.takeIf { it != 0L } ?: myId()
+            if (account == 0L) return null
+            now.copy(account = account)
         }
     }
 

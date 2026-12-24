@@ -1169,6 +1169,8 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * Only a picked choice changes, as [addChat].
      */
     suspend fun addFolder(folder: AddedFolder) {
+        // A follow with no account lets nothing through, for ever.
+        if (folder.account == 0L) return
         prefs.edit { prefs ->
             if (AddedChats.modeOf(prefs[ADDED_CHATS_MODE]) != AddedMode.Picked) return@edit
             writeFolders(prefs, AddedFolders.decode(prefs[ADDED_FOLDERS]).filter { it.id != folder.id } + folder.copy(leftOut = emptySet()))
@@ -1180,6 +1182,15 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         prefs.edit { prefs ->
             val now = AddedFolders.decode(prefs[ADDED_FOLDERS])
             val next = AddedFolders.listed(now, there, renamed)
+            if (next != now) writeFolders(prefs, next)
+        }
+    }
+
+    /** Brings the followed folders up to date with a fresh read of them ([AddedFolders.settled]). */
+    suspend fun settleFolders(change: (List<AddedFolder>) -> List<AddedFolder>) {
+        prefs.edit { prefs ->
+            val now = AddedFolders.decode(prefs[ADDED_FOLDERS])
+            val next = change(now)
             if (next != now) writeFolders(prefs, next)
         }
     }
