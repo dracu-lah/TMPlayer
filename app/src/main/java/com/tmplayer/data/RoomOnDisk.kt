@@ -137,7 +137,8 @@ object RoomOnDisk {
             }
             .awaitAll()
             .filterNotNull()
-        val held = owned.map { it.first }
+        val offered = notQueued(settings, owned)
+        val held = offered.map { it.first }
 
         // A video the viewer downloaded on purpose is kept whole whatever the mode, so it needs
         // room for all of it; anything else is a stream, which Low storage mode lets start on room
@@ -158,7 +159,24 @@ object RoomOnDisk {
         // measured only when the answer is a refusal. Measuring them walks every download and can
         // ask Telegram about each message, which on a weak TV stick held up every press of Play.
         val answer = quoteKept(plan) { (measureKept ?: ::keptBytes)(settings) }
-        Decision(answer, owned.associate { it.first.fileId to it.second })
+        Decision(answer, offered.associate { it.first.fileId to it.second })
+    }
+
+    /**
+     * The cached videos that may be given up for room, as [WatchCacheRules.evictAllBut] has it:
+     * never a queued or busy one, whose part file is the download's. None while the queue cannot
+     * be read.
+     */
+    internal suspend fun notQueued(
+        settings: SettingsStore,
+        owned: List<Pair<CacheShelf.Held, ResumeRecord>>,
+    ): List<Pair<CacheShelf.Held, ResumeRecord>> {
+        val queued = runCatchingCancellable { settings.downloadQueueNow() }.logFailure("RoomOnDisk", "settings.downloadQueueNow")
+            .getOrNull()?.mapTo(HashSet()) { it.chatId to it.messageId } ?: return emptyList()
+        val busy = OfflineDownloads.active.value.keys
+        return owned.filterNot { (held, record) ->
+            (record.chatId to record.messageId) in queued || held.fileId in busy || record.fileId in busy
+        }
     }
 
     /** Fills in a refusal's [CacheShelf.Plan.NotEnoughSpace.reclaimBytes], calling [measure] only then. */

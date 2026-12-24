@@ -32,6 +32,7 @@ import com.tmplayer.data.LocalDownloads
 import com.tmplayer.data.LowStorageOffers
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.OfflineDownloads
+import com.tmplayer.data.RoomOnDisk
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.Td
 import com.tmplayer.data.start
@@ -230,8 +231,10 @@ private suspend fun planDownloads(
         }
         // The wait can outlast the profile: its videos are neither deleted nor queued for another.
         if (!OwnedSessions.mayAct(owner)) return null
-        val cached = owned.map { it.first }
-        val owners = owned.associate { it.first.fileId to it.second }
+        // A paused or queued download's part file is never room.
+        val offered = RoomOnDisk.notQueued(settings, owned)
+        val cached = offered.map { it.first }
+        val owners = offered.associate { it.first.fileId to it.second }
         val coming = OfflineDownloads.active.value
         val candidates = chosen.map { item ->
             CacheShelf.Candidate(

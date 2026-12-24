@@ -180,4 +180,37 @@ class RoomOnDiskTest {
         )
         assertTrue(decision.plan is CacheShelf.Plan.Evict)
     }
+
+    @Test
+    fun aQueuedOrBusyVideoIsNeverGivenUpForRoom() = runTest {
+        val settings = SettingsStore(PreferenceDataStoreFactory.createWithPath { temp.newFile("room-queued.preferences_pb").absolutePath.toPath() })
+        val gb = 1024L * 1024 * 1024
+        settings.rememberCachedVideo(sampleItem(sizeBytes = gb, fileId = 7), "Chat")
+        suspend fun plan() = RoomOnDisk.decide(
+            item = sampleItem(sizeBytes = 0L, fileId = 99),
+            alreadyCached = false,
+            partialBytes = 0L,
+            readFreeBytes = { 0L },
+            loadSettings = { settings },
+            resolveFileId = { it.fileId },
+            downloadedBytes = { gb },
+            measureKept = { 0L },
+        ).plan
+        assertEquals(CacheShelf.Plan.Evict(listOf(7), gb), plan())
+        val cached = settings.cachedVideosNow().single()
+        val request = DownloadRequest(
+            fileId = 7, title = "v", sizeBytes = gb, chatId = cached.chatId, messageId = cached.messageId,
+            chatTitle = "c", durationSec = 60, mimeType = "video/mp4", fileName = "v.mp4",
+        )
+        // Queued by message, whatever id the row holds.
+        settings.saveDownloadQueue(listOf(request.copy(fileId = 8)), database = "db")
+        assertEquals(CacheShelf.Plan.Proceed, plan())
+        settings.saveDownloadQueue(emptyList(), database = "db")
+        OfflineDownloads.note(OfflineDownloads.Progress(request.copy(messageId = 1234), 0, gb, OfflineDownloads.Stage.Paused, order = 0))
+        try {
+            assertEquals(CacheShelf.Plan.Proceed, plan())
+        } finally {
+            OfflineDownloads.forget(7)
+        }
+    }
 }

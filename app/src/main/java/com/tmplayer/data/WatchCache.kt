@@ -48,7 +48,7 @@ object WatchCache {
     }
 
     /** A TV, and Low storage mode, keep the last video played; a phone the last few while it has room. */
-    private suspend fun ruleHere(app: Context): CacheRule {
+    internal suspend fun ruleHere(app: Context): CacheRule {
         if (FormFactor.isTv(app) || SettingsStore(app).lowStorageModeNow()) return CacheRule.OneVideo
         val disk = runCatching { DiskSpace.read(app) }.getOrNull() ?: return CacheRule.OneVideo
         return CacheRule.WhileRoom(disk.freeBytes, disk.totalBytes)

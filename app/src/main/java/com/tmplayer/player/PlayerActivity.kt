@@ -68,6 +68,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
 import androidx.lifecycle.Lifecycle
+import com.tmplayer.data.DownloadRequest
 import com.tmplayer.data.guardedLifecycleScope as lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.withStarted
@@ -5678,7 +5679,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val result = session.client.downloadFile(
             fileId = fileId,
             priority = DOWNLOAD_PRIORITY,
-            offset = 0,
+            offset = DownloadRequest.FETCH_FROM,
             limit = 0,
             synchronous = true,
         )

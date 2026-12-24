@@ -5,6 +5,7 @@ import com.tmplayer.data.AccountStamp
 import com.tmplayer.data.Accounts
 import com.tmplayer.data.CacheShelf
 import com.tmplayer.data.DownloadStamps
+import com.tmplayer.data.logFailure
 import com.tmplayer.data.OwnedSessions
 import com.tmplayer.data.ChatGate
 import com.tmplayer.data.DownloadResults
@@ -20,6 +21,7 @@ import com.tmplayer.data.DownloadYieldController
 import com.tmplayer.data.Failures
 import com.tmplayer.data.LocalFileAvailability
 import com.tmplayer.data.OfflineDownloads
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.Td
 import com.tmplayer.data.TelegramQualities
@@ -30,6 +32,7 @@ import com.tmplayer.platform.Logger
 import com.tmplayer.platform.NoTransferNotifier
 import com.tmplayer.platform.TransferNotifier
 import com.tmplayer.player.StreamStats
+import com.tmplayer.player.TdByteWindow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -468,6 +471,12 @@ class DesktopDownloadRunner(
         }
 
         var error: String? = null
+        // A download TDLib already runs for this file, from a player now closed, would ignore the
+        // offset below ([DownloadRequest.FETCH_FROM]): cancelled first, the bytes stay on disk.
+        if (!TdByteWindow.isStreaming(request.fileId)) {
+            val _ = runCatchingCancellable { session.client.cancelDownloadFile(request.fileId, onlyIfPending = false) }
+                .logFailure(TAG, "cancelDownloadFile")
+        }
         // TDLib allows one synchronous request per file: the player asking for the same video from
         // a seek position replaces this one. That is somebody else's request arriving, not this
         // download failing, so the request is made again.

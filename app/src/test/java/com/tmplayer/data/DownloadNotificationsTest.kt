@@ -6,6 +6,7 @@ import android.app.job.JobParameters
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import com.tmplayer.i18n.L
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -42,6 +43,14 @@ class DownloadNotificationsTest {
 
     private fun shown() = manager.activeNotifications.associate { it.id to it.notification }
     private fun held() = shown()[DownloadService.HELD_ID]
+
+    /** Posted by whichever thread finds the queue idle first, so a press may return before it is up. */
+    private fun awaitHeld(): Notification {
+        val end = System.currentTimeMillis() + 5_000
+        while (held() == null && System.currentTimeMillis() < end) Thread.sleep(20)
+        return held()!!
+    }
+
     private fun Notification.labels() = actions.orEmpty().map { it.title.toString() }
     private fun Notification.text() = extras.getCharSequence(Notification.EXTRA_TEXT).toString()
 
@@ -82,7 +91,7 @@ class DownloadNotificationsTest {
         service.download(7)
         service.press(shown().getValue(DownloadService.SUMMARY_ID), L.commonPause)
         assertEquals(OfflineDownloads.Stage.Paused, OfflineDownloads.active.value.getValue(7).stage)
-        val quiet = held()!!
+        val quiet = awaitHeld()
         assertEquals(setOf(DownloadService.HELD_ID), shown().keys)
         assertEquals(0, quiet.flags and Notification.FLAG_ONGOING_EVENT)
         assertEquals(listOf(L.commonResume, L.commonCancel), quiet.labels())
@@ -97,7 +106,7 @@ class DownloadNotificationsTest {
         val service = service()
         service.download(7)
         service.press(shown().getValue(DownloadService.SUMMARY_ID), L.commonPause)
-        service.press(held()!!, L.commonCancel)
+        service.press(awaitHeld(), L.commonCancel)
         assertTrue(OfflineDownloads.active.value.isEmpty())
         assertTrue(shown().isEmpty())
     }
@@ -109,6 +118,69 @@ class DownloadNotificationsTest {
         assertTrue(shown().isEmpty())
     }
 
+    /** Paused from the shade, then the process killed: the notification stays, the rows do not. */
+    private fun pausedThenKilled(): Notification = runBlocking {
+        val settings = SettingsStore(context)
+        val service = service()
+        service.download(7)
+        service.press(shown().getValue(DownloadService.SUMMARY_ID), L.commonPause)
+        val quiet = awaitHeld()
+        OfflineDownloads.persistQueue(settings, database = "db")
+        OfflineDownloads.newDatabase()
+        assertTrue(OfflineDownloads.active.value.isEmpty())
+        quiet
+    }
+
+    /** A new process's service, reading the stored queue as [DownloadJob.openQueue] does, and pressed. */
+    private fun pressAfterKill(notice: Notification, label: String) {
+        val service = service()
+        var read = false
+        service.openQueue = {
+            OfflineDownloads.restore(SettingsStore(context), database = "db", beforeMarkers = false)
+            read = true
+        }
+        service.press(notice, label)
+        val end = System.currentTimeMillis() + 10_000
+        while (!read && System.currentTimeMillis() < end) Thread.sleep(20)
+        Thread.sleep(100)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+    }
+
+    @Test fun `Resume after the process was killed carries the row on`() {
+        pressAfterKill(pausedThenKilled(), L.commonResume)
+        assertTrue(OfflineDownloads.active.value.getValue(7).busy)
+    }
+
+    @Test fun `Pause after the process was killed holds the row`() {
+        val gap = runBlocking {
+            val service = service()
+            service.download(7)
+            service.attachJob(object : DownloadJob.Host {
+                override fun finished() = Unit
+                override fun progress(total: Long, done: Long) = Unit
+            })
+            service.jobStopped(JobParameters.STOP_REASON_TIMEOUT)
+            val notice = awaitHeld()
+            OfflineDownloads.persistQueue(SettingsStore(context), database = "db")
+            OfflineDownloads.newDatabase()
+            DownloadJob.stopped = null
+            notice
+        }
+        pressAfterKill(gap, L.commonPause)
+        val row = OfflineDownloads.active.value.getValue(7)
+        assertEquals(OfflineDownloads.Stage.Paused, row.stage)
+        assertTrue(!row.interrupted)
+    }
+
+    @Test fun `Cancel after the process was killed takes the row from the store too`() = runBlocking {
+        pressAfterKill(pausedThenKilled(), L.commonCancel)
+        val settings = SettingsStore(context)
+        val end = System.currentTimeMillis() + 10_000
+        while (settings.downloadQueueNow().isNotEmpty() && System.currentTimeMillis() < end) Thread.sleep(20)
+        assertTrue(OfflineDownloads.active.value.isEmpty())
+        assertTrue(settings.downloadQueueNow().isEmpty())
+    }
+
     @Test fun `stopped by the system it says that it goes on by itself`() {
         val service = service()
         service.download(7)
@@ -117,7 +189,7 @@ class DownloadNotificationsTest {
             override fun progress(total: Long, done: Long) = Unit
         })
         service.jobStopped(JobParameters.STOP_REASON_TIMEOUT)
-        val gap = held()!!
+        val gap = awaitHeld()
         assertTrue(gap.text(), gap.text().startsWith(L.downloadsContinuesByItself))
         assertEquals(listOf(L.commonPause, L.commonCancel), gap.labels())
         assertEquals(setOf(DownloadService.HELD_ID), shown().keys)

@@ -1,5 +1,6 @@
 package com.tmplayer.desktop.player
 
+import com.tmplayer.data.DownloadRequest
 import com.tmplayer.data.CacheShelf
 import com.tmplayer.data.ChatRepository
 import com.tmplayer.data.ContentProtection
@@ -553,7 +554,7 @@ class TelegramPlayerMedia(
             val result = session.client.downloadFile(
                 fileId = fileId,
                 priority = WHOLE_FILE_PRIORITY,
-                offset = 0,
+                offset = DownloadRequest.FETCH_FROM,
                 limit = 0,
                 synchronous = true,
             )

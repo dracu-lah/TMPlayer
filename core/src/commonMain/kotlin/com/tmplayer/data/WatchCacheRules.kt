@@ -158,12 +158,16 @@ class WatchCacheRules(
             when (val current = rule()) {
                 CacheRule.OneVideo -> evictAllBut(ids)
                 is CacheRule.UnderCap -> evictOverCap(current.capBytes, ids)
-                is CacheRule.WhileRoom -> evictWhileRoom(current, ids)
+                is CacheRule.WhileRoom -> evictWhileRoom(current, ids, stillToLoad(pieces))
             }
         } finally {
             inFlight -= ids
         }
     } }
+
+    /** What the videos being claimed have yet to put on the disk, each file once. */
+    private suspend fun stillToLoad(pieces: List<Pair<MediaItem, Int>>): Long =
+        pieces.distinctBy { it.second }.sumOf { (item, fileId) -> (item.sizeBytes - bytesOf(fileId)).coerceAtLeast(0) }
 
     /**
      * As the profile open when the work started (HX88): every delete after checks it is still
@@ -223,20 +227,22 @@ class WatchCacheRules(
     /**
      * [CacheRule.WhileRoom]. A record not proven for [UNPROVEN_KEPT_MS] is let go of, file untouched:
      * nothing else on a phone does once more than one video is kept, and it would hold [sweep] off.
+     * [toLoad] is what the video being opened will still take of the free space.
      */
-    private suspend fun evictWhileRoom(rule: CacheRule.WhileRoom, keepFileIds: Set<Int>) {
-        val cached = runCatching { settings.cachedVideosNow() }.getOrDefault(emptyList())
-        var held = 0L
+    private suspend fun evictWhileRoom(rule: CacheRule.WhileRoom, keepFileIds: Set<Int>, toLoad: Long) {
+        val cached = runCatchingCancellable { settings.cachedVideosNow() }.getOrDefault(emptyList())
+        // By file: one video forwarded into two chats has two records and one copy on the disk.
+        val held = HashMap<Int, Long>()
         for (record in cached) {
             val fileId = resolve(record)
             if (fileId != null) {
-                held += bytesOf(fileId)
+                held[fileId] = bytesOf(fileId)
             } else if (record.fileId !in keepFileIds && now() - record.updatedAt > UNPROVEN_KEPT_MS) {
                 if (!mayAct(ownerNow())) return
-                val _ = runCatching { settings.forgetCachedVideo(record.chatId, record.messageId) }
+                val _ = runCatchingCancellable { settings.forgetCachedVideo(record.chatId, record.messageId) }.logFailure("WatchCacheRules", "settings.forgetCachedVideo")
             }
         }
-        val cap = CacheShelf.recentCap(rule.totalBytes, rule.freeBytes, held)
+        val cap = CacheShelf.recentCap(rule.totalBytes, rule.freeBytes - toLoad, held.values.sum())
         if (cap <= 0) evictAllBut(keepFileIds) else { val _ = evictOverCap(cap, keepFileIds) }
     }
 

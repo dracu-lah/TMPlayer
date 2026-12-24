@@ -56,6 +56,16 @@ class FakeTelegram {
     val calls: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
     val fetchedFrom: MutableList<Long> = java.util.Collections.synchronizedList(mutableListOf())
 
+    /** `downloadFile` answers: the whole file is written here, under its id. Null: it is refused. */
+    var arrivesIn: File? = null
+
+    private fun fetched(id: Int): Any {
+        val folder = arrivesIn ?: return failure(404, "Not Found")
+        val size = files[id]?.size ?: return failure(404, "Not Found")
+        files[id] = Held(size, folder.resolve("fetched$id").apply { writeBytes(ByteArray(size.toInt())) })
+        return file(id)
+    }
+
     /** How long a message takes to answer; [onAsk] runs at each question, [mostAsked] is how many were out at once. */
     var lag = 0L
     var onAsk: () -> Unit = {}
@@ -106,7 +116,7 @@ class FakeTelegram {
     private fun answer(method: String, args: Array<Any?>): Any? = when (method.also(calls::add)) {
         "downloadFile" -> {
             fetchedFrom += args[2] as Long
-            failure(404, "Not Found")
+            fetched(args[0] as Int)
         }
         "getFile" -> file(args[0] as Int)
         "getMessage" -> {

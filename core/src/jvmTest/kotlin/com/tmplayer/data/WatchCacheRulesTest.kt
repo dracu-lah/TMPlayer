@@ -15,6 +15,9 @@ import java.nio.file.Files
  */
 class WatchCacheRulesTest {
 
+    private val MB = 1024L * 1024
+    private val GB = 1024 * MB
+
     private val dir = Files.createTempDirectory("tm-cache").toFile()
     private val settings = SettingsStore(SettingsStore.openDataStore(dir.resolve(SettingsStore.FILE_NAME)))
     private val root = dir.resolve("cache").apply { mkdirs() }
@@ -313,5 +316,35 @@ class WatchCacheRulesTest {
 
     private companion object {
         const val NOW = 1_800_000_000_000L
+    }
+
+    // ---- while there is room -----------------------------------------------------------------
+
+    private fun whileRoom(free: Long) = CacheRule.WhileRoom(freeBytes = free, totalBytes = 100 * GB)
+
+    private suspend fun playSized(id: Int, size: Long, landed: Long) {
+        td.bytes[id] = landed
+        cache.claim(item(id).copy(sizeBytes = size), "Chat")
+    }
+
+    @Test
+    fun `what the opened video has yet to load is not counted as free`() = runBlocking {
+        rule = whileRoom(5200 * MB)
+        play(1, bytes = 1500 * MB)
+        playSized(2, size = 400 * MB, landed = 400 * MB)
+        assertTrue("all of it here: nothing has to go", td.deleted.isEmpty())
+        td.bytes.remove(2)
+        playSized(2, size = 400 * MB, landed = 0)
+        assertEquals(listOf(1), td.deleted)
+    }
+
+    @Test
+    fun `one file under two records is counted once`() = runBlocking {
+        rule = whileRoom(20 * GB)
+        play(1, bytes = 3 * GB / 2)
+        cache.claim(item(1, chatId = 9), "Other chat")
+        rule = whileRoom(4 * GB)
+        play(2)
+        assertEquals(listOf(1), td.deleted)
     }
 }

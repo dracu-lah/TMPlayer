@@ -384,6 +384,9 @@ class DownloadService : Service() {
         return START_NOT_STICKY
     }
 
+    /** Reads the stored queue back into this process; a test gives its own store. */
+    internal var openQueue: suspend () -> Unit = { val _ = DownloadJob.openQueue(applicationContext) }
+
     /**
      * A press on a notification that outlived the process that posted it: the stored queue is read
      * first, or Resume and Cancel would find no row to act on.
@@ -392,7 +395,7 @@ class DownloadService : Service() {
         opening = true
         scope.launch {
             try {
-                val _ = DownloadJob.openQueue(applicationContext)
+                openQueue()
             } finally {
                 opening = false
             }
@@ -945,13 +948,25 @@ class DownloadService : Service() {
         // request is simply made again and the fetch survives being watched.
         val retry = DownloadRetry()
         var takeovers = 0
+        // A download TDLib already runs for this file (a play from byte 0, now closed) keeps what
+        // it began with, and the offset below is ignored: a pause would still lose parts. So it is
+        // cancelled, which leaves the bytes on disk, before this fetch first asks and after a player.
+        var anothers = true
         while (true) {
             // While a player streams this file the download is the player's: TDLib keeps one per
             // file, and taking it back from the player starved its reads (a minute and more for an
             // index read on the 1 GB TV, 2026-10-23). Everything the player brings stays on the
             // disk, so this carries on from there once it closes.
-            while (TdByteWindow.isStreaming(request.fileId)) delay(TAKEOVER_BACKOFF_MS)
+            while (TdByteWindow.isStreaming(request.fileId)) {
+                anothers = true
+                delay(TAKEOVER_BACKOFF_MS)
+            }
             val client = session?.client ?: break
+            if (anothers) {
+                anothers = false
+                val _ = runCatchingCancellable { client.cancelDownloadFile(request.fileId, onlyIfPending = false) }
+                    .logFailure(TAG, "cancelDownloadFile")
+            }
             val result = runCatching {
                 client.downloadFile(
                     fileId = request.fileId,
