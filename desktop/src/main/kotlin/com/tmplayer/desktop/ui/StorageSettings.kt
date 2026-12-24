@@ -331,38 +331,29 @@ internal fun StorageGroup(state: ShellState, jumps: Map<com.tmplayer.ui.onboardi
 }
 
 /**
- * The figures and the one Free up space, as the Downloads page and Settings' Storage both show
- * them: the shared [com.tmplayer.ui.components.StorageUsage] in its summary form (the donut, the parts, one
- * button to the review), then each drive's free space.
+ * The Downloads page's top line ([com.tmplayer.ui.components.StorageLine]), then each drive's free
+ * space. The chart is in the review Free up space opens.
  */
 @Composable
 internal fun StorageCard(
     figures: StorageFigures?,
-    nothingToFree: Boolean,
-    sections: List<com.tmplayer.data.FreeUpReview.Section>,
     busy: Boolean = false,
-    result: String? = null,
     onFreeUp: () -> Unit,
 ) {
     // Found by the search as Free up space, its button.
     val freeUp = LocalStrings.current.downloadsFreeUpSpace
     Surface(shape = RoundedCornerShape(Corner.Large), color = Tone.surface, modifier = Modifier.seekable(freeUp).fillMaxWidth().padding(vertical = 4.dp)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            com.tmplayer.ui.components.StorageUsage(
+        Column(Modifier.padding(vertical = 4.dp)) {
+            com.tmplayer.ui.components.StorageLine(
                 figures = figures?.chart() ?: com.tmplayer.data.StorageChart.Figures(0, 0, 0, 0, 0, 0, 0),
                 measured = figures != null,
-                sections = sections,
-                picks = com.tmplayer.data.FreeUpReview.Picks(emptySet()),
-                onPicks = {},
-                onClear = {},
-                onChoose = { if (!nothingToFree) onFreeUp() },
-                summary = true,
-                form = com.tmplayer.ui.components.StorageForm.Desktop,
+                onFreeUp = onFreeUp,
                 busy = busy,
-                result = result,
             )
             // Each drive TMPlayer writes to, when there are two.
-            figures?.drives?.takeIf { it.size > 1 }?.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = Tone.muted) }
+            figures?.drives?.takeIf { it.size > 1 }?.forEach {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = Tone.muted, modifier = Modifier.padding(horizontal = 16.dp))
+            }
         }
     }
 }

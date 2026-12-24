@@ -4651,6 +4651,7 @@
   },
   "syncplace": {
     "card_body": "Un petit fichier dans vos Messages enregistrés partage positions, À regarder plus tard, favoris et titres corrigés entre vos appareils.",
+    "card_found_title": "Votre autre appareil synchronise déjà. L’utiliser ici ?",
     "card_hint": "Vous pouvez le modifier à tout moment dans Réglages, Confidentialité et verrouillage.",
     "card_no": "Pas maintenant",
     "card_title": "Synchroniser votre progression sur tous les appareils ?",

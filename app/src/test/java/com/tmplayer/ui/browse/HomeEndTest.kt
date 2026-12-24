@@ -91,11 +91,15 @@ class HomeEndTest {
         sizeBytes = 900_000_000, durationSec = 6_000, positionMs = 600_000, durationMs = 6_000_000, updatedAt = 3,
     )
 
-    private fun show(hint: Boolean = false, card: Boolean = false, font: Float = 1f) {
+    /** [found]: another device already syncs, as the one look for its file left it. */
+    private fun show(hint: Boolean = false, card: Boolean = false, font: Float = 1f, found: Boolean = false) {
         FormFactor.override(true)
         Motion.reduced = true
         val settings = com.tmplayer.data.SettingsStore(rule.activity.applicationContext)
-        if (!card) kotlinx.coroutines.runBlocking { settings.setKeepPlaceCardSeen() }
+        if (!card && !found) kotlinx.coroutines.runBlocking { settings.setKeepPlaceCardSeen() }
+        if (found) {
+            kotlinx.coroutines.runBlocking { settings.setKeepPlaceLooked(com.tmplayer.data.ResumeSync.SyncPeek(found = true, chats = null).encoded()) }
+        }
         val root = rule.activity.window.decorView.parent
         org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(
             root, "ensureTouchMode",
@@ -109,12 +113,15 @@ class HomeEndTest {
         rule.setContent {
             val density = androidx.compose.ui.platform.LocalDensity.current
             androidx.compose.runtime.CompositionLocalProvider(
-                LocalOfflineHome provides OfflineHome(true, downloads = listOf(record)),
+                // An offline Home makes a Continue watching row of its downloads: a new device has none.
+                LocalOfflineHome provides if (found) OfflineHome(false) else OfflineHome(true, downloads = listOf(record)),
                 androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, font),
             ) {
             TMPlayerTheme {
                 Box(Modifier.fillMaxSize().background(Tone.background)) {
-                    OfflineHomeScope(rows) { shown ->
+                    // The keep my place card stands under Continue watching: here that row is the last one,
+                    // so the card is part of Home's foot.
+                    OfflineHomeScope(if (card) rows + HomeRow.Continue(listOf(record)) else rows) { shown ->
                     HomePane(
                         rows = shown,
                         watch = SeriesWatch(point = { null }, finished = { false }),
@@ -126,7 +133,7 @@ class HomeEndTest {
                         carouselOn = true,
                         tvHeader = { _ -> androidx.compose.material3.Text("Page heading") },
                         noFavourites = hint,
-                        keepPlace = if (card) rememberKeepPlaceCardState(settings, eligible = true, say = {}) else null,
+                        keepPlace = if (card || found) rememberKeepPlaceCardState(settings, eligible = true, say = {}) else null,
                     )
                     }
                 }
@@ -223,9 +230,20 @@ class HomeEndTest {
     fun `the same with rows taller than the window`() = end(card = true, hint = true)
 
     @Test
+    fun `with no Continue watching row, another device's sync is still offered, at the foot and without the remote`() {
+        show(found = true)
+        assertTrue("the remote stays where Home opened", !focused(L.syncplaceCardYes))
+        var downs = 0
+        while (rule.onAllNodes(hasText(L.syncplaceCardFoundTitle)).fetchSemanticsNodes().isEmpty() && downs++ < 8) press(Key.DirectionDown)
+        val card = rule.onNodeWithText(L.syncplaceCardFoundTitle).fetchSemanticsNode().positionInRoot.y
+        assertTrue("under the last row, got $card under ${headingTop()}", !(card <= headingTop()))
+    }
+
+    @Test
     @Config(sdk = [35], qualifiers = "w960dp-h360dp-land-television-night-xhdpi")
     fun `Edit Home stands at the foot with the last row scrolled out of the window`() {
-        show(hint = true, card = true, font = 2f)
+        // No Continue watching here: the card another device earns stands at the foot.
+        show(hint = true, found = true, font = 2f)
         var downs = 0
         while (!focused(L.homeEdit) && downs++ < 14) press(Key.DirectionDown)
         assertTrue("on Edit Home", focused(L.homeEdit))

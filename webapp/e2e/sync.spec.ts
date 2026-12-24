@@ -36,11 +36,29 @@ async function shot(page: Page, info: TestInfo, name: string) {
 }
 
 const card = (page: Page) => page.locator('.keep-place')
+/** A video left part way, so Home has a Continue watching row for the question to stand under. */
+async function leftPartWay(page: Page) {
+    await page.goto('/')
+    await homeReady(page)
+    await page.evaluate(
+        () =>
+            new Promise<void>((resolve, reject) => {
+                const open = indexedDB.open('tmplayer-app')
+                open.onerror = () => reject(open.error)
+                open.onsuccess = () => {
+                    const tx = open.result.transaction('kv', 'readwrite')
+                    tx.objectStore('kv').put({ chatId: -1009999999, messageId: 3 * 1048576, position: 20, length: 60, time: Date.now() }, `resume:${-1009999999}:${3 * 1048576}`)
+                    tx.oncomplete = () => (open.result.close(), resolve())
+                }
+            }),
+    )
+}
 const homeReady = (page: Page) => expect(page.locator('.home-row .card, .home-row .continue-card').first()).toBeVisible()
 
-test('the question is asked once, at the end of a Home that has rows, and "Not now" touches nothing in Saved Messages', async ({ context, page }, info) => {
+test('the question stands under Continue watching, and "Not now" touches nothing in Saved Messages', async ({ context, page }, info) => {
     const key = unique()
     await start(context, page, key)
+    await leftPartWay(page)
     await page.goto('/')
     await homeReady(page)
     await expect(card(page)).toBeVisible()
@@ -59,12 +77,15 @@ test('the question is asked once, at the end of a Home that has rows, and "Not n
     expect(await cloud(page, key)).toEqual([])
 })
 
-test('the card counts as shown when it first appears: leaving Home without answering never asks again', async ({ context, page }) => {
+test('the card counts once it has been seen for a second: after three visits it is left to Settings', async ({ context, page }) => {
     const key = unique()
     await start(context, page, key)
-    await page.goto('/')
-    await expect(card(page)).toBeVisible()
-    await page.goto('/chats')
+    await leftPartWay(page)
+    for (let visit = 0; visit < 3; visit++) {
+        await page.goto('/')
+        await card(page).scrollIntoViewIfNeeded()
+        await page.waitForTimeout(1500)
+    }
     await page.goto('/')
     await homeReady(page)
     await expect(card(page)).toHaveCount(0)
@@ -74,6 +95,7 @@ test('the card counts as shown when it first appears: leaving Home without answe
 test('"Yes, sync it" by the keyboard turns the sync on and sends one file, the account\'s own, edited in place after', async ({ context, page }, info) => {
     const key = unique()
     await start(context, page, key)
+    await leftPartWay(page)
     await page.goto('/')
     await expect(card(page)).toBeVisible()
     const yes = card(page).getByRole('button', { name: 'Yes, sync it' })
@@ -149,4 +171,28 @@ test('another device\'s place is taken in: a video left part way on the phone is
     const list = await cloud(page, key)
     expect(list).toHaveLength(1)
     expect(fileOf(list[0]).resume.map((r: { message: number }) => r.message)).toContain(tdlibMessageId(1))
+})
+
+test('a new device with nothing played is offered the other device and its chats, at the foot of Home', async ({ context, page }, info) => {
+    const key = unique()
+    await start(context, page, key)
+    const doc = emptyDoc(1)
+    doc.updatedAt = Date.now() - 60_000
+    doc.appVersion = '1.99.0'
+    doc.chats = { all: false, ids: [-1001], at: Date.now() - 60_000, device: 'Living room TV', folders: [] }
+    const { bytes } = await encode(doc)
+    await page.request.post(`/__e2e/cloud?key=${key}&op=put`, { data: { date: Date.now(), text: '#TMPlayerSyncFile\nthe file', fileName: 'tmplayer-sync.json.gz', bytes: Buffer.from(bytes).toString('base64') } })
+    // The one look waits half a minute after Home is up.
+    await page.clock.install()
+    await page.goto('/')
+    await homeReady(page)
+    await expect(page.locator('.continue-card')).toHaveCount(0)
+    await expect(card(page)).toHaveCount(0)
+    await page.clock.runFor(31_000)
+    await expect(card(page).getByRole('heading', { name: 'Your other device already syncs. Use it here?' })).toBeVisible()
+    await card(page).scrollIntoViewIfNeeded()
+    await shot(page, info, 'home-card-found')
+    await card(page).getByRole('button', { name: /^Use the 1 chat from Living room TV/ }).click()
+    await expect(page.getByText('Chats ticked. Sync is on.')).toBeVisible()
+    await expect(card(page)).toHaveCount(0)
 })

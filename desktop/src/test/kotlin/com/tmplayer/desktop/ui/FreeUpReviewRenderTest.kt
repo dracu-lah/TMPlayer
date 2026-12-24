@@ -90,7 +90,7 @@ class FreeUpReviewRenderTest {
                 save("free-up-review-$size-$theme-confirm.png", render(w, h, dark) { Sheet(picks = twoTicked, confirming = true) })
             }
             save("free-up-review-420x640-$theme-nothing.png", render(420, 640, dark) { Sheet(sections = emptyList()) })
-            save("free-up-overview-420x320-$theme.png", render(420, 320, dark) { Overview(result = "Freed 2.1 GB. 1 item was left because it is in use") })
+            save("free-up-overview-420x320-$theme.png", render(420, 320, dark) { Overview() })
             save("free-up-overview-420x320-$theme-nothing.png", render(420, 320, dark) { Overview(nothing = true) })
         }
     }
@@ -117,7 +117,7 @@ class FreeUpReviewRenderTest {
     }
 
     @Composable
-    private fun Overview(nothing: Boolean = false, result: String? = null) {
+    private fun Overview(nothing: Boolean = false) {
         Column(Modifier.padding(16.dp).widthIn(max = 560.dp)) {
             StorageCard(
                 figures = StorageFigures(
@@ -127,9 +127,6 @@ class FreeUpReviewRenderTest {
                     unfinishedBytes = if (nothing) 0 else figures.unfinished, unfinishedCount = 2,
                     diskTotalBytes = figures.deviceTotal, diskFreeBytes = figures.deviceFree,
                 ),
-                nothingToFree = nothing,
-                sections = emptyList(),
-                result = result,
             ) {}
         }
     }

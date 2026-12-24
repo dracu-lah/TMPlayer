@@ -56,10 +56,27 @@ class SyncEars(
         synchronized(echoes) { echoes.addLast(clock()) }
     }
 
+    private var owedAt: Long? = null
+
+    /**
+     * A change noticed after another device's file was held back by the echo's budget. True once in
+     * [ECHO_WINDOW_MS], for it to be asked for as any other change: more, and two devices whose
+     * merges never agree would not go quiet.
+     */
+    fun owePush(): Boolean = synchronized(echoes) {
+        val last = owedAt
+        if (last != null && clock() - last < ECHO_WINDOW_MS) return false
+        owedAt = clock()
+        true
+    }
+
     /** Another profile: what was written and counted was the last one's. */
     fun reset() {
         synchronized(own) { own.clear() }
-        synchronized(echoes) { echoes.clear() }
+        synchronized(echoes) {
+            echoes.clear()
+            owedAt = null
+        }
     }
 
     companion object {

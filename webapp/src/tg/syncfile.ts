@@ -35,13 +35,17 @@ export const isFile = (m: Message | null | undefined): m is Message => {
 const isLegacy = (m: Message | null | undefined): m is Message => !!m && !m.media && m.text.trimStart().startsWith(LEGACY_TAG) && !m.text.trimStart().startsWith(FILE_TAG)
 
 /** Every sync file in Saved Messages: the one remembered, by its caption, or the newest messages. Newest first. */
-export async function findFiles(tg: TelegramClient, known: number): Promise<Message[]> {
+export async function findFiles(tg: TelegramClient, known: number, strict = false): Promise<Message[]> {
     const found = new Map<number, Message>()
     const keep = (m: Message | null | undefined) => {
         if (isFile(m)) found.set(m.id, m)
     }
     if (known > 0) keep((await tg.getMessages(SELF, known).catch(() => []))[0])
-    const hits = await tg.searchMessages({ chatId: SELF, query: FILE_TAG, filter: DOC_FILTER, limit: SEARCH_LIMIT }).catch(() => [] as Message[])
+    // `strict` (Home's one look): a search that fails is no answer, never "there is no file".
+    const hits = await tg.searchMessages({ chatId: SELF, query: FILE_TAG, filter: DOC_FILTER, limit: SEARCH_LIMIT }).catch((e) => {
+        if (strict) throw e
+        return [] as Message[]
+    })
     for (const m of hits) keep(m)
     // Not indexed yet, or search not answering: the newest messages themselves.
     if (!found.size) for (const m of await tg.getHistory(SELF, { limit: HISTORY_LIMIT })) keep(m)
@@ -52,9 +56,9 @@ export async function findFiles(tg: TelegramClient, known: number): Promise<Mess
 export const isReadableSize = (size: number | null | undefined): boolean => typeof size === 'number' && Number.isFinite(size) && size > 0 && size <= MAX_READ_BYTES
 
 /** The files found, each downloaded (a large one is named, not read). */
-export async function readFiles(tg: TelegramClient, known: number): Promise<FoundFile[]> {
+export async function readFiles(tg: TelegramClient, known: number, strict = false): Promise<FoundFile[]> {
     const out: FoundFile[] = []
-    for (const m of await findFiles(tg, known)) {
+    for (const m of await findFiles(tg, known, strict)) {
         const file: FoundFile = { id: m.id, date: Math.floor(m.date.getTime() / 1000), bytes: null }
         const media = m.media
         if (media?.type !== 'document') continue

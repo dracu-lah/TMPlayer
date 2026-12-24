@@ -106,6 +106,10 @@ Found while pinning the table (WP-69):
   a television remote's only, whatever sent the key there (PB-03).
 - **Info.** A short Info (released before the long press) shows the details; a held Info reports a
   stutter.
+- **Select in a chat's grid.** A tile's menu (held OK or Menu) has Select: that video is ticked, OK
+  ticks more, the bar downloads them or marks them watched, and Back leaves the mode.
+- **Home's sync question.** It stands under Continue watching: Down from that row reaches it, and
+  the remote never lands on it by itself.
 - **Menu elsewhere.** Besides the tile (`Holdable.kt`) and the player: the profile picker's tiles
   (options, on key up), the Add chats rows (star), and `MainActivity.onKeyUp`, which opens the
   profile picker for a Menu nobody took when the device has two or more profiles. Since WP-02 that

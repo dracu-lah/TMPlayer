@@ -4651,6 +4651,7 @@
   },
   "syncplace": {
     "card_body": "Jeden malý soubor ve vašich Uložených zprávách sdílí místa, Přehrát později, oblíbené a opravené názvy mezi zařízeními.",
+    "card_found_title": "Vaše druhé zařízení už synchronizuje. Použít ji i tady?",
     "card_hint": "Můžete to kdykoli změnit v Nastavení, Soukromí a zámek.",
     "card_no": "Teď ne",
     "card_title": "Synchronizovat váš postup mezi zařízeními?",

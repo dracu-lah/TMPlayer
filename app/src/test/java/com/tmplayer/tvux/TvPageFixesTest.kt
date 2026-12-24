@@ -255,7 +255,7 @@ class TvPageFixesTest {
         )
         val ux = show {
             androidx.compose.foundation.layout.Column(Modifier.padding(top = 189.dp, start = 32.dp, end = 32.dp).fillMaxSize()) {
-                com.tmplayer.ui.downloads.StorageSummary(figures = figures, measured = true, nothingToFree = false, onFreeUp = {})
+                com.tmplayer.ui.downloads.StorageSummary(figures = figures, measured = true, onFreeUp = {})
                 com.tmplayer.ui.components.BigEmpty(
                     "Nothing downloaded yet. Downloads are kept in TMPlayer's Downloads folder until you delete them.",
                     icon = com.tmplayer.ui.icons.TmIcons.Download,

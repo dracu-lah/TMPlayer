@@ -85,6 +85,8 @@ fun FreeUpReviewDialog(
     onFree: (FreeUpReview.Picks) -> Unit,
     onDismiss: () -> Unit,
     lowStorage: LowStorageOffer? = null,
+    /** The storage chart, at the head of the list ([StorageChartHeader]). */
+    chart: (@Composable () -> Unit)? = null,
 ) {
     var confirming by remember { mutableStateOf(false) }
     Dialog(
@@ -99,6 +101,7 @@ fun FreeUpReviewDialog(
                 onFree = onFree,
                 onDismiss = onDismiss,
                 lowStorage = lowStorage,
+                chart = chart,
                 confirming = confirming,
                 onConfirming = { confirming = it },
                 modifier = Modifier.width(panel).heightIn(max = maxHeight - if (maxHeight < 480.dp) 16.dp else 48.dp),
@@ -134,6 +137,7 @@ fun FreeUpReviewPanel(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     lowStorage: LowStorageOffer? = null,
+    chart: (@Composable () -> Unit)? = null,
     confirming: Boolean = false,
     onConfirming: (Boolean) -> Unit = {},
     /** Ticks to start from, for a picture of the sheet part way through a choice. */
@@ -215,6 +219,9 @@ fun FreeUpReviewPanel(
             // screen however short the window (a phone on its side) and however long the list.
             StepList { stepState ->
                 LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth(), state = stepState) {
+                    if (chart != null) {
+                        item(key = "chart") { chart() }
+                    }
                     if (lowStorage != null) {
                         item(key = "low") { LowStorageLine(lowStorage, pad, if (landOnLow) first else null) }
                     }

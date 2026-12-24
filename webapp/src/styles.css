@@ -1448,6 +1448,7 @@ html[data-motion="reduce"] .strip.waiting .card-art { animation: none; }
 .keep-place-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .keep-place-text h2 { font-size: 1.25rem; line-height: 1.625rem; font-weight: 500; overflow-wrap: anywhere; }
 .keep-place-text p { font-size: 0.875rem; line-height: 1.25rem; overflow-wrap: anywhere; }
+.keep-place-offer { grid-column: 1 / -1; margin: 0; }
 .keep-place-buttons { grid-column: 1 / -1; display: flex; justify-content: flex-end; align-items: center; gap: 12px; flex-wrap: wrap; }
 .keep-place-buttons button { min-height: 44px; min-width: 44px; padding-inline: 20px; font-size: 1rem; }
 @media (max-width: 479px) {

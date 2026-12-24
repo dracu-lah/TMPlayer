@@ -92,8 +92,8 @@ weaker device is offered the lighter choice.
 the number running on it), a tab on the television's top bar, a button on the desktop's bar (Ctrl+J)
 and, on the web, a page that says downloads are in the app. The page is the running cards (Pause,
 Cancel with Undo on a touch screen) over one list, "On this phone", where what you downloaded and
-what playing left behind ("Auto-saved", with Keep) stand together; Free up space shows only when
-there is something to free. Settings, Downloads and data holds Where to save, On mobile data
+what playing left behind ("Auto-saved", with Keep) stand together; over them, one line of storage
+use with Free up space, whose review carries the storage chart. Settings, Downloads and data holds Where to save, On mobile data
 (Ask first, Never, Allow), Playing videos, Download the whole video first and Remove after
 watching. Your lists and Settings are behind the gear at the top of Home and of Downloads.
 
@@ -227,6 +227,17 @@ PowerShell line (`irm https://tmplayer.org/install.ps1 | iex`) installs it with 
 
 Android phone and tablet, Android TV and Fire TV, the desktop app and the web app.
 
+
+### Sync across devices
+
+Home asks once, under Continue watching, whether to sync progress across devices. It counts as seen
+after a second on screen, for three visits at most; after that the switch is in Settings. With sync
+off, a device looks once for another device's sync file (never on mobile data or under the kids
+lock), and the card then asks to use it, with that device's chosen chats one press away (the chats
+press is on Android, Android TV and desktop). Nothing is written before a yes.
+
+Downloads opens on one line of storage use with Free up space, then what is downloading, then the
+videos. The storage chart is in Free up space.
 
 ### First run
 

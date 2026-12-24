@@ -299,14 +299,14 @@ class PromoShots {
     /** A show opened: the season dropdown, the play button and the episode list. */
     @Test
     fun seriesOpen() = both("series-open", before = ::seedWatching) {
-        val show = (SeriesShelf.arrange(seriesVideos).first { it is ShelfEntry.Show && it.series.key == "harbour lines" } as ShelfEntry.Show).series
+        val show = (SeriesShelf.arrange(seriesVideos).first { it is ShelfEntry.Show && it.series.key == "harbour walk" } as ShelfEntry.Show).series
         chatPage("${seriesVideos.size} videos") { SeriesPage(shell, show, rememberSeriesWatch(shell), onClose = {}) }
     }
 
     /** The season dropdown open over the episodes. */
     @Test
     fun seriesDropdown() = both("series-dropdown", before = ::seedWatching, darkOnly = true) {
-        val show = (SeriesShelf.arrange(seriesVideos).first { it is ShelfEntry.Show && it.series.key == "harbour lines" } as ShelfEntry.Show).series
+        val show = (SeriesShelf.arrange(seriesVideos).first { it is ShelfEntry.Show && it.series.key == "harbour walk" } as ShelfEntry.Show).series
         chatPage("${seriesVideos.size} videos") { SeriesPage(shell, show, rememberSeriesWatch(shell), onClose = {}, startOpen = true) }
     }
 
@@ -335,7 +335,7 @@ class PromoShots {
     }
 
     /**
-     * The quick tour's player page (CP69): an episode of Harbour Lines with the next one in the
+     * The quick tour's player page (CP69): an episode of Harbour Walks with the next one in the
      * chat, inside a canned intro, so Skip intro and the next episode button are both on screen.
      */
     @Test

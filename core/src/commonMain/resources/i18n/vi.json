@@ -4651,6 +4651,7 @@
   },
   "syncplace": {
     "card_body": "Một tệp nhỏ trong Tin nhắn đã lưu của bạn chia sẻ vị trí đã xem, Xem sau, mục yêu thích và các tiêu đề đã sửa giữa các thiết bị.",
+    "card_found_title": "Thiết bị kia của bạn đã đồng bộ. Dùng ở đây luôn?",
     "card_hint": "Bạn có thể đổi bất cứ lúc nào trong Cài đặt, Quyền riêng tư và khóa.",
     "card_no": "Để sau",
     "card_title": "Đồng bộ tiến trình trên các thiết bị?",

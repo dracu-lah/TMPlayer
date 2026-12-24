@@ -7,7 +7,6 @@
 // for 10 seconds; no countdown, nothing disabled, nothing locked.
 import { createEffect, createSignal, onCleanup, Show } from 'solid-js'
 import { t } from '../i18n'
-import { keepPlacePending } from '../sync'
 import { keepCardOpen } from './KeepPlaceCard'
 import { claim, declineText, edit, openSponsor, remindMe, sheetHere, sponsorState } from '../ui/sponsor'
 import { ClayArt } from '../ui/ClayArt'
@@ -27,7 +26,7 @@ let homeDecline: R.Decline | null = null
 export function SponsorHomeCard(props: { eligible: boolean }) {
     createEffect(() => {
         if (homeDecided || !props.eligible || !sheetHere()) return
-        if (keepPlacePending() || keepCardOpen()) {
+        if (keepCardOpen()) {
             yielded = true
             return
         }

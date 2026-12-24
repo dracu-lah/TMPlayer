@@ -4651,6 +4651,7 @@
   },
   "syncplace": {
     "card_body": "Un archivo pequeño en tus Mensajes guardados comparte puntos de reproducción, Ver más tarde, favoritos y títulos corregidos entre dispositivos.",
+    "card_found_title": "Tu otro dispositivo ya sincroniza. ¿Usarlo aquí?",
     "card_hint": "Puedes cambiarlo cuando quieras en Configuración, Privacidad y bloqueo.",
     "card_no": "Ahora no",
     "card_title": "¿Sincronizar tu progreso entre dispositivos?",

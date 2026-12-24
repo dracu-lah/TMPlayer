@@ -4651,6 +4651,7 @@
   },
   "syncplace": {
     "card_body": "Un piccolo file nei tuoi Messaggi salvati condivide punti, Guarda più tardi, preferiti e titoli corretti tra i dispositivi.",
+    "card_found_title": "L’altro tuo dispositivo sincronizza già. Usarlo qui?",
     "card_hint": "Puoi cambiarlo quando vuoi in Impostazioni, Privacy e blocco.",
     "card_no": "Non ora",
     "card_title": "Sincronizzare i tuoi progressi su tutti i dispositivi?",

@@ -421,8 +421,6 @@ fun DownloadsPage(state: ShellState, downloadsDir: File = DesktopPaths.profileDo
                         Box(Modifier.padding(horizontal = ROW_INSET).widthIn(max = OVERVIEW_MAX)) {
                             StorageCard(
                                 figures,
-                                nothingToFree = com.tmplayer.data.FreeUpReview.nothingToFree(reviewSections),
-                                sections = reviewSections,
                                 busy = freeUpBusy,
                             ) { if (!freeUpBusy) freeingUp = true }
                         }
@@ -482,25 +480,6 @@ fun DownloadsPage(state: ShellState, downloadsDir: File = DesktopPaths.profileDo
                             }
                         }
                     }
-                    // What "Auto-saved" means, once, over a list that has such a video in it.
-                    if (cached.isNotEmpty() && autoSavedNote.shown) {
-                        item(key = "t-auto-note") {
-                            com.tmplayer.ui.components.DismissibleNote(
-                                com.tmplayer.data.CardIds.NOTE_AUTO_SAVED,
-                                s.downloadsAutoSavedNote,
-                                Modifier.padding(horizontal = ROW_INSET, vertical = 4.dp),
-                                dismissal = autoSavedNote,
-                            )
-                        }
-                    }
-                    // Download season is on a show's page, which Home opens: kept once there are downloads too.
-                    if (everything.isNotEmpty()) {
-                        item(key = "t-season-link") {
-                            androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().padding(horizontal = ROW_INSET), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End) {
-                                TextButton(onClick = { state.go(Destination.Home) }) { Text(s.downloadsEmptySeason) }
-                            }
-                        }
-                    }
                     if (everything.isEmpty()) {
                         item(key = "e-done") {
                             Empty(
@@ -535,6 +514,26 @@ fun DownloadsPage(state: ShellState, downloadsDir: File = DesktopPaths.profileDo
                         }
                     }
 
+                    // What "Auto-saved" means, once, under a list that has such a video in it: after the
+                    // videos, so they start at the top.
+                    if (cached.isNotEmpty() && autoSavedNote.shown) {
+                        item(key = "t-auto-note") {
+                            com.tmplayer.ui.components.DismissibleNote(
+                                com.tmplayer.data.CardIds.NOTE_AUTO_SAVED,
+                                s.downloadsAutoSavedNote,
+                                Modifier.padding(horizontal = ROW_INSET, vertical = 4.dp),
+                                dismissal = autoSavedNote,
+                            )
+                        }
+                    }
+                    // Download season is on a show's page, which Home opens: kept once there are downloads too.
+                    if (everything.isNotEmpty()) {
+                        item(key = "t-season-link") {
+                            androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().padding(horizontal = ROW_INSET), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End) {
+                                TextButton(onClick = { state.go(Destination.Home) }) { Text(s.downloadsEmptySeason) }
+                            }
+                        }
+                    }
                     if (unlisted.isNotEmpty()) {
                         item(key = "h-unlisted") { Section(s.downloadsUnlisted) }
                         items(unlisted, key = { "u${it.path}" }) { file ->
@@ -570,6 +569,7 @@ fun DownloadsPage(state: ShellState, downloadsDir: File = DesktopPaths.profileDo
             askedForRoom = askedForRoom,
             onFree = { picks -> freeUp(picks) },
             onDismiss = { freeingUp = false },
+            withChart = true,
         )
     }
 
@@ -813,6 +813,8 @@ internal fun FreeUpReviewHost(
     askedForRoom: Boolean,
     onFree: (com.tmplayer.data.FreeUpReview.Picks) -> Unit,
     onDismiss: () -> Unit,
+    /** The chart at the head of the review, for a page that shows only the storage line. */
+    withChart: Boolean = false,
 ) {
     val s = LocalStrings.current
     val scope = rememberCoroutineScope()
@@ -823,6 +825,7 @@ internal fun FreeUpReviewHost(
         sections = sections,
         onFree = onFree,
         onDismiss = onDismiss,
+        chart = if (withChart) ({ com.tmplayer.ui.components.StorageChartHeader(figures?.chart() ?: com.tmplayer.data.StorageChart.Figures(0, 0, 0, 0, 0, 0, 0), figures != null) }) else null,
         lowStorage = if (short && (!lowStorageOn || lowStorageTurned)) {
             com.tmplayer.ui.components.LowStorageOffer(
                 windowBytes = com.tmplayer.player.LowStorageWindow.WINDOW_BYTES,
@@ -1323,8 +1326,8 @@ private val THUMB_WIDTH = 112.dp
 private val LIST_MAX = 920.dp
 
 /**
- * The widest the storage card at the top grows: its ring, two lines and one button read as one
- * thing only while they stay together, not spread across a 920 dp list.
+ * The widest the storage line at the top grows: its words and its button read as one thing only
+ * while they stay together, not spread across a 920 dp list.
  */
 private val OVERVIEW_MAX = 560.dp
 

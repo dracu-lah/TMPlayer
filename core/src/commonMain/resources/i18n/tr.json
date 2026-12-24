@@ -4651,6 +4651,7 @@
   },
   "syncplace": {
     "card_body": "Kayıtlı Mesajlar'ındaki tek küçük bir dosya yerleri, Daha sonra izle'yi, favorileri ve düzeltilen başlıkları cihazlar arasında paylaşır.",
+    "card_found_title": "Diğer cihazın zaten eşitliyor. Burada da kullanılsın mı?",
     "card_hint": "Bunu istediğin zaman Ayarlar, Gizlilik ve kilit bölümünden değiştirebilirsin.",
     "card_no": "Şimdi değil",
     "card_title": "İlerlemen cihazlar arasında eşitlensin mi?",
