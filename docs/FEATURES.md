@@ -274,7 +274,7 @@ Android phone and tablet, Android TV and Fire TV, the desktop app and the web ap
 | --- | --- | --- | --- | --- |
 | Its videos as posters or as rows with details | yes | yes | yes | yes |
 | Sort 8 ways | yes | yes | yes | partly |
-| Filter: seen, on device, length, picture, subtitles, language, date | yes | yes | yes | partly |
+| Filter: seen, on device, length, picture, subtitles, language, year, date | yes | yes | yes | partly |
 | Search inside the chat | yes | yes | yes | yes |
 | Topics of a group | yes | yes | yes | yes |
 | Play all, Shuffle, Play random | yes | yes | yes | yes |
