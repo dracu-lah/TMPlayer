@@ -94,7 +94,6 @@ import com.tmplayer.data.SignInMethod
 import com.tmplayer.data.Td
 import com.tmplayer.ui.components.BigError
 import com.tmplayer.ui.components.BigLoader
-import com.tmplayer.ui.components.BrandLoader
 import com.tmplayer.ui.components.Pane
 import com.tmplayer.ui.components.TmButton
 import com.tmplayer.ui.components.TmSecondaryButton
@@ -221,7 +220,8 @@ fun LoginScreen(
             EmailAddressPane(state, submitError, onSubmitEmailAddress, onStartOver)
         is AuthState.EmailCode ->
             EmailCodePane(state, submitError, onSubmitEmailCode, onStartOver, onRun)
-        is AuthState.Ready -> BrandLoader(s.loginSigningInStatus)
+        // Under the host's loader too: Home takes over with its own placeholders (SL-1).
+        is AuthState.Ready -> Box(Modifier.fillMaxSize())
         // Starting over is the way out of every failure here, including a client that could not
         // start at all, which it tries again. A flood wait holds the button until it has passed.
         is AuthState.Failed -> FailedPane(state, onStartOver)

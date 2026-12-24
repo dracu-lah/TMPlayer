@@ -277,7 +277,7 @@ fun DesktopShell(
                     kotlinx.coroutines.delay(com.tmplayer.ui.browse.HomeFirstPaint.HOLD_MAX_MS)
                     homeHoldOver = true
                 }
-                val holdForHome = signedIn && !earlyShown && !askOnOpen && !homeHoldOver && !com.tmplayer.ui.browse.HomeFirstPaint.ready
+                val holdForHome = signedIn && !com.tmplayer.ui.components.StartLoader.done && !earlyShown && !askOnOpen && !homeHoldOver && !com.tmplayer.ui.browse.HomeFirstPaint.ready
                 BrandLoaderHandOff(
                     label = if (earlyHome) {
                         null
@@ -289,6 +289,14 @@ fun DesktopShell(
                         null
                     },
                     modifier = Modifier.windowDrag(),
+                    // What the start has really done (SL-1). The settings and the saved Home are read
+                    // before the shell is drawn here.
+                    steps = com.tmplayer.ui.components.StartSteps(
+                        settingsRead = true,
+                        accountKnown = auth != AuthState.Connecting,
+                        savedHomeRead = true,
+                        telegramReached = signedIn,
+                    ),
                 ) {
                     // Composed only while the loader is up: over Home's header, held under it.
                     CoverWindowControls()

@@ -75,7 +75,7 @@ class BrandLoaderRenderTest {
         FormFactor.override(tv)
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         activity.setContent {
-            TmMaterialTheme(dark = dark) { BrandLoader(label = L.stateConnecting, sweepAt = at) }
+            TmMaterialTheme(dark = dark) { BrandLoader(label = L.stateConnecting, at = at) }
         }
         repeat(10) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100)) }
         val root = activity.window.decorView

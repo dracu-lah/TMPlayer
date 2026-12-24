@@ -141,7 +141,16 @@ class ManifestCrashGuardsTest {
         val foreground = File(res, "drawable/ic_launcher_foreground.xml").readText()
         val marks = Regex("""android:pathData="([^"]+)"""").findAll(foreground).map { it.groupValues[1] }.toList()
         assertTrue(marks.isNotEmpty())
-        marks.forEach { assertTrue("the launcher's path is in the splash mark: $it", icon.contains(it)) }
+        // The launcher's last path is the knob and the triangle together: the splash draws them apart,
+        // the knob at the start of the slider (SL-1). The blue line is a stroke, so it can grow.
+        val played = marks.single { it.startsWith("M661") }
+        val knobAndPlay = marks.last()
+        val knob = knobAndPlay.substringBefore("zM426") + "z"
+        val play = "M426" + knobAndPlay.substringAfter("zM426")
+        (marks - knobAndPlay - played + knob + play).forEach { assertTrue("the launcher's path is in the splash mark: $it", icon.contains(it)) }
+        assertTrue(icon.contains("""android:pathData="M128,874.667 H896""""))
+        assertTrue(icon.contains("""android:trimPathEnd="0""""))
+        assertTrue(icon.contains("""android:translateX="-512""""))
         // 288 dp canvas on a 108 unit viewport; the card sits inside the 36 unit radius circle
         // (192 dp) that Android 12 cuts a splash icon to.
         assertTrue(icon.contains("""android:width="288dp""""))

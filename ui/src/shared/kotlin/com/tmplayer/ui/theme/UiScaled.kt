@@ -1,5 +1,6 @@
 package com.tmplayer.ui.theme
 
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
@@ -12,6 +13,9 @@ import com.tmplayer.data.UiScale
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+
+/** The density before [UiScaled], null outside it. */
+val LocalScreenDensity = staticCompositionLocalOf<Density?> { null }
 
 /**
  * Draws [content] at the viewer's interface size (CP59): the density is multiplied by
@@ -32,11 +36,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 @Composable
 fun UiScaled(scale: UiScale, keepTextSize: Boolean = false, content: @Composable () -> Unit) {
     val base = LocalDensity.current
+    // The screen's own dp, for the one thing the interface size must not move: the start mark.
+    val screen = LocalScreenDensity.current ?: base
     val scaled = remember(base.density, base.fontScale, scale, keepTextSize) {
         val f = scale.factor
         Density(base.density * f, if (keepTextSize && f < 1f) base.fontScale / f else base.fontScale)
     }
-    CompositionLocalProvider(LocalDensity provides scaled, content = content)
+    CompositionLocalProvider(LocalDensity provides scaled, LocalScreenDensity provides screen, content = content)
 }
 
 /**
