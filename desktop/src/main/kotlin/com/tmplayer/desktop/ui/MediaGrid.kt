@@ -257,6 +257,7 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
         }
         val filtersOn = filter != com.tmplayer.data.VideoFilter.All || !facets.isDefault
         var gridLanguages by remember(chat.id) { mutableStateOf(emptyList<String>()) }
+        var gridYears by remember(chat.id) { mutableStateOf(emptyList<Int>()) }
         // Small videos left out by "Hide small clips", said by the row that ends the grid. A
         // search ignores the floor, so it hides nothing.
         val sizeHidden by model.sizeHidden.collectAsState()
@@ -430,8 +431,9 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
                 model.loadMore()
             }
             val keepLooking = autoFiltering && !content.endReached && autoPages >= com.tmplayer.data.VideoFaceting.AUTO_PAGES
-            LaunchedEffect(sortedAll, grouping, facets.language) {
+            LaunchedEffect(sortedAll, grouping, facets.language, facets.year) {
                 if (grouping) gridLanguages = com.tmplayer.data.VideoFaceting.languagesIn(sortedAll, keep = facets.language)
+                if (grouping) gridYears = com.tmplayer.data.VideoFaceting.yearsIn(sortedAll, keep = facets.year)
             }
             // The newest listing of a chat the kids lock allows, for the name check in Settings.
             LaunchedEffect(content.items) { com.tmplayer.data.NameReport.remember(chat.id, content.items) }
@@ -672,6 +674,7 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
                 },
                 facets = facets,
                 languages = gridLanguages,
+                years = gridYears,
                 onFacets = { picked ->
                     filterPaused = false
                     if (picked != facets) sortScope.launch { state.settings.setVideoFacets(chat.id, picked) }

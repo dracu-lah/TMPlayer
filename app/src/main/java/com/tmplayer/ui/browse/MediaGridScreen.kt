@@ -439,6 +439,7 @@ fun MediaGridScreen(
     }
     val filtersOn = filter != com.tmplayer.data.VideoFilter.All || !facets.isDefault
     var gridLanguages by remember(chatId) { mutableStateOf(emptyList<String>()) }
+    var gridYears by remember(chatId) { mutableStateOf(emptyList<Int>()) }
     // One menu for the order, the Show filter and the one size switch ("Hide small clips"), the
     // same groups on every device.
     // What "Select all" and "Play random" mean, which is every video the listing has fetched so far. The bar lives
@@ -490,6 +491,7 @@ fun MediaGridScreen(
         }),
         facets = facets,
         languages = gridLanguages,
+        years = gridYears,
         onFacets = { picked ->
             filterPaused = false
             if (picked != facets) recentScope.launch { recentStore.setVideoFacets(chatId, picked) }
@@ -822,6 +824,7 @@ fun MediaGridScreen(
             val filterUnknown = arrangedShelf?.unknown ?: 0
             val filterLabel = videoFiltersLabel(shownFilter, shownFacets, s)
             LaunchedEffect(arrangedShelf?.languages) { arrangedShelf?.languages?.let { if (grouping) gridLanguages = it } }
+            LaunchedEffect(arrangedShelf?.years) { arrangedShelf?.years?.let { if (grouping) gridYears = it } }
             // Every loaded video hidden: the empty state with Clear filters, in the grid's place.
             val hidesAll = filterLabel != null && shelf.isEmpty() && filterTotal > 0
             // Pages the grid asked for by itself while the filters kept it short (U6): a few, then Keep looking.
@@ -3706,6 +3709,8 @@ internal data class Shelved(
     val unknown: Int = 0,
     /** The languages the loaded names state, for the Language group ([com.tmplayer.data.VideoFaceting.languagesIn]). */
     val languages: List<String> = emptyList(),
+    /** The years they state, for the Year group ([com.tmplayer.data.VideoFaceting.yearsIn]). */
+    val years: List<Int> = emptyList(),
 )
 
 /**
@@ -3780,7 +3785,8 @@ internal fun arrangeShelf(
     val shown = extraScreen?.invoke(faceted.shown) ?: faceted.shown
     val posters = SeriesShelf.posterKeys(shown)
     val languages = if (grouping) com.tmplayer.data.VideoFaceting.languagesIn(led, keep = facets.language) else emptyList()
-    return Shelved(shown, MediaMapper.repeatedCaptionLines(items), posters, total = led.size, unknown = faceted.unknown, languages = languages)
+    val years = if (grouping) com.tmplayer.data.VideoFaceting.yearsIn(led, keep = facets.year) else emptyList()
+    return Shelved(shown, MediaMapper.repeatedCaptionLines(items), posters, total = led.size, unknown = faceted.unknown, languages = languages, years = years)
 }
 
 /**

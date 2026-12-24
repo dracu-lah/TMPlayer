@@ -101,6 +101,7 @@ fun videoFiltersLabel(filter: VideoFilter, facets: VideoFacets, s: Messages): St
     if (facets.hdr) add(s.gridFilterHdr)
     if (facets.subtitles) add(s.gridFilterSubtitles)
     facets.language?.let { add(videoLanguageLabel(it, s)) }
+    facets.year?.let { add(it.toString()) }
     if (facets.added != VideoFacets.Added.Any) add(videoAddedLabel(facets.added, s))
 }.takeIf { it.isNotEmpty() }?.joinToString(", ")
 
@@ -135,6 +136,8 @@ class VideoMenuState(
     val facets: VideoFacets = VideoFacets.NONE,
     val languages: List<String> = emptyList(),
     val onFacets: (VideoFacets) -> Unit = {},
+    /** The years the loaded videos' names state ([VideoFaceting.yearsIn]); no Year group while there are none. */
+    val years: List<Int> = emptyList(),
     /**
      * The "Hide small clips" switch: whether it reads on, and what turning it on or off does.
      * Null [onHideSmall] leaves the Size group out (a screen with no size limits to set).
@@ -215,6 +218,11 @@ fun videoMenuGroups(state: VideoMenuState, s: Messages): List<ChoiceGroup> = bui
     if (languages.isNotEmpty()) {
         add(ChoiceGroup(s.gridFilterLanguageLabel, listOf(GroupedChoice(s.gridFilterAny, TmIcons.Grid, facets.language == null) { pick(facets.copy(language = null)) }) +
             languages.map { code -> GroupedChoice(videoLanguageLabel(code, s), TmIcons.Language, facets.language == code) { pick(facets.copy(language = code)) } }))
+    }
+    val years = state.years.let { found -> facets.year?.let { if (it in found) found else found + it } ?: found }
+    if (years.isNotEmpty()) {
+        add(ChoiceGroup(s.gridSortYear, listOf(GroupedChoice(s.gridFilterAny, TmIcons.Grid, facets.year == null) { pick(facets.copy(year = null)) }) +
+            years.map { year -> GroupedChoice(year.toString(), TmIcons.Clock, facets.year == year) { pick(facets.copy(year = year)) } }))
     }
     add(ChoiceGroup(s.gridFilterAddedLabel, VideoFacets.Added.entries.map { added ->
         GroupedChoice(videoAddedLabel(added, s), if (added == VideoFacets.Added.Any) TmIcons.Grid else TmIcons.History, facets.added == added) { pick(facets.copy(added = added)) }
