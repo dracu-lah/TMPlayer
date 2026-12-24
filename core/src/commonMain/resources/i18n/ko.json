@@ -215,6 +215,7 @@
     "add_chats": "채팅 추가",
     "add_favourite": "즐겨찾기에 추가",
     "add_favourite_detail": "즐겨찾기 탭에서 바로 열 수 있어요",
+    "add_folder": "폴더 추가",
     "already_downloaded": "이미 다운로드에 있어요",
     "back_to_chats": "채팅으로 돌아가기",
     "badge_cached": "기기에 있음",
@@ -263,6 +264,8 @@
     "folder_blurb": "내 Telegram 계정의 폴더",
     "folder_fallback": "폴더 {id}",
     "folder_loading": "Telegram에서 이 폴더를 읽는 중…",
+    "folder_none_added": "{name}에 {count, plural, other {채팅 #개가 있지만 아직 추가하지 않았어요}}",
+    "folder_none_added_blurb": "폴더를 추가하면 여기에서 동영상을 볼 수 있어요. Telegram에서 새로 넣은 채팅도 추가됩니다.",
     "folder_not_loaded": "Telegram에서 이 폴더를 읽지 못했어요. 비어 있지 않아요.",
     "from_the_start": "처음부터",
     "go_to_chats": "채팅으로 가기",
@@ -1209,6 +1212,7 @@
     "title": "이 영상 수정"
   },
   "folders": {
+    "stopped_following": "{name}은(는) 이제 다른 폴더라서 TMPlayer가 더 이상 따라가지 않습니다.",
     "play_newest": "최신 영상 재생",
     "search": "이 폴더에서 검색",
     "add_to_home": "홈에 추가",
@@ -1777,6 +1781,8 @@
     "too_many": "{count, plural, other {목록은 #개까지 만들 수 있어요. 다른 목록을 만들려면 하나를 삭제하세요.}}"
   },
   "lock": {
+    "allow_folder": "{count, plural, other {채팅 #개 허용}}",
+    "allow_folder_note": "이 폴더의 새 채팅은 계속 잠겨 있어요.",
     "allowed_chats": "허용된 채팅",
     "allowed_chats_detail": "{count, plural, =0 {아직 선택하지 않음} other {채팅 #개 선택됨}}",
     "allowed_chats_note": "어린이 잠금이 켜져 있는 동안 TMPlayer 어디에서나 이 채팅만 보여요.",
@@ -2398,6 +2404,8 @@
     "total_none": "선택한 채팅이 아직 없어요",
     "total_videos": "{chats, plural, other {채팅 #개}} 선택됨, 영상 약 {videos}개",
     "tv_keys": "왼쪽은 채팅, 뒤로는 왼쪽 목록, 아래를 길게 누르면 더 빨라요",
+    "whole_folder": "폴더 전체",
+    "whole_folder_detail": "{count, plural, other {채팅 #개. 새 채팅도 추가됩니다.}}",
     "your_choice": "내 선택"
   },
   "playbacktest": {

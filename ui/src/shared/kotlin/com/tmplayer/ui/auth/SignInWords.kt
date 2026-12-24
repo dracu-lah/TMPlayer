@@ -15,6 +15,7 @@ import com.tmplayer.data.AuthState
 import com.tmplayer.data.CodeDelivery
 import com.tmplayer.data.PhoneFormat
 import com.tmplayer.data.Td
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.i18n.L
 import kotlinx.coroutines.delay
 
@@ -118,7 +119,7 @@ fun rememberCountdown(seconds: Int, key: Any?): Int {
 @Composable
 fun rememberPhonePattern(dial: String, national: String): String? {
     val pattern by produceState<String?>(null, dial, national.take(PATTERN_PREFIX)) {
-        value = runCatching { Td.formatPhone(dial, national) }.getOrNull()
+        value = runCatchingCancellable { Td.formatPhone(dial, national) }.getOrNull()
     }
     return pattern
 }

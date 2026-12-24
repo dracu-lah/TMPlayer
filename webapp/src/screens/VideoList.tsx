@@ -26,7 +26,7 @@ import { placeSponsored, SponsoredCard } from './Sponsored'
 import type { SponsoredItem, Storyboard, Tile, VideoItem } from '../tg/types'
 import { TilePreview } from './TilePreview'
 import type { PosterAsk } from '../rules'
-import { dot } from '../ui/dot'
+import { dot, factsLine } from '../ui/dot'
 import { continueWords } from './continueWords'
 
 export function size(bytes: number): string {
@@ -343,7 +343,7 @@ export function Card(props: { card: CardData; progress?: number; replace?: boole
             <CardArt own={props.card.item} storyboard={props.card.item.storyboard} thumb={props.card.item.thumb} cover={props.card.item.cover} title={props.card.title} poster={askOf(props.card.item)} tile={props.card.item.tile} badge={props.card.badge} progress={props.progress} onPlay={play} />
             {/* Under the card, as the apps write it (two lines kept, so the facts line up along a row). */}
             <div class="card-name">{props.card.title}</div>
-            <div class="card-facts">{props.card.facts}</div>
+            <div class="card-facts">{factsLine(props.card.facts)}</div>
             {/* A row's length, on the foot of its small picture (the compact list, CSS .compact-list). */}
             <Show when={props.row && props.card.item.duration > 0}>
                 <span class="row-duration">{clock(props.card.item.duration)}</span>
@@ -428,7 +428,7 @@ export function DetailCard(props: { card: CardData; progress?: number; replace?:
                                 </span>
                             </Show>
                             <Show when={info()}>
-                                <span class="drow-line">{info()}</span>
+                                <span class="drow-line">{factsLine(info())}</span>
                             </Show>
                         </div>
                     </Show>
@@ -562,7 +562,7 @@ export function ContinueCard(props: { item: VideoItem; left?: Left }) {
                 <SensitiveVeil item={props.item} />
             </div>
             <div class="continue-name">{words().title}</div>
-            <div class="card-facts">{facts()}</div>
+            <div class="card-facts">{factsLine(facts())}</div>
         </A>
     )
 }

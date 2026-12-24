@@ -405,6 +405,9 @@ html[data-form=tv] .install-steps { padding-left: calc(var(--dp) * 20); }
 html[data-form=tv] .confirm { width: min(calc(var(--dp) * 480), 90vw); padding: calc(var(--dp) * 24); border-radius: calc(var(--dp) * 28); gap: calc(var(--dp) * 16); }
 html[data-form=tv] .confirm h2 { font-size: calc(var(--dp) * 24); line-height: calc(var(--dp) * 32); }
 html[data-form=tv] .confirm-buttons { gap: calc(var(--dp) * 16); }
+/* A held heading's or card's menu and the row order list: ten foot text and targets, not the phone's. */
+html[data-form=tv] .card-menu .menu-row { min-height: calc(var(--dp) * 48); padding: calc(var(--dp) * 8) calc(var(--dp) * 12); border-radius: calc(var(--dp) * 12); font-size: calc(var(--dp) * 16); line-height: calc(var(--dp) * 24); }
+html[data-form=tv] .order-row { min-height: calc(var(--dp) * 48); font-size: calc(var(--dp) * 16); line-height: calc(var(--dp) * 24); }
 html[data-form=tv] .notice { margin: 0 0 calc(var(--dp) * 12); }
 html[data-form=tv] .first-run { padding: calc(var(--dp) * 24); gap: calc(var(--dp) * 8); max-width: calc(var(--dp) * 560); border-radius: calc(var(--dp) * 16); }
 html[data-form=tv] .first-run h2 { font-size: calc(var(--dp) * 22); line-height: calc(var(--dp) * 28); }

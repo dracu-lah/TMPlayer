@@ -105,17 +105,27 @@ class SettingsBook(private val kv: KeyValueStore) : AllowedChatsSource, Correcti
 
     /** The chats the viewer added, under SettingsStore's own keys ([AddedChats.KEY]). */
     override val addedChats: Flow<AddedChoice> = read { e ->
-        AddedChoice(AddedChats.modeOf(e.string(AddedChats.MODE_KEY)), AddedChats.decode(e.string(AddedChats.KEY)))
+        AddedChoice(
+            AddedChats.modeOf(e.string(AddedChats.MODE_KEY)),
+            AddedChats.decode(e.string(AddedChats.KEY)),
+            AddedFolders.decode(e.string(AddedFolders.KEY)),
+        )
     }
 
     /** As SettingsStore.setAddedChats: an empty choice is still an answer, so the key stays. */
-    suspend fun setAddedChats(chats: List<AddedChat>) = setAddedChoice(AddedChoice(AddedMode.Picked, chats))
+    suspend fun setAddedChats(chats: List<AddedChat>) {
+        kv.edit {
+            it[AddedChats.KEY] = AddedChats.encode(chats)
+            it[AddedChats.MODE_KEY] = AddedChats.MODE_PICKED
+        }
+    }
 
     /** As SettingsStore.setAddedChoice: under All the kept picks stay beside the switch (HX86). */
     suspend fun setAddedChoice(choice: AddedChoice) {
         kv.edit {
             it[AddedChats.KEY] = AddedChats.encode(choice.chats)
             it[AddedChats.MODE_KEY] = if (choice.mode == AddedMode.All) AddedChats.MODE_ALL else AddedChats.MODE_PICKED
+            if (choice.folders.isEmpty()) it.remove(AddedFolders.KEY) else it[AddedFolders.KEY] = AddedFolders.encode(choice.folders)
         }
     }
 
@@ -133,22 +143,32 @@ class SettingsBook(private val kv: KeyValueStore) : AllowedChatsSource, Correcti
     /** As SettingsStore.removeChat: under "every chat", [everything] but [chatId] becomes the choice. */
     suspend fun removeChat(chatId: Long, everything: List<AddedChat> = emptyList()) {
         kv.edit { e ->
-            val now = AddedChoice(AddedChats.modeOf(e[AddedChats.MODE_KEY] as? String), AddedChats.decode(e[AddedChats.KEY] as? String))
+            val now = AddedChoice(
+                AddedChats.modeOf(e[AddedChats.MODE_KEY] as? String),
+                AddedChats.decode(e[AddedChats.KEY] as? String),
+                AddedFolders.decode(e[AddedFolders.KEY] as? String),
+            )
             val next = AddedChats.removing(now, chatId, everything)
             if (next == now) return@edit
             e[AddedChats.KEY] = AddedChats.encode(next.chats)
             e[AddedChats.MODE_KEY] = AddedChats.MODE_PICKED
+            e[AddedFolders.KEY] = AddedFolders.encode(next.folders)
         }
     }
 
     /** As SettingsStore.turnOffAllChats. */
     suspend fun turnOffAllChats(everything: List<ChatSummary>, listComplete: Boolean) {
         kv.edit { e ->
-            val now = AddedChoice(AddedChats.modeOf(e[AddedChats.MODE_KEY] as? String), AddedChats.decode(e[AddedChats.KEY] as? String))
+            val now = AddedChoice(
+                AddedChats.modeOf(e[AddedChats.MODE_KEY] as? String),
+                AddedChats.decode(e[AddedChats.KEY] as? String),
+                AddedFolders.decode(e[AddedFolders.KEY] as? String),
+            )
             val next = AddedChats.turningOffAll(now, everything, listComplete)
             if (next == now) return@edit
             e[AddedChats.KEY] = AddedChats.encode(next.chats)
             e[AddedChats.MODE_KEY] = AddedChats.MODE_PICKED
+            e[AddedFolders.KEY] = AddedFolders.encode(next.folders)
         }
     }
 
@@ -156,11 +176,16 @@ class SettingsBook(private val kv: KeyValueStore) : AllowedChatsSource, Correcti
     override suspend fun migrateHiddenChats(everything: List<AddedChat>) {
         kv.edit { e ->
             val raw = e[AddedChats.HIDDEN_KEY] as? String ?: return@edit
-            val now = AddedChoice(AddedChats.modeOf(e[AddedChats.MODE_KEY] as? String), AddedChats.decode(e[AddedChats.KEY] as? String))
+            val now = AddedChoice(
+                AddedChats.modeOf(e[AddedChats.MODE_KEY] as? String),
+                AddedChats.decode(e[AddedChats.KEY] as? String),
+                AddedFolders.decode(e[AddedFolders.KEY] as? String),
+            )
             val next = AddedChats.withoutHidden(now, AddedChats.hiddenIds(raw), everything) ?: return@edit
             if (next != now && next.mode == AddedMode.Picked) {
                 e[AddedChats.KEY] = AddedChats.encode(next.chats)
                 e[AddedChats.MODE_KEY] = AddedChats.MODE_PICKED
+                e[AddedFolders.KEY] = AddedFolders.encode(next.folders)
             }
             e.remove(AddedChats.HIDDEN_KEY)
         }

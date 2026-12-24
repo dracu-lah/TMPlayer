@@ -4,6 +4,8 @@ import com.tmplayer.data.AuthState
 import com.tmplayer.data.DeviceForm
 import com.tmplayer.data.Recommendation
 import com.tmplayer.data.SettingsStore
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.i18n.Strings
 
 /**
@@ -141,7 +143,7 @@ object Setup {
      */
     suspend fun markLanguageSeen(settings: SettingsStore, active: String) {
         if (active.isBlank()) return
-        val _ = runCatching { settings.setLanguageAnnounced(active) }
+        val _ = runCatchingCancellable { settings.setLanguageAnnounced(active) }.logFailure("Setup", "settings.setLanguageAnnounced")
     }
 
     /** How long the chat list may take before the chat question offers a way out (Continue without choosing). */

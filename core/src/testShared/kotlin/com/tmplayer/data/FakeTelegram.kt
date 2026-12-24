@@ -53,6 +53,13 @@ class FakeTelegram {
     val deleted = mutableListOf<Int>()
 
     /** How long a message takes to answer; [onAsk] runs at each question, [mostAsked] is how many were out at once. */
+    /** The chats `getChat` was asked about; none is answered. */
+    val chatsAsked = mutableListOf<Long>()
+
+    /** The client [install] put in. */
+    lateinit var client: TdlClient
+        private set
+
     var lag = 0L
     var onAsk: () -> Unit = {}
     var mostAsked = 0
@@ -77,7 +84,7 @@ class FakeTelegram {
     }
 
     fun install() {
-        val client = generate()
+        client = generate()
         val generation = (field("generation").get(Td) as AtomicLong).get()
         val session = TdSession::class.java.constructors.first { it.parameterCount == 3 }
             .newInstance(client, generation, Accounts.stamp)
@@ -105,6 +112,10 @@ class FakeTelegram {
             onAsk()
             @Suppress("UNCHECKED_CAST")
             if (lag > 0) late(args.last() as Continuation<Any?>, args) else message(args[0] as Long, args[1] as Long)
+        }
+        "getChat" -> {
+            chatsAsked += args[0] as Long
+            failure(404, "Not Found")
         }
         "deleteFile" -> {
             val id = args[0] as Int

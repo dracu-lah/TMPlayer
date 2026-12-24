@@ -172,7 +172,6 @@ fun HomeEditHost(
         settings.dropFolderMarks(gone)
         Td.foldersGone.value -= gone
     }
-    ForgetGoneFolders(settings)
     fun offerUndo(text: String, undo: suspend () -> Unit) {
         edit.menu = null
         if (undoToast != null) {

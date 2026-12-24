@@ -86,6 +86,10 @@ class ChatRepository(private val td: TdlClient) {
             return if (isAllLoaded(result.code, result.message)) ChatLoad.AllLoaded else ChatLoad.Failed(result.message)
         }
 
+        override suspend fun ruled(id: Int): Boolean = td.getChatFolder(id).value().let {
+            it.includeContacts || it.includeNonContacts || it.includeBots || it.includeGroups || it.includeChannels
+        }
+
         override suspend fun chatIds(list: ChatListRef, limit: Int): List<Long> =
             td.getChats(list.td(), limit).value().chatIds.toList()
 
@@ -1049,6 +1053,6 @@ class ChatRepository(private val td: TdlClient) {
  * straight into the chat. Null when there is no session yet or TDLib has not answered within
  * [timeoutMs], and the caller then shows the list it showed before.
  */
-suspend fun savedMessagesNow(timeoutMs: Long = 5_000): ChatSummary? = runCatching {
+suspend fun savedMessagesNow(timeoutMs: Long = 5_000): ChatSummary? = runCatchingCancellable {
     kotlinx.coroutines.withTimeoutOrNull(timeoutMs) { ChatRepository(Td.awaitAuthorizedSession().client).savedMessages() }
 }.getOrNull()

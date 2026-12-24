@@ -215,6 +215,7 @@
     "add_chats": "Chats hinzufügen",
     "add_favourite": "Zu Favoriten hinzufügen",
     "add_favourite_detail": "Hält ihn im Tab „Favoriten“ nur einen Klick entfernt",
+    "add_folder": "Ordner hinzufügen",
     "already_downloaded": "Die sind schon in den Downloads",
     "back_to_chats": "Zurück zu den Chats",
     "badge_cached": "Auf dem Gerät",
@@ -263,6 +264,8 @@
     "folder_blurb": "Ein Ordner aus deinem Telegram-Konto",
     "folder_fallback": "Ordner {id}",
     "folder_loading": "Dieser Ordner wird aus Telegram gelesen…",
+    "folder_none_added": "{name} hat {count, plural, one {# Chat, noch nicht hinzugefügt} other {# Chats, noch keiner hinzugefügt}}",
+    "folder_none_added_blurb": "Füge den Ordner hinzu, um seine Videos hier zu sehen. Neue Chats, die du in Telegram hineinlegst, kommen auch dazu.",
     "folder_not_loaded": "Dieser Ordner konnte nicht aus Telegram gelesen werden. Er ist nicht leer.",
     "from_the_start": "Von vorn",
     "go_to_chats": "Zu den Chats",
@@ -1209,6 +1212,7 @@
     "title": "Dieses Video korrigieren"
   },
   "folders": {
+    "stopped_following": "{name} ist jetzt ein anderer Ordner, deshalb folgt TMPlayer ihm nicht mehr.",
     "play_newest": "Neuestes abspielen",
     "search": "In diesem Ordner suchen",
     "add_to_home": "Zu Start hinzufügen",
@@ -1777,6 +1781,8 @@
     "too_many": "{count, plural, one {Es ist höchstens # Liste möglich. Lösche eine, um eine neue zu erstellen.} other {Es sind höchstens # Listen möglich. Lösche eine, um eine neue zu erstellen.}}"
   },
   "lock": {
+    "allow_folder": "{count, plural, one {Diesen Chat erlauben} other {Diese # Chats erlauben}}",
+    "allow_folder_note": "Neue Chats in diesem Ordner bleiben gesperrt.",
     "allowed_chats": "Erlaubte Chats",
     "allowed_chats_detail": "{count, plural, =0 {Noch keine gewählt} one {# Chat gewählt} other {# Chats gewählt}}",
     "allowed_chats_note": "Solange die Kindersperre an ist, erscheinen überall in TMPlayer nur diese Chats.",
@@ -2398,6 +2404,8 @@
     "total_none": "Noch keine Chats ausgewählt",
     "total_videos": "{chats, plural, one {# Chat} other {# Chats}} ausgewählt, etwa {videos} Videos",
     "tv_keys": "Links zu den Chats, Zurück zur Liste links, Runter gedrückt halten für schneller",
+    "whole_folder": "Ganzer Ordner",
+    "whole_folder_detail": "{count, plural, one {# Chat. Neue kommen dazu.} other {# Chats. Neue kommen dazu.}}",
     "your_choice": "Deine Auswahl"
   },
   "playbacktest": {

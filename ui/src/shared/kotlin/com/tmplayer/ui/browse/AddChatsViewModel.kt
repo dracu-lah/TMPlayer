@@ -5,14 +5,19 @@ import androidx.lifecycle.viewModelScope
 import com.tmplayer.data.AddedChat
 import com.tmplayer.data.AddedChats
 import com.tmplayer.data.AddedChoice
+import com.tmplayer.data.AddedFolder
+import com.tmplayer.data.AddedFolders
 import com.tmplayer.data.AddedMode
 import com.tmplayer.data.ChatCount
 import com.tmplayer.data.ChatCountCalls
+import com.tmplayer.data.ChatFolderSummary
+import com.tmplayer.i18n.L
 import com.tmplayer.data.ChatPicking
 import com.tmplayer.data.ChatSuggestions
 import com.tmplayer.data.ChatSummary
 import com.tmplayer.data.ChatVideoCount
 import com.tmplayer.data.Failures
+import com.tmplayer.data.FolderBooks
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.Td
 import kotlinx.coroutines.CancellationException
@@ -23,6 +28,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.joinAll
@@ -49,10 +55,12 @@ class AddChatsViewModel(
     private val writeChoice: (suspend (AddedChoice) -> Unit)? = settings?.let { store -> store::setAddedChoice },
     /** Whether [countRest] counts the whole account in the background; a test of the row counts turns it off. */
     private val countsRest: Boolean = true,
+    /** The signed in account's id, for a folder followed before the folder book knows it. */
+    private val myId: suspend () -> Long = { Td.myId() },
 ) : ViewModel(com.tmplayer.platform.JobFailures.viewModelScope("AddChats")) {
 
     /**
-     * @param ticked the chats that will be added when Done is pressed. While [allChats] is on they
+     * @param ticked the viewer's own picks, which Done writes. While [allChats] is on they
      *   are the kept ticks: not counted, not editable, and back in force when it is switched off.
      * @param allChats the "All chats" switch (HX86): every chat counts, archived, muted, bots and
      *   people included, and the per-chat ticks are disabled.
@@ -78,6 +86,12 @@ class AddChatsViewModel(
         val folder: Int? = null,
         val ticked: Set<Long> = emptySet(),
         val allChats: Boolean = false,
+        /** The folders added whole, as Done will write them. */
+        val followed: List<AddedFolder> = emptyList(),
+        /** The chats unticked, which the followed folders must then leave out. */
+        val unticked: Set<Long> = emptySet(),
+        /** The chats a followed folder shows: drawn ticked, and no pick of the viewer's by that. */
+        val through: Set<Long> = emptySet(),
         val counted: Map<Long, ChatCount> = emptyMap(),
         val added: Set<Long> = emptySet(),
         val recommended: List<Long> = emptyList(),
@@ -87,13 +101,27 @@ class AddChatsViewModel(
         val saved: Boolean = false,
         val justAdded: Int = 0,
         val error: String? = null,
-    )
+    ) {
+        /** What the list draws ticked: the picks and what the followed folders show. */
+        val chosen: Set<Long> by lazy { if (through.isEmpty()) ticked else ticked + through }
+    }
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
 
     /** What was ticked when the picker opened, so Back knows whether anything changed. */
     private var opened: Set<Long>? = null
+
+    private var openedFolders: List<AddedFolder> = emptyList()
+
+    /** Follows what is stored of the followed folders while the picker is open. */
+    private var storeWatch: Job? = null
+
+    /** What the folders showed when the picker opened, for the count of chats added. */
+    private var openedThrough: Set<Long> = emptySet()
+
+    /** Each folder's chats as the list has them, beside the folder book's. */
+    private var inFolder: Map<Int, Set<Long>> = emptyMap()
 
     /** Whether "All chats" was on when the picker opened, for the same question. */
     private var openedAll = false
@@ -151,24 +179,53 @@ class AddChatsViewModel(
             if (choice.mode != AddedMode.Unanswered) {
                 // Picked, or All with the ticks kept beside the switch (HX86).
                 val ids = choice.chats.mapTo(LinkedHashSet()) { it.id }
+                openedFolders = choice.folders
                 opened = ids
                 openedAll = choice.mode == AddedMode.All
+                // The Added band: what is shown now, the folders' chats included.
+                val shown = if (choice.folders.isEmpty()) ids else ids + AddedChats.ids.value.orEmpty()
                 _state.update {
                     it.copy(
                         ticked = it.ticked + ids,
                         // A switch the viewer already touched is theirs, whatever was stored.
                         allChats = if (touchedAll) it.allChats else openedAll,
-                        added = ids,
+                        added = shown,
+                        // A switch already turned on before the read landed is kept.
+                        followed = choice.folders.filter { stored -> it.followed.none { now -> now.id == stored.id } } + it.followed,
                         // Adding one more chat to a choice already made needs no wait for the band.
-                        recommending = it.recommending && ids.isEmpty(),
-                    )
+                        recommending = it.recommending && shown.isEmpty(),
+                    ).showing()
                 }
+                openedThrough = _state.value.through
+                watchFollowed(store)
             } else {
                 // Never answered: Saved Messages is ticked once the list has it (HX86), so Done
                 // works at once, and Back from the untouched picker leaves the account as it was.
                 opened = emptySet()
                 fresh = true
                 seedFresh()
+            }
+        }
+    }
+
+    /**
+     * A rename settled, or a folder dropped, while the picker is open reaches its switches: what
+     * was only carried from the opening is read from the store again. What the viewer switched
+     * here is theirs.
+     */
+    private fun watchFollowed(store: SettingsStore) {
+        storeWatch?.cancel()
+        storeWatch = viewModelScope.launch {
+            combine(store.addedChats, FolderBooks.book) { choice, _ -> choice.folders }.collect { folders ->
+                if (locked) return@collect
+                val stored = folders.associateBy { it.id }
+                val opening = openedFolders
+                fun now(folder: AddedFolder): AddedFolder? =
+                    stored[folder.id]?.let { folder.copy(name = it.name, account = it.account) }
+                _state.update { state ->
+                    state.copy(followed = state.followed.mapNotNull { if (it in opening) now(it) else it }).showing()
+                }
+                openedFolders = opening.mapNotNull(::now)
             }
         }
     }
@@ -208,9 +265,39 @@ class AddChatsViewModel(
             when {
                 now.allChats == on -> now
                 on -> now.copy(allChats = true)
-                else -> now.copy(allChats = false, ticked = ChatPicking.afterAllOff(now.ticked, chats, listComplete))
+                else -> now.copy(allChats = false, ticked = ChatPicking.afterAllOff(now.ticked, chats, listComplete, now.followed.isNotEmpty()))
             }
         }
+    }
+
+    /** Which chats are in which folder, as the list has them, for what the followed folders show. */
+    fun knowMembers(chats: List<ChatSummary>) {
+        val found = HashMap<Int, MutableSet<Long>>()
+        for (chat in chats) for (id in chat.folderIds) found.getOrPut(id) { LinkedHashSet() }.add(chat.id)
+        inFolder = found
+        _state.update { it.showing() }
+    }
+
+    private fun members(folderId: Int): Set<Long> =
+        inFolder[folderId].orEmpty() + FolderBooks.book.value.members(folderId).orEmpty()
+
+    /** Whether [folder] is still the folder the book knows by its id, on this account. */
+    private fun followed(folder: AddedFolder): Boolean {
+        val book = FolderBooks.book.value
+        // 0 is not known yet: Done fills it in.
+        return (folder.account == 0L || !AddedFolders.foreign(folder, book)) && !AddedFolders.renamed(folder, book)
+    }
+
+    /** Whether the "Whole folder" switch of [folderId] is on. */
+    fun follows(folderId: Int): Boolean = _state.value.followed.any { it.id == folderId && followed(it) }
+
+    private fun State.showing(): State {
+        val shown = LinkedHashSet<Long>()
+        for (folder in followed) {
+            if (!followed(folder)) continue
+            members(folder.id).forEach { if (it !in folder.leftOut && it !in unticked) shown += it }
+        }
+        return copy(through = shown)
     }
 
     /**
@@ -387,7 +474,38 @@ class AddChatsViewModel(
     fun toggle(chatId: Long) {
         settled = true
         // Disabled while "All chats" is on: the kept ticks are not edited behind the switch.
-        if (!locked && !_state.value.allChats) _state.update { it.copy(ticked = ChatPicking.toggle(it.ticked, chatId)) }
+        if (locked || _state.value.allChats) return
+        if (chatId in _state.value.chosen) untick(setOf(chatId)) else tick(setOf(chatId))
+    }
+
+    /** The viewer's own tick: a pick from here on, a folder's chat or not. */
+    private fun tick(ids: Set<Long>) = _state.update {
+        it.copy(ticked = it.ticked + ids, unticked = it.unticked - ids).showing()
+    }
+
+    private fun untick(ids: Set<Long>) = _state.update {
+        it.copy(ticked = it.ticked - ids, unticked = it.unticked + ids).showing()
+    }
+
+    /**
+     * The "Whole folder" switch going on: [members], the folder's chats of now, show as ticked, and
+     * its later ones too. No pick is written.
+     */
+    fun followFolder(folder: ChatFolderSummary, members: Set<Long>) {
+        settled = true
+        if (locked || _state.value.allChats) return
+        inFolder = inFolder + (folder.id to members)
+        val added = AddedFolder(folder.id, folder.title, account = FolderBooks.book.value.account)
+        _state.update { now ->
+            now.copy(followed = now.followed.filter { it.id != folder.id } + added, unticked = now.unticked - members).showing()
+        }
+    }
+
+    /** The switch going off. The picks stay as they are. */
+    fun unfollowFolder(folderId: Int) {
+        settled = true
+        if (locked || _state.value.allChats) return
+        _state.update { now -> now.copy(followed = now.followed.filter { it.id != folderId }).showing() }
     }
 
     /**
@@ -404,19 +522,24 @@ class AddChatsViewModel(
     /** Select all, or Clear, over the rows on screen. [visible] is [ChatPicking.visible]. */
     fun selectAll(visible: Set<Long>) {
         settled = true
-        if (!locked && !_state.value.allChats) _state.update { it.copy(ticked = ChatPicking.selectAll(it.ticked, visible)) }
+        if (!locked && !_state.value.allChats) tick(visible.filterTo(LinkedHashSet()) { it !in _state.value.chosen })
     }
 
     fun clear(visible: Set<Long>) {
         settled = true
-        if (!locked && !_state.value.allChats) _state.update { it.copy(ticked = ChatPicking.clear(it.ticked, visible)) }
+        if (!locked && !_state.value.allChats) untick(visible.filterTo(LinkedHashSet()) { it in _state.value.chosen })
     }
 
     /** How many chats Select all would add, for the word before a very large one. */
-    fun adding(visible: Set<Long>): Int = visible.count { it !in _state.value.ticked }
+    fun adding(visible: Set<Long>): Int = visible.count { it !in _state.value.chosen }
 
     /** Whether leaving now would lose a change, which is the only time Back asks. */
-    val changed: Boolean get() = opened?.let { it != _state.value.ticked || openedAll != _state.value.allChats } ?: false
+    val changed: Boolean
+        get() = opened?.let { own ->
+            val now = _state.value
+            own != now.ticked || openedAll != now.allChats || openedFolders != now.followed ||
+                now.followed.any { folder -> now.unticked.any { it !in folder.leftOut && it in members(folder.id) } }
+        } ?: false
 
     /**
      * Writes the choice. The names are kept with the ids, so a chat later left or deleted still
@@ -433,18 +556,27 @@ class AddChatsViewModel(
         // Taken now, with the press: a tick that lands while the write runs is not part of it, and
         // the screen cannot make one (the selection is fixed until the write ends in an error).
         val ticked = _state.value.ticked
+        val chosenNow = _state.value.chosen
         val all = _state.value.allChats
+        val folders = leftOut(_state.value, chats)
+        // With the press too: a folder dropped while the write waits must not read as a new one.
+        val opening = openedFolders
         _state.update { it.copy(saving = true, error = null) }
         viewModelScope.launch {
             val byId = chats.associateBy { it.id }
             val known = addedNames.associate { it.id to it.title }
             val chosen = ticked.map { id -> AddedChat(id, byId[id]?.title ?: known[id].orEmpty()) }
             try {
+                val followed = writable(folders, opening)
+                if (followed == null) {
+                    _state.update { it.copy(saving = false, error = L.chatsSomeNotLoaded) }
+                    return@launch
+                }
                 // "All chats" on keeps the ticks beside the switch; off writes a plain pick (HX86).
                 when {
-                    all && writeChoice != null -> writeChoice.invoke(AddedChoice(AddedMode.All, chosen))
-                    write != null -> write.invoke(chosen)
-                    else -> writeChoice?.invoke(AddedChoice(AddedMode.Picked, chosen))
+                    all && writeChoice != null -> writeChoice.invoke(AddedChoice(AddedMode.All, chosen, followed))
+                    write != null && (writeChoice == null || (followed.isEmpty() && opening.isEmpty())) -> write.invoke(chosen)
+                    else -> writeChoice?.invoke(AddedChoice(AddedMode.Picked, chosen, followed))
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -452,11 +584,45 @@ class AddChatsViewModel(
                 _state.update { it.copy(saving = false, error = Failures.humanise(failure)) }
                 return@launch
             }
-            val added = if (all) 0 else ticked.count { it !in (opened ?: emptySet()) }
+            val before = opened.orEmpty() + openedThrough
+            val added = if (all) 0 else chosenNow.count { it !in before }
             opened = ticked
+            openedThrough = _state.value.through
             openedAll = all
+            openedFolders = _state.value.followed
             _state.update { it.copy(saving = false, saved = true, justAdded = added) }
         }
+    }
+
+    /**
+     * [folders] as they may be written now. What the picker only carried from its opening is read
+     * from the store again, so a rename settled meanwhile stays, and a folder dropped meanwhile is
+     * not brought back. Null when a folder has no account to be tied to: 0 is never stored.
+     */
+    private suspend fun writable(folders: List<AddedFolder>, openedWith: List<AddedFolder>): List<AddedFolder>? {
+        val stored = settings?.addedChats?.first()?.folders?.associateBy { it.id }
+        val opening = openedWith.associateBy { it.id }
+        return folders.mapNotNull { folder ->
+            val before = opening[folder.id]
+            val carried = before != null && before.name == folder.name && before.account == folder.account
+            val now = if (carried && stored != null) {
+                val kept = stored[folder.id] ?: return@mapNotNull null
+                folder.copy(name = kept.name, account = kept.account)
+            } else {
+                folder
+            }
+            if (now.account != 0L) return@mapNotNull now
+            val account = FolderBooks.book.value.account.takeIf { it != 0L } ?: myId()
+            if (account == 0L) return null
+            now.copy(account = account)
+        }
+    }
+
+    /** The followed folders, each leaving out what was unticked among its own chats. */
+    private fun leftOut(now: State, chats: List<ChatSummary>): List<AddedFolder> = now.followed.map { folder ->
+        val members = chats.asSequence().filter { folder.id in it.folderIds }.mapTo(HashSet()) { it.id }
+        members += members(folder.id)
+        folder.copy(leftOut = (folder.leftOut + now.unticked.filter { it in members }) - now.ticked)
     }
 
     /** Stops every count. Called when the screen leaves, so nothing runs on behind it. */

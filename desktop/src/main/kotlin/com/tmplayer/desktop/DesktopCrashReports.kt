@@ -4,6 +4,7 @@ import com.tmplayer.data.CrashLimits
 import com.tmplayer.data.CrashRecord
 import com.tmplayer.data.CrashReportScrubber
 import com.tmplayer.data.SettingsStore
+import com.tmplayer.data.logFailure
 import com.tmplayer.i18n.L
 import com.tmplayer.i18n.Translator
 import com.tmplayer.platform.Logger
@@ -270,7 +271,7 @@ object DesktopCrashReports {
             answer == null -> _pending.value = true
             answer.first -> {
                 if (answer.second) {
-                    val _ = runCatching { runBlocking { settings.setCrashReports(true) } }
+                    val _ = runCatching { runBlocking { settings.setCrashReports(true) } }.logFailure("DesktopCrashReports", "settings.setCrashReports")
                     start(true)
                 }
                 sendPending()

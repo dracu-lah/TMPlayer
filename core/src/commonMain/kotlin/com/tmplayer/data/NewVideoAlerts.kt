@@ -122,7 +122,7 @@ object NewVideoAlerts {
         val titles = HashMap<Long, String>()
         // One chat at a time: a small device has the memory for one page, not two dozen at once.
         for (chatId in starred) {
-            runCatching {
+            runCatchingCancellable {
                 titles[chatId] = td.getChat(chatId).valueOrNull?.title.orEmpty()
                 latest[chatId] = repository.mediaPage(chatId, pageSize = PAGE).items
             }.onFailure { Logger.w(TAG, "chat not checked: ${it.message}") }

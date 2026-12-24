@@ -1,5 +1,6 @@
 package com.tmplayer.player
 
+import com.tmplayer.data.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -198,7 +199,7 @@ class PlaybackTestSession(private val env: Env) {
     private suspend fun discard(video: Candidate) {
         if (!fetchedByUs) return
         // Even a cancelled coroutine finishes deleting what it brought.
-        withContext(NonCancellable) { runCatching { env.discardFetched(video) } }
+        withContext(NonCancellable) { runCatchingCancellable { env.discardFetched(video) } }
         fetchedByUs = false
     }
 }

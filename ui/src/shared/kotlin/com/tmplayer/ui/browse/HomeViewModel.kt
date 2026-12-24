@@ -251,7 +251,7 @@ object TdHomeSource : HomeSource {
         val wanted = (ids + Td.myId()).filter { it != 0L }.distinct()
         return kotlinx.coroutines.coroutineScope {
             wanted.chunked(SUMMARY_CHUNK).flatMap { chunk ->
-                chunk.map { id -> async { runCatching { repository.summary(id) }.getOrNull() } }.awaitAll().filterNotNull()
+                chunk.map { id -> async { runCatchingCancellable { repository.summary(id) }.getOrNull() } }.awaitAll().filterNotNull()
             }
         }
     }
@@ -268,7 +268,7 @@ object TdHomeSource : HomeSource {
 
     override suspend fun showPage(chatId: Long, messageId: Long, query: String, cursors: MediaCursors): MediaPage {
         val repository = repository()
-        val topic = runCatching { repository.topicOf(chatId, messageId) }.getOrDefault(0)
+        val topic = runCatchingCancellable { repository.topicOf(chatId, messageId) }.getOrDefault(0)
         return repository.mediaPage(chatId, cursors, query = query, topicId = topic)
     }
 
@@ -276,7 +276,7 @@ object TdHomeSource : HomeSource {
         val repository = repository()
         // In a group with topics the show is looked for in its own topic, as the player does, or
         // another section's "Lecture 12" would pass for the next one of this course.
-        val topic = runCatching { repository.topicOf(chatId, messageId) }.getOrDefault(0)
+        val topic = runCatchingCancellable { repository.topicOf(chatId, messageId) }.getOrDefault(0)
         return repository.mediaPage(chatId, query = query, pageSize = SHOW_PAGE, topicId = topic).items
     }
 
@@ -978,7 +978,7 @@ class HomeViewModel(
         if (wanted.isEmpty()) return
         chatsAsked += wanted
         viewModelScope.launch {
-            val found = runCatching { source.chatSummaries(wanted) }.getOrElse { failure ->
+            val found = runCatchingCancellable { source.chatSummaries(wanted) }.getOrElse { failure ->
                 if (failure is CancellationException) throw failure
                 wanted.forEach { chatsAsked -= it }
                 emptyList()
@@ -1418,7 +1418,7 @@ class HomeViewModel(
             val answers = HashMap<Int, Boolean>()
             suspend fun recheckOne(item: MediaItem): MediaItem {
                 val whole = answers.getOrPut(item.fileId) {
-                    runCatching { source.wholeOnDevice(item) }.getOrElse { failure ->
+                    runCatchingCancellable { source.wholeOnDevice(item) }.getOrElse { failure ->
                         if (failure is CancellationException) throw failure
                         item.onDevice
                     }
@@ -1510,7 +1510,7 @@ class HomeViewModel(
                 } else {
                     var answered = false
                     SplitPieces.lookUp(lead, known = known, deep = false) { query, cursors ->
-                        runCatching { source.searchPage(lead.chatId, lead.topicId, query, cursors) }.getOrNull()?.also { answered = true }
+                        runCatchingCancellable { source.searchPage(lead.chatId, lead.topicId, query, cursors) }.getOrNull()?.also { answered = true }
                     }.orEmpty().also { found ->
                         // Only an answer from Telegram is remembered, never a missing connection.
                         if (answered) pieceSearches[key] = now to found

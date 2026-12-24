@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.Td
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.online.KnownMedia
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -195,7 +196,7 @@ fun <T : Any> rememberDetailBackStack(
                 // was not stopped meanwhile; otherwise as Telegram has the message.
                 val item = KnownMedia.all().filter { it.id == id || it.versions.any { copy -> copy.id == id } }
                     .maxByOrNull { it.versions.size }
-                    ?: runCatching { Td.refreshMedia(chatId, messageId) }.getOrNull()
+                    ?: runCatchingCancellable { Td.refreshMedia(chatId, messageId) }.getOrNull()
                     ?: return@mapNotNull null
                 DetailEntry(make(item, parts.getOrNull(2).orEmpty()), parts.getOrNull(1) ?: item.id)
             }

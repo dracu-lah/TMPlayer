@@ -73,8 +73,8 @@ object EpisodeNeighbours {
             previous = previous,
             next = next,
             current = tag(episodes[at], current, show.title),
-            previousTag = before?.let { tag(it, previous!!, show.title) },
-            nextTag = after?.let { tag(it, next!!, show.title) },
+            previousTag = before?.let { episode -> previous?.let { tag(episode, it, show.title) } },
+            nextTag = after?.let { episode -> next?.let { tag(episode, it, show.title) } },
             series = show,
         )
     }

@@ -229,10 +229,11 @@ object ChatPicking {
      * on its way is never called gone). Never empty: with nothing kept, or nothing left of it, the
      * answer is Saved Messages, as for a fresh install, when the list has it.
      */
-    fun afterAllOff(kept: Set<Long>, chats: List<ChatSummary>, listComplete: Boolean): Set<Long> {
+    fun afterAllOff(kept: Set<Long>, chats: List<ChatSummary>, listComplete: Boolean, folders: Boolean = false): Set<Long> {
         val here = if (listComplete) chats.mapTo(HashSet()) { it.id } else null
         val back = if (here == null) kept else kept.filterTo(LinkedHashSet()) { it in here }
-        return back.ifEmpty { freshTicks(chats) }
+        // A followed folder is a choice of its own, so nothing has to be ticked beside it.
+        return if (folders) back else back.ifEmpty { freshTicks(chats) }
     }
 
     /**

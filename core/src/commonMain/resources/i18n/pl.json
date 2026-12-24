@@ -215,6 +215,7 @@
     "add_chats": "Dodaj czaty",
     "add_favourite": "Dodaj do ulubionych",
     "add_favourite_detail": "Zawsze pod ręką w zakładce Ulubione",
+    "add_folder": "Dodaj folder",
     "already_downloaded": "Są już w Pobranych",
     "back_to_chats": "Wróć do czatów",
     "badge_cached": "Na urządzeniu",
@@ -263,6 +264,8 @@
     "folder_blurb": "Folder z Twojego konta Telegram",
     "folder_fallback": "Folder {id}",
     "folder_loading": "Wczytywanie tego folderu z Telegrama…",
+    "folder_none_added": "{name}: {count, plural, one {# czat, jeszcze niedodany} few {# czaty, żaden niedodany} many {# czatów, żaden niedodany} other {# czatu, żaden niedodany}}",
+    "folder_none_added_blurb": "Dodaj folder, aby zobaczyć tu jego filmy wideo. Nowe czaty włożone do niego w Telegramie też zostaną dodane.",
     "folder_not_loaded": "Nie udało się wczytać tego folderu z Telegrama. Nie jest pusty.",
     "from_the_start": "Od początku",
     "go_to_chats": "Przejdź do Czatów",
@@ -1209,6 +1212,7 @@
     "title": "Popraw to wideo"
   },
   "folders": {
+    "stopped_following": "{name} to teraz inny folder, więc TMPlayer przestał go śledzić.",
     "play_newest": "Odtwórz najnowsze",
     "search": "Szukaj w tym folderze",
     "add_to_home": "Dodaj do ekranu głównego",
@@ -1777,6 +1781,8 @@
     "too_many": "{count, plural, one {Może być # lista. Usuń jedną, aby utworzyć kolejną.} few {Mogą być # listy. Usuń jedną, aby utworzyć kolejną.} many {Może być # list. Usuń jedną, aby utworzyć kolejną.} other {Może być # listy. Usuń jedną, aby utworzyć kolejną.}}"
   },
   "lock": {
+    "allow_folder": "{count, plural, one {Zezwól na ten czat} few {Zezwól na te # czaty} many {Zezwól na te # czatów} other {Zezwól na te # czatu}}",
+    "allow_folder_note": "Nowe czaty w tym folderze pozostają zablokowane.",
     "allowed_chats": "Dozwolone czaty",
     "allowed_chats_detail": "{count, plural, =0 {Jeszcze nic nie wybrano} one {Wybrano # czat} few {Wybrano # czaty} many {Wybrano # czatów} other {Wybrano # czatu}}",
     "allowed_chats_note": "Gdy blokada rodzicielska jest włączona, w całym TMPlayer widać tylko te czaty.",
@@ -2398,6 +2404,8 @@
     "total_none": "Nie wybrano jeszcze czatów",
     "total_videos": "Wybrano: {chats, plural, one {# czat} few {# czaty} many {# czatów} other {# czatu}}, około {videos} wideo",
     "tv_keys": "W lewo: czaty, Wstecz: lista po lewej, przytrzymaj w dół, by przewijać szybciej",
+    "whole_folder": "Cały folder",
+    "whole_folder_detail": "{count, plural, one {# czat. Nowe też są dodawane.} few {# czaty. Nowe też są dodawane.} many {# czatów. Nowe też są dodawane.} other {# czatu. Nowe też są dodawane.}}",
     "your_choice": "Twój wybór"
   },
   "playbacktest": {

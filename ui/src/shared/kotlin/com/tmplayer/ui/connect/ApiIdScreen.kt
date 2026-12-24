@@ -1,5 +1,6 @@
 package com.tmplayer.ui.connect
 
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.theme.rememberMotion
 import com.tmplayer.ui.theme.Motion
 import androidx.compose.animation.animateContentSize
@@ -79,7 +80,7 @@ fun ApiIdScreen(onClose: () -> Unit, onSignOut: (() -> Unit)?, modifier: Modifie
     val profiles = profilesFlow?.collectAsState()?.value
     val profileId = profiles?.activeId
     // Read again for each profile: a switch while the screen is up shows the new one's pair.
-    LaunchedEffect(profileId) { runCatching { Td.refreshApiPair() } }
+    LaunchedEffect(profileId) { runCatchingCancellable { Td.refreshApiPair() } }
     ApiIdPane(
         status = status,
         onSignOut = onSignOut,

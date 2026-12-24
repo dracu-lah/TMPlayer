@@ -48,7 +48,7 @@ internal class SafeDataStore(private val delegate: DataStore<Preferences>) : Dat
             delegate.updateData(transform)
         } catch (error: IOException) {
             Logger.w(TAG, "settings could not be written", error)
-            runCatching { delegate.data.first() }.getOrDefault(emptyPreferences())
+            runCatchingCancellable { delegate.data.first() }.getOrDefault(emptyPreferences())
         }
 }
 

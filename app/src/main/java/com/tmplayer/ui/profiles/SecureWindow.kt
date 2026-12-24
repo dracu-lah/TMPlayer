@@ -7,6 +7,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.tmplayer.data.OutsideWrites
 import com.tmplayer.data.openAccounts
+import com.tmplayer.data.runCatchingCancellable
 import kotlinx.coroutines.launch
 
 /**
@@ -19,7 +20,7 @@ object SecureWindow {
     fun <A> follow(activity: A) where A : Activity, A : LifecycleOwner {
         openAccounts(activity)
         activity.lifecycleScope.launch {
-            val _ = runCatching { OutsideWrites.openHasPin().collect { apply(activity, OutsideWrites.secureWindow(it)) } }
+            val _ = runCatchingCancellable { OutsideWrites.openHasPin().collect { apply(activity, OutsideWrites.secureWindow(it)) } }
         }
     }
 

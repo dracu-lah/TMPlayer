@@ -11,6 +11,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.IndeterminateSpinner
 import kotlinx.coroutines.launch
 import androidx.compose.material3.MaterialTheme
@@ -223,7 +224,7 @@ fun SetupOffline(modifier: Modifier = Modifier) {
                 s.commonTryAgain,
                 primary = true,
                 modifier = Modifier.focusRequester(focus),
-                onClick = { Background.scope.launch { val _ = runCatching { Td.retryConnecting() } } },
+                onClick = { Background.scope.launch { val _ = runCatchingCancellable { Td.retryConnecting() } } },
             )
             QuietButton(s.pickerContinueWithout, onClick = ChatsGate::waive)
         }

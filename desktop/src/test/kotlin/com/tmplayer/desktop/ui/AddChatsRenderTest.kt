@@ -139,11 +139,11 @@ class AddChatsRenderTest {
 
     /**
      * Telegram's folders are filter chips right after All (HX29): a click narrows the list to the
-     * folder's chats, "Add these" takes that folder only, a large one asks first, and a folder
+     * folder's chats, "Whole folder" takes that folder only, a large one asks first, and a folder
      * that could not be read says so with Try again.
      */
     @Test
-    fun `folder chips narrow the list and Add these takes that folder only`() = runComposeUiTest {
+    fun `folder chips narrow the list and Whole folder takes that folder only`() = runComposeUiTest {
         val model = AddChatsViewModel(write = {})
         val inFolders = withFolders()
         setContent {
@@ -163,17 +163,17 @@ class AddChatsRenderTest {
         assertEquals(7, model.state.value.folder)
         onNode(hasText("Harbour Notes") and hasClickAction()).assertExists()
         onNode(hasText("Lantern Club") and hasClickAction()).assertDoesNotExist()
-        onNode(hasText("Add these 3 chats") and hasClickAction()).performClick()
+        onNode(hasText("Whole folder") and hasClickAction()).performClick()
         waitForIdle()
-        assertEquals(setOf(200L, 201L, 203L, 204L), model.state.value.ticked)
+        assertEquals(setOf(200L, 201L, 203L, 204L), model.state.value.chosen)
         onNode(hasText("Family") and hasClickAction()).performClick()
         waitForIdle()
         // Mira is in both folders and ticked already: she is not asked twice, and Films' other chats stay.
-        onNode(hasText("Add these 81 chats") and hasClickAction()).assertExists()
+        onNode(hasText("81 chats. New ones are added too.") and hasClickAction()).assertExists()
         onNode(hasText("All") and hasClickAction()).performClick()
         waitForIdle()
         assertEquals(null, model.state.value.folder)
-        assertEquals(setOf(200L, 201L, 203L, 204L), model.state.value.ticked)
+        assertEquals(setOf(200L, 201L, 203L, 204L), model.state.value.chosen)
         model.stop()
     }
 
@@ -190,13 +190,13 @@ class AddChatsRenderTest {
         waitForIdle()
         onNode(hasText("Family") and hasClickAction()).performClick()
         waitForIdle()
-        onNode(hasText("Add these 81 chats") and hasClickAction()).performClick()
+        onNode(hasText("Whole folder") and hasClickAction()).performClick()
         waitForIdle()
         onNode(hasText("Select 81 chats?")).assertExists()
-        assertEquals("only Saved Messages is ticked before the answer", setOf(200L), model.state.value.ticked)
+        assertEquals("only Saved Messages is ticked before the answer", setOf(200L), model.state.value.chosen)
         onNode(hasText("Select") and hasClickAction()).performClick()
         waitForIdle()
-        assertEquals(82, model.state.value.ticked.size)
+        assertEquals(82, model.state.value.chosen.size)
         model.stop()
     }
 
@@ -400,7 +400,7 @@ class AddChatsRenderTest {
         assertEquals("Off", onNode(switch).fetchSemanticsNode().config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.StateDescription))
         onNode(hasText("Harbour Notes") and hasClickAction()).performClick()
         waitForIdle()
-        assertEquals(setOf(200L, 201L), model.state.value.ticked)
+        assertEquals(setOf(200L, 201L), model.state.value.chosen)
         onNode(switch).performClick()
         waitForIdle()
         assertEquals("On", onNode(switch).fetchSemanticsNode().config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.StateDescription))
@@ -412,10 +412,10 @@ class AddChatsRenderTest {
         onNode(hasText("Mira") and hasClickAction()).assertDoesNotExist()
         model.toggle(204L)
         model.selectAll(setOf(205L, 206L))
-        assertEquals(setOf(200L, 201L), model.state.value.ticked)
+        assertEquals(setOf(200L, 201L), model.state.value.chosen)
         onNode(switch).performClick()
         waitForIdle()
-        assertEquals("the kept ticks are back", setOf(200L, 201L), model.state.value.ticked)
+        assertEquals("the kept ticks are back", setOf(200L, 201L), model.state.value.chosen)
         onNode(hasText("Films") and hasClickAction()).assertIsEnabled()
         onNode(switch).performClick()
         waitForIdle()

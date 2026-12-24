@@ -118,7 +118,7 @@ internal object TitleMerge {
             val cuts = files.filter { cutName(it) }
             // The chat posts both years under names one cut name fits: two videos, as the cut sibling rule reads it.
             fun toldApart(a: List<Filed>, b: List<Filed>) = cuts.any { cut -> begins(cut, a) && begins(cut, b) }
-            val byYear = files.filter { it.year != null }.groupBy { it.year!! }
+            val byYear = files.mapNotNull { file -> file.year?.let { it to file } }.groupBy({ it.first }, { it.second })
             val dated = byYear.keys.sorted()
             val videos = ArrayList<Dated>(dated.size)
             var at = 0
@@ -168,10 +168,10 @@ internal object TitleMerge {
                 home?.takeUnless { takenApart(it.files) && takenApart(undated) }?.files?.addAll(undated)
             }
             for (video in videos) {
-                val held = video.files.filter { it.year != null }
+                val held = video.files.mapNotNull { it.year }
                 val spread = video.files.map { it.year }.toSet()
                 if (spread.size < 2) continue
-                val counts = held.groupingBy { it.year!! }.eachCount()
+                val counts = held.groupingBy { it }.eachCount()
                 // The match's year, else the most files', else the older.
                 val year = video.ids.firstNotNullOfOrNull { it.year }
                     ?: ids(video.files).firstNotNullOfOrNull { it.year }

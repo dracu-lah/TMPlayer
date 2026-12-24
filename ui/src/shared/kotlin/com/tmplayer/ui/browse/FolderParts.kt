@@ -264,20 +264,6 @@ private fun homeFolders(): List<com.tmplayer.data.ChatFolderSummary> {
     return remember(all) { chipFolders(all) }
 }
 
-/**
- * Forgets the added folders Telegram no longer lists, so an id it hands to a new folder starts
- * clean. Only once it has said which folders there are.
- */
-@Composable
-internal fun ForgetGoneFolders(settings: SettingsStore) {
-    val all by Td.folders.collectAsState()
-    val read by Td.foldersRead.collectAsState()
-    LaunchedEffect(settings, all, read) {
-        // Asked again here: a session that ended since then has an empty list and is no answer.
-        if (read && Td.foldersRead.value) settings.pruneHomeFolders(all.mapTo(HashSet()) { it.id })
-    }
-}
-
 /** "Add a folder": every folder with a switch for its video row on Home. */
 @Composable
 fun HomeFoldersDialog(settings: SettingsStore, layout: HomeLayout, remote: Boolean, onDismiss: () -> Unit) {
@@ -362,7 +348,6 @@ fun HomeFolderNameDialog(settings: SettingsStore, target: HomeRowTarget, layout:
 @Composable
 fun HomeFoldersSetting(settings: SettingsStore, layout: HomeLayout, remote: Boolean, modifier: Modifier = Modifier) {
     val s = LocalStrings.current
-    ForgetGoneFolders(settings)
     if (homeFolders().isEmpty()) return
     var open by remember { mutableStateOf(false) }
     if (remote) {

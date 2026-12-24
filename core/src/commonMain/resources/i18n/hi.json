@@ -215,6 +215,7 @@
     "add_chats": "चैट जोड़ें",
     "add_favourite": "पसंदीदा में जोड़ें",
     "add_favourite_detail": "इसे पसंदीदा टैब में बस एक प्रेस की दूरी पर रखता है",
+    "add_folder": "फ़ोल्डर जोड़ें",
     "already_downloaded": "ये पहले से डाउनलोड में हैं",
     "back_to_chats": "चैट पर वापस जाएँ",
     "badge_cached": "डिवाइस पर",
@@ -263,6 +264,8 @@
     "folder_blurb": "आपके Telegram अकाउंट का एक फ़ोल्डर",
     "folder_fallback": "फ़ोल्डर {id}",
     "folder_loading": "Telegram से यह फ़ोल्डर पढ़ा जा रहा है…",
+    "folder_none_added": "{name} में {count, plural, one {# चैट है, अभी जोड़ी नहीं गई} other {# चैट हैं, कोई जोड़ी नहीं गई}}",
+    "folder_none_added_blurb": "इसके वीडियो यहाँ देखने के लिए फ़ोल्डर जोड़ें। Telegram में इसमें डाली गई नई चैट भी जुड़ती हैं।",
     "folder_not_loaded": "Telegram से यह फ़ोल्डर नहीं पढ़ा जा सका। यह खाली नहीं है।",
     "from_the_start": "शुरू से",
     "go_to_chats": "चैट पर जाएँ",
@@ -1209,6 +1212,7 @@
     "title": "इस वीडियो को सुधारें"
   },
   "folders": {
+    "stopped_following": "{name} अब दूसरा फ़ोल्डर है, इसलिए TMPlayer ने उसे फ़ॉलो करना बंद कर दिया।",
     "play_newest": "नवीनतम चलाएँ",
     "search": "इस फ़ोल्डर में खोजें",
     "add_to_home": "होम में जोड़ें",
@@ -1777,6 +1781,8 @@
     "too_many": "{count, plural, one {सिर्फ़ # सूची बन सकती है। दूसरी बनाने के लिए एक हटाएँ।} other {सिर्फ़ # सूचियाँ बन सकती हैं। दूसरी बनाने के लिए एक हटाएँ।}}"
   },
   "lock": {
+    "allow_folder": "{count, plural, one {इस चैट की अनुमति दें} other {इन # चैट की अनुमति दें}}",
+    "allow_folder_note": "इस फ़ोल्डर की नई चैट लॉक रहती हैं।",
     "allowed_chats": "अनुमति वाली चैट",
     "allowed_chats_detail": "{count, plural, =0 {अभी कोई नहीं चुनी गई} one {# चैट चुनी गई} other {# चैट चुनी गईं}}",
     "allowed_chats_note": "किड्स लॉक चालू रहने पर TMPlayer में हर जगह सिर्फ़ यही चैट दिखती हैं।",
@@ -2398,6 +2404,8 @@
     "total_none": "अभी कोई चैट नहीं चुनी गई",
     "total_videos": "{chats, plural, one {# चैट चुनी गई} other {# चैट चुनी गईं}}, लगभग {videos} वीडियो",
     "tv_keys": "चैट के लिए बाएँ, बाईं ओर की सूची के लिए वापस, तेज़ चलने के लिए नीचे दबाए रखें",
+    "whole_folder": "पूरा फ़ोल्डर",
+    "whole_folder_detail": "{count, plural, one {# चैट। नई चैट भी जुड़ती हैं।} other {# चैट। नई चैट भी जुड़ती हैं।}}",
     "your_choice": "आपकी पसंद"
   },
   "playbacktest": {

@@ -258,9 +258,9 @@ object SupportReminder {
      * coffee action goes out for a kids or PIN profile), and the hour.
      */
     suspend fun gatesNow(localHour: Int): SponsorGates {
-        val allowed = runCatching { ChatGate.awaitReady() }.getOrNull()
+        val allowed = runCatchingCancellable { ChatGate.awaitReady() }.getOrNull()
         val kids = allowed != null || !ChatGate.loaded.value
-        val pin = runCatching { ProfileUnlock.activeHasPin().first() }.getOrDefault(true)
+        val pin = runCatchingCancellable { ProfileUnlock.activeHasPin().first() }.getOrDefault(true)
         return SponsorGates(kidsLock = kids, pinProfile = pin, localHour = localHour)
     }
 

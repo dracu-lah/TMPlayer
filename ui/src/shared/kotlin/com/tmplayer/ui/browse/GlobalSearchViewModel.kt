@@ -8,6 +8,7 @@ import com.tmplayer.data.AllChatsCursor
 import com.tmplayer.data.AllChatsPage
 import com.tmplayer.data.AllChatsSearch
 import com.tmplayer.data.ChatBrief
+import com.tmplayer.data.runCatchingCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import com.tmplayer.data.ChatGate
@@ -51,6 +52,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -472,7 +474,12 @@ class GlobalSearchViewModel(
         QueryKey.Search(query.server, "${filters.serverSide.first}:${filters.serverSide.second}${if (everyChat) ":every" else ""}${addedScope()}")
 
     /** The chosen chats, as part of a kept answer's key: another set of chats is another answer. */
-    private fun addedScope(): String = choice.value.ids?.let { ":added=${it.sorted().hashCode()}" }.orEmpty()
+    private fun addedScope(): String = pickedIds(choice.value)?.let { ":added=${it.sorted().hashCode()}" }.orEmpty()
+
+    /** The chats searched under [answer], folders added whole included; null: every chat. */
+    private fun pickedIds(answer: com.tmplayer.data.AddedChoice): Set<Long>? =
+        if (answer.mode != com.tmplayer.data.AddedMode.Picked) null
+        else com.tmplayer.data.AddedChats.withFolders(answer).mapTo(LinkedHashSet()) { it.id }
 
     /** A first page, kept as the start of a fresh answer for [query]. */
     private fun keepFirst(query: SearchQuery, filters: SearchFilters, page: AllChatsPage) {
@@ -690,7 +697,7 @@ class GlobalSearchViewModel(
         val allowed = activeGate()
         val rank = HashMap<Long, Int>()
         chatList.forEachIndexed { index, chat -> val _ = rank.putIfAbsent(chat.id, index) }
-        return choice.value.chats.asSequence()
+        return com.tmplayer.data.AddedChats.withFolders(choice.value).asSequence()
             .filter { KidsLock.allows(allowed, it.id) }
             .distinctBy { it.id }
             .sortedWith(compareBy<AddedChat>({ rank[it.id] ?: Int.MAX_VALUE }, { it.title.lowercase() }))
@@ -866,10 +873,10 @@ class GlobalSearchViewModel(
         // A chat added or removed while words are searched: the chats read so far, the pages kept
         // and the cursor (a count of chats) are of the old set, so the words are searched again.
         viewModelScope.launch {
-            var seen = choice.value.ids
-            choice.collect { now ->
-                if (now.ids == seen) return@collect
-                seen = now.ids
+            var seen = pickedIds(choice.value)
+            combine(choice, com.tmplayer.data.AddedChats.ids) { answer, _ -> pickedIds(answer) }.collect { now ->
+                if (now == seen) return@collect
+                seen = now
                 val text = _state.value.query.text
                 if (!_state.value.query.isEmpty) startVideos(text, settle = 0, force = true)
             }
@@ -1020,7 +1027,7 @@ class GlobalSearchViewModel(
             return
         }
         job = viewModelScope.launch {
-            runCatching { if (windowed()) fetchWindow(now.query, cursor, now.filters) else fetch(serverQuery, cursor, now.filters) }
+            runCatchingCancellable { if (windowed()) fetchWindow(now.query, cursor, now.filters) else fetch(serverQuery, cursor, now.filters) }
                 .onSuccess { page ->
                     cursor = page.cursor
                     keepNext(now.query, now.filters, page)
@@ -1379,7 +1386,7 @@ class GlobalSearchViewModel(
                 }
                 val forum = forums[chat.id] ?: run {
                     looked++
-                    runCatching { source.isForum(chat.id) }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+                    runCatchingCancellable { source.isForum(chat.id) }.onFailure { if (it is CancellationException) throw it }.getOrNull()
                         ?.also { forums[chat.id] = it }
                 }
                 if (forum == true) asking += chat
