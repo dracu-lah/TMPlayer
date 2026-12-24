@@ -157,7 +157,7 @@ fun rememberHeroSource(pick: FeaturedPick, chat: String, meta: MetaInfo?): Backd
 }
 
 /** How long after a turn the next page's picture is asked for. */
-private const val HERO_PREPARE_AFTER_MS = 1_000L
+const val HERO_PREPARE_AFTER_MS = 1_000L
 
 /** How long a picture may then take to come before its page is passed over at the turn: within the dwell. */
 const val HERO_PICTURE_WAIT_MS = 5_000L

@@ -178,22 +178,24 @@ internal fun TvFeaturedCarousel(
         val pick = picks[index]
         val shown = picks[shownIndex]
         val pictured = picks.firstOrNull { it.key == turn.pictureKey } ?: shown
-        // Every page's title logo looked up, fetched and decoded ahead, from the page up on, so a
-        // turn shows the next page's logo at once. It rests with the picture while a key is held.
+        // The page whose logo and neighbours are held ready: it rests with the picture while a key is
+        // held. Nothing of another page is fetched or decoded while a turn runs, which a 1 GB stick
+        // cannot do beside the fade: no prefetch of every page here, unlike the phone's.
         val restIndex = picks.indexOfFirst { it.key == turn.loadKey }.coerceAtLeast(0)
-        com.tmplayer.ui.online.PrefetchTitleLogos(remember(picks) { picks.map { it.item to it.isShow } }, restIndex)
         // The page the carousel turns to next by itself, its picture decoded ahead.
         val pictures = rememberHeroPictures(picks)
         val keysOfPages = remember(picks) { picks.map { it.key } }
         // The logos of the page up, the next and the one before are the hero's own to keep.
         val logos = remember { com.tmplayer.ui.online.HeroLogoHold() }
         for (index in listOf(0, 1, count - 1).map { (restIndex + it) % count }.distinct()) {
-            key(picks[index].key) { HoldPageLogo(picks[index], logos) }
+            // The page up at once; a neighbour once the turn is over, as its picture is.
+            key(picks[index].key) { HoldPageLogo(picks[index], logos, now = index == restIndex) }
         }
         if (count > 1) {
             val next = pictures.next(keysOfPages, currentKey)
             val nextPick = picks.firstOrNull { it.key == next }
-            if (auto && !turn.hurrying && nextPick != null) {
+            // With reduced motion or a screen reader too: Right turns the page there as well.
+            if (!turn.hurrying && nextPick != null) {
                 key(next) { PrepareNextHeroPicture(nextPick, chatTitle, pictures) }
             }
         }
@@ -509,10 +511,19 @@ internal fun rememberHeroTurn(key: String, motion: HeroTurnMotion): HeroTurn {
     return turn
 }
 
-/** A page's match and logo, ready before the turn and held after it. */
+/**
+ * A page's match and logo, ready before the turn and held after it: [now] for the page up, else
+ * after [HERO_PREPARE_AFTER_MS]. Once held it stays, so a neighbour that becomes the page up starts
+ * nothing again.
+ */
 @Composable
-private fun HoldPageLogo(pick: FeaturedPick, logos: com.tmplayer.ui.online.HeroLogoHold) {
-    com.tmplayer.ui.online.HoldHeroLogo(rememberFeaturedMetaState(pick).value, logos)
+private fun HoldPageLogo(pick: FeaturedPick, logos: com.tmplayer.ui.online.HeroLogoHold, now: Boolean) {
+    var due by remember { mutableStateOf(now) }
+    LaunchedEffect(now) {
+        if (!now && !due) delay(HERO_PREPARE_AFTER_MS)
+        due = true
+    }
+    if (due || now) com.tmplayer.ui.online.HoldHeroLogo(rememberFeaturedMetaState(pick).value, logos)
 }
 
 /** The next page's picture, decoded and its colour read, before the turn. */
