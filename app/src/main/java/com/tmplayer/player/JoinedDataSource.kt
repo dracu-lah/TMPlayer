@@ -135,14 +135,14 @@ class JoinedDataSource(
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
-        if (joined == null) return direct.read(buffer, offset, length)
+        val set = joined ?: return direct.read(buffer, offset, length)
         if (length == 0) return 0
         while (true) {
             if (bytesRemaining == 0L) return C.RESULT_END_OF_INPUT
             if (windowLeft == 0L) {
                 // The end of a window: the next one (a RAR set's next volume) starts elsewhere in the pieces.
                 closePiece()
-                val (at, left) = joined!!.place(shown) ?: return C.RESULT_END_OF_INPUT
+                val (at, left) = set.place(shown) ?: return C.RESULT_END_OF_INPUT
                 position = at
                 windowLeft = left
             }
@@ -152,7 +152,7 @@ class JoinedDataSource(
             if (read == C.RESULT_END_OF_INPUT) {
                 // The end of this piece: the next one carries on from its first byte.
                 closePiece()
-                val map = joined!!.map
+                val map = set.map
                 val next = currentIndexAfter(position, map) ?: return C.RESULT_END_OF_INPUT
                 if (map.startOf(next) != position) throw IOException("Piece ${next + 1} does not start where the last ended")
                 continue

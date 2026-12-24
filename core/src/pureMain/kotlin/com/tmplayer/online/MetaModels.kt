@@ -144,11 +144,7 @@ data class MetaQuery(
      */
     fun cacheKey(language: String): String = listOfNotNull(
         kind.name,
-        if (resolveContext?.edgeOnly == true && resolveContext?.prebuilt != null) {
-            "resolve:${resolveContext!!.prebuilt!!.sig}"
-        } else {
-            MetaMatch.normalise(title)
-        },
+        resolveContext?.takeIf { it.edgeOnly }?.prebuilt?.let { "resolve:${it.sig}" } ?: MetaMatch.normalise(title),
         year?.toString().orEmpty(),
         if (wantsEpisode) "${season ?: 1}x$episode" else "",
         if (anime) "anime" else "",

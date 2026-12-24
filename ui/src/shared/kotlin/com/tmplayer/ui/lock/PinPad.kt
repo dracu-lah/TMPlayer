@@ -1,5 +1,6 @@
 package com.tmplayer.ui.lock
 
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import androidx.compose.foundation.background
@@ -148,7 +149,7 @@ interface PinChecker {
 /** The app lock's PIN in [SettingsStore], with its back-off. */
 class SettingsPinChecker(private val settings: SettingsStore) : PinChecker {
     override suspend fun waitUntil(): Long {
-        val attempts = runCatching { settings.pinAttemptsNow() }.getOrDefault(PinAttempts())
+        val attempts = runCatchingCancellable { settings.pinAttemptsNow() }.getOrDefault(PinAttempts())
         return if (attempts.waitMs(PinClock.now()) > 0) attempts.waitUntil else 0L
     }
 
@@ -215,7 +216,7 @@ private fun PinPadBody(
             waitRead = true
             return@LaunchedEffect
         }
-        val until = runCatching { checker.waitUntil() }.getOrDefault(0L)
+        val until = runCatchingCancellable { checker.waitUntil() }.getOrDefault(0L)
         if (until > PinClock.now()) waitUntil = until
         waitRead = true
     }
@@ -287,7 +288,7 @@ private fun PinPadBody(
                     // The hash is deliberately slow; off the thread drawing the keys.
                     val verdict = withContext(Dispatchers.Default) {
                         // No checker where a PIN is asked: refused (fail closed), never let through.
-                        runCatching { (checker ?: RefusingChecker).check(pin) }.getOrElse { PinCheck.Wrong(PinAttempts()) }
+                        runCatchingCancellable { (checker ?: RefusingChecker).check(pin) }.getOrElse { PinCheck.Wrong(PinAttempts()) }
                     }
                     busy = false
                     entered = ""

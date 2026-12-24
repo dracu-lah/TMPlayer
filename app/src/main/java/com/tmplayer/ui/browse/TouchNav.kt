@@ -538,7 +538,8 @@ internal fun TouchNavHost(
                 // (a search open, a selection under way) or where no bar page is up (a chat, Settings).
                 if (showAccount) {
                     CompositionLocalProvider(LocalTouchChrome provides chrome, LocalTouchNav provides nav) {
-                        AccountButton(Modifier.align(Alignment.TopEnd), movedHint = spec?.current == TouchDestination.Home)
+                        val onHome = spec?.current == TouchDestination.Home
+                        AccountButton(Modifier.align(Alignment.TopEnd).leavesWithHomeTop(onHome), movedHint = onHome)
                     }
                 }
 
@@ -1878,3 +1879,18 @@ private const val STRETCH_MAX = 0.14f
 internal fun switchOrAdd(flow: com.tmplayer.ui.lock.ProfileFlow, several: Boolean) {
     if (several) flow.ask() else flow.add()
 }
+
+/**
+ * On Home the picture fades as the page scrolls ([PhoneHomeTop]) and, once gone, stands off the
+ * screen, so no tap meant for a tile under its corner reaches it.
+ */
+private fun Modifier.leavesWithHomeTop(onHome: Boolean): Modifier =
+    if (!onHome) {
+        this
+    } else {
+        graphicsLayer {
+            val shown = PhoneHomeTop.shown()
+            alpha = shown
+            translationY = if (shown <= 0f) -size.height * 4f else 0f
+        }
+    }

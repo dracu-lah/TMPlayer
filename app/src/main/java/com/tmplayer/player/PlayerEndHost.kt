@@ -20,6 +20,7 @@ import com.tmplayer.data.MediaItem
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.SizeFilter
 import com.tmplayer.data.WatchedStore
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.player.PlayerEndActions
 import com.tmplayer.ui.player.PlayerEndScreen
 import com.tmplayer.ui.player.PlayerEndState
@@ -156,10 +157,10 @@ class PlayerEndHost(
         suspend fun rowsFromMemory(settings: SettingsStore, watched: WatchedStore, item: MediaItem): EndScreenRows.Rows =
             EndScreenData.rows(
                 current = item,
-                watchedKeys = runCatching { watched.watched.first().keys }.getOrDefault(emptySet()),
-                kidsAllowed = runCatching { settings.kidsAllowedChats.first() }.getOrNull(),
-                minSize = runCatching { settings.minSizeBytes.first() }.getOrDefault(SizeFilter.DEFAULT_MIN),
-                maxSize = runCatching { settings.maxSizeBytes.first() }.getOrDefault(SizeFilter.DEFAULT_MAX),
+                watchedKeys = runCatchingCancellable { watched.watched.first().keys }.getOrDefault(emptySet()),
+                kidsAllowed = runCatchingCancellable { settings.kidsAllowedChats.first() }.getOrNull(),
+                minSize = runCatchingCancellable { settings.minSizeBytes.first() }.getOrDefault(SizeFilter.DEFAULT_MIN),
+                maxSize = runCatchingCancellable { settings.maxSizeBytes.first() }.getOrDefault(SizeFilter.DEFAULT_MAX),
             )
     }
 }

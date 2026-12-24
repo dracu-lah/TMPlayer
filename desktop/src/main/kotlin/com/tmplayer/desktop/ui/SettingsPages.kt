@@ -1,6 +1,8 @@
 package com.tmplayer.desktop.ui
 
 import com.tmplayer.data.SettingsStore
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.ToastKind
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -550,7 +552,7 @@ internal fun LibraryRows(state: ShellState, chatList: List<com.tmplayer.data.Cha
         if (hidingSmall) s.settingsHideSmallClipsOn else s.settingsHideSmallClipsOff,
         hidingSmall,
         icon = TmIcons.FilterHorizontal,
-    ) { on -> scope.launch { runCatching { settings.setHideSmallClips(on) }.onSuccess(sizeWarn).onFailure { toast(com.tmplayer.data.Failures.humanise(it)) } } }
+    ) { on -> scope.launch { runCatchingCancellable { settings.setHideSmallClips(on) }.onSuccess(sizeWarn).onFailure { toast(com.tmplayer.data.Failures.humanise(it)) } } }
     ChoiceSetting(
         s.settingsSmallest,
         s.settingsSizeSmallestDetail,
@@ -558,7 +560,7 @@ internal fun LibraryRows(state: ShellState, chatList: List<com.tmplayer.data.Cha
         com.tmplayer.data.SizeFilter.minLabel(sizeMin),
         com.tmplayer.data.SizeFilter.minChoices(sizeMin).map { bytes ->
             MenuChoice(com.tmplayer.data.SizeFilter.minLabel(bytes), null, bytes == sizeMin) {
-                scope.launch { runCatching { settings.setMinSizeBytes(bytes) }.onSuccess(sizeWarn).onFailure { toast(com.tmplayer.data.Failures.humanise(it)) } }
+                scope.launch { runCatchingCancellable { settings.setMinSizeBytes(bytes) }.onSuccess(sizeWarn).onFailure { toast(com.tmplayer.data.Failures.humanise(it)) } }
             }
         },
     )
@@ -569,7 +571,7 @@ internal fun LibraryRows(state: ShellState, chatList: List<com.tmplayer.data.Cha
         com.tmplayer.data.SizeFilter.maxLabel(sizeMax),
         com.tmplayer.data.SizeFilter.maxChoices(sizeMax).map { bytes ->
             MenuChoice(com.tmplayer.data.SizeFilter.maxLabel(bytes), null, bytes == sizeMax) {
-                scope.launch { runCatching { settings.setMaxSizeBytes(bytes) }.onSuccess(sizeWarn).onFailure { toast(com.tmplayer.data.Failures.humanise(it)) } }
+                scope.launch { runCatchingCancellable { settings.setMaxSizeBytes(bytes) }.onSuccess(sizeWarn).onFailure { toast(com.tmplayer.data.Failures.humanise(it)) } }
             }
         },
     )
@@ -582,7 +584,7 @@ internal fun LibraryRows(state: ShellState, chatList: List<com.tmplayer.data.Cha
             ),
             TmIcons.Refresh,
             end = RowEnd.None,
-        ) { scope.launch { runCatching { settings.resetSizeLimits() }.onFailure { toast(com.tmplayer.data.Failures.humanise(it)) } } }
+        ) { scope.launch { runCatchingCancellable { settings.resetSizeLimits() }.onFailure { toast(com.tmplayer.data.Failures.humanise(it)) } } }
     }
     Text(
         com.tmplayer.data.SizeFilter.hiddenLine(sizeMin, sizeMax),
@@ -722,7 +724,7 @@ internal fun PrivacyRows(state: ShellState, onPin: (DesktopPinFlow) -> Unit, onK
             icon = TmIcons.Warning,
         ) { on ->
             scope.launch {
-                val _ = runCatching { settings.setCrashReports(on) }
+                val _ = runCatchingCancellable { settings.setCrashReports(on) }.logFailure("SettingsPages", "settings.setCrashReports")
                 withContext(Dispatchers.IO) {
                     if (on) com.tmplayer.desktop.DesktopCrashReports.start(true) else com.tmplayer.desktop.DesktopCrashReports.stop()
                 }
@@ -820,7 +822,7 @@ internal fun AccountRows(state: ShellState) {
                 enabled = !resumeSyncRunning,
             ) {
                 toast(s.syncplaceConflictRestored, ToastKind.Success)
-                com.tmplayer.platform.Background.scope.launch { runCatching { com.tmplayer.data.ResumeSync.restoreBefore(settings) } }
+                com.tmplayer.platform.Background.scope.launch { runCatchingCancellable { com.tmplayer.data.ResumeSync.restoreBefore(settings) } }
             }
         }
         Action(
@@ -839,7 +841,7 @@ internal fun AccountRows(state: ShellState) {
             ) {
                 scope.launch {
                     val deleted = kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
-                        runCatching { com.tmplayer.data.ResumeSync.turnOffAndDelete(settings) }.getOrDefault(false)
+                        runCatchingCancellable { com.tmplayer.data.ResumeSync.turnOffAndDelete(settings) }.getOrDefault(false)
                     }
                     toast(if (deleted) s.settingsResumeSyncDeleted else s.settingsResumeSyncDeleteFailed, if (deleted) ToastKind.Success else ToastKind.Error)
                 }
@@ -936,7 +938,7 @@ internal fun BackupRows(state: ShellState, version: String) {
     Action(s.backupBackUp, s.backupBackUpDetail, TmIcons.Download) {
         scope.launch {
             val file = FilePicker.save(s.backupSaveTitle, backups.fileName(), "json") ?: return@launch
-            val saved = withContext(Dispatchers.IO) { runCatching { file.writeText(backups.export()) }.isSuccess }
+            val saved = withContext(Dispatchers.IO) { runCatchingCancellable { file.writeText(backups.export()) }.isSuccess }
             toast(if (saved) s.backupSavedTo(file.absolutePath) else s.backupFailed, if (saved) ToastKind.Success else ToastKind.Error)
         }
     }
@@ -1059,7 +1061,7 @@ internal fun TroubleshootingRows(state: ShellState) {
             }
             val file = FilePicker.save(s.logsSaveTitle, LogExport.fileName(), "txt") ?: return@launch
             val saved = withContext(Dispatchers.IO) {
-                runCatching {
+                runCatchingCancellable {
                     val known = LogExport.knownNames(settings, state.watched)
                     file.writeText(LogExport.report(desktopFeedbackFacts(), lines, known))
                 }.isSuccess
@@ -1202,7 +1204,7 @@ internal fun AboutRows(state: ShellState, version: String, onShowAbout: () -> Un
         modifier = Modifier.padding(start = SETTING_INSET, end = SETTING_INSET, top = 12.dp),
     )
 
-    if (supporting) SupportPopup(onClose = { supporting = false }, onStarred = { Background.scope.launch { val _ = runCatching { settings.markSupportStarred() } } })
+    if (supporting) SupportPopup(onClose = { supporting = false }, onStarred = { Background.scope.launch { val _ = runCatchingCancellable { settings.markSupportStarred() }.logFailure("SettingsPages", "settings.markSupportStarred") } })
 }
 
 /**

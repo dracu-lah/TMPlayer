@@ -54,10 +54,10 @@ class UpdateScheduler(
     suspend fun run() {
         // What the last session learned, so the version line can say "Up to date" before the
         // first check of this launch.
-        runCatching { prefs.lastCheck() }.getOrDefault(0L).takeIf { it > 0L }?.let(Updates::noteAnswered)
+        runCatchingCancellable { prefs.lastCheck() }.getOrDefault(0L).takeIf { it > 0L }?.let(Updates::noteAnswered)
         delay(FIRST_CHECK_DELAY_MS)
         while (true) {
-            val _ = runCatching { checkIfDue() }
+            val _ = runCatchingCancellable { checkIfDue() }
             delay(REPEAT_MS)
         }
     }

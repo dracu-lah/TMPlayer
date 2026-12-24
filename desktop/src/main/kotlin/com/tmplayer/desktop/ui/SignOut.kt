@@ -34,6 +34,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.PressButton
 import com.tmplayer.ui.components.PressTonalButton
 import com.tmplayer.ui.components.TmAlertDialog
@@ -107,7 +109,7 @@ internal fun SignOutDialog(state: ShellState, onDismiss: () -> Unit, name: Strin
     var saving by remember { mutableStateOf<Job?>(null) }
     var size by remember { mutableLongStateOf(-1L) }
     LaunchedEffect(Unit) {
-        size = withContext(Dispatchers.IO) { DownloadIndex.bytesOnDisk(runCatching { settings.downloadsNow() }.getOrDefault(emptyList())) }
+        size = withContext(Dispatchers.IO) { DownloadIndex.bytesOnDisk(runCatchingCancellable { settings.downloadsNow() }.getOrDefault(emptyList())) }
     }
     // The profile the question named, when it was answered (SEC-04): a switch landing while the
     // backup is sent never has another profile signed out under this one's question.
@@ -376,17 +378,17 @@ internal suspend fun signOut(
     watched: WatchedStore? = null,
     bookmarks: BookmarkStore? = null,
 ) {
-    val downloads = runCatching { settings.downloadsNow() }.getOrDefault(emptyList())
-    if (deleteDownloads) downloads.forEach { val _ = runCatching { DownloadIndex.delete(settings, it) } }
+    val downloads = runCatchingCancellable { settings.downloadsNow() }.getOrDefault(emptyList())
+    if (deleteDownloads) downloads.forEach { val _ = runCatching { DownloadIndex.delete(settings, it) }.logFailure("SignOut", "DownloadIndex.delete") }
     // TDLib's logOut destroys its own files as well, so a large cache is not waited on for long.
-    val _ = runCatching { withTimeoutOrNull(CLEAR_CACHE_MS) { Td.clearMediaCache() } }
+    val _ = runCatchingCancellable { withTimeoutOrNull(CLEAR_CACHE_MS) { Td.clearMediaCache() } }
     // The viewer's own API pair goes with the account, unless this sign out is how a new one is taken up (HX112).
-    val _ = runCatching { Td.forgetApiPair(keepPending = true) }
+    val _ = runCatchingCancellable { Td.forgetApiPair(keepPending = true) }
     // Consent was the leaving account's to give: reporting stops, and a crash waiting to be asked
     // about goes, as on the phone. clearEverything turns the switch itself off.
     val _ = runCatching { com.tmplayer.desktop.DesktopCrashReports.stop() }
     val _ = runCatching { com.tmplayer.desktop.DesktopCrashReports.discardPending() }
-    val _ = runCatching { settings.clearEverything(keepDownloads = !deleteDownloads) }
+    val _ = runCatchingCancellable { settings.clearEverything(keepDownloads = !deleteDownloads) }.logFailure("SignOut", "settings.clearEverything")
     // What this account watched is its own as much as the preferences are, and it lives in a
     // file of its own, so it is cleared on its own, and so is Watch later, which shares it.
     val _ = watched?.let {

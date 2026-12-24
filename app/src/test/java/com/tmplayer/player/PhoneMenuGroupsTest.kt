@@ -30,8 +30,12 @@ class PhoneMenuGroupsTest {
         assertEquals(groups.sortedBy { order.indexOf(it) }, groups)
         assertEquals(PlayerMenuGroup.Top, groups.first())
         assertEquals(PlayerMenuGroup.Help, groups.last())
-        // Only the lock is under no header.
-        assertEquals(listOf(PhoneMenuEntry.LockScreen), everything().filter { PlayerMenu.phoneGroupOf(it) == PlayerMenuGroup.Top })
+        // The lock and the daily lines lead under no header, as on the television.
+        val daily = listOf(
+            PhoneMenuEntry.LockScreen, PhoneMenuEntry.Speed, PhoneMenuEntry.SleepTimer,
+            PhoneMenuEntry.MarkWatched, PhoneMenuEntry.AddToList,
+        )
+        assertEquals(daily, everything().filter { PlayerMenu.phoneGroupOf(it) == PlayerMenuGroup.Top })
     }
 
     @Test

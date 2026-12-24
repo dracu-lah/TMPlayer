@@ -1,5 +1,7 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.arrive
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -324,8 +326,8 @@ fun ShellNotices(state: ShellState, modifier: Modifier = Modifier) {
     if (SettingsStore.tipsDue(tour) && language == null && !whatsNew.showing && !playing && !state.updatePopup) {
         val scope = rememberCoroutineScope()
         com.tmplayer.ui.onboarding.TipsCard(
-            onShow = { scope.launch { val _ = runCatching { state.settings.openTour() } } },
-            onDismiss = { scope.launch { val _ = runCatching { state.settings.markTourSkipped() } } },
+            onShow = { scope.launch { val _ = runCatchingCancellable { state.settings.openTour() } } },
+            onDismiss = { scope.launch { val _ = runCatchingCancellable { state.settings.markTourSkipped() }.logFailure("LanguageAndFeedback", "settings.markTourSkipped") } },
             modifier = modifier.widthIn(max = 640.dp),
         )
     }

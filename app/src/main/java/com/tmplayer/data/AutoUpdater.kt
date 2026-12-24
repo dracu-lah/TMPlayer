@@ -60,7 +60,7 @@ object AutoUpdater {
         waiting = Background.scope.launch {
             delay(AutoInstall.IDLE_MS + 1_000L)
             // The look itself outlives this job: coming back mid-download must not cut it short.
-            Background.scope.launch { runCatching { runIfDue(app) }.onFailure { Logger.w(TAG, "automatic update failed", it) } }
+            Background.scope.launch { runCatchingCancellable { runIfDue(app) }.onFailure { Logger.w(TAG, "automatic update failed", it) } }
         }
     }
 

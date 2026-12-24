@@ -294,6 +294,6 @@ object HistoryEdits {
         settings.noteResumeRemovals(ids.filter { "resume_$it" !in taken }, at)
 
     internal suspend fun pushLater(settings: SettingsStore, changed: Boolean) {
-        if (changed && runCatching { settings.resumeSyncNow() }.getOrDefault(false)) ResumeSync.pushSoon(settings)
+        if (changed && runCatchingCancellable { settings.resumeSyncNow() }.getOrDefault(false)) ResumeSync.pushSoon(settings)
     }
 }

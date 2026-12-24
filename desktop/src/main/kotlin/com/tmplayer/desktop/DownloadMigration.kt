@@ -6,6 +6,8 @@ import com.tmplayer.data.ResumeRecord
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.TdFiles
 import com.tmplayer.data.Td
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.i18n.L
 import com.tmplayer.platform.Logger
 import com.tmplayer.platform.NoTransferNotifier
@@ -82,8 +84,8 @@ class DownloadMigration(
     private suspend fun runFor(by: com.tmplayer.data.AccountStamp): Outcome? {
         fun ownerOpen() = !switchStop && mayAct(by)
         if (!ownerOpen()) return null
-        if (runCatching { settings.downloadsMigratedNow() }.getOrDefault(true)) return null
-        val legacy = runCatching { settings.downloadsNow() }.getOrDefault(emptyList()).filter { it.localPath == null }
+        if (runCatchingCancellable { settings.downloadsMigratedNow() }.getOrDefault(true)) return null
+        val legacy = runCatchingCancellable { settings.downloadsNow() }.getOrDefault(emptyList()).filter { it.localPath == null }
         val dir = downloadsDir(by.folder)
 
         // Which of them can move now: resolved against this session, and whole.
@@ -92,7 +94,7 @@ class DownloadMigration(
         for (record in legacy) {
             // A stored id can name another video's file now: with no proof nothing moves, and the
             // next launch asks again.
-            val id = runCatching {
+            val id = runCatchingCancellable {
                 files.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes)
             }.getOrNull()
             if (id == null) {
@@ -100,12 +102,12 @@ class DownloadMigration(
                 continue
             }
             if (runCatching { availability(id) }.getOrNull() != LocalFileAvailability.Complete) continue
-            val path = runCatching { files.localPathAnyway(id) }.getOrNull() ?: continue
+            val path = runCatchingCancellable { files.localPathAnyway(id) }.getOrNull() ?: continue
             ready += record to (id to File(path))
         }
         if (!ownerOpen()) return null
         if (ready.isEmpty()) {
-            if (unproven == 0) { val _ = runCatching { settings.markDownloadsMigrated() } }
+            if (unproven == 0) { val _ = runCatchingCancellable { settings.markDownloadsMigrated() }.logFailure("DownloadMigration", "settings.markDownloadsMigrated") }
             return null
         }
 
@@ -135,9 +137,9 @@ class DownloadMigration(
                 kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable + com.tmplayer.data.AccountAddress(by.folder)) {
                     settings.setDownloadPath(record.chatId, record.messageId, target.absolutePath)
                 }
-                val _ = runCatching { settings.forgetCachedVideo(record.chatId, record.messageId) }
+                val _ = runCatchingCancellable { settings.forgetCachedVideo(record.chatId, record.messageId) }.logFailure("DownloadMigration", "settings.forgetCachedVideo")
                 // TDLib's copy is told gone only on the owner's own client (invariant 3).
-                if (mayAct(by)) { val _ = runCatching { files.deleteFile(id) } }
+                if (mayAct(by)) { val _ = runCatchingCancellable { files.deleteFile(id) }.logFailure("DownloadMigration", "deleteFile") }
                 moved++
             } catch (e: CancellationException) {
                 note.cancel(NOTIFY_ID)
@@ -148,7 +150,7 @@ class DownloadMigration(
             }
             done = before + src.length().coerceAtLeast(0)
         }
-        if (left == 0 && unproven == 0) { val _ = runCatching { settings.markDownloadsMigrated() } }
+        if (left == 0 && unproven == 0) { val _ = runCatchingCancellable { settings.markDownloadsMigrated() }.logFailure("DownloadMigration", "settings.markDownloadsMigrated") }
         val body = L.downloadsMigrated(moved, dir.toString())
         if (moved > 0) {
             com.tmplayer.desktop.os.ProfileOutside.asOwner(by) { note.complete(NOTIFY_ID, L.downloadsMoved, body, TransferNotifier.OpenTarget.Folder(dir.absolutePath)) }

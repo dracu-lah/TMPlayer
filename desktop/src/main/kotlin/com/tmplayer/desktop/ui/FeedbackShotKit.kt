@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import com.tmplayer.data.FeedbackShots
 import com.tmplayer.data.Shot
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.desktop.os.FilePicker
 import com.tmplayer.platform.Logger
 import com.tmplayer.ui.components.ShotKit
@@ -131,7 +132,7 @@ fun rememberShotKit(): ShotKit {
         object : ShotKit {
             override fun pick(max: Int, onPicked: (List<Shot?>) -> Unit) {
                 scope.launch {
-                    val files = runCatching { FilePicker.openImages(title, max + 1) }.getOrDefault(emptyList())
+                    val files = runCatchingCancellable { FilePicker.openImages(title, max + 1) }.getOrDefault(emptyList())
                     val shots = withContext(Dispatchers.IO) {
                         files.take(max + 1).map { file -> DesktopShotCodec.read(file)?.let { DesktopShotCodec.prepare(it) } }
                     }

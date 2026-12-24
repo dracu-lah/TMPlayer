@@ -14,6 +14,7 @@ import com.tmplayer.data.MediaItem
 import com.tmplayer.data.PostComments
 import com.tmplayer.data.Td
 import com.tmplayer.data.VideoPage
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.i18n.L
 import com.tmplayer.ui.components.SlowAnswer
 import dev.g000sha256.tdl.TdlClient
@@ -147,7 +148,7 @@ fun rememberCommentCount(item: MediaItem): Int {
             if (!kept.stale) return@produceState
         }
         val session = Td.awaitConnectedSessionOrNull() ?: return@produceState
-        value = runCatching {
+        value = runCatchingCancellable {
             PageQueries.cache.fetch(key) { PostComments.count(session.client, item.chatId, item.messageId) }
         }.getOrDefault(kept?.data ?: 0)
     }

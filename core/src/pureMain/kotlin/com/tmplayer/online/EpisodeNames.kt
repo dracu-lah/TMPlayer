@@ -3,6 +3,7 @@ package com.tmplayer.online
 import com.tmplayer.data.EpisodeSteps
 import com.tmplayer.data.EpisodeTag
 import com.tmplayer.data.MediaItem
+import com.tmplayer.data.runCatchingCancellable
 
 /**
  * The player's episode labels with the providers' episode names in them, where online lookups
@@ -26,7 +27,7 @@ object EpisodeNames {
 
     /** [tag] with the provider's name for the episode, else as it was. */
     suspend fun named(tag: EpisodeTag, item: MediaItem?, online: OnlineMetadata): EpisodeTag {
-        val name = runCatching { (online.lookup(queryFor(tag, item)) as? MetaResult.Found)?.info?.episode }
+        val name = runCatchingCancellable { (online.lookup(queryFor(tag, item)) as? MetaResult.Found)?.info?.episode }
             .getOrNull()
             ?.takeIf { it.season == tag.season && it.number == tag.episode }
             ?.name

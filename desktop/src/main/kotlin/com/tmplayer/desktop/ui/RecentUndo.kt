@@ -1,6 +1,7 @@
 package com.tmplayer.desktop.ui
 
 import com.tmplayer.data.SettingsStore
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.platform.Background
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -20,11 +21,11 @@ internal fun clearRecentWithUndo(
     undoLabel: String,
 ) {
     Background.scope.launch {
-        val before = runCatching { settings.recentSearches.first() }.getOrDefault(emptyList())
+        val before = runCatchingCancellable { settings.recentSearches.first() }.getOrDefault(emptyList())
         if (before.isEmpty()) return@launch
-        if (runCatching { settings.clearRecentSearches() }.isFailure) return@launch
+        if (runCatchingCancellable { settings.clearRecentSearches() }.isFailure) return@launch
         undoToast(said, undoLabel) {
-            Background.scope.launch { val _ = runCatching { settings.restoreRecentSearches(before) } }
+            Background.scope.launch { val _ = runCatchingCancellable { settings.restoreRecentSearches(before) } }
         }
     }
 }

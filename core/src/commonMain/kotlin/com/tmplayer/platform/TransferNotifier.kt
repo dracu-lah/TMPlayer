@@ -190,8 +190,7 @@ class CoalescingTransferNotifier(
 
     /** Called with [lock] held. */
     private fun publishAggregate() {
-        val sized = tracked.values.filter { it.total != null }
-        _aggregate.value = byteWeighted(sized.map { it.done to it.total!! })
+        _aggregate.value = byteWeighted(tracked.values.mapNotNull { row -> row.total?.let { row.done to it } })
     }
 
     companion object {

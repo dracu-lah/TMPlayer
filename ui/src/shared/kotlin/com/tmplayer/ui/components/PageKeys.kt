@@ -29,6 +29,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.HintIds
 import com.tmplayer.data.SettingsStore
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.nav.BackHandler
 import com.tmplayer.ui.theme.Tv
@@ -237,7 +239,7 @@ class PageTiles(internal val settings: SettingsStore? = null) {
     internal suspend fun arrived() {
         if (told) return
         told = true
-        val _ = runCatching { settings?.markHintSeen(HintIds.PAGE_KEY_ARRIVED) }
+        val _ = runCatchingCancellable { settings?.markHintSeen(HintIds.PAGE_KEY_ARRIVED) }.logFailure("PageKeys", "settings.markHintSeen")
     }
 }
 
