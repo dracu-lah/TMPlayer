@@ -85,7 +85,8 @@ object ChatSearch {
     fun spellings(raw: String): List<String> {
         val typed = clean(raw)
         if (typed.isEmpty()) return emptyList()
-        val words = Fuzzy.tokens(typed)
+        // The query goes as typed; its words never folded beyond their accents ([Fuzzy.serverWords]).
+        val words = Fuzzy.serverWords(typed)
         // Telegram's search ignores case, so two spellings that differ only by it are one question.
         val out = LinkedHashMap<String, String>()
         fun ask(spelling: String) {
@@ -107,40 +108,36 @@ object ChatSearch {
      * Asked even after the words as typed found something (HX98), since a release-named file is
      * one word to Telegram and only these find it. Nothing for one word.
      */
-    fun releaseSpellings(raw: String): List<String> = GlobalSearch.variants(Fuzzy.tokens(clean(raw)).joinToString(" "))
+    fun releaseSpellings(raw: String): List<String> = GlobalSearch.variants(clean(raw))
 
     /**
      * Whether [text] answers [raw] the strict way, for the matches found here: every word of the
      * query starts a word of the text, in any order. Case, accents, dots, underscores, dashes and
-     * plus signs do not count ([Fuzzy.normalize]).
+     * plus signs do not count ([Fuzzy.normalize]), nor do vowel signs left out or words written
+     * together; a typo does.
      */
-    fun matches(text: String, raw: String): Boolean {
-        val words = Fuzzy.tokens(raw)
-        if (words.isEmpty()) return false
-        val have = Fuzzy.tokens(text)
-        if (have.isEmpty()) return false
-        return words.all { word -> have.any { it.startsWith(word) } }
-    }
+    fun matches(text: String, raw: String): Boolean = Fuzzy.starts(Fuzzy.fold(text), Fuzzy.Prepared(raw))
 
     /** [matches] over everything a search inside a chat is matched against ([MediaItem.searchText]). */
-    fun matches(item: MediaItem, raw: String): Boolean = matches(item.searchText, raw)
+    fun matches(item: MediaItem, raw: String): Boolean = Fuzzy.starts(item.searchFolded, Fuzzy.prepare(raw))
 
     /**
      * The videos of [chatId] (and [topicId], 0 for all) among [known] that answer [raw], best first,
      * each once by message id. What is already loaded, so it is shown before Telegram answers.
      */
     fun local(known: List<MediaItem>, chatId: Long, raw: String, topicId: Int = 0): List<MediaItem> {
-        if (Fuzzy.tokens(raw).isEmpty()) return emptyList()
+        val prepared = Fuzzy.prepare(raw)
+        if (prepared.plain.isEmpty()) return emptyList()
         val mine = known.asSequence()
             .filter { it.chatId == chatId && (topicId == 0 || it.topicId == topicId) }
             .distinctBy { it.messageId }
-            .filter { matches(it, raw) }
+            .filter { Fuzzy.starts(it.searchFolded, prepared) }
             .toList()
         return rank(mine, raw)
     }
 
     /** Telegram's answer ranked against what was typed, dropping what does not answer it at all. */
-    fun rank(items: List<MediaItem>, raw: String): List<MediaItem> = Fuzzy.rank(items, raw) { it.searchText }
+    fun rank(items: List<MediaItem>, raw: String): List<MediaItem> = Fuzzy.rankVideos(items, raw)
 
     /**
      * Pages of several spellings as one answer: each message once, ranked against what was typed,

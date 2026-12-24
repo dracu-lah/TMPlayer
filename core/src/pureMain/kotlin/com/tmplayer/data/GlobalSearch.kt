@@ -138,6 +138,11 @@ data class SearchQuery(
 
     val isEmpty: Boolean get() = server.isEmpty()
 
+    /** What names are held to on the device, read once for all of them ([GlobalSearch.matchesLocally]). */
+    internal val prepared: Fuzzy.Prepared by lazy {
+        Fuzzy.prepare(if (filterOnly) server else titleWords.joinToString(" "))
+    }
+
     companion object {
         /**
          * The quality a word names. Not "hd": it is in "HDRip", "HDTV" and "HDR", and as a word on
@@ -397,7 +402,7 @@ object GlobalSearch {
      * and by dots, the way release names are written. Nothing for one word.
      */
     fun variants(server: String): List<String> {
-        val words = Fuzzy.tokens(server)
+        val words = Fuzzy.serverWords(server)
         if (words.size < 2) return emptyList()
         return listOf(words.joinToString("_"), words.joinToString("."))
     }
@@ -812,7 +817,9 @@ object GlobalSearch {
     fun localChats(chats: List<ChatSummary>, query: String, favourites: Set<Long> = emptySet()): List<ChatSummary> {
         val text = clean(query)
         if (text.isBlank()) return emptyList()
-        val scored = chats.map { it to Fuzzy.score(it.title, text) }.filter { it.second > 0 }
+        val prepared = Fuzzy.prepare(text)
+        // Words of nothing but marks or emoji are no words: every chat answers them.
+        val scored = chats.map { it to if (prepared.words.isEmpty()) 1 else Fuzzy.score(Fuzzy.fold(it.title), prepared) }.filter { it.second > 0 }
         return scored.sortedWith(
             compareByDescending<Pair<ChatSummary, Int>> { it.second }.thenByDescending { it.first.id in favourites },
         ).map { it.first }
@@ -824,13 +831,14 @@ object GlobalSearch {
      * [Fuzzy] folds case, accents, dots, underscores and dashes, and forgives a typo.
      */
     fun matchesLocally(item: MediaItem, query: SearchQuery, names: List<String> = emptyList()): Boolean {
-        if (query.filterOnly) {
-            val token = query.server
-            return Fuzzy.score(item.searchText, token) > 0
-        }
-        val text = query.titleWords.joinToString(" ").ifBlank { return false }
-        val fields = listOf(SeriesShelf.tileTitle(item), item.fileName, item.searchText) + names
-        return fields.any { it.isNotBlank() && Fuzzy.score(it, text) > 0 }
+        val prepared = query.prepared
+        if (query.filterOnly) return Fuzzy.score(item.searchFolded, prepared) > 0
+        if (prepared.words.isEmpty()) return false
+        // The file name is a line of the search text, so it is not asked on its own.
+        if (Fuzzy.score(item.searchFolded, prepared) > 0) return true
+        val tile = SeriesShelf.tileTitle(item)
+        if (tile.isNotBlank() && tile != item.fileName && Fuzzy.score(item.foldedTitle(tile), prepared) > 0) return true
+        return names.any { it.isNotBlank() && Fuzzy.score(Fuzzy.fold(it), prepared) > 0 }
     }
 
     /**
