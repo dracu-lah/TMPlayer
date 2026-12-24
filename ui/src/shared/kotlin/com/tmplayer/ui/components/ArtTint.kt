@@ -120,13 +120,20 @@ fun averageArtPixels(pixels: IntArray, count: Int = pixels.size): Color? {
     return Color(rOut.coerceIn(0f, 1f), gOut.coerceIn(0f, 1f), bOut.coerceIn(0f, 1f), 1f)
 }
 
+/** Each picture's average, read once and kept as long as the picture itself lives, never the picture. */
+private val artAverages = java.util.Collections.synchronizedMap(java.util.WeakHashMap<ImageBitmap, Color>())
+
 /**
  * Averages [bitmap] safely: reads the whole buffer when it is small (such as [ArtBackdrop]'s 32 px
  * field) and samples a 16x16 grid row-by-row for larger bitmaps so memory stays bounded. Returns
  * null on decode/read failure or empty dimensions.
+ *
+ * Read once per picture: a hardware picture has to be copied whole into software to be read, which
+ * a page opened again, or a card scrolled back into view, must not pay for a second time.
  */
 fun averageArtBitmap(bitmap: ImageBitmap?): Color? {
     if (bitmap == null || bitmap.width <= 0 || bitmap.height <= 0) return null
+    artAverages[bitmap]?.let { return it }
     return runCatching {
         val readable = bitmap.asSoftware()
         val w = readable.width
@@ -152,7 +159,7 @@ fun averageArtBitmap(bitmap: ImageBitmap?): Color? {
             }
             averageArtPixels(samples, out)
         }
-    }.getOrNull()
+    }.getOrNull()?.also { artAverages[bitmap] = it }
 }
 
 /**
