@@ -678,12 +678,31 @@ internal fun BrowseScreen(
     // Nor while the viewer is on the search line (D1): each typed letter changes the list's first
     // chat, and pulling the focus to that row closed the keyboard after one letter.
     var searchRowFocused by remember { mutableStateOf(false) }
-    val listMayTakeFocus: () -> Boolean = { !chipsFocused && !tvBarHasFocus && !searchRowFocused }
+    // Nor while it is on the Chats page's folder rail, where OK changes the list beside it.
+    var railFocused by remember { mutableStateOf(false) }
+    val listMayTakeFocus: () -> Boolean = { !chipsFocused && !tvBarHasFocus && !searchRowFocused && !railFocused }
+    // The folders the Chats page offers. With any of them the five filters fold into one chip, and
+    // a television lists the folders down a rail rather than along the chips (FD-F).
+    val shownFolders = com.tmplayer.ui.browse.chipFolders(folders, com.tmplayer.ui.browse.HiddenFolders.ids)
     // The Chats page's chips: the order, All chats, the viewer's Telegram folders, then TMPlayer's
     // own filters (chatPageChips). A folder chip narrows the chats this page lists to that folder.
-    val chatChips: @Composable (BrowseSection) -> Unit = { section ->
+    val chatChips: @Composable (BrowseSection, BrowseInsets) -> Unit = { section, insets ->
         val marks = com.tmplayer.ui.components.rememberFolderMarks(remember(folders) { com.tmplayer.ui.browse.chipFolders(folders) }, homeLayout.folderMarks)
-        ChipRow(
+        if (section.isChats && shownFolders.isNotEmpty()) {
+            FoldedChatChips(
+                folders = shownFolders,
+                marks = marks,
+                choice = ChatPageChoice(chatFilter, chatFolder),
+                sort = chatSort,
+                insets = insets,
+                onFocus = { chipsFocused = it },
+                onSort = pickSort,
+                onPick = {
+                    pickChatChip(it)
+                    onPickTab(BrowseSection.of(BrowseTab.Chats))
+                },
+            )
+        } else ChipRow(
             insets = insets,
             onFocus = { chipsFocused = it },
             chips = buildList {
@@ -1017,105 +1036,173 @@ internal fun BrowseScreen(
                             }
                         }
                     } else {
-                        if (!touch) {
-                            val chatActions: @Composable () -> Unit = {
-                                // Refresh is in the account's menu on the top bar.
-                                // Stars are added one at a time from a menu, so the only way back
-                                // from a tab full of them is here, beside the tab they fill.
-                                if (tab == BrowseSection.of(BrowseTab.Favorites) && favorites.isNotEmpty()) {
-                                    HeaderAction(
-                                        label = s.browseClearFavourites,
-                                        icon = TmIcons.Close,
-                                        onClick = { confirmClearFavorites = true },
-                                    )
-                                }
+                        val rail = !touch && tab.onChatsPage && shownFolders.isNotEmpty()
+                        val railChosen = remember { FocusRequester() }
+                        val listFirst = remember { FocusRequester() }
+                        // Folders that arrive, or go, with the remote on the chips or the rail hand it
+                        // on; anywhere else it stays where it stands.
+                        val chipsHeld = remember(rail) { chipsFocused }
+                        val railHeld = remember(rail) { railFocused }
+                        LaunchedEffect(rail) {
+                            if (rail && chipsHeld) {
+                                chipsFocused = false
+                                withFrameNanos { }
+                                val _ = runCatching { railChosen.requestFocus() }
+                            } else if (!rail && railHeld) {
+                                railFocused = false
+                                withFrameNanos { }
+                                val _ = runCatching { listFirst.requestFocus() }
                             }
-                            // The top bar names the page; the search line carries its buttons.
-                            Spacer(Modifier.height(4.dp))
-                            SearchRow(query = query, placeholder = if (tab.onChatsPage) s.searchAllChats else s.browseSearchChats, insets = insets, onQuery = { query = it }, actions = chatActions, onFocusChange = { searchRowFocused = it })
-                            Spacer(Modifier.height(if (tab.onChatsPage) 4.dp else 20.dp))
                         }
-                        // Up from the top of the list reaches the chips, and Up again the search.
-                        if (tab.onChatsPage) chatChips(tab)
-
-                        // The Chats page's words find videos too, under the chats (CH-1). A phone's
-                        // Chats search is the search page itself.
-                        val videos = if (!touch && tab.onChatsPage) {
-                            tvChatsVideoRows(
-                                query = query,
-                                filter = chatFilter,
-                                folder = chatFolder,
-                                source = videoSearch,
-                                onSearched = onSearched,
-                                chats = data.chats,
-                                watch = homeWatch,
-                                pageOpen = details.top != null || held != null,
-                                onOpenMedia = openMedia,
-                                onPlayMedia = onPlayMedia,
-                                onOpenChat = onOpenChat,
-                                onMessage = onMessage,
-                                onDownloadSeason = downloadFromSearch,
-                            )
-                        } else {
-                            emptyList()
+                        // A folder opened from the rail: the remote goes to its first chat once listed.
+                        var entering by remember { mutableStateOf<ChatPageChoice?>(null) }
+                        LaunchedEffect(entering, chatChoice) {
+                            if (entering == null || entering != chatChoice) return@LaunchedEffect
+                            repeat(2) { withFrameNanos { } }
+                            val _ = runCatching { listFirst.requestFocus() }
+                            entering = null
                         }
-
-                        if (visible.isEmpty() && videos.isEmpty()) {
-                            EmptyTab(
-                                tab,
-                                query,
-                                chatFilter,
-                                folderRead = chatFolder?.let { folderStatus.read(it) },
-                                noneAdded = rememberFolderNoneAdded(chatFolder),
-                                chats = data.chatsFor(tab),
-                                onRetryFolders = onRetryFolders,
-                                onGoToChats = goToChats,
-                            )
-                        } else {
-                            // A first run's chat list says how to get a first video in (CP42).
-                            if (query.isBlank() && tab != BrowseSection.of(BrowseTab.Saved)) {
-                                FirstVideoTip(
-                                    nothingPlayed = continueWatching.isEmpty() && watchedHistory.isEmpty(),
-                                    start = insets.start,
-                                    end = insets.end,
+                        val outer = insets
+                        val largeText = LocalDensity.current.fontScale >= RAIL_LARGE_TEXT
+                        Row(Modifier.fillMaxSize()) {
+                            if (rail) {
+                                ChatRail(
+                                    folders = shownFolders,
+                                    chats = data.chatsFor(tab),
+                                    choices = homeLayout.folderMarks,
+                                    folderStatus = folderStatus,
+                                    chosen = chatFolder,
+                                    chosenFocus = railChosen,
+                                    modifier = Modifier
+                                        .padding(start = outer.start, top = 4.dp, bottom = outer.bottom)
+                                        .onFocusChanged { railFocused = it.hasFocus },
+                                    onOpen = { id ->
+                                        if (id != chatFolder) {
+                                            val next = ChatPageChoice(chatFilter, id)
+                                            entering = next
+                                            pickChatChip(next)
+                                            true
+                                        } else if (visible.isNotEmpty()) {
+                                            runCatching { listFirst.requestFocus() }.isSuccess
+                                        } else {
+                                            // Nothing listed: the key goes on to the page's own button.
+                                            false
+                                        }
+                                    },
                                 )
                             }
-                            ChatSection(
-                                chats = visible,
-                                foot = videos,
-                                favorites = favorites,
-                                sort = chatSort,
-                                // Telegram's own list is ordered by recency: when the list below
-                                // is reordered (sorted by name), the recent non-archived chats
-                                // differ from its first rows and the strip brings them to the top;
-                                // when already in recency order, [jumpBackInShown] hides the strip
-                                // so the first rows are never listed twice (T2.11).
-                                recentChats = if (
-                                    tab.isChats &&
-                                    chatFilter == ChatFilter.All &&
-                                    chatFolder == null &&
-                                    query.isBlank()
-                                ) {
-                                    remember(data, tab) { data.chatsFor(tab).filterNot { it.isArchived }.take(RECENT_COUNT) }
+                            Column(Modifier.weight(1f).fillMaxHeight()) {
+                                val insets = if (rail) BrowseInsets(RAIL_GAP, outer.end, outer.top, outer.bottom) else outer
+                                if (!touch) {
+                                    val chatActions: @Composable () -> Unit = {
+                                        // Refresh is in the account's menu on the top bar.
+                                        // Stars are added one at a time from a menu, so the only way back
+                                        // from a tab full of them is here, beside the tab they fill.
+                                        if (tab == BrowseSection.of(BrowseTab.Favorites) && favorites.isNotEmpty()) {
+                                            HeaderAction(
+                                                label = s.browseClearFavourites,
+                                                icon = TmIcons.Close,
+                                                onClick = { confirmClearFavorites = true },
+                                            )
+                                        }
+                                    }
+                                    // The top bar names the page; the search line carries its buttons.
+                                    Spacer(Modifier.height(4.dp))
+                                    SearchRow(query = query, placeholder = if (tab.onChatsPage) s.searchAllChats else s.browseSearchChats, insets = insets, onQuery = { query = it }, actions = chatActions, onFocusChange = { searchRowFocused = it })
+                                    Spacer(Modifier.height(if (tab.onChatsPage) 4.dp else 20.dp))
+                                }
+                                // Up from the top of the list reaches the chips, and Up again the search.
+                                if (tab.onChatsPage) chatChips(tab, insets)
+
+                                // The Chats page's words find videos too, under the chats (CH-1). A phone's
+                                // Chats search is the search page itself.
+                                val videos = if (!touch && tab.onChatsPage) {
+                                    tvChatsVideoRows(
+                                        query = query,
+                                        filter = chatFilter,
+                                        folder = chatFolder,
+                                        source = videoSearch,
+                                        onSearched = onSearched,
+                                        chats = data.chats,
+                                        watch = homeWatch,
+                                        pageOpen = details.top != null || held != null,
+                                        onOpenMedia = openMedia,
+                                        onPlayMedia = onPlayMedia,
+                                        onOpenChat = onOpenChat,
+                                        onMessage = onMessage,
+                                        onDownloadSeason = downloadFromSearch,
+                                    )
                                 } else {
                                     emptyList()
-                                },
-                                insets = insets,
-                                autoFocus = !touch,
-                                mayTakeFocus = listMayTakeFocus,
-                                query = query,
-                                onOpenChat = onOpenChat,
-                                onHold = { chatMenu = it },
-                                launchChatId = launchChatId,
-                                paging = chatPaging,
-                                onMoreChats = onMoreChats,
-                                starMode = starMode,
-                                onStar = { chat ->
-                                    justStarred = if (chat.id in favorites) null else chat.id
-                                    onToggleFavorite(chat)
-                                },
-                                onStarDone = { starMode = false },
-                            )
+                                }
+
+                                if (visible.isEmpty() && videos.isEmpty()) {
+                                    // A filter that leaves nothing of a folder says the filter's words, not that the folder is empty.
+                                    val filteredOut = chatFolder != null && chatFilter != ChatFilter.All && data.chats.any { chatFolder in it.folderIds }
+                                    // Beside the rail, an empty folder's button waits to be walked to rather
+                                    // than taking the remote off the rail or the pills.
+                                    val emptyTakesFocus = remember(rail, chatFolder, chatFilter) { !rail || (!railFocused && !chipsFocused) }
+                                    EmptyTab(
+                                        tab,
+                                        query,
+                                        chatFilter,
+                                        folderRead = chatFolder?.takeUnless { filteredOut }?.let { folderStatus.read(it) },
+                                        noneAdded = rememberFolderNoneAdded(chatFolder.takeUnless { filteredOut }),
+                                        chats = data.chatsFor(tab),
+                                        onRetryFolders = onRetryFolders,
+                                        onGoToChats = goToChats,
+                                        takeFocus = emptyTakesFocus,
+                                    )
+                                } else {
+                                    // A first run's chat list says how to get a first video in (CP42).
+                                    if (query.isBlank() && tab != BrowseSection.of(BrowseTab.Saved)) {
+                                        FirstVideoTip(
+                                            nothingPlayed = continueWatching.isEmpty() && watchedHistory.isEmpty(),
+                                            start = insets.start,
+                                            end = insets.end,
+                                        )
+                                    }
+                                    // A folder picked on the rail lists from its own top.
+                                    key(if (rail) chatFolder else null) { ChatSection(
+                                        first = listFirst,
+                                        columns = if (rail && largeText) 1 else TV_CHAT_COLUMNS,
+                                        chats = visible,
+                                        foot = videos,
+                                        favorites = favorites,
+                                        sort = chatSort,
+                                        // Telegram's own list is ordered by recency: when the list below
+                                        // is reordered (sorted by name), the recent non-archived chats
+                                        // differ from its first rows and the strip brings them to the top;
+                                        // when already in recency order, [jumpBackInShown] hides the strip
+                                        // so the first rows are never listed twice (T2.11).
+                                        recentChats = if (
+                                            tab.isChats &&
+                                            chatFilter == ChatFilter.All &&
+                                            chatFolder == null &&
+                                            query.isBlank()
+                                        ) {
+                                            remember(data, tab) { data.chatsFor(tab).filterNot { it.isArchived }.take(RECENT_COUNT) }
+                                        } else {
+                                            emptyList()
+                                        },
+                                        insets = insets,
+                                        autoFocus = !touch,
+                                        mayTakeFocus = listMayTakeFocus,
+                                        query = query,
+                                        onOpenChat = onOpenChat,
+                                        onHold = { chatMenu = it },
+                                        launchChatId = launchChatId,
+                                        paging = chatPaging,
+                                        onMoreChats = onMoreChats,
+                                        starMode = starMode,
+                                        onStar = { chat ->
+                                            justStarred = if (chat.id in favorites) null else chat.id
+                                            onToggleFavorite(chat)
+                                        },
+                                        onStarDone = { starMode = false },
+                                    ) }
+                                }
+                            }
                         }
                     }
                 }
@@ -2371,7 +2458,8 @@ private fun SearchRow(
     }
 }
 
-private const val SORT_CHIP = "sort"
+internal const val SORT_CHIP = "sort"
+internal const val FILTER_CHIP = "filter"
 
 /** How wide the fade is at a chip row's scrolled ends on a television. */
 private val CHIP_EDGE_FADE = 40.dp
@@ -2445,7 +2533,7 @@ internal fun OrderChips(chips: List<OrderChip>, description: String, modifier: M
  * since it shows the order in use rather than one of several to pick).
  */
 @androidx.compose.runtime.Immutable
-private class ChipSpec(
+internal class ChipSpec(
     val key: String,
     val label: String,
     val icon: ImageVector,
@@ -2454,6 +2542,8 @@ private class ChipSpec(
     val description: String? = null,
     /** A Telegram folder's mark, drawn in [icon]'s place. */
     val mark: com.tmplayer.data.FolderMark? = null,
+    /** A phone draws it as a round chip with the icon alone; [description] then says what it is. */
+    val iconOnly: Boolean = false,
     val onClick: () -> Unit,
 )
 
@@ -2467,7 +2557,7 @@ private class ChipSpec(
  * list's first row comes back here.
  */
 @Composable
-private fun ChipRow(
+internal fun ChipRow(
     chips: List<ChipSpec>,
     insets: BrowseInsets,
     onFocus: (Boolean) -> Unit,
@@ -2564,7 +2654,8 @@ private fun ChipRowItems(
             }
             // The order is a different kind of control from the filters after it, so a hairline
             // sets it apart rather than letting it read as one more filter.
-            if (chip.key == SORT_CHIP) {
+            // With the filters folded into one chip there is no run of them to set apart.
+            if (chip.key == SORT_CHIP && chips.none { it.key == FILTER_CHIP }) {
                 Box(Modifier.width(1.dp).height(24.dp).background(Tone.outline))
             }
         }
@@ -2573,7 +2664,7 @@ private fun ChipRowItems(
 
 @Composable
 private fun TouchChip(chip: ChipSpec) {
-    TouchFilterChip(chip.label, chip.icon, chip.selected, chip.description, chip.mark, chip.onClick)
+    TouchFilterChip(chip.label, chip.icon, chip.selected, chip.description, chip.mark, chip.iconOnly, chip.onClick)
 }
 
 /**
@@ -2587,6 +2678,7 @@ internal fun TouchFilterChip(
     selected: Boolean,
     description: String? = null,
     mark: com.tmplayer.data.FolderMark? = null,
+    iconOnly: Boolean = false,
     onClick: () -> Unit,
 ) {
     // A pick cross-fades the chip into its chosen colours rather than switching them, and the chip
@@ -2611,16 +2703,20 @@ internal fun TouchFilterChip(
         selectedFill = if (sliding) Color.Transparent else scheme.secondaryContainer,
         // A chip taken is felt; pressing the one already chosen is not news.
         onClick = { if (!selected) toggleTick(true); onClick() },
-        label = { M3Text(label, maxLines = 1) },
+        label = {
+            if (iconOnly) {
+                com.tmplayer.ui.components.SelectableIcon(icon, selected = selected, tint = glyph, size = 18.dp)
+            } else {
+                M3Text(label, maxLines = 1)
+            }
+        },
         // A pill, like the television's chips and every other chip in the app.
         shape = CircleShape,
-        leadingIcon = {
-            // The chosen chip's glyph fills in with a drop, as the bar's do.
-            if (mark != null) {
-                com.tmplayer.ui.components.FolderMarkTile(mark, 20.dp)
-            } else {
-                com.tmplayer.ui.components.SelectableIcon(icon, selected = selected, tint = glyph, size = 18.dp)
-            }
+        // The chosen chip's glyph fills in with a drop, as the bar's do.
+        leadingIcon = when {
+            iconOnly -> null
+            mark != null -> ({ com.tmplayer.ui.components.FolderMarkTile(mark, 20.dp) })
+            else -> ({ com.tmplayer.ui.components.SelectableIcon(icon, selected = selected, tint = glyph, size = 18.dp) })
         },
         colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
             containerColor = Color.Transparent,
@@ -2829,6 +2925,10 @@ internal fun ChatSection(
     listState: LazyListState = com.tmplayer.ui.components.rememberAheadListState(column = true),
     /** Full width lines under the last chat: the videos of the Chats search (CH-1). */
     foot: List<FootRow> = emptyList(),
+    /** Stands on the first chat or tile; the folder rail moves the remote to it. */
+    first: FocusRequester = remember { FocusRequester() },
+    /** The television's columns of chats. */
+    columns: Int = TV_CHAT_COLUMNS,
 ) {
     val s = LocalStrings.current
     val rowsAreFullBleed = isTouch()
@@ -2836,7 +2936,6 @@ internal fun ChatSection(
     val starring = starMode && rowsAreFullBleed
     // Around the strip's tiles, for the television's focus scale. A phone does not grow them.
     val clearance = if (rowsAreFullBleed) 0.dp else Tv.FocusClearance
-    val first = remember { FocusRequester() }
     // The rows a Page or Channel key, or the first Back from deep in the list, can land on (WP-12).
     val chatContext = androidx.compose.ui.platform.LocalContext.current
     val pageTiles = com.tmplayer.ui.components.rememberPageTiles(
@@ -2983,7 +3082,7 @@ internal fun ChatSection(
         when {
             twoColumns -> StepList(rowsState) {
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(TV_CHAT_COLUMNS),
+                    columns = GridCells.Fixed(columns),
                     state = rowsState,
                     modifier = Modifier.fillMaxSize().glideJumps(horizontal = false).keepTopInSight(rowsState).dropStaleArrowRepeats().pageKeys(rowsState, pageTiles),
                     // The television's rows are cards, with room on every side to grow a border.
@@ -3510,6 +3609,8 @@ private fun EmptyTab(
     onGoToChats: (() -> Unit)? = null,
     noneAdded: FolderNoneAdded? = null,
     chats: List<ChatSummary> = emptyList(),
+    /** False leaves the remote where it is rather than on the page's button. */
+    takeFocus: Boolean = true,
 ) {
     val s = LocalStrings.current
     val context = LocalContext.current
@@ -3548,6 +3649,7 @@ private fun EmptyTab(
             BigEmpty(
                 message,
                 icon = icon,
+                takeFocus = takeFocus,
                 actionLabel = s.browseAddFolder,
                 onAction = { noneAdded?.let { addWholeFolder(SettingsStore(context), it, folderToast) } },
                 secondLabel = s.pickerChooseChats,
@@ -3564,10 +3666,10 @@ private fun EmptyTab(
                 takeFocus = false,
             )
         com.tmplayer.ui.browse.EmptyTabNext.ReadFoldersAgain ->
-            BigEmpty(message, icon = icon, actionLabel = s.commonTryAgain, onAction = onRetryFolders)
+            BigEmpty(message, icon = icon, takeFocus = takeFocus, actionLabel = s.commonTryAgain, onAction = onRetryFolders)
         com.tmplayer.ui.browse.EmptyTabNext.GoToChats ->
-            BigEmpty(message, icon = icon, actionLabel = onGoToChats?.let { s.browseGoToChats }, onAction = onGoToChats)
-        com.tmplayer.ui.browse.EmptyTabNext.None -> BigEmpty(message, icon = icon)
+            BigEmpty(message, icon = icon, takeFocus = takeFocus, actionLabel = onGoToChats?.let { s.browseGoToChats }, onAction = onGoToChats)
+        com.tmplayer.ui.browse.EmptyTabNext.None -> BigEmpty(message, icon = icon, takeFocus = takeFocus)
     }
 }
 

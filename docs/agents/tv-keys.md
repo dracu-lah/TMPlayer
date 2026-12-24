@@ -178,6 +178,12 @@ Found while pinning the table (WP-69):
   under the line; OK on a folder searches it. With a folder chosen the pill carries its name and OK lets it
   go. "Search the rest of" the folder leads the count line, as "Search my other chats" does. No new key.
 
+- **The folder rail on Chats** (only with Telegram folders). Up and Down walk All chats and the
+  folders and read nothing; Down on the last stays. OK, or the key towards the list (Right, Left in a
+  right to left language), opens a folder and moves to its first chat; an empty one keeps the rail,
+  and pressing towards the list again reaches its button. The key away from the list does nothing.
+  Back and Up from the top behave as on the rest of the page. No new key.
+
 ## Who may claim a key today
 
 The test lists, per key, the source files that bind it. A file not on the list that starts binding

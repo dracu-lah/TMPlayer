@@ -254,23 +254,29 @@ val ChatFilter.chipLabel: String
 
 /**
  * What the Chats page's chips stand on: one of TMPlayer's filters, or one of the viewer's own
- * Telegram folders ([folder], with [filter] All). Written down as [key] in the one setting the
- * filter always used, so a build that knows no folder chip reads it back as All.
+ * Telegram folders ([folder]), inside which [filter] narrows further. Written down as [key] in the
+ * one setting the filter always used, so a build that knows no folder chip reads it back as All.
  */
 @androidx.compose.runtime.Immutable
 data class ChatPageChoice(val filter: ChatFilter = ChatFilter.All, val folder: Int? = null) {
-    val key: String get() = folder?.let(::folderKey) ?: filter.name
+    val key: String get() = folder?.let { folderKey(it) + if (filter == ChatFilter.All) "" else "$WITH_FILTER${filter.name}" } ?: filter.name
 
     /** [folder] while it is still one of [folders]; a folder deleted in Telegram leaves the page on All. */
     fun folderIn(folders: List<ChatFolderSummary>): Int? = folder?.takeIf { id -> folders.any { it.id == id } }
 
     companion object {
         private const val FOLDER_KEY = "folder:"
+        private const val WITH_FILTER = "+"
 
         /** What [com.tmplayer.data.SettingsStore.chatFilter] holds, read back; All for anything else. */
         fun decode(stored: String?): ChatPageChoice {
-            val folder = stored?.takeIf { it.startsWith(FOLDER_KEY) }?.removePrefix(FOLDER_KEY)?.toIntOrNull()
-            return if (folder != null) ChatPageChoice(folder = folder) else ChatPageChoice(ChatFilter.decode(stored))
+            val asked = stored?.takeIf { it.startsWith(FOLDER_KEY) }?.removePrefix(FOLDER_KEY)
+            val folder = asked?.substringBefore(WITH_FILTER)?.toIntOrNull()
+            return if (folder != null) {
+                ChatPageChoice(ChatFilter.decode(asked.substringAfter(WITH_FILTER, "")), folder)
+            } else {
+                ChatPageChoice(ChatFilter.decode(stored))
+            }
         }
 
         fun folderKey(id: Int): String = FOLDER_KEY + id
@@ -343,7 +349,7 @@ fun chipFolders(folders: List<ChatFolderSummary>, hidden: Set<Int> = emptySet())
  *
  * [filter] and [sort] are the chips over the Chats list and apply to that section only: Saved
  * Messages and Favourites are already narrow, and keep Telegram's order. [folder], a Telegram
- * folder's chip, stands in place of [filter]: the chats of the list Telegram puts in that folder.
+ * folder's chip, lists the chats Telegram puts in that folder, and [filter] narrows those.
  */
 fun filterChats(
     chats: List<ChatSummary>,
@@ -369,14 +375,11 @@ fun filterChats(
         is BrowseSection.Tab -> when (section.tab) {
             BrowseTab.Favorites -> listed.filter { it.id in favorites }
             BrowseTab.Saved -> listed.filter { it.kind == ChatKind.Saved }
-            BrowseTab.Chats -> if (inFolder != null) listed.filter { inFolder in it.folderIds } else when (filter) {
-                ChatFilter.All, ChatFilter.Archived -> listed
-                ChatFilter.Unread -> listed.filter { it.unreadCount > 0 }
-                ChatFilter.Channels -> listed.filter { it.kind == ChatKind.Channel }
-                ChatFilter.Groups -> listed.filter { it.kind == ChatKind.Group }
-                // Saved Messages is a private chat and belongs among the people even though it
-                // also has an entry of its own.
-                ChatFilter.People -> listed.filter { it.kind == ChatKind.Direct || it.kind == ChatKind.Saved }
+            BrowseTab.Chats -> when {
+                inFolder != null -> listed.filter { inFolder in it.folderIds && it.passes(filter) }
+                // [listed] has settled Archived already.
+                filter == ChatFilter.Archived -> listed
+                else -> listed.filter { it.passes(filter) }
             }
             // History is a list of videos, not chats, and Home is rows; neither reaches this filter.
             BrowseTab.Home, BrowseTab.History -> listed
@@ -392,6 +395,17 @@ fun filterChats(
     // Ranked rather than filtered: a chat whose title is exactly what was typed belongs at the
     // top, and ranking forgives the accent nobody types and the mistyped letter from a remote.
     return Fuzzy.rank(ordered, query) { it.title }
+}
+
+private fun ChatSummary.passes(filter: ChatFilter): Boolean = when (filter) {
+    ChatFilter.All -> true
+    ChatFilter.Archived -> isArchived
+    ChatFilter.Unread -> unreadCount > 0
+    ChatFilter.Channels -> kind == ChatKind.Channel
+    ChatFilter.Groups -> kind == ChatKind.Group
+    // Saved Messages is a private chat and belongs among the people even though it
+    // also has an entry of its own.
+    ChatFilter.People -> kind == ChatKind.Direct || kind == ChatKind.Saved
 }
 
 /**

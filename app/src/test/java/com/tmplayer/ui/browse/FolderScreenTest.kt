@@ -208,6 +208,13 @@ class FolderScreenTest {
     }
 
     @Test
+    @Config(qualifiers = PHONE)
+    fun aPhoneSaysHowManyChatsOnce() {
+        show(page(3), tv = false)
+        assertEquals(1, rule.onAllNodes(hasText("3 chats")).fetchSemanticsNodes().size)
+    }
+
+    @Test
     fun aFolderWithNoVideosSaysSo() {
         show(page(0))
         rule.onNode(hasText("No videos yet")).fetchSemanticsNode()

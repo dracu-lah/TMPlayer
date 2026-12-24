@@ -427,14 +427,6 @@ internal fun FolderScreen(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.semantics { heading() },
                     )
-                    if (touch) {
-                        Text(
-                            s.browseChatsCount(page.chats.size),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Tone.muted,
-                            modifier = Modifier.padding(top = 2.dp),
-                        )
-                    }
                 }
             }
             if (touch) {

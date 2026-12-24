@@ -27,6 +27,19 @@ import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.TMPlayerTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.performClick
+import org.junit.Assert.assertTrue
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -37,10 +50,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The viewer's Telegram folders as chips on the television's Chats page (user, 2026-12-11): the
- * remote walks All chats, the folders, then TMPlayer's filters, also when the folders arrive after
- * the remote is already on the row, and a folder deleted in Telegram under the remote leaves the
- * page on All chats with the remote still on the row.
+ * The viewer's Telegram folders down the television's Chats page (FD-F): the rail takes the remote
+ * only when it stood on what the rail replaced, moving along it reads nothing, OK or the key towards
+ * the list opens a folder, and TMPlayer's filters stand folded in one pill that works inside it.
  */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -80,13 +92,17 @@ class TvFolderChipsTest {
         Motion.reduced = false
     }
 
-    private fun open(stored: String = ChatFilter.All.name) {
+    private fun open(stored: String = ChatFilter.All.name, fontScale: Float = 1f, rtl: Boolean = false) {
         runBlocking { settings().setChatFilter(stored) }
         FormFactor.override(true)
         Motion.reduced = true
         rule.setContent {
             TMPlayerTheme {
-                BrowseScreen(
+                val density = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density.density, fontScale),
+                    LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                ) { BrowseScreen(
                     state = UiState.Content(BrowseData(chats)),
                     favorites = emptySet(),
                     continueWatching = emptyList(),
@@ -97,7 +113,7 @@ class TvFolderChipsTest {
                     onOpenSettings = {},
                     tvNav = nav,
                     picked = BrowseSection.of(BrowseTab.Chats),
-                )
+                ) }
             }
         }
         val viewRoot = rule.activity.window.decorView.parent
@@ -123,46 +139,120 @@ class TvFolderChipsTest {
 
     private fun stored(): String? = runBlocking { settings().chatFilter.first() }
 
-    @Test
-    fun `folders that arrive with the remote on All chats come next on the row, then TMPlayer's filters`() {
-        open()
-        rule.onNodeWithText(L.browseFilterAllChats).requestFocus()
-        rule.onNodeWithText(L.browseFilterAllChats).assertIsFocused()
-        folders = listOf(movies, family)
+    private fun focused(text: String) {
+        val found = rule.onAllNodes(isFocused() and (hasText(text) or hasAnyDescendant(hasText(text))))
+        val got = rule.onAllNodes(isFocused()).fetchSemanticsNodes().map { it.config.toString() }
+        assertEquals("expected $text focused, got $got", 1, found.fetchSemanticsNodes().size)
+        assertEquals("one focus mark", 1, got.size)
+    }
+
+    /** The rail's entry, apart from a chip or a heading with the same words. */
+    private fun entry(text: String) = rule.onNode(hasText(text) and hasClickAction() and isSelectable())
+
+    /** Onto the rail, which hands the remote to the chosen entry, then [downs] entries down. */
+    private fun enterRail(downs: Int = 0) {
+        entry(L.browseFilterAllChats).requestFocus()
         settle()
-        rule.onNodeWithText(L.browseFilterAllChats).assertIsFocused()
-        press(Key.DirectionRight)
-        rule.onNodeWithText("Movies").assertIsFocused()
-        press(Key.DirectionRight)
-        rule.onNodeWithText("Family").assertIsFocused()
-        press(Key.DirectionRight)
-        rule.onNodeWithText(L.browseFilterUnread).assertIsFocused()
-        // OK on a folder chip chooses it and lists its chats alone.
-        press(Key.DirectionLeft)
-        press(Key.DirectionLeft)
-        press(Key.DirectionCenter)
-        assertEquals("folder:7", stored())
-        rule.onNodeWithText("Movies").assertIsSelected()
-        rule.onNodeWithText("Film Club").assertExists()
-        rule.onNodeWithText("Weekend series").assertDoesNotExist()
+        repeat(downs) { press(Key.DirectionDown) }
     }
 
     @Test
-    fun `a folder deleted under the remote leaves All chats chosen and the remote on the row`() {
+    fun `folders that arrive with the remote on the chips hand it to the rail, not to the list`() {
+        open()
+        rule.onNodeWithText(L.browseFilterAllChats).requestFocus()
+        settle()
+        folders = listOf(movies, family)
+        settle()
+        focused(L.browseFilterAllChats)
+        press(Key.DirectionDown)
+        focused("Movies")
+        press(Key.DirectionDown)
+        focused("Family")
+        // The last entry: Down stays, and moving alone chose nothing.
+        press(Key.DirectionDown)
+        focused("Family")
+        press(Key.DirectionLeft)
+        focused("Family")
+        assertEquals(ChatFilter.All.name, stored())
+    }
+
+    @Test
+    fun `folders that arrive with the remote on a chat leave it there`() {
+        open()
+        rule.onNodeWithText("Weekend series").requestFocus()
+        settle()
+        folders = listOf(movies, family)
+        settle()
+        entry("Movies").assertExists()
+        focused("Weekend series")
+    }
+
+    @Test
+    fun `OK on a folder opens it on its first chat, and Left comes back to the folder`() {
+        folders = listOf(movies, family)
+        open()
+        enterRail(downs = 1)
+        focused("Movies")
+        press(Key.DirectionCenter)
+        assertEquals("folder:7", stored())
+        entry("Movies").assertIsSelected()
+        rule.onNodeWithText("Weekend series").assertDoesNotExist()
+        focused("Film Club")
+        press(Key.DirectionLeft)
+        focused("Movies")
+        press(Key.DirectionRight)
+        focused("Film Club")
+    }
+
+    @Test
+    fun `a folder deleted under the remote leaves All chats chosen and the remote on its entry`() {
         folders = listOf(movies, family)
         open(stored = "folder:7")
-        rule.onNodeWithText("Movies").assertIsSelected()
-        rule.onNodeWithText("Movies").requestFocus()
-        rule.onNodeWithText("Movies").assertIsFocused()
+        enterRail()
+        focused("Movies")
         folders = listOf(family)
         settle()
-        rule.onNodeWithText("Movies").assertDoesNotExist()
-        rule.onNodeWithText(L.browseFilterAllChats).assertIsSelected()
-        rule.onNodeWithText(L.browseFilterAllChats).assertIsFocused()
-        rule.onNodeWithText("Weekend series").assertExists()
-        // The remote carries on along the row from there.
+        entry("Movies").assertDoesNotExist()
+        entry(L.browseFilterAllChats).assertIsSelected()
+        focused(L.browseFilterAllChats)
+    }
+
+    @Test
+    fun `the filter pill lists the five filters and narrows the folder, keeping the remote on it`() {
+        folders = listOf(movies, family)
+        open(stored = "folder:7")
+        rule.onNodeWithText(L.browseFilterUnread).assertDoesNotExist()
+        rule.onNodeWithText(L.searchFilters).requestFocus()
+        settle()
+        press(Key.DirectionCenter)
+        rule.onNodeWithText(L.browseFilterUnread).performClick()
+        settle()
+        assertEquals("folder:7+Unread", stored())
+        entry("Movies").assertIsSelected()
+        focused(L.browseFilterUnread)
+    }
+
+    @Test
+    fun `in a right to left language the rail stands on the right and Left goes into the list`() {
+        folders = listOf(movies, family)
+        open(rtl = true)
+        val rail = entry("Movies").getUnclippedBoundsInRoot()
+        val chat = rule.onNodeWithText("Film Club").getUnclippedBoundsInRoot()
+        assertTrue("$rail beside $chat", rail.left > chat.left)
+        enterRail(downs = 1)
+        press(Key.DirectionLeft)
+        focused("Film Club")
         press(Key.DirectionRight)
-        rule.onNodeWithText("Family").assertIsFocused()
-        assertEquals(1, rule.onAllNodes(isFocused()).fetchSemanticsNodes().size)
+        focused("Movies")
+        press(Key.DirectionRight)
+        focused("Movies")
+    }
+
+    @Test
+    fun `a long name at twice the text size stays in the rail and keeps its count`() {
+        folders = listOf(movies.copy(title = "A very long folder name indeed"))
+        open(fontScale = 2f)
+        val row = entry("A very long folder name indeed").getUnclippedBoundsInRoot()
+        assertTrue("$row", row.right - row.left <= 210.dp)
     }
 }

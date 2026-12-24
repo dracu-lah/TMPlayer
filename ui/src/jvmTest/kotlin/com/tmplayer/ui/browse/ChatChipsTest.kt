@@ -96,6 +96,19 @@ class ChatChipsTest {
     }
 
     @Test
+    fun `a filter narrows the chats inside a folder, and the pair is written as one key an older build reads as All`() {
+        val inFolder = chats.map { if (it.id == 3L || it.id == 5L) it.copy(folderIds = listOf(7), isArchived = it.id == 5L) else it }
+        val archived = filterChats(inFolder, chatsSection, emptySet(), "", ChatFilter.Archived, ChatSort.Recent, folder = 7)
+        assertEquals(listOf(5L), archived.map { it.id })
+        val choice = ChatPageChoice(ChatFilter.Unread, folder = 7)
+        assertEquals("folder:7+Unread", choice.key)
+        assertEquals(choice, ChatPageChoice.decode(choice.key))
+        assertEquals(ChatFilter.All, ChatFilter.decode(choice.key))
+        assertEquals(ChatPageChoice(folder = 7), ChatPageChoice.decode("folder:7+nonsense"))
+        assertEquals(ChatPageChoice(), ChatPageChoice.decode("folder:+Unread"))
+    }
+
+    @Test
     fun `the chosen chip is written as one key, a folder by its id, and garbage reads back as All`() {
         assertEquals(ChatPageChoice(folder = 7), ChatPageChoice.decode(ChatPageChoice(folder = 7).key))
         assertEquals(ChatPageChoice(ChatFilter.Archived), ChatPageChoice.decode(ChatPageChoice(ChatFilter.Archived).key))
