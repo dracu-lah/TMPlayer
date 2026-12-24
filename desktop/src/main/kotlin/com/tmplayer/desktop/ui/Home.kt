@@ -1238,8 +1238,6 @@ internal fun OnHome(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalOnlineArt provides true, content = content)
 }
 
-/** A poster on Home, as in a chat's grid: three quarters of a card's width. */
-private const val POSTER_SHARE = 0.75f
 
 /** A Continue watching card, a quarter wider than a card: it carries its name on the art. */
 private const val CONTINUE_SHARE = 1.25f

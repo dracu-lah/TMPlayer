@@ -43,6 +43,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -61,13 +62,18 @@ import com.tmplayer.data.ChatFolderSummary
 import com.tmplayer.data.ChatSearch
 import com.tmplayer.data.FolderBook
 import com.tmplayer.data.FolderBooks
+import com.tmplayer.data.FolderFeed
 import com.tmplayer.data.FolderMark
 import com.tmplayer.data.FolderMarkChoice
 import com.tmplayer.data.HomeLayout
 import com.tmplayer.data.HomeOrder
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.ResumeRecord
+import com.tmplayer.data.Series
 import com.tmplayer.data.SettingsStore
+import com.tmplayer.data.ShelfEntry
+import com.tmplayer.data.VideoCorrection
+import com.tmplayer.data.VideoLayout
 import com.tmplayer.ui.browse.ChatFilter
 import com.tmplayer.ui.browse.ChatListViewModel
 import com.tmplayer.ui.browse.FolderIconDialog
@@ -95,8 +101,10 @@ import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.nav.BackHandler
 import com.tmplayer.ui.theme.Tone
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** From this window width the Chats page lists the folders down its side and the folder page keeps its search field in the head. */
 internal val FOLDER_WIDE: Dp = 900.dp
@@ -104,8 +112,6 @@ internal val FOLDER_WIDE: Dp = 900.dp
 internal val FOLDER_SIDE_WIDTH = 240.dp
 private val SIDE_ROW = 44.dp
 
-/** The narrowest a video's tile is on a folder's page, and the gap between tiles. */
-private val FOLDER_TILE = 164.dp
 private val FOLDER_GAP = 14.dp
 
 /** The most cards in Continue watching and in a chat's row. */
@@ -248,10 +254,26 @@ internal fun FolderView(
     var menu by remember { mutableStateOf(false) }
     val margin = pageMargin()
     val grid = com.tmplayer.ui.components.rememberAheadGridState()
-    val videos = remember(page, watch, query) {
-        val all = page.shown(watch.finished)
-        if (query.isBlank()) all else all.filter { ChatSearch.matches(it, query) }
+    // The chat grid's arrangement, off the UI thread; the last one stays up meanwhile. Searching, every file stands alone.
+    val corrections by com.tmplayer.data.VideoCorrections.state.collectAsState()
+    val arranged by produceState<FolderShelf?>(null, page.found, page.unwatched, query, watch, corrections) {
+        val found = page.found
+        val unwatched = page.unwatched
+        val asked = query
+        value = withContext(Dispatchers.Default) {
+            val matched = if (asked.isBlank()) found else found.filter { ChatSearch.matches(it, asked) }
+            val entries = FolderFeed.shelf(matched, asked.isBlank(), corrections, unwatched) { watch.finished(it) }
+            FolderShelf(found, unwatched, asked, entries)
+        }
     }
+    // False while the list on screen is of an older read: it is neither "nothing left" nor a reason to read on.
+    val current = arranged?.let { it.found == page.found && it.unwatched == page.unwatched && it.query == query } == true
+    val shelf = arranged?.entries.orEmpty()
+    val waiting = page.loading || (shelf.isEmpty() && !current && page.found.isNotEmpty())
+    var openSeries by remember(page.folder?.id) { mutableStateOf<Series?>(null) }
+    // Posters or detail rows, the device's Layout setting, as on a chat's page.
+    val layout by remember(state) { state.settings.videoLayout }.collectAsState(initial = VideoLayout.DEFAULT)
+    val rows = layout == VideoLayout.Details
     val byChat = page.order == FolderOrder.ByChat
     val records = remember(continuing, page.chats, query) {
         val here = page.chats.toHashSet()
@@ -260,10 +282,10 @@ internal fun FolderView(
     val title = { chatId: Long -> page.names[chatId].orEmpty() }
     val empty = !page.loading && page.videos.isEmpty() && page.failure == null
     val headerItems = if (records.isEmpty()) 0 else 1
-    val cellCount = if (byChat || page.loading) 0 else videos.size
+    val cellCount = if (byChat || waiting) 0 else shelf.size
     val nav = rememberKeyboardNav(remember(grid, headerItems, cellCount) { GridSurface(grid, { headerItems }, { cellCount }) })
     if (!byChat) {
-        com.tmplayer.ui.components.LoadMoreAhead(grid, enabled = page.more && !page.loading && !page.loadingMore) { actions.more() }
+        com.tmplayer.ui.components.LoadMoreAhead(grid, enabled = current && page.more && !page.loading && !page.loadingMore) { actions.more() }
     }
 
     val search: @Composable (Modifier) -> Unit = { modifier ->
@@ -275,6 +297,12 @@ internal fun FolderView(
             modifier = modifier,
             onDown = { nav.focus(0) },
         )
+    }
+
+    // A show's seasons and episodes take the page, as they do from a chat; Close comes back here.
+    openSeries?.let { shown ->
+        SeriesPage(state, shown, watch, onClose = { openSeries = null })
+        return
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -368,7 +396,13 @@ internal fun FolderView(
         }
 
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val columns = (((maxWidth - margin * 2 + FOLDER_GAP) / (FOLDER_TILE + FOLDER_GAP)).toInt()).coerceAtLeast(1)
+            // As many across as a chat's grid has.
+            val cell = if (com.tmplayer.ui.components.LocalLandscapeCards.current) CHAT_POSTER_WIDTH else CHAT_POSTER_WIDTH * POSTER_SHARE
+            val columns = if (rows) {
+                detailRowColumns(maxWidth - margin * 2)
+            } else {
+                (((maxWidth - margin * 2 + FOLDER_GAP) / (cell + FOLDER_GAP)).toInt()).coerceAtLeast(1)
+            }
             val tileWidth = (maxWidth - margin * 2 - FOLDER_GAP * (columns - 1)) / columns
             LazyVerticalGrid(
                 columns = GridCells.Fixed(columns),
@@ -385,7 +419,7 @@ internal fun FolderView(
             ) {
                 if (records.isNotEmpty()) full("continue") { ContinueRow(state, records, title) }
                 when {
-                    page.loading -> full("loading") {
+                    waiting -> full("loading") {
                         Column(verticalArrangement = Arrangement.spacedBy(FOLDER_GAP)) {
                             repeat(3) { MediaGridSkeletonRow(columns, FOLDER_GAP, dense = false) }
                         }
@@ -393,19 +427,18 @@ internal fun FolderView(
                     empty -> full("empty") { FolderNote(TmIcons.Video, s.foldersNoVideos) }
                     byChat -> page.chats.forEach { chatId ->
                         full("chat-$chatId") {
-                            ChatVideosRow(state, chatId, title(chatId), page, watch, query, columns, tileWidth, actions.chatShown)
+                            ChatVideosRow(state, chatId, title(chatId), page, watch, query, columns, tileWidth, corrections, { openSeries = it }, actions.chatShown)
                         }
                     }
-                    videos.isEmpty() && query.isNotBlank() -> full("nomatch") {
+                    current && shelf.isEmpty() && query.isNotBlank() -> full("nomatch") {
                         FolderNote(TmIcons.Search, s.chatsNoMatch(query), s.searchAllChats) { state.searchEverywhere(query) }
                     }
-                    videos.isEmpty() && page.failure == null -> full("filtered") {
+                    current && shelf.isEmpty() && page.failure == null -> full("filtered") {
                         FolderNote(TmIcons.Video, s.gridFilterHidesAll(page.videos.size, s.gridFilterUnwatched), s.searchClearFilters) { actions.unwatched(false) }
                     }
-                    else -> items(videos.size, key = { "media-${videos[it].id}" }) { index ->
-                        val item = videos[index]
+                    else -> items(shelf.size, key = { shelf[it].key }) { index ->
                         Box(Modifier.animateItem()) {
-                            MediaTile(state, item, title(item.chatId), nav, index, outsideChat = true)
+                            FolderTile(state, shelf[index], watch, title, { openSeries = it }, nav, index, rows)
                         }
                     }
                 }
@@ -462,6 +495,27 @@ private fun ContinueRow(state: ShellState, records: List<ResumeRecord>, title: (
 
 private val CONTINUE_WIDTH = 260.dp
 
+/** [entries] and the read, filter and search they were arranged from. */
+private class FolderShelf(val found: List<MediaItem>, val unwatched: Boolean, val query: String, val entries: List<ShelfEntry>)
+
+/** A tile of the shelf, drawn as a chat's grid draws it: a show's poster or a video's. */
+@Composable
+private fun FolderTile(
+    state: ShellState,
+    entry: ShelfEntry,
+    watch: SeriesWatch,
+    title: (Long) -> String,
+    onOpenSeries: (Series) -> Unit,
+    nav: KeyboardNav? = null,
+    index: Int = 0,
+    rows: Boolean = false,
+) {
+    when (entry) {
+        is ShelfEntry.Show -> SeriesPoster(entry.series, watch, onOpen = { onOpenSeries(entry.series) }, nav = nav, index = index, poster = true, state = state, rows = rows)
+        is ShelfEntry.File -> MediaTile(state, entry.item, title(entry.item.chatId), nav, index, outsideChat = true, poster = true, rows = rows)
+    }
+}
+
 /** One chat's newest, read when the row is seen. */
 @Composable
 private fun ChatVideosRow(
@@ -473,17 +527,26 @@ private fun ChatVideosRow(
     query: String,
     columns: Int,
     tileWidth: Dp,
+    corrections: Map<String, VideoCorrection>,
+    onOpenSeries: (Series) -> Unit,
     onShown: (Long) -> Unit,
 ) {
-    val videos = page.chatVideos[chatId]
+    val videos = page.chatFound[chatId]
     LaunchedEffect(chatId, videos == null) {
         if (videos != null) return@LaunchedEffect
         kotlinx.coroutines.delay(ROW_DWELL_MS)
         onShown(chatId)
     }
-    val shown: List<MediaItem>? = remember(videos, page.unwatched, watch, query) {
-        videos?.filter { (!page.unwatched || !watch.finished(it)) && (query.isBlank() || ChatSearch.matches(it, query)) }?.take(ROW_TILES)
+    val tiles by produceState<List<ShelfEntry>?>(null, videos, page.unwatched, watch, query, corrections) {
+        val unwatched = page.unwatched
+        value = videos?.let { all ->
+            withContext(Dispatchers.Default) {
+                val matched = if (query.isBlank()) all else all.filter { ChatSearch.matches(it, query) }
+                FolderFeed.shelf(matched, query.isBlank(), corrections, unwatched) { watch.finished(it) }.take(ROW_TILES)
+            }
+        }
     }
+    val shown = tiles
     if (shown != null && shown.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ResultGroupHeader(name)
@@ -491,8 +554,8 @@ private fun ChatVideosRow(
             MediaGridSkeletonRow(columns, FOLDER_GAP, dense = false)
         } else {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(FOLDER_GAP)) {
-                items(shown, key = { it.id }) { item ->
-                    Box(Modifier.width(tileWidth)) { MediaTile(state, item, name, outsideChat = true) }
+                items(shown, key = { it.key }) { entry ->
+                    Box(Modifier.width(tileWidth)) { FolderTile(state, entry, watch, { name }, onOpenSeries) }
                 }
             }
         }

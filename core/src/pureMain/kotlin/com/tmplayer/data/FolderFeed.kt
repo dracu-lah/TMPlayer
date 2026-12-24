@@ -80,6 +80,30 @@ object FolderFeed {
     }
 
     /**
+     * [videos], newest first, as a folder's page draws them: as a chat's grid does (a show one tile, a film's copies one),
+     * and one title once across the folder's chats. Not [grouping] (a search), every episode stands on its own.
+     * A tile stands where its newest video did. [unwatched] leaves out the tiles [finished] says are watched through.
+     */
+    fun shelf(
+        videos: List<MediaItem>,
+        grouping: Boolean = true,
+        corrections: Map<String, VideoCorrection> = VideoCorrections.current,
+        unwatched: Boolean = false,
+        finished: (MediaItem) -> Boolean = { false },
+    ): List<ShelfEntry> {
+        val arranged = if (grouping) {
+            SeriesShelf.arrange(videos, corrections)
+        } else {
+            SeriesShelf.foldFilmCopies(videos, corrections).map { ShelfEntry.File(it) }
+        }
+        val once = SameTitle.dedupe(arranged)
+        if (!unwatched) return once
+        return VideoFiltering.filter(once, VideoFilter.Unwatched, progress = { item ->
+            if (finished(item)) VideoSorting.Progress.Watched else VideoSorting.Progress.Untouched
+        })
+    }
+
+    /**
      * [videos], newest first, as a folder's page lists them: one card a video with its other versions behind it, by
      * the rule Home and a chat's grid group with. A show is no tile here, so its episodes stand one card each.
      */

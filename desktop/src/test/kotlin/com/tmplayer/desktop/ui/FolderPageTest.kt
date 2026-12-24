@@ -10,10 +10,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -110,11 +111,21 @@ class FolderPageTest {
     fun `the search field narrows the videos and offers every chat when none match`() = runComposeUiTest {
         setContent { TmMaterialTheme(dark = true) { view(page()) } }
         onNode(hasSetTextAction()).performTextInput("bowl")
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("Harbour walk", substring = true)).fetchSemanticsNodes().isEmpty() }
         onNodeWithText("Glazing a bowl", substring = true).assertExists()
         onNodeWithText("Harbour walk", substring = true).assertDoesNotExist()
         onNode(hasSetTextAction()).performTextInput("zzz")
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("Search all chats")).fetchSemanticsNodes().isNotEmpty() }
         onNodeWithText("Search all chats").performClick()
         assertTrue(shell.paletteOpen)
+    }
+
+    @Test
+    fun `a show in a folder is one tile, as on a chat's page`() = runComposeUiTest {
+        val episodes = (1L..3L).map { video(it, "Harbour.Notes.S01E0${4 - it}.mkv") }
+        setContent { TmMaterialTheme(dark = true) { view(page(list = episodes)) } }
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("Harbour Notes", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithText("S01E02", substring = true).assertDoesNotExist()
     }
 
     @Test

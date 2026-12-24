@@ -1879,7 +1879,7 @@ private val NOTICE_GAP = 12.dp
 private val NOTICE_CORNER = 20.dp
 
 /** A film or show poster's width, as a share of the toolbar's poster size step. */
-private const val POSTER_SHARE = 0.75f
+internal const val POSTER_SHARE = 0.75f
 
 
 /** How much wider a Continue watching card is than a poster. */

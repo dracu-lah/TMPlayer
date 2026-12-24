@@ -65,10 +65,11 @@ class FolderScreenTest {
     private var searched = 0
     private val onHomeAsked = ArrayList<Boolean>()
 
+    /** Named by a letter: numbered names would be one show's episodes. */
     private fun video(id: Int) = MediaItem(
-        chatId = 1, messageId = id.toLong(), fileId = id, title = "Sample clip $id",
+        chatId = 1, messageId = id.toLong(), fileId = id, title = "Sample clip ${'A' + id}",
         sizeBytes = 600L * 1024 * 1024, durationSec = 600, mimeType = "video/mp4", thumbnailFileId = 0,
-        miniThumbnail = null, date = 1_000_000 - id, fileName = "Sample clip $id.mp4",
+        miniThumbnail = null, date = 1_000_000 - id, fileName = "Sample clip ${'A' + id}.mp4",
     )
 
     private fun page(count: Int) = FolderPage(
@@ -120,6 +121,10 @@ class FolderScreenTest {
                     )
                 }
             }
+        }
+        // The tiles are arranged off the main thread.
+        if (page.videos.isNotEmpty()) {
+            rule.waitUntil(5_000) { rule.onAllNodes(hasText(page.videos.last().title.take(6).substringBefore('.'), substring = true)).fetchSemanticsNodes().isNotEmpty() }
         }
         settle()
     }
@@ -187,6 +192,15 @@ class FolderScreenTest {
         rule.onNode(hasText("Add to Home")).performClick()
         assertEquals(1, searched)
         assertEquals(listOf(true), onHomeAsked)
+    }
+
+    @Test
+    fun aShowOfAFolderIsOneTile_asOnAChatsPage() {
+        val files = listOf("Harbour.Notes.S01E03.mkv", "Harbour.Notes.S01E02.mkv", "Harbour.Notes.S01E01.mkv")
+        val episodes = files.mapIndexed { index, name -> video(index + 2).copy(title = name, fileName = name) }
+        show(FolderPage(folder = page(0).folder, chats = page(0).chats, names = page(0).names, videos = episodes, loading = false))
+        assertEquals(1, rule.onAllNodes(hasText("Harbour Notes", substring = true)).fetchSemanticsNodes().size)
+        rule.onNode(hasText("S01E02", substring = true)).assertDoesNotExist()
     }
 
     @Test

@@ -3,7 +3,6 @@ package com.tmplayer.ui.browse
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,14 +26,19 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -43,6 +47,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -51,13 +57,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tmplayer.data.ChatSummary
 import com.tmplayer.data.FolderMark
 import com.tmplayer.data.FolderMarkChoice
 import com.tmplayer.data.HomeOrder
+import com.tmplayer.data.MediaFeedEntry
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.ResumeRecord
 import com.tmplayer.data.SettingsStore
+import com.tmplayer.data.ShelfEntry
 import com.tmplayer.ui.components.FolderMarkTile
 import com.tmplayer.ui.components.MediaGridSkeleton
 import com.tmplayer.ui.components.MediaGridSkeletonRow
@@ -65,6 +77,7 @@ import com.tmplayer.ui.components.MenuAction
 import com.tmplayer.ui.components.PageFoot
 import com.tmplayer.ui.components.PressIconButton
 import com.tmplayer.ui.components.StepList
+import com.tmplayer.ui.components.TileGrid
 import com.tmplayer.ui.components.TvMenu
 import com.tmplayer.ui.components.dropStaleArrowRepeats
 import com.tmplayer.ui.components.isTouch
@@ -73,21 +86,14 @@ import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.Tv
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.ViewModelStoreOwner
-import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 const val FOLDER_PAGE_TAG = "folder-page"
 const val FOLDER_PLAY_TAG = "folder-play"
@@ -107,6 +113,10 @@ internal class FolderActions(
     val setOnHome: ((Boolean) -> Unit)? = null,
     /** Search, as it is today: searching inside one folder comes with the search page's folder chip. */
     val search: () -> Unit = {},
+    /** Download season and Download unwatched on a show's page; null leaves them out. */
+    val downloadSeason: ((SeasonDownloadRequest, String) -> Unit)? = null,
+    /** A show's "Go to the chat". */
+    val openChat: ((Long) -> (() -> Unit)?) = { null },
     val openHere: () -> Unit = {},
     val hide: () -> Unit = {},
 )
@@ -184,6 +194,7 @@ internal fun FolderRoute(
     val folders = remember(book) { chipFolders(book.folders.map { it.info }) }
     val marks = com.tmplayer.ui.components.rememberFolderMarks(folders, choices)
     val folder = page.folder
+    val videoLayout by settings.videoLayout.collectAsState(initial = com.tmplayer.data.VideoLayout.DEFAULT)
     var choosingIcon by remember { mutableStateOf(false) }
 
     var held by remember { mutableStateOf<Pair<MediaItem, String>?>(null) }
@@ -227,7 +238,12 @@ internal fun FolderRoute(
             openHere = { guard { scope.launch { settings.setOpenOn(folderId) } } },
             hide = { guard { hiding = true } },
             search = onSearch,
+            downloadSeason = { request, chat ->
+                scope.launch { queueSeason(context, SettingsStore(context), request, byPress = true) { chat }?.let(onMessage) }
+            },
+            openChat = { id -> chats.firstOrNull { it.id == id }?.let { chat -> { onOpenChat(chat) } } },
         ),
+        rows = videoLayout == com.tmplayer.data.VideoLayout.Details,
     )
 
     fun download(item: MediaItem, chat: String) {
@@ -313,17 +329,39 @@ internal fun FolderScreen(
     actions: FolderActions,
     /** True while a video's page or menu is up, so the remote comes back to its card after. */
     covered: Boolean = false,
+    /** The Layout setting's Details rows instead of posters. */
+    rows: Boolean = false,
 ) {
     val s = LocalStrings.current
     val touch = isTouch()
     val side = if (touch) 16.dp else Tv.SafeH
     // A television at a large text size: fewer, wider cards, so a name still has room on two lines.
     val largeText = !touch && LocalDensity.current.fontScale >= LARGE_TEXT
-    val gap = if (touch) 8.dp else 12.dp
+    val gap = if (touch) TileGrid.TouchGap else TileGrid.TvGap
     var menu by remember { mutableStateOf(false) }
     val tileReturn = rememberTileReturn()
     val grid = com.tmplayer.ui.components.rememberAheadGridState()
-    val videos = remember(page, watch) { page.shown(watch.finished) }
+    // The chat grid's own arrangement, worked out off the main thread; the last one stays up meanwhile.
+    val corrections by com.tmplayer.data.VideoCorrections.state.collectAsState()
+    val memoKey = Long.MIN_VALUE + (page.folder?.id ?: 0)
+    val before = remember(memoKey) {
+        ShelfMemo.match(memoKey, listOf(page.found, page.unwatched, corrections))?.let { FolderShelf(page.found, page.unwatched, it) }
+    }
+    val arranged by produceState(before, page.found, page.unwatched, watch, corrections) {
+        val found = page.found
+        val unwatched = page.unwatched
+        val shelved = withContext(Dispatchers.Default) { folderShelf(found, watch, unwatched, corrections) }
+        ShelfMemo.keep(memoKey, listOf(found, unwatched, corrections), shelved, found.size)
+        value = FolderShelf(found, unwatched, shelved)
+    }
+    // False while the list on screen is of an older read: it is neither "nothing left" nor a reason to read on.
+    val current = arranged?.let { it.found == page.found && it.unwatched == page.unwatched } == true
+    val shelf = arranged?.shelved?.shelf.orEmpty()
+    val feed = remember(shelf) { shelf.map { MediaFeedEntry.Media(it) } }
+    val openSeries = rememberOpenSeries(memoKey) { key, chat ->
+        shelf.firstNotNullOfOrNull { entry -> (entry as? ShelfEntry.Show)?.series?.takeIf { it.key == key && it.cover.chatId == chat } }
+    }
+    var heldSeries by remember(memoKey) { mutableStateOf<com.tmplayer.data.Series?>(null) }
     val byChat = page.order == FolderOrder.ByChat
     val records = remember(continuing, page.chats) {
         val here = page.chats.toHashSet()
@@ -341,9 +379,9 @@ internal fun FolderScreen(
             }
         }
     }
-    ReturnToTile(tileReturn, pageOpen = covered, ready = videos.isNotEmpty()) { false }
+    ReturnToTile(tileReturn, pageOpen = covered || openSeries.series != null || heldSeries != null, ready = shelf.isNotEmpty()) { false }
     if (!byChat) {
-        com.tmplayer.ui.components.LoadMoreAhead(grid, enabled = page.more && !page.loading && !page.loadingMore) { onMore() }
+        com.tmplayer.ui.components.LoadMoreAhead(grid, enabled = current && page.more && !page.loading && !page.loadingMore) { onMore() }
     }
 
     val playPill: @Composable () -> Unit = {
@@ -419,22 +457,70 @@ internal fun FolderScreen(
         }
     }
 
-    val card: @Composable (MediaItem, Modifier) -> Unit = { item, modifier ->
-        MediaCard(
-            item = item,
-            watched = watch.point(item),
-            finished = watch.finished(item),
-            onClick = {
-                tileReturn.open(item.id)
+    // A tile of the shelf: a show opens its page, a video plays, and a hold asks for the menu.
+    val card: @Composable (ShelfEntry, Modifier, Boolean) -> Unit = { entry, modifier, detail ->
+        val tile = modifier.returnTile(tileReturn, entry.key)
+        if (entry is ShelfEntry.Show) {
+            val series = entry.series
+            val progress = remember(series, watch) { watch.progress(series) }
+            val fresh = remember(series, watch) { watch.newEpisodes(series) > 0 }
+            val open = {
+                tileReturn.open(entry.key)
+                openSeries.open(series)
+            }
+            val hold = {
+                tileReturn.open(entry.key)
+                heldSeries = series
+            }
+            if (detail) {
+                SeriesDetailRow(
+                    series = series,
+                    progress = progress,
+                    fresh = fresh,
+                    onClick = open,
+                    onPlay = progress.next?.let { next -> { val item = watch.pick(next, progress); actions.play(item, title(item.chatId)) } },
+                    onFocused = {},
+                    onLongClick = hold,
+                    modifier = tile,
+                )
+            } else {
+                SeriesCard(series = series, progress = progress, fresh = fresh, onClick = open, dense = touch, poster = true, onLongClick = hold, modifier = tile)
+            }
+        } else if (entry is ShelfEntry.File) {
+            val item = entry.item
+            val play = {
+                tileReturn.open(entry.key)
                 actions.play(item, title(item.chatId))
-            },
-            onLongClick = {
-                tileReturn.open(item.id)
+            }
+            val hold = {
+                tileReturn.open(entry.key)
                 actions.hold(item, title(item.chatId))
-            },
-            dense = touch || largeText,
-            modifier = modifier.returnTile(tileReturn, item.id),
-        )
+            }
+            if (detail) {
+                VideoDetailRow(
+                    item = item,
+                    watched = watch.point(item),
+                    finished = watch.finished(item.watchedBy),
+                    selected = null,
+                    onClick = play,
+                    onPlay = { play() },
+                    onLongClick = hold,
+                    onFocused = {},
+                    modifier = tile,
+                )
+            } else {
+                MediaCard(
+                    item = item,
+                    watched = watch.point(item),
+                    finished = watch.finished(item.watchedBy),
+                    onClick = play,
+                    onLongClick = hold,
+                    dense = touch || largeText,
+                    poster = true,
+                    modifier = tile,
+                )
+            }
+        }
     }
 
     val continueRow: @Composable () -> Unit = {
@@ -473,12 +559,16 @@ internal fun FolderScreen(
             if (!touch) Box(Modifier.padding(horizontal = side)) { head() }
             StepList(grid) {
                 androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-                    // Three across on a phone, six on a television, more as a tablet is wider.
+                    // As many across as a chat's grid has.
+                    val room = maxWidth - side * 2
+                    val landscape = maxWidth > maxHeight
+                    val cover = com.tmplayer.ui.theme.LocalCoverSize.current
                     val columns = when {
-                        touch -> maxOf(3, (maxWidth / 165.dp).toInt())
-                        largeText -> 4
-                        else -> 6
+                        rows -> TileGrid.rowColumns(room, touch)
+                        com.tmplayer.ui.components.LocalLandscapeCards.current -> TileGrid.wideColumns(room, touch, landscape, cover)
+                        else -> TileGrid.posterColumns(room, touch, landscape, LocalDensity.current.fontScale, cover)
                     }
+                    val waiting = page.loading || (shelf.isEmpty() && !current && page.found.isNotEmpty())
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(columns),
                         state = grid,
@@ -497,10 +587,10 @@ internal fun FolderScreen(
                         when {
                             byChat -> page.chats.forEach { chatId ->
                                 full("chat-$chatId") {
-                                    ChatRow(chatId, title(chatId), page.chatVideos[chatId], watch, page.unwatched, gap, columns, onChatShown, card)
+                                    ChatRow(chatId, title(chatId), page.chatFound[chatId], watch, page.unwatched, corrections, gap, columns, onChatShown, card)
                                 }
                             }
-                            page.loading -> full("loading") {
+                            waiting -> full("loading") {
                                 Column(verticalArrangement = Arrangement.spacedBy(gap)) {
                                     repeat(3) { MediaGridSkeletonRow(columns, gap, dense = touch) }
                                 }
@@ -508,7 +598,7 @@ internal fun FolderScreen(
                             empty -> full("empty") {
                                 com.tmplayer.ui.components.BigEmpty(s.foldersNoVideos, icon = TmIcons.Video, takeFocus = false)
                             }
-                            videos.isEmpty() && page.failure == null -> full("filtered") {
+                            current && shelf.isEmpty() && page.failure == null -> full("filtered") {
                                 FilterHidesAll(
                                     message = s.gridFilterHidesAll(page.videos.size, s.gridFilterUnwatched),
                                     onClear = { onUnwatched(false) },
@@ -516,7 +606,14 @@ internal fun FolderScreen(
                                     takeFocus = false,
                                 )
                             }
-                            else -> items(videos.size, key = { videos[it].id }) { card(videos[it], Modifier.fillMaxWidth()) }
+                            else -> shelfGrid(
+                                feed = feed,
+                                posterKeys = arranged?.shelved?.posterKeys.orEmpty(),
+                                columns = columns,
+                                posterColumns = columns,
+                                wideColumns = columns,
+                                animate = touch,
+                            ) { entry -> if (entry is MediaFeedEntry.Media) card(entry.item, Modifier.fillMaxWidth(), rows) }
                         }
                         if (!byChat && !page.loading && (page.loadingMore || page.failure != null)) {
                             full("foot") {
@@ -533,6 +630,30 @@ internal fun FolderScreen(
                 }
             }
         }
+    }
+
+    heldSeries?.let { series ->
+        SeriesMenuOpened(
+            series = series,
+            watch = watch,
+            chatTitle = title(series.cover.chatId),
+            onOpen = { openSeries.open(series) },
+            onDismiss = { heldSeries = null },
+            onOpenChat = actions.openChat(series.cover.chatId),
+        )
+    }
+    openSeries.series?.let { series ->
+        val chat = title(series.cover.chatId)
+        SeriesOpened(
+            series = series,
+            watch = watch,
+            onPlay = { actions.play(it, title(it.chatId)) },
+            onDismiss = { openSeries.open(null) },
+            onLongClick = { actions.hold(it, title(it.chatId)) },
+            onDownload = actions.downloadSeason?.let { download -> { request -> download(request, chat) } },
+            chatTitle = chat,
+            onOpenChat = actions.openChat(series.cover.chatId),
+        )
     }
 
     if (menu) {
@@ -566,6 +687,31 @@ private fun LazyGridScope.full(key: String, content: @Composable () -> Unit) =
 @Composable
 private fun Note(text: String) = Text(text, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
 
+/** [shelved] and the read and filter it was arranged from. */
+private class FolderShelf(val found: List<MediaItem>, val unwatched: Boolean, val shelved: Shelved)
+
+/** A chat grid's arrangement over a folder's videos; off the main thread, as it reads every name. */
+private fun folderShelf(
+    found: List<MediaItem>,
+    watch: SeriesWatch,
+    unwatched: Boolean,
+    corrections: Map<String, com.tmplayer.data.VideoCorrection>,
+): Shelved {
+    val progress = HashMap<String, com.tmplayer.data.WatchPoint>()
+    val watched = HashSet<String>()
+    for (item in found) {
+        val key = SettingsStore.progressKey(item.chatId, item.messageId)
+        watch.point(item)?.let { progress[key] = it }
+        if (watch.finished(item)) watched.add(key)
+    }
+    if (com.tmplayer.online.OnlineMetadata.current != null) found.forEach { it.metaQuery }
+    return arrangeShelf(
+        found, progress, grouping = true, watchedKeys = watched, corrections = corrections,
+        filter = if (unwatched) com.tmplayer.data.VideoFilter.Unwatched else com.tmplayer.data.VideoFilter.All,
+        acrossChats = true,
+    )
+}
+
 /** One chat's newest, read when the row is seen. */
 @Composable
 private fun ChatRow(
@@ -574,19 +720,21 @@ private fun ChatRow(
     videos: List<MediaItem>?,
     watch: SeriesWatch,
     unwatched: Boolean,
+    corrections: Map<String, com.tmplayer.data.VideoCorrection>,
     gap: Dp,
     columns: Int,
     onShown: (Long) -> Unit,
-    card: @Composable (MediaItem, Modifier) -> Unit,
+    card: @Composable (ShelfEntry, Modifier, Boolean) -> Unit,
 ) {
     LaunchedEffect(chatId, videos == null) {
         if (videos != null) return@LaunchedEffect
         delay(ROW_DWELL_MS)
         onShown(chatId)
     }
-    val shown = remember(videos, unwatched, watch) {
-        videos?.let { all -> if (unwatched) all.filterNot(watch.finished) else all }?.take(ROW_TILES)
+    val tiles by produceState<List<ShelfEntry>?>(null, videos, unwatched, watch, corrections) {
+        value = videos?.let { all -> withContext(Dispatchers.Default) { folderShelf(all, watch, unwatched, corrections).shelf.take(ROW_TILES) } }
     }
+    val shown = tiles
     if (shown != null && shown.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ResultGroupHeader(name)
@@ -596,7 +744,7 @@ private fun ChatRow(
             androidx.compose.foundation.layout.BoxWithConstraints {
                 val width = (maxWidth - gap * (columns - 1)) / columns
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    items(shown, key = { it.id }) { card(it, Modifier.width(width)) }
+                    items(shown, key = { it.key }) { card(it, Modifier.width(width), false) }
                 }
             }
         }
