@@ -1576,8 +1576,7 @@
     "see_all_count": "{count, plural, other {영상 #개}}",
     "see_all_count_at_least": "{count, plural, other {영상 #개 이상}}",
     "see_all_row": "{row} 모두 보기",
-    "small_left_out": "{size} 미만의 영상은 빠져 있어요. 설정에서 최소 크기를 바꾸세요.",
-    "updating": "업데이트 중"
+    "small_left_out": "{size} 미만의 영상은 빠져 있어요. 설정에서 최소 크기를 바꾸세요."
   },
   "install": {
     "appimage": "AppImage",

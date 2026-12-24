@@ -1576,8 +1576,7 @@
     "see_all_count": "{count, plural, one {# vidéo} many {# de vidéos} other {# vidéos}}",
     "see_all_count_at_least": "{count, plural, one {#+ vidéo} many {#+ de vidéos} other {#+ vidéos}}",
     "see_all_row": "Voir tout : {row}",
-    "small_left_out": "Les vidéos de moins de {size} sont écartées. Modifiez la plus petite taille dans les Réglages.",
-    "updating": "Mise à jour"
+    "small_left_out": "Les vidéos de moins de {size} sont écartées. Modifiez la plus petite taille dans les Réglages."
   },
   "install": {
     "appimage": "AppImage",

@@ -1576,8 +1576,7 @@
     "see_all_count": "{count, plural, one {# film} few {# filmy} many {# filmów} other {# filmu}}",
     "see_all_count_at_least": "{count, plural, one {#+ film} few {#+ filmy} many {#+ filmów} other {#+ filmu}}",
     "see_all_row": "Zobacz wszystko: {row}",
-    "small_left_out": "Wideo poniżej {size} są pomijane. Zmień najmniejszy rozmiar w Ustawieniach.",
-    "updating": "Aktualizowanie"
+    "small_left_out": "Wideo poniżej {size} są pomijane. Zmień najmniejszy rozmiar w Ustawieniach."
   },
   "install": {
     "appimage": "AppImage",

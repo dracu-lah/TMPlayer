@@ -10,6 +10,9 @@ import org.junit.Test
  * A spinner is allowed only where no content is coming: inside a pressed button or row, in a
  * one-line status, in a search field, while video buffers or casts. Bars with a real percentage
  * are not spinners and are not counted.
+ *
+ * A bar with no percentage is listed too: the thin moving line along the top of a page is gone
+ * (user, 24 Dec 2026), so a new one fails here. The places left are inside a dialog or a card.
  */
 class SpinnerPlacesSourceTest {
 
@@ -66,16 +69,60 @@ class SpinnerPlacesSourceTest {
         "loader.tsx" to 1,
     )
 
+    private val bar = Regex("""(?<![A-Za-z_])Linear\w*ProgressIndicator\s*\(""")
+    private val webBar = Regex("""<progress(?![\w-])(?:[^>]|=>)*>""")
+    private val webValue = Regex("""(?<![\w-])value=""")
+    private val lineName = Regex("""(Updating(Line|Bar)|LoadingBar|Busy(Line|Bar))\s*\(|class="[^"]*(updating|indeterminate|loading-line|loading-bar)""")
+
+    /** Bars with no percentage that are not at the top of a page: in a dialog or a card. */
+    private val allowedBars = mapOf(
+        "DownloadsScreen.kt" to 1,
+        "FolderCopyDialogs.kt" to 1,
+        "UpdateCard.kt" to 1,
+        "CastConverting.kt" to 1,
+        "TrailerHost.kt" to 1,
+    )
+
     @Test
-    fun aSpinnerIsDrawnOnlyWhereNoContentIsComing() {
+    fun noLineMovesAlongTheTopOfAPage() {
+        val found = sources().associate { file ->
+            val text = file.readLines().filterNot(::comment).joinToString("\n")
+            val count = if (file.extension == "tsx") {
+                webBar.findAll(text).count { !webValue.containsMatchIn(it.value) }
+            } else {
+                bar.findAll(text).count { !hasPercentage(text, it.range.last + 1) }
+            }
+            file.name to count + lineName.findAll(text).count()
+        }.filterValues { it > 0 }
+        assertEquals("a bar with no percentage: no line along the top of a page", allowedBars.toSortedMap(), found.toSortedMap())
+    }
+
+    /** Whether the call whose arguments start at [from] is given a progress: named, or a first lambda. */
+    private fun hasPercentage(text: String, from: Int): Boolean {
+        var depth = 1
+        var end = from
+        while (end < text.length && depth > 0) {
+            if (text[end] == '(') depth++ else if (text[end] == ')') depth--
+            end++
+        }
+        val arguments = text.substring(from, end)
+        return Regex("""\bprogress\s*=""").containsMatchIn(arguments) || arguments.trimStart().startsWith("{")
+    }
+
+    private fun sources(): List<File> {
         val root = generateSequence(File(".").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").isFile }
         val sources = listOf(
             "ui/src/shared/kotlin", "ui/src/androidMain/kotlin", "ui/src/jvmMain/kotlin", "ui/src/iosMain/kotlin",
             "app/src/main/java", "desktop/src/main/kotlin", "webapp/src",
         )
-        val files = sources.flatMap { path ->
+        return sources.flatMap { path ->
             File(root, path).walkTopDown().filter { it.extension in setOf("kt", "tsx") && it.name !in parts && ".test." !in it.name }.toList()
         }
+    }
+
+    @Test
+    fun aSpinnerIsDrawnOnlyWhereNoContentIsComing() {
+        val files = sources()
         val found = files.groupBy { it.name }.mapValues { (name, same) ->
             same.sumOf { file -> count(name, file.readLines().filterNot(::comment)) }
         }.filterValues { it > 0 }

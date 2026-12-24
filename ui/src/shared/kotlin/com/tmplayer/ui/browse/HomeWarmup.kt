@@ -1,26 +1,8 @@
 package com.tmplayer.ui.browse
 
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.ResumeRecord
 import com.tmplayer.data.WatchLaterRecord
-import com.tmplayer.ui.theme.Motion
-import com.tmplayer.ui.theme.Tone
 
 /**
  * Home drawn from the disk before Telegram is ready ([com.tmplayer.data.EarlyHome], UX2): while
@@ -48,49 +30,3 @@ object HomeWarmup {
     fun gateLater(open: (WatchLaterRecord) -> Unit): (WatchLaterRecord) -> Unit =
         { record -> if (waiting) hold(record.title) { open(record) } else open(record) }
 }
-
-/**
- * A thin line along the top edge while Home is being brought up to date behind rows drawn from the
- * disk: no spinner, no words on screen ([label] is for a screen reader). A short bar sweeps along
- * a faint track; with Reduce motion or the system's animations off the track stands still, a
- * little brighter than it rests.
- */
-@Composable
-fun HomeUpdatingLine(label: String, modifier: Modifier = Modifier) {
-    val still = !com.tmplayer.ui.theme.rememberMotionAllowed()
-    val ink = Tone.accent
-    // Read in the draw phase only, so the sweep never recomposes anything.
-    val sweep = if (still) {
-        null
-    } else {
-        rememberInfiniteTransition(label = "home updating").animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(com.tmplayer.ui.theme.Motion.Loops.own(SWEEP_MS), RepeatMode.Restart),
-            label = "sweep",
-        )
-    }
-    Box(
-        modifier
-            .fillMaxWidth()
-            .height(LINE_HEIGHT)
-            .clipToBounds()
-            .semantics { contentDescription = label }
-            .drawBehind {
-                drawRect(ink.copy(alpha = if (still) STILL_ALPHA else TRACK_ALPHA), size = size)
-                if (sweep != null) {
-                    val bar = size.width * BAR_FRACTION
-                    // From just off the left edge to just off the right one.
-                    val x = -bar + (size.width + bar) * sweep.value
-                    drawRect(ink.copy(alpha = BAR_ALPHA), topLeft = Offset(x, 0f), size = Size(bar, size.height))
-                }
-            },
-    )
-}
-
-private val LINE_HEIGHT = 2.dp
-private const val SWEEP_MS = 1_600
-private const val BAR_FRACTION = 0.28f
-private const val TRACK_ALPHA = 0.16f
-private const val BAR_ALPHA = 0.85f
-private const val STILL_ALPHA = 0.4f

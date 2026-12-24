@@ -283,12 +283,6 @@ fun HomePage(state: ShellState, chats: ChatListViewModel) {
         onRetry = refreshHome,
         modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp),
     )
-    // The rows are the last run's and Telegram has not answered yet: a thin line, no spinner (UX2).
-    val live by model.live.collectAsState()
-    val cards by model.loaded.collectAsState()
-    if (!live && !stalled && cards.isNotEmpty()) {
-        com.tmplayer.ui.browse.HomeUpdatingLine(label = strings.homeUpdating, modifier = Modifier.align(Alignment.TopCenter))
-    }
     }
 }
 

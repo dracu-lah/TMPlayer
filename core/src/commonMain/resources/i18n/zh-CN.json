@@ -1576,8 +1576,7 @@
     "see_all_count": "{count, plural, other {# 个视频}}",
     "see_all_count_at_least": "{count, plural, other {#+ 个视频}}",
     "see_all_row": "查看全部{row}",
-    "small_left_out": "小于 {size} 的视频不会显示。可在“设置”中更改最小大小。",
-    "updating": "正在更新"
+    "small_left_out": "小于 {size} 的视频不会显示。可在“设置”中更改最小大小。"
   },
   "install": {
     "appimage": "AppImage",

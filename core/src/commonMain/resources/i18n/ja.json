@@ -1576,8 +1576,7 @@
     "see_all_count": "{count, plural, other {#本の動画}}",
     "see_all_count_at_least": "{count, plural, other {#本以上の動画}}",
     "see_all_row": "{row}をすべて見る",
-    "small_left_out": "{size}未満の動画は表示されません。設定で最小サイズを変更できます。",
-    "updating": "更新中"
+    "small_left_out": "{size}未満の動画は表示されません。設定で最小サイズを変更できます。"
   },
   "install": {
     "appimage": "AppImage",

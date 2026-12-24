@@ -1929,21 +1929,6 @@ private fun Root() {
             val loaderStalled by Td.signInStalled.collectAsStateWithLifecycle()
             com.tmplayer.ui.auth.StalledDemoLink(loaderStalled, tryDemo)
         }
-        // "Updating", a thin line along the top, while the rows on screen are the last run's and
-        // Telegram has not answered for one yet: no spinner, no words (a screen reader says it).
-        // The stall line takes over when Telegram is slow (Home's own "slow to answer" with Retry).
-        val homeLive by homeViewModel.live.collectAsStateWithLifecycle()
-        val homeStalledNow by homeViewModel.stalled.collectAsStateWithLifecycle()
-        if ((earlyHome || (earlyShown && reached)) && !homeLive && !homeStalledNow) {
-            com.tmplayer.ui.browse.HomeUpdatingLine(
-                label = LocalStrings.current.homeUpdating,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .zIndex(2f)
-                    .windowInsetsPadding(WindowInsets.statusBars)
-                    .padding(top = if (FormFactor.isTv(context)) com.tmplayer.ui.theme.Tv.SafeV else 0.dp),
-            )
-        }
         if (shownAuth !is AuthState.Ready && !earlyHome) {
             ShellSignedOut(settings, shownAuth, introUp, introDecision, introDoneState, introAfterSignOutState, signInErrorState, screenState, autoOpenedState, autoOpenDecidedState, tryDemo, connectionNotice, scope)
             return@Box

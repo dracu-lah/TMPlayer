@@ -1576,8 +1576,7 @@
     "see_all_count": "{count, plural, one {# വീഡിയോ} other {# വീഡിയോകൾ}}",
     "see_all_count_at_least": "{count, plural, one {#+ വീഡിയോ} other {#+ വീഡിയോകൾ}}",
     "see_all_row": "{row} എല്ലാം കാണുക",
-    "small_left_out": "{size}-ൽ താഴെയുള്ള വീഡിയോകൾ ഒഴിവാക്കിയിരിക്കുന്നു. ക്രമീകരണങ്ങളിൽ ഏറ്റവും ചെറിയ വലുപ്പം മാറ്റുക.",
-    "updating": "അപ്ഡേറ്റ് ചെയ്യുന്നു"
+    "small_left_out": "{size}-ൽ താഴെയുള്ള വീഡിയോകൾ ഒഴിവാക്കിയിരിക്കുന്നു. ക്രമീകരണങ്ങളിൽ ഏറ്റവും ചെറിയ വലുപ്പം മാറ്റുക."
   },
   "install": {
     "appimage": "AppImage",

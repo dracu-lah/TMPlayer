@@ -1576,8 +1576,7 @@
     "see_all_count": "{count, plural, one {# video} few {# videa} many {# videa} other {# videí}}",
     "see_all_count_at_least": "{count, plural, one {#+ video} few {#+ videa} many {#+ videa} other {#+ videí}}",
     "see_all_row": "Zobrazit vše: {row}",
-    "small_left_out": "Videa pod {size} se vynechávají. Nejmenší velikost změníte v Nastavení.",
-    "updating": "Aktualizuje se"
+    "small_left_out": "Videa pod {size} se vynechávají. Nejmenší velikost změníte v Nastavení."
   },
   "install": {
     "appimage": "AppImage",

@@ -1576,8 +1576,7 @@
     "see_all_count": "{count, plural, one {#টি ভিডিও} other {#টি ভিডিও}}",
     "see_all_count_at_least": "{count, plural, one {#+টি ভিডিও} other {#+টি ভিডিও}}",
     "see_all_row": "সব {row} দেখুন",
-    "small_left_out": "{size}-এর কম ভিডিও বাদ আছে। সেটিংসে সবচেয়ে ছোট সাইজ বদলান।",
-    "updating": "আপডেট হচ্ছে"
+    "small_left_out": "{size}-এর কম ভিডিও বাদ আছে। সেটিংসে সবচেয়ে ছোট সাইজ বদলান।"
   },
   "install": {
     "appimage": "AppImage",
