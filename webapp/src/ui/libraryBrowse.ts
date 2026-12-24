@@ -2,9 +2,6 @@
 // the address so Back returns to the same list. Pure, so it runs under node --test. The filtering
 // itself is core's (the worker's shelfView).
 
-/** Fewer videos than this and there is nothing to browse (ui/shared LIBRARY_MIN_KNOWN). */
-export const LIBRARY_MIN_KNOWN = 20
-
 export interface Chips {
     kind: 'all' | 'shows' | 'singles'
     unwatched: boolean
@@ -44,3 +41,6 @@ export const narrowed = (c: Chips) => c.kind !== 'all' || c.unwatched || c.lengt
 /** Shows keeps the shows, Single videos everything else. */
 export const ofKind = <T extends { kind: string }>(tiles: T[], kind: Chips['kind']): T[] =>
     kind === 'all' ? tiles : tiles.filter((tile) => (tile.kind === 'show') === (kind === 'shows'))
+
+/** What Pick one for me may draw: never an 18+ video, whether or not they are hidden. */
+export const pickPool = <T extends { item: { sensitive?: boolean } }>(tiles: T[]): T[] => tiles.filter((tile) => !tile.item.sensitive)

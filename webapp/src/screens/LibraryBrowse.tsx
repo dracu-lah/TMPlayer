@@ -6,7 +6,7 @@ import { useLocation, useNavigate, useSearchParams } from '@solidjs/router'
 import { t } from '../i18n'
 import { api, call } from '../tg/rpc'
 import { addedIds, addedMode, addedView, progress } from '../store'
-import { chipParams, chipsOf, LIBRARY_MIN_KNOWN, narrowed, NO_CHIPS, ofKind, type ChipParams, type Chips } from '../ui/libraryBrowse'
+import { chipParams, chipsOf, narrowed, NO_CHIPS, ofKind, pickPool, type ChipParams, type Chips } from '../ui/libraryBrowse'
 import { languageName, LENGTH_WORDS } from '../ui/videoFilter'
 import { tally } from '../ui/searchTally'
 import { closeModal, openModal } from '../ui/confirmCore'
@@ -43,7 +43,7 @@ export function LibraryBrowse() {
         () => [JSON.stringify(chips()), addedMode(), [...(addedIds() ?? [])].join()] as const,
         () => ask(chips(), chips().unwatched),
     )
-    const offered = () => !found.error && ((found.latest?.known ?? 0) >= LIBRARY_MIN_KNOWN || on())
+    const offered = () => !found.error && ((found.latest?.known ?? 0) >= (found.latest?.min ?? Infinity) || on())
     const toCards = stableCards<Tile, CardData>((tile) => tileCard(tile, true))
     const cards = createMemo(() => (on() ? toCards((found.latest?.tiles ?? []).slice(0, CARDS)) : []))
 
@@ -64,8 +64,8 @@ export function LibraryBrowse() {
         watchedToo = includeWatched
         try {
             const c = chips()
-            // 18+ is never picked. A show stands at its first unwatched episode.
-            const pool = (await ask(c, !includeWatched || c.unwatched)).tiles.filter((tile) => !tile.item.sensitive)
+            // A show stands at its first unwatched episode.
+            const pool = pickPool((await ask(c, !includeWatched || c.unwatched)).tiles)
             const ids = pool.map((tile) => idOf(tile.item))
             if (ids.every((id) => shown.has(id))) ids.forEach((id) => shown.delete(id))
             const id = ids.length ? await api.randomPick(ids, [...shown], lastPick) : null

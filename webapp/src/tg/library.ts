@@ -986,7 +986,7 @@ export async function browse(view: ListView, unwatched: boolean, facets: string)
     }
     const pool = [...videos.values()]
     const shelf = r.shelfView(pool, 'Newest', unwatched ? 'Unwatched' : 'All', facets.slice(0, 200), 0, r.sizeLimits().ceiling, view.watched, view.started, [], [], Math.floor(Date.now() / 1000))
-    return { tiles: tilesOf(shelf, items, view, { r, videoOf: lookup(pool) }), known: pool.length, languages: shelf.languages.slice(0, 40) }
+    return { tiles: tilesOf(shelf, items, view, { r, videoOf: lookup(pool) }), known: pool.length, min: r.libraryMinKnown(), languages: shelf.languages.slice(0, 40) }
 }
 
 // The chats the viewer added (HX27): a rough video count, without reading or screening any of

@@ -306,6 +306,8 @@ export interface ListView {
 export interface Browsed {
     tiles: Tile[]
     known: number
+    /** Fewer known videos than this and there are no chips and no pick (core LibraryRules.MIN_KNOWN). */
+    min: number
     languages: string[]
 }
 
