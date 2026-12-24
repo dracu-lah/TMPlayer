@@ -193,6 +193,8 @@ object Backups {
         "home_channels_off" to Kind.TEXT,
         "home_channels_name" to Kind.TEXT,
         "home_folders" to Kind.TEXT,
+        "folders_hidden" to Kind.TEXT,
+        "open_on" to Kind.LONG,
         "home_row_names" to Kind.TEXT,
         "language" to Kind.TEXT,
         "lighter_pictures" to Kind.BOOL,

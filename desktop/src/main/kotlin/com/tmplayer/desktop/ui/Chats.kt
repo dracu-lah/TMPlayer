@@ -134,7 +134,7 @@ fun ChatsPage(
     val layout by remember(state) { state.settings.homeLayout }.collectAsState(initial = com.tmplayer.data.HomeLayout())
     val marks = com.tmplayer.ui.components.rememberFolderMarks(remember(folders) { com.tmplayer.ui.browse.chipFolders(folders) }, layout.folderMarks)
     val folderStatus by model.folderStatus.collectAsState()
-    val chatFolder = if (favouritesOnly) null else com.tmplayer.ui.browse.ChatPageChoice(folder = state.chatFolder).folderIn(folders)
+    val chatFolder = if (favouritesOnly) null else com.tmplayer.ui.browse.ChatPageChoice(folder = state.chatFolder).folderIn(folders.filterNot { it.id in com.tmplayer.ui.browse.HiddenFolders.ids })
     com.tmplayer.ui.browse.ChatPageFolderReads(chatFolder != null, folders.map { it.id }) { wanted ->
         if (wanted) model.wantFolders(com.tmplayer.ui.browse.FolderReader.ChatsPage) else model.unwantFolders(com.tmplayer.ui.browse.FolderReader.ChatsPage)
     }
@@ -162,7 +162,8 @@ fun ChatsPage(
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
         // From 900 dp the folders stand down the side, and the chips keep the order and the filters.
-        val railFolders = remember(folders) { com.tmplayer.ui.browse.chipFolders(folders) }
+        val hiddenFolders = com.tmplayer.ui.browse.HiddenFolders.ids
+        val railFolders = remember(folders, hiddenFolders) { com.tmplayer.ui.browse.chipFolders(folders, hiddenFolders) }
         val sideList = !favouritesOnly && railFolders.isNotEmpty() && folderWide()
         // The chat list keeps itself live on its own (HX44): titles, photos, order, unread counts,
         // mutes and a newly appeared chat all arrive through TDLib's own updates. F5 and Ctrl+R

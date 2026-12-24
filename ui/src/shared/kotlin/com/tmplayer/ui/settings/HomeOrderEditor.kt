@@ -375,9 +375,11 @@ fun rememberHomeOrderRows(layout: HomeLayout, starred: List<ChatSummary>, lists:
     val s = LocalStrings.current
     val off = s.commonOff
     val telegramFolders by com.tmplayer.data.Td.folders.collectAsState()
-    val chips = remember(telegramFolders) { com.tmplayer.ui.browse.chipFolders(telegramFolders) }
+    val chips = remember(telegramFolders, layout.hidden) { com.tmplayer.ui.browse.chipFolders(telegramFolders, layout.hidden) }
     val folders = chips.size >= com.tmplayer.data.HomeRows.FOLDERS_MIN
-    return remember(layout, starred, lists, s, folders, chips) {
+    val empty = com.tmplayer.ui.browse.HomeEmptyFolders.ids
+    val none = s.foldersNoVideos
+    return remember(layout, starred, lists, s, folders, chips, empty) {
         val added = layout.folders.mapNotNull { id -> chips.firstOrNull { it.id == id } }
         HomeOrder.editorRows(starred, layout.order, lists, folders = folders, added = added).map { entry ->
             val title = when (entry.key) {
@@ -390,7 +392,8 @@ fun rememberHomeOrderRows(layout: HomeLayout, starred: List<ChatSummary>, lists:
                 else -> entry.folderName?.let { layout.rowNames[entry.key] ?: it } ?: entry.listName ?: entry.chatTitle?.ifBlank { null } ?: entry.key
             }
             val on = layout.isOn(entry.key)
-            HomeOrderRow(entry.key, title, off.takeIf { !on }, on = on, movable = entry.key != HomeOrder.HINTS)
+            val noVideos = none.takeIf { HomeOrder.folderOf(entry.key) in empty }
+            HomeOrderRow(entry.key, title, off.takeIf { !on } ?: noVideos, on = on, movable = entry.key != HomeOrder.HINTS)
         }
     }
 }

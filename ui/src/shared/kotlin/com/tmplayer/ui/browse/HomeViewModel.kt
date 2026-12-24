@@ -1810,18 +1810,19 @@ fun rememberHomeRows(
     // The folders Telegram pushed, the ones Chats shows as chips: nothing is asked for them.
     val liveFolders by com.tmplayer.data.Td.folders.collectAsState()
     val foldersRead by com.tmplayer.data.Td.foldersRead.collectAsState()
-    val folders = remember(liveFolders, foldersRead) {
+    val hidden = layout?.hidden.orEmpty()
+    val folders = remember(liveFolders, foldersRead, hidden) {
         // Until Telegram has said, last time's row holds its place.
         if (!foldersRead && liveFolders.isEmpty()) {
-            model.lastRows.filterIsInstance<HomeRow.Folders>().firstOrNull()?.folders.orEmpty()
+            model.lastRows.filterIsInstance<HomeRow.Folders>().firstOrNull()?.folders.orEmpty().filterNot { it.id in hidden }
         } else {
-            chipFolders(liveFolders)
+            chipFolders(liveFolders, hidden)
         }
     }
     // The added folders' members, through the same gate as every row: added to TMPlayer (or
     // starred), allowed by the kids lock, and not marked 18+ unless those show.
     val book by com.tmplayer.data.FolderBooks.book.collectAsState()
-    val addedFolders = layout?.folders.orEmpty()
+    val addedFolders = layout?.folders.orEmpty().filterNot { it in hidden }
     val folderChats = remember(addedFolders, book, chats, added, kidsAllowed, marked, favourites) {
         if (addedFolders.isEmpty()) {
             emptyMap()
@@ -1843,6 +1844,13 @@ fun rememberHomeRows(
         if (missing.isNotEmpty()) model.learnChats(missing.take(HomeLayout.CHOSEN_MAX))
     }
     val folderReads by model.folderFeed.reads.collectAsState()
+    // What Edit Home calls empty: no chat to show, or chats read and found with no video.
+    SideEffect {
+        HomeEmptyFolders.ids = addedFolders.filterTo(HashSet()) { id ->
+            val read = folderReads[id]
+            (book.members(id) != null && folderChats[id].orEmpty().isEmpty()) || (read?.loaded == true && read.videos.isEmpty())
+        }
+    }
     // A television is weak: it reads fewer chats for its folder rows.
     val weak = !com.tmplayer.ui.components.isTouch()
     SideEffect {

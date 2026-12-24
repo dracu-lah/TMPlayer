@@ -107,6 +107,8 @@ internal class FolderActions(
     val setOnHome: ((Boolean) -> Unit)? = null,
     /** Search, as it is today: searching inside one folder comes with the search page's folder chip. */
     val search: () -> Unit = {},
+    val openHere: () -> Unit = {},
+    val hide: () -> Unit = {},
 )
 
 /**
@@ -188,6 +190,16 @@ internal fun FolderRoute(
     val details = rememberDetailBackStack<Pair<MediaItem, String>>(itemOf = { it.first }, labelOf = { it.second }, rebuild = { item, chat -> item to chat })
     val chats = (chatsViewModel.state.collectAsState().value as? com.tmplayer.ui.components.UiState.Content)?.value?.chats.orEmpty()
 
+    var hiding by remember { mutableStateOf(false) }
+    val guard = com.tmplayer.ui.browse.rememberKidsGuard(settings)
+    val hideToast = com.tmplayer.ui.components.rememberActionToast().takeIf { com.tmplayer.ui.components.isTouch() }
+    if (hiding && folder != null) {
+        com.tmplayer.ui.browse.FolderHidden(settings, folder.id, folder.title, hideToast, onUndone = { hiding = false }) {
+            hiding = false
+            onBack()
+        }
+    }
+
     FolderScreen(
         page = page,
         mark = folder?.let { marks.of(it, choices) },
@@ -209,9 +221,11 @@ internal fun FolderRoute(
             resume = onResume,
             hold = { item, chat -> held = item to chat },
             openChats = { onOpenChats(folderId) },
-            chooseChats = onChooseChats,
-            changeIcon = { choosingIcon = true },
-            setOnHome = { on -> scope.launch { settings.setHomeFolder(folderId, on) } },
+            chooseChats = { guard { onChooseChats() } },
+            changeIcon = { guard { choosingIcon = true } },
+            setOnHome = { on -> guard { scope.launch { settings.setHomeFolder(folderId, on) } } },
+            openHere = { guard { scope.launch { settings.setOpenOn(folderId) } } },
+            hide = { guard { hiding = true } },
             search = onSearch,
         ),
     )
@@ -533,6 +547,8 @@ internal fun FolderScreen(
                     add(MenuAction(if (onHome) s.listsOnHome else s.foldersAddToHome, TmIcons.Home) { menu = false; set(!onHome) })
                 }
                 add(MenuAction(s.pickerChooseChats, TmIcons.Chats) { menu = false; actions.chooseChats() })
+                add(MenuAction(s.foldersOpenHere, TmIcons.Home) { menu = false; actions.openHere() })
+                add(MenuAction(s.foldersHide, TmIcons.VisibilityOff) { menu = false; actions.hide() })
                 add(MenuAction(s.foldersChangeIcon, TmIcons.Palette) { menu = false; actions.changeIcon() })
             },
         )

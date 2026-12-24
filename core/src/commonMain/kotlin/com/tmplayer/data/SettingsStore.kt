@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.tmplayer.player.SpeedMemory
@@ -152,6 +153,8 @@ private val HOME_CHANNELS_OFF = stringPreferencesKey("home_channels_off") // cha
 private val HOME_CHANNELS_NAME = stringPreferencesKey("home_channels_name")
 private val FOLDER_MARKS = stringPreferencesKey("folder_marks") // FolderMarks.encode
 private val HOME_FOLDERS = stringPreferencesKey("home_folders") // folder ids added to Home, comma separated
+private val FOLDERS_HIDDEN = stringPreferencesKey("folders_hidden") // folder ids hidden in this app, comma separated
+private val OPEN_ON = longPreferencesKey("open_on") // [HomeLayout.OPEN_HOME], [HomeLayout.OPEN_CHATS] or a folder id
 private val HOME_ROW_NAMES = stringPreferencesKey("home_row_names") // HomeLayout.rowNames
 private val CRASH_REPORTS = booleanPreferencesKey("crash_reports")
 private val DETAILED_LOGS = booleanPreferencesKey("detailed_logs")
@@ -2680,6 +2683,8 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             channelsName = it[HOME_CHANNELS_NAME],
             folderMarks = it[FOLDER_MARKS],
             folders = it[HOME_FOLDERS],
+            hidden = it[FOLDERS_HIDDEN],
+            openOn = it[OPEN_ON]?.toInt(),
             rowNames = it[HOME_ROW_NAMES],
         )
     }
@@ -2742,6 +2747,20 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         }
     }
 
+    /** Hide folder and its Undo: out of Home and Chats in this app only; Telegram is not told. */
+    suspend fun setFolderHidden(folderId: Int, hidden: Boolean) {
+        prefs.edit {
+            val now = HomeLayout.folderIds(it[FOLDERS_HIDDEN])
+            val next = if (hidden) (now + folderId).distinct() else now - folderId
+            if (next.isEmpty()) it.remove(FOLDERS_HIDDEN) else it[FOLDERS_HIDDEN] = next.joinToString(",")
+        }
+    }
+
+    /** Where TMPlayer starts ([HomeLayout.openOn]). */
+    suspend fun setOpenOn(value: Int) {
+        prefs.edit { if (value == HomeLayout.OPEN_HOME) it.remove(OPEN_ON) else it[OPEN_ON] = value.toLong() }
+    }
+
     /**
      * Forgets the added folders Telegram no longer lists, with their names, so an id it hands to a
      * new folder starts clean. Call it only with a list Telegram really sent.
@@ -2752,6 +2771,13 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             val names = HomeLayout.rowNames(it[HOME_ROW_NAMES])
             val kept = now.filter { id -> id in present }
             val keptNames = names.filterKeys { key -> HomeOrder.folderOf(key) in present }
+            val hidden = HomeLayout.folderIds(it[FOLDERS_HIDDEN])
+            val keptHidden = hidden.filter { id -> id in present }
+            if (keptHidden != hidden) {
+                if (keptHidden.isEmpty()) it.remove(FOLDERS_HIDDEN) else it[FOLDERS_HIDDEN] = keptHidden.joinToString(",")
+            }
+            val open = it[OPEN_ON]?.toInt()
+            if (open != null && open > 0 && open !in present) it.remove(OPEN_ON)
             if (kept != now) {
                 if (kept.isEmpty()) it.remove(HOME_FOLDERS) else it[HOME_FOLDERS] = kept.joinToString(",")
             }

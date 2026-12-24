@@ -24,7 +24,7 @@ import { ChannelsRow, FoldersRow, shownChannels, useChannels, useFolders } from 
 import { useStripArrows } from './StripArrows'
 import type { ChatFolder } from '../tg/folders'
 import { FolderMenu, openFolderMenu } from './FolderMenu'
-import { folderRowTitle, folderView, homeFolderIds, onHome, shownFolders } from './folderActions'
+import { folderRowTitle, folderView, homeFolderIds, onHome, shownFolders, setEmptyFolders } from './folderActions'
 import { KeepPlaceCard } from './KeepPlaceCard'
 import { SponsorHomeCard } from './SponsorCards'
 import { SafariClearsCard } from './SafariClearsCard'
@@ -173,7 +173,8 @@ export function Home() {
     createEffect(() => {
         if (openedOn || !visible().length) return
         openedOn = true
-        if (visible().some((f) => f.id === settings().openOn)) navigate(`/folder/${settings().openOn}`)
+        if (settings().openOn === -1) navigate('/chats')
+        else if (visible().some((f) => f.id === settings().openOn)) navigate(`/folder/${settings().openOn}`)
     })
     // Home's rows and the named lists' rows (HX43) in the viewer's order (Settings > Home): a list's row moves like any other.
     const rows = createMemo(() => {
@@ -374,6 +375,10 @@ function useFolderRows(folders: () => ChatFolder[]) {
             )
         },
     )
+    createEffect(() => {
+        const read = rows.latest
+        if (read) setEmptyFolders(new Set(read.filter((r) => !r.tiles.length).map((r) => r.folderId!)))
+    })
     // Heading and grey tiles keep the place until the first answer.
     return createMemo(() => wanted().flatMap((f) => {
         const row = rows.latest?.find((r) => r.folderId === f.id)

@@ -104,4 +104,5 @@ internal fun HomeLayoutRows(state: ShellState, chatList: List<com.tmplayer.data.
     )
     com.tmplayer.ui.browse.HomeChannelsSetting(settings, chatList, layout, remote = false, modifier = Modifier.padding(horizontal = SETTING_INSET))
     com.tmplayer.ui.browse.HomeFoldersSetting(settings, layout, remote = false, modifier = Modifier.padding(horizontal = SETTING_INSET))
+    com.tmplayer.ui.browse.OpenOnSetting(settings, layout, remote = false, modifier = Modifier.padding(horizontal = SETTING_INSET))
 }

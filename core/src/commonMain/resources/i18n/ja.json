@@ -3797,6 +3797,7 @@
     "open_last_chat_off": "何かを見たあとは、チャットリストを省略します",
     "open_last_chat_unnamed": "最後に見たチャットを開きます",
     "open_last_detail": "チャットリストではなく、前回の続きから始めます",
+    "open_on": "起動時の画面",
     "page_about": "概要とヘルプ",
     "page_about_backup_summary": "TMPlayer {version}、アップデート、ヘルプ、バックアップ、プライバシー",
     "page_about_summary": "TMPlayer {version}、アップデート、ヘルプ、プライバシー",

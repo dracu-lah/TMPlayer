@@ -972,6 +972,7 @@ internal fun HomePane(
                                 end = rowEnd,
                                 seeAll = seeAll.takeIf { touch },
                                 onHold = edit?.let { { it.open(row.key, title) } }.takeIf { touch },
+                                mark = (row as? HomeRow.FolderVideos)?.let { folder -> { FolderHeadingMark(folder.folderId, layout.folderMarks) } },
                             )
                             if (!loaded) {
                                 PlaceholderRow(start, endClearance = rowEndClearance, poster = row is HomeRow.Recent || row is HomeRow.Chat || row is HomeRow.FolderVideos)
@@ -1802,6 +1803,8 @@ private fun RowHeading(
     seeAll: (() -> Unit)?,
     /** A held or right-clicked heading: the row's menu. */
     onHold: (() -> Unit)? = null,
+    /** A folder row's own coloured mark, before the name. */
+    mark: (@Composable () -> Unit)? = null,
 ) {
     val s = LocalStrings.current
     val touch = isTouch()
@@ -1826,6 +1829,10 @@ private fun RowHeading(
             .heightIn(min = if (touch) SEE_ALL_CHIP else TV_SEE_ALL_HEIGHT),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (mark != null) {
+            mark()
+            Spacer(Modifier.width(HEADING_MARK_GAP))
+        }
         if (touch) {
             M3Text(
                 title,
@@ -1979,6 +1986,8 @@ private fun wideWidth(touch: Boolean): Dp = covered(if (touch) com.tmplayer.ui.t
 private fun continueWidth(touch: Boolean): Dp = covered(if (touch) com.tmplayer.ui.theme.CardSize.ContinueTouch else com.tmplayer.ui.theme.CardSize.ContinueTv, touch)
 
 private const val PLACEHOLDER_TILES = 5
+
+private val HEADING_MARK_GAP = 12.dp
 
 /** The TV button's own height, which every TV row heading takes so the rows space evenly. */
 private val TV_SEE_ALL_HEIGHT = Tv.CompactPill
