@@ -16,6 +16,12 @@ import java.nio.file.Files
  */
 class MetaExtrasTest {
 
+    @Test
+    fun `a name listed twice is shown once, with both parts`() {
+        val people = listOf(MetaPerson("Ana Lee", "Cook"), MetaPerson("Bo", "Guard"), MetaPerson("Ana Lee", "Twin", "p.jpg")).onePerName()
+        assertEquals(listOf(MetaPerson("Ana Lee", "Cook, Twin", "p.jpg"), MetaPerson("Bo", "Guard")), people)
+    }
+
     private class FakeHttp : HttpTransport {
         val requests = mutableListOf<HttpRequest>()
         val rules = mutableListOf<Triple<String, Map<String, String>, String>>()

@@ -81,6 +81,7 @@ import com.tmplayer.online.MetaExtras
 import com.tmplayer.online.MetaInfo
 import com.tmplayer.online.MetaKind
 import com.tmplayer.online.MetaPerson
+import com.tmplayer.online.onePerName
 import com.tmplayer.online.MetaProvider
 import com.tmplayer.online.withProviderScore
 import androidx.compose.ui.text.font.FontWeight
@@ -486,6 +487,7 @@ private fun Modifier.onceOnScreen(seen: Boolean, onSeen: () -> Unit): Modifier =
 @Composable
 fun MetaCastRow(cast: List<MetaPerson>, modifier: Modifier = Modifier, contentPadding: PaddingValues = PaddingValues(0.dp)) {
     if (cast.isEmpty()) return
+    val people = remember(cast) { cast.onePerName() }
     val s = LocalStrings.current
     val tv = !isTouch()
     var seen by remember { mutableStateOf(false) }
@@ -507,7 +509,7 @@ fun MetaCastRow(cast: List<MetaPerson>, modifier: Modifier = Modifier, contentPa
                 contentPadding = posterRowPadding(contentPadding, tv, room),
                 state = stepState,
             ) {
-                items(cast) { person -> PersonCard(person, loadPhoto = seen) }
+                items(people) { person -> PersonCard(person, loadPhoto = seen) }
             }
         } }
     }

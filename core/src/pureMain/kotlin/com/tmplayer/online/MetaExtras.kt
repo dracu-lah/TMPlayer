@@ -15,6 +15,17 @@ data class MetaPerson(
 )
 
 /**
+ * The cast with each name once: a provider lists somebody twice for two parts, and the row showed
+ * the same face twice. The first place is kept, and the parts are named together.
+ */
+fun List<MetaPerson>.onePerName(): List<MetaPerson> = groupBy { it.name.trim().lowercase() }.values.map { same ->
+    same.first().copy(
+        role = same.map { it.role }.filter { it.isNotBlank() }.distinct().joinToString(", "),
+        photoUrl = same.firstNotNullOfOrNull { it.photoUrl },
+    )
+}
+
+/**
  * A trailer on YouTube, the only site it is opened from. [key] is YouTube's video id, checked
  * with [TrailerEmbed.isValidKey] wherever one is read (TMDB, AniList, the cache).
  */
