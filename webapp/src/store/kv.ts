@@ -2,7 +2,7 @@
 // session's copy in memory, the journal that saves a write the page closed on, the removal notes the
 // sync file reads, and the profile keys. The only module that holds the database and `memory`.
 import { createSignal } from 'solid-js'
-import { clear, createStore, del, delMany, entries, get, set, type UseStore } from 'idb-keyval'
+import { clear, createStore, del, delMany, entries, get, set, update, type UseStore } from 'idb-keyval'
 import { parseJournal, type Note } from '../ui/stored'
 import { tdlibMessageId } from '../sync/format'
 import { names, writesOpen } from '../accounts'
@@ -35,6 +35,15 @@ export { storageWorks, setStorageWorks }
  */
 export const raw = <T>(op: (db: UseStore) => Promise<T>): Promise<T> => (db ? Promise.resolve(db).then(op) : Promise.reject(new Error('no storage')))
 export const stored = <T>(op: (db: UseStore) => Promise<T>): Promise<T> => replayed.then(() => raw(op))
+
+// The settings object is shared by every tab, and a tab of a newer version keeps keys this one does not
+// know: it is written over what is stored at that moment, never in its place.
+const MERGED = 'settings'
+const plain = (v: unknown): v is object => typeof v === 'object' && v !== null && !Array.isArray(v)
+const over = (held: unknown, value: unknown) => (plain(held) && plain(value) ? { ...held, ...value } : value)
+/** Puts `value` under `at` as stored there. */
+const put = (at: string, value: unknown, s: UseStore) =>
+    at === MERGED ? update(at, (held: unknown) => over(held, value), s) : set(at, value, s)
 
 // A write to IndexedDB finishes some milliseconds later, and a reload or a closing tab in that time
 // loses it. So each write is also noted at once in localStorage (which is synchronous), struck off
@@ -71,7 +80,7 @@ export const replayed: Promise<void> = (async () => {
     try {
         for (const key of keys) {
             const n = left[key]
-            await raw((s) => ('d' in n ? del(key, s) : set(key, n.v, s)))
+            await raw((s) => ('d' in n ? del(key, s) : put(key, n.v, s)))
         }
         // Only what was replayed is struck off: a write made meanwhile is noted afresh.
         noted((notes) => keys.forEach((k) => !seqs.has(k) && delete notes[k]))
@@ -145,11 +154,13 @@ export function writeKept(key: string, value: unknown): Promise<boolean> {
         const place = key.startsWith('resume:')
         queueMicrotask(() => listsChanged?.(place))
     }
+    // Over the session's copy too: the journal keeps what was read.
+    if (key === MERGED) value = over(memory.get(key), value)
     memory.set(key, value)
     const at = stor(key)
     const done = db ? note(at, { v: value }) : () => {}
     if (!db) return Promise.resolve(true)
-    return stored((s) => set(at, value, s)).then(
+    return stored((s) => put(at, value, s)).then(
         () => (done(), true),
         (e) => {
             console.warn('[store] not saved', key, e)

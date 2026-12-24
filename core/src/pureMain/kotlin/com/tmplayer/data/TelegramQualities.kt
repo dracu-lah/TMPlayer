@@ -104,8 +104,12 @@ object TelegramQualities {
      * may have been recorded with the upload's size ([withQuality]), so neither a size nor an id
      * can tell it from the upload. That is when the stored id is not listed, or is that copy's
      * now, or the size fits nothing listed.
+     *
+     * [ofUpload] says the record is known not to be of a copy (a stored download that kept the
+     * video's own type, [DownloadRequest.mimeType]: one saved from the player keeps none). Then the
+     * upload answers where it alone has the stored size.
      */
-    fun storedFileOf(fresh: MediaItem, storedFileId: Int, sizeBytes: Long): Int? {
+    fun storedFileOf(fresh: MediaItem, storedFileId: Int, sizeBytes: Long, ofUpload: Boolean = false): Int? {
         val held = listOf(fresh.fileId to fresh.sizeBytes) + fresh.qualities.map { it.fileId to it.sizeBytes }
         val ofSize = held.filter { sizeBytes > 0 && it.second == sizeBytes }
         val unsized = fresh.qualities.filter { it.sizeBytes <= 0 }
@@ -115,7 +119,7 @@ object TelegramQualities {
                     (sizeBytes > 0 && ofSize.isEmpty())
                 )
         ) {
-            return null
+            return fresh.fileId.takeIf { ofUpload && ofSize.singleOrNull()?.first == it }
         }
         return (ofSize.ifEmpty { held }.firstOrNull { it.first == storedFileId } ?: ofSize.firstOrNull())?.first
             ?: fresh.fileId

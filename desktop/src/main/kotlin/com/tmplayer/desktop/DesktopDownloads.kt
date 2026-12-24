@@ -564,7 +564,8 @@ class DesktopDownloadRunner(
         // The file the row was of: a lighter copy stays that copy.
         // Not proven (a copy of unknown size): the row stays on its id, to be refused with any part
         // file kept. After a restart 0 bytes under that id does not say the row had none.
-        val id = TelegramQualities.storedFileOf(fresh, request.fileId, request.sizeBytes) ?: return false
+        val id = TelegramQualities.storedFileOf(fresh, request.fileId, request.sizeBytes, ofUpload = request.mimeType.isNotBlank())
+            ?: return false
         if (id <= 0 || id == request.fileId) return false
         Logger.i(TAG, "Re-sourced ${request.title}: file ${request.fileId} is now $id")
         val size = TelegramQualities.sizeOf(fresh, id).takeIf { it > 0 } ?: request.sizeBytes

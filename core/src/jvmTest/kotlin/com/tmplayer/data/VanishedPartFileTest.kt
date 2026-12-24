@@ -211,6 +211,17 @@ class VanishedPartFileTest {
         assertEquals("the upload still", 100, TelegramQualities.storedFileOf(unsized, 100, 1_000))
     }
 
+    @Test
+    fun `a stored download of the upload resumes beside a copy of unknown size`() {
+        val unsized = upload.copy(qualities = listOf(TelegramQuality(101, 854, 480, "h264", 0)))
+        assertEquals("its id changed", 100, TelegramQualities.storedFileOf(unsized, 7, 1_000, ofUpload = true))
+        assertEquals("the old id is the copy's now", 100, TelegramQualities.storedFileOf(unsized, 101, 1_000, ofUpload = true))
+        assertNull("a size nothing has", TelegramQualities.storedFileOf(unsized, 7, 450, ofUpload = true))
+        assertNull("may be the copy, recorded with the upload's size", TelegramQualities.storedFileOf(unsized, 7, 1_000))
+        val twins = unsized.copy(qualities = unsized.qualities + TelegramQuality(102, 1280, 720, "h264", 1_000))
+        assertNull("two files of that size", TelegramQualities.storedFileOf(twins, 7, 1_000, ofUpload = true))
+    }
+
     /** The launch sweep over [message] as listed now, with a part file under each of [files]. */
     private suspend fun sweptOver(message: MediaItem, files: Map<Int, File>) {
         val run = object : TdFiles by Run(files, emptyMap()) {
@@ -472,6 +483,24 @@ class VanishedPartFileTest {
         remember(12, 2L)
         assertEquals(false, OfflineDownloads.deletePart(settings, DownloadRequest.from(item(12, 2L), "Chat")))
         assertTrue(own.exists())
+    }
+
+    @Test
+    fun `cancelling a queued row keeps the old download another chat holds in the same file`() = runBlocking {
+        // One video in two chats is one file: message 1 is a finished download from before the
+        // Downloads folder, message 2 waits in the queue.
+        val shared = file("videos/shared.mkv", 700)
+        telegram.files[88] = FakeTelegram.Held(2_000_000, shared)
+        telegram.messages[2L] = 88 to 2_000_000L
+        telegram.install()
+        settings.noteDownload(item(5, 1L), "Other chat")
+        val request = DownloadRequest.from(item(12, 2L), "Chat")
+        settings.saveDownloadQueue(listOf(request), database = "db")
+        assertFalse("the other message does not answer", OfflineDownloads.deletePart(settings, request))
+        telegram.messages[1L] = 88 to 2_000_000L
+        assertFalse("it names the same file", OfflineDownloads.deletePart(settings, request))
+        assertTrue(shared.exists())
+        assertTrue(telegram.deleted.isEmpty())
     }
 
     private val gb = 1L shl 30
