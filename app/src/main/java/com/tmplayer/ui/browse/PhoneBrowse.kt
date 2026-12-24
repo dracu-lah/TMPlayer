@@ -17,6 +17,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.TouchPullRefresh
 import com.tmplayer.data.KidsLock
 import com.tmplayer.data.WorkStatus
@@ -165,9 +167,9 @@ internal fun PhoneBrowse(
     }
     // The filters this device kept, put back once, and kept again as they change.
     LaunchedEffect(search) {
-        val kept = runCatching { settings.searchFilters.first() }.getOrNull()
+        val kept = runCatchingCancellable { settings.searchFilters.first() }.getOrNull()
         if (kept != null && (search.state.value.filters.isDefault || search.state.value.chatsFirst)) search.restoreFilters(kept)
-        search.onFiltersChanged = { chosen -> scope.launch { val _ = runCatching { settings.setSearchFilters(chosen) } } }
+        search.onFiltersChanged = { chosen -> scope.launch { val _ = runCatchingCancellable { settings.setSearchFilters(chosen) }.logFailure("PhoneBrowse", "settings.setSearchFilters") } }
     }
 
     // Back after the process was stopped: the model is new, the saved filters are not.

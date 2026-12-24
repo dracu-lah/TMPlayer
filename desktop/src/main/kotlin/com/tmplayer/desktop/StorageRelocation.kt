@@ -4,6 +4,7 @@ import com.tmplayer.data.DiskInfo
 import com.tmplayer.data.DownloadFiles
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.StorageRelocationPlan
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.i18n.L
 import com.tmplayer.platform.Logger
 import com.tmplayer.platform.NoTransferNotifier
@@ -298,7 +299,7 @@ class StorageRelocation(
 
     /** How many downloads are outside the Downloads folder now, and what they take. */
     suspend fun outside(): Pair<Int, Long> = withContext(Dispatchers.IO) {
-        val records = runCatching { settings.downloadsNow() }.getOrDefault(emptyList())
+        val records = runCatchingCancellable { settings.downloadsNow() }.getOrDefault(emptyList())
         val away = StorageRelocationPlan.toMove(records, layout(currentRoot(), owner().folder).downloadsDir)
         away.size to away.sumOf { File(it.localPath.orEmpty()).length() }
     }
@@ -332,7 +333,7 @@ class StorageRelocation(
      * that has not landed yet. Only those names; anything else in the folder is not ours to touch.
      */
     private suspend fun sweepPartFiles(to: StorageLayout) = withContext(Dispatchers.IO) {
-        val records = runCatching { settings.downloadsNow() }.getOrDefault(emptyList())
+        val records = runCatchingCancellable { settings.downloadsNow() }.getOrDefault(emptyList())
         StorageRelocationPlan.toMove(records, to.downloadsDir).forEach { record ->
             val name = File(record.localPath.orEmpty()).name
             val ours = setOf(name, DownloadFiles.freeName(to.downloadsDir, name).name)
@@ -344,7 +345,7 @@ class StorageRelocation(
     private suspend fun preflight(root: File?, to: StorageLayout, moveDownloads: Boolean) = withContext(Dispatchers.IO) {
         if (root != null && !usable(root)) throw IOException(L.storageCannotWrite)
         if (!moveDownloads) return@withContext
-        val records = runCatching { settings.downloadsNow() }.getOrDefault(emptyList())
+        val records = runCatchingCancellable { settings.downloadsNow() }.getOrDefault(emptyList())
         val stores = HashMap<File?, Boolean>()
         val crossing = StorageRelocationPlan.toMove(records, to.downloadsDir).sumOf { record ->
             val src = File(record.localPath.orEmpty())
@@ -451,16 +452,16 @@ class StorageRelocation(
             Logger.i(TAG, "The downloads' move stopped: its profile is no longer the open one")
             return Outcome(downloadsDir = to.downloadsDir, moved = 0, failed = emptyList(), stop = Stop.Cancelled, total = 0)
         }
-        var records = runCatching { settings.downloadsNow() }.getOrDefault(emptyList())
+        var records = runCatchingCancellable { settings.downloadsNow() }.getOrDefault(emptyList())
         // A file that landed in the new folder with its record not written (a kill, a failed write):
         // point the record at it before anything else, or it would be taken for a missing file.
         val adopted = StorageRelocationPlan.adoptable(records, to.downloadsDir)
         if (adopted.isNotEmpty()) {
             adopted.forEach { (record, file) ->
-                runCatching { withContext(addressed()) { settings.setDownloadPath(record.chatId, record.messageId, file.absolutePath) } }
+                runCatchingCancellable { withContext(addressed()) { settings.setDownloadPath(record.chatId, record.messageId, file.absolutePath) } }
                     .onFailure { Logger.w(TAG, "Could not record ${file.name}", it) }
             }
-            records = runCatching { settings.downloadsNow() }.getOrDefault(records)
+            records = runCatchingCancellable { settings.downloadsNow() }.getOrDefault(records)
         }
         val wanted = pending?.moveDownloads ?: true
         val candidates = if (wanted) StorageRelocationPlan.toMove(records, to.downloadsDir) else emptyList()

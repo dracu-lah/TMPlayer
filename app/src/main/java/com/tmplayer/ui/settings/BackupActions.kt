@@ -19,6 +19,7 @@ import com.tmplayer.data.RestorePlan
 import com.tmplayer.data.RestoreRun
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.WatchedStore
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.i18n.L
 import com.tmplayer.online.OnlineMetadata
 import com.tmplayer.platform.Logger
@@ -94,7 +95,7 @@ internal fun rememberBackupActions(
         if (uri != null) {
             scope.launch {
                 val saved = withContext(Dispatchers.IO) {
-                    runCatching {
+                    runCatchingCancellable {
                         val text = service.export()
                         (context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException(NO_STREAM)).use { it.write(text.toByteArray()) }
                     }.onFailure { Logger.w(TAG, "Backup not written", it) }.isSuccess
@@ -123,7 +124,7 @@ internal fun rememberBackupActions(
             if (picked == null || picked.isFailure) {
                 scope.launch {
                     val place = withContext(Dispatchers.IO) {
-                        runCatching { SharedDownloads.write(context, service.fileName(), service.export()) }
+                        runCatchingCancellable { SharedDownloads.write(context, service.fileName(), service.export()) }
                             .onFailure { Logger.w(TAG, "Backup not written to Download", it) }
                             .getOrNull()
                     }
@@ -235,3 +236,4 @@ private fun readSmall(input: InputStream): String {
 private const val MIME = "application/json"
 private const val MAX_BYTES = 32 * 1024 * 1024
 private const val TAG = "Backup"
+private const val NO_STREAM = "No stream to write to"

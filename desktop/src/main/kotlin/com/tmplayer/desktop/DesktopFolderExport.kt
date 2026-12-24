@@ -5,6 +5,7 @@ import com.tmplayer.data.FolderCopyIo
 import com.tmplayer.data.ResumeRecord
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.Td
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.platform.Logger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -78,7 +79,7 @@ object DesktopFolderExport {
     /** The folder picked: sorts the rows, adds up the sizes, reads the room there, and asks. */
     suspend fun prepare(dir: File, chosen: List<Candidate>) {
         _state.value = State(preparing = true)
-        val offer = runCatching { plan(dir, chosen) }.getOrElse { error ->
+        val offer = runCatchingCancellable { plan(dir, chosen) }.getOrElse { error ->
             Logger.w(TAG, "Save to folder could not be prepared", error)
             _state.value = State(outcome = FolderCopy.Outcome(folder = label(dir), copied = 0, stop = FolderCopy.Stop.FolderLost, notReached = chosen.size))
             return

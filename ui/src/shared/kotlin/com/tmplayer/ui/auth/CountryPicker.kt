@@ -1,5 +1,6 @@
 package com.tmplayer.ui.auth
 
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.tvPressScale
 import com.tmplayer.ui.components.StepList
 import com.tmplayer.ui.i18n.LocalStrings
@@ -194,7 +195,7 @@ fun rememberSignInCountries(): List<Country> {
             value = CountryPrefetch.state.value.countries
         }
         if (value.isEmpty()) {
-            value = runCatching { PhoneCountries.from(com.tmplayer.data.Td.countries()) }.getOrDefault(emptyList())
+            value = runCatchingCancellable { PhoneCountries.from(com.tmplayer.data.Td.countries()) }.getOrDefault(emptyList())
         }
     }
     return countries

@@ -79,7 +79,7 @@ object LogExport {
      */
     suspend fun knownNames(settings: SettingsStore, watched: WatchedStore?): Set<String> {
         val names = HashSet<String>()
-        val _ = runCatching {
+        val _ = runCatchingCancellable {
             val raw = Backups.collect(
                 settings = settings.rawEntries(),
                 watched = watched?.rawEntries().orEmpty(),
@@ -101,7 +101,7 @@ object LogExport {
                 names += r.fileName
             }
         }
-        val _ = runCatching {
+        val _ = runCatchingCancellable {
             for (r in settings.downloadsNow() + settings.cachedVideosNow()) {
                 names += r.title
                 names += r.chatTitle

@@ -53,6 +53,7 @@ import com.tmplayer.cast.RemoteStatus
 import com.tmplayer.cast.Support
 import com.tmplayer.data.EpisodeSteps
 import com.tmplayer.data.MediaItem
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.i18n.L
 import com.tmplayer.ui.player.CastRemoteState
 import com.tmplayer.ui.theme.TMPlayerTheme
@@ -570,7 +571,7 @@ class PlayerCast(
             // The server may be closed (a long pause) or on an address the phone left.
             val state = support.session.value as? CastSessionState.Connected
             if (state != null && streams != null) {
-                val ready = runCatching { withContext(Dispatchers.IO) { ensureServer(state) } }
+                val ready = runCatchingCancellable { withContext(Dispatchers.IO) { ensureServer(state) } }
                 ready.exceptionOrNull()?.let { e ->
                     Log.w(TAG, "Cast server could not be made again", e)
                     error = e.message ?: failureText()
@@ -588,7 +589,7 @@ class PlayerCast(
     private fun retryFromStart(atMs: Long) {
         activity.lifecycleScope.launch {
             routeIndex = 0
-            runCatching { startRoute(atMs) }.onFailure {
+            runCatchingCancellable { startRoute(atMs) }.onFailure {
                 error = failureText()
                 refresh()
             }
@@ -638,7 +639,7 @@ class PlayerCast(
                 val at = lastKnownMs
                 published = null
                 activity.lifecycleScope.launch {
-                    runCatching { startRoute(at) }.onFailure {
+                    runCatchingCancellable { startRoute(at) }.onFailure {
                         error = failureText()
                         refresh()
                     }

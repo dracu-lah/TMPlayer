@@ -1,5 +1,6 @@
 package com.tmplayer.desktop.player
 
+import com.tmplayer.data.logFailure
 import com.tmplayer.data.FormatFacts
 import com.tmplayer.data.FormatProbes
 import com.tmplayer.data.ResumeState
@@ -96,7 +97,7 @@ object MpvNatives {
                     Logger.w("MpvNatives", "libmpv could not be loaded during background warm-up", e)
                     unavailable = VideoEngineUnavailable(VideoEngineFailure.describe(e), e)
                 }
-            }
+            }.logFailure("MpvNatives", "warm up")
         }
     }
 

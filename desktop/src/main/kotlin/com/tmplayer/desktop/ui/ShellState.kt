@@ -1,5 +1,6 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.browse.AddChatsState
 import com.tmplayer.ui.browse.HistoryTab
 import com.tmplayer.ui.browse.ChatSort
@@ -514,7 +515,7 @@ class ShellState(
         // warming so the actual file Play will open is warmed.
         CopyHandoff.offer(item.versions, item.versions.associate { it.chatId to chatTitleOf(it.chatId) }.filterValues { it.isNotBlank() })
         Background.scope.launch {
-            val picked = runCatching { settings.copyToPlay(item) }.getOrDefault(item)
+            val picked = runCatchingCancellable { settings.copyToPlay(item) }.getOrDefault(item)
             warmResolvedStream(picked, fromStart = startFromBeginning)
             withContext(Dispatchers.Main) { nowPlaying = PlayRequest(picked, startFromBeginning, chatTitleOf(picked.chatId)) }
         }
@@ -530,7 +531,7 @@ class ShellState(
         com.tmplayer.player.StreamWarmup.noteItemProtection(item)
         if (!item.isJoined && item.parts.size <= 1 && item.fileId <= 0) return
         Background.scope.launch {
-            val picked = if (item.versions.size > 1) runCatching { settings.copyToPlay(item) }.getOrDefault(item) else item
+            val picked = if (item.versions.size > 1) runCatchingCancellable { settings.copyToPlay(item) }.getOrDefault(item) else item
             warmResolvedStream(picked, fromStart)
         }
     }

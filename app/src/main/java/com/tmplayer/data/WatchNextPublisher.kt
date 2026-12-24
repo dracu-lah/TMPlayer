@@ -82,7 +82,7 @@ object WatchNextPublisher {
                     // a profile no longer open ([stamp]), goes on the launcher; removing always may.
                     // Asked under the lock, per change, so a write queued before the clear never lands after it.
                     if (!com.tmplayer.data.OutsideWrites.mayWriteNow(stamp, removing = change is WatchNext.Change.Remove)) continue
-                    runCatching {
+                    runCatchingCancellable {
                         when (change) {
                             is WatchNext.Change.Remove -> existing[change.internalId]?.let { delete(context, it.id) }
                             is WatchNext.Change.Upsert -> {
@@ -126,13 +126,13 @@ object WatchNextPublisher {
             lock.withLock {
                 val wanting = ownRows(context).filterValues { it.browsable && needsArt(context, it) }.entries.take(REPAIRS_PER_RUN)
                 for ((internalId, row) in wanting) {
-                    runCatching {
-                        val (chat, message) = idsOf(internalId) ?: return@runCatching
+                    runCatchingCancellable {
+                        val (chat, message) = idsOf(internalId) ?: return@runCatchingCancellable
                         if (isSensitive(chat, message)) {
                             delete(context, row.id)
-                            return@runCatching
+                            return@runCatchingCancellable
                         }
-                        val poster = posterFor(context, chat, message, fallback = false) ?: return@runCatching
+                        val poster = posterFor(context, chat, message, fallback = false) ?: return@runCatchingCancellable
                         val values = ContentValues().apply { putPoster(this, poster) }
                         // profile-notifications: under apply's OutsideWrites.mayWriteNow, or a removal
                         context.contentResolver.update(ContentUris.withAppendedId(TvContract.WatchNextPrograms.CONTENT_URI, row.id), values, null, null)
@@ -300,7 +300,7 @@ object WatchNextPublisher {
      * neither could be had; without it, null then, for the caller that only wants a real picture.
      */
     internal suspend fun posterFor(context: Context, chat: Long, message: Long, fallback: Boolean): Poster? {
-        val name = runCatching { realArt(context, chat, message) }.getOrElse {
+        val name = runCatchingCancellable { realArt(context, chat, message) }.getOrElse {
             if (it is kotlinx.coroutines.CancellationException) throw it
             Log.w(TAG, "Play next picture not found", it)
             null

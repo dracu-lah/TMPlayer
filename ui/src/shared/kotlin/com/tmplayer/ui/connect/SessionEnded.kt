@@ -22,6 +22,8 @@ import com.tmplayer.data.AuthState
 import com.tmplayer.data.SessionCheck
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.Td
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.platform.Logger
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
@@ -46,7 +48,7 @@ import kotlinx.coroutines.withContext
 suspend fun handleSessionEnd(auth: AuthState, settings: SettingsStore, forget: suspend () -> Unit) {
     if (auth is AuthState.Ready) {
         cleared = false
-        val _ = runCatching { settings.markSignedIn() }
+        val _ = runCatchingCancellable { settings.markSignedIn() }.logFailure("SessionEnded", "settings.markSignedIn")
         return
     }
     val signInStep = Setup.isSignInStep(auth)
@@ -55,7 +57,7 @@ suspend fun handleSessionEnd(auth: AuthState, settings: SettingsStore, forget: s
     // while the preferences are being cleared, and a half cleared account is the worst of both.
     withContext(NonCancellable) {
         forgetting.withLock {
-            val marked = runCatching { settings.wasSignedIn() }.getOrDefault(false)
+            val marked = runCatchingCancellable { settings.wasSignedIn() }.getOrDefault(false)
             if (!SessionCheck.endedElsewhere(signInStep, marked) && !Td.sessionEnded.value) return@withLock
             if (!marked && cleared) return@withLock
             // What TDLib found as this run began tells the two apart in a log: its database there
@@ -68,7 +70,7 @@ suspend fun handleSessionEnd(auth: AuthState, settings: SettingsStore, forget: s
             Logger.i("SessionEnd", "the session ended elsewhere ($found, Telegram ended it while the app ran: ${Td.sessionEnded.value}); clearing its cache, keeping the viewer's history")
             Td.markSessionEnded()
             runCatching { forget() }.onFailure { Logger.w("SessionEnd", "clearing the ended session failed", it) }
-            val _ = runCatching { settings.forgetSignedIn() }
+            val _ = runCatchingCancellable { settings.forgetSignedIn() }.logFailure("SessionEnded", "settings.forgetSignedIn")
             cleared = true
         }
     }

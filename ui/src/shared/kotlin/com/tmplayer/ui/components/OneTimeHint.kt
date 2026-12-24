@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.tmplayer.data.HintState
 import com.tmplayer.data.SettingsStore
+import com.tmplayer.data.runCatchingCancellable
 
 // The one place a one-time hint is decided (WP-68). Every new hint goes through OneTimeHint with
 // an id from HintIds, so a new television user does not meet one on every screen:
@@ -93,7 +94,7 @@ fun OneTimeHint(
             active = true
             if (!counted) {
                 counted = true
-                val _ = runCatching { settings.bumpHint(id) }
+                val _ = runCatchingCancellable { settings.bumpHint(id) }
             }
         }
     }

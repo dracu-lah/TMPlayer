@@ -81,6 +81,8 @@ import com.tmplayer.data.SearchFilters
 import com.tmplayer.data.SearchKind
 import com.tmplayer.data.SearchQuality
 import com.tmplayer.data.SearchSort
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.Micro
 import com.tmplayer.ui.components.SlowAnswerNotice
 import com.tmplayer.ui.components.StepList
@@ -1258,9 +1260,9 @@ internal fun TvSearchPage(
         search.setSort(com.tmplayer.data.SearchSort.BestMatch)
     }
     LaunchedEffect(search) {
-        val kept = runCatching { settings.searchFilters.first() }.getOrNull()
+        val kept = runCatchingCancellable { settings.searchFilters.first() }.getOrNull()
         if (kept != null && search.state.value.filters.isDefault) search.restoreFilters(kept)
-        search.onFiltersChanged = { chosen -> scope.launch { val _ = runCatching { settings.setSearchFilters(chosen) } } }
+        search.onFiltersChanged = { chosen -> scope.launch { val _ = runCatchingCancellable { settings.setSearchFilters(chosen) }.logFailure("TvSearch", "settings.setSearchFilters") } }
     }
     LaunchedEffect(text) { search.type(text) }
     val recent by remember(settings) { settings.recentSearches }.collectAsState(initial = emptyList())

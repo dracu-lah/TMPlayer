@@ -1,6 +1,8 @@
 package com.tmplayer.desktop.ui
 
 import com.tmplayer.data.NameReport
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.desktop.DesktopPaths
 import com.tmplayer.desktop.DesktopServices
 import com.tmplayer.platform.Background
@@ -23,7 +25,7 @@ internal object DevOptions {
     /** One click on the version line. */
     fun tap() {
         taps++
-        if (taps == TAPS) Background.scope.launch { val _ = runCatching { DesktopServices.settings.setDeveloperOptions(true) } }
+        if (taps == TAPS) Background.scope.launch { val _ = runCatchingCancellable { DesktopServices.settings.setDeveloperOptions(true) }.logFailure("NameCheck", "settings.setDeveloperOptions") }
     }
 }
 
