@@ -835,12 +835,7 @@ internal fun BrowseScreen(
                                     query = ""
                                 },
                                 onOpenChat = { id -> data.withStarred.firstOrNull { it.id == id }?.let(onOpenChat) },
-                                onOpenFolder = { id ->
-                                    pickChatChip(ChatPageChoice(folder = id))
-                                    HomeFolderReturn.opened = id
-                                    onPickTab(BrowseSection.of(BrowseTab.Chats))
-                                    query = ""
-                                },
+                                onOpenFolder = FolderPageRequest::ask,
                                 // Starred chats get a row each under Recently added (2026-10-23), so
                                 // with none the hint says how to add them; only once the rows are
                                 // built, since it flashed up while they were still coming in.
