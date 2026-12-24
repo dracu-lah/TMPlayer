@@ -221,6 +221,7 @@ fun HomePage(state: ShellState, chats: ChatListViewModel) {
     }
     Box(Modifier.fillMaxSize()) {
     // Offline (R4): the rows as an offline Home draws them, and the cards' greying.
+    val hostWatch = rememberSeriesWatch(state)
     com.tmplayer.ui.browse.HomeEditHost(
         settings = state.settings,
         channels = model.channels,
@@ -228,6 +229,9 @@ fun HomePage(state: ShellState, chats: ChatListViewModel) {
         onEditHome = { state.openSettings(SettingsCategory.Library) },
         undoToast = com.tmplayer.ui.components.rememberActionToast(),
         remote = false,
+        onPlay = { item, _ -> state.openPlayer(item, startFromBeginning = false) },
+        finished = hostWatch.finished,
+        onOpenFolder = { openFolder(state, it) },
     ) {
     com.tmplayer.ui.browse.OfflineHomeScope(rows) { offlineRows ->
     // Home's thumbnails are kept on the disk for the next cold start (HomeThumbs, SP1).
@@ -570,6 +574,7 @@ internal fun HomeRowsView(
                                 title = row.title(s, titles),
                                 count = row.countLabel(s),
                                 side = side,
+                                mark = (row as? HomeRow.FolderVideos)?.let { folder -> { com.tmplayer.ui.browse.FolderHeadingMark(folder.folderId, layout.folderMarks) } },
                                 onHold = edit?.let { e -> { e.open(row.key, row.title(s, titles)) } },
                                 // Every loaded row opens as a page of its own.
                                 onSeeAll = when {
@@ -846,12 +851,16 @@ private const val HERO_LOWER = "featured-lower"
 
 /** A row's heading: its name, and "See all" with how many videos it holds. */
 @Composable
-private fun RowHeading(title: String, count: String?, side: Dp, onSeeAll: (() -> Unit)?, onHold: (() -> Unit)? = null) {
+private fun RowHeading(title: String, count: String?, side: Dp, onSeeAll: (() -> Unit)?, onHold: (() -> Unit)? = null, mark: (@Composable () -> Unit)? = null) {
     val s = LocalStrings.current
     Row(
         Modifier.fillMaxWidth().homeSecondaryClick { onHold?.invoke() }.padding(start = side, end = side).heightIn(min = 40.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (mark != null) {
+            mark()
+            androidx.compose.foundation.layout.Spacer(Modifier.width(12.dp))
+        }
         Text(
             title,
             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),

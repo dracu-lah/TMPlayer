@@ -431,8 +431,18 @@ private fun Browse(state: ShellState, player: PlayerContent) {
             }
         }
     }
+    com.tmplayer.ui.browse.KeepHiddenFolders(state.settings)
+    // "Open on" (folders plan, FD-G): once a start, from where Back is Home. A start already sent
+    // elsewhere (a crash loop opens Chats) is left alone.
+    LaunchedEffect(Unit) {
+        val target = runCatching { com.tmplayer.ui.browse.startOn(state.settings) }.getOrNull() ?: return@LaunchedEffect
+        if (state.destination != Destination.Home || state.openChat != null) return@LaunchedEffect
+        if (target == com.tmplayer.data.HomeLayout.OPEN_CHATS) state.go(Destination.Chats) else if (target > 0) openFolder(state, target)
+    }
     // "Open the last chat on launch": once the list has it, open it, once per sign in.
     LaunchedEffect(Unit) {
+        // A chosen start page stands in place of the last chat.
+        if (runCatching { state.settings.homeLayout.first().openOn }.getOrDefault(0) != com.tmplayer.data.HomeLayout.OPEN_HOME) return@LaunchedEffect
         val target = runCatching { state.settings.autoOpenTarget() }.getOrNull() ?: return@LaunchedEffect
         val chat = chats.state
             .mapNotNull { (it as? UiState.Content)?.value?.withStarred?.firstOrNull { chat -> chat.id == target } }

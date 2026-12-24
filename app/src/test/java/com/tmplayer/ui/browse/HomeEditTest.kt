@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -68,6 +69,7 @@ class HomeEditTest {
         HomeChannelOrder.ids = emptyList()
         HomeRowAsk.focused = null
         HomeRowAsk.remove = null
+        folders(emptyList())
         dir.deleteRecursively()
     }
 
@@ -329,5 +331,75 @@ class HomeEditTest {
         rule.waitForIdle()
         val tops = listOf("Bread Lab", "Garden Notes", "Night Sky").map { rule.onNodeWithText(it).fetchSemanticsNode().positionInRoot.y }
         assertEquals(tops.sorted(), tops)
+    }
+
+    private val woodwork = com.tmplayer.data.ChatFolderSummary(2, "Woodwork")
+    private val folderRows = listOf<HomeRow>(
+        HomeRow.Folders(listOf(woodwork, com.tmplayer.data.ChatFolderSummary(3, "Recipes"))),
+        HomeRow.FolderVideos(2, "Woodwork", "Woodwork", emptyList(), loaded = false, chatIds = listOf(1L)),
+    )
+
+    private fun folders(list: List<com.tmplayer.data.ChatFolderSummary>) {
+        org.robolectric.util.ReflectionHelpers.getField<kotlinx.coroutines.flow.MutableStateFlow<List<com.tmplayer.data.ChatFolderSummary>>>(
+            com.tmplayer.data.Td, "_folders",
+        ).value = list
+    }
+
+    private fun folderMenu(tv: Boolean, name: String) {
+        folders((folderRows[0] as HomeRow.Folders).folders)
+        show(tv, folderRows, HomeLayout(folders = listOf(2)))
+        shoot("$name-row")
+        rule.runOnUiThread { edit[0]!!.openFolder("folders", "Folders", woodwork, listOf(woodwork)) }
+        rule.waitForIdle()
+        for (line in listOf("Remove from Home", "Choose chats", "Open TMPlayer here", "Hide folder", "Change icon")) {
+            rule.onNodeWithText(line).assertExists()
+        }
+        shoot("$name-menu")
+    }
+
+    private fun shoot(name: String) {
+        val bitmap = rule.onAllNodes(androidx.compose.ui.test.isRoot()).let { roots ->
+            roots[roots.fetchSemanticsNodes().size - 1].captureToImage().asAndroidBitmap()
+        }
+        val dir = File("../build/device-test/review").absoluteFile.apply { mkdirs() }
+        dir.resolve("$name.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test
+    fun `a folder tile's menu hides the folder and gives it back`() {
+        folderMenu(tv = false, "phone-folder-hold")
+        // The lock is read first: without a PIN the line acts at once.
+        rule.waitUntil(5_000) { runBlocking { settings.appLock.first() }.pinSet.not() }
+        rule.onNodeWithText("Hide folder").performClick()
+        rule.waitForIdle()
+        rule.waitUntil(5_000) { runBlocking { settings.homeLayout.first() }.hidden == setOf(2) }
+        rule.onNodeWithText("Woodwork is hidden").assertExists()
+        rule.onNodeWithText("Undo").performClick()
+        rule.waitUntil(5_000) { runBlocking { settings.homeLayout.first() }.hidden.isEmpty() }
+    }
+
+    @Test
+    fun `Open TMPlayer here is kept`() {
+        folderMenu(tv = false, "phone-folder-hold-open")
+        rule.onNodeWithText("Open TMPlayer here").performClick()
+        rule.waitUntil(5_000) { runBlocking { settings.homeLayout.first() }.openOn == 2 }
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `the folder menu on a television`() = folderMenu(tv = true, "tv-folder-hold")
+
+    @Test
+    fun `the folder menu at large text`() {
+        org.robolectric.RuntimeEnvironment.setFontScale(1.3f)
+        folderMenu(tv = false, "phone-folder-hold-13")
+    }
+
+    @Test
+    @Config(qualifiers = "ar-ldrtl-w393dp-h851dp-port-night-xhdpi")
+    fun `the folder row and its mark right to left`() {
+        folders((folderRows[0] as HomeRow.Folders).folders)
+        show(false, folderRows, HomeLayout(folders = listOf(2)))
+        shoot("rtl-folder-row")
     }
 }

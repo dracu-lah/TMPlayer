@@ -802,6 +802,9 @@ internal fun BrowseScreen(
                                 onEditHome = onOpenHomeSettings,
                                 undoToast = com.tmplayer.ui.components.rememberActionToast().takeIf { touch },
                                 remote = !touch,
+                                onPlay = onPlayMedia,
+                                finished = homeWatch.finished,
+                                onOpenFolder = FolderPageRequest::ask,
                             ) {
                             OfflineHomeScope(homeRows) { shownRows ->
                             HomePane(

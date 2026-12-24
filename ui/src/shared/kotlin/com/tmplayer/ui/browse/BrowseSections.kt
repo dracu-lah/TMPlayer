@@ -328,15 +328,15 @@ private fun filterOf(folder: ChatFolderSummary): ChatFilter? {
  * left out, so there is never a second "Channels". HX29 had moved the folders into Add chats only,
  * and the viewer's own folders went missing from this page (user, 2026-12-11).
  */
-fun chatPageChips(folders: List<ChatFolderSummary>): List<ChatPageChip> = buildList {
+fun chatPageChips(folders: List<ChatFolderSummary>, hidden: Set<Int> = HiddenFolders.ids): List<ChatPageChip> = buildList {
     add(ChatPageChip.Filter(ChatFilter.All))
-    folders.distinctBy { it.id }.filter { filterOf(it) == null }.forEach { add(ChatPageChip.Folder(it)) }
+    folders.distinctBy { it.id }.filter { it.id !in hidden && filterOf(it) == null }.forEach { add(ChatPageChip.Folder(it)) }
     ChatFilter.entries.filter { it != ChatFilter.All }.forEach { add(ChatPageChip.Filter(it)) }
 }
 
 /** The folders the Chats page shows as chips, in their order: Home's Folders row lists the same. */
-fun chipFolders(folders: List<ChatFolderSummary>): List<ChatFolderSummary> =
-    chatPageChips(folders).mapNotNull { (it as? ChatPageChip.Folder)?.folder }
+fun chipFolders(folders: List<ChatFolderSummary>, hidden: Set<Int> = emptySet()): List<ChatFolderSummary> =
+    chatPageChips(folders, hidden).mapNotNull { (it as? ChatPageChip.Folder)?.folder }
 
 /**
  * The chats [section] lists, ranked against [query].

@@ -28,6 +28,151 @@ import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.settings.HomeOrderEditor
 import com.tmplayer.ui.settings.HomeOrderRow
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.lifecycle.viewModelScope
+import com.tmplayer.data.FolderMarkChoice
+import com.tmplayer.data.AddedChats
+import com.tmplayer.data.ChatGate
+import com.tmplayer.data.FolderBooks
+import com.tmplayer.data.KidsLock
+import com.tmplayer.data.MediaItem
+import com.tmplayer.ui.components.FolderMarkTile
+import com.tmplayer.ui.components.of
+import com.tmplayer.ui.components.rememberFolderMarks
+import com.tmplayer.ui.icons.TmIcons
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * The folders hidden in this app, for the chips over Chats ([chatPageChips] reads it as it
+ * composes). [KeepHiddenFolders] fills it from the settings.
+ */
+object HiddenFolders {
+    var ids by mutableStateOf(emptySet<Int>())
+}
+
+@Composable
+fun KeepHiddenFolders(settings: SettingsStore) {
+    val layout by settings.homeLayout.collectAsState(initial = null)
+    LaunchedEffect(layout?.hidden) { layout?.let { HiddenFolders.ids = it.hidden } }
+}
+
+/** The added folders Home has found no video in, for Edit Home, which reads none itself. */
+object HomeEmptyFolders {
+    var ids by mutableStateOf(emptySet<Int>())
+}
+
+/** The mark beside a folder row's heading on Home; nothing for a folder Telegram does not list. */
+@Composable
+fun FolderHeadingMark(folderId: Int, choices: Map<Int, FolderMarkChoice>) {
+    val folders = homeFolders()
+    val folder = folders.firstOrNull { it.id == folderId } ?: return
+    // Worked out over the whole list, so the mark is the one its tile has.
+    val marks = rememberFolderMarks(folders, choices)
+    FolderMarkTile(marks.of(folder, choices), HEADING_MARK)
+}
+
+private val HEADING_MARK = 28.dp
+
+/**
+ * Where this start goes ([HomeLayout.startTarget]). A folder waits for Telegram's list of folders
+ * and for the kids lock, at most [PLAY_NEWEST_WAIT_MS]; with no answer it is Home.
+ */
+suspend fun startOn(settings: SettingsStore): Int {
+    val layout = settings.homeLayout.first()
+    if (layout.openOn <= HomeLayout.OPEN_HOME) return HomeLayout.startTarget(layout.openOn, emptySet(), layout.hidden, false)
+    return withTimeoutOrNull(PLAY_NEWEST_WAIT_MS) {
+        val _ = Td.foldersRead.first { it }
+        val _ = ChatGate.readings.first { ChatGate.readNow() && AddedChats.readNow() }
+        val gate = ChatGate.browsingNow()
+        val locked = gate != null && run {
+            val _ = FolderBooks.load()
+            FolderBooks.book.value.members(layout.openOn).orEmpty().none { KidsLock.allows(gate, it) }
+        }
+        HomeLayout.startTarget(layout.openOn, Td.folders.value.mapTo(HashSet()) { it.id }, layout.hidden, locked)
+    } ?: HomeLayout.OPEN_HOME
+}
+
+/** Settings, Home: Home, Chats or a folder to start on. */
+@Composable
+fun OpenOnSetting(settings: SettingsStore, layout: HomeLayout, remote: Boolean, modifier: Modifier = Modifier) {
+    val s = LocalStrings.current
+    val scope = rememberCoroutineScope()
+    val folders = homeFolders().filterNot { it.id in layout.hidden }
+    // No folders, nothing new on the page (folders plan); unless there is a choice to take back.
+    if (folders.isEmpty() && layout.openOn == HomeLayout.OPEN_HOME) return
+    var open by remember { mutableStateOf(false) }
+    val choices = listOf(HomeLayout.OPEN_HOME to s.browseTabHome, HomeLayout.OPEN_CHATS to s.browseTabChats) +
+        folders.map { it.id to it.title }
+    // A folder that is gone or hidden starts on Home, and says so.
+    val chosen = choices.firstOrNull { it.first == layout.openOn } ?: choices.first()
+    val label = "${s.settingsOpenOn}: ${chosen.second}"
+    if (remote) {
+        HeroPill(label, { open = true }, modifier, icon = null, calm = true, compact = true)
+    } else {
+        TextButton(onClick = { open = true }, modifier = modifier) { Text(label) }
+    }
+    if (!open) return
+    val first = remember { FocusRequester() }
+    TmAlertDialog(
+        textTakesFocus = true,
+        modifier = LocalHeldWindow.current(),
+        onDismissRequest = { open = false },
+        title = { Text(s.settingsOpenOn) },
+        text = {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                choices.forEach { (value, name) ->
+                    val on = value == chosen.first
+                    HeroPill(
+                        name,
+                        {
+                            scope.launch { settings.setOpenOn(value) }
+                            open = false
+                        },
+                        Modifier.fillMaxWidth().semantics { selected = on },
+                        stretch = true,
+                        focus = first.takeIf { on },
+                        icon = TmIcons.Check.takeIf { on },
+                        calm = true,
+                    )
+                }
+                if (remote) LaunchedEffect(Unit) { val _ = runCatching { first.requestFocus() } }
+            }
+        },
+        confirmButton = { HeroPill(s.commonCancel, { open = false }, icon = null, calm = true) },
+    )
+}
+
+/**
+ * Play newest from a folder's tile: the folder is read as its page reads it, the video plays, and
+ * [onNothing] runs where there is none to play (or nothing answered in [PLAY_NEWEST_WAIT_MS]).
+ */
+@Composable
+internal fun FolderPlayNewest(
+    settings: SettingsStore,
+    folderId: Int,
+    finished: (MediaItem) -> Boolean,
+    onPlay: (MediaItem, String) -> Unit,
+    onNothing: () -> Unit,
+    onDone: () -> Unit,
+) {
+    val model = remember(folderId) {
+        FolderViewModel(folderId, TdFolderSource(combine(settings.minSizeBytes, settings.maxSizeBytes) { min, max -> min to max }))
+    }
+    DisposableEffect(model) { onDispose { model.viewModelScope.cancel() } }
+    LaunchedEffect(model) {
+        val page = withTimeoutOrNull(PLAY_NEWEST_WAIT_MS) { model.state.first { !it.loading } }
+        val video = page?.playNewest(finished)
+        if (video == null) onNothing() else onPlay(video, page.names[video.chatId].orEmpty())
+        onDone()
+    }
+}
+
+private const val PLAY_NEWEST_WAIT_MS = 15_000L
 
 /** The folders Home can add a video row for: the ones Chats shows as chips. */
 @Composable
@@ -55,12 +200,13 @@ internal fun ForgetGoneFolders(settings: SettingsStore) {
 fun HomeFoldersDialog(settings: SettingsStore, layout: HomeLayout, remote: Boolean, onDismiss: () -> Unit) {
     val s = LocalStrings.current
     val scope = rememberCoroutineScope()
-    val folders = homeFolders()
+    val (hidden, folders) = homeFolders().partition { it.id in layout.hidden }
+    val none = s.foldersNoVideos
     val off = s.commonOff
     val rows = folders.map { folder ->
         val key = HomeOrder.folderKey(folder.id)
         val on = folder.id in layout.folders && key !in layout.off
-        HomeOrderRow(key, layout.rowNames[key] ?: folder.title, off.takeIf { !on }, on = on, movable = false)
+        HomeOrderRow(key, layout.rowNames[key] ?: folder.title, off.takeIf { !on } ?: none.takeIf { folder.id in HomeEmptyFolders.ids }, on = on, movable = false)
     }
     // A dialog opens with nothing focused: a remote starts on Done, Up goes into the list.
     val first = remember { FocusRequester() }
@@ -79,6 +225,16 @@ fun HomeFoldersDialog(settings: SettingsStore, layout: HomeLayout, remote: Boole
                         HomeOrder.folderOf(key)?.let { id -> scope.launch { settings.setHomeFolder(id, on) } }
                     },
                 )
+                hidden.forEach { folder ->
+                    HeroPill(
+                        "${s.settingsHiddenChatsShow}: ${folder.title}",
+                        { scope.launch { settings.setFolderHidden(folder.id, false) } },
+                        Modifier.fillMaxWidth(),
+                        stretch = true,
+                        icon = null,
+                        calm = true,
+                    )
+                }
             }
         },
         confirmButton = {

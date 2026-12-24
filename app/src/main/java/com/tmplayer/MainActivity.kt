@@ -63,6 +63,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.tmplayer.data.HomeLayout
 import com.tmplayer.data.HomeRows
 import com.tmplayer.data.AndroidPaths
 import com.tmplayer.data.AndroidTransferNotifier
@@ -2520,6 +2521,21 @@ private fun Root() {
             }
         }
 
+        com.tmplayer.ui.browse.KeepHiddenFolders(settings)
+        // "Open on" (folders plan, FD-G): once a start, Chats or a folder's page, from where Back is Home.
+        // After a crash loop the start stays on Chats, and a press made meanwhile wins.
+        var openedOn by rememberSaveable { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            if (openedOn || com.tmplayer.data.SafeMode.active) return@LaunchedEffect
+            val target = com.tmplayer.ui.browse.startOn(settings)
+            openedOn = true
+            if (screen !is Screen.Chats || pickedTabKey.isNotEmpty()) return@LaunchedEffect
+            when {
+                target == HomeLayout.OPEN_CHATS -> pickedTabKey = BrowseSection.encode(BrowseSection.of(BrowseTab.Chats))
+                target > 0 -> screen = Screen.Folder(target)
+            }
+        }
+
         // Straight back into whatever was being watched last. Not routed through openChat: this
         // is not the viewer picking a chat, and rewriting the record it just read would be noise.
         LaunchedEffect(chatsLoading, autoOpened, openLastChat) {
@@ -2535,7 +2551,8 @@ private fun Root() {
             if (chatsLoading) return@LaunchedEffect
 
             autoOpened = true
-            val target = settings.autoOpenTarget()
+            // A chosen start page stands in place of the last chat.
+            val target = if (settings.homeLayout.first().openOn == HomeLayout.OPEN_HOME) settings.autoOpenTarget() else 0L
             chatList.value.firstOrNull { it.id == target }?.let { screen = Screen.Media(it) }
             autoOpenDecided = true
         }
