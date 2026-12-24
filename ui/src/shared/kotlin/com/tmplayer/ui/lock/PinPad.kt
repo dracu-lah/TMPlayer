@@ -45,6 +45,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -142,8 +144,6 @@ interface PinChecker {
     /** How many more wrong PINs are free before a wait, after [attempts]. */
     fun freeLeft(attempts: PinAttempts): Int
 
-    /** The line on the only way back from a forgotten PIN, or null for the app lock's own. */
-    val forgot: String? get() = null
 }
 
 /** The app lock's PIN in [SettingsStore], with its back-off. */
@@ -172,7 +172,11 @@ fun PinPad(
     modifier: Modifier = Modifier,
     showForgot: Boolean = purpose == PinPurpose.Check,
     brand: Boolean = false,
-) = PinPadBody(checker, purpose, title, onDone, onCancel, modifier, showForgot, brand, biometric = null, onBiometric = null)
+    /** A profile's "Forgot the PIN?", a button in place of the line. Never takes the first focus. */
+    onForgot: (() -> Unit)? = null,
+    /** A line under the heading of the first step of choosing. */
+    note: String? = null,
+) = PinPadBody(checker, purpose, title, onDone, onCancel, modifier, showForgot, brand, biometric = null, onBiometric = null, onForgot, note)
 
 /** The pad itself; [biometric] is only ever given by the app lock's own overload above. */
 @Composable
@@ -187,6 +191,8 @@ private fun PinPadBody(
     brand: Boolean,
     biometric: BiometricUnlock?,
     onBiometric: (() -> Unit)?,
+    onForgot: (() -> Unit)? = null,
+    note: String? = null,
 ) {
     val s = LocalStrings.current
     val scope = rememberCoroutineScope()
@@ -339,6 +345,8 @@ private fun PinPadBody(
     val tv = form == DeviceForm.Tv
     val keyFocus = remember { FocusRequester() }
     val padFocus = remember { FocusRequester() }
+    val zeroFocus = remember { FocusRequester() }
+    val forgotFocus = remember { FocusRequester() }
     // A remote needs a key under it to move from; a keyboard needs the pad to have focus for its
     // digits to arrive. A phone needs neither, and a focus ring there would only be noise.
     LaunchedEffect(Unit) {
@@ -402,6 +410,15 @@ private fun PinPadBody(
                 color = Tone.text,
                 textAlign = TextAlign.Center,
             )
+            if (note != null && purpose == PinPurpose.Choose && first == null) {
+                Text(
+                    note,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Tone.muted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
             Spacer(Modifier.height(20.dp))
             Dots(entered.length)
             Text(
@@ -435,17 +452,20 @@ private fun PinPadBody(
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    // Down from the bottom row reaches "Forgot the PIN?", beside the keys on a TV too.
+                    val down = if (onForgot != null) Modifier.focusProperties { down = forgotFocus } else Modifier
                     if (onCancel != null) {
-                        PadKey(size = key, label = s.commonCancel, small = true, onClick = onCancel)
+                        PadKey(size = key, label = s.commonCancel, small = true, modifier = down, onClick = onCancel)
                     } else {
                         Spacer(Modifier.size(key))
                     }
-                    PadKey(size = key, label = "0", enabled = enabled, onClick = { press('0') })
+                    PadKey(size = key, label = "0", enabled = enabled, modifier = down.focusRequester(zeroFocus), onClick = { press('0') })
                     PadKey(
                         size = key,
                         label = s.lockDeleteDigit,
                         icon = TmIcons.Backspace,
                         enabled = enabled,
+                        modifier = down,
                         onClick = { delete() },
                     )
                 }
@@ -460,9 +480,24 @@ private fun PinPadBody(
             }
         }
         val forgot: @Composable () -> Unit = {
-            if (showForgot) {
+            if (onForgot != null) {
+                TextButton(
+                    // Pressable while the pad waits out wrong tries, which is when it is wanted.
+                    onClick = onForgot,
+                    modifier = Modifier
+                        .padding(top = 12.dp)
+                        .focusRequester(forgotFocus)
+                        .focusProperties {
+                            up = zeroFocus
+                            right = zeroFocus
+                        }
+                        .testTag(PIN_FORGOT_TAG),
+                ) {
+                    Text(s.profilesPinForgotAsk)
+                }
+            } else if (showForgot) {
                 Text(
-                    checker?.forgot ?: s.lockForgot,
+                    s.lockForgot,
                     style = MaterialTheme.typography.bodySmall,
                     color = Tone.muted,
                     textAlign = TextAlign.Center,
@@ -509,6 +544,9 @@ private fun PinPadBody(
         }
     }
 }
+
+/** "Forgot the PIN?" on a profile's pad. */
+const val PIN_FORGOT_TAG = "pin-forgot"
 
 /** The four places of a PIN, filled as digits go in. The digits themselves are never drawn. */
 @Composable

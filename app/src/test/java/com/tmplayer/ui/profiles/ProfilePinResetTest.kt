@@ -1,0 +1,294 @@
+package com.tmplayer.ui.profiles
+
+import androidx.activity.ComponentActivity
+import androidx.compose.material3.Text
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import com.tmplayer.data.AppLockSession
+import com.tmplayer.data.PinCheck
+import com.tmplayer.data.ProfileUnlock
+import com.tmplayer.data.SettingsUnlock
+import com.tmplayer.data.SignOutResult
+import com.tmplayer.i18n.L
+import com.tmplayer.ui.DrainMainLooperRule
+import com.tmplayer.ui.lock.PIN_FORGOT_TAG
+import com.tmplayer.ui.lock.ProfileFlow
+import com.tmplayer.ui.lock.ProfilesGate
+import com.tmplayer.ui.lock.RESET_FIELD_TAG
+import com.tmplayer.ui.theme.TmMaterialTheme
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** A forgotten profile PIN, a lock against children: nothing but the right two-step password opens it. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w360dp-h640dp-port-night-xhdpi")
+class ProfilePinResetTest {
+
+    @get:Rule
+    val rule = createAndroidComposeRule<ComponentActivity>()
+
+    @get:Rule
+    val drain = DrainMainLooperRule()
+
+    private var kit: ProfileKit? = null
+
+    @Before
+    fun setUp() {
+        ProfileUnlock.lock()
+        AppLockSession.lock()
+        SettingsUnlock.lock()
+    }
+
+    @After
+    fun tearDown() {
+        kit?.close()
+        ProfileUnlock.lock()
+        AppLockSession.lock()
+        SettingsUnlock.lock()
+    }
+
+    private fun waitUntil(what: () -> Boolean) = rule.waitUntil(15_000, what)
+
+    private fun kit(vararg names: String = arrayOf("Asha"), noted: Boolean? = true): ProfileKit =
+        ProfileKit(*names).also { k ->
+            kit = k
+            k.pin(0, "1234")
+            if (noted != null) runBlocking { k.switcher.noteTwoStep(k.ids[0], noted, 100L) }
+        }
+
+    private fun ProfileKit.profile() = book.list.value.byId(ids[0])!!
+
+    private fun pinIs(pin: String) = runBlocking { kit!!.switcher.checkPin(kit!!.ids[0], pin) } == PinCheck.Right
+
+    private fun reset(flow: ProfileFlow, state: (ProfileFlow.ResetState) -> Boolean) {
+        rule.runOnUiThread { flow.forgotPin(kit!!.ids[0]) }
+        waitUntil { flow.stage is ProfileFlow.Stage.Reset && state(flow.reset) }
+    }
+
+    private fun asks(flow: ProfileFlow) = reset(flow) { it is ProfileFlow.ResetState.Ask }
+
+    @Test
+    fun `a note of off never shows the field, whatever Telegram says now`() {
+        val k = kit(noted = false)
+        val flow = k.flow()
+        reset(flow) { it == ProfileFlow.ResetState.Off }
+        rule.runOnUiThread { flow.submitPassword("correct horse") }
+        assertNull(flow.resetPass)
+        assertTrue(k.platform.telegram.tried.isEmpty())
+    }
+
+    @Test
+    fun `a PIN with no note is not opened by Forgot, however on two-step is now, also after a restart`() {
+        val k = kit(noted = null)
+        repeat(2) {
+            // A process started afresh, and the session live: Telegram says who it is.
+            ProfileUnlock.lock()
+            val flow = k.flow()
+            k.host.generation++
+            runBlocking { k.switcher.noteSignedIn(com.tmplayer.data.SignedInAs(k.ids[0], k.host.generation, 100L, "Asha", null)) }
+            Thread.sleep(300)
+            reset(flow) { state -> state == ProfileFlow.ResetState.Off }
+            rule.runOnUiThread { flow.submitPassword("correct horse") }
+            assertNull(flow.resetPass)
+            assertNull(k.profile().pinReset)
+        }
+        assertTrue(k.platform.telegram.tried.isEmpty())
+        assertTrue(pinIs("1234"))
+    }
+
+    @Test
+    fun `two-step off, offline and another account all leave the profile locked`() {
+        val k = kit()
+        val flow = k.flow()
+        k.platform.telegram.on = false
+        reset(flow) { it == ProfileFlow.ResetState.Off }
+        k.platform.telegram.on = true
+        k.platform.telegram.offline = true
+        reset(flow) { it == ProfileFlow.ResetState.Offline }
+        k.platform.telegram.offline = false
+        k.platform.telegram.id = 999L
+        reset(flow) { it == ProfileFlow.ResetState.Off }
+        assertTrue(pinIs("1234"))
+    }
+
+    @Test
+    fun `the right password allows a new PIN and only that PIN replaces the old one`() {
+        val k = kit()
+        val flow = k.flow()
+        asks(flow)
+        rule.runOnUiThread { flow.submitPassword("wrong") }
+        waitUntil { (flow.reset as? ProfileFlow.ResetState.Ask)?.error != null }
+        rule.runOnUiThread { flow.submitPassword("correct horse") }
+        waitUntil { flow.stage == ProfileFlow.Stage.ChoosePin(k.ids[0]) }
+        assertTrue("not before a new one is chosen", pinIs("1234"))
+        assertTrue(ProfileUnlock.needsUnlock(k.book.list.value))
+        rule.runOnUiThread { flow.pinChosen(k.ids[0], "9876") }
+        waitUntil { !ProfileUnlock.needsUnlock(k.book.list.value) }
+        assertTrue(pinIs("9876"))
+        Thread.sleep(300)
+        assertNull("the old PIN was not given: noted at the next right PIN", k.profile().pinReset)
+    }
+
+    @Test
+    fun `the pass is gone after Cancel, the app lock, the app leaving and a switch`() {
+        val k = kit("Asha", "Ben")
+        val flow = k.flow()
+        val id = k.ids[0]
+        val ends = listOf<Pair<String, () -> Unit>>(
+            "Cancel" to { flow.back(id) },
+            "app lock" to { AppLockSession.lock() },
+            "app left" to { SettingsUnlock.appLeft() },
+            "switch" to { flow.open(flow.model(k.book.list.value, false).tiles.first { it.id == k.ids[1] }) },
+        )
+        for ((what, end) in ends) {
+            rule.runOnUiThread { flow.ask() }
+            asks(flow)
+            rule.runOnUiThread { flow.submitPassword("correct horse") }
+            waitUntil { flow.resetPass == id }
+            AppLockSession.unlock()
+            rule.runOnUiThread { end() }
+            waitUntil { flow.resetPass == null && flow.status == null }
+            rule.runOnUiThread { flow.pinChosen(id, "0000") }
+            rule.waitForIdle()
+            assertEquals(what, null, flow.resetPass)
+            assertTrue(what, pinIs("1234"))
+        }
+    }
+
+    @Test
+    fun `a new PIN for a locked profile without the old one or a password changes nothing`() {
+        val k = kit()
+        val flow = k.flow()
+        rule.runOnUiThread { flow.pinChosen(k.ids[0], "0000") }
+        rule.waitForIdle()
+        Thread.sleep(300)
+        assertTrue(pinIs("1234"))
+    }
+
+    @Test
+    fun `Forgot during Remove all wipes nothing and nothing of it runs later`() {
+        val k = kit("Asha", "Ben")
+        val flow = k.flow()
+        var result: SignOutResult? = null
+        rule.runOnUiThread { flow.removeAll(deleteDownloads = true) { result = it } }
+        rule.runOnUiThread { flow.forgotPin(k.ids[0]) }
+        waitUntil { flow.stage == ProfileFlow.Stage.Reset(k.ids[0]) && flow.status == null }
+        rule.runOnUiThread { flow.submitPassword("correct horse") }
+        rule.waitForIdle()
+        waitUntil { flow.resetPass != null }
+        rule.runOnUiThread { flow.pinChosen(k.ids[0], "9876") }
+        waitUntil { pinIs("9876") }
+        assertTrue(k.platform.wiped.isEmpty())
+        assertNull(result)
+        assertEquals(2, k.book.list.value.profiles.size)
+    }
+
+    @Test
+    fun `Forgot on a sleeping profile opens it locked and shows nothing of it`() {
+        val k = kit("Asha", "Ben")
+        runBlocking { k.switcher.switchTo(k.ids[1]) }
+        val flow = k.flow()
+        var shell = false
+        rule.setContent {
+            TmMaterialTheme {
+                ProfilesGate(flow, signInStep = false) {
+                    if (k.book.list.value.activeId == k.ids[0]) shell = true
+                    Text("shell")
+                }
+            }
+        }
+        rule.runOnUiThread { flow.forgotPin(k.ids[0]) }
+        waitUntil { flow.stage == ProfileFlow.Stage.Reset(k.ids[0]) && flow.status == null }
+        rule.onNodeWithTag(RESET_FIELD_TAG).assertExists()
+        rule.onNodeWithText("shell").assertDoesNotExist()
+        assertTrue(!shell)
+        assertEquals(k.ids[0], k.book.list.value.activeId)
+    }
+
+    @Test
+    fun `after the new PIN the profile is open, not the picker, from either pad`() {
+        val k = kit("Asha", "Ben")
+        val flow = k.flow()
+        rule.setContent { TmMaterialTheme { ProfilesGate(flow, signInStep = false) { Text("shell of " + k.book.list.value.activeId) } } }
+        // The open profile first, then one that is asleep: both from the picker.
+        for (open in listOf(k.ids[0], k.ids[1])) {
+            runBlocking { k.switcher.switchTo(open) }
+            ProfileUnlock.lock()
+            rule.runOnUiThread { flow.ask() }
+            rule.runOnUiThread { flow.forgotPin(k.ids[0]) }
+            waitUntil { flow.reset is ProfileFlow.ResetState.Ask && flow.status == null }
+            rule.runOnUiThread { flow.submitPassword("correct horse") }
+            waitUntil { flow.resetPass == k.ids[0] }
+            rule.runOnUiThread { flow.pinChosen(k.ids[0], "1234") }
+            waitUntil { !ProfileUnlock.needsUnlock(k.book.list.value) }
+            rule.waitForIdle()
+            rule.onNodeWithText("shell of " + k.ids[0]).assertExists()
+            rule.onNodeWithText(L.profilesWhoIsWatching).assertDoesNotExist()
+            // The next round needs a note again, as a right PIN would make it.
+            runBlocking { k.switcher.noteTwoStep(k.ids[0], true, 100L) }
+        }
+    }
+
+    @Test
+    fun `only a right PIN notes the state, and no answer keeps the note`() {
+        val k = kit(noted = null)
+        val flow = k.flow()
+        rule.runOnUiThread { flow.unlockOpen(k.ids[0]) }
+        waitUntil { k.profile().pinReset == 100L }
+        k.platform.telegram.offline = true
+        rule.runOnUiThread { flow.unlockOpen(k.ids[0]) }
+        Thread.sleep(300)
+        assertEquals(100L, k.profile().pinReset)
+        k.platform.telegram.offline = false
+        k.platform.telegram.on = false
+        rule.runOnUiThread { flow.unlockOpen(k.ids[0]) }
+        waitUntil { k.profile().pinReset == 0L }
+        // Changed by someone inside, who gave the old one: noted again.
+        k.platform.telegram.on = true
+        rule.runOnUiThread { flow.pinChosen(k.ids[0], "5555") }
+        waitUntil { k.profile().pinReset == 100L }
+    }
+
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-xhdpi-notouch-dpad")
+    @Test
+    fun `a remote walks from the pad to Forgot, Back leaves without opening anything`() {
+        val k = kit()
+        val flow = k.flow()
+        rule.setContent { TmMaterialTheme { ProfilesGate(flow, signInStep = false) { Text("shell") } } }
+        rule.waitForIdle()
+        rule.onNodeWithText("1").assertIsFocused()
+        repeat(4) { rule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
+        rule.onNodeWithTag(PIN_FORGOT_TAG).assertIsFocused()
+        rule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        waitUntil { flow.reset is ProfileFlow.ResetState.Ask && flow.stage is ProfileFlow.Stage.Reset }
+        rule.waitForIdle()
+        rule.onNodeWithTag(RESET_FIELD_TAG).assertIsFocused()
+        repeat(2) { rule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
+        rule.onNodeWithText(L.profilesResetCheck).assertIsFocused()
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        assertEquals(ProfileFlow.Stage.Picker, flow.stage)
+        rule.onNodeWithText("shell").assertDoesNotExist()
+        rule.onNodeWithText("1").assertIsFocused()
+        assertTrue(pinIs("1234"))
+    }
+}
