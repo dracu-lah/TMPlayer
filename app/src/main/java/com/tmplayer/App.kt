@@ -298,6 +298,7 @@ class App : Application() {
         // screen. Counted across activities, so the player starting in front of the browse screen
         // (and the browse screen stopping behind it) does not count as leaving.
         registerActivityLifecycleCallbacks(LockOnLeave())
+        registerActivityLifecycleCallbacks(AwayTrim(backgroundScope, AwayTrim::giveBack))
         // Online subtitles: the build's OpenSubtitles key, the viewer's account in private files,
         // and the cache under the app's cache. A build without a key gets an instance that says
         // so (inBuild false), and nothing of the feature is drawn.
