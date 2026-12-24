@@ -162,8 +162,9 @@ class FolderScreenTest {
     fun theSearchPill_opensSearch() {
         show(page(12))
         repeat(4) { press(Key.DirectionRight) }
-        rule.onNode(isFocused() and hasContentDescription("Search")).fetchSemanticsNode()
-        press(Key.DirectionCenter)
+        // Pressed on the pill itself: the name it shows under it while focused is a second root.
+        rule.onNode(isFocused() and hasContentDescription("Search")).performKeyInput { pressKey(Key.DirectionCenter) }
+        settle()
         assertEquals(1, searched)
     }
 
