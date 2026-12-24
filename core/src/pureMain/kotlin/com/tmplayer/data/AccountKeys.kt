@@ -20,7 +20,7 @@ object AccountKeys {
         "sync_channel", "sync_channel_title", "sync_channel_account", "sync_channel_block",
         "sync_file_chat", "sync_sent_chat", "sync_old_copy", "resume_sync_conflict", "sync_conflict_answer",
         "keep_place_card_seen", "keep_place_wrote_at", "up_next_dismissed", "finished_places_tidied",
-        "last_chat", "kids_chats", "chat_snapshot", "account_snapshot", "recent_searches", "keep_next_shows",
+        "last_chat", "kids_chats", "chat_upgrades", "chat_snapshot", "account_snapshot", "recent_searches", "keep_next_shows",
         "new_video_seen", "new_video_offered", "new_video_waiting", "episode_alert_waiting", "episode_alert_seen", "episode_alert_told", "piece_gaps",
         "cached_video_ids", "cached_video", "download_queue", "download_queue_db", "download_queue_busy", "downloads_migrated", "signed_in", "show_sensitive",
     )
@@ -49,7 +49,7 @@ object AccountKeys {
         "reduce_motion", "heavy_effects", "effects", "device_light", "blur", "high_contrast_focus", "device_card_dismissed", "device_hint_shown", "trickplay",
         "watch_next", "tv_channels", "home_carousel", "home_continue", "home_recent", "home_starred_rows", "home_hide_watched",
         "card_shape_landscape",
-        "home_order", "home_off", "home_channels_order", "home_channels_off", "home_channels_name", "home_folders", "home_row_names", "folders_hidden", "open_on",
+        "home_order", "home_off", "home_channels_order", "home_channels_off", "home_channels_name", "chat_upgrade_rows", "home_folders", "home_row_names", "folders_hidden", "open_on",
         "folder_marks",
         "crash_reports", "detailed_logs", "crash_ask_done", "min_size_bytes", "max_size_bytes",
         "chat_filter", "chat_sort", "hide_default_groups", "quality_habit", "decode_memory", "title_ledger",

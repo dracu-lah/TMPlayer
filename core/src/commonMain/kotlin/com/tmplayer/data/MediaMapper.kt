@@ -75,6 +75,8 @@ object MediaMapper {
     fun isVideoContent(content: dev.g000sha256.tdl.dto.MessageContent): Boolean = when (content) {
         is MessageVideo, is MessageAnimation -> true
         is dev.g000sha256.tdl.dto.MessagePaidMedia -> content.media.any { it is dev.g000sha256.tdl.dto.PaidMediaVideo }
+        is dev.g000sha256.tdl.dto.MessageRichMessage -> firstBlockVideo(content.message.blocks, 0) != null
+        is dev.g000sha256.tdl.dto.MessagePoll -> pollVideo(content) != null
         is MessageDocument -> content.document.fileName.orEmpty().let { fileName ->
             looksLikeVideo(fileName, content.document.mimeType.orEmpty(), fileSize(content.document.document.size, content.document.document.expectedSize)) ||
                 MediaText.looksLikeVideoArchive(MediaText.archiveName(fileName, content.caption?.text), content.document.document.size)
@@ -205,6 +207,19 @@ object MediaMapper {
             .firstNotNullOfOrNull { it as? dev.g000sha256.tdl.dto.PaidMediaVideo }
             ?.let { fromVideo(message, it.video, content.caption?.text) }
 
+        // A rich message (up to 50 media) and a poll carry videos inside them. A tile is one
+        // message, so it takes the first, as a paid post does.
+        is dev.g000sha256.tdl.dto.MessageRichMessage -> firstBlockVideo(content.message.blocks, 0)
+            ?.let { block -> block.video?.let { fromVideo(message, it, (block.caption?.text as? dev.g000sha256.tdl.dto.RichTextPlain)?.text) } }
+
+        is dev.g000sha256.tdl.dto.MessagePoll -> pollVideo(content)?.let {
+            val words = content.description.text.ifBlank { content.poll.question.text }
+            fromVideo(
+                message, it.video, words,
+                MessageVideo(it.video, it.alternativeVideos, it.storyboards, it.cover, it.startTimestamp, dev.g000sha256.tdl.dto.FormattedText(words, emptyArray()), false, false, false),
+            )
+        }
+
         is MessageDocument -> {
             val document = content.document
             // A hash or a site tag for a file name, the release name in the caption: see MediaText.archiveName.
@@ -262,6 +277,31 @@ object MediaMapper {
 
         else -> null
     }
+
+    /** The first block holding a video, in reading order, through the blocks that hold other blocks. Anyone writes these, so the depth is capped. */
+    private fun firstBlockVideo(blocks: Array<dev.g000sha256.tdl.dto.PageBlock>, depth: Int): dev.g000sha256.tdl.dto.PageBlockVideo? {
+        if (depth > MAX_BLOCK_DEPTH) return null
+        return blocks.firstNotNullOfOrNull { block ->
+            when (block) {
+                is dev.g000sha256.tdl.dto.PageBlockVideo -> block.takeIf { it.video != null }
+                is dev.g000sha256.tdl.dto.PageBlockCover -> firstBlockVideo(arrayOf(block.cover), depth + 1)
+                is dev.g000sha256.tdl.dto.PageBlockCollage -> firstBlockVideo(block.blocks, depth + 1)
+                is dev.g000sha256.tdl.dto.PageBlockSlideshow -> firstBlockVideo(block.blocks, depth + 1)
+                is dev.g000sha256.tdl.dto.PageBlockDetails -> firstBlockVideo(block.blocks, depth + 1)
+                is dev.g000sha256.tdl.dto.PageBlockBlockQuote -> firstBlockVideo(block.blocks, depth + 1)
+                is dev.g000sha256.tdl.dto.PageBlockEmbeddedPost -> firstBlockVideo(block.blocks, depth + 1)
+                is dev.g000sha256.tdl.dto.PageBlockList -> block.items.firstNotNullOfOrNull { firstBlockVideo(it.blocks, depth + 1) }
+                else -> null
+            }
+        }
+    }
+
+    private const val MAX_BLOCK_DEPTH = 16
+
+    /** A poll's first video: the question's own, else an answer's. A quiz explanation's is left out, as it gives the answer away. */
+    private fun pollVideo(content: dev.g000sha256.tdl.dto.MessagePoll): dev.g000sha256.tdl.dto.PollMediaVideo? =
+        (listOf(content.media) + content.poll.options.map { it.media })
+            .firstNotNullOfOrNull { it as? dev.g000sha256.tdl.dto.PollMediaVideo }
 
     private fun roundVideo(message: Message, note: dev.g000sha256.tdl.dto.VideoNote, title: String?): MediaItem? {
         if (note.video.id == 0) return null

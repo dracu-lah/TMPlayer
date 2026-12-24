@@ -771,6 +771,12 @@ object Td {
                     _foldersRead.value = true
                 }
             }
+            // A group upgraded to a supergroup: TDLib's own link between the two, cached offline too.
+            val upgrades = launch {
+                td.basicGroupUpdates.collect { update ->
+                    ChatUpgrades.learn(update.basicGroup.id, update.basicGroup.upgradedToSupergroupId)
+                }
+            }
             val posted = launch {
                 td.newMessageUpdates.collect { update ->
                     // Only what a chat's grid lists: a round video or a link preview's video is
@@ -861,6 +867,7 @@ object Td {
             updates.cancel()
             posted.cancel()
             edited.cancel()
+            upgrades.cancel()
             deleted.cancel()
             synchronized(watched) { watched.clear() }
             connection.cancel()
