@@ -144,21 +144,48 @@ class Files(unittest.TestCase):
             z.writestr("assets/dexopt/baseline.prof", prof)
         return str(path)
 
+    def setUp_floors(self):
+        for name, value in (("HOT_FLOOR", 3), ("LIBRARIES", ())):
+            self.addCleanup(setattr, profile, name, getattr(profile, name))
+            setattr(profile, name, value)
+
     def check(self, apk):
         return profile.check(apk, str(self.dir / "mapping.txt"), str(self.dir / "rules.txt"))
 
 
 class ProfileTest(Files):
+    def setUp(self):
+        super().setUp()
+        self.setUp_floors()
+
     def test_full_cover_passes_and_hot_and_startup_both_count(self):
-        _, result, dead = self.check(self.apk(hot=[0, 1, 2], startup=[3, 4, 5, 6]))
-        self.assertEqual([], profile.failures(result))
+        _, result, failed, _ = self.check(self.apk(hot=[0, 1, 2], startup=[3, 4, 5, 6]))
+        self.assertEqual(["no class matches Lcom/tmplayer/gone/**;"], failed)
         self.assertEqual((1, 1), result["com.tmplayer.i18n"])
         self.assertEqual((1, 1), result["com.tmplayer.ui.settings"])
-        self.assertEqual(["Lcom/tmplayer/gone/**;"], dead)
 
     def test_a_package_under_its_floor_fails(self):
-        _, result, _ = self.check(self.apk(hot=[1, 2, 3, 4, 5, 6]))
+        _, result, _, _ = self.check(self.apk(hot=[1, 2, 3, 4, 5, 6]))
         self.assertEqual(["com.tmplayer.i18n: 0% under 90%"], profile.failures(result))
+
+    def test_too_few_hot_methods_fail_and_startup_ones_do_not_count(self):
+        _, _, failed, hot = self.check(self.apk(hot=[0, 1], startup=[2, 3, 4, 5, 6]))
+        self.assertEqual(2, hot)
+        self.assertIn("2 hot methods, under 3", failed)
+
+    def test_a_library_with_no_hot_method_fails(self):
+        profile.LIBRARIES = ("kotlinx.coroutines.flow", "io.sentry.android")
+        _, _, failed, _ = self.check(self.apk(hot=[0, 1, 2], startup=[3, 4, 5, 6]))
+        self.assertIn("io.sentry.android: no hot method", failed)
+        self.assertNotIn("kotlinx.coroutines.flow: no hot method", failed)
+
+    def test_an_app_bundle_is_read_like_an_apk(self):
+        dex = make_dex(CLASSES)
+        path = self.dir / "app.aab"
+        with zipfile.ZipFile(path, "w") as z:
+            z.writestr("base/dex/classes.dex", dex)
+            z.writestr(profile.BUNDLE_PROFILE, make_profile([("classes.dex", zlib.crc32(dex))], hot=[0, 1, 2]))
+        self.assertEqual(3, self.check(str(path))[3])
 
     def test_a_profile_of_another_dex_is_refused(self):
         with self.assertRaisesRegex(dexread.BadInput, "another dex"):

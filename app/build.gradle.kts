@@ -698,20 +698,31 @@ androidComponents {
 }
 
 // No method of ours too large to be compiled, or past the registers that once made R8 write code
-// Android refused to load at start: read off R8's output, so every preview build fails by itself
-// and no device is needed. Not for release: F-Droid's own assembleRelease must not need python
-// (release.yml runs the same script).
-val checkPreviewMethodSize = tasks.register<Exec>("checkPreviewMethodSize") {
-    val apks = fileTree(layout.buildDirectory.dir("outputs/apk/preview")) { include("*.apk") }
-    val mapping = layout.buildDirectory.file("outputs/mapping/preview/mapping.txt").get().asFile
-    commandLine("python3", "-I", rootProject.file("scripts/perf/check-method-size.py").absolutePath)
-    argumentProviders.add(
-        CommandLineArgumentProvider {
-            listOf(apks.files.minByOrNull { it.name }?.absolutePath ?: "no preview APK", mapping.absolutePath)
-        },
-    )
+// Android refused to load at start, and a baseline profile that still covers what a start runs:
+// read off R8's output, so a preview or Play bundle build fails by itself and no device is needed.
+// Not for release: F-Droid's own assembleRelease must not need python (release.yml runs the same
+// scripts).
+fun perfCheck(task: String, script: String, outputs: String, extension: String, mappingFile: String, vararg more: String) =
+    tasks.register<Exec>(task) {
+        val built = fileTree(layout.buildDirectory.dir(outputs)) { include("*.$extension") }
+        val mapping = layout.buildDirectory.file(mappingFile).get().asFile
+        val rest = more.map { rootProject.file(it).absolutePath }
+        commandLine("python3", "-I", rootProject.file("scripts/perf/$script").absolutePath)
+        argumentProviders.add(
+            CommandLineArgumentProvider {
+                listOf(built.files.minByOrNull { it.name }?.absolutePath ?: "no $extension in $outputs", mapping.absolutePath) + rest
+            },
+        )
+    }
+val previewChecks = listOf(
+    perfCheck("checkPreviewMethodSize", "check-method-size.py", "outputs/apk/preview", "apk", "outputs/mapping/preview/mapping.txt"),
+    perfCheck("checkPreviewProfile", "check-profile.py", "outputs/apk/preview", "apk", "outputs/mapping/preview/mapping.txt", "app/src/main/baseline-prof.txt"),
+)
+tasks.matching { it.name == "assemblePreview" }.configureEach { finalizedBy(previewChecks) }
+if (playBuild) {
+    val bundleCheck = perfCheck("checkBundleProfile", "check-profile.py", "outputs/bundle/release", "aab", "outputs/mapping/release/mapping.txt", "app/src/main/baseline-prof.txt")
+    tasks.matching { it.name == "bundleRelease" }.configureEach { finalizedBy(bundleCheck) }
 }
-tasks.matching { it.name == "assemblePreview" }.configureEach { finalizedBy(checkPreviewMethodSize) }
 
 // The :core models that are immutable in fact though the compiler cannot see it; the file says which.
 composeCompiler {

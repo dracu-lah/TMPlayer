@@ -283,6 +283,11 @@ jobs:
         if: steps.prebuilt.outputs.found != 'true'
         run: python3 -I scripts/perf/check-method-size.py app/build/outputs/apk/release/app-universal-release.apk app/build/outputs/mapping/release/mapping.txt
 
+      # The profile still names what a start runs, and names nothing that is gone.
+      - name: Check the baseline profile
+        if: steps.prebuilt.outputs.found != 'true'
+        run: python3 -I scripts/perf/check-profile.py app/build/outputs/apk/release/app-universal-release.apk app/build/outputs/mapping/release/mapping.txt app/src/main/baseline-prof.txt
+
       # Anything holding the signing key is deleted before the job can reach a step that
       # uploads output. Workflow files are cleaned up by the runner anyway; this is belt
       # and braces against a future step accidentally archiving the workspace.

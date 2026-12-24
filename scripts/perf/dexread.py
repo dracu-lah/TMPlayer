@@ -24,13 +24,14 @@ def read_member(apk, name):
 
 
 def dex_members(apk_path):
-    """[(name, crc, bytes)] for classes.dex, classes2.dex and so on."""
+    """[(name, crc, bytes)] for classes.dex, classes2.dex and so on, of an APK or an app bundle."""
     try:
         with zipfile.ZipFile(apk_path) as apk:
-            names = [n for n in apk.namelist() if re.fullmatch(r"classes\d*\.dex", n)]
+            names = [n for n in apk.namelist() if re.fullmatch(r"(base/dex/)?classes\d*\.dex", n)]
             if not names:
                 raise BadInput("the APK holds no classes.dex")
-            return [(n, apk.getinfo(n).CRC, read_member(apk, n)) for n in sorted(names)]
+            # Named as the profile names them: without the bundle's folder.
+            return [(n.rsplit("/", 1)[-1], apk.getinfo(n).CRC, read_member(apk, n)) for n in sorted(names)]
     except (OSError, zipfile.BadZipFile, zlib.error, KeyError, RuntimeError) as e:
         raise BadInput(f"cannot read the APK: {e}") from e
 
