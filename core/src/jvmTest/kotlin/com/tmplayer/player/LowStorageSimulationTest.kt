@@ -63,6 +63,8 @@ class LowStorageSimulationTest {
                 assertTrue("$where: deleted with ${ready(offset) / mb} MB there", ready(offset) < 8 * mb)
                 assertTrue("$where: second delete for one seek", ++deletesThisSeek <= 1)
                 totals.deletes++
+                val fresh = minOf(window, size - offset) - ready(offset)
+                assertTrue("$where: deleted with room to spare", held == 0L || held + fresh > LowStorageWindow.keepBudget(window) || free - fresh < floor)
                 real = emptyList()
             }
             ranges = request.ranges
