@@ -782,15 +782,16 @@ fun MediaGridScreen(
             // out from those same videos then is used for the first frame, rather than a frame or
             // two of skeleton while it is worked out again.
             val noPosterStamp = com.tmplayer.ui.browse.DebugGridTools.stamp
-            val shelfInputs = listOf(list.items, watchProgress, grouping, order, corrections, watchedVideos, shownFilter, shownFacets, touchTimes, noPosterStamp)
-            val shelfBefore = remember(chatId) { ShelfMemo.match(chatId, shelfInputs) }
-            val arrangedShelf by produceState(shelfBefore, list.items, watchProgress, grouping, order, corrections, watchedVideos, shownFilter, shownFacets, touchTimes, noPosterStamp) {
+            val played = if (order == com.tmplayer.data.VideoSort.LastPlayed) touchTimes else emptyMap()
+            val inputs = shelfInputs(list.items, watchProgress, grouping, order, corrections, watchedVideos, shownFilter, shownFacets, played, noPosterStamp)
+            val shelfBefore = remember(chatId) { ShelfMemo.match(chatId, inputs) }
+            val arrangedShelf by produceState(shelfBefore, *inputs.toTypedArray()) {
                 value = withContext(Dispatchers.Default) {
                     // Each tile's online question read here, off the main thread, where the tiles
                     // would otherwise each read it as they scroll in ([MediaItem.metaQuery]).
                     if (com.tmplayer.online.OnlineMetadata.current != null) list.items.forEach { it.metaQuery }
-                    arrangeShelf(list.items, watchProgress, grouping, order, watchedVideos.keys, corrections, shownFilter, shownFacets, touchTimes = touchTimes, extraScreen = com.tmplayer.ui.browse.DebugGridTools.screener())
-                }.also { ShelfMemo.keep(chatId, shelfInputs, it, list.items.size) }
+                    arrangeShelf(list.items, watchProgress, grouping, order, watchedVideos.keys, corrections, shownFilter, shownFacets, touchTimes = played, extraScreen = com.tmplayer.ui.browse.DebugGridTools.screener())
+                }.also { ShelfMemo.keep(chatId, inputs, it, list.items.size) }
             }
             val (shelf, repeatedCaptions, posterKeys) = arrangedShelf ?: run {
                 MediaGridSkeleton()
@@ -3644,6 +3645,24 @@ internal data class Shelved(
     /** The languages the loaded names state, for the Language group ([com.tmplayer.data.VideoFaceting.languagesIn]). */
     val languages: List<String> = emptyList(),
 )
+
+/**
+ * What a grid's shelf is made from: it is laid out again when one of these changes. Of the saved
+ * positions and the watched list [arrangeShelf] reads only which videos are in them, so a position
+ * that moved on does not rebuild a chat of thousands.
+ */
+internal fun shelfInputs(
+    items: List<MediaItem>,
+    watchProgress: Map<String, WatchPoint>,
+    grouping: Boolean,
+    order: com.tmplayer.data.VideoSort,
+    corrections: Map<String, com.tmplayer.data.VideoCorrection>,
+    watched: Map<String, *>,
+    filter: com.tmplayer.data.VideoFilter,
+    facets: com.tmplayer.data.VideoFacets,
+    played: Map<String, Long>,
+    stamp: Any?,
+): List<Any?> = listOf(items, watchProgress.keys, grouping, order, corrections, watched.keys, filter, facets, played, stamp)
 
 /**
  * What a chat's listing draws, in the chat's own order: shows folded into one entry each while

@@ -771,6 +771,8 @@ private fun RowPage(
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val sizes = CardSizes.of(state.posterWidth, maxWidth - side * 2, peek = false)
             val fedEntries = fed?.entries
+            // Laid out once for the row, not again as each card's art or a new width arrives.
+            val moreEntries = remember(row) { if (row is HomeRow.Chat) SeriesShelf.arrange(row.more) else emptyList() }
             // Each kind of card in its own grid, a row of cells at a time, so the grid stays lazy.
             val sections: List<Pair<Dp, List<Pair<String, @Composable () -> Unit>>>> = remember(row, art, sizes, fedEntries) {
                 when (row) {
@@ -792,7 +794,7 @@ private fun RowPage(
                     is HomeRow.NewEpisodes -> listOf(
                         sizes.card to row.episodes.map { episode -> "n-${episode.item.id}" to @Composable { NewEpisodeCell(state, episode, titles) } },
                     )
-                    is HomeRow.Chat -> shelfSections(state, sizes, fedEntries ?: (row.entries + SeriesShelf.arrange(row.more)), { row.title }, onOpenSeries)
+                    is HomeRow.Chat -> shelfSections(state, sizes, fedEntries ?: (row.entries + moreEntries), { row.title }, onOpenSeries)
                     is HomeRow.Recent -> shelfSections(state, sizes, fedEntries ?: row.entries, { titles[it].orEmpty() }, onOpenSeries)
                     is HomeRow.FolderVideos -> shelfSections(state, sizes, fedEntries ?: row.entries, { titles[it].orEmpty() }, onOpenSeries)
                     // No See all: every channel is in the row itself.

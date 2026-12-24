@@ -183,6 +183,9 @@ import androidx.compose.foundation.rememberScrollState
  * limits, sponsored messages), [GridCells.Adaptive] on the poster width the toolbar steps, a
  * scrollbar, and the next page fetched as the end comes into view.
  */
+/** A grid's videos laid out and sorted, and the [items] they were made from. */
+private class DesktopShelf(val items: List<com.tmplayer.data.MediaItem>, val entries: List<com.tmplayer.data.ShelfEntry>)
+
 @Composable
 fun MediaGridPage(state: ShellState, chat: ChatSummary) {
     val s = LocalStrings.current
@@ -369,14 +372,27 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
                 }
             }
             val touchTimes = remember(resumes, watchedList) { com.tmplayer.data.NewEpisodes.touchTimes(resumes, watchedList.values) }
-            val sortedAll = remember(content.items, grouping, corrections, shownSort, progress, watchedList, touchTimes) {
-                val entries = if (grouping) {
-                    com.tmplayer.data.SeriesShelf.arrange(content.items, corrections)
-                } else {
-                    com.tmplayer.data.SeriesShelf.foldFilmCopies(content.items, corrections).map { com.tmplayer.data.ShelfEntry.File(it) }
+            // Worked out off the main thread, as Android's is: grouping and sorting read every file name
+            // through the name parser. Only which videos are started or watched counts, not how far,
+            // so a saved position alone does not lay the listing out again.
+            val startedKeys = progress.keys
+            val watchedKeys = watchedList.keys
+            val playedTimes = if (shownSort == com.tmplayer.data.VideoSort.LastPlayed) touchTimes else emptyMap()
+            val shelf by produceState<DesktopShelf?>(null, content.items, grouping, corrections, shownSort, startedKeys, watchedKeys, playedTimes) {
+                value = withContext(Dispatchers.Default) {
+                    val entries = if (grouping) {
+                        com.tmplayer.data.SeriesShelf.arrange(content.items, corrections)
+                    } else {
+                        com.tmplayer.data.SeriesShelf.foldFilmCopies(content.items, corrections).map { com.tmplayer.data.ShelfEntry.File(it) }
+                    }
+                    DesktopShelf(content.items, com.tmplayer.data.VideoSorting.sort(entries, shownSort, progressOf, lastPlayed = { playedTimes[SettingsStore.progressKey(it.chatId, it.messageId)] }))
                 }
-                com.tmplayer.data.VideoSorting.sort(entries, shownSort, progressOf, lastPlayed = { touchTimes[SettingsStore.progressKey(it.chatId, it.messageId)] })
             }
+            val laidOut = shelf ?: run {
+                skeleton()
+                return@StateBox
+            }
+            val sortedAll = laidOut.entries
             val noPosterStamp = com.tmplayer.ui.browse.DebugGridTools.stamp
             val screened = remember(sortedAll, shownFilter, shownFacets, progress, watchedList) {
                 com.tmplayer.data.VideoFaceting.screen(
@@ -396,7 +412,8 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
             val shortGrid = arranged.size < AUTO_SCREENFUL
             LoadMoreNearEnd(
                 grid,
-                enabled = !content.endReached && !content.loadingMore &&
+                // Not while a newer page is still being laid out: the old listing is still as short.
+                enabled = !content.endReached && !content.loadingMore && laidOut.items === content.items &&
                     com.tmplayer.data.VideoFaceting.mayAutoLoad(autoFiltering, arranged.size, AUTO_SCREENFUL, autoPages),
             ) {
                 if (autoFiltering && shortGrid) autoPages++
