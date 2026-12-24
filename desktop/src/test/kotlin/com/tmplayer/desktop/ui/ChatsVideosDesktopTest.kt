@@ -14,6 +14,12 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.input.key.Key
 import com.tmplayer.data.AllChatsCursor
 import com.tmplayer.data.AllChatsPage
 import com.tmplayer.data.ChatKind
@@ -89,6 +95,18 @@ class ChatsVideosDesktopTest {
         waitUntil(timeoutMillis = 5_000) { model.state.value.groups.size == 1 && !model.state.value.busy }
         onNodeWithText("Night owls").assertExists()
         onNodeWithTag(CHATS_VIDEO_TAG).assertExists()
+    }
+
+    @Test
+    fun `down goes on from the last chat into the videos and up comes back`() = page("night", chats, "desktop-chats-search-arrows.png") {
+        waitUntil(timeoutMillis = 5_000) { model.state.value.groups.size == 1 && !model.state.value.busy }
+        onNodeWithText("Night owls").requestFocus()
+        onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
+        onNodeWithTag(CHATS_VIDEO_TAG).assertIsFocused()
+        onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) } // the last one: it stays
+        onNodeWithTag(CHATS_VIDEO_TAG).assertIsFocused()
+        onNode(isFocused()).performKeyInput { pressKey(Key.DirectionUp) }
+        onNodeWithText("Night owls").assertIsFocused()
     }
 
     @Test
