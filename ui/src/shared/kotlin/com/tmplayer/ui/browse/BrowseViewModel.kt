@@ -1388,6 +1388,9 @@ object GridWalk {
     fun readIn(page: MediaPage): Int = page.items.size + page.archives.size + page.hiddenSelfDestructing
 }
 
+/** "Read all videos in this chat" on its way: videos read so far, and the flood wait being sat out. */
+data class WholeRead(val count: Int, val waitSeconds: Int = 0)
+
 data class MediaListState(
     val items: List<MediaItem> = emptyList(),
     val sponsored: SponsoredBatch? = null,
@@ -2512,6 +2515,71 @@ class MediaListViewModel(
         pageJob?.cancel()
         _state.value = UiState.Content(current.value.copy(loadingMore = false, moreFailed = false))
         loadMore()
+    }
+
+    private val _wholeRead = MutableStateFlow<WholeRead?>(null)
+
+    /** How far "Read all videos in this chat" has come; null while it is not running. */
+    val wholeRead: StateFlow<WholeRead?> = _wholeRead.asStateFlow()
+
+    /**
+     * Reads the rest of the chat a page at a time, waiting out a flood wait, until its start, a
+     * failed page or [stopReading]. It goes on from the cursors the listing already has.
+     */
+    fun readAll() {
+        val current = _state.value as? UiState.Content ?: return
+        if (current.value.endReached || searchRun != null || _wholeRead.value != null) return
+        pageJob?.cancel()
+        _state.value = UiState.Content(current.value.copy(loadingMore = false, moreFailed = false))
+        val gen = runGen
+        _wholeRead.value = WholeRead(scanned)
+        pageJob = viewModelScope.launch {
+            val session = openRun()
+            try {
+                while (gen == runGen && session.isCurrent()) {
+                    val answer = runCatchingCancellable { session.page(cursors, serverQuery, topicId) }
+                    if (gen != runGen || !session.isCurrent()) break
+                    val rawPage = answer.getOrNull()
+                    val shown = _state.value as? UiState.Content ?: break
+                    if (rawPage == null) {
+                        val wait = Failures.floodWaitSeconds(answer.exceptionOrNull()?.message)
+                        if (wait == null) {
+                            _state.value = UiState.Content(shown.value.copy(moreFailed = true))
+                            break
+                        }
+                        _wholeRead.value = WholeRead(scanned, wait)
+                        delay(wait * 1000L + 250L)
+                        _wholeRead.value = WholeRead(scanned)
+                        continue
+                    }
+                    scanned += GridWalk.readIn(rawPage)
+                    _selfDestructing.value += rawPage.hiddenSelfDestructing
+                    val seen = rawPage.copy(items = marked(rawPage.items))
+                    cache.update<ChatGrid>(gridKey()) { it?.plus(seen) }
+                    val page = seen.copy(items = keep(seen.items))
+                    cursors = page.cursors
+                    archives = com.tmplayer.data.Archives.merge(archives, page.archives)
+                    _state.value = UiState.Content(
+                        shown.value.copy(
+                            items = com.tmplayer.data.PageHorizon.append(shown.value.items, page.items),
+                            archives = com.tmplayer.data.Archives.listed(archives),
+                            endReached = page.endReached,
+                        ),
+                    )
+                    _wholeRead.value = WholeRead(scanned)
+                    if (page.endReached) break
+                }
+            } finally {
+                _wholeRead.value = null
+            }
+        }
+    }
+
+    /** Stop, leaving the screen or the app, and playback: the reading stays where it got to. */
+    fun stopReading() {
+        if (_wholeRead.value == null) return
+        pageJob?.cancel()
+        _wholeRead.value = null
     }
 
     /**

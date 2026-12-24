@@ -24,6 +24,7 @@ import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.platform.testTag
 import com.tmplayer.data.LibraryQuery
 import com.tmplayer.data.LibraryResult
+import com.tmplayer.data.LibraryRules
 import com.tmplayer.data.PlayPolicy
 import com.tmplayer.data.VideoFacets
 import com.tmplayer.i18n.Messages
@@ -36,26 +37,13 @@ import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.theme.Space
 import com.tmplayer.ui.theme.Tone
 
-/** Fewer known videos than this and there is nothing to browse: no chips and no pick. */
-internal const val LIBRARY_MIN_KNOWN = 20
-private const val GENRE_MIN_VIDEOS = 20
-private const val GENRE_MIN_PERCENT = 30
-private const val GENRE_MIN_PER_CHOICE = 4
-private const val GENRE_MAX_CHOICES = 12
+internal const val LIBRARY_MIN_KNOWN = LibraryRules.MIN_KNOWN
 
 fun libraryOffered(result: LibraryResult): Boolean = result.known >= LIBRARY_MIN_KNOWN
 
-/**
- * The genre bits to offer, the most videos first and then by name: none until enough videos have a
- * genre, and never in the Google Play build.
- */
-fun genreChoices(result: LibraryResult, name: (Genre) -> String): List<Genre> {
-    if (PlayPolicy.storeBuild) return emptyList()
-    if (result.withGenre < GENRE_MIN_VIDEOS || result.withGenre * 100L < result.known * GENRE_MIN_PERCENT.toLong()) return emptyList()
-    return Genre.entries.filter { (result.genres[it.bit] ?: 0) >= GENRE_MIN_PER_CHOICE }
-        .sortedWith(compareByDescending<Genre> { result.genres[it.bit] ?: 0 }.thenBy { name(it) })
-        .take(GENRE_MAX_CHOICES)
-}
+/** [LibraryRules.genreChoices] of [result]. */
+fun genreChoices(result: LibraryResult, name: (Genre) -> String): List<Genre> =
+    LibraryRules.genreChoices(result.known, result.withGenre, result.genres, name)
 
 fun genreName(genre: Genre, s: Messages): String = when (genre) {
     Genre.Action -> s.libraryGenreAction
@@ -218,6 +206,7 @@ fun LibraryNotes(result: LibraryResult, postersOn: Boolean, modifier: Modifier =
                 s.libraryGenreNote(result.withGenre, result.known)
             else -> null
         }
+        if (result.truncated) Text(s.libraryReadLimit(result.known), style = MaterialTheme.typography.bodySmall, color = Tone.muted)
         if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = Tone.muted)
     }
 }

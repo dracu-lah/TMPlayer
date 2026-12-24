@@ -211,6 +211,7 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
         val floor = if (showAllThisVisit) com.tmplayer.data.SizeFilter.FLOOR else min
         val model = rememberViewModel(Triple(chat.id, floor, max)) { MediaListViewModel(chat.id, floor, max, onSearched = { state.settings.addRecentSearch(it) }, downloadedIds = { DownloadIndex.presentIds(state.settings) }, topicMemory = state.settings.topicMemory()) }
         val ui by model.state.collectAsState()
+        LaunchedEffect(state.playerUp) { if (state.playerUp) model.stopReading() }
         // What the listing does behind the grid on screen (WP-94): the foot says Updating, or the failure.
         val work by model.status.collectAsState()
         val workAsked by model.statusAsked.collectAsState()
@@ -243,7 +244,9 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
         // Which of its videos are listed (see VideoFilter), remembered per chat beside the order.
         val filter by remember(chat.id) { state.settings.videoFilter(chat.id) }.collectAsState(initial = com.tmplayer.data.VideoFilter.DEFAULT)
         // And what a video is (U6): length, picture, HDR, subtitles, language, when added; per chat.
-        val facets by remember(chat.id) { state.settings.videoFacets(chat.id) }.collectAsState(initial = com.tmplayer.data.VideoFacets.NONE)
+        val storedFacets by remember(chat.id) { state.settings.videoFacets(chat.id) }.collectAsState(initial = com.tmplayer.data.VideoFacets.NONE)
+        val chatGenres = com.tmplayer.ui.browse.rememberChatGenres(chat.id)
+        val facets = chatGenres.effective(storedFacets)
         // "Show them" over the grid: the filters set aside while this chat is open, kept for next time.
         var filterPaused by remember(chat.id) { mutableStateOf(false) }
         val clearFilter: () -> Unit = {
@@ -379,11 +382,12 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
                 com.tmplayer.data.VideoSorting.sort(entries, shownSort, progressOf, lastPlayed = { touchTimes[SettingsStore.progressKey(it.chatId, it.messageId)] })
             }
             val noPosterStamp = com.tmplayer.ui.browse.DebugGridTools.stamp
-            val screened = remember(sortedAll, shownFilter, shownFacets, progress, watchedList) {
+            val screened = remember(sortedAll, shownFilter, shownFacets, progress, watchedList, chatGenres) {
                 com.tmplayer.data.VideoFaceting.screen(
                     com.tmplayer.data.VideoFiltering.filter(sortedAll, shownFilter, progressOf),
                     shownFacets,
                     System.currentTimeMillis() / 1000,
+                    chatGenres.bits,
                 )
             }
             // Debug runs only: "No poster only" leaves out the tiles that already show a picture.
@@ -591,6 +595,7 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
         }
         // While there is no grid to carry it (loading, empty, an error), the bar stands on its own.
         if (ui !is UiState.Content) Box(Modifier.align(Alignment.BottomCenter)) { chatBar() }
+        Box(Modifier.align(Alignment.BottomCenter)) { com.tmplayer.ui.browse.WholeChatLine(model) }
         val loadedForRandom = (ui as? UiState.Content)?.value?.items.orEmpty()
         val watchedForRandom by state.watched.watched.collectAsState(initial = emptyMap())
         // The order and the Show filter in one card, as on the phone.
@@ -601,6 +606,13 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
                 sort = sort,
                 filter = filter,
                 layout = layout,
+                genres = chatGenres.offered,
+                onReadAll = (ui as? UiState.Content)?.value?.takeIf { !it.endReached && query.isBlank() }?.let {
+                    {
+                        sorting = false
+                        model.readAll()
+                    }
+                },
                 onLayout = { picked ->
                     sorting = false
                     if (picked != layout) sortScope.launch { runCatching { state.settings.setVideoLayout(picked) } }

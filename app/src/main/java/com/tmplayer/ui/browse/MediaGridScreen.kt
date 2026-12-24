@@ -407,6 +407,8 @@ fun MediaGridScreen(
         .collectAsStateWithLifecycle(initialValue = 0)
     LaunchedEffect(queueSize) { viewModel.refreshLocalAvailability() }
     val state by viewModel.state.collectAsStateWithLifecycle()
+    // Leaving the app, the player's own screen included, stops the reading of a whole chat.
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { viewModel.stopReading() }
     com.tmplayer.PerfReady("media", state is com.tmplayer.ui.components.UiState.Content)
     // What the listing does behind the grid on screen (WP-94): Updating while a kept grid is
     // read again, and the failure, with the time it was fresh, when that did not work. Read here,
@@ -430,7 +432,9 @@ fun MediaGridScreen(
     // Which of the chat's videos are listed (see VideoFilter), remembered per chat beside its order.
     val filter by remember(chatId) { recentStore.videoFilter(chatId) }.collectAsStateWithLifecycle(initialValue = com.tmplayer.data.VideoFilter.DEFAULT)
     // And what a video is (U6): length, picture, HDR, subtitles, language, when added; per chat.
-    val facets by remember(chatId) { recentStore.videoFacets(chatId) }.collectAsStateWithLifecycle(initialValue = com.tmplayer.data.VideoFacets.NONE)
+    val storedFacets by remember(chatId) { recentStore.videoFacets(chatId) }.collectAsStateWithLifecycle(initialValue = com.tmplayer.data.VideoFacets.NONE)
+    val chatGenres = com.tmplayer.ui.browse.rememberChatGenres(chatId)
+    val facets = chatGenres.effective(storedFacets)
     // "Show them" over the grid: the filters set aside while this chat is open, kept for next time.
     var filterPaused by remember(chatId) { mutableStateOf(false) }
     val clearFilter: () -> Unit = {
@@ -490,6 +494,13 @@ fun MediaGridScreen(
             )?.let(onPlay)
         }),
         facets = facets,
+        genres = chatGenres.offered,
+        onReadAll = (state as? UiState.Content)?.value?.takeIf { !it.endReached && query.isBlank() }?.let {
+            {
+                sorting = false
+                viewModel.readAll()
+            }
+        },
         languages = gridLanguages,
         years = gridYears,
         onFacets = { picked ->
@@ -784,14 +795,14 @@ fun MediaGridScreen(
             // out from those same videos then is used for the first frame, rather than a frame or
             // two of skeleton while it is worked out again.
             val noPosterStamp = com.tmplayer.ui.browse.DebugGridTools.stamp
-            val shelfInputs = listOf(list.items, watchProgress, grouping, order, corrections, watchedVideos, shownFilter, shownFacets, touchTimes, noPosterStamp)
+            val shelfInputs = listOf(list.items, watchProgress, grouping, order, corrections, watchedVideos, shownFilter, shownFacets, touchTimes, noPosterStamp, chatGenres)
             val shelfBefore = remember(chatId) { ShelfMemo.match(chatId, shelfInputs) }
-            val arrangedShelf by produceState(shelfBefore, list.items, watchProgress, grouping, order, corrections, watchedVideos, shownFilter, shownFacets, touchTimes, noPosterStamp) {
+            val arrangedShelf by produceState(shelfBefore, list.items, watchProgress, grouping, order, corrections, watchedVideos, shownFilter, shownFacets, touchTimes, noPosterStamp, chatGenres) {
                 value = withContext(Dispatchers.Default) {
                     // Each tile's online question read here, off the main thread, where the tiles
                     // would otherwise each read it as they scroll in ([MediaItem.metaQuery]).
                     if (com.tmplayer.online.OnlineMetadata.current != null) list.items.forEach { it.metaQuery }
-                    arrangeShelf(list.items, watchProgress, grouping, order, watchedVideos.keys, corrections, shownFilter, shownFacets, touchTimes = touchTimes, extraScreen = com.tmplayer.ui.browse.DebugGridTools.screener())
+                    arrangeShelf(list.items, watchProgress, grouping, order, watchedVideos.keys, corrections, shownFilter, shownFacets, genres = chatGenres.bits, touchTimes = touchTimes, extraScreen = com.tmplayer.ui.browse.DebugGridTools.screener())
                 }.also { ShelfMemo.keep(chatId, shelfInputs, it, list.items.size) }
             }
             val (shelf, repeatedCaptions, posterKeys) = arrangedShelf ?: run {
@@ -1594,7 +1605,10 @@ fun MediaGridScreen(
                     },
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    listing()
+                    Column {
+                        com.tmplayer.ui.browse.WholeChatLine(viewModel)
+                        listing()
+                    }
                 }
             },
         )
@@ -1664,6 +1678,7 @@ fun MediaGridScreen(
             topicBar?.let { bar ->
                 if (!selecting) TopicTabs(bar, viewModel::selectTopic, Modifier.padding(bottom = 12.dp), edge = edge)
             }
+            com.tmplayer.ui.browse.WholeChatLine(viewModel)
             listing()
         }
     }
@@ -3670,6 +3685,8 @@ internal fun arrangeShelf(
     filter: com.tmplayer.data.VideoFilter = com.tmplayer.data.VideoFilter.All,
     /** The filters by what a video is (U6, [com.tmplayer.data.VideoFaceting]); none by default. */
     facets: com.tmplayer.data.VideoFacets = com.tmplayer.data.VideoFacets.NONE,
+    /** The chat's genre bits ([com.tmplayer.ui.browse.ChatGenres]), for the Genre filter. */
+    genres: Map<String, Long> = emptyMap(),
     /** Now, in seconds, for the Added filter. */
     nowSec: Long = System.currentTimeMillis() / 1000,
     /** When each video was last watched, keyed like [watchProgress], for Last played. */
@@ -3700,7 +3717,7 @@ internal fun arrangeShelf(
         progress = progressOf,
         lastPlayed = { touchTimes[SettingsStore.progressKey(it.chatId, it.messageId)] },
     )
-    val faceted = com.tmplayer.data.VideoFaceting.screen(com.tmplayer.data.VideoFiltering.filter(led, filter, progressOf), facets, nowSec)
+    val faceted = com.tmplayer.data.VideoFaceting.screen(com.tmplayer.data.VideoFiltering.filter(led, filter, progressOf), facets, nowSec, genres)
     val shown = extraScreen?.invoke(faceted.shown) ?: faceted.shown
     val posters = SeriesShelf.posterKeys(shown)
     val languages = if (grouping) com.tmplayer.data.VideoFaceting.languagesIn(led, keep = facets.language) else emptyList()

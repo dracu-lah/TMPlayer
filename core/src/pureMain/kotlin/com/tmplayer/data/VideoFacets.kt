@@ -52,6 +52,8 @@ data class VideoFacets(
     val added: Added = Added.Any,
     /** The year in the name, or null for any year. */
     val year: Int? = null,
+    /** A genre's bit number, or null for any. A screen with no genre to offer drops it before screening. */
+    val genre: Int? = null,
 ) {
     enum class Length(val code: String) { Any("any"), Short("short"), Long("long") }
 
@@ -64,7 +66,7 @@ data class VideoFacets(
     val isDefault: Boolean get() = this == NONE
 
     /** How many filters are on, for the Sort button's badge and the note's wording. */
-    val count: Int get() = listOf(length != Length.Any, picture != Picture.Any, hdr, subtitles, language != null, added != Added.Any, year != null).count { it }
+    val count: Int get() = listOf(length != Length.Any, picture != Picture.Any, hdr, subtitles, language != null, added != Added.Any, year != null, genre != null).count { it }
 
     /** One line for the store: "len=short;pic=1080;hdr=1;sub=1;lang=ml;add=month;yr=2019", the defaults left out. */
     fun encode(): String = buildList {
@@ -75,6 +77,7 @@ data class VideoFacets(
         language?.let { add("lang=$it") }
         if (added != Added.Any) add("add=${added.code}")
         year?.let { add("yr=$it") }
+        genre?.let { add("gen=$it") }
     }.joinToString(";")
 
     companion object {
@@ -109,6 +112,7 @@ data class VideoFacets(
                     "sub" -> facets.copy(subtitles = value == "1")
                     "lang" -> facets.copy(language = value.lowercase().takeIf { it.length in 2..3 && it.all { c -> c in 'a'..'z' } })
                     "yr" -> facets.copy(year = value.toIntOrNull()?.takeIf { it in YEARS })
+                    "gen" -> facets.copy(genre = value.toIntOrNull()?.takeIf { it in 0 until Long.SIZE_BITS })
                     "add" -> facets.copy(added = Added.entries.firstOrNull { it.code == value } ?: Added.Any)
                     else -> facets
                 }
@@ -136,8 +140,9 @@ object VideoFaceting {
     /** [shown] in order, the matches first and then the unknowns; [hidden] screened out. */
     data class Screened(val shown: List<ShelfEntry>, val hidden: Int, val unknown: Int)
 
-    fun verdict(item: MediaItem, facets: VideoFacets, nowSec: Long): Verdict {
+    fun verdict(item: MediaItem, facets: VideoFacets, nowSec: Long, genres: Map<String, Long> = emptyMap()): Verdict {
         if (facets.isDefault) return Verdict.Pass
+        if (facets.genre != null && (genres[item.id] ?: 0L) and (1L shl facets.genre) == 0L) return Verdict.Fail
         val traits = item.traits
         if (facets.hdr && !traits.hdr) return Verdict.Fail
         if (facets.subtitles && !traits.subtitles) return Verdict.Fail
@@ -158,11 +163,11 @@ object VideoFaceting {
     }
 
     /** The best of [entry]'s files: one that passes makes it pass. */
-    fun verdict(entry: ShelfEntry, facets: VideoFacets, nowSec: Long): Verdict {
+    fun verdict(entry: ShelfEntry, facets: VideoFacets, nowSec: Long, genres: Map<String, Long> = emptyMap()): Verdict {
         if (facets.isDefault) return Verdict.Pass
         var best = Verdict.Fail
         for (item in VideoSorting.items(entry)) {
-            when (verdict(item, facets, nowSec)) {
+            when (verdict(item, facets, nowSec, genres)) {
                 Verdict.Pass -> return Verdict.Pass
                 Verdict.Unknown -> best = Verdict.Unknown
                 Verdict.Fail -> Unit
@@ -171,13 +176,13 @@ object VideoFaceting {
         return best
     }
 
-    fun screen(entries: List<ShelfEntry>, facets: VideoFacets, nowSec: Long): Screened {
+    fun screen(entries: List<ShelfEntry>, facets: VideoFacets, nowSec: Long, genres: Map<String, Long> = emptyMap()): Screened {
         if (facets.isDefault) return Screened(entries, 0, 0)
         val passed = ArrayList<ShelfEntry>(entries.size)
         val unknown = ArrayList<ShelfEntry>()
         var hidden = 0
         for (entry in entries) {
-            when (verdict(entry, facets, nowSec)) {
+            when (verdict(entry, facets, nowSec, genres)) {
                 Verdict.Pass -> passed += entry
                 Verdict.Unknown -> unknown += entry
                 Verdict.Fail -> hidden++
