@@ -31,8 +31,7 @@ class MotionGuardTest {
         "app/src/main/java/com/tmplayer/player/ViewMotion.kt",
         "app/src/main/res/anim/tm_settle.xml",
         "app/src/main/res/anim/tm_window_out.xml",
-        // The start's own slider (SL-1): StartFill's numbers in the splash and on the web.
-        "app/src/main/res/drawable/splash_icon_start.xml",
+        // The start's own slider (SL-1): StartFill's numbers on the web.
         "webapp/src/ui/startLoader.ts",
     )
 

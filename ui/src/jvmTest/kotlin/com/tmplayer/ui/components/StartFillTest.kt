@@ -46,11 +46,4 @@ class StartFillTest {
         assertEquals(StartFill.Frame(1f, 0f), StartFill.at(StartFill.TOTAL_MS.toFloat(), 0.15f))
         assertEquals(280, StartFill.TOTAL_MS)
     }
-
-    @Test
-    fun `the splash's slider is 0 before it begins and rests at its stop`() {
-        assertEquals(0f, StartFill.splashValue(-1), 0f)
-        assertEquals(StartFill.SPLASH_TO, StartFill.splashValue(700), 1e-4f)
-        assertEquals(StartFill.SPLASH_TO, StartFill.splashValue(60_000), 1e-4f)
-    }
 }

@@ -2,7 +2,6 @@ package com.tmplayer.ui.components
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -10,12 +9,10 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -79,7 +76,7 @@ fun BrandLoader(
         }
         if (waited) Chase(steps, { value.floatValue }, { value.floatValue = it })
     }
-    LoaderPage(label, modifier, { value.floatValue }, { 1f }, markShown = waited, wordShown = false, below = below)
+    LoaderPage(label, modifier, { value.floatValue }, { 1f }, markShown = waited, below = below)
 }
 
 /**
@@ -90,6 +87,9 @@ fun BrandLoader(
  * On the start of the process it is drawn from the first frame even with a null [label], and then
  * fills and thins away over what is under it, which takes keys and touches meanwhile. Nothing waits
  * for that. A later wait with nothing to draw shows the same mark after a moment and only fades.
+ *
+ * Behind a still splash ([StartArt.fillOverContent] false) a start with something to show in its
+ * first frame has no loader at all: the splash, then the content.
  */
 @Composable
 fun BrandLoaderHandOff(
@@ -98,11 +98,18 @@ fun BrandLoaderHandOff(
     steps: StartSteps = StartSteps(),
     below: @Composable ColumnScope.() -> Unit = {},
 ) {
-    DisposableEffect(Unit) {
-        StartLoader.hosts++
-        onDispose { StartLoader.hosts-- }
-    }
+    // Whether this start has had a wait to show. A plain holder, as [held] below.
+    val awaited = remember { booleanArrayOf(false) }
+    if (label != null) awaited[0] = true
     if (StartLoader.up) {
+        if (!awaited[0] && LocalStartArt.current?.fillOverContent == false) {
+            LaunchedEffect(Unit) {
+                withFrameNanos { }
+                PerfLog.sinceStart("first frame")
+                StartLoader.finish()
+            }
+            return
+        }
         StartCover(label, modifier, steps, below)
         return
     }
@@ -126,18 +133,6 @@ fun BrandLoaderHandOff(
     )
 }
 
-/**
- * The start's fill for a host with no [BrandLoaderHandOff] composed (the profile picker, the PIN
- * pad, the crash question), when the system splash hands over to it. Purely a picture: no focus, no
- * touches, nothing a screen reader hears.
- */
-@Composable
-fun StartFillOver(modifier: Modifier = Modifier) {
-    if (StartLoader.up && StartLoader.run > 0 && StartLoader.hosts == 0) {
-        StartCover(null, modifier, StartSteps(), {})
-    }
-}
-
 @Composable
 private fun StartCover(
     label: String?,
@@ -146,7 +141,6 @@ private fun StartCover(
     below: @Composable ColumnScope.() -> Unit,
 ) {
     val motion = rememberMotion()
-    val run = StartLoader.run
     LaunchedEffect(Unit) {
         withFrameNanos { }
         PerfLog.sinceStart("first frame")
@@ -155,7 +149,7 @@ private fun StartCover(
         StartLoader.alpha = 1f
         Chase(steps, { StartLoader.value }, { StartLoader.value = it })
     } else {
-        LaunchedEffect(run) {
+        LaunchedEffect(Unit) {
             // Effects off is a cut, as everywhere.
             if (motion == Effects.Off) {
                 StartLoader.finish()
@@ -183,7 +177,6 @@ private fun StartCover(
         progress = { StartLoader.value },
         alpha = { StartLoader.alpha },
         markShown = true,
-        wordShown = StartLoader.word,
         below = if (label != null) below else ({}),
     )
 }
@@ -193,8 +186,7 @@ private fun StartCover(
 private fun Chase(steps: StartSteps, value: () -> Float, set: (Float) -> Unit) {
     val floor = StartFill.floor(steps)
     val motion = rememberMotion()
-    val run = StartLoader.run
-    LaunchedEffect(floor, run) {
+    LaunchedEffect(floor) {
         if (motion == Effects.Off) return@LaunchedEffect
         var last = withFrameNanos { it }
         while (StartFill.goal(floor) - value() >= StartFill.REST) {
@@ -205,7 +197,7 @@ private fun Chase(steps: StartSteps, value: () -> Float, set: (Float) -> Unit) {
     }
 }
 
-/** The ground, the card in the middle of the window, the splash's word at its foot and the help. */
+/** The ground, the card in the middle of the window and the help. */
 @Composable
 private fun LoaderPage(
     label: String?,
@@ -213,7 +205,6 @@ private fun LoaderPage(
     progress: () -> Float,
     alpha: () -> Float,
     markShown: Boolean,
-    wordShown: Boolean,
     below: @Composable ColumnScope.() -> Unit,
 ) {
     val form = deviceForm()
@@ -263,14 +254,6 @@ private fun LoaderPage(
                     accent = SLIDER,
                     progress = progress,
                 )
-                val word = art?.word
-                if (wordShown && word != null && helpHeight == 0) {
-                    Image(
-                        word(),
-                        contentDescription = null,
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = WORD_BOTTOM).size(200.dp, 80.dp),
-                    )
-                }
             }
             Box(
                 Modifier
@@ -310,9 +293,8 @@ private class LoaderSizes(val gap: Dp, val side: Dp) {
     }
 }
 
-/** The card's side and the word's place, in screen dp: the system splash's own. */
+/** The card's side in screen dp: the system splash's own. */
 private val CARD = 128.dp
-private val WORD_BOTTOM = 60.dp
 
 /** The slider is the logo's blue, never the viewer's accent. */
 private val SLIDER = Color(0xFF2AABEE)

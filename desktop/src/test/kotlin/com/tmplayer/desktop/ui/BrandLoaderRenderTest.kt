@@ -1,5 +1,8 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.ui.components.StartArt
+import com.tmplayer.ui.components.LocalStartArt
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -93,7 +96,7 @@ class BrandLoaderRenderTest {
     }
 
     @Test
-    fun `the start fills and thins away over the screen under it, once, and replays a splash hand-over`() {
+    fun `the start fills and thins away over the screen under it, once`() {
         StartLoader.reset()
         val under = Color(0xFFFF00FF.toInt())
         ImageComposeScene(400, 300, Density(1f)) {
@@ -110,11 +113,6 @@ class BrandLoaderRenderTest {
             assertTrue(StartLoader.done)
             assertTrue(!StartLoader.up)
             assertEquals(under.toArgb(), corner(scene.render(620_000_000L)))
-            StartLoader.handOver(0.1f, icon = true)
-            Snapshot.sendApplyNotifications()
-            assertEquals(TmSchemes.Dark.background.toArgb(), corner(scene.render(640_000_000L)))
-            for (ms in 660L..1_300L step 16L) scene.render(ms * 1_000_000L)
-            assertEquals(under.toArgb(), corner(scene.render(1_320_000_000L)))
         }
     }
 

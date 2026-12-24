@@ -147,7 +147,7 @@ its point, hold for speed starts, a slider meets its end. On the same frame as t
 **Excepted by name** (they show time or work, not a change): spinners, shimmer, progress and buffer bars,
 hold rings, the carousel's filling dot, a refresh glyph, the player loader's slow drift (Full only), drawn
 empty-state art, the found ring. They are linear or have their own length in `Motion.Loops`.
-- The start mark's slider (SL-1): 0 to 0.15 in 700 ms in the system splash, then the fill (160 ms) and the fade (from 120, for 160); `StartFill.kt`, `splash_icon_start.xml`, `startLoader.ts`.
+- The start mark's slider (SL-1): the fill (160 ms) and the fade (from 120, for 160); on the web also 0 to 0.15 in 700 ms before the app runs; `StartFill.kt`, `startLoader.ts`. Android's splash is still.
 
 ## A new or changed move
 
