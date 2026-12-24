@@ -46,6 +46,26 @@ data class SyncCorrection(val chatId: Long, val messageId: Long, val text: Strin
     val key: String get() = ProgressKeys.of(chatId, messageId)
 }
 
+/** A folder followed whole ([SyncChats.folders]): the apps' followed folder, without the account, which is the file's. */
+data class SyncFolder(val id: Int, val name: String, val leftOut: List<Long> = emptyList())
+
+/**
+ * Which chats the viewer chose on [device] at [at], so another device can offer the same choice in
+ * one press ([ResumeSync.offeredChats]). It is never applied by a sync: each device keeps its own.
+ * [all] is "All chats"; [ids] are the chats ticked by hand. Ids only, no chat names. A build
+ * before this field reads past it, and drops it when it writes; the next newer one puts its own back.
+ */
+data class SyncChats(
+    val all: Boolean,
+    val ids: List<Long>,
+    val at: Long,
+    val device: String = "",
+    val folders: List<SyncFolder> = emptyList(),
+) {
+    /** Whether there is anything to offer: an empty pick is not. */
+    val offers: Boolean get() = all || ids.isNotEmpty() || folders.isNotEmpty()
+}
+
 /**
  * Something taken off a list on one device at [at], kept in the file so another device holding an
  * older copy of it drops it too, rather than bringing it back. [key] is the entry's own name:
@@ -91,6 +111,8 @@ data class SyncDocument(
      * that did not write it did. Not a list: two files that differ only here are alike.
      */
     val device: String = "",
+    /** The chats the newest choice names; null when no device has said. Missing means unknown, never "none". */
+    val chats: SyncChats? = null,
 )
 
 /** What reading a sync file came to. */
@@ -284,6 +306,8 @@ object SyncDocuments {
         bookmarks: Map<String, Any> = emptyMap(),
         /** The file's places, to tell a place this device's history cap let go from one the viewer removed. */
         remoteResume: List<ResumeRecord> = emptyList(),
+        /** This device's name, carried with its choice of chats. */
+        deviceName: String = "",
     ): SyncDocument {
         val resume = Backups.resumeOf(settings).mapNotNull(::strip)
         val resumeKeys = resume.mapTo(HashSet()) { ProgressKeys.of(it.chatId, it.messageId) }
@@ -341,7 +365,48 @@ object SyncDocuments {
             lists = strip(NamedListKeys.read(watched)),
             bookmarks = bookmarksOf(bookmarks),
             corrections = correctionsOf(settings),
+            chats = chatsOf(settings, account, deviceName),
         )
+    }
+
+    /** At most this many chats, and folders, travel in the choice. */
+    const val MAX_CHOSEN = 2_000
+    private const val MAX_CHOSEN_FOLDERS = 100
+    private const val FOLDER_NAME_MAX = 64
+
+    /** The name the settings keep the time of the last choice of chats under. */
+    const val CHOICE_AT = "added_chats_at"
+
+    /** The settings' name for the folders followed whole: a line each, id, account, left out ids, name, tab separated. */
+    const val FOLDERS_KEY = "added_folders"
+
+    /**
+     * This device's choice of chats from the settings' raw entries, or null while it never chose.
+     * A choice made before its time was kept is dated 1, so any dated one is newer than it.
+     */
+    fun chatsOf(raw: Map<String, Any>, account: Long, device: String): SyncChats? {
+        val mode = AddedChats.modeOf(raw[AddedChats.MODE_KEY] as? String)
+        if (mode == AddedMode.Unanswered) return null
+        val ids = AddedChats.decode(raw[AddedChats.KEY] as? String).map { it.id }.take(MAX_CHOSEN)
+        val folders = (raw[FOLDERS_KEY] as? String).orEmpty().lineSequence().mapNotNull { line ->
+            val parts = line.split('\t', limit = 4)
+            if (parts.size < 4 || parts[1].toLongOrNull() != account || account == 0L) return@mapNotNull null
+            val id = parts[0].toIntOrNull()?.takeIf { it > 0 } ?: return@mapNotNull null
+            val leftOut = parts[2].split(',').mapNotNull { it.toLongOrNull() }.take(MAX_CHOSEN)
+            SyncFolder(id, parts[3].take(FOLDER_NAME_MAX), leftOut)
+        }.take(MAX_CHOSEN_FOLDERS).toList()
+        val at = (raw[CHOICE_AT] as? Long)?.takeIf { it > 0 } ?: 1L
+        return SyncChats(mode == AddedMode.All, ids, at, device.take(SyncConflicts.NAME_MAX), folders)
+    }
+
+    /**
+     * The follows another device's [folders] may become here: only a folder [book] has under the
+     * same number and the same name, so a number gone or used again follows no stranger folder.
+     * What each leaves out stays left out.
+     */
+    fun followable(folders: List<SyncFolder>, book: FolderBook): List<AddedFolder> = folders.mapNotNull { offered ->
+        AddedFolder(offered.id, offered.name, offered.leftOut.toSet(), book.account)
+            .takeIf { book.folder(it.id) != null && !AddedFolders.renamed(it, book) }
     }
 
     /**
@@ -473,6 +538,7 @@ object SyncDocuments {
             watched = doc.watched.map { if (it.watchedAt >= limit) it.copy(watchedAt = now) else it },
             watchLater = doc.watchLater.map { if (it.addedAt >= limit) it.copy(addedAt = now) else it },
             favourites = doc.favourites.mapValues { t(it.value) },
+            chats = doc.chats?.let { if (it.at >= limit) it.copy(at = now) else it },
             removed = doc.removed.map { if (it.at > limit) it.copy(at = now) else it },
             bookmarks = doc.bookmarks.map { if (it.at >= limit) it.copy(at = now) else it },
             corrections = doc.corrections.map { if (it.at >= limit) it.copy(at = now) else it },
@@ -579,6 +645,8 @@ object SyncDocuments {
             updatedAt = newest.updatedAt,
             appVersion = newest.appVersion,
             device = newest.device,
+            // The choice made last; the same moment on two devices is settled the same way whichever is read first.
+            chats = listOfNotNull(a.chats, b.chats).maxWithOrNull(compareBy<SyncChats> { it.at }.thenBy { it.toString() }),
             resume = resume,
             watched = watched,
             watchLater = later,
@@ -785,6 +853,7 @@ object SyncDocuments {
         put("app", doc.appVersion)
         // Only when known: a file without it reads the same in every build, the web's included.
         if (doc.device.isNotBlank()) put("device", doc.device.take(SyncConflicts.NAME_MAX))
+        doc.chats?.let { put("chats", chatsJson(it)) }
         put("resume", JSONArray(doc.resume.map(Backups::resumeJson)))
         put("watched", JSONArray(doc.watched.map(Backups::watchedJson)))
         put("watchLater", JSONArray(doc.watchLater.map(Backups::watchLaterJson)))
@@ -892,7 +961,53 @@ object SyncDocuments {
                     stripCorrection(VideoCorrection.decode(fix))?.let { SyncCorrection(chat, msg, it.encode(), at) }
                 },
                 version = VERSION,
+                chats = chatsFrom(root.optJSONObject("chats")),
             ),
+        )
+    }
+
+    private fun chatsJson(c: SyncChats): JSONObject = JSONObject().apply {
+        put("all", c.all)
+        put("ids", JSONArray(c.ids))
+        put("at", c.at)
+        if (c.device.isNotBlank()) put("device", c.device)
+        if (c.folders.isNotEmpty()) {
+            put(
+                "folders",
+                JSONArray(
+                    c.folders.map { f ->
+                        JSONObject().apply {
+                            put("id", f.id)
+                            put("name", f.name)
+                            if (f.leftOut.isNotEmpty()) put("out", JSONArray(f.leftOut))
+                        }
+                    },
+                ),
+            )
+        }
+    }
+
+    private fun idsOf(array: JSONArray?): List<Long> {
+        if (array == null) return emptyList()
+        return (0 until minOf(array.length(), MAX_CHOSEN)).mapNotNull { (array.opt(it) as? Number)?.toLong() }
+            .filter { it != 0L }.distinct()
+    }
+
+    /** The file's choice of chats, or null when it has none or it says nothing that can be read. */
+    private fun chatsFrom(json: JSONObject?): SyncChats? {
+        if (json == null) return null
+        val all = json.opt("all") as? Boolean ?: return null
+        val at = (json.opt("at") as? Number)?.toLong()?.takeIf { it > 0 } ?: return null
+        return SyncChats(
+            all = all,
+            ids = idsOf(json.optJSONArray("ids")),
+            at = at,
+            device = (json.opt("device") as? String).orEmpty().replace('\n', ' ').trim().take(SyncConflicts.NAME_MAX),
+            folders = Backups.objects(json.optJSONArray("folders")).take(MAX_CHOSEN_FOLDERS).mapNotNull { f ->
+                val id = (f.opt("id") as? Number)?.toInt()?.takeIf { it > 0 } ?: return@mapNotNull null
+                val name = (f.opt("name") as? String)?.take(FOLDER_NAME_MAX) ?: return@mapNotNull null
+                SyncFolder(id, name, idsOf(f.optJSONArray("out")))
+            }.distinctBy { it.id },
         )
     }
 

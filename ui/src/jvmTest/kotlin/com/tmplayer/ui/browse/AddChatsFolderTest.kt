@@ -13,6 +13,8 @@ import com.tmplayer.data.ChatSummary
 import com.tmplayer.data.FolderBook
 import com.tmplayer.data.FolderBooks
 import com.tmplayer.data.SettingsStore
+import com.tmplayer.data.SyncChats
+import com.tmplayer.data.SyncFolder
 import com.tmplayer.i18n.L
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -188,5 +190,37 @@ class AddChatsFolderTest {
         val tab = BrowseSection.of(BrowseTab.Chats)
         assertEquals(EmptyTabNext.AddFolder, emptyTabNext(tab, "", folderRead = FolderRead.Loaded, noneAdded = true))
         assertEquals(EmptyTabNext.GoToChats, emptyTabNext(tab, "", folderRead = FolderRead.Loaded))
+    }
+
+    @Test
+    fun `taking another device's choice follows its folders, never a stranger, and keeps chats out`() {
+        FolderBooks.update(Accounts.stamp) {
+            FolderBook(
+                listOf(
+                    BookFolder(ChatFolderSummary(5, "Woodwork", "Custom", -1), listOf(1L, 2L, 3L)),
+                    BookFolder(ChatFolderSummary(6, "Work", "Custom", -1), listOf(8L)),
+                ),
+                7,
+            )
+        }
+        // 6 is another folder here than the one chosen there, and 9 is none.
+        val folders = listOf(SyncFolder(5, "Woodwork", listOf(2L)), SyncFolder(6, "Cooking"), SyncFolder(9, "Gone"))
+        val model = AddChatsViewModel(
+            store, null, myId = { 7 },
+            peek = { SyncChats(false, emptyList(), at = 5, folders = folders) },
+            syncOn = {},
+        )
+        model.open()
+        model.lookForOffer()
+        eventually { model.state.value.offer != null }
+        // Removed here before the press.
+        model.toggle(3)
+        model.toggle(3)
+        model.useOffer(chats)
+        assertEquals(setOf(1L), model.state.value.chosen)
+        done(model)
+        assertEquals(listOf(AddedFolder(5, "Woodwork", setOf(2L, 3L), account = 7)), stored().folders)
+        assertEquals(emptyList<Long>(), stored().chats.map { it.id })
+        FolderBooks.clear()
     }
 }

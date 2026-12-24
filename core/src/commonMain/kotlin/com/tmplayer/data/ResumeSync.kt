@@ -631,6 +631,7 @@ object ResumeSync {
                 appVersion = appVersion,
                 bookmarks = bookmarks?.rawEntries().orEmpty(),
                 remoteResume = remote.resume,
+                deviceName = deviceName,
             )
             // This device and the file disagree on the main things (HX96): nothing is taken in or
             // written until the viewer says which to keep. A question put off is asked again at the
@@ -779,6 +780,38 @@ object ResumeSync {
                 code = "${e::class.simpleName}: ${e.message.orEmpty()}",
                 transient = e is java.io.IOException || transientError(e.message),
             )
+        }
+    }
+
+    /**
+     * The choice of chats another device put in the file, for the offer at the chat question of a
+     * new one. Reads only: nothing is written, sync is not turned on, and the run lock is not held.
+     * Saved Messages only, since a new device does not know of a chosen channel. Null on anything
+     * that goes wrong, a newer or another account's file included; nothing of it is logged.
+     */
+    suspend fun offeredChats(): SyncChats? {
+        val owner = Accounts.stamp
+        return withContext(Dispatchers.IO + AccountOwner(owner)) {
+            try {
+                val td = Td.sessionFor(owner, connectWaitMs)?.client ?: return@withContext null
+                val myId = Td.myId().takeIf { it != 0L } ?: return@withContext null
+                val saved = td.createPrivateChat(myId, false).valueOrNull?.id ?: myId
+                val now = System.currentTimeMillis()
+                var remote = SyncDocument(account = myId)
+                for (message in findFiles(td, saved, 0L)) {
+                    val read = download(td, message) as? Download.Bytes ?: continue
+                    val ok = SyncDocuments.decode(read.bytes, myId)
+                    // A newer format: nothing of this account's files is offered.
+                    if (ok is SyncRead.TooNew) return@withContext null
+                    if (ok is SyncRead.Ok) remote = SyncDocuments.merge(remote, ok.doc, now)
+                }
+                remote.chats?.takeIf { it.offers && Accounts.stamp == owner }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logger.w(TAG, "Looking for the chats of another device failed: ${e::class.simpleName}")
+                null
+            }
         }
     }
 

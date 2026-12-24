@@ -1144,6 +1144,11 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             emitAll(FolderBooks.book)
         }.flowOn(Dispatchers.IO)
 
+    /** When the viewer last chose chats, for the newest choice to win in the sync file ([SyncChats]). */
+    private fun stampChoice(prefs: MutablePreferences) {
+        prefs[longPreferencesKey(SyncDocuments.CHOICE_AT)] = System.currentTimeMillis()
+    }
+
     /** The chats the viewer added, with the mode beside them. See [AddedChats]. */
     override val addedChats: Flow<AddedChoice> = read { prefs ->
         storedChoice(prefs)
@@ -1157,6 +1162,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      */
     suspend fun setAddedChats(chats: List<AddedChat>) {
         prefs.edit { prefs ->
+            stampChoice(prefs)
             prefs[ADDED_CHATS] = AddedChats.encode(chats)
             prefs[ADDED_CHATS_MODE] = AddedChats.MODE_PICKED
         }
@@ -1169,6 +1175,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      */
     suspend fun setAddedChoice(choice: AddedChoice) {
         prefs.edit { prefs ->
+            stampChoice(prefs)
             prefs[ADDED_CHATS] = AddedChats.encode(choice.chats)
             prefs[ADDED_CHATS_MODE] = if (choice.mode == AddedMode.All) AddedChats.MODE_ALL else AddedChats.MODE_PICKED
             writeFolders(prefs, choice.folders)
@@ -1188,6 +1195,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         if (folder.account == 0L) return
         prefs.edit { prefs ->
             if (AddedChats.modeOf(prefs[ADDED_CHATS_MODE]) != AddedMode.Picked) return@edit
+            stampChoice(prefs)
             writeFolders(prefs, AddedFolders.decode(prefs[ADDED_FOLDERS]).filter { it.id != folder.id } + folder.copy(leftOut = emptySet()))
         }
     }
@@ -1229,6 +1237,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             // Adding one chat while every chat is shown would narrow the app to that chat alone,
             // which nobody asked for, so the choice is only touched once the viewer has made one.
             if (mode != AddedMode.Picked) return@edit
+            stampChoice(prefs)
             prefs[ADDED_CHATS] = AddedChats.encode(AddedChats.with(AddedChats.decode(prefs[ADDED_CHATS]), AddedChat(chatId, title)))
             writeFolders(prefs, AddedFolders.takingBack(AddedFolders.decode(prefs[ADDED_FOLDERS]), chatId))
         }
@@ -1246,6 +1255,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             val now = storedChoice(prefs)
             val next = AddedChats.removing(now, chatId, everything)
             if (next == now) return@edit
+            stampChoice(prefs)
             prefs[ADDED_CHATS] = AddedChats.encode(next.chats)
             prefs[ADDED_CHATS_MODE] = AddedChats.MODE_PICKED
             writeFolders(prefs, next.folders)
@@ -1262,6 +1272,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             val now = storedChoice(prefs)
             val next = AddedChats.turningOffAll(now, everything, listComplete)
             if (next == now) return@edit
+            stampChoice(prefs)
             prefs[ADDED_CHATS] = AddedChats.encode(next.chats)
             prefs[ADDED_CHATS_MODE] = AddedChats.MODE_PICKED
             writeFolders(prefs, next.folders)

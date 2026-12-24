@@ -19,6 +19,9 @@ import com.tmplayer.data.ChatVideoCount
 import com.tmplayer.data.Failures
 import com.tmplayer.data.FolderBooks
 import com.tmplayer.data.SettingsStore
+import com.tmplayer.data.SyncDocuments
+import com.tmplayer.data.SyncChats
+import com.tmplayer.data.ResumeSync
 import com.tmplayer.data.Td
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -57,6 +60,16 @@ class AddChatsViewModel(
     private val countsRest: Boolean = true,
     /** The signed in account's id, for a folder followed before the folder book knows it. */
     private val myId: suspend () -> Long = { Td.myId() },
+    /** Looks for another device's choice of chats ([ResumeSync.offeredChats]); only the required chat question asks. */
+    private val peek: (suspend () -> SyncChats?)? = settings?.let { { ResumeSync.offeredChats() } },
+    /** Turns sync on, for a viewer who took that choice. */
+    private val syncOn: (suspend () -> Unit)? = settings?.let { store ->
+        {
+            store.setResumeSync(true)
+            store.setKeepPlaceCardSeen()
+            ResumeSync.syncSoon(store, afterMs = 0)
+        }
+    },
 ) : ViewModel(com.tmplayer.platform.JobFailures.viewModelScope("AddChats")) {
 
     /**
@@ -101,6 +114,10 @@ class AddChatsViewModel(
         val saved: Boolean = false,
         val justAdded: Int = 0,
         val error: String? = null,
+        /** Another device's choice, offered in one row until it is pressed. */
+        val offer: SyncChats? = null,
+        /** Folders were followed from that choice, which answers a required question on its own. */
+        val tookFolders: Boolean = false,
     ) {
         /** What the list draws ticked: the picks and what the followed folders show. */
         val chosen: Set<Long> by lazy { if (through.isEmpty()) ticked else ticked + through }
@@ -228,6 +245,54 @@ class AddChatsViewModel(
                 openedFolders = opening.mapNotNull(::now)
             }
         }
+    }
+
+    private var looked = false
+
+    /** Looks once, in the background, for another device's choice: the picker never waits for it. */
+    fun lookForOffer() {
+        val find = peek ?: return
+        if (looked) return
+        looked = true
+        viewModelScope.launch {
+            val found = find()?.takeIf { it.offers } ?: return@launch
+            _state.update { if (it.saving || it.saved) it else it.copy(offer = found) }
+        }
+    }
+
+    /**
+     * Takes the offered choice: ticks those of its chats that [chats] has (the picker's own list, so a
+     * chat the kids lock hides is never added) and turns sync on. Ticks the viewer made stay.
+     * Nothing is stored before Done.
+     */
+    fun useOffer(chats: List<ChatSummary>) {
+        val offer = _state.value.offer ?: return
+        if (locked) return
+        val untouched = !settled && !touchedAll
+        settled = true
+        // A chat unticked here before the press stays out.
+        val here = offer.ids.toSet().let { ids -> chats.mapNotNull { c -> c.id.takeIf { it in ids && it !in _state.value.unticked } } }
+        val follows = SyncDocuments.followable(offer.folders, FolderBooks.book.value)
+        knowMembers(chats)
+        if (offer.all) touchedAll = true
+        _state.update {
+            // Saved Messages ticked for a fresh start is not the viewer's own: the offer replaces it.
+            val fresh = untouched && it.ticked == setOfNotNull(savedId) && (here.isNotEmpty() || follows.isNotEmpty())
+            val own = if (fresh) emptySet() else it.ticked
+            // A folder switched on here already keeps what either side left out.
+            val mine = it.followed.associateBy { folder -> folder.id }
+            val theirs = follows.map { folder -> folder.copy(leftOut = folder.leftOut + mine[folder.id]?.leftOut.orEmpty()) }
+            val ids = theirs.mapTo(HashSet()) { folder -> folder.id }
+            it.copy(
+                offer = null,
+                allChats = it.allChats || offer.all,
+                ticked = own + here,
+                followed = it.followed.filter { folder -> folder.id !in ids } + theirs,
+                tookFolders = theirs.isNotEmpty(),
+            ).showing()
+        }
+        val on = syncOn ?: return
+        viewModelScope.launch { on() }
     }
 
     /** Tells the model which chat is Saved Messages, as the list brings it, for the fresh start. */
