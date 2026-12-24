@@ -39,6 +39,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestRule
+import org.junit.runners.model.Statement
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
@@ -60,11 +62,41 @@ class AddChatsOfferTest {
     @get:Rule
     val drain = DrainMainLooperRule()
 
+    // A test that idles for ever ends the run with its stack, never hangs it. JUnit's Timeout rule
+    // cannot: it moves the test off the main looper, and a busy loop ignores an interrupt.
+    @get:Rule
+    val watchdog = TestRule { base, description ->
+        object : Statement() {
+            override fun evaluate() {
+                val test = Thread.currentThread()
+                val timer = java.util.Timer(true)
+                timer.schedule(
+                    object : java.util.TimerTask() {
+                        override fun run() {
+                            System.err.println("$description hung:\n" + test.stackTrace.joinToString("\n"))
+                            Runtime.getRuntime().halt(1)
+                        }
+                    },
+                    HUNG_MS,
+                )
+                try {
+                    base.evaluate()
+                } finally {
+                    timer.cancel()
+                }
+            }
+        }
+    }
+
     @After
     fun tearDown() {
         FormFactor.override(false)
         FolderBooks.clear()
         idle()
+    }
+
+    private companion object {
+        const val HUNG_MS = 180_000L
     }
 
     private fun chat(id: Long, title: String) =
@@ -91,6 +123,11 @@ class AddChatsOfferTest {
     }
 
     private fun open(model: AddChatsViewModel, tv: Boolean, font: Float = 1f, required: Boolean = true, complete: Boolean = true): ComponentActivity {
+        // A list still loading spins for ever: frames come only as idle() moves the clock, or idling never ends.
+        if (!complete) {
+            ShadowChoreographer.setPaused(true)
+            ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
+        }
         FormFactor.override(tv)
         if (tv) androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
@@ -186,8 +223,6 @@ class AddChatsOfferTest {
     @Config(sdk = [28], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
     fun `television, an offer not yet drawn leaves the remote on the list`() {
         val model = model(found())
-        // A list still loading spins for ever: frames are spaced out, or idling never ends.
-        ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
         val activity = open(model, tv = true, complete = false)
         assertTrue(node(activity, "Pixel 8", part = true) == null)
         assertTrue("the remote stands somewhere", focused(activity).isNotEmpty())
