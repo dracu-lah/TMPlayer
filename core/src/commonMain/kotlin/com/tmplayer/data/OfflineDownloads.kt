@@ -628,11 +628,11 @@ object OfflineDownloads {
         // Another video's row holds that file now.
         if (active.value[fileId]?.request?.let { it.chatId to it.messageId != message } == true) return false
         // A player has it open: its fetch and its bytes are not to be touched.
-        if (playing(fileId)) return false
+        if (hasPlayer(fileId)) return false
         Td.cancelDownload(fileId)
         val cached = runCatchingCancellable { settings.cachedVideosNow() }.getOrNull() ?: return false
         if (cached.any { it.fileId == fileId || it.chatId to it.messageId == message }) return false
-        if (playing(fileId)) return false
+        if (hasPlayer(fileId)) return false
         Td.deleteFile(fileId, "an unfinished download was removed by the viewer")
         return Td.localDownloadedBytes(fileId) <= 0
     }
