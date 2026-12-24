@@ -22,8 +22,19 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <style>
     html,body{margin:0;height:100%;background:#0c0e10;color:#f2f4f5}
-    #boot{display:grid;place-items:center;min-height:100vh;min-height:100dvh}
-    #boot .loader{width:40px;height:40px;box-sizing:border-box;border-radius:50%;border:4px solid currentColor;border-top-color:transparent;animation:boot-spin .8s linear infinite}@keyframes boot-spin{to{transform:rotate(360deg)}}
+    /* The start's one loader (SL-1): the logo's card, its slider the progress (src/ui/startLoader.ts). */
+    #boot{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:#0c0e10;pointer-events:none}
+    #boot svg{width:128px;height:128px}
+    html[data-form=tv] #boot svg{width:calc(var(--dp,1px)*128);height:calc(var(--dp,1px)*128)}
+    #boot .boot-knob{transform:translateX(115.2px);animation:boot-knob .7s cubic-bezier(.24,.18,.16,.95)}
+    #boot .boot-line{transform-origin:128px 0;transform:scaleX(.15);animation:boot-line .7s cubic-bezier(.24,.18,.16,.95)}
+    @keyframes boot-knob{from{transform:translateX(0)}}@keyframes boot-line{from{transform:scaleX(0)}}
+    @media (prefers-reduced-motion:reduce){html:not([data-motion=full]) #boot .boot-knob,html:not([data-motion=full]) #boot .boot-line{animation:none}}
+    html[data-motion=reduce] #boot .boot-knob,html[data-motion=reduce] #boot .boot-line{animation:none}
+    html[data-old] #boot{display:none}
+    @media (prefers-color-scheme:light){html[data-theme=system]:not([data-form=tv]) #boot{background:#f6fafd}}
+    html[data-theme=light] #boot{background:#f6fafd}
+    html[data-theme=black] #boot{background:#000}
     @media (prefers-color-scheme:light){html[data-theme=system]:not([data-form=tv]) body{background:#f6fafd;color:#171c1f}}
     html[data-theme=light] body{background:#f6fafd;color:#171c1f}
     html[data-theme=black] body{background:#000}
@@ -53,7 +64,18 @@
   </script>
 </head>
 <body>
-  <div id="app"><div id="boot"><div class="loader" role="progressbar" aria-label="TMPlayer"></div></div></div>
+  <div id="app"></div>
+  <div id="boot" role="progressbar" aria-label="TMPlayer">
+    <svg viewBox="0 0 1024 1024" aria-hidden="true">
+      <path fill="#1e1e28" d="M512 0C830 0 926 16 968 58C1008 98 1024 194 1024 512C1024 830 1008 926 968 968C926 1008 830 1024 512 1024C194 1024 98 1008 58 968C16 926 0 830 0 512C0 194 16 98 58 58C98 16 194 0 512 0Z"/>
+      <rect x="64" y="64" width="896" height="682.67" rx="120" fill="#0e0e12"/>
+      <path d="M426.67 277.33L618.67 405.33L426.67 533.33Z" fill="#ededf2" stroke="#ededf2" stroke-width="42.67" stroke-linejoin="round"/>
+      <path d="M128 874.67H896" stroke="#3a3a46" stroke-width="42.67" stroke-linecap="round"/>
+      <circle cx="128" cy="874.67" r="21.33" fill="#2aabee"/>
+      <rect class="boot-line" x="128" y="853.33" width="768" height="42.67" fill="#2aabee"/>
+      <circle class="boot-knob" cx="128" cy="874.67" r="85.33" fill="#ededf2"/>
+    </svg>
+  </div>
   <script type="module" src="/src/main.tsx"></script>
 </body>
 </html>

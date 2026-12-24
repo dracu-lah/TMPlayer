@@ -7,6 +7,7 @@ import { registerStreamWorker, registerWorker } from './install'
 import { watchForm } from './form'
 import { watchCrashes } from './crash'
 import { takeMsoneParam } from './msoneFlag'
+import { step } from './ui/startLoader'
 import { blockBrowserMenu } from './ui/CardMenu'
 import { installModalHistory } from './ui/modalHistory'
 import { languageFailedToast, startLanguage } from './i18n'
@@ -25,6 +26,7 @@ if (location.hostname === 'localhost') void import('./survey')
 
 // index.html has said the browser is too old: nothing more starts.
 if (!document.documentElement.dataset.old) {
+    step('script')
     markEntry()
     // Before the router starts: its popstate listener must come after this one (WP-54).
     installModalHistory()
@@ -52,6 +54,7 @@ if (!document.documentElement.dataset.old) {
     // the service worker's copy that takes a moment. A slow line gets the page in English after
     // START_WAIT_MS, and the words change in place once the language comes in.
     void startLanguage().then((ok) => {
+        step('language')
         start()
         if (!ok) languageFailedToast()
     })

@@ -1,3 +1,4 @@
+import { finish, step } from './ui/startLoader'
 import { onGlobal } from './ui/globalInput'
 import { enterPage } from './ui/pageEnter'
 import { createEffect, createMemo, createSignal, ErrorBoundary, lazy, Match, on, onCleanup, onMount, Show, Switch, type Component, type ParentProps } from 'solid-js'
@@ -136,6 +137,7 @@ function Shell(props: ParentProps) {
         try {
             // At launch with profiles to choose from, the session is read once one is chosen (rpc.openSession).
             const [user] = await Promise.all([api.me(), loadSettings(), loadSubmaker()])
+            step('session')
             const next = await afterSessionRead(user)
             if (next === 'leaving') return
             if (next === 'signedOut') return void setMe(null)
@@ -197,6 +199,12 @@ function Shell(props: ParentProps) {
         if (!me() || kept) return
         kept = true
         scheduleTrim()
+    })
+
+    // The start's loader fills and goes as soon as something is there to see under it (SL-1): the
+    // session is known, or a screen that does not wait for it is up.
+    createEffect(() => {
+        if (error() || me() !== undefined || picker() || sessionHere() === 'elsewhere' || location.pathname.startsWith('/watch/')) finish()
     })
 
     const signedIn = () => me() && location.pathname !== '/signin'
@@ -399,13 +407,9 @@ function OtherTab() {
     )
 }
 
-/** The first frame while the session is checked: the logo mark, as index.html paints it. */
+/** Nothing while the session is checked: index.html's start loader is over the page (ui/startLoader.ts). */
 function Boot() {
-    return (
-        <div class="boot">
-            <div class="loader" role="progressbar" aria-label="TMPlayer" />
-        </div>
-    )
+    return null
 }
 
 /**
