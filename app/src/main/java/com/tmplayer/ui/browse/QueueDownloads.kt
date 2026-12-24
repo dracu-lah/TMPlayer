@@ -253,7 +253,7 @@ private suspend fun planDownloads(
         // actually there by the time the queue starts.
         if (batch.reclaimFileIds.isNotEmpty()) {
             for (fileId in batch.reclaimFileIds) {
-                val _ = runCatching { Td.deleteFile(fileId) }
+                val _ = runCatching { Td.deleteFile(fileId, "room for the videos put on the download queue") }
                 val record = owners[fileId] ?: continue
                 val left = runCatching { Td.localDownloadedBytes(fileId) }.getOrDefault(0L)
                 if (left <= 0) {

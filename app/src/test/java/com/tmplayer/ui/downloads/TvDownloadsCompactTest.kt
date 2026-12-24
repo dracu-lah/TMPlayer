@@ -520,7 +520,7 @@ class TvDownloadsCompactTest {
         keepCached(90)
         val ux = show()
         val line = rule.onNode(hasTestTag(STORAGE_CARD_TAG)).fetchSemanticsNode().boundsInRoot
-        val words = rule.onAllNodes(hasText(L.downloadsAutoSavedNote)).fetchSemanticsNodes().single().boundsInRoot
+        val words = rule.onAllNodes(hasText(L.downloadsCachedNote)).fetchSemanticsNodes().single().boundsInRoot
         shot("auto-note")
         val dismiss = rule.onAllNodes(hasText(L.commonDismiss)).fetchSemanticsNodes().single().boundsInRoot
         assertTrue("within the list: $words $dismiss $line", words.left > line.left && dismiss.right <= line.right && dismiss.right > line.right - 24f * 2)
@@ -528,7 +528,7 @@ class TvDownloadsCompactTest {
         assertTrue("on Dismiss: '${focusedName(ux)}'", focusedName(ux).startsWith(L.commonDismiss))
         ux.key(KeyEvent.KEYCODE_DPAD_CENTER, 500)
         settle(ux, 3)
-        assertEquals(0, rule.onAllNodes(hasText(L.downloadsAutoSavedNote)).fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodes(hasText(L.downloadsCachedNote)).fetchSemanticsNodes().size)
         assertTrue("on a row: '${focusedTag()}'", focusedTag().startsWith(TV_CARD_TAG))
     }
 

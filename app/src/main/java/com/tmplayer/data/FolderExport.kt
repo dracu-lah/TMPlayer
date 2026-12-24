@@ -372,7 +372,7 @@ object FolderExport {
                     }.getOrNull() ?: return@runCatching false
                     // Again after the lookup, which suspends: never another profile's file of that id.
                     if (!ProfileJobs.mayWrite(owner)) return@runCatching false
-                    val _ = runCatching { Td.deleteFile(fileId) }
+                    val _ = runCatching { Td.deleteFile(fileId, "the viewer moved it to a folder") }
                     val left = runCatching { Td.localDownloadedBytes(fileId) }.getOrDefault(0L)
                     if (left > 0) {
                         false

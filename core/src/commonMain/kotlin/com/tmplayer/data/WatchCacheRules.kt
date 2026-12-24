@@ -33,7 +33,7 @@ interface TdFiles {
     object Live : TdFiles {
         override suspend fun currentFileId(chatId: Long, messageId: Long, storedFileId: Int) =
             Td.currentFileId(chatId, messageId, storedFileId)
-        override suspend fun deleteFile(fileId: Int) = Td.deleteFile(fileId)
+        override suspend fun deleteFile(fileId: Int) = Td.deleteFile(fileId, why = null)
         override suspend fun localDownloadedBytes(fileId: Int) = Td.localDownloadedBytes(fileId)
         override suspend fun localPathAnyway(fileId: Int) = Td.localPathAnyway(fileId)
         override suspend fun provenFileId(chatId: Long, messageId: Long, storedFileId: Int, sizeBytes: Long) =
@@ -44,7 +44,7 @@ interface TdFiles {
 /** How much playing may leave behind. */
 sealed interface CacheRule {
     /**
-     * One video: the next one played replaces it. The phone and the TV, where a copy of last
+     * One video: the next one played replaces it. The TV, a full phone and Low storage mode, where a copy of last
      * night's video nobody asked to keep is a gigabyte of a small disk spent on nothing.
      */
     data object OneVideo : CacheRule
@@ -54,6 +54,13 @@ sealed interface CacheRule {
      * where there is disk to spare and playing a film again without fetching it is worth having.
      */
     data class UnderCap(val capBytes: Long) : CacheRule
+
+    /**
+     * As many as the disk has room to spare for ([CacheShelf.recentCap]), the least recently played
+     * going first, and [OneVideo] once it has none. A phone, where the video left half way is often
+     * the one gone back to after another.
+     */
+    data class WhileRoom(val freeBytes: Long, val totalBytes: Long) : CacheRule
 }
 
 /**
@@ -88,7 +95,7 @@ class WatchCacheRules(
     private val busy: () -> Set<Int> = { OfflineDownloads.active.value.keys },
     private val playing: () -> Set<Int> = { emptySet() },
     private val now: () -> Long = System::currentTimeMillis,
-    private val rule: () -> CacheRule = { CacheRule.OneVideo },
+    private val rule: suspend () -> CacheRule = { CacheRule.OneVideo },
     private val sparePlaying: Boolean = true,
     /**
      * The open profile's turn (HX88). A sweep or a clear is the open profile's, over [filesRoot]
@@ -151,6 +158,7 @@ class WatchCacheRules(
             when (val current = rule()) {
                 CacheRule.OneVideo -> evictAllBut(ids)
                 is CacheRule.UnderCap -> evictOverCap(current.capBytes, ids)
+                is CacheRule.WhileRoom -> evictWhileRoom(current, ids)
             }
         } finally {
             inFlight -= ids
@@ -208,8 +216,28 @@ class WatchCacheRules(
             // The same file downloaded from another message: the record stays, since it is still
             // the cached copy as far as this chat is concerned, and the file stays with the download.
             if (fileId in keptIds) continue
-            deleteAndForget(record, fileId)
+            deleteAndForget(record, fileId, "another video was played, and one is kept")
         }
+    }
+
+    /**
+     * [CacheRule.WhileRoom]. A record not proven for [UNPROVEN_KEPT_MS] is let go of, file untouched:
+     * nothing else on a phone does once more than one video is kept, and it would hold [sweep] off.
+     */
+    private suspend fun evictWhileRoom(rule: CacheRule.WhileRoom, keepFileIds: Set<Int>) {
+        val cached = runCatching { settings.cachedVideosNow() }.getOrDefault(emptyList())
+        var held = 0L
+        for (record in cached) {
+            val fileId = resolve(record)
+            if (fileId != null) {
+                held += bytesOf(fileId)
+            } else if (record.fileId !in keepFileIds && now() - record.updatedAt > UNPROVEN_KEPT_MS) {
+                if (!mayAct(ownerNow())) return
+                val _ = runCatching { settings.forgetCachedVideo(record.chatId, record.messageId) }
+            }
+        }
+        val cap = CacheShelf.recentCap(rule.totalBytes, rule.freeBytes, held)
+        if (cap <= 0) evictAllBut(keepFileIds) else { val _ = evictOverCap(cap, keepFileIds) }
     }
 
     /**
@@ -246,7 +274,7 @@ class WatchCacheRules(
         var freed = 0L
         for (fileId in lruVictims(held, capBytes, spared)) {
             val record = byId[fileId] ?: continue
-            freed += deleteAndForget(record, fileId)
+            freed += deleteAndForget(record, fileId, "recently played videos passed ${capBytes / 1_000_000} MB")
         }
         return freed
     }
@@ -396,7 +424,7 @@ class WatchCacheRules(
                 continue
             }
             if (fileId in keptIds || fileId in busyNow || fileId in playingNow) continue
-            freed += deleteAndForget(record, fileId)
+            freed += deleteAndForget(record, fileId, "the recently played videos were cleared")
         }
         // The seek bar's own storyboard frames of the videos played go with them (TP1).
         val _ = runCatching { PreviewStore.clear(owner.folder) }
@@ -469,7 +497,7 @@ class WatchCacheRules(
         runCatching { td.localDownloadedBytes(fileId) }.getOrDefault(0L)
 
     /** Deletes, then forgets the record only if the bytes really went. Returns the bytes freed. */
-    private suspend fun deleteAndForget(record: ResumeRecord, fileId: Int): Long {
+    private suspend fun deleteAndForget(record: ResumeRecord, fileId: Int, why: String): Long {
         // Only for the profile the work is for, while it is open and no switch is under way.
         if (!mayAct(ownerNow())) return 0L
         val held = bytesOf(fileId)
@@ -477,6 +505,7 @@ class WatchCacheRules(
         if (!mayAct(ownerNow())) return 0L
         val _ = runCatching { td.deleteFile(fileId) }
         if (bytesOf(fileId) > 0) return 0L
+        Logger.i(TAG, "Deleted file $fileId, ${held / 1_000_000} MB: $why")
         val _ = runCatching { settings.forgetCachedVideo(record.chatId, record.messageId) }
         return held
     }
@@ -484,6 +513,9 @@ class WatchCacheRules(
     companion object {
         /** Nothing touched more recently than this is a stray: it may be arriving or playing. */
         const val STRAY_MIN_AGE_MS = 10 * 60_000L
+
+        /** How long [CacheRule.WhileRoom] keeps the record of a video Telegram does not show any more. */
+        const val UNPROVEN_KEPT_MS = 7 * 24 * 60 * 60_000L
 
         /**
          * The directories a video can be in.

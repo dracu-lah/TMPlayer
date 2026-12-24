@@ -2108,10 +2108,15 @@ object Td {
      * This is what the Downloads screen removes a row with. `deleteFile` only touches the copy on
      * disk: the message it came from is untouched, so the video can be downloaded again by playing
      * it.
+     *
+     * @param why the reason, for the log, where a video that vanished is looked up first. Null when
+     *   the caller writes its own line.
      */
-    suspend fun deleteFile(fileId: Int) {
+    suspend fun deleteFile(fileId: Int, why: String?) {
         val td = current ?: return
+        val held = if (why != null) localDownloadedBytes(fileId) else 0L
         val _ = runCatching { td.deleteFile(fileId) }
+        if (held > 0) Logger.i(TAG, "Deleted file $fileId, ${held / 1_000_000} MB: $why")
     }
 
     /**

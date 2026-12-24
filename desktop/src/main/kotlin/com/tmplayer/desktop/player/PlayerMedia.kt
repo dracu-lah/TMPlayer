@@ -392,7 +392,7 @@ class TelegramPlayerMedia(
                     val lowStorage = LowStorageStreams.isRolling(id)
                     stopDownload(id)
                     // In Low storage mode the window is per piece: the one left goes.
-                    if (lowStorage) background.launch { val _ = runCatching { Td.deleteFile(id) } }
+                    if (lowStorage) background.launch { val _ = runCatching { Td.deleteFile(id, "Low storage mode, playback ended") } }
                 }
             },
             onNearSeam = { index, from, lead ->
@@ -777,7 +777,7 @@ class TelegramPlayerMedia(
             enableLowStorageMode = { settings.setLowStorageMode(true) },
             askLowStorage = { LowStorageQuestion.ask(item) },
             sparedIds = { fileId -> ActiveStreams.openIds() + OfflineDownloads.active.value.keys + fileId },
-            deleteFile = { id -> Td.deleteFile(id) },
+            deleteFile = { id -> Td.deleteFile(id, "Low storage mode, playback ended") },
             forgetCached = { record -> settings.forgetCachedVideo(record.chatId, record.messageId) },
             filesDir = DesktopPaths.filesDir,
             fallbackFileId = item.fileId,

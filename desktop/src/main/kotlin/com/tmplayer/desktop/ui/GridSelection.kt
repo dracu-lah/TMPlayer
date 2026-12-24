@@ -314,7 +314,7 @@ internal suspend fun downloadSelected(
     }
     val batch = CacheShelf.planBatch(candidates, held, DesktopPaths.disk().freeBytes)
     for (id in batch.reclaimFileIds) {
-        val _ = runCatching { Td.deleteFile(id) }
+        val _ = runCatching { Td.deleteFile(id, "removed by the viewer") }
         val _ = owners[id]?.let { runCatching { settings.forgetCachedVideo(it.chatId, it.messageId) } }
     }
     val starting = (batch.alreadyHere + batch.fits).sorted().map { wanted[it] }

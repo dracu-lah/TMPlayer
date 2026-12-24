@@ -776,7 +776,7 @@ internal suspend fun runFreeUp(
                     val record = recents.firstOrNull { it.key == item.key } ?: return@forEach
                     // Only the proven file is deleted; without proof nothing is, and the record stays.
                     val id = DownloadIndex.provenOrNone(record)
-                    if (id != 0) { val _ = runCatching { Td.deleteFile(id) } }
+                    if (id != 0) { val _ = runCatching { Td.deleteFile(id, "removed by the viewer") } }
                     // Only forgotten once the bytes have gone: TDLib keeps a file a player has open.
                     if (id == 0 || runCatching { Td.localDownloadedBytes(id) }.getOrDefault(0L) > 0) {
                         skipped++

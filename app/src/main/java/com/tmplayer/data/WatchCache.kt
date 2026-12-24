@@ -21,7 +21,7 @@ object WatchCache {
      * The one set of rules for the process, built on first use.
      *
      * One instance, because the claim lock and the claims in flight have to be shared by every
-     * caller to mean anything. The phone and the TV keep one cached video ([CacheRule.OneVideo]),
+     * caller to mean anything. What is kept is [ruleHere]'s to say,
      * and eviction does not look at [playing]: it never has here, and the claim of the video now
      * playing is what spares it.
      */
@@ -41,14 +41,21 @@ object WatchCache {
                 // A sweep's folder from its own profile, never the one a switch points at first.
                 rootFor = { owner -> rootOf(Td.platformPaths ?: AndroidPaths(app), owner) },
                 playing = ::playingNow,
-                rule = { CacheRule.OneVideo },
+                rule = { ruleHere(app) },
                 sparePlaying = false,
             )
         }.also { rules = it }
     }
 
+    /** A TV, and Low storage mode, keep the last video played; a phone the last few while it has room. */
+    private suspend fun ruleHere(app: Context): CacheRule {
+        if (FormFactor.isTv(app) || SettingsStore(app).lowStorageModeNow()) return CacheRule.OneVideo
+        val disk = runCatching { DiskSpace.read(app) }.getOrNull() ?: return CacheRule.OneVideo
+        return CacheRule.WhileRoom(disk.freeBytes, disk.totalBytes)
+    }
+
     /**
-     * Marks a video as the one the cache is holding, and gives up the ones it was holding before.
+     * Marks a video as one the cache is holding, and gives up what [ruleHere] has no place for.
      *
      * Called at the top of every playback. Idempotent: opening the same video twice claims it
      * twice and deletes nothing. Three kinds of file survive it: the video being played, anything

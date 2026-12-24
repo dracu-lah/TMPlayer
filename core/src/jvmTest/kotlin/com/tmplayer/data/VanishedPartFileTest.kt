@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -441,5 +442,44 @@ class VanishedPartFileTest {
         remember(12, 2L)
         assertEquals(false, OfflineDownloads.deletePart(settings, DownloadRequest.from(item(12, 2L), "Chat")))
         assertTrue(own.exists())
+    }
+
+    private val gb = 1L shl 30
+
+    @Test
+    fun `with room to spare a half watched video is still there after another one is played`() = runBlocking {
+        val part = file("temp/75", 424_000)
+        val run = Run(mapOf(1425 to part, 90 to file("temp/78", 10)), mapOf(1L to 1425, 3L to 90))
+        val rules = rules(run, rule = CacheRule.WhileRoom(freeBytes = 17 * gb / 2, totalBytes = 128 * gb))
+        rules.claim(item(1425, 1L), "Chat")
+        rules.claim(item(90, 3L), "Chat")
+        assertTrue("the part file is still there", part.exists())
+        assertEquals(setOf(1L, 3L), settings.cachedVideosNow().map { it.messageId }.toSet())
+    }
+
+    @Test
+    fun `with no room to spare only the last video played is kept`() = runBlocking {
+        val part = file("temp/75", 424_000)
+        val run = Run(mapOf(1425 to part, 90 to file("temp/78", 10)), mapOf(1L to 1425, 3L to 90))
+        val rules = rules(run, rule = CacheRule.WhileRoom(freeBytes = 3 * gb, totalBytes = 128 * gb))
+        rules.claim(item(1425, 1L), "Chat")
+        rules.claim(item(90, 3L), "Chat")
+        assertFalse(part.exists())
+        assertEquals(listOf(3L), settings.cachedVideosNow().map { it.messageId })
+    }
+
+    @Test
+    fun `a video Telegram no longer shows is let go of after a week, its file untouched`() = runBlocking {
+        val part = file("temp/75", 424_000)
+        val room = CacheRule.WhileRoom(freeBytes = 100 * gb, totalBytes = 128 * gb)
+        rules(Run(mapOf(1425 to part), mapOf(1L to 1425)), rule = room).claim(item(1425, 1L), "Chat")
+        val gone = Run(mapOf(1425 to part, 90 to file("temp/78", 10)), mapOf(3L to 90))
+        rules(gone, rule = room).claim(item(90, 3L), "Chat")
+        assertEquals(setOf(1L, 3L), settings.cachedVideosNow().map { it.messageId }.toSet())
+        val later = System.currentTimeMillis() + WatchCacheRules.UNPROVEN_KEPT_MS + 60_000
+        WatchCacheRules(settings, { root }, gone, busy = { emptySet() }, sparePlaying = false, rule = { room }, now = { later })
+            .claim(item(90, 3L), "Chat")
+        assertEquals(listOf(3L), settings.cachedVideosNow().map { it.messageId })
+        assertTrue(part.exists())
     }
 }

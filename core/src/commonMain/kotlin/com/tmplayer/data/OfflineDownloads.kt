@@ -534,7 +534,7 @@ object OfflineDownloads {
         Td.cancelDownload(fileId)
         val cached = runCatching { settings.cachedVideosNow() }.getOrNull() ?: return false
         if (cached.any { it.fileId == fileId || it.chatId to it.messageId == message }) return false
-        Td.deleteFile(fileId)
+        Td.deleteFile(fileId, "an unfinished download was removed by the viewer")
         return Td.localDownloadedBytes(fileId) <= 0
     }
 

@@ -173,7 +173,7 @@ object LocalDownloads {
             // After the lookup, which suspends (HX88): never another profile's file of that id. A
             // job of a profile no longer open stops here with its record kept.
             if (runCatching { OwnedSessions.ensure() }.isFailure) return@withContext false
-            val _ = runCatching { Td.deleteFile(fileId) }
+            val _ = runCatching { Td.deleteFile(fileId, "a download was removed") }
             if (runCatching { Td.localDownloadedBytes(fileId) }.getOrDefault(0L) > 0) return@withContext false
             runCatching { settings.forgetDownload(record.chatId, record.messageId, owner = owner) }.isSuccess
         }

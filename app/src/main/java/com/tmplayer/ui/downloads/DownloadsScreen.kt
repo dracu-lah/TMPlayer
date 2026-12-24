@@ -699,7 +699,7 @@ fun DownloadsScreen(
                 Td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes)
             }.getOrNull() ?: return@withContext false
             if (!com.tmplayer.data.OwnedSessions.mayAct(owner)) return@withContext false
-            val _ = runCatching { Td.deleteFile(fileId) }
+            val _ = runCatching { Td.deleteFile(fileId, "removed by the viewer") }
             val left = runCatching { Td.localDownloadedBytes(fileId) }.getOrDefault(0L)
             if (left > 0) return@withContext false
             settings.forgetCachedVideo(record.chatId, record.messageId)
@@ -1385,7 +1385,7 @@ fun DownloadsScreen(
         if (cachedRows.isNotEmpty() && autoSavedState.shown) {
             item(key = "auto-note") {
                 com.tmplayer.ui.browse.TvHintRow(
-                    text = L.downloadsAutoSavedNote,
+                    text = L.downloadsCachedNote,
                     button = L.commonDismiss,
                     icon = TmIcons.Info,
                     modifier = Modifier.focusProperties { left = FocusRequester.Cancel; right = FocusRequester.Cancel },

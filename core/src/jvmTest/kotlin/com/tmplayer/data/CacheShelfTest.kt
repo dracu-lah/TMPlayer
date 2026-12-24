@@ -428,4 +428,13 @@ class CacheCeilingTest {
         assertTrue(batch.outOfSpace)
         assertTrue(batch.fits.isEmpty())
     }
+
+    @Test
+    fun `recently played videos take half the ceiling at most and always leave 5 GB free`() {
+        assertEquals(2 * GB, CacheShelf.recentCap(128 * GB, freeBytes = 60 * GB, heldBytes = 0))
+        // What they hold already is room too.
+        assertEquals(GB + GB / 2, CacheShelf.recentCap(128 * GB, freeBytes = 6 * GB, heldBytes = GB / 2))
+        assertTrue(CacheShelf.recentCap(128 * GB, freeBytes = 4 * GB, heldBytes = GB / 2) <= 0)
+        assertTrue(CacheShelf.recentCap(0, freeBytes = 0, heldBytes = 0) <= 0)
+    }
 }

@@ -687,7 +687,7 @@ class DesktopDownloadRunner(
             // just left its directory, is told so instead of finding out on the next stream. Only
             // while its profile's client is the live one (invariant 3).
             val _ = runCatching { settings.forgetCachedVideo(request.chatId, request.messageId) }
-            if (OwnedSessions.mayAct(owner)) { val _ = runCatching { Td.deleteFile(fileId) } }
+            if (OwnedSessions.mayAct(owner)) { val _ = runCatching { Td.deleteFile(fileId, "it is in Downloads now") } }
             synchronized(lock) {
                 requests.remove(fileId)
                 stamps.forget(fileId)

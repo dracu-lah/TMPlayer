@@ -45,7 +45,7 @@ object RoomOnDisk {
             val fileIds = (plan as? CacheShelf.Plan.Evict)?.fileIds ?: return
             val settings = SettingsStore(context)
             for (fileId in fileIds.toSet()) {
-                val _ = runCatching { Td.deleteFile(fileId) }
+                val _ = runCatching { Td.deleteFile(fileId, "room for the video being opened") }
                 val record = owners[fileId] ?: continue
                 val left = runCatching { Td.localDownloadedBytes(fileId) }.getOrDefault(0L)
                 if (left <= 0) { val _ = runCatching { settings.forgetCachedVideo(record.chatId, record.messageId) } }
