@@ -260,6 +260,8 @@ class AheadFirstLoadControlTest {
     /** The small TV buffers: the byte target is full long before the time target, and playback still goes on. */
     @Test
     fun aSmallBufferLoadsOnToTheTargetOrStartsAtItsCeiling() {
+        // Media3 warns about a full byte target here, and its log needs an Android this test has not.
+        androidx.media3.common.util.Log.setLogLevel(androidx.media3.common.util.Log.LOG_LEVEL_OFF)
         val allocator = DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE)
         val target = com.tmplayer.data.MemoryBudget.PLAYER_BUFFER_SMALLEST
         val ceiling = com.tmplayer.data.MemoryBudget.playerBufferCeiling(target, 160L * 1024 * 1024)
