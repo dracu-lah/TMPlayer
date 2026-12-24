@@ -49,8 +49,9 @@ object NewestSince {
 
     /**
      * [chatId]'s newest videos back to [mark] (the newest one seen last time), or to the end of the
-     * chat or [MAX_PAGES]. No mark yet: one page. A page that fails throws, so the caller keeps the
-     * old mark and the next check has all of it.
+     * chat or [MAX_PAGES]. No mark yet: one page. A page that fails, in whole or in one of its
+     * searches ([MediaPage.partial]), throws, so the caller keeps the old mark and the next check
+     * has all of it.
      */
     suspend fun read(repository: ChatRepository, chatId: Long, mark: Long?, pageSize: Int): List<MediaItem> =
         read(mark) { repository.mediaPage(chatId, it, pageSize = pageSize) }
@@ -60,6 +61,8 @@ object NewestSince {
         var cursors = MediaCursors()
         for (number in 1..MAX_PAGES) {
             val next = page(cursors)
+            // One search failed (a flood wait): the others' answers would move the mark past it.
+            check(mark == null || !next.partial) { "part of a page could not be read" }
             found += next.items
             cursors = next.cursors
             if (mark == null || next.endReached || next.items.any { it.messageId <= mark }) break

@@ -97,6 +97,20 @@ class NewestSinceTest {
     }
 
     @Test
+    fun `a page with one search failed keeps the mark, first or later`() = runBlocking {
+        for (failed in 1..2) {
+            pages = 0
+            val whole = chat(130)
+            val latest = runCatchingCancellable {
+                NewestSince.read(100L) { cursors -> whole(cursors).let { it.copy(partial = pages == failed) } }
+            }.getOrNull()
+            assertEquals(mapOf(1L to 100L), news(100, latest).seen)
+        }
+        // No mark yet: there is nothing to keep, what answered sets the first one.
+        assertEquals(10, NewestSince.read(null) { chat(130)(it).copy(partial = true) }.size)
+    }
+
+    @Test
     fun `a failed second page leaves the mark where it was and announces nothing`() = runBlocking {
         val latest = runCatchingCancellable { NewestSince.read(100L, chat(130, failsAt = 2)) }.getOrNull()
         val diff = news(100, latest)

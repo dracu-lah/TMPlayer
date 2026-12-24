@@ -268,7 +268,7 @@ class ChatRepository(private val td: TdlClient) {
             val hidden = results.withIndex().sumOf { (i, result) -> if (result == null || settled.again[i]) 0 else result.selfDestructing }
             // "More like this" offers only titles the viewer has; this is how it knows them.
             com.tmplayer.online.KnownMedia.note(items, stamp)
-            MediaPage(items, next, next.allDone, hidden, documentResult?.archives.orEmpty())
+            MediaPage(items, next, next.allDone, hidden, documentResult?.archives.orEmpty(), partial = asked.any { it.isFailure })
         }
         }
 
