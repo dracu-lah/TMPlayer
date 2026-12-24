@@ -97,6 +97,8 @@ fun HomeOrderEditor(
     modifier: Modifier = Modifier,
     /** A row switched on or off; null leaves the buttons out. */
     onToggle: ((String, Boolean) -> Unit)? = null,
+    /** On each row, for a host that draws them one by one. */
+    rowModifier: Modifier = Modifier,
 ) {
     val s = LocalStrings.current
     val density = LocalDensity.current
@@ -143,6 +145,7 @@ fun HomeOrderEditor(
                     Modifier
                         .fillMaxWidth()
                         .height(rowHeight)
+                        .then(rowModifier)
                         .bringIntoViewRequester(bringIntoView)
                         .zIndex(if (isDragged) 1f else 0f)
                         .graphicsLayer { translationY = if (isDragged) dragY else 0f },
@@ -347,18 +350,20 @@ fun HomeOrderSection(
     remote: Boolean,
     modifier: Modifier = Modifier,
     onToggle: ((String, Boolean) -> Unit)? = null,
+    /** On each row, the hint and "Default order", for a host that draws them one by one. */
+    rowModifier: Modifier = Modifier,
 ) {
     val s = LocalStrings.current
     Column(modifier.fillMaxWidth()) {
-        HomeOrderEditor(rows, onOrder, remote, onToggle = onToggle)
+        HomeOrderEditor(rows, onOrder, remote, onToggle = onToggle, rowModifier = rowModifier)
         Text(
             if (remote) s.settingsHomeOrderHintTv else s.settingsHomeOrderHint,
             style = MaterialTheme.typography.bodySmall,
             color = Tone.muted,
-            modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp),
+            modifier = rowModifier.padding(start = 4.dp, end = 4.dp, top = 8.dp),
         )
         if (hasOrder) {
-            TextButton(onClick = onReset, modifier = Modifier.padding(top = 2.dp)) {
+            TextButton(onClick = onReset, modifier = rowModifier.padding(top = 2.dp)) {
                 Text(s.settingsHomeOrderReset)
             }
         }

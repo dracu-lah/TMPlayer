@@ -665,8 +665,9 @@ internal fun featuredHeight(width: Dp, height: Dp): Dp =
 internal const val HERO_STATUS_SHADE_TAG = "hero-status-shade"
 
 /**
- * A soft dark over the picture behind a phone's clock and system icons, [under] high and fading out
- * just below: they are white over the hero ([StatusIconsOverArt]) and were lost on a bright one.
+ * A soft dark over the picture behind a phone's clock and system icons, [under] high, the status
+ * bar's own height, and faded out by its foot: they are white over the hero ([StatusIconsOverArt])
+ * and were lost on a bright one.
  * Black in either theme, and next to nothing to see on a dark picture.
  */
 @Composable
@@ -675,7 +676,7 @@ internal fun HeroStatusShade(under: Dp) {
     Box(
         Modifier
             .fillMaxWidth()
-            .height(under + 16.dp)
+            .height(under)
             .background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.5f), 0.65f to Color.Black.copy(alpha = 0.35f), 1f to Color.Transparent))
             .testTag(HERO_STATUS_SHADE_TAG),
     )
