@@ -1418,7 +1418,7 @@ private fun Root() {
                 // Nothing said: the offline pill going is the news, and the lists refresh in place.
                 if (auth is AuthState.Ready) {
                     chatsViewModel.load()
-                    homeViewModel.refreshInPlace()
+                    homeViewModel.refreshOnReconnect()
                     updates.checkIfDue()
                 }
             }
@@ -1438,7 +1438,7 @@ private fun Root() {
                 if (auth is AuthState.Ready) {
                     chatsViewModel.load()
                     // In place: a refresh() wiped Home and its cached copy each time the line came back.
-                    homeViewModel.refreshInPlace()
+                    homeViewModel.refreshOnReconnect()
                 }
             }
             else -> connectionNotice = ConnectionNotice.Hidden
@@ -2867,7 +2867,10 @@ private fun Root() {
                     homeRowsReady = homeViewModel.loadState(homeRows.value).ready,
                     homeFromSaved = homeViewModel.restored,
                     homeAllWatched = homeViewModel.allWatched,
-                    homeLayout = homeLayout ?: com.tmplayer.data.HomeLayout(),
+                    // Until the setting is read, the layout Home had last: for drawing only.
+                    homeLayout = homeLayout ?: homeViewModel.savedLayout.collectAsStateWithLifecycle().value ?: com.tmplayer.data.HomeLayout(),
+                    homeSavedHero = homeViewModel.savedHero.collectAsStateWithLifecycle().value,
+                    onHomeHero = homeViewModel::noteHero,
                     homeChannels = homeViewModel.channels,
                     onOpenHomeSettings = {
                         openSettings()

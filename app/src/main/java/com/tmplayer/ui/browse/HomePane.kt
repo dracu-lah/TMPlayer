@@ -259,6 +259,10 @@ internal fun HomePane(
     topNotice: (@Composable () -> Unit)? = null,
     /** Edit Home's choices: where the carousel and the hint cards stand, and whether they show. */
     layout: com.tmplayer.data.HomeLayout = com.tmplayer.data.HomeLayout(),
+    /** The carousel's pages as last decided ([HomeViewModel.savedHero]). */
+    savedHero: List<String>? = null,
+    /** The carousel's pages were decided ([HomeViewModel.noteHero]). */
+    onHero: (List<String>) -> Unit = {},
 ) {
     val s = LocalStrings.current
     val touch = isTouch()
@@ -367,8 +371,17 @@ internal fun HomePane(
             OfflineHomeRows.hero(rows)?.let { listOf(com.tmplayer.data.FeaturedPick(com.tmplayer.data.ShelfEntry.File(it.toMediaItem()))) }.orEmpty()
         }
     }
+    // Until this run's are decided, the last run's pages; after a run with none, none.
+    val noHero = noHeroHeld(savedHero)
+    val savedPages = rememberSavedPages(savedHero, rows, art)
     // A page the viewer has stays the same video at the same place when the rows are read again.
-    val featured = rememberHeldPages(offlineHero ?: onlineFeatured, rows)
+    val featured = rememberHeldPages(offlineHero ?: if (noHero) emptyList() else onlineFeatured ?: savedPages, rows)
+    // What the next start draws is this run's own decision, never the pages held up now: held
+    // pages still in the rows would keep every newer one out, start after start.
+    val heroKeys = onlineFeatured
+        .takeIf { onlineFeatured != null && carouselOn && offlineHero == null && recent?.loaded == true }
+        ?.map { it.key }
+    LaunchedEffect(heroKeys, savedHero == null) { heroKeys?.let(onHero) }
     val hero = carouselOn && (recent != null || offlineHero != null) && featured?.isEmpty() != true
     // Recently added is a row of its own as well, under Continue watching (user, 2026-10-23),
     // unless Settings turned the row off and kept the carousel it feeds. Its "no chosen chats"
@@ -592,8 +605,9 @@ internal fun HomePane(
                 },
             ),
     ) {
-        // Fixed from the window alone, so it is the same before and after the pages arrive.
-        val carouselHeight = if (touch) featuredHeight(maxWidth, maxHeight - under) + under else tvFeaturedHeight(maxHeight)
+        // Fixed from the window alone, so it is the same before and after the pages arrive. A
+        // television takes the window's own height: the pane's is measured a frame later.
+        val carouselHeight = if (touch) featuredHeight(maxWidth, maxHeight - under) + under else tvFeaturedHeight(with(density) { windowSize.height.toDp() })
         val carouselPx = with(density) { carouselHeight.roundToPx() }
         // In touch landscape the shell's floating account picture sits at the top end corner over
         // the rows' vertical band (T2.12): give rows the same ACCOUNT_ROOM end clearance the bars
@@ -662,6 +676,8 @@ internal fun HomePane(
         val rowLine by androidx.compose.runtime.rememberUpdatedState(if (headerOnArt) barPx else 0f)
         val lastRow by androidx.compose.runtime.rememberUpdatedState(listed.lastOrNull()?.key)
         val focusRoom = with(density) { Tv.FocusClearance.toPx() }
+        val firstRow by androidx.compose.runtime.rememberUpdatedState(listed.firstOrNull()?.key)
+        val carouselAbove by androidx.compose.runtime.rememberUpdatedState(carousel)
         val calm = remember(barPx, listState) {
             calmVertical(barPx) { offset, size, container ->
                 val info = listState.layoutInfo
@@ -691,6 +707,12 @@ internal fun HomePane(
                         }
                     }
                     if (row.key !in rowKeys) return@calmVertical null
+                    // With no carousel the first row stands where Home opened it, at the list's very
+                    // top, when it fits there whole: taking the start focus must not move the page.
+                    if (!carouselAbove && row.key == firstRow && listState.firstVisibleItemIndex == 0) {
+                        val scrolledBy = listState.firstVisibleItemScrollOffset
+                        if (row.offset - info.viewportStartOffset + scrolledBy + row.size <= container) return@calmVertical -scrolledBy.toFloat()
+                    }
                     return@calmVertical top - rowLine
                 }
                 null
@@ -1341,10 +1363,11 @@ internal fun HomePane(
             }
             // The focused row asks to be brought into view with room round it, which scrolled the
             // carousel above it half away; Home opens at its top, the carousel whole over the row.
-            if (carousel) {
-                withFrameNanos { }
-                listState.scrollToItem(0)
-            }
+            // The same for a card above the first row (the effects card), with no carousel: the
+            // start focus must not have scrolled it away.
+            withFrameNanos { }
+            val firstAt = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == firstKey }?.index ?: 0
+            if (carousel || firstAt > 0) listState.scrollToItem(0)
         }
     }
 

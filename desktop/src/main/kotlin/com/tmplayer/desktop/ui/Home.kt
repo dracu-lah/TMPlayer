@@ -193,6 +193,10 @@ fun HomePage(state: ShellState, chats: ChatListViewModel) {
     val ownChats by model.ownChats.collectAsState()
     val starredUnknown = favourites.isNotEmpty() && list.isEmpty() && ownChats.none { it.id in favourites }
     val listBriefly = rememberBriefWait(chatState is UiState.Loading)
+    val savedHero by model.savedHero.collectAsState()
+    // Until the setting is read, the layout Home had last: for drawing only.
+    val savedLayout by model.savedLayout.collectAsState()
+    val drawn = layout ?: savedLayout ?: HomeLayout()
     val allOff = layout?.allOff == true
     val waitForChats = (rows.isEmpty() && !allOff) || (starredUnknown && listBriefly && layout?.starredRows != false)
     if (waitForChats && (chatState is UiState.Loading || chatState is UiState.Error)) {
@@ -221,7 +225,7 @@ fun HomePage(state: ShellState, chats: ChatListViewModel) {
     com.tmplayer.ui.browse.HomeEditHost(
         settings = state.settings,
         channels = model.channels,
-        layout = layout ?: HomeLayout(),
+        layout = drawn,
         onEditHome = { state.openSettings(SettingsCategory.Library) },
         undoToast = com.tmplayer.ui.components.rememberActionToast(),
         remote = false,
@@ -233,9 +237,11 @@ fun HomePage(state: ShellState, chats: ChatListViewModel) {
     // Home's thumbnails are kept on the disk for the next cold start (HomeThumbs, SP1).
     androidx.compose.runtime.CompositionLocalProvider(com.tmplayer.ui.components.LocalKeepThumbnails provides true) {
     HomeRowsView(
+        savedHero = savedHero,
+        onHero = model::noteHero,
         rowsReady = model.loadState(rows).ready,
         allWatched = model.allWatched,
-        layout = layout ?: HomeLayout(),
+        layout = drawn,
         onOpenHomeSettings = { state.openSettings(SettingsCategory.Library) },
         state = state,
         rows = offlineRows,
@@ -318,6 +324,9 @@ internal fun HomeRowsView(
     stalled: Boolean = false,
     /** Which rows Settings has on ([HomeLayout]): the carousel, and every row off for the all-off card. */
     layout: HomeLayout = HomeLayout(),
+    /** The carousel's pages as last decided, and the way to keep them ([HomeViewModel.savedHero]). */
+    savedHero: List<String>? = null,
+    onHero: (List<String>) -> Unit = {},
     /** Settings, on its Home page: from the all-off card and Recently added's "no chosen chats" line. */
     onOpenHomeSettings: () -> Unit = {},
     /** A row came on screen while scrolling: asked for after a short stay ([HomeViewModel.rowShown]), so a flick past rows asks for none. */
@@ -393,7 +402,16 @@ internal fun HomeRowsView(
             com.tmplayer.data.OfflineHomeRows.hero(rows)?.let { listOf(com.tmplayer.data.FeaturedPick(ShelfEntry.File(it.toMediaItem()))) }.orEmpty()
         }
     }
-    val featured = offlineHero ?: onlineFeatured
+    // Until this run's are decided, the last run's pages; after a run with none, none.
+    val noHero = com.tmplayer.ui.browse.noHeroHeld(savedHero)
+    val savedPages = com.tmplayer.ui.browse.rememberSavedPages(savedHero, rows, art)
+    val featured = offlineHero ?: if (noHero) emptyList() else onlineFeatured ?: savedPages
+    // What the next start draws is this run's own decision, never the pages held up now: held
+    // pages still in the rows would keep every newer one out, start after start.
+    val heroKeys = onlineFeatured
+        .takeIf { onlineFeatured != null && carouselOn && offlineHero == null && recentRow?.loaded == true }
+        ?.map { it.key }
+    LaunchedEffect(heroKeys, savedHero == null) { heroKeys?.let(onHero) }
     // Every discovered tile on Home has a picture of its own (Continue watching and Watch later keep
     // every card, with the generated cover); "See all" still lists the whole row. Recently
     // added is a row too, under Continue watching, as well as the carousel (user, 2026-10-23).
