@@ -181,6 +181,7 @@ object Backups {
         "home_recent" to Kind.BOOL,
         "home_starred_rows" to Kind.BOOL,
         "home_hide_watched" to Kind.BOOL,
+        "card_shape_landscape" to Kind.BOOL,
         // The order of Home's rows (HomeOrder): row keys, comma separated. A key this version
         // does not know is ignored, so a backup from a newer build restores cleanly.
         "home_order" to Kind.TEXT,

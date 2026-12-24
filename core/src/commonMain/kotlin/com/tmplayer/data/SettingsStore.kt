@@ -144,6 +144,7 @@ private val HOME_CONTINUE = booleanPreferencesKey("home_continue")
 private val HOME_RECENT = booleanPreferencesKey("home_recent")
 private val HOME_STARRED_ROWS = booleanPreferencesKey("home_starred_rows")
 private val HOME_HIDE_WATCHED = booleanPreferencesKey("home_hide_watched")
+private val CARD_LANDSCAPE = booleanPreferencesKey("card_shape_landscape")
 private val HOME_ORDER = stringPreferencesKey("home_order") // HomeOrder: row keys, comma separated
 private val HOME_OFF = stringPreferencesKey("home_off") // row keys switched off
 private val HOME_CHANNELS_ORDER = stringPreferencesKey("home_channels_order") // chat keys
@@ -2566,6 +2567,13 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     suspend fun setHomeCarousel(value: Boolean) {
         prefs.edit { it[HOME_CAROUSEL] = value }
+    }
+
+    /** Card shape: films and shows as 16:9 cards rather than posters. Off (Portrait) by default. */
+    val cardsLandscape: Flow<Boolean> = read { it[CARD_LANDSCAPE] ?: false }
+
+    suspend fun setCardsLandscape(value: Boolean) {
+        prefs.edit { it[CARD_LANDSCAPE] = value }
     }
 
     /** Which rows Home shows ([HomeLayout]); every row on by default. */
