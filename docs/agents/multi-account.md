@@ -440,12 +440,14 @@ Shared (`ui/src/shared/.../ui/lock`, phone, tablet, TV, desktop and iOS alike):
   is read before and after the check and both must be true. `getMe().id` = the profile's
   `telegramId` = its `pinReset`. Every doubt is a no. A right password gives a pass for one
   profile and one new PIN, in memory only, gone with Cancel, a switch, a lock, the app lock, the
-  app leaving the screen (a desktop: its windows minimised or hidden), two minutes without input or
-  the process. A reset that switched profiles and did not succeed switches back. The app lock, the kids lock and the allowed chats are
+  app leaving the screen (a desktop: its windows minimised or hidden), two minutes without input,
+  five minutes after the password whatever is pressed, or the process. The time counts a computer's
+  sleep (`SuspendClock`). A reset that switched profiles and did not succeed switches back, also one
+  left while the switch or its question was still up. Two-step seen off at a reset is noted at once. The app lock, the kids lock and the allowed chats are
   untouched; the password hint and recovery address are never shown.
 - `pinReset` per profile: null never looked, 0 off or unreadable, else the Telegram id two-step
   verification was on for. Written only right after a right PIN on the open profile, or a change of
-  PIN by someone who gave the old one. Never at a start, a first PIN or a reset. Setting or
+  PIN by someone who gave the old one; "off" also whenever a reset sees it. Never "on" at a start, a first PIN or a reset. Setting or
   removing a PIN clears it. No note means no way back through Telegram (user security review,
   2026-12-24): whoever holds an unlocked phone can turn two-step verification on with a password of
   their own, so a note taken without the PIN would hand them the profile. An owner who had already

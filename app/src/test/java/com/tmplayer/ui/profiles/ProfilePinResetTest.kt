@@ -166,11 +166,114 @@ class ProfilePinResetTest {
     }
 
     @Test
+    fun `leaving at the question drops it, and a later Confirm switches to nothing`() {
+        val k = kit("Asha", "Ben")
+        runBlocking { k.switcher.switchTo(k.ids[1]) }
+        val flow = k.flow()
+        k.platform.playing = true
+        rule.runOnUiThread { flow.forgotPin(k.ids[0]) }
+        assertTrue(flow.stage is ProfileFlow.Stage.ConfirmSwitch)
+        rule.runOnUiThread { SettingsUnlock.appLeft() }
+        assertEquals(ProfileFlow.Stage.Picker, flow.stage)
+        rule.runOnUiThread { flow.confirmSwitch() }
+        rule.waitForIdle()
+        Thread.sleep(300)
+        assertEquals(k.ids[1], k.book.list.value.activeId)
+        assertNull(flow.status)
+    }
+
+    @Test
+    fun `leaving during the switch starts no reset and gives the live account back`() {
+        val k = kit("Asha", "Ben")
+        runBlocking { k.switcher.switchTo(k.ids[1]) }
+        val flow = k.flow()
+        val hold = kotlinx.coroutines.CompletableDeferred<Unit>()
+        k.platform.hold = hold
+        rule.runOnUiThread { flow.forgotPin(k.ids[0]) }
+        waitUntil { "wait" in k.platform.order }
+        rule.runOnUiThread { SettingsUnlock.appLeft() }
+        hold.complete(Unit)
+        waitUntil { k.platform.stopped == 2 && flow.status == null && k.book.list.value.activeId == k.ids[1] }
+        rule.waitForIdle()
+        assertEquals(ProfileFlow.Stage.Picker, flow.stage)
+    }
+
+    @Test
+    fun `input after two idle minutes ends the reset instead of renewing it`() {
+        val k = kit()
+        var now = 1_000L
+        val flow = ProfileFlow(k.switcher, k.platform, k.scope, clock = { now })
+        asks(flow)
+        rule.runOnUiThread { flow.submitPassword("correct horse") }
+        waitUntil { flow.stage == ProfileFlow.Stage.ChoosePin(k.ids[0]) }
+        now += 120_001L
+        rule.runOnUiThread { flow.touched() }
+        assertNull(flow.resetPass)
+        assertEquals(ProfileFlow.Stage.Picker, flow.stage)
+        rule.runOnUiThread { flow.pinChosen(k.ids[0], "0000") }
+        rule.waitForIdle()
+        Thread.sleep(300)
+        assertTrue(pinIs("1234"))
+    }
+
+    @Test
+    fun `key presses do not keep an accepted password past five minutes`() {
+        val k = kit()
+        var now = 1_000L
+        val flow = ProfileFlow(k.switcher, k.platform, k.scope, clock = { now })
+        asks(flow)
+        rule.runOnUiThread { flow.submitPassword("correct horse") }
+        waitUntil { flow.stage == ProfileFlow.Stage.ChoosePin(k.ids[0]) }
+        repeat(3) {
+            now += 100_000L
+            rule.runOnUiThread { flow.touched() }
+        }
+        assertEquals(k.ids[0], flow.resetPass)
+        now += 1L
+        rule.runOnUiThread { flow.touched() }
+        assertNull(flow.resetPass)
+        assertEquals(ProfileFlow.Stage.Picker, flow.stage)
+    }
+
+    @Test
+    fun `two-step seen off is saved, so a password switched on later does not reset the PIN`() {
+        val k = kit()
+        val flow = k.flow()
+        k.platform.telegram.offline = true
+        reset(flow) { it == ProfileFlow.ResetState.Offline }
+        Thread.sleep(300)
+        assertEquals(100L, k.profile().pinReset)
+        k.platform.telegram.offline = false
+        k.platform.telegram.on = false
+        reset(flow) { it == ProfileFlow.ResetState.Off }
+        waitUntil { k.profile().pinReset == 0L }
+        k.platform.telegram.on = true
+        reset(flow) { it == ProfileFlow.ResetState.Off }
+        rule.runOnUiThread { flow.submitPassword("correct horse") }
+        assertNull(flow.resetPass)
+        assertTrue(k.platform.telegram.tried.isEmpty())
+    }
+
+    @Test
+    fun `two-step switched off before the password is checked is saved too`() {
+        val k = kit()
+        val flow = k.flow()
+        asks(flow)
+        k.platform.telegram.on = false
+        rule.runOnUiThread { flow.submitPassword("correct horse") }
+        waitUntil { k.profile().pinReset == 0L }
+        assertNull(flow.resetPass)
+    }
+
+    @Test
     fun `two-step off, offline and another account all leave the profile locked`() {
         val k = kit()
         val flow = k.flow()
         k.platform.telegram.on = false
         reset(flow) { it == ProfileFlow.ResetState.Off }
+        waitUntil { k.profile().pinReset == 0L }
+        // As a right PIN would note it again.
+        runBlocking { k.switcher.noteTwoStep(k.ids[0], true, 100L) }
         k.platform.telegram.on = true
         k.platform.telegram.offline = true
         reset(flow) { it == ProfileFlow.ResetState.Offline }

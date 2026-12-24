@@ -59,7 +59,7 @@ object DesktopProfiles {
     /** The process's flow, made on first use over the live services, or null before [Accounts.open]. */
     fun flow(): ProfileFlow? = flow ?: synchronized(this) {
         flow ?: AccountSwitcher.current()?.let { switcher ->
-            ProfileFlow(switcher, DesktopProfilePlatform.live(), Background.scope).also { flow = it }
+            ProfileFlow(switcher, DesktopProfilePlatform.live(), Background.scope, clock = SuspendClock()::now).also { flow = it }
         }
     }
 
@@ -203,6 +203,51 @@ internal suspend fun desktopForgetProfile(
 }
 
 private const val CLEAR_CACHE_MS = 5_000L
+
+/**
+ * The time a forgotten PIN's reset is measured with on a computer. `System.nanoTime` (the
+ * [com.tmplayer.data.PinClock] of a computer) stands still while Linux or macOS sleeps. Linux
+ * counts the sleep in `/proc/uptime` ([boot]), which setting the clock does not move. Elsewhere the
+ * wall clock counts it, and one seen set back counts as a long absence.
+ */
+class SuspendClock(
+    private val wall: () -> Long = System::currentTimeMillis,
+    private val mono: () -> Long = { System.nanoTime() / 1_000_000L },
+    private val boot: () -> Long? = ::uptimeMillis,
+) {
+    private var total = 0L
+    private var lastWall = wall()
+    private var lastMono = mono()
+    private var lastBoot = boot()
+
+    @Synchronized
+    fun now(): Long {
+        val w = wall()
+        val m = mono()
+        val b = boot()
+        val ran = (m - lastMono).coerceAtLeast(0L)
+        val since = lastBoot
+        total += when {
+            b != null && since != null -> maxOf(ran, b - since)
+            w - lastWall < ran - SET_BACK_MS -> SET_BACK_COUNTS_AS_MS
+            else -> maxOf(ran, w - lastWall)
+        }
+        lastWall = w
+        lastMono = m
+        lastBoot = b
+        return total
+    }
+
+    private companion object {
+        /** What a time server's small corrections stay under. */
+        const val SET_BACK_MS = 2_000L
+        const val SET_BACK_COUNTS_AS_MS = 86_400_000L
+    }
+}
+
+private fun uptimeMillis(): Long? = runCatching {
+    (java.io.File("/proc/uptime").readText().substringBefore(' ').toDouble() * 1000).toLong()
+}.getOrNull()
 
 /**
  * The desktop's windows on screen or not (HX88): [ProfileUnlock.onBackground] when the last one
