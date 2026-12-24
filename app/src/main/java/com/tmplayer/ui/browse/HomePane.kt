@@ -1471,7 +1471,7 @@ internal fun HomePane(
         if (!touch && focusedSpot[0] == null) { val _ = runCatching { first.requestFocus() } }
     }
 
-    seeAllRow?.let { row ->
+    seeAllRow?.takeIf { paneShown }?.let { row ->
         RowSeeAll(
             row = row,
             title = homeRowTitle(row, LocalStrings.current),
@@ -1490,7 +1490,8 @@ internal fun HomePane(
             },
         )
     }
-    opened.series?.let { series ->
+    // Not composed behind another tab: its Back would answer for a page nobody can see.
+    opened.series?.takeIf { paneShown }?.let { series ->
         SeriesOpened(
             series = series,
             watch = watch,

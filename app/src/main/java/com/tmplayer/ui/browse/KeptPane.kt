@@ -28,6 +28,13 @@ internal val LocalPaneShown = compositionLocalOf { true }
 /** Which showing of a [KeptPane] this is, so what a page reads as it opens can be read again on a return. */
 internal val LocalPaneVisit = compositionLocalOf { 0 }
 
+/**
+ * The one switch for keeping a television's Home behind the other tabs. Off, Home is let go on
+ * leaving and built again on the way back: turn it off if a weak television's memory rises by more
+ * than 8 MB (PSS) with it, measured on Home, then on History, then on Home again.
+ */
+internal const val KEEP_HOME_BEHIND_TABS = true
+
 /** Less free memory than this and a page left behind is given up rather than kept. */
 private const val KEEP_FREE_BYTES = 120L * 1024 * 1024
 
@@ -87,7 +94,7 @@ internal fun KeptPane(
         held.trims = now
     } else if (held.composed) {
         val leaving = held.shown
-        if (held.key != dropKey || held.trims != now || (leaving && !(mayKeep ?: ::roomToKeep)(context))) held.composed = false
+        if (held.key != dropKey || held.trims != now || (leaving && !(KEEP_HOME_BEHIND_TABS && (mayKeep ?: ::roomToKeep)(context)))) held.composed = false
     }
     held.shown = shown
     if (!held.composed) return

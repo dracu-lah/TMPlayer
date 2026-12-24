@@ -16,7 +16,13 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.hasAnyChild
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.unit.dp
@@ -25,6 +31,7 @@ import com.tmplayer.data.FormFactor
 import com.tmplayer.data.HomeRow
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.ShelfEntry
+import com.tmplayer.i18n.L
 import com.tmplayer.ui.DrainMainLooperRule
 import com.tmplayer.ui.components.UiState
 import com.tmplayer.ui.theme.Motion
@@ -134,10 +141,14 @@ class TvKeptHomeTest {
 
     private var tab by mutableStateOf(BrowseSection.of(BrowseTab.Home))
 
-    private fun browse() {
+    private fun browse(recent: Boolean = false) {
+        // Robolectric reports no free memory at all, which lets the page go.
+        val manager = rule.activity.getSystemService(android.app.ActivityManager::class.java)
+        org.robolectric.Shadows.shadowOf(manager).setMemoryInfo(android.app.ActivityManager.MemoryInfo().apply { availMem = 1L shl 30 })
         FormFactor.override(true)
         Motion.reduced = true
-        val rows = listOf(
+        val rows = listOfNotNull(
+            HomeRow.Recent((5..20).map { shelf(it) }, loaded = true, chatIds = listOf(-5L)).takeIf { recent },
             HomeRow.Folders(listOf(ChatFolderSummary(1, "Harbour"), ChatFolderSummary(2, "Orchard"))),
             HomeRow.Chat(-1L, "Row 1", (1..4).map { shelf(it) }, loaded = true),
         )
@@ -169,7 +180,7 @@ class TvKeptHomeTest {
         rule.waitForIdle()
     }
 
-    private fun ids(text: String) = rule.onAllNodesWithText(text, useUnmergedTree = true).fetchSemanticsNodes().map { it.id }
+    private fun ids(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().map { it.id }
 
     @Test
     fun `Home is the same page on the way back from another tab`() {
@@ -181,6 +192,30 @@ class TvKeptHomeTest {
         go(BrowseTab.Home)
         assertEquals("Home was built again", row, ids("Row 1"))
     }
+
+    @Test
+    fun `a See all page left open on a kept Home does not take another tab's Back`() {
+        browse(recent = true)
+        rule.onNode(hasScrollToIndexAction() and hasAnyChild(hasText("Clip 5", substring = true)))
+            .performScrollToNode(hasText(L.homeSeeAll, substring = true))
+        rule.onNode(hasText(L.homeSeeAll, substring = true) and hasClickAction()).performClick()
+        rule.waitForIdle()
+        assertTrue("no See all page: ${rule.onRoot().printToString(Int.MAX_VALUE)}", grids() == 1)
+        go(BrowseTab.History)
+        if (backTaken()) rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        go(BrowseTab.Home)
+        assertEquals("Back on History closed the page Home had open", 1, grids())
+    }
+
+    /** See all pages up: a grid of more than one row and column, which no row of Home is. */
+    private fun grids() = rule.onAllNodes(
+        androidx.compose.ui.test.SemanticsMatcher("a grid") { node ->
+            val info = node.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.CollectionInfo) { null }
+            info != null && info.rowCount != 1 && info.columnCount > 1
+        },
+    ).fetchSemanticsNodes().size
+
+    private fun backTaken() = rule.activity.onBackPressedDispatcher.hasEnabledCallbacks()
 
     @Test
     fun `Back from a folder opened from a kept Home lands on its tile`() {
