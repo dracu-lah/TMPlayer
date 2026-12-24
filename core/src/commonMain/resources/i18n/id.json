@@ -131,7 +131,7 @@
     "reset_check": "Periksa kata sandi",
     "reset_ended": "Telegram telah mengakhiri login profil ini, jadi kata sandinya tidak bisa diperiksa di sini. PIN masih bisa membukanya. Tanpa PIN, satu-satunya cara yang tersisa adalah menghapus data situs ini di pengaturan browser. Itu menghapus semua profil di sini beserta daftar dan posisi tontonnya.",
     "reset_note": "Kalau suatu hari lupa? Kata sandi verifikasi dua langkah Telegram bisa mengatur ulang PIN, jika verifikasi dua langkah aktif di Telegram.",
-    "reset_off": "PIN ini tidak bisa diatur ulang di sini. Verifikasi dua langkah tidak aktif di Telegram saat PIN terakhir dipakai, dan mengaktifkannya sekarang tidak mengubah hal itu. Satu-satunya cara yang tersisa adalah menghapus data situs ini di pengaturan browser. Itu menghapus semua profil di sini beserta daftar dan posisi tontonnya.",
+    "reset_off": "PIN ini tidak bisa diatur ulang di sini. Atur ulang hanya berfungsi jika aplikasi ini melihat verifikasi dua langkah aktif di Telegram saat PIN terakhir dimasukkan, dan masih aktif sekarang. Satu-satunya cara yang tersisa adalah menghapus data situs ini di pengaturan browser. Itu menghapus semua profil di sini beserta daftar dan posisi tontonnya.",
     "reset_offline": "Telegram tidak bisa dihubungi. Sambungkan ke internet lalu coba lagi.",
     "reset_title": "Atur ulang PIN untuk {name}",
     "same_account": "Akun Telegram tersebut sudah menjadi profil disini, jadi tidak ditambahkan lagi",

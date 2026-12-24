@@ -781,9 +781,14 @@ const RESET = 'Reset the PIN for Robin Test'
 const resetDialog = (page: Page) => page.getByRole('dialog', { name: RESET })
 const field = (page: Page) => resetDialog(page).locator('input')
 
-/** Robin behind the PIN 4821, two-step verification on or off; the picker at launch. */
-async function forgetful(page: Page, context: BrowserContext, twoStep = true, extra: { layout?: string } = {}) {
+/** Robin behind the PIN 4821, two-step verification on or off and noted as `noted` at the last right PIN; the picker at launch. */
+async function forgetful(page: Page, context: BrowserContext, twoStep = true, extra: { layout?: string } = {}, noted: number | null = twoStep ? 2 : 0) {
     await twoProfiles(page, { pins: { abc123: await makePin('4821', globalThis.crypto, 2000) }, ...extra })
+    await page.evaluate((reset) => {
+        const book = JSON.parse(localStorage.getItem('tmplayer-accounts')!)
+        book.profiles[1].reset = reset
+        localStorage.setItem('tmplayer-accounts', JSON.stringify(book))
+    }, noted)
     if (twoStep) await fakeCase(context, 'twostep')
     await page.goto('/')
     await expect(picker(page)).toBeVisible()
@@ -846,6 +851,17 @@ test('forgot the PIN without two-step verification: said so, and turning it on l
     await forgot(page)
     await expect(resetDialog(page).getByText('This PIN cannot be reset here.', { exact: false })).toBeVisible()
     await expect(field(page)).toHaveCount(0)
+    expect(await storedPin(page)).toBe(before)
+})
+
+test('forgot the PIN of a profile never noted: turning two-step verification on does not open the way', async ({ page, context }) => {
+    await forgetful(page, context, true, {}, null)
+    const before = await storedPin(page)
+    await tile(page, /^Robin Test/).click()
+    await forgot(page)
+    await expect(resetDialog(page).getByText('This PIN cannot be reset here.', { exact: false })).toBeVisible()
+    await expect(field(page)).toHaveCount(0)
+    expect((await storedReset(page)).reset).toBeNull()
     expect(await storedPin(page)).toBe(before)
 })
 
@@ -923,6 +939,8 @@ test('a damaged stored PIN stays locked', async ({ page }) => {
 })
 
 test('forgot the PIN on a TV: the remote reaches it from the pad and works the password', async ({ page, context }) => {
+    // A TV's screen, whatever the project's: the remote walks by where things are.
+    await page.setViewportSize({ width: 1280, height: 720 })
     await forgetful(page, context, true, { layout: 'tv' })
     await tile(page, /^Dana Test/).focus()
     await page.keyboard.press('ArrowRight')

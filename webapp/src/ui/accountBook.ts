@@ -435,12 +435,11 @@ export const setPin = (book: Book, id: string, pin: Pin | null): Book => (find(b
 
 /**
  * Notes whether two-step verification is on for a PIN profile, as its own account (`userId`) answered.
- * `onlyIfMissing`: a read without the PIN given writes the first note only, so turning two-step
- * verification on later, without the PIN, never makes a reset possible.
+ * Only for a PIN just given or set (accountFlows.ts), never for a reset.
  */
-export function noteTwoStep(book: Book, id: string, on: boolean, userId: number, onlyIfMissing: boolean): Book {
+export function noteTwoStep(book: Book, id: string, on: boolean, userId: number): Book {
     const p = find(book, id)
-    if (!p?.pin || p.userId !== userId || (onlyIfMissing && p.reset !== null)) return book
+    if (!p?.pin || p.userId !== userId) return book
     return patch(book, id, { reset: on ? userId : 0 })
 }
 

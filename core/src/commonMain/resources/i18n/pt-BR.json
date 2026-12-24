@@ -131,7 +131,7 @@
     "reset_check": "Verificar a senha",
     "reset_ended": "O Telegram encerrou o login deste perfil, então a senha dele não pode ser verificada aqui. O PIN ainda o abre. Sem o PIN, o único jeito que resta é limpar os dados deste site nas configurações do navegador. Isso remove todos os perfis daqui, com suas listas e posições de reprodução.",
     "reset_note": "E se um dia você esquecer? A senha de verificação em duas etapas do Telegram pode redefini-lo, se a verificação em duas etapas estiver ativada no Telegram.",
-    "reset_off": "Este PIN não pode ser redefinido aqui. A verificação em duas etapas não estava ativada no Telegram quando o PIN foi usado pela última vez, e ativá-la agora não muda isso. O único jeito que resta é limpar os dados deste site nas configurações do navegador. Isso remove todos os perfis daqui, com suas listas e posições de reprodução.",
+    "reset_off": "Este PIN não pode ser redefinido aqui. A redefinição só funciona se este app viu a verificação em duas etapas ativada no Telegram quando o PIN foi digitado pela última vez, e se ela continua ativada. O único jeito que resta é limpar os dados deste site nas configurações do navegador. Isso remove todos os perfis daqui, com suas listas e posições de reprodução.",
     "reset_offline": "Não foi possível acessar o Telegram. Conecte-se à internet e tente de novo.",
     "reset_title": "Redefinir o PIN de {name}",
     "same_account": "Essa conta do Telegram já é um perfil aqui, então não foi adicionada de novo",

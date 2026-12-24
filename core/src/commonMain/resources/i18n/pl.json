@@ -131,7 +131,7 @@
     "reset_check": "Sprawdź hasło",
     "reset_ended": "Telegram zakończył logowanie tego profilu, więc nie można tu sprawdzić jego hasła. PIN nadal go otwiera. Bez PIN-u pozostaje tylko wyczyścić dane tej witryny w ustawieniach przeglądarki. Usunie to wszystkie profile wraz z ich listami i pozycjami odtwarzania.",
     "reset_note": "A jeśli kiedyś go zapomnisz? Można go zresetować hasłem weryfikacji dwuetapowej, o ile jest włączona w Telegramie.",
-    "reset_off": "Tego PIN-u nie można tu zresetować. Gdy PIN był ostatnio używany, weryfikacja dwuetapowa w Telegramie nie była włączona, a włączenie jej teraz tego nie zmienia. Pozostaje tylko wyczyścić dane tej witryny w ustawieniach przeglądarki. Usunie to wszystkie profile wraz z ich listami i pozycjami odtwarzania.",
+    "reset_off": "Tego PIN-u nie można tu zresetować. Reset działa tylko wtedy, gdy przy ostatnim wpisaniu PIN-u ta aplikacja widziała włączoną weryfikację dwuetapową w Telegramie i nadal jest ona włączona. Pozostaje tylko wyczyścić dane tej witryny w ustawieniach przeglądarki. Usunie to wszystkie profile wraz z ich listami i pozycjami odtwarzania.",
     "reset_offline": "Nie można połączyć się z Telegramem. Połącz się z internetem i spróbuj ponownie.",
     "reset_title": "Zresetuj PIN profilu {name}",
     "same_account": "To konto Telegram jest już tu profilem, więc nie dodano go ponownie",

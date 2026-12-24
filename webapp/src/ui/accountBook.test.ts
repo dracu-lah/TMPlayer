@@ -512,18 +512,17 @@ test('the two-step note: missing or null is never looked, anything odd is off', 
     assert.equal(B.readBook(B.writeBook(B.readBook(storedBook({ id: 'main', reset: 7 })))).profiles[0].reset, 7)
 })
 
-test('the note is written for a PIN profile of that account alone, and only its first without a PIN given', () => {
+test('the note is written for a PIN profile of that account alone', () => {
     const book = B.readBook(storedBook({ id: 'main', userId: 5, pin: GOOD_PIN }))
     const noted = (b: B.Book) => b.profiles[0].reset
-    assert.equal(noted(B.noteTwoStep(book, 'main', true, 5, true)), 5)
-    assert.equal(noted(B.noteTwoStep(book, 'main', false, 5, true)), 0)
-    assert.equal(noted(B.noteTwoStep(book, 'main', true, 6, false)), null)
-    const off = B.noteTwoStep(book, 'main', false, 5, false)
-    assert.equal(noted(B.noteTwoStep(off, 'main', true, 5, true)), 0)
-    assert.equal(noted(B.noteTwoStep(off, 'main', true, 5, false)), 5)
+    assert.equal(noted(B.noteTwoStep(book, 'main', true, 5)), 5)
+    assert.equal(noted(B.noteTwoStep(book, 'main', false, 5)), 0)
+    assert.equal(noted(B.noteTwoStep(book, 'main', true, 6)), null)
+    const off = B.noteTwoStep(book, 'main', false, 5)
+    assert.equal(noted(B.noteTwoStep(off, 'main', true, 5)), 5)
     const open = B.readBook(storedBook({ id: 'main', userId: 5 }))
-    assert.equal(noted(B.noteTwoStep(open, 'main', true, 5, false)), null)
-    assert.ok(B.canReset(B.noteTwoStep(book, 'main', true, 5, true).profiles[0]))
+    assert.equal(noted(B.noteTwoStep(open, 'main', true, 5)), null)
+    assert.ok(B.canReset(B.noteTwoStep(book, 'main', true, 5).profiles[0]))
     assert.ok(!B.canReset(off.profiles[0]))
     assert.ok(!B.canReset(book.profiles[0]))
     assert.ok(!B.canReset(B.readBook(storedBook({ id: 'main', pin: GOOD_PIN, reset: 5 })).profiles[0]))

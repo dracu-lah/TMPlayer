@@ -131,7 +131,7 @@
     "reset_check": "Check the password",
     "reset_ended": "Telegram has ended this profile's sign in, so its password cannot be checked here. The PIN still opens it. Without the PIN, the only way left is to clear this site's data in the browser settings. That removes every profile here with its lists and places.",
     "reset_note": "Forgot it one day? Your Telegram two-step password can reset it, if two-step verification is on in Telegram.",
-    "reset_off": "This PIN cannot be reset here. Two-step verification was not on in Telegram when the PIN was last used, and turning it on now does not change that. The only way left is to clear this site's data in the browser settings. That removes every profile here with its lists and places.",
+    "reset_off": "This PIN cannot be reset here. A reset works only if this app saw two-step verification on in Telegram when the PIN was last entered, and it is still on. The only way left is to clear this site's data in the browser settings. That removes every profile here with its lists and places.",
     "reset_offline": "Telegram cannot be reached. Connect to the internet and try again.",
     "reset_title": "Reset the PIN for {name}",
     "same_account": "That Telegram account is already a profile here, so it was not added again",

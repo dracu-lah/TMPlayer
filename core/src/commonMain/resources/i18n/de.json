@@ -131,7 +131,7 @@
     "reset_check": "Passwort prüfen",
     "reset_ended": "Telegram hat die Anmeldung dieses Profils beendet, daher kann sein Passwort hier nicht geprüft werden. Die PIN öffnet es weiterhin. Ohne die PIN bleibt nur, die Daten dieser Website in den Browsereinstellungen zu löschen. Das entfernt alle Profile hier mit ihren Listen und Wiedergabepositionen.",
     "reset_note": "Falls du sie einmal vergisst: Dein Telegram-Passwort für die zweistufige Bestätigung kann sie zurücksetzen, wenn die zweistufige Bestätigung in Telegram aktiv ist.",
-    "reset_off": "Diese PIN kann hier nicht zurückgesetzt werden. Die zweistufige Bestätigung war in Telegram nicht aktiv, als die PIN zuletzt benutzt wurde, und sie jetzt einzuschalten ändert daran nichts. Es bleibt nur, die Daten dieser Website in den Browsereinstellungen zu löschen. Das entfernt alle Profile hier mit ihren Listen und Wiedergabepositionen.",
+    "reset_off": "Diese PIN kann hier nicht zurückgesetzt werden. Zurücksetzen geht nur, wenn diese App beim letzten Eingeben der PIN die zweistufige Bestätigung in Telegram als aktiv gesehen hat und sie noch aktiv ist. Es bleibt nur, die Daten dieser Website in den Browsereinstellungen zu löschen. Das entfernt alle Profile hier mit ihren Listen und Wiedergabepositionen.",
     "reset_offline": "Telegram ist nicht erreichbar. Verbinde dich mit dem Internet und versuche es erneut.",
     "reset_title": "PIN für {name} zurücksetzen",
     "same_account": "Dieses Telegram-Konto ist hier bereits ein Profil und wurde daher nicht erneut hinzugefügt",

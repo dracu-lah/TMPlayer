@@ -131,7 +131,7 @@
     "reset_check": "Parolayı kontrol et",
     "reset_ended": "Telegram bu profilin oturumunu sonlandırdı, bu yüzden parolası burada kontrol edilemez. PIN onu hâlâ açar. PIN olmadan geriye kalan tek yol, tarayıcı ayarlarında bu sitenin verilerini temizlemek. Bu, buradaki her profili listeleri ve izleme konumlarıyla birlikte kaldırır.",
     "reset_note": "Bir gün unutursan? Telegram'da iki adımlı doğrulama açıksa, iki adımlı doğrulama parolan PIN'i sıfırlayabilir.",
-    "reset_off": "Bu PIN burada sıfırlanamaz. PIN son kullanıldığında Telegram'da iki adımlı doğrulama açık değildi ve şimdi açmak bunu değiştirmez. Geriye kalan tek yol, tarayıcı ayarlarında bu sitenin verilerini temizlemek. Bu, buradaki her profili listeleri ve izleme konumlarıyla birlikte kaldırır.",
+    "reset_off": "Bu PIN burada sıfırlanamaz. Sıfırlama yalnızca PIN son girildiğinde bu uygulama Telegram'da iki adımlı doğrulamayı açık gördüyse ve doğrulama hâlâ açıksa çalışır. Geriye kalan tek yol, tarayıcı ayarlarında bu sitenin verilerini temizlemek. Bu, buradaki her profili listeleri ve izleme konumlarıyla birlikte kaldırır.",
     "reset_offline": "Telegram'a ulaşılamıyor. İnternete bağlanıp tekrar dene.",
     "reset_title": "{name} için PIN'i sıfırla",
     "same_account": "Bu Telegram hesabı zaten burada bir profil, bu yüzden yeniden eklenmedi",

@@ -131,7 +131,7 @@
     "reset_check": "Kiểm tra mật khẩu",
     "reset_ended": "Telegram đã kết thúc phiên đăng nhập của hồ sơ này nên không thể kiểm tra mật khẩu ở đây. Mã PIN vẫn mở được hồ sơ. Không có mã PIN, cách duy nhất còn lại là xóa dữ liệu của trang này trong cài đặt trình duyệt. Việc đó xóa mọi hồ sơ ở đây cùng danh sách và vị trí đang xem.",
     "reset_note": "Lỡ một ngày quên thì sao? Mật khẩu xác minh hai bước của Telegram có thể đặt lại mã PIN, nếu xác minh hai bước đang bật trong Telegram.",
-    "reset_off": "Không thể đặt lại mã PIN này ở đây. Lần gần nhất dùng mã PIN, Telegram chưa bật xác minh hai bước, và bật bây giờ cũng không thay đổi điều đó. Cách duy nhất còn lại là xóa dữ liệu của trang này trong cài đặt trình duyệt. Việc đó xóa mọi hồ sơ ở đây cùng danh sách và vị trí đang xem.",
+    "reset_off": "Không thể đặt lại mã PIN này ở đây. Chỉ đặt lại được nếu lần nhập mã PIN gần nhất ứng dụng này thấy xác minh hai bước trong Telegram đang bật, và hiện vẫn bật. Cách duy nhất còn lại là xóa dữ liệu của trang này trong cài đặt trình duyệt. Việc đó xóa mọi hồ sơ ở đây cùng danh sách và vị trí đang xem.",
     "reset_offline": "Không kết nối được với Telegram. Hãy kết nối internet rồi thử lại.",
     "reset_title": "Đặt lại mã PIN cho {name}",
     "same_account": "Tài khoản Telegram đó đã là một hồ sơ ở đây, nên không được thêm lại",
