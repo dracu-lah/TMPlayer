@@ -68,12 +68,83 @@ class GoneMeansGoneTest {
         LiveResumeHeartbeat.writeCrashFile(
             dir.resolve(LiveResumeHeartbeat.FILE_NAME), null, LiveResumeHeartbeat.Record(-100L, 5L, 900_000L),
         )
+        assertEquals(null, afterRestart()["resume_-100_5"])
+    }
+
+    /** The control for the test above: with no removal, the same crash file is folded in. */
+    @Test
+    fun `a crash file with no removal is folded in`() = runBlocking {
+        settings.takeResume(emptyList())
+        LiveResumeHeartbeat.writeCrashFile(
+            dir.resolve(LiveResumeHeartbeat.FILE_NAME), null, LiveResumeHeartbeat.Record(-100L, 5L, 900_000L),
+        )
+        assertEquals(900_000L, afterRestart()["resume_-100_5"])
+    }
+
+    /** The next start on this folder's files, after a first write has folded the crash file. */
+    private suspend fun afterRestart(): Map<String, Any> {
         val next = Files.createTempDirectory("tm-gone-next").toFile()
         for (file in dir.listFiles().orEmpty()) file.copyTo(next.resolve(file.name), overwrite = true)
         val started = SettingsStore(SettingsStore.openDataStore(next.resolve(SettingsStore.FILE_NAME)))
         started.flushResumeHeartbeat()
         started.saveResumePosition(-100L, 6L, 600_000L, length, line())
-        assertEquals(null, started.rawEntries()["resume_-100_5"])
+        return started.rawEntries()
+    }
+
+    private fun removalAt(entries: Map<String, Any>) = entries[SyncDocuments.RESUME_REMOVAL_PREFIX + "-100_5"] as Long
+
+    @Test
+    fun `a restored place is out from under its removal, and dated now`() = runBlocking {
+        save(1_000_000)
+        settings.clearResumePosition(-100L, 5L)
+        val before = System.currentTimeMillis()
+        settings.restoreEntries {
+            mapOf("resume_-100_5" to 900_000L, "duration_-100_5" to length, "meta_-100_5" to line(before - 86_400_000L))
+        }
+        assertEquals(false, removalNoted(settings.rawEntries()))
+        assertEquals(true, settings.continueWatching.first().single().updatedAt >= before)
+        save(950_000)
+        assertEquals(listOf(950_000L), places())
+    }
+
+    @Test
+    fun `a removal from another device keeps the running viewing out, one begun after it is kept`() = runBlocking {
+        save(1_000_000)
+        val removed = System.currentTimeMillis()
+        settings.dropSyncedResume("-100_5", removed)
+        save(1_100_000)
+        assertEquals(emptyList<Long>(), places())
+        save(1_200_000, session = removed + 1)
+        assertEquals(listOf(1_200_000L), places())
+    }
+
+    @Test
+    fun `an older app's removal keeps the running viewing out`() = runBlocking {
+        save(1_000_000)
+        settings.dropSyncedResume(ResumeSyncDoc.Tomb(-100L, 5L, System.currentTimeMillis() + 1_000))
+        save(1_100_000)
+        assertEquals(emptyList<Long>(), places())
+    }
+
+    @Test
+    fun `an older app's place from before a removal is not taken in`() = runBlocking {
+        settings.noteResumeRemovals(listOf("-100_5"), now)
+        fun entry(at: Long) = ResumeSyncDoc.Entry(-100L, 5L, 600_000, length, at, "Harbour E05")
+        assertEquals(false, settings.importResume(entry(now - 1_000), 1))
+        assertEquals(emptyList<Long>(), places())
+        assertEquals(true, settings.importResume(entry(now + 1_000), 1))
+        assertEquals(false, removalNoted(settings.rawEntries()))
+    }
+
+    @Test
+    fun `a second note never pulls a removal back, and a clock far ahead is capped`() = runBlocking {
+        val ahead = now + 2 * 3_600_000L
+        settings.noteResumeRemovals(listOf("-100_5"), ahead)
+        settings.noteResumeRemovals(listOf("-100_5"), now)
+        assertEquals(ahead, removalAt(settings.rawEntries()))
+        settings.noteResumeRemovals(listOf("-100_5"), now + 10 * SyncDocuments.MAX_SKEW_MS)
+        settings.noteResumeRemovals(listOf("-100_5"), now)
+        assertEquals(true, removalAt(settings.rawEntries()) <= System.currentTimeMillis() + SyncDocuments.MAX_SKEW_MS)
     }
 
     @Test
@@ -140,5 +211,50 @@ class GoneMeansGoneTest {
         clock = 40
         here.clear()
         assertEquals(40L, here.sessionFor(forgets = false))
+    }
+
+    /** One tick of a finished viewing, as both players make it. */
+    private suspend fun forgetTick(here: FinishedHere) {
+        here.sessionFor(true)
+        settings.clearResumePosition(-100L, 5L, onlyIfStored = here.forgetAgain())
+    }
+
+    @Test
+    fun `later ticks of a finished viewing do not date the removal anew`() = runBlocking {
+        val here = FinishedHere(System::currentTimeMillis)
+        forgetTick(here)
+        val first = removalAt(settings.rawEntries())
+        Thread.sleep(5)
+        // Begun again on another device after the finish, then the tick and the close here.
+        val rewatched = System.currentTimeMillis()
+        forgetTick(here)
+        forgetTick(here)
+        assertEquals(first, removalAt(settings.rawEntries()))
+        assertEquals(true, first < rewatched)
+        // A place really there is noted again.
+        save(600_000, session = System.currentTimeMillis() + 1)
+        forgetTick(here)
+        assertEquals(true, removalAt(settings.rawEntries()) >= rewatched)
+    }
+
+    @Test
+    fun `a finish after a kept place is a first finish again`() {
+        val here = FinishedHere { 1L }
+        assertEquals(false, here.forgetAgain())
+        assertEquals(true, here.forgetAgain())
+        here.sessionFor(false)
+        assertEquals(false, here.forgetAgain())
+        here.clear()
+        assertEquals(false, here.forgetAgain())
+    }
+
+    @Test
+    fun `Undo gives the running viewing its place back`() = runBlocking {
+        save(1_000_000)
+        val taken = settings.takeResume(listOf("-100_5"))
+        settings.forgetResumeRemovals(listOf("-100_5"))
+        settings.putBackResume(taken)
+        save(1_100_000)
+        assertEquals(listOf(1_100_000L), places())
     }
 }

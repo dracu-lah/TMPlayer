@@ -564,7 +564,8 @@ export function apply(local: SyncDoc, merged: SyncDoc): SyncApply {
     }
     // A watched mark ends a place saved no later than it, here as on the device that marked it (the
     // merge itself keeps to removals). A place saved after the mark is a rewatch, and stays.
-    // Accepted limit: marks never expire, so a device with a slow clock loses its rewatches.
+    // Accepted limit: times are each device's own clock, so one running minutes slow loses a rewatch begun
+    // within those minutes after a mark or a removal made elsewhere.
     const localResume = new Map(local.resume.map((r) => [resumeKey(r), r]))
     const mergedResume = new Map(merged.resume.map((r) => [resumeKey(r), r]))
     const resumeIn = merged.resume.filter((m) => {
