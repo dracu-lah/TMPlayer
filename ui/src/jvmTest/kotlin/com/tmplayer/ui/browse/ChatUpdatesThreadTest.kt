@@ -1,10 +1,14 @@
 package com.tmplayer.ui.browse
 
 import java.util.concurrent.Executors
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -37,6 +41,32 @@ class ChatUpdatesThreadTest {
                 }
                 assertEquals(-1, seen)
                 assertEquals(0, onMain)
+            }
+        }
+    }
+
+    @Test
+    fun `it listens as soon as it is collected, and keeps the order`() {
+        val main = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        main.use {
+            runBlocking {
+                val updates = MutableSharedFlow<Int>(extraBufferCapacity = Int.MAX_VALUE)
+                val got = mutableListOf<Int>()
+                val listening = CompletableDeferred<Int>()
+                val job = launch(main) {
+                    val collecting = launch(start = CoroutineStart.UNDISPATCHED) {
+                        updates.readOffCaller().take(500).toList(got)
+                    }
+                    // Nothing has been dispatched since: an update posted now must not be missed.
+                    listening.complete(updates.subscriptionCount.value)
+                    collecting.join()
+                }
+                withTimeout(10_000) {
+                    assertEquals(1, listening.await())
+                    repeat(500) { updates.emit(it) }
+                    job.join()
+                }
+                assertEquals((0 until 500).toList(), got)
             }
         }
     }

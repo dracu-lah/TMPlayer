@@ -12,13 +12,17 @@ import com.tmplayer.data.TdSession
 import dev.g000sha256.tdl.dto.ChatListArchive
 import dev.g000sha256.tdl.dto.ChatListFolder
 import dev.g000sha256.tdl.dto.ChatListMain
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.merge
@@ -140,5 +144,18 @@ private class TdChatListSession(private val session: TdSession) : ChatListSessio
     }.readOffCaller()
 }
 
-/** This flow with everything above it (the listening and the filtering) run on a background thread. */
-internal fun <T> Flow<T>.readOffCaller(): Flow<T> = flowOn(Dispatchers.Default)
+/**
+ * This flow filtered on a background thread, in its own order, and listening from the moment it is
+ * collected: `flowOn` would subscribe a dispatch later, and TDLib's updates are not replayed.
+ */
+internal fun <T> Flow<T>.readOffCaller(): Flow<T> = flow {
+    coroutineScope {
+        val matched = Channel<T>(Channel.UNLIMITED)
+        // Undispatched: the subscription is made before this returns, everything after it on Default.
+        launch(Dispatchers.Default, CoroutineStart.UNDISPATCHED) {
+            collect { matched.send(it) }
+            matched.close()
+        }
+        for (update in matched) emit(update)
+    }
+}
