@@ -415,6 +415,10 @@ class LibraryIndexTest {
             LibraryIndex.note(listOf(video(1), video(2, chat = 2)), Accounts.stamp)
             withTimeout(5_000) { LibraryIndex.results(LibraryQuery()).first { it.cards == 1 } }
             disk.save()
+            // A list on screen all through both switches (O-27): it is never handed the other's videos.
+            val seen = java.util.concurrent.CopyOnWriteArrayList<List<Long>>()
+            scope.launch { LibraryIndex.results(LibraryQuery()).collect { seen += ids(it) } }
+            withTimeout(5_000) { while (listOf(1L) !in seen) delay(10) }
             book.update { it.copy(profiles = it.profiles + Profile("b", "bbbbbb"), activeId = "b") }
             LibraryIndex.note(listOf(video(3, chat = 3), video(4, chat = 1)), Accounts.stamp)
             // The new profile's lock is not read: nothing is answered.
@@ -427,6 +431,7 @@ class LibraryIndexTest {
             book.update { it.copy(activeId = AccountRules.ADOPTED_ID) }
             withTimeout(5_000) { LibraryIndex.results(LibraryQuery()).first { ids(it) == listOf(1L) } }
             assertFalse(LibraryIndex.shows(3))
+            assertTrue("$seen", seen.all { it.isEmpty() || it == listOf(1L) || it == listOf(3L) })
         } finally {
             scope.cancel()
             ChatGate.unfollowForTest()
