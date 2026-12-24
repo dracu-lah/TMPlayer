@@ -15,8 +15,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.util.ReflectionHelpers
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -29,6 +29,10 @@ class AwayTrimTest {
     private val home = activity()
 
     private fun activity(): Activity = Robolectric.buildActivity(Activity::class.java).get()
+
+    /** No shadow sets this one: it is the framework's own field, read by isChangingConfigurations. */
+    private fun changingConfigurations(activity: Activity, value: Boolean) =
+        ReflectionHelpers.setField(Activity::class.java, activity, "mChangingConfigurations", value)
 
     private fun pass(ms: Long) {
         scope.advanceTimeBy(ms)
@@ -54,12 +58,12 @@ class AwayTrimTest {
     @Test
     fun `a rotation and the player over Home are not leaving`() {
         away.onActivityStarted(home)
-        shadowOf(home).setChangingConfigurations(true)
+        changingConfigurations(home, true)
         away.onActivityStopped(home)
         pass(60_000)
         assertEquals(0, trims)
 
-        shadowOf(home).setChangingConfigurations(false)
+        changingConfigurations(home, false)
         away.onActivityStarted(home)
         val player = activity()
         away.onActivityStarted(player)
