@@ -343,8 +343,8 @@ object OfflineDownloads {
      * call, for a player that opened in between.
      */
     fun stopFetch(fileId: Int) {
-        if (playing(fileId)) return
-        val _ = figures.launch { if (!playing(fileId)) cancelFetch(fileId) }
+        if (hasPlayer(fileId)) return
+        val _ = figures.launch { if (!hasPlayer(fileId)) cancelFetch(fileId) }
     }
 
     /**
@@ -353,8 +353,25 @@ object OfflineDownloads {
      */
     @Volatile var playerHas: (Int) -> Boolean = { false }
 
-    /** A player has the file open, by either way of knowing. */
-    private fun playing(fileId: Int): Boolean = TdByteWindow.isStreaming(fileId) || playerHas(fileId)
+    /** The files a player is fetching whole before it plays, once per fetch. */
+    private val wholeFetches = mutableListOf<Int>()
+
+    /**
+     * Runs a player's "Download whole video first" fetch of [fileId]. It opens no window, so this is
+     * how [hasPlayer] knows of it: a Pause, Cancel or Resume on that video's row leaves it alone.
+     */
+    suspend fun <T> playerFetching(fileId: Int, fetch: suspend () -> T): T {
+        synchronized(this) { wholeFetches.add(fileId) }
+        try {
+            return fetch()
+        } finally {
+            synchronized(this) { wholeFetches.remove(fileId) }
+        }
+    }
+
+    /** A player has the file open, by any way of knowing. TDLib's one fetch of it is then the player's. */
+    fun hasPlayer(fileId: Int): Boolean =
+        TdByteWindow.isStreaming(fileId) || playerHas(fileId) || synchronized(this) { fileId in wholeFetches }
 
     private val sendCancel: suspend (Int) -> Unit = { Td.cancelDownload(it) }
 

@@ -553,13 +553,15 @@ class TelegramPlayerMedia(
         }
         try {
             val session = Td.awaitConnectedSession()
-            val result = session.client.downloadFile(
-                fileId = fileId,
-                priority = WHOLE_FILE_PRIORITY,
-                offset = DownloadRequest.FETCH_FROM,
-                limit = 0,
-                synchronous = true,
-            )
+            val result = OfflineDownloads.playerFetching(fileId) {
+                session.client.downloadFile(
+                    fileId = fileId,
+                    priority = WHOLE_FILE_PRIORITY,
+                    offset = DownloadRequest.FETCH_FROM,
+                    limit = 0,
+                    synchronous = true,
+                )
+            }
             result.errorMessage?.let { throw IOException(Failures.humanise(it)) }
             if (Td.localFileAvailability(fileId) != LocalFileAvailability.Complete) {
                 throw IOException(L.playerDownloadIncomplete)

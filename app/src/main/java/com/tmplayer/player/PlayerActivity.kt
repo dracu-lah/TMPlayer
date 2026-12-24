@@ -5682,13 +5682,15 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         waitingForWholeFilm = true
         showStatus(L.playerDownloadingWhole)
         val session = Td.awaitConnectedSession()
-        val result = session.client.downloadFile(
-            fileId = fileId,
-            priority = DOWNLOAD_PRIORITY,
-            offset = DownloadRequest.FETCH_FROM,
-            limit = 0,
-            synchronous = true,
-        )
+        val result = com.tmplayer.data.OfflineDownloads.playerFetching(fileId) {
+            session.client.downloadFile(
+                fileId = fileId,
+                priority = DOWNLOAD_PRIORITY,
+                offset = DownloadRequest.FETCH_FROM,
+                limit = 0,
+                synchronous = true,
+            )
+        }
         waitingForWholeFilm = false
         val error = result.errorMessage
         if (error != null) {
