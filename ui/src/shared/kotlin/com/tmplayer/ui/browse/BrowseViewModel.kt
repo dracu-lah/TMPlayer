@@ -2,6 +2,8 @@ package com.tmplayer.ui.browse
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.i18n.L
 import com.tmplayer.platform.Background
 import com.tmplayer.data.isCurrent
@@ -190,7 +192,7 @@ class ChatListViewModel(
         // (HX86): a star added or taken off changes who is in [BrowseData.withStarred].
         val store = settings ?: return
         viewModelScope.launch {
-            val _ = runCatching {
+            val _ = runCatchingCancellable {
                 store.favorites.collect { stars ->
                     if (stars == starred) return@collect
                     starred = stars
@@ -228,14 +230,14 @@ class ChatListViewModel(
             // The header first: it is one small read, and a rail that says "Your account" over a
             // grey circle for the seconds TDLib takes to open reads as the app having forgotten
             // who it belongs to.
-            val rememberedAccount = runCatching { store.cachedAccountSnapshot() }.getOrNull()
+            val rememberedAccount = runCatchingCancellable { store.cachedAccountSnapshot() }.getOrNull()
             if (rememberedAccount != null && account == null) {
                 account = rememberedAccount
                 publish()
             }
             // Null when the read itself failed, which says nothing about whether this install has
             // seen the list before, so it is not taken for a first visit.
-            val read = runCatching { store.cachedChatSnapshot() }.getOrNull()
+            val read = runCatchingCancellable { store.cachedChatSnapshot() }.getOrNull()
             val remembered = read.orEmpty()
             if (read != null && read.isEmpty() && chats == null) {
                 firstLoad = true
@@ -830,7 +832,7 @@ class ChatListViewModel(
         val ids = dirtyFolders.filterTo(HashSet()) { it in known.members }
         dirtyFolders.clear()
         if (ids.isEmpty()) return
-        val found = runCatching { session.folderMembers(ids) }.getOrNull() ?: return
+        val found = runCatchingCancellable { session.folderMembers(ids) }.getOrNull() ?: return
         if (!session.isCurrent()) return
         val next = known.replacedBy(found)
         if (next == known) return
@@ -954,7 +956,7 @@ class ChatListViewModel(
         // On the background scope rather than this one: it outlives the screen on purpose, since
         // the whole value of the write is to the launch after this one.
         // As the profile whose chats these are (HX88): a snapshot never lands in the next profile.
-        Background.scope.launch(com.tmplayer.data.AccountOwner(com.tmplayer.data.Accounts.stamp)) { val _ = runCatching { store.saveChatSnapshot(chats) } }
+        Background.scope.launch(com.tmplayer.data.AccountOwner(com.tmplayer.data.Accounts.stamp)) { val _ = runCatchingCancellable { store.saveChatSnapshot(chats) }.logFailure("BrowseViewModel", "store.saveChatSnapshot") }
     }
 
     private var syncBox: Job? = null
@@ -1005,7 +1007,7 @@ class ChatListViewModel(
                     // list does not shrink to a page of the archive between two syncs (HX32).
                     // The pick and the stars are read first: they say which chats to read (W2).
                     val _ = com.tmplayer.data.AddedChats.awaitReady()
-                    settings?.let { store -> runCatching { store.favorites.first() }.getOrNull()?.let { starred = it } }
+                    settings?.let { store -> runCatchingCancellable { store.favorites.first() }.getOrNull()?.let { starred = it } }
                     val held = chats.orEmpty()
                     val only = wanted()
                     askedForAll = only == null
@@ -1062,9 +1064,9 @@ class ChatListViewModel(
                 // The connected pass always asks again: the answer before it may have been the
                 // cold-start snapshot, whose photo id is a placeholder. Written down afterwards
                 // for the next launch; content-equal writes are skipped in the store.
-                account = runCatching { session.me() }.getOrNull() ?: account
+                account = runCatchingCancellable { session.me() }.getOrNull() ?: account
                 val _ = account?.let { fresh ->
-                    settings?.let { store -> runCatching { store.saveAccountSnapshot(fresh) } }
+                    settings?.let { store -> runCatchingCancellable { store.saveAccountSnapshot(fresh) } }
                 }
                 // Handed what the local read already produced, so the sync fetches only chats it
                 // has not seen rather than the whole list a second time.
@@ -1185,7 +1187,7 @@ class ChatListViewModel(
         // The cold-start snapshots go with it: they exist so the next launch opens on the last
         // sync, and after a sign-out "the last sync" is somebody else's name, face and chats.
         settings?.let { store ->
-            Background.scope.launch { val _ = runCatching { store.clearColdStartSnapshots() } }
+            Background.scope.launch { val _ = runCatchingCancellable { store.clearColdStartSnapshots() }.logFailure("BrowseViewModel", "store.clearColdStartSnapshots") }
         }
         // And Home's copy of its rows, for the same reason.
         Background.scope.launch { val _ = runCatching { com.tmplayer.data.HomeCache.clear() } }
@@ -1655,7 +1657,7 @@ class MediaListViewModel(
             // The remembered topic is read before the first page is asked for, so a group the viewer
             // left on "Movies" never flashes its whole listing first. It is one local read.
             viewModelScope.launch {
-                topicId = runCatching { memory.chosen(chatId) }.getOrDefault(0)
+                topicId = runCatchingCancellable { memory.chosen(chatId) }.getOrDefault(0)
                 PageQueries.noteTopic(chatId, topicId)
                 load(preserveContent = true, force = false)
             }
@@ -1703,7 +1705,7 @@ class MediaListViewModel(
             // The tabs first, straight from the topic list, so the row is up at once; then again
             // once each topic's videos are counted, without the ones that turned out to have none.
             // Not over chips kept from the last visit, which are counted already.
-            val listed = runCatching { repository.forumTopics(chatId, countVideos = false) }
+            val listed = runCatchingCancellable { repository.forumTopics(chatId, countVideos = false) }
                 .onFailure { if (it is CancellationException) throw it }
                 .getOrNull() ?: return@launch
             if (!session.isCurrent()) return@launch
@@ -1713,7 +1715,7 @@ class MediaListViewModel(
                 return@launch
             }
             if (kept == null) _topics.value = TopicBar(listed, topicId)
-            val found = runCatching { repository.forumTopics(chatId) }
+            val found = runCatchingCancellable { repository.forumTopics(chatId) }
                 .onFailure { if (it is CancellationException) throw it }
                 .getOrNull() ?: return@launch
             if (!session.isCurrent()) return@launch
@@ -1734,7 +1736,7 @@ class MediaListViewModel(
         if (id == topicId) return
         topicId = id
         PageQueries.noteTopic(chatId, id)
-        topicMemory?.let { memory -> viewModelScope.launch { val _ = runCatching { memory.remember(chatId, id) } } }
+        topicMemory?.let { memory -> viewModelScope.launch { val _ = runCatchingCancellable { memory.remember(chatId, id) } } }
         recordJob?.cancel()
         load(preserveContent = false)
     }
@@ -1771,7 +1773,7 @@ class MediaListViewModel(
     }
 
     private suspend fun applyChanges(batch: VideoBatch) {
-        val session = runCatching { Td.awaitAuthorizedSession() }.getOrNull() ?: return
+        val session = runCatchingCancellable { Td.awaitAuthorizedSession() }.getOrNull() ?: return
         val repository = ChatRepository(session.client)
         // A search lists what matched, ranked: a new post is not part of it, a deleted one still goes.
         val searching = query.isNotBlank()
@@ -1779,7 +1781,7 @@ class MediaListViewModel(
         val added = if (searching) emptyList() else marked(keepLive(batch.added.filter { topicId == 0 || it.topicId == topicId }))
         val listed = (_state.value as? UiState.Content)?.value?.items.orEmpty().mapTo(HashSet()) { it.messageId }
         val edits = batch.edited.filter { !searching || it in listed }.associateWith { id ->
-            runCatching { repository.mediaItem(chatId, id) }.getOrNull()?.let { marked(keepLive(listOf(it))).firstOrNull() }
+            runCatchingCancellable { repository.mediaItem(chatId, id) }.getOrNull()?.let { marked(keepLive(listOf(it))).firstOrNull() }
         }
         if (!session.isCurrent()) return
         when (val current = _state.value) {
@@ -1955,7 +1957,7 @@ class MediaListViewModel(
         pageJob = viewModelScope.launch {
             val session = openRun()
             serverQuery = query
-            runCatching {
+            runCatchingCancellable {
                 var page: MediaPage
                 while (true) {
                     try {
@@ -2061,7 +2063,7 @@ class MediaListViewModel(
         // The kept grid is on screen while it is read again: quiet for 3 s, then "Updating…".
         working(asked = false)
         pageJob = viewModelScope.launch {
-            val result = runCatching {
+            val result = runCatchingCancellable {
                 cache.fetch(key) {
                     val source = pages
                     if (source != null) {
@@ -2288,7 +2290,7 @@ class MediaListViewModel(
     /** Downloaded videos told apart from cached ones, when the platform keeps an index. */
     private suspend fun marked(items: List<MediaItem>): List<MediaItem> {
         val lookup = downloadedIds ?: return items
-        val downloaded = runCatching { lookup() }.getOrDefault(emptySet())
+        val downloaded = runCatchingCancellable { lookup() }.getOrDefault(emptySet())
         if (downloaded.isEmpty()) return items
         return items.map { if (it.id in downloaded) it.withLocality(MediaItem.Locality.Downloaded) else it }
     }
@@ -2321,7 +2323,7 @@ class MediaListViewModel(
         if (!viewedSponsored.add(messageId)) return
         viewModelScope.launch {
             val session = Td.awaitAuthorizedSession()
-            val result = runCatching {
+            val result = runCatchingCancellable {
                 SponsoredMessageRepository(session.client).markViewed(chatId, messageId)
             }
             if (result.isFailure && session.isCurrent()) viewedSponsored.remove(messageId)
@@ -2336,7 +2338,7 @@ class MediaListViewModel(
     ) {
         viewModelScope.launch {
             val session = Td.awaitAuthorizedSession()
-            runCatching {
+            runCatchingCancellable {
                 SponsoredMessageRepository(session.client).click(chatId, item.messageId, media)
             }.onSuccess {
                 if (session.isCurrent()) onSuccess()
@@ -2406,7 +2408,7 @@ class MediaListViewModel(
         val chat = chatId
         val topic = topicId
         holdsJob = viewModelScope.launch {
-            val session = runCatching { Td.awaitAuthorizedSession() }.getOrNull() ?: return@launch
+            val session = runCatchingCancellable { Td.awaitAuthorizedSession() }.getOrNull() ?: return@launch
             val held = runCatching { ChatRepository(session.client).holds(chat, topic) }.getOrNull() ?: return@launch
             val said = held.under(empty.message)
             if (said != empty.message && _state.value == empty) _state.value = empty.copy(message = said)
@@ -2543,7 +2545,7 @@ class MediaListViewModel(
             gen == runGen &&
             attempts++ < MAX_EMPTY_PAGES
         ) {
-            runCatching { session.page(cursors, serverQuery, topicId) }
+            runCatchingCancellable { session.page(cursors, serverQuery, topicId) }
                 .onSuccess { rawPage ->
                     // The chat or topic left behind: its page is nobody's now (and the loop ends).
                     if (gen != runGen) return@onSuccess

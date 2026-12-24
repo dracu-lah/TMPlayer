@@ -1,5 +1,6 @@
 package com.tmplayer.ui.settings
 
+import androidx.compose.runtime.collectAsState
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -101,16 +102,20 @@ fun LanguageDialog(settings: SettingsStore, onClose: () -> Unit) {
     val touch = isTouch()
     val s = LocalStrings.current
     val close = remember { FocusRequester() }
+    // Read before the list is composed: it opens scrolled to the chosen row and hands it the remote,
+    // and a first frame without the answer did both to "System default".
+    val current by settings.language.collectAsState(initial = null)
     ChoiceSheet(title = s.languagePickerTitle, note = s.languagePickerNote, onDismiss = onClose, onClose = onClose) {
         if (touch) {
             ChoiceList { LanguageList(settings, columns = 1) }
         } else {
             BackHandler(onBack = onClose)
-            TvLanguages(settings, Modifier.weight(1f, fill = false), focusSelected = close)
+            current?.let { TvLanguages(settings, Modifier.weight(1f, fill = false), focusSelected = close, current = it) }
         }
     }
     // The chosen row is a lazy item: composed a frame after the list is measured, so asked a few times.
-    if (!touch) LaunchedEffect(Unit) {
+    if (!touch) LaunchedEffect(current != null) {
+        if (current == null) return@LaunchedEffect
         repeat(5) {
             androidx.compose.runtime.withFrameNanos { }
             if (runCatching { close.requestFocus() }.getOrDefault(false)) return@LaunchedEffect

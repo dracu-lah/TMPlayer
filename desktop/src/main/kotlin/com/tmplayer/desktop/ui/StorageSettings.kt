@@ -1,5 +1,6 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.ToastKind
 import com.tmplayer.ui.settings.seekable
 import androidx.compose.foundation.background
@@ -184,7 +185,7 @@ internal fun StorageGroup(state: ShellState, jumps: Map<com.tmplayer.ui.onboardi
     var outside by remember { mutableStateOf(0 to 0L) }
     var waitingFor by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(refresh, desktop.storageRoot, moving == null) {
-        outside = runCatching { DesktopStorage.relocation.outside() }.getOrDefault(0 to 0L)
+        outside = runCatchingCancellable { DesktopStorage.relocation.outside() }.getOrDefault(0 to 0L)
         waitingFor = DesktopStorage.relocation.pending()?.root?.takeIf { it.isNotBlank() }?.let(::File)
             ?.takeIf { DesktopPaths.unusableRoot?.path == it.path }?.let { StorageRelocationPlan.appFolder(it).path }
     }
@@ -284,7 +285,7 @@ internal fun StorageGroup(state: ShellState, jumps: Map<com.tmplayer.ui.onboardi
             onConfirm = {
                 dialog = null
                 scope.launch {
-                    val outcome = runCatching { DesktopStorage.relocation.moveRemaining() }
+                    val outcome = runCatchingCancellable { DesktopStorage.relocation.moveRemaining() }
                     refresh++
                     outcome.onSuccess { announce(it, toast) { report -> dialog = StorageDialog.Report(report) } }
                         .onFailure { dialog = StorageDialog.Refused(s.storageMoveStopped(it.message.orEmpty())) }
@@ -650,7 +651,7 @@ private fun setLimit(state: ShellState, bytes: Long) {
     state.extras.prefs.update { it.copy(cacheLimitBytes = bytes) }
     // A lower limit applies now, not at the next video played.
     if (bytes < before) {
-        state.extras.watchCache?.let { cache -> com.tmplayer.platform.Background.scope.launch { val _ = runCatching { cache.evictOverCap(bytes) } } }
+        state.extras.watchCache?.let { cache -> com.tmplayer.platform.Background.scope.launch { val _ = runCatchingCancellable { cache.evictOverCap(bytes) } } }
     }
 }
 
@@ -665,12 +666,12 @@ private suspend fun check(state: ShellState, picked: File?): StorageDialog = wit
     val currentRoot = DesktopStorage.relocation.currentRoot()
     // The open profile's folders (HX88): a move carries its cache and downloads only.
     val current = DesktopPaths.layoutFor(currentRoot, com.tmplayer.data.Accounts.active.folder)
-    val records = runCatching { settings.downloadsNow() }.getOrDefault(emptyList())
+    val records = runCatchingCancellable { settings.downloadsNow() }.getOrDefault(emptyList())
     val target = DesktopPaths.layoutFor(picked, com.tmplayer.data.Accounts.active.folder)
     val moving = StorageRelocationPlan.toMove(records, target.downloadsDir)
     val downloadsBytes = moving.sumOf { File(it.localPath.orEmpty()).length() }
     val crossingBytes = bytesAcrossDrives(moving, target.downloadsDir)
-    val cacheBytes = runCatching { Td.storageUsedBytes() }.getOrDefault(0L)
+    val cacheBytes = runCatchingCancellable { Td.storageUsedBytes() }.getOrDefault(0L)
     val free = DiskInfo.of(picked ?: target.downloadsDir)
 
     var adopt = false
@@ -720,7 +721,7 @@ private suspend fun check(state: ShellState, picked: File?): StorageDialog = wit
 /** The question for moving the downloads that sit outside the Downloads folder, or why it cannot be asked. */
 private suspend fun checkRest(state: ShellState): StorageDialog = withContext(Dispatchers.IO) {
     val target = DesktopPaths.layoutFor(DesktopStorage.relocation.currentRoot(), com.tmplayer.data.Accounts.active.folder)
-    val records = runCatching { state.settings.downloadsNow() }.getOrDefault(emptyList())
+    val records = runCatchingCancellable { state.settings.downloadsNow() }.getOrDefault(emptyList())
     val moving = StorageRelocationPlan.toMove(records, target.downloadsDir)
     if (moving.isEmpty()) return@withContext StorageDialog.Report(listOf(L.storageMoveNoDownloads(target.downloadsDir.path)))
     val bytes = moving.sumOf { File(it.localPath.orEmpty()).length() }
@@ -776,7 +777,7 @@ private fun inspect(root: File): StorageRelocationPlan.Candidate {
 /** The card's figures. TDLib's total less the cached videos is pictures, previews and the rest. */
 internal suspend fun measureStorage(state: ShellState): StorageFigures = withContext(Dispatchers.IO) {
     val settings = state.settings
-    val records = runCatching { settings.downloadsNow() }.getOrDefault(emptyList())
+    val records = runCatchingCancellable { settings.downloadsNow() }.getOrDefault(emptyList())
     // The files in the folder the index does not name are listed on the page beside the
     // downloads, so they are counted with them rather than left in nobody's part. A download from
     // before the folder is still in TDLib's cache and asked of TDLib: it used to count as nothing
@@ -784,7 +785,7 @@ internal suspend fun measureStorage(state: ShellState): StorageFigures = withCon
     val legacy = StorageLedger.oncePerFile(
         records.filter { it.localPath == null }.map { r ->
             val id = DownloadIndex.provenOrNone(r)
-            id to runCatching { Td.localDownloadedBytes(id) }.getOrDefault(0L)
+            id to runCatchingCancellable { Td.localDownloadedBytes(id) }.getOrDefault(0L)
         },
         { it.first },
         { it.second },
@@ -798,11 +799,11 @@ internal suspend fun measureStorage(state: ShellState): StorageFigures = withCon
     // file once however many records name it, and only those still holding something.
     val kept = records.map { it.chatId to it.messageId }.toSet()
     val cached = StorageLedger.oncePerFile(
-        runCatching { settings.cachedVideosNow() }.getOrDefault(emptyList())
+        runCatchingCancellable { settings.cachedVideosNow() }.getOrDefault(emptyList())
             .filter { (it.chatId to it.messageId) !in kept }
             .map { r -> DownloadIndex.provenOrNone(r) }
             .filter { it !in unfinishedIds }
-            .map { id -> id to runCatching { Td.localDownloadedBytes(id) }.getOrDefault(0L) },
+            .map { id -> id to runCatchingCancellable { Td.localDownloadedBytes(id) }.getOrDefault(0L) },
         { it.first },
         { it.second },
     )

@@ -4589,6 +4589,8 @@ internal fun ToggleRow(
                 maxLines = TV_SENTENCE_LINES,
             )
         }
+        // The words stop short of the pill: a long second line ran into it (High contrast focus).
+        Spacer(Modifier.size(16.dp))
         Switch(checked = checked, focused = focused, touch = false, modifier = if (enabled) Modifier else Modifier.alpha(DISABLED_PILL_ALPHA))
     }
 }

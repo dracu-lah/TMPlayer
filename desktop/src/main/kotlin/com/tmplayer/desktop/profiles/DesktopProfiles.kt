@@ -13,6 +13,8 @@ import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.SwitchPause
 import com.tmplayer.data.Td
 import com.tmplayer.data.WatchedStore
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.i18n.L
 import com.tmplayer.platform.Background
 import com.tmplayer.platform.Logger
@@ -31,11 +33,11 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -107,14 +109,14 @@ internal class DesktopProfilePlatform(
         val now = OfflineDownloads.active.value.values.filter { it.busy }
             .map { SwitchPause.Paused(it.fileId, it.request.chatId, it.request.messageId) }
         held = SwitchPause.hold(held, stamp, rows, now)
-        if (downloading()) { val _ = runCatching { OfflineDownloads.pauseAll(runner()) } }
+        if (downloading()) { val _ = runCatching { OfflineDownloads.pauseAll(runner()) }.logFailure("DesktopProfiles", "OfflineDownloads.pauseAll") }
         val pausing = downloading()
         BeforeSwitch.runAll(onWaiting = { what -> onWaiting(if (pausing && downloading()) what + L.profilesWaitingDownloads else what) })
         withTimeoutOrNull(PAUSE_WAIT_MS) {
-            while (downloading()) delay(50)
+            OfflineDownloads.active.first { rows -> rows.values.none { it.busy } }
         }
         // A finished download on its way into the Downloads folder: let it land as this profile's.
-        withTimeoutOrNull(MOVE_WAIT_MS) { runCatching { settleMoves() } }
+        withTimeoutOrNull(MOVE_WAIT_MS) { runCatchingCancellable { settleMoves() } }
     }
 
     override suspend fun switchCancelled() {
@@ -123,7 +125,7 @@ internal class DesktopProfilePlatform(
         // Only into the profile and the rows they belong to, while they are still the open ones.
         val rowsNow = OfflineDownloads.active.value.mapValues { (_, row) -> row.request.chatId to row.request.messageId }
         val ids = SwitchPause.toResume(was, Accounts.stamp, OfflineDownloads.rowsGeneration, rowsNow)
-        for (id in ids) { val _ = runCatching { OfflineDownloads.resume(runner(), id) } }
+        for (id in ids) { val _ = runCatching { OfflineDownloads.resume(runner(), id) }.logFailure("DesktopProfiles", "OfflineDownloads.resume") }
     }
 
     override suspend fun wipe(profile: Profile, last: Boolean, deleteDownloads: Boolean) {
@@ -183,14 +185,14 @@ internal suspend fun desktopForgetProfile(
         com.tmplayer.desktop.ui.signOut(settings, deleteDownloads, watched, bookmarks)
         return
     }
-    val downloads = runCatching { settings.downloadsNow() }.getOrDefault(emptyList())
+    val downloads = runCatchingCancellable { settings.downloadsNow() }.getOrDefault(emptyList())
     if (deleteDownloads) {
-        withContext(Dispatchers.IO) { downloads.forEach { val _ = runCatching { com.tmplayer.desktop.DownloadIndex.delete(settings, it) } } }
+        withContext(Dispatchers.IO) { downloads.forEach { val _ = runCatching { com.tmplayer.desktop.DownloadIndex.delete(settings, it) }.logFailure("DesktopProfiles", "DownloadIndex.delete") } }
     }
-    val _ = runCatching { withTimeoutOrNull(CLEAR_CACHE_MS) { Td.clearMediaCache() } }
+    val _ = runCatchingCancellable { withTimeoutOrNull(CLEAR_CACHE_MS) { Td.clearMediaCache() } }
     // The profile is leaving the list: its own API pair goes now, not at the next sweep (HX112).
-    val _ = runCatching { Td.forgetApiPair(keepPending = false) }
-    val _ = runCatching { settings.clearAccountData(keepDownloads = !deleteDownloads) }
+    val _ = runCatchingCancellable { Td.forgetApiPair(keepPending = false) }
+    val _ = runCatchingCancellable { settings.clearAccountData(keepDownloads = !deleteDownloads) }.logFailure("DesktopProfiles", "settings.clearAccountData")
     val _ = watched?.let {
         val _ = runCatching { it.clear() }
         runCatching { it.watchLater.clear() }

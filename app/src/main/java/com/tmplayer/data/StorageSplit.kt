@@ -66,7 +66,7 @@ data class StorageSplit(
          * record, plus a walk of the files directory.
          */
         suspend fun measure(context: Context, settings: SettingsStore = SettingsStore(context)): StorageSplit = withContext(Dispatchers.IO) {
-            val history = runCatching { settings.downloadHistory.first() }.getOrNull()
+            val history = runCatchingCancellable { settings.downloadHistory.first() }.getOrNull()
             val indexedBytes = LocalDownloads.indexedBytes(settings)
             // Every record, not one per stored id: two can carry one number from different runs.
             val kept = history.orEmpty().filter { it.localPath == null }
@@ -83,14 +83,14 @@ data class StorageSplit(
             val unfinished = OfflineDownloads.active.value.values
                 .filter { it.stage != OfflineDownloads.Stage.Moving && it.downloadedBytes > 0 }
             val unfinishedIds = unfinished.map { it.fileId }.toSet()
-            val cachedRead = runCatching { settings.cachedVideosNow() }.getOrNull()
+            val cachedRead = runCatchingCancellable { settings.cachedVideosNow() }.getOrNull()
             val cachedRecords = cachedRead.orEmpty()
                 .filter { (it.chatId to it.messageId) !in keptMessages }
 
             // Every stored id proven in this session before anything is measured from it, and all
             // of them at once rather than one after another. Unproven is 0, which answers nothing.
             suspend fun proven(chatId: Long, messageId: Long, fileId: Int, sizeBytes: Long): Int =
-                runCatching { Td.provenFileId(chatId, messageId, fileId, sizeBytes) }.getOrNull() ?: 0
+                runCatchingCancellable { Td.provenFileId(chatId, messageId, fileId, sizeBytes) }.getOrNull() ?: 0
             val keptNow = kept
                 .map { r -> async { r to proven(r.chatId, r.messageId, r.fileId, r.sizeBytes) } }
                 .awaitAll()
@@ -101,7 +101,7 @@ data class StorageSplit(
                 .awaitAll()
                 .filter { it.second !in keptIds }
             // A paused row's part file has no record yet, so the stored queue is proven too.
-            val queued = runCatching { settings.downloadQueueNow() }.getOrNull()
+            val queued = runCatchingCancellable { settings.downloadQueueNow() }.getOrNull()
             val queuedNow = queued.orEmpty()
                 .map { r -> async { proven(r.chatId, r.messageId, r.fileId, r.sizeBytes) } }
                 .awaitAll()
@@ -110,10 +110,10 @@ data class StorageSplit(
                 keptNow.none { it.second == 0 } && cachedNow.none { it.second == 0 }
 
             val keptBytes = keptNow.map { (_, id) ->
-                async { runCatching { Td.localDownloadedBytes(id) }.getOrDefault(0L) }
+                async { runCatchingCancellable { Td.localDownloadedBytes(id) }.getOrDefault(0L) }
             }
             val cachedBytesEach = cachedNow.map { (_, id) ->
-                async { runCatching { Td.localDownloadedBytes(id) }.getOrDefault(0L) }
+                async { runCatchingCancellable { Td.localDownloadedBytes(id) }.getOrDefault(0L) }
             }
             val legacyDownloads = StorageLedger.oncePerFile(keptNow.map { it.second }.zip(keptBytes.awaitAll()), { it.first }, { it.second })
                 .sumOf { it.second }
@@ -140,7 +140,7 @@ data class StorageSplit(
                     queuedNow + OfflineDownloads.active.value.keys
                 ).distinct()
             val accounted = knownIds
-                .map { id -> async { runCatching { Td.localPathAnyway(id) }.getOrNull() } }
+                .map { id -> async { runCatchingCancellable { Td.localPathAnyway(id) }.getOrNull() } }
                 .awaitAll()
                 .filterNotNull()
             // An id TDLib will not resolve looks exactly like a video nobody owns. Skipping the

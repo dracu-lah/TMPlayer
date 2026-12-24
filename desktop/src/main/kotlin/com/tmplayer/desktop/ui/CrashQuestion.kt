@@ -8,6 +8,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.tmplayer.data.SettingsStore
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.desktop.DesktopCrashReports
 import com.tmplayer.platform.Background
 import com.tmplayer.ui.i18n.LocalStrings
@@ -29,7 +31,7 @@ fun CrashQuestionHost(settings: SettingsStore) {
         onSend = { always ->
             Background.scope.launch(Dispatchers.IO) {
                 if (always) {
-                    val _ = runCatching { settings.setCrashReports(true) }
+                    val _ = runCatchingCancellable { settings.setCrashReports(true) }.logFailure("CrashQuestion", "settings.setCrashReports")
                     val _ = runCatching { DesktopCrashReports.start(true) }
                 }
                 val _ = runCatching { DesktopCrashReports.sendPending() }

@@ -8,6 +8,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.tmplayer.data.SettingsStore
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.IndeterminateSpinner
 import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.NonCancellable
@@ -45,7 +47,7 @@ fun FirstRunSponsorStep(settings: SettingsStore, host: SponsorHost?, modifier: M
             if (shown) snapshotFlow { host.firstRunOpen }.first { !it }
         }
         // Not cancelled by the screen going away under it: the next start must not wait for the card again.
-        withContext(NonCancellable) { val _ = runCatching { settings.markSetupDone() } }
+        withContext(NonCancellable) { val _ = runCatchingCancellable { settings.markSetupDone() }.logFailure("FirstRunSponsorStep", "settings.markSetupDone") }
     }
     // Under the card, and for the moment before it: the plain spinner the other setup waits use.
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { IndeterminateSpinner(color = Tone.accent) }

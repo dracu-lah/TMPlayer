@@ -1486,7 +1486,7 @@ internal fun Poster(
             }
         }
         Text(
-            subtitle,
+            com.tmplayer.ui.components.factsLine(subtitle),
             style = if (poster) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
             color = ink,
             maxLines = 1,

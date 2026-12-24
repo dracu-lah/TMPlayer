@@ -4,6 +4,7 @@ import com.tmplayer.data.CacheShelf
 import com.tmplayer.data.OfflineDownloads
 import com.tmplayer.data.Td
 import com.tmplayer.data.WatchCacheRules
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.desktop.player.ActiveStreams
 import com.tmplayer.player.LowStorageWindow
 import com.tmplayer.i18n.L
@@ -78,9 +79,9 @@ object DesktopStorage {
     suspend fun housekeeping(cache: WatchCacheRules?) {
         if (frozen) return
         runCatching { migration.run() }.onFailure { Logger.w(TAG, "Moving old downloads failed", it) }
-        val _ = runCatching { cache?.sweep() }
-        val _ = runCatching { Td.trimStorage() }
-        val migrated = runCatching { DesktopServices.settings.downloadsMigratedNow() }.getOrDefault(false)
+        val _ = runCatchingCancellable { cache?.sweep() }
+        val _ = runCatchingCancellable { Td.trimStorage() }
+        val migrated = runCatchingCancellable { DesktopServices.settings.downloadsMigratedNow() }.getOrDefault(false)
         if (migrated && OfflineDownloads.active.value.isEmpty() && ActiveStreams.openIds().isEmpty() && !frozen) {
             Td.optimizeStorage(
                 sizeBytes = DesktopServices.prefs.now.cacheLimitBytes,

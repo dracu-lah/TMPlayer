@@ -13,6 +13,8 @@ import com.tmplayer.data.MediaItem
 import com.tmplayer.data.OfflineDownloads
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.Td
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.data.valueOrNull
 import com.tmplayer.platform.Logger
 import dev.g000sha256.tdl.TdlClient
@@ -58,17 +60,17 @@ class AndroidPlaybackTestEnv(
 
     override suspend fun pick(): PlaybackTestSession.Candidate? = withContext(Dispatchers.IO) {
         sources.clear()
-        val downloads = runCatching { settings.downloadsNow() }.getOrDefault(emptyList())
+        val downloads = runCatchingCancellable { settings.downloadsNow() }.getOrDefault(emptyList())
         for (record in downloads.sortedByDescending { it.updatedAt }) {
             val video = LocalDownloads.presentVideo(record) ?: continue
             val id = "${record.chatId}:${record.messageId}"
             sources[id] = Source(video, null)
             return@withContext PlaybackTestSession.Candidate(id, record.title, record.sizeBytes, downloaded = true)
         }
-        val watched = runCatching { settings.continueWatching.first() }.getOrDefault(emptyList())
+        val watched = runCatchingCancellable { settings.continueWatching.first() }.getOrDefault(emptyList())
         for (record in watched.take(MAX_TRIES)) {
             // The stored file id is only good for the run that issued it: ask Telegram for the message again.
-            val media = runCatching { Td.refreshMedia(record.chatId, record.messageId) }.getOrNull() ?: continue
+            val media = runCatchingCancellable { Td.refreshMedia(record.chatId, record.messageId) }.getOrNull() ?: continue
             if (media.sizeBytes <= 0L || OfflineDownloads.isDownloading(media.fileId)) continue
             val id = "${media.chatId}:${media.messageId}"
             sources[id] = Source(null, media)
@@ -96,7 +98,7 @@ class AndroidPlaybackTestEnv(
             return finished == true
         } finally {
             // Whatever ended it, the download itself stops: the window is on the disk or it is not coming.
-            withContext(NonCancellable) { runCatching { client.cancelDownloadFile(media.fileId, onlyIfPending = false) } }
+            withContext(NonCancellable) { runCatching { client.cancelDownloadFile(media.fileId, onlyIfPending = false) }.logFailure("AndroidPlaybackTestEnv", "cancelDownloadFile") }
         }
     }
 
@@ -121,10 +123,10 @@ class AndroidPlaybackTestEnv(
     override suspend fun discardFetched(c: PlaybackTestSession.Candidate) {
         val media = sources[c.id]?.media ?: return
         val client = client() ?: return
-        val _ = runCatching { client.cancelDownloadFile(media.fileId, onlyIfPending = false) }
+        val _ = runCatchingCancellable { client.cancelDownloadFile(media.fileId, onlyIfPending = false) }.logFailure("AndroidPlaybackTestEnv", "cancelDownloadFile")
         // Only what the test brought: a file that had bytes already (the watch cache) is not ours to delete.
         if ((priorBytes.remove(c.id) ?: 0L) == 0L && !OfflineDownloads.isDownloading(media.fileId)) {
-            val _ = runCatching { client.deleteFile(media.fileId) }
+            val _ = runCatchingCancellable { client.deleteFile(media.fileId) }.logFailure("AndroidPlaybackTestEnv", "deleteFile")
         }
     }
 

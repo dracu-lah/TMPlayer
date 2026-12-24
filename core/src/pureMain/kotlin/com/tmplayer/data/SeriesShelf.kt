@@ -645,11 +645,12 @@ object SeriesShelf {
      */
     fun tileTitle(item: MediaItem): String {
         val renamed = VideoCorrections.current[item.id]?.title
+        val hash = if (item.caption.isBlank()) MediaText.hashEpisode(item.fileName) else null
         val title = when {
             renamed != null -> renamed
             item.versions.size > 1 || item.parts.size > 1 || item.isJoined -> filmTitle(item)
             // "52 356d77.mp4" with no caption: the hash is no title, the number is the episode.
-            item.caption.isBlank() && MediaText.hashEpisode(item.fileName) != null -> L.messages.seriesEpisode(MediaText.hashEpisode(item.fileName)!!)
+            hash != null -> L.messages.seriesEpisode(hash)
             item.fileName.isBlank() || item.genericFileName -> item.title
             else -> item.fileTileTitle ?: item.title
         }
@@ -937,7 +938,7 @@ object SeriesShelf {
         if (multi.isEmpty()) return rows
         return rows.map { row ->
             val holders = multi.filter { file ->
-                (file.name.season ?: defaultSeason) == row.season && row.episode in (file.episode + 1)..file.name.lastEpisode!!
+                (file.name.season ?: defaultSeason) == row.season && row.episode > file.episode && row.episode <= (file.name.lastEpisode ?: 0)
             }.map { it.item }.filter { holder -> row.copies.none { it.id == holder.id } }
             if (holders.isEmpty()) row else row.copy(alsoIn = holders)
         }

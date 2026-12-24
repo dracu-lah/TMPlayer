@@ -49,6 +49,7 @@ import com.tmplayer.data.canInstall
 import com.tmplayer.data.downloadAndInstall
 import com.tmplayer.data.points
 import com.tmplayer.data.release
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.data.unknownSourcesIntent
 import com.tmplayer.data.workPausedByInstall
 import com.tmplayer.data.updateScheduler
@@ -114,7 +115,7 @@ fun UpdateDialog(onDismiss: () -> Unit) {
     // Whether Update now installs without Android's question here, as far as the installed app
     // says; read again when the install permission may have changed.
     var silent by remember { mutableStateOf(false) }
-    LaunchedEffect(allowed) { silent = runCatching { SelfInstaller.canUpdateSilently(context) }.getOrDefault(false) }
+    LaunchedEffect(allowed) { silent = runCatchingCancellable { SelfInstaller.canUpdateSilently(context) }.getOrDefault(false) }
     // Downloads and a save to a folder pause for the install, which ends the process: said before
     // Update now is pressed. Collected so the line follows them.
     val downloads by OfflineDownloads.active.collectAsStateWithLifecycle()

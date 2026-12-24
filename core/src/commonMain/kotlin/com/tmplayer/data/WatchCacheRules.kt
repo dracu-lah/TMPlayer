@@ -143,10 +143,10 @@ class WatchCacheRules(
         inFlight += ids
         try {
             for ((item, fileId) in pieces) {
-                val kept = runCatching { settings.isKeptDownload(item.chatId, item.messageId) }.getOrDefault(false)
+                val kept = runCatchingCancellable { settings.isKeptDownload(item.chatId, item.messageId) }.getOrDefault(false)
                 // A download is not cache and must never be recorded as it: the next claim would
                 // delete a video the viewer chose to keep.
-                if (!kept) { val _ = runCatching { settings.rememberCachedVideo(item.copy(fileId = fileId), chatTitle) } }
+                if (!kept) { val _ = runCatchingCancellable { settings.rememberCachedVideo(item.copy(fileId = fileId), chatTitle) }.logFailure("WatchCacheRules", "settings.rememberCachedVideo") }
             }
             when (val current = rule()) {
                 CacheRule.OneVideo -> evictAllBut(ids)
@@ -182,7 +182,7 @@ class WatchCacheRules(
     suspend fun evictAllBut(keepFileIds: Set<Int>): Unit = owned { evictAllButOwned(keepFileIds) }
 
     private suspend fun evictAllButOwned(keepFileIds: Set<Int>) {
-        val cached = runCatching { settings.cachedVideosNow() }.getOrDefault(emptyList())
+        val cached = runCatchingCancellable { settings.cachedVideosNow() }.getOrDefault(emptyList())
         if (cached.isEmpty()) return
         val busyNow = busy()
         val playingNow = if (sparePlaying) playing() else emptySet()
@@ -199,7 +199,7 @@ class WatchCacheRules(
                 if (record.fileId in busyNow || record.fileId in inFlight || record.fileId in playingNow) continue
                 // After the lookup, which suspends.
                 if (!mayAct(ownerNow())) return
-                val _ = runCatching { settings.forgetCachedVideo(record.chatId, record.messageId) }
+                val _ = runCatchingCancellable { settings.forgetCachedVideo(record.chatId, record.messageId) }.logFailure("WatchCacheRules", "settings.forgetCachedVideo")
                 continue
             }
             if (fileId in keepFileIds) continue
@@ -229,7 +229,7 @@ class WatchCacheRules(
     suspend fun evictOverCap(capBytes: Long, keepFileIds: Set<Int>): Long = owned { evictOverCapOwned(capBytes, keepFileIds) }
 
     private suspend fun evictOverCapOwned(capBytes: Long, keepFileIds: Set<Int>): Long {
-        val cached = runCatching { settings.cachedVideosNow() }.getOrDefault(emptyList())
+        val cached = runCatchingCancellable { settings.cachedVideosNow() }.getOrDefault(emptyList())
         if (cached.isEmpty()) return 0L
         val kept = kept() ?: return 0L
         val spared = (busy() + playing() + inFlight.toSet() + kept.fileIds + keepFileIds).toMutableSet()
@@ -326,9 +326,9 @@ class WatchCacheRules(
         // A download with a path is in the Downloads folder, not in TDLib's: TDLib was told to let
         // go of it, so it has no path to give, and asking would make the sweep give up every time.
         // A list that cannot be read is not an empty one: its videos would all look like strays.
-        val history = runCatching { settings.downloadHistory.first() }.getOrNull()
-        val cached = history?.let { runCatching { settings.cachedVideosNow() }.getOrNull() }
-        val queued = cached?.let { runCatching { settings.downloadQueueNow() }.getOrNull() }
+        val history = runCatchingCancellable { settings.downloadHistory.first() }.getOrNull()
+        val cached = history?.let { runCatchingCancellable { settings.cachedVideosNow() }.getOrNull() }
+        val queued = cached?.let { runCatchingCancellable { settings.downloadQueueNow() }.getOrNull() }
         if (history == null || cached == null || queued == null) return@withContext skipped("a list could not be read", capped)
         val records = history.filter { it.localPath == null } + cached
         // Resolved against this session. A saved id that cannot be proven would leave the video
@@ -343,12 +343,12 @@ class WatchCacheRules(
             }
             addAll(busy())
         }.distinct()
-        val accounted = known.mapNotNull { runCatching { td.localPathAnyway(it) }.getOrNull() }
+        val accounted = known.mapNotNull { runCatchingCancellable { td.localPathAnyway(it) }.getOrNull() }
         if (accounted.size != known.size) return@withContext skipped("a known file has no path", capped)
 
         // Asked last, after the slow resolving above, so a video opened while that ran is spared.
         // Best effort: a path TDLib will not give yet is covered by the age rule below.
-        val open = playing().mapNotNull { runCatching { td.localPathAnyway(it) }.getOrNull() }
+        val open = playing().mapNotNull { runCatchingCancellable { td.localPathAnyway(it) }.getOrNull() }
         val settled = now() - STRAY_MIN_AGE_MS
         var freed = capped
         // Another profile opened while the records were resolved: its folder and its records are
@@ -383,7 +383,7 @@ class WatchCacheRules(
         val busyNow = busy()
         val playingNow = if (sparePlaying) playing() else emptySet()
         var freed = 0L
-        for (record in runCatching { settings.cachedVideosNow() }.getOrDefault(emptyList())) {
+        for (record in runCatchingCancellable { settings.cachedVideosNow() }.getOrDefault(emptyList())) {
             if (!mayAct(owner)) return@withContext freed
             val fileId = resolve(record)
             // After the lookup, which suspends: never the next profile's file of that id.
@@ -392,7 +392,7 @@ class WatchCacheRules(
             if ((record.chatId to record.messageId) in keptMessages) continue
             if (fileId == null) {
                 // As in [evictAllBut]: nothing deleted, the sweep below may take it.
-                if (record.fileId !in inFlight) { val _ = runCatching { settings.forgetCachedVideo(record.chatId, record.messageId) } }
+                if (record.fileId !in inFlight) { val _ = runCatchingCancellable { settings.forgetCachedVideo(record.chatId, record.messageId) }.logFailure("WatchCacheRules", "settings.forgetCachedVideo") }
                 continue
             }
             if (fileId in keptIds || fileId in busyNow || fileId in playingNow) continue
@@ -442,8 +442,8 @@ class WatchCacheRules(
      * file, under the id the message answers with now, so it is asked for beside the stored one.
      */
     private suspend fun kept(): Kept? {
-        val history = runCatching { settings.downloadHistory.first() }.getOrNull() ?: return null
-        val queued = runCatching { settings.downloadQueueNow() }.getOrNull() ?: return null
+        val history = runCatchingCancellable { settings.downloadHistory.first() }.getOrNull() ?: return null
+        val queued = runCatchingCancellable { settings.downloadQueueNow() }.getOrNull() ?: return null
         // All at once: an unanswered question costs its time limit once, not once a row.
         val proven = coroutineScope {
             history.filter { it.localPath == null }.map { async { resolve(it) } }.awaitAll()
@@ -460,13 +460,13 @@ class WatchCacheRules(
      * record without touching the file. True when that is what happened.
      */
     private suspend fun forgetIfDownloaded(record: ResumeRecord): Boolean {
-        val downloaded = runCatching { settings.isKeptDownload(record.chatId, record.messageId) }.getOrDefault(false)
-        if (downloaded) { val _ = runCatching { settings.forgetCachedVideo(record.chatId, record.messageId) } }
+        val downloaded = runCatchingCancellable { settings.isKeptDownload(record.chatId, record.messageId) }.getOrDefault(false)
+        if (downloaded) { val _ = runCatchingCancellable { settings.forgetCachedVideo(record.chatId, record.messageId) }.logFailure("WatchCacheRules", "settings.forgetCachedVideo") }
         return downloaded
     }
 
     private suspend fun bytesOf(fileId: Int): Long =
-        runCatching { td.localDownloadedBytes(fileId) }.getOrDefault(0L)
+        runCatchingCancellable { td.localDownloadedBytes(fileId) }.getOrDefault(0L)
 
     /** Deletes, then forgets the record only if the bytes really went. Returns the bytes freed. */
     private suspend fun deleteAndForget(record: ResumeRecord, fileId: Int): Long {
@@ -475,9 +475,9 @@ class WatchCacheRules(
         val held = bytesOf(fileId)
         // Again after the read, which suspends: the live client may be the next profile's by now.
         if (!mayAct(ownerNow())) return 0L
-        val _ = runCatching { td.deleteFile(fileId) }
+        val _ = runCatchingCancellable { td.deleteFile(fileId) }.logFailure("WatchCacheRules", "deleteFile")
         if (bytesOf(fileId) > 0) return 0L
-        val _ = runCatching { settings.forgetCachedVideo(record.chatId, record.messageId) }
+        val _ = runCatchingCancellable { settings.forgetCachedVideo(record.chatId, record.messageId) }.logFailure("WatchCacheRules", "settings.forgetCachedVideo")
         return held
     }
 

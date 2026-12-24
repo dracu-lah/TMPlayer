@@ -28,6 +28,8 @@ import com.tmplayer.data.DownloadTree
 import com.tmplayer.data.ResumeRecord
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.StorageRelocationPlan
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.data.startForegroundServiceCompat
 import com.tmplayer.ui.components.ChoiceLine
 import com.tmplayer.ui.components.ChoiceList
@@ -107,10 +109,10 @@ internal fun DownloadLocationRow(onMoved: () -> Unit, modifier: Modifier = Modif
     }
     // A card put back finishes a move that was waiting for it; one still out is shown on the row.
     LaunchedEffect(volumesTick) {
-        val _ = runCatching {
+        val _ = runCatchingCancellable {
             DownloadRelocation.resumePending(context, settings)
             waiting = DownloadRelocation.waitingFor(context, settings)
-        }
+        }.logFailure("DownloadLocationSettings", "DownloadRelocation.resumePending")
     }
 
     val onTree = tree != null
@@ -368,7 +370,7 @@ private suspend fun planTreeChange(
         DownloadTree.releaseUnused(context, settings)
         return@withContext TreePlan.Refused { it.storageAndroidFolderNotWritable(label) }
     }
-    val records = runCatching { settings.downloadsNow() }.getOrDefault(emptyList())
+    val records = runCatchingCancellable { settings.downloadsNow() }.getOrDefault(emptyList())
     val moving = DownloadRelocation.toMove(context, records, DownloadRelocation.Destination.Tree(picked))
     val existingBytes = sizeOf(moving)
     val free = DownloadTree.freeBytes(picked)
@@ -383,7 +385,7 @@ private suspend fun planTreeChange(
  */
 private suspend fun planLocationChange(context: Context, settings: SettingsStore, volume: AndroidStorage.Volume): LocationPlan =
     withContext(Dispatchers.IO) {
-        val records = runCatching { settings.downloadsNow() }.getOrDefault(emptyList())
+        val records = runCatchingCancellable { settings.downloadsNow() }.getOrDefault(emptyList())
         val root = volume.root
         if (root == null) {
             val moving = DownloadRelocation.toMove(context, records, DownloadRelocation.Destination.Internal)

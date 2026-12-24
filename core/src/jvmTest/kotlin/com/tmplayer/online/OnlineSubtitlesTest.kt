@@ -3,6 +3,7 @@ package com.tmplayer.online
 import com.tmplayer.platform.LogSink
 import com.tmplayer.platform.Logger
 import kotlinx.coroutines.runBlocking
+import kotlin.coroutines.cancellation.CancellationException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -30,10 +31,14 @@ class OnlineSubtitlesTest {
             routes.getOrPut(pathPart) { ArrayDeque() }.addAll(responses)
         }
 
+        /** A request whose caller goes away while it is on its way. */
+        var cancelledPath: String? = null
+
         fun count(pathPart: String) = requests.count { pathPart in it.url }
 
         override suspend fun send(request: HttpRequest): HttpResponse {
             requests += request
+            if (cancelledPath?.let { it in request.url } == true) throw CancellationException("dialog closed")
             val route = routes.entries.firstOrNull { request.url.contains(it.key) }
                 ?: error("unexpected request ${request.method} ${request.url}")
             return route.value.removeFirstOrNull() ?: error("no answer left for ${route.key}")
@@ -513,6 +518,15 @@ class OnlineSubtitlesTest {
         o.signOut()
         assertEquals("DELETE", http.requests.last().method)
         assertEquals(OnlineStatus.SignedOut, o.status())
+        assertFalse(store.now.signedIn)
+    }
+
+    @Test
+    fun `sign out forgets the account when the dialog closes during logout`() = runBlocking {
+        val o = online()
+        signIn(o)
+        http.cancelledPath = "/logout"
+        assertTrue(runCatching { o.signOut() }.exceptionOrNull() is CancellationException)
         assertFalse(store.now.signedIn)
     }
 

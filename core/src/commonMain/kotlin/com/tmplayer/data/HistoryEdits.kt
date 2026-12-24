@@ -283,6 +283,6 @@ object HistoryEdits {
     }
 
     internal suspend fun pushLater(settings: SettingsStore, changed: Boolean) {
-        if (changed && runCatching { settings.resumeSyncNow() }.getOrDefault(false)) ResumeSync.pushSoon(settings)
+        if (changed && runCatchingCancellable { settings.resumeSyncNow() }.getOrDefault(false)) ResumeSync.pushSoon(settings)
     }
 }

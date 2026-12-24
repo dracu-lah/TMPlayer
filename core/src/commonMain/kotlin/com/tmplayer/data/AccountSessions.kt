@@ -138,13 +138,13 @@ object AccountSessions {
      * no change), handed out only when it is [owner]'s and no switch is under way.
      */
     private suspend fun ownSession(owner: AccountStamp): TdlClient? {
-        val session = runCatching { Td.awaitAuthorizedSession() }.getOrNull() ?: return null
+        val session = runCatchingCancellable { Td.awaitAuthorizedSession() }.getOrNull() ?: return null
         return session.client.takeIf { session.owner == owner && OwnedSessions.mayAct(owner) }
     }
 
     /** The account's sessions, or the reason they could not be read. */
     suspend fun load(): Result<List<AccountSession>> {
-        val td = runCatching { Td.awaitAuthorizedSession().client }.getOrElse { return Result.failure(it) }
+        val td = runCatchingCancellable { Td.awaitAuthorizedSession().client }.getOrElse { return Result.failure(it) }
         return when (val result = td.getActiveSessions()) {
             // TMPlayer's own sessions only (user, 2026-10-19): the page is about where this app is
             // signed in, not every Telegram app on the account. Told apart by the API id the app

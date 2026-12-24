@@ -1,5 +1,6 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.ToastKind
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
@@ -879,7 +880,7 @@ private fun KidsChatsDialog(
     val s = LocalStrings.current
     val scope = rememberCoroutineScope()
     val every by produceState(initialValue = chatList, chatList) {
-        val remembered = runCatching { settings.cachedChatSnapshot() }.getOrNull().orEmpty()
+        val remembered = runCatchingCancellable { settings.cachedChatSnapshot() }.getOrNull().orEmpty()
         value = (chatList + remembered).distinctBy { it.id }
     }
     TmAlertDialog(
