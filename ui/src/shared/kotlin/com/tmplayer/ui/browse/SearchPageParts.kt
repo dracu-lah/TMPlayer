@@ -192,7 +192,7 @@ private fun SearchFolderChip(folder: ChatFolderSummary?, folders: List<ChatFolde
         TmFilterChip(
             selected = folder != null,
             onClick = { if (folder != null) onFolder(null) else open = true },
-            label = { Text(folder?.title ?: s.searchFolder, maxLines = 1) },
+            label = { Text(folder?.title ?: s.searchFolder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             leadingIcon = if (folder == null) {
                 null
             } else {
