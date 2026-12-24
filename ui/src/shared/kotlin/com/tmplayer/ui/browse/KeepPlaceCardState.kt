@@ -2,11 +2,13 @@ package com.tmplayer.ui.browse
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import com.tmplayer.data.ResumeSync
 import com.tmplayer.data.SettingsStore
@@ -26,8 +28,12 @@ import kotlinx.coroutines.launch
  * The work goes on the process's own scope: leaving Home with a press on "Yes" does not cancel it.
  */
 @Stable
-class KeepPlaceCardState(private val settings: SettingsStore, private val say: (String) -> Unit) {
-    internal var keep by mutableStateOf(false)
+class KeepPlaceCardState(
+    private val settings: SettingsStore,
+    private val say: (String) -> Unit,
+    kept: MutableState<Boolean> = mutableStateOf(false),
+) {
+    internal var keep by kept
 
     val visible: Boolean get() = keep
 
@@ -60,7 +66,9 @@ class KeepPlaceCardState(private val settings: SettingsStore, private val say: (
  */
 @Composable
 fun rememberKeepPlaceCardState(settings: SettingsStore, eligible: Boolean, say: (String) -> Unit): KeepPlaceCardState {
-    val state = remember(settings) { KeepPlaceCardState(settings, say) }
+    // Saved, so a Home coming back from a folder's page still ends in the card and keeps its place.
+    val kept = rememberSaveable { mutableStateOf(false) }
+    val state = remember(settings, kept) { KeepPlaceCardState(settings, say, kept) }
     val pending by settings.keepPlaceCardPending.collectAsState(initial = false)
     // Once asked to stay for this visit it stays, though the stored flag turns false at once.
     LaunchedEffect(pending, eligible) { if (pending && eligible) state.keep = true }

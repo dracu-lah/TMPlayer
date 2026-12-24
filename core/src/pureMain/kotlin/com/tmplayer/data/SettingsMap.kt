@@ -276,7 +276,7 @@ object SettingsMap {
         row("volume_boost", sub, "settings.volume_boost", PT, onOff("settings.volume_boost") + "settings.sound_untouched")
         // The warning line and the phone's tick when the volume first goes above 100 per cent; the yellow stays when it is off.
         row("volume_warning", sub, "settings.volume_warning", PTD, onOff("settings.volume_warning"))
-        row("night_mode", sub, "settings.night_mode", PT, onOff("settings.night_mode") + "settings.sound_untouched")
+        row("night_mode", sub, "player.quiet_loud_scenes", PT, onOff("settings.night_mode") + "settings.sound_untouched")
         // Drawn only once a delay was set for every video, from the player's sound panel.
         row("sound_delay", sub, "settings.sound_delay", PTD, listOf("settings.sound_delay_detail"), SettingsNeed.State)
         row("online_account", sub, "online.sign_in", PTD, need = SettingsNeed.OnlineSubtitles, drawnAs = listOf("online.sign_out", "online.title"))
