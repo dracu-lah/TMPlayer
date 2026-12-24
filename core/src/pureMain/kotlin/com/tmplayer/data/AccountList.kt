@@ -34,6 +34,11 @@ data class Profile(
     val pinWaitStamp: Long = 0L,
     /** The name the viewer gave the profile on this device (Rename), or null for Telegram's [name]. */
     val label: String? = null,
+    /**
+     * Whether two-step verification was on when the owner was last here: null never looked, 0 off
+     * or unreadable, else the Telegram id it was on for. Only then can the PIN be reset.
+     */
+    val pinReset: Long? = null,
 ) {
     val adopted: Boolean get() = folder == null
     val signedIn: Boolean get() = telegramId != 0L
@@ -192,6 +197,7 @@ object AccountCodec {
                 .put("pinWaitLeftMs", p.pinWaitLeftMs)
                 .put("pinWaitStamp", p.pinWaitStamp)
                 .put("label", p.label ?: JSONObject.NULL)
+                .put("pinReset", p.pinReset)
         }))
         .toString()
 
@@ -235,6 +241,7 @@ object AccountCodec {
             pinWaitLeftMs = p.optLong("pinWaitLeftMs", 0L).coerceIn(0L, ProfilePin.WAIT_MS),
             pinWaitStamp = p.optLong("pinWaitStamp", 0L),
             label = text(p, "label")?.let(AccountRules::cleanLabel),
+            pinReset = pinResetOf(p),
         )
     }
 
@@ -246,6 +253,14 @@ object AccountCodec {
         val value = json.opt("pin")
         if (value == null || value == JSONObject.NULL) return null
         return (value as? String)?.takeIf { it.isNotBlank() && it.length <= PIN_MAX } ?: ProfilePin.DAMAGED
+    }
+
+    /** A missing key or JSON null is never looked; anything but a whole number of 0 or more is off. */
+    private fun pinResetOf(json: JSONObject): Long? = when (val value = json.opt("pinReset")) {
+        null, JSONObject.NULL -> null
+        is Int -> value.toLong().coerceAtLeast(0L)
+        is Long -> value.coerceAtLeast(0L)
+        else -> 0L
     }
 
     /** A string field, or null when it is missing, null or another type. */
@@ -266,9 +281,9 @@ object ProfilePin {
 
     /** [profile] with [pin] set, or cleared for null. False when [pin] is not 4 digits. */
     fun set(profile: Profile, pin: String?): Profile? {
-        if (pin == null) return profile.copy(pin = null, pinFailures = 0, pinWaitLeftMs = 0L, pinWaitStamp = 0L)
+        if (pin == null) return profile.copy(pin = null, pinReset = null, pinFailures = 0, pinWaitLeftMs = 0L, pinWaitStamp = 0L)
         if (!PinHash.isValid(pin)) return null
-        return profile.copy(pin = PinHash.hash(pin), pinFailures = 0, pinWaitLeftMs = 0L, pinWaitStamp = 0L)
+        return profile.copy(pin = PinHash.hash(pin), pinReset = null, pinFailures = 0, pinWaitLeftMs = 0L, pinWaitStamp = 0L)
     }
 
     /** The wait left at [now] ([PinClock] time) from wrong PINs before, 0 when a PIN may be tried. */

@@ -297,4 +297,34 @@ class AccountStoreTest {
         file.writeText("")
         assertNull(testBook(dir).list.value.active?.pin)
     }
+
+    @Test
+    fun `the two-step note is missing until looked, off when unreadable, and survives the file`() {
+        assertNull(AccountCodec.decode(entry(",\"pin\":\"x\""))!!.profiles.single().pinReset)
+        assertNull(AccountCodec.decode(entry(",\"pinReset\":null"))!!.profiles.single().pinReset)
+        for (value in listOf("\"100\"", "-1", "1.5", "[]", "{}", "true")) {
+            assertEquals(value, 0L, AccountCodec.decode(entry(",\"pinReset\":$value"))!!.profiles.single().pinReset)
+        }
+        val kept = AccountCodec.decode(entry(",\"pinReset\":5000000000"))!!
+        assertEquals(5_000_000_000L, AccountCodec.decode(AccountCodec.encode(kept))!!.profiles.single().pinReset)
+    }
+
+    @Test
+    fun `the note is for a PIN profile that is open, for its own account, and a new PIN forgets it`() = runBlocking {
+        val book = testBook(dir)
+        val s = switcher(book)
+        val id = AccountRules.ADOPTED_ID
+        s.noteSignedIn(SignedInAs(id, host.generation, 100L, "Asha", null))
+        s.noteTwoStep(id, true, 100L)
+        assertNull("no PIN", book.list.value.active?.pinReset)
+        s.setPin(id, "1234")
+        s.noteTwoStep(id, true, 101L)
+        assertNull("another account", book.list.value.active?.pinReset)
+        s.noteTwoStep(id, false, 100L)
+        assertEquals(0L, book.list.value.active?.pinReset)
+        s.noteTwoStep(id, true, 100L)
+        assertEquals(100L, book.list.value.active?.pinReset)
+        s.setPin(id, "5678")
+        assertNull(book.list.value.active?.pinReset)
+    }
 }

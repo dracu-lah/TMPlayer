@@ -701,7 +701,8 @@ class GarbageInputTest {
                 AccountCodec.decode("{\"v\":1,\"profiles\":[{\"id\":\"p1\",\"folder\":\"p1\",\"pin\":" + org.json.JSONObject.quote(text) + "}]}")
                     ?.profiles?.firstOrNull()?.let { ProfilePin.check(it, "1234", 0L) }
                 // A stored pin of any text is never "no PIN".
-                val locked = AccountCodec.decode("{\"v\":1,\"profiles\":[{\"id\":\"p1\",\"folder\":\"p1\",\"pin\":" + org.json.JSONObject.quote(text) + "}]}")
+                val locked = AccountCodec.decode("{\"v\":1,\"profiles\":[{\"id\":\"p1\",\"folder\":\"p1\",\"pinReset\":$text,\"pin\":" + org.json.JSONObject.quote(text) + "}]}")
+                    ?: AccountCodec.decode("{\"v\":1,\"profiles\":[{\"id\":\"p1\",\"folder\":\"p1\",\"pin\":" + org.json.JSONObject.quote(text) + "}]}")
                 org.junit.Assert.assertNotNull(locked?.profiles?.firstOrNull()?.pin)
             }
             survive("ResumeSyncDoc.decode", text) { ResumeSyncDoc.decode(text) }
