@@ -188,7 +188,7 @@ internal fun FeaturedCarousel(
         val moving = rememberMotionAllowed()
         // A turn slides on the hero's spring; with motion off it lands at once.
         val turn: FiniteAnimationSpec<Float> = if (moving) Motion.HeroTurn else snap()
-        // The dwell's clock ticks a pixel of the dot's fill at a time ([HeroDwell]), not per frame:
+        // The dwell's clock ticks two pixels of the dot's fill at a time ([HeroDwell]), not per frame:
         // between two ticks nothing changes, so Home draws no frame at all (a per-frame animation kept
         // the GPU at full load).
         val progress = remember { mutableFloatStateOf(0f) }

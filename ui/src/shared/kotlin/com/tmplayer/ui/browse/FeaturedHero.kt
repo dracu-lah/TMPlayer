@@ -553,7 +553,7 @@ private const val OFF_ALPHA = 0.32f
 private val DOT_SIZE = 6.dp
 private val PILL_WIDTH get() = HERO_DOT_PILL_WIDTH
 
-/** The page up's pill, which the dwell fills; [heroDwellStepMs] steps it a pixel at a time. */
+/** The page up's pill, which the dwell fills; [heroDwellStepMs] steps it a pixel or two at a time. */
 internal val HERO_DOT_PILL_WIDTH = 24.dp
 
 /** [HERO_DOT_PILL_WIDTH] on a television. */
