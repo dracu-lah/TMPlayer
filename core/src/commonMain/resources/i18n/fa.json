@@ -1587,8 +1587,7 @@
     "see_all_count": "{count, plural, one {# ویدیو} other {# ویدیو}}",
     "see_all_count_at_least": "{count, plural, one {+# ویدیو} other {+# ویدیو}}",
     "see_all_row": "دیدن همهٔ {row}",
-    "small_left_out": "ویدیوهای کمتر از {size} کنار گذاشته می‌شوند. کوچک‌ترین اندازه را در تنظیمات تغییر دهید.",
-    "updating": "در حال به‌روزرسانی"
+    "small_left_out": "ویدیوهای کمتر از {size} کنار گذاشته می‌شوند. کوچک‌ترین اندازه را در تنظیمات تغییر دهید."
   },
   "install": {
     "appimage": "AppImage",

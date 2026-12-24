@@ -1587,8 +1587,7 @@
     "see_all_count": "{count, plural, other {# 部影片}}",
     "see_all_count_at_least": "{count, plural, other {#+ 部影片}}",
     "see_all_row": "查看全部{row}",
-    "small_left_out": "小於 {size} 的影片已略過。請在「設定」中變更最小大小。",
-    "updating": "更新中"
+    "small_left_out": "小於 {size} 的影片已略過。請在「設定」中變更最小大小。"
   },
   "install": {
     "appimage": "AppImage",

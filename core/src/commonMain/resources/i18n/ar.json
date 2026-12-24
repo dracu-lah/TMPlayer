@@ -1587,8 +1587,7 @@
     "see_all_count": "{count, plural, zero {لا فيديوهات} one {فيديو واحد} two {فيديوهان} few {# فيديوهات} many {# فيديو} other {# فيديو}}",
     "see_all_count_at_least": "{count, plural, zero {لا فيديوهات} one {فيديو واحد أو أكثر} two {فيديوهان أو أكثر} few {#+ فيديوهات} many {#+ فيديو} other {#+ فيديو}}",
     "see_all_row": "عرض كل {row}",
-    "small_left_out": "الفيديوهات الأصغر من {size} مستبعدة. غيّر أصغر حجم من الإعدادات.",
-    "updating": "جارٍ التحديث"
+    "small_left_out": "الفيديوهات الأصغر من {size} مستبعدة. غيّر أصغر حجم من الإعدادات."
   },
   "install": {
     "appimage": "AppImage",

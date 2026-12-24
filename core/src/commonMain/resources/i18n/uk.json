@@ -1587,8 +1587,7 @@
     "see_all_count": "{count, plural, one {# відео} few {# відео} many {# відео} other {# відео}}",
     "see_all_count_at_least": "{count, plural, one {#+ відео} few {#+ відео} many {#+ відео} other {#+ відео}}",
     "see_all_row": "Показати все: {row}",
-    "small_left_out": "Відео менші за {size} не показуються. Змініть найменший розмір у налаштуваннях.",
-    "updating": "Оновлення"
+    "small_left_out": "Відео менші за {size} не показуються. Змініть найменший розмір у налаштуваннях."
   },
   "install": {
     "appimage": "AppImage",

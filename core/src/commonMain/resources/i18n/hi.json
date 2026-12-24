@@ -1587,8 +1587,7 @@
     "see_all_count": "{count, plural, one {# वीडियो} other {# वीडियो}}",
     "see_all_count_at_least": "{count, plural, one {#+ वीडियो} other {#+ वीडियो}}",
     "see_all_row": "सभी {row} देखें",
-    "small_left_out": "{size} से छोटे वीडियो छोड़ दिए गए हैं। सबसे छोटा आकार सेटिंग में बदलें।",
-    "updating": "अपडेट हो रहा है"
+    "small_left_out": "{size} से छोटे वीडियो छोड़ दिए गए हैं। सबसे छोटा आकार सेटिंग में बदलें।"
   },
   "install": {
     "appimage": "AppImage",

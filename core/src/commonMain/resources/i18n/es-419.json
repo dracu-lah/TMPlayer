@@ -1587,8 +1587,7 @@
     "see_all_count": "{count, plural, one {# video} many {# de videos} other {# videos}}",
     "see_all_count_at_least": "{count, plural, one {#+ video} many {#+ de videos} other {#+ videos}}",
     "see_all_row": "Ver todo {row}",
-    "small_left_out": "Los videos de menos de {size} no aparecen. Cambia el tamaño mínimo en Configuración.",
-    "updating": "Actualizando"
+    "small_left_out": "Los videos de menos de {size} no aparecen. Cambia el tamaño mínimo en Configuración."
   },
   "install": {
     "appimage": "AppImage",

@@ -1587,8 +1587,7 @@
     "see_all_count": "{count, plural, other {# video}}",
     "see_all_count_at_least": "{count, plural, other {#+ video}}",
     "see_all_row": "Xem tất cả {row}",
-    "small_left_out": "Video dưới {size} bị loại. Hãy đổi kích thước nhỏ nhất trong Cài đặt.",
-    "updating": "Đang cập nhật"
+    "small_left_out": "Video dưới {size} bị loại. Hãy đổi kích thước nhỏ nhất trong Cài đặt."
   },
   "install": {
     "appimage": "AppImage",

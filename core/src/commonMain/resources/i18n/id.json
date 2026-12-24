@@ -1587,8 +1587,7 @@
     "see_all_count": "{count, plural, other {# video}}",
     "see_all_count_at_least": "{count, plural, other {#+ video}}",
     "see_all_row": "Lihat semua {row}",
-    "small_left_out": "Video di bawah {size} tidak ditampilkan. Ubah ukuran terkecil di Pengaturan.",
-    "updating": "Memperbarui"
+    "small_left_out": "Video di bawah {size} tidak ditampilkan. Ubah ukuran terkecil di Pengaturan."
   },
   "install": {
     "appimage": "AppImage",

@@ -1587,8 +1587,7 @@
     "see_all_count": "{count, plural, one {# video} other {# video}}",
     "see_all_count_at_least": "{count, plural, one {#+ video} other {#+ video}}",
     "see_all_row": "Tümünü gör: {row}",
-    "small_left_out": "{size} altındaki videolar çıkarıldı. En küçük boyutu Ayarlar'dan değiştir.",
-    "updating": "Güncelleniyor"
+    "small_left_out": "{size} altındaki videolar çıkarıldı. En küçük boyutu Ayarlar'dan değiştir."
   },
   "install": {
     "appimage": "AppImage",
