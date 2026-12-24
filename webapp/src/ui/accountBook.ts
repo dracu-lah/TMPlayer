@@ -8,9 +8,10 @@
 //   back to an older build still finds it. Any other profile has a folder name, and its storage is
 //   named after it (`tmplayer-<folder>`, keys `@<folder>:<key>`).
 // - With one profile nothing changes: no picker, the same names.
-// - The book is outside data (localStorage, hand edits, an older build): it is read through a
-//   schema, a profile that does not hold up is left out, and a book that does not is the adopted
-//   profile alone, the state of the version before.
+// - The book is outside data (localStorage, hand edits, an older build): it is read field by field
+//   through a schema, a damaged field falls back to its default (a damaged PIN stays a PIN that
+//   nothing matches), a profile without a usable id is left out, and a book that does not hold up is
+//   the adopted profile alone, the state of the version before.
 // - A write is tagged with the profile and the page's generation, and dropped once either changed.
 import * as z from 'zod/mini'
 
@@ -66,16 +67,35 @@ const PIN = z.object({
     rounds: z.number().check(z.int(), z.gte(1000), z.lte(10_000_000)),
 })
 
-const PROFILE = z.object({
-    id: z.string().check(z.maxLength(12)),
-    name: z._default(z.string().check(z.maxLength(400)), ''),
-    userId: z._default(z.nullable(z.number().check(z.int(), z.gt(0))), null),
-    state: z._default(z.enum(['ok', 'adding', 'attention']), 'ok'),
-    pin: z._default(z.nullable(PIN), null),
-    fails: z._default(z.number().check(z.int(), z.gte(0), z.lte(1000)), 0),
-    lockedUntil: z._default(z.number().check(z.gte(0)), 0),
-    added: z._default(z.number().check(z.gte(0)), 0),
-})
+/**
+ * What a stored PIN that does not hold up reads as: a PIN that no digits match (its hash is not
+ * base64), so the profile stays locked. It passes the schema, so it survives a write and a read.
+ */
+export const DAMAGED_PIN: Pin = { salt: 'damaged0', hash: 'damaged-damaged0', rounds: 1000 }
+
+/** One field of a stored profile: a missing or damaged one is `fallback`, never the loss of the profile (its PIN with it). */
+const or = <T>(schema: z.ZodMiniType<T>, value: unknown, fallback: T): T => {
+    const read = z.safeParse(schema, value)
+    return read.success ? read.data : fallback
+}
+
+/** A stored profile, or null when it has no id to keep it by. A PIN that is there but damaged locks. */
+function readProfile(entry: unknown): Profile | null {
+    if (typeof entry !== 'object' || entry === null) return null
+    const e = entry as Record<string, unknown>
+    if (typeof e.id !== 'string' || !validId(e.id)) return null
+    return {
+        id: e.id,
+        name: cleanName(or(z.string().check(z.maxLength(400)), e.name, '')),
+        userId: or(z.nullable(z.number().check(z.int(), z.gt(0))), e.userId, null),
+        state: or(z.enum(['ok', 'adding', 'attention']), e.state, 'ok'),
+        // Only no PIN at all (absent, or the null this app writes) is no PIN.
+        pin: e.pin === undefined || e.pin === null ? null : or(PIN, e.pin, DAMAGED_PIN),
+        fails: or(z.number().check(z.int(), z.gte(0), z.lte(1000)), e.fails, 0),
+        lockedUntil: or(z.number().check(z.gte(0)), e.lockedUntil, 0),
+        added: or(z.number().check(z.gte(0)), e.added, 0),
+    }
+}
 
 export const validId = (id: string) => id === ADOPTED || FOLDER.test(id)
 
@@ -103,10 +123,10 @@ export function readBook(text: string | null | undefined): Book {
     const profiles: Profile[] = []
     const seen = new Set<string>()
     for (const entry of list.slice(0, 20)) {
-        const ok = z.safeParse(PROFILE, entry)
-        if (!ok.success || !validId(ok.data.id) || seen.has(ok.data.id)) continue
-        seen.add(ok.data.id)
-        profiles.push({ ...ok.data, name: cleanName(ok.data.name) })
+        const profile = readProfile(entry)
+        if (!profile || seen.has(profile.id)) continue
+        seen.add(profile.id)
+        profiles.push(profile)
         if (profiles.length === MAX_PROFILES) break
     }
     if (!profiles.length) return defaultBook()
