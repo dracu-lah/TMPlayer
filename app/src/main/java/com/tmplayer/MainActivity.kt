@@ -505,8 +505,9 @@ class MainActivity : FragmentActivity() {
         // The launch splash, before super.onCreate (the library swaps the theme back to
         // Theme.TMPlayer there). Nothing holds it: it leaves on the first frame of the app, never on
         // TDLib or the network, so what the viewer waits on is drawn behind it (HomeCache's rows).
-        installSplashScreen()
+        val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
+        com.tmplayer.ui.start.handOverSplash(splash, this)
         if (Updates.viaStore) com.tmplayer.data.Store.updates.attach(storeUpdateLauncher)
         // `--ez lowend true` on a debug build: the low-end device verdict, short of memory and of
         // storage, so the setup step, the Settings card and the hint can be seen anywhere (CP68).
