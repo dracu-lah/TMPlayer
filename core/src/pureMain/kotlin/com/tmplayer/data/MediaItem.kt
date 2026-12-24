@@ -163,6 +163,8 @@ data class MediaItem(
     // threads may both work one out the first time; the answer is the same, so either may stay.
     // Volatile, so a list such as [qualityTags] is seen whole on another thread.
     @Volatile private var splitPieceRead: Any? = null
+    /** What the list of versions reads off the names ([VersionChoices]), kept like the rest. */
+    @Volatile internal var rowFactsRead: Any? = null
     @Volatile private var qualityTagsRead: List<String>? = null
     @Volatile private var nameForParsingRead: String? = null
     @Volatile private var parsedNameRead: ParsedName? = null
