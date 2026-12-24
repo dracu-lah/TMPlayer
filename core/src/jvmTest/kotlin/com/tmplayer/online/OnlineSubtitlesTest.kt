@@ -209,6 +209,20 @@ class OnlineSubtitlesTest {
     }
 
     @Test
+    fun `the picker keeps the right episode above a far more downloaded wrong one`() = runBlocking {
+        val o = online()
+        http.on(
+            "/subtitles",
+            page(
+                hit(1, release = "Night.Sky.S01E03.1080p.WEB", downloads = 9_000),
+                hit(2, release = "Night.Sky.S01E02.1080p.WEB", downloads = 500),
+            ),
+        )
+        val grouped = OnlineSubtitles.groupByLanguage(o.search(episode).hits, order = listOf("en"))
+        assertEquals(listOf("2", "1"), grouped.single().second.map { it.id })
+    }
+
+    @Test
     fun `a release group named like the show is not the show, and the exact title outranks a longer one`() = runBlocking {
         val o = online()
         // The list a real search for Loki S01E04 gave on the phone, in OpenSubtitles' own order.

@@ -1001,8 +1001,9 @@ class OnlineSubtitles(
         }
 
         /**
-         * Groups [hits] by normalized language code, placing languages in [order] first and sorting
-         * hash matches ("Fits this file") ahead of other hits within each group.
+         * Groups [hits] by normalized language code, placing languages in [order] first. Within a
+         * group hash matches ("Fits this file") lead and the rest keep the order they came in,
+         * which is [search]'s: the right title and episode before the more downloaded one.
          */
         fun groupByLanguage(
             hits: List<SubtitleHit>,
@@ -1018,7 +1019,7 @@ class OnlineSubtitles(
             return byLang.entries
                 .sortedWith(compareBy<Map.Entry<String, MutableList<SubtitleHit>>> { rank[it.key] ?: Int.MAX_VALUE }.thenBy { languageName(it.key) })
                 .map { (code, list) ->
-                    code to list.sortedWith(compareByDescending<SubtitleHit> { it.hashMatch }.thenByDescending { it.downloads })
+                    code to list.sortedByDescending { it.hashMatch }
                 }
         }
 
