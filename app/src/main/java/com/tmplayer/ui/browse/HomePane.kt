@@ -964,7 +964,7 @@ internal fun HomePane(
                             is HomeRow.Listed -> { { onSeeList(row.listId) } }
                             is HomeRow.Chat -> { { if (!touch) HomeChannelReturn.seeAll = row.key; onOpenChat(row.chatId) } }
                             is HomeRow.Recent, is HomeRow.FolderVideos -> { { seeAllKey = row.key } }
-                            is HomeRow.NewEpisodes, is HomeRow.MyChannels, is HomeRow.Folders -> null
+                            is HomeRow.NewEpisodes, is HomeRow.Unwatched, is HomeRow.MyChannels, is HomeRow.Folders -> null
                         }?.takeIf { row.hasMore || row is HomeRow.Listed }
                         // On a television "See all" is the row's last tile, where Right past the last
                         // video lands, as a television's rows end (user, 2026-10-28); a phone keeps it
@@ -1162,6 +1162,7 @@ internal fun HomePane(
                                     }
                                 }
                                 is HomeRow.FolderVideos -> ShelfRows(row.entries, watch, touch, isFirst, first, chatTitle, onPlay, onHoldMedia, start, end, rowTiles, seeAllEnd, endClearance = rowEndClearance, tileFocus = ::tileFocus) { opened.open(it) }
+                                is HomeRow.Unwatched -> ShelfRows(row.entries, watch, touch, isFirst, first, chatTitle, onPlay, onHoldMedia, start, end, rowTiles, seeAllEnd, endClearance = rowEndClearance, tileFocus = ::tileFocus) { opened.open(it) }
                                 is HomeRow.Chat -> ShelfRows(row.entries, watch, touch, isFirst, first, { row.title }, onPlay, onHoldMedia, start, end, rowTiles, seeAllEnd, endClearance = rowEndClearance, tileFocus = ::tileFocus) { opened.open(it) }
                                 is HomeRow.Recent -> if (row.noneChosen) {
                                     com.tmplayer.ui.browse.HomeNoneChosenCard(

@@ -254,7 +254,7 @@ fun HomePage(state: ShellState, chats: ChatListViewModel) {
                     is HomeRow.Chat -> model.request(row.chatId)
                     is HomeRow.Recent -> model.requestRecent()
                     is HomeRow.FolderVideos -> model.folderShown(row.folderId)
-                    is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes, is HomeRow.MyChannels, is HomeRow.Folders -> Unit
+                    is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes, is HomeRow.Unwatched, is HomeRow.MyChannels, is HomeRow.Folders -> Unit
                 }
             },
             onRowSeen = { row ->
@@ -262,7 +262,7 @@ fun HomePage(state: ShellState, chats: ChatListViewModel) {
                     is HomeRow.Chat -> model.rowShown(row.chatId)
                     is HomeRow.Recent -> model.requestRecent()
                     is HomeRow.FolderVideos -> model.folderShown(row.folderId)
-                    is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes, is HomeRow.MyChannels, is HomeRow.Folders -> Unit
+                    is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.NewEpisodes, is HomeRow.Unwatched, is HomeRow.MyChannels, is HomeRow.Folders -> Unit
                 }
             },
             onRowLeft = { row ->
@@ -598,7 +598,7 @@ internal fun HomeRowsView(
                                 // Every loaded row opens as a page of its own.
                                 onSeeAll = when {
                                     row is HomeRow.Listed -> ({ state.openList = row.listId })
-                                    row is HomeRow.MyChannels || row is HomeRow.Folders -> null
+                                    row is HomeRow.MyChannels || row is HomeRow.Folders || row is HomeRow.Unwatched -> null
                                     loaded && !(row is HomeRow.Recent && row.noneChosen) -> ({ openRow = row.key })
                                     else -> null
                                 },
@@ -665,6 +665,7 @@ internal fun HomeRowsView(
                                 }
                                 is HomeRow.Chat -> ShelfStrips(state, side, sizes, row.entries, { row.title }) { openSeries = it }
                                 is HomeRow.FolderVideos -> ShelfStrips(state, side, sizes, row.entries, { titles[it].orEmpty() }) { openSeries = it }
+                                is HomeRow.Unwatched -> ShelfStrips(state, side, sizes, row.entries, { titles[it].orEmpty() }) { openSeries = it }
                                 is HomeRow.Recent -> if (row.noneChosen) {
                                     com.tmplayer.ui.browse.HomeNoneChosenCard(start = side, end = side)
                                 } else {
@@ -815,6 +816,7 @@ private fun RowPage(
                     is HomeRow.Chat -> shelfSections(state, sizes, fedEntries ?: (row.entries + moreEntries), { row.title }, onOpenSeries)
                     is HomeRow.Recent -> shelfSections(state, sizes, fedEntries ?: row.entries, { titles[it].orEmpty() }, onOpenSeries)
                     is HomeRow.FolderVideos -> shelfSections(state, sizes, fedEntries ?: row.entries, { titles[it].orEmpty() }, onOpenSeries)
+                    is HomeRow.Unwatched -> shelfSections(state, sizes, row.entries, { titles[it].orEmpty() }, onOpenSeries)
                     // No See all: every channel is in the row itself.
                     is HomeRow.MyChannels, is HomeRow.Folders -> emptyList()
                 }
@@ -1097,7 +1099,7 @@ private fun HomeRow.title(s: com.tmplayer.i18n.Messages, titles: Map<Long, Strin
 /** How many videos a row holds, as its "See all" says it; null when it cannot tell. */
 private fun HomeRow.countLabel(s: com.tmplayer.i18n.Messages): String? {
     val count = when (this) {
-        is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.Chat, is HomeRow.FolderVideos, is HomeRow.MyChannels, is HomeRow.Folders -> total
+        is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.Chat, is HomeRow.FolderVideos, is HomeRow.MyChannels, is HomeRow.Folders, is HomeRow.Unwatched -> total
         is HomeRow.NewEpisodes -> episodes.size
         is HomeRow.Recent -> entries.size
     }

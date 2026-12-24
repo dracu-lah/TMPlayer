@@ -67,6 +67,8 @@ data class MetaCandidate(
     val tvdbId: String? = null,
     /** The title's runtime in minutes when read off its own page (`movie/{id}` or `tv/{id}`), else null. */
     val runtimeMin: Int? = null,
+    /** [GenreBook] bits, 0 when the provider said nothing. */
+    val genreMask: Long = 0,
 )
 
 private fun enc(text: String): String = formEncode(text)
@@ -74,6 +76,18 @@ private fun enc(text: String): String = formEncode(text)
 /** The objects in [list], skipping anything that is not one. */
 private fun objects(list: JSONArray?): List<JSONObject> =
     if (list == null) emptyList() else (0 until list.length()).mapNotNull { list.optJSONObject(it) }
+
+private fun texts(list: JSONArray?): List<String> =
+    if (list == null) emptyList() else (0 until list.length()).map { list.optString(it) }
+
+/** TMDB's `genre_ids` of a search reply, or the `genres` objects of a title's own page. */
+private fun tmdbGenres(json: JSONObject): Long {
+    val ids = json.optJSONArray("genre_ids")
+    return GenreBook.ofTmdb(
+        if (ids != null) (0 until ids.length()).map { ids.optInt(it) }
+        else objects(json.optJSONArray("genres")).map { it.optInt("id") },
+    )
+}
 
 private fun yearOf(date: String?): Int? = date?.take(4)?.toIntOrNull()?.takeIf { it > 1800 }
 
@@ -410,7 +424,7 @@ class TmdbApi(
         }?.takeIf { !film && it.airDate.isNotBlank() && it.season > 0 }
         val rating = MetaRules.rating(json.optDouble("vote_average", 0.0), json.optInt("vote_count"))
         return MetaExtras(
-            genres = genres,
+            genres = GenreBook.words(genres),
             runtimeMin = runtime,
             seasons = if (film) null else json.optInt("number_of_seasons").takeIf { it > 0 },
             rating = rating,
@@ -467,6 +481,7 @@ class TmdbApi(
         originalLanguage = it.optString("original_language"),
         runtimeMin = it.optInt("runtime").takeIf { r -> r > 0 },
         imdbId = it.optString("imdb_id").takeIf { id -> id.startsWith("tt") },
+        genreMask = tmdbGenres(it),
     )
 
     private fun tvCandidate(it: JSONObject): MetaCandidate {
@@ -482,6 +497,7 @@ class TmdbApi(
             originalLanguage = it.optString("original_language"),
             runtimeMin = runtime,
             imdbId = it.optJSONObject("external_ids")?.optString("imdb_id")?.takeIf { id -> id.startsWith("tt") },
+            genreMask = tmdbGenres(it),
         )
     }
 
@@ -593,6 +609,7 @@ class TvMazeApi(
                 backdropUrl = null,
                 imdbId = json.optJSONObject("externals")?.optString("imdb")?.trim()?.takeIf { IMDB_ID.matches(it) },
                 tvdbId = json.optJSONObject("externals")?.optInt("thetvdb")?.takeIf { it in 1..MAX_TVDB }?.toString(),
+                genreMask = GenreBook.ofNames(texts(json.optJSONArray("genres"))),
             )
         }
     }
@@ -686,7 +703,7 @@ class TvMazeApi(
             val average = json.optJSONObject("rating")?.optDouble("average", 0.0)?.takeIf { !it.isNaN() } ?: 0.0
             val tvmazeScore = if (average > 0.0) MetaRules.rating(average, MetaRules.MIN_VOTES) else null
             MetaExtras(
-                genres = genres,
+                genres = GenreBook.words(genres),
                 runtimeMin = json.optInt("runtime").takeIf { it > 0 } ?: json.optInt("averageRuntime").takeIf { it > 0 },
                 scores = listOfNotNull(tvmazeScore?.let { MetaScore(ScoreSource.TvMaze, it) }),
                 seasons = seasonList.size.takeIf { it > 0 },
@@ -1089,6 +1106,7 @@ class AniListApi(
                     posterUrl = media.optJSONObject("coverImage")?.optString("large")?.ifBlank { null },
                     backdropUrl = media.optString("bannerImage").takeIf { it.startsWith("http") },
                     format = media.optString("format"),
+                    genreMask = GenreBook.ofNames(texts(media.optJSONArray("genres"))),
                 )
             }
         }
@@ -1134,7 +1152,7 @@ class AniListApi(
             // AniList leaves the average out until enough people have scored a title.
             val score = media.optInt("averageScore")
             MetaExtras(
-                genres = genres,
+                genres = GenreBook.words(genres),
                 runtimeMin = media.optInt("duration").takeIf { it > 0 },
                 rating = if (score > 0) MetaRules.rating(score / 10.0, MetaRules.MIN_VOTES) else null,
                 scores = if (score > 0) listOf(MetaScore(ScoreSource.AniList, score.coerceAtMost(100).toDouble())) else emptyList(),
@@ -1194,7 +1212,7 @@ class AniListApi(
         private const val QUERY =
             "query (\$search: String) { Page(perPage: 5) { media(search: \$search, type: ANIME, isAdult: false) { " +
                 "id format seasonYear startDate { year } title { romaji english native } synonyms " +
-                "description(asHtml: false) coverImage { large } bannerImage } } }"
+                "description(asHtml: false) coverImage { large } bannerImage genres } } }"
 
         private const val EPISODES_QUERY =
             "query (\$id: Int) { Media(id: \$id, type: ANIME) { idMal episodes nextAiringEpisode { episode airingAt } " +
@@ -1653,6 +1671,8 @@ class ResolveApi(
                 backdropUrl = backdropUrl,
                 language = "en",
                 originalLanguage = originalLang,
+                genreMask = GenreBook.ofTmdb(obj.optJSONArray("genreIds")?.let { list -> (0 until minOf(list.length(), 32)).map { list.optInt(it) } }.orEmpty()) or
+                    GenreBook.ofNames(texts(obj.optJSONArray("genres")).take(32)),
             )
         }
 

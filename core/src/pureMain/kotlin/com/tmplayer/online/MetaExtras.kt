@@ -178,7 +178,7 @@ data class MetaExtras(
                 MetaAiring(it.optInt("season"), it.optInt("episode"), it.optString("airDate"), it.optString("name"))
             }?.takeIf { it.airDate.isNotBlank() && it.season > 0 }
             MetaExtras(
-                genres = strings("genres"),
+                genres = GenreBook.words(strings("genres")),
                 runtimeMin = json.optInt("runtime").takeIf { it > 0 },
                 seasons = json.optInt("seasons").takeIf { it > 0 },
                 rating = json.optDouble("rating", 0.0).takeIf { it > 0.0 },

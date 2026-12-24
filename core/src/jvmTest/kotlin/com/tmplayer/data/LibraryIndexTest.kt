@@ -35,6 +35,7 @@ class LibraryIndexTest {
 
     @Before
     fun fresh() {
+        LibraryIndex.genresOn = true
         ChatGate.set(null)
         AddedChats.set(AddedChoice(AddedMode.All))
         LibraryIndex.limit = LibraryIndex.MAX
@@ -183,7 +184,7 @@ class LibraryIndexTest {
         assertEquals(listOf(2L), ids(genre))
         assertEquals(mapOf(3 to 1), genre.genres)
         assertEquals(1, genre.withGenre)
-        runBlocking { LibraryIndex.purgeGenres() }
+        LibraryIndex.purgeGenres()
         assertEquals(0, ask().withGenre)
     }
 
@@ -203,7 +204,7 @@ class LibraryIndexTest {
     fun `listing the same page again changes nothing and keeps the genres`() = runBlocking {
         val page = listOf(video(1), episode(2, 1))
         LibraryIndex.note(page)
-        LibraryIndex.setGenres(mapOf("1:1" to 4L), at = 9)
+        LibraryIndex.setGenres(mapOf("1:1" to 4L), at = (System.currentTimeMillis() / 1000).toInt())
         disk.save()
         val first = file.readText()
         LibraryIndex.clear()

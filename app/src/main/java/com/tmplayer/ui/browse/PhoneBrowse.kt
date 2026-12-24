@@ -354,6 +354,8 @@ internal fun PhoneBrowse(
                 onRetryTopics = search::retryTopics,
                 onOpenGroup = openGroup,
                 onPlayCopy = playCopy,
+                seen = watch.seen,
+                onPlayVideo = { onPlayMedia(it, titleOf(it.chatId)) },
                 onResume = onResume,
                 onFilters = search::setFilters,
                 onSort = search::setSort,

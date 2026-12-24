@@ -101,6 +101,15 @@ sealed interface HomeRow {
     }
 
     /**
+     * Videos of the added chats that nobody has started, newest first, one per show. Switched on
+     * by the viewer ([HomeOrder.OPTIONAL]) and only built with something in it.
+     */
+    data class Unwatched(val entries: List<ShelfEntry>) : HomeRow {
+        override val key: String get() = HomeOrder.UNWATCHED
+        override val total: Int get() = entries.size
+    }
+
+    /**
      * The viewer's own channels ([HomeRows.myChannels]) as tiles that open the chat.
      *
      * @param name the viewer's own name for the row, or null for the app's.
@@ -438,10 +447,12 @@ object HomeRows {
         folders: List<ChatFolderSummary> = emptyList(),
         /** [folderRows]' answer: the folders added to Home, under the Folders row. */
         folderVideos: List<HomeRow.FolderVideos> = emptyList(),
+        /** Videos nobody has started, one per show ([HomeRow.Unwatched]); read only while the row is on. */
+        unwatched: List<MediaItem> = emptyList(),
     ): List<HomeRow> {
         val rows = buildDefault(
             if (upNext.isEmpty()) continueWatching else continueWatching + upNext, favourites, loaded, recent, partial, watchLater, fresh, recentMinStarred,
-            starred, autoFill, chatsPending, layout, recentFrom, noneChosen, hidden,
+            starred, autoFill, chatsPending, layout, recentFrom, noneChosen, hidden, unwatched,
         ).toMutableList()
         val mine = chosenChannels(channels, layout)
         if (mine.isNotEmpty()) {
@@ -549,6 +560,7 @@ object HomeRows {
         recentFrom: List<Long>?,
         noneChosen: Boolean,
         hidden: HideWatched,
+        unwatched: List<MediaItem>,
     ): List<HomeRow> = buildList<HomeRow> {
         val seen = HashSet<String>()
         val watched = if (layout.hideWatched) hidden else HideWatched.NONE
@@ -621,14 +633,25 @@ object HomeRows {
             }
         }
 
+        if (layout.isOn(HomeOrder.UNWATCHED)) {
+            // Never an 18+ video, nor one Continue watching already stands for.
+            val fresh = unwatched.asSequence()
+                .filterNot { it.sensitive || keyOf(it.chatId, it.messageId) in inContinue }
+                .distinctBy { it.id }
+                .take(LIMIT)
+                .map { ShelfEntry.File(it) }
+                .toList()
+            if (fresh.isNotEmpty()) add(HomeRow.Unwatched(fresh))
+        }
+
         // Started since it was saved: Continue already has it, with its place.
         // A show stays whatever of it was begun: its page carries on from the episode up next.
         val everyLater = watchLater.distinctBy { it.id }.filterNot { !it.isShow && it.key in inContinue }
         val later = everyLater.take(LIMIT)
         later.forEach { if (!it.isShow) seen += it.key }
-        if (later.isNotEmpty() && !autoFill) add(HomeRow.WatchLater(later, everyLater.drop(LIMIT)))
+        if (later.isNotEmpty() && (!autoFill || layout.isOn(HomeOrder.WATCH_LATER))) add(HomeRow.WatchLater(later, everyLater.drop(LIMIT)))
         val newEpisodes = fresh.filterNot { keyOf(it.item.chatId, it.item.messageId) in seen }.take(LIMIT)
-        if (newEpisodes.isNotEmpty() && !autoFill) add(HomeRow.NewEpisodes(newEpisodes))
+        if (newEpisodes.isNotEmpty() && (!autoFill || layout.isOn(HomeOrder.NEW_EPISODES))) add(HomeRow.NewEpisodes(newEpisodes))
 
         // A row for each starred chat, under Recently added, in the chat list's order (user,
         // 2026-10-23: carousel, Continue watching, Recently added, then the favourites). The chats
@@ -1002,6 +1025,7 @@ object HomeRows {
             is HomeRow.Listed -> row.copy(records = row.records.filterNot { !it.isShow && gone(it.chatId, it.messageId) })
             is HomeRow.NewEpisodes -> row.copy(episodes = row.episodes.filter { HomeFeatured.hasArt(it.item) })
             is HomeRow.MyChannels, is HomeRow.Folders -> return row
+            is HomeRow.Unwatched -> row.copy(entries = row.entries.filter(HomeFeatured::hasArt))
             is HomeRow.Chat -> if (!row.loaded) return row else row.copy(entries = row.entries.filter(HomeFeatured::hasArt))
             is HomeRow.FolderVideos -> if (!row.loaded) return row else row.copy(entries = row.entries.filter(HomeFeatured::hasArt))
             // The line saying no chosen chat is there stands as it is.
@@ -1015,6 +1039,7 @@ object HomeRows {
             is HomeRow.Chat -> kept.entries.isEmpty()
             is HomeRow.Recent -> kept.entries.isEmpty()
             is HomeRow.FolderVideos -> kept.entries.isEmpty()
+            is HomeRow.Unwatched -> kept.entries.isEmpty()
             is HomeRow.MyChannels, is HomeRow.Folders -> false
         }
         return if (empty) null else kept

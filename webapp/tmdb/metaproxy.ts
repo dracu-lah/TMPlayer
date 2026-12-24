@@ -31,7 +31,9 @@ const UPSTREAM: Record<Service, string> = {
 export const ANILIST_SEARCH =
     'query ($search: String) { Page(perPage: 5) { media(search: $search, type: ANIME, isAdult: false) { ' +
     'id format seasonYear startDate { year } title { romaji english native } synonyms ' +
-    'description(asHtml: false) coverImage { large } bannerImage } } }'
+    'description(asHtml: false) coverImage { large } bannerImage genres } } }'
+/** The same search as apps before the Genre chip send it. */
+const ANILIST_SEARCH_NO_GENRES = ANILIST_SEARCH.replace(' genres } } }', ' } } }')
 export const ANILIST_EPISODES =
     'query ($id: Int) { Media(id: $id, type: ANIME) { idMal episodes nextAiringEpisode { episode airingAt } ' +
     'startDate { year month day } streamingEpisodes { title thumbnail } } }'
@@ -161,7 +163,7 @@ export async function anilistCall(raw: string): Promise<Checked> {
     const v = vars as Record<string, unknown>
     let variables: Record<string, string | number>
     let ttl: number
-    if (o.query === ANILIST_SEARCH) {
+    if (o.query === ANILIST_SEARCH || o.query === ANILIST_SEARCH_NO_GENRES) {
         const search = v.search
         if (Object.keys(v).length !== 1 || typeof search !== 'string' || search.trim() === '' || search.length > MAX_SEARCH) return refuse('bad variables')
         variables = { search }

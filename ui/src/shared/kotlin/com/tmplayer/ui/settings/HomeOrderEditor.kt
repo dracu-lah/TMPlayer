@@ -388,6 +388,9 @@ fun rememberHomeOrderRows(layout: HomeLayout, starred: List<ChatSummary>, lists:
                 HomeOrder.RECENT -> s.settingsHomeRecent
                 HomeOrder.MY_CHANNELS -> layout.channelsName ?: s.homeRowMyChannels
                 HomeOrder.HINTS -> s.homeRowHints
+                HomeOrder.UNWATCHED -> s.homeRowUnwatched
+                HomeOrder.WATCH_LATER -> s.homeRowWatchLater
+                HomeOrder.NEW_EPISODES -> s.homeRowNewEpisodes
                 HomeOrder.FOLDERS -> s.homeRowFolders
                 else -> entry.folderName?.let { layout.rowNames[entry.key] ?: it } ?: entry.listName ?: entry.chatTitle?.ifBlank { null } ?: entry.key
             }

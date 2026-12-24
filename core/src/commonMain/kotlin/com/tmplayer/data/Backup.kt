@@ -189,6 +189,7 @@ object Backups {
         // does not know is ignored, so a backup from a newer build restores cleanly.
         "home_order" to Kind.TEXT,
         "home_off" to Kind.TEXT,
+        "home_added" to Kind.TEXT,
         "home_channels_order" to Kind.TEXT,
         "folder_marks" to Kind.TEXT,
         "home_channels_off" to Kind.TEXT,

@@ -187,6 +187,10 @@ internal fun PhoneSearchScreen(
     /** A show held, or one ticked video's dots: its menu (UX-B). */
     onResultMenu: (ResultGroup) -> Unit = {},
     picks: VideoPicks = remember { VideoPicks() },
+    /** Videos started or watched ([SeriesWatch.seen]). */
+    seen: Set<String> = emptySet(),
+    /** Plays one of the viewer's own videos from the chips or the pick. */
+    onPlayVideo: (MediaItem) -> Unit = {},
 ) {
     com.tmplayer.PerfPage("search")
     val s = LocalStrings.current
@@ -225,6 +229,8 @@ internal fun PhoneSearchScreen(
     }
 
     val query = text.text
+    val library = rememberLibraryView(seen)
+    BackHandler(enabled = library.narrowed && query.isEmpty()) { val _ = library.browse.back() }
     val chatType = state.filters.chatType
     val includeArchived = state.filters.includeArchived
     val filteredChats = remember(chats, chatType, includeArchived) {
@@ -285,12 +291,13 @@ internal fun PhoneSearchScreen(
                     item(key = "empty-top", contentType = "empty-top") {
                         Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars).height(8.dp))
                     }
+                    libraryChipsItem(library)
                     emptySearch(
-                        chats = recentChats,
+                        chats = if (library.narrowed) emptyList() else recentChats,
                         recent = recentSearches.take(GlobalSearch.RECENT_SHOWN),
-                        continueWatching = continueWatching.take(CONTINUE_SHOWN),
+                        continueWatching = if (library.narrowed) emptyList() else continueWatching.take(CONTINUE_SHOWN),
                         continueArt = continueArt,
-                        browse = browse,
+                        browse = if (library.narrowed) com.tmplayer.data.SearchSuggestions.browseRows(emptyList(), allowedChats) else browse,
                         progress = progress,
                         onOpenChat = onOpenChat,
                         onOpenGroup = { keyboard?.hide(); onOpenGroup(it) },
@@ -309,6 +316,7 @@ internal fun PhoneSearchScreen(
                         },
                         onResume = onResume,
                     )
+                    libraryResultItems(library, if (tabletGrid) 3 else 2, onPlayVideo)
                 }
             } else {
                 LazyColumn(
@@ -422,6 +430,7 @@ internal fun PhoneSearchScreen(
                 )
             }
         }
+        LibraryOverlays(library, titleOf, onPlayVideo)
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding().padding(bottom = BAR_HEIGHT + BAR_MARGIN + BAR_GAP))
     }
 

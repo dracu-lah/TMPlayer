@@ -155,6 +155,7 @@ private val HOME_HIDE_WATCHED = booleanPreferencesKey("home_hide_watched")
 private val CARD_LANDSCAPE = booleanPreferencesKey("card_shape_landscape")
 private val HOME_ORDER = stringPreferencesKey("home_order") // HomeOrder: row keys, comma separated
 private val HOME_OFF = stringPreferencesKey("home_off") // row keys switched off
+private val HOME_ADDED = stringPreferencesKey("home_added") // HomeLayout.added: rows that start off
 private val HOME_CHANNELS_ORDER = stringPreferencesKey("home_channels_order") // chat keys
 private val HOME_CHANNELS_OFF = stringPreferencesKey("home_channels_off") // chat keys
 private val HOME_CHANNELS_NAME = stringPreferencesKey("home_channels_name")
@@ -2728,6 +2729,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             order = it[HOME_ORDER],
             hideWatched = it[HOME_HIDE_WATCHED],
             off = it[HOME_OFF],
+            added = it[HOME_ADDED],
             channelOrder = it[HOME_CHANNELS_ORDER],
             channelsOff = it[HOME_CHANNELS_OFF],
             channelsName = it[HOME_CHANNELS_NAME],
@@ -2762,6 +2764,11 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 key == HomeOrder.CAROUSEL -> it[HOME_CAROUSEL] = on
                 key == HomeOrder.CONTINUE -> it[HOME_CONTINUE] = on
                 key == HomeOrder.RECENT -> it[HOME_RECENT] = on
+                key in HomeOrder.OPTIONAL -> {
+                    val added = LinkedHashSet(HomeOrder.parse(it[HOME_ADDED]))
+                    if (on) added.add(key) else added.remove(key)
+                    if (added.isEmpty()) it.remove(HOME_ADDED) else it[HOME_ADDED] = HomeOrder.encode(added.toList())
+                }
                 else -> {
                     val off = LinkedHashSet(HomeOrder.parse(it[HOME_OFF]))
                     if (on) off.remove(key) else off.add(key)

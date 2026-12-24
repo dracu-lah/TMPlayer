@@ -207,8 +207,9 @@ object HomeCache {
 
     private fun capBuiltRows(snapshot: Snapshot): Snapshot {
         if (snapshot.rows.isEmpty()) return snapshot
+        // Unwatched is read from the library after Home is up, never drawn from the last session.
         val kept = snapshot.rows
-            .filter { it.hasContent() }
+            .filter { it !is HomeRow.Unwatched && it.hasContent() }
             .take(MAX_BUILT_ROWS)
             .map { row ->
                 when (row) {
@@ -229,6 +230,7 @@ object HomeCache {
                     }
                     is HomeRow.Listed, is HomeRow.MyChannels, is HomeRow.Folders -> row
                     is HomeRow.NewEpisodes -> row
+                    is HomeRow.Unwatched -> row
                     is HomeRow.FolderVideos -> row.copy(
                         chatIds = row.chatIds.take(MAX_LIST_ITEMS),
                         more = row.more.take(HomeCacheRules.WHOLE_ROW_CARDS),
@@ -347,7 +349,8 @@ object HomeCache {
         snapshot.loaded.values.forEach { list -> list.forEach { val _ = intern(it) } }
         snapshot.recent?.forEach { val _ = intern(it) }
         snapshot.art.values.forEach { val _ = intern(it) }
-        snapshot.rows.forEach { row ->
+        val rows = snapshot.rows.filterNot { it is HomeRow.Unwatched }
+        rows.forEach { row ->
             when (row) {
                 is HomeRow.Chat -> {
                     row.entries.forEach(::internEntry)
@@ -359,7 +362,7 @@ object HomeCache {
                     row.more.forEach { val _ = intern(it) }
                 }
                 is HomeRow.NewEpisodes -> row.episodes.forEach { val _ = intern(it.item) }
-                is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.MyChannels, is HomeRow.Folders -> Unit
+                is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.MyChannels, is HomeRow.Folders, is HomeRow.Unwatched -> Unit
             }
         }
 
@@ -416,8 +419,8 @@ object HomeCache {
         }
 
         // rows: List<HomeRow>
-        out.writeCount(snapshot.rows.size, MAX_BUILT_ROWS)
-        for (row in snapshot.rows) {
+        out.writeCount(rows.size, MAX_BUILT_ROWS)
+        for (row in rows) {
             out.writeHomeRow(row, ::intern)
         }
 
@@ -821,6 +824,7 @@ object HomeCache {
                     writeCount(row.records.size, MAX_LIST_ITEMS)
                     for (r in row.records) writeWatchLaterRecord(r)
                 }
+                is HomeRow.Unwatched -> error("Unwatched is never kept")
                 is HomeRow.NewEpisodes -> {
                     writeByte(ROW_NEW_EPISODES)
                     writeCount(row.episodes.size, MAX_LIST_ITEMS)

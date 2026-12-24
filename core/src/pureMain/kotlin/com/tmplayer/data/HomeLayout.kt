@@ -16,8 +16,8 @@ package com.tmplayer.data
  * The viewer's order of the rows (2026-11-15) is [order]: Settings, Home, moves a row up or down,
  * and [HomeRows.build] puts the rows it built in that order.
  *
- * Watch later and New episodes have no switch: Home has not shown them since it fills itself
- * (2026-10-23), they live on the History page.
+ * Unwatched videos, Watch later and New episodes start off ([HomeOrder.OPTIONAL], [added]): Home
+ * fills itself without them (2026-10-23), and a row that is off reads nothing.
  */
 data class HomeLayout(
     val carousel: Boolean = true,
@@ -59,6 +59,8 @@ data class HomeLayout(
     val openOn: Int = OPEN_HOME,
     /** The viewer's own names for rows, by key. Only folder rows take one today. */
     val rowNames: Map<String, String> = emptyMap(),
+    /** The [HomeOrder.OPTIONAL] rows the viewer switched on. */
+    val added: Set<String> = emptySet(),
 ) {
     /** Whether the row, carousel or cards named [key] are switched on. */
     fun isOn(key: String): Boolean = when {
@@ -66,6 +68,7 @@ data class HomeLayout(
         key == HomeOrder.CONTINUE -> continueWatching
         key == HomeOrder.RECENT -> recentlyAdded
         key.startsWith(CHAT_KEY) -> starredRows && key !in off
+        key in HomeOrder.OPTIONAL -> key in added
         else -> key !in off
     }
 
@@ -79,7 +82,7 @@ data class HomeLayout(
     val needsRecent: Boolean get() = carousel || recentlyAdded
 
     /** Every row off: Home says so and offers its settings, rather than standing blank. */
-    val allOff: Boolean get() = !carousel && !continueWatching && !recentlyAdded && !starredRows && folders.isEmpty()
+    val allOff: Boolean get() = !carousel && !continueWatching && !recentlyAdded && !starredRows && folders.isEmpty() && added.isEmpty()
 
     companion object {
         private val CHAT_KEY = HomeOrder.chatKey(0).dropLast(1)
@@ -140,6 +143,7 @@ data class HomeLayout(
             rowNames: String? = null,
             hidden: String? = null,
             openOn: Int? = null,
+            added: String? = null,
         ): HomeLayout = HomeLayout(
             carousel = carousel ?: true,
             continueWatching = continueWatching ?: true,
@@ -156,6 +160,7 @@ data class HomeLayout(
             rowNames = rowNames(rowNames),
             hidden = folderIds(hidden).toSet(),
             openOn = openOn?.takeIf { it == OPEN_CHATS || it > 0 } ?: OPEN_HOME,
+            added = HomeOrder.parse(added).filterTo(LinkedHashSet()) { it in HomeOrder.OPTIONAL },
         )
 
         const val OPEN_HOME = 0

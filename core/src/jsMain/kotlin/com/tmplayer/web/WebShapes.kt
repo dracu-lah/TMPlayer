@@ -329,6 +329,10 @@ interface ShelfView {
     val unknown: Int
     /** The audio languages the loaded names state, most common first, for the Language group; the picked one is always in. */
     val languages: Array<String>
+    /** The years the loaded names state, newest first; the picked one is always in. */
+    val years: Array<Int>
+    /** The genre bits to offer ([genreKeys]); none until enough videos of the chat have one. */
+    val genres: Array<Int>
     /** Videos that pass the size limits (what the chat's header counts, [com.tmplayer.data.ChatTotals]), before the filters. */
     val videos: Int
     /** Their lengths added up, in seconds; a video that states none adds nothing. */

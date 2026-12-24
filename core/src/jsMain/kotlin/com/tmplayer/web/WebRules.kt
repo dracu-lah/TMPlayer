@@ -27,6 +27,9 @@ import com.tmplayer.data.Fuzzy
 import com.tmplayer.data.GlobalSearch
 import com.tmplayer.data.HomeLayout
 import com.tmplayer.data.HomeOrder
+import com.tmplayer.data.LibraryRules
+import com.tmplayer.online.Genre
+import com.tmplayer.online.GenreBook
 import com.tmplayer.data.HomeRow
 import com.tmplayer.data.HideWatched
 import com.tmplayer.data.HomeRows
@@ -193,6 +196,9 @@ fun shelfView(
     touched: Array<String>,
     touchedAt: Array<Double>,
     nowSec: Double,
+    /** Video ids with a known genre, and beside each its mask ([genreMaskOfTmdb]). */
+    genreIds: Array<String> = emptyArray(),
+    genreMasks: Array<Int> = emptyArray(),
 ): ShelfView {
     val split = SizeFilter.split(videos.map(::toItem), minBytes.toLong(), maxBytes.toLong()) { it.sizeBytes }
     val led = sortedEntries(split.kept, sort, watched, started, touched, touchedAt)
@@ -205,8 +211,14 @@ fun shelfView(
             else -> VideoSorting.Progress.Untouched
         }
     }
-    val parsed = VideoFacets.decode(facets)
-    val faceted = VideoFaceting.screen(VideoFiltering.filter(led, VideoFilter.decode(filter), progress), parsed, nowSec.toLong())
+    val genres = HashMap<String, Long>()
+    for (i in 0 until minOf(genreIds.size, genreMasks.size)) if (genreMasks[i] != 0) genres[genreIds[i]] = GenreBook.clean(genreMasks[i].toLong())
+    val here = split.kept.mapNotNull { genres[it.id]?.takeIf { mask -> mask != 0L } }
+    val offered = LibraryRules.genreChoices(split.kept.size, here.size, LibraryRules.genreCounts(here)) { it.key }
+    // A remembered genre that cannot be offered is ignored rather than emptying the chat.
+    val stored = VideoFacets.decode(facets)
+    val parsed = if (stored.genre == null || offered.any { it.bit == stored.genre }) stored else stored.copy(genre = null)
+    val faceted = VideoFaceting.screen(VideoFiltering.filter(led, VideoFilter.decode(filter), progress), parsed, nowSec.toLong(), genres)
     return plain(
         "tiles" to faceted.shown.map(::tile).toTypedArray(),
         "hiddenBySize" to split.hidden,
@@ -214,6 +226,8 @@ fun shelfView(
         "hiddenByFilter" to (led.size - faceted.shown.size),
         "unknown" to faceted.unknown,
         "languages" to VideoFaceting.languagesIn(led, keep = parsed.language).toTypedArray(),
+        "years" to VideoFaceting.yearsIn(led, keep = parsed.year).toTypedArray(),
+        "genres" to offered.map { it.bit }.toTypedArray(),
         "videos" to split.kept.size,
         "seconds" to split.kept.sumOf { it.durationSec.coerceAtLeast(0).toLong() }.toDouble(),
         "unlengthed" to split.kept.count { it.durationSec <= 0 },
@@ -455,6 +469,8 @@ fun home(
     recentFrom: Array<Double>?,
     noneChosen: Boolean,
     watched: Array<String> = emptyArray(),
+    /** Videos nobody has started, one per show, for the Unwatched row ([libraryOptionalRows]). */
+    unwatched: Array<Video> = emptyArray(),
 ): Array<WebHomeRow> {
     val records = resumes.map { r ->
         val v = r.video
@@ -487,6 +503,7 @@ fun home(
         layout = homeLayout(layout),
         recentFrom = recentFrom?.map { it.toLong() },
         noneChosen = noneChosen,
+        unwatched = unwatched.map(::toItem),
         hidden = HideWatched.of(emptyList(), records, webWatchedKeys(watched))
             .learning((loaded.asSequence().flatMap { it.videos.asSequence() } + recent.orEmpty().asSequence()).map(::toItem)),
     )
@@ -512,7 +529,11 @@ fun home(
                 *base, "kind" to "chat", "chatId" to row.chatId.toDouble(), "title" to row.title, "loaded" to row.loaded, "starredOnly" to true,
                 "resumes" to emptyArray<String>(), "tiles" to row.entries.map(::tile).toTypedArray(),
             )
-            // Not built where Home fills itself; the page builds its own lists' rows (lists.ts).
+            is HomeRow.Unwatched -> plain<WebHomeRow>(
+                *base, "kind" to "unwatched", "chatId" to null, "title" to null, "loaded" to true, "starredOnly" to false,
+                "resumes" to emptyArray<String>(), "tiles" to row.entries.map(::tile).toTypedArray(),
+            )
+            // Watch later and New episodes are the page's own, as its lists' rows are (lists.ts).
             is HomeRow.WatchLater, is HomeRow.NewEpisodes, is HomeRow.Listed, is HomeRow.MyChannels, is HomeRow.Folders, is HomeRow.FolderVideos -> null
         }
     }.toTypedArray()
@@ -539,6 +560,8 @@ interface WebHomeLayout {
     val hideWatched: Boolean
     /** The order of the rows as stored (HomeOrder): row keys, comma separated; missing or garbage is Home's own. */
     val order: String?
+    /** The rows that start off and were switched on, as stored: row keys of [libraryOptionalRows], comma separated. */
+    val added: String?
 }
 
 /** Which of Home's chats are read, and where Recently added comes from, as HomeViewModel picks them. */
@@ -562,6 +585,7 @@ private fun homeLayout(l: WebHomeLayout) = HomeLayout(
     starredRows = l.starredRows,
     hideWatched = l.hideWatched,
     order = HomeOrder.parse(l.order),
+    added = HomeOrder.parse(l.added).filterTo(HashSet()) { it in HomeOrder.OPTIONAL },
 )
 
 /**
@@ -1069,6 +1093,10 @@ interface WebFacets {
     val subtitles: Boolean
     /** An ISO 639-1 code, or null for any language. */
     val language: String?
+    /** The year in the name, or null for any. */
+    val year: Int?
+    /** A genre's bit, or null for any. */
+    val genre: Int?
     /** "any", "week", "month" or "year". */
     val added: String
     /** How many filters are on, for the Sort button's badge. */
@@ -1085,6 +1113,8 @@ fun facetsRead(line: String?): WebFacets {
         "subtitles" to f.subtitles,
         "language" to f.language,
         "added" to f.added.code,
+        "year" to f.year,
+        "genre" to f.genre,
         "count" to f.count,
     )
 }
@@ -1092,7 +1122,7 @@ fun facetsRead(line: String?): WebFacets {
 /**
  * [line] with one filter changed, as the stored line: [field] "length", "picture", "added" take a
  * code of [facetsRead] (an unknown one is off), "hdr" and "subtitles" take "1" for on, "language"
- * takes a code or null for any. "clear" drops every filter.
+ * takes a code or null for any, "year" and "genre" (a genre's bit) a number or null. "clear" drops every filter.
  */
 fun facetsWith(line: String?, field: String, value: String?): String {
     val f = VideoFacets.decode(line)
@@ -1103,6 +1133,9 @@ fun facetsWith(line: String?, field: String, value: String?): String {
         "hdr" -> f.copy(hdr = value == "1")
         "subtitles" -> f.copy(subtitles = value == "1")
         "language" -> f.copy(language = value?.lowercase()?.takeIf { it.length in 2..3 && it.all { c -> c in 'a'..'z' } })
+        // The stored line's own reading says what a year or a genre may be.
+        "year" -> f.copy(year = VideoFacets.decode("yr=${value.orEmpty()}").year)
+        "genre" -> f.copy(genre = VideoFacets.decode("gen=${value.orEmpty()}").genre)
         "clear" -> VideoFacets.NONE
         else -> f
     }
@@ -1122,6 +1155,36 @@ fun videoSorts(): Array<String> = VideoSort.entries.map { it.name }.toTypedArray
 fun playRandom(videos: Array<Video>, watched: Array<String>, last: String?): String? {
     val done = watched.toHashSet()
     return RandomPick.pick(videos.toList(), { it.id }, { it.id in done }, last)?.id
+}
+
+// ---- the library (DSC): its limits, genres and optional Home rows -------------------------------------
+
+/** Fewer known videos than this and there are no chips and no pick. */
+fun libraryMinKnown(): Int = LibraryRules.MIN_KNOWN
+
+/** Home's rows that start off, by key, in their default order. */
+fun libraryOptionalRows(): Array<String> = HomeOrder.OPTIONAL.toTypedArray()
+
+/** Every genre's key (the i18n name is "library.genre_<key>"), by its bit. */
+fun genreKeys(): Array<String> = Genre.entries.map { it.key }.toTypedArray()
+
+/** TMDB genre ids as the app's mask, one bit a genre; unknown ids are skipped. */
+fun genreMaskOfTmdb(ids: Array<Int>): Int = GenreBook.ofTmdb(ids.asIterable()).toInt()
+
+/** The same for a provider's genre words (AniList, TVmaze). */
+fun genreMaskOfNames(names: Array<String>): Int = GenreBook.ofNames(names.asIterable()).toInt()
+
+/** Whether [mask] has the genre at [bit]. */
+fun genreHas(mask: Int, bit: Int): Boolean = bit in Genre.entries.indices && mask and (1 shl bit) != 0
+
+/**
+ * The genre bits to offer over [known] videos, [masks] being those that have any genre: the most
+ * videos first, then by [names] (by bit).
+ */
+fun genreChoiceBits(known: Int, masks: Array<Int>, names: Array<String>): Array<Int> {
+    val held = masks.filter { it != 0 }.map { it.toLong() }
+    return LibraryRules.genreChoices(known, held.size, LibraryRules.genreCounts(held)) { names.getOrElse(it.bit) { _ -> it.key } }
+        .map { it.bit }.toTypedArray()
 }
 
 // ---- speed, per series, chat and topic (CP48) ------------------------------------------------------

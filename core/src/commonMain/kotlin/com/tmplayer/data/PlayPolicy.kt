@@ -10,4 +10,8 @@ object PlayPolicy {
     /** True only in the Google Play build. */
     @Volatile
     var storeBuild: Boolean = false
+        set(value) {
+            field = value
+            LibraryIndex.genresAllowed = !value
+        }
 }

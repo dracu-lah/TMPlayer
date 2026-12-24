@@ -144,6 +144,17 @@ fun rememberMatchedState(item: MediaItem, showOnly: Boolean = false): MetaState<
     // A verdict for an earlier answer than the one in hand is not one yet.
     val current = matched.takeIf { it.of == found }
     val settled = lookup.settled && current?.done == true
+    // The index keeps the matched title's genres, for the Genre chip.
+    val wrong = correction?.wrongMatch == true
+    val picked = correction?.pick != null
+    val genreSource = current?.matched?.info?.takeIf { !wrong }
+    LaunchedEffect(item.id, genreSource?.genreMask, wrong, picked) {
+        withContext(Dispatchers.Default) {
+            // "Wrong match": the genres that title brought go with it.
+            if (wrong) com.tmplayer.data.LibraryIndex.setGenres(mapOf(item.id to 0L), (com.tmplayer.platform.nowMillis() / 1000).toInt())
+            else if (genreSource != null) online?.noteGenres(item, genreSource, replaces = picked)
+        }
+    }
     if (correction?.wrongMatch == true) return MetaState(null, lookup.settled)
     return MetaState(current?.matched?.takeIf { it.info == found }, settled)
 }

@@ -1,6 +1,9 @@
 package com.tmplayer.data
 
+import com.tmplayer.online.GenreBook
+import com.tmplayer.online.MetaKeep
 import com.tmplayer.platform.PlainLock
+import com.tmplayer.platform.nowMillis
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -48,6 +51,8 @@ object LibraryIndex {
     private var owner = AccountStamp(0L, null)
     private var epoch = 0L
     private var read = false
+    /** Genres of a file not read yet are not to be taken from it ([purgeGenres]). */
+    private var dropKeptGenres = false
     private var truncated = false
 
     var limit: Int = MAX
@@ -57,6 +62,30 @@ object LibraryIndex {
 
     /** Reads the kept file in, once per profile; set by the platform's disk, null in the browser. */
     internal var loader: (suspend () -> Unit)? = null
+
+    /** False in the Google Play build ([com.tmplayer.data] `PlayPolicy`): no genre is kept, answered or asked for. */
+    var genresAllowed: Boolean = true
+        set(value) {
+            field = value
+            changed()
+        }
+
+    /**
+     * False while Posters and details is off: no genre is kept or answered, and those it brought are
+     * dropped from the file at the next read.
+     */
+    var genresOn: Boolean = true
+        set(value) {
+            if (field == value) return
+            field = value
+            if (!value) lock.locked {
+                drain()
+                stripGenres()
+            }
+            changed()
+        }
+
+    private val genres: Boolean get() = genresAllowed && genresOn
 
     private val changes = MutableStateFlow(0)
 
@@ -116,21 +145,36 @@ object LibraryIndex {
 
     /** Genre bits by [LibraryEntry.id], learnt [at] epoch seconds. An id not held is skipped. */
     fun setGenres(bits: Map<String, Long>, at: Int) {
+        if (!genres) return
+        val any = lock.locked {
+            drain()
+            var changed = false
+            for ((id, mask) in bits) {
+                val entry = entries[id] ?: continue
+                // The same answer again only moves its date, at most once a day.
+                if (entry.genres == GenreBook.clean(mask) && entry.genresAt != 0 && at - entry.genresAt < MetaKeep.DAY_MS / 1000) continue
+                entries[id] = entry.copy(genres = GenreBook.clean(mask), genresAt = at)
+                changed = true
+            }
+            changed
+        }
+        if (any) changed()
+    }
+
+    /** Drops the genres, the kept file's too, read or not yet. */
+    fun purgeGenres() {
         lock.locked {
             drain()
-            for ((id, genres) in bits) entries[id]?.let { entries[id] = it.copy(genres = genres, genresAt = at) }
+            stripGenres()
+            if (!read) dropKeptGenres = true
         }
+        // A removal is saved at once, which reads the file first and writes it without them.
+        removed.update { it + 1 }
         changed()
     }
 
-    /** Posters and details was turned off: the genres it brought go. */
-    suspend fun purgeGenres() {
-        loader?.invoke()
-        lock.locked {
-            drain()
-            for (entry in entries.entries) if (entry.value.genresAt != 0) entry.setValue(entry.value.copy(genres = 0, genresAt = 0))
-        }
-        changed()
+    private fun stripGenres() {
+        for (entry in entries.entries) if (entry.value.genresAt != 0) entry.setValue(entry.value.copy(genres = 0, genresAt = 0))
     }
 
     /** Whether a card of [chatId] may still be drawn: ask as it is drawn, the lock can go on over it. */
@@ -154,10 +198,30 @@ object LibraryIndex {
                     cut = truncated
                     entries.values.toList()
                 }
-                val result = LibraryFilter.run(renamed(held, VideoCorrections.current), query, allowed, cut)
+                val named = renamed(held, VideoCorrections.current)
+                val result = if (genres) LibraryFilter.run(named, query, allowed, cut)
+                else LibraryFilter.run(named.map { if (it.genres == 0L) it else it.copy(genres = 0, genresAt = 0) }, query.copy(genre = null), allowed, cut)
                 if (gatesRead(whose) && allowed == gate() && at == epoch()) return@withContext result
             }
             LibraryResult.NONE
+        }
+    }
+
+    /**
+     * The genres known in one chat, for its Sort and filter: how many of its videos are held, and
+     * the genre bits by [LibraryEntry.id] of those that have any. Nothing while the chat may not be
+     * shown or genres are not kept.
+     */
+    suspend fun chatGenres(chatId: Long): Pair<Int, Map<String, Long>> {
+        loader?.invoke()
+        ChatGate.awaitBrowsing()
+        return withContext(Dispatchers.Default) {
+            if (!genres || !shows(chatId)) return@withContext 0 to emptyMap<String, Long>()
+            val held = lock.locked {
+                drain()
+                entries.values.filter { it.chatId == chatId }
+            }
+            held.size to held.filter { it.genres != 0L }.associate { it.id to it.genres }
         }
     }
 
@@ -192,9 +256,13 @@ object LibraryIndex {
         if (corrections.isEmpty()) held
         else held.map { entry -> corrections[entry.id]?.title?.let { entry.filedAs(MediaName.parse(it)) } ?: entry }
 
+    /** The [LibraryEntry.showKey] a video named [name] is filed under; empty for one that is no episode. */
+    fun showKeyOf(name: ParsedName): String =
+        if (name.episode == null) "" else SeriesShelf.foldAccents(name.titleKey).take(SHOW_KEY_MAX)
+
     private fun LibraryEntry.filedAs(name: ParsedName): LibraryEntry {
         val number = name.episode
-        val show = if (number == null) "" else SeriesShelf.foldAccents(name.titleKey).take(SHOW_KEY_MAX)
+        val show = showKeyOf(name)
         return copy(
             showKey = show,
             season = if (show.isEmpty()) 0 else name.season ?: 1,
@@ -214,6 +282,13 @@ object LibraryIndex {
             true
         }
         if (moved) changed()
+    }
+
+    /** An empty index for [stamp] that reads no file: for tests outside this module. */
+    fun resetForTest(stamp: AccountStamp) {
+        switchTo(stamp)
+        clear()
+        loader = null
     }
 
     /** Sign out. */
@@ -237,7 +312,10 @@ object LibraryIndex {
         lock.locked {
             if (at != epoch || read) return@locked
             drain()
-            kept?.entries?.forEach { old ->
+            val oldest = nowMillis() / 1000 - MetaKeep.MAX_TTL_MS / 1000
+            kept?.entries?.forEach { entry ->
+                // A genre is an online answer: kept no longer than the answers themselves.
+                val old = if (entry.genresAt != 0 && (dropKeptGenres || entry.genresAt < oldest)) entry.copy(genres = 0, genresAt = 0) else entry
                 if (old.id in gone || old.chatId in goneChats) return@forEach
                 val now = entries[old.id]
                 if (now == null) entries[old.id] = old
@@ -248,6 +326,8 @@ object LibraryIndex {
             gone.clear()
             goneChats.clear()
             read = true
+            dropKeptGenres = false
+            if (!genres) stripGenres()
         }
     }
 
@@ -263,6 +343,7 @@ object LibraryIndex {
         gone.clear()
         goneChats.clear()
         read = false
+        dropKeptGenres = false
         truncated = false
         epoch++
     }
@@ -368,8 +449,8 @@ internal object LibraryCodec {
                 "1" -> true
                 else -> return null
             },
-            genres = f[9].toLongOrNull() ?: return null,
-            genresAt = f[10].toIntOrNull() ?: return null,
+            genres = GenreBook.clean(f[9].toLongOrNull() ?: 0L),
+            genresAt = f[10].toIntOrNull() ?: 0,
             showKey = f[11],
         )
     }
