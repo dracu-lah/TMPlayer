@@ -198,8 +198,6 @@ class BrowseKeyboardTest {
     fun `shift F10 the menu key and I open the detail pane, and Esc closes it back onto the poster`() = runComposeUiTest {
         gridWithPane()
         for (open in listOf<androidx.compose.ui.test.KeyInjectionScope.() -> Unit>(
-            { withKeyDown(Key.ShiftLeft) { pressKey(Key.F10) } },
-            { pressKey(Key.Menu) },
             { pressKey(Key.I) },
         )) {
             onNode(poster(2)).requestFocus()
@@ -218,22 +216,44 @@ class BrowseKeyboardTest {
     }
 
     @Test
-    fun `a right click opens the pane, a click on the scrim closes it, and its actions act`() = runComposeUiTest {
+    fun `a right click opens the menu and never the page, a left click opens the page`() = runComposeUiTest {
         gridWithPane()
-        onNode(poster(5)).performMouseInput { rightClick() }
+        onNode(poster(5)).performClick()
+        // The card waits out a double click before it takes a single one.
+        mainClock.advanceTimeBy(1_000)
         waitForIdle()
         assertEquals("Video 5", shell.detail?.item?.title)
-        onNodeWithText("Play").performClick()
+        shell.closeDetail()
+        waitForIdle()
+        onNode(poster(1)).performMouseInput { rightClick() }
         waitForIdle()
         assertEquals(null, shell.detail)
-        assertEquals("Video 5", shell.nowPlaying?.item?.title)
-        shell.closePlayer()
-        // The first poster stays in sight to the start of the sheet, under its scrim.
-        onNode(poster(0)).performMouseInput { rightClick() }
+        onNodeWithText("Copy link").assertExists()
+        // The page is one line further, as on the hold menu.
+        onNodeWithText(com.tmplayer.i18n.L.detailOpenDetails).performClick()
         waitForIdle()
-        onNode(poster(0)).performMouseInput { click(androidx.compose.ui.geometry.Offset(10f, 10f)) }
-        waitForIdle()
-        assertEquals(null, shell.detail)
+        assertEquals("Video 1", shell.detail?.item?.title)
+        shell.closeDetail()
+    }
+
+    @Test
+    fun `the menu key and shift F10 open the same menu`() = runComposeUiTest {
+        gridWithPane()
+        for (open in listOf<androidx.compose.ui.test.KeyInjectionScope.() -> Unit>(
+            { withKeyDown(Key.ShiftLeft) { pressKey(Key.F10) } },
+            { pressKey(Key.Menu) },
+        )) {
+            onNode(poster(2)).requestFocus()
+            onNode(isFocused()).performKeyInput(open)
+            waitForIdle()
+            assertEquals(null, shell.detail)
+            onNodeWithText("Copy link").assertExists()
+            onNodeWithText("Play from start").performClick()
+            waitForIdle()
+            assertEquals("Video 2", shell.nowPlaying?.item?.title)
+            shell.closePlayer()
+            waitForIdle()
+        }
     }
 
     @Test
@@ -248,6 +268,9 @@ class BrowseKeyboardTest {
             }
         }
         onNode(poster(0)).performMouseInput { rightClick() }
+        waitForIdle()
+        onNodeWithText("Copy link").assertDoesNotExist()
+        onNodeWithText(com.tmplayer.i18n.L.detailOpenDetails).performClick()
         waitForIdle()
         onNodeWithText("Play").assertExists()
         // Under Play the everyday actions are the bar (Watch later, Watched, More), found by their tags.

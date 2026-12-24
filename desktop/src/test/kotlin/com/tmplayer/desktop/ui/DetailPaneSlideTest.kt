@@ -34,8 +34,8 @@ import org.junit.Test
 import java.nio.file.Files
 
 /**
- * T3.34: Desktop [DetailPaneHost] slide starts on the click frame (offset < full 10% span on the
- * very first frame), settles to 0, snaps to 0 under reduced motion, and closes on Escape.
+ * T3.34: Desktop [DetailPaneHost] opens on the click frame (already part of the way on the very
+ * first frame), settles fully open, and closes on Escape into the poster it came from.
  */
 @OptIn(ExperimentalTestApi::class)
 class DetailPaneSlideTest {
@@ -80,7 +80,7 @@ class DetailPaneSlideTest {
     }
 
     @Test
-    fun `panel slide offset changes on the first frame after opening and Escape closes it`() =
+    fun `the sheet is already opening on the first frame and Escape closes it`() =
         runDesktopComposeUiTest(1280, 800) {
             mainClock.autoAdvance = false
             setContent {
@@ -97,25 +97,17 @@ class DetailPaneSlideTest {
             mainClock.advanceTimeByFrame()
             assertTrue(onAllNodesWithTag(DETAIL_PANE_SHEET_TAG).fetchSemanticsNodes().isEmpty())
 
-            // Click opens detail: on the very first frame the panel is already mounted and its
-            // horizontal slide offset has moved inward from the full 128 px (10% of 1280) start span.
+            // Click opens detail: on the very first frame the sheet is mounted and part of the way.
             runOnUiThread {
                 shell.openDetail(DetailRequest(sample, "Cinema Club", outsideChat = true))
             }
             mainClock.advanceTimeByFrame()
 
-            val firstFrameNode = onNodeWithTag(DETAIL_PANE_SHEET_TAG).fetchSemanticsNode()
-            val firstOffset = firstFrameNode.config[DetailPaneSlideOffsetPxKey]
-            val fullSpan = 128f
-            assertTrue(
-                "panel offset changed on first frame ($firstOffset in 0f..<$fullSpan)",
-                firstOffset > 0f && firstOffset < fullSpan,
-            )
+            val first = onNodeWithTag(DETAIL_PANE_SHEET_TAG).fetchSemanticsNode().config[DetailPaneShareKey]
+            assertTrue("part of the way on the first frame ($first)", first > 0f && first < 1f)
 
-            // Advance past Motion.Normal: offset settles to 0 and Play has focus; Esc closes.
-            mainClock.advanceTimeBy(Motion.Normal.toLong() + 64L)
-            val settledOffset = onNodeWithTag(DETAIL_PANE_SHEET_TAG).fetchSemanticsNode().config[DetailPaneSlideOffsetPxKey]
-            assertEquals(0f, settledOffset, 0.5f)
+            mainClock.advanceTimeBy(Motion.Long.toLong() + 100L)
+            assertEquals(1f, onNodeWithTag(DETAIL_PANE_SHEET_TAG).fetchSemanticsNode().config[DetailPaneShareKey], 0.01f)
 
             mainClock.autoAdvance = true
             waitForIdle()

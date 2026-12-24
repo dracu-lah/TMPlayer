@@ -373,7 +373,13 @@ internal fun TvBrowseHint(keys: KeyPresses, modifier: Modifier = Modifier, onBus
         keys.add(hide)
         onDispose { keys.remove(hide) }
     }
-    AnimatedVisibility(showing, modifier = modifier, enter = fadeIn(), exit = fadeOut()) { TvBrowseHintCard() }
+    val shown = com.tmplayer.ui.theme.rememberMotion()
+    AnimatedVisibility(
+        showing,
+        modifier = modifier,
+        enter = fadeIn(com.tmplayer.ui.theme.Motion.enter(com.tmplayer.ui.theme.Motion.Role.Small, shown)),
+        exit = fadeOut(com.tmplayer.ui.theme.Motion.leave(com.tmplayer.ui.theme.Motion.Role.Small, shown)),
+    ) { TvBrowseHintCard() }
 }
 
 /** What [TvBrowseHint] shows; the promo build draws it on its own for screenshots. */

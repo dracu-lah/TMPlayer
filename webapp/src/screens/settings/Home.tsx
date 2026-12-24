@@ -2,8 +2,10 @@ import { createMemo, createSignal, For, Show } from 'solid-js'
 import { A } from '@solidjs/router'
 import { ClapperboardIcon, Clock01Icon, Delete02Icon, Home03Icon, Image01Icon, LayersIcon, Message01Icon, Search01Icon, StarIcon, VideoReplayIcon, ViewOffIcon } from '@hugeicons/core-free-icons'
 import { clearSearches, homeChatRows, namedLists, settings, setSetting, starredIds } from '../../store'
-import { CAROUSEL, CONTINUE, editorRows, FOLDERS, FOLDERS_MIN, HINTS, MY_CHANNELS, parseOrder, RECENT, type OrderEntry } from '../../ui/homeOrder'
-import { ChannelsDialog, channelsTitle, isRowOn, OrderList, putOrder, setRowOn } from '../HomeEditing'
+import { CAROUSEL, CONTINUE, editorRows, FOLDERS, FOLDERS_MIN, HINTS, MY_CHANNELS, parseOrder, parseRowNames, RECENT, type OrderEntry } from '../../ui/homeOrder'
+import { splitName } from '../../ui/folderMark'
+import { homeFolderIds, shownFolders } from '../folderActions'
+import { AddFolderDialog, ChannelsDialog, channelsTitle, isRowOn, OrderList, putOrder, setRowOn } from '../HomeEditing'
 import { useChannels, useFolders } from '../FoldersRow'
 import { t } from '../../i18n'
 import { clearHistoryWithUndo } from '../../clearHistory'
@@ -77,6 +79,7 @@ function homeOrderTitle(row: OrderEntry): string {
     if (row.key === MY_CHANNELS) return channelsTitle()
     if (row.key === FOLDERS) return t('home.row_folders')
     if (row.key === HINTS) return t('home.row_hints')
+    if (row.folderName !== undefined) return parseRowNames(settings().homeRowNames).get(row.key) ?? splitName(row.folderName).name
     return row.listName ?? row.chatTitle ?? row.key
 }
 
@@ -88,30 +91,42 @@ export function HomeOrder() {
     const { folders } = useFolders()
     const { channels } = useChannels()
     const [choosing, setChoosing] = createSignal(false)
+    const [adding, setAdding] = createSignal(false)
     const entries = createMemo(() => {
         const chats = homeChatRows().filter((c) => starredIds().has(c.chatId))
         const lists = namedLists().filter((l) => l.info.home && l.lines.length).map((l) => ({ id: l.info.id, name: l.info.name }))
-        return editorRows(chats, parseOrder(settings().homeOrder), lists, folders().length >= FOLDERS_MIN)
+        const shown = shownFolders(folders())
+        const added = homeFolderIds().flatMap((id) => shown.find((f) => f.id === id) ?? [])
+        return editorRows(chats, parseOrder(settings().homeOrder), lists, shown.length >= FOLDERS_MIN, added)
     })
     const rows = createMemo(() => entries().map((e) => ({ key: e.key, title: homeOrderTitle(e), on: isRowOn(e.key), movable: e.key !== HINTS })))
     const chatRows = () => entries().filter((e) => e.chatTitle !== null).map((e) => e.key)
     return (
-        <div class="set-card" id={rowDomId('home_order')}>
-            <h3 class="set-block-title set-card-title">{t('settings.home_order')}</h3>
-            <OrderList rows={rows()} onOrder={putOrder} onToggle={(key, on) => setRowOn(key, on, chatRows())} />
-            <p class="muted small order-hint">{form() === 'desktop' ? t('settings.home_order_hint_web') : t('settings.home_order_hint_buttons')}</p>
-            <Show when={channels().length}>
-                <button class="outline-button order-reset" type="button" onClick={() => setChoosing(true)}>
-                    {t('home.choose_channels')}
-                </button>
-                <ChannelsDialog channels={channels()} open={choosing()} onClose={() => setChoosing(false)} />
-            </Show>
-            <Show when={settings().homeOrder !== ''}>
-                <button class="outline-button order-reset" type="button" onClick={() => putOrder([])}>
-                    {t('settings.home_order_reset')}
-                </button>
-            </Show>
-        </div>
+        <>
+            <div class="set-card" id={rowDomId('home_order')}>
+                <h3 class="set-block-title set-card-title">{t('settings.home_order')}</h3>
+                <OrderList rows={rows()} onOrder={putOrder} onToggle={(key, on) => setRowOn(key, on, chatRows())} />
+                <p class="muted small order-hint">{form() === 'desktop' ? t('settings.home_order_hint_web') : t('settings.home_order_hint_buttons')}</p>
+                <Show when={folders().length}>
+                    <button class="outline-button order-reset" type="button" onClick={() => setAdding(true)}>
+                        {t('home.add_folder')}
+                    </button>
+                </Show>
+                <Show when={channels().length}>
+                    <button class="outline-button order-reset" type="button" onClick={() => setChoosing(true)}>
+                        {t('home.choose_channels')}
+                    </button>
+                </Show>
+                <Show when={settings().homeOrder !== ''}>
+                    <button class="outline-button order-reset" type="button" onClick={() => putOrder([])}>
+                        {t('settings.home_order_reset')}
+                    </button>
+                </Show>
+            </div>
+            {/* Outside the card: a card's children are positioned, which would take a dialog off its top layer. */}
+            <AddFolderDialog folders={folders()} open={adding()} onClose={() => setAdding(false)} />
+            <ChannelsDialog channels={channels()} open={choosing()} onClose={() => setChoosing(false)} />
+        </>
     )
 }
 

@@ -45,7 +45,6 @@ import com.tmplayer.ui.components.rowAfterRemoving
 import androidx.compose.ui.draw.alpha
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.clickable
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
@@ -186,6 +185,7 @@ import com.tmplayer.ui.nav.BackHandler
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Focus
 import com.tmplayer.ui.theme.LocalDarkTheme
+import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.Tv
 import com.tmplayer.ui.theme.focusRing
@@ -3010,7 +3010,7 @@ internal fun TvPill(
             selected -> Tone.accent.copy(alpha = 0.16f)
             else -> Tone.surfaceHigh
         },
-        animationSpec = tween(140),
+        animationSpec = Motion.enter(Motion.Role.Fade, com.tmplayer.ui.theme.rememberMotion()),
         label = "downloadsPill",
     )
     val foreground = when {

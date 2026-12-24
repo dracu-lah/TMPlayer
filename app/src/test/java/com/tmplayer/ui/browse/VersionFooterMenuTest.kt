@@ -284,30 +284,23 @@ class VersionFooterTvMenuTest {
     private fun settingsRow() = rule.onNode(hasText(L.navSettings) and hasClickAction())
 
     @Test
-    fun `Down from the last row reaches the version, then Close, and OK on the version opens About without copying`() {
-        // The TV's account sheet (WP-02): its version shares the foot with Close, and a press opens
+    fun `Down from the last row reaches the version, the last stop, and OK on it opens About without copying`() {
+        // The TV's account sheet (WP-02): its version stands alone at the foot, and a press opens
         // About; the line to copy for support lives on About. TvAccountMenuTest walks the whole column.
         open()
         val footer = rule.onNodeWithTag(VERSION_MARK_TAG, useUnmergedTree = true)
         footer.assertExists()
         // The sheet opens on its first row: Favourites, History, Watch later, Settings, the account row, then the version.
-        // Close is the last stop, after the version.
         for (id in listOf("favourites", "history", "watch-later", "settings", "switch")) {
             rule.onNodeWithTag("tv-account-row-$id").performKeyInput { pressKey(Key.DirectionDown) }
             rule.waitForIdle()
         }
         footer.assertIsFocused()
-        val close = rule.onNodeWithTag(CLOSE_BUTTON_TAG)
+        // The version is the last stop: Down stays on it, and there is no Close after it.
         footer.performKeyInput { pressKey(Key.DirectionDown) }
         rule.waitForIdle()
-        close.assertIsFocused()
-        // Down at the last stop stays on it, and Left goes back to the version.
-        close.performKeyInput { pressKey(Key.DirectionDown) }
-        rule.waitForIdle()
-        close.assertIsFocused()
-        close.performKeyInput { pressKey(Key.DirectionLeft) }
-        rule.waitForIdle()
         footer.assertIsFocused()
+        rule.onNodeWithTag(CLOSE_BUTTON_TAG).assertDoesNotExist()
         assertEquals(0, about)
         footer.performKeyInput { pressKey(Key.Enter) }
         rule.waitForIdle()

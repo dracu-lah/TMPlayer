@@ -24,6 +24,28 @@ const MAX_KEY_LENGTH = 32
 const KEY = /^[a-z0-9-]+$/
 
 export const chatKey = (chatId: number) => `chat-${chatId}`
+/** The video row of one folder (HomeOrder.folderKey). */
+export const folderKey = (folderId: number) => `folder-${folderId}`
+export const folderOf = (key: string): number | null => (/^folder-[0-9]{1,10}$/.test(key) ? Number(key.slice(7)) : null)
+
+/** Folders remembered as added to Home or named (HomeLayout.FOLDERS_MAX). */
+export const FOLDERS_MAX = 100
+
+/** The viewer's own names for folder rows, from one line each of "key, tab, name" (HomeLayout.rowNames); garbage is dropped. */
+export function parseRowNames(stored: unknown): Map<string, string> {
+    const out = new Map<string, string>()
+    if (typeof stored !== 'string') return out
+    for (const line of stored.slice(0, FOLDERS_MAX * (NAME_MAX * 4 + 40)).split('\n')) {
+        if (out.size >= FOLDERS_MAX) break
+        const tab = line.indexOf('\t')
+        const key = line.slice(0, Math.max(tab, 0))
+        const name = rowName(line.slice(tab + 1))
+        if (name && folderOf(key) !== null) out.set(key, name)
+    }
+    return out
+}
+
+export const encodeRowNames = (names: ReadonlyMap<string, string>) => [...names].map(([key, name]) => `${key}\t${name}`).join('\n')
 
 /** The keys in the stored text, in order, each once; whatever is not a key (or not text) is dropped. */
 export function parseOrder(stored: unknown): string[] {
@@ -138,17 +160,21 @@ export interface OrderEntry {
     chatTitle: string | null
     /** A named list's row (HX43): the list's name. */
     listName?: string
+    /** A folder's video row: the folder's name in Telegram. */
+    folderName?: string
 }
 
 /**
  * What Edit Home lists (HomeOrder.editorRows): the carousel, Continue watching, Recently added, My
- * channels, Folders where there is a row of them, each starred chat, the lists on Home and the tips' cards.
+ * channels, Folders where there is a row of them, the folders added to Home, each starred chat, the lists on Home
+ * and the tips' cards.
  */
-export function editorRows(chats: readonly { chatId: number; title: string }[], stored: readonly string[], lists: readonly { id: string; name: string }[] = [], folders = false): OrderEntry[] {
+export function editorRows(chats: readonly { chatId: number; title: string }[], stored: readonly string[], lists: readonly { id: string; name: string }[] = [], folders = false, added: readonly { id: number; title: string }[] = []): OrderEntry[] {
     const fixed = (key: string): OrderEntry => ({ key, chatTitle: null })
     const defaults: OrderEntry[] = [
         ...[CAROUSEL, CONTINUE, RECENT, MY_CHANNELS].map(fixed),
         ...(folders ? [fixed(FOLDERS)] : []),
+        ...added.map((f) => ({ key: folderKey(f.id), chatTitle: null, folderName: f.title })),
         ...chats.map((c) => ({ key: chatKey(c.chatId), chatTitle: c.title })),
         // The named lists on Home (HX43), after the chats, as Home builds them.
         ...lists.map((l) => ({ key: `list-${l.id}`, chatTitle: null, listName: l.name })),

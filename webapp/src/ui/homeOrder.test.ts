@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { arrangeOrder, editorRows, encodeOrder, mergeOrder, moveKey, myChannels, orderedChannels, parseOrder, rowName, steadyChannels } from './homeOrder.ts'
+import { arrangeOrder, editorRows, encodeOrder, encodeRowNames, folderKey, folderOf, FOLDERS_MAX, mergeOrder, moveKey, myChannels, NAME_MAX, orderedChannels, parseOrder, parseRowNames, rowName, steadyChannels } from './homeOrder.ts'
 
 /** The editor's rows without the ones every Home has, so a test reads what it is about. */
 const own = (rows: { key: string }[]) => rows.map((e) => e.key).filter((k) => !['carousel', 'my-channels', 'folders', 'hints'].includes(k))
@@ -75,4 +75,20 @@ test('My channels: added channels, not archived or 18+, owned first, then the ne
     // News never moves a tile: the first drawn order holds, a new channel joins at the end.
     assert.deepEqual(steadyChannels(listed, [-1, -6]).map((c) => c.id), [-1, -6, -2])
     assert.deepEqual(orderedChannels(listed, ['chat--1', 'chat--2']).map((c) => c.id).filter((id) => id !== -6), [-1, -2])
+})
+
+test('a folder added to Home is a row Edit Home lists, after the Folders row', () => {
+    const rows = editorRows([{ chatId: 5, title: 'Workshop' }], [], [], true, [{ id: 3, title: 'Recipes' }])
+    assert.deepEqual(rows.map((r) => r.key), ['carousel', 'continue', 'recent', 'my-channels', 'folders', 'folder-3', 'chat-5', 'hints'])
+    assert.equal(rows[5].folderName, 'Recipes')
+})
+
+test("folder rows' own names survive a round trip, and garbage does not", () => {
+    const names = new Map([[folderKey(3), 'Dinner'], [folderKey(9), 'Shop']])
+    assert.deepEqual(parseRowNames(encodeRowNames(names)), names)
+    assert.equal(folderOf('folder-3'), 3)
+    assert.equal(folderOf('folder-'), null)
+    for (const bad of [null, 7, {}, '', '\t', 'folder-3', 'chat-1\tNo', 'folder-x\tNo', 'folder-4\t \u0007 ']) assert.equal(parseRowNames(bad).size, 0, String(bad))
+    assert.equal(parseRowNames(`folder-1\t${'x'.repeat(500)}`).get('folder-1')!.length, NAME_MAX)
+    assert.equal(parseRowNames(Array.from({ length: 5000 }, (_, i) => `folder-${i + 1}\tn`).join('\n')).size, FOLDERS_MAX)
 })

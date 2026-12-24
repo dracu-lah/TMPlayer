@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createResource, createSignal, For, Match, onCleanup, onMount, Show, Switch } from 'solid-js'
 import { A, useLocation, useNavigate, useParams } from '@solidjs/router'
-import { ArrowLeft02Icon, ClapperboardIcon, Clock01Icon, Download04Icon, Edit02Icon, InformationCircleIcon, LeftToRightListBulletIcon, ListVideoIcon, PlayIcon, RepeatIcon, Search01Icon, Share08Icon, Tick02Icon } from '@hugeicons/core-free-icons'
+import { ArrowLeft02Icon, ClapperboardIcon, Clock01Icon, Download04Icon, Edit02Icon, InformationCircleIcon, LeftToRightListBulletIcon, ListVideoIcon, RepeatIcon, Search01Icon, Share08Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { api, errorText } from '../tg/rpc'
 import { back } from '../session'
 import { t } from '../i18n'
@@ -31,7 +31,7 @@ import { Cast } from './detail/Cast'
 import { CopyRepair, Versions } from './detail/Versions'
 import { Episodes } from './detail/Episodes'
 import { More } from './detail/More'
-import { Round } from './detail/Round'
+import { ActionRow, type RowAction } from './detail/ActionRow'
 import { dot } from '../ui/dot'
 import { isTgLink, linkOf, linkOffered } from '../ui/tgLinks'
 import { canShare, shareVideo } from '../ui/shareVideo'
@@ -315,6 +315,27 @@ function Page(props: { item: VideoItem; info: WatchInfo | null; infoSettled: boo
         </section>
     )
 
+    // A trailer plays in YouTube's own player in a sheet, which loads only after this press (ui/TrailerSheet.tsx);
+    // with Play trailers in TMPlayer off it is a link to YouTube in another tab. A key that is not a YouTube id is never offered.
+    const trailer = createMemo((): RowAction | undefined => {
+        const key = extras()?.trailer
+        if (!isValidKey(key)) return undefined
+        const word = { icon: ClapperboardIcon, label: t('detail.round_trailer') }
+        return inApp(settings().trailersInApp, key!) ? { ...word, popup: true, onClick: (e) => openTrailer(key!, e.currentTarget) } : { ...word, href: watchUrl(key!)! }
+    })
+    // Everything the row has no button for.
+    const moreLines = (): RowAction[] => {
+        const link = shareable()
+        return [
+            ...(props.info?.seasons.length ? [{ icon: ListVideoIcon, label: t('detail.episodes'), onClick: () => document.getElementById('detail-episodes')?.scrollIntoView({ behavior: scrollBehavior() }) }] : []),
+            ...(resumeAt() > 0 ? [{ icon: RepeatIcon, label: t('detail.start_over'), onClick: () => play('start') }] : []),
+            ...(link ? [{ icon: Share08Icon, label: t('common.share'), onClick: () => void shareVideo(link, title()) }] : []),
+            // One of the viewer's named lists (HX43): kept by name, so a restricted chat's video goes in one too.
+            { icon: LeftToRightListBulletIcon, label: t('detail.round_list'), on: inAList(), popup: true, onClick: () => openListPicker(item) },
+            // Fix this video (the apps' one sheet): the name, the poster match and the title report, kept for every copy.
+            { icon: Edit02Icon, label: t('fix.round'), popup: true, onClick: fix },
+        ]
+    }
     return (
         <article class="detail">
             <div class="detail-hero" classList={{ blank: !shown() }} style={!shown() ? { background: coverBackground(title()) } : undefined}>
@@ -397,41 +418,18 @@ function Page(props: { item: VideoItem; info: WatchInfo | null; infoSettled: boo
                 </header>
                 <div class="detail-main">
                 <div class="detail-actions">
-                    <button type="button" class="detail-play" data-tv-first onClick={() => play()}>
-                        <Icon icon={PlayIcon} size={22} />
-                        {resumeAt() > 0 ? t('detail.resume_at', { time: clock(resumeAt()) }) : t('common.play')}
-                    </button>
-                    <div class="detail-rounds">
-                        <Show when={props.info?.seasons.length}>
-                            <Round icon={ListVideoIcon} label={t('detail.episodes')} onClick={() => document.getElementById('detail-episodes')?.scrollIntoView({ behavior: scrollBehavior() })} />
-                        </Show>
-                        <Show when={resumeAt() > 0}>
-                            <Round icon={RepeatIcon} label={t('detail.start_over')} onClick={() => play('start')} />
-                        </Show>
-                        <Round icon={Tick02Icon} label={t('detail.round_watched')} on={!!watched()} onClick={() => setWatched(item.chatId, item.messageId, !watched(), settings().groupVersions ? siblingsOf(props.info, item) : [])} />
-                        <Show when={canSaveToDevice(item)}>
-                            <Round icon={Download04Icon} label={t('web.save_to_device')} onClick={() => void saveToDevice(item)} />
-                        </Show>
-                        <Show when={shareable()}>
-                            {(link) => <Round icon={Share08Icon} label={t('common.share')} onClick={() => void shareVideo(link(), title())} />}
-                        </Show>
-                        <Round icon={Clock01Icon} label={t('detail.round_watch_later')} on={later()} onClick={() => setLater(item, !later())} />
-                        {/* One of the viewer's named lists (HX43): kept by name, so a restricted chat's video goes in one too. */}
-                        <Round icon={LeftToRightListBulletIcon} label={t('detail.round_list')} on={inAList()} onClick={() => openListPicker(item)} />
-                        {/* Fix this video (the apps' one sheet): the name, the poster match (automatic, a TMDB title the viewer picks, none) and the title report once its inbox exists, kept for every copy and carried by the sync file. */}
-                        <Round icon={Edit02Icon} label={t('fix.round')} popup onClick={fix} />
-                        {/* A trailer plays in YouTube's own player in a sheet, which loads only after this press (ui/TrailerSheet.tsx); with Play trailers in TMPlayer off it is a link to YouTube in another tab. A key that is not a YouTube id is never offered. */}
-                        <Show when={isValidKey(extras()?.trailer) ? extras()!.trailer! : undefined} keyed>
-                            {(key) => (
-                                <Show
-                                    when={inApp(settings().trailersInApp, key)}
-                                    fallback={<Round icon={ClapperboardIcon} label={t('detail.round_trailer')} href={watchUrl(key)!} />}
-                                >
-                                    <Round icon={ClapperboardIcon} label={t('detail.round_trailer')} popup onClick={(e) => openTrailer(key, e.currentTarget)} />
-                                </Show>
-                            )}
-                        </Show>
-                    </div>
+                    <ActionRow
+                        title={title()}
+                        play={resumeAt() > 0 ? t('detail.resume_at', { time: clock(resumeAt()) }) : t('common.play')}
+                        playShort={resumeAt() > 0 ? t('common.resume') : t('common.play')}
+                        onPlay={() => play()}
+                        download={canSaveToDevice(item) ? { icon: Download04Icon, label: t('web.save_to_device'), onClick: () => void saveToDevice(item) } : undefined}
+                        trailer={trailer()}
+                        trailerComing={meta.loading && settings().posters && !!askOf(item)}
+                        watchLater={{ icon: Clock01Icon, label: t('detail.round_watch_later'), on: later(), onClick: () => setLater(item, !later()) }}
+                        watched={{ icon: Tick02Icon, label: t('detail.round_watched'), on: !!watched(), onClick: () => setWatched(item.chatId, item.messageId, !watched(), settings().groupVersions ? siblingsOf(props.info, item) : []) }}
+                        more={moreLines()}
+                    />
                     <Show when={why()}>
                         {(w) => (
                             <p class="poster-why muted small">
