@@ -1053,7 +1053,8 @@ internal fun BrowseScreen(
                             // A first run's chat list says how to get a first video in (CP42).
                             if (query.isBlank() && tab != BrowseSection.of(BrowseTab.Saved)) {
                                 FirstVideoTip(
-                                    nothingPlayed = continueWatching.isEmpty() && watchedHistory.isEmpty(),
+                                    // Nor for an account whose chats already have videos, which Home's rows show.
+                                    nothingPlayed = continueWatching.isEmpty() && watchedHistory.isEmpty() && homeRowsReady && homeRows.none { it.hasVideos() },
                                     start = insets.start,
                                     end = insets.end,
                                 )
@@ -1943,9 +1944,10 @@ private fun <T : Any> ContinueSection(
 
     // The same start inset the chat list uses, so the cards line up under their heading instead of
     // butting against the rail.
+    val bleed = if (isTouch()) 0.dp else LIST_ROW_PAD
     val padding = PaddingValues(
-        start = insets.start,
-        end = insets.end,
+        start = (insets.start - bleed).coerceAtLeast(0.dp),
+        end = (insets.end - bleed).coerceAtLeast(0.dp),
         // Room above the first row for a focused tile to grow into; nothing on a phone.
         top = if (isTouch()) 0.dp else Tv.FocusClearance,
         bottom = insets.bottom,
@@ -1970,7 +1972,7 @@ private fun <T : Any> ContinueSection(
                     contentPadding = padding,
                 ) {
                     sections.forEach { (day, members) ->
-                    if (day != null) item(key = "day-$day") { DayHeading(day) }
+                    if (day != null) item(key = "day-$day") { Box(Modifier.padding(start = bleed)) { DayHeading(day) } }
                     items(members, key = { text(it).key }) { record ->
                         val card = cardOf(record, day)
                         TickedCard(ticked?.let { card.key in it }, row = true) {
@@ -3651,3 +3653,10 @@ private fun unlessHidden(hidden: Boolean, content: @Composable RowScope.() -> Un
 
 /** The room a television's chat row keeps under it as the remote scrolls down to it (D4). */
 private val CHAT_FOOT_ROOM = 72.dp
+
+private fun HomeRow.hasVideos(): Boolean = when (this) {
+    is HomeRow.Recent -> entries.isNotEmpty()
+    is HomeRow.Chat -> entries.isNotEmpty()
+    is HomeRow.FolderVideos -> entries.isNotEmpty()
+    else -> false
+}

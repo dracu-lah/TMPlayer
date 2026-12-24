@@ -97,8 +97,9 @@ internal fun ListPage(
                     androidx.compose.foundation.lazy.LazyColumn(
                         state = listState,
                         contentPadding = PaddingValues(
-                            start = sides.calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr),
-                            end = sides.calculateRightPadding(androidx.compose.ui.unit.LayoutDirection.Ltr),
+                            // On a television the row's ground bleeds, its picture on the page's margin.
+                            start = sides.calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) - if (touch) 0.dp else LIST_ROW_PAD,
+                            end = sides.calculateRightPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) - if (touch) 0.dp else LIST_ROW_PAD,
                             bottom = if (touch) 24.dp else Tv.SafeV,
                         ),
                         verticalArrangement = Arrangement.spacedBy(if (touch) 2.dp else 4.dp),

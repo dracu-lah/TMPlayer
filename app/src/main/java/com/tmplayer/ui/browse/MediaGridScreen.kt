@@ -2238,7 +2238,7 @@ private fun TouchRecentSearches(
             Row(
                 Modifier
                     .pressScale(recentPress, Micro.PillPressScale)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(Corner.Large))
                     .clickable(interactionSource = recentPress, indication = androidx.compose.foundation.LocalIndication.current, role = Role.Button) { onPick(recent) }
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -3083,6 +3083,9 @@ internal fun VideoRowThumb(item: MediaItem, fraction: Float, modifier: Modifier 
     }
 }
 
+/** A television list row's own padding: its list bleeds by this, so the pictures stand on the page's margin. */
+internal val LIST_ROW_PAD = 12.dp
+
 /**
  * The frame of a row in a list: a small 16:9 [art] at the start, [text] taking the rest of the
  * width and, with [onMore], the More button at the end. No card behind a row on either: on a television the row the remote is on fills and
@@ -3122,7 +3125,7 @@ private fun ListRow(
                             .holdOrPress(interactions, onClick, onLongClick)
                     },
                 )
-                .padding(if (touch) 10.dp else 12.dp),
+                .padding(if (touch) 10.dp else LIST_ROW_PAD),
             horizontalArrangement = Arrangement.spacedBy(if (touch) 14.dp else 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
