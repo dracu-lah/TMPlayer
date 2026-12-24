@@ -5232,7 +5232,10 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     private fun noteRemoved(prefs: MutablePreferences, ids: String, at: Long = System.currentTimeMillis()) {
         val now = System.currentTimeMillis()
         val placeAt = ResumeRecord.updatedAtOf(prefs[stringPreferencesKey("meta_$ids")])
-        val dated = if (placeAt == null) at else maxOf(at, minOf(placeAt + 1, now + SyncDocuments.MAX_SKEW_MS))
+        // Never earlier than the line already there (one dated ahead), up to what the sync accepts.
+        val noted = prefs[longPreferencesKey(SyncDocuments.RESUME_REMOVAL_PREFIX + ids)] ?: at
+        val past = maxOf(noted, if (placeAt == null) at else placeAt + 1)
+        val dated = maxOf(at, minOf(past, now + SyncDocuments.MAX_SKEW_MS))
         SyncRemovals.resume(prefs, ids, dated)
         removedHere[ids] = now
     }
