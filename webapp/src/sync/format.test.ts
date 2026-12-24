@@ -298,11 +298,11 @@ test('a removal holds against a clock 2 h and 48 h ahead, both ways round and tw
     }
 })
 
-test('a place under a newer mark leaves the file, a rewatch stays', () => {
+test('a place under a newer mark is not taken in, and leaves the device that holds it', () => {
     const now = 1_800_000_000_000
     const marked = emptyDoc(777)
     marked.watched.push({ chat: -100, msg: 5, file: 1, title: 'V', chatTitle: '', size: 0, durationSec: 2700, watchedAt: now - 500, manual: true })
-    assert.deepEqual(merge(placed(now - 1000), marked, now).resume, [])
-    assert.deepEqual(merge(marked, placed(now - 1000), now).resume, [])
-    assert.equal(merge(marked, placed(now), now).resume.length, 1)
+    const merged = merge(placed(now - 1000), marked, now)
+    assert.equal(apply(placed(now - 1000), merged).resumeOut.size, 1)
+    assert.equal(apply(marked, merged).resumeIn.length, 0)
 })

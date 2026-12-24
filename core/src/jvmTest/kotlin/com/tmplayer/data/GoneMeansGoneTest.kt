@@ -114,7 +114,7 @@ class GoneMeansGoneTest {
     }
 
     @Test
-    fun `a place under a newer mark leaves the file`() {
+    fun `a place under a newer mark is not taken in, and leaves the device that holds it`() {
         val marked = SyncDocument(
             account = 1,
             watched = listOf(
@@ -122,8 +122,10 @@ class GoneMeansGoneTest {
             ),
         )
         val older = SyncDocument(account = 1, resume = listOf(place(now - 1_000)))
-        assertEquals(emptyList<ResumeRecord>(), SyncDocuments.merge(older, marked, now).resume)
-        assertEquals(emptyList<ResumeRecord>(), SyncDocuments.merge(marked, older, now).resume)
+        val merged = SyncDocuments.merge(older, marked, now)
+        assertEquals(merged, SyncDocuments.merge(marked, older, now))
+        assertEquals(setOf("-100_5"), SyncDocuments.apply(older, merged).resumeOut.keys)
+        assertEquals(emptyList<ResumeRecord>(), SyncDocuments.apply(marked, merged).resumeIn)
     }
 
     @Test

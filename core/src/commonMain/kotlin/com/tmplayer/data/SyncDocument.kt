@@ -354,7 +354,7 @@ object SyncDocuments {
     internal fun baseRemovalAt(noted: Long?, baseAt: Long, now: Long): Long {
         val after = if (baseAt in 1 until now) baseAt + 1 else now
         // Dated ahead of a place saved by a clock ahead: kept, up to what the merge accepts.
-        if (noted != null && noted > now + MAX_SKEW_MS) return now
+        if (noted != null && noted >= now + MAX_SKEW_MS) return now
         if (noted != null && noted > 0) return noted.coerceAtLeast(after)
         return maxOf(after, now - UNKNOWN_REMOVAL_FLOOR_DAYS * DAY_MS)
     }
@@ -506,13 +506,12 @@ object SyncDocuments {
             .sortedWith(compareByDescending<WatchedRecord> { it.watchedAt }.thenBy { it.key })
         val watched = watchedAll.take(MAX_WATCHED)
 
-        val marks = watchedAll.associate { it.key to it.watchedAt }
-
         val resumeAll = (a.resume + b.resume)
             .groupBy { ProgressKeys.of(it.chatId, it.messageId) }
             .mapNotNull { (key, all) ->
-                val markedAt = marks[key]
-                all.filter { !ContinueRules.closed(it.updatedAt, markedAt, removalAt[SyncList.Resume to key]) }
+                // Removals only: marks end places in [apply]. Dropping by a mark here would also lose
+                // the removal the dropped place had outlived, and the merge would depend on its order.
+                all.filter { !ContinueRules.closed(it.updatedAt, null, removalAt[SyncList.Resume to key]) }
                     .maxWithOrNull(compareBy<ResumeRecord>({ it.updatedAt }, { it.positionMs }).thenBy { it.toString() })
             }
             .sortedWith(compareByDescending<ResumeRecord> { it.updatedAt }.thenBy { ProgressKeys.of(it.chatId, it.messageId) })

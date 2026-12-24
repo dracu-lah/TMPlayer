@@ -394,10 +394,9 @@ export function mergeCounting(left: SyncDoc, right: SyncDoc, now: number): { doc
         .sort((x, y) => y.watchedAt - x.watchedAt || (watchedKey(x) < watchedKey(y) ? -1 : 1))
     const watched = watchedAll.slice(0, MAX_WATCHED)
 
-    const marks = new Map(watchedAll.map((w) => [watchedKey(w), w.watchedAt]))
     const resumeAll = [...groupBy([...a.resume, ...b.resume], resumeKey)]
         .flatMap(([key, all]) => {
-            const kept = all.filter((r) => !placeClosed(r.updatedAt, marks.get(key), removalAt.get(`resume|${key}`)))
+            const kept = all.filter((r) => !placeClosed(r.updatedAt, undefined, removalAt.get(`resume|${key}`)))
             return kept.length ? [newest(kept, (r) => r.updatedAt, (r) => r.positionMs)] : []
         })
         .sort((x, y) => y.updatedAt - x.updatedAt || (resumeKey(x) < resumeKey(y) ? -1 : 1))
