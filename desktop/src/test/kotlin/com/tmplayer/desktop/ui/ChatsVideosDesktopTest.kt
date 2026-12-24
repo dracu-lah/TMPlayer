@@ -9,6 +9,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -73,13 +75,13 @@ class ChatsVideosDesktopTest {
 
     private val chats = listOf(ChatSummary(id = 1, title = "Night owls", miniThumbnail = null, photoFileId = 0, kind = ChatKind.Channel))
 
-    private fun page(query: String, listed: List<ChatSummary>, picture: String, check: androidx.compose.ui.test.ComposeUiTest.() -> Unit) = runComposeUiTest {
+    private fun page(query: String, listed: List<ChatSummary>, picture: String, filter: ChatFilter = ChatFilter.All, check: androidx.compose.ui.test.ComposeUiTest.() -> Unit) = runComposeUiTest {
         setContent {
             TmMaterialTheme(dark = true) {
                 Box(Modifier.size(900.dp, 500.dp).background(com.tmplayer.ui.theme.Tone.background)) {
                     val list = remember { LazyListState() }
                     val nav = rememberKeyboardNav(remember(list) { ListSurface(list) })
-                    val foot = desktopChatsVideoRows(shell, model, query, ChatFilter.All, listed, onOpenSeries = {})
+                    val foot = desktopChatsVideoRows(shell, model, query, filter, listed, onOpenSeries = {})
                     ChatList(listed, emptySet(), list, nav, onOpen = {}, onStar = {}, foot = foot)
                 }
             }
@@ -95,6 +97,18 @@ class ChatsVideosDesktopTest {
         waitUntil(timeoutMillis = 5_000) { model.state.value.groups.size == 1 && !model.state.value.busy }
         onNodeWithText("Night owls").assertExists()
         onNodeWithTag(CHATS_VIDEO_TAG).assertExists()
+    }
+
+    @Test
+    fun `the Unread chip keeps the videos to the unread chats`() {
+        page("night", chats, "desktop-chats-search-unread-none.png", ChatFilter.Unread) {
+            waitUntil(timeoutMillis = 5_000) { model.state.value.groups.size == 1 && !model.state.value.busy }
+            onAllNodesWithTag(CHATS_VIDEO_TAG).assertCountEquals(0)
+        }
+        page("night", chats.map { it.copy(unreadCount = 2) }, "desktop-chats-search-unread.png", ChatFilter.Unread) {
+            waitUntil(timeoutMillis = 5_000) { model.state.value.groups.size == 1 && !model.state.value.busy }
+            onNodeWithTag(CHATS_VIDEO_TAG).assertExists()
+        }
     }
 
     @Test

@@ -44,6 +44,8 @@ internal const val TV_CHATS_VIDEO_TAG = "tv-chats-video"
 internal fun tvChatsVideoRows(
     query: String,
     filter: ChatFilter,
+    /** The folder chip chosen, whose chats alone are searched. */
+    folder: Int?,
     source: VideoSearchSource,
     onSearched: (suspend (String) -> Unit)?,
     chats: List<ChatSummary>,
@@ -66,7 +68,7 @@ internal fun tvChatsVideoRows(
     val state by search.state.collectAsState()
     val connected by com.tmplayer.data.Td.connected.collectAsState()
     LaunchedEffect(connected) { if (connected) search.reconnected() }
-    FollowChatsSearch(search, query, filter)
+    FollowChatsSearch(search, query, filter, chats, folder)
     val s = LocalStrings.current
     val scope = rememberCoroutineScope()
     val tileReturn = rememberTileReturn()

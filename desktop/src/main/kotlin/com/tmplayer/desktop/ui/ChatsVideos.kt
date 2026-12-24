@@ -44,6 +44,7 @@ internal fun desktopChatsVideoRows(
     filter: ChatFilter,
     chats: List<ChatSummary>,
     onOpenSeries: (com.tmplayer.data.Series) -> Unit,
+    folder: Int? = null,
 ): List<FootRow> {
     val search: GlobalSearchViewModel = rememberViewModel(Unit) {
         com.tmplayer.ui.browse.chatsSearchModel(
@@ -51,7 +52,7 @@ internal fun desktopChatsVideoRows(
             settleMs = com.tmplayer.data.SearchSettle.TYPING_MS,
         )
     }
-    return desktopChatsVideoRows(state, search, query, filter, chats, onOpenSeries)
+    return desktopChatsVideoRows(state, search, query, filter, chats, onOpenSeries, folder)
 }
 
 /** [desktopChatsVideoRows] over a given [search], so a test can hand it its own. */
@@ -63,6 +64,7 @@ internal fun desktopChatsVideoRows(
     filter: ChatFilter,
     chats: List<ChatSummary>,
     onOpenSeries: (com.tmplayer.data.Series) -> Unit,
+    folder: Int? = null,
 ): List<FootRow> {
     val ui by search.state.collectAsState()
     val connected by com.tmplayer.data.Td.connected.collectAsState()
@@ -76,7 +78,7 @@ internal fun desktopChatsVideoRows(
     LaunchedEffect(state.settings, search) {
         state.settings.trackPreferences.collect { search.audioLanguage = com.tmplayer.player.TrackLanguages.normalise(it.audioLanguage) }
     }
-    com.tmplayer.ui.browse.FollowChatsSearch(search, query, filter)
+    com.tmplayer.ui.browse.FollowChatsSearch(search, query, filter, chats, folder)
     val s = LocalStrings.current
     val scope = rememberCoroutineScope()
     val toast = rememberToast()

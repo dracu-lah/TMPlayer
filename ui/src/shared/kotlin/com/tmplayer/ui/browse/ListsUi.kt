@@ -23,6 +23,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import com.tmplayer.data.ListAdd
 import com.tmplayer.data.ListsStore
 import com.tmplayer.data.NamedListRules
@@ -241,7 +242,7 @@ fun ListNameDialog(title: String, initial: String, confirm: String, onSave: (Str
     val save = { clean?.let(onSave) ?: Unit }
     TmAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title, maxLines = 2) },
+        title = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {
             Column {
                 ListNameField(text, onChange = { text = it }, onDone = { save() }, modifier = Modifier.focusRequester(focus))
@@ -275,7 +276,7 @@ fun ListDeleteDialog(list: VisibleList, onDelete: () -> Unit, onDismiss: () -> U
     val s = LocalStrings.current
     TmAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(s.listsDeleteTitle(list.info.name), maxLines = 2) },
+        title = { Text(s.listsDeleteTitle(list.info.name), maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = { Text(s.listsDeleteMessage(list.records.size)) },
         confirmButton = { TextButton(onClick = { onDismiss(); onDelete() }) { Text(s.commonDelete) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(s.commonCancel) } },

@@ -9,9 +9,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.tmplayer.data.ChatSummary
 import com.tmplayer.data.GlobalSearch
 import com.tmplayer.data.ResultGroup
 import com.tmplayer.data.SearchChatType
@@ -41,12 +43,31 @@ fun searchChatTypeOf(filter: ChatFilter): SearchChatType = when (filter) {
     else -> SearchChatType.All
 }
 
-/** Keeps [search] on the Chats page's words and chip. Nothing is asked before two letters and a pause. */
+/**
+ * The chats the Unread and Archived chips list, which Telegram's search cannot be asked for, so the
+ * videos are screened by them; null for a chip that lists by kind, or none.
+ */
+fun chipChatsOf(filter: ChatFilter, chats: List<ChatSummary>): Set<Long>? = when (filter) {
+    ChatFilter.Unread -> chats.filter { !it.isArchived && it.unreadCount > 0 }.mapTo(HashSet()) { it.id }
+    ChatFilter.Archived -> chats.filter { it.isArchived }.mapTo(HashSet()) { it.id }
+    else -> null
+}
+
+/**
+ * Keeps [search] on the Chats page's words and chip, or its [folder]. Nothing is asked before two
+ * letters and a pause.
+ */
 @Composable
-fun FollowChatsSearch(search: GlobalSearchViewModel, query: String, filter: ChatFilter) {
+fun FollowChatsSearch(search: GlobalSearchViewModel, query: String, filter: ChatFilter, chats: List<ChatSummary> = emptyList(), folder: Int? = null) {
+    val only = remember(filter, chats, folder) { if (folder == null) chipChatsOf(filter, chats) else null }
+    LaunchedEffect(search, only) { search.setOnlyChats(only) }
+    LaunchedEffect(search, folder) { search.setFolder(folder) }
     LaunchedEffect(search, filter) { search.setFilters(SearchFilters(chatType = searchChatTypeOf(filter))) }
     LaunchedEffect(search, query) { search.type(query) }
 }
+
+/** How many cards of the whole answer are read in search of one from the chip's chats. */
+private const val NARROWED_LOOK = 150
 
 private fun videosPending(query: String, state: GlobalSearchState): Boolean =
     state.query != GlobalSearch.parse(query) || state.settling || state.searching || state.stillSearching
@@ -78,6 +99,11 @@ fun chatsVideoRows(
     button: @Composable (String, () -> Unit) -> Unit,
     card: @Composable (ResultGroup, Modifier) -> Unit,
 ): List<FootRow> {
+    // A narrowed answer can hold nothing of the chip's chats in its first pages, and no card is
+    // then on screen to ask for the next: look a little further before saying there is nothing.
+    if (state.onlyChats != null && state.shown.isEmpty() && state.groups.isNotEmpty() && state.groups.size < NARROWED_LOOK) {
+        LaunchedEffect(state.groups.size) { search.loadMore() }
+    }
     if (!chatsVideosShow(query, state)) return emptyList()
     val s = LocalStrings.current
     val groups = state.shown

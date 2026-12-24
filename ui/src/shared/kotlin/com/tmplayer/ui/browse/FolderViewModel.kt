@@ -111,6 +111,7 @@ enum class FolderOrder { Newest, ByChat }
  * @param loading true until the first tiles, or the news that there are none.
  * @param more whether [FolderViewModel.loadMore] would read anything.
  * @param full true at [FolderViewModel.MAX_VIDEOS]: older ones are in the chats.
+ * @param missed a chat's read failed twice and was passed over: its videos are not all here.
  * @param gone the folder was deleted, or another profile opened: the page closes.
  * @param chatVideos a chat's own newest, read when its row is seen ([FolderOrder.ByChat]).
  * @param chatFound [chatVideos] before folding, as [found] is to [videos].
@@ -125,6 +126,7 @@ data class FolderPage(
     val failure: String? = null,
     val more: Boolean = false,
     val full: Boolean = false,
+    val missed: Boolean = false,
     val gone: Boolean = false,
     val order: FolderOrder = FolderOrder.Newest,
     val unwatched: Boolean = false,
@@ -170,6 +172,9 @@ class FolderViewModel(
 
     /** The chat whose read failed last: failing again, it is passed over rather than asked for ever. */
     private var failed: Long? = null
+
+    /** A chat was passed over in this read of the folder. */
+    private var missed = false
     private var read: Job? = null
     private var readAt = TimeSource.Monotonic.markNow()
 
@@ -225,6 +230,7 @@ class FolderViewModel(
     private suspend fun restart() {
         read?.cancel()
         feed = null
+        missed = false
         if (members.isEmpty()) {
             _state.update { it.copy(videos = emptyList(), found = emptyList(), loading = false, loadingMore = false, more = false, failure = null) }
             return
@@ -248,6 +254,7 @@ class FolderViewModel(
         feed = null
         cap = FIRST_READS
         failed = null
+        missed = false
         wanted.clear()
         holding = _state.value.videos.isNotEmpty()
         _state.update { it.copy(chatVideos = emptyMap(), chatFound = emptyMap()) }
@@ -326,6 +333,7 @@ class FolderViewModel(
                     continue
                 }
                 if (failed == lane.chatId) {
+                    missed = true
                     state = state.copy(lanes = state.lanes.map { if (it.chatId == lane.chatId) it.copy(done = true) else it })
                 } else {
                     failed = lane.chatId
@@ -362,6 +370,7 @@ class FolderViewModel(
                 failure = failure,
                 more = !reading && failure == null && !full && state.lanes.any { lane -> !lane.done },
                 full = full,
+                missed = missed,
             )
         }
     }

@@ -252,7 +252,7 @@ fun ChatsPage(
             val filter = state.chatFilter
             val sort = state.chatSort
             val visible = com.tmplayer.ui.browse.rememberFilteredChats(data.chatsFor(section), section, favourites, query, filter, sort, chatFolder)
-            val videos = if (favouritesOnly) emptyList() else desktopChatsVideoRows(state, query, filter, data.chats) { openSeries = it }
+            val videos = if (favouritesOnly) emptyList() else desktopChatsVideoRows(state, query, filter, data.chats, onOpenSeries = { openSeries = it }, folder = chatFolder)
             if (visible.isEmpty() && videos.isEmpty()) {
                 val folderRead = chatFolder?.let { folderStatus.read(it) }
                 val noneAdded = com.tmplayer.ui.browse.rememberFolderNoneAdded(chatFolder)

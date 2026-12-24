@@ -202,6 +202,7 @@ class TitleShapesRenderTest {
     private val names = listOf(
         "The Very Long Journey of the Lighthouse Keeper and Her Seven Paper Boats Across the Northern Sea (2019)",
         "Pneumonoultramicroscopicsilicovolcanokon",
+        "Quietcoastnightferryharbourlightspaperboatslongwordthatgoesonandonandonforever",
         "നീലക്കടലിന്റെ അക്കരെ ഒരു ചെറിയ വിളക്കുമാടവും അതിന്റെ കാവൽക്കാരിയും",
         "رحلة طويلة جدا لحارس المنارة وقواربه الورقية عبر البحر الشمالي البعيد",
         "灯台守と七つの紙の船が北の海をどこまでも旅していくとても長い物語",
@@ -238,8 +239,10 @@ class TitleShapesRenderTest {
             assertTrue("$what: cut at the foot", text.size.height >= layout.size.height && layout.getLineBottom(layout.lineCount - 1) <= text.size.height + 0.5f)
             assertTrue("$what: cut at the top", layout.getLineTop(0) >= -1f) // a pixel of rounding
             assertTrue("$what: wider than its place", text.size.width <= width)
+            // Whether the dots are drawn is for the sheet below: Skia answers false to isLineEllipsized always.
+            for (line in 0 until layout.lineCount) assertTrue("$what: a line runs out of its box", layout.getLineRight(line) <= layout.size.width + 1f)
         }
-        draw("titles-names-font-$scale", 400, 1900, scale) { NameColumn() }
+        draw("titles-names-font-$scale", 400, 2200, scale) { NameColumn() }
     }
 
     @Test fun namesAtFontOne() = names(1f)

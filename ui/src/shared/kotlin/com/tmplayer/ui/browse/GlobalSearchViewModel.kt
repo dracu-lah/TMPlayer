@@ -370,6 +370,8 @@ data class GlobalSearchState(
     val onlyMyChats: Boolean = true,
     /** The search keeps to this folder's chats ([GlobalSearchViewModel.setFolder]); null searches as usual. */
     val folder: ChatFolderSummary? = null,
+    /** The chats the answer is kept to ([GlobalSearchViewModel.setOnlyChats]); null: all of them. */
+    val onlyChats: Set<Long>? = null,
     /** The folders the Folder chip offers: those with a chat the viewer may see. */
     val folders: List<ChatFolderSummary> = emptyList(),
     /**
@@ -428,7 +430,18 @@ data class GlobalSearchState(
     val canAddChats: Boolean get() = !allChatsOn
 
     /** What the list shows: [groups] through the filters, the kids lock already applied. */
-    val shown: List<ResultGroup> by lazy(LazyThreadSafetyMode.PUBLICATION) { GlobalSearch.filter(groups, filters, query) }
+    val shown: List<ResultGroup> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        val found = GlobalSearch.filter(groups, filters, query)
+        val only = onlyChats ?: return@lazy found
+        found.mapNotNull { group ->
+            val inside = group.copies.filter { it.chatId in only }
+            when (inside.size) {
+                0 -> null
+                group.copies.size -> group
+                else -> group.copy(copies = inside)
+            }
+        }
+    }
 
     /** For an empty list: which filters hide what was found. */
     val hiddenBy: List<HidingFilter> by lazy(LazyThreadSafetyMode.PUBLICATION) {
@@ -556,6 +569,11 @@ class GlobalSearchViewModel(
         if (_state.value.query.isEmpty) return
         startVideos(text, settle = 0, force = true)
         findTopics(GlobalSearch.clean(text), settle = 0, force = true)
+    }
+
+    /** Screens the answer down to [ids]' videos, asking Telegram nothing; null lifts it. */
+    fun setOnlyChats(ids: Set<Long>?) {
+        _state.update { if (it.onlyChats == ids) it else it.copy(onlyChats = ids) }
     }
 
     /** "Search the rest of" the folder: its chats one by one, added to what the one search found. */
@@ -1377,6 +1395,7 @@ class GlobalSearchViewModel(
                 tooShort = tooShort,
                 folder = folderInfo(),
                 folders = folderChoices(),
+                onlyChats = now.onlyChats,
             )
             return
         }
@@ -1408,6 +1427,7 @@ class GlobalSearchViewModel(
             suggestions = now.suggestions,
             watching = now.watching,
             chatsFirst = now.chatsFirst,
+            onlyChats = now.onlyChats,
         )
         val key = keyOf(query, now.filters)
         val kept = if (folderId != null) null else cache?.peek<Answer>(key, PageQueries.SEARCH_STALE_MS)

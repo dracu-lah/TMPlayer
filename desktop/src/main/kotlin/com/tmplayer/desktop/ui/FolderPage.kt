@@ -280,7 +280,7 @@ internal fun FolderView(
         if (query.isNotBlank()) emptyList() else continuing.filter { it.chatId in here }.take(ROW_TILES)
     }
     val title = { chatId: Long -> page.names[chatId].orEmpty() }
-    val empty = !page.loading && page.videos.isEmpty() && page.failure == null
+    val empty = !page.loading && page.videos.isEmpty() && page.failure == null && !page.missed
     val headerItems = if (records.isEmpty()) 0 else 1
     val cellCount = if (byChat || waiting) 0 else shelf.size
     val nav = rememberKeyboardNav(remember(grid, headerItems, cellCount) { GridSurface(grid, { headerItems }, { cellCount }) })
@@ -433,7 +433,7 @@ internal fun FolderView(
                     current && shelf.isEmpty() && query.isNotBlank() -> full("nomatch") {
                         FolderNote(TmIcons.Search, s.chatsNoMatch(query), s.searchAllChats) { state.searchEverywhere(query) }
                     }
-                    current && shelf.isEmpty() && page.failure == null -> full("filtered") {
+                    current && shelf.isEmpty() && page.failure == null && !page.missed -> full("filtered") {
                         FolderNote(TmIcons.Video, s.gridFilterHidesAll(page.videos.size, s.gridFilterUnwatched), s.searchClearFilters) { actions.unwatched(false) }
                     }
                     else -> items(shelf.size, key = { shelf[it].key }) { index ->
@@ -447,6 +447,7 @@ internal fun FolderView(
                         PageFoot(page.loadingMore, page.failure, onRetry = actions.more) { MediaGridSkeletonRow(columns, FOLDER_GAP, dense = false) }
                     }
                 }
+                if (page.missed) full("missed") { FolderLine(s.chatsSomeNotLoaded) }
                 if (page.failure == null && page.full) full("older") { FolderLine(s.foldersOlderInChats) }
                 if (page.chats.size >= FolderBook.MAX_MEMBERS) full("cut") { FolderLine(s.foldersNewestFrom(page.chats.size)) }
             }

@@ -1,5 +1,6 @@
 package com.tmplayer.desktop.ui
 
+import androidx.compose.ui.text.style.TextOverflow
 import com.tmplayer.ui.components.ToastKind
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
@@ -217,7 +218,7 @@ internal fun LearntLanguagesSetting(settings: SettingsStore, scope: CoroutineSco
                 learnt.forEach { series ->
                     Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(series.name, style = MaterialTheme.typography.bodyLarge, color = Tone.text, maxLines = 2)
+                            Text(series.name, style = MaterialTheme.typography.bodyLarge, color = Tone.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(series.line(), style = MaterialTheme.typography.bodyMedium, color = Tone.muted, maxLines = 2)
                         }
                         TextButton(onClick = { scope.launch { settings.forgetLearntLanguages(series.key) } }) {

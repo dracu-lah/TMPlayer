@@ -72,6 +72,8 @@ class FolderGateTest {
     fun `a new chat in a followed folder appears`() {
         assertEquals(setOf(1L, 2L), show(book(listOf(1, 2))))
         assertEquals(setOf(1L, 2L, 3L), show(book(listOf(1, 2, 3))))
+        // Settings' count of chosen chats counts the later one too (O-11).
+        assertEquals(3, AddedChats.withFolders(AddedChats.choice.value).size)
     }
 
     @Test
