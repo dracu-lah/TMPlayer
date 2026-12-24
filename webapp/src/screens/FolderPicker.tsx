@@ -1,9 +1,12 @@
 // Chats' way from folder to folder: chips on a narrow page, a side list from 900 px and on a TV (styles.css). From nine
 // folders a list button stands first and opens them all with a search.
-import { createSignal, For, Show } from 'solid-js'
+import { createResource, createSignal, For, onCleanup, Show } from 'solid-js'
 import { A } from '@solidjs/router'
 import { ListViewIcon } from '@hugeicons/core-free-icons'
 import { t } from '../i18n'
+import { call } from '../tg/rpc'
+import { form } from '../form'
+import { addedShows } from '../store'
 import { Icon } from '../ui/Icon'
 import { FolderArt, marksOf } from '../ui/FolderArt'
 import { splitName } from '../ui/folderMark'
@@ -13,7 +16,24 @@ import { openFolderMenu } from './FolderMenu'
 
 const LIST_FROM = 9
 
-export function FolderPicker(props: { folders: ChatFolder[]; chosen: number }) {
+/** Whether the folders stand as a side list (a TV, or 900 px and up: styles.css), which alone says how many chats each holds. */
+function useSideList() {
+    const wide = typeof matchMedia === 'function' ? matchMedia('(min-width: 900px)') : null
+    const [matches, setMatches] = createSignal(!!wide?.matches)
+    const change = () => setMatches(!!wide?.matches)
+    wide?.addEventListener?.('change', change)
+    onCleanup(() => wide?.removeEventListener?.('change', change))
+    return () => form() === 'tv' || matches()
+}
+
+export function FolderPicker(props: { folders: ChatFolder[]; chosen: number; all?: number }) {
+    const side = useSideList()
+    // Each folder's chats from the list already read; one that cannot be read has no count.
+    const [held] = createResource(
+        () => side() && props.folders.map((f) => f.id).join(),
+        async () => new Map(await Promise.all(props.folders.map(async (f): Promise<[number, number[]]> => [f.id, (await call('folderChats', [f.id]).catch(() => null))?.chats.map((c) => c.id) ?? []]))),
+    )
+    const count = (folder?: ChatFolder) => (folder ? held.latest?.get(folder.id)?.filter(addedShows).length || undefined : props.all || undefined)
     let sheet!: HTMLDialogElement
     const [words, setWords] = createSignal('')
     const marks = () => marksOf(props.folders)
@@ -28,7 +48,8 @@ export function FolderPicker(props: { folders: ChatFolder[]; chosen: number }) {
             {...(p.folder ? holdMenu(() => openFolderMenu(p.folder!, props.folders)) : {})}
         >
             <Show when={p.folder && marks().get(p.folder.id)}>{(mark) => <FolderArt mark={mark()} class="folder-chip-mark" size={14} />}</Show>
-            <span dir="auto">{p.folder ? splitName(p.folder.title).name : t('browse.filter_all_chats')}</span>
+            <span class="folder-chip-name" dir="auto">{p.folder ? splitName(p.folder.title).name : t('browse.filter_all_chats')}</span>
+            <Show when={side() && count(p.folder)}>{(n) => <span class="folder-count">{n()}</span>}</Show>
         </A>
     )
     return (

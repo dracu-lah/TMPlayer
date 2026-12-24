@@ -13,6 +13,7 @@ import { FolderArt, marksOf } from '../ui/FolderArt'
 import { chatKey, myChannels, orderedChannels, parseOrder, steadyChannels } from '../ui/homeOrder'
 import { accountContent } from '../ui/sensitive'
 import { showAll } from '../ui/sensitiveRules'
+import { pruneHomeFolders } from './folderActions'
 import { holdMenu } from '../ui/CardMenu'
 import type { ChatFolder } from '../tg/folders'
 import type { ChatItem } from '../tg/types'
@@ -35,7 +36,11 @@ createRoot(() =>
 
 /** The folders and a way to read them again. A read that fails keeps what was there: with none, there is no row. */
 export function useFolders() {
-    const load = () => api.folders().then(setFolders, () => {})
+    const load = () =>
+        api.folders().then((list) => {
+            setFolders(list)
+            if (me() !== null) pruneHomeFolders(new Set(list.map((f) => f.id)))
+        }, () => {})
     void load()
     onBackOnline(load)
     return { folders, load }

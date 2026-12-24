@@ -1406,8 +1406,8 @@ html[data-motion="reduce"] .round-button.spinning .icon { animation-duration: va
 @media (max-width: 599px) { .folder-glyphs { grid-template-columns: repeat(6, 1fr); } .folder-hues { grid-template-columns: repeat(4, 1fr); } }
 .folder-cell { display: grid; place-items: center; min-height: 44px; min-width: 0; padding: 0; border: 0; border-radius: var(--r-m); background: none; color: inherit; cursor: pointer; }
 .folder-cell[aria-pressed="true"] { background: var(--surface-high); }
-.folder-glyphs .folder-cell:is(:focus-visible, .focused) { background: var(--text); color: var(--bg); outline: none; }
-.folder-hues .folder-cell:is(:focus-visible, .focused) { background: var(--text); outline: none; }
+.folder-glyphs .folder-cell:is(:focus-visible, .focused) { background: var(--fg); color: var(--bg); outline: none; }
+.folder-hues .folder-cell:is(:focus-visible, .focused) { background: var(--fg); outline: none; }
 .folder-dot { width: 26px; height: 26px; border-radius: 50%; background: var(--tile-fill); }
 .channel-art { width: 100%; height: auto; overflow: hidden; background: var(--surface-high); }
 .channel-art img, .channel-art .initial { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; display: grid; place-items: center; }
@@ -2302,7 +2302,7 @@ html[data-motion="subtle"] .pc[data-variant="phone"] :is(.pc-top, .pc-bottom > *
 /* Chats' folders (FolderPicker.tsx): chips above the list, a side list where there is room. */
 .folder-picker { margin-block: 0 12px; }
 .folder-picker .history-tab, .folder-sheet .history-tab { display: inline-flex; flex: none; align-items: center; gap: 6px; white-space: nowrap; }
-.folder-chip-mark { width: 20px; height: 20px; border-radius: 6px; }
+.folder-chip-mark { flex: none; width: 20px; height: 20px; border-radius: 6px; }
 .folder-sheet { width: min(24rem, calc(100vw - 32px)); max-height: calc(100dvh - 32px); }
 .folder-sheet[open] { display: flex; flex-direction: column; gap: 4px; }
 .folder-menu[open] { display: flex; flex-direction: column; gap: 8px; }
@@ -2313,5 +2313,6 @@ html[data-motion="subtle"] .pc[data-variant="phone"] :is(.pc-top, .pc-bottom > *
   .folder-layout .folder-picker { flex-direction: column; margin: 0; }
   .folder-layout .folder-picker .history-tab { height: 44px; overflow: hidden; }
 }
-.folder-picker .history-tab > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.folder-picker .folder-chip-name { overflow: hidden; text-overflow: ellipsis; }
+.folder-count { margin-inline-start: auto; font-variant-numeric: tabular-nums; opacity: .7; }
 .folder-sheet .history-tab { flex: none; min-height: 44px; }
