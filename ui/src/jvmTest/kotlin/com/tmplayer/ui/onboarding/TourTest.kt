@@ -24,6 +24,15 @@ class TourTest {
     }
 
     @Test
+    fun `the first page says what opens a link, everywhere but the television`() {
+        val s = Translator.messages
+        for (form in DeviceForm.entries) {
+            val says = s.tourCopy(TourPage.Videos, form).lines.any { it == s.tourVideosLinks(if (form == DeviceForm.Desktop) "desktop" else "phone") }
+            assertEquals("$form", form != DeviceForm.Tv, says)
+        }
+    }
+
+    @Test
     fun `Next walks on and finishes after the last page, Back stops at the first`() {
         val tour = TourProgress(listOf(TourPage.Videos, TourPage.Home))
         assertTrue(tour.isFirst)

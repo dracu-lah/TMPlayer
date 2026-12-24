@@ -4771,6 +4771,7 @@
     "tv_home_row": "La fila de TMPlayer muestra lo agregado recientemente en tus chats destacados.",
     "tv_home_title": "En la pantalla principal de la TV",
     "videos_chats": "Tus chats y canales: cada video publicado en ellos está aquí, los más nuevos primero.",
+    "videos_links": "{form, select, desktop {Suelta en la ventana el enlace de un video de tus chats para abrirlo, o un archivo de copia de seguridad para restaurarla.} other {Abre con TMPlayer el enlace de un video de tus chats, o compártelo aquí, y se reproduce.}}",
     "videos_saved": "Mensajes guardados: reenvía aquí cualquier video desde Telegram y aparecerá en TMPlayer.",
     "videos_search": "{form, select, tv {Busca escribiendo o con el micrófono de tu control remoto.} other {Busca un chat o un video.}}",
     "videos_title": "De dónde vienen tus videos"

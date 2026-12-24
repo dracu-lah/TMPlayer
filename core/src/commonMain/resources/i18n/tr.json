@@ -4771,6 +4771,7 @@
     "tv_home_row": "TMPlayer satırı, yıldızlı sohbetlerinize yeni eklenenleri gösterir.",
     "tv_home_title": "TV'nin ana ekranında",
     "videos_chats": "Sohbetleriniz ve kanallarınız: içlerinde paylaşılan her video burada, en yeniler önce.",
+    "videos_links": "{form, select, desktop {Sohbetlerinizdeki bir videonun bağlantısını açmak için pencereye bırakın, geri yüklemek için de bir yedek dosyası bırakın.} other {Sohbetlerinizdeki bir videonun bağlantısını TMPlayer ile açın veya buraya paylaşın, oynatılsın.}}",
     "videos_saved": "Kayıtlı Mesajlar: Telegram'dan herhangi bir videoyu buraya iletin, TMPlayer'da görünsün.",
     "videos_search": "{form, select, tv {Yazarak ya da kumandanın mikrofonuyla arayın.} other {Bir sohbet ya da video arayın.}}",
     "videos_title": "Videolarınız nereden gelir"

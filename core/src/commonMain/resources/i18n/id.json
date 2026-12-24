@@ -4771,6 +4771,7 @@
     "tv_home_row": "Baris TMPlayer menampilkan yang baru ditambahkan di chat berbintangmu.",
     "tv_home_title": "Di layar utama TV",
     "videos_chats": "Chat dan kanalmu: setiap video yang dikirim di sana ada di sini, terbaru lebih dulu.",
+    "videos_links": "{form, select, desktop {Jatuhkan tautan video dari chat Anda ke jendela untuk membukanya, atau file cadangan untuk memulihkannya.} other {Buka tautan video dari chat Anda dengan TMPlayer, atau bagikan ke sini, dan video akan diputar.}}",
     "videos_saved": "Pesan Tersimpan: teruskan video apa pun ke sini dari Telegram dan video itu muncul di TMPlayer.",
     "videos_search": "{form, select, tv {Cari dengan mengetik atau dengan mikrofon remote.} other {Cari chat atau video.}}",
     "videos_title": "Asal videomu"

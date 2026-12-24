@@ -4771,6 +4771,7 @@
     "tv_home_row": "Die Zeile von TMPlayer zeigt, was neu in deinen Chats mit Stern ist.",
     "tv_home_title": "Auf dem Startbildschirm des Fernsehers",
     "videos_chats": "Deine Chats und Kanäle: Jedes Video, das dort gepostet wird, ist hier, das neueste zuerst.",
+    "videos_links": "{form, select, desktop {Ziehe den Link zu einem Video aus deinen Chats auf das Fenster, um es zu öffnen, oder eine Sicherungsdatei, um sie wiederherzustellen.} other {Öffne den Link zu einem Video aus deinen Chats mit TMPlayer oder teile ihn hierher, und es wird abgespielt.}}",
     "videos_saved": "Gespeicherte Nachrichten: Leite in Telegram ein Video hierher weiter, und es erscheint in TMPlayer.",
     "videos_search": "{form, select, tv {Suchen, per Eingabe oder mit dem Mikrofon deiner Fernbedienung.} other {Suche nach einem Chat oder einem Video.}}",
     "videos_title": "Woher deine Videos kommen"

@@ -4771,6 +4771,7 @@
     "tv_home_row": "The TMPlayer channel shows the newest videos from your chats.",
     "tv_home_title": "On the TV's launcher",
     "videos_chats": "Your chats and channels: every video posted in them is here, newest first.",
+    "videos_links": "{form, select, desktop {Drop a link to a video from your chats on the window to open it, or a backup file to restore it.} other {Open a link to a video from your chats with TMPlayer, or share it here, and it plays.}}",
     "videos_saved": "Saved Messages: forward any video here from Telegram and it shows up in TMPlayer.",
     "videos_search": "{form, select, tv {Search, by typing or with your remote's microphone.} other {Search for a chat or a video.}}",
     "videos_title": "Where your videos come from"
