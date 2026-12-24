@@ -84,7 +84,6 @@ import com.tmplayer.online.SubtitleNotice
 import com.tmplayer.online.SubtitleTarget
 import com.tmplayer.player.browse.SubtitleBrowserSheet
 import com.tmplayer.ui.components.ChoiceLine
-import com.tmplayer.ui.components.IndeterminateSpinner
 import com.tmplayer.ui.components.SubtitlePreview
 import com.tmplayer.ui.components.SubtitleSliderRow
 import com.tmplayer.ui.components.TmSwitch
@@ -711,11 +710,9 @@ class TrackPickerFragment : Fragment() {
             }
             val shown = result
             if (shown == null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IndeterminateSpinner(Modifier.size(18.dp), color = Tone.accent, strokeWidth = 2.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Text(if (msone) L.msoneSearching else if (submaker) L.submakerSearching else L.onlineSearching, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
-                }
+                val searching = if (msone) L.msoneSearching else if (submaker) L.submakerSearching else L.onlineSearching
+                Text(searching, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
+                com.tmplayer.ui.components.RowSkeletons(3, Modifier.padding(top = 12.dp), label = searching)
                 // A search that runs long says so, with Retry, rather than spinning in silence.
                 com.tmplayer.ui.components.SlowAnswerNotice(key = attempt, onRetry = { attempt++ }, modifier = Modifier.padding(top = 12.dp))
                 // Nothing to choose yet, so the remote waits on Close.

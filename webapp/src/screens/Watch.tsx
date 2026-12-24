@@ -131,7 +131,7 @@ export function Watch() {
     return (
         <Show when={!locked()}>
             <div class="watch">
-                <Switch fallback={<div class="player"><div class="spinner" aria-label={t('web.loading_player')} /></div>}>
+                <Switch fallback={<div class="player"><div class="player-skeleton" role="progressbar" aria-label={t('web.loading_player')} /></div>}>
                     <Match when={video.error}>
                         <div class="boot">
                             <p class="error" role="alert">{errorText(video.error)}</p>

@@ -1,5 +1,6 @@
 package com.tmplayer.desktop.ui
 
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -84,6 +85,20 @@ internal fun VideoGridSkeleton(
         modifier = modifier.fillMaxSize().skeletonSemantics(words),
     ) {
         items(SKELETON_CARDS) { index -> PosterSkeleton(shimmer, posters, index, nameBelow) }
+    }
+}
+
+/** One row of cards at a grid's foot while its next page is read; [posters] 2:3, else 16:9. */
+@Composable
+internal fun MoreCardsSkeleton(posters: Boolean, label: String? = null) {
+    val shimmer = rememberShimmer()
+    val words = rememberSkeletonLabel(label)
+    BoxWithConstraints(Modifier.fillMaxWidth().skeletonSemantics(words)) {
+        val gap = 16.dp
+        val columns = ((maxWidth + gap) / (MORE_CARD + gap)).toInt().coerceIn(1, 12)
+        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+            repeat(columns) { PosterSkeleton(shimmer, posters, it, modifier = Modifier.weight(1f)) }
+        }
     }
 }
 
@@ -172,6 +187,8 @@ internal fun SubtitleSkeleton(modifier: Modifier = Modifier, label: String? = nu
     val words = rememberSkeletonLabel(label)
     SkeletonText(shimmer, MaterialTheme.typography.bodyMedium, modifier.width(96.dp).skeletonSemantics(words))
 }
+
+private val MORE_CARD = 160.dp
 
 /** Enough to fill a tall window; the grid draws only the ones that are in sight. */
 private const val SKELETON_CARDS = 36
