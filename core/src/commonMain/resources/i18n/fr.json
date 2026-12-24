@@ -3261,6 +3261,8 @@
     "filter_include_archived": "Inclure les archivées",
     "filters": "Filtres",
     "filters_count": "Filtres ({count})",
+    "folder": "Dossier",
+    "folder_rest": "Chercher dans le reste de {name}",
     "flood_wait": "{seconds, plural, one {Telegram demande d'attendre. Nouvelle recherche dans # seconde} many {Telegram demande d'attendre. Nouvelle recherche dans # de secondes} other {Telegram demande d'attendre. Nouvelle recherche dans # secondes}}",
     "from_recent": "Parmi vos discussions récentes",
     "go_to": "Aller à",

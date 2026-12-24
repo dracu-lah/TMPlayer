@@ -3261,6 +3261,8 @@
     "filter_include_archived": "З архівом",
     "filters": "Фільтри",
     "filters_count": "Фільтри ({count})",
+    "folder": "Папка",
+    "folder_rest": "Шукати в решті «{name}»",
     "flood_wait": "{seconds, plural, one {Telegram просить зачекати. Повторний пошук через # секунду} few {Telegram просить зачекати. Повторний пошук через # секунди} many {Telegram просить зачекати. Повторний пошук через # секунд} other {Telegram просить зачекати. Повторний пошук через # секунди}}",
     "from_recent": "З ваших останніх чатів",
     "go_to": "Перейти",

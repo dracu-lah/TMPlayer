@@ -510,7 +510,7 @@ internal fun BoxScope.SearchPalette(
                         }
                     }
                 }
-                if (!query.isEmpty && (ui.groups.isNotEmpty() || !ui.filters.isDefault || ui.sort != SearchSort.BestMatch)) {
+                if (ui.folder != null || !query.isEmpty && (ui.groups.isNotEmpty() || !ui.filters.isDefault || ui.sort != SearchSort.BestMatch)) {
                     FilterRow(ui, search)
                 }
                 androidx.compose.material3.HorizontalDivider(color = Tone.outline)
@@ -646,6 +646,7 @@ private fun buildRows(
     // Offline too: the search runs again once back, and Retry asks sooner. While chosen chats are
     // streamed, "Searching your chats: 12 of 40".
     searchStatus(ui)?.let { add(PaletteRow.Note(it, retry = com.tmplayer.ui.browse.searchRetryable(ui))) }
+    ui.folder?.takeIf { ui.folderRest }?.let { add(PaletteRow.Action(s.searchFolderRest(it.title)) { search.searchFolderRest() }) }
     // What was covered (HX62): the count, the one-off look at the chats not added, and, when none
     // was added yet, that every chat was searched, with the way to choose.
     searchCountLine(ui)?.let { add(PaletteRow.Note(it)) }
@@ -865,6 +866,9 @@ private fun FilterRow(ui: GlobalSearchState, search: GlobalSearchViewModel) {
         onSort = search::setSort,
         modifier = Modifier.padding(bottom = 10.dp),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
+        folder = ui.folder,
+        folders = ui.folders,
+        onFolder = search::setFolder,
     )
 }
 

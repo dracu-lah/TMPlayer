@@ -3261,6 +3261,8 @@
     "filter_include_archived": "Arşivdekileri dahil et",
     "filters": "Filtreler",
     "filters_count": "Filtreler ({count})",
+    "folder": "Klasör",
+    "folder_rest": "{name} klasörünün kalanında ara",
     "flood_wait": "{seconds, plural, one {Telegram beklemeyi istedi. # saniye sonra yeniden aranacak} other {Telegram beklemeyi istedi. # saniye sonra yeniden aranacak}}",
     "from_recent": "Son sohbetlerinden",
     "go_to": "Git",

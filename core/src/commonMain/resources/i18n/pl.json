@@ -3261,6 +3261,8 @@
     "filter_include_archived": "Z archiwum",
     "filters": "Filtry",
     "filters_count": "Filtry ({count})",
+    "folder": "Folder",
+    "folder_rest": "Przeszukaj resztę folderu {name}",
     "flood_wait": "{seconds, plural, one {Telegram prosi o chwilę. Ponowne wyszukiwanie za # sekundę} few {Telegram prosi o chwilę. Ponowne wyszukiwanie za # sekundy} many {Telegram prosi o chwilę. Ponowne wyszukiwanie za # sekund} other {Telegram prosi o chwilę. Ponowne wyszukiwanie za # sekundy}}",
     "from_recent": "Z Twoich ostatnich czatów",
     "go_to": "Przejdź do",

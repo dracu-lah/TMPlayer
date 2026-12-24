@@ -3261,6 +3261,8 @@
     "filter_include_archived": "با بایگانی‌شده‌ها",
     "filters": "فیلترها",
     "filters_count": "فیلترها ({count})",
+    "folder": "پوشه",
+    "folder_rest": "جستجو در بقیهٔ {name}",
     "flood_wait": "{seconds, plural, one {Telegram خواست صبر کنیم. جستجوی دوباره تا # ثانیهٔ دیگر} other {Telegram خواست صبر کنیم. جستجوی دوباره تا # ثانیهٔ دیگر}}",
     "from_recent": "از گفتگوهای اخیر شما",
     "go_to": "رفتن به",

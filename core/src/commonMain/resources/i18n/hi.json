@@ -3261,6 +3261,8 @@
     "filter_include_archived": "आर्काइव्ड भी",
     "filters": "फ़िल्टर",
     "filters_count": "फ़िल्टर ({count})",
+    "folder": "फ़ोल्डर",
+    "folder_rest": "{name} के बाकी हिस्से में खोजें",
     "flood_wait": "{seconds, plural, one {Telegram ने रुकने को कहा। # सेकंड में फिर खोजेंगे} other {Telegram ने रुकने को कहा। # सेकंड में फिर खोजेंगे}}",
     "from_recent": "आपकी हाल की चैट से",
     "go_to": "यहाँ जाएँ",

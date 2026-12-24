@@ -149,6 +149,9 @@ internal fun TvSearchScreen(
     onRetry: () -> Unit,
     /** "Search my other chats" (HX62): the same words over the chats that were not added, once. */
     onSearchOthers: () -> Unit = {},
+    /** The Folder pill's choice, and "Search the rest of" the folder. */
+    onFolder: (Int?) -> Unit = {},
+    onSearchFolderRest: () -> Unit = {},
     /** The picker, for "Add more chats" when nothing was found in the added ones. */
     onAddChats: () -> Unit = { com.tmplayer.ui.browse.AddChatsRequest.ask() },
     /** The poster a result's page was opened from, which the remote goes back to when the page closes. */
@@ -301,8 +304,9 @@ internal fun TvSearchScreen(
         staticOnly = reduced || talkBackOn || kidsLocked || recentSearches.isEmpty(),
     )
     var filtersExpanded by remember { mutableStateOf(false) }
+    var foldersExpanded by remember { mutableStateOf(false) }
     val pills = recentSearches.take(GlobalSearch.RECENT_SHOWN).ifEmpty { suggestions }
-    val showFilters = text.isNotBlank() &&
+    val showFilters = state.folder != null || text.isNotBlank() &&
         (state.groups.isNotEmpty() || !state.filters.isDefault || state.sort != SearchSort.BestMatch)
     val full: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
     // The states every result tile reads, collected once for the page rather than per tile.
@@ -431,7 +435,7 @@ internal fun TvSearchScreen(
                             }
                         }
                     }
-                    if (text.isNotBlank() && showFilters) {
+                    if (showFilters) {
                         val sheetCount = state.filters.sheetCount(state.sort)
                         item(span = full, key = "filters") {
                             StepList { stepState ->
@@ -465,6 +469,33 @@ internal fun TvSearchScreen(
                                             chosen = filtersExpanded || sheetCount > 0,
                                             modifier = Modifier.testTag("search-filters-button"),
                                         ) { filtersExpanded = !filtersExpanded }
+                                    }
+                                    val folder = state.folder
+                                    if (folder != null || state.folders.isNotEmpty()) {
+                                        item(key = "folder") {
+                                            TvPill(
+                                                label = folder?.title ?: s.searchFolder,
+                                                icon = if (folder == null) TmIcons.Folder else TmIcons.Close,
+                                                chosen = folder != null || foldersExpanded,
+                                                modifier = Modifier.testTag("search-folder"),
+                                            ) { if (folder != null) onFolder(null) else foldersExpanded = !foldersExpanded }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (foldersExpanded && state.folder == null) {
+                            item(span = full, key = "folders-sheet") {
+                                StepList { stepState ->
+                                    LazyRow(
+                                        Modifier.rowBleed(),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        contentPadding = ROW_PADDING,
+                                        state = stepState,
+                                    ) {
+                                        items(state.folders, key = { it.id }) { choice ->
+                                            TvPill(choice.title, TmIcons.Folder) { foldersExpanded = false; onFolder(choice.id) }
+                                        }
                                     }
                                 }
                             }
@@ -657,7 +688,7 @@ internal fun TvSearchScreen(
                     // nothing was added (HX62): one row over the posters that wraps at large font.
                     if (text.isNotBlank()) {
                         val count = searchCountLine(state)
-                        if (count != null || state.everyChatNote) {
+                        if (count != null || state.everyChatNote || state.folderRest) {
                             item(span = full, key = "count") {
                                 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
                                 androidx.compose.foundation.layout.FlowRow(
@@ -672,6 +703,9 @@ internal fun TvSearchScreen(
                                     // The pill leads the row, over the first poster, so Up from the posters lands on it.
                                     if (state.canSearchOthers) {
                                         TvPill(s.searchOtherChats, TmIcons.Search, modifier = Modifier.testTag("search-other-chats"), onClick = onSearchOthers)
+                                    }
+                                    state.folder?.takeIf { state.folderRest }?.let { folder ->
+                                        TvPill(s.searchFolderRest(folder.title), TmIcons.Search, modifier = Modifier.testTag("search-folder-rest"), onClick = onSearchFolderRest)
                                     }
                                     if (state.everyChatNote) {
                                         TvPill(s.pickerAddMore, TmIcons.PersonAdd, onClick = onAddChats)
@@ -1325,6 +1359,8 @@ internal fun TvSearchPage(
         onRetryMore = search::retryMore,
         onRetry = search::retry,
         onSearchOthers = search::searchOtherChats,
+        onFolder = search::setFolder,
+        onSearchFolderRest = search::searchFolderRest,
         tileReturn = tileReturn,
         pageOpen = pageOpen || opened != null,
         account = account,

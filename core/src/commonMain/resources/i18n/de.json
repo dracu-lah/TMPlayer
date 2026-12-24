@@ -3261,6 +3261,8 @@
     "filter_include_archived": "Archivierte einbeziehen",
     "filters": "Filter",
     "filters_count": "Filter ({count})",
+    "folder": "Ordner",
+    "folder_rest": "Rest von {name} durchsuchen",
     "flood_wait": "{seconds, plural, one {Telegram bittet zu warten. Neue Suche in # Sekunde} other {Telegram bittet zu warten. Neue Suche in # Sekunden}}",
     "from_recent": "Aus deinen letzten Chats",
     "go_to": "Gehe zu",

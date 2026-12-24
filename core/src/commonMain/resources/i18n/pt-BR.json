@@ -3261,6 +3261,8 @@
     "filter_include_archived": "Incluir arquivados",
     "filters": "Filtros",
     "filters_count": "Filtros ({count})",
+    "folder": "Pasta",
+    "folder_rest": "Buscar no restante de {name}",
     "flood_wait": "{seconds, plural, one {O Telegram pediu para esperar. Buscando de novo em # segundo} many {O Telegram pediu para esperar. Buscando de novo em # de segundos} other {O Telegram pediu para esperar. Buscando de novo em # segundos}}",
     "from_recent": "Dos seus chats recentes",
     "go_to": "Ir para",
