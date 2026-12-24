@@ -1210,6 +1210,7 @@
   },
   "folders": {
     "play_newest": "Přehrát nejnovější",
+    "search": "Hledat v této složce",
     "add_to_home": "Přidat na Domů",
     "no_videos": "Zatím žádná videa",
     "newest_from": "Nejnovější z chatů: {count}",

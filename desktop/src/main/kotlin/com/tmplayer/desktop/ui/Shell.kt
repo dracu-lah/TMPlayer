@@ -553,7 +553,7 @@ private fun Browse(state: ShellState, player: PlayerContent) {
     BackHandler(enabled = state.openChat != null) { state.closeChat() }
     // Back from any page lands on Home, the first destination, as on the phone and the TV; in the
     // big-screen mode by way of the page's place on the bar (ShellState.backFromPage).
-    BackHandler(enabled = state.openChat == null && state.destination != Destination.Home) {
+    BackHandler(enabled = state.openChat == null && state.folderPage == null && state.destination != Destination.Home) {
         state.backFromPage()
     }
     // The end of a video puts the remote back on the item it was started from, unless a detail
@@ -574,6 +574,14 @@ private fun Browse(state: ShellState, player: PlayerContent) {
     val pages = rememberSaveableStateHolder()
     LaunchedEffect(state.destination) {
         Destination.entries.filter { it != state.destination && it != state.pageDestination }.forEach { pages.removeState(it.name) }
+    }
+    // A folder's page and its model last while it is open, a chat over it included.
+    val folderId = state.folderPage
+    val folderModel = folderId?.let { androidx.compose.runtime.key(it) { rememberFolderModel(state, it) } }
+    var lastFolder by remember { mutableStateOf(folderId) }
+    LaunchedEffect(folderId) {
+        lastFolder?.takeIf { it != folderId }?.let { pages.removeState("folder-$it") }
+        lastFolder = folderId
     }
 
     val account by chats.accountHeader.collectAsState()
@@ -610,11 +618,12 @@ private fun Browse(state: ShellState, player: PlayerContent) {
             NavFrame(state, update, account, Modifier.fillMaxSize(), barShown = state.openChat == null) {
                 val open = state.openChat
                 // Another page fades in; a chat opened from it also rises a little. No sideways travel on a wide window.
-                val arriving = Modifier.fillMaxSize().arrive(open?.id ?: state.pageDestination, dy = if (open != null) 12.dp else 0.dp)
+                val arriving = Modifier.fillMaxSize().arrive(open?.id ?: folderId ?: state.pageDestination, dy = if (open != null || folderId != null) 12.dp else 0.dp)
                 Box(arriving) {
                     when {
                         // One page per chat (WP-94): the scroll, the shelf and the focus of the chat left never show under the next one's header.
                         open != null -> androidx.compose.runtime.key(open.id) { MediaGridPage(state, open) }
+                        folderModel != null -> pages.SaveableStateProvider("folder-$folderId") { FolderRoute(state, chats, folderModel) }
                         else -> pages.SaveableStateProvider(state.pageDestination.name) {
                             shownPage(state.pageDestination)
                         }

@@ -88,7 +88,6 @@ import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.ShelfEntry
 import com.tmplayer.data.WatchLaterRecord
 import com.tmplayer.ui.browse.BrowseSection
-import com.tmplayer.ui.browse.ChatFilter
 import com.tmplayer.ui.browse.BrowseTab
 import com.tmplayer.ui.browse.ChatListViewModel
 import com.tmplayer.ui.browse.ContinueCardArt
@@ -136,12 +135,8 @@ internal object HomeLayoutMemory {
     }
 }
 
-/** A tile of the Folders row: the Chats page on that folder; its Back comes back to Home. */
-internal fun openFolder(state: ShellState, folderId: Int) {
-    state.chatFilter = ChatFilter.All
-    state.chatFolder = folderId
-    state.showChats(BrowseSection.of(BrowseTab.Chats))
-}
+/** A tile of the Folders row: the folder's page; its Back comes back to Home. */
+internal fun openFolder(state: ShellState, folderId: Int) = state.showFolder(folderId)
 
 /**
  * Home on the desktop: the same rows as the phone and the television (see

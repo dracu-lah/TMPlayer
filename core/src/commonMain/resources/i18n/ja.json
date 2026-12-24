@@ -1210,6 +1210,7 @@
   },
   "folders": {
     "play_newest": "最新を再生",
+    "search": "このフォルダ内を検索",
     "add_to_home": "ホームに追加",
     "no_videos": "動画はまだありません",
     "newest_from": "{count}件のチャットの最新",

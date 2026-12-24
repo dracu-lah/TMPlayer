@@ -76,6 +76,8 @@ fun CollapsingTopBar(
     insets: WindowInsets? = null,
     startClearance: Dp = CollapsingTopBarDefaults.StartClearance,
     endClearance: Dp = FloatingChrome.Inset,
+    /** The ground's opacity; whole on a short page, where a button under it read as part of the bar. */
+    surfaceAlpha: Float = CollapsingTopBarDefaults.SurfaceAlpha,
 ) {
     val motionAllowed = rememberMotionAllowed()
     val targetAlpha = if (visible) 1f else 0f
@@ -127,7 +129,7 @@ fun CollapsingTopBar(
                 } else {
                     Modifier
                         .testTag(COLLAPSING_TOP_BAR_TAG)
-                        .background(Tone.surface.copy(alpha = CollapsingTopBarDefaults.SurfaceAlpha))
+                        .background(Tone.surface.copy(alpha = surfaceAlpha))
                         .then(
                             if (visible) {
                                 Modifier.pointerInput(Unit) { detectTapGestures { } }

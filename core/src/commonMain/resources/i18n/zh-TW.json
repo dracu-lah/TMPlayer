@@ -1210,6 +1210,7 @@
   },
   "folders": {
     "play_newest": "播放最新",
+    "search": "搜尋此資料夾",
     "add_to_home": "加到首頁",
     "no_videos": "還沒有影片",
     "newest_from": "來自 {count} 個聊天的最新內容",

@@ -1,0 +1,165 @@
+package com.tmplayer.player
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.GradientDrawable
+import android.os.Looper
+import android.view.LayoutInflater
+import android.view.View
+import android.widget.FrameLayout
+import androidx.fragment.app.FragmentActivity
+import androidx.media3.common.Player
+import androidx.media3.common.text.Cue
+import androidx.media3.ui.CaptionStyleCompat
+import androidx.media3.ui.SubtitleView
+import com.tmplayer.R
+import com.tmplayer.data.FormFactor
+import com.tmplayer.data.MediaItem
+import java.io.File
+import java.lang.reflect.Proxy
+import java.time.Duration
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * A phone's subtitles with the controls up, drawn with the real controls layout: they climb clear of
+ * the row, and stay where they are when the viewer's position is already clear of it. The pictures
+ * go to `build/device-test/review/subtitle-lift-*.png`.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class SubtitleLiftRenderTest {
+
+    private val player = Proxy.newProxyInstance(Player::class.java.classLoader, arrayOf(Player::class.java)) { _, method, _ ->
+        when (method.name) {
+            "getDuration" -> 2_634_000L
+            "getCurrentPosition" -> 1_260_000L
+            "getBufferedPosition" -> 1_700_000L
+            "isPlaying", "getPlayWhenReady" -> true
+            else -> when (method.returnType) {
+                java.lang.Boolean.TYPE -> false
+                Integer.TYPE -> 0
+                java.lang.Long.TYPE -> 0L
+                java.lang.Float.TYPE -> 0f
+                else -> null
+            }
+        }
+    } as Player
+
+    @After
+    fun tearDown() = FormFactor.override(false)
+
+    private class Shot(val textBottom: Int, val rowTop: Int, val lift: Int, val hidden: Boolean, val gap: Int)
+
+    /** [bandShare]: how much of the screen's height the picture takes, centred (portrait letterbox). */
+    private fun shot(
+        name: String,
+        bandShare: Float = 1f,
+        fraction: Float = 0.0533f,
+        bottomFraction: Float = 0.08f,
+        lines: String = "A first line of the dialogue\nand a second one under it",
+        rtl: Boolean = false,
+    ): Shot {
+        FormFactor.override(false)
+        val activity = Robolectric.buildActivity(FragmentActivity::class.java).setup().get()
+        val root = FrameLayout(activity).apply {
+            id = R.id.player_root
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xFF52606D.toInt(), 0xFF2E3A2F.toInt()))
+            if (rtl) layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+        val subtitles = SubtitleView(activity)
+        root.addView(subtitles, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        LayoutInflater.from(activity).inflate(R.layout.player_controls, root, true)
+        activity.setContentView(root)
+        val controls = PlayerControls(
+            root = root,
+            isTv = false,
+            player = { player },
+            onVisibility = {},
+            onTogglePlay = {},
+            onPickSubtitles = {},
+            onPickAudio = {},
+            onPickSpeed = {},
+            onCycleOrientation = {},
+            onPlayEpisode = {},
+        )
+        controls.setTitle("Season 5, Episode 7", "S05E07")
+        controls.setEpisodesAvailable(true)
+        controls.setEpisodes(MediaItem(1L, 1L, 1, "Episode", 1L, 2634, "video/mp4", 0, null, 0), null, "Previous", "Next", "S05E06", "S05E08")
+        controls.show()
+        repeat(10) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100)) }
+        root.findViewById<View>(R.id.player_controls).alpha = 1f
+
+        if (bandShare < 1f) {
+            val height = (root.height * bandShare).toInt()
+            subtitles.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, height).apply {
+                topMargin = (root.height - height) / 2
+            }
+        }
+        // The player scales text up over a small picture ([PlayerActivity.subtitleTextScale]).
+        subtitles.setFractionalTextSize(if (bandShare < 1f) 0.1f else fraction)
+        subtitles.setBottomPaddingFraction(bottomFraction)
+        subtitles.setStyle(CaptionStyleCompat(-1, 0, 0, CaptionStyleCompat.EDGE_TYPE_OUTLINE, -0x1000000, null))
+        subtitles.setCues(listOf(Cue.Builder().setText(lines).build()))
+        repeat(3) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100)) }
+
+        val cluster = root.findViewById<View>(R.id.controls_cluster)
+        val gap = (8 * root.resources.displayMetrics.density).toInt()
+        val textBottom = SubtitleLift.textBottom(root, subtitles, bottomFraction)
+        val rowTop = checkNotNull(SubtitleLift.rowTop(root, cluster))
+        val place = SubtitleLift.place(true, false, textBottom, rowTop, room = null, gap = gap, tv = false)
+        val dir = File("../build/device-test/review").absoluteFile.apply { mkdirs() }
+        fun picture(file: String) {
+            val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+        activity.window.decorView.draw(Canvas(bitmap))
+            dir.resolve(file).outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        // At rest first: the fault as it was, the row over the lines.
+        picture("subtitle-lift-$name-before.png")
+        subtitles.translationY = -place.lift.toFloat()
+        picture("subtitle-lift-$name.png")
+        return Shot(textBottom, rowTop, place.lift, place.hidden, gap)
+    }
+
+    private fun assertClear(shot: Shot) {
+        assertTrue("lines end at ${shot.textBottom - shot.lift}, row at ${shot.rowTop}", shot.textBottom - shot.lift + shot.gap <= shot.rowTop)
+        assertEquals(false, shot.hidden)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w873dp-h393dp-land-night-xhdpi")
+    fun landscapeTwoLines() = assertClear(shot("land"))
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w873dp-h393dp-land-night-xhdpi")
+    fun landscapeBigLines() = assertClear(shot("land-big", fraction = 0.09f))
+
+    @Test
+    @Config(sdk = [35], qualifiers = "ar-ldrtl-w873dp-h393dp-land-night-xhdpi")
+    fun landscapeRightToLeft() = assertClear(shot("land-rtl", lines = "\u0633\u0637\u0631 \u0623\u0648\u0644\n\u0633\u0637\u0631 \u062b\u0627\u0646", rtl = true))
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w393dp-h873dp-port-night-xhdpi")
+    fun uprightFullHeightVideo() = assertClear(shot("port-full"))
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w393dp-h873dp-port-night-xhdpi")
+    fun uprightLetterboxStaysStill() {
+        val shot = shot("port-band", bandShare = 0.26f)
+        assertEquals(0, shot.lift)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w873dp-h393dp-land-night-xhdpi")
+    fun aPositionAlreadyClearStaysStill() {
+        assertEquals(0, shot("land-high", bottomFraction = 0.5f).lift)
+    }
+}
