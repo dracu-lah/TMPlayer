@@ -631,7 +631,7 @@ private fun mapped(raw: RawVideo): MediaItem? {
     val name = MediaText.fullName(raw.fileName.orEmpty(), raw.caption)
     val mime = raw.mimeType.orEmpty()
     val round = raw.kind == "round"
-    if (raw.kind == "document" && !MediaText.looksLikeVideo(name, mime) && !MediaText.looksLikeVideoArchive(name, raw.size.toLong())) return null
+    if (raw.kind == "document" && !MediaText.looksLikeVideo(name, mime, raw.size.toLong()) && !MediaText.looksLikeVideoArchive(name, raw.size.toLong())) return null
     val fallback = when (raw.kind) {
         "document" -> L.mediaUntitledFile
         "animation" -> L.mediaUntitledClip

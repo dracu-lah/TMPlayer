@@ -41,6 +41,7 @@ object MediaText {
     val VIDEO_EXTENSIONS = setOf(
         "mkv", "mp4", "m4v", "avi", "mov", "webm", "ts", "m2ts", "mts",
         "flv", "wmv", "mpg", "mpeg", "3gp", "ogv", "divx", "vob", "asf", "rmvb",
+        "m2v", "mpe", "f4v", "3g2", "ogm", "rm", "mk3d", "tp", "trp", "wtv", "mxf",
     )
 
     /** Whether [item] is a round video message, which lists draw in a circle. */
@@ -62,19 +63,49 @@ object MediaText {
         }
     }
 
-    fun looksLikeVideo(fileName: String, mimeType: String): Boolean {
+    /** [sizeBytes] is the file's, 0 when unknown: what a name with no extension, or a tiny `.ts`, is judged by. */
+    fun looksLikeVideo(fileName: String, mimeType: String, sizeBytes: Long = 0): Boolean {
+        // A space or an invisible mark after the name hides its extension.
+        val name = if (fileName.any { isInvisible(it) }) fileName.filterNot { isInvisible(it) }.trim() else fileName.trim()
         // An archive's volumes are never a video, whatever a sender's client called them.
-        if (SplitPieces.isArchiveVolume(fileName)) return false
+        if (SplitPieces.isArchiveVolume(name)) return false
+        val extension = name.substringAfterLast('.', "").lowercase()
+        // TypeScript code is ".ts" too, and a transport stream is never this small.
+        if (extension == "ts" && sizeBytes in 1 until MIN_TS_BYTES) return false
         if (mimeType.startsWith("video/", ignoreCase = true)) return true
         // Plenty of uploads arrive as application/octet-stream; fall back to the extension.
-        val extension = fileName.substringAfterLast('.', "").lowercase()
         if (extension in VIDEO_EXTENSIONS) return true
+        if (sizeBytes >= MIN_BARE_VIDEO_BYTES && (mimeType.isEmpty() || mimeType.equals("application/octet-stream", ignoreCase = true)) &&
+            hasNoExtension(name, extension) && (qualityTags(name).isNotEmpty() || EpisodeCopies.markers(name).isNotEmpty())
+        ) {
+            return true
+        }
         // A piece of a video cut into byte pieces, which carries no media extension of its own:
         // "Name.mkv.001", or "Name.part001" where the name says it is a release (2160p, HEVC).
-        val piece = SplitPieces.pieceOf(fileName) ?: return false
+        val piece = SplitPieces.pieceOf(name) ?: return false
         val inner = piece.base.substringAfterLast('.', "").lowercase()
         return inner in VIDEO_EXTENSIONS || EpisodeCopies.markers(piece.base).isNotEmpty() || qualityTags(piece.base).isNotEmpty()
     }
+
+    private fun isInvisible(c: Char): Boolean = c.isISOControl() || c in '\u200B'..'\u200F' || c in '\u202A'..'\u202E' ||
+        c in '\u2060'..'\u2069' || c == '\u061C' || c == '\uFEFF' || c == '\u00AD' || c == '\u180E' || c == '\u3164' || c == '\u2800'
+
+    /**
+     * Whether what follows the last dot is no file extension at all but the end of the name: nothing,
+     * words, a sign, "1" of "DDP5.1", or a release's own word ("...1080p.WEB"). Anything that could be
+     * an extension (".apk", ".pdf", ".zip") is taken for one.
+     */
+    private fun hasNoExtension(name: String, extension: String): Boolean =
+        '.' !in name || extension.length > 5 || extension.any { !it.isLetterOrDigit() } ||
+            (extension.length <= 2 && extension.all { it.isDigit() }) || extension in NAME_ENDINGS
+
+    private val NAME_ENDINGS = setOf("2160p", "1080p", "720p", "480p", "4k", "uhd", "x264", "x265", "hevc", "h264", "h265", "web", "hdr", "aac")
+
+    /** Under this a ".ts" file that states no length is source code. */
+    const val MIN_TS_BYTES = 256L * 1024
+
+    /** A file with no extension has to be this large, and named like an episode or a quality. */
+    const val MIN_BARE_VIDEO_BYTES = 100L * 1024 * 1024
 
     /** The smallest plain `.zip` that is a video in a box: phone backups and mod zips are smaller or unnamed like a release. */
     const val MIN_ZIP_VIDEO_BYTES = 100L * 1024 * 1024

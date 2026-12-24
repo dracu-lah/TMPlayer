@@ -29,6 +29,29 @@ class MediaMapperTest {
     }
 
     @Test
+    fun `a video with no extension is taken by its size and name, a space after the extension is ignored`() {
+        val mb = 1024L * 1024
+        fun taken(name: String, size: Long, mime: String = "application/octet-stream") = MediaMapper.looksLikeVideo(name, mime, size)
+        for (name in listOf("Harbour Notes S01E05 1080p", "Harbour.Notes.S01E05", "Harbour.Notes.2021.1080p.WEB")) {
+            assertTrue(name, taken(name, 110 * mb))
+            assertTrue(name, taken(name, 110 * mb, ""))
+            assertFalse(name, taken(name, 90 * mb))
+        }
+        assertFalse(taken("Harbour Notes", 110 * mb))
+        for (name in listOf("Harbour.1080p.apk", "Harbour.S01E01.pdf", "Harbour.2021.1080p.zip", "Harbour.S01E01.1080p.srt")) {
+            assertFalse(name, taken(name, 500 * mb))
+        }
+        assertFalse(taken("Harbour Notes S01E05 1080p", 500 * mb, "application/pdf"))
+        for (name in listOf("Harbour.mkv ", "Harbour.mkv\u200B", "Harbour.mkv\u2800 ", "Harbour.m2v", "Harbour.mxf")) {
+            assertTrue(name, taken(name, 0))
+        }
+        // TypeScript source sent as a file.
+        assertFalse(taken("index.ts", 20_000, "video/mp2t"))
+        assertTrue(taken("capture.ts", 5 * mb, "video/mp2t"))
+        assertTrue(taken("capture.ts", 0))
+    }
+
+    @Test
     fun `a file name wins over a caption`() {
         assertEquals(
             "Forest.Walk.2016.mkv",
