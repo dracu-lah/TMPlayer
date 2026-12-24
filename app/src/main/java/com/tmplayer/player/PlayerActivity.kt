@@ -2500,7 +2500,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
         // The layout carries English for the preview; the words on screen come from the catalog.
         statusRetry?.text = L.commonTryAgain
-        statusReload?.text = L.commonReload
+        statusReload?.text = L.commonTryAgain
         statusOpenWith?.text = L.playerOpenInAnotherApp
         statusBack?.text = L.playerGoBack
         // Last button on every form factor, under Go back: the answer first, the report the quiet last stop.
@@ -10909,7 +10909,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val line = when {
             !AudioPolicy.boostReaches(soundBitstream) -> L.playerBoostNotApplied
             volumeBoostOn -> L.playerVolumeBoostOn
-            else -> L.playerNightModeChip
+            else -> L.playerQuietLoudScenes
         }
         showGestureFeedback(line)
     }
@@ -12826,7 +12826,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             }
             if (retryable) {
                 statusReload?.apply {
-                    text = L.commonReload
+                    text = L.commonTryAgain
                     visibility = View.VISIBLE
                     markPrimaryAction(this)
                     focusLate(this)

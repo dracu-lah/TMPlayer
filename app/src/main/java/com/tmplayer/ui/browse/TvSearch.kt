@@ -588,7 +588,7 @@ internal fun TvSearchScreen(
                                 state.topicsError?.let { failed ->
                                     Row(Modifier.padding(start = Tv.FocusClearance), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                         Text(s.searchTopicsFailed(failed), style = MaterialTheme.typography.bodyLarge, color = Tone.muted, modifier = Modifier.weight(1f, fill = false))
-                                        TvPill(s.commonRetry, TmIcons.Refresh, onClick = onRetryTopics)
+                                        TvPill(s.commonTryAgain, TmIcons.Refresh, onClick = onRetryTopics)
                                         com.tmplayer.ui.settings.SendLogsButton()
                                     }
                                 }
@@ -689,7 +689,7 @@ internal fun TvSearchScreen(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
                                     Text(rememberThrottled(status, immediate = !state.busy) ?: status, style = MaterialTheme.typography.bodyLarge, color = Tone.muted)
-                                    if (searchRetryable(state)) TvPill(s.commonRetry, TmIcons.Refresh, onClick = onRetry)
+                                    if (searchRetryable(state)) TvPill(s.commonTryAgain, TmIcons.Refresh, onClick = onRetry)
                                 }
                             }
                         }

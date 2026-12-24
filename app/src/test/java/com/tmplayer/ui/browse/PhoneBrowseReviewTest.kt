@@ -285,7 +285,7 @@ class PhoneBrowseReviewTest {
     @Config(sdk = [35], qualifiers = "w320dp-h640dp-port-night-xhdpi")
     fun `the topic search failure keeps Retry on screen at a 2x font`() {
         val activity = open(fontScale = 2f) { TopicsFailed("Telegram did not answer", onRetry = {}) }
-        val retry = byWords(activity, L.commonRetry)
+        val retry = byWords(activity, L.commonTryAgain)
         assertNotNull(retry)
         assertInside(activity, retry!!)
     }

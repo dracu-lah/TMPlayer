@@ -127,7 +127,7 @@ class GlobalStatusTvFocusTest {
     private fun hasFocusedNode() = SemanticsMatcher("is focused") { it.config.getOrNull(SemanticsProperties.Focused) == true }
 
     private fun assertWordsOnly() {
-        for (label in listOf(L.commonRetry, L.commonTryAgain, L.logsSend, L.notifyOpenSettings, L.commonClose)) {
+        for (label in listOf(L.commonTryAgain, L.logsSend, L.notifyOpenSettings, L.commonClose)) {
             rule.onAllNodes(hasText(label) and hasClickAction()).assertCountEquals(0)
         }
         // Only the three rows take a click, so only they can take the remote.

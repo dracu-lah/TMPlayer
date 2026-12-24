@@ -335,7 +335,7 @@ fun OfflineBannerView(retrying: Boolean, onRetry: () -> Unit, onOpenDownloads: (
             Text(if (retrying) s.connectRetrying else s.stateOffline, style = MaterialTheme.typography.bodyMedium, color = Tone.text)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            QuietButton(s.commonRetry, onClick = onRetry)
+            QuietButton(s.commonTryAgain, onClick = onRetry)
             if (onOpenDownloads != null) QuietButton(s.downloadsTitle, onClick = onOpenDownloads)
         }
     }

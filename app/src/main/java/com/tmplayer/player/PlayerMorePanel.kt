@@ -232,6 +232,9 @@ class PlayerMorePanel(
         data object Sleep : Page
         data object Keys : Page
 
+        /** More picture and sound: the lines few reach for ([PlayerMenu.FOLDED]). */
+        data object More : Page
+
         /** A keyboard's keys (WP-28): opened by "?", Back closes the panel. */
         data object KeyboardKeys : Page
         data object Rotation : Page
@@ -311,6 +314,13 @@ class PlayerMorePanel(
         page = Page.Shape
     }
 
+    /** Opens it straight on More picture and sound, for the render tests. */
+    internal fun openOnMore() {
+        open()
+        openedFrom = null
+        page = Page.More
+    }
+
     /** Opens it straight on Rotate picture's page, for the render tests. */
     internal fun openOnRotation() {
         open()
@@ -359,8 +369,10 @@ class PlayerMorePanel(
 
     private fun back() {
         val target = openedFrom
-        page = Page.Main
-        openedFrom = target
+        // A page opened from More picture and sound goes back to it, and it to its own line.
+        val toMore = page != Page.More && target != null && target.name in PlayerMenu.FOLDED
+        openedFrom = if (page == Page.More) Kind.MorePictureSound else target
+        page = if (toMore) Page.More else Page.Main
     }
 
     @Composable
@@ -484,9 +496,45 @@ class PlayerMorePanel(
         PlayerVolume, Brightness, VolumeBoost, NightMode, PassthroughOff, EvenVolume, SleepTimer, AbLoop, RepeatVideo, Chapters, NextChapter, PreviousChapter,
         NextFrame, PreviousFrame, SaveFrame, AddBookmark, Bookmarks, MarkIntro, RemoveIntroMark, OpenInAnotherApp,
         CopyLinkAtTime, LoadSubtitleFile, SaveToDownloads, MarkWatched, AddToList, ReportStutter, ReportWrongPicture, Decoder, RemoteKeys,
+        MorePictureSound,
     }
 
     private class Line(val kind: Kind, val label: String, val icon: ImageVector, val detail: String?)
+
+    private fun groupOf(kind: Kind): PlayerMenuGroup =
+        if (host.tv) PlayerMenu.groupOf(PlayerMenuEntry.valueOf(kind.name)) else PlayerMenu.phoneGroupOf(PhoneMenuEntry.valueOf(kind.name))
+
+    /** The list's lines and More picture and sound's, from what this device and video offer. */
+    private fun folded(): Pair<List<Kind>, List<Kind>> {
+        val names = if (host.tv) host.tvEntries().map { it.name } else host.phoneEntries().map { it.name }
+        val help = names.filterTo(mutableSetOf()) { groupOf(Kind.valueOf(it)) == PlayerMenuGroup.Help }
+        val (main, page) = PlayerMenu.fold(names, help, Kind.MorePictureSound.name)
+        return main.map(Kind::valueOf) to page.map(Kind::valueOf)
+    }
+
+    /** More picture and sound: the folded lines, the one last opened under the remote on the way back. */
+    @Composable
+    private fun MorePage() {
+        val s = LocalStrings.current
+        @Suppress("UNUSED_VARIABLE") val seen = version
+        val kinds = folded().second
+        val requesters = remember { mutableMapOf<Kind, FocusRequester>() }
+        ChoiceSheet(title = s.playerMorePictureSound, onDismiss = ::back, onClose = ::close) {
+            ChoiceList {
+                kinds.forEach { kind ->
+                    val line = line(kind, 0)
+                    ChoiceLine(
+                        title = line.label,
+                        detail = line.detail,
+                        icon = line.icon,
+                        modifier = Modifier.focusRequester(requesters.getOrPut(kind) { FocusRequester() }),
+                    ) { choose(kind) }
+                }
+            }
+            val target = openedFrom?.let { requesters[it] } ?: kinds.firstOrNull()?.let { requesters[it] }
+            if (target != null) FocusOnOpen(target, key = openedFrom)
+        }
+    }
 
     @Composable
     private fun ColumnScope.MainPage() {
@@ -494,18 +542,24 @@ class PlayerMorePanel(
         val touch = isTouch()
         // Read so a line that leaves the panel up shows its new value.
         @Suppress("UNUSED_VARIABLE") val seen = version
-        val kinds = if (host.tv) host.tvEntries().map { Kind.valueOf(it.name) } else host.phoneEntries().map { Kind.valueOf(it.name) }
+        val kinds = folded().first
         val bookmarks = remember { host.bookmarks() }
         val count = bookmarks?.bookmarks?.collectAsState()?.value?.size ?: 0
         val lines = kinds.map { line(it, count) }
         val requesters = remember { mutableMapOf<Kind, FocusRequester>() }
         // The television's groups (WP-20): the group of each line, and the line the remote is on,
         // so Page Down and Page Up jump from group to group.
-        val groups = if (host.tv) {
-            kinds.map { PlayerMenu.groupOf(PlayerMenuEntry.valueOf(it.name)) }
-        } else {
-            // T5: the phone's lines are headed the same way, so the long list reads as five short ones.
-            kinds.map { PlayerMenu.phoneGroupOf(PhoneMenuEntry.valueOf(it.name)) }
+        // The door to More picture and sound has no group of its own: it stays with the line above.
+        val groups = buildList {
+            for (kind in kinds) {
+                add(
+                    when {
+                        kind == Kind.MorePictureSound -> lastOrNull() ?: PlayerMenuGroup.Top
+                        // T5: the phone's lines are headed the same way, so the long list reads as five short ones.
+                        else -> groupOf(kind)
+                    },
+                )
+            }
         }
         var focusedLine by remember { mutableIntStateOf(-1) }
         val pageKeys = if (host.tv) {
@@ -639,6 +693,7 @@ class PlayerMorePanel(
             Kind.AddToList -> Line(kind, s.listsAddTo, TmIcons.List, s.listsAddToDetail)
             Kind.ReportStutter -> Line(kind, s.playerReportStutter, TmIcons.Info, if (host.tv) s.playerReportStutterDetailTv else s.playerReportStutterDetail)
             Kind.ReportWrongPicture -> Line(kind, s.playerReportWrongPicture, TmIcons.Info, s.playerReportWrongPictureDetail)
+            Kind.MorePictureSound -> Line(kind, s.playerMorePictureSound, TmIcons.AspectRatio, null)
             Kind.RemoteKeys -> Line(kind, s.playerRemoteKeys, TmIcons.Remote, s.playerRemoteKeysDetail)
         }
     }
@@ -655,6 +710,7 @@ class PlayerMorePanel(
             Kind.Stereo -> Page.Stereo
             Kind.SleepTimer -> Page.Sleep
             Kind.RemoteKeys -> Page.Keys
+            Kind.MorePictureSound -> Page.More
             Kind.RotatePicture -> Page.Rotation
             Kind.PlayerVolume -> Page.Volume
             Kind.Brightness -> Page.Brightness
@@ -668,7 +724,8 @@ class PlayerMorePanel(
             else -> null
         }
         if (pageFor != null) {
-            openedFrom = kind
+            // Its own door is where Back lands; the page starts on its first line.
+            openedFrom = kind.takeIf { it != Kind.MorePictureSound }
             page = pageFor
             return
         }
@@ -697,6 +754,7 @@ class PlayerMorePanel(
         @Suppress("UNUSED_VARIABLE") val seen = version
         when (current) {
             Page.Main -> Unit
+            Page.More -> MorePage()
             // A shape or a 3D choice takes effect at once and the page stays, beside the picture
             // it changes; a speed or a sleep length is the end of the errand and closes.
             Page.Shape -> ShapeSheet(

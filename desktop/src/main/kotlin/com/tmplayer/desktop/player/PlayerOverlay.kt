@@ -1321,13 +1321,6 @@ internal fun PlayerMenu(
                 if (alwaysOnTopAvailable) Entry(s.playerAlwaysOnTop, trailing = s.playerKeyCommandT(commandKey(s))) { pick(MenuAction.Do(PlayerAction.AlwaysOnTop)) }
                 // On the first page, as the phone's pinch is one move away: W cycles it too.
                 Entry(s.playerPictureShape, trailing = status.scale.label) { page(MenuPage.Shape) }
-                // Each press turns a quarter more, the menu left up beside the turned picture.
-                Entry(
-                    s.playerRotatePicture,
-                    trailing = if (status.pictureRotation == 0) s.commonOff
-                    else s.playerRotatePictureDegrees(s.messages.formatter.number(status.pictureRotation)),
-                ) { onAction(MenuAction.RotatePicture) }
-                Entry(s.playerStereo, trailing = stereoSummary(status.stereo)) { page(MenuPage.Stereo) }
 
                 Group(s.playerMenuGroupSound)
                 if (panel) {
@@ -1345,12 +1338,6 @@ internal fun PlayerMenu(
                 }
                 Entry(s.playerSubtitleStyleAndTiming) { page(MenuPage.SubtitleStyle) }
                 Entry(s.playerStartOver) { pick(MenuAction.StartOver) }
-                val repeat = when {
-                    loop == null -> s.playerLoopSetStart
-                    loop.endMs == null -> s.playerLoopSetEnd
-                    else -> s.playerLoopClear
-                }
-                Entry(repeat, trailing = "R") { pick(MenuAction.Do(PlayerAction.AbRepeat)) }
                 // A switch: the menu stays up with the new value, as the volume lines do.
                 if (repeatVideo != null) Entry(s.playerRepeatVideo, checked = repeatVideo) { onAction(MenuAction.ToggleRepeatVideo) }
                 Entry(s.playerGoToTime, trailing = s.playerKeyCommandG(commandKey(s))) { pick(MenuAction.Do(PlayerAction.GoToTime)) }
@@ -1362,11 +1349,6 @@ internal fun PlayerMenu(
                 if (status.chapters.isNotEmpty()) {
                     Entry(s.playerChapterNext) { onAction(MenuAction.Do(PlayerAction.ChapterStep(forward = true))) }
                     Entry(s.playerChapterPrevious) { onAction(MenuAction.Do(PlayerAction.ChapterStep(forward = false))) }
-                }
-                // Paused only, as on the phone; the menu stays open for the next step.
-                if (!status.playing) {
-                    Entry(s.playerFrameNext, trailing = ".") { onAction(MenuAction.Do(PlayerAction.FrameStep(forward = true))) }
-                    Entry(s.playerFramePrevious, trailing = ",") { onAction(MenuAction.Do(PlayerAction.FrameStep(forward = false))) }
                 }
                 if (bookmarks != null) {
                     Entry(s.playerAddBookmark, trailing = "B") { pick(MenuAction.AddBookmark) }
@@ -1388,6 +1370,10 @@ internal fun PlayerMenu(
                     Entry(s.commonCopyLink) { pick(MenuAction.CopyLink) }
                 }
 
+                // What few reach for is a page at the end (UX-E).
+                HorizontalDivider()
+                Entry(s.playerMorePictureSound) { page(MenuPage.More) }
+
                 Group(s.playerMenuGroupHelp)
                 // The decoder lines (WP-25): only for a picture decoded here, never a cast's.
                 if (status.decodedHere) {
@@ -1396,6 +1382,26 @@ internal fun PlayerMenu(
                 }
                 Entry(s.playerDetails, trailing = "I") { pick(MenuAction.Details) }
                 Entry(s.playerHelp, trailing = "?") { pick(MenuAction.Shortcuts) }
+            }
+            MenuPage.More -> {
+                // Each press turns a quarter more, the menu left up beside the turned picture.
+                Entry(
+                    s.playerRotatePicture,
+                    trailing = if (status.pictureRotation == 0) s.commonOff
+                    else s.playerRotatePictureDegrees(s.messages.formatter.number(status.pictureRotation)),
+                ) { onAction(MenuAction.RotatePicture) }
+                Entry(s.playerStereo, trailing = stereoSummary(status.stereo)) { page(MenuPage.Stereo) }
+                val repeat = when {
+                    loop == null -> s.playerLoopSetStart
+                    loop.endMs == null -> s.playerLoopSetEnd
+                    else -> s.playerLoopClear
+                }
+                Entry(repeat, trailing = "R") { pick(MenuAction.Do(PlayerAction.AbRepeat)) }
+                // Paused only, as on the phone; the menu stays open for the next step.
+                if (!status.playing) {
+                    Entry(s.playerFrameNext, trailing = ".") { onAction(MenuAction.Do(PlayerAction.FrameStep(forward = true))) }
+                    Entry(s.playerFramePrevious, trailing = ",") { onAction(MenuAction.Do(PlayerAction.FrameStep(forward = false))) }
+                }
             }
             MenuPage.Audio -> {
                 val list = tracks.filter { it.type == TrackType.Audio }
@@ -1623,6 +1629,7 @@ private fun menuPageTitle(page: MenuPage, s: Strings): String = when (page) {
     MenuPage.Main -> s.playerMoreOptions
     MenuPage.Shape -> s.playerPictureShape
     MenuPage.Stereo -> s.playerStereo
+    MenuPage.More -> s.playerMorePictureSound
     MenuPage.Sleep -> s.playerSleepTimer
     MenuPage.SubtitleStyle -> s.playerSubtitleStyleAndTiming
     MenuPage.Bookmarks -> s.playerBookmarks

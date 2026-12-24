@@ -70,12 +70,12 @@ class GlobalStatusPillTest {
             TmMaterialTheme(dark = true) { GlobalStatusPill(line = line, onRetry = { retries++ }) }
         }
         onNodeWithText(L.stateUpdating).assertExists()
-        assertEquals(0, shown(L.commonRetry))
+        assertEquals(0, shown(L.commonTryAgain))
         onNode(polite).assertExists()
         line = GlobalLine.SlowAnswer
         waitForIdle()
         onNodeWithText(L.commonSlowAnswer).assertExists()
-        onNodeWithText(L.commonRetry).performClick()
+        onNodeWithText(L.commonTryAgain).performClick()
         assertEquals(1, retries)
     }
 

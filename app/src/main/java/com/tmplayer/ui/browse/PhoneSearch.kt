@@ -809,7 +809,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.results(
                 Note(rememberThrottled(status, immediate = !state.busy) ?: status, spinner = state.progress == null && (state.stillSearching || state.floodWait > 0)) {
                     // Offline too: the search runs again on its own once back, and this is the way
                     // to ask sooner, so the line is never one with nothing to press.
-                    if (searchRetryable(state)) TmSecondaryButton(onClick = onRetry) { Text(LocalStrings.current.commonRetry) }
+                    if (searchRetryable(state)) TmSecondaryButton(onClick = onRetry) { Text(LocalStrings.current.commonTryAgain) }
                 }
             }
         }
@@ -1070,7 +1070,7 @@ internal fun TopicsFailed(failed: String, onRetry: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            TmSecondaryButton(onClick = onRetry) { Text(s.commonRetry) }
+            TmSecondaryButton(onClick = onRetry) { Text(s.commonTryAgain) }
             com.tmplayer.ui.settings.SendLogsButton()
         }
     }

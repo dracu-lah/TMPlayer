@@ -322,7 +322,7 @@ fun StillLoadingLine(onRetry: (() -> Unit)?, modifier: Modifier = Modifier) {
             modifier = Modifier.liveMessage(),
         )
         if (onRetry != null) {
-            TextButton(onClick = onRetry) { Text(s.commonRetry) }
+            TextButton(onClick = onRetry) { Text(s.commonTryAgain) }
         }
     }
 }

@@ -196,10 +196,9 @@ internal fun OneActionRow(
                     if (row.placeholder) {
                         TvActionPlace(if (worded) wordsOf(row) else height, height)
                     } else {
-                        val save = row.action == DetailAction.AddWatchLater || row.action == DetailAction.RemoveWatchLater
                         SecondaryRoundIconButton(
                             label = row.label,
-                            icon = if (save && !row.on) TmIcons.Bookmark else row.roundIcon,
+                            icon = row.roundIcon,
                             onClick = row.onSelect,
                             modifier = (if (row === download) downloadModifier else Modifier)
                                 .then(if (worded) Modifier.width(wordsOf(row)).height(height) else Modifier.size(height))

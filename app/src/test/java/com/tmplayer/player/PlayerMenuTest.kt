@@ -555,4 +555,37 @@ class PlayerMenuTest {
         val phone = PlayerMenu.phoneEntries(pictureInPicture = false, openInAnotherApp = true, saveToDownloads = false, markWatched = false, passthroughOff = true)
         assertEquals(PhoneMenuEntry.NightMode, phone[phone.indexOf(PhoneMenuEntry.PassthroughOff) - 1])
     }
+
+    @Test
+    fun `what few reach for is one page behind a door before the Help lines, on both`() {
+        val tv = PlayerMenu.tvEntries(
+            pictureInPicture = true, paused = true, stereo = true, pictureShape = true, rotatePicture = true,
+            zoomPicture = true, zoomed = true, passthroughOff = true, reportStutter = true,
+        )
+        val (main, page) = PlayerMenu.fold(
+            tv.map { it.name },
+            tv.filter { PlayerMenu.groupOf(it) == PlayerMenuGroup.Help }.map { it.name }.toSet(),
+            "Door",
+        )
+        assertEquals(
+            listOf("RotatePicture", "Stereo", "ZoomOut", "ZoomIn", "ResetZoom", "PassthroughOff", "AbLoop", "NextFrame", "PreviousFrame"),
+            page,
+        )
+        assertEquals(tv.map { it.name } - page.toSet(), main - "Door")
+        assertEquals(listOf("Door", "PlaybackDetails", "ReportStutter", "ReportWrongPicture", "RemoteKeys"), main.takeLast(5))
+
+        val phone = PlayerMenu.phoneEntries(true, true, true, true, stereo = true, rotatePicture = true)
+        val (shown, folded) = PlayerMenu.fold(
+            phone.map { it.name },
+            phone.filter { PlayerMenu.phoneGroupOf(it) == PlayerMenuGroup.Help }.map { it.name }.toSet(),
+            "Door",
+        )
+        assertEquals(listOf("RotatePicture", "Stereo", "AbLoop"), folded)
+        assertEquals(listOf("Door", "PlaybackDetails"), shown.takeLast(2))
+    }
+
+    @Test
+    fun `a page with nothing on it gets no door`() {
+        assertEquals(listOf("Speed") to emptyList<String>(), PlayerMenu.fold(listOf("Speed"), emptySet(), "Door"))
+    }
 }

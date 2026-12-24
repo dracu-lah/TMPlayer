@@ -154,6 +154,18 @@ class PlayerMoreRenderTest {
                 panel(tv = true, shapes = shapes, name = "more-tv$page-${theme.second}.png")
             }
         }
+        // The list and More picture and sound at both text sizes (UX-E).
+        for (font in listOf(1.0f, 1.3f)) {
+            RuntimeEnvironment.setFontScale(font)
+            val views = listOf<Pair<String, ((PlayerMorePanel) -> Unit)?>>("list" to null, "more" to { it.openOnMore() })
+            for ((page, open) in views) {
+                RuntimeEnvironment.setQualifiers("$phoneUpright-night-xhdpi")
+                panel(tv = false, shapes = false, name = "more-phone-port-$page-$font.png", sideways = false, page = open)
+                RuntimeEnvironment.setQualifiers("$television-night-xhdpi")
+                panel(tv = true, shapes = false, name = "more-tv-$page-$font.png", page = open)
+            }
+        }
+        RuntimeEnvironment.setFontScale(1.0f)
         // Rotate picture (#34) and Player volume (#33), dark only: the same frame as the shapes'.
         val pages = listOf<Pair<String, (PlayerMorePanel) -> Unit>>(
             "rotate" to { it.openOnRotation() },
