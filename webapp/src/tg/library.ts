@@ -970,15 +970,49 @@ export async function searchAll(tg: TelegramClient, query: string, view: ListVie
     return { tiles, hiddenBySize: shelf.hiddenBySize, ...tally(tiles), addedOnly: !!added, slowChats: slow, ...(pending ? { spellingsPending: true } : {}) }
 }
 
-/**
- * "Your videos" on Search (discovery-2026-12-22): every video this session's chat pages have listed,
- * across chats, through the chat's own pipeline (shelfView), newest first. Nothing is asked of
- * Telegram for it and nothing is kept: a reload starts empty. Chats not added are left out at each
- * ask. [known] counts every video before the chips.
- */
-export async function browse(view: ListView, unwatched: boolean, facets: string): Promise<Browsed> {
+// Genres of the viewer's videos (DSC): the page reads them from the poster answers it keeps (never
+// asked for here), and the rules turn them into bits. Held in memory only.
+const genreOf = new Map<string, number>()
+const GENRES_MAX = 20_000
+let genreEpoch = 0
+
+/** The page's genres for some videos, or null to drop every one (Posters and details off). True when anything changed. */
+export async function noteGenres(rows: GenreRow[] | null): Promise<boolean> {
     const r = await rules()
-    const added = addedSetOf(view)
+    let changed = false
+    if (rows === null) {
+        changed = genreOf.size > 0
+        genreOf.clear()
+    }
+    for (const row of rows?.slice(0, GENRES_MAX) ?? []) {
+        const mask = r.genreMaskOfTmdb(row.ids) | r.genreMaskOfNames(row.names)
+        if ((genreOf.get(row.id) ?? 0) === mask) continue
+        changed = true
+        if (mask) genreOf.set(row.id, mask)
+        else genreOf.delete(row.id)
+    }
+    while (genreOf.size > GENRES_MAX) genreOf.delete(genreOf.keys().next().value!)
+    if (changed) genreEpoch++
+    return changed
+}
+
+/** shelfView's two genre lists over `videos`: the ids with a known genre, and beside each its mask. */
+function genresOf(videos: Video[]): [string[], number[]] {
+    const ids = videos.map((v) => v.id).filter((id) => genreOf.has(id))
+    return [ids, ids.map((id) => genreOf.get(id)!)]
+}
+
+function choicesOf(r: Rules, bits: number[]): GenreChoice[] {
+    const keys = r.genreKeys()
+    return bits.map((bit) => ({ bit, key: keys[bit] }))
+}
+
+/**
+ * Every video this session has listed, across chats, or one chat's (`chatId`): from the chat pages,
+ * the topics and Home's rows. Nothing is asked of Telegram and nothing is kept: a reload starts
+ * empty. Chats not added are left out at each ask (an opened chat's own list is its own).
+ */
+function listed(added: Set<number> | null, chatId: number | null): { videos: Map<string, Video>; items: Map<string, VideoItem> } {
     const videos = new Map<string, Video>()
     const items = new Map<string, VideoItem>()
     for (const s of [...chats.values(), ...topicChats.values(), ...homeStates.values()]) {
@@ -990,9 +1024,65 @@ export async function browse(view: ListView, unwatched: boolean, facets: string)
             items.set(id, item)
         }
     }
+    return { videos, items }
+}
+
+/** Cards asked of the library for Home's Unwatched row, before the rules cut them to a row. */
+const UNWATCHED_POOL = 60
+
+/**
+ * Videos nobody has started, newest first, one per show and never 18+, for Home's Unwatched row
+ * (core HomeRow.Unwatched): those listed this session and Home's own [more]. Their items are put
+ * into [into], for the row's cards.
+ */
+export function unwatchedVideos(r: Rules, view: ListView, more: Video[], into: Map<string, VideoItem>): Video[] {
+    const added = addedSetOf(view)
+    const { videos, items } = listed(added, null)
+    for (const v of more) {
+        const item = into.get(v.id)
+        if (!item || (added && !added.has(item.chatId))) continue
+        videos.set(v.id, v)
+        items.set(v.id, item)
+    }
     const pool = [...videos.values()]
-    const shelf = r.shelfView(pool, 'Newest', unwatched ? 'Unwatched' : 'All', facets.slice(0, 200), 0, r.sizeLimits().ceiling, view.watched, view.started, [], [], Math.floor(Date.now() / 1000))
-    return { tiles: tilesOf(shelf, items, view, { r, videoOf: lookup(pool) }), known: pool.length, min: r.libraryMinKnown(), languages: shelf.languages.slice(0, 40) }
+    const shelf = r.shelfView(pool, 'Newest', 'Unwatched', '', 0, r.sizeLimits().ceiling, view.watched, view.started, [], [], Math.floor(Date.now() / 1000))
+    return tilesOf(shelf, items, view)
+        .filter((tile) => !tile.item.sensitive)
+        .slice(0, UNWATCHED_POOL)
+        .flatMap((tile) => {
+            const id = videoId(tile.item)
+            const video = videos.get(id)
+            if (!video) return []
+            into.set(id, items.get(id)!)
+            return [video]
+        })
+}
+
+/** The videos whose genres the page may look up in the answers it keeps. */
+export function libraryItems(view: Pick<ListView, 'added'>, chatId: number | null): VideoItem[] {
+    return [...listed(addedSetOf(view), chatId).items.values()]
+}
+
+/**
+ * "Your videos" on Search (discovery-2026-12-22): every video listed this session ([listed]),
+ * through the chat's own pipeline (shelfView), newest first. [known] counts every video before
+ * the chips.
+ */
+export async function browse(view: ListView, unwatched: boolean, facets: string): Promise<Browsed> {
+    const r = await rules()
+    const { videos, items } = listed(addedSetOf(view), null)
+    const pool = [...videos.values()]
+    const genres = genresOf(pool)
+    const shelf = r.shelfView(pool, 'Newest', unwatched ? 'Unwatched' : 'All', facets.slice(0, 200), 0, r.sizeLimits().ceiling, view.watched, view.started, [], [], Math.floor(Date.now() / 1000), ...genres)
+    return {
+        tiles: tilesOf(shelf, items, view, { r, videoOf: lookup(pool) }),
+        known: pool.length,
+        min: r.libraryMinKnown(),
+        languages: shelf.languages.slice(0, 40),
+        years: shelf.years,
+        genres: choicesOf(r, shelf.genres),
+        withGenre: genres[0].length,
+    }
 }
 
 // The chats the viewer added (HX27): a rough video count, without reading or screening any of

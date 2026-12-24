@@ -9,6 +9,10 @@ export const MY_CHANNELS = 'my-channels'
 export const FOLDERS = 'folders'
 /** The big carousel and the tips' cards: placed by the order too, though no row the worker builds. */
 export const CAROUSEL = 'carousel'
+export const UNWATCHED = 'unwatched'
+export const WATCH_LATER = 'watch-later'
+/** Rows that start off (HomeOrder.OPTIONAL): shown only once switched on. The apps' New episodes is not on the web. */
+export const OPTIONAL: readonly string[] = [UNWATCHED, WATCH_LATER]
 export const HINTS = 'hints'
 
 /** The folders it takes for a Folders row (HomeRows.FOLDERS_MIN). */
@@ -166,7 +170,7 @@ export interface OrderEntry {
 
 /**
  * What Edit Home lists (HomeOrder.editorRows): the carousel, Continue watching, Recently added, My
- * channels, Folders where there is a row of them, the folders added to Home, each starred chat, the lists on Home
+ * channels, Folders where there is a row of them, the folders added to Home, the rows that start off, each starred chat, the lists on Home
  * and the tips' cards.
  */
 export function editorRows(chats: readonly { chatId: number; title: string }[], stored: readonly string[], lists: readonly { id: string; name: string }[] = [], folders = false, added: readonly { id: number; title: string }[] = []): OrderEntry[] {
@@ -175,6 +179,7 @@ export function editorRows(chats: readonly { chatId: number; title: string }[], 
         ...[CAROUSEL, CONTINUE, RECENT, MY_CHANNELS].map(fixed),
         ...(folders ? [fixed(FOLDERS)] : []),
         ...added.map((f) => ({ key: folderKey(f.id), chatTitle: null, folderName: f.title })),
+        ...OPTIONAL.map(fixed),
         ...chats.map((c) => ({ key: chatKey(c.chatId), chatTitle: c.title })),
         // The named lists on Home (HX43), after the chats, as Home builds them.
         ...lists.map((l) => ({ key: `list-${l.id}`, chatTitle: null, listName: l.name })),

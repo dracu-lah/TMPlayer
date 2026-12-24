@@ -405,14 +405,16 @@ export interface HomeView extends ListView {
         hideWatched: boolean
         /** The order of the rows, as stored (the apps' HomeOrder): row keys, comma separated; empty is Home's own. */
         order: string
+        /** The rows that start off and were switched on: 'unwatched', 'watch-later'. */
+        added?: string
     }
 }
 
 /** One row of Home, as the app builds it (WebRules' home). A row not `loaded` is still waiting for Telegram. */
 export interface HomeRow {
     key: string
-    /** 'list': one of the viewer's named lists (HX43), built in the page from the lists it keeps; 'folders', 'channels' and 'carousel' are the page's too. */
-    kind: 'continue' | 'recent' | 'chat' | 'list' | 'folder' | 'folders' | 'channels' | 'carousel'
+    /** 'list': one of the viewer's named lists (HX43), and 'later': Watch later, both built in the page from what it keeps; 'folders', 'channels' and 'carousel' are the page's too. */
+    kind: 'continue' | 'recent' | 'chat' | 'list' | 'folder' | 'folders' | 'channels' | 'carousel' | 'unwatched' | 'later'
     /** A named list's row: the list's id. */
     listId?: string
     /** A folder's video row: the folder. */

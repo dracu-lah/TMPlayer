@@ -275,6 +275,8 @@ export const PAGE_STRINGS = [
     'home.row_recent_all',
     'home.row_scroll_back',
     'home.row_scroll_on',
+    'home.row_unwatched',
+    'home.row_watch_later',
     'home.rows_failed',
     'home.see_all',
     'home.small_left_out',

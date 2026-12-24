@@ -89,7 +89,8 @@ export function Chat() {
     // One read at a time (LS-28): a new read, another chat or another topic aborts the one running, and the worker is told.
     const latest = createLatest()
     onCleanup(() => latest.cancel())
-    const run = async (mode: 'open' | 'more' | 'refresh' | 'view' | 'later'): Promise<void> => {
+    /** Resolves to the failure, when the read failed (not when another read took its place). */
+    const run = async (mode: 'open' | 'more' | 'refresh' | 'view' | 'later'): Promise<unknown> => {
         const read = latest.begin()
         const id = chatId()
         const before = page()?.tiles.length ?? 0

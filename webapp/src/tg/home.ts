@@ -6,7 +6,7 @@
 import type { Message, TelegramClient } from '@mtcute/web'
 import { rules, type Video, type WebResume } from '../rules'
 import { addCapped } from '../ui/cappedSet'
-import { across, lookup, newestOf, tilesOf } from './library'
+import { across, lookup, newestOf, tilesOf, unwatchedVideos } from './library'
 import { chatItem, chatList, knownChats } from './dialogs'
 import { rememberHomeChats } from './recent'
 import { chatProtects, itemOf, rawOf } from './media'
@@ -170,7 +170,9 @@ export async function homePage(tg: TelegramClient, view: HomeView, signal: Abort
         pump()
         // An id the rules picked that the chats here do not carry is left out, never passed on as undefined.
         const pickedChats = picked.flatMap((id) => byId.get(id) ?? [])
-        const built = r.home(resumes ?? [], pickedChats, view.starred, [...loaded.values()], recent, plan.autoPick && !listEnough(), layout, plan.recentFrom ?? null, plan.noneChosen, view.watched)
+        const built = r.home(resumes ?? [], pickedChats, view.starred, [...loaded.values()], recent, plan.autoPick && !listEnough(), layout, plan.recentFrom ?? null, plan.noneChosen, view.watched,
+            // Read only while the row is on.
+            layout.added?.includes('unwatched') ? unwatchedVideos(r, view, [...[...loaded.values()].flatMap((l) => l.videos), ...(recent ?? [])], items) : [])
         // The copies a row's cards choose among (HX38), looked up only when a card has more than one.
         const videoOf = lookup((function* () {
             for (const l of loaded.values()) yield* l.videos

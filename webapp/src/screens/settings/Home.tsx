@@ -2,7 +2,7 @@ import { createMemo, createSignal, For, Show } from 'solid-js'
 import { A } from '@solidjs/router'
 import { ClapperboardIcon, Clock01Icon, Delete02Icon, Home03Icon, Image01Icon, LayersIcon, Message01Icon, Search01Icon, StarIcon, VideoReplayIcon, ViewOffIcon } from '@hugeicons/core-free-icons'
 import { clearSearches, homeChatRows, namedLists, settings, setSetting, starredIds } from '../../store'
-import { CAROUSEL, CONTINUE, editorRows, FOLDERS, FOLDERS_MIN, HINTS, MY_CHANNELS, parseOrder, parseRowNames, RECENT, folderOf, type OrderEntry } from '../../ui/homeOrder'
+import { CAROUSEL, CONTINUE, editorRows, FOLDERS, FOLDERS_MIN, HINTS, MY_CHANNELS, parseOrder, parseRowNames, RECENT, UNWATCHED, WATCH_LATER, folderOf, type OrderEntry } from '../../ui/homeOrder'
 import { splitName } from '../../ui/folderMark'
 import { emptyFolders, homeFolderIds, shownFolders } from '../folderActions'
 import { AddFolderDialog, ChannelsDialog, channelsTitle, isRowOn, OrderList, putOrder, setRowOn } from '../HomeEditing'
@@ -79,6 +79,8 @@ function homeOrderTitle(row: OrderEntry): string {
     if (row.key === MY_CHANNELS) return channelsTitle()
     if (row.key === FOLDERS) return t('home.row_folders')
     if (row.key === HINTS) return t('home.row_hints')
+    if (row.key === UNWATCHED) return t('home.row_unwatched')
+    if (row.key === WATCH_LATER) return t('home.row_watch_later')
     if (row.folderName !== undefined) return parseRowNames(settings().homeRowNames).get(row.key) ?? splitName(row.folderName).name
     return row.listName ?? row.chatTitle ?? row.key
 }

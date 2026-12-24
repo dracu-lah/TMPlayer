@@ -9,7 +9,7 @@ test('garbage in the address is every chip off', () => {
 })
 
 test('the chips survive the address and back', () => {
-    const c = { kind: 'shows', unwatched: true, length: 'long', language: 'hi' } as const
+    const c = { ...NO_CHIPS, kind: 'shows', unwatched: true, length: 'long', language: 'hi' } as const
     assert.deepEqual(chipsOf(chipParams(c)), c)
     assert.equal(narrowed(c), true)
 })

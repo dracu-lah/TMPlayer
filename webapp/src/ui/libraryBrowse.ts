@@ -8,9 +8,13 @@ export interface Chips {
     length: 'any' | 'short' | 'long'
     /** An ISO 639 code, or '' for any. */
     language: string
+    /** The year in the name, or 0 for any. */
+    year: number
+    /** A genre's bit (core's Genre), or -1 for any. */
+    genre: number
 }
 
-export const NO_CHIPS: Chips = { kind: 'all', unwatched: false, length: 'any', language: '' }
+export const NO_CHIPS: Chips = { kind: 'all', unwatched: false, length: 'any', language: '', year: 0, genre: -1 }
 
 export type ChipParams = {
     kind?: string
@@ -38,9 +42,11 @@ export const chipParams = (c: Chips): ChipParams => ({
     un: c.unwatched ? '1' : undefined,
     len: c.length === 'any' ? undefined : c.length,
     lang: c.language || undefined,
+    yr: c.year ? String(c.year) : undefined,
+    gen: c.genre < 0 ? undefined : String(c.genre),
 })
 
-export const narrowed = (c: Chips) => c.kind !== 'all' || c.unwatched || c.length !== 'any' || c.language !== ''
+export const narrowed = (c: Chips) => c.kind !== 'all' || c.unwatched || c.length !== 'any' || c.language !== '' || c.year !== 0 || c.genre >= 0
 
 /** Shows keeps the shows, Single videos everything else. */
 export const ofKind = <T extends { kind: string }>(tiles: T[], kind: Chips['kind']): T[] =>

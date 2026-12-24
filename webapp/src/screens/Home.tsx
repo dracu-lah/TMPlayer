@@ -4,13 +4,14 @@ import { ArrowRight01Icon, UserAdd01Icon } from '@hugeicons/core-free-icons'
 import { api, call, errorText, onWorkerRestart } from '../tg/rpc'
 import { online, onBackOnline } from '../net'
 import { t } from '../i18n'
+import { laterIds, laterList } from '../store/later'
 import { addedIds, addedMode, addedView, follows, kvRead, kvWrite, namedLists, progress, rememberHomeChats, resumes, settings, starredIds, watchedTick } from '../store'
 import { me } from '../session'
 import { EffectsCard } from './EffectsCard'
 import { pageOf, SNAPSHOT_KEY, snapshotOf } from './homeSnapshot'
 import { copiesTick } from '../copies'
 import { lastHome, setLastHome } from '../store/homeSeen'
-import { arrangeOrder, CAROUSEL, FOLDERS, FOLDERS_MIN, HINTS, MY_CHANNELS, parseOrder } from '../ui/homeOrder'
+import { arrangeOrder, CAROUSEL, FOLDERS, FOLDERS_MIN, HINTS, MY_CHANNELS, parseOrder, WATCH_LATER } from '../ui/homeOrder'
 import { channelsTitle, HomeRowMenu, isRowOn, openRowMenu } from './HomeEditing'
 import { holdMenu } from '../ui/CardMenu'
 import { forgetGone } from '../goneVideos'
@@ -166,6 +167,7 @@ export function Home() {
     const [anyWatched, setAnyWatched] = createSignal(false)
     const allWatched = () => settings().homeHideWatched && anyWatched()
     const [listRows, listsLoading] = useListRows()
+    const laterRow = useLaterRow()
     const visible = createMemo(() => shownFolders(folders.folders()))
     const folderRows = useFolderRows(visible)
     // "Open TMPlayer here": once a start, pushed, so Back comes to Home.
@@ -187,6 +189,8 @@ export function Home() {
         if (page() && channels().length) put(CHANNELS_ROW, 'recent', 'continue')
         if (page() && visible().length >= FOLDERS_MIN) put(FOLDERS_ROW, 'channels', 'recent', 'continue')
         for (const row of folderRows()) put(row, 'folder', 'folders', 'channels', 'recent', 'continue')
+        const later = laterRow()
+        if (page() && later) put(later, 'unwatched', 'folder', 'folders', 'channels', 'recent', 'continue')
         all.unshift(CAROUSEL_ROW)
         const byKey = new Map(all.map((r) => [r.key, r]))
         // Continue watching and Recently added have switches the worker reads; a chat's row follows the starred rows' too.
@@ -200,13 +204,13 @@ export function Home() {
     // Every row off in Edit Home: Home says so and leads there, rather than standing blank.
     const allOff = () => {
         const l = homeLayout()
-        return !l.carousel && !l.continueWatching && !l.recentlyAdded && !l.starredRows && !content().length && (mine.read() || !isRowOn(MY_CHANNELS))
+        return !l.carousel && !l.continueWatching && !l.recentlyAdded && !l.starredRows && !l.added && !content().length && (mine.read() || !isRowOn(MY_CHANNELS))
     }
     // Row keys and rows apart: the list of keys is the same while the rows' answers change under them.
     const rowKeys = createMemo(() => rows().map((r) => r.key), [] as string[], { equals: sameKeys })
     const rowByKey = createMemo(() => new Map(rows().map((r) => [r.key, r])))
     // A Home with a channel to show is no first run.
-    const firstRun = () => !allOff() && page()?.settled && !page()!.rows.length && !listRows().length && !listsLoading() && !content().some((r) => r.kind === 'channels')
+    const firstRun = () => !allOff() && page()?.settled && !page()!.rows.length && !listRows().length && !listsLoading() && !laterRow() && !content().some((r) => r.kind === 'channels')
     const Carousel = () => (
         <Show when={form() === 'tv'} fallback={<Hero rows={page()?.rows} />}>
             <TvHero rows={page()?.rows} />
@@ -355,7 +359,7 @@ const FOLDERS_ROW = pageRow(FOLDERS, 'folders')
 /** Settings > Home as the worker reads it (HomeView.layout). */
 function homeLayout(): HomeView['layout'] {
     const s = settings()
-    return { carousel: s.carousel, continueWatching: s.homeContinue, recentlyAdded: s.homeRecent, starredRows: s.homeStarred, hideWatched: s.homeHideWatched, order: s.homeOrder }
+    return { carousel: s.carousel, continueWatching: s.homeContinue, recentlyAdded: s.homeRecent, starredRows: s.homeStarred, hideWatched: s.homeHideWatched, order: s.homeOrder, added: s.homeAdded }
 }
 
 let openedOn = false
@@ -416,8 +420,26 @@ function useListRows() {
     return [rowsOf, () => rows.latest === undefined && !rows.error] as const
 }
 
+/** The Watch later row, built from what this browser keeps, newest saved first; read only while it is on. */
+function useLaterRow() {
+    const [row] = createResource(
+        () => isRowOn(WATCH_LATER) && [...laterIds()].join(),
+        async (): Promise<HomeRow | null> => {
+            const lines = (await laterList()).slice(0, LIST_ROW_LINES)
+            const tiles = await call('listTiles', [lines.map((l) => ({ item: l.item, show: l.show }))]).catch(() => [])
+            return tiles.length
+                ? { key: WATCH_LATER, kind: 'later', chatId: null, title: null, loaded: true, starredOnly: false, tiles: tiles.slice(0, ROW_CARDS), hasMore: true, asRow: true, noneChosen: false }
+                : null
+        },
+    )
+    // Switched off, the row read before is not drawn: a row is drawn only while it is on (Home's own filter).
+    return () => row.latest || null
+}
+
 function rowTitle(row: HomeRow, selfId: number | null): string {
     if (row.kind === 'continue') return t('home.row_continue')
+    if (row.kind === 'unwatched') return t('home.row_unwatched')
+    if (row.kind === 'later') return t('home.row_watch_later')
     if (row.kind === 'list' || row.kind === 'folder') return row.title ?? ''
     if (row.kind === 'recent') return row.starredOnly ? t('home.row_recent') : t('home.row_recent_all')
     return row.chatId === selfId ? t('chats.saved_messages') : (row.title ?? '')
@@ -431,6 +453,7 @@ function seeAllOf(row: HomeRow): string | null {
     if (row.kind === 'folder') return `/folder/${row.folderId}`
     if (row.kind === 'chat' && row.chatId != null) return `/chat/${row.chatId}`
     if (row.kind === 'recent') return '/recent'
+    if (row.kind === 'later') return '/history/later'
     return null
 }
 
