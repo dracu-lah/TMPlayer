@@ -1,5 +1,12 @@
 package com.tmplayer.desktop.profiles
 
+import kotlinx.coroutines.runBlocking
+import com.tmplayer.ui.lock.RESET_FIELD_TAG
+import com.tmplayer.ui.lock.PIN_FORGOT_TAG
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -134,6 +141,28 @@ class DesktopProfilesGateTest {
             for (key in listOf(Key.Two, Key.Five, Key.Eight, Key.Zero)) press(key)
             waitUntil(timeoutMillis = 5_000) { exists(SHELL_FIRST) }
             assertEquals(kit.ids[0], ProfileUnlock.unlockedId.value)
+        }
+    }
+
+    @Test
+    fun `a forgotten PIN takes the password typed, digits never reach a pad, Enter submits and Esc leaves it locked`() {
+        val kit = kit("Asha")
+        kit.pin(0, "2580")
+        runBlocking { kit.switcher.noteTwoStep(kit.ids[0], true, 100L) }
+        val flow = kit.flow()
+        runComposeUiTest {
+            window(flow)
+            onNodeWithTag(PIN_FORGOT_TAG).performClick()
+            waitUntil(timeoutMillis = 5_000) { onAllNodes(hasTestTag(RESET_FIELD_TAG)).fetchSemanticsNodes().isNotEmpty() }
+            waitForIdle()
+            onNodeWithTag(RESET_FIELD_TAG).assertIsFocused().performTextInput("2580 ")
+            press(Key.Enter)
+            waitUntil(timeoutMillis = 5_000) { exists(L.errorsWrongPassword) }
+            assertEquals(listOf("2580 "), kit.platform.typed.toList())
+            assertFalse(exists(SHELL_FIRST))
+            press(Key.Escape)
+            assertTrue(exists(L.profilesPinFor(name = "Asha")))
+            assertEquals(null, ProfileUnlock.unlockedId.value)
         }
     }
 

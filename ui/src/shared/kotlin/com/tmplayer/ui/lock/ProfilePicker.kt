@@ -573,12 +573,14 @@ fun ProfilePanel(
     body: String? = null,
     header: (@Composable () -> Unit)? = null,
     extra: (@Composable () -> Unit)? = null,
+    /** False when something in [extra] takes the focus as the panel opens (a field). */
+    focusFirst: Boolean = true,
 ) {
     BackHandler(onBack = onDismiss)
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         withFrameNanos { }
-        val _ = runCatching { first.requestFocus() }
+        if (focusFirst) { val _ = runCatching { first.requestFocus() } }
     }
     Box(
         modifier
@@ -672,7 +674,11 @@ fun ProfileOptions(
     ProfilePanel(
         title = name,
         // What a PIN changes beyond the picker: a cast from this profile names only the app (HX88).
-        body = listOfNotNull(ProfileWords.status(tile), if (tile.status != TileStatus.NeedsAttention) L.profilesPinCastNote else null)
+        body = listOfNotNull(
+            ProfileWords.status(tile),
+            L.profilesPinCastNote.takeIf { tile.status != TileStatus.NeedsAttention },
+            L.profilesResetNote.takeIf { tile.status != TileStatus.NeedsAttention },
+        )
             .joinToString("\n\n")
             .ifEmpty { null },
         actions = actions,
@@ -719,8 +725,6 @@ class ProfilePinChecker(private val switcher: AccountSwitcher, private val id: S
     override suspend fun check(pin: String): PinCheck = switcher.checkPin(id, pin)
 
     override fun freeLeft(attempts: PinAttempts): Int = ProfilePin.triesLeft(attempts.failures)
-
-    override val forgot: String get() = L.profilesPinForgot
 }
 
 /** The picker's words, worked out once for every platform. */

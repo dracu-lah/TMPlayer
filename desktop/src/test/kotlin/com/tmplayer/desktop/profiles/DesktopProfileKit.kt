@@ -67,6 +67,16 @@ internal class DesktopKitPlatform : ProfilePlatform {
     val wiped = java.util.Collections.synchronizedList(mutableListOf<String>())
     val said = java.util.Collections.synchronizedList(mutableListOf<String>())
 
+    /** A two-step verification that is on, for the account the kit's first profile holds. */
+    val typed = java.util.Collections.synchronizedList(mutableListOf<String>())
+    override val twoStep = object : com.tmplayer.data.TwoStepCheck {
+        override suspend fun isOn(owner: com.tmplayer.data.AccountStamp) = com.tmplayer.data.TwoStepState.Known(100L, true)
+        override suspend fun check(owner: com.tmplayer.data.AccountStamp, expectedId: Long, password: String): com.tmplayer.data.TwoStepAnswer {
+            typed += password
+            return com.tmplayer.data.TwoStepAnswer.Wrong
+        }
+    }
+
     override fun playing() = false
     override fun downloading() = false
     override suspend fun beforeSwitch(onWaiting: (List<String>) -> Unit) = Unit

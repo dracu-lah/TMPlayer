@@ -37,6 +37,7 @@ object PinHash {
      * a stick: the pad hashes once per complete PIN, never per key.
      */
     private const val ITERATIONS = 20_000
+    private const val MAX_ITERATIONS = 10_000_000
     private const val SALT_BYTES = 16
     private const val KEY_BITS = 256
     private const val VERSION = "v1"
@@ -60,7 +61,8 @@ object PinHash {
         if (stored == null || !isValid(pin)) return false
         val parts = stored.split(':')
         if (parts.size != 4 || parts[0] != VERSION) return false
-        val iterations = parts[1].toIntOrNull()?.takeIf { it > 0 } ?: return false
+        // A damaged number must not hang the pad: nothing this app writes comes near the cap.
+        val iterations = parts[1].toIntOrNull()?.takeIf { it in 1..MAX_ITERATIONS } ?: return false
         val salt = runCatching { Base64.decode(parts[2]) }.getOrNull() ?: return false
         val expected = runCatching { Base64.decode(parts[3]) }.getOrNull() ?: return false
         return sameBytes(derive(pin, salt, iterations), expected)

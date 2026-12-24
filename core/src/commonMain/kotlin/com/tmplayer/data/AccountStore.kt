@@ -197,6 +197,12 @@ class AccountBook(
             if (store.file.exists()) Logger.w(TAG, "the account list could not be read; starting with the login on this device's own folders")
         }
         if (read == null || recovered != read) store.write(recovered)
+        // A list with a PIN is written twice, so the copy before holds it too and a damaged file
+        // never falls back to a list without it (the version before wrote it once).
+        if (recovered.profiles.any { it.pin != null }) {
+            store.write(recovered)
+            store.write(recovered)
+        }
         if (recovered != read && read != null) Logger.i(TAG, "a switch or an add was cut short; reopening ${recovered.activeId}")
         _list = MutableStateFlow(recovered)
         onChange(recovered)
@@ -218,6 +224,14 @@ class AccountBook(
         _list.value = after
         onChange(after)
         after
+    }
+
+    /**
+     * Writes the list as it is once more, so the copy before it (`.bak`) is the same list: after a
+     * PIN is set or removed, a damaged file never falls back to one from before.
+     */
+    fun settle() {
+        synchronized(lock) { val _ = store.write(_list.value) }
     }
 
     /** Takes the keys of the profile on [folder] out of every store ("" for the adopted profile's plain keys). */

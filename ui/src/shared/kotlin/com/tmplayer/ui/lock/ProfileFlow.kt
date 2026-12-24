@@ -62,6 +62,11 @@ import com.tmplayer.data.SignOutResult
 import com.tmplayer.data.SwitchResult
 import com.tmplayer.data.SwitchState
 import com.tmplayer.data.TileStatus
+import com.tmplayer.data.Accounts
+import com.tmplayer.data.SessionTwoStepCheck
+import com.tmplayer.data.TwoStepAnswer
+import com.tmplayer.data.TwoStepCheck
+import com.tmplayer.data.TwoStepState
 import com.tmplayer.i18n.L
 import com.tmplayer.platform.Logger
 import com.tmplayer.ui.nav.BackHandler
@@ -131,6 +136,9 @@ interface ProfilePlatform {
 
     /** The app lock's PIN, for that check; null when there is none to ask. */
     fun appLockChecker(): PinChecker? = null
+
+    /** Asks Telegram about the two-step password, for the reset of a forgotten profile PIN. */
+    val twoStep: TwoStepCheck get() = SessionTwoStepCheck()
 }
 
 /**
@@ -165,6 +173,21 @@ class ProfileFlow(
 
         /** The app lock's PIN before [then], which acts on [id] (null for Add account). */
         data class AppPin(val id: String?, val then: Guarded) : Stage
+
+        /** A forgotten PIN of the open, locked profile [id] ([reset] says where it stands). */
+        data class Reset(val id: String) : Stage
+    }
+
+    /** Where a reset stands. */
+    sealed interface ResetState {
+        data object Asking : ResetState
+
+        /** The password field, with what was wrong with the last try. */
+        data class Ask(val error: String? = null) : ResetState
+        data object Checking : ResetState
+        data object Offline : ResetState
+        data object Off : ResetState
+        data object Ended : ResetState
     }
 
     /** What the app lock's PIN guards in the picker: what Settings would ask it for. */
@@ -313,6 +336,12 @@ class ProfileFlow(
     private fun forgetAnswers(appLocked: Boolean) {
         pinGiven = null
         signOutCleared = null
+        // A reset and what it allowed end with the app leaving the screen, typed text and all.
+        val resetting = stage is Stage.Reset || (stage as? Stage.ChoosePin)?.id?.let { it == resetPass } == true
+        endReset()
+        resetAfter = null
+        changeCleared = null
+        if (resetting) stage = Stage.Picker
         if (!appLocked) return
         notice = null
         removeAllAsk = null
@@ -344,6 +373,125 @@ class ProfileFlow(
 
     private var removeAllAsk: RemoveAllAsk? = null
 
+    // ---- a forgotten PIN -------------------------------------------------------------------
+
+    var reset: ResetState by mutableStateOf(ResetState.Asking)
+        private set
+
+    /** The one profile whose right password allows one new PIN; in memory only. */
+    var resetPass: String? by mutableStateOf(null)
+        private set
+
+    /** The reset waiting for the switch that opens its profile, as [pinGiven] is for a PIN. */
+    private var resetAfter: String? = null
+
+    /** The profile whose PIN was given to change it, the other way to a new one over an old one. */
+    private var changeCleared: String? = null
+
+    private var resetJob: Job? = null
+
+    private fun endReset() {
+        resetJob?.cancel()
+        resetJob = null
+        resetPass = null
+    }
+
+    /**
+     * "Forgot the PIN?": what the PIN was asked for is given up, and the reset runs on the profile's
+     * own session, so another profile is switched to first and stays locked.
+     */
+    fun forgotPin(id: String) {
+        if (status != null || !hasPin(id)) return
+        endReset()
+        pinGiven = null
+        signOutCleared = null
+        changeCleared = null
+        removeAllAsk = null
+        manage = false
+        val list = switcher.profiles.value
+        if (list.activeId == id && list.switchingTo == null) {
+            ProfileUnlock.lock()
+            enter()
+            startReset(id)
+            return
+        }
+        resetAfter = id
+        val playing = runCatching { platform.playing() }.getOrDefault(false)
+        val downloading = runCatching { platform.downloading() }.getOrDefault(false)
+        if (ProfilePicker.asksFirst(playing, downloading)) stage = Stage.ConfirmSwitch(id, playing) else switchNow(id, signInAgain = false)
+    }
+
+    /** Asks Telegram whether this profile's PIN can be reset; also Try again. */
+    fun startReset(id: String) {
+        endReset()
+        stage = Stage.Reset(id)
+        reset = ResetState.Asking
+        // Never noted, or off when the PIN was last given: nothing Telegram says now changes that.
+        if ((switcher.profiles.value.byId(id)?.pinReset ?: 0L) == 0L) {
+            reset = ResetState.Off
+            return
+        }
+        val owner = Accounts.stamp
+        resetJob = scope.launch {
+            val state = runCatchingCancellable { platform.twoStep.isOn(owner) }.getOrDefault(TwoStepState.Failed)
+            if (stage != Stage.Reset(id)) return@launch
+            reset = when (state) {
+                TwoStepState.Ended -> ResetState.Ended
+                TwoStepState.Offline, TwoStepState.Failed -> ResetState.Offline
+                is TwoStepState.Known -> if (state.on && resetAllowed(id, state.telegramId)) ResetState.Ask() else ResetState.Off
+            }
+        }
+    }
+
+    /** The account answering is the one this open profile holds and the one the note was made for. */
+    private fun resetAllowed(id: String, telegramId: Long): Boolean {
+        val list = switcher.profiles.value
+        val profile = list.byId(id) ?: return false
+        return list.activeId == id && list.switchingTo == null && profile.pin != null &&
+            telegramId > 0 && profile.telegramId == telegramId && profile.pinReset == telegramId
+    }
+
+    /** One check at a time. The password is passed on and never kept. */
+    fun submitPassword(password: String) {
+        val id = (stage as? Stage.Reset)?.id ?: return
+        if (reset !is ResetState.Ask || password.isEmpty()) return
+        val expected = switcher.profiles.value.byId(id)?.telegramId ?: return
+        if (!resetAllowed(id, expected)) {
+            reset = ResetState.Off
+            return
+        }
+        reset = ResetState.Checking
+        val owner = Accounts.stamp
+        resetJob = scope.launch {
+            val answer = runCatchingCancellable { platform.twoStep.check(owner, expected, password) }.getOrDefault(TwoStepAnswer.Failed)
+            if (stage != Stage.Reset(id)) return@launch
+            when (answer) {
+                TwoStepAnswer.Right -> if (resetAllowed(id, expected)) {
+                    resetPass = id
+                    stage = Stage.ChoosePin(id)
+                } else {
+                    reset = ResetState.Off
+                }
+                TwoStepAnswer.Wrong -> reset = ResetState.Ask(L.errorsWrongPassword)
+                is TwoStepAnswer.Wait -> reset = ResetState.Ask(answer.text)
+                TwoStepAnswer.NotOn -> reset = ResetState.Off
+                TwoStepAnswer.Ended -> reset = ResetState.Ended
+                TwoStepAnswer.Offline, TwoStepAnswer.Failed -> reset = ResetState.Offline
+            }
+        }
+    }
+
+    /** Right after a right PIN on the open profile: whether two-step verification is on. No answer leaves the note as it was. */
+    private fun noteTwoStep(id: String) {
+        val owner = Accounts.stamp
+        val list = switcher.profiles.value
+        if (list.activeId != id || list.byId(id)?.pin == null) return
+        scope.launch {
+            val state = runCatchingCancellable { platform.twoStep.isOn(owner) }.getOrNull() as? TwoStepState.Known ?: return@launch
+            switcher.noteTwoStep(id, state.on, state.telegramId)
+        }
+    }
+
     /** Manage profiles is on: a press on a tile opens its options. */
     var manage: Boolean by mutableStateOf(false)
 
@@ -361,7 +509,9 @@ class ProfileFlow(
 
     /** The open profile's PIN was given at the gate's pad. */
     fun unlockOpen(id: String) {
-        if (switcher.profiles.value.activeId == id) ProfileUnlock.unlock(id)
+        if (switcher.profiles.value.activeId != id) return
+        ProfileUnlock.unlock(id)
+        noteTwoStep(id)
     }
 
     private fun hasPin(id: String): Boolean = switcher.profiles.value.byId(id)?.pin != null
@@ -449,6 +599,9 @@ class ProfileFlow(
     /** Back from a picker the menu opened: the open profile again, as it was. */
     fun close() {
         pinGiven = null
+        endReset()
+        resetAfter = null
+        changeCleared = null
         asked = false
         stage = Stage.Picker
         if (switcher.profiles.value.profiles.isNotEmpty()) entered = true
@@ -471,6 +624,9 @@ class ProfileFlow(
     fun back(id: String? = null) {
         // A panel given up (Cancel on "stop the video first?"): the PIN given for it is spent.
         pinGiven = null
+        endReset()
+        resetAfter = null
+        changeCleared = null
         stage = Stage.Picker
         focusOn = id
         focusAsk++
@@ -488,6 +644,8 @@ class ProfileFlow(
     /** A press on [tile]: its PIN first, or what is broken about it, then the switch. */
     fun open(tile: ProfileTile) {
         if (status != null) return
+        endReset()
+        resetAfter = null
         when {
             tile.status == TileStatus.NeedsAttention -> {
                 val state = switcher.profiles.value.byId(tile.id)?.let(switcher::stateOf)
@@ -504,7 +662,7 @@ class ProfileFlow(
     private fun afterPin(id: String) {
         val list = switcher.profiles.value
         if (list.activeId == id && list.switchingTo == null) {
-            if (pinGiven == id) ProfileUnlock.unlock(id)
+            if (pinGiven == id) unlockOpen(id)
             pinGiven = null
             enter()
             return
@@ -622,6 +780,8 @@ class ProfileFlow(
 
     /** The PIN pad accepted the PIN for [why]. */
     fun pinAccepted(id: String, why: PinWhy) {
+        // A right PIN on the open profile: the moment to note whether it could be reset.
+        if (why != PinWhy.Open && why != PinWhy.RemovePin) noteTwoStep(id)
         when (why) {
             PinWhy.Open -> {
                 pinGiven = id
@@ -641,7 +801,10 @@ class ProfileFlow(
                 nextRemoveAllPin()
             }
             PinWhy.Rename -> stage = Stage.Rename(id)
-            PinWhy.ChangePin -> stage = Stage.ChoosePin(id)
+            PinWhy.ChangePin -> {
+                changeCleared = id
+                stage = Stage.ChoosePin(id)
+            }
             PinWhy.RemovePin -> launch(id) {
                 if (switcher.setPin(id, null)) platform.say(L.lockPinRemovedToast)
                 back(id)
@@ -650,10 +813,19 @@ class ProfileFlow(
     }
 
     fun pinChosen(id: String, pin: String) {
+        // A new PIN over an old one: only unlocked, after the old one, or after the right password.
+        if (hasPin(id) && !ProfileUnlock.isUnlocked(id) && resetPass != id && changeCleared != id) return
+        // Noted only when whoever chose it gave the old one: not for a first PIN, nor after a reset.
+        val gaveOld = hasPin(id) && (ProfileUnlock.isUnlocked(id) || changeCleared == id)
+        resetPass = null
+        changeCleared = null
         launch(id) {
             if (switcher.setPin(id, pin)) {
                 // Whoever chose it knows it: the open profile does not lock them out at once.
-                if (switcher.profiles.value.activeId == id) ProfileUnlock.unlock(id)
+                if (switcher.profiles.value.activeId == id) {
+                    ProfileUnlock.unlock(id)
+                    if (gaveOld) noteTwoStep(id)
+                }
                 platform.say(L.lockPinSetToast)
             }
             back(id)
@@ -760,6 +932,10 @@ class ProfileFlow(
         // is superseded or lands on a broken profile leaves nothing behind for a later one (SEC-01).
         val given = pinGiven == id
         pinGiven = null
+        val thenReset = resetAfter == id
+        resetAfter = null
+        endReset()
+        changeCleared = null
         val name = nameOf(id)
         stage = Stage.Picker
         focusOn = id
@@ -771,11 +947,12 @@ class ProfileFlow(
             when (val result = switcher.switchTo(id, signInAgain)) {
                 SwitchResult.Switched, SwitchResult.Already -> {
                     // Its PIN was given at the picker for this very switch: open, and unlocked.
-                    if (given) ProfileUnlock.unlock(id)
+                    if (given) unlockOpen(id)
                     // Leaving a profile that never finished signing in is Add account given up:
                     // it goes, folders and all, so a half made profile never lingers as a tile.
                     if (left != null && left.id != id && left.adding && !left.signedIn) switcher.remove(left.id)
                     enter()
+                    if (thenReset) startReset(id)
                 }
                 // A newer switch took over: it is that one's to finish or resume.
                 SwitchResult.Superseded -> Unit
@@ -1100,14 +1277,23 @@ fun ProfilesGate(
             // Back offers the other profiles when there are some; with one it leaves the app.
             ProfileUnlock.needsUnlock(list, unlockedId) -> key(list.activeId) {
                 val id = list.activeId
-                val checker = remember(id) { ProfilePinChecker(flow.switcher, id) }
-                PinPad(
-                    checker = checker,
-                    purpose = PinPurpose.Check,
-                    title = L.profilesPinFor(name = flow.nameOf(id)),
-                    onDone = { flow.unlockOpen(id) },
-                    onCancel = if (several) ({ flow.ask() }) else null,
-                )
+                val stage = flow.stage
+                when {
+                    // Its own reset, over nothing of the profile: it stays locked until a new PIN.
+                    stage == ProfileFlow.Stage.Reset(id) -> ResetPinPanel(flow, id)
+                    stage == ProfileFlow.Stage.ChoosePin(id) && flow.resetPass == id -> NewPinPad(flow, id)
+                    else -> {
+                        val checker = remember(id) { ProfilePinChecker(flow.switcher, id) }
+                        PinPad(
+                            checker = checker,
+                            purpose = PinPurpose.Check,
+                            title = L.profilesPinFor(name = flow.nameOf(id)),
+                            onDone = { flow.unlockOpen(id) },
+                            onCancel = if (several) ({ flow.ask() }) else null,
+                            onForgot = { flow.forgotPin(id) },
+                        )
+                    }
+                }
             }
             else -> {
                 // The shell keeps the item the remote was on when a panel over it took the focus,
@@ -1379,6 +1565,19 @@ internal object RefusingChecker : PinChecker {
     override fun freeLeft(attempts: com.tmplayer.data.PinAttempts): Int = 0
 }
 
+/** The pad that chooses a PIN, with the line saying how a forgotten one is reset. */
+@Composable
+private fun NewPinPad(flow: ProfileFlow, id: String) {
+    PinPad(
+        checker = null,
+        purpose = PinPurpose.Choose,
+        title = L.profilesPinNew(name = flow.nameOf(id)),
+        onDone = { pin -> flow.pinChosen(id, pin) },
+        onCancel = { flow.back(id) },
+        note = L.profilesResetNote,
+    )
+}
+
 /** The picker and whichever panel is over it. */
 @Composable
 fun ProfileFlowScreen(flow: ProfileFlow, list: AccountList, signInStep: Boolean) {
@@ -1424,15 +1623,12 @@ fun ProfileFlowScreen(flow: ProfileFlow, list: AccountList, signInStep: Boolean)
                 title = L.profilesPinFor(name = name),
                 onDone = { flow.pinAccepted(stage.id, stage.why) },
                 onCancel = { flow.cancelPin(stage.id, stage.why) },
+                onForgot = { flow.forgotPin(stage.id) },
             )
         }
-        is ProfileFlow.Stage.ChoosePin -> PinPad(
-            checker = null,
-            purpose = PinPurpose.Choose,
-            title = L.profilesPinNew(name = flow.nameOf(stage.id)),
-            onDone = { pin -> flow.pinChosen(stage.id, pin) },
-            onCancel = { flow.back(stage.id) },
-        )
+        is ProfileFlow.Stage.ChoosePin -> NewPinPad(flow, stage.id)
+        // Only drawn over the locked profile, by [ProfilesGate].
+        is ProfileFlow.Stage.Reset -> Unit
         is ProfileFlow.Stage.Options -> tile(stage.id)?.let { t ->
             ProfileOptions(
                 tile = t,

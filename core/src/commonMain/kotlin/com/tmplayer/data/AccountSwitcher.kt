@@ -419,9 +419,10 @@ class AccountSwitcher(
             }
             book.update { l ->
                 l.byId(id)?.let {
-                    l.replace(it.copy(telegramId = 0L, name = "", photo = null, adding = false, pin = null, pinFailures = 0, pinWaitLeftMs = 0L, pinWaitStamp = 0L))
+                    l.replace(it.copy(telegramId = 0L, name = "", photo = null, adding = false, pin = null, pinReset = null, pinFailures = 0, pinWaitLeftMs = 0L, pinWaitStamp = 0L))
                 } ?: l
             }
+            book.settle()
             val _ = target.photo?.let { runCatching { File(it).delete() } }
             return SignOutResult.SignedOut(null, partial, remoteEnded)
         }
@@ -554,9 +555,27 @@ class AccountSwitcher(
         book.update { l ->
             val now = l.byId(id) ?: return@update l
             done = true
-            l.replace(now.copy(pin = made.pin, pinFailures = 0, pinWaitLeftMs = 0L, pinWaitStamp = 0L))
+            l.replace(now.copy(pin = made.pin, pinReset = null, pinFailures = 0, pinWaitLeftMs = 0L, pinWaitStamp = 0L))
         }
+        if (done) book.settle()
         done
+    }
+
+    /**
+     * Writes [Profile.pinReset] for the open profile [id]: whether two-step verification is [on] for
+     * [telegramId], which must be the account this profile holds. Only ever asked for right after
+     * that profile's PIN was given: a note taken without it could be made by whoever holds the
+     * phone and has just turned two-step verification on.
+     */
+    suspend fun noteTwoStep(id: String, on: Boolean, telegramId: Long) {
+        withContext(Dispatchers.Default) {
+            book.update { l ->
+                val now = l.byId(id)
+                if (now?.pin == null || l.activeId != id || l.switchingTo != null) return@update l
+                if (telegramId == 0L || telegramId != now.telegramId) return@update l
+                l.replace(now.copy(pinReset = if (on) telegramId else 0L))
+            }
+        }
     }
 
     /**
