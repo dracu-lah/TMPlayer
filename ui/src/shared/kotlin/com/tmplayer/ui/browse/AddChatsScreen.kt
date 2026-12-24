@@ -2,6 +2,8 @@
 
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.ToastKind
+import com.tmplayer.ui.components.rememberToast
 import com.tmplayer.ui.components.of
 import com.tmplayer.ui.components.tvPressScale
 import com.tmplayer.ui.components.StepList
@@ -273,7 +275,28 @@ fun AddChatsScreen(
     val nowFolderReadState = rememberUpdatedState(lst.folderRead)
     val nowPlace by nowPlaceState
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val doneReady = !(required && state.ticked.isEmpty() && !allOn)
+    val doneReady = !(required && state.ticked.isEmpty() && !allOn && state.folders.isEmpty())
+    // Another device's choice (EG2-2), only at the required question and only once the list can say
+    // which of its chats this account still has.
+    LaunchedEffect(model, required) { if (required) model.lookForOffer() }
+    val offer = state.offer?.takeIf { required && (listComplete || partial) }
+    val offerCount = remember(offer, chats) {
+        val ids = offer?.ids?.toHashSet() ?: return@remember 0
+        chats.count { it.id in ids }
+    }
+    val offerText = when {
+        offer == null -> null
+        else -> {
+            val from = offer.device.ifBlank { s.syncplaceConflictOtherDevice }
+            when {
+                offer.all -> s.syncplaceOfferAll(from)
+                offerCount > 0 -> s.syncplaceOfferChats(offerCount, from)
+                offer.folders.isNotEmpty() -> s.syncplaceOfferFolders(from)
+                else -> null
+            }
+        }
+    }
+    val offerToast = rememberToast()
     // The way out of a required choice with nothing to choose (ON-4): the head start has finished
     // with no recommendation and the whole list is in.
     val showHint = required && listComplete && !state.recommending && !allOn &&
@@ -288,6 +311,11 @@ fun AddChatsScreen(
         nowFolderReadState = nowFolderReadState, rtl = rtl, doneReady = doneReady, showHint = showHint,
         showEscape = showEscape, tick = rememberToggleTick(), typedState = typedState, searchingState = searchingState,
         folderChoices = folderMarks,
+        offerText = offerText,
+        useOffer = {
+            model.useOffer(chats)
+            offerToast(s.syncplaceOfferDone, ToastKind.Success, byPress = true)
+        },
         marks = com.tmplayer.ui.components.rememberFolderMarks(remember(folders) { chipFolders(folders) }, folderMarks),
     )
 
@@ -323,6 +351,11 @@ fun AddChatsScreen(
         withFrameNanos { }
         withFrameNanos { }
         if (ui.keyed) return@LaunchedEffect
+        // Another device's choice takes the remote only if it was there before the list was drawn:
+        // one that lands later never moves it (EG2-2).
+        val early = !ui.drawn && state.offer != null
+        if (firstId != null) ui.drawn = true
+        if (early && runCatching { ui.offerFocus.requestFocus() }.isSuccess) return@LaunchedEffect
         // Every row is disabled while all chats count, so the switch is where the remote starts.
         if (allOn && runCatching { ui.switchFocus.requestFocus() }.isSuccess) return@LaunchedEffect
         if (startOnDone && runCatching { ui.doneFocus.requestFocus() }.isSuccess) return@LaunchedEffect
@@ -385,6 +418,9 @@ private class PickUi {
     // The remote is on the "All chats" switch, the first stop on the television (HX86).
     val switchFocus = FocusRequester()
     val escapeFocus = FocusRequester()
+    val offerFocus = FocusRequester()
+    // Whether the first focus has already stood on a drawn list.
+    var drawn = false
     // The row the remote last stood on, per scope or folder, for Right from the rail.
     val lastIn = HashMap<Any, Long>()
     // The rows on screen and where each sits in the lazy list, written as the list is laid out.
@@ -549,6 +585,9 @@ private class PickScreen(
     val searchingState: MutableState<Boolean>,
     val folderChoices: Map<Int, com.tmplayer.data.FolderMarkChoice>,
     val marks: Map<Int, com.tmplayer.data.FolderMark>,
+    /** The offer row's words, or null for none, and its press (EG2-2). */
+    val offerText: String?,
+    val useOffer: () -> Unit,
 ) {
     val tv = form == DeviceForm.Tv
     val compact = form != DeviceForm.Phone
@@ -897,6 +936,11 @@ private class PickScreen(
                         // At a large font the words give way to the switch (HX86): the filters and a whole row stay in sight.
                         if (!bigFont) Text(blurbText, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
                     }
+                }
+            }
+            offerText?.let { text ->
+                item(key = "offer") {
+                    Box(Modifier.padding(top = 12.dp)) { OfferRow(text, tv = false, onUse = useOffer) }
                 }
             }
             item(key = "all-chats") {
@@ -1318,6 +1362,9 @@ private class PickScreen(
             ) {
                 TvRail()
                 Column(Modifier.weight(1f).fillMaxHeight()) {
+                    offerText?.let {
+                        OfferRow(it, tv = true, onUse = useOffer, modifier = Modifier.focusRequester(ui.offerFocus).padding(bottom = 8.dp))
+                    }
                     // The first stop (HX86): OK flips it, Right goes to Done, and Down goes to Done
                     // too while every chat counts, since the rows under it are disabled.
                     AllChatsSwitch(
@@ -1705,6 +1752,42 @@ private fun AllChatsSwitch(on: Boolean, tv: Boolean, onToggle: () -> Unit, modif
             )
         }
         TmSwitch(checked = on, onCheckedChange = null)
+    }
+}
+
+/** The one press that takes another device's choice of chats (EG2-2), above the list. */
+@Composable
+private fun OfferRow(text: String, tv: Boolean, onUse: () -> Unit, modifier: Modifier = Modifier) {
+    val s = LocalStrings.current
+    val interactions = remember { MutableInteractionSource() }
+    val focused by interactions.collectIsFocusVisibleAsState()
+    val round = RoundedCornerShape(Corner.Large)
+    Column(
+        modifier
+            .fillMaxWidth()
+            .tvPressScale(interactions)
+            .clip(round)
+            .background(if (focused) Tone.focusFill else Tone.surface)
+            .focusRing(focused, round)
+            .clickable(
+                interactionSource = interactions,
+                indication = if (tv) null else LocalIndication.current,
+                role = Role.Button,
+                onClick = onUse,
+            )
+            .padding(horizontal = ROW_INSET, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            text,
+            style = if (tv) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
+            color = if (focused) Tone.onFocusFill else Tone.text,
+        )
+        Text(
+            s.syncplaceOfferDetail,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (focused) Tone.onFocusFill else Tone.muted,
+        )
     }
 }
 

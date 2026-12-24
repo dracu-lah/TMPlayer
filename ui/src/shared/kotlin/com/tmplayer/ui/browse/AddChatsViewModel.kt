@@ -14,6 +14,10 @@ import com.tmplayer.data.ChatSummary
 import com.tmplayer.data.ChatVideoCount
 import com.tmplayer.data.Failures
 import com.tmplayer.data.SettingsStore
+import com.tmplayer.data.SyncFolder
+import com.tmplayer.data.SyncDocuments
+import com.tmplayer.data.SyncChats
+import com.tmplayer.data.ResumeSync
 import com.tmplayer.data.Td
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -49,6 +53,20 @@ class AddChatsViewModel(
     private val writeChoice: (suspend (AddedChoice) -> Unit)? = settings?.let { store -> store::setAddedChoice },
     /** Whether [countRest] counts the whole account in the background; a test of the row counts turns it off. */
     private val countsRest: Boolean = true,
+    /** Looks for another device's choice of chats ([ResumeSync.offeredChats]); only the required chat question asks. */
+    private val peek: (suspend () -> SyncChats?)? = settings?.let { { ResumeSync.offeredChats() } },
+    /** Turns sync on, for a viewer who took that choice. */
+    private val syncOn: (suspend () -> Unit)? = settings?.let { store ->
+        {
+            store.setResumeSync(true)
+            store.setKeepPlaceCardSeen()
+            ResumeSync.syncSoon(store, afterMs = 0)
+        }
+    },
+    /** Writes the folders the choice followed, after Done. */
+    private val writeFolders: (suspend (List<SyncFolder>) -> Unit)? = settings?.let { store ->
+        { folders -> store.setFollowedFolderLines(SyncDocuments.folderLines(folders, Td.myId())) }
+    },
 ) : ViewModel(com.tmplayer.platform.JobFailures.viewModelScope("AddChats")) {
 
     /**
@@ -87,6 +105,10 @@ class AddChatsViewModel(
         val saved: Boolean = false,
         val justAdded: Int = 0,
         val error: String? = null,
+        /** Another device's choice, offered in one row until it is pressed. */
+        val offer: SyncChats? = null,
+        /** The folders that choice followed, to be written with Done. */
+        val folders: List<SyncFolder> = emptyList(),
     )
 
     private val _state = MutableStateFlow(State())
@@ -171,6 +193,40 @@ class AddChatsViewModel(
                 seedFresh()
             }
         }
+    }
+
+    private var looked = false
+
+    /** Looks once, in the background, for another device's choice: the picker never waits for it. */
+    fun lookForOffer() {
+        val find = peek ?: return
+        if (looked) return
+        looked = true
+        viewModelScope.launch {
+            val found = find()?.takeIf { it.offers } ?: return@launch
+            _state.update { if (it.saving || it.saved) it else it.copy(offer = found) }
+        }
+    }
+
+    /**
+     * Takes the offered choice: ticks those of its chats that [chats] has (the picker's own list, so a
+     * chat the kids lock hides is never added) and turns sync on. Ticks the viewer made stay.
+     * Nothing is stored before Done.
+     */
+    fun useOffer(chats: List<ChatSummary>) {
+        val offer = _state.value.offer ?: return
+        if (locked) return
+        val untouched = !settled && !touchedAll
+        settled = true
+        val here = offer.ids.toSet().let { ids -> chats.mapNotNull { c -> c.id.takeIf { it in ids } } }
+        if (offer.all) touchedAll = true
+        _state.update {
+            // Saved Messages ticked for a fresh start is not the viewer's own: the offer replaces it.
+            val own = if (untouched && it.ticked == setOfNotNull(savedId) && here.isNotEmpty()) emptySet() else it.ticked
+            it.copy(offer = null, allChats = it.allChats || offer.all, ticked = own + here, folders = offer.folders)
+        }
+        val on = syncOn ?: return
+        viewModelScope.launch { on() }
     }
 
     /** Tells the model which chat is Saved Messages, as the list brings it, for the fresh start. */
@@ -446,6 +502,7 @@ class AddChatsViewModel(
                     write != null -> write.invoke(chosen)
                     else -> writeChoice?.invoke(AddedChoice(AddedMode.Picked, chosen))
                 }
+                _state.value.folders.takeIf { it.isNotEmpty() }?.let { writeFolders?.invoke(it) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Throwable) {
