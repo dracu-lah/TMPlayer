@@ -758,7 +758,7 @@ class TdByteWindow internal constructor(
 
     private suspend fun requestDownloadOnSession(s: FileSession, offset: Long, roll: Boolean = false) {
         if (!OwnedSessions.mayAct(s.owner)) return
-        val disk = if (LowStorageStreams.isRolling(s.fileId)) diskNow(s) else LowStorageWindow.Disk()
+        val disk = if (LowStorageStreams.isRolling(s.fileId)) diskNow(s, offset) else LowStorageWindow.Disk()
         val bounded = LowStorageStreams.plan(s.fileId, offset, s.size, roll, disk)
         if (bounded?.deleteFirst == true) deleteForLowStorage(s, offset)
         val saving = if (bounded == null) SaveDataStreams.plan(s.fileId, offset, s.size) else null
@@ -776,9 +776,10 @@ class TdByteWindow internal constructor(
     }
 
     /** What this file really holds on the disk and what its volume has free, for Low storage mode. */
-    private suspend fun diskNow(s: FileSession): LowStorageWindow.Disk = LowStorageWindow.Disk(
+    private suspend fun diskNow(s: FileSession, offset: Long): LowStorageWindow.Disk = LowStorageWindow.Disk(
         held = s.calls.getFile(s.fileId).valueOrNull?.local?.downloadedSize ?: s.downloadedTotal,
         free = s.localPath?.let { path -> runCatching { freeBytes(path) }.getOrNull() },
+        ready = if (s.localPath == null) 0 else s.calls.getFileDownloadedPrefixSize(s.fileId, offset),
     )
 
     /**
@@ -863,7 +864,7 @@ class TdByteWindow internal constructor(
         markSeek(target)
         if (end >= s.size) return
         if (!lowStorage && continuesInto(s, end)) return
-        if (lowStorage && LowStorageStreams.wouldDelete(fileId, end, s.size, diskNow(s))) return
+        if (lowStorage && LowStorageStreams.wouldDelete(fileId, end, s.size, diskNow(s, end))) return
         requestDownloadFrom(end)
     }
 
@@ -1131,7 +1132,7 @@ class TdByteWindow internal constructor(
     private suspend fun putBackOnSession(s: FileSession, ph: Playhead) {
         val back = ph.mainAt
         val isLow = LowStorageStreams.isRolling(s.fileId)
-        val allowed = !(isLow && LowStorageStreams.wouldDelete(s.fileId, back, s.size, diskNow(s)))
+        val allowed = !(isLow && LowStorageStreams.wouldDelete(s.fileId, back, s.size, diskNow(s, back)))
         if (back in 0 until s.size && !s.completed && allowed) {
             requestDownloadOnSession(s, back)
         }

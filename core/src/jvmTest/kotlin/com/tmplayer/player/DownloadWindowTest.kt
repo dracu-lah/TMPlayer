@@ -654,4 +654,14 @@ class DownloadWindowTest {
         }
         assertTrue(LowStorageWindow.planKeeping(two, 1_500 * mb, film, w, disk = LowStorageWindow.Disk(held = Long.MAX_VALUE)).deleteFirst)
     }
+
+    @Test
+    fun `a seek inside a long merged range asks for one window at most`() {
+        // Scrubbed back from 3 GB in 150 MB steps: the asked windows merged into one long range.
+        val merged = listOf(r(0, 3_200 * mb))
+        val plain = LowStorageWindow.plan(merged, 100 * mb, film, w)
+        assertTrue("asked ${plain.limit / mb} MB", plain.limit <= w)
+        val kept = LowStorageWindow.planKeeping(merged, 100 * mb, film, w)
+        assertTrue("asked ${kept.limit / mb} MB", kept.limit <= w)
+    }
 }
