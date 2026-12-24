@@ -75,6 +75,20 @@ class RarVolumesTest {
     }
 
     @Test
+    fun `a volume of another cut with the same inner name is refused`() = runBlocking {
+        val video = payload(100_000, 7)
+        val name = "Release.mkv"
+        val first = RarFixtures.rar5(Entry(name, video.copyOf(40_000), unpacked = video.size.toLong(), splitAfter = true))
+        fun middle(unpacked: Long) =
+            RarFixtures.rar5(Entry(name, video.copyOfRange(40_000, 70_000), unpacked = unpacked, splitBefore = true, splitAfter = true), volume = 1)
+        val last = RarFixtures.rar5(Entry(name, video.copyOfRange(70_000, video.size), unpacked = video.size.toLong(), splitBefore = true), volume = 2)
+        suspend fun open(second: ByteArray) =
+            ArchiveWindows.open(Bytes(first + second + last), listOf(first, second, last).map { it.size.toLong() })
+        assertIs<ArchiveWindows.Opened.Plays>(open(middle(video.size.toLong())))
+        assertTrue(open(middle(video.size + 5_000L)) !is ArchiveWindows.Opened.Plays)
+    }
+
+    @Test
     fun `a volume that says it is another one is out of place`() = runBlocking {
         val video = payload(100_000, 7)
         val name = "Release.mkv"

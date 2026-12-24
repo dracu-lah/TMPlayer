@@ -532,8 +532,12 @@ class ChatRepository(private val td: TdlClient) {
     suspend fun headOf(item: MediaItem): ByteArray? = withContext(Dispatchers.IO) {
         if (item.fileId <= 0) return@withContext null
         kotlinx.coroutines.withTimeoutOrNull(HEAD_TIMEOUT_MS) {
-            td.downloadFile(item.fileId, HEAD_PRIORITY, 0, HEAD_BYTES, true)
-            (td.readFilePart(item.fileId, 0, HEAD_BYTES) as? dev.g000sha256.tdl.TdlResult.Success)?.result?.data
+            HeadRead.read(
+                onDisk = { td.readFilePart(item.fileId, 0, HEAD_BYTES).valueOrNull?.data },
+                // Unknown counts as running: no download is started that might change one.
+                downloading = { td.getFile(item.fileId).valueOrNull?.local?.isDownloadingActive ?: true },
+                fetch = { td.downloadFile(item.fileId, HEAD_PRIORITY, 0, HEAD_BYTES, true) },
+            )
         }
     }
 

@@ -170,6 +170,8 @@ object RarArchive {
                 ZipBlocker.Compressed -> return ZipVerdict(ZipVerdict.Kind.Compressed, video, rar = true)
                 null -> Unit
             }
+            // Every part states the whole video's size: another size is a part of another cut of it.
+            if (part.uncompressedSize != video.uncompressedSize) return ZipVerdict(ZipVerdict.Kind.Unreadable, video, rar = true)
             // The headers' sizes are outside data: a part must lie inside its volume, and all of them inside the video.
             val length = part.compressedSize
             if (length < 0 || part.dataStart < 0 || length > sizes[index] - part.dataStart || length > video.uncompressedSize - have) {

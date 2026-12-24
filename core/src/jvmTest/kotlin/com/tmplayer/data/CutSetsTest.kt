@@ -1,6 +1,8 @@
 package com.tmplayer.data
 
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -109,6 +111,77 @@ class CutSetsTest {
         // A number alone still bridges to the one set there is.
         val bridged = listOf(file(FULL, "Harbour.2024.1080p.001"), file(LAST, "Harbour.2024.1080p.zip.002"))
         assertEquals(2, SplitPieces.join(bridged).single().pieces.size)
+    }
+
+    /** Pages of the chat, newest first; [asked] counts the reads. */
+    private class Pages(private val pages: List<List<MediaItem>>) {
+        var asked = 0
+        val fetch: suspend (String, MediaCursors) -> MediaPage? = { _, cursors ->
+            asked++
+            val at = cursors.video.toInt()
+            MediaPage(pages[at], MediaCursors(video = at + 1L), endReached = at == pages.lastIndex)
+        }
+    }
+
+    @Test
+    fun `an older page that claims a number again ends it`() = runBlocking {
+        val a1 = file(FULL, name)
+        val b2 = file(LAST, name)
+        val a2 = file(FULL, name)
+        val a3 = file(LAST - 1, name)
+        val b1 = file(FULL, name)
+        val numbers = mapOf(a1.id to 1L, b2.id to 2L, a2.id to 2L, a3.id to 3L, b1.id to 1L)
+        val pages = Pages(listOf(listOf(a1, b2), listOf(a2, a3, b1)))
+        assertNull(SplitPieces.lookUp(a1, head = { numbers[it.id]?.let(::header) }, fetch = pages.fetch))
+    }
+
+    @Test
+    fun `a whole long name with its part number is not searched by headers`() = runBlocking {
+        val parts = listOf(file(FULL, "$stem.part1.rar"), file(LAST, "$stem.part2.rar"))
+        var heads = 0
+        val pages = Pages(listOf(parts))
+        val found = SplitPieces.lookUp(parts[0], known = parts, head = { heads++; null }, fetch = pages.fetch)
+        assertEquals(parts.map { it.id }, found?.map { it.id })
+        assertEquals(0, heads)
+        assertEquals(0, pages.asked)
+    }
+
+    @Test
+    fun `a lead kept under its proven name finds its set again`() = runBlocking {
+        val one = file(FULL, name)
+        val two = file(LAST, name)
+        val numbers = mapOf(one.id to 1L, two.id to 2L)
+        val kept = one.copy(fileName = "$stem.part1.rar")
+        val found = SplitPieces.lookUp(kept, head = { numbers[it.id]?.let(::header) }, fetch = Pages(listOf(listOf(two, one))).fetch)
+        assertEquals(listOf(one.id, two.id), found?.map { it.id })
+    }
+
+    @Test
+    fun `a first file that is no volume ends it before the chat is read`() = runBlocking {
+        val single = file(FULL, name)
+        val pages = Pages(listOf(listOf(single)))
+        assertNull(SplitPieces.lookUp(single, head = { RarFixtures.rar5() }, fetch = pages.fetch))
+        assertEquals(0, pages.asked)
+    }
+
+    @Test
+    fun `a head that failed is not asked for again`() = runBlocking {
+        val one = file(FULL, name)
+        val two = file(LAST, name)
+        val dead = file(FULL, name)
+        val numbers = mapOf(one.id to 1L, two.id to 2L)
+        val asked = HashMap<String, Int>()
+        val pages = Pages(listOf(listOf(dead, one), listOf(dead, two)))
+        SplitPieces.lookUp(one, head = { asked.merge(it.id, 1, Int::plus); numbers[it.id]?.let(::header) }, fetch = pages.fetch)
+        assertEquals(1, asked[dead.id])
+    }
+
+    @Test
+    fun `heads that take too long end the lookup with nothing joined`() = runTest {
+        val parts = (1..6).map { file(if (it == 6) LAST else FULL, name) }
+        val numbers = parts.withIndex().associate { (at, item) -> item.id to at + 1L }
+        val slow: suspend (MediaItem) -> ByteArray? = { delay(9_000); header(numbers.getValue(it.id)) }
+        assertNull(SplitPieces.lookUp(parts[0], head = slow, fetch = Pages(listOf(parts)).fetch))
     }
 
     private companion object {
