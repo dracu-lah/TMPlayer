@@ -1210,6 +1210,8 @@
   },
   "folders": {
     "play_newest": "Odtwórz najnowsze",
+    "videos_in": "Filmy w folderze {name}",
+    "search": "Szukaj w tym folderze",
     "by_chat": "Według czatu",
     "add_to_home": "Dodaj do ekranu głównego",
     "no_videos": "Nie ma jeszcze filmów",

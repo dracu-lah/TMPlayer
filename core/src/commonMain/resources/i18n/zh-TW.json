@@ -1210,6 +1210,8 @@
   },
   "folders": {
     "play_newest": "播放最新",
+    "videos_in": "{name} 中的影片",
+    "search": "搜尋此資料夾",
     "by_chat": "依聊天",
     "add_to_home": "加到首頁",
     "no_videos": "還沒有影片",

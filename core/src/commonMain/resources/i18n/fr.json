@@ -1210,6 +1210,8 @@
   },
   "folders": {
     "play_newest": "Lire la plus récente",
+    "videos_in": "Vidéos dans {name}",
+    "search": "Rechercher dans ce dossier",
     "by_chat": "Par discussion",
     "add_to_home": "Ajouter à l’accueil",
     "no_videos": "Aucune vidéo pour l’instant",

@@ -1210,6 +1210,8 @@
   },
   "folders": {
     "play_newest": "Phát video mới nhất",
+    "videos_in": "Video trong {name}",
+    "search": "Tìm trong thư mục này",
     "by_chat": "Theo cuộc trò chuyện",
     "add_to_home": "Thêm vào Trang chủ",
     "no_videos": "Chưa có video",

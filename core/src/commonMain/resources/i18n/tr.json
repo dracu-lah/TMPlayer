@@ -1210,6 +1210,8 @@
   },
   "folders": {
     "play_newest": "En yeniyi oynat",
+    "videos_in": "{name} klasöründeki videolar",
+    "search": "Bu klasörde ara",
     "by_chat": "Sohbete göre",
     "add_to_home": "Ana Sayfaya ekle",
     "no_videos": "Henüz video yok",

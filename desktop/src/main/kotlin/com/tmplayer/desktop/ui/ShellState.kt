@@ -427,12 +427,35 @@ class ShellState(
     fun go(to: Destination) {
         openChat = null
         chatToRefocus = null
+        folderPage = null
         details.clear()
         detailUnderPlayer = false
         if (to != Destination.Settings) settingsUnlocked = false
         // A panel opened from another panel (Settings to Downloads) keeps the page under both.
         if (to.isModal && !destination.isModal) underlay = destination
         destination = to
+    }
+
+    /** The Telegram folder whose page lies over the destination it was opened from; a chat opened from it lies over it. */
+    var folderPage by mutableStateOf<Int?>(null)
+        private set
+
+    fun showFolder(folderId: Int) {
+        openChat = null
+        details.clear()
+        detailUnderPlayer = false
+        folderPage = folderId
+    }
+
+    fun closeFolder() {
+        folderPage = null
+    }
+
+    /** The Chats page on a folder's chats. */
+    fun showFolderChats(folderId: Int) {
+        chatFilter = ChatFilter.All
+        chatFolder = folderId
+        showChats(BrowseSection.of(BrowseTab.Chats))
     }
 
     fun openChat(chat: ChatSummary) {
@@ -761,7 +784,7 @@ class ShellState(
                 true
             }
             command && event.key == Key.Two -> {
-                if (destination != Destination.Chats || openChat != null) {
+                if (destination != Destination.Chats || openChat != null || folderPage != null) {
                     showChats(if (chatSection.onChatsPage) chatSection else BrowseSection.of(BrowseTab.Chats))
                 }
                 true

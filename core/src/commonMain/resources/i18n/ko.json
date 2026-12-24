@@ -1210,6 +1210,8 @@
   },
   "folders": {
     "play_newest": "최신 영상 재생",
+    "videos_in": "{name}의 동영상",
+    "search": "이 폴더에서 검색",
     "by_chat": "채팅별",
     "add_to_home": "홈에 추가",
     "no_videos": "아직 동영상이 없습니다",

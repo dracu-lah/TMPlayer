@@ -1210,6 +1210,8 @@
   },
   "folders": {
     "play_newest": "播放最新",
+    "videos_in": "{name} 中的视频",
+    "search": "搜索此文件夹",
     "by_chat": "按聊天",
     "add_to_home": "添加到首页",
     "no_videos": "还没有视频",

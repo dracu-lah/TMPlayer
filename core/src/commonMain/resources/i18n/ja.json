@@ -1210,6 +1210,8 @@
   },
   "folders": {
     "play_newest": "最新を再生",
+    "videos_in": "{name} の動画",
+    "search": "このフォルダ内を検索",
     "by_chat": "チャット別",
     "add_to_home": "ホームに追加",
     "no_videos": "動画はまだありません",

@@ -1210,6 +1210,8 @@
   },
   "folders": {
     "play_newest": "Neuestes abspielen",
+    "videos_in": "Videos in {name}",
+    "search": "In diesem Ordner suchen",
     "by_chat": "Nach Chat",
     "add_to_home": "Zu Start hinzufügen",
     "no_videos": "Noch keine Videos",
