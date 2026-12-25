@@ -276,6 +276,8 @@ internal fun PhoneBrowse(
 
     // A show held in the results, or the one ticked video's dots.
     var resultMenu by remember { mutableStateOf<com.tmplayer.data.ResultGroup?>(null) }
+    // The chats page's Unread and Archived chips narrow its search's videos, as on TV and desktop.
+    LaunchedEffect(searchState.chip, chats) { search.setOnlyChats(searchState.chip?.let { com.tmplayer.ui.browse.chipChatsOf(it, chats) }) }
     val openSearch = {
         // Back with the last query, all of it selected, so typing replaces it and the arrow keeps it.
         // Global search from the bar clears any Chats-page scope.
@@ -286,7 +288,7 @@ internal fun PhoneBrowse(
     val currentChatFilter by rememberUpdatedState(chatFilter)
     val currentChatFolder by rememberUpdatedState(chatFolder)
     val openChatsSearch = {
-        search.setChatsFirst(true, searchChatTypeOf(currentChatFilter))
+        search.setChatsFirst(true, searchChatTypeOf(currentChatFilter), currentChatFilter)
         currentChatFolder?.let(search::setFolder)
         searchText = searchText.copy(selection = TextRange(0, searchText.text.length))
         searchOpen = true
@@ -365,6 +367,7 @@ internal fun PhoneBrowse(
                 onRetry = search::retry,
                 onSearchOthers = search::searchOtherChats,
                 onFolder = search::setFolder,
+                onClearChip = search::clearChip,
                 onSearchFolderRest = search::searchFolderRest,
                 onWhereToWatch = search::openWhereToWatch,
                 onCloseWhereToWatch = search::closeWhereToWatch,

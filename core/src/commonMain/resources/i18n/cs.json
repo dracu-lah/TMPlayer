@@ -253,6 +253,7 @@
     "empty_favourites_touch": "Zatím žádné oblíbené. Podržte libovolný chat a přidejte ho sem.",
     "empty_folder": "V této složce zatím nic není. Složky se upravují v Telegramu, v telefonu.",
     "empty_no_match": "Nic neodpovídá „{query}“.",
+    "empty_older": "V dosud načtených chatech nic není. Starší chaty ještě nebyly načteny.",
     "empty_other": "Zatím tu nic není.",
     "empty_saved": "Uložené zprávy jsou prázdné. Přepošlete si video v Telegramu a objeví se tady.",
     "empty_unread": "Nic nepřečteného. Jste v obraze.",

@@ -253,6 +253,7 @@
     "empty_favourites_touch": "還沒有我的最愛。長按任何聊天，即可加到這裡。",
     "empty_folder": "這個資料夾裡還沒有東西。資料夾要在手機的 Telegram 中編輯。",
     "empty_no_match": "沒有符合「{query}」的結果。",
+    "empty_older": "目前讀取到的聊天中沒有。更早的聊天尚未讀取。",
     "empty_other": "這裡還沒有東西。",
     "empty_saved": "「已儲存的訊息」是空的。在 Telegram 中把影片轉傳給自己，它就會出現在這裡。",
     "empty_unread": "沒有未讀項目。你已經看完最新內容。",

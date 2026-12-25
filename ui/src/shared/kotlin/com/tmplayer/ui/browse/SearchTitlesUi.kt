@@ -128,7 +128,7 @@ fun SearchTitleCard(
 fun SearchTitlesRow(
     hits: List<TitleHit>,
     chats: Map<Long, ChatBrief>,
-    check: TitleCheck,
+    check: (TitleHit) -> TitleCheck,
     onPick: (TitleHit) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp),
@@ -146,7 +146,7 @@ fun SearchTitlesRow(
                 SearchTitleCard(
                     hit = hit,
                     chats = chats,
-                    check = check,
+                    check = check(hit),
                     posterWidth = 44.dp,
                     modifier = Modifier
                         .width(260.dp)

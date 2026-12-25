@@ -174,6 +174,8 @@ internal fun PhoneSearchScreen(
     onSearchOthers: () -> Unit = {},
     /** The Folder chip's choice, and "Search the rest of" the folder. */
     onFolder: (Int?) -> Unit = {},
+    /** The Unread or Archived chip's cross ([GlobalSearchViewModel.clearChip]). */
+    onClearChip: () -> Unit = {},
     onSearchFolderRest: () -> Unit = {},
     /** "Where to watch" for a title not in the viewer's chats (HX41), and its close. */
     onWhereToWatch: (com.tmplayer.online.PosterChoice) -> Unit = {},
@@ -235,8 +237,14 @@ internal fun PhoneSearchScreen(
     BackHandler(enabled = library.narrowed && query.isEmpty()) { val _ = library.browse.back() }
     val chatType = state.filters.chatType
     val includeArchived = state.filters.includeArchived
-    val filteredChats = remember(chats, chatType, includeArchived) {
-        chats.filter { matchesSearchChatFilters(it, chatType, includeArchived) }
+    val only = state.onlyChats
+    val filteredChats = remember(chats, chatType, includeArchived, only) {
+        chats.filter { (only == null || it.id in only) && matchesSearchChatFilters(it, chatType, includeArchived) }
+    }
+    // A narrowed answer can hold nothing of the chip's chats in its first pages, and no card is
+    // then on screen to ask for the next: look a little further before saying there is nothing.
+    if (state.chip != null && state.shown.isEmpty() && state.groups.isNotEmpty() && state.groups.size < NARROWED_LOOK) {
+        LaunchedEffect(state.groups.size) { onLoadMore() }
     }
     // Every chat's name matched off the main thread, the last answer kept up meanwhile, so the
     // field never waits for it between letters.
@@ -405,6 +413,8 @@ internal fun PhoneSearchScreen(
                     folder = state.folder,
                     folders = state.folders,
                     onFolder = onFolder,
+                    chip = state.chip,
+                    onClearChip = onClearChip,
                 )
             }
 
@@ -827,7 +837,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.results(
         bestGroup()
         chatsGroup()
     }
-    topicResults(state, allTopics, onShowAllTopics, briefs, onOpenTopic, onRetryTopics)
+    val only = state.onlyChats
+    topicResults(if (only == null) state else state.copy(topics = state.topics.filter { it.chatId in only }), allTopics, onShowAllTopics, briefs, onOpenTopic, onRetryTopics)
     titleResults(state, briefs, onOpenGroup, onWhereToWatch, onRetryTitles)
     item(key = "res-videos-h", contentType = "res-group-header") {
         ResultGroupHeader(if (state.shown.isEmpty()) LocalStrings.current.searchVideosHeading else videosHeading(sections.rest.size), busy = state.busy)
@@ -933,7 +944,15 @@ private fun androidx.compose.foundation.lazy.LazyListScope.results(
                 if (otherKinds) {
                     OtherKindsHint(onShowAllKinds)
                 }
-                if (hidden.isNotEmpty()) {
+                val chip = state.chip
+                if (hidden.isEmpty() && chip != null && state.groups.isNotEmpty()) {
+                    // Videos were found, none of them in the chip's chats.
+                    Text(com.tmplayer.i18n.L.searchHiddenByType(chip.label), style = MaterialTheme.typography.bodyLarge, color = Tone.text, textAlign = TextAlign.Center)
+                    TmSecondaryButton(onClick = onClearFilters) {
+                        TmButtonGlyph(TmIcons.Close)
+                        Text(s.searchClearFilters)
+                    }
+                } else if (hidden.isNotEmpty()) {
                     hidden.forEach { Text(it.message(state), style = MaterialTheme.typography.bodyLarge, color = Tone.text, textAlign = TextAlign.Center) }
                     TmSecondaryButton(onClick = onClearFilters) {
                         TmButtonGlyph(TmIcons.Close)
@@ -1073,7 +1092,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.titleResults(
             SearchTitlesRow(
                 hits = hits,
                 chats = briefs,
-                check = state.titleCheck,
+                check = state::checkOf,
                 onPick = { hit ->
                     val best = hit.best
                     if (best != null) onOpenGroup(best) else onWhereToWatch(hit.title)

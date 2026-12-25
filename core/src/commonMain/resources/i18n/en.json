@@ -253,6 +253,7 @@
     "empty_favourites_touch": "No favourites yet. Press and hold any chat to add it here.",
     "empty_folder": "Nothing in this folder yet. Folders are edited in Telegram, on your phone.",
     "empty_no_match": "Nothing matches “{query}”.",
+    "empty_older": "None in the chats read so far. Older chats are not read yet.",
     "empty_other": "Nothing here yet.",
     "empty_saved": "Saved Messages is empty. Forward a video to yourself in Telegram and it appears here.",
     "empty_unread": "Nothing unread. You're up to date.",

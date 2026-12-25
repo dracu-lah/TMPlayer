@@ -262,7 +262,19 @@ fun ChatsPage(
                 val folderRead = chatFolder?.let { folderStatus.read(it) }
                 val noneAdded = com.tmplayer.ui.browse.rememberFolderNoneAdded(chatFolder)
                 val next = com.tmplayer.ui.browse.emptyTabNext(section, query, filter, folderRead = folderRead, noneAdded = noneAdded != null)
-                EmptyNote(
+                // Older chats never read may hold what Unread and Archived look for: no final word yet.
+                val paging = model.paging.collectAsState().value
+                val unsure = com.tmplayer.ui.browse.emptyTabUnsure(section, query, filter, null, folderRead, paging)
+                if (videos.isEmpty() && unsure == com.tmplayer.ui.browse.EmptyTabUnsure.Older) {
+                    EmptyNote(
+                        icon = com.tmplayer.ui.browse.emptyTabIcon(section, query, filter),
+                        text = s.browseEmptyOlder,
+                        actionLabel = s.browseMoreChats,
+                        onAction = { model.loadMoreChats() },
+                    )
+                } else if (videos.isEmpty() && unsure == com.tmplayer.ui.browse.EmptyTabUnsure.Loading) {
+                    EmptyNote(icon = com.tmplayer.ui.browse.emptyTabIcon(section, query, filter), text = s.browseLoadingChats, actionLabel = null, onAction = {})
+                } else EmptyNote(
                     icon = when {
                         favouritesOnly && query.isBlank() -> TmIcons.StarOutline
                         else -> com.tmplayer.ui.browse.emptyTabIcon(section, query, filter, folder = folderRead != null)

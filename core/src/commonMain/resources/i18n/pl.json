@@ -253,6 +253,7 @@
     "empty_favourites_touch": "Brak ulubionych. Przytrzymaj dowolny czat, aby go tu dodać.",
     "empty_folder": "W tym folderze jeszcze nic nie ma. Foldery edytuje się w Telegramie, na telefonie.",
     "empty_no_match": "Nic nie pasuje do „{query}”.",
+    "empty_older": "Brak w dotąd wczytanych czatach. Starsze czaty nie zostały jeszcze wczytane.",
     "empty_other": "Na razie nic tu nie ma.",
     "empty_saved": "Zapisane wiadomości są puste. Przekaż sobie film w Telegramie, a pojawi się tutaj.",
     "empty_unread": "Brak nieprzeczytanych. Wszystko na bieżąco.",
