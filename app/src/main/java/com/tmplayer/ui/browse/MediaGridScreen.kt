@@ -679,6 +679,14 @@ fun MediaGridScreen(
     }
 
     fun leaveSelection() {
+        // The bar goes, and the remote with it if it stood there: back to the card it came from.
+        // Its place too, for a card an action took out of the list: the neighbour takes the remote.
+        lastTile.value?.key?.let {
+            tileReturn.comeBackTo(it, shelfShown.indexOfFirst { e -> e.key == it })
+            // At once, while the bar is still there: the remote left without a place took the first
+            // card for a frame, and the grid went back to its top for it.
+            val _ = tileReturn.request(it)
+        }
         selecting = false
         selected = emptyMap()
     }
@@ -971,6 +979,8 @@ fun MediaGridScreen(
                     if (state.isFocused) {
                         scope.launch {
                             delay(FOCUS_SETTLE_MS)
+                            // The remote only passed over this tile, on its way back to another.
+                            if (!touch && !tileReturn.isOn(entry.key)) return@launch
                             // Only when the list has moved off its start: asked again on every
                             // press along a row already at the top, it pulled the grid back up
                             // after each step and the row jumped.
@@ -1431,7 +1441,8 @@ fun MediaGridScreen(
             }
             ReturnToTile(
                 tileReturn,
-                pageOpen = details.top != null || heldMenuOf != null || openSeries.series != null,
+                // Ticking counts as a page over the grid: leaving it puts the remote back.
+                pageOpen = details.top != null || heldMenuOf != null || openSeries.series != null || selecting,
                 // A grid built again after the activity was killed has no tiles until its first page is in.
                 ready = feed.isNotEmpty(),
                 // A video gone meanwhile: the tile now at its place, or the one before it.
@@ -3519,8 +3530,9 @@ internal fun Modifier.holdOrPress(
     onClick: () -> Unit,
     onHold: (() -> Unit)?,
 ): Modifier =
+    // On a television one modifier with or without a hold: see [holdable].
     // no-press: the shared wrapper
-    if (onHold == null) pressable(interactions, onClick)
+    if (onHold == null && isTouch()) pressable(interactions, onClick)
     // no-press: the shared wrapper
     else holdable(interactions, onClick, onHold)
 

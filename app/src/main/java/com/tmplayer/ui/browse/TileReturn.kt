@@ -64,6 +64,12 @@ internal class TileReturn(restoredKey: String? = null, restoredIndex: Int = -1) 
         openedIndex = index
     }
 
+    /** The list loses the remote without a page over it: it comes back to [key] as after a page. */
+    fun comeBackTo(key: Any, index: Int) {
+        open(key, index)
+        waiting = true
+    }
+
     /** The key [rememberTileReturn] keeps across a destroyed activity: only a string can be saved. */
     internal fun savedKey(): String? = opened as? String
 

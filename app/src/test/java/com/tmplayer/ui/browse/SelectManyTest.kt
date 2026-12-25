@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -180,6 +181,51 @@ class SelectManyTest {
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.waitForIdle()
         assertEquals(0, count(hasText(L.gridSelectedCount(1))))
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `leaving Select by Cancel puts the remote back on its card and keeps the grid's place`() =
+        leavesSelectOnItsCard { press ->
+            rule.onAllNodes(hasText(L.commonCancel) or hasContentDescription(L.commonCancel))[0].requestFocus()
+            press(Key.DirectionCenter)
+        }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `leaving Select by Back leaves the remote on its card and keeps the grid's place`() =
+        leavesSelectOnItsCard { rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() } }
+
+    private fun leavesSelectOnItsCard(leave: ((Key) -> Unit) -> Unit) {
+        show(total = 40, tv = true)
+        remote()
+        // A card of the second row.
+        val name = SeriesShelf.tileTitle(video(8, true))
+        fun card() = rule.onAllNodes(androidx.compose.ui.test.isFocusable() and hasText(name, substring = true))[0]
+        fun top() = card().fetchSemanticsNode().boundsInRoot.top
+        card().requestFocus()
+        rule.waitForIdle()
+        val before = top()
+        fun press(key: Key) {
+            rule.onAllNodes(isRoot()).let { roots -> roots[roots.fetchSemanticsNodes().lastIndex] }.performKeyInput { pressKey(key) }
+            rule.waitForIdle()
+        }
+        rule.onAllNodes(androidx.compose.ui.test.isFocused() and hasText(name, substring = true))[0].performKeyInput { pressKey(Key.Menu) }
+        rule.waitForIdle()
+        rule.waitUntil(30_000) { count(hasText(L.browseSelect)) > 0 }
+        remote(org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!)
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        press(Key.DirectionCenter)
+        assertEquals(1, count(hasText(L.gridSelectedCount(1))))
+        // Ticking changes what a card does, not the card the remote is on.
+        card().assertIsFocused()
+        leave(::press)
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.waitForIdle()
+        assertEquals(0, count(hasText(L.gridSelectedCount(1))))
+        card().assertIsFocused()
+        assertEquals("the grid keeps its place", before, top(), 1f)
     }
 
     @Test
