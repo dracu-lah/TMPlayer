@@ -374,6 +374,7 @@ internal fun PhoneSearchScreen(
                 WhereToWatchDialog(
                     title = title,
                     answer = answer,
+                    looking = state.lookingFor(title),
                     canSearchOthers = state.canSearchOthers,
                     onSearchOthers = onSearchOthers,
                     onRetry = { onWhereToWatch(title) },
@@ -1056,6 +1057,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.titleResults(
             SearchTitlesRow(
                 hits = hits,
                 chats = briefs,
+                check = state.titleCheck,
                 onPick = { hit ->
                     val best = hit.best
                     if (best != null) onOpenGroup(best) else onWhereToWatch(hit.title)

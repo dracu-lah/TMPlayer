@@ -263,6 +263,21 @@ fun classifySearchError(error: Throwable): SearchErrorKind {
  */
 private val ERROR_CODE = Regex("""(?:^|\[|\b(?:code|error|http)\W{0,3})(\d{3})(?!\d)(?![.,]\d)""")
 
+/** How far the search over the chats has got: what a title with no videos may say of them. */
+enum class TitleCheck {
+    /** Some part of the search is still running, or waiting out a flood wait to run again. */
+    Looking,
+    /** It stopped short of every chat or page (scroll reads on, a failure, offline, a filter): "Not found yet". */
+    Unfinished,
+    /** Every added chat was read, and only those. */
+    AddedChats,
+    /** Every chat that could be searched was read: "Not in your chats". */
+    AllChats,
+}
+
+/** The order the titles were first listed in, for one TMDB answer to one set of words. */
+data class TitleOrder(val words: String, val titles: List<PosterChoice>, val keys: List<String>)
+
 /** The search across every chat, as the screens draw it. */
 data class GlobalSearchState(
     /** What was typed, read: see [GlobalSearch.parse]. */
@@ -282,6 +297,10 @@ data class GlobalSearchState(
     val settling: Boolean = false,
     /** The first answer is in but thin, and another page is on its way ("Still searching"). */
     val stillSearching: Boolean = false,
+    /** The release spellings of the words are being asked, with the first answer already up (HX98). */
+    val askingSpellings: Boolean = false,
+    /** The titles' order as first listed, so a title whose videos turn up does not move ([titleHits]). */
+    val titleOrder: TitleOrder? = null,
     val loadingMore: Boolean = false,
     /**
      * The next page failed: the list keeps what it has and ends in a Try again row
@@ -402,14 +421,32 @@ data class GlobalSearchState(
      * title "Not in your chats".
      */
     val titleHits: List<TitleHit> by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        if (titles.isEmpty()) emptyList() else GlobalSearch.titles(titles, groups, query)
+        if (titles.isEmpty()) return@lazy emptyList()
+        val hits = GlobalSearch.titles(titles, groups, query)
+        val order = titleOrder?.takeIf { it.words == query.server && it.titles == titles } ?: return@lazy hits
+        // Listed titles keep their places, newcomers go after them: nothing swaps under a finger or a focused pill.
+        val place = order.keys.withIndex().associate { it.value to it.index }
+        hits.sortedBy { place[it.title.onlineKey] ?: Int.MAX_VALUE }
     }
+
+    /** What a title with no videos may say ([TitleCheck]). */
+    val titleCheck: TitleCheck get() = when {
+        searching || settling || stillSearching || askingSpellings || loadingMore || floodWait > 0 -> TitleCheck.Looking
+        !endReached || offline || error != null || partial || slowChats > 0 || moreFailed || folder != null || folderRest ||
+            filters.chatType != SearchChatType.All || !filters.includeArchived -> TitleCheck.Unfinished
+        addedOnly && !everyChat -> TitleCheck.AddedChats
+        else -> TitleCheck.AllChats
+    }
+
+    /** The dialog over [title], which has no videos listed, while the chats are still searched for it. */
+    fun lookingFor(title: PosterChoice): Boolean =
+        titleCheck == TitleCheck.Looking && titleHits.firstOrNull { it.title == title }?.notInChats != false
 
     /**
      * "Not in your chats": TMDB named the title and nothing found carries it. Only once the
-     * chats have answered, so it never shows while the search is still reading them.
+     * search has finished ([titleCheck]), so it never shows while the chats are still being read.
      */
-    val notInChats: Boolean get() = !searching && !settling && !stillSearching && GlobalSearch.notInChats(titleHits)
+    val notInChats: Boolean get() = (titleCheck == TitleCheck.AllChats || titleCheck == TitleCheck.AddedChats) && GlobalSearch.notInChats(titleHits)
 
     /** How many videos in how many chats the list holds, for the count line; null for an empty list. */
     val tally: GlobalSearch.Tally? by lazy(LazyThreadSafetyMode.PUBLICATION) {
@@ -656,6 +693,17 @@ class GlobalSearchViewModel(
 
     private val _state = MutableStateFlow(GlobalSearchState())
     val state: StateFlow<GlobalSearchState> = _state.asStateFlow()
+
+    init {
+        // The titles' places are those they were first listed in ([GlobalSearchState.titleHits]).
+        viewModelScope.launch {
+            _state.collect { s ->
+                if (s.titles.isEmpty()) return@collect
+                val order = TitleOrder(s.query.server, s.titles, s.titleHits.map { it.title.onlineKey })
+                if (order != s.titleOrder) _state.compareAndSet(s, s.copy(titleOrder = order))
+            }
+        }
+    }
 
     /**
      * Videos the screen holds that [known] does not: Continue watching, Watch later, downloads.
@@ -1671,7 +1719,7 @@ class GlobalSearchViewModel(
             noteFailed(page)
             // One update: no frame between "asked" and "still asking" that says "Nothing found".
             _state.update { s ->
-                val n = s.copy(searching = false, endReached = page.cursor.done)
+                val n = s.copy(searching = false, endReached = page.cursor.done, askingSpellings = typedFound)
                 n.copy(stillSearching = GlobalSearch.wantsMore(n.shown.size, pages, cursor.done))
             }
             // The release spellings' first pages, asked even when the words as typed found
@@ -1679,7 +1727,10 @@ class GlobalSearchViewModel(
             // plain words finds the small copies posted as videos, while the large files (a 4K
             // release, the pieces of a split one) are named "Harbour.Notes.2160p.mkv", one word to
             // Telegram, and were never seen.
-            if (typedFound) alsoSpelled(query, filters)
+            if (typedFound) {
+                alsoSpelled(query, filters)
+                _state.update { it.copy(askingSpellings = false) }
+            }
             // An empty page is not the end: chosen chats are read a window at a time, so the
             // next chats may hold what these did not. Asks on until something is listed or the chats run out.
             while (GlobalSearch.wantsMore(_state.value.shown.size, pages, cursor.done)) {
@@ -1719,7 +1770,7 @@ class GlobalSearchViewModel(
             }
             asked = ""
             _state.update {
-                it.copy(searching = false, stillSearching = false, error = Failures.humanise(e), errorKind = classifySearchError(e))
+                it.copy(searching = false, stillSearching = false, askingSpellings = false, error = Failures.humanise(e), errorKind = classifySearchError(e))
             }
         }
     }

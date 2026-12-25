@@ -591,6 +591,7 @@ internal fun BoxScope.SearchPalette(
         com.tmplayer.ui.browse.WhereToWatchDialog(
             title = title,
             answer = answer,
+            looking = ui.lookingFor(title),
             canSearchOthers = ui.canSearchOthers,
             onSearchOthers = search::searchOtherChats,
             onRetry = { search.openWhereToWatch(title) },
@@ -818,6 +819,7 @@ private fun PaletteLine(
         is PaletteRow.Title -> com.tmplayer.ui.browse.SearchTitleCard(
             hit = row.hit,
             chats = ui.chats,
+            check = ui.titleCheck,
             highlighted = selected,
             modifier = pickable,
             posterWidth = 40.dp,
