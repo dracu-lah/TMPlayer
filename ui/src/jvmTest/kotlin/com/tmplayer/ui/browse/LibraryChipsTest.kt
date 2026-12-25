@@ -1,16 +1,34 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import com.tmplayer.data.LibraryEntry
 import com.tmplayer.data.LibraryHit
 import com.tmplayer.data.LibraryQuery
 import com.tmplayer.data.LibraryResult
 import com.tmplayer.data.PlayPolicy
 import com.tmplayer.online.Genre
+import com.tmplayer.ui.components.LocalFloatingChromeOverride
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -71,4 +89,38 @@ class LibraryChipsTest {
         assertEquals(false, session.next(pool)!!.entry.messageId == first.last())
         assertEquals(null, session.next(pool, gone = setOf("1:1", "1:2", "1:3")))
     }
+
+    /** A phone's row [width] wide: tapping the chip cut by the edge brings all of it in (phone round of build 18). */
+    private fun chosenIsWhole(width: Int, direction: LayoutDirection, scale: Float) {
+        var query by mutableStateOf(LibraryQuery())
+        compose.setContent {
+            CompositionLocalProvider(
+                LocalFloatingChromeOverride provides true,
+                LocalLayoutDirection provides direction,
+                LocalDensity provides Density(1f, scale),
+            ) {
+                Box(Modifier.width(width.dp).testTag("row-room")) {
+                    LibraryChips(result(known = 40, withGenre = 40), query, { query = it }, LibraryChipMenu())
+                }
+            }
+        }
+        val chip = compose.onNodeWithTag("library-chip-unwatched")
+        fun over(): Float {
+            val room = compose.onNodeWithTag("row-room").fetchSemanticsNode().boundsInRoot
+            val node = chip.fetchSemanticsNode()
+            val left = node.positionInRoot.x
+            return maxOf(room.left - left, left + node.size.width - room.right)
+        }
+        compose.waitForIdle()
+        assertTrue("the chip starts cut, or the test proves nothing", over() > 0f)
+        chip.performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertTrue("chip still ${over()} px out", over() <= 0f)
+    }
+
+    @Test
+    fun `the chip just chosen is scrolled whole`() = chosenIsWhole(300, LayoutDirection.Ltr, 1f)
+
+    @Test
+    fun `the chip just chosen is scrolled whole right to left at a large font`() = chosenIsWhole(320, LayoutDirection.Rtl, 1.3f)
 }
