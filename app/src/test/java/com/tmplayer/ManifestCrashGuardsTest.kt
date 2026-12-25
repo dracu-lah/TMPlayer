@@ -185,7 +185,7 @@ class ManifestCrashGuardsTest {
         assertEquals(0f, last.getValue("knob" to "translateX"))
         // The launcher's blue fill ends at x 661.333 of the bar from 128 to 896.
         assertEquals((661.333f - 128f) / 768f, last.getValue("played" to "trimPathEnd"), 0.0001f)
-        assertEquals(5, last.size)
+        assertEquals(4, last.size)
         // Every shape is the launcher's: the blue's shape first as the empty track, the blue a stroke
         // over it that can grow, the ink path cut into knob and triangle.
         val launcher = pathData("drawable/ic_launcher_foreground.xml")
