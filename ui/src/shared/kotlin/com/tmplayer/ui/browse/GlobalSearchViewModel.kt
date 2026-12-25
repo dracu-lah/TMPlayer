@@ -1535,7 +1535,8 @@ class GlobalSearchViewModel(
                 kept.data.pages.forEachIndexed { index, page ->
                     absorb(page.copy(items = page.items.filter { KidsLock.allows(allowed, it.chatId) }), keepTo = query, fresh = index == 0)
                 }
-                _state.update { it.copy(searching = false, settling = false, endReached = kept.data.cursor.done) }
+                // A stale answer is still being asked about: no final word on it until that ends.
+                _state.update { it.copy(searching = false, settling = false, stillSearching = kept.stale, endReached = kept.data.cursor.done) }
                 if (!kept.stale) return@launch
             }
             if (settle > 0) {

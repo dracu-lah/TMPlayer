@@ -84,6 +84,27 @@ class GlobalSearchViewModelTest {
     }
 
     @Test
+    fun `a stale kept search gives no final word until it is asked again, however that ends`() = runTest(dispatcher) {
+        var now = 1_000L
+        val cache = com.tmplayer.data.QueryCache(backgroundScope, clock = { now })
+        fun model(from: VideoSearchSource) =
+            GlobalSearchViewModel(from, known = { emptyList() }, work = dispatcher, settleMs = 100, cache = cache)
+        model(source).type("harbour")
+        advanceUntilIdle()
+        now += com.tmplayer.data.PageQueries.SEARCH_STALE_MS + 1
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val offline = model(VideoSearchSource { _, _, _ -> gate.await(); throw VideoSearchSource.Offline() })
+        offline.type("harbour")
+        advanceUntilIdle()
+        assertTrue(offline.state.value.stillSearching)
+        assertEquals(TitleCheck.Looking, offline.state.value.titleCheck)
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertFalse(offline.state.value.stillSearching)
+        assertTrue(offline.state.value.offline)
+    }
+
+    @Test
     fun `the same words are never asked twice`() = runTest(dispatcher) {
         val model = GlobalSearchViewModel(source, known = { emptyList() }, work = dispatcher, settleMs = 100)
         model.type("harbour")

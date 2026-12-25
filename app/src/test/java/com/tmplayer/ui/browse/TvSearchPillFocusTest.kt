@@ -30,6 +30,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
@@ -125,7 +126,7 @@ class TvSearchPillFocusTest {
                         onSort = {},
                         onLoadMore = {},
                         onRetry = {},
-                        onSearchOthers = { state = state.copy(canSearchOthers = false, searching = true) },
+                        onSearchOthers = { state = state.copy(everyChat = true, searching = true) },
                     )
                 }
             }
@@ -184,7 +185,7 @@ class TvSearchPillFocusTest {
     @Test
     fun `search my other chats keeps the remote on the page, and on the field when nothing is found`() {
         text = words
-        state = GlobalSearchState(query = GlobalSearch.parse(words), canSearchOthers = true)
+        state = GlobalSearchState(query = GlobalSearch.parse(words), addedOnly = true)
         open()
         press(rule.onNodeWithTag("search-other-chats"))
         field().assertIsFocused()

@@ -659,9 +659,12 @@ class ChatListViewModel(
         val now = _paging.value
         // A list short for another reason than its length (the archive, a chat, a failed first
         // read): Try again reads it all again, as Refresh does, which waits out a flood wait.
-        if (now.partial && now.failure != null) {
-            if (loadJob?.isActive == true || refreshUnlessRateLimited() > 0) return
+        // A failure with nothing more to page on to is read again the same way.
+        if (now.failure != null && (now.partial || !now.more)) {
+            if (loadJob?.isActive == true) return
+            // Said before the load starts: one that ends at once must not be overwritten.
             _paging.value = now.copy(loading = true, failure = null)
+            if (refreshUnlessRateLimited() > 0) _paging.value = now
             return
         }
         if (moreJob?.isActive == true || loadJob?.isActive == true || !now.more) return
@@ -676,7 +679,10 @@ class ChatListViewModel(
                 val wanted = limit + ChatRepository.CHAT_LIMIT
                 val only = wanted()
                 val sync = session.sync(wanted, current, only)
-                if (!session.isCurrent()) return@launch
+                if (!session.isCurrent()) {
+                    _paging.value = _paging.value.copy(loading = false)
+                    return@launch
+                }
                 Td.noteFailure(sync.failure)
                 if (sync.chats.size >= current.size) {
                     limit = wanted
@@ -1153,6 +1159,12 @@ class ChatListViewModel(
         job.invokeOnCompletion { cause ->
             if (loadJob !== job) return@invokeOnCompletion
             _refreshing.value = false
+            // A load that left early (no line, a client replaced) still ends the foot's spinner,
+            // and a list still short says why, so Try again stays.
+            val foot = _paging.value
+            if (cause == null && foot.loading) {
+                _paging.value = foot.copy(loading = false, failure = foot.failure ?: Failures.OFFLINE.takeIf { foot.partial })
+            }
             if (cause == null) viewModelScope.launch { readWhole(askedForAll) }
         }
     }

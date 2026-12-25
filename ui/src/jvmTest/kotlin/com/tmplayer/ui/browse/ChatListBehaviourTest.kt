@@ -569,6 +569,22 @@ class ChatListBehaviourTest {
     }
 
     @Test
+    fun `Try again without a connection ends the spinner and keeps the failure`() {
+        val account = FakeAccount(3)
+        // A chat TDLib will not describe: the list is short and says so.
+        account.main += 99
+        val model = model(account)
+        model.settled()
+        eventually { model.paging.value.partial && model.paging.value.failure != null }
+        account.online = false
+        onMain { model.loadMoreChats() }
+        model.settled()
+        eventually { !model.paging.value.loading }
+        assertTrue(model.paging.value.partial)
+        assertTrue(model.paging.value.failure != null)
+    }
+
+    @Test
     fun `of 3000 chats, a picked chat past the first page appears once the list is paged to it`() {
         val account = FakeAccount(3_000)
         (5_001L..5_500L).forEach { account.add(it, archived = true) }
