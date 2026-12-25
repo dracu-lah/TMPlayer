@@ -286,8 +286,11 @@ export interface CardData {
 }
 
 
-/** The facts a card gives up first where its line does not fit. */
-const leastFirst = (v: VideoItem, versions = 1) => [size(v.size), length(v.duration), versions > 1 ? t('detail.versions', { count: versions }) : ''].filter(Boolean)
+/**
+ * The facts a card gives up first where its line does not fit (the apps' order: size, then length). The count of
+ * versions is never one of them: a card that folds copies gives up its chat's name instead.
+ */
+const leastFirst = (v: VideoItem, versions = 1) => [size(v.size), length(v.duration), versions > 1 ? v.chat : ''].filter(Boolean)
 
 /** A video on its own: its chat (where cards come from several), size and length. */
 export function videoCard(v: VideoItem, showChat = true): CardData {
