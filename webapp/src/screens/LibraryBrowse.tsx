@@ -2,6 +2,7 @@
 // session has listed across chats, and "Pick one for me". Year and Genre open a line of choices under
 // the chips. The chips live in the address, so Back from
 // a video returns to the same list, and Back from a narrowed list takes the chips off.
+import { Cancel01Icon, DicesIcon, PlayIcon } from '@hugeicons/core-free-icons'
 import { createEffect, createMemo, createResource, createSignal, For, onMount, Show } from 'solid-js'
 import { useLocation, useNavigate, useSearchParams } from '@solidjs/router'
 import { t } from '../i18n'
@@ -17,6 +18,7 @@ import { chatGone, forgetGone } from '../goneVideos'
 import { playRandomOf } from './randomPlay'
 import { CardArt, detailPath, stableCards, tileCard, VideoList, type CardData } from './VideoList'
 import type { GenreChoice, Tile, VideoItem } from '../tg/types'
+import { Icon } from '../ui/Icon'
 
 /** Cards drawn for one set of chips; the count above them says how many videos there are. */
 const CARDS = 60
@@ -135,7 +137,7 @@ export function LibraryBrowse() {
             <section class="library-browse" aria-labelledby="library-browse-title">
                 <div class="search-recents-head">
                     <h2 id="library-browse-title">{t('library.heading')}</h2>
-                    <button class="outline-button" type="button" onClick={() => void pickOne(false)}>{t('library.pick')}</button>
+                    <button class="outline-button" type="button" onClick={() => void pickOne(false)}><Icon icon={DicesIcon} size={18} />{t('library.pick')}</button>
                 </div>
                 <div class="palette-chips search-kind-tabs" role="group" aria-label={t('search.filters')}>
                     <Chip label={t('library.everything')} on={!on()} onPress={() => set(NO_CHIPS)} />
@@ -175,9 +177,9 @@ export function LibraryBrowse() {
                 </Show>
                 <Show when={on() && found.latest}>
                     <p class="muted search-count" role="status">{t('library.count', { count: tally(found.latest!.tiles).videos })}</p>
-                    <Show when={!found.latest!.tiles.length}>
+                    <Show when={!found.loading && !found.latest!.tiles.length}>
                         <p class="muted">{t('library.none')}</p>
-                        <button class="outline-button" type="button" onClick={() => set(NO_CHIPS)}>{t('grid.filter_clear')}</button>
+                        <button class="outline-button" type="button" onClick={() => set(NO_CHIPS)}><Icon icon={Cancel01Icon} size={18} />{t('grid.filter_clear')}</button>
                     </Show>
                 </Show>
                 <VideoList cards={cards()} label={t('library.heading')} />
@@ -250,8 +252,8 @@ function PickCard(props: {
                 >
                     {(tile) => (
                         <>
-                            <button ref={first} class="primary" type="button" onClick={() => props.onPlay(tile().item)}>{t('common.play')}</button>
-                            <button class="outline-button" type="button" onClick={props.onAnother}>{t('library.pick_another')}</button>
+                            <button ref={first} class="primary" type="button" onClick={() => props.onPlay(tile().item)}><Icon icon={PlayIcon} size={18} />{t('common.play')}</button>
+                            <button class="outline-button" type="button" onClick={props.onAnother}><Icon icon={DicesIcon} size={18} />{t('library.pick_another')}</button>
                         </>
                     )}
                 </Show>

@@ -26,6 +26,7 @@ import com.tmplayer.ui.components.ChoiceList
 import com.tmplayer.ui.components.ChoiceSheet
 import com.tmplayer.ui.components.FocusOnOpen
 import com.tmplayer.ui.components.TmButton
+import com.tmplayer.ui.components.TmButtonGlyph
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Tone
@@ -87,7 +88,10 @@ internal fun PosterPickerSheet(
                 ) {
                     Text(load.text, color = Tone.muted)
                     if (load.canRetry) {
-                        TmButton(onClick = { attempt++ }, modifier = Modifier.focusRequester(first)) { Text(s.commonTryAgain) }
+                        TmButton(onClick = { attempt++ }, modifier = Modifier.focusRequester(first)) {
+                            TmButtonGlyph(TmIcons.Refresh)
+                            Text(s.commonTryAgain)
+                        }
                     }
                 }
                 is PickerLoad.Ready -> {

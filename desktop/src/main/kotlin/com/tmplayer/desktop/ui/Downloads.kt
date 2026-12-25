@@ -2,6 +2,7 @@ package com.tmplayer.desktop.ui
 
 import com.tmplayer.data.logFailure
 import com.tmplayer.data.runCatchingCancellable
+import com.tmplayer.ui.components.ButtonGlyph
 import com.tmplayer.ui.components.ToastKind
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
@@ -283,6 +284,7 @@ fun DownloadsPage(state: ShellState, downloadsDir: File = DesktopPaths.profileDo
                         Text(s.downloadsSaveToFolder)
                     }
                     PressOutlinedButton(onClick = { confirm = history.filter { it.key in picked } }) {
+                        ButtonGlyph(TmIcons.Delete, tint = Tone.danger)
                         Text(s.downloadsDeleteSelected(picked.size), color = Tone.danger)
                     }
                 }

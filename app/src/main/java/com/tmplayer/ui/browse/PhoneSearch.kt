@@ -1,6 +1,7 @@
 package com.tmplayer.ui.browse
 
 import androidx.compose.foundation.layout.asPaddingValues
+import com.tmplayer.ui.components.TmButtonGlyph
 import com.tmplayer.ui.components.skeletonSemantics
 import com.tmplayer.ui.components.FastScroller
 import com.tmplayer.ui.components.bottomFade
@@ -374,6 +375,7 @@ internal fun PhoneSearchScreen(
                 WhereToWatchDialog(
                     title = title,
                     answer = answer,
+                    looking = state.lookingFor(title),
                     canSearchOthers = state.canSearchOthers,
                     onSearchOthers = onSearchOthers,
                     onRetry = { onWhereToWatch(title) },
@@ -846,7 +848,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.results(
                 Note(rememberThrottled(status, immediate = !state.busy) ?: status, spinner = state.progress == null && (state.stillSearching || state.floodWait > 0)) {
                     // Offline too: the search runs again on its own once back, and this is the way
                     // to ask sooner, so the line is never one with nothing to press.
-                    if (searchRetryable(state)) TmSecondaryButton(onClick = onRetry) { Text(LocalStrings.current.commonTryAgain) }
+                    if (searchRetryable(state)) TmSecondaryButton(onClick = onRetry) {
+                        TmButtonGlyph(TmIcons.Refresh)
+                        Text(LocalStrings.current.commonTryAgain)
+                    }
                 }
             }
         }
@@ -856,7 +861,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.results(
     if (state.everyChatNote) {
         item(key = "res-every-chat", contentType = "res-note") {
             Note(LocalStrings.current.searchEveryChatNote) {
-                TmSecondaryButton(onClick = onAddChats) { Text(LocalStrings.current.pickerAddMore) }
+                TmSecondaryButton(onClick = onAddChats) {
+                    TmButtonGlyph(TmIcons.PersonAdd)
+                    Text(LocalStrings.current.pickerAddMore)
+                }
             }
         }
     }
@@ -927,7 +935,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.results(
                 }
                 if (hidden.isNotEmpty()) {
                     hidden.forEach { Text(it.message(state), style = MaterialTheme.typography.bodyLarge, color = Tone.text, textAlign = TextAlign.Center) }
-                    TmSecondaryButton(onClick = onClearFilters) { Text(s.searchClearFilters) }
+                    TmSecondaryButton(onClick = onClearFilters) {
+                        TmButtonGlyph(TmIcons.Close)
+                        Text(s.searchClearFilters)
+                    }
                 } else {
                     // A pasted post link is answered by "Open this post" above; its words tidy away to nothing, so no "Nothing found for ''" beside it.
                     if (!linkOnly) Text(state.nothingFoundTitle(s, otherKinds), style = MaterialTheme.typography.titleMedium, color = Tone.text, textAlign = TextAlign.Center)
@@ -978,7 +989,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.results(
     if (state.moreFailed && !state.loadingMore) {
         item(key = "res-more-failed", contentType = "res-note") {
             Note(LocalStrings.current.gridMoreFailed) {
-                TmSecondaryButton(onClick = onRetryMore) { Text(LocalStrings.current.commonTryAgain) }
+                TmSecondaryButton(onClick = onRetryMore) {
+                    TmButtonGlyph(TmIcons.Refresh)
+                    Text(LocalStrings.current.commonTryAgain)
+                }
             }
         }
     }
@@ -1047,7 +1061,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.titleResults(
     if (state.titleLookup == TitleLookup.Unavailable) {
         item(key = "res-titles-failed", contentType = "res-note") {
             Note(LocalStrings.current.searchTitlesUnavailable) {
-                TmSecondaryButton(onClick = onRetryTitles) { Text(LocalStrings.current.searchTitlesRetry) }
+                TmSecondaryButton(onClick = onRetryTitles) {
+                    TmButtonGlyph(TmIcons.Refresh)
+                    Text(LocalStrings.current.searchTitlesRetry)
+                }
             }
         }
     }
@@ -1056,6 +1073,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.titleResults(
             SearchTitlesRow(
                 hits = hits,
                 chats = briefs,
+                check = state.titleCheck,
                 onPick = { hit ->
                     val best = hit.best
                     if (best != null) onOpenGroup(best) else onWhereToWatch(hit.title)
@@ -1113,7 +1131,10 @@ internal fun TopicsFailed(failed: String, onRetry: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            TmSecondaryButton(onClick = onRetry) { Text(s.commonTryAgain) }
+            TmSecondaryButton(onClick = onRetry) {
+                TmButtonGlyph(TmIcons.Refresh)
+                Text(s.commonTryAgain)
+            }
             com.tmplayer.ui.settings.SendLogsButton()
         }
     }

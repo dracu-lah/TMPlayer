@@ -55,7 +55,7 @@ export function Detail() {
     const location = useLocation<{ video?: VideoItem }>()
     const navigate = useNavigate()
     const ids = () => ({ chatId: Number(params.chatId), messageId: Number(params.messageId) })
-    const [video] = createResource(ids, async ({ chatId, messageId }) => {
+    const [video, { refetch: readAgain }] = createResource(ids, async ({ chatId, messageId }) => {
         const passed = location.state?.video
         let found: VideoItem | null
         try {
@@ -90,7 +90,8 @@ export function Detail() {
             <Match when={video.error}>
                 <div class="boot">
                     <p class="error" role="alert">{errorText(video.error)}</p>
-                    <button class="primary" onClick={close}>{t('common.back')}</button>
+                    <button class="primary" onClick={() => void readAgain()}>{t('common.try_again')}</button>
+                    <button class="link" onClick={close}>{t('common.back')}</button>
                 </div>
             </Match>
             <Match when={video.state === 'ready' && video() === null}>

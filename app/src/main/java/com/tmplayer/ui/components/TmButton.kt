@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button as TouchButton
 import androidx.compose.material3.ButtonDefaults as TouchButtonDefaults
@@ -23,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -370,3 +372,13 @@ private fun Spinner(color: Color) {
 }
 
 private val SPINNER = 16.dp
+
+/**
+ * The glyph before a [TmButton]'s or [TmSecondaryButton]'s words. TV Material's Icon, which follows
+ * the focus colour on a television and, through the bridge in the touch face, the button's on a phone.
+ */
+@Composable
+fun TmButtonGlyph(icon: ImageVector) {
+    androidx.tv.material3.Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+    Spacer(Modifier.width(8.dp))
+}

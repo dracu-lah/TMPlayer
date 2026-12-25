@@ -323,7 +323,7 @@ class PhoneSearchTest {
         )
         return GlobalSearchState(
             query = GlobalSearch.parse("night train"), groups = groups, titles = listOf(nightTrain, harbour),
-            titleLookup = TitleLookup.Found, addedOnly = true, watching = watching,
+            titleLookup = TitleLookup.Found, addedOnly = true, endReached = true, watching = watching,
         )
     }
 
@@ -386,7 +386,7 @@ class PhoneSearchTest {
         searchTitlesPhoneOpen()
         rule.onNodeWithText(L.searchTitlesHeading, substring = true).assertIsDisplayed()
         rule.onNodeWithText(L.searchTitleCopies(2, 2)).assertIsDisplayed()
-        rule.onNodeWithText(L.searchNotInChats).assertIsDisplayed()
+        rule.onNodeWithText(L.searchNotInAddedChats).assertIsDisplayed()
         shot("phone-search-titles.png")
         rule.onNodeWithTag("title-tmdb:film:7").performClick()
         rule.waitForIdle()

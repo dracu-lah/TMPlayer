@@ -260,7 +260,7 @@ h1, h2 { font-family: var(--font-display); }
 .error { color: var(--error); }
 .boot { display: grid; place-items: center; align-content: center; gap: 16px; min-height: 100dvh; color: var(--muted); padding: 16px; text-align: center; }
 .boot .loader { color: var(--fg); }
-.boot-mark { width: 64px; height: 64px; border-radius: var(--r-l); }
+.boot-mark { width: 64px; height: 64px; }
 /* A sheet scrolls inside itself: the page behind it does not follow at the end of the list (WP-54). */
 dialog { overscroll-behavior: contain; }
 /* After a navigation focus moves to the page's heading or the page itself (WP-57): it needs no ring, it is not a control. */
@@ -341,6 +341,7 @@ button.primary, a.button.primary {
   transition: transform var(--fade-in) var(--settle), opacity var(--fade-in) var(--settle);
 }
 a.button.primary { display: inline-flex; align-items: center; text-decoration: none; }
+button.primary:has(> svg) { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 button.primary:disabled { opacity: .5; cursor: default; }
 button.link { background: none; border: 0; color: var(--accent); padding: 8px 0; }
 a.link { color: var(--accent); text-decoration: none; display: inline-block; padding: 8px 0; }
@@ -909,7 +910,7 @@ html[data-motion="reduce"] .nav-highlight, html[data-motion="reduce"] .card-art,
   max-width: 420px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; min-height: 100dvh;
   padding: max(32px, env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
 }
-.signin-mark { width: 56px; height: 56px; border-radius: var(--r-l); }
+.signin-mark { width: 56px; height: 56px; }
 .signin h1 { font-size: 1.5rem; line-height: 2rem; font-weight: 400; margin: 0; }
 .signin p { margin: 0; }
 .signin form { display: flex; flex-direction: column; gap: 12px; }
@@ -961,7 +962,7 @@ html[data-motion="reduce"] .loader { animation-duration: var(--loop-slow); }
  * column in the middle of the window, its other way a link. The TV's is its own (src/tv).
  */
 .signin-brand { display: flex; align-items: center; gap: 14px; }
-.signin-brand .signin-mark { width: 42px; height: 42px; border-radius: 10px; }
+.signin-brand .signin-mark { width: 42px; height: 42px; }
 .signin-word { font-size: 1.75rem; line-height: 2.25rem; font-weight: 600; letter-spacing: -.2px; }
 /* Telegram ended the session (HX23): the apps' SessionEndedNote, one line on the surface. */
 .signin-ended { margin: 0; padding: 12px 16px; border-radius: 20px; background: var(--surface-high); }
@@ -1531,7 +1532,7 @@ button.tonal {
 .you-foot { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 6px; }
 .you-foot .you-version { flex: 0 1 auto; width: auto; margin: 0; padding-inline: 14px; justify-content: center; }
 .you-row.you-version { height: auto; min-height: 44px; padding-block: 6px; gap: 8px; justify-content: center; color: var(--muted); font-size: 0.8125rem; line-height: 1.125rem; text-decoration: none; }
-.version-mark { width: 16px; height: 16px; flex: none; border-radius: 4px; }
+.version-mark { width: 16px; height: 16px; flex: none; }
 .version-chip-row { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
 .version-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: 999px; color: var(--muted); font-size: 0.8125rem; line-height: 1.125rem; text-decoration: none; }
 .version-chip:focus-visible { background: var(--surface-high); outline: none; }
@@ -1542,7 +1543,7 @@ button.version-state.available { min-height: 44px; padding: 0 14px; border: 0; b
 .version-copy .version-mark, .version-line .version-mark { margin-inline-end: 8px; vertical-align: -3px; }
 .set-version-foot { display: flex; justify-content: center; padding: 4px 0 0; }
 .set-title-mark { display: flex; align-items: center; gap: 12px; }
-.set-title-mark .version-mark { width: 28px; height: 28px; border-radius: 7px; }
+.set-title-mark .version-mark { width: 28px; height: 28px; }
 /* The account menu as a bottom sheet on a phone width: a modal dialog (Back and the swipe back close it), a grip, 48 px lines, the home indicator's inset. */
 dialog.you-sheet {
   position: fixed; inset: auto 0 0 0; margin: 0 auto; width: 100%; max-width: 560px; max-height: min(88dvh, 100% - 8px); padding: 0 0 env(safe-area-inset-bottom);
@@ -1623,13 +1624,13 @@ html[data-pull] { overscroll-behavior-y: contain; }
 
 /* Home opens on the app's mark and name (the TV keeps its bar's), over the carousel's picture. */
 /* The brand's size is one set of tokens, as the apps' BrandSize: Small on a phone (the mark a little over the app's 26), Desktop (32 px mark, 22 px name, 12 px apart, HX60) on a computer. */
-:root { --brand-mark: 28px; --brand-mark-radius: 7px; --brand-name: 18px; --brand-line: 24px; --brand-gap: 10px; }
-:root[data-form="desktop"] { --brand-mark: 32px; --brand-mark-radius: 8px; --brand-name: 22px; --brand-line: 28px; --brand-gap: 12px; }
+:root { --brand-mark: 28px; --brand-name: 18px; --brand-line: 24px; --brand-gap: 10px; }
+:root[data-form="desktop"] { --brand-mark: 32px; --brand-name: 22px; --brand-line: 28px; --brand-gap: 12px; }
 .home-title { position: relative; z-index: 2; display: flex; align-items: center; gap: var(--brand-gap); min-height: 40px; margin: 0 0 12px; font-size: var(--brand-name); line-height: var(--brand-line); font-weight: 600; }
 /* The head holds the title and, off a TV, the way into Choose chats at the end (it must not wrap at 320 px). */
 .home-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .home-head .home-title { min-width: 0; }
-.home-mark { width: var(--brand-mark); height: var(--brand-mark); border-radius: var(--brand-mark-radius); flex: none; }
+.home-mark { width: var(--brand-mark); height: var(--brand-mark); flex: none; }
 .page:has(> .hero) > .home-head > .home-title { color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, .4); }
 /* The row headings: the app's title medium, semibold. */
 .row-title { font-size: 1.25rem; line-height: 1.75rem; font-weight: 600; }

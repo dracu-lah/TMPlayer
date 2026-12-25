@@ -1,5 +1,6 @@
 // A Telegram folder's own page: its mark and name, Play newest, then its newest videos as one grid, read on as it nears
 // its foot (tg/folderPage.ts). A failed or half answer leaves what is on screen.
+import { UserAdd01Icon } from '@hugeicons/core-free-icons'
 import { createEffect, createMemo, createResource, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js'
 import { form } from '../form'
 import { chatName } from './Chats'
@@ -19,6 +20,8 @@ import { splitName } from '../ui/folderMark'
 import { useFolders } from './FoldersRow'
 import { Card, ContinueCard, stableCards, tileCard, useLeft, useProgress, videoCard, VideoList, watchPath, type CardData } from './VideoList'
 import type { ChatItem, FolderPage, Tile } from '../tg/types'
+import { folderIsEmpty } from '../ui/finalWords'
+import { Icon } from '../ui/Icon'
 
 type Mode = 'open' | 'more' | 'view'
 
@@ -82,7 +85,8 @@ export function Folder() {
     const name = () => (page() ? splitName(page()!.folder.title).name : '')
     const toCards = stableCards<Tile, CardData>((tile) => tileCard(tile, true))
     const cards = createMemo(() => toCards(page()?.tiles ?? []))
-    const empty = () => !!page()?.done && !page()!.tiles.length
+    // A chat that did not answer is said by its own line below, never as an empty folder.
+    const empty = () => folderIsEmpty(page())
     return (
         <>
             {/* The heading below names the page: the bar scrolls away with it, so its pill would only say the name twice. */}
@@ -122,7 +126,7 @@ export function Folder() {
                     <p dir="auto">{t('browse.folder_none_added', { name: name(), count: page()!.held })}</p>
                     <p class="muted">{t('browse.folder_none_added_blurb')}</p>
                     <button type="button" class="primary" data-tv-first disabled={adding()} onClick={() => void follow(true)}>{t('browse.add_folder')}</button>
-                    <A class="outline-button" href="/added-chats">{t('picker.choose_chats')}</A>
+                    <A class="outline-button" href="/added-chats"><Icon icon={UserAdd01Icon} size={18} />{t('picker.choose_chats')}</A>
                 </div>
                 </Show>
             </Show>

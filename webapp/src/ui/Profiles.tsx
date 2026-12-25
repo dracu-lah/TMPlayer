@@ -125,7 +125,7 @@ export function Profiles() {
                     <Icon icon={Cancel01Icon} size={22} />
                 </button>
             </Show>
-            <img class="boot-mark profiles-mark" src="/icon.svg" alt="" width="48" height="48" />
+            <img class="boot-mark profiles-mark" src="/mark.svg" alt="" width="48" height="48" />
             <h1 id="profiles-title">{t('accounts.title')}</h1>
             <p class="visually-hidden" role="status" aria-live="polite">
                 <Show when={switchingId()}>{(id) => { const target = profileOf(id()); return target ? t('profiles.switching', { name: nameOf(target) }) : '' }}</Show>

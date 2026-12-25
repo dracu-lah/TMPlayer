@@ -23,16 +23,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -47,6 +44,8 @@ import com.tmplayer.ui.components.Cover
 import com.tmplayer.ui.components.CoverArt
 import com.tmplayer.ui.components.SensitiveBackdropChip
 import com.tmplayer.ui.components.SensitiveGate
+import com.tmplayer.ui.components.drawRoundedImage
+import com.tmplayer.ui.components.imageBrush
 import com.tmplayer.ui.components.rememberBackdropArt
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Motion
@@ -318,7 +317,12 @@ private fun DrawScope.drawFramed(picture: ImageBitmap, art: BackdropArt, alpha: 
     val left = if (rtl) FRAME_END.toPx() else size.width - FRAME_END.toPx() - w
     val top = FRAME_TOP.toPx()
     val corner = CornerRadius(Corner.Medium.toPx())
-    val round = RoundRect(left, top, left + w, top + h, corner)
-    clipPath(Path().apply { addRoundRect(round) }) { drawCrop(picture, art, left, top, w, h, alpha) }
+    // Painted, not clipped: a path clip leaves this corner jagged on a television.
+    val height = art.pictureHeight.coerceAtLeast(1)
+    val scale = maxOf(w / picture.width, h / height)
+    val srcW = (w / scale).coerceAtMost(picture.width.toFloat())
+    val srcH = (h / scale).coerceAtMost(height.toFloat())
+    val from = Offset((picture.width - srcW) / 2f, art.cropTop.toFloat())
+    drawRoundedImage(imageBrush(picture), from, Size(srcW, srcH), Offset(left, top), Size(w, h), corner.x, alpha)
     drawRoundRect(Color.White.copy(alpha = 0.12f * alpha), Offset(left, top), Size(w, h), corner, style = Stroke(1.dp.toPx()))
 }

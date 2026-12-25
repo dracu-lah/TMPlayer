@@ -211,7 +211,7 @@ export function TvBar() {
                 </Show>
                 <TvFullscreenToggle />
                 <div class="tv-brand" aria-hidden="true">
-                    <img src="/icon.svg" alt="" width="40" height="40" />
+                    <img src="/mark.svg" alt="" width="40" height="40" />
                     <span>TMPlayer</span>
                 </div>
             </div>

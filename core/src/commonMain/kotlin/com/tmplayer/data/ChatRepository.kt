@@ -115,6 +115,7 @@ class ChatRepository(private val td: TdlClient) {
             title = if (saved) L.chatsSavedMessages else chat.title.ifBlank { L.chatsUntitled(chat.id.toString()) },
             miniThumbnail = chat.photo?.minithumbnail?.data,
             photoFileId = chat.photo?.small?.id ?: 0,
+            bigPhotoFileId = chat.photo?.big?.id ?: 0,
             kind = if (saved) ChatKind.Saved else kindOf(chat.type),
             isPinned = position?.isPinned == true,
             isArchived = chat.positions.any { it.list is ChatListArchive },

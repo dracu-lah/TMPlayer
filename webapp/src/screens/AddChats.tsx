@@ -580,7 +580,8 @@ export function AddChats() {
             <Show when={gate() && loaded() && !failed() && list().length <= 1}>
                 <p class="muted picker-note">{t('picker.forward_hint')}</p>
             </Show>
-            <Show when={(loaded() || failed()) && !rows().length}>
+            {/* Only a list read whole can say it is empty: a failed one has its own line above. */}
+            <Show when={loaded() && !rows().length}>
                 <Show
                     when={text().trim()}
                     fallback={<EmptyState class="picker-empty" icon={UserAdd01Icon} title={t('picker.empty')} />}

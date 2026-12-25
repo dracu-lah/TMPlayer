@@ -20,7 +20,7 @@
   button { font: inherit; padding: 6px 14px; margin-top: 10px; }
 </style>
 <h1>Splash motion (SM-1)</h1>
-<p>Android 12 and later, phones and tablets. Play grows 0 to 220 ms, the slider runs 60 to 420 ms and ends as the launcher logo. Drawn from <code>drawable-v31/splash_icon_motion.xml</code> (make it again with <code>make.py</code>).</p>
+<p>Android 12 and later, phones and tablets. Nothing moves for the first 100 ms (the system fades the splash in). Play grows 100 to 320 ms, the slider runs 140 to 480 ms and ends as the launcher logo. Drawn from <code>drawable-v31/splash_icon_motion.xml</code> (make it again with <code>make.py</code>).</p>
 <p><b>Device check:</b> start by tapping the launcher icon (<code>adb shell am start</code> may show the splash without its icon), record the screen, and measure cold start against the build before. Also: once with "Reduce animations" on (second start), once with the system's animator scale at 0.</p>
 <h2>Frames, light theme</h2><div class="row" id="light"></div>
 <h2>Frames, dark theme</h2><div class="row" id="dark"></div>
@@ -61,7 +61,7 @@ function screen(el) {
   el.innerHTML = `<svg class="mark" viewBox="0 0 108 108">${MARK}</svg>${BRAND}`;
   return el.querySelector("svg.mark");
 }
-for (const theme of ["light", "dark"]) for (const ms of [0, 60, 120, 180, 220, 300, 420]) {
+for (const theme of ["light", "dark"]) for (const ms of [0, 100, 140, 200, 250, 320, 400, 480]) {
   const f = document.createElement("figure");
   f.innerHTML = `<div class="screen ${theme}"></div><figcaption>${ms} ms</figcaption>`;
   document.getElementById(theme).append(f);

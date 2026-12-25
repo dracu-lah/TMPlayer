@@ -84,7 +84,8 @@ export function SubmakerSheet(props: {
         } catch {}
         if (closed) return
         const url = target ? listUrl(props.base, target.kind, target.id) : null
-        if (!url) return fail(t('submaker.no_id'))
+        // Offline the title lookup fails too: that is "could not check", not a video that cannot be named.
+        if (!url) return fail(t(navigator.onLine === false ? 'online.notice_offline' : 'submaker.no_id'))
         const r = await fetchList(url, fetchTextWith(), work.signal)
         if (closed) return
         if (!r.ok) return r.why === 'aborted' ? undefined : fail(t(r.why === 'offline' ? 'online.notice_offline' : 'online.notice_unreadable'))

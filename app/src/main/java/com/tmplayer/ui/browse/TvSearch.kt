@@ -57,6 +57,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -252,6 +255,18 @@ internal fun TvSearchScreen(
             val _ = runCatching { firstKey.requestFocus() }
         }
     }
+    val landing = rememberResultLanding(state, text, sections = resultSections(state))
+    // A pill that searches goes as its search starts, and a focused node that goes leaves the
+    // window to hand the remote to the top bar. So the remote leaves it first: to the field, or to
+    // the keys while the field is scrolled away, and on to the first result once there is one.
+    val pick: (() -> Unit) -> Unit = { search ->
+        val fieldShown = grid.layoutInfo.visibleItemsInfo.any { it.key == "field" }
+        if (!fieldShown || !runCatching { fieldFocus.requestFocus() }.getOrDefault(false)) {
+            val _ = runCatching { firstKey.requestFocus() }
+        }
+        landing.pending = true
+        search()
+    }
     var wasSystemKeyboard by remember { mutableStateOf(false) }
     LaunchedEffect(systemKeyboardUp) {
         if (systemKeyboardUp) remoteOnKeys = false
@@ -345,7 +360,7 @@ internal fun TvSearchScreen(
         enabled = remoteOnKeys && !pageOpen,
     )
     androidx.compose.runtime.CompositionLocalProvider(com.tmplayer.ui.components.LocalTileShared provides tileShared) {
-    Row(Modifier.fillMaxSize().padding(start = TV_START, bottom = Tv.SafeV)) {
+    Row(Modifier.fillMaxSize().padding(start = TV_START, bottom = Tv.SafeV).then(landing.untilKey)) {
         // The keyboard is a column of its own beside the results, not the system's keyboard over
         // them: half the screen was lost to it on a television, and the results it was typing for
         // could not be seen (user, 2026-11-23). The results fill in here as each letter lands.
@@ -431,8 +446,7 @@ internal fun TvSearchScreen(
                                     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = ROW_PADDING, state = stepState) {
                                         items(pills, key = { it }) { pill ->
                                             TvPill(pill, if (recentSearches.isNotEmpty()) TmIcons.History else TmIcons.Search, plain = true) {
-                                                onText(pill)
-                                                onSubmit(pill)
+                                                pick { onText(pill); onSubmit(pill) }
                                             }
                                         }
                                     }
@@ -454,8 +468,7 @@ internal fun TvSearchScreen(
                                 ) {
                                     items(state.suggestions, key = { it }) { name ->
                                         TvPill(name, TmIcons.Search, plain = true, modifier = Modifier.testTag("search-suggestion")) {
-                                            onText(name)
-                                            onSubmit(name)
+                                            pick { onText(name); onSubmit(name) }
                                         }
                                     }
                                 }
@@ -664,8 +677,8 @@ internal fun TvSearchScreen(
                                                 val key = hit.title.onlineKey
                                                 val focus = titleFocus.getOrPut(key) { FocusRequester() }
                                                 TvPill(
-                                                    "${titleName(hit.title)}, ${titleHitStatus(hit)}",
-                                                    if (hit.notInChats) TmIcons.SearchRemove else TmIcons.Play,
+                                                    "${titleName(hit.title)}, ${titleHitStatus(hit, state.titleCheck)}",
+                                                    if (titleMissing(hit, state.titleCheck)) TmIcons.SearchRemove else if (hit.notInChats) TmIcons.Search else TmIcons.Play,
                                                     plain = hit.notInChats,
                                                     modifier = Modifier.focusRequester(focus).testTag("title-$key"),
                                                 ) {
@@ -729,7 +742,7 @@ internal fun TvSearchScreen(
                                 ) {
                                     // The pill leads the row, over the first poster, so Up from the posters lands on it.
                                     if (state.canSearchOthers) {
-                                        TvPill(s.searchOtherChats, TmIcons.Search, modifier = Modifier.testTag("search-other-chats"), onClick = onSearchOthers)
+                                        TvPill(s.searchOtherChats, TmIcons.Search, modifier = Modifier.testTag("search-other-chats")) { pick(onSearchOthers) }
                                     }
                                     state.folder?.takeIf { state.folderRest }?.let { folder ->
                                         TvPill(s.searchFolderRest(folder.title), TmIcons.Search, modifier = Modifier.testTag("search-folder-rest"), onClick = onSearchFolderRest)
@@ -800,14 +813,14 @@ internal fun TvSearchScreen(
                                     // One main way on, tinted, and the others plain text beside it (Raju pass 2, 4.7):
                                     // the order is unchanged, so the remote still walks them down in it.
                                     if (state.canSearchOthers) {
-                                        TvPill(s.searchOtherChats, TmIcons.Search, chosen = true, modifier = Modifier.testTag("search-other-chats"), onClick = onSearchOthers)
+                                        TvPill(s.searchOtherChats, TmIcons.Search, chosen = true, modifier = Modifier.testTag("search-other-chats")) { pick(onSearchOthers) }
                                     }
                                     // With All chats on every chat counts: nothing to add, so no way to offer.
                                     if (state.canAddChats) {
                                         TvPill(s.pickerAddMore, TmIcons.PersonAdd, chosen = !state.canSearchOthers, plain = state.canSearchOthers, onClick = onAddChats)
                                     }
                                     AllChatsSearch.fallbackQuery(state.query.server)?.let { word ->
-                                        TvPill(s.searchSearchFor(word), TmIcons.Search, plain = true) { onText(word); onSubmit(word) }
+                                        TvPill(s.searchSearchFor(word), TmIcons.Search, plain = true) { pick { onText(word); onSubmit(word) } }
                                     }
                                 }
                             }
@@ -821,7 +834,7 @@ internal fun TvSearchScreen(
                                         progress = progress,
                                         onClick = { onOpenGroup(best) },
                                         onPlay = { onPlayGroup(best) },
-                                        modifier = Modifier.holdKeys { onHoldGroup(best) }.onFocusChanged {
+                                        modifier = Modifier.focusRequester(landing.first).holdKeys { onHoldGroup(best) }.onFocusChanged {
                                             if (it.hasFocus) focusedGroup = best else if (focusedGroup?.key == best.key) focusedGroup = null
                                         },
                                         // One grid row tall beside the keyboard, so the count and the
@@ -848,6 +861,11 @@ internal fun TvSearchScreen(
                                     onBlurred = { if (focusedGroup?.key == group.key) focusedGroup = null },
                                     onClick = { onOpenGroup(group) },
                                     onHold = { onHoldGroup(group) },
+                                    modifier = if (sections.best == null && group.key == sections.rest.firstOrNull()?.key) {
+                                        Modifier.focusRequester(landing.first)
+                                    } else {
+                                        Modifier
+                                    },
                                 )
                             }
                             if (state.loadingMore) {
@@ -904,7 +922,10 @@ internal fun TvSearchScreen(
             cancelLabel = s.commonClose,
             destructive = false,
             icon = TmIcons.Info,
-            extra = { WhereToWatchLines(answer) },
+            extra = {
+                if (state.lookingFor(title)) Text(s.searchLookingInChats, style = MaterialTheme.typography.bodyLarge, color = Tone.muted)
+                WhereToWatchLines(answer)
+            },
         )
     }
 }
@@ -1104,6 +1125,36 @@ internal object CardsInSight {
     }
 }
 
+/** The remote on its way to the first result of a search a pill asked for ([rememberResultLanding]). */
+private class ResultLanding {
+    var pending by mutableStateOf(false)
+    val first = FocusRequester()
+
+    /** Any key press is the viewer moving: from then on the remote is theirs. */
+    val untilKey = Modifier.onPreviewKeyEvent {
+        if (it.type == KeyEventType.KeyDown) pending = false
+        false
+    }
+}
+
+/**
+ * Takes the remote to the first result while [ResultLanding.pending], and after it again if a later
+ * answer puts another card first or draws this one as the top card: its node goes with the move.
+ */
+@Composable
+private fun rememberResultLanding(state: GlobalSearchState, text: String, sections: ResultSections): ResultLanding {
+    val landing = remember { ResultLanding() }
+    val first = sections.best?.key ?: sections.rest.firstOrNull()?.key
+    val answered = !state.searching && !state.settling && state.query == GlobalSearch.parse(text)
+    LaunchedEffect(landing.pending, first, sections.best != null, answered) {
+        if (!landing.pending || !answered || first == null) return@LaunchedEffect
+        // A frame first: the card is composed as the list is laid out.
+        withFrameNanos { }
+        val _ = runCatching { landing.first.requestFocus() }
+    }
+    return landing
+}
+
 /** The microphone, round and large: the first thing focused, since speaking is the quick way to type here. */
 @Composable
 private fun MicOrb(onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -1222,6 +1273,7 @@ private fun PosterCard(
     onClick: () -> Unit,
     onHold: () -> Unit,
     onBlurred: () -> Unit = {},
+    modifier: Modifier = Modifier,
 ) {
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
@@ -1229,7 +1281,7 @@ private fun PosterCard(
     val item = remember(group) { group.asItem() }
     val title = remember(group) { GlobalSearch.titleOf(group) }
     Box(
-        Modifier
+        modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .pressScale(interactions, Micro.PillPressScale)
             .clip(RoundedCornerShape(12.dp))
@@ -1447,7 +1499,7 @@ private fun androidx.compose.foundation.lazy.grid.LazyGridScope.tvLibrary(
                 view.result, browse.query, { browse.query = it }, browse.menu, contentPadding = ROW_PADDING,
                 face = { label, selected, modifier, onClick -> TvPill(label, null, chosen = selected, modifier = modifier, onClick = onClick) },
                 trailing = {
-                    TvPill(s.libraryPick, TmIcons.Shuffle, modifier = Modifier.testTag("library-pick")) { scope.launch { browse.pickOne(view.seen, false) } }
+                    TvPill(s.libraryPick, TmIcons.Dice, modifier = Modifier.testTag("library-pick")) { scope.launch { browse.pickOne(view.seen, false) } }
                 },
             )
             if (view.narrowed) LibraryNotes(view.result, view.postersOn)
