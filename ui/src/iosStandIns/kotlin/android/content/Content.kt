@@ -259,6 +259,9 @@ open class Intent(var action: String? = null, var data: Uri? = null) {
     fun addCategory(category: String): Intent = apply { categories += category }
     fun setClassName(packageName: String, className: String): Intent = apply { component = ComponentName(packageName, className) }
 
+    /** Each of [bundle]'s entries as an extra. Nothing on iOS reads a Custom Tab's session. */
+    fun putExtras(bundle: android.os.Bundle): Intent = apply { bundle.keySet().forEach { extras[it] = bundle.rawValue(it) } }
+
     fun putExtra(name: String, value: String?): Intent = apply { extras[name] = value }
     fun putExtra(name: String, value: CharSequence?): Intent = apply { extras[name] = value }
     fun putExtra(name: String, value: Int): Intent = apply { extras[name] = value }

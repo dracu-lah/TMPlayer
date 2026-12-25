@@ -5,10 +5,10 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import com.tmplayer.App
 import com.tmplayer.ui.about.About
+import com.tmplayer.ui.openWeb
 import kotlinx.coroutines.launch
 
 /**
@@ -86,7 +86,8 @@ class NoticeLinkActivity : Activity() {
                         val store = SettingsStore(applicationContext)
                         App.backgroundScope.launch { val _ = runCatchingCancellable { store.markSupportStarred() }.logFailure("NoticeActions", "store.markSupportStarred") }
                     }
-                    val _ = runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    // Outside: this screen closes at once, so there is nothing for a tab to stand over.
+                    val _ = openWeb(this@NoticeLinkActivity, url, outside = true)
                 }
                 finish()
             }
