@@ -1410,7 +1410,7 @@ internal fun PlayerMenu(
             }
             MenuPage.Audio -> {
                 val list = tracks.filter { it.type == TrackType.Audio }
-                if (list.isEmpty()) Entry(s.playerNoAudioTracks) { onClose() }
+                if (list.isEmpty()) Entry(noSoundLine(status.opened, s)) { onClose() }
                 list.forEach { t -> Entry(t.label, checked = t.selected) { pick(MenuAction.Track(TrackType.Audio, t)) } }
                 HorizontalDivider()
                 Nudge(s.playerDelay, SyncDelays.label(status.audioDelayMs), s.playerEarlier, s.playerLater,
@@ -1630,6 +1630,9 @@ internal fun PlayerMenu(
 }
 
 /** A menu page's name, as the side panel heads it. */
+/** What the sound menu says with no track listed: until the file is open the list is not read yet. */
+internal fun noSoundLine(opened: Boolean, s: Strings): String = if (opened) s.playerNoAudioTracks else s.commonLoading
+
 private fun menuPageTitle(page: MenuPage, s: Strings): String = when (page) {
     MenuPage.Main -> s.playerMoreOptions
     MenuPage.Shape -> s.playerPictureShape
