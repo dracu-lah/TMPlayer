@@ -877,7 +877,7 @@ fun MediaGridScreen(
             val selfDestructShown = selfDestructNote && selfDestructNoteState.shown
             val mixShown = mixNote != null && mixNoteState.shown
             // One place for every note above the list.
-            val noteModifier = Modifier.padding(horizontal = if (touch) 4.dp else 0.dp).padding(bottom = 6.dp)
+            val noteModifier = Modifier.padding(horizontal = if (touch) 4.dp else 0.dp).padding(bottom = 6.dp) // size-ok: the gap the lines above the list have always had
             val courseHeader: @Composable () -> Unit = {
                 if (touch && totalsLabel != null) {
                     ChatTotalsLine(totalsLabel, Modifier.padding(horizontal = 4.dp).padding(bottom = 6.dp))
