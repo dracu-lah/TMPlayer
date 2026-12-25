@@ -9,9 +9,12 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.fragment.app.FragmentActivity
 import androidx.media3.common.Player
+import androidx.media3.ui.TimeBar
 import com.tmplayer.R
 import com.tmplayer.player.PlayerControls
 import com.tmplayer.ui.theme.FocusStyle
+import java.lang.reflect.Proxy
+import java.time.Duration
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -21,8 +24,6 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.lang.reflect.Proxy
-import java.time.Duration
 
 /**
  * The tv-ux-review checklist on the player's row (WP-16): `player_controls` is Views, so the same
@@ -114,8 +115,11 @@ class TvUxPlayerRowTest {
                     if (info.className.isNullOrBlank() || info.className == View::class.java.name) add("labelled", n, "no role (class ${info.className})")
                     if (v.height / density + 0.5f < 48f) add("targets", n, "focus rect ${"%.1f".format(v.height / density)} dp tall, want 48.0")
                     val at = IntArray(2).also { v.getLocationInWindow(it) }
-                    val left = at[0] / density; val top = at[1] / density
-                    val right = (at[0] + v.width) / density; val bottom = (at[1] + v.height) / density
+                    // Media3's time bar draws its track half a dragged dot in from each end of the view, and the
+                    // television's view is that much wider so the track begins on the title's margin.
+                    val end = if (v is TimeBar) v.resources.getDimensionPixelSize(R.dimen.player_scrubber_dragged) / 2 else 0
+                    val left = (at[0] + end) / density; val top = at[1] / density
+                    val right = (at[0] + v.width - end) / density; val bottom = (at[1] + v.height) / density
                     if (left < 48f - 0.5f || top < 27f - 0.5f || right > w / density - 48f + 0.5f || bottom > h / density - 27f + 0.5f) {
                         add("safeArea", n, "at ${left.toInt()},${top.toInt()} ${(right - left).toInt()}x${(bottom - top).toInt()} dp, outside the 48 x 27 dp safe area")
                     }
