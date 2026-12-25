@@ -63,7 +63,8 @@ window.tmStage = function (start) {
     s.top = q.top;
   }
   function frame(t) {
-    var dt = Math.min(0.05, (t - (last || t)) / 1000);
+    // The first frame after a rest counts as a full one, or what it starts would look still and stop.
+    var dt = last ? Math.min(0.05, (t - last) / 1000) : 1 / 60;
     last = t;
     s.clock += dt;
     place();
@@ -104,6 +105,7 @@ window.tmStage = function (start) {
     return p;
   }
   function up(e) {
+    if (e.isPrimary === false) return;
     if (held && event.up) event.up(e.clientX === undefined ? was : point(e));
     held = false;
     if (e.pointerType !== 'mouse') was = null;
@@ -118,7 +120,7 @@ window.tmStage = function (start) {
   window.addEventListener('pointerdown', function (e) {
     played = false;
     was = null;
-    if (!event || e.button || !e.isPrimary || !area.contains(e.target)) return;
+    if (!event || mq.matches || e.button || !e.isPrimary || !area.contains(e.target)) return;
     held = played = !!(event.down && event.down(point(e)));
     s.wake();
   }, { passive: true });

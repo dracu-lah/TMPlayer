@@ -48,6 +48,8 @@ tmStage(function (s) {
     }
     bits = [];
     hand = press = null;
+    // A narrower box can drop the last dark lamps.
+    if (finish < 0 && lamps.every(function (l) { return l.lit; })) finish = 0;
   }
 
   function spark(x, y, vx, vy, life, fall, r) {

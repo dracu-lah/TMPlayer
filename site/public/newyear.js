@@ -386,7 +386,7 @@
     }
     function down(e) {
       played = false;
-      if (e.button || !e.isPrimary || !area.contains(e.target)) return;
+      if (off || e.button || !e.isPrimary || !area.contains(e.target)) return;
       pressed = true;
       var q = box.getBoundingClientRect(), x = e.clientX - q.left, y = e.clientY - q.top, mouse = e.pointerType === 'mouse';
       near = y > -38 && y < 12;

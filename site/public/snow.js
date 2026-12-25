@@ -399,7 +399,8 @@
       if (pressed) played += Math.abs(x - was);
       dirty = true;
     }
-    function release() {
+    function release(e) {
+      if (e.isPrimary === false) return;
       pressed = false;
       if (held) {
         held.thrown = Math.hypot(held.vx, held.vy) > 140;
@@ -411,7 +412,7 @@
     window.addEventListener('pointermove', move, { passive: true });
     window.addEventListener('pointerdown', function (e) {
       px = null; played = 0;
-      if (e.button || !e.isPrimary || !area.contains(e.target)) return;
+      if (mq.matches || e.button || !e.isPrimary || !area.contains(e.target)) return;
       pressed = true;
       var q = box.getBoundingClientRect();
       near = Math.abs(e.clientY - q.top + 10) < 20;
