@@ -1084,7 +1084,12 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     private suspend fun DataStore<Preferences>.edit(transform: suspend (MutablePreferences) -> Unit): Preferences {
         val ctx = currentCoroutineContext()
         val owner = ctx[AccountOwner]?.stamp
-        val direct = ctx[AccountAddress] == null && (owner == null || owner == Accounts.stamp)
+        val address = ctx[AccountAddress]
+        // An edit addressed to the profile now open (a crash record folded at start) is direct too:
+        // the launch cache has to show it by the time the write returns, or the next read of a
+        // video's place can still be the one from before the crash.
+        val direct = (address == null || address.folder == Accounts.activeFolder.value) &&
+            (owner == null || owner == Accounts.stamp)
         var editedStamp: AccountStamp? = null
         var before: Preferences? = null
         var epoch = 0L
@@ -1104,7 +1109,9 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 val saved = next.toPreferences()
                 if (direct) {
                     val now = Accounts.stamp
-                    if ((owner == null || owner == now) && Accounts.activeFolder.value == now.folder) {
+                    if ((owner == null || owner == now) && Accounts.activeFolder.value == now.folder &&
+                        (address == null || address.folder == now.folder)
+                    ) {
                         editedStamp = now
                         epoch = warmLaunch.allocateEpoch()
                     }
