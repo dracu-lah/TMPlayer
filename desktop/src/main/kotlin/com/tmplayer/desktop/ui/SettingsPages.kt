@@ -559,17 +559,19 @@ internal fun LibraryRows(state: ShellState, chatList: List<com.tmplayer.data.Cha
     val sizeMin by settings.minSizeBytes.collectAsState(initial = com.tmplayer.data.SizeFilter.DEFAULT_MIN)
     val sizeMax by settings.maxSizeBytes.collectAsState(initial = com.tmplayer.data.SizeFilter.DEFAULT_MAX)
     val hidingSmall = com.tmplayer.data.SizeFilter.hidesSmallClips(sizeMin)
+    // Folded only at "Any size": a 10 or 25 MB limit leaves the switch off and still hides videos.
+    val anySize = com.tmplayer.data.SizeFilter.effectiveMin(sizeMin) == com.tmplayer.data.SizeFilter.FLOOR
     val sizeWarn: (com.tmplayer.data.SizeFilter.SizeCheck) -> Unit = { check -> check.refusal?.let { toast(it, ToastKind.Warning) } }
     Toggle(
         s.settingsHideSmallClips,
         if (hidingSmall) s.settingsHideSmallClipsOn else s.settingsHideSmallClipsOff,
         hidingSmall,
         // Folded, the smallest row is not drawn: a search for it lands on its switch.
-        modifier = if (hidingSmall) Modifier else Modifier.seekable(s.settingsSmallest),
+        modifier = if (anySize) Modifier.seekable(s.settingsSmallest) else Modifier,
         icon = TmIcons.FilterHorizontal,
     ) { on -> scope.launch { runCatchingCancellable { settings.setHideSmallClips(on) }.onSuccess(sizeWarn).onFailure { toast(com.tmplayer.data.Failures.humanise(it)) } } }
     // The small-clip limit folds under its switch; the largest works without it, so it stays.
-    if (hidingSmall) ChoiceSetting(
+    if (!anySize) ChoiceSetting(
         s.settingsSmallest,
         s.settingsSizeSmallestDetail,
         TmIcons.FilterHorizontal,

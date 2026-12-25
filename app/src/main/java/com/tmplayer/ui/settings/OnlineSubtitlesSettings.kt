@@ -61,8 +61,8 @@ internal fun LazyListScope.onlineSubtitlesSection(onDialog: (OnlineDialog) -> Un
 }
 
 /** The subtitle sources a viewer brings: the SubDL key, MSone and SubMaker, on Own keys and services. */
-internal fun LazyListScope.onlineSubtitlesKeys(onDialog: (OnlineDialog) -> Unit) {
-    item(key = "subdl_key") { SubdlRow(onDialog) }
+internal fun LazyListScope.onlineSubtitlesKeys(onDialog: (OnlineDialog) -> Unit, first: Modifier = Modifier) {
+    item(key = "subdl_key") { SubdlRow(onDialog, first) }
     item(key = "msone") { MsoneRow() }
     item(key = "submaker_base") { SubMakerRow(onDialog) }
 }
@@ -192,7 +192,7 @@ private fun MachineRow() {
 }
 
 @Composable
-private fun SubdlRow(onDialog: (OnlineDialog) -> Unit) {
+private fun SubdlRow(onDialog: (OnlineDialog) -> Unit, modifier: Modifier = Modifier) {
     val s = LocalStrings.current
     val online = OnlineSubtitles.current ?: return
     val account by online.account.collectAsState()
@@ -206,6 +206,7 @@ private fun SubdlRow(onDialog: (OnlineDialog) -> Unit) {
         icon = TmIcons.Lock,
         tint = if (account.subdlRefused) Tone.muted else androidx.compose.ui.graphics.Color.Unspecified,
         service = com.tmplayer.ui.components.Service.SubDl,
+        modifier = modifier,
         onClick = { onDialog(OnlineDialog.SubdlKey) },
     )
 }

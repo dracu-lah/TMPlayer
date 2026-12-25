@@ -455,7 +455,7 @@ fun SettingsPage(
                                         SubPageTitle(about.title(), about.backLabel(), aboutBack)
                                         aboutPage(about)
                                     } else {
-                                        val up = shown.parent
+                                        val up = if (shown == SettingsCategory.OwnKeys) keysFrom ?: shown.parent else shown.parent
                                         if (up != null) {
                                             SubPageTitle(titleOf(shown), titleOf(up), closePage)
                                         } else {

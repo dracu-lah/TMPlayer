@@ -2158,7 +2158,7 @@ fun SettingsScreen(
                         ToggleRow(
                             title = s.settingsHideSmallClips,
                             // Folded, the smallest row is not drawn: a search for it lands on its switch.
-                            modifier = Modifier.focusRequester(hideSmallClipsRow).then(if (hiding) Modifier else Modifier.seekable(s.settingsSmallest)),
+                            modifier = Modifier.focusRequester(hideSmallClipsRow).then(if (com.tmplayer.data.SizeFilter.effectiveMin(minSizeBytes) > com.tmplayer.data.SizeFilter.FLOOR) Modifier else Modifier.seekable(s.settingsSmallest)),
                             subtitle = if (hiding) s.settingsHideSmallClipsOn else s.settingsHideSmallClipsOff,
                             icon = TmIcons.FilterHorizontal,
                             checked = hiding,
@@ -2170,8 +2170,9 @@ fun SettingsScreen(
                         )
                     }
                     // The small-clip limit folds under its switch; the largest works without it, so it stays.
-                    val hidingSmall = com.tmplayer.data.SizeFilter.hidesSmallClips(minSizeBytes)
-                    if (hidingSmall) item(key = "size_min") {
+                    // Folded only at "Any size": a 10 or 25 MB limit leaves the switch off and still hides videos.
+                    val anySize = com.tmplayer.data.SizeFilter.effectiveMin(minSizeBytes) == com.tmplayer.data.SizeFilter.FLOOR
+                    if (!anySize) item(key = "size_min") {
                         val choices = com.tmplayer.data.SizeFilter.minChoices(minSizeBytes)
                         val at = choices.indexOf(minSizeBytes).coerceAtLeast(0)
                         if (touch) {
@@ -2220,15 +2221,22 @@ fun SettingsScreen(
                             canIncrease = at < choices.lastIndex,
                             onStep = { direction ->
                                 choices.getOrNull(at + direction)?.let { next ->
+                                    // "Any size" folds this row away: the remote goes to the switch above first.
+                                    if (next == com.tmplayer.data.SizeFilter.FLOOR) {
+                                        val _ = runCatching { hideSmallClipsRow.requestFocus() }
+                                    }
                                     scope.launch { settings.setMinSizeBytes(next).refusal?.let { toast(it, ToastKind.Warning, byPress = true) } }
                                 }
                             },
-                            onWrap = { scope.launch { settings.setMinSizeBytes(choices.first()) } },
+                            onWrap = {
+                                val _ = runCatching { hideSmallClipsRow.requestFocus() }
+                                scope.launch { settings.setMinSizeBytes(choices.first()) }
+                            },
                             repeatStepMs = 250L,
                         )
                     }
                     // The phone's slider above holds both limits; the largest row is the television's.
-                    if (!touch || !hidingSmall) item(key = "size_max") {
+                    if (!touch || anySize) item(key = "size_max") {
                         val choices = com.tmplayer.data.SizeFilter.maxChoices(maxSizeBytes)
                         val at = choices.indexOf(maxSizeBytes).coerceAtLeast(0)
                         StepperRow(
@@ -2995,11 +3003,16 @@ fun SettingsScreen(
 
                 // For when something is wrong (WP-08, inside Help): the proxy, the logs and the playback test.
                 SettingsPage.OwnKeys -> {
+                    // The first row drawn is where the remote lands: TMDB's, or SubDL's in a build without lookups.
+                    val lookups = com.tmplayer.online.OnlineMetadata.current != null
                     onlineMetadataKeys(
                         onEditKey = { sheets.editingTmdbKey = true },
                         onEditOmdbKey = { sheets.editingOmdbKey = true },
+                        first = Modifier.focusRequester(landing),
                     )
-                    if (OnlineSubtitles.available && demo == null) onlineSubtitlesKeys(onDialog = { sheets.onlineDialog = it })
+                    if (OnlineSubtitles.available && demo == null) {
+                        onlineSubtitlesKeys(onDialog = { sheets.onlineDialog = it }, first = if (lookups) Modifier else Modifier.focusRequester(landing))
+                    }
                 }
 
                 SettingsPage.Troubleshooting -> {

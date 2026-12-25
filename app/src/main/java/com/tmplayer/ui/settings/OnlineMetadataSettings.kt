@@ -62,9 +62,9 @@ internal fun LazyListScope.onlineMetadataSection(
 }
 
 /** The viewer's own TMDB and OMDb keys, on Own keys and services. */
-internal fun LazyListScope.onlineMetadataKeys(onEditKey: () -> Unit, onEditOmdbKey: () -> Unit) {
+internal fun LazyListScope.onlineMetadataKeys(onEditKey: () -> Unit, onEditOmdbKey: () -> Unit, first: Modifier = Modifier) {
     if (OnlineMetadata.current == null) return
-    item(key = "metadata_tmdb_key") { MetadataKeyRow(onEditKey) }
+    item(key = "metadata_tmdb_key") { MetadataKeyRow(onEditKey, first) }
     item(key = "metadata_omdb_key") { OmdbKeyRow(onEditOmdbKey) }
 }
 
@@ -142,7 +142,7 @@ private fun SearchOnlyMineToggleRow() {
 }
 
 @Composable
-private fun MetadataKeyRow(onEditKey: () -> Unit) {
+private fun MetadataKeyRow(onEditKey: () -> Unit, modifier: Modifier = Modifier) {
     val s = LocalStrings.current
     val online = OnlineMetadata.current ?: return
     val settings by online.settings.collectAsState()
@@ -155,6 +155,7 @@ private fun MetadataKeyRow(onEditKey: () -> Unit) {
         tint = if (trouble) Tone.caution else Color.Unspecified,
         // The caution tint is the signal while the key is in trouble, so the logo waits.
         service = if (trouble) null else com.tmplayer.ui.components.Service.Tmdb,
+        modifier = modifier,
         onClick = onEditKey,
     )
 }

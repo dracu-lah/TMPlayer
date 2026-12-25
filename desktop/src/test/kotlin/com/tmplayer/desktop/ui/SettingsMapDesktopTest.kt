@@ -126,7 +126,7 @@ class SettingsMapDesktopTest {
         }
         // No page of its own for the mouse, and Home's rows sit with the library's.
         assertEquals(
-            listOf("Accounts", "Playback", "Subtitles", "Storage", "Appearance", "Library", "Privacy", "Notifications", "Help", "Troubleshooting", "SetupChoices", "About"),
+            listOf("Accounts", "Playback", "Subtitles", "Storage", "Appearance", "Library", "Privacy", "Notifications", "Help", "Troubleshooting", "SetupChoices", "OwnKeys", "About"),
             SettingsCategory.entries.map { it.name },
         )
         val library = drawn(SettingsCategory.Library) - pageTitles
