@@ -1512,7 +1512,7 @@ private class BrowsePanels(
     }
 
     /** Opens the chat a video is in, when the list has it. */
-    fun openChat(id: Long): (() -> Unit)? = chats.firstOrNull { it.id == id }?.let { chat -> { onOpenChat(chat) } }
+    fun chatOpener(id: Long): (() -> Unit)? = chats.firstOrNull { it.id == id }?.let { chat -> { onOpenChat(chat) } }
 }
 
 /** The quick menu of a held video, and the video's page. */
@@ -1527,7 +1527,7 @@ private fun BrowseDetailPanels(panels: BrowsePanels, menus: BrowseMenus) {
             onPlay = { panels.onPlayMedia(item, title) },
             onSetWatched = { panels.onSetMediaWatched(item, title, it) },
             onDownload = { panels.download(item, title) },
-            onOpenChat = panels.openChat(item.chatId),
+            onOpenChat = panels.chatOpener(item.chatId),
             onDismiss = { menus.held = null },
             asMenu = true,
             onOpenDetails = { panels.details.open(item to title) },
@@ -1544,7 +1544,7 @@ private fun BrowseDetailPanels(panels: BrowsePanels, menus: BrowseMenus) {
             onPlay = { panels.onPlayMedia(item, title) },
             onSetWatched = { panels.onSetMediaWatched(item, title, it) },
             onDownload = { panels.download(item, title) },
-            onOpenChat = panels.openChat(item.chatId),
+            onOpenChat = panels.chatOpener(item.chatId),
             onDismiss = { panels.details.clear() },
             onOpenItem = { other -> panels.details.push(titled(other)) },
             onTurnTo = { other -> panels.details.turn(titled(other)) },
@@ -1705,7 +1705,7 @@ private fun HeldVideoMenu(
         onSetWatched = onSetWatched,
         onDownload = { panels.download(item, title) },
         onSelectVideos = if (history.marks.selecting) null else ({ history.startSelecting(key) }),
-        onOpenChat = panels.openChat(item.chatId),
+        onOpenChat = panels.chatOpener(item.chatId),
         onDismiss = close,
         asMenu = true,
         onOpenDetails = { panels.details.open(item to title) },
@@ -1748,7 +1748,7 @@ private fun ShowPanels(menus: BrowseMenus, panels: BrowsePanels) {
                 panels.scope.launch { queueSeason(panels.context, SettingsStore(panels.context), request, byPress = true) { title }?.let(panels.onMessage) }
             },
             chatTitle = title,
-            onOpenChat = panels.openChat(series.cover.chatId)?.let { open -> { menus.laterShow = null; open() } },
+            onOpenChat = panels.chatOpener(series.cover.chatId)?.let { open -> { menus.laterShow = null; open() } },
         )
     }
     menus.heldShow?.let { (series, title) ->
@@ -1758,7 +1758,7 @@ private fun ShowPanels(menus: BrowseMenus, panels: BrowsePanels) {
             chatTitle = title,
             onOpen = { menus.laterShow = series to title },
             onDismiss = { menus.heldShow = null },
-            onOpenChat = panels.openChat(series.cover.chatId),
+            onOpenChat = panels.chatOpener(series.cover.chatId),
         )
     }
 }
