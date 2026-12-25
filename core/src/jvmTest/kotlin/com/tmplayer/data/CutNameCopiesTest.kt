@@ -8,7 +8,7 @@ class CutNameCopiesTest {
 
     private var nextId = 1L
 
-    private val stem = "Harbour.Notes.The.Keeper.Of.The.Long.Light.2024.720p"
+    private val stem = "Harbour.Notes.The.Keeper.Of.The.Long.Winter.Light.2024.720p"
 
     private fun file(size: Long, name: String = "$stem.mkv", id: Long = nextId++) = MediaItem(
         chatId = 7,
@@ -47,13 +47,13 @@ class CutNameCopiesTest {
 
     @Test
     fun `a name too long for Telegram to have cut is one video`() {
-        val long = "Harbour.Notes.The.Keeper.Of.The.Long.Light.Above.The.Bay.2024.720p.mkv"
+        val long = "Harbour.Notes.The.Keeper.Of.The.Long.Winter.Light.Above.The.Bay.2024.720p.mkv"
         assertCopies(listOf(file(1_700 * MB, long), file(1_200 * MB, long)))
     }
 
     @Test
     fun `archives, seasons and names with no year stay apart`() {
-        for (name in listOf("$stem.rar", "$stem.zip", "Harbour.Notes.The.Keeper.Of.The.Long.Light.2024.S01.mkv", "Harbour.Notes.The.Keeper.Of.The.Long.Light.Above.1080p.mkv")) {
+        for (name in listOf("$stem.rar", "$stem.zip", "Harbour.Notes.The.Keeper.Of.The.Long.Winter.Light.2024.S01.mkv", "Harbour.Notes.The.Keeper.Of.The.Long.Winter.Light.Above.1080p.mkv")) {
             assertEquals(true, MediaText.looksCut(name))
             assertApart(listOf(file(1_300 * MB, name), file(1_100 * MB, name)))
         }
