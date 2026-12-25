@@ -32,6 +32,7 @@ import { stableCards, tileCard, VideoList, watchPath, type CardData } from './Vi
 import './topics.css'
 import { setPageName } from '../ui/pageTitle'
 import type { ChatPage, ChatView, RpcError, Tile } from '../tg/types'
+import { chatNoMatch } from '../ui/finalWords'
 
 /** Pages in a row that brought no new card before the list stops paging by itself and offers a button. */
 const IDLE_PAGES = 3
@@ -336,9 +337,13 @@ export function Chat() {
         return topic() ? t('grid.topic_empty', { topic: topicLabel() }) : t('browse.no_playable_videos')
     }
     /** The words found nothing in this chat (or topic): the empty state, with Clear search. */
-    const noMatch = () => {
+    const noMatchState = () => {
         const p = page()
-        if (!p || p.tiles.length || state() === 'hides-all' || !view().query || busy()) return null
+        if (!p || state() === 'hides-all' || !view().query) return 'no'
+        return chatNoMatch({ done: p.done, busy: !!busy(), failed: moreFailed(), found: p.tiles.length })
+    }
+    const noMatch = () => {
+        if (noMatchState() === 'no') return null
         return topic() ? t('grid.topic_no_match', { topic: topicLabel(), query: view().query }) : t('browse.no_match', { query: view().query })
     }
     const topicLabel = () => page()?.topic?.name?.trim() || t('grid.topic_untitled')
@@ -606,7 +611,7 @@ export function Chat() {
                 <p class="muted small">{t('grid.sort_loaded_note', { count: page()!.loaded })}</p>
             </Show>
             <Show when={noMatch()}>
-                <EmptyState icon={Search01Icon} title={noMatch()!}>
+                <EmptyState icon={Search01Icon} title={noMatch()!} detail={noMatchState() === 'partial' ? t('grid.filter_budget', { count: page()!.loaded }) : undefined}>
                     <button class="primary" type="button" onClick={clearQuery}>{t('browse.clear_search')}</button>
                 </EmptyState>
             </Show>

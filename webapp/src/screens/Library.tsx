@@ -5,6 +5,7 @@ import { createEffect, createMemo, createResource, createSignal, For, Match, on,
 import { A, useNavigate, useParams } from '@solidjs/router'
 import { CheckmarkCircle02Icon, Clock01Icon, History, LeftToRightListBulletIcon, MoreVerticalIcon, PlayIcon, StarIcon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { api, call, errorText } from '../tg/rpc'
+import { onBackOnline } from '../net'
 import { formatDate, t } from '../i18n'
 import { laterIds, laterKey, laterList, resumes, starredIds, watchedIds, watchedList, watchedTick } from '../store'
 import { openVideoMenu } from '../ui/CardMenu'
@@ -24,13 +25,15 @@ import { showToast } from '../ui/Toast'
 import { randomScope } from '../ui/videoFilter'
 import { playRandomOf } from './randomPlay'
 import type { VideoItem } from '../tg/types'
+import { couldNotCheck, tabList } from '../ui/finalWords'
 
 /** How many videos a tab asks Telegram about at most: the ones further back wait for their own page. */
 const ASK_AT_MOST = 60
 
 /** Favourites: the starred chats, in the order they were starred. */
 export function Favourites() {
-    const [chats] = createResource(() => call('chats', [false]))
+    const [chats, { refetch }] = createResource(() => call('chats', [false]))
+    onBackOnline(() => chats.error && refetch())
     const starred = () => (chats() ?? []).filter((c) => starredIds().has(c.id))
     return (
         <>
@@ -38,6 +41,12 @@ export function Favourites() {
             <Switch>
                 <Match when={chats.loading && !starredIds().size}>
                     <p class="muted">{t('browse.loading_chats')}</p>
+                </Match>
+                <Match when={starredIds().size && chats.error}>
+                    <div class="notice error-notice">
+                        <p class="error" role="alert">{errorText(chats.error)}</p>
+                        <button class="link" type="button" onClick={() => void refetch()}>{t('common.try_again')}</button>
+                    </div>
                 </Match>
                 <Match when={!starredIds().size || (chats() && !starred().length)}>
                     <EmptyState icon={StarIcon} title={t('browse.empty_favourites_touch')} />
@@ -78,19 +87,20 @@ interface Entry {
  * to this account) leaves the lists, said once (HX21); one that only failed to answer is left out
  * of this showing and kept for the next.
  */
-async function lookUp(list: { chatId: number; messageId: number; time: number }[]): Promise<Entry[]> {
+async function lookUp(list: { chatId: number; messageId: number; time: number }[]): Promise<{ entries: Entry[]; failures: unknown[] }> {
+    const failures: unknown[] = []
     const gone: { chatId: number; messageId: number }[] = []
     const found = await Promise.all(
         list.slice(0, ASK_AT_MOST).map(async (r) => {
             const item = await api.video(r.chatId, r.messageId).then(
                 (v) => (v === null && gone.push(r), v),
-                (e) => (chatGone(e) && gone.push(r), null),
+                (e) => (chatGone(e) ? gone.push(r) : failures.push(e), null),
             )
             return { item, time: r.time, key: historyId(r) }
         }),
     )
     if (gone.length) void forgetGone(gone)
-    return found.filter((e): e is Entry => !!e.item)
+    return { entries: found.filter((e): e is Entry => !!e.item), failures }
 }
 
 /** History, at `/history[/continue|/later|/watched]`. */
@@ -99,20 +109,27 @@ export function HistoryPage() {
     const navigate = useNavigate()
     const tab = (): Tab => (['continue', 'later', 'watched'].includes(params.tab ?? '') ? (params.tab as Tab) : 'recent')
     const meta = () => TABS.find((x) => x.tab === tab())!
-    const [entries] = createResource(
+    const [entries, { refetch }] = createResource(
         () => ({ tab: tab(), later: laterIds().size, watched: watchedTick() }),
-        async ({ tab }): Promise<Entry[]> => {
+        async ({ tab }): Promise<{ tab: Tab; list: Entry[] }> => {
             const left = async () => lookUp((await resumes()).map((r) => ({ chatId: r.chatId, messageId: r.messageId, time: r.time })))
             const done = async () => lookUp(await watchedList())
-            if (tab === 'continue') return left()
-            if (tab === 'watched') return done()
-            if (tab === 'later') return (await laterList()).map((l) => ({ item: l.item, time: l.time, key: laterKey(l) }))
-            const both = [...(await left()), ...(await done())]
+            if (tab === 'later') return { tab, list: (await laterList()).map((l) => ({ item: l.item, time: l.time, key: laterKey(l) })) }
+            const asked = tab === 'continue' ? [await left()] : tab === 'watched' ? [await done()] : [await left(), await done()]
+            const failures = asked.flatMap((a) => a.failures)
             // A video can be in both lists (finished once, left part way since): one card, the newer.
             const seen = new Set<string>()
-            return both.sort((a, b) => b.time - a.time).filter((e) => !seen.has(e.key) && !!seen.add(e.key))
+            const list = asked.flatMap((a) => a.entries).sort((a, b) => b.time - a.time).filter((e) => !seen.has(e.key) && !!seen.add(e.key))
+            // Telegram answered for none of them: "could not check" with Try again, not an empty list.
+            if (couldNotCheck(list.length, failures)) throw failures[0]
+            return { tab, list }
         },
     )
+    onBackOnline(() => entries.error && refetch())
+    const read = () => (entries.error ? undefined : entries.latest)
+    // Another tab's cards, still held while this tab loads, are not shown under it.
+    const listed = (): Entry[] => (read()?.tab === tab() ? read()!.list : [])
+    const state = () => tabList({ loading: entries.loading, failed: !!entries.error, answeredFor: read()?.tab ?? null, tab: tab(), count: listed().length })
     // What the account menu used to count in its strip (watching, watched, starred) is said here, once, under the heading.
     const [tallies] = createResource(
         () => watchedTick(),
@@ -121,21 +138,21 @@ export function HistoryPage() {
     const tally = () => (tallies() ? t('profile.summary', { ...tallies()!, starred: starredIds().size }) : '')
     const progress = useProgress()
     const leftOf = useLeft()
-    const days = createMemo(() => byDay(entries.latest ?? []))
+    const days = createMemo(() => byDay(listed()))
     const dayLabels = createMemo(() => days().map((d) => d.label), [] as string[], { equals: sameKeys })
     const dayByLabel = createMemo(() => new Map(days().map((d) => [d.label, d])))
     const toCards = stableCards<Entry, CardData>((e) => ({ ...videoCard(e.item), key: e.key }))
-    const historyCards = createMemo(() => toCards(entries.latest ?? []))
+    const historyCards = createMemo(() => toCards(listed()))
     const cardByKey = createMemo(() => new Map(historyCards().map((c) => [c.key, c])))
-    const entryByKey = createMemo(() => new Map((entries.latest ?? []).map((e) => [e.key, e])))
-    useObservedCovers(() => (entries.latest ?? []).map((e) => e.item))
+    const entryByKey = createMemo(() => new Map((listed()).map((e) => [e.key, e])))
+    useObservedCovers(() => (listed()).map((e) => e.item))
 
     // Select mode: ticks, Select all, Remove (n). On Watch later the ticked lines leave Watch later
     // alone; elsewhere they leave Continue watching and Watched together.
     const [selecting, setSelecting] = createSignal(false)
     const [picked, setPicked] = createSignal<ReadonlySet<string>>(new Set())
     let anchor: string | null = null
-    const order = createMemo(() => (entries.latest ?? []).map((e) => e.key))
+    const order = createMemo(() => (listed()).map((e) => e.key))
     const tv = () => form() === 'tv'
     // Continue watching's own wide cards on a phone, tablet and desktop; every other tab is the space-saving list.
     const continueGrid = () => tab() === 'continue' && form() !== 'tv'
@@ -200,7 +217,7 @@ export function HistoryPage() {
         if (yes) void removeLaterWithUndo(null)
     }
     const playRandom = async () => {
-        const items = (entries.latest ?? []).map((e) => e.item)
+        const items = (listed()).map((e) => e.item)
         if (!items.length) return
         const done = await watchedIds().catch(() => [] as string[])
         await playRandomOf({ scope: randomScope('later', 'all'), items, watched: done, verify: true, open: (path, item) => navigate(path, { state: { video: item } }) }).catch((e) => showToast({ kind: 'error', text: errorText(e) }))
@@ -273,10 +290,16 @@ export function HistoryPage() {
                 </A>
             </nav>
             <Switch>
-                <Match when={entries.loading && !entries.latest}>
+                <Match when={state() === 'loading'}>
                     <p class="muted">{t('common.loading')}</p>
                 </Match>
-                <Match when={!days().length}>
+                <Match when={state() === 'failed'}>
+                    <div class="notice error-notice">
+                        <p class="error" role="alert">{errorText(entries.error)}</p>
+                        <button class="link" type="button" onClick={() => void refetch()}>{t('common.try_again')}</button>
+                    </div>
+                </Match>
+                <Match when={state() === 'empty'}>
                     <EmptyState icon={meta().icon} title={meta().empty()}>
                         <A class="outline-button" href="/chats">{t('browse.go_to_chats')}</A>
                     </EmptyState>

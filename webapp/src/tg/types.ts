@@ -534,6 +534,8 @@ export interface WatchInfo {
     nextCode: string | null
     /** The show's seasons, when it is an episode; empty otherwise. */
     seasons: { number: number; episodes: EpisodeRef[]; covered: number[] }[]
+    /** Older pages of the chat are still unread: a gap in the seasons is not yet known to be missing. */
+    partial?: boolean
     /** Whole-season files of the show ("Season 2 Complete"), listed under their season; `seasonEnd` is set for a span of seasons. */
     packs: { season: number; seasonEnd: number | null; item: VideoItem }[]
     /** Other cards of the chat, newest first, when it is not an episode. */
