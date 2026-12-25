@@ -268,4 +268,30 @@ class SizeLimitRowsSettingsTest {
         waitFor("Reset is gone") { rule.onAllNodes(hasText(L.settingsSizeReset)).fetchSemanticsNodes().isEmpty() }
         rule.onNode(tvRow(L.settingsLargest)).assertIsFocused()
     }
+
+    /** The smallest row folds only at "Any size": a 10 or 25 MB limit is in force and stays in sight. */
+    private fun smallestRowAt(bytes: Long, there: Boolean) {
+        runBlocking { settings.setMinSizeBytes(bytes) }
+        show(tv = false)
+        rule.waitForIdle()
+        val drawn = rule.onAllNodes(hasContentDescription(L.settingsSmallest)).fetchSemanticsNodes().isNotEmpty()
+        assertEquals("the smallest row at $bytes", there, drawn)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w393dp-h4000dp-port-night-xhdpi")
+    fun `at Any size the smallest row is folded`() = smallestRowAt(SizeFilter.FLOOR, there = false)
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w393dp-h4000dp-port-night-xhdpi")
+    fun `at 10 MB the smallest row is drawn`() = smallestRowAt(10 * SizeFilter.MB, there = true)
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w393dp-h4000dp-port-night-xhdpi")
+    fun `at 25 MB the smallest row is drawn`() = smallestRowAt(25 * SizeFilter.MB, there = true)
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w393dp-h4000dp-port-night-xhdpi")
+    fun `at 50 MB the smallest row is drawn`() = smallestRowAt(SizeFilter.CLIP_MIN, there = true)
+
 }

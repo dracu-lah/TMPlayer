@@ -43,9 +43,9 @@ import kotlinx.coroutines.withContext
  * feature up; without a TMDB key of the build's own, the key row says to add one.
  */
 internal fun LazyListScope.onlineMetadataSection(
-    onEditKey: () -> Unit,
-    onEditOmdbKey: () -> Unit,
     toggleModifier: Modifier = Modifier,
+    /** The row that opens Own keys and services, where the two keys are ([onlineMetadataKeys]). */
+    ownKeys: @Composable () -> Unit = {},
 ) {
     if (OnlineMetadata.current == null) return
     sectionTitle { LocalStrings.current.metadataTitle }
@@ -57,9 +57,15 @@ internal fun LazyListScope.onlineMetadataSection(
     switchItem(key = "metadata_search_only_mine") { SearchOnlyMineToggleRow() }
     // The four kinds of skip are one Skip buttons row in Playback now (WP-08); this switch and its
     // privacy line stay with the lookups they ride on.
-    item(key = "metadata_tmdb_key") { MetadataKeyRow(onEditKey) }
-    item(key = "metadata_omdb_key") { OmdbKeyRow(onEditOmdbKey) }
+    item(key = "own_keys") { ownKeys() }
     item(key = "metadata_cache") { MetadataCacheRow() }
+}
+
+/** The viewer's own TMDB and OMDb keys, on Own keys and services. */
+internal fun LazyListScope.onlineMetadataKeys(onEditKey: () -> Unit, onEditOmdbKey: () -> Unit, first: Modifier = Modifier) {
+    if (OnlineMetadata.current == null) return
+    item(key = "metadata_tmdb_key") { MetadataKeyRow(onEditKey, first) }
+    item(key = "metadata_omdb_key") { OmdbKeyRow(onEditOmdbKey) }
 }
 
 @Composable
@@ -136,7 +142,7 @@ private fun SearchOnlyMineToggleRow() {
 }
 
 @Composable
-private fun MetadataKeyRow(onEditKey: () -> Unit) {
+private fun MetadataKeyRow(onEditKey: () -> Unit, modifier: Modifier = Modifier) {
     val s = LocalStrings.current
     val online = OnlineMetadata.current ?: return
     val settings by online.settings.collectAsState()
@@ -149,6 +155,7 @@ private fun MetadataKeyRow(onEditKey: () -> Unit) {
         tint = if (trouble) Tone.caution else Color.Unspecified,
         // The caution tint is the signal while the key is in trouble, so the logo waits.
         service = if (trouble) null else com.tmplayer.ui.components.Service.Tmdb,
+        modifier = modifier,
         onClick = onEditKey,
     )
 }
