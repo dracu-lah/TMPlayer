@@ -181,7 +181,6 @@ class TvChatGridFixesTest {
         assertTrue(headerTo(L.commonRefresh))
         press(Key.DirectionLeft)
         press(Key.DirectionLeft)
-        press(Key.DirectionLeft)
         assertTrue("the remote is on Sort: ${focusedText()}", onSort())
         press(Key.DirectionCenter)
         rule.waitUntil(5_000) { sortMenuOpen() }
@@ -189,7 +188,7 @@ class TvChatGridFixesTest {
     }
 
     @Test
-    fun `the header's focus order is search, favourite, Sort, Play all, Options, Refresh, then Down reaches a tile`() {
+    fun `the header's focus order is search, favourite, Sort, Play all, Refresh, Options, then Down reaches a tile`() {
         show()
         rule.onAllNodes(tileOf(0))[0].requestFocus()
         rule.waitForIdle()
@@ -208,7 +207,7 @@ class TvChatGridFixesTest {
         val playAll = seen.indexOfFirst { it.contains(L.browsePlayAll) }
         val options = seen.indexOfFirst { it.startsWith("Options for") }
         val refresh = seen.indexOfFirst { it.contains(L.commonRefresh) }
-        assertTrue("star, Sort, Play all, Options, Refresh all on the way, in this order: $order", star in 0 until sort && sort < playAll && playAll < options && options < refresh)
+        assertTrue("star, Sort, Play all, Refresh, Options all on the way, in this order: $order", star in 0 until sort && sort < playAll && playAll < refresh && refresh < options)
         press(Key.DirectionDown)
         assertTrue("Down from the header lands on a tile: ${focusedText()}", focusedText().contains("Harbour"))
     }

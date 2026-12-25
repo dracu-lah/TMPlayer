@@ -630,7 +630,8 @@ fun EpisodeRow(
 
 /**
  * A choice of one among a few short labels, as a round chip: a show's quality ("1080p"), with
- * [description] read out for it. Selected chip uses [Tone.selectedFill] / [Tone.onSelected].
+ * [description] read out for it. Selected chip uses [Tone.selectedFill] / [Tone.onSelected], and
+ * [Tone.surfaceHighest] on a television.
  */
 @Composable
 fun CopyChip(
@@ -647,7 +648,12 @@ fun CopyChip(
     val focused by interactions.collectIsFocusVisibleAsState()
     val hovered by interactions.collectIsHoveredAsState()
     val shape = CircleShape
-    val restFill = if (chosen) Tone.selectedFill else Tone.surfaceHigh
+    // A television's focus is the light fill, so the chosen chip there takes the top tonal step instead.
+    val restFill = when {
+        !chosen -> Tone.surfaceHigh
+        tv -> Tone.surfaceHighest
+        else -> Tone.selectedFill
+    }
     val fill = when {
         focused -> Tone.focusFill
         hovered && !tv && enabled -> Tone.hoverOverlay.compositeOver(restFill)
@@ -659,7 +665,7 @@ fun CopyChip(
         fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Medium,
         color = when {
             focused -> Tone.onFocusFill
-            chosen -> Tone.onSelected
+            chosen && !tv -> Tone.onSelected
             else -> Tone.text
         },
         maxLines = 1,
@@ -674,9 +680,7 @@ fun CopyChip(
             .then(if (minTarget) Modifier.minimumInteractiveComponentSize() else Modifier)
             .clip(shape)
             .background(fill)
-            // A chosen chip is filled like a focused one (near enough to read as one on a television),
-            // so under the remote it takes the stroke inside.
-            .focusRing(focused, shape, rest = if (tv && chosen) Tone.focusFill else restFill)
+            .focusRing(focused, shape, rest = restFill)
             .border(1.dp, if (chosen || focused) Color.Transparent else Tone.buttonEdge, shape)
             .padding(horizontal = 14.dp, vertical = if (tv) 8.dp else 6.dp),
     )

@@ -235,6 +235,7 @@ import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.nav.BackHandler
 import com.tmplayer.ui.theme.Caution
 import com.tmplayer.ui.theme.Corner
+import com.tmplayer.ui.theme.IconSize
 import com.tmplayer.ui.theme.Focus
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.Tv
@@ -2177,7 +2178,7 @@ internal fun Header(
         Row(verticalAlignment = Alignment.CenterVertically) {
             // The way out, drawn. The remote's Back key works, but Back is the key stick owners
             // are least sure of, so the screen says it as well.
-            Pill(LocalChatBackLabel.current ?: s.gridBackToChats, TmIcons.ArrowBack, showLabel = false, onClick = onBack)
+            Pill(LocalChatBackLabel.current ?: s.gridBackToChats, TmIcons.ArrowBack, showLabel = false, tipSide = com.tmplayer.ui.components.TipSide.End, onClick = onBack)
             Spacer(Modifier.width(16.dp))
             MediaPreview(
                 miniThumbnail = chatMiniThumbnail,
@@ -2216,7 +2217,7 @@ internal fun Header(
         var headerFocused by remember { mutableStateOf(false) }
         Column(Modifier.onFocusChanged { headerFocused = it.hasFocus }) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
 
@@ -2256,11 +2257,6 @@ internal fun Header(
             )
             onSort?.let { Pill(if (filtered) s.gridFilterOn else s.gridSort, TmIcons.Sort, tintWhenIdle = if (filtered) Tone.accent else Tone.text, showLabel = false, modifier = Modifier.focusRequester(sortField), onClick = it) }
             onPlayAll?.let { Pill(s.browsePlayAll, TmIcons.Play, showLabel = false, onClick = it) }
-            // The options of the tile the remote left, a button for a remote with no Menu key (WP-14).
-            // Its slot is kept from the first frame, so Refresh does not move when the remote first lands on a tile.
-            optionsTarget?.let { target ->
-                OptionsPill(target) { onOptions { val _ = runCatching { (if (onSort != null) sortField else searchField).requestFocus() } } }
-            }
             // Telegram pushes new messages into TDLib's database, but this grid was built from a
             // search that ran when it opened, so a video posted since then needs a fresh search.
             // Icon only, like the refresh on the chat list: a label costs the search field 90dp.
@@ -2277,11 +2273,16 @@ internal fun Header(
                     onRefresh()
                 },
             )
+            // The options of the tile the remote left, a button for a remote with no Menu key (WP-14).
+            // Last, so its slot, empty until the remote has stood on a tile, leaves no hole among the others.
+            optionsTarget?.let { target ->
+                OptionsPill(target) { onOptions { val _ = runCatching { (if (onSort != null) sortField else searchField).requestFocus() } } }
+            }
         }
         if (query.isBlank() && recentSearches.isNotEmpty() && (headerFocused || alwaysShowRecent)) {
             Row(
                 Modifier.padding(top = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(s.gridRecentSearchesLabel, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
@@ -2478,7 +2479,7 @@ internal fun SelectionBar(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -2492,7 +2493,7 @@ internal fun SelectionBar(
             Pill(s.commonCancel, TmIcons.Close, onClick = onCancel)
         }
         androidx.compose.foundation.layout.FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (onDownload != null) Pill(s.gridDownload, TmIcons.Download, onClick = onDownload)
@@ -2737,6 +2738,7 @@ private fun Pill(
     alert: Boolean = false,
     /** What the tip under the pill says while the remote is on it, when it says more than [label]. */
     tip: String = label,
+    tipSide: com.tmplayer.ui.components.TipSide = com.tmplayer.ui.components.TipSide.Below,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
@@ -2755,7 +2757,7 @@ private fun Pill(
 
     // An icon on its own says its name under it while the remote is on it, as the rail's icons do.
     Box {
-        if (!showLabel && !isTouch()) com.tmplayer.ui.components.FocusTip(focused, tip)
+        if (!showLabel && !isTouch()) com.tmplayer.ui.components.FocusTip(focused, tip, side = tipSide)
         Row(
             modifier
                 .graphicsLayer {
@@ -2770,16 +2772,16 @@ private fun Pill(
                 .pressable(interactions, onClick)
                 // Even padding when there are no words, so the pill comes out round rather than as a
                 // wide one with a gap in it.
-                .padding(horizontal = if (showLabel) 16.dp else 13.dp),
+                .padding(horizontal = if (showLabel) 16.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (starred != null) {
-                StarIcon(starred, TmIcons.Star, TmIcons.StarOutline, on = foreground, off = foreground, size = 22.dp)
+                StarIcon(starred, TmIcons.Star, TmIcons.StarOutline, on = foreground, off = foreground, size = IconSize.Standard)
             } else if (spin != null) {
-                com.tmplayer.ui.components.RefreshGlyph(spin, if (showLabel) null else label, Modifier.size(22.dp), tint = foreground)
+                com.tmplayer.ui.components.RefreshGlyph(spin, if (showLabel) null else label, Modifier.size(IconSize.Standard), tint = foreground)
             } else {
-                Icon(icon, contentDescription = if (showLabel) null else label, tint = if (plain && !focused) Tone.muted else foreground, modifier = Modifier.size(22.dp))
+                Icon(icon, contentDescription = if (showLabel) null else label, tint = if (plain && !focused) Tone.muted else foreground, modifier = Modifier.size(IconSize.Standard))
             }
             if (showLabel) {
                 Text(label, style = MaterialTheme.typography.bodyLarge, color = foreground, maxLines = 1)
@@ -2806,7 +2808,7 @@ private fun FullName(name: String, modifier: Modifier = Modifier) {
             .widthIn(max = STRIP_MAX_WIDTH)
             .clip(RoundedCornerShape(Corner.Small))
             .background(Color.Black.copy(alpha = 0.82f))
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         Text(
             name,

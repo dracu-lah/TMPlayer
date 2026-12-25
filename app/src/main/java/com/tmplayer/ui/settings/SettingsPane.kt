@@ -122,6 +122,7 @@ import com.tmplayer.ui.theme.FocusRecipe
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.SettingsHues
 import com.tmplayer.ui.theme.TileHue
+import com.tmplayer.ui.theme.Space
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.Tv
 import com.tmplayer.ui.theme.focusEdge
@@ -517,10 +518,12 @@ private fun RailItem(
         else -> Tone.muted
     }
     val mark = if (focused) Tone.onFocusFill else Tone.accent
+    // At a large font two lines of a name touched the edges of the 48 dp item.
+    val least = if (LocalDensity.current.fontScale >= LARGE_FONT) Space.X12 + Space.X2 else RAIL_ITEM
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = RAIL_ITEM)
+            .heightIn(min = least)
             .focusRequester(requester)
             .onFocusChanged { if (it.isFocused) onFocused() }
             .onPreviewKeyEvent { event ->
@@ -1028,6 +1031,8 @@ internal const val ABOUT_PRIVACY_KEY = "about-privacy"
 
 internal val RAIL_WIDTH = 232.dp
 internal val RAIL_ITEM = 48.dp
+
+private const val LARGE_FONT = 1.3f
 private val RAIL_GAP = 24.dp
 private val HEADER_END_WIDTH = 320.dp
 

@@ -13,7 +13,7 @@
 3 app/src/main/java/com/tmplayer/ui/browse/ChatInfoSheet.kt
 2 app/src/main/java/com/tmplayer/ui/browse/FolderScreen.kt
 8 app/src/main/java/com/tmplayer/ui/browse/HomeCarousel.kt
-24 app/src/main/java/com/tmplayer/ui/browse/MediaGridScreen.kt
+19 app/src/main/java/com/tmplayer/ui/browse/MediaGridScreen.kt
 9 app/src/main/java/com/tmplayer/ui/browse/PhoneSearch.kt
 19 app/src/main/java/com/tmplayer/ui/browse/TouchNav.kt
 6 app/src/main/java/com/tmplayer/ui/browse/TvHeroStack.kt
@@ -54,7 +54,7 @@
 4 ui/src/shared/kotlin/com/tmplayer/ui/about/SupportCards.kt
 3 ui/src/shared/kotlin/com/tmplayer/ui/about/TmdbLogo.kt
 9 ui/src/shared/kotlin/com/tmplayer/ui/auth/QrScanned.kt
-17 ui/src/shared/kotlin/com/tmplayer/ui/browse/AddChatsScreen.kt
+14 ui/src/shared/kotlin/com/tmplayer/ui/browse/AddChatsScreen.kt
 1 ui/src/shared/kotlin/com/tmplayer/ui/browse/ContinueCard.kt
 3 ui/src/shared/kotlin/com/tmplayer/ui/browse/Copies.kt
 4 ui/src/shared/kotlin/com/tmplayer/ui/browse/CopyCards.kt
