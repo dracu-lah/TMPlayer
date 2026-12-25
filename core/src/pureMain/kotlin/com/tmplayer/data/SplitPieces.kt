@@ -294,12 +294,40 @@ object SplitPieces {
     /**
      * Whether [a] and [b] carry one cut name and are not surely one file: two parts of a set, or
      * two episodes whose numbers were cut off. They are never numbered by their place in the chat,
-     * and never folded as copies: a full part's size or two unlike sizes say they may differ.
+     * and never folded as copies.
+     *
+     * One cut name is also the usual shape of two releases of one video ("... 720p x264" and
+     * "... 720p x265" cut alike), so the name and the sizes are not enough: something has to say
+     * parts or episodes. The sizes of a raw cut ([rawCutSizes]), an archive's extension, a season
+     * with no episode to read or two episodes, or a name with no year. Past [CLIPPED_NAME]
+     * characters of stem a video's name cannot have been cut: it came whole from the caption.
      */
-    fun cutTwins(a: MediaItem, b: MediaItem): Boolean =
-        a.sizeBytes > 0 && b.sizeBytes > 0 && (a.durationSec <= 0 || b.durationSec <= 0) &&
-            (a.sizeBytes != b.sizeBytes || BARE_LIMITS.any { a.sizeBytes in it }) &&
-            MediaText.looksCut(a.fileName) && a.fileName.equals(b.fileName, ignoreCase = true)
+    fun cutTwins(a: MediaItem, b: MediaItem): Boolean {
+        if (a.sizeBytes <= 0 || b.sizeBytes <= 0 || (a.durationSec > 0 && b.durationSec > 0)) return false
+        if (a.sizeBytes == b.sizeBytes && BARE_LIMITS.none { a.sizeBytes in it }) return false
+        if (!MediaText.looksCut(a.fileName) || !a.fileName.equals(b.fileName, ignoreCase = true)) return false
+        if (rawCutSizes(a, b)) return true
+        val name = a.fileName.trim()
+        if (name.substringAfterLast('.').lowercase() !in MediaText.VIDEO_EXTENSIONS) return true
+        if (name.lastIndexOf('.') > CLIPPED_NAME) return false
+        val first = a.parsedName
+        val second = b.parsedName
+        if (first.isSeries || second.isSeries) return !oneEpisode(name, first, second)
+        return first.year == null || second.year == null
+    }
+
+    /** Both read as one and the same episode, and the cut did not end in its number. */
+    private fun oneEpisode(name: String, a: ParsedName, b: ParsedName): Boolean =
+        (a.episode != null || a.airDate != null) && a.season == b.season && a.episode == b.episode &&
+            a.airDate == b.airDate && a.seasonEnd == b.seasonEnd && a.lastEpisode == b.lastEpisode && a.episodePart == b.episodePart &&
+            name.substringBeforeLast('.').trimEnd().lastOrNull()?.isDigit() != true
+
+    /** The older file is a full part of an upload limit and the newer one is no larger. */
+    private fun rawCutSizes(a: MediaItem, b: MediaItem): Boolean {
+        val older = if (a.messageId <= b.messageId) a else b
+        val newer = if (older === a) b else a
+        return newer.sizeBytes <= older.sizeBytes && BARE_LIMITS.any { older.sizeBytes in it }
+    }
 
     /** [lookUpCut] gives up, joining nothing, after this long. */
     private const val CUT_LOOKUP_MS = 30_000L

@@ -5,6 +5,7 @@ import com.tmplayer.data.MediaName
 import com.tmplayer.data.MediaText
 import com.tmplayer.json.JSONObject
 import kotlin.math.abs
+import kotlin.concurrent.Volatile
 
 /** Where a poster and an overview came from. Each one is credited where its words appear. */
 enum class MetaProvider(val label: String) {
@@ -92,6 +93,13 @@ data class MetaQuery(
     )
 
     internal var resolveContext: ResolveContext? = null
+        set(value) {
+            field = value
+            keyRead = null
+        }
+
+    /** [cacheKey]'s last answer: every [OnlineMetadata.peek] asks for it, on every grouping. */
+    @Volatile private var keyRead: Pair<String, String>? = null
 
     private fun carrying(ctx: ResolveContext? = resolveContext): MetaQuery = apply {
         if (ctx != null) resolveContext = ctx
@@ -142,7 +150,12 @@ data class MetaQuery(
      * found in Arabic, a poster TMDB named) are asked again rather than kept for months. The
      * audio [languages] (sorted, joined with "-") come last and only when there are some.
      */
-    fun cacheKey(language: String): String = listOfNotNull(
+    fun cacheKey(language: String): String {
+        keyRead?.let { if (it.first == language) return it.second }
+        return keyFor(language).also { keyRead = language to it }
+    }
+
+    private fun keyFor(language: String): String = listOfNotNull(
         kind.name,
         resolveContext?.takeIf { it.edgeOnly }?.prebuilt?.let { "resolve:${it.sig}" } ?: MetaMatch.normalise(title),
         year?.toString().orEmpty(),

@@ -4,6 +4,13 @@ package com.tmplayer.data
 data class TitleMatch(val id: String, val year: Int?)
 
 /**
+ * A film's online match that may join two spellings ([SameTitle.sureFilmOf]): which title, how the
+ * file reads, whether that name is really the title ([named]), and whether the provider's title is
+ * translated, so two file names have to be alike among themselves ([byNames]).
+ */
+data class SureFilm(val id: String, val title: String, val named: Boolean, val byNames: Boolean = false)
+
+/**
  * One card per title when copies of one film differ in the year of their file names ("2017" on
  * three uploads, "2018" on a fourth, or none), and the viewer's own "Same video as...".
  *
@@ -11,6 +18,7 @@ data class TitleMatch(val id: String, val year: Int?)
  * - Years one apart merge when both are matched online to one title. With a match missing on either
  *   side, only for a title of two words or more (so "Holiday 2019" and "Holiday 2020" stay two
  *   videos), when the listing holds no third year of it and every file is named as a release.
+ * - Two spellings of one year are one card when both are surely matched to one title ([joinByMatch]).
  * - A file with no year joins the one dated video of its title: by the same match, or, unmatched,
  *   only for a title of two words or more that no show in the listing goes by.
  * - A cut name with no year ([SeriesShelf.maybeCut]) joins by its own match alone, since what was
@@ -34,7 +42,12 @@ internal object TitleMerge {
     class Claim(val item: MediaItem, val key: String?, val title: String? = null)
 
     /** What [merge] changes: the new key by item id, and the year to show where a file names another. */
-    class Merged(val keys: Map<String, String>, val years: Map<String, Int>) {
+    class Merged(
+        val keys: Map<String, String>,
+        val years: Map<String, Int>,
+        /** The keys two spellings took by their match: what folds under one of them still weighs lengths. */
+        val joined: Set<String> = emptySet(),
+    ) {
         fun key(claim: Claim): String? = keys[claim.item.id] ?: claim.key
 
         /** [item] saying the merged year, where it has one; its copies too, whichever plays. */
@@ -57,13 +70,111 @@ internal object TitleMerge {
         corrections: Map<String, VideoCorrection> = VideoCorrections.current,
         /** For saved records: without a match, only equal known lengths merge. */
         records: Boolean = false,
+        sure: (MediaItem) -> SureFilm? = SameTitle::sureFilmOf,
         match: (MediaItem) -> TitleMatch? = SameTitle::matchOf,
     ): Merged {
         val keys = HashMap<String, String>()
         val years = HashMap<String, Int>()
+        val joined = HashSet<String>()
         mergeYears(claims, corrections, match, records, keys, years)
+        joinByMatch(claims, corrections, sure, records, keys, joined)
         joinByHand(claims, corrections, keys)
-        return if (keys.isEmpty() && years.isEmpty()) NONE else Merged(keys, years)
+        return if (keys.isEmpty() && years.isEmpty()) NONE else Merged(keys, years, joined)
+    }
+
+    /** One "title|year" key of a listing and the match its files give it. */
+    private class Named(val key: String, val files: List<Claim>, val film: SureFilm, val unmerged: Boolean)
+
+    /**
+     * Two spellings of one film: whole keys of one year whose files are surely matched to one title
+     * take one key, the one with the most files. [SameVideo] still weighs lengths, sizes and parts.
+     */
+    private fun joinByMatch(
+        claims: List<Claim>,
+        corrections: Map<String, VideoCorrection>,
+        sure: (MediaItem) -> SureFilm?,
+        records: Boolean,
+        keys: HashMap<String, String>,
+        joined: HashSet<String>,
+    ) {
+        val files = LinkedHashMap<String, MutableList<Claim>>()
+        for (claim in claims) {
+            val key = keys[claim.item.id] ?: claim.key ?: continue
+            if (datedTitle(key)) files.getOrPut(key) { ArrayList(1) } += claim
+        }
+        if (files.size < 2) return
+        for (sameYear in files.keys.groupBy { it.substring(it.indexOf('|')) }.values) {
+            if (sameYear.size < 2) continue
+            val named = sameYear.mapNotNull { named(it, files.getValue(it), corrections, sure) }
+            for (one in named.groupBy { it.film.id }.values) {
+                if (one.size > 1) join(one, records, keys, joined)
+            }
+        }
+    }
+
+    /** A title and a year and nothing after them: no episode, date or numbered part. */
+    private fun datedTitle(key: String): Boolean {
+        val bar = key.indexOf('|')
+        if (bar <= 0 || key.startsWith(EPISODE) || key.startsWith("date:")) return false
+        return key.substring(bar + 1).toIntOrNull() != null
+    }
+
+    /** [key]'s sure match, asking [ASKED] of its files at most; null for none, or for two titles. */
+    private fun named(
+        key: String,
+        files: List<Claim>,
+        corrections: Map<String, VideoCorrection>,
+        sure: (MediaItem) -> SureFilm?,
+    ): Named? {
+        // One file the viewer called a wrong match and the key's match is not believed at all.
+        if (files.any { corrections[it.item.id]?.wrongMatch == true }) return null
+        var found: SureFilm? = null
+        var asked = 0
+        for (claim in files) {
+            if (!movable(claim.item, corrections)) continue
+            val film = sure(claim.item)
+            if (film != null) {
+                if (found != null && found.id != film.id) return null
+                if (found == null || film.named) found = film
+            }
+            if (++asked == ASKED) break
+        }
+        // The rest of the files are only read once there is something to join.
+        val film = found ?: return null
+        return Named(key, files.filter { movable(it.item, corrections) }, film, files.any { corrections[it.item.id]?.unmerged == true })
+    }
+
+    /** Never moved by a match: 18+, set apart, an extra, a numbered part. */
+    private fun movable(item: MediaItem, corrections: Map<String, VideoCorrection>): Boolean {
+        if (item.sensitive || item.extra != null || corrections[item.id]?.separate == true) return false
+        val name = SeriesShelf.episodeOf(item, corrections)
+        return name.extra == null && (name.part == null || item.parts.size > 1)
+    }
+
+    /** Keys matched to one title take one key, where their names allow it. */
+    private fun join(one: List<Named>, records: Boolean, keys: HashMap<String, String>, joined: HashSet<String>) {
+        val sorted = one.filter { it.film.named || it.film.byNames }.sortedWith(compareByDescending<Named> { it.files.size }.thenBy { it.key })
+        val lead = sorted.firstOrNull() ?: return
+        var unmerged = lead.unmerged
+        val held = lead.files.toMutableList()
+        for (other in sorted.drop(1)) {
+            val alike = other.film.named || SameTitle.sameTitleName(other.film.title, lead.film.title, yearAgrees = true, provided = false)
+            // Two keys taken apart by "Not the same video" stay apart.
+            if (!alike || (unmerged && other.unmerged)) continue
+            // Saved records are folded by the key alone, so two cuts are told apart here.
+            if (records && !sameCut(held + other.files)) continue
+            unmerged = unmerged || other.unmerged
+            held += other.files
+            other.files.forEach { keys[it.item.id] = lead.key }
+            joined += lead.key
+        }
+    }
+
+    /** Every known length within a sixth of the longest, as [SameTitle.sameLength] reads two. */
+    private fun sameCut(files: List<Claim>): Boolean {
+        val lengths = files.map { it.item.durationSec }.filter { it > 0 }
+        val longest = lengths.maxOrNull() ?: return true
+        return (longest - lengths.minOf { it }) * 6 <= longest
     }
 
     private fun mergeYears(
@@ -243,4 +354,5 @@ internal object TitleMerge {
     private const val NO_YEAR = -1
     private const val HAND = "same:"
     private const val EQUAL_SEC = 2
+    private const val ASKED = 3
 }

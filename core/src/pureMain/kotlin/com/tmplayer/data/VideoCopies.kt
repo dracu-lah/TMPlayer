@@ -151,7 +151,9 @@ object VideoCopies {
                 !(here.splitPiece?.rarVolume == true && MediaText.looksCut(item.fileName) && item.fileName.equals(here.splitPiece?.base, ignoreCase = true)) &&
                 (playing == null || item.splitPiece?.let { item.chatId to it.key } != playing) &&
                 (item.pieces.isEmpty() || SplitPieces.report(item.pieces).playable > 0) &&
-                (merged.keys[item.id] ?: keyOf(whole(item))) == wanted
+                (merged.keys[item.id] ?: keyOf(whole(item))) == wanted &&
+                // Joined by an online match: another cut or a song under it is no copy.
+                (wanted !in merged.joined || keyOf(whole(item)) == keyOf(self) || SameTitle.sameLength(self, item))
         }
     }
 

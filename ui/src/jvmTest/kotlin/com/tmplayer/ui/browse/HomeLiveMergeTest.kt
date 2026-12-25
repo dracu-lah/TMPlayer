@@ -52,4 +52,14 @@ class HomeLiveMergeTest {
         )
         assertEquals(listOf(kept), (held.rows.single() as HomeRow.Chat).entries)
     }
+
+    @Test
+    fun `a video folded into another card does not come back beside it`() {
+        val gone = film(1, "Night Ferry")
+        val kept = film(2, "Quiet Coast")
+        val card = ShelfEntry.File(kept.copy(versions = listOf(kept, gone)))
+        fun recent(vararg entries: ShelfEntry) = HomeRow.Recent(entries.toList(), loaded = true, starredOnly = true, chatIds = listOf(1L))
+        val merged = HomeLiveMerge.merge(previous = listOf(recent(ShelfEntry.File(gone), ShelfEntry.File(kept))), next = listOf(recent(card)))
+        assertEquals(listOf(card), (merged.rows.single() as HomeRow.Recent).entries)
+    }
 }
