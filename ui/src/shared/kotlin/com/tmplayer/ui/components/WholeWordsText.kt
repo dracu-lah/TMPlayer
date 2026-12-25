@@ -24,6 +24,8 @@ import androidx.compose.ui.unit.takeOrElse
 fun WholeWordsText(text: AnnotatedString, maxLines: Int, modifier: Modifier = Modifier, color: Color = Color.Unspecified) {
     val style = androidx.compose.material3.LocalTextStyle.current
     var scale by remember(text, style) { mutableFloatStateOf(1f) }
+    // The line width the letters last stepped down for: a wider one (a window made larger) starts again.
+    val steppedAt = remember(text, style) { intArrayOf(0) }
     val last = scale <= SMALLEST
     Text(
         text,
@@ -33,7 +35,16 @@ fun WholeWordsText(text: AnnotatedString, maxLines: Int, modifier: Modifier = Mo
         maxLines = if (last) 1 else maxLines,
         softWrap = !last,
         overflow = TextOverflow.Ellipsis,
-        onTextLayout = { if (!last && breaksInsideAWord(it)) scale = (scale - STEP).coerceAtLeast(SMALLEST) },
+        onTextLayout = {
+            val width = it.layoutInput.constraints.maxWidth
+            if (scale < 1f && width > steppedAt[0]) {
+                steppedAt[0] = width
+                scale = 1f
+            } else if (!last && breaksInsideAWord(it)) {
+                steppedAt[0] = width
+                scale = (scale - STEP).coerceAtLeast(SMALLEST)
+            }
+        },
     )
 }
 
