@@ -273,6 +273,8 @@ test.describe('the form', () => {
         await inbox(page, (_n, route) => route.abort('internetdisconnected'))
         await about(page)
         const audit = async (where: string) => {
+            // A window still fading in reads as too faint: the colours are judged once every move has ended.
+            await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getComputedTiming().iterations === Infinity))
             const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()
             expect(result.passes.length, `${where}: axe ran`).toBeGreaterThan(10)
             const bad = result.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')
