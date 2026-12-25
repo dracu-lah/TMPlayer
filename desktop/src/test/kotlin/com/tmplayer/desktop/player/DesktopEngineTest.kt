@@ -16,4 +16,13 @@ class DesktopEngineTest {
             assertEquals("$other", false, DesktopEngine.softwareFor(other, deviceSoftware = false))
         }
     }
+
+    @Test
+    fun `the menu stores a pick only where it differs from the default`() {
+        for (device in listOf(true, false)) for (software in listOf(true, false)) {
+            val pick = DesktopEngine.pickFor(software, device)
+            assertEquals(software == device, pick == null)
+            assertEquals(software, DesktopEngine.softwareFor(pick, device))
+        }
+    }
 }

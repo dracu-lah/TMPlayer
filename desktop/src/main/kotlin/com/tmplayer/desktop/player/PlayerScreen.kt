@@ -1788,16 +1788,16 @@ private class PlayerSession(
                 showFlash(Flash.Kind.Text, if (on) s.playerDownmixOn else s.playerDownmixOff)
             }
             MenuAction.ToggleSoftwareDecoding -> {
-                // mpv applies hwdec in place; kept as the setting, as the downmix is.
+                // This video only: mpv's hwdec in place, the pick remembered for it on this computer;
+                // the device's default stays Settings'.
                 val on = !status.softwareDecoding
                 engine.setSoftwareDecoding(on)
                 // Kept and said only when the engine took it (PB2-20).
                 if (engine.state.value.softwareDecoding == on) {
-                    prefs.update { it.copy(softwareDecoding = on) }
-                    // A pick an earlier build stored for this video would win over the setting on the next open.
                     val video = item
                     if (hasMessage(video)) {
-                        playerScope.launch { val _ = runCatchingCancellable { settings.setVideoEnginePick(video.chatId, video.messageId, null) }.logFailure("PlayerScreen", "settings.setVideoEnginePick") }
+                        val pick = DesktopEngine.pickFor(on, prefs.now.softwareDecoding)
+                        playerScope.launch { val _ = runCatchingCancellable { settings.setVideoEnginePick(video.chatId, video.messageId, pick) }.logFailure("PlayerScreen", "settings.setVideoEnginePick") }
                     }
                     showFlash(Flash.Kind.Text, if (on) s.playerDecoderSoftwareNow else s.playerDecoderHardwareNow)
                 } else {

@@ -212,7 +212,7 @@ internal sealed interface MenuAction {
     data object RotatePicture : MenuAction
     data object ToggleDownmix : MenuAction
 
-    /** Force software decoding from the player (WP-25): mpv's `hwdec` in place, kept as the setting. */
+    /** Force software decoding from the player (WP-25): mpv's `hwdec` in place, remembered for this video only. */
     data object ToggleSoftwareDecoding : MenuAction
 
 
