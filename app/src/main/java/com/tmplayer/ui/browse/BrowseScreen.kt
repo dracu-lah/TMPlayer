@@ -1,5 +1,7 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.lifecycle.compose.LifecycleStartEffect
 import com.tmplayer.data.DetailAction
 import com.tmplayer.data.runCatchingInterruptible
@@ -2810,9 +2812,9 @@ internal fun ChipRow(
     // On a phone one pill slides from chip to chip behind the row (ChipSlider); a television's
     // chips keep their own fills, which its focus colours replace.
     if (touch) {
-        ChipSliderBox(rowModifier) { ChipRowItems(chips, insets, chosen, touch, rtl, Modifier) }
+        ChipSliderBox(rowModifier) { ChipRowItems(chips, insets, chosen, touch, rtl, Modifier, scroll) }
     } else {
-        ChipRowItems(chips, insets, chosen, touch, rtl, rowModifier)
+        ChipRowItems(chips, insets, chosen, touch, rtl, rowModifier, scroll)
     }
 }
 
@@ -2824,6 +2826,7 @@ private fun ChipRowItems(
     touch: Boolean,
     rtl: Boolean,
     modifier: Modifier,
+    scroll: androidx.compose.foundation.ScrollState,
 ) {
     // A chip taken away under the remote (a folder deleted in Telegram) hands the focus to the
     // chip in use rather than to nowhere, where the next key press would start from the top.
@@ -2849,8 +2852,13 @@ private fun ChipRowItems(
                 var size by remember { mutableStateOf(IntSize.Zero) }
                 val margin = with(LocalDensity.current) { insets.end.toPx() }
                 val onScreen = LocalPageOnScreen.current
+                // On a phone, again whenever the chip or the row's room moves under it: back from a
+                // folder the chips before it arrive late and pushed it half past the edge.
+                var place by remember { mutableIntStateOf(0) }
                 if (chip.selected && size != IntSize.Zero && onScreen) {
-                    LaunchedEffect(Unit) {
+                    LaunchedEffect(if (touch) listOf(place, size.width, scroll.maxValue, scroll.viewportSize) else Unit) {
+                        // Once the row has been laid out, or the request finds nothing to scroll.
+                        androidx.compose.runtime.withFrameNanos { }
                         val _ = runCatchingInterruptible { view.bringIntoView(Rect(-margin, 0f, size.width + margin, size.height.toFloat())) }
                     }
                 }
@@ -2859,6 +2867,7 @@ private fun ChipRowItems(
                     Modifier
                         .bringIntoViewRequester(view)
                         .onSizeChanged { size = it }
+                        .onGloballyPositioned { place = it.positionInParent().x.toInt() }
                         .onFocusChanged { state ->
                             // Kept when the chip itself went (keysNow no longer has it), so the effect above moves the focus on.
                             if (state.hasFocus) focusedKey = chip.key else if (focusedKey == chip.key && chip.key in keysNow) focusedKey = null
