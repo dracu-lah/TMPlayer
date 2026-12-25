@@ -232,7 +232,7 @@ class SettingsRowsTvFocusTest {
         rule.waitForIdle()
         assertEquals("answered once, it is gone", 0, rule.onAllNodesWithText("Clear favourites?").fetchSemanticsNodes().size)
         waitFocused("Clear history")
-        assertTrue(runBlocking { settings.favorites.first().isEmpty() })
+        rule.waitUntil(5_000) { runBlocking { settings.favorites.first().isEmpty() } }
         assertEquals(0, rule.onAllNodesWithText("Clear favourites").fetchSemanticsNodes().size)
     }
 
