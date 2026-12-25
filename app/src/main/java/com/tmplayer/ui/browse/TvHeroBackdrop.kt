@@ -27,6 +27,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -242,7 +243,7 @@ internal fun TvHeroPicture(
                             Size(boxW, boxH),
                             alpha = alpha,
                         )
-                        of.art.shapeIn() == HeroShape.Framed -> drawFramed(drawn, of.art, alpha, rtl)
+                        of.art.shapeIn() == HeroShape.Framed -> of.brush?.let { drawFramed(it, drawn, of.art, alpha, rtl) }
                         of.art.shapeIn() == HeroShape.Upright -> {
                             val w = uprightWidth(of.art)
                             drawCrop(drawn, of.art, if (rtl) 0f else width - w, 0f, w, boxH, alpha)
@@ -276,7 +277,10 @@ internal fun TvHeroPicture(
 }
 
 /** One picture of the hero, with the glow that stands for it where the video has none. */
-private class HeroFrame(val art: BackdropArt, val glow: Color)
+private class HeroFrame(val art: BackdropArt, val glow: Color) {
+    /** Made once a picture, not in the draw: a crossfade draws every frame of it. */
+    val brush by lazy(LazyThreadSafetyMode.NONE) { art.picture?.let(::imageBrush) }
+}
 
 /** How a picture stands in the hero: small and framed, upright at the end, or across the box (the glow too). */
 private enum class HeroShape { Framed, Upright, Wide }
@@ -311,7 +315,7 @@ private fun DrawScope.drawCrop(picture: ImageBitmap, art: BackdropArt, left: Flo
 }
 
 /** A small picture as it is, framed at the end over the page colour. */
-private fun DrawScope.drawFramed(picture: ImageBitmap, art: BackdropArt, alpha: Float, rtl: Boolean) {
+private fun DrawScope.drawFramed(brush: ShaderBrush, picture: ImageBitmap, art: BackdropArt, alpha: Float, rtl: Boolean) {
     val w = FRAME_WIDTH.toPx()
     val h = FRAME_HEIGHT.toPx()
     val left = if (rtl) FRAME_END.toPx() else size.width - FRAME_END.toPx() - w
@@ -323,6 +327,6 @@ private fun DrawScope.drawFramed(picture: ImageBitmap, art: BackdropArt, alpha: 
     val srcW = (w / scale).coerceAtMost(picture.width.toFloat())
     val srcH = (h / scale).coerceAtMost(height.toFloat())
     val from = Offset((picture.width - srcW) / 2f, art.cropTop.toFloat())
-    drawRoundedImage(imageBrush(picture), from, Size(srcW, srcH), Offset(left, top), Size(w, h), corner.x, alpha)
+    drawRoundedImage(brush, from, Size(srcW, srcH), Offset(left, top), Size(w, h), corner.x, alpha)
     drawRoundRect(Color.White.copy(alpha = 0.12f * alpha), Offset(left, top), Size(w, h), corner, style = Stroke(1.dp.toPx()))
 }

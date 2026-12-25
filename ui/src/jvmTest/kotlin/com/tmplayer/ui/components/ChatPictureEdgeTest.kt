@@ -56,4 +56,14 @@ class ChatPictureEdgeTest {
             .map { it.name }
         assertEquals("paint a round picture with drawRoundedImage instead", emptyList<String>(), cuts)
     }
+
+    /** A brush built in the draw call is a new shader for every frame of a fade. */
+    @Test
+    fun `no picture brush is made inside a draw call`() {
+        val roots = listOf("src/shared", "src/androidMain", "../app/src/main/java").map(::File)
+        val inline = roots.flatMap { it.walk().filter { file -> file.extension == "kt" } }
+            .filter { "drawRoundedImage(imageBrush(" in it.readText() }
+            .map { it.name }
+        assertEquals("build the brush once per picture", emptyList<String>(), inline)
+    }
 }
