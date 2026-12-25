@@ -36,7 +36,8 @@ class CalmJoinTest {
     fun `the remote's card and all before it stay, and it may take copies in`() {
         assertTrue(CalmJoin.may(old, joined, Guard(tv = true, focused = 1, lastVisible = 3)))
         assertFalse(CalmJoin.may(old, joined, Guard(tv = true, focused = 2, lastVisible = 3)))
-        // The first card may take a later one in too: the remote stays on it (LateShelfTvFocusTest).
+        // The first card may take a later one in too: the remote stays on it, under its new key if the
+        // lead file changed (LateShelfTvFocusTest).
         assertTrue(CalmJoin.may(old, moved, Guard(tv = true, focused = 0)))
         assertFalse(CalmJoin.may(old, moved, Guard(tv = true, focused = 2)))
     }
