@@ -767,6 +767,7 @@
     "auto_saved": "Guardados automáticamente",
     "auto_saved_note": "Los videos guardados automáticamente son los que reprodujiste, conservados para empezar más rápido; los más antiguos se van primero. Conserva uno para mantenerlo.",
     "auto_saved_one_note": "El último video que reprodujiste se guarda para que inicie más rápido; el siguiente toma su lugar. Consérvalo para que no se borre.",
+    "background_restricted": "Android está restringiendo TMPlayer en segundo plano, así que las descargas pueden detenerse al salir de la app. En los ajustes de la app, permite el uso en segundo plano.",
     "cached": "Reproducidos recientemente",
     "cached_detail": "Los videos que reprodujiste se quedan en este dispositivo para empezar al instante. Los más antiguos se van primero cuando superan {size}.",
     "cached_note": "El último video que reprodujiste se queda en este dispositivo para empezar al instante. El siguiente que reproduzcas lo reemplaza.",

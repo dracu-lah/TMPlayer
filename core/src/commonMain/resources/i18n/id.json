@@ -767,6 +767,7 @@
     "auto_saved": "Tersimpan otomatis",
     "auto_saved_note": "Video tersimpan otomatis adalah video yang kamu putar, disimpan agar mulai lebih cepat; yang paling lama dihapus lebih dulu. Simpan satu agar tetap ada.",
     "auto_saved_one_note": "Video terakhir yang Anda putar disimpan agar lebih cepat dimulai; video berikutnya menggantikannya. Simpan untuk mempertahankannya.",
+    "background_restricted": "Android membatasi TMPlayer di latar belakang, jadi unduhan bisa berhenti saat Anda keluar dari aplikasi. Di setelan aplikasi, izinkan penggunaan di latar belakang.",
     "cached": "Baru diputar",
     "cached_detail": "Video yang kamu putar tetap di perangkat ini agar langsung mulai. Yang paling lama dihapus lebih dulu setelah melewati {size}.",
     "cached_note": "Video terakhir yang kamu putar tetap di perangkat ini agar langsung mulai. Video berikutnya yang kamu putar menggantikannya.",

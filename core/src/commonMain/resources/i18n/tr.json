@@ -767,6 +767,7 @@
     "auto_saved": "Otomatik kaydedilen",
     "auto_saved_note": "Otomatik kaydedilen videolar oynattıkların; daha hızlı başlamaları için tutulur, en eskiler önce gider. Tutmak için birini sakla.",
     "auto_saved_one_note": "Son oynattığınız video daha hızlı başlaması için saklanır; sıradaki onun yerini alır. Kalması için onu tutun.",
+    "background_restricted": "Android, TMPlayer'ı arka planda kısıtlıyor; bu yüzden uygulamadan çıkınca indirmeler durabilir. Uygulama ayarlarında arka planda kullanıma izin verin.",
     "cached": "Son oynatılanlar",
     "cached_detail": "Oynattığın videolar anında başlasın diye bu cihazda kalır. {size} sınırını aşınca en eskiler önce gider.",
     "cached_note": "Son oynattığın video anında başlasın diye bu cihazda kalır. Oynattığın bir sonraki video onun yerini alır.",

@@ -767,6 +767,7 @@
     "auto_saved": "Zapisane automatycznie",
     "auto_saved_note": "Automatycznie zapisane wideo to te, które odtwarzałeś, zachowane dla szybszego startu; najstarsze znikają pierwsze. Zachowaj jedno, aby je zatrzymać.",
     "auto_saved_one_note": "Ostatnio odtwarzany film wideo jest przechowywany, aby szybciej się uruchamiał; następny zajmie jego miejsce. Zachowaj go, aby został.",
+    "background_restricted": "Android ogranicza TMPlayer w tle, więc pobieranie może się zatrzymać po wyjściu z aplikacji. W ustawieniach aplikacji zezwól na działanie w tle.",
     "cached": "Ostatnio odtwarzane",
     "cached_detail": "Odtwarzane wideo zostaje na tym urządzeniu, aby startowało od razu. Najstarsze znikają pierwsze, gdy przekroczą {size}.",
     "cached_note": "Ostatnio odtwarzane wideo zostaje na tym urządzeniu, aby startowało od razu. Następne, które odtworzysz, je zastąpi.",

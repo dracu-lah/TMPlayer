@@ -444,6 +444,13 @@ fun DownloadsScreen(
     val unfinished = remember(active) {
         active.filter { it.downloadedBytes > 0 }
     }
+    // BG-1: Android holding the app back in the background is the one thing proven to stop a
+    // download, and only the viewer can lift it. Read again on every return from Settings.
+    var backgroundRestricted by remember { mutableStateOf(backgroundRestricted(context)) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        backgroundRestricted = backgroundRestricted(context)
+        onPauseOrDispose {}
+    }
     val listState = rememberLazyListState()
     // The list's own height, which an empty section's message takes a share of as its least.
     val viewportPx by remember(listState) { derivedStateOf { listState.layoutInfo.viewportSize.height } }
@@ -1174,6 +1181,9 @@ fun DownloadsScreen(
     }
     val pageBody: LazyListScope.() -> Unit = {
         item(key = "storage") { storageCard() }
+        if (touch && backgroundRestricted && active.isNotEmpty()) {
+            item(key = "background-restricted") { BackgroundRestrictedNotice() }
+        }
         // Only while something is on its way: a Downloading heading over nothing is a section to
         // read past on every visit.
         if (active.isNotEmpty()) {
@@ -2001,6 +2011,32 @@ private fun SectionHeading(title: String, action: Pair<String, () -> Unit>? = nu
     ) {
         heading(Modifier.weight(1f))
         androidx.compose.material3.TextButton(onClick = action.second, modifier = Modifier.heightIn(min = 48.dp)) { Text(action.first) }
+    }
+}
+
+private fun backgroundRestricted(context: android.content.Context): Boolean =
+    android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P &&
+        context.getSystemService(android.app.ActivityManager::class.java)?.isBackgroundRestricted == true
+
+/** BG-1: what stops the downloads and the one way to lift it, the app's own page in the system's settings. */
+@Composable
+private fun BackgroundRestrictedNotice() {
+    val context = LocalContext.current
+    Card(Modifier.fillMaxWidth().padding(horizontal = CARD_EDGE, vertical = 4.dp)) {
+        Column(Modifier.padding(start = CARD_PAD, end = CARD_PAD, top = CARD_PAD, bottom = 4.dp)) {
+            Text(L.downloadsBackgroundRestricted, style = MaterialTheme.typography.bodyMedium)
+            TextButton(
+                onClick = {
+                    val page = android.content.Intent(
+                        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.parse("package:${context.packageName}"),
+                    )
+                    val _ = runCatching { context.startActivity(page) }
+                        .logFailure("DownloadsScreen", "startActivity app details")
+                },
+                modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp),
+            ) { Text(L.notifyOpenSettings) }
+        }
     }
 }
 

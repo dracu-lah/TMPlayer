@@ -767,6 +767,7 @@
     "auto_saved": "Salvos automaticamente",
     "auto_saved_note": "Vídeos salvos automaticamente são os que você reproduziu, guardados para começar mais rápido; os mais antigos saem primeiro. Mantenha um para guardá-lo.",
     "auto_saved_one_note": "O último vídeo que você reproduziu fica guardado para começar mais rápido; o próximo toma o lugar dele. Mantenha-o para não perder.",
+    "background_restricted": "O Android está restringindo o TMPlayer em segundo plano, então os downloads podem parar quando você sai do app. Nas configurações do app, permita o uso em segundo plano.",
     "cached": "Reproduzidos recentemente",
     "cached_detail": "Os vídeos que você reproduziu ficam neste dispositivo para começar na hora. Os mais antigos saem primeiro quando passam de {size}.",
     "cached_note": "O último vídeo que você reproduziu fica neste dispositivo para começar na hora. O próximo que você reproduzir o substitui.",

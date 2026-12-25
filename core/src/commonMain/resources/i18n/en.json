@@ -767,6 +767,7 @@
     "auto_saved": "Auto-saved",
     "auto_saved_note": "Auto-saved videos are ones you played, kept for a faster start; the oldest go first. Keep one to hold it.",
     "auto_saved_one_note": "The last video you played is kept for a faster start; the next one takes its place. Keep it to hold it.",
+    "background_restricted": "Android is restricting TMPlayer in the background, so downloads can stop when you leave the app. In the app's settings, allow background use.",
     "cached": "Recently played",
     "cached_detail": "Videos you played stay on this device so they start at once. The oldest go first once they pass {size}.",
     "cached_note": "The last video you played stays on this device so it starts at once. The next one you play replaces it.",

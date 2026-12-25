@@ -767,6 +767,7 @@
     "auto_saved": "Automaticky uloženo",
     "auto_saved_note": "Automaticky uložená videa jsou ta, která jste přehráli, ponechaná pro rychlejší start; nejstarší jdou první. Ponechte si video, aby zůstalo.",
     "auto_saved_one_note": "Poslední přehrané video se uchovává pro rychlejší spuštění; další ho nahradí. Chcete-li ho podržet, ponechte si ho.",
+    "background_restricted": "Android omezuje TMPlayer na pozadí, takže se stahování může po opuštění aplikace zastavit. V nastavení aplikace povolte používání na pozadí.",
     "cached": "Nedávno přehráno",
     "cached_detail": "Videa, která jste přehráli, zůstávají v tomto zařízení, takže začnou hned. Nejstarší jdou první, jakmile přesáhnou {size}.",
     "cached_note": "Poslední přehrané video zůstává v tomto zařízení, takže začne hned. Další přehrané ho nahradí.",

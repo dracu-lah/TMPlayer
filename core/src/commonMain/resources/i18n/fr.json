@@ -767,6 +767,7 @@
     "auto_saved": "Enregistrées automatiquement",
     "auto_saved_note": "Les vidéos enregistrées automatiquement sont celles que vous avez lues, gardées pour démarrer plus vite ; les plus anciennes partent d'abord. Gardez-en une pour la conserver.",
     "auto_saved_one_note": "La dernière vidéo lue est conservée pour démarrer plus vite ; la suivante prend sa place. Gardez-la pour la conserver.",
+    "background_restricted": "Android restreint TMPlayer en arrière-plan : les téléchargements peuvent s'arrêter quand vous quittez l'appli. Dans les paramètres de l'appli, autorisez l'activité en arrière-plan.",
     "cached": "Lues récemment",
     "cached_detail": "Les vidéos que vous avez lues restent sur cet appareil pour démarrer aussitôt. Les plus anciennes partent d'abord au-delà de {size}.",
     "cached_note": "La dernière vidéo lue reste sur cet appareil pour démarrer aussitôt. La prochaine que vous lirez la remplacera.",

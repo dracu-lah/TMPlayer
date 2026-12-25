@@ -767,6 +767,7 @@
     "auto_saved": "Salvati in automatico",
     "auto_saved_note": "I video salvati in automatico sono quelli che hai riprodotto, tenuti per partire più in fretta; i più vecchi vanno via per primi. Tienine uno per conservarlo.",
     "auto_saved_one_note": "L'ultimo video riprodotto viene conservato per un avvio più rapido; il successivo ne prende il posto. Tienilo per conservarlo.",
+    "background_restricted": "Android sta limitando TMPlayer in background, quindi i download possono fermarsi quando esci dall'app. Nelle impostazioni dell'app, consenti l'uso in background.",
     "cached": "Riprodotti di recente",
     "cached_detail": "I video che hai riprodotto restano su questo dispositivo per partire subito. Quando superano {size}, i più vecchi vanno via per primi.",
     "cached_note": "L'ultimo video che hai riprodotto resta su questo dispositivo per partire subito. Il prossimo che riproduci lo sostituisce.",

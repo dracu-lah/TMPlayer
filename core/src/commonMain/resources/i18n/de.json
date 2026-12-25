@@ -767,6 +767,7 @@
     "auto_saved": "Automatisch gespeichert",
     "auto_saved_note": "Automatisch gespeicherte Videos sind die, die du abgespielt hast, für einen schnelleren Start behalten; die ältesten gehen zuerst. Behalte eines, um es zu sichern.",
     "auto_saved_one_note": "Das zuletzt abgespielte Video bleibt für einen schnelleren Start erhalten; das nächste ersetzt es. Behalte es, um es zu sichern.",
+    "background_restricted": "Android schränkt TMPlayer im Hintergrund ein, daher können Downloads anhalten, wenn du die App verlässt. Erlaube in den App-Einstellungen die Nutzung im Hintergrund.",
     "cached": "Zuletzt abgespielt",
     "cached_detail": "Abgespielte Videos bleiben auf diesem Gerät, damit sie sofort starten. Die ältesten gehen zuerst, sobald sie {size} überschreiten.",
     "cached_note": "Das zuletzt abgespielte Video bleibt auf diesem Gerät, damit es sofort startet. Das nächste, das du abspielst, ersetzt es.",

@@ -767,6 +767,7 @@
     "auto_saved": "Tự động lưu",
     "auto_saved_note": "Video tự lưu là những video bạn đã phát, được giữ để khởi động nhanh hơn; video cũ nhất bị xóa trước. Hãy giữ lại một video để giữ nó.",
     "auto_saved_one_note": "Video bạn phát gần nhất được giữ lại để bắt đầu nhanh hơn; video tiếp theo sẽ thay thế nó. Hãy giữ lại nếu muốn lưu.",
+    "background_restricted": "Android đang hạn chế TMPlayer chạy nền, nên quá trình tải xuống có thể dừng khi bạn rời ứng dụng. Trong phần cài đặt ứng dụng, hãy cho phép chạy nền.",
     "cached": "Đã phát gần đây",
     "cached_detail": "Các video bạn đã phát ở lại trên thiết bị này để bắt đầu ngay lập tức. Video cũ nhất bị xóa trước khi vượt quá {size}.",
     "cached_note": "Video bạn phát gần nhất ở lại trên thiết bị này để bắt đầu ngay. Video tiếp theo bạn phát sẽ thay thế nó.",
