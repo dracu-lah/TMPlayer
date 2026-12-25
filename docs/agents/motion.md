@@ -147,7 +147,8 @@ its point, hold for speed starts, a slider meets its end. On the same frame as t
 **Excepted by name** (they show time or work, not a change): spinners, shimmer, progress and buffer bars,
 hold rings, the carousel's filling dot, a refresh glyph, the player loader's slow drift (Full only), drawn
 empty-state art, the found ring. They are linear or have their own length in `Motion.Loops`.
-- The start mark's slider (SL-1): the fill (160 ms) and the fade (from 120, for 160); on the web also 0 to 0.15 in 700 ms before the app runs; `StartFill.kt`, `startLoader.ts`. Android's splash is still.
+- The start mark's slider (SL-1): the fill (160 ms) and the fade (from 120, for 160); on the web also 0 to 0.15 in 700 ms before the app runs; `StartFill.kt`, `startLoader.ts`.
+- Android 12+ splash (SM-1): `drawable-v31/splash_icon_motion.xml`, run by the system, 420 ms: play grows, slider runs to the logo's place. No exit listener, no hold. Still on TV, Android 11 and older, and (`SplashMotion`, from the next start) at Reduce animations. Page: `design/splash-motion-2026-12-25/`. On a device start it from the launcher icon (`adb shell am start` may show no icon); record it and compare cold start with the build before.
 
 ## A new or changed move
 
