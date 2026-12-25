@@ -19,6 +19,7 @@ import { splitName } from '../ui/folderMark'
 import { useFolders } from './FoldersRow'
 import { Card, ContinueCard, stableCards, tileCard, useLeft, useProgress, videoCard, VideoList, watchPath, type CardData } from './VideoList'
 import type { ChatItem, FolderPage, Tile } from '../tg/types'
+import { folderIsEmpty } from '../ui/finalWords'
 
 type Mode = 'open' | 'more' | 'view'
 
@@ -82,7 +83,8 @@ export function Folder() {
     const name = () => (page() ? splitName(page()!.folder.title).name : '')
     const toCards = stableCards<Tile, CardData>((tile) => tileCard(tile, true))
     const cards = createMemo(() => toCards(page()?.tiles ?? []))
-    const empty = () => !!page()?.done && !page()!.tiles.length
+    // A chat that did not answer is said by its own line below, never as an empty folder.
+    const empty = () => folderIsEmpty(page())
     return (
         <>
             {/* The heading below names the page: the bar scrolls away with it, so its pill would only say the name twice. */}

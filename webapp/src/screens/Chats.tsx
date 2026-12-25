@@ -25,6 +25,7 @@ import { FolderIconDialog } from '../ui/FolderArt'
 import { splitName } from '../ui/folderMark'
 import { DEFAULT_FILTERS, filterTiles, KIND_FILTERS, type KindFilter } from '../ui/searchPalette'
 import type { ChatItem, ChatsEvent, Tile } from '../tg/types'
+import { chatListAnswered } from '../ui/finalWords'
 
 /** The app's list rows: one column on a phone, as many 320 px columns as fit from 840. */
 function chatLayout(width: number): GridLayout {
@@ -138,7 +139,7 @@ export function Chats() {
     const cards = createMemo(() => toCards(tiles()))
     const searching = () => !!videoWords() && videos.results.loading
     // Nothing of either kind: the chats ranked, and the videos (where they are asked for) answered with none.
-    const nothing = () => !!query() && !!ranked() && !shown().length && (!videoWords() || (!searching() && !videos.results.error && !!found() && !found()!.tiles.length && !found()!.slowChats))
+    const nothing = () => !!query() && !ranked.loading && !!ranked() && !shown().length && (!videoWords() || (!searching() && !videos.results.error && !!found() && !found()!.tiles.length && !found()!.slowChats))
     const offerOthers = () => !!found() && !searching() && !!found()!.addedOnly && everyChatFor() !== videoWords()
     const fieldHint = () => (folder() ? t('chats.search') : t('search.field_hint'))
     // The first read of the list is a status line too (LS-27), merged with the asked refresh's: one region, Failed first.
@@ -192,7 +193,7 @@ export function Chats() {
             <Show when={folder() && !held.loading && !held.error && !list().length}>
                 <p class="muted">{t('browse.no_chats')}</p>
             </Show>
-            <Show when={!folder() && !chats.loading && !chats.error && !list().length}>
+            <Show when={!folder() && chatListAnswered({ loading: chats.loading, failed: !!chats.error, archiveLoading: archived.loading }) && !list().length}>
                 <Show when={addedGate()?.size === 0 && chats()?.length} fallback={<p class="muted">{t('browse.no_chats')}</p>}>
                     <div class="notice home-none-chosen">
                         <p>{t('browse.no_chats_added')}</p>

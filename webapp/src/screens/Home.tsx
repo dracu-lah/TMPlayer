@@ -36,6 +36,7 @@ import { Card, ContinueCard, tileCard, useLeft, useProgress, useWarmDataCentres,
 import { mergePendingRows, sameKeys } from './stableCards'
 import { form } from '../form'
 import type { HomePage, HomeRow, HomeView, Tile } from '../tg/types'
+import { folderIsEmpty } from '../ui/finalWords'
 
 /** The TV layout's carousel, in the TV chunk (plan 8.5). */
 const TvHero = lazy(() => import('../tv').then((m) => ({ default: m.TvHero })))
@@ -364,18 +365,19 @@ function useFolderRows(folders: () => ChatFolder[]) {
         () => ({ list: wanted(), sizes: `${settings().sizeMin}:${settings().sizeMax}`, seen: watchedTick() }),
         async ({ list }) => {
             const view = list.length ? await folderView() : null
-            return Promise.all(
+            // Folders whose page was read whole and holds nothing: only these are said to have no videos (Home's editor).
+            const empty = new Set<number>()
+            const read = await Promise.all(
                 list.map(async (f): Promise<HomeRow> => {
                     const page = await call('folderPage', [f.id, view!, 'open', false]).catch(() => null)
+                    if (folderIsEmpty(page)) empty.add(f.id)
                     return { ...pageRow(`folder-${f.id}`, 'folder'), folderId: f.id, title: folderRowTitle(f), tiles: page?.tiles.slice(0, ROW_CARDS) ?? [], hasMore: true }
                 }),
             )
+            setEmptyFolders(empty)
+            return read
         },
     )
-    createEffect(() => {
-        const read = rows.latest
-        if (read) setEmptyFolders(new Set(read.filter((r) => !r.tiles.length).map((r) => r.folderId!)))
-    })
     // Heading and grey tiles keep the place until the first answer.
     return createMemo(() => wanted().flatMap((f) => {
         const row = rows.latest?.find((r) => r.folderId === f.id)

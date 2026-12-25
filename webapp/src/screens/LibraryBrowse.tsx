@@ -175,7 +175,7 @@ export function LibraryBrowse() {
                 </Show>
                 <Show when={on() && found.latest}>
                     <p class="muted search-count" role="status">{t('library.count', { count: tally(found.latest!.tiles).videos })}</p>
-                    <Show when={!found.latest!.tiles.length}>
+                    <Show when={!found.loading && !found.latest!.tiles.length}>
                         <p class="muted">{t('library.none')}</p>
                         <button class="outline-button" type="button" onClick={() => set(NO_CHIPS)}>{t('grid.filter_clear')}</button>
                     </Show>

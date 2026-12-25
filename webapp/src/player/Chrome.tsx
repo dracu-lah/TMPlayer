@@ -49,6 +49,7 @@ import { SeekStepper } from './seekStepper'
 import { EndScreen } from './EndScreen'
 import { FrameClock } from './frameStep'
 import { chatDetail, EpisodesPanel, msoneTarget, SpeedSheet, subtitleLine, VolumeControl } from './chrome/menus'
+import { soundList } from '../ui/finalWords'
 
 export { variant }
 
@@ -1253,7 +1254,7 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
                 </Match>
                 <Match when={up() === 'audio'}>
                     <Pick title={t('player.audio')} panel={inPanel()} onBack={panelBack('more')}>
-                        <Show when={c.audios().length} fallback={<Choice text={t('player.no_audio_tracks')} phone={phone()} onClick={() => setSheet(null)} />}>
+                        <Show when={soundList(c.audios().length, waiting()) === 'list'} fallback={<Choice text={soundList(c.audios().length, waiting()) === 'loading' ? t('common.loading') : t('player.no_audio_tracks')} phone={phone()} onClick={() => setSheet(null)} />}>
                             <For each={c.audios()}>
                                 {(tr, i) => (
                                     <Choice
