@@ -134,7 +134,7 @@ fun ChoiceSheet(
                 // Material's 24 dp around a dialog's content; the text buttons at the foot carry
                 // room of their own, so the bottom is less by that much.
                 .padding(top = 24.dp, bottom = if (touch) 16.dp else 24.dp)
-                .padding(horizontal = if (touch) PANEL_PAD_TOUCH else 28.dp),
+                .padding(horizontal = if (touch) PANEL_PAD_TOUCH else 24.dp),
         ) {
             Text(title, style = MaterialTheme.typography.headlineSmall, color = Tone.text)
             if (note != null) {
@@ -402,7 +402,7 @@ fun ColumnScope.ChoiceList(content: @Composable ColumnScope.() -> Unit) {
                     )
                     .verticalScroll(scroll)
                     .padding(vertical = if (touch) 0.dp else Tv.FocusClearance),
-                verticalArrangement = Arrangement.spacedBy(if (touch) 0.dp else 6.dp),
+                verticalArrangement = Arrangement.spacedBy(if (touch) 0.dp else 8.dp),
                 content = content,
             )
         }
@@ -432,7 +432,7 @@ fun ColumnScope.ChoiceLazyList(state: LazyListState, content: LazyListScope.() -
                         .heightIn(max = LocalConfiguration.current.screenHeightDp.dp)
                         .then(if (touch) Modifier.bleed(PANEL_PAD_TOUCH) else Modifier.moreBelow(state, ground, Tone.muted)),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = if (touch) 0.dp else Tv.FocusClearance),
-                    verticalArrangement = Arrangement.spacedBy(if (touch) 0.dp else 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (touch) 0.dp else 8.dp),
                     content = content,
                 )
             }

@@ -1450,7 +1450,7 @@ private class PickScreen(
                     s.pickerFolders,
                     style = MaterialTheme.typography.labelLarge,
                     color = Tone.muted,
-                    modifier = Modifier.padding(start = 14.dp, top = 10.dp, bottom = 2.dp).semantics { heading() },
+                    modifier = Modifier.padding(start = 16.dp, top = 8.dp).semantics { heading() },
                 )
             }
             for (folder in pickable) {
@@ -1520,7 +1520,7 @@ private class PickScreen(
                         else -> false
                     }
                 },
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             val question = ui.asking
             if (question != null) {
