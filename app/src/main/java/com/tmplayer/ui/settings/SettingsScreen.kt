@@ -3253,18 +3253,14 @@ fun SettingsScreen(
                         )
                     }
 
-                    item(key = ABOUT_PRIVACY_KEY) {
+                    // Small print under the card, not a row of it: as the last row its last line touched
+                    // the card's round corners.
+                    settingsNote(key = ABOUT_PRIVACY_KEY) {
                         if (touch) {
-                            Column(Modifier.padding(top = 20.dp, start = 16.dp, end = 16.dp)) {
-                                Text(
-                                    s.settingsPrivacyNote,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = Tone.muted,
-                                )
-                            }
+                            Box(Modifier.padding(top = 8.dp, bottom = 8.dp)) { SettingsNoteText(s.settingsPrivacyNote) }
                         } else {
                             // A remote has no wheel: the paragraph takes the remote, so the rest of it can be read.
-                            TvReadableNote(s.settingsPrivacyNote, key = ABOUT_PRIVACY_KEY, modifier = Modifier.padding(top = 8.dp))
+                            TvReadableNote(s.settingsPrivacyNote, key = ABOUT_PRIVACY_KEY, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp))
                         }
                     }
                 }
