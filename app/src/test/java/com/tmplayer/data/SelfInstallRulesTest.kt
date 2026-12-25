@@ -142,8 +142,8 @@ class SelfInstallRulesTest {
 
     @Test
     fun `a refusal falls back to the question for the viewer, and stops in the background`() {
-        assertEquals(SessionSteps.Next.AskInstead, SessionSteps.next(SessionSteps.Step.SilentRefused, foreground = true))
-        assertEquals(SessionSteps.Next.Finish, SessionSteps.next(SessionSteps.Step.SilentRefused, foreground = false))
+        assertEquals(SessionSteps.Next.AskInstead, SessionSteps.next(SessionSteps.Step.SilentRefused, foreground = true, sdk = 34))
+        assertEquals(SessionSteps.Next.Finish, SessionSteps.next(SessionSteps.Step.SilentRefused, foreground = false, sdk = 34))
         assertTrue(SessionSteps.remembersRefusal(SessionSteps.Step.SilentRefused))
         assertFalse(SessionSteps.remembersRefusal(SessionSteps.Step.Cancelled))
         assertEquals(SessionSteps.Ending.NeedsViewer, SessionSteps.result(SessionSteps.Step.SilentRefused))
@@ -153,8 +153,33 @@ class SelfInstallRulesTest {
 
     @Test
     fun `a dead session goes to the system installer only for the viewer`() {
-        assertEquals(SessionSteps.Next.SystemInstaller, SessionSteps.next(SessionSteps.Step.Dead, foreground = true))
-        assertEquals(SessionSteps.Next.Finish, SessionSteps.next(SessionSteps.Step.Dead, foreground = false))
+        assertEquals(SessionSteps.Next.SystemInstaller, SessionSteps.next(SessionSteps.Step.Dead, foreground = true, sdk = 34))
+        assertEquals(SessionSteps.Next.Finish, SessionSteps.next(SessionSteps.Step.Dead, foreground = false, sdk = 34))
+    }
+
+    @Test
+    fun `a session on Android 12 and later, and on Android 9 only with a profile`() {
+        for (sdk in 31..37) {
+            assertTrue(SilentUpdateRule.usesSession(sdk, hasProfile = false))
+            assertTrue(SilentUpdateRule.usesSession(sdk, hasProfile = true))
+        }
+        assertTrue(SilentUpdateRule.usesSession(28, hasProfile = true))
+        assertFalse(SilentUpdateRule.usesSession(28, hasProfile = false))
+        for (sdk in listOf(23, 26, 27, 29, 30)) assertFalse("API $sdk", SilentUpdateRule.usesSession(sdk, hasProfile = true))
+    }
+
+    @Test
+    fun `below Android 12 a failed session goes to the system installer, a no and a conflict do not`() {
+        for (step in SessionSteps.Step.entries) {
+            val handsOver = step in setOf(
+                SessionSteps.Step.Failed, SessionSteps.Step.Dead,
+                SessionSteps.Step.Storage, SessionSteps.Step.Incompatible,
+            )
+            val next = SessionSteps.next(step, foreground = true, sdk = 28)
+            if (step != SessionSteps.Step.SilentRefused) {
+                assertEquals("$step", if (handsOver) SessionSteps.Next.SystemInstaller else SessionSteps.Next.Finish, next)
+            }
+        }
     }
 
     @Test
@@ -167,7 +192,7 @@ class SelfInstallRulesTest {
         assertEquals(SessionSteps.Ending.Failed, SessionSteps.result(SessionSteps.Step.Failed))
         for (step in SessionSteps.Step.entries) {
             if (step != SessionSteps.Step.SilentRefused && step != SessionSteps.Step.Dead) {
-                assertEquals(SessionSteps.Next.Finish, SessionSteps.next(step, foreground = true))
+                assertEquals(SessionSteps.Next.Finish, SessionSteps.next(step, foreground = true, sdk = 34))
             }
         }
     }

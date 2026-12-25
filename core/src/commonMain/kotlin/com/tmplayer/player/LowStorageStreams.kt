@@ -95,9 +95,9 @@ object LowStorageStreams {
     }
 
     /**
-     * Whether a request from [offset] of [fileId] would delete the file first: only once the disk
-     * holds more than [LowStorageWindow.keepBudget] or is nearly full ([LowStorageWindow.planKeeping]).
-     * Records nothing.
+     * Whether a request from [offset] of [fileId] would delete the file first: only once the file
+     * holds its budget, which grows with the free space ([LowStorageWindow.keepBudget]), or the
+     * disk is nearly full ([LowStorageWindow.planKeeping]). Records nothing.
      */
     @Synchronized
     fun wouldDelete(fileId: Int, offset: Long, size: Long, disk: LowStorageWindow.Disk = LowStorageWindow.Disk()): Boolean {

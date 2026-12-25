@@ -57,6 +57,15 @@ class AfterUpdateTest {
     }
 
     @Test
+    @Config(sdk = [28])
+    fun `a session record on Android 9 brings the app back`() = runBlocking {
+        pending(session = true)
+        AfterUpdate.afterReplace(context)
+        val started = shadowOf(context as android.app.Application).nextStartedActivity
+        assertEquals(com.tmplayer.MainActivity::class.java.name, started?.component?.className)
+    }
+
+    @Test
     fun `the system installer's screen has its own Open, so nothing is posted`() = runBlocking {
         pending(session = false)
         AfterUpdate.afterReplace(context)

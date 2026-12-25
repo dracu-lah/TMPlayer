@@ -582,6 +582,82 @@ class DownloadWindowTest {
     }
 
     @Test
+    fun `the budget grows with the free space, from today's figure to 1_5 GB`() {
+        val least = 2 * w + LowStorageWindow.SLACK_BYTES
+        assertEquals(least, LowStorageWindow.keepBudget(w))
+        assertEquals(least, LowStorageWindow.keepBudget(w, 0, 1_200 * mb))
+        assertEquals(824 * mb, LowStorageWindow.keepBudget(w, 0, 2_048 * mb))
+        assertEquals(LowStorageWindow.MAX_KEEP_BYTES, LowStorageWindow.keepBudget(w, 0, 3_500 * mb))
+        assertEquals(LowStorageWindow.MAX_KEEP_BYTES, LowStorageWindow.keepBudget(w, 0, 200L * 1024 * mb))
+        // The file growing takes from the free space what it adds: the budget stays.
+        for (held in listOf(0L, 100 * mb, 800 * mb, 2_000 * mb)) {
+            assertEquals(824 * mb, LowStorageWindow.keepBudget(w, held, 2_048 * mb - held))
+        }
+    }
+
+    @Test
+    fun `garbage figures never break the budget or the room`() {
+        val least = 2 * w + LowStorageWindow.SLACK_BYTES
+        val max = LowStorageWindow.MAX_KEEP_BYTES
+        for (free in listOf<Long?>(null, -1L, Long.MIN_VALUE, 0L)) {
+            assertEquals(least, LowStorageWindow.keepBudget(w, 0, free))
+        }
+        assertEquals(least, LowStorageWindow.keepBudget(w, Long.MIN_VALUE, 0))
+        assertEquals(max, LowStorageWindow.keepBudget(w, Long.MAX_VALUE, Long.MAX_VALUE))
+        assertEquals(max, LowStorageWindow.keepBudget(w, 0, Long.MAX_VALUE))
+        assertEquals(LowStorageWindow.SLACK_BYTES, LowStorageWindow.keepBudget(Long.MIN_VALUE))
+        assertTrue(LowStorageWindow.keepBudget(Long.MAX_VALUE, 0, Long.MAX_VALUE) > 0)
+        assertTrue(LowStorageWindow.room(w, Long.MIN_VALUE, Long.MIN_VALUE) >= 0)
+        assertEquals(0L, LowStorageWindow.room(w, Long.MAX_VALUE, Long.MAX_VALUE))
+    }
+
+    @Test
+    fun `open and five far seeks, each loaded in full, delete nothing from 4 GB free`() {
+        for (free in listOf(2_048 * mb, 4_096 * mb, 50L * 1024 * mb)) {
+            var ranges = emptyList<LowStorageWindow.Range>()
+            var held = 0L
+            var deletes = 0
+            for (at in 0..5) {
+                val disk = LowStorageWindow.Disk(held = held, free = free - held)
+                val request = LowStorageWindow.planKeeping(ranges, at * 600 * mb, film, w, disk = disk)
+                if (request.deleteFirst) {
+                    deletes++
+                    held = 0
+                }
+                ranges = request.ranges
+                held += request.limit
+                assertTrue("free ${free / mb}", free - held >= CacheShelf.HEADROOM_BYTES)
+            }
+            assertEquals("free ${free / mb}", if (free >= 4_096 * mb) 0 else 1, deletes)
+        }
+    }
+
+    @Test
+    fun `a roll with no room asks once, near the end, and the video never runs dry`() {
+        val id = 4343
+        LowStorageStreams.allow(id, 64 * mb)
+        try {
+            val end = LowStorageStreams.plan(id, 0, film)!!.limit
+            var requests = 0
+            var at = end - 17 * mb
+            var request: LowStorageWindow.Request? = null
+            while (request?.deleteFirst != true) {
+                assertTrue("dry at ${at / mb} MB", at < end)
+                if (LowStorageStreams.rollDue(id, at, film)) {
+                    val from = LowStorageWindow.rollStart(at)
+                    val disk = LowStorageWindow.Disk(held = end, free = 400 * mb, ready = end - from)
+                    request = LowStorageStreams.plan(id, from, film, roll = true, disk = disk)
+                    requests++
+                }
+                at += mb / 4
+            }
+            assertEquals(1, requests)
+        } finally {
+            LowStorageStreams.revoke(id)
+        }
+    }
+
+    @Test
     fun `over budget a played file may be deleted again`() {
         val huge = listOf(r(0, 2 * w + LowStorageWindow.SLACK_BYTES))
         assertTrue(LowStorageWindow.planKeeping(huge, 700 * mb, film, w, roll = true).deleteFirst)

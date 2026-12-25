@@ -51,7 +51,9 @@ class LowStorageSimulationTest {
                 "$where: ${free / mb} MB free, adds ${adds / mb}, holds ${worst / mb}",
                 adds == 0L || free - adds >= floor || worst <= LowStorageWindow.MIN_WINDOW_BYTES + 2 * mb,
             )
-            assertTrue("$where: holds ${worst / mb}", worst <= LowStorageWindow.keepBudget(window) + 2 * mb)
+            val budget = LowStorageWindow.keepBudget(window, held, free)
+            assertTrue("$where: holds ${worst / mb}, budget ${budget / mb}", worst <= maxOf(budget, held) + 2 * mb)
+            assertTrue("$where: holds ${worst / mb}", worst <= LowStorageWindow.MAX_KEEP_BYTES + 2 * mb)
         }
 
         fun ask(offset: Long, roll: Boolean = false) {
@@ -64,7 +66,7 @@ class LowStorageSimulationTest {
                 assertTrue("$where: second delete for one seek", ++deletesThisSeek <= 1)
                 totals.deletes++
                 val fresh = minOf(window, size - offset) - ready(offset)
-                assertTrue("$where: deleted with room to spare", held == 0L || held + fresh > LowStorageWindow.keepBudget(window) || free - fresh < floor)
+                assertTrue("$where: deleted with room to spare", held == 0L || held + fresh > LowStorageWindow.keepBudget(window, held, free) || free - fresh < floor)
                 real = emptyList()
             }
             ranges = request.ranges
@@ -143,7 +145,7 @@ class LowStorageSimulationTest {
     @Test
     fun `random play keeps the disk, the held bytes and the next bytes`() {
         val totals = Totals()
-        for (free in listOf(300 * mb, 500 * mb, 2_048 * mb, 50 * 1024 * mb)) {
+        for (free in listOf(300 * mb, 500 * mb, 1_200 * mb, 2_048 * mb, 3_072 * mb, 50 * 1024 * mb)) {
             for (size in listOf(700 * mb, 12 * 1024 * mb)) {
                 for (seed in 0 until 4) {
                     val model = Model(free, size, seed, totals)
@@ -152,7 +154,7 @@ class LowStorageSimulationTest {
                 }
             }
         }
-        println("simulation: 96000 steps, ${totals.requests} requests, ${totals.deletes} deletes, ${totals.probes} probes, longest wait ${totals.longestWait}")
+        println("simulation: 144000 steps, ${totals.requests} requests, ${totals.deletes} deletes, ${totals.probes} probes, longest wait ${totals.longestWait}")
         assertTrue(totals.deletes > 0 && totals.probes > 0)
     }
 }
