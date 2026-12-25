@@ -14,6 +14,7 @@
    and to are [month, day], both included, and may cross the year's end. script is loaded only while
    its event runs. ?event=<name> shows any of them on any day. */
 var tmEvents = [
+  { name: 'newyear', from: [12, 31], to: [1, 2], script: '/newyear.js' },
   { name: 'christmas', from: [12, 1], to: [1, 6], hat: '/seasonal/xmas-hat.svg', script: '/snow.js' },
   { name: 'none' }
 ];
