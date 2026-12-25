@@ -113,7 +113,8 @@ class WholeSeriesTest {
     @Test
     fun `a search that could not run says so, and one still running does not`() = runBlocking {
         WholeSeries.floor = 0
-        val opened = show(all.take(7))
+        // A chat of its own: what is read whole is kept for the run, and the other tests share chat 7.
+        val opened = show(all.take(7).map { it.copy(chatId = 99) })
         assertTrue(WholeSeries.starting(opened).reading)
         val folds = ArrayList<WholeSeries.Whole>()
         val offline = WholeSeries.read(opened, fetcher(all, offlineAt = 3), onFold = { folds += it })
