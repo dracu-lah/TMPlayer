@@ -156,8 +156,11 @@ class DetailSlideUpTest {
 
     @Test
     fun aPressOnTheCarouselRisesTheSameSheetAndBackSendsItDown() {
-        val video = sampleItem()
+        // A named release of a film's size: the carousel passes anything less over.
+        val name = "Night.Train.2019.1080p.WEB-DL.mkv"
+        val video = sampleItem(title = name).copy(fileName = name, sizeBytes = 1_200_000_000)
         val picks = HomeFeatured.pick(SeriesShelf.arrange(listOf(video)))
+        assertTrue("the carousel has a page to press", picks.isNotEmpty())
         var opened by mutableStateOf(false)
 
         rule.setContent {
