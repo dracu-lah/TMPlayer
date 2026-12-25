@@ -19,6 +19,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.indication
@@ -1540,20 +1541,7 @@ private fun AccountMenu(
             exit = fadeOut(Motion.leave(Motion.Role.Small, popover)) +
                 if (popover == Effects.Full) scaleOut(Motion.leave(Motion.Role.Small, popover), targetScale = Motion.SmallFrom, transformOrigin = origin) else ExitTransition.None,
         ) {
-            // A card as wide as three tiles need: the tiles' labels and counts do not break in two.
-            val widest = POPOVER_WIDTH * LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
-            Box(
-                Modifier
-                    .widthIn(max = widest)
-                    .shadow(BAR_SHADOW, POPOVER_SHAPE)
-                    .clip(POPOVER_SHAPE)
-                    .background(FloatingTone.dialog)
-                    .border(floatingBorder(), POPOVER_SHAPE)
-                    .then(escape)
-                    // Taps inside the card stay inside it rather than reaching the scrim.
-                    .swallowClicks()
-                    .verticalScroll(rememberScrollState()),
-            ) { content() }
+            AccountPopoverCard(escape, content)
             LaunchedEffect(Unit) {
                 if (keyboard()) {
                     androidx.compose.runtime.withFrameNanos { }
@@ -1562,6 +1550,29 @@ private fun AccountMenu(
             }
         }
     }
+}
+
+/**
+ * The card the account menu stands in beside a rail: as wide as its longest label wants on one line
+ * (three tiles of "Favourites" broke inside the word in a fixed 208 dp, phone round of build 17), no
+ * wider than the room, and scrolling where it is taller than the room.
+ */
+@Composable
+internal fun AccountPopoverCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val scale = LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
+    Box(
+        Modifier
+            .widthIn(min = POPOVER_WIDTH * scale, max = POPOVER_WIDEST * scale)
+            .width(IntrinsicSize.Max)
+            .shadow(BAR_SHADOW, POPOVER_SHAPE)
+            .clip(POPOVER_SHAPE)
+            .background(FloatingTone.dialog)
+            .border(floatingBorder(), POPOVER_SHAPE)
+            .then(modifier)
+            // Taps inside the card stay inside it rather than reaching the scrim.
+            .swallowClicks()
+            .verticalScroll(rememberScrollState()),
+    ) { content() }
 }
 
 /**
@@ -1674,7 +1685,8 @@ private fun AccountMenuHead(
         ) {
             androidx.compose.runtime.key(profile?.id) { AccountPicture(account, profile, size = ACCOUNT_HEAD_PICTURE) }
             Column(Modifier.weight(1f)) {
-                Text(name, style = MaterialTheme.typography.titleMedium, color = Tone.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                // One line: a name of one word broke inside it on two ("nevil.de / v").
+                Text(name, style = MaterialTheme.typography.titleMedium, color = Tone.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (username != null) {
                     Text("@$username", style = MaterialTheme.typography.bodyMedium, color = Tone.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -1851,6 +1863,7 @@ internal const val BAR_PILL_TAG = "bar-pill"
 internal const val BAR_SEARCH_TAG = "bar-search"
 internal val BAR_SHADOW = com.tmplayer.ui.theme.Floating.Shadow
 private val POPOVER_WIDTH = 208.dp
+private val POPOVER_WIDEST = 360.dp
 internal val POPOVER_ROW = 48.dp
 
 /** The popover's rows before the divider: the three lists; Settings and Update come after it. */
