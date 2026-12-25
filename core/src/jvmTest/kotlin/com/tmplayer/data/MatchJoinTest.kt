@@ -121,7 +121,8 @@ class MatchJoinTest {
         val one = file(1, "Harbour.2019.Part.1.mkv")
         val two = file(2, "Harbour.2019.Part.2.mkv")
         matched(one, two, full)
-        assertCards(3, listOf(one, two, full))
+        // Home, folders and Search: the chat page stacks the parts into one tile of their own.
+        assertEquals(3, SameTitle.dedupe(listOf(one, two, full).map { ShelfEntry.File(it) }).size)
     }
 
     @Test
