@@ -1896,6 +1896,8 @@
     "no_recovery_body": "没有恢复邮箱：重置会永久删除所有聊天。最好在仍已登录的设备上更改密码。",
     "no_recovery_help": "没有恢复邮箱。请在已登录设备的 Telegram 中更改（“隐私和安全”）。帮助：telegram.org/faq",
     "no_recovery_title": "忘记密码了？",
+    "number_long": "对于该国家代码，此号码似乎太长。请在发送前检查。",
+    "number_short": "对于该国家代码，此号码似乎太短。请在发送前检查。",
     "password": "密码",
     "password_blurb": "你的 Telegram 账号设有密码。请输入密码以完成登录。",
     "password_hint": "提示：{hint}",

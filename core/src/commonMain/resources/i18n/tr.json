@@ -1896,6 +1896,8 @@
     "no_recovery_body": "Kurtarma e-postası yok: sıfırlama tüm sohbetleri kalıcı olarak siler. Parolayı oturumu hâlâ açık bir cihazdan değiştirmek daha iyi.",
     "no_recovery_help": "Kurtarma e-postası yok. Oturumu açık bir cihazda Telegram'dan değiştir (Gizlilik ve Güvenlik). Yardım: telegram.org/faq",
     "no_recovery_title": "Parolanı mı unuttun?",
+    "number_long": "Bu numara ülke koduna göre çok uzun görünüyor. Göndermeden önce kontrol edin.",
+    "number_short": "Bu numara ülke koduna göre çok kısa görünüyor. Göndermeden önce kontrol edin.",
     "password": "Parola",
     "password_blurb": "Telegram hesabının bir parolası var. Oturum açmayı tamamlamak için gir.",
     "password_hint": "İpucu: {hint}",

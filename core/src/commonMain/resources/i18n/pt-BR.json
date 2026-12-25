@@ -1896,6 +1896,8 @@
     "no_recovery_body": "Sem e-mail de recuperação: uma redefinição apaga todos os chats para sempre. Melhor alterar a senha em um dispositivo ainda conectado.",
     "no_recovery_help": "Sem e-mail de recuperação. Altere no Telegram em um dispositivo conectado (Privacidade e segurança). Ajuda: telegram.org/faq",
     "no_recovery_title": "Esqueceu a senha?",
+    "number_long": "Este número parece longo demais para o código do país. Confira antes de enviar.",
+    "number_short": "Este número parece curto demais para o código do país. Confira antes de enviar.",
     "password": "Senha",
     "password_blurb": "Sua conta do Telegram tem uma senha. Digite-a para concluir o login.",
     "password_hint": "Dica: {hint}",

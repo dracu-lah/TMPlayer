@@ -84,6 +84,16 @@ object SignInWords {
     /** [numberSent] in its sentence, the number held left to right in a right to left language. */
     fun sentLine(number: String): String = L.errorsPhoneSent("\u2066$number\u2069")
 
+    /** A hint that [national] looks too short or too long for [dial] ([PhoneRules.lengthHint]), or null. */
+    fun lengthLine(dial: String, national: String): String? {
+        val hint = PhoneRules.lengthHint(dial, national)
+        return when {
+            hint < 0 -> L.loginNumberShort
+            hint > 0 -> L.loginNumberLong
+            else -> null
+        }
+    }
+
     /**
      * The line that stands where the resend button would, when TDLib offers no other way to send
      * the code: the row is never just gone, it says what is left to do. Null when it can be sent

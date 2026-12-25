@@ -505,6 +505,9 @@ export function SignIn() {
                         <Show when={dial() && sentNat()}>
                             <p class="phone-sent">{t('errors.phone_sent', { number: `\u2066${sentShown()}\u2069` })}</p>
                         </Show>
+                        <Show when={phoneRules.lengthHint(dial(), sentNat())}>
+                            {(hint) => <p class="phone-sent">{t(hint() < 0 ? 'login.number_short' : 'login.number_long')}</p>}
+                        </Show>
                         <Show when={tv}>
                             <Suspense><Keypad label={t('login.phone_number')} onDigit={padDigit} onDelete={padDelete} /></Suspense>
                         </Show>

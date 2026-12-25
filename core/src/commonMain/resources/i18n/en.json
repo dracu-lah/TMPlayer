@@ -1896,6 +1896,8 @@
     "no_recovery_body": "No recovery email: a reset deletes all chats for good. Better change the password on a device still signed in.",
     "no_recovery_help": "No recovery email. Change it in Telegram on a signed-in device (Privacy and Security). Help: telegram.org/faq",
     "no_recovery_title": "Forgot your password?",
+    "number_long": "This number looks too long for its country code. Check it before sending.",
+    "number_short": "This number looks too short for its country code. Check it before sending.",
     "password": "Password",
     "password_blurb": "Your Telegram account has a password. Enter it to finish signing in.",
     "password_hint": "Hint: {hint}",

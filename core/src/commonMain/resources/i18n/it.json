@@ -1896,6 +1896,8 @@
     "no_recovery_body": "Nessuna email di recupero: un ripristino elimina tutte le chat per sempre. Meglio cambiare la password da un dispositivo ancora connesso.",
     "no_recovery_help": "Nessuna email di recupero. Cambiala in Telegram da un dispositivo connesso (Privacy e sicurezza). Aiuto: telegram.org/faq",
     "no_recovery_title": "Hai dimenticato la password?",
+    "number_long": "Questo numero sembra troppo lungo per il suo prefisso. Controllalo prima di inviare.",
+    "number_short": "Questo numero sembra troppo corto per il suo prefisso. Controllalo prima di inviare.",
     "password": "Password",
     "password_blurb": "Il tuo account Telegram ha una password. Inseriscila per completare l'accesso.",
     "password_hint": "Suggerimento: {hint}",

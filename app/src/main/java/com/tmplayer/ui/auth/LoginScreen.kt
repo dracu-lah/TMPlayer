@@ -401,6 +401,9 @@ private fun PhonePane(
         // The field is the number as sent, so the line only appears when the two differ.
         below = {
             if (sent != number) NumberSentLine(SignInWords.numberSent(sent, countries, sentPattern))
+            PhoneCountries.splitInternational(sent, countries)?.let { (dial, national) ->
+                SignInWords.lengthLine(dial, national)?.let { NumberHintLine(it) }
+            }
         },
         submitLabel = s.loginSendCode,
         busyLabel = s.loginSendingCode,
@@ -571,6 +574,7 @@ private fun TouchPhonePane(
 
         if (country != null && entry.sentNational.isNotEmpty()) {
             NumberSentLine(SignInWords.numberSent(entry.full, countries, sentPattern))
+            SignInWords.lengthLine(entry.dial, entry.sentNational)?.let { NumberHintLine(it) }
         }
 
         if (error != null) {
@@ -602,8 +606,13 @@ private fun TouchPhonePane(
 /** The quiet line under the number fields: exactly the digits Telegram is about to be sent. */
 @Composable
 private fun NumberSentLine(number: String) {
+    NumberHintLine(SignInWords.sentLine(number))
+}
+
+@Composable
+private fun NumberHintLine(line: String) {
     Text(
-        SignInWords.sentLine(number),
+        line,
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

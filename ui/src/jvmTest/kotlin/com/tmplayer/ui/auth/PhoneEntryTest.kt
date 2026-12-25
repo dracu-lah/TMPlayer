@@ -268,4 +268,13 @@ class PhoneEntryTest {
             }
         }
     }
+
+    @Test
+    fun `a length hint only where the usual length is known`() {
+        assertEquals(-1, PhoneRules.lengthHint("880", "170000000"))
+        assertEquals(0, PhoneRules.lengthHint("880", "1700000000"))
+        assertEquals(1, PhoneRules.lengthHint("880", "17000000000"))
+        assertEquals(0, PhoneRules.lengthHint("91", "90"))
+        assertEquals(0, PhoneRules.lengthHint("49", "170000000000"))
+    }
 }

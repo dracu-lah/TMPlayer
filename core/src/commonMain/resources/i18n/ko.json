@@ -1896,6 +1896,8 @@
     "no_recovery_body": "복구 이메일이 없어요. 초기화하면 모든 채팅이 영구적으로 삭제돼요. 아직 로그인된 기기에서 비밀번호를 바꾸는 편이 나아요.",
     "no_recovery_help": "복구 이메일이 없어요. 로그인된 기기의 Telegram에서 설정하세요(개인정보 및 보안). 도움말: telegram.org/faq",
     "no_recovery_title": "비밀번호를 잊으셨나요?",
+    "number_long": "이 국가 번호에 비해 번호가 너무 긴 것 같습니다. 보내기 전에 확인하세요.",
+    "number_short": "이 국가 번호에 비해 번호가 너무 짧은 것 같습니다. 보내기 전에 확인하세요.",
     "password": "비밀번호",
     "password_blurb": "Telegram 계정에 비밀번호가 설정돼 있어요. 입력하면 로그인이 완료돼요.",
     "password_hint": "힌트: {hint}",

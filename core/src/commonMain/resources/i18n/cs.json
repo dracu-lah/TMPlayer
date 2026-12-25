@@ -1896,6 +1896,8 @@
     "no_recovery_body": "Bez e-mailu pro obnovení reset navždy smaže všechny chaty. Raději změňte heslo v zařízení, které je stále přihlášené.",
     "no_recovery_help": "Bez e-mailu pro obnovení. Změňte ho v Telegramu na přihlášeném zařízení (Soukromí a zabezpečení). Nápověda: telegram.org/faq",
     "no_recovery_title": "Zapomněli jste heslo?",
+    "number_long": "Na tuto předvolbu země vypadá číslo příliš dlouhé. Před odesláním ho zkontrolujte.",
+    "number_short": "Na tuto předvolbu země vypadá číslo příliš krátké. Před odesláním ho zkontrolujte.",
     "password": "Heslo",
     "password_blurb": "Váš účet na Telegramu má heslo. Zadejte ho a dokončete přihlášení.",
     "password_hint": "Nápověda: {hint}",

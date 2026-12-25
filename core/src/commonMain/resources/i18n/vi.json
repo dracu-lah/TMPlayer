@@ -1896,6 +1896,8 @@
     "no_recovery_body": "Không có email khôi phục: đặt lại sẽ xóa vĩnh viễn mọi cuộc trò chuyện. Tốt hơn hãy đổi mật khẩu trên một thiết bị vẫn đang đăng nhập.",
     "no_recovery_help": "Không có email khôi phục. Hãy đổi nó trong Telegram trên một thiết bị đang đăng nhập (Quyền riêng tư và Bảo mật). Trợ giúp: telegram.org/faq",
     "no_recovery_title": "Quên mật khẩu?",
+    "number_long": "Số này có vẻ quá dài so với mã quốc gia. Hãy kiểm tra trước khi gửi.",
+    "number_short": "Số này có vẻ quá ngắn so với mã quốc gia. Hãy kiểm tra trước khi gửi.",
     "password": "Mật khẩu",
     "password_blurb": "Tài khoản Telegram của bạn có mật khẩu. Hãy nhập để hoàn tất đăng nhập.",
     "password_hint": "Gợi ý: {hint}",

@@ -1896,6 +1896,8 @@
     "no_recovery_body": "Brak e-maila odzyskiwania: reset usuwa wszystkie czaty na zawsze. Lepiej zmień hasło na urządzeniu, na którym nadal jesteś zalogowany.",
     "no_recovery_help": "Brak e-maila odzyskiwania. Zmień go w Telegramie na zalogowanym urządzeniu (Prywatność i bezpieczeństwo). Pomoc: telegram.org/faq",
     "no_recovery_title": "Nie pamiętasz hasła?",
+    "number_long": "Ten numer wygląda na zbyt długi dla tego kierunkowego kraju. Sprawdź go przed wysłaniem.",
+    "number_short": "Ten numer wygląda na zbyt krótki dla tego kierunkowego kraju. Sprawdź go przed wysłaniem.",
     "password": "Hasło",
     "password_blurb": "Twoje konto Telegram ma hasło. Wpisz je, aby dokończyć logowanie.",
     "password_hint": "Podpowiedź: {hint}",

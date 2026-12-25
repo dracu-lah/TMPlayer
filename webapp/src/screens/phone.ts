@@ -64,6 +64,24 @@ const WHOLE: Record<string, RegExp> = {
     '380': /^[1-9]\d{8}$/, '880': /^1\d{9}$/, '966': /^5\d{8}$/, '971': /^5\d{8}$/,
 }
 
+/** How long a whole national number usually is, where that is steady (PhoneRules.LENGTHS). */
+const LENGTHS: Record<string, [number, number]> = {
+    '1': [10, 10], '7': [10, 10], '20': [8, 10], '33': [9, 9], '34': [9, 9], '44': [9, 10],
+    '48': [9, 9], '55': [10, 11], '61': [9, 9], '86': [10, 11], '90': [10, 10], '91': [10, 10],
+    '92': [9, 10], '98': [10, 10], '380': [9, 9], '880': [10, 10], '966': [9, 9], '971': [8, 9],
+}
+
+/**
+ * A hint only, never a block: -1 when `nat` (as sent) looks too short for `dial`, 1 when too long,
+ * 0 when it fits or nothing is known. Short is only said once the number can be sent.
+ */
+export function lengthHint(dial: string, nat: string): -1 | 0 | 1 {
+    const usual = LENGTHS[dial]
+    if (!usual) return 0
+    if (nat.length > usual[1]) return 1
+    return nat.length < usual[0] && (dial + nat).length >= MIN_DIGITS ? -1 : 0
+}
+
 /**
  * The national digits to send for `dial`: the calling code typed or autofilled again without its
  * "+" dropped when a whole number follows it, the trunk prefix (0, and Russia's 8) dropped.

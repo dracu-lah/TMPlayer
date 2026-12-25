@@ -456,6 +456,7 @@ private fun PhonePane(wrong: Boolean, initial: String?, onBack: (() -> Unit)?) {
     // The quiet line under the fields: exactly the digits Telegram is about to be sent.
     if (country != null && entry.sentNational.isNotEmpty()) {
         Text(SignInWords.sentLine(SignInWords.numberSent(entry.full, countries, sentPattern)), color = Tone.muted)
+        SignInWords.lengthLine(entry.dial, entry.sentNational)?.let { Text(it, color = Tone.muted) }
     }
     PressButton(onClick = { submit() }, enabled = !request.busy && ready, modifier = Modifier.fillMaxWidth()) {
         Text(if (request.busy) s.signinSending else s.signinNext)
