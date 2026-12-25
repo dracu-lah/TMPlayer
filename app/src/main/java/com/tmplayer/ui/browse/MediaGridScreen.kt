@@ -3136,16 +3136,29 @@ internal fun VideoListRow(
             overflow = TextOverflow.Ellipsis,
         )
         // Accent while there is a place to go back to, as a show's row marks its progress.
-        val facts = compactRowMeta(chatTitle, detail)
-        if (facts.isNotEmpty()) {
-            Text(
-                facts,
-                style = MaterialTheme.typography.labelMedium,
-                color = if (watched != null) Tone.accent else Tone.muted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        VideoRowFacts(chatTitle, detail, if (watched != null) Tone.accent else Tone.muted)
+    }
+}
+
+/**
+ * The line under a list row's title, "Chat  ·  21:49  ·  1h left". Where it is too long the chat's
+ * name takes the dots and the place and time left stay whole: a phone upright showed "21:49  · ..."
+ * (phone round of build 17).
+ */
+@Composable
+internal fun VideoRowFacts(chatTitle: String, detail: String, color: Color) {
+    val style = MaterialTheme.typography.labelMedium
+    val chat = compactRowMeta(chatTitle)
+    val rest = compactRowMeta(detail)
+    if (chat.isEmpty() || rest.isEmpty()) {
+        val one = chat + rest
+        if (one.isNotEmpty()) Text(one, style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        return
+    }
+    // One thing to a screen reader, as it was one line.
+    Row(Modifier.semantics(mergeDescendants = true) {}) {
+        Text(chat, Modifier.weight(1f, fill = false), style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("  ·  $rest", style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
