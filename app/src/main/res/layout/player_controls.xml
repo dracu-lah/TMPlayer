@@ -121,7 +121,7 @@
       sits over the scrub bar at the start. Padded by the status bar and cutout insets from code, on
       top of the side and top margins here.
     -->
-    <LinearLayout
+    <com.tmplayer.player.PlayerTopBar
         android:id="@+id/controls_topbar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -198,6 +198,7 @@
                 android:layout_height="36dp"
                 android:layout_marginStart="4dp"
                 android:layout_marginEnd="4dp"
+                android:layout_weight="1"
                 android:background="@drawable/bg_control_text"
                 android:clickable="true"
                 android:focusable="true"
@@ -226,7 +227,7 @@
                 android:src="@drawable/ic_more_vert"
                 android:tint="@color/player_control_icon" />
         </LinearLayout>
-    </LinearLayout>
+    </com.tmplayer.player.PlayerTopBar>
 
     <!--
       Right to left (Arabic): the words and the top bar mirror, but the transport, the times and

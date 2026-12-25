@@ -22,6 +22,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -47,6 +48,7 @@ import com.tmplayer.ui.theme.TMPlayerTheme
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.Tv
 import org.junit.After
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -169,6 +171,20 @@ class TvSearchPillFocusTest {
         // A second card draws the first one as the top card.
         answer(card(1), card(2))
         top(1).assertIsFocused()
+    }
+
+    /** Round 22: rows that come in over the first result pushed it under the details strip. */
+    @Test
+    fun `the first result stays whole above the details strip as rows come in over it`() {
+        open(recent = listOf(words))
+        press(rule.onNodeWithText(words))
+        answer(card(1), card(2))
+        top(1).assertIsFocused()
+        rule.runOnUiThread { state = state.copy(suggestions = listOf("night harbour two"), titleLookup = TitleLookup.Unavailable) }
+        rule.waitForIdle()
+        val card = rule.onNodeWithTag("search-top-result").getUnclippedBoundsInRoot()
+        val strip = rule.onNodeWithTag(SEARCH_STRIP_TAG).getUnclippedBoundsInRoot()
+        assertTrue("card ends at ${card.bottom}, strip begins at ${strip.top}", card.bottom <= strip.top)
     }
 
     @Test

@@ -255,7 +255,7 @@ internal fun TvSearchScreen(
             val _ = runCatching { firstKey.requestFocus() }
         }
     }
-    val landing = rememberResultLanding(state, text, sections = resultSections(state))
+    val landing = rememberResultLanding(state, text, grid, sections = resultSections(state))
     // A pill that searches goes as its search starts, and a focused node that goes leaves the
     // window to hand the remote to the top bar. So the remote leaves it first: to the field, or to
     // the keys while the field is scrolled away, and on to the first result once there is one.
@@ -1142,15 +1142,38 @@ private class ResultLanding {
  * answer puts another card first or draws this one as the top card: its node goes with the move.
  */
 @Composable
-private fun rememberResultLanding(state: GlobalSearchState, text: String, sections: ResultSections): ResultLanding {
+private fun rememberResultLanding(state: GlobalSearchState, text: String, grid: LazyGridState, sections: ResultSections): ResultLanding {
     val landing = remember { ResultLanding() }
     val first = sections.best?.key ?: sections.rest.firstOrNull()?.key
+    val strip = with(LocalDensity.current) { STRIP.toPx() }
+    val clearance = with(LocalDensity.current) { CARD_CLEARANCE.toPx() }
     val answered = !state.searching && !state.settling && state.query == GlobalSearch.parse(text)
     LaunchedEffect(landing.pending, first, sections.best != null, answered) {
         if (!landing.pending || !answered || first == null) return@LaunchedEffect
         // A frame first: the card is composed as the list is laid out.
         withFrameNanos { }
         val _ = runCatching { landing.first.requestFocus() }
+        // Rows that come in over the card later (the titles, the count) push it under the details
+        // strip, and nothing asks for it to be brought back while it keeps the remote (round 22).
+        val key = if (sections.best != null) "best-$first" else first
+        androidx.compose.runtime.snapshotFlow {
+            val info = grid.layoutInfo
+            val card = info.visibleItemsInfo.firstOrNull { it.key == key } ?: return@snapshotFlow 0f
+            CardsInSight.distance(
+                cardTop = card.offset.y.toFloat(),
+                cardHeight = card.size.height.toFloat(),
+                lastFoot = null,
+                lastBefore = false,
+                viewportStart = info.viewportStartOffset.toFloat(),
+                viewportEnd = info.viewportEndOffset - strip,
+                gap = 0f,
+                clearance = clearance,
+            )
+        }.collect { distance ->
+            if (distance > 0.5f) {
+                val _ = grid.scrollBy(distance)
+            }
+        }
     }
     return landing
 }

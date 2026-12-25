@@ -4335,12 +4335,19 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val barLeft = topBar.paddingLeft
         val barRight = topBar.paddingRight
         val barTop = topBar.paddingTop
+        // The corner chips drop by the name's own line where the bar needs one (an upright phone).
+        (topBar as? PlayerTopBar)?.onSecondLine = { corner?.translationY = it.toFloat() }
         // On a phone the top bar owns the top edge, so the corner chips sit under it.
         val underTheBar = if (phone) (TOP_BAR_DP * resources.displayMetrics.density).toInt() else 0
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
-            val safe = insets.getInsets(
+            val reported = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
             )
+            val config = root.resources.configuration
+            val uprightPhone = phone && config.orientation == Configuration.ORIENTATION_PORTRAIT &&
+                config.smallestScreenWidthDp < 600 &&
+                !(android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N && isInMultiWindowMode)
+            val safe = if (uprightPhone) SideInsets.upright(reported) else reported
             cluster.updatePadding(
                 left = baseLeft + safe.left,
                 right = baseRight + safe.right,
@@ -5306,6 +5313,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             }
         }
         val honoured = orientationHonoured()
+        // The insets may have come while the configuration still said sideways.
+        ViewCompat.requestApplyInsets(findViewById(R.id.player_root))
         controls?.setRotateAvailable(honoured)
         controls?.sizeTransport()
         if (honoured == lastHonoured) return
