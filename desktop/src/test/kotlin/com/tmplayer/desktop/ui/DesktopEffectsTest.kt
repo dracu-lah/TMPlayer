@@ -24,6 +24,7 @@ import com.tmplayer.data.UpdateScheduler
 import com.tmplayer.data.WatchedStore
 import com.tmplayer.desktop.DesktopPrefs
 import com.tmplayer.desktop.DesktopWatchCache
+import com.tmplayer.desktop.os.AccessibilityReading
 import com.tmplayer.i18n.L
 import com.tmplayer.ui.theme.Frost
 import com.tmplayer.ui.theme.Motion
@@ -33,6 +34,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -78,12 +80,15 @@ class DesktopEffectsTest {
         Motion.level = Effects.Full
     }
 
+    /** Not the machine's own reading: a CI Windows runner has animations off, which draws Off. */
+    private val unreadSystem = flowOf(AccessibilityReading())
+
     private fun row() = hasText(L.settingsEffects) and hasClickAction()
 
     @Test
     fun `one switch turns glass and effects off and back, with no question asked`() = runComposeUiTest {
         Motion.lowEnd = true
-        SystemDefaults.followEffects(scope, settings)
+        SystemDefaults.followEffects(scope, settings, unreadSystem)
         setContent { TmMaterialTheme(dark = true) { Surface { SettingsPage(shell, "2.0.0", initialCategory = SettingsCategory.Appearance) } } }
         waitForIdle()
         assertTrue("Full by default on a slow computer too", Frost.on)
@@ -104,7 +109,7 @@ class DesktopEffectsTest {
 
     @Test
     fun `a saved word shows on the switch, Off and garbage too`() = runComposeUiTest {
-        SystemDefaults.followEffects(scope, settings)
+        SystemDefaults.followEffects(scope, settings, unreadSystem)
         runBlocking { settings.setEffects(Effects.Off) }
         setContent { TmMaterialTheme(dark = true) { Surface { SettingsPage(shell, "2.0.0", initialCategory = SettingsCategory.Appearance) } } }
         waitForIdle()
