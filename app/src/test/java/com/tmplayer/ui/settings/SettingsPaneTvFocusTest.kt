@@ -49,6 +49,7 @@ import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
