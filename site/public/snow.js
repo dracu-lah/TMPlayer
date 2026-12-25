@@ -2,6 +2,7 @@
 // Off for prefers-reduced-motion, paused while the tab is hidden, flake count capped by area.
 // On the home page snow also lies on the hero's download box: a pointer moving through it rolls
 // up a ball, which can be picked up, thrown and stacked into a snowman, and the snow grows back.
+// A snowman left standing is given a scarf and a hat, and a ball thrown at him knocks the hat off.
 (function () {
   var mq = window.matchMedia('(prefers-reduced-motion: reduce)');
   if (mq.matches || !window.requestAnimationFrame) return;
@@ -78,7 +79,7 @@
   // makes a snowman, a bigger one crushes what it lands on into a heap, and a heap holds a ball fast.
   // Returns the step the frame loop runs.
   function snowCap(box) {
-    var STEP = 3, TOP = 100, SIDE = 14, BOTTOM = 34, EDGE = 6, MAX_R = 17, HEAP = 14;
+    var STEP = 3, TOP = 100, SIDE = 14, BOTTOM = 34, EDGE = 6, MAX_R = 17, HEAP = 14, DRESS = 60;
     var c = document.createElement('canvas'), g = c.getContext('2d'), area = box.parentNode;
     if (!g) return null;
     c.setAttribute('aria-hidden', 'true');
@@ -89,7 +90,7 @@
     box.appendChild(c);
 
     var W = 0, H = 0, n = 0, full = [], depth = [], rest = [], rising = [];
-    var balls = [], loose = [], crumbs = [], held = null, dirty = true, wait = 0, clock = 0;
+    var balls = [], loose = [], crumbs = [], shed = [], held = null, dirty = true, wait = 0, clock = 0;
     var px = null, movedAt = 0, pressed = false, near = false, played = 0, mouse = { x: 0, y: 0, at: -9 };
 
     function wave(x, a, b, d) { return Math.sin(x / a + 1) * 0.5 + Math.sin(x / b + 4) * 0.3 + Math.sin(x / d) * 0.2; }
@@ -103,7 +104,7 @@
       var nw = box.offsetWidth, nh = box.offsetHeight;
       if (!nw || (nw === W && nh === H)) return;
       W = nw; H = nh; n = Math.floor(W / STEP) + 1;
-      full = []; rest = []; rising = []; balls = []; loose = []; crumbs = []; held = null;
+      full = []; rest = []; rising = []; balls = []; loose = []; crumbs = []; shed = []; held = null;
       for (var i = 0; i < n; i++) {
         var x = i * STEP, e = Math.max(0, Math.min(1, (Math.min(x, W - x) - 7) / 20));
         e = e * (2 - e);
@@ -165,6 +166,124 @@
     }
     function size(b) { return Math.PI * b.r * b.r + (b.head ? size(b.head) : 0); }
 
+    // How far a piece of clothing still hangs above its place while it is being put on.
+    function above(b, late) {
+      var u = Math.max(0, Math.min(1, (clock - b.dress - late) / 1.1));
+      return { y: -34 * Math.pow(1 - u, 3), alpha: Math.min(1, u * 3), done: u === 1 };
+    }
+    function hatAt(b) { var t = b.head; return { x: t.x + b.look * t.r * 0.12, y: t.y - t.r * 0.72 }; }
+    function hat(x, y, r, a, alpha) {
+      g.save();
+      g.globalAlpha = alpha;
+      g.translate(x, y);
+      g.rotate(a);
+      // The pale edge keeps a dark hat visible on the dark page.
+      g.strokeStyle = 'rgba(165,185,210,0.9)';
+      g.fillStyle = '#343c4a';
+      g.lineWidth = 1;
+      g.lineJoin = 'round';
+      g.beginPath();
+      g.moveTo(-r * 0.62, 0);
+      g.lineTo(-r * 0.7, -r * 1.05);
+      g.lineTo(r * 0.7, -r * 1.05);
+      g.lineTo(r * 0.62, 0);
+      g.fill();
+      g.stroke();
+      g.fillStyle = '#d0473c';
+      g.fillRect(-r * 0.65, -r * 0.4, r * 1.3, r * 0.3);
+      g.fillStyle = '#343c4a';
+      g.beginPath();
+      g.ellipse(0, 0, r * 1.08, Math.max(1.4, r * 0.18), 0, 0, 6.2832);
+      g.fill();
+      g.stroke();
+      g.restore();
+    }
+    function scarf(x, y, r, a, alpha) {
+      var wide = Math.max(2.6, r * 0.36);
+      g.save();
+      g.globalAlpha = alpha;
+      g.translate(x, y);
+      g.rotate(a);
+      g.lineCap = 'round';
+      [['#8f2a25', 1.2], ['#d0473c', 0]].forEach(function (coat) {
+        g.strokeStyle = coat[0];
+        g.lineWidth = wide + coat[1];
+        g.beginPath();
+        g.moveTo(-r * 0.74, -r * 0.2);
+        g.quadraticCurveTo(0, r * 0.34, r * 0.74, -r * 0.2);
+        g.moveTo(r * 0.36, r * 0.08);
+        g.lineTo(r * 0.62, r * 0.9);
+        g.stroke();
+      });
+      g.strokeStyle = '#f4f7fa';
+      g.lineCap = 'butt';
+      g.lineWidth = wide;
+      g.beginPath();
+      g.moveTo(r * 0.52, r * 0.58);
+      g.lineTo(r * 0.56, r * 0.71);
+      g.stroke();
+      g.restore();
+    }
+    // A snowman coming apart drops what he wears.
+    function undress(b) {
+      if (b.dress === undefined) return;
+      var t = b.head, w = hatAt(b), o = b.off;
+      shed.push({ hat: true, x: o ? o.x : w.x, y: o ? o.y : w.y + above(b, 0.35).y, r: t.r,
+        a: o ? o.a : 0, vx: o ? 0 : -25, vy: o ? 0 : -50, va: o ? 0 : -2.5, t: 0 });
+      shed.push({ x: t.x, y: t.y + t.r * 0.8 + above(b, 0).y, r: t.r, a: 0, vx: 30, vy: -30, va: 1.8, t: 0 });
+      b.dress = b.off = undefined;
+      dirty = true;
+    }
+    function tumble(k, dt) {
+      k.t += dt;
+      k.vy += 700 * dt;
+      k.x = Math.max(EDGE + 6, Math.min(W - EDGE - 6, k.x + k.vx * dt));
+      k.y += k.vy * dt;
+      k.a += k.va * dt;
+      var floor = surface(k.x) - depth[cell(k.x)];
+      if (k.y < floor) return;
+      k.y = floor;
+      k.vy = k.vy > 60 ? -k.vy * 0.25 : 0;
+      k.vx *= Math.exp(-6 * dt);
+      // It settles leaning, on whichever side it was turning to.
+      k.va = 0;
+      k.a = Math.atan2(Math.sin(k.a), Math.cos(k.a));
+      k.a += ((k.a < 0 ? -0.35 : 0.35) - k.a) * Math.min(1, dt * 10);
+    }
+    // The hat lies where it fell for a few seconds, then hops back over his head.
+    function retrieve(b, dt) {
+      var o = b.off;
+      if (o.t < 3.2) { tumble(o, dt); o.from = null; return; }
+      o.t += dt;
+      if (!o.from) o.from = { x: o.x, y: o.y, a: o.a };
+      var u = Math.min(1, (o.t - 3.2) / 1.1), e = u * u * (3 - 2 * u), to = hatAt(b);
+      o.x = o.from.x + (to.x - o.from.x) * e;
+      o.y = o.from.y + (to.y - o.from.y) * e - Math.sin(Math.PI * u) * 34;
+      o.a = o.from.a * (1 - e);
+      if (u === 1) b.off = undefined;
+    }
+    // A ball thrown at a dressed head takes the hat and bursts. One far bigger than the head
+    // is not stopped by a hat.
+    function knock(b, x, y, dt) {
+      var dx = b.vx * dt, dy = b.vy * dt;
+      for (var i = 0; i < balls.length; i++) {
+        var o = balls[i], t = o.head;
+        if (!t || o.off || o.dress === undefined || !above(o, 0.35).done || b.r > t.r * 1.5) continue;
+        // The whole step is tried, so a fast ball cannot jump over him.
+        var cx = t.x, cy = t.y - t.r * 0.3;
+        var u = Math.max(0, Math.min(1, ((cx - x + dx) * dx + (cy - y + dy) * dy) / (dx * dx + dy * dy || 1)));
+        if (Math.hypot(x - dx + dx * u - cx, y - dy + dy * u - cy) > t.r * 1.6 + b.r) continue;
+        var side = b.vx < 0 ? -1 : 1, w = hatAt(o);
+        o.off = { hat: true, x: w.x, y: w.y, r: t.r, a: 0, vx: side * 80, vy: -190, va: side * 9, t: 0 };
+        for (var k = 0; k < 14; k++) {
+          crumb(cx + (Math.random() - 0.5) * t.r, cy + (Math.random() - 0.5) * t.r, (Math.random() - 0.3 * side) * side * 140, -20 - Math.random() * 140);
+        }
+        dirty = true;
+        return true;
+      }
+      return false;
+    }
+
     // Where a ball coming down at x comes to rest, and on which ball.
     function support(x, r) {
       var on = null, y = surface(x) - depth[cell(x)] - r;
@@ -180,6 +299,7 @@
       var hard = b.vy > 850;
       if (on) {
         if (hard || on.head || b.r > on.r * (on.fixed ? 1.2 : 1.06)) {
+          undress(on);
           balls.splice(balls.indexOf(on), 1);
           heap(on.x, size(b) + size(on), Math.max(b.r, on.r));
           return;
@@ -206,7 +326,7 @@
     function toss(b, q) {
       b.x += q.left;
       b.y += q.top;
-      b.fixed = false;
+      b.fixed = b.thrown = false;
       b.vx = b.vx || 0;
       b.vy = 0;
       loose.push(b);
@@ -228,10 +348,12 @@
     function grab(e, q, x, y) {
       var touch = e.pointerType !== 'mouse', hit = under(x, y, touch ? 10 : 2), b;
       if (hit && hit.head) {
+        undress(hit.ball);
         b = hit.ball.head;
         hit.ball.head = null;
       } else if (hit) {
         b = hit.ball;
+        undress(b);
         balls.splice(balls.indexOf(b), 1);
         if (b.head) { toss(b.head, q); b.head = null; }
       } else if (!touch && onSnow(x, y)) {
@@ -279,7 +401,11 @@
     }
     function release() {
       pressed = false;
-      if (held) { held = null; cursor(''); }
+      if (held) {
+        held.thrown = Math.hypot(held.vx, held.vy) > 140;
+        held = null;
+        cursor('');
+      }
     }
 
     window.addEventListener('pointermove', move, { passive: true });
@@ -339,6 +465,10 @@
       g.lineTo(fx - r * 0.12, fy + r * 0.12);
       g.closePath();
       g.fill();
+      if (b.dress === undefined) return;
+      var on = above(b, 0), top = above(b, 0.35), w = hatAt(b);
+      scarf(h.x + look * r * 0.12, h.y + r * 0.8 + on.y, r, 0, on.alpha);
+      if (!b.off) hat(w.x, w.y + top.y, r, -0.08 + look * 0.06, top.alpha);
     }
     function draw() {
       var i, x;
@@ -365,6 +495,11 @@
         g.arc(k.x, k.y, k.r, 0, 6.2832);
         g.fill();
       });
+      // Fallen clothes lie on top of the snow.
+      balls.forEach(function (b) { if (b.off) hat(b.off.x, b.off.y, b.off.r, b.off.a, 1); });
+      shed.forEach(function (k) {
+        (k.hat ? hat : scarf)(k.x, k.y - (k.hat ? 0 : k.r * 0.3), k.r, k.a, Math.min(1, (3 - k.t) / 1.5));
+      });
     }
 
     // Steps the balls in the hand and in the air.
@@ -389,6 +524,10 @@
         var x = b.x - q.left, y = b.y - q.top;
         if (x > EDGE && x < W - EDGE) {
           var s = support(x, b.r);
+          if (b !== held && b.thrown && knock(b, x, y, dt)) {
+            loose.splice(i, 1);
+            continue;
+          }
           // From above it stops on the snow; one already lower passes in front of the box.
           if (y >= s.y && (from <= s.y + 4 || y < surface(x))) {
             if (b === held) { b.y = s.y + q.top; b.vy = 0; }
@@ -413,9 +552,17 @@
       for (i = balls.length - 1; i >= 0; i--) {
         b = balls[i];
         if (b.head) {
+          if (b.dress === undefined && clock - b.born >= DRESS) b.dress = clock;
+          if (b.dress !== undefined && clock - b.dress < 1.6) dirty = true;
           // It watches the pointer, and glances about once that rests.
           var q = box.getBoundingClientRect();
           var want = clock - mouse.at < 2.5 ? Math.max(-1, Math.min(1, (mouse.x - q.left - b.x) / 120)) : Math.round(Math.sin(Math.floor(clock / 3) * 2.4));
+          if (b.off) {
+            // It looks left and right for its hat.
+            want = Math.sin(b.off.t * 3.4) > 0 ? 1 : -1;
+            retrieve(b, dt);
+            dirty = true;
+          }
           var turn = (want - b.look) * Math.min(1, dt * 7);
           if (Math.abs(turn) > 0.001 || clock - b.born < 0.4) { b.look += turn; dirty = true; }
         }
@@ -437,6 +584,11 @@
         b.x += b.vx * dt;
         b.y += b.vy * dt;
         if (b.y > surface(b.x)) crumbs.splice(i, 1);
+        dirty = true;
+      }
+      for (i = shed.length - 1; i >= 0; i--) {
+        tumble(shed[i], dt);
+        if (shed[i].t > 3) shed.splice(i, 1);
         dirty = true;
       }
       var lift = Math.min(1, dt * 14);
