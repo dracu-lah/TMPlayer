@@ -453,7 +453,7 @@ class MpvPlaybackEngine internal constructor(
     }
 
     /** Whether the video of generation [gen] is still open: a late sample must not follow [logPlayback]. */
-    private fun stillOpen(gen: Int): Boolean = !closed && openGen == gen && _state.value.opened
+    private fun stillOpen(gen: Long): Boolean = !closed && openGen == gen && _state.value.opened
 
     private fun measure() {
         val gen = openGen
