@@ -103,6 +103,9 @@ class ChatListBehaviourTest {
         @Volatile var orderReads = 0
         var online = true
 
+        /** When set, loading a page of the list fails with this. */
+        var loadFails: String? = null
+
         /** When set, the connected sync waits for it. */
         var syncGate: CompletableDeferred<Unit>? = null
 
@@ -134,7 +137,7 @@ class ChatListBehaviourTest {
         }
 
         private val calls = object : ChatListCalls {
-            override suspend fun loadChats(list: ChatListRef, limit: Int): ChatLoad = ChatLoad.AllLoaded
+            override suspend fun loadChats(list: ChatListRef, limit: Int): ChatLoad = loadFails?.let { ChatLoad.Failed(it) } ?: ChatLoad.AllLoaded
             override suspend fun chatIds(list: ChatListRef, limit: Int): List<Long> = when (list) {
                 ChatListRef.Main -> main.take(limit)
                 ChatListRef.Archive -> archive.take(limit)
@@ -582,6 +585,22 @@ class ChatListBehaviourTest {
         eventually { !model.paging.value.loading }
         assertTrue(model.paging.value.partial)
         assertTrue(model.paging.value.failure != null)
+    }
+
+    @Test
+    fun `Try again after a failure with no further page reads the list again`() {
+        val account = FakeAccount(300)
+        val model = model(account)
+        model.settled()
+        eventually { model.paging.value.more }
+        account.loadFails = "boom"
+        onMain { model.loadMoreChats() }
+        eventually { !model.paging.value.loading }
+        assertTrue(model.paging.value.failure != null && !model.paging.value.more && !model.paging.value.partial)
+        account.loadFails = null
+        onMain { model.loadMoreChats() }
+        model.settled()
+        eventually { model.paging.value.failure == null }
     }
 
     @Test
