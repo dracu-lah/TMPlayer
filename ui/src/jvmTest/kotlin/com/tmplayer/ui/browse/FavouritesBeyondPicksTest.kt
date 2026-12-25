@@ -20,6 +20,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import org.junit.After
+import org.junit.Before
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Test
@@ -44,6 +45,10 @@ class FavouritesBeyondPicksTest {
     private val dir: File = Files.createTempDirectory("fav-beyond").toFile()
 
     private val models = mutableListOf<ChatListViewModel>()
+
+    // Main before anything is set: a model an earlier class left collecting the chosen chats is
+    // resumed on it, and with none installed the set threw halfway, leaving the choice behind.
+    @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
 
     @After fun tearDown() {
         // Reset before Main: collectors left on Main by earlier classes must find a dispatcher (see HomeScaleTest).
@@ -99,7 +104,6 @@ class FavouritesBeyondPicksTest {
         }
         AddedChats.set(AddedChoice(AddedMode.Picked, listOf(AddedChat(1L, "Chat 1"))))
         ChatGate.set(null)
-        Dispatchers.setMain(UnconfinedTestDispatcher())
 
         val model = ChatListViewModel(store).also(models::add)
 
