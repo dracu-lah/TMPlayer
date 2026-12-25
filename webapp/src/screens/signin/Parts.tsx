@@ -3,6 +3,7 @@ import { ViewIcon, ViewOffSlashIcon } from '@hugeicons/core-free-icons'
 import { iosBrowser } from '../../install'
 import { t } from '../../i18n'
 import { Icon } from '../../ui/Icon'
+import { shake } from '../../ui/motion'
 import { HomeScreenSteps } from '../../ui/HomeScreenSteps'
 
 // The parts the steps of sign in share.
@@ -17,11 +18,11 @@ export function StepHead(props: { title: string; blurb: string }) {
     )
 }
 
-/** The last thing that went wrong, under the form it belongs to. */
-export function Problem(props: { error: string | null }) {
+/** The last thing that went wrong, under the form it belongs to; `typed` shakes that form once, for a wrong code or password. */
+export function Problem(props: { error: string | null; typed?: boolean }) {
     return (
         <Show when={props.error}>
-            <p class="error" role="alert">{props.error}</p>
+            <p class="error" role="alert" ref={(p) => props.typed && queueMicrotask(() => p.previousElementSibling && shake(p.previousElementSibling))}>{props.error}</p>
         </Show>
     )
 }
