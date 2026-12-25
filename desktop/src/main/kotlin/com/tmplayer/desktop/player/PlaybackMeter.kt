@@ -35,8 +35,10 @@ internal class PlaybackMeter(private val now: () -> Long = { System.nanoTime() /
     @Synchronized
     fun wantsSurface(): Boolean = screen.surface == null
 
+    /** [current] says, under this lock, whether the video read is still the open one; if not, nothing is kept. */
     @Synchronized
-    fun sample(p: MpvFormats.Props, playing: Boolean, pausedForCache: Boolean, seen: Screen) {
+    fun sample(p: MpvFormats.Props, playing: Boolean, pausedForCache: Boolean, seen: Screen, current: () -> Boolean = { true }) {
+        if (!current()) return
         val at = now()
         val since = lastAt?.let { (at - it).coerceIn(0, MAX_GAP_MS) } ?: 0
         lastAt = at
@@ -69,7 +71,8 @@ internal class PlaybackMeter(private val now: () -> Long = { System.nanoTime() /
 
     /** The event thread answered a ping [ms] after it was posted. */
     @Synchronized
-    fun stall(ms: Long) {
+    fun stall(ms: Long, current: () -> Boolean = { true }) {
+        if (!current()) return
         longestStallMs = maxOf(longestStallMs, ms)
         if (ms > STALL_MS) stalls++
     }

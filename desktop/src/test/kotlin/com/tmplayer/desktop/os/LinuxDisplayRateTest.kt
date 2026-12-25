@@ -92,6 +92,26 @@ class LinuxDisplayRateTest {
         assertEquals(16L, limiter.millis())
     }
 
+    @Test
+    fun drawingAsksForTheRateAgainAtMostEveryFiveSeconds() {
+        var time = 100L
+        var asked = 0
+        val frame = LinuxDisplayRate.FrameMillis({ 16L }, 60.0, { asked++ }) { time }
+        frame()
+        time += 4_999
+        frame()
+        assertEquals(0, asked)
+        time += 1
+        frame()
+        frame()
+        assertEquals(1, asked)
+        time += 60_000
+        assertEquals(1, asked)
+        frame.hz = null
+        assertEquals(16L, frame())
+        assertEquals(2, asked)
+    }
+
     /** A Skiko bump that renames one of these leaves the app at Skiko's rate without a word: fail here. */
     @Test
     fun theNamesExistInThisSkiko() {

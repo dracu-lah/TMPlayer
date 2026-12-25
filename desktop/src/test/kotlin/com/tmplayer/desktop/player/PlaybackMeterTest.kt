@@ -31,6 +31,22 @@ class PlaybackMeterTest {
     }
 
     @Test
+    fun aSampleOrPingLandingAfterTheCloseIsDropped() {
+        var open = true
+        val props = Fake(mapOf("video-codec-name" to "h264", "frame-drop-count" to 9))
+        meter.sample(props, true, false, screen) { open }
+        open = false
+        meter.take()
+        meter.sample(props, true, false, screen) { open }
+        meter.stall(500) { open }
+        assertNull(meter.line())
+        sample(Fake(mapOf("video-codec-name" to "hevc")))
+        val line = meter.line()!!
+        assertTrue(line, "dropped=unknown" in line)
+        assertTrue(line, "longest stall=0 ms" in line)
+    }
+
+    @Test
     fun aFullLine() {
         val props = Fake(
             mapOf(

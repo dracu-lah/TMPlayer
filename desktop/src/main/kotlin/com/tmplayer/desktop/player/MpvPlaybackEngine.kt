@@ -452,14 +452,18 @@ class MpvPlaybackEngine internal constructor(
         watchStalls()
     }
 
+    /** Whether the video of generation [gen] is still open: a late sample must not follow [logPlayback]. */
+    private fun stillOpen(gen: Int): Boolean = !closed && openGen == gen && _state.value.opened
+
     private fun measure() {
+        val gen = openGen
         val seen = PlaybackMeter.Screen(
             renderer = com.tmplayer.desktop.os.RenderCheck.api,
             surface = if (meter.wantsSurface()) RenderInfo.surface(player) else null,
             card = com.tmplayer.desktop.os.RenderCheck.card,
             displayHz = com.tmplayer.desktop.os.RenderCheck.displayHz(),
         )
-        meter.sample(MpvProps(handle), _state.value.playing, handle.bool("paused-for-cache") == true, seen)
+        meter.sample(MpvProps(handle), _state.value.playing, handle.bool("paused-for-cache") == true, seen) { stillOpen(gen) }
     }
 
     /** While a video plays, how long the event thread, which shows each frame, takes to answer a ping. */
@@ -471,8 +475,9 @@ class MpvPlaybackEngine internal constructor(
                 if (closed || !_state.value.opened || !_state.value.playing) continue
                 if (!waiting.compareAndSet(false, true)) continue
                 val posted = System.nanoTime()
+                val gen = openGen
                 java.awt.EventQueue.invokeLater {
-                    meter.stall((System.nanoTime() - posted) / 1_000_000)
+                    meter.stall((System.nanoTime() - posted) / 1_000_000) { stillOpen(gen) }
                     waiting.set(false)
                 }
             }

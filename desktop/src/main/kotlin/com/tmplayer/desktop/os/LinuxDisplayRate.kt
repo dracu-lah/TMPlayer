@@ -29,6 +29,7 @@ internal object LinuxDisplayRate {
     /** The rate last read for the window's display, for the playback log line. */
     private const val MEASURED = "tmplayer.display.hz"
     private const val SETTLE_MS = 500
+    private const val REREAD_MS = 5_000L
     private const val MIN_HZ = 30.0
     private const val MAX_HZ = 1000.0
     private const val INTERLACE = 1L shl 4
@@ -75,33 +76,53 @@ internal object LinuxDisplayRate {
 
     private fun area(r: Rectangle): Long = if (r.width <= 0 || r.height <= 0) 0 else r.width.toLong() * r.height
 
-    /** Skiko's frame time, answered from [hz] while there is a rate and by Skiko's own [original] otherwise. */
-    class FrameMillis(val original: () -> Long, @Volatile var hz: Double?) : () -> Long {
-        override fun invoke(): Long = hz?.let { (1000.0 / it).toLong().coerceAtLeast(1) } ?: original()
+    /**
+     * Skiko's frame time, answered from [hz] while there is a rate and by Skiko's own [original]
+     * otherwise. Skiko's limiter calls it only while the window draws, and our answer stops Skiko
+     * from asking the display again, so it [ask]s for a new read itself, at most every [REREAD_MS]:
+     * the rate can change with no window event (battery, mains).
+     */
+    class FrameMillis(
+        val original: () -> Long,
+        @Volatile var hz: Double?,
+        @Volatile var ask: () -> Unit = {},
+        private val now: () -> Long = { System.nanoTime() / 1_000_000 },
+    ) : () -> Long {
+        private var askedAt = now()
+
+        override fun invoke(): Long {
+            val at = now()
+            if (at - askedAt >= REREAD_MS) {
+                askedAt = at
+                val _ = runCatching { ask() }
+            }
+            return hz?.let { (1000.0 / it).toLong().coerceAtLeast(1) } ?: original()
+        }
     }
 
     /**
      * Puts [hz] in front of the `frameMillis` of a Skiko `FrameLimiter`; a limiter that already has
      * one only gets the new rate. Without a rate an untouched limiter stays untouched.
      */
-    fun patch(limiter: Any, hz: Double?) {
+    fun patch(limiter: Any, hz: Double?, ask: () -> Unit = {}) {
         val field = limiter.javaClass.getDeclaredField("frameMillis").apply { isAccessible = true }
         @Suppress("UNCHECKED_CAST")
         val current = field.get(limiter) as () -> Long
         if (current is FrameMillis) {
             current.hz = hz
+            current.ask = ask
         } else if (hz != null) {
-            field.set(limiter, FrameMillis(current, hz))
+            field.set(limiter, FrameMillis(current, hz, ask))
         }
     }
 
     /** Skiko's limiter and its own idea of the rate, when the layer draws with OpenGL on Linux. */
-    private fun applyTo(layer: SkiaLayer, hz: Double?): String? {
+    private fun applyTo(layer: SkiaLayer, hz: Double?, ask: () -> Unit): String? {
         val redrawer = SkiaLayer::class.java.getMethod("getRedrawer\$skiko").invoke(layer) ?: return null
         if (redrawer.javaClass.name != REDRAWER) return null
         fun field(name: String): Any? = redrawer.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(redrawer)
         val limiter = field("frameLimiter") ?: return null
-        patch(limiter, hz)
+        patch(limiter, hz, ask)
         return field("frameLimit")?.toString()
     }
 
@@ -114,6 +135,7 @@ internal object LinuxDisplayRate {
         if (!OsInfo.isLinux || System.getProperty(SWITCH) == "off") return {}
         val gone = AtomicBoolean(false)
         var logged: String? = null
+        var ask: () -> Unit = {}
         val timer = javax.swing.Timer(SETTLE_MS) { _ ->
             if (gone.get() || !window.isShowing) return@Timer
             val bounds = runCatching { inPixels(window) }.getOrNull() ?: return@Timer
@@ -126,7 +148,7 @@ internal object LinuxDisplayRate {
                     runCatching {
                         if (hz != null) System.setProperty(MEASURED, "%.2f".format(java.util.Locale.ROOT, hz))
                         val layer = RenderCheck.skiaLayer(window) ?: return@runCatching
-                        val skiko = applyTo(layer, hz) ?: return@runCatching
+                        val skiko = applyTo(layer, hz, ask) ?: return@runCatching
                         val line = "Display rate: Skiko $skiko Hz, window's display ${hz?.let { "%.2f".format(java.util.Locale.ROOT, it) } ?: "unknown"} Hz"
                         if (line != logged) {
                             logged = line
@@ -136,6 +158,7 @@ internal object LinuxDisplayRate {
                 }
             }, "display-rate").apply { isDaemon = true }.start()
         }.apply { isRepeats = false }
+        ask = { javax.swing.SwingUtilities.invokeLater { if (!gone.get()) timer.restart() } }
         val moved = object : java.awt.event.ComponentAdapter() {
             override fun componentMoved(e: java.awt.event.ComponentEvent) = timer.restart()
             override fun componentResized(e: java.awt.event.ComponentEvent) = timer.restart()
