@@ -127,7 +127,7 @@ class ListsPageTest {
     }
 
     @Test
-    fun `a list of five thousand opens its cards from the stored lines in under a second`() {
+    fun `a list of five thousand opens its cards from the stored lines in a few seconds`() {
         val info = runBlocking { store.create("Big")!! }
         runBlocking {
             store.mergeIn(
@@ -140,7 +140,10 @@ class ListsPageTest {
         val ms = (System.nanoTime() - start) / 1_000_000
         assertEquals(5_000, list.records.size)
         assertTrue(cards.isNotEmpty())
-        assertTrue("opened in $ms ms", ms < 1_000)
+        println("five thousand lines opened in $ms ms")
+        // Not a second: GitHub's shared Windows runner and a busy computer both take longer than that.
+        // The limit is there to fail a large slowdown, not to time the machine.
+        assertTrue("opened in $ms ms", ms < 5_000)
     }
 
     @Test

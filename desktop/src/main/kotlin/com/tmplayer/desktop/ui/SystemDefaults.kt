@@ -3,6 +3,7 @@ package com.tmplayer.desktop.ui
 import com.tmplayer.data.Effects
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.desktop.DesktopPrefs
+import com.tmplayer.desktop.os.AccessibilityReading
 import com.tmplayer.desktop.os.SystemAccessibility
 import com.tmplayer.ui.theme.Motion
 import kotlinx.coroutines.CoroutineScope
@@ -29,9 +30,13 @@ internal object SystemDefaults {
     ).distinctUntilChanged()
 
     /** The level the app draws at: the stored setting, and Off while the OS has animations off. */
-    fun followEffects(scope: CoroutineScope, settings: SettingsStore) {
+    fun followEffects(
+        scope: CoroutineScope,
+        settings: SettingsStore,
+        reading: Flow<AccessibilityReading> = SystemAccessibility.reading,
+    ) {
         scope.launch {
-            combine(settings.effects, SystemAccessibility.reading.map { it.reduceMotion }.distinctUntilChanged()) { stored, system ->
+            combine(settings.effects, reading.map { it.reduceMotion }.distinctUntilChanged()) { stored, system ->
                 if (system == true) Effects.Off else stored
             }.distinctUntilChanged().collect { Motion.level = it }
         }
