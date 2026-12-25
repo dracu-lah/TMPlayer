@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!--
       Android 12 and later: Theme.TMPlayer.Starting (values/themes.xml) plus the brand name under
       the splash mark. The items are repeated because a qualified style replaces the whole style;
@@ -9,7 +9,13 @@
     <style name="Theme.TMPlayer.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/splash_background</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon_motion</item>
-        <item name="windowSplashScreenAnimationDuration">420</item>
+        <item name="windowSplashScreenAnimationDuration">480</item>
+        <!--
+          Android 13 and later: without this, a launcher or app that names no splash style (some
+          third party launchers, a link) gets the bare ground: no icon, so no motion. A caller that
+          asks for the bare ground itself still gets it. The still theme inherits it.
+        -->
+        <item name="android:windowSplashScreenBehavior" tools:targetApi="33">icon_preferred</item>
         <item name="postSplashScreenTheme">@style/Theme.TMPlayer</item>
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>
