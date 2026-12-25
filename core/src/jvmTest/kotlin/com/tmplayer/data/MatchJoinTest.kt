@@ -136,6 +136,35 @@ class MatchJoinTest {
         assertCards(2, listOf(short, full))
     }
 
+    @Test
+    fun `a song named after the film is not the film`() {
+        val song = file(4, "Harbour - Title Song (2019).mkv")
+        matched(full, song)
+        assertCards(2, listOf(full, song))
+    }
+
+    @Test
+    fun `a card of two spellings holds those files only, comes apart and goes back`() = runBlocking {
+        val items = listOf(short, full)
+        matched(short, full)
+        val card = (SeriesShelf.arrange(items).single() as ShelfEntry.File).item
+        // What Watched, Fix video and Continue watching reach: the files the versions list shows.
+        assertEquals(items.map { it.id }.toSet(), VideoCorrections.filesOf(card).map { it.id }.toSet())
+        val correct: suspend (List<MediaItem>, (VideoCorrection) -> VideoCorrection) -> Unit = { files, change ->
+            VideoCorrections.set(VideoCorrections.current + files.associate { it.id to change(VideoCorrections.current[it.id] ?: VideoCorrection()) })
+        }
+        HandMerge.split(card, correct)
+        assertCards(2, items)
+        HandMerge.rejoin(card, correct)
+        assertCards(1, items)
+    }
+
+    @Test
+    fun `one wrong match among a title's files and it joins nothing`() {
+        VideoCorrections.set(mapOf(fuller.id to VideoCorrection(wrongMatch = true)))
+        assertEquals(2, cards(listOf(short, full, fuller), one(short, full, fuller)))
+    }
+
     // ---- the rules alone, with the matches given ----
 
     private fun cards(items: List<MediaItem>, ids: Map<String, String>): Int {
@@ -178,6 +207,8 @@ class MatchJoinTest {
             assertEquals(false, SameTitle.sameTitleName(a, b, yearAgrees = true))
         }
         assertEquals(true, SameTitle.sameTitleName("Harbour", "Harbour: The Keeper", yearAgrees = true))
+        assertEquals(false, SameTitle.sameTitleName("Harbour - Title Song", "Harbour", yearAgrees = true))
+        assertEquals(false, SameTitle.sameTitleName("Harbour: The Keeper", "Harbour", yearAgrees = true))
         assertEquals(true, SameTitle.sameTitleName(iya, ya, yearAgrees = true))
     }
 }

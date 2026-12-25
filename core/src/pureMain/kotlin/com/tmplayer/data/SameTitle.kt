@@ -156,20 +156,28 @@ object SameTitle {
     }
 
     /**
-     * Whether two names are really one title: the same words, one the other's head before its
-     * subtitle, the same initials or letters, or all but alike as written or as spoken. Never the
-     * looser "most of the words" that picks a search result.
+     * Whether the file's [name] is really [title]: the same words, the same initials or letters, or
+     * all but alike as written or as spoken. Only a [provided] title (the provider's, or its alias)
+     * may be shortened to its head before the subtitle, never the file's name to the title:
+     * "Harbour - Title Song" is not "Harbour". Never the looser "most of the words".
      */
-    internal fun sameTitleName(a: String, b: String, yearAgrees: Boolean): Boolean {
-        val first = MetaMatch.normalise(a)
-        if (first.isEmpty()) return false
-        return first == MetaMatch.normalise(b) ||
-            MetaMatch.sameHead(a, b, yearAgrees) ||
+    internal fun sameTitleName(name: String, title: String, yearAgrees: Boolean, provided: Boolean = true): Boolean {
+        val own = MetaMatch.normalise(name)
+        if (own.isEmpty()) return false
+        val other = MetaMatch.normalise(title)
+        if (own == other) return true
+        // Words after the whole title name something else: its song, its sequel.
+        if (own.startsWith("$other ") || MediaName.spellingKey(name).startsWith("${MediaName.spellingKey(title)} ")) return false
+        return alike(name, title, yearAgrees) ||
+            provided && MetaMatch.subtitleHeads(title).any { alike(name, it, yearAgrees) }
+    }
+
+    private fun alike(a: String, b: String, yearAgrees: Boolean): Boolean =
+        MetaMatch.normalise(a) == MetaMatch.normalise(b) ||
             MetaMatch.sameInitials(a, b, true) ||
             MetaMatch.sameSquashed(a, b, yearAgrees) ||
             MetaMatch.sorensenDice(a, b) >= MetaMatch.DICE_THRESHOLD ||
             MetaMatch.sorensenDice(MediaName.spellingKey(a), MediaName.spellingKey(b)) >= MetaMatch.DICE_THRESHOLD
-    }
 
     /** The lookups, where they are on and hold any answer at all: without one nothing is worth asking. */
     private fun lookups(): OnlineMetadata? = OnlineMetadata.current?.takeIf { it.mayKnow() }

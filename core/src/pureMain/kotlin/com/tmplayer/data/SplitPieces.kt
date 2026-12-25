@@ -298,9 +298,9 @@ object SplitPieces {
      *
      * One cut name is also the usual shape of two releases of one video ("... 720p x264" and
      * "... 720p x265" cut alike), so the name and the sizes are not enough: something has to say
-     * parts or episodes. The sizes of a raw cut ([rawCutSizes]), an archive's extension, a name
-     * that reads as a show or one with no year. Past [CLIPPED_NAME] characters of stem only the
-     * sizes count: Telegram cannot have cut that name, it came whole from the caption.
+     * parts or episodes. The sizes of a raw cut ([rawCutSizes]), an archive's extension, a season
+     * with no episode to read or two episodes, or a name with no year. Past [CLIPPED_NAME]
+     * characters of stem a video's name cannot have been cut: it came whole from the caption.
      */
     fun cutTwins(a: MediaItem, b: MediaItem): Boolean {
         if (a.sizeBytes <= 0 || b.sizeBytes <= 0 || (a.durationSec > 0 && b.durationSec > 0)) return false
@@ -308,10 +308,19 @@ object SplitPieces {
         if (!MediaText.looksCut(a.fileName) || !a.fileName.equals(b.fileName, ignoreCase = true)) return false
         if (rawCutSizes(a, b)) return true
         val name = a.fileName.trim()
+        if (name.substringAfterLast('.').lowercase() !in MediaText.VIDEO_EXTENSIONS) return true
         if (name.lastIndexOf('.') > CLIPPED_NAME) return false
-        return name.substringAfterLast('.').lowercase() !in MediaText.VIDEO_EXTENSIONS ||
-            listOf(a, b).any { it.parsedName.isSeries || it.parsedName.year == null }
+        val first = a.parsedName
+        val second = b.parsedName
+        if (first.isSeries || second.isSeries) return !oneEpisode(name, first, second)
+        return first.year == null || second.year == null
     }
+
+    /** Both read as one and the same episode, and the cut did not end in its number. */
+    private fun oneEpisode(name: String, a: ParsedName, b: ParsedName): Boolean =
+        (a.episode != null || a.airDate != null) && a.season == b.season && a.episode == b.episode &&
+            a.airDate == b.airDate && a.seasonEnd == b.seasonEnd && a.lastEpisode == b.lastEpisode && a.episodePart == b.episodePart &&
+            name.substringBeforeLast('.').trimEnd().lastOrNull()?.isDigit() != true
 
     /** The older file is a full part of an upload limit and the newer one is no larger. */
     private fun rawCutSizes(a: MediaItem, b: MediaItem): Boolean {

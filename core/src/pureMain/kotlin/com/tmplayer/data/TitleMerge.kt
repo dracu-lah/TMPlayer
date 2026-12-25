@@ -126,15 +126,22 @@ internal object TitleMerge {
         corrections: Map<String, VideoCorrection>,
         sure: (MediaItem) -> SureFilm?,
     ): Named? {
-        val able = files.filter { movable(it.item, corrections) }
+        // One file the viewer called a wrong match and the key's match is not believed at all.
+        if (files.any { corrections[it.item.id]?.wrongMatch == true }) return null
         var found: SureFilm? = null
-        for (claim in able.take(ASKED)) {
-            val film = sure(claim.item) ?: continue
-            if (found != null && found.id != film.id) return null
-            if (found == null || film.named) found = film
+        var asked = 0
+        for (claim in files) {
+            if (!movable(claim.item, corrections)) continue
+            val film = sure(claim.item)
+            if (film != null) {
+                if (found != null && found.id != film.id) return null
+                if (found == null || film.named) found = film
+            }
+            if (++asked == ASKED) break
         }
+        // The rest of the files are only read once there is something to join.
         val film = found ?: return null
-        return Named(key, able, film, files.any { corrections[it.item.id]?.unmerged == true })
+        return Named(key, files.filter { movable(it.item, corrections) }, film, files.any { corrections[it.item.id]?.unmerged == true })
     }
 
     /** Never moved by a match: 18+, set apart, an extra, a numbered part. */
@@ -151,7 +158,7 @@ internal object TitleMerge {
         var unmerged = lead.unmerged
         val held = lead.files.toMutableList()
         for (other in sorted.drop(1)) {
-            val alike = other.film.named || SameTitle.sameTitleName(other.film.title, lead.film.title, yearAgrees = true)
+            val alike = other.film.named || SameTitle.sameTitleName(other.film.title, lead.film.title, yearAgrees = true, provided = false)
             // Two keys taken apart by "Not the same video" stay apart.
             if (!alike || (unmerged && other.unmerged)) continue
             // Saved records are folded by the key alone, so two cuts are told apart here.

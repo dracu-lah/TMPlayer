@@ -64,6 +64,31 @@ class CutNameCopiesTest {
         assertApart(listOf(file(2_000 * MB), file(700 * MB)))
     }
 
+    @Test
+    fun `one episode posted twice is one video`() {
+        val episode = "Harbour.Notes.The.Keeper.Of.The.Long.Light.S01E05.1080p.mkv"
+        assertEquals(true, MediaText.looksCut(episode))
+        assertCopies(listOf(file(1_300 * MB, episode), file(1_100 * MB, episode)))
+    }
+
+    @Test
+    fun `an episode number the cut may have ended in keeps the two apart`() {
+        val episode = "Harbour.Notes.The.Keeper.Of.The.Long.Winter.Light.S01E1.mkv"
+        assertEquals(true, MediaText.looksCut(episode))
+        assertApart(listOf(file(1_300 * MB, episode), file(1_100 * MB, episode)))
+    }
+
+    @Test
+    fun `long named volumes are never copies`() {
+        val long = "Harbour.Notes.The.Keeper.Of.The.Long.Winter.Light.Above.The.Bay.2024.720p"
+        for (ending in listOf("rar", "zip", "mkv.001")) {
+            val one = file(1_300 * MB, "$long.$ending")
+            val two = file(1_100 * MB, "$long.$ending")
+            assertEquals(ending, true, SplitPieces.cutTwins(one, two))
+            assertApart(listOf(one, two))
+        }
+    }
+
     private companion object {
         const val MB = 1024L * 1024
     }
