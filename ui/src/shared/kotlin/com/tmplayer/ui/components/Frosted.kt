@@ -23,7 +23,6 @@ import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -31,10 +30,8 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.IntSize
 import com.tmplayer.ui.theme.Frost
 import com.tmplayer.ui.theme.VideoGlass
-import kotlin.math.ceil
 
 /**
  * The page under a frosted surface: recorded once per frame as it draws, so a surface floating
@@ -83,9 +80,6 @@ fun BackdropSource(backdrop: Backdrop?, modifier: Modifier = Modifier, content: 
     Box(recorded) { CompositionLocalProvider(LocalBackdrop provides null) { content() } }
 }
 
-/** How many times smaller, each way, the copy of the page is that [frosted] blurs. */
-internal const val BLUR_SCALE = 8f
-
 /**
  * A floating surface's ground: the page under it blurred by [Frost.Blur] and [fill] over that at
  * [Frost.FILL_ALPHA], clipped to [shape]. Where there is no [LocalBackdrop] (a blur switched off,
@@ -109,19 +103,10 @@ fun Modifier.frosted(fill: Color, shape: Shape): Modifier {
             // The blur is recorded again only when the page under it, or this surface's place on
             // it, has moved: a press or a ripple on the surface redraws it over the same glass.
             if (glass.stale(frame, shift, radius, size)) {
-                // Drawn and blurred on a copy an eighth of the size, then stretched back: a blur this
-                // wide leaves no detail to lose, and at full size it cost several passes a frame.
-                val soft = radius / BLUR_SCALE
-                blur.renderEffect = BlurEffect(soft, soft, TileMode.Clamp)
-                val small = IntSize(
-                    ceil(size.width / BLUR_SCALE).toInt().coerceAtLeast(1),
-                    ceil(size.height / BLUR_SCALE).toInt().coerceAtLeast(1),
-                )
-                blur.record(size = small) {
-                    scale(1f / BLUR_SCALE, pivot = Offset.Zero) { translate(shift.x, shift.y) { drawLayer(backdrop.layer) } }
-                }
+                blur.renderEffect = BlurEffect(radius, radius, TileMode.Clamp)
+                blur.record { translate(shift.x, shift.y) { drawLayer(backdrop.layer) } }
             }
-            scale(BLUR_SCALE, pivot = Offset.Zero) { drawLayer(blur) }
+            drawLayer(blur)
             drawRect(fill.copy(alpha = fill.alpha * Frost.FILL_ALPHA))
         }
 }

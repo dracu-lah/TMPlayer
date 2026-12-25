@@ -2653,6 +2653,13 @@ private fun PhoneDownloads(
         else -> maxOf(LocalBottomChrome.current, shell, navigationBar) + 16.dp
     }
     val moved = listState.rememberMoved()
+    // Beside a rail the pill of this page's buttons has no bar under it and stands over the list's
+    // end corner, so the cards end short of it.
+    val pillRoom = if (hosted && actions != null && com.tmplayer.ui.browse.LocalTouchRail.current) {
+        com.tmplayer.ui.browse.railActionsRoom()
+    } else {
+        0.dp
+    }
 
     Box(Modifier.fillMaxSize().background(Tone.background)) {
         Scaffold(
@@ -2681,7 +2688,7 @@ private fun PhoneDownloads(
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize().glideJumps(horizontal = false).dropStaleArrowRepeats().pageKeys(listState, pageTiles),
-                            contentPadding = PaddingValues(start = gutter, end = gutter, bottom = bottom),
+                            contentPadding = PaddingValues(start = gutter, end = maxOf(gutter, pillRoom), bottom = bottom),
                             content = body,
                         )
                     }

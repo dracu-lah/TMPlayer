@@ -33,6 +33,8 @@ import com.tmplayer.ui.components.ChoicePopover
 import com.tmplayer.ui.components.PopoverAnchor
 import com.tmplayer.ui.components.PopoverChoice
 import com.tmplayer.ui.components.TmFilterChip
+import com.tmplayer.ui.components.usesFloatingChrome
+import com.tmplayer.ui.components.wholeWhenChosen
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.theme.Space
 import com.tmplayer.ui.theme.Tone
@@ -109,6 +111,7 @@ fun LibraryChips(
     trailing: @Composable () -> Unit = {},
 ) {
     val s = LocalStrings.current
+    val phone = usesFloatingChrome()
     Row(
         // Up from the videos comes back to the chip the remote left.
         modifier.fillMaxWidth().focusRestorer().focusGroup().horizontalScroll(rememberScrollState()).padding(contentPadding),
@@ -116,8 +119,10 @@ fun LibraryChips(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         @Composable
-        fun chip(tag: String, label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) =
-            face(label, selected, modifier.testTag("library-chip-$tag"), onClick)
+        fun chip(tag: String, label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+            val whole = if (phone) Modifier.wholeWhenChosen(selected, Space.X4) else Modifier
+            face(label, selected, modifier.then(whole).testTag("library-chip-$tag"), onClick)
+        }
         chip("everything", s.libraryEverything, !query.narrowed, firstChip?.let { Modifier.focusRequester(it) } ?: Modifier) {
             onQuery(LibraryQuery(seen = query.seen, includeSensitive = query.includeSensitive, limit = query.limit))
         }

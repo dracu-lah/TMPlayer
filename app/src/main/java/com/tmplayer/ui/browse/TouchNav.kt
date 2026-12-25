@@ -1,6 +1,8 @@
 package com.tmplayer.ui.browse
 
 import android.view.accessibility.AccessibilityManager
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
 import com.tmplayer.ui.nav.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
@@ -517,7 +519,7 @@ internal fun TouchNavHost(
                                 actions,
                                 Modifier
                                     .windowInsetsPadding(safe.only(WindowInsetsSides.End + WindowInsetsSides.Bottom))
-                                    .padding(end = 16.dp, bottom = BAR_MARGIN),
+                                    .padding(end = ACTIONS_END, bottom = BAR_MARGIN),
                             )
                         }
                     }
@@ -599,7 +601,7 @@ private fun ActionsPill(actions: @Composable RowScope.() -> Unit, modifier: Modi
             .height(ACTIONS_HEIGHT)
             .shadow(BAR_SHADOW, CircleShape)
             .frosted(FloatingTone.menu, CircleShape)
-            .padding(horizontal = 4.dp),
+            .padding(horizontal = ACTIONS_PAD),
         verticalAlignment = Alignment.CenterVertically,
         content = actions,
     )
@@ -761,6 +763,16 @@ internal fun touchShellClearance(withActions: Boolean, rail: Boolean = false): D
     !rail -> BAR_MARGIN + BAR_HEIGHT + BAR_GAP + if (withActions) ACTIONS_HEIGHT + BAR_GAP else 0.dp
     withActions -> BAR_MARGIN + ACTIONS_HEIGHT + BAR_GAP
     else -> 0.dp
+}
+
+/**
+ * How much a list beside a rail keeps clear at its end while the page's own pill, one button wide,
+ * stands over its foot: without it the pill covered the end of a card's Cancel.
+ */
+@Composable
+internal fun railActionsRoom(): Dp {
+    val end = WindowInsets.safeDrawing.asPaddingValues().calculateEndPadding(LocalLayoutDirection.current)
+    return end + ACTIONS_END + ACTIONS_HEIGHT + ACTIONS_PAD * 2
 }
 
 /**
@@ -1838,6 +1850,10 @@ private const val HIGHLIGHT_ALPHA = 0.11f
 
 /** The pill of a page's own buttons over the bar: one row of 48 dp buttons. */
 internal val ACTIONS_HEIGHT = 48.dp
+
+/** The pill's own padding at each side, and its gap from the window's end beside a rail. */
+private val ACTIONS_PAD = 4.dp
+private val ACTIONS_END = 16.dp
 
 /** The key a page reports under when nothing names it, which is the page outside any host. */
 internal const val DEFAULT_PAGE = "page"
