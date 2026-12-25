@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.tmplayer.data.MediaItem
+import com.tmplayer.data.SizedLru
 import com.tmplayer.data.Thumbnails
 import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.online.FanartApi
@@ -137,6 +138,16 @@ class HeroLogoHold {
     private val slots = HashMap<Any, Pair<String, HeroLogoPicture>>()
     private var logged = 0
 
+    /**
+     * A small copy of every page's logo ([keepStandIn]), in a few MB of its own: what a page shows
+     * in the frame it is turned to quickly, until the sharp one is decoded.
+     */
+    private val standIns = SizedLru<String, HeroLogoPicture>(HERO_STAND_IN_BYTES) { it.picture.width * it.picture.height * 4 }
+
+    internal fun standIn(url: String): HeroLogoPicture? = standIns.get(url)
+
+    internal fun keepStandIn(url: String, logo: HeroLogoPicture) = standIns.put(url, logo)
+
     internal operator fun get(url: String): HeroLogoPicture? = slots.values.firstOrNull { it.first == url }?.second
 
     internal fun put(slot: Any, url: String, logo: HeroLogoPicture) {
@@ -195,17 +206,28 @@ const val HERO_LOGO_FIRST_WAIT_MS = 2_500L
 /** A hero's logo is decoded at this width, sharp on a 1080p screen. */
 private const val HERO_LOGO_PIXELS = 900
 
+/** A stand-in's width, half the sharp one, so a quarter of its memory. */
+private const val HERO_STAND_IN_PIXELS = 450
+
+/** What all the stand-ins of one Home may take: about a dozen logos. */
+private const val HERO_STAND_IN_BYTES = 4 * 1024 * 1024
+
 /**
  * The title of [meta] for one visit of a page ([visit]): the logo at once when it is already here,
  * else held for [waitMs], else the name. A name once set stays for the visit, so a late logo never
  * swaps in under the viewer's eyes.
+ *
+ * [load] is false while the pages are turned quickly: nothing is fetched or decoded for a page
+ * passed over. A visit that begins so shows what is in memory, a stand-in included, and the name
+ * in place of an empty box until the logo it rests on is in.
  */
 @Composable
-fun rememberHeroLogo(meta: MetaInfo?, settled: Boolean, waitMs: Long, visit: Any): HeroLogoState {
+fun rememberHeroLogo(meta: MetaInfo?, settled: Boolean, waitMs: Long, visit: Any, load: Boolean = true): HeroLogoState {
     val online = OnlineMetadata.current
     val enabled = online?.settings?.collectAsState()?.value?.enabled == true
     val hold = LocalHeroLogoHold.current
     val began = remember(visit) { TimeSource.Monotonic.markNow() }
+    val hurried = remember(visit) { !load }
     val atOnce = remember(visit) { peekHero(online.takeIf { enabled }, meta, hold) }
     var state by remember(visit) { mutableStateOf(atOnce ?: HeroLogoState.Held) }
     var expired by remember(visit) { mutableStateOf(waitMs <= 0L) }
@@ -225,7 +247,7 @@ fun rememberHeroLogo(meta: MetaInfo?, settled: Boolean, waitMs: Long, visit: Any
         }
     }
     val off = online == null || !enabled
-    LaunchedEffect(visit, meta, off, settled) {
+    LaunchedEffect(visit, meta, off, settled, load) {
         if (counted) return@LaunchedEffect
         if (off || (meta == null && settled)) {
             if (state is HeroLogoState.Held) state = HeroLogoState.Name
@@ -236,6 +258,10 @@ fun rememberHeroLogo(meta: MetaInfo?, settled: Boolean, waitMs: Long, visit: Any
             return@LaunchedEffect
         }
         if (meta == null || online == null) return@LaunchedEffect
+        if (!load) {
+            peekHero(online, meta, hold)?.let { state = it }
+            return@LaunchedEffect
+        }
         // Asked even once the name is set, so a logo that came too late is counted as that.
         val loaded = loadHeroLogo(online, meta, hold)
         val inTime = state is HeroLogoState.Held
@@ -254,7 +280,14 @@ fun rememberHeroLogo(meta: MetaInfo?, settled: Boolean, waitMs: Long, visit: Any
     LaunchedEffect(visit, expired) {
         if (expired && state is HeroLogoState.Held) state = HeroLogoState.Name
     }
-    return state
+    if (state !is HeroLogoState.Held) return state
+    val url = if (off || meta == null) null else online?.peekLogo(meta)?.url
+    val standIn = url?.let { hold?.standIn(it) }
+    return when {
+        standIn != null -> HeroLogoState.Shown(standIn)
+        hurried -> HeroLogoState.Name
+        else -> HeroLogoState.Held
+    }
 }
 
 /** A neighbouring page's logo fetched, decoded and held in [hold] while this is composed. */
@@ -277,27 +310,30 @@ fun HoldHeroLogo(meta: MetaInfo?, hold: HeroLogoHold) {
 }
 
 /**
- * The logo files of the pages beyond the neighbours of [from] put on the disk, one after another, so
- * a quick turn after a turn does not show a page without its logo. Nothing is decoded. [rest] is the
- * page come to rest on, null while a key is held: a turn cancels what was on its way.
+ * The logo files of every page put on the disk, one after another from [from] outwards, and a small
+ * stand-in of each decoded into [hold], so a quick turn after a turn shows its logo at once. [rest]
+ * is the page come to rest on, null while a key is held: a turn cancels what was on its way.
  */
 @Composable
-fun WarmHeroLogos(items: List<Pair<MediaItem, Boolean>>, from: Int, rest: String?) {
+fun WarmHeroLogos(items: List<Pair<MediaItem, Boolean>>, from: Int, rest: String?, hold: HeroLogoHold) {
     val online = OnlineMetadata.current ?: return
     val settings by online.settings.collectAsState()
     LaunchedEffect(items, from, rest, settings.enabled) {
         if (rest == null || !settings.enabled) return@LaunchedEffect
         // Past the turn and the neighbours' own wait.
         delay(2 * HERO_PREPARE_AFTER_MS)
-        // The first three are the page up and its neighbours, held by [HoldHeroLogo].
-        for (page in prefetchOrder(items.size, from).drop(3)) {
+        for (page in prefetchOrder(items.size, from)) {
             val (item, show) = items[page]
             runCatchingCancellable {
                 val info = metaFor(item, show) ?: return@runCatchingCancellable
-                withContext(Dispatchers.IO) {
-                    val url = online.logoAnswer(info)?.url ?: return@withContext
+                val url = withContext(Dispatchers.IO) { online.logoAnswer(info)?.url } ?: return@runCatchingCancellable
+                if (hold.standIn(url) != null) return@runCatchingCancellable
+                val file = withContext(Dispatchers.IO) {
                     heroLogoFile(url, Thumbnails.lighter(HERO_LOGO_PIXELS, full = true)) { online.image(it) }
-                }
+                } ?: return@runCatchingCancellable
+                val small = Thumbnails.standIn(file, HERO_STAND_IN_PIXELS) ?: return@runCatchingCancellable
+                // Scanned here rather than through LogoTone, whose answer for [url] is the sharp copy's box.
+                hold.keepStandIn(url, withContext(Dispatchers.Default) { scanHeroLogo(small) })
             }
         }
     }

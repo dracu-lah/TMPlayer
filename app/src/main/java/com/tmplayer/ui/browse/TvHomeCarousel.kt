@@ -251,8 +251,8 @@ internal fun TvFeaturedCarousel(
             },
         )
 
-        // The far pages' logo files, on the disk before a quick turn reaches them.
-        com.tmplayer.ui.online.WarmHeroLogos(remember(picks) { picks.map { it.item to it.isShow } }, restIndex, rest)
+        // Every page's logo, on the disk and small in memory before a quick turn reaches it.
+        com.tmplayer.ui.online.WarmHeroLogos(remember(picks) { picks.map { it.item to it.isShow } }, restIndex, rest, logos)
 
         androidx.compose.runtime.CompositionLocalProvider(com.tmplayer.ui.online.LocalHeroLogoHold provides logos) {
             TvHeroPage(
@@ -618,6 +618,8 @@ private fun TvHeroPage(
                 visit = turn.visit,
                 first = turn.visit == 0,
                 settled = metaState.settled && load,
+                logoMeta = meta,
+                load = load,
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
@@ -654,6 +656,10 @@ internal fun TvHeroWords(
     modifier: Modifier = Modifier,
     extras: com.tmplayer.online.MetaExtras? = com.tmplayer.ui.online.rememberMetaExtras(meta),
     settled: Boolean = meta != null,
+    /** The match the logo is for, known even while the pages are turned quickly and [meta] is held back. */
+    logoMeta: com.tmplayer.online.MetaInfo? = meta,
+    /** False while the pages are turned quickly: the logo shows what is in memory and loads nothing. */
+    load: Boolean = true,
 ) {
     val s = LocalStrings.current
     val facts = remember(pick, meta, extras, s, leftSec, progress) { heroFacts(pick, meta, extras, s, leftSec, progress) }
@@ -663,10 +669,11 @@ internal fun TvHeroWords(
     // Fixed too: a description arriving in the interface's marked script would otherwise move the words over it.
     val marked = remember(visit) { heroMarked(s.detailOpenDetails + title + overview) }
     val logo = com.tmplayer.ui.online.rememberHeroLogo(
-        meta,
+        logoMeta,
         settled,
         if (first) com.tmplayer.ui.online.HERO_LOGO_FIRST_WAIT_MS else com.tmplayer.ui.online.HERO_LOGO_TURN_WAIT_MS,
         visit,
+        load,
     )
     BoxWithConstraints(modifier) {
         HeroStack(
