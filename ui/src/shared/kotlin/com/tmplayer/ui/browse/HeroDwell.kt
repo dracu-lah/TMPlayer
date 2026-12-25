@@ -22,7 +22,9 @@ private const val WEAK_DWELL_STEP_MS = 80L
 
 /**
  * A phone's pixels are a third of a dp, so two of them a step still reads as a filling and draws half
- * as often. A weak television takes two as well: each step alone costs it a whole frame.
+ * as often. Not on a television: with half the steps a weak one drew the turn's fade at 28 pictures
+ * a second instead of 33 (measured on a Mi TV), likely as its clocks sink further between the steps
+ * and are not back up when the page turns.
  */
 private const val WIDE_STEP_PX = 2
 
@@ -35,7 +37,7 @@ fun heroDwellStepMs(fillPx: Int, dwellMs: Long = Motion.HeroAdvanceMs, weak: Boo
 fun rememberHeroDwellStepMs(large: Boolean = false): Long {
     val density = LocalDensity.current
     val pill = if (large) TV_HERO_DOT_PILL_WIDTH else HERO_DOT_PILL_WIDTH
-    val wide = if (large) Motion.lowEnd else deviceForm() == DeviceForm.Phone
+    val wide = !large && deviceForm() == DeviceForm.Phone
     val stepPx = if (wide) WIDE_STEP_PX else 1
     return heroDwellStepMs(with(density) { pill.roundToPx() }, weak = Motion.lowEnd, stepPx = stepPx)
 }

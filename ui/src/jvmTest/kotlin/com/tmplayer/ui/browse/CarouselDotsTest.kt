@@ -50,7 +50,7 @@ class CarouselDotsTest {
     }
 
     @Test
-    fun `a weak television's pill fills two pixels a step, a strong one's one`() {
+    fun `a television's pill fills one pixel a step, a weak one's too`() {
         var step = 0L
         compose.setContent {
             // A density that draws the television's pill 37 pixels wide.
@@ -62,7 +62,8 @@ class CarouselDotsTest {
         assertEquals(189L, step)
         compose.runOnIdle { Motion.lowEnd = true }
         compose.waitForIdle()
-        assertEquals(378L, step)
+        // Two pixels a step made the fade of the next turn slower on a weak television.
+        assertEquals(189L, step)
     }
 
     @Test
