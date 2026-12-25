@@ -12,6 +12,14 @@ class MicroTest {
     private val room = 1080 to 2400
 
     @Test
+    fun `a tall card stays under the status bar and over the foot`() {
+        val button = androidx.compose.ui.geometry.Rect(800f, 300f, 900f, 350f)
+        val spot = popoverSpot(button, card = 400 to 850, room = 1000 to 1000, margin = 12, gap = 8, top = 60, bottom = 20)
+        org.junit.Assert.assertTrue("top ${spot.offset.y}", spot.offset.y >= 60)
+        org.junit.Assert.assertTrue("foot ${spot.offset.y + 850}", spot.offset.y + 850 <= 980)
+    }
+
+    @Test
     fun `a popover sits above its button, centred on it`() {
         val button = Rect(500f, 2200f, 600f, 2300f)
         val spot = popoverSpot(button, card = 400 to 600, room = room, margin = 36, gap = 24)

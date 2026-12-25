@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.foundation.layout.asPaddingValues
 import com.tmplayer.ui.components.skeletonSemantics
 import com.tmplayer.ui.components.FastScroller
 import com.tmplayer.ui.components.bottomFade
@@ -430,6 +431,7 @@ internal fun PhoneSearchScreen(
                 )
             }
         }
+        SearchStatusShade()
         LibraryOverlays(library, titleOf, onPlayVideo)
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding().padding(bottom = BAR_HEIGHT + BAR_MARGIN + BAR_GAP))
     }
@@ -442,6 +444,12 @@ internal fun PhoneSearchScreen(
         onLoadMore = onLoadMore,
     )
 
+}
+
+/** Results scroll up under the status bar, and this keeps its words readable over them. */
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.SearchStatusShade() {
+    com.tmplayer.ui.components.StatusBarShade(WindowInsets.statusBars.asPaddingValues().calculateTopPadding(), Modifier.align(Alignment.TopCenter))
 }
 
 /** The field: a rounded pill with the magnifier, the text, and Clear while there is text or the microphone while there is none. */

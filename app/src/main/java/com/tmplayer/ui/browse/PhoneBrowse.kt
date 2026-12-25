@@ -311,6 +311,7 @@ internal fun PhoneBrowse(
         selected = tab,
         searchOpen = searchOpen,
         onOpenSearch = openSearch,
+        onCloseSearch = { searchOpen = false; search.setFolder(null) },
         searchScreen = { field ->
             resultMenu?.let { group ->
                 ResultMenu(

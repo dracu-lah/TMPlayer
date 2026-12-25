@@ -1,5 +1,7 @@
 package com.tmplayer.ui.components
 
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.WindowInsets
 import com.tmplayer.ui.theme.rememberMotion
 import com.tmplayer.data.Effects
 import androidx.compose.animation.core.snap
@@ -192,6 +194,7 @@ private fun PopoverCard(
     onDismiss: () -> Unit,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) {
+    val window = LocalWindowInfo.current
     val shown = rememberMotion()
     val weak = Motion.cheap(Motion.Role.Small)
     val grows = shown == Effects.Full && !weak
@@ -211,6 +214,9 @@ private fun PopoverCard(
         )
     }
     var here by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    // The card keeps clear of the status bar and the foot of the screen: a long list of years stood
+    // over the clock on a phone on its side (phone round of build 17). Nothing on a television.
+    val safe = WindowInsets.safeDrawing
     Box(Modifier.fillMaxSize().onGloballyPositioned { here = it }) {
         val origin = remember { mutableStateOf(TransformOrigin(0.5f, 1f)) }
         AnimatedVisibility(
@@ -220,9 +226,12 @@ private fun PopoverCard(
                 val gap = 8.dp.roundToPx()
                 // Never taller than the room less its margins: a long menu (a chat's Sort and
                 // filter) scrolls inside the card rather than running off the screen.
-                val tallest = if (constraints.hasBoundedHeight) (constraints.maxHeight - margin * 2).coerceAtLeast(0) else constraints.maxHeight
-                val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0, maxHeight = tallest))
                 val own = here?.positionInWindow() ?: Offset.Zero
+                val top = (safe.getTop(this) - own.y.roundToInt()).coerceAtLeast(0)
+                val below = window.containerSize.height - (own.y.roundToInt() + constraints.maxHeight)
+                val bottom = (safe.getBottom(this) - below.coerceAtLeast(0)).coerceAtLeast(0)
+                val tallest = if (constraints.hasBoundedHeight) (constraints.maxHeight - top - bottom - margin * 2).coerceAtLeast(0) else constraints.maxHeight
+                val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0, maxHeight = tallest))
                 val button = anchor.bounds?.translate(-own.x, -own.y)
                 val width = constraints.maxWidth
                 val height = constraints.maxHeight
@@ -232,6 +241,8 @@ private fun PopoverCard(
                     room = width to height,
                     margin = margin,
                     gap = gap,
+                    top = top,
+                    bottom = bottom,
                 )
                 origin.value = spot.origin
                 layout(width, height) { placeable.place(spot.offset) }
@@ -309,7 +320,8 @@ fun ChoiceRow(label: String, icon: ImageVector?, chosen: Boolean, modifier: Modi
 internal class PopoverSpot(val offset: IntOffset, val origin: TransformOrigin)
 
 /**
- * Places a [card] of the given size in [room]: above the [button] and centred on it, held [margin]
+ * Places a [card] of the given size in [room], out of the [top] and [bottom] of it that the system
+ * draws over: above the [button] and centred on it, held [margin]
  * clear of the edges, or below the button when there is no room above. With no button known, at
  * the foot of the room in the middle.
  */
@@ -319,7 +331,13 @@ internal fun popoverSpot(
     room: Pair<Int, Int>,
     margin: Int,
     gap: Int,
+    top: Int = 0,
+    bottom: Int = 0,
 ): PopoverSpot {
+    if (top != 0 || bottom != 0) {
+        val inner = popoverSpot(button?.translate(0f, -top.toFloat()), card, room.first to room.second - top - bottom, margin, gap)
+        return PopoverSpot(IntOffset(inner.offset.x, inner.offset.y + top), inner.origin)
+    }
     val (w, h) = card
     val (roomW, roomH) = room
     if (button == null) {

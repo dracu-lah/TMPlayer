@@ -256,6 +256,11 @@ internal class TouchPageSpec(
      * it, and the account menu shows its Refresh row only while it is set.
      */
     val refresh: (() -> Unit)? = null,
+    /**
+     * Set while the search page is over this one: a rail stays beside it, and a press on one of its
+     * buttons closes the search first. A bar along the foot gives its place to the field as before.
+     */
+    val closeSearch: (() -> Unit)? = null,
 )
 
 /**
@@ -399,7 +404,10 @@ internal fun TouchNavHost(
         // bar as a rail down the start edge, as Material's adaptive layout asks: a bar across the
         // foot of a short, wide window takes height the page needs.
         val rail = maxWidth >= RAIL_FROM
-        val barShown = spec != null && !spec.hidden && (rail || !keyboard)
+        // A rail stays beside the search page too: it was gone for as long as the search stood, its
+        // room left empty (phone round of build 17).
+        val closeSearch = spec?.closeSearch.takeIf { rail }
+        val barShown = closeSearch != null || spec != null && !spec.hidden && (rail || !keyboard)
         // What the bar keeps, measured from the bottom of the window, with the pill of the page's
         // own buttons over it when there is one. A rail keeps nothing at the foot but that pill.
         val room = if (spec == null) 0.dp else navigationBar + touchShellClearance(withActions = spec.actions != null, rail = rail)
@@ -459,7 +467,8 @@ internal fun TouchNavHost(
                 ) {
                     val shown = lastShown[0]
                     // The search field grows out of the bar's Search button.
-                    val searchShared = if (reduced) {
+                    // Beside a rail the button and the field are on screen together, so neither grows from the other.
+                    val searchShared = if (reduced || rail) {
                         Modifier
                     } else {
                         Modifier.sharedBounds(
@@ -470,13 +479,13 @@ internal fun TouchNavHost(
                     }
                     val barContent: @Composable () -> Unit = {
                         FloatingBar(
-                            current = shown.current,
-                            position = shown.position,
+                            current = shown.current.takeIf { closeSearch == null },
+                            position = shown.position.takeIf { closeSearch == null },
                             downloading = nav.downloadCount,
-                            onHome = retap(TouchDestination.Home, nav.onHome),
-                            onChats = retap(TouchDestination.Chats, nav.onChats),
+                            onHome = leaving(closeSearch, retap(TouchDestination.Home, nav.onHome), nav.onHome),
+                            onChats = leaving(closeSearch, retap(TouchDestination.Chats, nav.onChats), nav.onChats),
                             onSearch = nav.onSearch,
-                            onDownloads = retap(TouchDestination.Downloads, nav.onDownloads),
+                            onDownloads = leaving(closeSearch, retap(TouchDestination.Downloads, nav.onDownloads), nav.onDownloads),
                             searchShared = searchShared,
                             vertical = rail,
                         )
@@ -498,7 +507,7 @@ internal fun TouchNavHost(
                 if (rail) {
                     val actions = lastShown[0].actions
                     AnimatedVisibility(
-                        visible = barShown && actions != null,
+                        visible = barShown && closeSearch == null && actions != null,
                         modifier = Modifier.align(Alignment.BottomEnd),
                         enter = fadeIn(Motion.standard(if (reduced) 0 else Motion.Fast)),
                         exit = fadeOut(Motion.standard(if (reduced) 0 else Motion.Fast)),
@@ -662,13 +671,15 @@ internal fun TouchBrowseShell(
     barPosition: (() -> Float)? = null,
     /** The page's refresh, for the account menu's Refresh row ([TouchPageSpec.refresh]); null hides it. */
     refresh: (() -> Unit)? = null,
+    /** Closes [searchScreen], for a press on a rail that stands beside it. */
+    onCloseSearch: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val host = LocalTouchChrome.current
     if (host == null) {
         val own = remember { TouchChrome() }
         TouchNavHost(nav, own, DEFAULT_PAGE) {
-            TouchBrowseShell(nav, selected, searchOpen, onOpenSearch, searchScreen, actions, barPosition, refresh, content)
+            TouchBrowseShell(nav, selected, searchOpen, onOpenSearch, searchScreen, actions, barPosition, refresh, onCloseSearch, content)
         }
         return
     }
@@ -685,6 +696,7 @@ internal fun TouchBrowseShell(
             actions = actions,
             position = barPosition,
             refresh = refresh,
+            closeSearch = onCloseSearch.takeIf { searchOpen },
         ),
     )
     // The bar's magnifier, pressed on a page (Downloads) that has no search of its own.
@@ -735,6 +747,10 @@ internal fun TouchBrowseShell(
 
 /** Whether the search page has finished coming in ([TouchBrowseShell]); always, outside one. */
 internal val LocalSearchEntered = staticCompositionLocalOf<() -> Boolean> { { true } }
+
+/** A rail button's press: [page] as ever, or, over the search page, that closed and [go]. */
+private fun leaving(closeSearch: (() -> Unit)?, page: () -> Unit, go: () -> Unit): () -> Unit =
+    if (closeSearch == null) page else ({ closeSearch(); go() })
 
 /**
  * How much a page under the bar pads the end of its list by, the navigation bar not included:
