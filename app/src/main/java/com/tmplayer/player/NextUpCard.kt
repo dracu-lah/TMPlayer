@@ -12,6 +12,7 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.graphics.Insets
 import com.tmplayer.R
 import com.tmplayer.i18n.L
 
@@ -186,6 +187,16 @@ internal data class SideInsets(val start: Int, val end: Int) {
     companion object {
         fun of(left: Int, right: Int, rtl: Boolean): SideInsets =
             if (rtl) SideInsets(start = right, end = left) else SideInsets(start = left, end = right)
+
+        /**
+         * The insets of a phone held upright, which has nothing on one side only: a one sided one is
+         * left over from the sideways window before the turn (round 22: the controls kept the cutout's
+         * width on the right). A curved edge, the same on both sides, stays.
+         */
+        fun upright(safe: Insets): Insets {
+            val side = minOf(safe.left, safe.right)
+            return Insets.of(side, safe.top, side, safe.bottom)
+        }
 
         fun atEnd(params: FrameLayout.LayoutParams, px: Int) {
             params.marginEnd = px
