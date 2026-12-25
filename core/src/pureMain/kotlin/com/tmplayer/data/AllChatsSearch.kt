@@ -66,7 +66,7 @@ object AllChatsSearch {
      * returns are then held to the whole query. Null when there is nothing better to try.
      */
     fun fallbackQuery(query: String): String? {
-        val words = Fuzzy.tokens(query)
+        val words = Fuzzy.serverWords(query)
         if (words.size < 2) return null
         return words.maxByOrNull { it.length }
     }

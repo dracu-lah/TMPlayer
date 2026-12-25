@@ -1,13 +1,16 @@
 package com.tmplayer.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button as TouchButton
 import androidx.compose.material3.ButtonDefaults as TouchButtonDefaults
@@ -21,9 +24,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
@@ -38,8 +42,10 @@ import com.tmplayer.ui.theme.FloatingTone
 import com.tmplayer.ui.theme.FocusRole
 import com.tmplayer.ui.theme.LocalDarkTheme
 import com.tmplayer.ui.theme.LocalFocusStyle
+import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.focusRing
+import com.tmplayer.ui.theme.rememberMotion
 import com.tmplayer.ui.theme.tmButtonColors
 
 /**
@@ -128,7 +134,7 @@ fun TmButton(
  *
  * TV Material's button grows 1.1 times under focus, so in a full width list, a dialog or a row of
  * buttons beside the screen's edge it spilled past its column and was cut. Here it never grows
- * ([FocusRole.Button]: no scale, a press sinks it to 0.98) and shows focus the way the recipe says:
+ * ([FocusRole.Button]: no scale, a press sinks it by [pressScale]) and shows focus the way the recipe says:
  * the fill swap alone (`Tone.focusFill`, in the colours the callers pass), plus a ring under High
  * contrast only ([focusRingOnTvButton]). TV Material's own focus border is switched off, so a
  * button never draws a fill and a ring at once.
@@ -147,20 +153,23 @@ private fun TvButtonBase(
 ) {
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
-    // The height the caller forces on the button (a 48 dp header button), seen at the button's own edge while it is
-    // measured, and read by the face inside it in the same pass: no state, no recomposition.
-    val forced = remember { ForcedHeight() }
+    // The height the caller asks of the button (a 48 dp header button, a prompt's `heightIn(min = 48.dp)`), seen at
+    // the button's own edge while it is measured, and read by the face inside it in the same pass: no state, no
+    // recomposition.
+    val asked = remember { AskedHeight() }
     TvButton(
         onClick = onClick,
-        modifier = modifier.focusRingOnTvButton(focused).layout { measurable, constraints ->
-            forced.px = if (constraints.minHeight == constraints.maxHeight) constraints.minHeight else 0
+        // TV Material's own 40 dp is under the television's 48 dp target; a height the caller fixes still wins.
+        modifier = modifier.heightIn(min = 48.dp).pressScale(interactions).focusRingOnTvButton(focused).layout { measurable, constraints ->
+            asked.px = constraints.minHeight
             val placeable = measurable.measure(constraints)
             layout(placeable.width, placeable.height) { placeable.place(0, 0) }
         },
         enabled = enabled,
         interactionSource = interactions,
         colors = colors,
-        scale = TvButtonDefaults.scale(focusedScale = 1f, pressedScale = PRESSED_SCALE),
+        // The press is [pressScale]'s above, not TV Material's: one sink, and it plays on a short press.
+        scale = TvButtonDefaults.scale(focusedScale = 1f, pressedScale = 1f),
         // A control at rest is a step off the page, 1.2:1 in daylight: its edge is what makes it a button there.
         border = TvButtonDefaults.border(
             border = Border(ButtonEdge.stroke(enabled)),
@@ -169,17 +178,14 @@ private fun TvButtonBase(
             disabledBorder = Border.None,
             focusedDisabledBorder = Border.None,
         ),
-        content = { TvFace(loading, busyLabel, forced, content) },
+        content = { TvFace(loading, busyLabel, asked, content) },
     )
 }
 
-/** The height a caller forced on a TV button, in pixels, 0 when the button wraps its content. */
-private class ForcedHeight {
+/** The least height a caller asks of a TV button, in pixels, 0 when the button wraps its content. */
+private class AskedHeight {
     var px = 0
 }
-
-/** A pressed TV button sinks a little instead of growing: the answer to the press without a layout change. */
-private const val PRESSED_SCALE = 0.98f
 
 /**
  * The [FocusRole.Button] ring on a television: only under High contrast (with its outer line and
@@ -268,17 +274,19 @@ private fun ButtonFace(
     content: @Composable RowScope.() -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // The two faces cross-fade, read in the layer phase.
+    val waiting = animateFloatAsState(if (loading) 1f else 0f, Motion.fade(rememberMotion()), label = "buttonBusy")
     Box(modifier, contentAlignment = Alignment.Center) {
-        Face(hidden = loading, content = content)
-        Face(hidden = !loading, content = busy)
+        Face(hidden = loading, alpha = { 1f - waiting.value }, content = content)
+        Face(hidden = !loading, alpha = { waiting.value }, content = busy)
     }
 }
 
 @Composable
-private fun Face(hidden: Boolean, content: @Composable RowScope.() -> Unit) {
+private fun Face(hidden: Boolean, alpha: () -> Float, content: @Composable RowScope.() -> Unit) {
     Row(
         modifier = Modifier
-            .alpha(if (hidden) 0f else 1f)
+            .graphicsLayer { this.alpha = alpha() }
             .then(if (hidden) Modifier.clearAndSetSemantics {} else Modifier),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
@@ -294,11 +302,11 @@ private fun Face(hidden: Boolean, content: @Composable RowScope.() -> Unit) {
  * and a spinner drawn in the other library's default is black on a dark button.
  */
 @Composable
-private fun TvFace(loading: Boolean, busyLabel: String?, forced: ForcedHeight, content: @Composable RowScope.() -> Unit) {
+private fun TvFace(loading: Boolean, busyLabel: String?, asked: AskedHeight, content: @Composable RowScope.() -> Unit) {
     // TV Material lays its content row at the top of the button's box: given a height taller than the row's own
-    // 40 dp (a 48 dp header button) the words sat 4 dp above the middle (Find a setting, Mi TV, 2026-11-25). When the
-    // caller forces a height, the face asks for as much (up to what the row may take), so the row is as tall as the
-    // button and the face is centred in it. A button that wraps its content (no forced height) is left alone.
+    // 40 dp (a 48 dp header button, a prompt's buttons) the words sat 4 dp above the middle (Mi TV, 2026-11-25, and
+    // every prompt, 2026-12-23). When the caller asks for a height, the face fills it less the row's own padding (up
+    // to what the row may take), so the row is as tall as the button and the face is centred in it.
     ButtonFace(
         loading = loading,
         busy = {
@@ -308,7 +316,8 @@ private fun TvFace(loading: Boolean, busyLabel: String?, forced: ForcedHeight, c
         content = content,
         modifier = Modifier.layout { measurable, constraints ->
             val placeable = measurable.measure(constraints)
-            val height = maxOf(placeable.height, forced.px.coerceAtMost(constraints.maxHeight))
+            val padding = TvButtonDefaults.ContentPadding.let { it.calculateTopPadding() + it.calculateBottomPadding() }
+            val height = maxOf(placeable.height, (asked.px - padding.roundToPx()).coerceAtMost(constraints.maxHeight))
             layout(placeable.width, height) { placeable.place(0, (height - placeable.height) / 2) }
         },
     )
@@ -363,3 +372,13 @@ private fun Spinner(color: Color) {
 }
 
 private val SPINNER = 16.dp
+
+/**
+ * The glyph before a [TmButton]'s or [TmSecondaryButton]'s words. TV Material's Icon, which follows
+ * the focus colour on a television and, through the bridge in the touch face, the button's on a phone.
+ */
+@Composable
+fun TmButtonGlyph(icon: ImageVector) {
+    androidx.tv.material3.Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+    Spacer(Modifier.width(8.dp))
+}

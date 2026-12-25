@@ -136,6 +136,7 @@ private fun Tile(
         Row(
             modifier
                 .heightIn(min = 56.dp)
+                .pressScale(interactions, Micro.PillPressScale)
                 .clip(RoundedCornerShape(14.dp))
                 .background(fill)
                 .clickable(interactionSource = interactions, indication = androidx.compose.foundation.LocalIndication.current, role = Role.Button, onClick = onClick)
@@ -159,6 +160,7 @@ private fun Tile(
         modifier
             .fillMaxHeight()
             .heightIn(min = TILE_MIN_HEIGHT.dp)
+            .pressScale(interactions, Micro.PillPressScale)
             .clip(RoundedCornerShape(14.dp))
             .background(fill)
             .clickable(interactionSource = interactions, indication = androidx.compose.foundation.LocalIndication.current, role = Role.Button, onClick = onClick)

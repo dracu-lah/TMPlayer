@@ -1,11 +1,9 @@
 package com.tmplayer.ui.components
 
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -160,11 +158,11 @@ fun rememberSkeletonLabelDue(key: Any?): Boolean {
 fun rememberShimmer(raised: Boolean = false): Shimmer {
     val base = if (raised) Tone.surfaceHigh else Tone.surface
     val band = if (raised) Tone.surfaceHighest else Tone.surfaceHigh
-    // Where motion is not allowed (Reduce motion, CP68; the system's animations off) the
+    // Where motion is not allowed (Subtle and Off; the system's animations off) the
     // placeholders stand still, drawn once. On a television they pulse in one flat colour: a
     // sweep repainted a gradient per placeholder per frame on a TV stick, the time it has least
     // to spare, and a still block read as a frozen screen.
-    if (!com.tmplayer.ui.theme.rememberMotionAllowed()) {
+    if (com.tmplayer.ui.theme.rememberMotion() != com.tmplayer.data.Effects.Full) {
         return remember(base) { Shimmer(null, listOf(base, base, base)) }
     }
     val pulse = com.tmplayer.ui.theme.Motion.television
@@ -173,7 +171,7 @@ fun rememberShimmer(raised: Boolean = false): Shimmer {
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            tween(if (pulse) PULSE_MS else SWEEP_MS, easing = LinearEasing),
+            com.tmplayer.ui.theme.Motion.Loops.own(if (pulse) PULSE_MS else SWEEP_MS),
             repeatMode = RepeatMode.Restart,
         ),
         label = if (pulse) "pulse" else "sweep",

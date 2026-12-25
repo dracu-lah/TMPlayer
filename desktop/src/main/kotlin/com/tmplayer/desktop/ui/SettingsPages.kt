@@ -1,5 +1,9 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.ui.settings.seekable
+import com.tmplayer.data.SettingsStore
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.ToastKind
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,6 +47,7 @@ import com.tmplayer.desktop.os.OpenExternal
 import com.tmplayer.desktop.player.DesktopEngine
 import com.tmplayer.desktop.player.DesktopEngineChoice
 import com.tmplayer.online.OnlineMetadata
+import com.tmplayer.player.SyncDelays
 import com.tmplayer.player.EngineAdvisor
 import com.tmplayer.player.RangeChoice
 import com.tmplayer.player.SubtitleStyle
@@ -60,6 +65,8 @@ import com.tmplayer.ui.lock.AppLockWords
 import com.tmplayer.ui.onboarding.SetupStep
 import com.tmplayer.ui.settings.adviceLine
 import com.tmplayer.data.SettingsGroup
+import com.tmplayer.ui.theme.Frost
+import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.SettingsHues
 import com.tmplayer.ui.theme.TileHue
 import com.tmplayer.ui.theme.Tone
@@ -67,12 +74,28 @@ import com.tmplayer.ui.theme.rememberUiScale
 import kotlinx.coroutines.Dispatchers
 import com.tmplayer.platform.Background
 import kotlinx.coroutines.launch
+import com.tmplayer.data.Effects
+import com.tmplayer.desktop.os.SystemAccessibility
+import com.tmplayer.ui.theme.effectsDetail
 import kotlinx.coroutines.withContext
 
 /*
  * The rows of each settings page, drawn inside the page's SettingsColumn, in the phone's order
  * with the desktop's own rows where the phone has its touch ones.
  */
+
+/** "Reduce animations": one switch. The system's animations off wins, and the row says so. */
+@Composable
+private fun EffectsRow(settings: SettingsStore) {
+    val s = LocalStrings.current
+    val scope = rememberCoroutineScope()
+    val level by settings.effects.collectAsState(initial = Effects.Full)
+    val system by SystemAccessibility.reading.collectAsState()
+    val still = com.tmplayer.ui.theme.rememberReducedMotion() || system.reduceMotion == true
+    Toggle(s.settingsEffects, s.effectsDetail(level, still), level.reduced, icon = TmIcons.Frames) { on ->
+        scope.launch { settings.setEffects(Effects.reducing(on)) }
+    }
+}
 
 /** Appearance and language: the theme, the language, the interface size and the window's title bar. */
 @Composable
@@ -132,7 +155,6 @@ internal fun AppearanceRows(state: ShellState) {
     }
     // Follow the system, On or Off (WP-50): the choice wins; a stored on counts as On. Choosing On or
     // Off also writes the shared flag, so a backup and the phone's row say the same; Follow leaves it.
-    val reduceMotion by settings.reduceMotion.collectAsState(initial = false)
     val systemChoices = listOf<Boolean?>(null, true, false)
     val systemLabel: @Composable (Boolean?) -> String = { if (it == null) s.themeSystem else if (it) s.commonOn else s.commonOff }
     Setting(s.settingsHighContrast, s.settingsHighContrastDetail, icon = TmIcons.Visibility) {
@@ -141,12 +163,7 @@ internal fun AppearanceRows(state: ShellState) {
             if (picked != null) scope.launch { settings.setHighContrast(picked) }
         }
     }
-    Setting(s.settingsReduceMotion, if (SystemDefaults.effective(desktop.reduceMotion, reduceMotion, null)) s.settingsReduceMotionOn else s.settingsReduceMotionOff, icon = TmIcons.Visibility) {
-        Segments(systemChoices, SystemDefaults.shown(desktop.reduceMotion, reduceMotion), systemLabel) { picked ->
-            state.extras.prefs.update { it.copy(reduceMotion = picked) }
-            if (picked != null) scope.launch { settings.setReduceMotion(picked) }
-        }
-    }
+    EffectsRow(settings)
     Action(s.settingsLanguage, s.languageRowDetail(language), TmIcons.Language) { pickingLanguage = true }
     // The big-screen mode for a computer on a television (plan 8.7). Desktop or TV, no Auto: a
     // computer cannot tell a television from a monitor, so the viewer, or `--tv`, says so.
@@ -245,17 +262,6 @@ internal fun PlaybackRows(
     Toggle(s.settingsAutoplay, if (autoplay) s.settingsAutoplayOn else s.settingsAutoplayOff, autoplay, icon = TmIcons.Play) {
         scope.launch { settings.setAutoplayNext(it) }
     }
-    // After a video that is not an episode, and whether Repeat this video outlasts it (EG-F30, EG-F52).
-    Toggle(s.settingsPlayChatOrder, if (playChatOrder) s.settingsPlayChatOrderOn else s.settingsPlayChatOrderOff, playChatOrder, icon = TmIcons.Layers) {
-        scope.launch { settings.setPlayChatOrder(it) }
-    }
-    // Play all and Shuffle past what was watched (WP-32).
-    Toggle(s.settingsPlayAllSkipWatched, if (playAllSkipWatched) s.settingsPlayAllSkipWatchedOn else s.settingsPlayAllSkipWatchedOff, playAllSkipWatched, icon = TmIcons.CheckCircle) {
-        scope.launch { settings.setPlayAllSkipWatched(it) }
-    }
-    Toggle(s.settingsKeepRepeat, if (keepRepeat) s.settingsKeepRepeatOn else s.settingsKeepRepeatOff, keepRepeat, icon = TmIcons.Repeat) {
-        scope.launch { settings.setKeepRepeat(it) }
-    }
     // Preview pictures (TP1): real frames over the seek bar, the same switch as the phone's and the TV's.
     if (com.tmplayer.data.Trickplay.PICTURES_SHOWN) {
         val previews by settings.trickplay.collectAsState(initial = true)
@@ -305,22 +311,22 @@ internal fun PlaybackRows(
             onDismiss = { addingTv = false },
         )
     }
-    // The picture (HX114, issue #40: "every video too dark"): mpv's tone mapping curve and the
-    // range the decoded picture is read with. Automatic is mpv's own, as every build before; a
-    // change applies from the next video.
-    Group(s.settingsPicture)
-    val tone by settings.pictureToneMapping.collectAsState(initial = ToneMapChoice.Auto)
-    Setting(s.settingsPictureTone, s.settingsPictureToneDetail, icon = TmIcons.Palette) {
-        Segments(ToneMapChoice.entries, tone, { s.toneWord(it) }) { scope.launch { settings.setPictureToneMapping(it) } }
-    }
-    val range by settings.pictureRange.collectAsState(initial = RangeChoice.Auto)
-    Setting(s.settingsPictureRange, s.settingsPictureRangeDetail, icon = TmIcons.Image) {
-        Segments(RangeChoice.entries, range, { s.rangeWord(it) }) { scope.launch { settings.setPictureRange(it) } }
-    }
-    // The mouse where the phone has its gestures, then the decoder choice last, under Advanced:
+    // The mouse where the phone has its gestures, then Advanced, ending in the decoder choice:
     // a first screen with "Force software decoding" on it read as jargon (Raju pass 2, 11.3).
     Group(s.settingsPageMouse)
     MouseRows(state)
+    val tone by settings.pictureToneMapping.collectAsState(initial = ToneMapChoice.Auto)
+    val range by settings.pictureRange.collectAsState(initial = RangeChoice.Auto)
+    // Closed over a setting the viewer changed, the row names it: nothing hides without a sign.
+    val changed = listOfNotNull(
+        s.settingsPlayChatOrder.takeIf { playChatOrder },
+        s.settingsPlayAllSkipWatched.takeIf { playAllSkipWatched },
+        s.settingsKeepRepeat.takeIf { keepRepeat },
+        s.settingsPictureTone.takeIf { tone != ToneMapChoice.Auto },
+        s.settingsPictureRange.takeIf { range != RangeChoice.Auto },
+        s.settingsEngine.takeIf { desktop.engine != DesktopEngineChoice.Automatic },
+        s.settingsSoftwareDecoding.takeIf { desktop.softwareDecoding != DesktopSettings.defaultSoftwareDecoding() },
+    )
     // Remembered "Advanced" fold (T3.57): closed by default, auto-opened when Settings search jumps here.
     val foldInteractions = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val foldShape = androidx.compose.foundation.shape.RoundedCornerShape(com.tmplayer.ui.theme.Corner.Medium)
@@ -330,11 +336,17 @@ internal fun PlaybackRows(
             .padding(top = 12.dp, bottom = 4.dp)
             .clip(foldShape)
             .rowStates(foldInteractions, foldShape, selected = false)
+            // no-press: desktop row: hover and ripple are the recipe
             .clickable(interactionSource = foldInteractions, indication = null, role = androidx.compose.ui.semantics.Role.Button, onClick = onToggleAdvanced)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
     ) {
-        Text(s.settingsAdvanced, style = MaterialTheme.typography.titleSmall, color = Tone.muted, modifier = Modifier.weight(1f))
+        androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+            Text(s.settingsAdvanced, style = MaterialTheme.typography.titleSmall, color = Tone.muted)
+            if (!advancedOpen && changed.isNotEmpty()) {
+                Text(s.settingsFoldChanged(changed.joinToString(", ")), style = MaterialTheme.typography.bodySmall, color = Tone.muted)
+            }
+        }
         androidx.compose.material3.Icon(
             if (advancedOpen) TmIcons.ChevronUp else TmIcons.ChevronDown,
             contentDescription = s.settingsAdvanced,
@@ -343,6 +355,27 @@ internal fun PlaybackRows(
         )
     }
     if (advancedOpen) {
+        // After a video that is not an episode, and whether Repeat this video outlasts it (EG-F30, EG-F52).
+        Toggle(s.settingsPlayChatOrder, if (playChatOrder) s.settingsPlayChatOrderOn else s.settingsPlayChatOrderOff, playChatOrder, icon = TmIcons.Layers) {
+            scope.launch { settings.setPlayChatOrder(it) }
+        }
+        // Play all and Shuffle past what was watched (WP-32).
+        Toggle(s.settingsPlayAllSkipWatched, if (playAllSkipWatched) s.settingsPlayAllSkipWatchedOn else s.settingsPlayAllSkipWatchedOff, playAllSkipWatched, icon = TmIcons.CheckCircle) {
+            scope.launch { settings.setPlayAllSkipWatched(it) }
+        }
+        Toggle(s.settingsKeepRepeat, if (keepRepeat) s.settingsKeepRepeatOn else s.settingsKeepRepeatOff, keepRepeat, icon = TmIcons.Repeat) {
+            scope.launch { settings.setKeepRepeat(it) }
+        }
+        // The picture (HX114, issue #40: "every video too dark"): mpv's tone mapping curve and the
+        // range the decoded picture is read with. Automatic is mpv's own, as every build before; a
+        // change applies from the next video.
+        Group(s.settingsPicture)
+        Setting(s.settingsPictureTone, s.settingsPictureToneDetail, icon = TmIcons.Palette) {
+            Segments(ToneMapChoice.entries, tone, { s.toneWord(it) }) { scope.launch { settings.setPictureToneMapping(it) } }
+        }
+        Setting(s.settingsPictureRange, s.settingsPictureRangeDetail, icon = TmIcons.Image) {
+            Segments(RangeChoice.entries, range, { s.rangeWord(it) }) { scope.launch { settings.setPictureRange(it) } }
+        }
         // The default engine, with what TMPlayer recommends for this computer and why: the phone's row says the same.
         Setting(s.settingsEngine, s.adviceLine(EngineAdvisor.forDesktop()), icon = TmIcons.Play) {
             Segments(DesktopEngine.offered(), desktop.engine, { if (it == DesktopEngineChoice.Mpv) s.playerEngineMpv else s.settingsEngineAutomatic }) { choice ->
@@ -376,7 +409,7 @@ private fun com.tmplayer.i18n.Strings.rangeWord(choice: RangeChoice): String = w
  * subtitles.
  */
 @Composable
-internal fun SubtitlesRows(state: ShellState) {
+internal fun SubtitlesRows(state: ShellState, onOpenKeys: () -> Unit = {}) {
     val s = LocalStrings.current
     val settings = state.settings
     val scope = rememberCoroutineScope()
@@ -400,15 +433,19 @@ internal fun SubtitlesRows(state: ShellState) {
     Toggle(s.settingsDownmix, if (desktop.downmix) s.settingsDownmixOn else s.settingsDownmixOff, desktop.downmix, icon = TmIcons.VolumeUp) { on ->
         state.extras.prefs.update { it.copy(downmix = on) }
     }
-    val evenVolume by settings.evenVolume.collectAsState(initial = true)
-    Toggle(s.playerEvenVolume, if (evenVolume) s.settingsEvenVolumeOn else s.settingsEvenVolumeOff, evenVolume, icon = TmIcons.VolumeUp) { on ->
-        scope.launch { settings.setEvenVolume(on) }
+    // No Even out volume here: the computer's player never reads it and its FFmpeg has no filter for it.
+    // Set from the player's sound menu; here to be seen and taken away.
+    val deviceAudioDelay by settings.deviceAudioDelay.collectAsState(initial = 0L)
+    if (deviceAudioDelay != 0L) {
+        Action(s.settingsSoundDelay, s.settingsSoundDelayDetail(SyncDelays.label(deviceAudioDelay)), TmIcons.VolumeUp, value = s.commonClear, end = RowEnd.None) {
+            scope.launch { settings.setDeviceAudioDelay(0) }
+        }
     }
     val volumeWarning by settings.volumeWarning.collectAsState(initial = true)
     Toggle(s.settingsVolumeWarning, if (volumeWarning) s.settingsVolumeWarningOn else s.settingsVolumeWarningOff, volumeWarning, icon = TmIcons.VolumeUp) { on ->
         scope.launch { settings.setVolumeWarning(on) }
     }
-    OnlineSubtitlesGroup()
+    OnlineSubtitlesGroup { OwnKeysAction("own_keys_subtitles", onOpenKeys) }
 
     if (styling) SubtitleStyleDialog(settings, subtitleStyle, onClose = { styling = false })
 }
@@ -464,7 +501,7 @@ private class Confirm(
  * phone's headings. The backup is on About and help since 2026-11-01 ([AboutRows]).
  */
 @Composable
-internal fun LibraryRows(state: ShellState, chatList: List<com.tmplayer.data.ChatSummary>, jumps: Map<SetupStep, JumpTarget>) {
+internal fun LibraryRows(state: ShellState, chatList: List<com.tmplayer.data.ChatSummary>, jumps: Map<SetupStep, JumpTarget>, onOpenKeys: () -> Unit = {}) {
     val s = LocalStrings.current
     val settings = state.settings
     val scope = rememberCoroutineScope()
@@ -522,21 +559,26 @@ internal fun LibraryRows(state: ShellState, chatList: List<com.tmplayer.data.Cha
     val sizeMin by settings.minSizeBytes.collectAsState(initial = com.tmplayer.data.SizeFilter.DEFAULT_MIN)
     val sizeMax by settings.maxSizeBytes.collectAsState(initial = com.tmplayer.data.SizeFilter.DEFAULT_MAX)
     val hidingSmall = com.tmplayer.data.SizeFilter.hidesSmallClips(sizeMin)
+    // Folded only at "Any size": a 10 or 25 MB limit leaves the switch off and still hides videos.
+    val anySize = com.tmplayer.data.SizeFilter.effectiveMin(sizeMin) == com.tmplayer.data.SizeFilter.FLOOR
     val sizeWarn: (com.tmplayer.data.SizeFilter.SizeCheck) -> Unit = { check -> check.refusal?.let { toast(it, ToastKind.Warning) } }
     Toggle(
         s.settingsHideSmallClips,
         if (hidingSmall) s.settingsHideSmallClipsOn else s.settingsHideSmallClipsOff,
         hidingSmall,
+        // Folded, the smallest row is not drawn: a search for it lands on its switch.
+        modifier = if (anySize) Modifier.seekable(s.settingsSmallest) else Modifier,
         icon = TmIcons.FilterHorizontal,
-    ) { on -> scope.launch { runCatching { settings.setHideSmallClips(on) }.onSuccess(sizeWarn).onFailure { toast(com.tmplayer.data.Failures.humanise(it)) } } }
-    ChoiceSetting(
+    ) { on -> scope.launch { runCatchingCancellable { settings.setHideSmallClips(on) }.onSuccess(sizeWarn).onFailure { toast(com.tmplayer.data.Failures.humanise(it)) } } }
+    // The small-clip limit folds under its switch; the largest works without it, so it stays.
+    if (!anySize) ChoiceSetting(
         s.settingsSmallest,
         s.settingsSizeSmallestDetail,
         TmIcons.FilterHorizontal,
         com.tmplayer.data.SizeFilter.minLabel(sizeMin),
         com.tmplayer.data.SizeFilter.minChoices(sizeMin).map { bytes ->
             MenuChoice(com.tmplayer.data.SizeFilter.minLabel(bytes), null, bytes == sizeMin) {
-                scope.launch { runCatching { settings.setMinSizeBytes(bytes) }.onSuccess(sizeWarn).onFailure { toast(com.tmplayer.data.Failures.humanise(it)) } }
+                scope.launch { runCatchingCancellable { settings.setMinSizeBytes(bytes) }.onSuccess(sizeWarn).onFailure { toast(com.tmplayer.data.Failures.humanise(it)) } }
             }
         },
     )
@@ -547,7 +589,7 @@ internal fun LibraryRows(state: ShellState, chatList: List<com.tmplayer.data.Cha
         com.tmplayer.data.SizeFilter.maxLabel(sizeMax),
         com.tmplayer.data.SizeFilter.maxChoices(sizeMax).map { bytes ->
             MenuChoice(com.tmplayer.data.SizeFilter.maxLabel(bytes), null, bytes == sizeMax) {
-                scope.launch { runCatching { settings.setMaxSizeBytes(bytes) }.onSuccess(sizeWarn).onFailure { toast(com.tmplayer.data.Failures.humanise(it)) } }
+                scope.launch { runCatchingCancellable { settings.setMaxSizeBytes(bytes) }.onSuccess(sizeWarn).onFailure { toast(com.tmplayer.data.Failures.humanise(it)) } }
             }
         },
     )
@@ -560,7 +602,7 @@ internal fun LibraryRows(state: ShellState, chatList: List<com.tmplayer.data.Cha
             ),
             TmIcons.Refresh,
             end = RowEnd.None,
-        ) { scope.launch { runCatching { settings.resetSizeLimits() }.onFailure { toast(com.tmplayer.data.Failures.humanise(it)) } } }
+        ) { scope.launch { runCatchingCancellable { settings.resetSizeLimits() }.onFailure { toast(com.tmplayer.data.Failures.humanise(it)) } } }
     }
     Text(
         com.tmplayer.data.SizeFilter.hiddenLine(sizeMin, sizeMax),
@@ -605,7 +647,7 @@ internal fun LibraryRows(state: ShellState, chatList: List<com.tmplayer.data.Cha
         Action(s.browseClearHistory, s.browseClearHistoryDetail, TmIcons.Close, end = RowEnd.None, onClick = clearHistory)
     }
 
-    OnlineMetadataGroup(Modifier.jumpTarget(jumps.getValue(SetupStep.Posters)))
+    OnlineMetadataGroup(Modifier.jumpTarget(jumps.getValue(SetupStep.Posters))) { OwnKeysAction("own_keys", onOpenKeys) }
 
     confirm?.let { asked ->
         ConfirmDialog(
@@ -700,7 +742,7 @@ internal fun PrivacyRows(state: ShellState, onPin: (DesktopPinFlow) -> Unit, onK
             icon = TmIcons.Warning,
         ) { on ->
             scope.launch {
-                val _ = runCatching { settings.setCrashReports(on) }
+                val _ = runCatchingCancellable { settings.setCrashReports(on) }.logFailure("SettingsPages", "settings.setCrashReports")
                 withContext(Dispatchers.IO) {
                     if (on) com.tmplayer.desktop.DesktopCrashReports.start(true) else com.tmplayer.desktop.DesktopCrashReports.stop()
                 }
@@ -798,7 +840,7 @@ internal fun AccountRows(state: ShellState) {
                 enabled = !resumeSyncRunning,
             ) {
                 toast(s.syncplaceConflictRestored, ToastKind.Success)
-                com.tmplayer.platform.Background.scope.launch { runCatching { com.tmplayer.data.ResumeSync.restoreBefore(settings) } }
+                com.tmplayer.platform.Background.scope.launch { runCatchingCancellable { com.tmplayer.data.ResumeSync.restoreBefore(settings) } }
             }
         }
         Action(
@@ -817,7 +859,7 @@ internal fun AccountRows(state: ShellState) {
             ) {
                 scope.launch {
                     val deleted = kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
-                        runCatching { com.tmplayer.data.ResumeSync.turnOffAndDelete(settings) }.getOrDefault(false)
+                        runCatchingCancellable { com.tmplayer.data.ResumeSync.turnOffAndDelete(settings) }.getOrDefault(false)
                     }
                     toast(if (deleted) s.settingsResumeSyncDeleted else s.settingsResumeSyncDeleteFailed, if (deleted) ToastKind.Success else ToastKind.Error)
                 }
@@ -914,7 +956,7 @@ internal fun BackupRows(state: ShellState, version: String) {
     Action(s.backupBackUp, s.backupBackUpDetail, TmIcons.Download) {
         scope.launch {
             val file = FilePicker.save(s.backupSaveTitle, backups.fileName(), "json") ?: return@launch
-            val saved = withContext(Dispatchers.IO) { runCatching { file.writeText(backups.export()) }.isSuccess }
+            val saved = withContext(Dispatchers.IO) { runCatchingCancellable { file.writeText(backups.export()) }.isSuccess }
             toast(if (saved) s.backupSavedTo(file.absolutePath) else s.backupFailed, if (saved) ToastKind.Success else ToastKind.Error)
         }
     }
@@ -965,6 +1007,20 @@ internal fun BackupRows(state: ShellState, version: String) {
             onDismiss = { restorePlan = null },
         )
     }
+}
+
+/** The row that opens Own keys and services, on Home and library and on Subtitles and audio. */
+@Composable
+private fun OwnKeysAction(id: String, onClick: () -> Unit) {
+    val s = LocalStrings.current
+    Action(s.settingsPageOwnKeys, s.settingsPageOwnKeysSummary, TmIcons.Lock, hue = SettingsHues.ofRow(id, SettingsGroup.OwnKeys), onClick = onClick)
+}
+
+/** The viewer's own keys and subtitle sources. */
+@Composable
+internal fun OwnKeysRows() {
+    OnlineMetadataGroup(keys = true)
+    OnlineSubtitlesGroup(keys = true)
 }
 
 /**
@@ -1037,7 +1093,7 @@ internal fun TroubleshootingRows(state: ShellState) {
             }
             val file = FilePicker.save(s.logsSaveTitle, LogExport.fileName(), "txt") ?: return@launch
             val saved = withContext(Dispatchers.IO) {
-                runCatching {
+                runCatchingCancellable {
                     val known = LogExport.knownNames(settings, state.watched)
                     file.writeText(LogExport.report(desktopFeedbackFacts(), lines, known))
                 }.isSuccess
@@ -1180,7 +1236,7 @@ internal fun AboutRows(state: ShellState, version: String, onShowAbout: () -> Un
         modifier = Modifier.padding(start = SETTING_INSET, end = SETTING_INSET, top = 12.dp),
     )
 
-    if (supporting) SupportPopup(onClose = { supporting = false }, onStarred = { Background.scope.launch { val _ = runCatching { settings.markSupportStarred() } } })
+    if (supporting) SupportPopup(onClose = { supporting = false }, onStarred = { Background.scope.launch { val _ = runCatchingCancellable { settings.markSupportStarred() }.logFailure("SettingsPages", "settings.markSupportStarred") } })
 }
 
 /**

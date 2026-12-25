@@ -1,9 +1,10 @@
 package com.tmplayer.ui.components
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
@@ -32,34 +33,42 @@ import com.tmplayer.ui.theme.Tone
  * the bar is the accent, so the mark follows the chosen colour.
  */
 @Composable
-fun LogoMark(size: Dp, modifier: Modifier = Modifier, progress: () -> Float = { RESTING }) {
-    val accent = Tone.accent
-    Canvas(modifier.size(size).semantics { contentDescription = BRAND_NAME }) {
-        val u = this.size.width / VIEWPORT
-        fun at(x: Float, y: Float) = Offset(x * u, y * u)
+fun LogoMark(
+    size: Dp,
+    modifier: Modifier = Modifier,
+    accent: Color = Tone.accent,
+    progress: () -> Float = { RESTING },
+) {
+    Spacer(
+        modifier.size(size).semantics { contentDescription = BRAND_NAME }.drawWithCache {
+            val u = this.size.width / VIEWPORT
+            fun at(x: Float, y: Float) = Offset(x * u, y * u)
 
-        // The tile is the squircle of art/icon-square.svg (the C01 outline), and the screen is
-        // rounded inside it, so the dark screen's corners do not stand square inside the tile.
-        drawPath(Path().apply { buildTileSquircle(u, u) }, TILE, style = Fill)
-        drawRoundRect(SCREEN, at(64f, 64f), Size(896f * u, 682.67f * u), CornerRadius(SCREEN_CORNER * u))
-
-        val play = Path().apply {
-            moveTo(426.67f * u, 277.33f * u)
-            lineTo(618.67f * u, 405.33f * u)
-            lineTo(426.67f * u, 533.33f * u)
-            close()
-        }
-        drawPath(play, INK, style = Fill)
-        drawPath(play, INK, style = Stroke(width = 42.67f * u, join = StrokeJoin.Round))
-
-        val bar = 42.67f * u
-        val start = at(BAR_START, BAR_Y)
-        val end = at(BAR_END, BAR_Y)
-        drawLine(TRACK, start, end, strokeWidth = bar, cap = StrokeCap.Round)
-        val headX = BAR_START + (BAR_END - BAR_START) * progress().coerceIn(0f, 1f)
-        drawLine(accent, start, at(headX, BAR_Y), strokeWidth = bar, cap = StrokeCap.Round)
-        drawCircle(INK, radius = 85.33f * u, center = at(headX, BAR_Y))
-    }
+            // The tile is the squircle of art/icon-square.svg (the C01 outline), and the screen is
+            // rounded inside it, so the dark screen's corners do not stand square inside the tile.
+            val tile = Path().apply { buildTileSquircle(u, u) }
+            val play = Path().apply {
+                moveTo(426.67f * u, 277.33f * u)
+                lineTo(618.67f * u, 405.33f * u)
+                lineTo(426.67f * u, 533.33f * u)
+                close()
+            }
+            val playEdge = Stroke(width = 42.67f * u, join = StrokeJoin.Round)
+            val bar = 42.67f * u
+            val start = at(BAR_START, BAR_Y)
+            val end = at(BAR_END, BAR_Y)
+            onDrawBehind {
+                drawPath(tile, TILE, style = Fill)
+                drawRoundRect(SCREEN, at(64f, 64f), Size(896f * u, 682.67f * u), CornerRadius(SCREEN_CORNER * u))
+                drawPath(play, INK, style = Fill)
+                drawPath(play, INK, style = playEdge)
+                drawLine(TRACK, start, end, strokeWidth = bar, cap = StrokeCap.Round)
+                val head = at(BAR_START + (BAR_END - BAR_START) * progress().coerceIn(0f, 1f), BAR_Y)
+                drawLine(accent, start, head, strokeWidth = bar, cap = StrokeCap.Round)
+                drawCircle(INK, radius = 85.33f * u, center = head)
+            }
+        },
+    )
 }
 
 /** Continuous superellipse clip matching the tile's 1024 unit squircle. */

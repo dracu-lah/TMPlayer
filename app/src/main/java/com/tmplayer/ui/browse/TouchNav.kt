@@ -1,6 +1,8 @@
 package com.tmplayer.ui.browse
 
 import android.view.accessibility.AccessibilityManager
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
 import com.tmplayer.ui.nav.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
@@ -19,6 +21,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.indication
@@ -151,6 +154,7 @@ import kotlinx.coroutines.flow.collectLatest
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.FloatingTone
+import com.tmplayer.data.Effects
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.Avatar
 import com.tmplayer.ui.theme.Tone
@@ -254,6 +258,11 @@ internal class TouchPageSpec(
      * it, and the account menu shows its Refresh row only while it is set.
      */
     val refresh: (() -> Unit)? = null,
+    /**
+     * Set while the search page is over this one: a rail stays beside it, and a press on one of its
+     * buttons closes the search first. A bar along the foot gives its place to the field as before.
+     */
+    val closeSearch: (() -> Unit)? = null,
 )
 
 /**
@@ -397,7 +406,10 @@ internal fun TouchNavHost(
         // bar as a rail down the start edge, as Material's adaptive layout asks: a bar across the
         // foot of a short, wide window takes height the page needs.
         val rail = maxWidth >= RAIL_FROM
-        val barShown = spec != null && !spec.hidden && (rail || !keyboard)
+        // A rail stays beside the search page too: it was gone for as long as the search stood, its
+        // room left empty (phone round of build 17).
+        val closeSearch = spec?.closeSearch.takeIf { rail }
+        val barShown = closeSearch != null || spec != null && !spec.hidden && (rail || !keyboard)
         // What the bar keeps, measured from the bottom of the window, with the pill of the page's
         // own buttons over it when there is one. A rail keeps nothing at the foot but that pill.
         val room = if (spec == null) 0.dp else navigationBar + touchShellClearance(withActions = spec.actions != null, rail = rail)
@@ -447,25 +459,18 @@ internal fun TouchNavHost(
 
                 CompositionLocalProvider(LocalBackdrop provides backdrop) {
 
+                val barMotion = com.tmplayer.ui.theme.rememberMotion()
                 AnimatedVisibility(
                     visible = barShown,
                     modifier = Modifier.align(if (rail) Alignment.CenterStart else Alignment.BottomCenter),
-                    // Back up on a spring, a touch of give as it lands, and away on a plain ease: the
-                    // bar answers a pull at once and leaves without fuss. A rail comes from its edge.
-                    enter = when {
-                        reduced -> fadeIn(Motion.standard(0))
-                        rail -> slideInHorizontally(BAR_SPRING) { -it } + fadeIn(Motion.standard(Motion.Fast))
-                        else -> slideInVertically(BAR_SPRING) { it } + fadeIn(Motion.standard(Motion.Fast))
-                    },
-                    exit = when {
-                        reduced -> fadeOut(Motion.standard(0))
-                        rail -> slideOutHorizontally(Motion.standard(Motion.Normal)) { -it } + fadeOut(Motion.standard(Motion.Fast))
-                        else -> slideOutVertically(Motion.standard(Motion.Normal)) { it } + fadeOut(Motion.standard(Motion.Fast))
-                    },
+                    // A sheet's move: from its edge and back the way it came; Subtle only fades, Off cuts.
+                    enter = barEnter(rail, barMotion),
+                    exit = barExit(rail, barMotion),
                 ) {
                     val shown = lastShown[0]
                     // The search field grows out of the bar's Search button.
-                    val searchShared = if (reduced) {
+                    // Beside a rail the button and the field are on screen together, so neither grows from the other.
+                    val searchShared = if (reduced || rail) {
                         Modifier
                     } else {
                         Modifier.sharedBounds(
@@ -476,13 +481,13 @@ internal fun TouchNavHost(
                     }
                     val barContent: @Composable () -> Unit = {
                         FloatingBar(
-                            current = shown.current,
-                            position = shown.position,
+                            current = shown.current.takeIf { closeSearch == null },
+                            position = shown.position.takeIf { closeSearch == null },
                             downloading = nav.downloadCount,
-                            onHome = retap(TouchDestination.Home, nav.onHome),
-                            onChats = retap(TouchDestination.Chats, nav.onChats),
+                            onHome = leaving(closeSearch, retap(TouchDestination.Home, nav.onHome), nav.onHome),
+                            onChats = leaving(closeSearch, retap(TouchDestination.Chats, nav.onChats), nav.onChats),
                             onSearch = nav.onSearch,
-                            onDownloads = retap(TouchDestination.Downloads, nav.onDownloads),
+                            onDownloads = leaving(closeSearch, retap(TouchDestination.Downloads, nav.onDownloads), nav.onDownloads),
                             searchShared = searchShared,
                             vertical = rail,
                         )
@@ -504,7 +509,7 @@ internal fun TouchNavHost(
                 if (rail) {
                     val actions = lastShown[0].actions
                     AnimatedVisibility(
-                        visible = barShown && actions != null,
+                        visible = barShown && closeSearch == null && actions != null,
                         modifier = Modifier.align(Alignment.BottomEnd),
                         enter = fadeIn(Motion.standard(if (reduced) 0 else Motion.Fast)),
                         exit = fadeOut(Motion.standard(if (reduced) 0 else Motion.Fast)),
@@ -514,7 +519,7 @@ internal fun TouchNavHost(
                                 actions,
                                 Modifier
                                     .windowInsetsPadding(safe.only(WindowInsetsSides.End + WindowInsetsSides.Bottom))
-                                    .padding(end = 16.dp, bottom = BAR_MARGIN),
+                                    .padding(end = ACTIONS_END, bottom = BAR_MARGIN),
                             )
                         }
                     }
@@ -545,7 +550,8 @@ internal fun TouchNavHost(
                 // (a search open, a selection under way) or where no bar page is up (a chat, Settings).
                 if (showAccount) {
                     CompositionLocalProvider(LocalTouchChrome provides chrome, LocalTouchNav provides nav) {
-                        AccountButton(Modifier.align(Alignment.TopEnd), movedHint = spec?.current == TouchDestination.Home)
+                        val onHome = spec?.current == TouchDestination.Home
+                        AccountButton(Modifier.align(Alignment.TopEnd).leavesWithHomeTop(onHome), movedHint = onHome)
                     }
                 }
 
@@ -558,6 +564,8 @@ internal fun TouchNavHost(
                     lifecycleOwner.lifecycle.addObserver(closer)
                     onDispose { lifecycleOwner.lifecycle.removeObserver(closer) }
                 }
+                // The tablet's card is drawn in this window, as the lock's prompts are.
+                com.tmplayer.ui.browse.CoversHome((rail && chrome.youOpen) || nav.promptUp)
                 AccountMenu(
                     open = chrome.youOpen,
                     rail = rail,
@@ -573,6 +581,7 @@ internal fun TouchNavHost(
                     onFavourites = { chrome.youOpen = false; nav.onFavourites() },
                     onHistory = { chrome.youOpen = false; nav.onHistory(HistoryTab.Continue) },
                     onWatchLater = { chrome.youOpen = false; nav.onHistory(HistoryTab.WatchLater) },
+                    onLists = { chrome.youOpen = false; ListsPageRequest.open { nav.onHistory(HistoryTab.Continue) } },
                     onSettings = { chrome.youOpen = false; nav.onSettings() },
                     onUpdate = { chrome.youOpen = false; nav.onUpdate() },
                     onAbout = { chrome.youOpen = false; (nav.onAbout ?: nav.onSettings)() },
@@ -592,7 +601,7 @@ private fun ActionsPill(actions: @Composable RowScope.() -> Unit, modifier: Modi
             .height(ACTIONS_HEIGHT)
             .shadow(BAR_SHADOW, CircleShape)
             .frosted(FloatingTone.menu, CircleShape)
-            .padding(horizontal = 4.dp),
+            .padding(horizontal = ACTIONS_PAD),
         verticalAlignment = Alignment.CenterVertically,
         content = actions,
     )
@@ -664,13 +673,15 @@ internal fun TouchBrowseShell(
     barPosition: (() -> Float)? = null,
     /** The page's refresh, for the account menu's Refresh row ([TouchPageSpec.refresh]); null hides it. */
     refresh: (() -> Unit)? = null,
+    /** Closes [searchScreen], for a press on a rail that stands beside it. */
+    onCloseSearch: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val host = LocalTouchChrome.current
     if (host == null) {
         val own = remember { TouchChrome() }
         TouchNavHost(nav, own, DEFAULT_PAGE) {
-            TouchBrowseShell(nav, selected, searchOpen, onOpenSearch, searchScreen, actions, barPosition, refresh, content)
+            TouchBrowseShell(nav, selected, searchOpen, onOpenSearch, searchScreen, actions, barPosition, refresh, onCloseSearch, content)
         }
         return
     }
@@ -687,6 +698,7 @@ internal fun TouchBrowseShell(
             actions = actions,
             position = barPosition,
             refresh = refresh,
+            closeSearch = onCloseSearch.takeIf { searchOpen },
         ),
     )
     // The bar's magnifier, pressed on a page (Downloads) that has no search of its own.
@@ -703,6 +715,7 @@ internal fun TouchBrowseShell(
 
 
         val shared = LocalTouchShared.current
+        com.tmplayer.ui.browse.CoversHome(searchOpen)
         AnimatedVisibility(
             visible = searchOpen,
             enter = if (reduced) EnterTransition.None else fadeIn(Motion.standard(Motion.Normal)),
@@ -737,6 +750,10 @@ internal fun TouchBrowseShell(
 /** Whether the search page has finished coming in ([TouchBrowseShell]); always, outside one. */
 internal val LocalSearchEntered = staticCompositionLocalOf<() -> Boolean> { { true } }
 
+/** A rail button's press: [page] as ever, or, over the search page, that closed and [go]. */
+private fun leaving(closeSearch: (() -> Unit)?, page: () -> Unit, go: () -> Unit): () -> Unit =
+    if (closeSearch == null) page else ({ closeSearch(); go() })
+
 /**
  * How much a page under the bar pads the end of its list by, the navigation bar not included:
  * the bar, its margin and gap, and the pill of the page's own buttons when it has one. Beside a
@@ -746,6 +763,41 @@ internal fun touchShellClearance(withActions: Boolean, rail: Boolean = false): D
     !rail -> BAR_MARGIN + BAR_HEIGHT + BAR_GAP + if (withActions) ACTIONS_HEIGHT + BAR_GAP else 0.dp
     withActions -> BAR_MARGIN + ACTIONS_HEIGHT + BAR_GAP
     else -> 0.dp
+}
+
+/**
+ * How much a list beside a rail keeps clear at its end while the page's own pill, [buttons] wide,
+ * stands over its foot: without it the pill covered the end of a card's Cancel and of History's rows.
+ */
+@Composable
+internal fun railActionsRoom(buttons: Int = 1): Dp {
+    val end = WindowInsets.safeDrawing.asPaddingValues().calculateEndPadding(LocalLayoutDirection.current)
+    return end + ACTIONS_END + ACTIONS_HEIGHT * buttons + ACTIONS_PAD * 2
+}
+
+/**
+ * Whether a service that speaks the screen is on, TalkBack on a television included, where nothing is
+ * explored by touch. Followed as accessibility is switched on and off, and read again on coming back.
+ */
+@Composable
+internal fun rememberSpokenFeedback(): Boolean {
+    val context = LocalContext.current
+    val manager = remember(context) { context.getSystemService(AccessibilityManager::class.java) }
+    fun speaking() = manager?.isEnabled == true &&
+        manager.getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_SPOKEN).isNotEmpty()
+    var on by remember { mutableStateOf(speaking()) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(manager, lifecycle) {
+        val listener = AccessibilityManager.AccessibilityStateChangeListener { on = speaking() }
+        val resumed = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) on = speaking() }
+        manager?.addAccessibilityStateChangeListener(listener)
+        lifecycle.addObserver(resumed)
+        onDispose {
+            manager?.removeAccessibilityStateChangeListener(listener)
+            lifecycle.removeObserver(resumed)
+        }
+    }
+    return on
 }
 
 /** Whether TalkBack, or anything else exploring the screen by touch, is on, followed as it changes. */
@@ -869,7 +921,8 @@ internal fun BarPill(
             // while Home and Chats are on screen, following the pager (sprung only the first time,
             // coming in from another page, then held to the finger).
             val place = remember { Animatable((index ?: 0).toFloat()) }
-            val spring = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.8f, stiffness = 500f)
+            val slide = com.tmplayer.ui.theme.rememberMotion()
+            val spring = Motion.highlight<Float>(slide)
             LaunchedEffect(index, position == null) {
                 if (position != null || index == null) return@LaunchedEffect
                 if (reduced) place.snapTo(index.toFloat()) else place.animateTo(index.toFloat(), spring)
@@ -878,7 +931,7 @@ internal fun BarPill(
                 LaunchedEffect(position) {
                     var first = true
                     snapshotFlow { position() }.collectLatest { at ->
-                        val glide = first && !reduced
+                        val glide = first && slide == com.tmplayer.data.Effects.Full
                         first = false
                         if (glide) place.animateTo(at, spring) else place.snapTo(at)
                     }
@@ -1104,6 +1157,7 @@ private fun AccountMovedHint(open: Boolean, blocked: Boolean) {
                         .clip(RoundedCornerShape(14.dp))
                         .background(FloatingTone.dialog)
                         .border(floatingBorder(), RoundedCornerShape(14.dp))
+                        // no-press: a hint that goes at a tap
                         .clickable { gone = true }
                         .padding(horizontal = 14.dp, vertical = 10.dp)
                         .testTag(ACCOUNT_HINT_TAG),
@@ -1415,6 +1469,7 @@ private fun AccountMenu(
     onFavourites: () -> Unit,
     onHistory: () -> Unit,
     onWatchLater: () -> Unit,
+    onLists: () -> Unit,
     onSettings: () -> Unit,
     onUpdate: () -> Unit,
     onAbout: () -> Unit,
@@ -1451,6 +1506,7 @@ private fun AccountMenu(
             onFavourites = onFavourites,
             onHistory = onHistory,
             onWatchLater = onWatchLater,
+            onLists = onLists,
             onSettings = onSettings,
             onUpdate = onUpdate,
             onAbout = onAbout,
@@ -1503,34 +1559,17 @@ private fun AccountMenu(
             .navigationBarsPadding()
             .padding(top = com.tmplayer.ui.components.FloatingChrome.PageButton + 16.dp, end = 16.dp, start = 16.dp, bottom = 16.dp),
     ) {
+        val popover = com.tmplayer.ui.theme.rememberMotion()
         AnimatedVisibility(
             visible = open,
             modifier = Modifier.align(Alignment.TopEnd),
-            enter = if (reduced) {
-                fadeIn(Motion.standard(0))
-            } else {
-                fadeIn(Motion.standard(Motion.Fast)) + scaleIn(Motion.standard(Motion.Normal), initialScale = 0.85f, transformOrigin = origin)
-            },
-            exit = if (reduced) {
-                fadeOut(Motion.standard(0))
-            } else {
-                fadeOut(Motion.standard(Motion.Fast)) + scaleOut(Motion.standard(Motion.Fast), targetScale = 0.9f, transformOrigin = origin)
-            },
+            // Small: grows out of the account's picture, and goes back into it.
+            enter = fadeIn(Motion.enter(Motion.Role.Small, popover)) +
+                if (popover == Effects.Full) scaleIn(Motion.enter(Motion.Role.Small, popover), initialScale = Motion.SmallFrom, transformOrigin = origin) else EnterTransition.None,
+            exit = fadeOut(Motion.leave(Motion.Role.Small, popover)) +
+                if (popover == Effects.Full) scaleOut(Motion.leave(Motion.Role.Small, popover), targetScale = Motion.SmallFrom, transformOrigin = origin) else ExitTransition.None,
         ) {
-            // A card as wide as three tiles need: the tiles' labels and counts do not break in two.
-            val widest = POPOVER_WIDTH * LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
-            Box(
-                Modifier
-                    .widthIn(max = widest)
-                    .shadow(BAR_SHADOW, POPOVER_SHAPE)
-                    .clip(POPOVER_SHAPE)
-                    .background(FloatingTone.dialog)
-                    .border(floatingBorder(), POPOVER_SHAPE)
-                    .then(escape)
-                    // Taps inside the card stay inside it rather than reaching the scrim.
-                    .swallowClicks()
-                    .verticalScroll(rememberScrollState()),
-            ) { content() }
+            AccountPopoverCard(escape, content)
             LaunchedEffect(Unit) {
                 if (keyboard()) {
                     androidx.compose.runtime.withFrameNanos { }
@@ -1542,6 +1581,29 @@ private fun AccountMenu(
 }
 
 /**
+ * The card the account menu stands in beside a rail: as wide as its longest label wants on one line
+ * (three tiles of "Favourites" broke inside the word in a fixed 208 dp, phone round of build 17), no
+ * wider than the room, and scrolling where it is taller than the room.
+ */
+@Composable
+internal fun AccountPopoverCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val scale = LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
+    Box(
+        Modifier
+            .widthIn(min = POPOVER_WIDTH * scale, max = POPOVER_WIDEST * scale)
+            .width(IntrinsicSize.Max)
+            .shadow(BAR_SHADOW, POPOVER_SHAPE)
+            .clip(POPOVER_SHAPE)
+            .background(FloatingTone.dialog)
+            .border(floatingBorder(), POPOVER_SHAPE)
+            .then(modifier)
+            // Taps inside the card stay inside it rather than reaching the scrim.
+            .swallowClicks()
+            .verticalScroll(rememberScrollState()),
+    ) { content() }
+}
+
+/**
  * What the account menu holds (user, 2026-11-25: "too many options"), one order for the sheet and the
  * card, five things and no more:
  *
@@ -1549,7 +1611,7 @@ private fun AccountMenu(
  *    48 dp buttons: Refresh (where the page has one) and the switcher (with two profiles or more);
  * 2. your library as one row of three tiles: Favourites, History, Watch later, with the old "Your
  *    viewing" counts on the tiles they belong to ([LibraryTiles]);
- * 3. two plain rows: Settings, and Add account (Switch or add account with two profiles or more);
+ * 3. plain rows: Your lists, Settings, and Add account (Switch or add account with two profiles or more);
  * 4. the version as the app's tile and "v1.28.7" ([VersionMark]), which goes to About; an update
  *    waiting is the amber words beside it, a button to the update window.
  *
@@ -1574,6 +1636,8 @@ internal fun AccountMenuContent(
     onAbout: () -> Unit,
     onSwitchProfile: (() -> Unit)?,
     onSwitchOrAdd: (() -> Unit)?,
+    /** "Your lists" (M10); null leaves the row out. */
+    onLists: (() -> Unit)? = null,
 ) {
     val s = LocalStrings.current
     // The row's action: the picker with two profiles or more (it has the Add tile), Add account with one.
@@ -1595,6 +1659,7 @@ internal fun AccountMenuContent(
             onWatchLater = onWatchLater,
             firstFocus = first,
         )
+        if (onLists != null) PopoverRow(TmIcons.List, s.listsOpen, null, onClick = onLists)
         PopoverRow(TmIcons.Settings, s.navSettings, null, onClick = onSettings)
         if (rowAction != null) {
             PopoverRow(
@@ -1648,7 +1713,8 @@ private fun AccountMenuHead(
         ) {
             androidx.compose.runtime.key(profile?.id) { AccountPicture(account, profile, size = ACCOUNT_HEAD_PICTURE) }
             Column(Modifier.weight(1f)) {
-                Text(name, style = MaterialTheme.typography.titleMedium, color = Tone.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                // One line: a name of one word broke inside it on two ("nevil.de / v").
+                Text(name, style = MaterialTheme.typography.titleMedium, color = Tone.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (username != null) {
                     Text("@$username", style = MaterialTheme.typography.bodyMedium, color = Tone.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -1709,6 +1775,7 @@ internal fun PopoverRow(
             // The card's 20 dp corner less the 6 dp inset, so a filled row runs parallel to it.
             .clip(RoundedCornerShape(14.dp))
             .background(fill)
+            // press: the icon inside sinks
             .clickable(interactionSource = press, indication = ripple(), role = Role.Button, onClick = onClick)
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1784,6 +1851,10 @@ private const val HIGHLIGHT_ALPHA = 0.11f
 /** The pill of a page's own buttons over the bar: one row of 48 dp buttons. */
 internal val ACTIONS_HEIGHT = 48.dp
 
+/** The pill's own padding at each side, and its gap from the window's end beside a rail. */
+private val ACTIONS_PAD = 4.dp
+private val ACTIONS_END = 16.dp
+
 /** The key a page reports under when nothing names it, which is the page outside any host. */
 internal const val DEFAULT_PAGE = "page"
 
@@ -1824,17 +1895,28 @@ internal const val BAR_PILL_TAG = "bar-pill"
 internal const val BAR_SEARCH_TAG = "bar-search"
 internal val BAR_SHADOW = com.tmplayer.ui.theme.Floating.Shadow
 private val POPOVER_WIDTH = 208.dp
+private val POPOVER_WIDEST = 360.dp
 internal val POPOVER_ROW = 48.dp
 
 /** The popover's rows before the divider: the three lists; Settings and Update come after it. */
 private const val POPOVER_LISTS = 3
 private val POPOVER_SHAPE = RoundedCornerShape(20.dp)
 
-/** The bar coming back: quick, with a little give as it lands. */
-private val BAR_SPRING = androidx.compose.animation.core.spring<IntOffset>(
-    dampingRatio = 0.82f,
-    stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
-)
+/** The bar (or the rail) coming back from its edge, a [Motion.Role.Part] move. */
+private fun barEnter(rail: Boolean, shown: Effects): EnterTransition {
+    val fade = fadeIn(Motion.enter(Motion.Role.Part, shown))
+    if (shown != Effects.Full) return fade
+    val move = Motion.enter<IntOffset>(Motion.Role.Part, shown)
+    return fade + if (rail) slideInHorizontally(move) { -it } else slideInVertically(move) { it }
+}
+
+/** [barEnter] backwards. */
+private fun barExit(rail: Boolean, shown: Effects): ExitTransition {
+    val fade = fadeOut(Motion.leave(Motion.Role.Part, shown))
+    if (shown != Effects.Full) return fade
+    val move = Motion.leave<IntOffset>(Motion.Role.Part, shown)
+    return fade + if (rail) slideOutHorizontally(move) { -it } else slideOutVertically(move) { it }
+}
 
 /** How much the highlight stretches per button a second it is moving, and the most it stretches. */
 private const val STRETCH_PER_SPEED = 0.025f
@@ -1848,3 +1930,18 @@ private const val STRETCH_MAX = 0.14f
 internal fun switchOrAdd(flow: com.tmplayer.ui.lock.ProfileFlow, several: Boolean) {
     if (several) flow.ask() else flow.add()
 }
+
+/**
+ * On Home the picture fades as the page scrolls ([PhoneHomeTop]) and, once gone, stands off the
+ * screen, so no tap meant for a tile under its corner reaches it.
+ */
+private fun Modifier.leavesWithHomeTop(onHome: Boolean): Modifier =
+    if (!onHome) {
+        this
+    } else {
+        graphicsLayer {
+            val shown = PhoneHomeTop.shown()
+            alpha = shown
+            translationY = if (shown <= 0f) -size.height * 4f else 0f
+        }
+    }

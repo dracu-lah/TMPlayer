@@ -100,6 +100,9 @@ class BookmarkStore(private val store: DataStore<Preferences>) {
         }
     }
 
+    /** Fires on every write, for [SyncWatch]. */
+    val changes: Flow<Any> get() = store.data
+
     /** Every entry as stored, for the sync file's collecting ([SyncDocuments.bookmarksOf]). */
     suspend fun rawEntries(): Map<String, Any> = store.data.first().asMap().mapKeys { it.key.name }
 

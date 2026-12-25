@@ -135,6 +135,10 @@ export interface ChatItem {
     self: boolean
     /** In Telegram's archive: listed by `archivedChats`, never by `chats`. */
     archived?: boolean
+    /** A channel: Telegram marks it 18+. */
+    sensitive?: boolean
+    /** A channel: this account created it. */
+    owned?: boolean
 }
 
 /** A chat list loaded part way: what has come so far, sent as `chats` runs. */
@@ -216,6 +220,10 @@ export interface ChatPage {
     unknown: number
     /** The audio languages the loaded names state, most common first (the Language chips). */
     languages: string[]
+    /** The years the loaded names state, newest first (the Year chips). */
+    years: number[]
+    /** The genres to offer, none until enough videos of the chat have one (the Genre chips). */
+    genres: GenreChoice[]
     /** Videos loaded so far, before the limits. */
     loaded: number
     /** The videos inside the size limits, counted for the header's line: how many, their lengths added up in seconds, how many state none. */
@@ -298,6 +306,32 @@ export interface ListView {
     added?: number[] | null
 }
 
+/** "Your videos" on Search: the cards the chips leave, the videos known before them, the languages to offer. */
+export interface Browsed {
+    tiles: Tile[]
+    known: number
+    /** Fewer known videos than this and there are no chips and no pick (core LibraryRules.MIN_KNOWN). */
+    min: number
+    languages: string[]
+    years: number[]
+    genres: GenreChoice[]
+    /** Videos with a known genre, of [known]. */
+    withGenre: number
+}
+
+/** A genre offered: its bit in core's Genre, and its key (the words are `library.genre_<key>`). */
+export interface GenreChoice {
+    bit: number
+    key: string
+}
+
+/** What the page read of one video's genres, from the poster answer it keeps; both empty for none. */
+export interface GenreRow {
+    id: string
+    ids: number[]
+    names: string[]
+}
+
 /** A search's cards, grouped as a chat's are, within the size limits, and how many the limits hid. */
 export interface Found {
     tiles: Tile[]
@@ -317,6 +351,25 @@ export interface Found {
  * Recently added's See all: the newest videos across Home's chats, read on a page at a time, and
  * grouped as a chat's are. `done` once Telegram has no more, or the page holds as many as it keeps.
  */
+/** A folder's page: its newest videos as far as they are final, and what Play newest plays. */
+export interface FolderPage {
+    folder: { id: number; title: string; icon: string; color: number }
+    /** Its chats the viewer can see here, and its chats added or not. */
+    chats: number
+    held: number
+    tiles: Tile[]
+    play: VideoItem | null
+    /** No chat is left to read. */
+    done: boolean
+    /** Some chat holds older videos than were read. */
+    older: boolean
+    /** Chats that could not be read. */
+    failed: number
+    /** Its chats shown here, in Telegram's order, and its videos part way. */
+    list: ChatItem[]
+    continues: Tile[]
+}
+
 export interface RecentPage {
     tiles: Tile[]
     hiddenBySize: number
@@ -340,26 +393,32 @@ export interface HomeView extends ListView {
     /** Continue watching's videos, the latest first. */
     resumes: ResumeMark[]
     starred: number[]
+    /** Home's rows switched off by key (Edit Home): a chat's row among them is not read for itself. */
+    off?: string[]
     /** Settings > Home: which rows are built (the apps' HomeLayout). Recently added reads the added chats (`added`) once there are any. */
     layout: {
         carousel: boolean
         continueWatching: boolean
         recentlyAdded: boolean
         starredRows: boolean
-        /** Hide watched: watched videos leave Recently added and the carousel. */
+        /** Hide watched: watched videos leave Recently added, the carousel and starred chats' rows. */
         hideWatched: boolean
         /** The order of the rows, as stored (the apps' HomeOrder): row keys, comma separated; empty is Home's own. */
         order: string
+        /** The rows that start off and were switched on: 'unwatched', 'watch-later'. */
+        added: string
     }
 }
 
 /** One row of Home, as the app builds it (WebRules' home). A row not `loaded` is still waiting for Telegram. */
 export interface HomeRow {
     key: string
-    /** 'list': one of the viewer's named lists (HX43), built in the page from the lists it keeps. */
-    kind: 'continue' | 'recent' | 'chat' | 'list'
+    /** 'list': one of the viewer's named lists (HX43), and 'later': Watch later, both built in the page from what it keeps; 'folders', 'channels' and 'carousel' are the page's too. */
+    kind: 'continue' | 'recent' | 'chat' | 'list' | 'folder' | 'folders' | 'channels' | 'carousel' | 'unwatched' | 'later'
     /** A named list's row: the list's id. */
     listId?: string
+    /** A folder's video row: the folder. */
+    folderId?: number
     /** A starred chat's row: the chat, and its name. */
     chatId: number | null
     title: string | null
@@ -475,6 +534,8 @@ export interface WatchInfo {
     nextCode: string | null
     /** The show's seasons, when it is an episode; empty otherwise. */
     seasons: { number: number; episodes: EpisodeRef[]; covered: number[] }[]
+    /** Older pages of the chat are still unread: a gap in the seasons is not yet known to be missing. */
+    partial?: boolean
     /** Whole-season files of the show ("Season 2 Complete"), listed under their season; `seasonEnd` is set for a span of seasons. */
     packs: { season: number; seasonEnd: number | null; item: VideoItem }[]
     /** Other cards of the chat, newest first, when it is not an episode. */

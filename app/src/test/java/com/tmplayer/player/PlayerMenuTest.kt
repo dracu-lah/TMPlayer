@@ -219,6 +219,10 @@ class PlayerMenuTest {
         assertEquals(
             listOf(
                 PhoneMenuEntry.LockScreen,
+                PhoneMenuEntry.Speed,
+                PhoneMenuEntry.SleepTimer,
+                PhoneMenuEntry.MarkWatched,
+                PhoneMenuEntry.AddToList,
                 // Picture
                 PhoneMenuEntry.PictureInPicture,
                 // Sound
@@ -227,8 +231,6 @@ class PlayerMenuTest {
                 PhoneMenuEntry.PassthroughOff,
                 PhoneMenuEntry.EvenVolume,
                 // Playback
-                PhoneMenuEntry.Speed,
-                PhoneMenuEntry.SleepTimer,
                 PhoneMenuEntry.AbLoop,
                 PhoneMenuEntry.NextChapter,
                 PhoneMenuEntry.PreviousChapter,
@@ -242,8 +244,6 @@ class PlayerMenuTest {
                 PhoneMenuEntry.SaveToDownloads,
                 PhoneMenuEntry.OpenInAnotherApp,
                 PhoneMenuEntry.CopyLinkAtTime,
-                PhoneMenuEntry.MarkWatched,
-                PhoneMenuEntry.AddToList,
                 // Help
                 PhoneMenuEntry.Decoder,
                 PhoneMenuEntry.ReportStutter,
@@ -275,8 +275,8 @@ class PlayerMenuTest {
         val withIt = PlayerMenu.phoneEntries(true, true, true, true, airPlay = true)
         assertEquals(withIt.indexOf(PhoneMenuEntry.PictureInPicture) + 1, withIt.indexOf(PhoneMenuEntry.AirPlay))
         assertEquals("AirPlay", PhoneMenuEntry.AirPlay.label())
-        // Without picture in picture the line still stands, right after the lock.
-        assertEquals(1, PlayerMenu.phoneEntries(false, true, true, true, airPlay = true).indexOf(PhoneMenuEntry.AirPlay))
+        // Without picture in picture the line still stands, right after the daily lines.
+        assertEquals(4, PlayerMenu.phoneEntries(false, true, true, true, airPlay = true).indexOf(PhoneMenuEntry.AirPlay))
     }
 
     @Test
@@ -289,12 +289,12 @@ class PlayerMenuTest {
     }
 
     @Test
-    fun `picture shape is in the phone's panel for any picture, in the Picture group before the speed`() {
+    fun `picture shape is in the phone's panel for any picture, in the Picture group after the daily lines`() {
         assertFalse(PhoneMenuEntry.PictureShape in PlayerMenu.phoneEntries(true, true, true, true))
         val picture = PlayerMenu.phoneEntries(true, true, true, true, pictureShape = true)
-        // After the lock and picture in picture, the other lines about the screen itself.
-        assertEquals(2, picture.indexOf(PhoneMenuEntry.PictureShape))
-        assertTrue(picture.indexOf(PhoneMenuEntry.Speed) > picture.indexOf(PhoneMenuEntry.PictureShape))
+        // After the lock, the daily lines and picture in picture, the other lines about the screen itself.
+        assertEquals(5, picture.indexOf(PhoneMenuEntry.PictureShape))
+        assertTrue(picture.indexOf(PhoneMenuEntry.Speed) < picture.indexOf(PhoneMenuEntry.PictureShape))
         assertEquals("Picture shape (Fill)", PhoneMenuEntry.PictureShape.label(shape = VideoScale.Crop))
     }
 
@@ -332,11 +332,11 @@ class PlayerMenuTest {
         assertEquals(
             listOf(
                 PhoneMenuEntry.LockScreen,
+                PhoneMenuEntry.Speed,
+                PhoneMenuEntry.SleepTimer,
                 PhoneMenuEntry.VolumeBoost,
                 PhoneMenuEntry.NightMode,
                 PhoneMenuEntry.EvenVolume,
-                PhoneMenuEntry.Speed,
-                PhoneMenuEntry.SleepTimer,
                 PhoneMenuEntry.AbLoop,
                 PhoneMenuEntry.LoadSubtitleFile,
                 PhoneMenuEntry.PlaybackDetails,
@@ -554,5 +554,38 @@ class PlayerMenuTest {
         assertEquals(PlayerMenuGroup.Sound, PlayerMenu.groupOf(PlayerMenuEntry.PassthroughOff))
         val phone = PlayerMenu.phoneEntries(pictureInPicture = false, openInAnotherApp = true, saveToDownloads = false, markWatched = false, passthroughOff = true)
         assertEquals(PhoneMenuEntry.NightMode, phone[phone.indexOf(PhoneMenuEntry.PassthroughOff) - 1])
+    }
+
+    @Test
+    fun `what few reach for is one page behind a door before the Help lines, on both`() {
+        val tv = PlayerMenu.tvEntries(
+            pictureInPicture = true, paused = true, stereo = true, pictureShape = true, rotatePicture = true,
+            zoomPicture = true, zoomed = true, passthroughOff = true, reportStutter = true,
+        )
+        val (main, page) = PlayerMenu.fold(
+            tv.map { it.name },
+            tv.filter { PlayerMenu.groupOf(it) == PlayerMenuGroup.Help }.map { it.name }.toSet(),
+            "Door",
+        )
+        assertEquals(
+            listOf("RotatePicture", "Stereo", "ZoomOut", "ZoomIn", "ResetZoom", "PassthroughOff", "AbLoop", "NextFrame", "PreviousFrame"),
+            page,
+        )
+        assertEquals(tv.map { it.name } - page.toSet(), main - "Door")
+        assertEquals(listOf("Door", "PlaybackDetails", "ReportStutter", "ReportWrongPicture", "RemoteKeys"), main.takeLast(5))
+
+        val phone = PlayerMenu.phoneEntries(true, true, true, true, stereo = true, rotatePicture = true)
+        val (shown, folded) = PlayerMenu.fold(
+            phone.map { it.name },
+            phone.filter { PlayerMenu.phoneGroupOf(it) == PlayerMenuGroup.Help }.map { it.name }.toSet(),
+            "Door",
+        )
+        assertEquals(listOf("RotatePicture", "Stereo", "AbLoop"), folded)
+        assertEquals(listOf("Door", "PlaybackDetails"), shown.takeLast(2))
+    }
+
+    @Test
+    fun `a page with nothing on it gets no door`() {
+        assertEquals(listOf("Speed") to emptyList<String>(), PlayerMenu.fold(listOf("Speed"), emptySet(), "Door"))
     }
 }

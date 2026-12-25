@@ -159,6 +159,8 @@ class PromoCaptureActivity : ComponentActivity() {
         // `--ez poster_thumbs true` gives the films their posters as thumbnails, so Home's wide
         // tiles show letterboxed art over its blurred fill (the setup's Performance pictures).
         PromoMeta.posterThumbnails = intent.getBooleanExtra("poster_thumbs", false)
+        // `--es size M|L`: the large made-up library for speed runs, see [com.tmplayer.promo.LargeLibrary].
+        PromoMeta.size = com.tmplayer.promo.LargeLibrary.Size.of(intent.getStringExtra("size"))
         PromoMeta.install(applicationContext, intent.getBooleanExtra("meta", false), intent.getStringExtra("metakey"))
         // `--ez channels true` writes Home's rows over the demo library into TMPlayer's channels on
         // the Android TV home screen, through the real planner and writer, so the launcher's
@@ -248,19 +250,16 @@ class PromoCaptureActivity : ComponentActivity() {
                 val store = SettingsStore(applicationContext)
                 store.setLowStorageMode(false)
                 store.setTrickplay(true)
-                store.setLighterPictures(false)
-                store.setReduceMotion(false)
+                store.setEffects(com.tmplayer.data.Effects.Full)
             }
         }
-        // `--ez lighter true` is the setup's "Lighter" answer (CP69): Lighter pictures and Reduce
-        // motion on, thumbnails while seeking off; `--ez lighter false` is "Full quality". Set here
+        // `--ez lighter true` is the setup's "Lighter" answer (CP69): "Animations and effects" at Off and, thumbnails while seeking off; `--ez lighter false` is "Full quality". Set here
         // and on the picture cache at once, so the first frame is already drawn the chosen way.
         if (intent.hasExtra("lighter")) {
             val lighter = intent.getBooleanExtra("lighter", false)
             runBlocking {
                 val store = SettingsStore(applicationContext)
-                store.setLighterPictures(lighter)
-                store.setReduceMotion(lighter)
+                store.setEffects(if (lighter) com.tmplayer.data.Effects.Off else com.tmplayer.data.Effects.Full)
                 store.setTrickplay(!lighter)
             }
             com.tmplayer.data.Thumbnails.light = lighter
@@ -269,7 +268,7 @@ class PromoCaptureActivity : ComponentActivity() {
         // `--ez downloads_demo true` fills Downloads with a few demo videos, so the screen's list
         // can be captured with something in it. See [promoDownloads].
         if (intent.getBooleanExtra("downloads_demo", false)) promoDownloads()
-        PromoShowOverride.key = intent.getStringExtra("show")?.lowercase() ?: "harbour lines"
+        PromoShowOverride.key = intent.getStringExtra("show")?.lowercase() ?: "harbour walk"
         // The store pictures carry no "New" wording (design/play-store/README.md).
         PromoNewBadge.off = intent.getBooleanExtra("no_new", false)
         // `--es variant search` with `--es query "..."`: what the chat's search found for it.
@@ -550,7 +549,7 @@ private fun promoChats(): List<ChatSummary> {
         }
         if (PromoGroups.demo && folder != null) listOf(folder) else emptyList()
     }
-    return demoChats(PromoCatalog.chats, PromoMeta.pictures, inFolder)
+    return demoChats(PromoMeta.chats, PromoMeta.pictures, inFolder)
 }
 
 @Composable
@@ -591,7 +590,7 @@ private fun PromoChatsScreen(
     BrowseScreen(
         tvNav = tvNav,
         state = state ?: UiState.Content(BrowseData(chats, account)),
-        favorites = homeData?.favourites ?: PromoMeta.library.favourites,
+        favorites = homeData?.favourites ?: PromoMeta.favourites,
         continueWatching = homeData?.continueWatching.orEmpty(),
         homeRows = homeData?.let {
             remember(it) {
@@ -637,6 +636,7 @@ private fun PromoChatsScreen(
 @Composable
 private fun promoVideoSearch(): VideoSearchSource {
     val pool = remember {
+        PromoMeta.large?.let { return@remember it.all }
         val orbit = PromoMeta.library.quietOrbit
         val reposts = listOf(
             orbit.copy(chatId = PromoCatalog.FAMILY, messageId = 7_001, fileId = 7_001, fileName = "Trip to the coast, short cut.mp4", sizeBytes = orbit.sizeBytes / 3, date = orbit.date - 400, onDevice = false),
@@ -644,12 +644,16 @@ private fun promoVideoSearch(): VideoSearchSource {
         ).map { it.copy(title = it.fileName) }
         PromoMeta.library.all + reposts
     }
-    return demoVideoSearch(pool, PromoCatalog.chats, PromoMeta.pictures)
+    return demoVideoSearch(pool, PromoMeta.chats, PromoMeta.pictures)
 }
 
 /** Home over the demo library, in the variant `--es variant` names. */
 private fun promoHome(variant: String?): DemoHomeData? {
     variant ?: return null
+    val large = PromoMeta.large
+    if (large != null && variant != "loading" && variant != "empty") {
+        return DemoHomeData(large.favourites, large.continueWatching, large.byChat, large.all, large.art, large.watchLater)
+    }
     return demoHome(PromoMeta.library, PromoCatalog.CINEMA, loading = variant == "loading", empty = variant == "empty")
 }
 
@@ -670,12 +674,12 @@ private fun PhoneMediaScreen(variant: String, onBack: () -> Unit = {}) {
 
 /** The Family Trips chat over [items], as the shared chat screens take it. */
 private fun promoChat(items: List<MediaItem>) = DemoChat(
-    title = PromoCatalog.chatTitle(PromoCatalog.CINEMA),
+    title = PromoMeta.chatTitle(PromoCatalog.CINEMA),
     miniThumbnail = cinemaAvatar(),
     items = items,
     watch = PROMO_WATCH,
     isFresh = { show -> !PromoNewBadge.off && (PROMO_WATCH.newEpisodes(show) > 0 || show.key in PROMO_FRESH_SHOWS) },
-    chatTitleOf = PromoCatalog::chatTitle,
+    chatTitleOf = PromoMeta::chatTitle,
     recentSearches = PROMO_RECENT,
 )
 
@@ -706,7 +710,7 @@ private fun TvMediaScreen(variant: String) {
 }
 
 /** The Family Trips chat: the personal trip clips and Harbour Walks recordings. */
-private fun promoMedia(): List<MediaItem> = PromoMeta.library.cinema
+private fun promoMedia(): List<MediaItem> = PromoMeta.large?.opened ?: PromoMeta.library.cinema
 
 /**
  * `--es variant series-open`: the chat with the demo shows in it, every file on its own as the real
@@ -751,7 +755,7 @@ private object PromoNewBadge {
 /**
  * The demo's clip sets together, with the personal trip clips after them.
  */
-private fun promoSeriesMedia(): List<MediaItem> = PromoMeta.library.let { it.anime + it.nature + it.cinema }
+private fun promoSeriesMedia(): List<MediaItem> = PromoMeta.large?.opened ?: PromoMeta.library.let { it.anime + it.nature + it.cinema }
 
 /** The clip set `--es variant series-open` opens, by its key; `--es show` sets it. */
 private object PromoShowOverride {
@@ -760,7 +764,7 @@ private object PromoShowOverride {
 
 /** Where the demo viewer is: see [PromoCatalog.Library]. */
 private val PROMO_WATCH: SeriesWatch
-    get() = demoWatch(PromoMeta.library)
+    get() = PromoMeta.large?.let { SeriesWatch(point = it::point, finished = { false }) } ?: demoWatch(PromoMeta.library)
 
 /** What the fixture's recent-search chips say: the kind of thing somebody types into a chat. */
 private val PROMO_RECENT = listOf("coast", "harbour", "lesson 03", "glider")
@@ -808,12 +812,12 @@ private fun ComponentActivity.promoDownloads() {
     runBlocking {
         val store = SettingsStore(applicationContext)
         store.downloadsNow().forEach { store.forgetDownload(it.chatId, it.messageId) }
-        PROMO_DOWNLOADS.mapNotNull { part -> PromoMeta.library.all.firstOrNull { part in it.fileName } }
+        (PromoMeta.large?.downloads ?: PROMO_DOWNLOADS.mapNotNull { part -> PromoMeta.library.all.firstOrNull { part in it.fileName } })
             .forEachIndexed { index, item ->
                 val file = java.io.File(dir, item.fileName)
                 java.io.RandomAccessFile(file, "rw").use { it.setLength(item.sizeBytes) }
                 // A record needs a file id; the demo videos have none, never having been in TDLib.
-                store.noteDownload(item.copy(fileId = PROMO_DOWNLOAD_IDS + index), PromoCatalog.chatTitle(item.chatId), file.path)
+                store.noteDownload(item.copy(fileId = PROMO_DOWNLOAD_IDS + index), PromoMeta.chatTitle(item.chatId), file.path)
             }
     }
 }
@@ -915,7 +919,7 @@ internal fun promoTvNav(
     onDownloads: () -> Unit = {},
     onFavourites: () -> Unit = {},
     onHistory: () -> Unit = {},
-) = demoTvNav(account, PromoMeta.library.favourites.size, onHome, onChats, onSettings, onDownloads, onFavourites, onHistory)
+) = demoTvNav(account, PromoMeta.favourites.size, onHome, onChats, onSettings, onDownloads, onFavourites, onHistory)
 
 /**
  * Downloads under the television's top bar, as MainActivity puts it; a tab picked on it, or a
@@ -933,7 +937,7 @@ private fun PromoTvBar(
     current = current,
     inProfile = inProfile,
     account = Account("Demo", "demo", null, 0),
-    favoriteCount = PromoMeta.library.favourites.size,
+    favoriteCount = PromoMeta.favourites.size,
     go = go,
     content = content,
 )

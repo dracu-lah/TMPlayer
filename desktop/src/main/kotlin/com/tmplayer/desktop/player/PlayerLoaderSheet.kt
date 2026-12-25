@@ -1,9 +1,9 @@
 package com.tmplayer.desktop.player
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import androidx.compose.animation.EnterTransition
+import com.tmplayer.ui.theme.Motion
+import com.tmplayer.ui.theme.rememberMotion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -220,7 +220,9 @@ internal fun BoxScope.LoaderSheet(
     val wholeFile = shown.message.startsWith(s.playerDownloadingWholeVideo)
     val progress = if (wholeFile) downloaded ?: 0f else line
 
-    AnimatedVisibility(loading != null, Modifier.matchParentSize(), enter = fadeIn(tween(0)), exit = fadeOut(tween(250))) {
+    // There at once; it fades off the picture.
+    val motion = rememberMotion()
+    AnimatedVisibility(loading != null, Modifier.matchParentSize(), enter = EnterTransition.None, exit = PlayerMotion.fadeOut(Motion.Role.FadeLarge, motion)) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val widthPx = with(LocalDensity.current) { maxWidth.roundToPx() }
             val content = rememberLoaderContent(
@@ -361,7 +363,7 @@ private fun BoxScope.StalledPanel(
                 if (onDownloadFirst != null) {
                     PressOutlinedButton(onClick = onDownloadFirst) { Text(s.playerDownloadFirst, color = Color.White) }
                 }
-                TextButton(onClick = onBack) { Text(s.playerGoBack, color = Color.White) }
+                TextButton(onClick = onBack) { Text(s.commonBack, color = Color.White) }
             }
         }
     }

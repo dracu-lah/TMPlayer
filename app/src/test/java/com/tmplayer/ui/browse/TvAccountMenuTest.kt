@@ -257,7 +257,7 @@ class TvAccountMenuTest {
         openMenu()
         assertTrue(menuOpen())
         // The rows of the sheet in the order the remote walks them, then the version (an update row only when there is an update).
-        val ids = listOf("favourites", "history", "watch-later", "settings", "switch")
+        val ids = listOf("favourites", "history", "watch-later", "settings", "lists", "switch")
         val version = rule.onNodeWithTag(com.tmplayer.ui.components.VERSION_MARK_TAG, useUnmergedTree = true)
         row("favourites").assertIsFocused()
         // Up at the top stops: the first row keeps the remote.
@@ -269,7 +269,7 @@ class TvAccountMenuTest {
             rule.waitForIdle()
             row(b).assertIsFocused()
         }
-        // One more Down: the version, the last stop; and one more again: nowhere, it does not wrap.
+        // Down: the version, the last stop; and once more: nowhere, it does not wrap. No Close (user, 2026-12-24).
         row(ids.last()).performKeyInput { pressKey(Key.DirectionDown) }
         rule.waitForIdle()
         version.assertIsFocused()
@@ -277,6 +277,7 @@ class TvAccountMenuTest {
         rule.waitForIdle()
         assertTrue("still in the sheet", menuOpen())
         version.assertIsFocused()
+        assertTrue("no Close", rule.onAllNodes(hasTestTag(com.tmplayer.ui.components.CLOSE_BUTTON_TAG)).fetchSemanticsNodes().isEmpty())
         // Back up the whole column.
         version.performKeyInput { pressKey(Key.DirectionUp) }
         rule.waitForIdle()
@@ -292,7 +293,7 @@ class TvAccountMenuTest {
     fun `with Refresh in the sheet the remote walks to it after Add account, then the version, and OK on it refreshes`() {
         open(several = false, refresh = true)
         openMenu()
-        val ids = listOf("favourites", "history", "watch-later", "settings", "switch", "refresh")
+        val ids = listOf("favourites", "history", "watch-later", "settings", "lists", "switch", "refresh")
         row("favourites").assertIsFocused()
         for ((a, b) in ids.zipWithNext()) {
             row(a).performKeyInput { pressKey(Key.DirectionDown) }
@@ -325,9 +326,10 @@ class TvAccountMenuTest {
             assertTrue("no update source in the description", rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Updates come from", substring = true)).fetchSemanticsNodes().isEmpty())
             val sheet = rule.onNodeWithTag(TV_ACCOUNT_SHEET_TAG).fetchSemanticsNode().boundsInRoot
             assertTrue("the row fits the sheet's width", bounds.right <= sheet.right)
-            // Icon and number are one group, centred in the row the sheet gives it (within 1 dp).
-            val holder = rule.onNodeWithTag(com.tmplayer.ui.components.VERSION_MARK_ROW_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-            assertEquals("centred", holder.center.x, bounds.center.x, density)
+            // At the start of the foot, not centred in it: the tile on the line of the rows' icons, 20 dp in from a row's edge.
+            val icon = rule.onNodeWithTag(com.tmplayer.ui.components.VERSION_MARK_ICON_TAG, useUnmergedTree = true).fetchSemanticsNode()
+            val rowLeft = row("favourites").fetchSemanticsNode().positionInRoot.x
+            assertEquals("the tile on the rows' icon line", rowLeft + 20f * density, icon.positionInRoot.x, density)
         } finally {
             com.tmplayer.data.Updates.enabled = true
         }
@@ -337,7 +339,7 @@ class TvAccountMenuTest {
     fun `no row is missing, Favourites, History, Watch later, Settings, the account row, and Refresh where the page has one`() {
         open(several = false, refresh = true)
         openMenu()
-        for (id in listOf("favourites", "history", "watch-later", "settings", "switch", "refresh")) row(id).assertExists()
+        for (id in listOf("favourites", "history", "watch-later", "settings", "lists", "switch", "refresh")) row(id).assertExists()
         // Sign out is in Settings, Account, as on the phone; no Sign out, no strip of numbers, no first-name chip.
         assertTrue(rule.onAllNodes(hasText(L.settingsSignOutConfirm) and hasClickAction() and hasAnyAncestor(hasTestTag(TV_ACCOUNT_SHEET_TAG))).fetchSemanticsNodes().isEmpty())
         assertTrue(rule.onAllNodes(hasText(L.profileHeading)).fetchSemanticsNodes().isEmpty())
@@ -354,6 +356,35 @@ class TvAccountMenuTest {
         rule.waitForIdle()
         rule.waitUntil(5_000) { !menuOpen() }
         rule.onNodeWithContentDescription("Asha Rao, @asha", substring = true).assertIsFocused()
+    }
+
+    @Test
+    fun `the sheet is gone on the frame it is closed, and a second Menu in the same breath finds the picture`() {
+        open(several = true)
+        openMenu()
+        rule.mainClock.autoAdvance = false
+        row("favourites").performKeyInput { pressKey(Key.Menu) }
+        rule.runOnUiThread { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications() }
+        // Two frames: the state is applied on one, the window is gone by the next; a fade would take ten.
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeByFrame()
+        rule.waitForIdle()
+        assertFalse(menuOpen())
+        rule.onNodeWithContentDescription("Asha Rao, @asha", substring = true).assertIsFocused()
+    }
+
+    @Test
+    fun `Menu closes the sheet from the version too`() {
+        open(several = false)
+        openMenu()
+        val version = rule.onNodeWithTag(com.tmplayer.ui.components.VERSION_MARK_TAG, useUnmergedTree = true)
+        for (id in listOf("favourites", "history", "watch-later", "settings", "lists", "switch")) {
+            row(id).performKeyInput { pressKey(Key.DirectionDown) }
+            rule.waitForIdle()
+        }
+        version.assertIsFocused()
+        version.performKeyInput { pressKey(Key.Menu) }
+        rule.waitUntil(5_000) { !menuOpen() }
     }
 
     @Test
@@ -444,8 +475,16 @@ class TvAccountMenuTest {
         assertEquals("a width from the screen's: ${sheet.width / density} dp", tvSheetWidth(androidx.compose.ui.unit.Dp(widthDp)).value, sheet.width / density, 1.5f)
         assertTrue("flush to the right edge", abs(sheet.right - root.right) < 1.5f)
         assertTrue("full height", sheet.height >= root.height - 1.5f)
-        val ids = listOf("favourites", "history", "watch-later", "settings", "switch", "refresh")
-        val rows = ids.map { row(it).fetchSemanticsNode().boundsInRoot }
+        val ids = listOf("favourites", "history", "watch-later", "settings", "lists", "switch", "refresh")
+        // Where they do not all fit, the rows scroll: each is measured with the remote on it.
+        val rows = ids.mapIndexed { i, id ->
+            if (i > 0) {
+                row(ids[i - 1]).performKeyInput { pressKey(Key.DirectionDown) }
+                rule.waitForIdle()
+            }
+            row(id).assertIsFocused()
+            row(id).fetchSemanticsNode().boundsInRoot
+        }
         val safeTop = Tv.SafeV.value * density
         val safeBottom = root.bottom - Tv.SafeV.value * density
         val safeRight = root.right - Tv.SafeH.value * density
@@ -455,9 +494,12 @@ class TvAccountMenuTest {
         }
         assertTrue("rows on one left edge: ${rows.map { it.left }}", rows.all { abs(it.left - rows.first().left) < 1f })
         assertTrue("rows one width: ${rows.map { it.width }}", rows.all { abs(it.width - rows.first().width) < 1f })
-        val version = rule.onNodeWithTag(TV_ACCOUNT_VERSION_TAG, useUnmergedTree = true).fetchSemanticsNode().positionInRoot
-        // At 540 dp the column scrolls, so the version (the last stop) is reached by the remote, not drawn in the safe area at rest.
-        assertTrue("the version is on the rows left edge", kotlin.math.abs(version.x - rows.first().left) < 1.5f)
+        val foot = rule.onNodeWithTag(TV_ACCOUNT_VERSION_TAG, useUnmergedTree = true).fetchSemanticsNode()
+        val version = foot.positionInRoot
+        // The foot stands under the rows, whole and in the safe area whether or not they scroll.
+        assertEquals("the foot is whole", foot.size.height.toFloat(), foot.boundsInRoot.height, 1f)
+        assertTrue("the foot is inside the safe area", foot.boundsInRoot.bottom <= safeBottom + 1f)
+        assertEquals("the version pill starts 2 dp in, so its tile is on the rows' icon line", rows.first().left + 2f * density, version.x, 1.5f)
         // Frames: the page, and the sheet's own window.
         val all = rule.onAllNodes(androidx.compose.ui.test.isRoot())
         val count = all.fetchSemanticsNodes().size
@@ -519,6 +561,32 @@ class TvAccountMenuTest {
         open(several = true, refresh = true, counts = Triple(7, 3, 12))
         openMenu()
         checkSheet("tv-account-sheet-1920x1080.png")
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `with every row the version stays in view, and the remote reaches them`() {
+        open(several = true, refresh = true, counts = Triple(7, 3, 12))
+        openMenu()
+        val density = rule.activity.resources.displayMetrics.density
+        val sheet = rule.onNodeWithTag(TV_ACCOUNT_SHEET_TAG).fetchSemanticsNode().boundsInRoot
+        val version = rule.onNodeWithTag(TV_ACCOUNT_VERSION_TAG, useUnmergedTree = true).fetchSemanticsNode()
+        val shown = version.boundsInRoot
+        assertEquals("the foot is whole at rest", version.size.height.toFloat(), shown.height, 1f)
+        assertTrue("the foot is inside the safe area ($shown)", shown.height > 0f && shown.bottom <= sheet.bottom - Tv.SafeV.value * density + 1f)
+        val ids = listOf("favourites", "history", "watch-later", "settings", "lists", "switch", "refresh")
+        for (i in 1 until ids.size) {
+            row(ids[i - 1]).performKeyInput { pressKey(Key.DirectionDown) }
+            rule.waitForIdle()
+            row(ids[i]).assertIsFocused()
+        }
+        row("refresh").performKeyInput { pressKey(Key.DirectionDown) }
+        rule.waitForIdle()
+        val onFoot = androidx.compose.ui.test.isFocused() and hasAnyAncestor(hasTestTag(TV_ACCOUNT_VERSION_TAG))
+        rule.onNode(onFoot).assertExists()
+        rule.onNode(onFoot).performKeyInput { pressKey(Key.DirectionUp) }
+        rule.waitForIdle()
+        row("refresh").assertIsFocused()
     }
 
     @Test

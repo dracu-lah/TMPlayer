@@ -17,6 +17,8 @@ data class VideoTraits(
     val subtitles: Boolean,
     /** The audio languages the name states, ISO 639-1 codes, in the order written ([MediaName.languages]). */
     val languages: List<String>,
+    /** The year the name states, 0 unknown. */
+    val year: Int = 0,
 ) {
     companion object {
         fun of(item: MediaItem): VideoTraits {
@@ -29,6 +31,7 @@ data class VideoTraits(
                 hdr = facts.dynamicRange != null,
                 subtitles = MediaFacts.Track.Subtitles in facts.tracks,
                 languages = languages,
+                year = MediaName.parse(name).year ?: 0,
             )
         }
     }
@@ -36,7 +39,7 @@ data class VideoTraits(
 
 /**
  * The filters of a chat's Sort menu beyond Show ([VideoFilter]), all of which may be on at once
- * (U6): length, picture, HDR, subtitles, language and when it was added. Remembered per chat
+ * (U6): length, picture, HDR, subtitles, language, year and when it was added. Remembered per chat
  * ([SettingsStore.videoFacets]) as one line ([encode]), backed up with the chat's order.
  */
 data class VideoFacets(
@@ -47,6 +50,10 @@ data class VideoFacets(
     /** An ISO 639-1 code ([MediaName.languages]), or null for any language. */
     val language: String? = null,
     val added: Added = Added.Any,
+    /** The year in the name, or null for any year. */
+    val year: Int? = null,
+    /** A genre's bit number, or null for any. A screen with no genre to offer drops it before screening. */
+    val genre: Int? = null,
 ) {
     enum class Length(val code: String) { Any("any"), Short("short"), Long("long") }
 
@@ -59,9 +66,9 @@ data class VideoFacets(
     val isDefault: Boolean get() = this == NONE
 
     /** How many filters are on, for the Sort button's badge and the note's wording. */
-    val count: Int get() = listOf(length != Length.Any, picture != Picture.Any, hdr, subtitles, language != null, added != Added.Any).count { it }
+    val count: Int get() = listOf(length != Length.Any, picture != Picture.Any, hdr, subtitles, language != null, added != Added.Any, year != null, genre != null).count { it }
 
-    /** One line for the store: "len=short;pic=1080;hdr=1;sub=1;lang=ml;add=month", the defaults left out. */
+    /** One line for the store: "len=short;pic=1080;hdr=1;sub=1;lang=ml;add=month;yr=2019", the defaults left out. */
     fun encode(): String = buildList {
         if (length != Length.Any) add("len=${length.code}")
         if (picture != Picture.Any) add("pic=${picture.code}")
@@ -69,6 +76,8 @@ data class VideoFacets(
         if (subtitles) add("sub=1")
         language?.let { add("lang=$it") }
         if (added != Added.Any) add("add=${added.code}")
+        year?.let { add("yr=$it") }
+        genre?.let { add("gen=$it") }
     }.joinToString(";")
 
     companion object {
@@ -79,6 +88,9 @@ data class VideoFacets(
 
         /** At least this is long: a film, a long talk. */
         const val LONG_MIN_SEC = 60 * 60
+
+        /** What a stored year may be; anything else is garbage. */
+        private val YEARS = 1870..2200
 
         /**
          * [raw] back from [encode]. Each part is read on its own: an unknown key, an unknown value
@@ -99,6 +111,8 @@ data class VideoFacets(
                     "hdr" -> facets.copy(hdr = value == "1")
                     "sub" -> facets.copy(subtitles = value == "1")
                     "lang" -> facets.copy(language = value.lowercase().takeIf { it.length in 2..3 && it.all { c -> c in 'a'..'z' } })
+                    "yr" -> facets.copy(year = value.toIntOrNull()?.takeIf { it in YEARS })
+                    "gen" -> facets.copy(genre = value.toIntOrNull()?.takeIf { it in 0 until Long.SIZE_BITS })
                     "add" -> facets.copy(added = Added.entries.firstOrNull { it.code == value } ?: Added.Any)
                     else -> facets
                 }
@@ -126,12 +140,14 @@ object VideoFaceting {
     /** [shown] in order, the matches first and then the unknowns; [hidden] screened out. */
     data class Screened(val shown: List<ShelfEntry>, val hidden: Int, val unknown: Int)
 
-    fun verdict(item: MediaItem, facets: VideoFacets, nowSec: Long): Verdict {
+    fun verdict(item: MediaItem, facets: VideoFacets, nowSec: Long, genres: Map<String, Long> = emptyMap()): Verdict {
         if (facets.isDefault) return Verdict.Pass
+        if (facets.genre != null && (genres[item.id] ?: 0L) and (1L shl facets.genre) == 0L) return Verdict.Fail
         val traits = item.traits
         if (facets.hdr && !traits.hdr) return Verdict.Fail
         if (facets.subtitles && !traits.subtitles) return Verdict.Fail
         if (facets.language != null && facets.language !in traits.languages) return Verdict.Fail
+        if (facets.year != null && facets.year != traits.year) return Verdict.Fail
         if (facets.added != VideoFacets.Added.Any && item.date.toLong() < nowSec - facets.added.days * 86_400L) return Verdict.Fail
         var unknown = false
         val seconds = item.parts.ifEmpty { listOf(item) }.sumOf { it.durationSec.coerceAtLeast(0) }
@@ -147,11 +163,11 @@ object VideoFaceting {
     }
 
     /** The best of [entry]'s files: one that passes makes it pass. */
-    fun verdict(entry: ShelfEntry, facets: VideoFacets, nowSec: Long): Verdict {
+    fun verdict(entry: ShelfEntry, facets: VideoFacets, nowSec: Long, genres: Map<String, Long> = emptyMap()): Verdict {
         if (facets.isDefault) return Verdict.Pass
         var best = Verdict.Fail
         for (item in VideoSorting.items(entry)) {
-            when (verdict(item, facets, nowSec)) {
+            when (verdict(item, facets, nowSec, genres)) {
                 Verdict.Pass -> return Verdict.Pass
                 Verdict.Unknown -> best = Verdict.Unknown
                 Verdict.Fail -> Unit
@@ -160,13 +176,13 @@ object VideoFaceting {
         return best
     }
 
-    fun screen(entries: List<ShelfEntry>, facets: VideoFacets, nowSec: Long): Screened {
+    fun screen(entries: List<ShelfEntry>, facets: VideoFacets, nowSec: Long, genres: Map<String, Long> = emptyMap()): Screened {
         if (facets.isDefault) return Screened(entries, 0, 0)
         val passed = ArrayList<ShelfEntry>(entries.size)
         val unknown = ArrayList<ShelfEntry>()
         var hidden = 0
         for (entry in entries) {
-            when (verdict(entry, facets, nowSec)) {
+            when (verdict(entry, facets, nowSec, genres)) {
                 Verdict.Pass -> passed += entry
                 Verdict.Unknown -> unknown += entry
                 Verdict.Fail -> hidden++
@@ -190,6 +206,16 @@ object VideoFaceting {
     }
 
     const val LANGUAGES_SHOWN = 8
+
+    /** The years [entries]' names state, newest first, at most [limit]; [keep] is always offered. */
+    fun yearsIn(entries: List<ShelfEntry>, keep: Int? = null, limit: Int = YEARS_SHOWN): List<Int> {
+        val found = HashSet<Int>()
+        for (entry in entries) VideoSorting.items(entry).forEach { if (it.traits.year > 0) found.add(it.traits.year) }
+        val top = found.sortedDescending().take(limit)
+        return if (keep == null || keep in top) top else (top.take(limit - 1) + keep).sortedDescending()
+    }
+
+    const val YEARS_SHOWN = 12
 
     /**
      * Pages a grid asks for by itself while its filters leave it too short to scroll ([mayAutoLoad]).

@@ -8,7 +8,7 @@ import { answer, askOf, loadBackdropLightFirst, loadExtras, loadLogo, loadPoster
 import { hasOwnPoster, ownPosterUrl } from '../store/ownPoster'
 import { settings } from '../store'
 import { TitleLogo } from '../ui/TitleLogo'
-import { TmdbMark } from '../ui/TmdbMark'
+import { Rating } from '../ui/Rating'
 import { coverBackground } from './cover'
 import { pagePlayLabel, pageTitle, useFeatured } from './featured'
 import { featuredFactsLine } from './featuredFacts'
@@ -100,16 +100,16 @@ export function Hero(props: { rows: HomeRow[] | undefined }) {
     onCleanup(() => motion.removeEventListener?.('change', onMotion))
     const still = () => (reduced(), reducedMotion())
     const paused = () => over() || within() || held() || touchStill()
-    // The bar is drawn while the carousel could run; a pause (or a hidden tab) freezes it where it is.
-    const filling = () => (picks()?.length ?? 0) > 1 && !still() && !stopped() && awake()
-    const frozen = () => paused() || !seen()
+    // The fill is drawn while the carousel could run; a pause, the Pause button or a hidden tab holds it where it is.
+    const filling = () => (picks()?.length ?? 0) > 1 && !still() && awake()
+    const frozen = () => paused() || stopped() || !seen()
     // What is left of the page's dwell: a pause keeps it, so the timer resumes where the bar stopped.
     const dwell = createDwell(HERO_ADVANCE_MS)
     createEffect(() => {
         const n = picks()?.length ?? 0
         dwell.at(index())
-        // The bar restarts empty whenever it is taken off (stopped, reduced motion, idle sleep), so the dwell restarts whole too.
-        if (n < 2 || still() || stopped() || !awake()) return dwell.reset()
+        // The fill restarts empty whenever it is taken off (reduced motion, idle sleep), so the dwell restarts whole too.
+        if (n < 2 || still() || !awake()) return dwell.reset()
         if (frozen()) return
         const startedAt = performance.now()
         const timer = window.setTimeout(() => {
@@ -411,11 +411,7 @@ function HeroWords(props: { tile: Tile; leaving: boolean; swapping: boolean; pro
             <TitleLogo level={2} class="hero-title" name={card().title} extras={extras()} pending={pending()} />
             <p class="hero-facts">{facts()}</p>
             <Show when={extras()?.rating}>
-                {/* TMDB's score (MetaScore): its mark and the number out of ten. */}
-                <p class="hero-score" role="img" aria-label={t('metadata.score_out_of_ten', { site: 'TMDB', score: extras()!.rating! })}>
-                    <TmdbMark height={14} />
-                    <span>{extras()!.rating!.toFixed(1)}</span>
-                </p>
+                <p class="hero-score"><Rating class="" value={extras()!.rating!} site="TMDB" /></p>
             </Show>
             <Show when={overview()}>
                 <p class="hero-overview">{overview()}</p>

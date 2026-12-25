@@ -46,6 +46,9 @@ enum class DetailAction {
     InDownloads,
     RemoveDownload,
 
+    /** On the download queue but held or failed: puts it back to work. Always beside [CancelDownload]. */
+    ResumeDownload,
+
     /** On the download queue at some stage; takes it off. */
     CancelDownload,
 
@@ -63,6 +66,8 @@ enum class DetailAction {
 
     /** Undoes [SplitCopy]. */
     JoinCopies,
+    /** "Same video as...": join this card with another of a like name ([HandMerge]). */
+    SameVideoAs,
 
     /**
      * "Fix this video" (2026-12-05): one sheet for the name, the match (automatic, a TMDB title the
@@ -105,7 +110,9 @@ data class DetailContext(
     val cached: Boolean = false,
     /** On the download queue, at any stage. */
     val downloading: Boolean = false,
-    /** Opened from a chat's own grid, where picking several videos is possible. */
+    /** [downloading], and nothing moves it until somebody asks: paused, or failed. */
+    val downloadHeld: Boolean = false,
+    /** A held menu over a list where several videos can be ticked; never set on the video's page. */
     val canSelect: Boolean = false,
     /** The platform has another app to hand the file to (the phone; not the television). */
     val canHandOff: Boolean = false,
@@ -119,6 +126,10 @@ data class DetailContext(
     val grouped: Boolean = false,
     /** The viewer set this file apart already. */
     val separated: Boolean = false,
+    /** The viewer kept this card's years apart ([VideoCorrection.unmerged]). */
+    val unmerged: Boolean = false,
+    /** "Same video as..." makes sense for it ([HandMerge.offered]). */
+    val joinable: Boolean = false,
     /** A provider's poster and words are shown for it. */
     val matched: Boolean = false,
     /** The viewer turned the provider's match down already. */
@@ -129,6 +140,8 @@ data class DetailContext(
     val canExport: Boolean = false,
     /** The panel can take the video out of History ([DetailAction.RemoveFromHistory]). */
     val canRemoveFromHistory: Boolean = false,
+    /** It stands in Continue watching with no place of its own, as an up next card does. */
+    val inContinue: Boolean = false,
     /** The Default player setting names another app or asks (PR4), so TMPlayer's own player is one line away. */
     val externalDefault: Boolean = false,
     /** Another app can be fed a video that is not all here, as a stream (the phone), so Open in another app need not wait for the whole file. */
@@ -144,6 +157,9 @@ data class DetailContext(
     val demo: Boolean = false,
 )
 
+/** A held menu's lines: [main] shown at once, [more] behind the More line. */
+data class HeldMenu(val main: List<DetailAction>, val more: List<DetailAction>)
+
 object DetailActions {
 
     fun of(context: DetailContext): List<DetailAction> = buildList {
@@ -156,6 +172,8 @@ object DetailActions {
         }
         // Never locked into another app: the way back sits right under Play.
         if (context.externalDefault) add(DetailAction.PlayInTmPlayer)
+        // A held menu over a list that ticks: marking works there too, so a restricted chat keeps it.
+        if (context.canSelect) add(DetailAction.SelectVideos)
         add(if (context.finished) DetailAction.MarkUnwatched else DetailAction.MarkWatched)
         // Nothing is copied, only remembered, so a chat that restricts saving keeps this too.
         context.watchLater?.let { add(if (it) DetailAction.RemoveWatchLater else DetailAction.AddWatchLater) }
@@ -163,7 +181,10 @@ object DetailActions {
         if (context.lists) add(DetailAction.AddToList)
         when {
             // On the queue already: the one thing left to offer is taking it off again.
-            context.downloading -> add(DetailAction.CancelDownload)
+            context.downloading -> {
+                if (context.downloadHeld) add(DetailAction.ResumeDownload)
+                add(DetailAction.CancelDownload)
+            }
             // A copy the viewer made before the chat restricted saving is theirs to delete, so
             // these two stay even when saving is now refused.
             context.inDownloads -> {
@@ -191,13 +212,13 @@ object DetailActions {
         if (context.outsideChat) add(DetailAction.OpenChat)
         // Only for a video part way through: a finished one leaves History by Mark as unwatched,
         // and two buttons doing the same would only ask which to press.
-        if (context.canRemoveFromHistory && resuming) add(DetailAction.RemoveFromHistory)
+        if (context.canRemoveFromHistory && (resuming || context.inContinue)) add(DetailAction.RemoveFromHistory)
         // Last, being repairs rather than things to do with the video. Each one has its undo.
         if (context.canCorrect) {
-            when {
-                context.separated -> add(DetailAction.JoinCopies)
-                context.grouped -> add(DetailAction.SplitCopy)
-            }
+            if (context.separated || context.unmerged) add(DetailAction.JoinCopies)
+            // Years kept apart can still leave copies of one year together, to be split further.
+            if (context.grouped && !context.separated) add(DetailAction.SplitCopy)
+            if (context.joinable && !context.demo) add(DetailAction.SameVideoAs)
             // Wrong or missing posters are the common complaint, so it is there even when lookups
             // found nothing: the sheet says plainly when they are off.
             // The demo's clips have no online match, and no title to correct.
@@ -207,13 +228,47 @@ object DetailActions {
         if (context.canReport) add(DetailAction.Report)
     }
 
+    /** The most lines a held menu shows before the rest move under More. */
+    const val HELD_MENU_LINES = 8
+
+    /**
+     * The held menu's order (UX-B), the same on every page: Play or Resume, Select, Watched, Watch later,
+     * a list, the download line, then Remove from history, then the rest. Past [HELD_MENU_LINES] lines
+     * the rest go under More. [own] counts the lines the menu adds itself (Details, a page's Remove).
+     */
+    fun heldMenu(actions: List<DetailAction>, own: Int): HeldMenu {
+        val sorted = actions.sortedBy(::heldRank)
+        val rest = sorted.filter { heldRank(it) == REST }
+        // One line under More would only trade it for the word More.
+        if (sorted.size + own <= HELD_MENU_LINES || rest.size < 2) return HeldMenu(sorted, emptyList())
+        return HeldMenu(sorted - rest.toSet(), rest)
+    }
+
+    /** True for the lines a page's own Remove goes under ([heldMenu]). */
+    fun beforePageRemove(action: DetailAction): Boolean = heldRank(action) <= DOWNLOAD_RANK
+
+    private const val DOWNLOAD_RANK = 5
+    private const val REST = 7
+
+    private fun heldRank(action: DetailAction): Int = when (action) {
+        DetailAction.Resume, DetailAction.Play -> 0
+        DetailAction.SelectVideos -> 1
+        DetailAction.MarkWatched, DetailAction.MarkUnwatched -> 2
+        DetailAction.AddWatchLater, DetailAction.RemoveWatchLater -> 3
+        DetailAction.AddToList -> 4
+        DetailAction.Download, DetailAction.SaveToDownloads, DetailAction.InDownloads,
+        DetailAction.RemoveDownload, DetailAction.ResumeDownload, DetailAction.CancelDownload,
+        -> DOWNLOAD_RANK
+        DetailAction.RemoveFromHistory -> 6
+        else -> REST
+    }
+
     /** True for every action that makes or hands over a copy, which a restricted chat never gets. */
     fun keepsACopy(action: DetailAction): Boolean = action in COPYING
 
     private val COPYING = setOf(
         DetailAction.Download,
         DetailAction.SaveToDownloads,
-        DetailAction.SelectVideos,
         DetailAction.Share,
         DetailAction.OpenElsewhere,
         DetailAction.CopyLink,

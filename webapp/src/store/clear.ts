@@ -7,7 +7,7 @@ import { clearDatabase, forgetMemory } from './kv'
 import { applyLook, applyTheme, DEFAULTS, setSettings } from './settings'
 import { LAST_KEY } from './history'
 import { setLaterIds } from './later'
-import { setAddedIdsSignal, setAddedModeSignal, setStarredIds } from './chats'
+import { NO_FOLLOWS, setFollowsSignal, setAddedIdsSignal, setAddedModeSignal, setStarredIds } from './chats'
 import { setListsDoc } from './lists'
 import { setRecentSearches } from './recents'
 import { setNoMatchIds, setPicks } from './picks'
@@ -44,6 +44,7 @@ export async function clearAll() {
     // behind and the next account is asked for itself (as the apps' clearEverything does).
     setAddedIdsSignal(new Set<number>())
     setAddedModeSignal('unanswered')
+    setFollowsSignal(NO_FOLLOWS)
     applyTheme(DEFAULTS.theme)
     applyLook(DEFAULTS)
 }

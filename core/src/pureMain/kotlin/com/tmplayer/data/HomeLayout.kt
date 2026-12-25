@@ -16,8 +16,8 @@ package com.tmplayer.data
  * The viewer's order of the rows (2026-11-15) is [order]: Settings, Home, moves a row up or down,
  * and [HomeRows.build] puts the rows it built in that order.
  *
- * Watch later and New episodes have no switch: Home has not shown them since it fills itself
- * (2026-10-23), they live on the History page.
+ * Unwatched videos, Watch later and New episodes start off ([HomeOrder.OPTIONAL], [added]): Home
+ * fills itself without them (2026-10-23), and a row that is off reads nothing.
  */
 data class HomeLayout(
     val carousel: Boolean = true,
@@ -25,9 +25,9 @@ data class HomeLayout(
     val recentlyAdded: Boolean = true,
     val starredRows: Boolean = true,
     /**
-     * Leave the videos the viewer has watched out of Recently added and the carousel (users,
-     * 2026-12-17). Off by default, which is Home as it was; a store written before this switch
-     * reads off. Continue watching and the starred chats' rows are not touched.
+     * Leave the videos the viewer has watched out of Recently added, the carousel and the starred
+     * chats' rows (users, 2026-12-17; [HideWatched]). Off by default, which is Home as it was; a
+     * store written before this switch reads off. Continue watching is not touched.
      */
     val hideWatched: Boolean = false,
     /**
@@ -35,14 +35,89 @@ data class HomeLayout(
      * Not a switch: it changes where a row stands, never whether it is built or read.
      */
     val order: List<String> = emptyList(),
+    /**
+     * The rows switched off by key ([HomeOrder]), for those without a switch of their own: a
+     * chat's row, a named list's, My channels, the hint cards. A key from a newer version stays.
+     */
+    val off: Set<String> = emptySet(),
+    /** My channels in the viewer's order, as [HomeOrder.chatKey]s; empty is the default order. */
+    val channelOrder: List<String> = emptyList(),
+    /** The channels left out of My channels, as [HomeOrder.chatKey]s. A new channel shows. */
+    val channelsOff: Set<String> = emptySet(),
+    /** The viewer's own name for My channels, or null for the app's. */
+    val channelsName: String? = null,
+    /**
+     * The icons and colours the viewer gave folders ([FolderMarks]). Here, not on its own, so Home
+     * never paints the app's mark first and the chosen one after.
+     */
+    val folderMarks: Map<Int, FolderMarkChoice> = emptyMap(),
+    /** The folders whose videos the viewer added to Home, in the order added. Never added by itself. */
+    val folders: List<Int> = emptyList(),
+    /** The folders hidden here: left out of Home, Chats and the lists of folders. */
+    val hidden: Set<Int> = emptySet(),
+    /** Where the app starts: [OPEN_HOME], [OPEN_CHATS] or a folder id. */
+    val openOn: Int = OPEN_HOME,
+    /** The viewer's own names for rows, by key. Only folder rows take one today. */
+    val rowNames: Map<String, String> = emptyMap(),
+    /** The [HomeOrder.OPTIONAL] rows the viewer switched on. */
+    val added: Set<String> = emptySet(),
 ) {
+    /** Whether the row, carousel or cards named [key] are switched on. */
+    fun isOn(key: String): Boolean = when {
+        key == HomeOrder.CAROUSEL -> carousel
+        key == HomeOrder.CONTINUE -> continueWatching
+        key == HomeOrder.RECENT -> recentlyAdded
+        key.startsWith(CHAT_KEY) -> starredRows && key !in off
+        key in HomeOrder.OPTIONAL -> key in added
+        else -> key !in off
+    }
+
+    /**
+     * What decides where Home's pieces stand, and nothing else: kept with the saved Home
+     * ([HomeCache]) for the frames drawn before Settings is read.
+     */
+    fun drawnOnly(): HomeLayout = HomeLayout(carousel = carousel, order = order, off = off)
+
     /** Whether Recently added's videos are wanted at all: for its row or for the carousel. */
     val needsRecent: Boolean get() = carousel || recentlyAdded
 
     /** Every row off: Home says so and offers its settings, rather than standing blank. */
-    val allOff: Boolean get() = !carousel && !continueWatching && !recentlyAdded && !starredRows
+    val allOff: Boolean get() = !carousel && !continueWatching && !recentlyAdded && !starredRows && folders.isEmpty() && added.isEmpty()
 
     companion object {
+        private val CHAT_KEY = HomeOrder.chatKey(0).dropLast(1)
+
+        /** The longest name a row takes. */
+        const val NAME_MAX = 40
+
+        /** A typed or stored row name, trimmed to one short line; null when nothing is left. */
+        fun rowName(typed: String?): String? =
+            typed?.take(NAME_MAX * 4)?.filterNot { it.isISOControl() }?.trim()?.take(NAME_MAX)?.trim()?.ifEmpty { null }
+
+        /** Folders remembered as added to Home: more than any account has. */
+        const val FOLDERS_MAX = 100
+
+        /** The stored ids of the added folders; whatever is not a number is dropped. */
+        fun folderIds(stored: String?): List<Int> =
+            HomeOrder.parse(stored).mapNotNull { it.toIntOrNull()?.takeIf { id -> id > 0 } }.distinct().take(FOLDERS_MAX)
+
+        /** The stored row names, one "key<tab>name" to a line. */
+        fun rowNames(stored: String?): Map<String, String> {
+            if (stored.isNullOrEmpty()) return emptyMap()
+            val out = LinkedHashMap<String, String>()
+            for (line in stored.take(FOLDERS_MAX * (NAME_MAX * 4 + 40)).lineSequence()) {
+                if (out.size >= FOLDERS_MAX) break
+                val key = line.substringBefore('\t', "")
+                val name = rowName(line.substringAfter('\t', ""))
+                if (name != null && HomeOrder.folderOf(key) != null) out[key] = name
+            }
+            return out
+        }
+
+        /** The text [rowNames] reads back. */
+        fun encodeRowNames(names: Map<String, String>): String =
+            names.entries.joinToString("\n") { "${it.key}\t${it.value}" }
+
         /**
          * Added chats Home reads for Recently added, the first in the chat list's order (its
          * recency). An account that added 3,000 chats would otherwise put 3,000 chats into every
@@ -59,6 +134,16 @@ data class HomeLayout(
             starredRows: Boolean?,
             order: String? = null,
             hideWatched: Boolean? = null,
+            off: String? = null,
+            channelOrder: String? = null,
+            channelsOff: String? = null,
+            channelsName: String? = null,
+            folderMarks: String? = null,
+            folders: String? = null,
+            rowNames: String? = null,
+            hidden: String? = null,
+            openOn: Int? = null,
+            added: String? = null,
         ): HomeLayout = HomeLayout(
             carousel = carousel ?: true,
             continueWatching = continueWatching ?: true,
@@ -66,7 +151,31 @@ data class HomeLayout(
             starredRows = starredRows ?: true,
             hideWatched = hideWatched ?: false,
             order = HomeOrder.parse(order),
+            off = HomeOrder.parse(off).toSet(),
+            channelOrder = HomeOrder.parse(channelOrder),
+            channelsOff = HomeOrder.parse(channelsOff).toSet(),
+            channelsName = rowName(channelsName),
+            folderMarks = FolderMarks.parse(folderMarks),
+            folders = folderIds(folders),
+            rowNames = rowNames(rowNames),
+            hidden = folderIds(hidden).toSet(),
+            openOn = openOn?.takeIf { it == OPEN_CHATS || it > 0 } ?: OPEN_HOME,
+            added = HomeOrder.parse(added).filterTo(LinkedHashSet()) { it in HomeOrder.OPTIONAL },
         )
+
+        const val OPEN_HOME = 0
+        const val OPEN_CHATS = -1
+
+        /**
+         * Where a start goes for the stored [openOn]: [OPEN_HOME], [OPEN_CHATS] or a folder id.
+         * A folder that is not in [present], is [hidden], or has nothing the kids lock shows
+         * ([locked]) starts on Home.
+         */
+        fun startTarget(openOn: Int, present: Set<Int>, hidden: Set<Int>, locked: Boolean): Int = when {
+            openOn == OPEN_CHATS -> OPEN_CHATS
+            openOn > 0 && openOn in present && openOn !in hidden && !locked -> openOn
+            else -> OPEN_HOME
+        }
 
         /**
          * The added chats ([chosen], [AddedChats.ids]) Home reads for Recently added, in [chats]'

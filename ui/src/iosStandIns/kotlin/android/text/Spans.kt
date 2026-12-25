@@ -69,6 +69,16 @@ class SpannableStringBuilder(text: CharSequence = "") : Spannable, Appendable {
         spans.removeAll { it.what === what }
     }
 
+    /** [value] put in before [where]; a span at or after it moves along, one around it grows. */
+    fun insert(where: Int, value: CharSequence): SpannableStringBuilder = apply {
+        chars.insert(where, value)
+        val moved = spans.map {
+            SpanRange(it.what, if (it.start >= where) it.start + value.length else it.start, if (it.end > where) it.end + value.length else it.end, it.flags)
+        }
+        spans.clear()
+        spans.addAll(moved)
+    }
+
     override fun append(value: CharSequence?): SpannableStringBuilder = apply {
         val text = value ?: "null"
         val at = chars.length

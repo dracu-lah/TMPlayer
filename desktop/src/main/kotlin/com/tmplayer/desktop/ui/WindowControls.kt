@@ -251,6 +251,7 @@ private fun WindowButton(
                 .hoverable(hover)
                 // The keyboard's Tab lands here too: the shared ring, as on every other button.
                 .focusRing(focused, CircleShape)
+                // no-press: a window button, drawn as the system does
                 .clickable(interactionSource = hover, indication = androidx.compose.foundation.LocalIndication.current, role = Role.Button, onClickLabel = label, onClick = onClick)
                 .semantics { contentDescription = label },
             contentAlignment = Alignment.Center,

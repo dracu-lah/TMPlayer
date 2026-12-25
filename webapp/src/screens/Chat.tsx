@@ -3,7 +3,8 @@ import { A, useNavigate, useParams, useSearchParams } from '@solidjs/router'
 import { Cancel01Icon, InformationCircleIcon, RefreshIcon, Search01Icon, StarIcon } from '@hugeicons/core-free-icons'
 import { api, call, errorText } from '../tg/rpc'
 import { onBackOnline } from '../net'
-import { formatNumber, t } from '../i18n'
+import { formatNumber, t, waitPhrase } from '../i18n'
+import { onGlobal } from '../ui/globalInput'
 import { chatTotalsLine } from './chatTotals'
 import { chatPref, progress as readProgress, setChatPref, settings, setSizeLimits, setStarred, starredIds } from '../store'
 import { copiesTick } from '../copies'
@@ -25,10 +26,13 @@ import { playRandomOf } from './randomPlay'
 import { startChatRun } from './playAllRun'
 import { ensureTouches } from './touches'
 import { SortMenu } from './SortMenu'
+import { genreWord, learnGenres } from './genres'
+import { readWhole, type WholeStep } from '../ui/wholeRead'
 import { stableCards, tileCard, VideoList, watchPath, type CardData } from './VideoList'
 import './topics.css'
 import { setPageName } from '../ui/pageTitle'
 import type { ChatPage, ChatView, RpcError, Tile } from '../tg/types'
+import { chatNoMatch } from '../ui/finalWords'
 
 /** Pages in a row that brought no new card before the list stops paging by itself and offers a button. */
 const IDLE_PAGES = 3
@@ -89,7 +93,8 @@ export function Chat() {
     // One read at a time (LS-28): a new read, another chat or another topic aborts the one running, and the worker is told.
     const latest = createLatest()
     onCleanup(() => latest.cancel())
-    const run = async (mode: 'open' | 'more' | 'refresh' | 'view' | 'later'): Promise<void> => {
+    /** Resolves to the failure, when the read failed (not when another read took its place). */
+    const run = async (mode: 'open' | 'more' | 'refresh' | 'view' | 'later'): Promise<unknown> => {
         const read = latest.begin()
         const id = chatId()
         const before = page()?.tiles.length ?? 0
@@ -110,6 +115,7 @@ export function Chat() {
             if (mode === 'more') setMoreFailed(true)
             else if (mode === 'refresh' && err.text?.startsWith('FLOOD_WAIT') && page()) setRefreshWait(err.seconds ?? 0)
             else setError(e)
+            return e
         } finally {
             if (read.current()) setBusy(null)
         }
@@ -168,10 +174,43 @@ export function Chat() {
     // Not while the Last played times are on their way: the grid keeps its order until they are there.
     createEffect(on(() => [JSON.stringify(view()), copiesTick()], () => page() && !(lastPlayedSort() && touchVer() === 0) && run('view'), { defer: true }))
 
+    // "Read all videos in this chat" (DSC-G): null while it is not running, else the flood wait being sat out (0 for none).
+    const [whole, setWhole] = createSignal<number | null>(null)
+    let wholeRun = 0
+    const stopReading = () => {
+        wholeRun++
+        setWhole(null)
+    }
+    const wholeStep = async (): Promise<WholeStep> => {
+        const failed = (await run('more')) as Partial<RpcError> | undefined
+        if (failed) {
+            const wait = failed.seconds ?? Number(/FLOOD_WAIT_(\d+)/.exec(failed.text ?? failed.message ?? '')?.[1] ?? 0)
+            if (!(wait > 0)) return 'failed'
+            setMoreFailed(false)
+            return { wait }
+        }
+        return page()?.done ? 'done' : 'more'
+    }
+    const readAll = () => {
+        const mine = ++wholeRun
+        setFilterPaused(false)
+        setWhole(0)
+        void readWhole({
+            step: wholeStep,
+            alive: () => mine === wholeRun,
+            waiting: setWhole,
+            sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
+        }).finally(() => mine === wholeRun && setWhole(null))
+    }
+    // Leaving the chat or the topic, words, leaving the app, and playback (another screen) stop it.
+    createEffect(on(() => [chatId(), topic(), search.q], stopReading, { defer: true }))
+    onCleanup(stopReading)
+    onCleanup(onGlobal(document, 'visibilitychange', () => document.visibilityState === 'hidden' && stopReading()))
+
     // Scrolling to the foot always asks for the next page (infinite scroll, no More button).
     const atEnd = (auto = false) => {
         const p = page()
-        if (!p || p.done || busy() || moreFailed() || (auto && idlePages() >= IDLE_PAGES)) return
+        if (!p || p.done || busy() || whole() !== null || moreFailed() || (auto && idlePages() >= IDLE_PAGES)) return
         run('more')
     }
 
@@ -186,7 +225,7 @@ export function Chat() {
     const pickFilter = (f: ChatFilter) => changePref({ ...pref(), filter: f })
     // One change at a time, each read from the line the one before left: two quick presses never overwrite each other.
     let facetQueue: Promise<void> = Promise.resolve()
-    const pickFacet = (field: 'length' | 'picture' | 'added' | 'hdr' | 'subtitles' | 'language', value: string | null) => {
+    const pickFacet = (field: 'length' | 'picture' | 'added' | 'hdr' | 'subtitles' | 'language' | 'year' | 'genre', value: string | null) => {
         const id = chatId()
         facetQueue = facetQueue
             .then(async () => {
@@ -195,6 +234,16 @@ export function Chat() {
             })
             .catch(() => {})
     }
+    // Genres come from the answers the cards asked for: read when the menu opens, and for a remembered genre once the page is in.
+    const readGenres = () => {
+        const id = chatId()
+        void learnGenres(id)
+            .then((changed) => {
+                if (changed && id === chatId() && page()) void run('view')
+            })
+            .catch(() => {})
+    }
+    createEffect(on(() => [facetsNow().genre, page()?.loaded], () => facetsNow().genre !== null && page() && readGenres()))
     const clearFilter = () => changePref(NO_PREF)
     const filterCount = () => filtersOn(pref(), facetsNow().count)
     const state = () =>
@@ -209,7 +258,7 @@ export function Chat() {
     // A filter that leaves the grid too short to scroll reads a few more pages by itself, then offers Keep looking (20,000 videos are never read for one filter).
     createEffect(() => {
         const p = page()
-        if (!p) return
+        if (!p || whole() !== null) return
         if (wantsMore({ state: state(), shown: p.tiles.length, done: p.done, busy: !!busy(), failed: moreFailed(), auto: autoPages(), total: autoTotal() })) {
             setAutoPages(autoPages() + 1)
             setAutoTotal(autoTotal() + 1)
@@ -224,7 +273,10 @@ export function Chat() {
         run('more')
     }
     const why = () =>
-        filterLabel(pref(), facetsNow(), (key) => t(key as Parameters<typeof t>[0])) ?? ''
+        filterLabel(pref(), facetsNow(), (key) => t(key as Parameters<typeof t>[0]), (bit) => {
+            const genre = page()?.genres.find((g) => g.bit === bit)
+            return genre ? genreWord(genre.key) : null
+        }) ?? ''
     // Play random (U16): one of the videos on screen, unwatched first, never the one this chat played last. Nothing more is loaded for it.
     const playRandom = async () => {
         const shown = page()?.tiles ?? []
@@ -285,9 +337,13 @@ export function Chat() {
         return topic() ? t('grid.topic_empty', { topic: topicLabel() }) : t('browse.no_playable_videos')
     }
     /** The words found nothing in this chat (or topic): the empty state, with Clear search. */
-    const noMatch = () => {
+    const noMatchState = () => {
         const p = page()
-        if (!p || p.tiles.length || state() === 'hides-all' || !view().query || busy()) return null
+        if (!p || state() === 'hides-all' || !view().query) return 'no'
+        return chatNoMatch({ done: p.done, busy: !!busy(), failed: moreFailed(), found: p.tiles.length })
+    }
+    const noMatch = () => {
+        if (noMatchState() === 'no') return null
         return topic() ? t('grid.topic_no_match', { topic: topicLabel(), query: view().query }) : t('browse.no_match', { query: view().query })
     }
     const topicLabel = () => page()?.topic?.name?.trim() || t('grid.topic_untitled')
@@ -363,12 +419,16 @@ export function Chat() {
             filter={pref().filter}
             facets={facetsNow()}
             languages={page()?.languages ?? []}
+            years={page()?.years ?? []}
+            genres={page()?.genres ?? []}
+            onOpen={readGenres}
             filtersOn={filterCount()}
             onFilter={pickFilter}
             onFacet={pickFacet}
             onClear={clearFilter}
             onPlayAll={page()?.tiles.length ? playAll : undefined}
             onRandom={page()?.tiles.length ? () => void playRandom() : undefined}
+            onReadAll={page() && !page()!.done && !view().query && whole() === null ? readAll : undefined}
         />
     )
     const SearchCell = () => (
@@ -503,6 +563,12 @@ export function Chat() {
             <Show when={totalsLine()}>
                 {(line) => <p class="notice muted small chat-totals" role="status">{line()}</p>}
             </Show>
+            <Show when={whole() !== null}>
+                <div class="filter-note">
+                    <p class="muted" role="status">{whole() ? t('library.read_wait', { time: waitPhrase(whole()!) }) : t('library.reading', { count: page()?.loaded ?? 0 })}</p>
+                    <button class="outline-button" type="button" onClick={stopReading}>{t('library.read_stop')}</button>
+                </div>
+            </Show>
             {/* The chat's filters in force (U6): what they hide, with Show them, Keep looking and Clear filter; every video hidden gets the empty state in the grid's place. */}
             <Show when={state() === 'shown-all' || state() === 'hides-some' || ((page()?.unknown ?? 0) > 0 && state() === 'on')}>
                 <div class="filter-note" role="status">
@@ -545,7 +611,7 @@ export function Chat() {
                 <p class="muted small">{t('grid.sort_loaded_note', { count: page()!.loaded })}</p>
             </Show>
             <Show when={noMatch()}>
-                <EmptyState icon={Search01Icon} title={noMatch()!}>
+                <EmptyState icon={Search01Icon} title={noMatch()!} detail={noMatchState() === 'partial' ? t('grid.filter_budget', { count: page()!.loaded }) : undefined}>
                     <button class="primary" type="button" onClick={clearQuery}>{t('browse.clear_search')}</button>
                 </EmptyState>
             </Show>

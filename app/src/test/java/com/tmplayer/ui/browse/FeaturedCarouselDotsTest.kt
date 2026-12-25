@@ -11,6 +11,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -95,7 +97,7 @@ class FeaturedCarouselDotsTest {
     }
 
     @Test
-    fun `the dot is whole when the carousel is not active`() {
+    fun `the pill holds its fill, empty, when the carousel was never active`() {
         rule.setContent {
             TMPlayerTheme {
                 Box(Modifier.size(411.dp, 500.dp)) {
@@ -108,7 +110,45 @@ class FeaturedCarouselDotsTest {
             }
         }
         rule.waitForIdle()
-        assertEquals(0, fills())
+        assertEquals(0f, rule.onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).fetchSemanticsNode().config[DotFillFraction].invoke(), 0f)
+    }
+
+    @Test
+    fun `a weak phone with heavy effects off turns after seven seconds`() {
+        Motion.lowEnd = true
+        Motion.level = com.tmplayer.data.Effects.Subtle
+        Motion.lowEnd = true
+        var shown by mutableStateOf(true)
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.setContent {
+                TMPlayerTheme {
+                    if (shown) {
+                        Box(Modifier.size(411.dp, 500.dp)) {
+                            FeaturedCarousel(
+                                picks = picks, height = 500.dp, under = 24.dp, start = 16.dp, end = 16.dp,
+                                watch = SeriesWatch(point = { null }, finished = { false }),
+                                chatTitle = { "Weekend Films" }, active = true, onPlay = { _, _ -> }, onDetails = {},
+                            )
+                        }
+                    }
+                }
+            }
+            fun up(n: Int) = rule.onAllNodes(hasContentDescription("Page $n of 3") and isSelected(), useUnmergedTree = true)
+                .fetchSemanticsNodes().size == 1
+            rule.mainClock.advanceTimeBy(Motion.HeroAdvanceMs - 500)
+            assertTrue(up(1))
+            rule.mainClock.advanceTimeBy(1_000)
+            assertTrue(up(2))
+        } finally {
+            Motion.lowEnd = false
+            Motion.level = com.tmplayer.data.Effects.Full
+        Motion.lowEnd = false
+            shown = false
+            rule.mainClock.advanceTimeByFrame()
+            rule.mainClock.autoAdvance = true
+            rule.waitForIdle()
+        }
     }
 
     @Test
@@ -155,7 +195,7 @@ class FeaturedCarouselDotsTest {
     }
 
     @Test
-    fun `the fill moves a pixel at a time, once a step`() {
+    fun `the fill moves two pixels at a time on a phone, once a step`() {
         var shown by mutableStateOf(true)
         var pill = 0
         rule.mainClock.autoAdvance = false
@@ -180,9 +220,9 @@ class FeaturedCarouselDotsTest {
                 rule.mainClock.advanceTimeByFrame()
                 rule.onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).fetchSemanticsNode().config[DotFillFraction].invoke()
             }.distinct()
-            val step = heroDwellStepMs(pill)
+            val step = heroDwellStepMs(pill, stepPx = 2)
             assertTrue("${seen.size} values at a step of $step ms", seen.size in (4_700 / step).toInt()..(4_900 / step + 2).toInt())
-            seen.zipWithNext { a, b -> assertTrue("jumped ${(b - a) * pill} px", (b - a) * pill <= 1.001f) }
+            seen.zipWithNext { a, b -> assertTrue("jumped ${(b - a) * pill} px", (b - a) * pill <= 2.001f) }
         } finally {
             shown = false
             rule.mainClock.advanceTimeByFrame()
@@ -265,6 +305,83 @@ class FeaturedCarouselDotsTest {
             rule.mainClock.advanceTimeByFrame()
             rule.mainClock.autoAdvance = true
             rule.waitForIdle()
+        }
+    }
+
+    /** A whole dwell and the change to the next page, frame by frame, on [carousel] with a pill [pill] wide. */
+    private fun throughOneTurn(pill: androidx.compose.ui.unit.Dp, remote: Boolean = false, carousel: @androidx.compose.runtime.Composable () -> Unit) {
+        var shown by mutableStateOf(true)
+        var pillPx = 0
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.setContent {
+                pillPx = with(LocalDensity.current) { pill.roundToPx() }
+                TMPlayerTheme { if (shown) carousel() }
+            }
+            // A remote's window, with its focus: a television turns nothing behind another one.
+            if (remote) {
+                val viewRoot = rule.activity.window.decorView.parent
+                for ((method, value) in listOf("ensureTouchMode" to false, "windowFocusChanged" to true)) {
+                    org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(
+                        viewRoot, method,
+                        org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, value),
+                    )
+                }
+            }
+            rule.mainClock.advanceTimeByFrame()
+            // A television's marks are a picture with one description, the page up's.
+            fun up(n: Int) = rule.onAllNodes(
+                if (remote) hasContentDescription("Page $n of 3") else hasContentDescription("Page $n of 3") and isSelected(),
+                useUnmergedTree = true,
+            ).fetchSemanticsNodes().size == 1
+            val seen = (1..((Motion.HeroAdvanceMs + 2_000) / 16).toInt()).map {
+                rule.mainClock.advanceTimeByFrame()
+                val nodes = rule.onAllNodesWithTag(DOT_FILL_TAG, useUnmergedTree = true).fetchSemanticsNodes()
+                assertEquals("one pill fills, never two", 1, nodes.size)
+                (if (up(1)) 1 else if (up(2)) 2 else 3) to nodes.single().config[DotFillFraction].invoke()
+            }
+            val turn = seen.indexOfFirst { it.first == 2 }
+            assertTrue("it turned", turn > 0)
+            val before = seen.subList(0, turn)
+            val after = seen.subList(turn, seen.size)
+            assertTrue("never back to the first page", after.all { it.first == 2 })
+            assertTrue("the first pill filled to its end, ${before.last().second}", before.last().second > 0.98f)
+            assertTrue("the next starts empty, ${after.first().second}", after.first().second < 0.02f)
+            assertTrue("and fills again", after.last().second > after.first().second)
+            listOf(before, after).forEach { run ->
+                run.zipWithNext { a, b ->
+                    assertTrue("${a.second} then ${b.second}", b.second >= a.second && (b.second - a.second) * pillPx <= (if (remote) 1.001f else 2.001f))
+                }
+            }
+        } finally {
+            shown = false
+            rule.mainClock.advanceTimeByFrame()
+            rule.mainClock.autoAdvance = true
+            rule.waitForIdle()
+        }
+    }
+
+    @Test
+    fun `the pill fills to its end and the next page's starts empty`() = throughOneTurn(24.dp) {
+        Box(Modifier.size(411.dp, 500.dp)) {
+            FeaturedCarousel(
+                picks = picks, height = 500.dp, under = 24.dp, start = 16.dp, end = 16.dp,
+                watch = SeriesWatch(point = { null }, finished = { false }),
+                chatTitle = { "Weekend Films" }, active = true, onPlay = { _, _ -> }, onDetails = {},
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `on a television the pill fills to its end and the next page's starts empty`() {
+        FormFactor.override(true)
+        throughOneTurn(28.dp, remote = true) {
+            TvFeaturedCarousel(
+                picks = picks, height = tvFeaturedHeight(540.dp), start = 48.dp, end = 48.dp,
+                watch = SeriesWatch(point = { null }, finished = { false }),
+                chatTitle = { "Weekend Films" }, active = true, onPlay = { _, _ -> }, onDetails = {},
+            )
         }
     }
 

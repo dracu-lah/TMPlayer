@@ -9,7 +9,6 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -87,6 +86,7 @@ import com.tmplayer.R
 import com.tmplayer.data.Bookmark
 import com.tmplayer.i18n.Translator
 import com.tmplayer.ui.browse.ListPickerActions
+import com.tmplayer.ui.components.LocalChoiceGround
 import com.tmplayer.ui.components.ChoiceLine
 import com.tmplayer.ui.components.ChoiceList
 import com.tmplayer.ui.components.ChoicePage
@@ -95,17 +95,19 @@ import com.tmplayer.ui.components.ChoiceSheet
 import com.tmplayer.ui.components.FocusOnOpen
 import com.tmplayer.ui.components.LocalChoicePageHost
 import com.tmplayer.ui.components.PageKeys
+import com.tmplayer.ui.components.CloseButton
 import com.tmplayer.ui.components.PhoneSheet
 import com.tmplayer.ui.components.TvChoiceRow
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.components.keepScrollInSheet
-import com.tmplayer.ui.components.rememberLessMotion
+import com.tmplayer.ui.theme.rememberMotion
 import com.tmplayer.ui.components.PressIconButton
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.FloatingTone
 import com.tmplayer.ui.theme.LocalOnFloating
+import com.tmplayer.data.Effects
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.TMPlayerTheme
 import com.tmplayer.ui.theme.Tone
@@ -207,7 +209,7 @@ interface PlayerMoreHost {
  * television's menu in the middle of the screen.
  *
  * Docked to the end edge (the left in a right-to-left language), full height, 360 dp across and
- * 400 dp on a television, sliding in over [Motion.Fast] (a fade with less motion asked for). A
+ * 400 dp on a television, sliding in in as [Motion.Role.Part] (a fade with less motion asked for). A
  * phone held upright has no room beside the picture, so there it is the phone's bottom sheet at
  * full width, the same pages inside. Turning the phone with it open moves it between the two and
  * keeps the page.
@@ -229,6 +231,9 @@ class PlayerMorePanel(
         data object Stereo : Page
         data object Sleep : Page
         data object Keys : Page
+
+        /** More picture and sound: the lines few reach for ([PlayerMenu.FOLDED]). */
+        data object More : Page
 
         /** A keyboard's keys (WP-28): opened by "?", Back closes the panel. */
         data object KeyboardKeys : Page
@@ -309,6 +314,13 @@ class PlayerMorePanel(
         page = Page.Shape
     }
 
+    /** Opens it straight on More picture and sound, for the render tests. */
+    internal fun openOnMore() {
+        open()
+        openedFrom = null
+        page = Page.More
+    }
+
     /** Opens it straight on Rotate picture's page, for the render tests. */
     internal fun openOnRotation() {
         open()
@@ -357,8 +369,10 @@ class PlayerMorePanel(
 
     private fun back() {
         val target = openedFrom
-        page = Page.Main
-        openedFrom = target
+        // A page opened from More picture and sound goes back to it, and it to its own line.
+        val toMore = page != Page.More && target != null && target.name in PlayerMenu.FOLDED
+        openedFrom = if (page == Page.More) Kind.MorePictureSound else target
+        page = if (toMore) Page.More else Page.Main
     }
 
     @Composable
@@ -381,18 +395,21 @@ class PlayerMorePanel(
 
     @Composable
     private fun SidePanel(current: Page, state: MutableTransitionState<Boolean>, room: androidx.compose.ui.unit.Dp) {
-        val still = rememberLessMotion()
         val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val width = min(if (host.tv) TV_WIDTH else PHONE_WIDTH, room * 0.9f)
-        val fade = tween<Float>(Motion.Fast)
-        val slide = tween<androidx.compose.ui.unit.IntOffset>(Motion.Fast)
+        val level = rememberMotion()
+        val still = level != Effects.Full
+        val fade = Motion.enter<Float>(Motion.Role.Part, level)
+        val fadeAway = Motion.leave<Float>(Motion.Role.Part, level)
+        val slide = Motion.enter<androidx.compose.ui.unit.IntOffset>(Motion.Role.Part, level)
+        val slideAway = Motion.leave<androidx.compose.ui.unit.IntOffset>(Motion.Role.Part, level)
         AnimatedVisibility(visibleState = state, enter = EnterTransition.None, exit = ExitTransition.None) {
             Box(Modifier.fillMaxSize()) {
                 // Outside the panel: a light shade, so the video playing still reads, and a tap there closes.
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .animateEnterExit(enter = fadeIn(fade), exit = fadeOut(fade))
+                        .animateEnterExit(enter = fadeIn(fade), exit = fadeOut(fadeAway))
                         .background(Color.Black.copy(alpha = SCRIM_ALPHA))
                         .pointerInput(Unit) { detectTapGestures { close() } },
                 )
@@ -402,10 +419,12 @@ class PlayerMorePanel(
                         .align(Alignment.CenterEnd)
                         .animateEnterExit(
                             enter = if (still) fadeIn(fade) else slideInHorizontally(slide) { if (rtl) -it else it },
-                            exit = if (still) fadeOut(fade) else slideOutHorizontally(slide) { if (rtl) -it else it },
+                            exit = if (still) fadeOut(fadeAway) else slideOutHorizontally(slideAway) { if (rtl) -it else it },
                         )
                         .width(width)
                         .fillMaxHeight()
+                        // Pushed off its edge by a finger; a television's panel stays.
+                        .then(if (host.tv) Modifier else Modifier.pushAway(state.targetState, ::close))
                         .clip(shape)
                         .background(FloatingTone.sheet)
                         .border(floatingBorder(), shape)
@@ -415,7 +434,8 @@ class PlayerMorePanel(
                         .imePadding()
                         .then(trapFocus()),
                 ) {
-                    Pages(current)
+                    // The lists' fade ends on the panel's own colour, not on a dialog's.
+                    CompositionLocalProvider(LocalChoiceGround provides FloatingTone.sheet) { Pages(current) }
                 }
             }
         }
@@ -437,7 +457,7 @@ class PlayerMorePanel(
                 finish()
             }
         }
-        PhoneSheet(onDismissRequest = { if (isOpen) close() else finish() }, sheetState = sheetState) {
+        PhoneSheet(onDismissRequest = { if (isOpen) close() else finish() }, sheetState = sheetState, closeButton = false) {
             // The sheet is a window of its own, so its Back reaches here rather than the panel's.
             BackHandler(enabled = current !is Page.Main) { pageBack?.invoke() ?: back() }
             Column(Modifier.fillMaxWidth().keepScrollInSheet().imePadding()) { Pages(current) }
@@ -446,11 +466,12 @@ class PlayerMorePanel(
 
     @Composable
     private fun ColumnScope.Pages(current: Page) {
+        val level = rememberMotion()
         AnimatedContent(
             targetState = current,
             modifier = Modifier.weight(1f, fill = false),
             transitionSpec = {
-                val fade = tween<Float>(Motion.Fast)
+                val fade = Motion.enter<Float>(Motion.Role.Fade, level)
                 fadeIn(fade) togetherWith fadeOut(fade)
             },
             label = "morePage",
@@ -477,9 +498,45 @@ class PlayerMorePanel(
         PlayerVolume, Brightness, VolumeBoost, NightMode, PassthroughOff, EvenVolume, SleepTimer, AbLoop, RepeatVideo, Chapters, NextChapter, PreviousChapter,
         NextFrame, PreviousFrame, SaveFrame, AddBookmark, Bookmarks, MarkIntro, RemoveIntroMark, OpenInAnotherApp,
         CopyLinkAtTime, LoadSubtitleFile, SaveToDownloads, MarkWatched, AddToList, ReportStutter, ReportWrongPicture, Decoder, RemoteKeys,
+        MorePictureSound,
     }
 
     private class Line(val kind: Kind, val label: String, val icon: ImageVector, val detail: String?)
+
+    private fun groupOf(kind: Kind): PlayerMenuGroup =
+        if (host.tv) PlayerMenu.groupOf(PlayerMenuEntry.valueOf(kind.name)) else PlayerMenu.phoneGroupOf(PhoneMenuEntry.valueOf(kind.name))
+
+    /** The list's lines and More picture and sound's, from what this device and video offer. */
+    private fun folded(): Pair<List<Kind>, List<Kind>> {
+        val names = if (host.tv) host.tvEntries().map { it.name } else host.phoneEntries().map { it.name }
+        val help = names.filterTo(mutableSetOf()) { groupOf(Kind.valueOf(it)) == PlayerMenuGroup.Help }
+        val (main, page) = PlayerMenu.fold(names, help, Kind.MorePictureSound.name)
+        return main.map(Kind::valueOf) to page.map(Kind::valueOf)
+    }
+
+    /** More picture and sound: the folded lines, the one last opened under the remote on the way back. */
+    @Composable
+    private fun MorePage() {
+        val s = LocalStrings.current
+        @Suppress("UNUSED_VARIABLE") val seen = version
+        val kinds = folded().second
+        val requesters = remember { mutableMapOf<Kind, FocusRequester>() }
+        ChoiceSheet(title = s.playerMorePictureSound, onDismiss = ::back, onClose = ::close) {
+            ChoiceList {
+                kinds.forEach { kind ->
+                    val line = line(kind, 0)
+                    ChoiceLine(
+                        title = line.label,
+                        detail = line.detail,
+                        icon = line.icon,
+                        modifier = Modifier.focusRequester(requesters.getOrPut(kind) { FocusRequester() }),
+                    ) { choose(kind) }
+                }
+            }
+            val target = openedFrom?.let { requesters[it] } ?: kinds.firstOrNull()?.let { requesters[it] }
+            if (target != null) FocusOnOpen(target, key = openedFrom)
+        }
+    }
 
     @Composable
     private fun ColumnScope.MainPage() {
@@ -487,18 +544,24 @@ class PlayerMorePanel(
         val touch = isTouch()
         // Read so a line that leaves the panel up shows its new value.
         @Suppress("UNUSED_VARIABLE") val seen = version
-        val kinds = if (host.tv) host.tvEntries().map { Kind.valueOf(it.name) } else host.phoneEntries().map { Kind.valueOf(it.name) }
+        val kinds = folded().first
         val bookmarks = remember { host.bookmarks() }
         val count = bookmarks?.bookmarks?.collectAsState()?.value?.size ?: 0
         val lines = kinds.map { line(it, count) }
         val requesters = remember { mutableMapOf<Kind, FocusRequester>() }
         // The television's groups (WP-20): the group of each line, and the line the remote is on,
         // so Page Down and Page Up jump from group to group.
-        val groups = if (host.tv) {
-            kinds.map { PlayerMenu.groupOf(PlayerMenuEntry.valueOf(it.name)) }
-        } else {
-            // T5: the phone's lines are headed the same way, so the long list reads as five short ones.
-            kinds.map { PlayerMenu.phoneGroupOf(PhoneMenuEntry.valueOf(it.name)) }
+        // The door to More picture and sound has no group of its own: it stays with the line above.
+        val groups = buildList {
+            for (kind in kinds) {
+                add(
+                    when {
+                        kind == Kind.MorePictureSound -> lastOrNull() ?: PlayerMenuGroup.Top
+                        // T5: the phone's lines are headed the same way, so the long list reads as five short ones.
+                        else -> groupOf(kind)
+                    },
+                )
+            }
         }
         var focusedLine by remember { mutableIntStateOf(-1) }
         val pageKeys = if (host.tv) {
@@ -545,6 +608,10 @@ class PlayerMorePanel(
                     }
                 }
             }
+        }
+        // A television's way out, last in the remote's walk; a phone and a tablet have it in the header.
+        if (!touch) {
+            com.tmplayer.ui.components.CloseButton(::close, Modifier.align(Alignment.End).padding(horizontal = PAD, vertical = 8.dp))
         }
         val target = openedFrom?.let { requesters[it] } ?: lines.firstOrNull()?.let { requesters[it.kind] }
         if (target != null) FocusOnOpen(target, key = openedFrom)
@@ -628,6 +695,7 @@ class PlayerMorePanel(
             Kind.AddToList -> Line(kind, s.listsAddTo, TmIcons.List, s.listsAddToDetail)
             Kind.ReportStutter -> Line(kind, s.playerReportStutter, TmIcons.Info, if (host.tv) s.playerReportStutterDetailTv else s.playerReportStutterDetail)
             Kind.ReportWrongPicture -> Line(kind, s.playerReportWrongPicture, TmIcons.Info, s.playerReportWrongPictureDetail)
+            Kind.MorePictureSound -> Line(kind, s.playerMorePictureSound, TmIcons.AspectRatio, null)
             Kind.RemoteKeys -> Line(kind, s.playerRemoteKeys, TmIcons.Remote, s.playerRemoteKeysDetail)
         }
     }
@@ -644,6 +712,7 @@ class PlayerMorePanel(
             Kind.Stereo -> Page.Stereo
             Kind.SleepTimer -> Page.Sleep
             Kind.RemoteKeys -> Page.Keys
+            Kind.MorePictureSound -> Page.More
             Kind.RotatePicture -> Page.Rotation
             Kind.PlayerVolume -> Page.Volume
             Kind.Brightness -> Page.Brightness
@@ -657,7 +726,8 @@ class PlayerMorePanel(
             else -> null
         }
         if (pageFor != null) {
-            openedFrom = kind
+            // Its own door is where Back lands; the page starts on its first line.
+            openedFrom = kind.takeIf { it != Kind.MorePictureSound }
             page = pageFor
             return
         }
@@ -686,6 +756,7 @@ class PlayerMorePanel(
         @Suppress("UNUSED_VARIABLE") val seen = version
         when (current) {
             Page.Main -> Unit
+            Page.More -> MorePage()
             // A shape or a 3D choice takes effect at once and the page stays, beside the picture
             // it changes; a speed or a sleep length is the end of the errand and closes.
             Page.Shape -> ShapeSheet(
@@ -842,7 +913,7 @@ class PlayerMorePanel(
         }
     }
 
-    /** The panel's heading: what it is, the video under it, and on a touch screen an X. */
+    /** The panel's heading: what it is, the video under it, and on a touch screen Close. */
     @Composable
     private fun Header(title: String, subtitle: String?) {
         val s = LocalStrings.current
@@ -857,14 +928,7 @@ class PlayerMorePanel(
                     Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
-            if (touch) CloseButton(s.commonClose)
-        }
-    }
-
-    @Composable
-    private fun CloseButton(label: String) {
-        com.tmplayer.ui.components.IconTip(label, side = com.tmplayer.ui.components.TipSide.Below) {
-            PressIconButton(onClick = ::close) { M3Icon(TmIcons.Close, contentDescription = label, tint = Tone.text) }
+            if (touch) CloseButton(::close)
         }
     }
 
@@ -907,7 +971,7 @@ class PlayerMorePanel(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f).padding(start = 4.dp),
                     )
-                    CloseButton(s.commonClose)
+                    CloseButton(::close)
                 }
             } else {
                 Column(Modifier.padding(start = PAD, end = PAD, top = 16.dp)) {
@@ -997,7 +1061,7 @@ private fun KeyRow(key: String, does: String, modifier: Modifier) {
     val focused by interactions.collectIsFocusedAsState()
     val background by animateColorAsState(
         targetValue = if (focused) Tone.surfaceHigh else Color.Transparent,
-        animationSpec = tween(140),
+        animationSpec = Motion.enter(Motion.Role.Fade, rememberMotion()),
         label = "keyRow",
     )
     Column(

@@ -119,6 +119,8 @@ playServicesCast = "22.3.1"
 mediarouter = "1.8.1"
 
 [libraries]
+# Tests only: generates the fake TDLib client (core/src/testShared).
+asm = { group = "org.ow2.asm", name = "asm", version = "9.9.1" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
 androidx-test-core = { group = "androidx.test", name = "core", version.ref = "androidxTestCore" }

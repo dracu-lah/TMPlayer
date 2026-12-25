@@ -1,5 +1,13 @@
 package com.tmplayer.ui.profiles
 
+import androidx.compose.ui.test.assertIsNotFocused
+import com.tmplayer.ui.auth.LoginScreen
+import com.tmplayer.data.AuthState
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.Box
+import com.tmplayer.ui.lock.CANCEL_ADD_TAG
+import com.tmplayer.data.SignedInAs
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -179,6 +187,16 @@ class AddAccountTest {
         row.performKeyInput { pressKey(Key.Enter) }
         rule.waitForIdle()
         remoteWindows()
+        continueOnTheIntro()
+    }
+
+    /** The page that says what Add account does: Continue has the remote, and OK goes on. */
+    private fun continueOnTheIntro() {
+        waitFor("Continue to have the remote") {
+            runCatching { rule.onNode(hasText(L.mainSafeContinue) and hasClickAction()).assertIsFocused() }.isSuccess
+        }
+        rule.onNode(isFocused()).performKeyInput { pressKey(Key.Enter) }
+        rule.waitForIdle()
     }
 
     @Test
@@ -261,6 +279,144 @@ class AddAccountTest {
         assertEquals(null, flow.notice)
     }
 
+    // ---- the page that says what happens, and what comes after --------------------------------
+
+    @Test
+    fun `TV, Add account says what happens first, with Continue focused, Down on Cancel, and nothing made`() {
+        val k = ProfileKit("Asha Rao").also { kit = it }
+        val flow = k.flow()
+        showTv(flow)
+        rule.runOnIdle { flow.add() }
+        waitFor("Continue to have the remote") {
+            runCatching { rule.onNode(hasText(L.mainSafeContinue) and hasClickAction()).assertIsFocused() }.isSuccess
+        }
+        assertTrue(exists(L.profilesAddOwn))
+        assertTrue("the account that stays is named", exists(L.profilesAddStays(name = "Asha Rao")))
+        assertTrue(exists(L.profilesAddNext))
+        rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
+        rule.waitForIdle()
+        rule.onNode(hasText(L.commonCancel) and hasClickAction()).assertIsFocused()
+        // The page holds the remote: Down and Up never leave it.
+        rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
+        rule.waitForIdle()
+        rule.onNode(hasText(L.commonCancel) and hasClickAction()).assertIsFocused()
+        rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionUp) }
+        rule.waitForIdle()
+        rule.onNode(hasText(L.mainSafeContinue) and hasClickAction()).assertIsFocused()
+        rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
+        rule.waitForIdle()
+        rule.onNode(isFocused()).performKeyInput { pressKey(Key.Enter) }
+        waitFor("the page to close") { flow.stage == ProfileFlow.Stage.Picker && !exists(L.profilesAddOwn) }
+        assertEquals("nothing made", 1, k.book.list.value.profiles.size)
+        assertEquals("nothing stopped", 0, k.platform.stopped)
+    }
+
+    @Test
+    fun `TV, Back on the page of what happens cancels, and the remote goes back to the picture`() {
+        val k = ProfileKit("Asha Rao").also { kit = it }
+        val flow = k.flow()
+        showTv(flow)
+        rule.runOnIdle { homeFocus.requestFocus() }
+        rule.waitForIdle()
+        repeat(2) {
+            rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionLeft) }
+            rule.waitForIdle()
+        }
+        rule.runOnIdle { flow.add() }
+        waitFor("the page") { exists(L.profilesAddOwn) }
+        rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        waitFor("the page to close") { !exists(L.profilesAddOwn) }
+        assertEquals(1, k.book.list.value.profiles.size)
+        waitFor("the remote back on the picture") { runCatching { picture().assertIsFocused() }.isSuccess }
+    }
+
+    @Test
+    fun `the sign in of a new profile has Cancel on screen, reached with Up, and it gives the add up`() {
+        val k = ProfileKit("Asha Rao").also { kit = it }
+        val flow = k.flow()
+        val step = FocusRequester()
+        FormFactor.override(true)
+        Motion.reduced = true
+        rule.setContent {
+            TMPlayerTheme {
+                ProfilesGate(flow, signInStep = true) {
+                    Box(Modifier.fillMaxSize().background(Tone.background), contentAlignment = Alignment.Center) {
+                        Button(onClick = {}, modifier = Modifier.focusRequester(step)) { Text(SIGN_IN) }
+                    }
+                }
+            }
+        }
+        remoteWindows()
+        rule.runOnIdle { flow.addConfirmed() }
+        waitFor("the new profile to open on its sign in") { k.book.list.value.profiles.size == 2 && !flow.adding }
+        waitFor("Cancel") { exists(L.commonCancel) }
+        rule.runOnIdle { step.requestFocus() }
+        rule.waitForIdle()
+        rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionUp) }
+        rule.waitForIdle()
+        rule.onNodeWithTag(CANCEL_ADD_TAG).assertIsFocused()
+        rule.onNode(isFocused()).performKeyInput { pressKey(Key.Enter) }
+        waitFor("the first profile open again, the new one gone") {
+            val list = k.book.list.value
+            list.profiles.size == 1 && list.activeId == k.ids[0] && flow.status == null
+        }
+    }
+
+    @Test
+    fun `TV, on the real QR page Up from its buttons reaches Cancel and Down goes back`() {
+        val k = ProfileKit("Asha Rao").also { kit = it }
+        kotlinx.coroutines.runBlocking { k.switcher.add() }
+        val flow = k.flow()
+        FormFactor.override(true)
+        Motion.reduced = true
+        rule.setContent {
+            TMPlayerTheme {
+                ProfilesGate(flow, signInStep = true) {
+                    LoginScreen(state = AuthState.Qr("tg://login?token=AAAA"), onSubmitPassword = {}, submitError = null)
+                }
+            }
+        }
+        rule.runOnIdle { flow.close() }
+        remoteWindows()
+        val usePhone = rule.onNode(hasText(L.loginUsePhone) and hasClickAction())
+        usePhone.performSemanticsAction(SemanticsActions.RequestFocus)
+        rule.waitForIdle()
+        usePhone.performKeyInput { pressKey(Key.DirectionUp) }
+        rule.waitForIdle()
+        rule.onNodeWithTag(CANCEL_ADD_TAG).assertIsFocused()
+        rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
+        rule.waitForIdle()
+        rule.onNode(isFocused() and hasClickAction()).assertExists()
+        rule.onNodeWithTag(CANCEL_ADD_TAG).assertIsNotFocused()
+    }
+
+    @Test
+    fun `no Cancel on the sign in of the only account, or on one that was signed in before`() {
+        val k = ProfileKit("Asha Rao", "Ben").also { kit = it }
+        val flow = k.flow()
+        showSignIn(flow)
+        rule.runOnIdle { flow.close() }
+        rule.waitForIdle()
+        rule.onNodeWithTag(CANCEL_ADD_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `Signed in as is said once, when the added account gets its name`() {
+        val k = ProfileKit("Asha Rao").also { kit = it }
+        val flow = k.flow()
+        showSignIn(flow)
+        rule.runOnIdle { flow.addConfirmed() }
+        waitFor("the new profile to open on its sign in") { k.book.list.value.profiles.size == 2 && !flow.adding }
+        assertTrue("nothing said before the sign in", k.platform.said.isEmpty())
+        val id = k.book.list.value.activeId
+        kotlinx.coroutines.runBlocking { k.switcher.noteSignedIn(SignedInAs(id, k.host.generation, 555L, "Cleo", null)) }
+        waitFor("the notice") { k.platform.said.isNotEmpty() }
+        kotlinx.coroutines.runBlocking { k.switcher.rename(id, "Cleo at home") }
+        Thread.sleep(200)
+        rule.waitForIdle()
+        assertEquals(listOf(L.settingsSignedInAs(name = "Cleo")), k.platform.said.toList())
+    }
+
     // ---- the flow itself, the same for every place it is pressed ------------------------------
 
     @Test
@@ -270,7 +426,7 @@ class AddAccountTest {
         k.platform.hold = hold
         val flow = k.flow()
         showTv(flow)
-        rule.runOnIdle { flow.add() }
+        rule.runOnIdle { flow.addConfirmed() }
         waitFor("the wait") { flow.waitCancellable }
         // A timeout inside the work, say: a cancellation the viewer did not ask for.
         hold.completeExceptionally(CancellationException("cut short"))
@@ -288,7 +444,7 @@ class AddAccountTest {
         k.platform.lockFlow = lock
         val flow = k.flow()
         showTv(flow)
-        rule.runOnIdle { flow.add() }
+        rule.runOnIdle { flow.addConfirmed() }
         rule.waitForIdle()
         // Fail closed: no PIN pad until the lock is known, but the press is answered by its wait.
         assertFalse(exists(L.lockEnterPin))
@@ -307,12 +463,47 @@ class AddAccountTest {
         k.platform.lockFlow = lock
         val flow = k.flow()
         showTv(flow)
-        rule.runOnIdle { flow.add() }
+        rule.runOnIdle { flow.addConfirmed() }
         rule.waitForIdle()
         assertFalse(exists(L.lockEnterPin))
         rule.runOnIdle { kotlinx.coroutines.runBlocking { lock.emit(AppLockSettings(pinSet = true)) } }
         waitFor("the app lock's pad") { exists(L.lockEnterPin) }
         assertEquals("nothing added before the PIN", 1, k.book.list.value.profiles.size)
+    }
+
+    @Test
+    fun `pressed before the app lock was read, Add waits with no word of making anything, then shows its page`() {
+        val k = ProfileKit("Asha Rao").also { kit = it }
+        val lock = MutableSharedFlow<AppLockSettings?>()
+        k.platform.readable = false
+        k.platform.lockFlow = lock
+        val flow = k.flow()
+        showTv(flow)
+        rule.runOnIdle { flow.add() }
+        rule.waitForIdle()
+        rule.onNode(hasText(L.commonCancel) and hasClickAction()).assertExists()
+        assertFalse("nothing is being made", exists(L.profilesAddingNow))
+        assertFalse(exists(L.profilesAddOwn))
+        rule.runOnIdle { kotlinx.coroutines.runBlocking { lock.emit(AppLockSettings()) } }
+        waitFor("the page") { exists(L.profilesAddOwn) }
+        assertEquals(1, k.book.list.value.profiles.size)
+    }
+
+    @Test
+    fun `Try again after a busy first press shows the page, not the add`() {
+        val k = ProfileKit("Asha Rao").also { kit = it }
+        k.platform.hold = CompletableDeferred()
+        val flow = k.flow()
+        showTv(flow)
+        rule.runOnIdle { flow.signOutOpen(deleteDownloads = false) }
+        waitFor("the sign out to run") { flow.waitCancellable }
+        rule.runOnIdle { flow.add() }
+        waitFor("the busy notice") { exists(L.profilesAddBusy) }
+        rule.runOnIdle { flow.cancelWaiting() }
+        waitFor("the sign out to end") { flow.status == null }
+        rule.onNode(hasText(L.commonTryAgain) and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+        waitFor("the page") { exists(L.profilesAddOwn) }
+        assertEquals(1, k.book.list.value.profiles.size)
     }
 
     @Test
@@ -350,7 +541,7 @@ class AddAccountTest {
         val k = ProfileKit("Asha Rao").also { kit = it }
         val flow = k.flow()
         showSignIn(flow)
-        rule.runOnIdle { flow.add() }
+        rule.runOnIdle { flow.addConfirmed() }
         waitFor("the new profile to open on its sign in") { k.book.list.value.profiles.size == 2 && !flow.adding }
         assertTrue(k.book.list.value.active?.adding == true)
         rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
@@ -366,7 +557,7 @@ class AddAccountTest {
         val k = ProfileKit("Asha Rao").also { kit = it }
         val flow = k.flow()
         showSignIn(flow)
-        rule.runOnIdle { flow.add() }
+        rule.runOnIdle { flow.addConfirmed() }
         waitFor("the new profile to open on its sign in") { k.book.list.value.profiles.size == 2 && !flow.adding }
         val added = k.book.list.value.activeId
         rule.runOnIdle { flow.ask() }
@@ -411,6 +602,8 @@ class AddAccountTest {
         }
         rule.waitForIdle()
         rule.onNodeWithText(SETTINGS_ADD).performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitForIdle()
+        rule.onNode(hasText(L.mainSafeContinue) and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
         waitFor("the wait's line over Settings") { exists(L.profilesWaiting(what = "a sync")) }
         hold.complete(Unit)
         waitFor("the new profile to open") { k.book.list.value.profiles.size == 2 && !flow.adding }

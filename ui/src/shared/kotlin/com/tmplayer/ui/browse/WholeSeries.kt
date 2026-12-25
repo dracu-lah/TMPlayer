@@ -25,25 +25,30 @@ fun rememberWholeSeries(series: Series, topicId: Int = 0): Series = rememberWhol
 
 /** [rememberWholeSeries] with whether the show is known to be whole, for pages that count what is missing. */
 @Composable
-fun rememberWhole(series: Series, topicId: Int = 0): WholeSeries.Whole {
-    val whole by produceState(WholeSeries.peek(series) ?: WholeSeries.Whole(series, false), series, topicId) {
+fun rememberWhole(series: Series, topicId: Int = 0, attempt: Int = 0): WholeSeries.Whole {
+    val whole by produceState(WholeSeries.starting(series), series, topicId, attempt) {
+        // Try again: the failed answer makes way for the search.
+        if (value.failed) value = value.copy(reading = true, failed = false)
         val read = try {
             WholeSeries.read(series, topicId = topicId) { partial -> if (partial != value) value = partial }
         } catch (failure: CancellationException) {
             throw failure
         } catch (failure: Exception) {
             println("WholeSeries: read failed: ${failure.message}")
-            null
+            value.copy(reading = false, failed = true)
         }
-        if (read != null && read != value) value = read
+        if (read != value) value = read
     }
     return whole
 }
 
 /** The searches behind [rememberWholeSeries], and what they found, by show. */
 object WholeSeries {
-    /** A show as far as it was read, and whether its whole chat was (false: offline, over the budget, stopped). */
-    data class Whole(val series: Series, val complete: Boolean)
+    /**
+     * A show as far as it was read, and whether its whole chat was (false: still [reading], [failed]
+     * because the chat could not be searched, or stopped at the page budget).
+     */
+    data class Whole(val series: Series, val complete: Boolean, val reading: Boolean = false, val failed: Boolean = false)
 
     private val kept = LruMap<String, Whole>(KEPT)
 
@@ -54,19 +59,29 @@ object WholeSeries {
     @Volatile
     var floor: Long = SizeFilter.DEFAULT_MIN
 
+    /** Where [read] searches: Telegram, a test's own answer otherwise. */
+    @Volatile
+    var search: suspend (chatId: Long, query: String, cursors: MediaCursors, topicId: Int) -> MediaPage? = ::telegram
+
     /** [series] as made whole before, when that still holds every episode it has now. */
     fun peek(series: Series): Whole? =
         kept[keyOf(series)]?.takeIf { it.series.episodeCount >= series.episodeCount && it.series.key == series.key }
 
+    /** What a page shows before the search answers: the whole show kept, else what is held, being read. */
+    fun starting(series: Series): Whole {
+        val kept = peek(series) ?: return Whole(series, false, reading = true)
+        return if (kept.complete) kept else kept.copy(reading = true, failed = false)
+    }
+
     /**
-     * Searches [series]' chat for it ([fetch], Telegram by default), within the smallest video shown ([floor]) so a short sample is not taken for an episode, and folds in what belongs to it.
+     * Searches [series]' chat for it ([fetch], [search] by default), within the smallest video shown ([floor]) so a short sample is not taken for an episode, and folds in what belongs to it.
      * [topicId] 0 searches the whole chat (a show's seasons can sit in other topics than its newest episode); a caller passes a topic only when its grid showed one.
      * [onFold] hears the show every [SeriesFill.FOLD_EVERY] pages. The result is complete only
      * when the search reached the end of the chat; a failed or empty fetch, or the page budget, leaves it partial.
      */
     suspend fun read(
         series: Series,
-        fetch: suspend (chatId: Long, query: String, cursors: MediaCursors, topicId: Int) -> MediaPage? = ::telegram,
+        fetch: suspend (chatId: Long, query: String, cursors: MediaCursors, topicId: Int) -> MediaPage? = search,
         topicId: Int = 0,
         onFold: (Whole) -> Unit = {},
     ): Whole {
@@ -78,23 +93,29 @@ object WholeSeries {
         val found = ArrayList<MediaItem>()
         var cursors = MediaCursors()
         var complete = false
+        var failed = false
         try {
             for (page in 1..SeriesFill.MAX_PAGES) {
-                val read = fetch(chatId, query, cursors, topic) ?: break
+                val read = fetch(chatId, query, cursors, topic)
+                if (read == null) {
+                    failed = true
+                    break
+                }
                 found += read.items.filter { SizeFilter.matches(it.sizeBytes, floor, SizeFilter.DEFAULT_MAX) }
                 if (read.endReached || read.cursors.allDone) {
                     complete = true
                     break
                 }
                 cursors = read.cursors
-                if (page % SeriesFill.FOLD_EVERY == 0) onFold(Whole(SeriesFill.merge((before?.series ?: series), found), false))
+                if (page % SeriesFill.FOLD_EVERY == 0) onFold(Whole(SeriesFill.merge((before?.series ?: series), found), false, reading = true))
             }
         } catch (failure: CancellationException) {
             throw failure
         } catch (failure: Exception) {
             println("WholeSeries: search stopped: ${failure.message}")
+            failed = true
         }
-        val whole = Whole(SeriesFill.merge(before?.series ?: series, found), complete)
+        val whole = Whole(SeriesFill.merge(before?.series ?: series, found), complete, failed = failed)
         kept[keyOf(series)] = whole
         return whole
     }

@@ -45,10 +45,10 @@ object RoomOnDisk {
             val fileIds = (plan as? CacheShelf.Plan.Evict)?.fileIds ?: return
             val settings = SettingsStore(context)
             for (fileId in fileIds.toSet()) {
-                val _ = runCatching { Td.deleteFile(fileId) }
+                val _ = runCatchingCancellable { Td.deleteFile(fileId, "room for the video being opened") }.logFailure("RoomOnDisk", "deleteFile")
                 val record = owners[fileId] ?: continue
-                val left = runCatching { Td.localDownloadedBytes(fileId) }.getOrDefault(0L)
-                if (left <= 0) { val _ = runCatching { settings.forgetCachedVideo(record.chatId, record.messageId) } }
+                val left = runCatchingCancellable { Td.localDownloadedBytes(fileId) }.getOrDefault(0L)
+                if (left <= 0) { val _ = runCatchingCancellable { settings.forgetCachedVideo(record.chatId, record.messageId) }.logFailure("RoomOnDisk", "settings.forgetCachedVideo") }
             }
         }
     }
@@ -85,6 +85,7 @@ object RoomOnDisk {
         item: MediaItem,
         alreadyCached: Boolean,
         partialBytes: Long,
+        lowStorageAllowed: Boolean = true,
     ): Decision = withContext(Dispatchers.IO) {
         decide(
             item = item,
@@ -92,8 +93,11 @@ object RoomOnDisk {
             partialBytes = partialBytes,
             readFreeBytes = { DiskSpace.read(context).freeBytes },
             loadSettings = { SettingsStore(context) },
-            resolveFileId = { record -> Td.currentFileId(record.chatId, record.messageId, record.fileId) },
+            resolveFileId = { record ->
+                Td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes)
+            },
             downloadedBytes = { fileId -> Td.localDownloadedBytes(fileId) },
+            lowStorageAllowed = lowStorageAllowed,
         )
     }
 
@@ -103,9 +107,14 @@ object RoomOnDisk {
         partialBytes: Long,
         readFreeBytes: () -> Long,
         loadSettings: () -> SettingsStore,
-        resolveFileId: suspend (ResumeRecord) -> Int,
+        /** The proven file of a record, or null: then it is neither offered for eviction nor forgotten. */
+        resolveFileId: suspend (ResumeRecord) -> Int?,
         downloadedBytes: suspend (Int) -> Long,
         measureKept: (suspend (SettingsStore) -> Long)? = null,
+        /** False for a stream to another app, which keeps what it reads whatever Low storage mode says. */
+        lowStorageAllowed: Boolean = true,
+        /** The proven file of a queued or downloaded video, for [notQueued]. */
+        proveFile: suspend (Long, Long, Int, Long) -> Int? = ::provenFile,
     ): Decision = coroutineScope {
         if (alreadyCached) return@coroutineScope Decision(CacheShelf.Plan.Proceed, emptyMap())
         val free = readFreeBytes()
@@ -119,24 +128,25 @@ object RoomOnDisk {
         // Each is measured through the id the message answers with now, not the one saved with
         // the record: a saved id from an earlier session measures as zero, and the shelf would
         // plan against room that never comes back and refuse a video the disk has space for.
-        val cachedRecords = runCatching { settings.cachedVideosNow() }.getOrDefault(emptyList())
+        val cachedRecords = runCatchingCancellable { settings.cachedVideosNow() }.getOrDefault(emptyList())
         val owned = cachedRecords
             .map { record ->
                 async {
-                    val fileId = runCatching { resolveFileId(record) }.getOrDefault(record.fileId)
+                    val fileId = runCatching { resolveFileId(record) }.getOrNull() ?: return@async null
                     val bytes = runCatching { downloadedBytes(fileId) }.getOrDefault(0L)
                     if (bytes <= 0) null else CacheShelf.Held(fileId, bytes, record.updatedAt) to record
                 }
             }
             .awaitAll()
             .filterNotNull()
-        val held = owned.map { it.first }
+        val offered = notQueued(settings, owned, proveFile)
+        val held = offered.map { it.first }
 
         // A video the viewer downloaded on purpose is kept whole whatever the mode, so it needs
         // room for all of it; anything else is a stream, which Low storage mode lets start on room
         // for its rolling window alone, and which is offered the mode when that is all it lacks.
-        val kept = runCatching { settings.isKeptDownload(item.chatId, item.messageId) }.getOrDefault(false)
-        val lowStorage = !kept && runCatching { settings.lowStorageModeNow() }.getOrDefault(false)
+        val kept = runCatchingCancellable { settings.isKeptDownload(item.chatId, item.messageId) }.getOrDefault(false)
+        val lowStorage = lowStorageAllowed && !kept && runCatchingCancellable { settings.lowStorageModeNow() }.getOrDefault(false)
         val plan = CacheShelf.plan(
             targetFileId = item.fileId,
             targetSizeBytes = item.sizeBytes,
@@ -151,8 +161,28 @@ object RoomOnDisk {
         // measured only when the answer is a refusal. Measuring them walks every download and can
         // ask Telegram about each message, which on a weak TV stick held up every press of Play.
         val answer = quoteKept(plan) { (measureKept ?: ::keptBytes)(settings) }
-        Decision(answer, owned.associate { it.first.fileId to it.second })
+        Decision(answer, offered.associate { it.first.fileId to it.second })
     }
+
+    /**
+     * The cached videos that may be given up for room, as [WatchCacheRules.evictAllBut] has it:
+     * never a downloaded, queued or busy one, by message or by file ([keptFiles]). None while a
+     * list cannot be read.
+     */
+    internal suspend fun notQueued(
+        settings: SettingsStore,
+        owned: List<Pair<CacheShelf.Held, ResumeRecord>>,
+        proveFile: suspend (Long, Long, Int, Long) -> Int? = ::provenFile,
+    ): List<Pair<CacheShelf.Held, ResumeRecord>> {
+        val kept = keptFiles(settings, proveFile) ?: return emptyList()
+        val busy = OfflineDownloads.active.value.keys
+        return owned.filterNot { (held, record) ->
+            kept.holds(record, held.fileId) || held.fileId in busy || record.fileId in busy
+        }
+    }
+
+    private suspend fun provenFile(chatId: Long, messageId: Long, fileId: Int, sizeBytes: Long): Int? =
+        Td.provenFileId(chatId, messageId, fileId, sizeBytes)
 
     /** Fills in a refusal's [CacheShelf.Plan.NotEnoughSpace.reclaimBytes], calling [measure] only then. */
     internal suspend fun quoteKept(plan: CacheShelf.Plan, measure: suspend () -> Long): CacheShelf.Plan =
@@ -164,15 +194,15 @@ object RoomOnDisk {
      * in the Downloads folder are measured there; the rest are still TDLib's to answer.
      */
     private suspend fun keptBytes(settings: SettingsStore): Long = coroutineScope {
-        LocalDownloads.indexedBytes(settings) + runCatching {
+        LocalDownloads.indexedBytes(settings) + runCatchingCancellable {
             settings.downloadHistory.first()
                 .filter { it.localPath == null }
                 .distinctBy { it.fileId }
                 .map { record ->
                     async {
-                        val fileId = runCatching {
-                            Td.currentFileId(record.chatId, record.messageId, record.fileId)
-                        }.getOrDefault(record.fileId)
+                        val fileId = runCatchingCancellable {
+                            Td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes)
+                        }.getOrNull() ?: return@async 0L
                         Td.localDownloadedBytes(fileId).coerceAtLeast(0L)
                     }
                 }

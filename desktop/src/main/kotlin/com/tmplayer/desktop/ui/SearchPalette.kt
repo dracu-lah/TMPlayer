@@ -1,5 +1,8 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
+import com.tmplayer.ui.components.ButtonGlyph
 import com.tmplayer.ui.components.FastScroller
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -58,6 +61,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -82,6 +86,7 @@ import com.tmplayer.ui.components.scrimDismiss
 import com.tmplayer.ui.components.swallowClicks
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.semantics.Role
+import com.tmplayer.ui.browse.nothingFoundTitle
 import com.tmplayer.ui.browse.BrowseSection
 import com.tmplayer.ui.browse.BrowseTab
 import com.tmplayer.ui.browse.ChatAvatar
@@ -187,6 +192,11 @@ private sealed interface PaletteRow {
         override val key get() = "a-$text"
     }
 
+    /** One of the viewer's own videos the chips leave. */
+    data class Own(val item: com.tmplayer.data.MediaItem) : PaletteRow {
+        override val key get() = "own-${item.id}"
+    }
+
     data class GoTo(val place: Place) : PaletteRow {
         override val key get() = "g-${place.name}"
     }
@@ -274,9 +284,9 @@ internal fun BoxScope.SearchPalette(
     // change, and a Clear filters chip shows whenever one is on. Esc and two minutes away clear the
     // words and the order, never the filters.
     LaunchedEffect(search) {
-        val kept = runCatching { state.settings.searchFilters.first() }.getOrNull()
+        val kept = runCatchingCancellable { state.settings.searchFilters.first() }.getOrNull()
         if (kept != null) search.restoreFilters(kept)
-        search.onFiltersChanged = { chosen -> scope.launch { val _ = runCatching { state.settings.setSearchFilters(chosen) } } }
+        search.onFiltersChanged = { chosen -> scope.launch { val _ = runCatchingCancellable { state.settings.setSearchFilters(chosen) }.logFailure("SearchPalette", "settings.setSearchFilters") } }
     }
     // Esc (and Back) empties the field first, with its order, and closes on an empty one.
     fun clearAll() {
@@ -286,7 +296,16 @@ internal fun BoxScope.SearchPalette(
         selectedKey = null
         val _ = runCatching { field.requestFocus() }
     }
-    BackHandler(enabled = true) { if (state.paletteQuery.text.isNotEmpty()) clearAll() else state.paletteOpen = false }
+    // The chips over the viewer's own videos, on the empty field only; Esc takes them off next.
+    val library = com.tmplayer.ui.browse.rememberLibraryView(watch.seen)
+    fun leave() {
+        when {
+            state.paletteQuery.text.isNotEmpty() -> clearAll()
+            library.browse.back() -> selectedKey = null
+            else -> state.paletteOpen = false
+        }
+    }
+    BackHandler(enabled = true) { leave() }
     // Closed for more than two minutes (or never opened in this process): the old words are gone.
     // Esc and Ctrl+K again within that bring the last query back, selected, as before.
     remember {
@@ -352,7 +371,9 @@ internal fun BoxScope.SearchPalette(
     }
     // The idle palette's title chips come from the videos listed so far: read again as more are.
     val knownVersion by com.tmplayer.online.KnownMedia.version.collectAsState()
-    val rows = remember(ui, chats, favourites, recents, allowed, allChats, allTopics, query.text, slow, offer, knownVersion) {
+    val own = library.narrowed && query.text.isBlank()
+    val rows = remember(ui, chats, favourites, recents, allowed, allChats, allTopics, query.text, slow, offer, knownVersion, own, library.cards) {
+        if (own) return@remember library.cards.map { PaletteRow.Own(it.second) }
         listOfNotNull(offer?.let { PaletteRow.Link(it) }) + buildRows(ui, chats.filter { KidsLock.allows(allowed, it.id) }, favourites, if (allowed != null) emptyList() else recents, allChats, search, onSearchWord = { word ->
             state.paletteQuery = TextFieldValue(word, TextRange(word.length))
             search.submit(word)
@@ -362,6 +383,16 @@ internal fun BoxScope.SearchPalette(
     /** An 18+ video that is still hidden is revealed by the first press, as on a card (LG7); the next one opens it. */
     fun openVideo(group: ResultGroup, play: Boolean) =
         com.tmplayer.ui.components.SensitiveGate.openOrReveal(group.lead) { openVideoNow(group, play) }
+
+    fun openOwn(item: com.tmplayer.data.MediaItem, play: Boolean) =
+        com.tmplayer.ui.components.SensitiveGate.openOrReveal(item) {
+            close()
+            if (play || !state.detailFirst) {
+                state.openPlayer(item, startFromBeginning = false)
+            } else {
+                state.openDetail(DetailRequest(item = item, chatTitle = state.chatTitleOf(item.chatId), outsideChat = true))
+            }
+        }
 
     fun pick(row: PaletteRow, play: Boolean = false) {
         when (row) {
@@ -390,6 +421,7 @@ internal fun BoxScope.SearchPalette(
             is PaletteRow.MoreTopics -> allTopics = true
             is PaletteRow.TopVideo -> openVideo(row.group, play)
             is PaletteRow.Video -> openVideo(row.group, play)
+            is PaletteRow.Own -> openOwn(row.item, play)
             is PaletteRow.Title -> row.hit.best?.let { openVideo(it, play) } ?: search.openWhereToWatch(row.hit.title)
             is PaletteRow.Action -> row.run()
             is PaletteRow.Link -> {
@@ -473,7 +505,7 @@ internal fun BoxScope.SearchPalette(
                                     Key.DirectionUp -> { move(-1); true }
                                     Key.PageDown -> { move(PAGE); true }
                                     Key.PageUp -> { move(-PAGE); true }
-                                    Key.Escape -> { if (text.text.isNotEmpty()) clearAll() else close(); true }
+                                    Key.Escape -> { leave(); true }
                                     Key.Enter, Key.NumPadEnter -> {
                                         val row = rows.getOrNull(selected)
                                         if (row != null) pick(row, play = command) else search.submit(text.text)
@@ -509,9 +541,10 @@ internal fun BoxScope.SearchPalette(
                         }
                     }
                 }
-                if (!query.isEmpty && (ui.groups.isNotEmpty() || !ui.filters.isDefault || ui.sort != SearchSort.BestMatch)) {
+                if (ui.folder != null || !query.isEmpty && (ui.groups.isNotEmpty() || !ui.filters.isDefault || ui.sort != SearchSort.BestMatch)) {
                     FilterRow(ui, search)
                 }
+                if (query.text.isBlank() && library.offered) LibraryBar(library)
                 androidx.compose.material3.HorizontalDivider(color = Tone.outline)
                 Box(Modifier.fillMaxWidth().heightIn(max = LIST_HEIGHT)) {
                 LazyColumn(
@@ -520,18 +553,25 @@ internal fun BoxScope.SearchPalette(
                     contentPadding = PaddingValues(8.dp),
                 ) {
                     itemsIndexed(rows, key = { _, row -> row.key }) { index, row ->
-                        PaletteLine(
-                            row = row,
-                            ui = ui,
-                            selected = index == selected,
-                            progress = { watch.point(it)?.fraction },
-                            onHover = { if (row.pickable) selectedKey = row.key },
-                            onClick = { pick(row) },
-                            onPlay = { pick(row, play = true) },
-                            onRemove = (row as? PaletteRow.Recent)?.let { r -> { scope.launch { state.settings.removeRecentSearch(r.query) } } },
-                            onRetry = search::retry,
-                            onRetryTopics = search::retryTopics,
-                        )
+                        val group = when (row) {
+                            is PaletteRow.TopVideo -> row.group
+                            is PaletteRow.Video -> row.group
+                            else -> null
+                        }
+                        WithVideoMenu(state, group, ui.chats, watch.finished, onDetails = { pick(row) }) {
+                            PaletteLine(
+                                row = row,
+                                ui = ui,
+                                selected = index == selected,
+                                progress = { watch.point(it)?.fraction },
+                                onHover = { if (row.pickable) selectedKey = row.key },
+                                onClick = { pick(row) },
+                                onPlay = { pick(row, play = true) },
+                                onRemove = (row as? PaletteRow.Recent)?.let { r -> { scope.launch { state.settings.removeRecentSearch(r.query) } } },
+                                onRetry = search::retry,
+                                onRetryTopics = search::retryTopics,
+                            )
+                        }
                     }
                 }
                 // A long run of results is one hold away from its end.
@@ -546,11 +586,13 @@ internal fun BoxScope.SearchPalette(
             }
         }
     }
+    com.tmplayer.ui.browse.LibraryOverlays(library, state::chatTitleOf) { openOwn(it, play = true) }
     // Where to watch (HX41) over the palette: Esc or Close goes back to the field, words kept.
     ui.watching?.let { (title, answer) ->
         com.tmplayer.ui.browse.WhereToWatchDialog(
             title = title,
             answer = answer,
+            looking = ui.lookingFor(title),
             canSearchOthers = ui.canSearchOthers,
             onSearchOthers = search::searchOtherChats,
             onRetry = { search.openWhereToWatch(title) },
@@ -645,6 +687,7 @@ private fun buildRows(
     // Offline too: the search runs again once back, and Retry asks sooner. While chosen chats are
     // streamed, "Searching your chats: 12 of 40".
     searchStatus(ui)?.let { add(PaletteRow.Note(it, retry = com.tmplayer.ui.browse.searchRetryable(ui))) }
+    ui.folder?.takeIf { ui.folderRest }?.let { add(PaletteRow.Action(s.searchFolderRest(it.title)) { search.searchFolderRest() }) }
     // What was covered (HX62): the count, the one-off look at the chats not added, and, when none
     // was added yet, that every chat was searched, with the way to choose.
     searchCountLine(ui)?.let { add(PaletteRow.Note(it)) }
@@ -674,7 +717,7 @@ private fun buildRows(
             if (hidden.isEmpty()) {
                 // A pasted post link is answered by its own row; its words tidy away to nothing.
                 if (!com.tmplayer.data.GlobalSearch.isLinkOnly(query.text)) {
-                    add(PaletteRow.Note(s.searchNone(query.text)))
+                    add(PaletteRow.Note(ui.nothingFoundTitle(s, GlobalSearch.hasOtherKindResults(ui.groups, ui.filters, ui.query, matching.size))))
                     add(PaletteRow.Note(s.searchNoneDetail))
                 }
                 if (ui.noneAddedNote) add(PaletteRow.Note(s.searchNoneAdded))
@@ -702,6 +745,31 @@ private fun buildRows(
     }
 }
 
+/** A result card's right click: the menu every other card has ([TileMenu]); other lines are left as they are. */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+internal fun WithVideoMenu(
+    state: ShellState,
+    group: ResultGroup?,
+    chats: Map<Long, com.tmplayer.data.ChatBrief>,
+    finished: (com.tmplayer.data.MediaItem) -> Boolean,
+    onDetails: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    var open by remember(group?.key) { mutableStateOf(false) }
+    val press = if (group == null) Modifier else Modifier.onPointerEvent(PointerEventType.Press) { if (it.buttons.isSecondaryPressed) open = true }
+    Box(press) {
+        content()
+        if (group != null) Box(Modifier.align(Alignment.TopEnd)) {
+            val item = group.lead
+            TileMenu(
+                state, item, chats[item.chatId]?.title.orEmpty(), expanded = open, onDismiss = { open = false },
+                extra = null, watchedToggle = finished(item), onDetails = onDetails,
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun PaletteLine(
@@ -724,6 +792,7 @@ private fun PaletteLine(
         .onPointerEvent(PointerEventType.Enter) { onHover() }
         // The field keeps the keyboard (arrows pick, Enter opens): a row is no Tab stop with nothing to show for it.
         .focusProperties { canFocus = false }
+        // no-press: desktop row: hover and ripple are the recipe
         .clickable(role = Role.Button, onClick = onClick)
     when (row) {
         is PaletteRow.Heading -> Text(
@@ -751,6 +820,7 @@ private fun PaletteLine(
         is PaletteRow.Title -> com.tmplayer.ui.browse.SearchTitleCard(
             hit = row.hit,
             chats = ui.chats,
+            check = ui.checkOf(row.hit),
             highlighted = selected,
             modifier = pickable,
             posterWidth = 40.dp,
@@ -761,8 +831,9 @@ private fun PaletteLine(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(row.text, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, modifier = Modifier.weight(1f))
-            if (row.retry) TextButton(onClick = onRetry) { Text(s.commonRetry) }
+            if (row.retry) TextButton(onClick = onRetry) { Text(s.commonTryAgain) }
         }
+        is PaletteRow.Own -> SimpleLine(TmIcons.Play, row.item.parsedName.title.ifBlank { row.item.title }, selected, pickable)
         is PaletteRow.Recent -> SimpleLine(TmIcons.History, row.query, selected, pickable) {
             if (onRemove != null) {
                 BarTooltip(s.searchRemoveRecent(row.query), null) {
@@ -817,7 +888,7 @@ private fun PaletteLine(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(row.text, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, modifier = Modifier.weight(1f))
-                TextButton(onClick = onRetryTopics) { Text(s.commonRetry) }
+                TextButton(onClick = onRetryTopics) { Text(s.commonTryAgain) }
             }
             SendLogsActions()
         }
@@ -848,6 +919,29 @@ private fun SimpleLine(
     }
 }
 
+/** "Your videos" with "Pick one for me", the chips and, while one is on, the count. */
+@Composable
+private fun LibraryBar(view: com.tmplayer.ui.browse.LibraryView) {
+    val s = LocalStrings.current
+    val scope = rememberCoroutineScope()
+    val browse = view.browse
+    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        com.tmplayer.ui.browse.LibraryChips(
+            view.result, browse.query, { browse.query = it }, browse.menu,
+            trailing = {
+                com.tmplayer.ui.components.PressOutlinedButton(onClick = { scope.launch { browse.pickOne(view.seen, false) } }) {
+                    ButtonGlyph(TmIcons.Dice)
+                    Text(s.libraryPick)
+                }
+            },
+        )
+        if (view.narrowed) com.tmplayer.ui.browse.LibraryNotes(view.result, view.postersOn)
+        if (view.narrowed && view.result.cards == 0) {
+            Text(s.libraryNone, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, modifier = Modifier.padding(horizontal = 16.dp))
+        }
+    }
+}
+
 /**
  * The chips over the results: the kind of chat and the archive (each asks Telegram again), the
  * picture, small clips and the order (each only screens or reorders what came back).
@@ -863,6 +957,9 @@ private fun FilterRow(ui: GlobalSearchState, search: GlobalSearchViewModel) {
         onSort = search::setSort,
         modifier = Modifier.padding(bottom = 10.dp),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
+        folder = ui.folder,
+        folders = ui.folders,
+        onFolder = search::setFolder,
     )
 }
 

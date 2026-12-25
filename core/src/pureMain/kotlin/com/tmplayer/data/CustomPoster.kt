@@ -153,8 +153,8 @@ object CustomPoster {
 
     /** The video id ([MediaItem.id], `chat:message`) in [url], or null for anything else. */
     fun idOf(url: String?): String? {
-        if (!isCustom(url)) return null
-        val id = url!!.removePrefix(SCHEME).substringBefore('?')
+        if (url == null || !isCustom(url)) return null
+        val id = url.removePrefix(SCHEME).substringBefore('?')
         val parts = id.split(':')
         if (parts.size != 2 || parts[0].toLongOrNull() == null || parts[1].toLongOrNull() == null) return null
         return id

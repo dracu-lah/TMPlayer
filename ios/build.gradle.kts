@@ -71,6 +71,11 @@ val generateBuildInfo = tasks.register("generateBuildInfo") {
         .flatMap { Regex("<dimen\\s+name=\"([a-z0-9_]+)\"").findAll(it.readText()).map { m -> m.groupValues[1] }.toList() }
         .distinct().sorted()
     inputs.property("dimens", dimens)
+    // The window styles FloatingWindow and the TV's account sheet name. A dot is an underscore, as in Android's R.
+    val styles = res.resolve("values").listFiles().orEmpty().filter { it.extension == "xml" }
+        .flatMap { Regex("<style\\s+name=\"([A-Za-z0-9_.]+)\"").findAll(it.readText()).map { m -> m.groupValues[1].replace('.', '_') }.toList() }
+        .distinct().sorted()
+    inputs.property("styles", styles)
     inputs.property("promo", promo)
     outputs.dir(out)
     doLast {
@@ -258,6 +263,10 @@ val generateBuildInfo = tasks.register("generateBuildInfo") {
                 dimens.forEachIndexed { index, name -> appendLine("        const val $name = ${0x7F070000 + index}") }
                 appendLine("    }")
                 appendLine()
+                appendLine("    object style {")
+                styles.forEachIndexed { index, name -> appendLine("        const val $name = ${0x7F100000 + index}") }
+                appendLine("    }")
+                appendLine()
                 appendLine("    object id {")
                 viewIds.forEachIndexed { index, name -> appendLine("        const val $name = ${0x7F0B0000 + index}") }
                 appendLine("    }")
@@ -339,8 +348,12 @@ val androidScreensForIos = tasks.register<Sync>("androidScreensForIos") {
         include("com/tmplayer/ui/**", "com/tmplayer/data/**", "com/tmplayer/MainActivity.kt", "com/tmplayer/App.kt")
         // The Search key the activities take when nothing on screen did (plain Kotlin over KeyEvent).
         include("com/tmplayer/SearchKeyGuard.kt")
+        // App.kt's two helpers: the pictures given back once the app is left, and Android 9's blend mode warm up.
+        include("com/tmplayer/AwayTrim.kt", "com/tmplayer/WarmClasses.kt")
         include("com/tmplayer/player/PlayerBookmarkSheets.kt", "com/tmplayer/player/SmootherPick.kt")
         exclude("com/tmplayer/ui/browse/DebugFakeChats.kt")
+        // The Android television's accessibility check, called by MainActivity alone.
+        exclude("com/tmplayer/ui/browse/ScreenRead.kt")
         // Loads a debug-only class by name (java.lang.Class); iOS has a no-op of the same name in src/iosMain.
         exclude("com/tmplayer/NoPosterDebugHook.kt")
         // Screenshots on a report, over Android's Bitmap, EXIF and photo picker; iOS has a kit of the same
@@ -348,6 +361,8 @@ val androidScreensForIos = tasks.register<Sync>("androidScreensForIos") {
         exclude("com/tmplayer/ui/settings/FeedbackShotKit.kt")
         // Android's biometric prompt (androidx.biometric); iOS has a no-op of the same name in src/iosMain (WP-41).
         exclude("com/tmplayer/ui/lock/BiometricPrompter.kt")
+        // Android's system splash (SL-1) and its motion (SM-1); iOS has stand-ins of the same names in src/iosStandIns.
+        exclude("com/tmplayer/ui/start/StartArt.kt", "com/tmplayer/ui/start/SplashMotion.kt")
         // Android 14's back preview (PredictiveBackHandler); iOS has a plain Back of the same name in src/iosMain (WP-44).
         exclude("com/tmplayer/ui/components/PredictivePageBack.kt")
         // Android's trailer player is a WebView (android.webkit); iOS's is a WKWebView in the Swift
@@ -359,7 +374,7 @@ val androidScreensForIos = tasks.register<Sync>("androidScreensForIos") {
         // exits, storage access) has iOS versions in src/iosMain with the same names instead.
         listOf(
             "AndroidTransferNotifier", "AndroidUpdates", "AppNotices", "AutoUpdater", "BackgroundChecks",
-            "CrashExits", "CrashReports", "DownloadRelocationService", "DownloadService", "FolderExport",
+            "CrashExits", "CrashReports", "DownloadLocks", "DownloadRelocationService", "DownloadService", "FolderExport",
             "NoticeActions", "SelfInstaller", "TvArt", "TvArtProvider", "TvChannelsPublisher", "UpdatedReceiver",
             "WatchNextPublisher", "AppLocales", "AppNightMode", "LegacyApiCompat", "LauncherShortcuts", "NetworkMonitor", "ProfileNotifications",
             // The update's baseline profile (java.util.zip), read only by SelfInstaller.
@@ -368,6 +383,8 @@ val androidScreensForIos = tasks.register<Sync>("androidScreensForIos") {
             "VersionFacts",
             // Storage size formatting through Android's Formatter; iOS twin in AndroidSystemOnIos.kt.
             "AndroidSizeText",
+            // Android 14's data transfer job, scheduled by DownloadService alone.
+            "DownloadJob",
         ).forEach { exclude("com/tmplayer/data/$it.kt") }
     }
     // The build flavour without a store: no Play updates, no Play billing (the same no-op providers).
@@ -452,7 +469,7 @@ val androidPlayerForIos = tasks.register<Sync>("androidPlayerForIos") {
             "StateChangeOnlyPlayer", "FormatRoute", "TrackPickerHost", "TdDataSource", "JoinedDataSource",
             "CuelessMatroskaSeek", "VolumeBoost", "SyncShims", "SubtitleEncoding", "PassthroughBufferCap",
             "LevelLenientVideoRenderer", "BackgroundPlayback", "HardwareDecoders", "PlayPauseIcon", "FineTimeBar",
-            "PlayerControls", "ControlsScrim", "ScrubPreview", "TrickplayFrames",
+            "PlayerControls", "ViewMotion", "ControlsScrim", "ScrubPreview", "TrickplayFrames",
             // Layer 4 (docs/IOS.md), brought over in batches that each build: first the
             // files that need no other player file yet (the overlays, keys, subtitle styling).
             "SubtitleLift", "PictureInPictureRules", "HevcHdr10PlusMasker", "ExternalPlayer", "ExternalSubtitle",
@@ -488,6 +505,8 @@ val androidPlayerForIos = tasks.register<Sync>("androidPlayerForIos") {
             "PlayerRemoteKeys",
             // The row around a pause, kept out of the activity for its focus test (PB-01).
             "PauseRow",
+            // Which file Reload may delete, kept out of the activity for its test.
+            "ReloadTarget",
             // The corner window's own buttons on Android 8 to 10 (WP-36); iOS has no such window.
             "PipActions",
             // The savable verdict told to iOS's AirPlay (SEC2-01).
@@ -504,7 +523,17 @@ val androidPlayerForIos = tasks.register<Sync>("androidPlayerForIos") {
             "SessionPrivacy", "BrightnessCarry", "SteadyRefreshRate",
             // The engine chip's popover (Auto, HW, SW), which replaced the engine sheet (2026-12-12).
             "EnginePopover",
+            // The press sink of the player's Views and the pull down into the small window.
+            "PressSink", "PlayerPull",
+            // The finger's push that sends a side panel off its edge.
+            "PushAway",
             "BareText",
+            // The controls' title line and its one lookup (PY-1).
+            "PlayerTitleHost",
+            // The top bar that gives the name its own line on a narrow upright phone, named in player_controls.xml.
+            "PlayerTopBar",
+            // What a closing player cancels, and a low memory TV's smaller sound buffer.
+            "PlayerExitFetch", "LowEndPcmCap", "OnlineNames",
             "browse/SubtitleBrowser", "browse/SubtitleBrowserSheet", "browse/StorageRoots",
         )
             .forEach { include("com/tmplayer/player/$it.kt") }

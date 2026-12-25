@@ -1,5 +1,10 @@
 package com.tmplayer.ui.lock
 
+import com.tmplayer.data.runCatchingCancellable
+import com.tmplayer.ui.theme.rememberMotion
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.pressScale
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -42,6 +47,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -94,6 +101,8 @@ import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.nav.BackHandler
 import com.tmplayer.ui.theme.Corner
+import com.tmplayer.ui.theme.Motion
+import com.tmplayer.ui.theme.rememberMotionAllowed
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import com.tmplayer.ui.theme.focusFillOver
@@ -101,6 +110,9 @@ import com.tmplayer.ui.theme.focusRing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+
+/** [WhoIsWatching]'s focusOn for the Add account tile; no profile has this id. */
+const val ADD_TILE_FOCUS = "add-account-tile"
 
 /**
  * "Who's watching?" (HX88): the profiles of this device as a row of round pictures with their
@@ -149,7 +161,8 @@ fun WhoIsWatching(
         if (busy) return@LaunchedEffect
         withFrameNanos { }
         val target = focusOn?.takeIf { id -> model.tiles.any { it.id == id } } ?: model.tiles.firstOrNull()?.id
-        val _ = runCatching { if (target != null) requester(target).requestFocus() else addFocus.requestFocus() }
+        val add = model.canAdd && focusOn == ADD_TILE_FOCUS
+        val _ = runCatching { if (!add && target != null) requester(target).requestFocus() else addFocus.requestFocus() }
     }
 
     BoxWithConstraints(
@@ -163,7 +176,8 @@ fun WhoIsWatching(
         val count = model.tiles.size + if (model.canAdd) 1 else 0
         val gap = if (tv) 32.dp else 20.dp
         val widest = if (tv) 132.dp else if (form == DeviceForm.Desktop) 120.dp else 104.dp
-        val fit = ((maxWidth - 48.dp - gap * (count - 1).coerceAtLeast(0)) / count.coerceAtLeast(1))
+        // A tile is 16 dp wider than its picture ([ProfileTileView]), so that is taken off each share.
+        val fit = (maxWidth - 48.dp - gap * (count - 1).coerceAtLeast(0)) / count.coerceAtLeast(1) - 16.dp
         val avatar = fit.coerceIn(72.dp, widest)
         Column(
             Modifier
@@ -285,6 +299,7 @@ private fun ProfileTileView(
         modifier
             .width((size + 16.dp) * nameRoom())
             .longOk(enabled, onClick = onOpen, onLong = onOptions)
+            .pressScale(interactions, Micro.PillPressScale)
             .combinedClickable(
                 interactionSource = interactions,
                 indication = null,
@@ -356,7 +371,7 @@ private fun ProfileTileView(
 @Composable
 private fun nameRoom(): Float = LocalDensity.current.fontScale.let { if (it > 1.3f) it else 1f }
 
-/** The Add account tile, last in the row, a plus in a ring where a picture would be. */
+/** The Add account tile, last in the row: a filled disc the size of a picture, with the add-person mark. */
 @Composable
 private fun AddTile(size: Dp, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val s = LocalStrings.current
@@ -366,6 +381,7 @@ private fun AddTile(size: Dp, enabled: Boolean, modifier: Modifier, onClick: () 
         modifier
             .width((size + 16.dp) * nameRoom())
             .longOk(enabled, onClick = onClick, onLong = onClick)
+            .pressScale(interactions, Micro.PillPressScale)
             .combinedClickable(
                 interactionSource = interactions,
                 indication = null,
@@ -378,12 +394,12 @@ private fun AddTile(size: Dp, enabled: Boolean, modifier: Modifier, onClick: () 
         Box(
             Modifier
                 .size(size)
-                .background(if (focused) Tone.focusFill else Tone.surface, CircleShape)
-                .border(2.dp, Tone.muted, CircleShape)
+                .background(if (focused) Tone.focusFill else Tone.surfaceHigh, CircleShape)
+                .border(1.dp, Tone.outline, CircleShape)
                 .focusRing(focused, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(TmIcons.Add, contentDescription = null, tint = if (focused) Tone.onFocusFill else Tone.text, modifier = Modifier.size(size / 2.6f))
+            Icon(TmIcons.PersonAdd, contentDescription = null, tint = if (focused) Tone.onFocusFill else Tone.accent, modifier = Modifier.size(size / 2.4f))
         }
         Text(
             s.profilesAdd,
@@ -414,8 +430,8 @@ fun ProfileAvatar(
     val px = with(LocalDensity.current) { size.roundToPx() }.coerceAtLeast(1)
     val picture by produceState<ImageBitmap?>(null, photo, px) {
         if (photo == null) return@produceState
-        value = runCatching {
-            val stamp = withContext(Dispatchers.IO) { File(photo).takeIf { it.isFile }?.lastModified() } ?: return@runCatching null
+        value = runCatchingCancellable {
+            val stamp = withContext(Dispatchers.IO) { File(photo).takeIf { it.isFile }?.lastModified() } ?: return@runCatchingCancellable null
             Thumbnails.online("profile:$photo:$stamp", px) { File(photo) }
         }.getOrNull()
     }
@@ -495,13 +511,15 @@ fun ProfileButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     primary: Boolean = false,
     danger: Boolean = false,
+    /** The fill of a button that is not primary: a step above the ground it stands on. */
+    ground: Color = Tone.surface,
 ) {
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusVisibleAsState()
     val shape = RoundedCornerShape(Corner.Large)
     // A primary button rests in the accent, which is also the television's focus fill: it keeps the
     // fill and shows focus with the ring instead (focusFillOver), so focused never equals unfocused.
-    val rest = if (primary) Tone.accent else Tone.surface
+    val rest = if (primary) Tone.accent else ground
     val fill = if (focused) focusFillOver(rest) else rest
     val ink = when {
         focused -> Tone.onFocusFill
@@ -512,17 +530,29 @@ fun ProfileButton(
     androidx.compose.foundation.layout.Row(
         modifier
             .heightIn(min = 48.dp)
+            .pressScale(interactions, Micro.PillPressScale)
             .clip(shape)
             .background(fill, shape)
             .focusRing(focused, shape, rest = rest)
             .combinedClickable(interactionSource = interactions, indication = null, role = Role.Button, onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        // Centred: a button as wide as its panel had its words at the start.
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
     ) {
         if (icon != null) Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
         Text(label, style = MaterialTheme.typography.labelLarge, color = ink, textAlign = TextAlign.Center)
     }
+}
+
+/** Fades a panel or a newly opened profile in; at once where motion is not allowed. */
+@Composable
+fun Modifier.fadeInOnce(): Modifier {
+    val allowed = rememberMotionAllowed()
+    val alpha = remember { Animatable(if (allowed) 0f else 1f) }
+    val motion = rememberMotion()
+    LaunchedEffect(Unit) { alpha.animateTo(1f, Motion.enter(Motion.Role.FadeLarge, motion)) }
+    return graphicsLayer { this.alpha = alpha.value }
 }
 
 /** One choice in a [ProfilePanel]. */
@@ -543,16 +573,19 @@ fun ProfilePanel(
     body: String? = null,
     header: (@Composable () -> Unit)? = null,
     extra: (@Composable () -> Unit)? = null,
+    /** False when something in [extra] takes the focus as the panel opens (a field). */
+    focusFirst: Boolean = true,
 ) {
     BackHandler(onBack = onDismiss)
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         withFrameNanos { }
-        val _ = runCatching { first.requestFocus() }
+        if (focusFirst) { val _ = runCatching { first.requestFocus() } }
     }
     Box(
         modifier
             .fillMaxSize()
+            .fadeInOnce()
             .background(Tone.background.copy(alpha = 0.94f))
             // A tap outside closes it. Not a clickable: that would be a focus stop for the remote.
             .pointerInput(Unit) { detectTapGestures { onDismiss() } },
@@ -600,6 +633,8 @@ fun ProfilePanel(
                     onClick = action.onClick,
                     primary = action.primary,
                     danger = action.danger,
+                    // The panel itself is the surface: a quiet button on it has to be seen.
+                    ground = Tone.surfaceHigh,
                     modifier = Modifier
                         .padding(top = if (index == 0) 0.dp else 10.dp)
                         .fillMaxWidth()
@@ -639,7 +674,11 @@ fun ProfileOptions(
     ProfilePanel(
         title = name,
         // What a PIN changes beyond the picker: a cast from this profile names only the app (HX88).
-        body = listOfNotNull(ProfileWords.status(tile), if (tile.status != TileStatus.NeedsAttention) L.profilesPinCastNote else null)
+        body = listOfNotNull(
+            ProfileWords.status(tile),
+            L.profilesPinCastNote.takeIf { tile.status != TileStatus.NeedsAttention },
+            L.profilesResetNote.takeIf { tile.status != TileStatus.NeedsAttention },
+        )
             .joinToString("\n\n")
             .ifEmpty { null },
         actions = actions,
@@ -686,8 +725,6 @@ class ProfilePinChecker(private val switcher: AccountSwitcher, private val id: S
     override suspend fun check(pin: String): PinCheck = switcher.checkPin(id, pin)
 
     override fun freeLeft(attempts: PinAttempts): Int = ProfilePin.triesLeft(attempts.failures)
-
-    override val forgot: String get() = L.profilesPinForgot
 }
 
 /** The picker's words, worked out once for every platform. */

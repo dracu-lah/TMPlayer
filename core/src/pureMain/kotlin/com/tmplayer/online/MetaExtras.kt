@@ -15,6 +15,17 @@ data class MetaPerson(
 )
 
 /**
+ * The cast with each name once: a provider lists somebody twice for two parts, and the row showed
+ * the same face twice. The first place is kept, and the parts are named together.
+ */
+fun List<MetaPerson>.onePerName(): List<MetaPerson> = groupBy { it.name.trim().lowercase() }.values.map { same ->
+    same.first().copy(
+        role = same.map { it.role }.filter { it.isNotBlank() }.distinct().joinToString(", "),
+        photoUrl = same.firstNotNullOfOrNull { it.photoUrl },
+    )
+}
+
+/**
  * A trailer on YouTube, the only site it is opened from. [key] is YouTube's video id, checked
  * with [TrailerEmbed.isValidKey] wherever one is read (TMDB, AniList, the cache).
  */
@@ -167,7 +178,7 @@ data class MetaExtras(
                 MetaAiring(it.optInt("season"), it.optInt("episode"), it.optString("airDate"), it.optString("name"))
             }?.takeIf { it.airDate.isNotBlank() && it.season > 0 }
             MetaExtras(
-                genres = strings("genres"),
+                genres = GenreBook.words(strings("genres")),
                 runtimeMin = json.optInt("runtime").takeIf { it > 0 },
                 seasons = json.optInt("seasons").takeIf { it > 0 },
                 rating = json.optDouble("rating", 0.0).takeIf { it > 0.0 },
@@ -303,7 +314,7 @@ object MetaRules {
      * The title logo to draw for a film or show from TMDB's `logos`: one in the UI language, else
      * English, else one with no words, else one in another language, the UI language's script first
      * (an Indian film's logo is often only in `hi`, `te` or `ml`), wide (`>= 1.2`) before stacked
-     * (`0.75..1.19` fallback when no wide logo exists), PNG or CDN-rasterized SVG (`.svg` rewritten
+     * (`0.75..1.19` when no wide logo exists, `0.5..0.74` after those), PNG or CDN-rasterized SVG (`.svg` rewritten
      * to `.png`), community-voted (`>= 3` votes) before single-vote uploads, then by average, vote
      * count and width. Null when there is none worth drawing, and the carousel sets the name as text.
      */
@@ -323,7 +334,12 @@ object MetaRules {
             .mapNotNull { p ->
                 if (p.width < LOGO_MIN_WIDTH || p.aspect.isNaN() || p.aspect < LOGO_STACKED_MIN_ASPECT) return@mapNotNull null
                 val png = logoPngPath(p.path) ?: return@mapNotNull null
-                val tier = if (p.aspect >= LOGO_MIN_ASPECT) langTier(p) else LOGO_LANGUAGES + langTier(p)
+                val shape = when {
+                    p.aspect >= LOGO_MIN_ASPECT -> 0
+                    p.aspect >= LOGO_UPRIGHT_ASPECT -> 1
+                    else -> 2
+                }
+                val tier = shape * LOGO_LANGUAGES + langTier(p)
                 tier to if (png == p.path) p else p.copy(path = png)
             }
             .sortedWith(
@@ -372,9 +388,10 @@ object MetaRules {
         "ru", "uk", "bg", "sr", "el", "ar", "fa", "he", "hy", "ka",
     )
 
-    /** Wide clearlogos sit at or above this aspect ratio; stacked marks (`0.75..1.19`) are fallback tier 5. */
+    /** Wide clearlogos sit at or above this aspect ratio; stacked marks (`0.75..1.19`) come after, taller ones (`0.5..0.74`) last. */
     const val LOGO_MIN_ASPECT = 1.2
-    const val LOGO_STACKED_MIN_ASPECT = 0.75
+    const val LOGO_UPRIGHT_ASPECT = 0.75
+    const val LOGO_STACKED_MIN_ASPECT = 0.5
 
     /** Logos with at least this many votes outrank single-vote uploads in the same language tier. */
     const val LOGO_MIN_VOTES = 3
@@ -498,10 +515,17 @@ object KnownMedia {
      */
     val version: kotlinx.coroutines.flow.StateFlow<Int> get() = changes
 
-    fun note(list: Collection<MediaItem>) {
+    /** [stamp] is the profile the page was asked for: a page answering after a switch is dropped. */
+    fun note(list: Collection<MediaItem>, stamp: com.tmplayer.data.AccountStamp? = null) {
         if (list.isEmpty()) return
-        items.locked { list.forEach { this[it.id] = it } }
-        changes.value = changes.value + 1
+        com.tmplayer.data.LibraryIndex.note(list, stamp)
+        // Asked under the lock [clear] takes, and the stamp moves before the clear of a switch.
+        val taken = items.locked {
+            if (stamp != null && stamp != com.tmplayer.data.ProfileTurn.now) return@locked false
+            list.forEach { this[it.id] = it }
+            true
+        }
+        if (taken) changes.value = changes.value + 1
     }
 
     /** Most recently listed last. */

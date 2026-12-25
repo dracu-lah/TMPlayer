@@ -64,9 +64,11 @@ suspend fun Updates.downloadAndInstall(context: Context, release: Release) {
         refuse(SelfInstaller.spaceWords(context, size))
         return
     }
-    // Android 12's session keeps the popup up, saying it is installing; before that the system
-    // installer's screen takes over and the popup closes on Ready.
-    val session = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    // A session (Android 12 and later, and Android 9) keeps the popup up, saying it is
+    // installing; the system installer's screen takes over instead and the popup closes on Ready.
+    // Whether an APK for Android 9 carries its profile is only known once it is here, and one
+    // that does not is handed over, which closes the popup as well.
+    val session = SilentUpdateRule.usesSession(Build.VERSION.SDK_INT, hasProfile = true)
     val file = download(release, File(context.cacheDir, "updates"), installing = session) ?: return
     when (val result = SelfInstaller.install(context, file, release, foreground = true)) {
         // The process usually ends before this; if not, the restart notice still follows.

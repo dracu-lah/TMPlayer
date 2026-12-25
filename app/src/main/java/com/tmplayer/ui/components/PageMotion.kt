@@ -13,14 +13,14 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogWindowProvider
 
 /**
- * Retained root hook: pages now rise from the bottom ([SlideUpPage]) rather than growing out of
- * the last tap position, so this costs nothing at runtime.
+ * Retained root hook: no page opens from the last tap position ([SlideUpPage] decides how one
+ * opens), so this costs nothing at runtime.
  */
 internal fun Modifier.noteTouchOrigin(): Modifier = this
 
 /**
  * Hosts a full-screen detail or show page inside its own [androidx.compose.ui.window.Dialog]
- * window: on a touch screen it enters on the first frame via [SlideUpPage], supports drag-down to
+ * window: on a touch screen it rises from the bottom from the first frame via [SlideUpPage], supports drag-down to
  * close at the top of the page, hides any open IME in the opening frame, and wires Android 14+
  * predictive back; on a television it keeps a stationary fade with drag disabled.
  */
@@ -52,12 +52,16 @@ internal class PageMotion(
     ) {
         val view = LocalView.current
         HideKeyboardOnOpen()
+        val closing = sheetState.isClosing
         SideEffect {
             (view.parent as? DialogWindowProvider)?.window?.let { window ->
                 window.setWindowAnimations(0)
                 window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
                 window.setDimAmount(0f)
                 window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+                // A page on its way out takes no key: the card under it has the remote at once.
+                val keys = android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                if (closing) window.addFlags(keys) else window.clearFlags(keys)
             }
         }
 

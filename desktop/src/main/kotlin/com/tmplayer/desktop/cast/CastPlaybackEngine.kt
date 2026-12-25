@@ -21,6 +21,7 @@ import com.tmplayer.cast.TranscodeProgress
 import com.tmplayer.cast.TranscodeSlot
 import com.tmplayer.cast.TranscodeStop
 import com.tmplayer.cast.dlna.dlnaServing
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.desktop.player.AbLoop
 import com.tmplayer.desktop.player.MediaTrack
 import com.tmplayer.desktop.player.OpenPrefs
@@ -355,7 +356,7 @@ class CastPlaybackEngine(
                 Logger.i(TAG, "Receiver failed on ${route?.let { it::class.simpleName }}, trying the next way")
                 routeIndex++
                 published = null
-                runCatching { startRoute(targetMs) }.onFailure { _state.value = _state.value.copy(error = failureText()) }
+                runCatchingCancellable { startRoute(targetMs) }.onFailure { _state.value = _state.value.copy(error = failureText()) }
             }
             return
         }
@@ -485,7 +486,7 @@ class CastPlaybackEngine(
             val ok = if (r != null && published != null) {
                 // The server may have been closed while it sat paused.
                 runCatching { ensureServer() }.isSuccess && load(r, at)
-            } else runCatching { ensureServer(); routeIndex = 0; startRoute(at) }.isSuccess
+            } else runCatchingCancellable { ensureServer(); routeIndex = 0; startRoute(at) }.isSuccess
             if (!ok) _state.value = _state.value.copy(error = failureText())
         }
     }

@@ -1,5 +1,12 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.ui.theme.Corner
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import com.tmplayer.ui.components.glideMark
+import com.tmplayer.ui.components.glideSlot
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.ToastKind
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
@@ -26,7 +33,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -93,6 +99,7 @@ import com.tmplayer.ui.components.SubtitleSliderRow
 import com.tmplayer.ui.components.JumpTarget
 import com.tmplayer.ui.components.LocalBottomChrome
 import com.tmplayer.ui.components.TmAlertDialog
+import com.tmplayer.ui.components.TmCheckbox
 import com.tmplayer.ui.components.rememberToast
 import com.tmplayer.ui.components.PressButton
 import com.tmplayer.ui.components.PressIconButton
@@ -117,7 +124,7 @@ import kotlinx.coroutines.withContext
  * are on [Library]; a television's launcher rows are not on a computer.
  */
 enum class SettingsCategory {
-    Accounts, Playback, Subtitles, Storage, Appearance, Library, Privacy, Notifications, Help, Troubleshooting, SetupChoices, About;
+    Accounts, Playback, Subtitles, Storage, Appearance, Library, Privacy, Notifications, Help, Troubleshooting, SetupChoices, OwnKeys, About;
 
     /** The shared group this page is: the same name. */
     val group: SettingsGroup get() = SettingsGroup.of(name) ?: SettingsGroup.Help
@@ -138,6 +145,7 @@ enum class SettingsCategory {
             Privacy -> TmIcons.Lock
             Help -> TmIcons.Help
             Troubleshooting -> TmIcons.Logs
+            OwnKeys -> TmIcons.Lock
             About -> TmIcons.Info
         }
 
@@ -188,6 +196,7 @@ internal fun titleOf(category: SettingsCategory): String {
         SettingsCategory.Privacy -> s.settingsPagePrivacyLock
         SettingsCategory.Help -> s.settingsHelp
         SettingsCategory.Troubleshooting -> s.settingsPageTroubleshooting
+        SettingsCategory.OwnKeys -> s.settingsPageOwnKeys
         SettingsCategory.About -> s.settingsGroupAbout
     }
 }
@@ -279,6 +288,8 @@ fun SettingsPage(
     // to come back to, since Back from that page returns to Setup choices.
     var jumpTo by remember { mutableStateOf<SetupStep?>(null) }
     var cameFromStep by remember { mutableStateOf<SetupStep?>(null) }
+    // Own keys is linked from two pages: Back goes to the one it was opened from, Home and library otherwise.
+    var keysFrom by remember { mutableStateOf<SettingsCategory?>(null) }
     val jumps = remember { SetupStep.entries.associateWith { JumpTarget() } }
     val keyboard = remember { KeyboardFocus() }
     val categoryFocus = remember { SettingsCategory.entries.associateWith { FocusRequester() } }
@@ -300,6 +311,7 @@ fun SettingsPage(
                 playbackAdvancedOpen = true
             }
             seek.aim(row, DeviceForm.Desktop, strings)
+            keysFrom = null
             openName = category.name
         }
     }
@@ -327,6 +339,7 @@ fun SettingsPage(
             aboutView = null
             cameFromStep = null
             jumpTo = null
+            keysFrom = SettingsCategory.Subtitles.takeIf { page == SettingsCategory.OwnKeys && openName == SettingsCategory.Subtitles.name }
             openName = page.name
         },
         onMoved = goToRow,
@@ -381,7 +394,7 @@ fun SettingsPage(
         }
         val closePage: () -> Unit = {
             val back = cameFromStep
-            val up = open?.parent
+            val up = if (open == SettingsCategory.OwnKeys) keysFrom ?: open?.parent else open?.parent
             if (back != null && open != SettingsCategory.SetupChoices) {
                 openName = SettingsCategory.SetupChoices.name
             } else if (up != null) {
@@ -442,7 +455,7 @@ fun SettingsPage(
                                         SubPageTitle(about.title(), about.backLabel(), aboutBack)
                                         aboutPage(about)
                                     } else {
-                                        val up = shown.parent
+                                        val up = if (shown == SettingsCategory.OwnKeys) keysFrom ?: shown.parent else shown.parent
                                         if (up != null) {
                                             SubPageTitle(titleOf(shown), titleOf(up), closePage)
                                         } else {
@@ -618,7 +631,14 @@ private fun CategoryList(
         onApplied = { toast(s.deviceApplied, ToastKind.Success) },
         modifier = Modifier.padding(vertical = 8.dp),
     )
-    SettingsColumn(Modifier.padding(top = 4.dp)) {
+    // Beside a page, the open category's fill glides to the one picked.
+    val mark = remember { com.tmplayer.ui.components.GlideMark() }
+    val openFill = Tone.accent.copy(alpha = 0.12f)
+    val openMark = Modifier.glideMark(mark) { rect, alpha ->
+        val gap = ROW_GAP.toPx()
+        drawRoundRect(openFill, rect.topLeft + Offset(gap, gap), Size(rect.width - gap * 2, rect.height - gap * 2), CornerRadius(Corner.Medium.toPx()), alpha = alpha)
+    }
+    SettingsColumn(Modifier.padding(top = 4.dp), marks = openMark) {
         val grouped = listOf(
             null to listOf(SettingsCategory.Accounts),
             s.settingsPlayback to listOf(SettingsCategory.Playback, SettingsCategory.Subtitles),
@@ -635,6 +655,7 @@ private fun CategoryList(
                 SettingsCategory.Accounts -> s.settingsGroupAccountSummary
                 SettingsCategory.Help -> s.settingsGroupHelpSummary
                 SettingsCategory.Troubleshooting -> s.settingsPageTroubleshootingSummary
+                SettingsCategory.OwnKeys -> s.settingsPageOwnKeysSummary
                 SettingsCategory.SetupChoices -> s.setupChoicesSummary
                 // Plain facts, "Dark · English" (UX review, 2026-10-27).
                 SettingsCategory.Appearance -> s.settingsPageAppearanceSummary(theme = theme.label, language = com.tmplayer.ui.i18n.languageShortName(language))
@@ -661,7 +682,8 @@ private fun CategoryList(
             Setting(
                 titleOf(category),
                 summary,
-                modifier = Modifier.focusRequester(focus.getValue(category)),
+                modifier = Modifier.focusRequester(focus.getValue(category)).glideSlot(mark, category == selected),
+                marked = true,
                 icon = category.icon,
                 hue = SettingsHues.of(category.group),
                 onClick = { onOpen(category) },
@@ -722,12 +744,13 @@ internal class SettingsPages(
                 when (category) {
                     SettingsCategory.Appearance -> AppearanceRows(state)
                     SettingsCategory.Playback -> PlaybackRows(state, jumps, playbackAdvancedOpen, onTogglePlaybackAdvanced)
-                    SettingsCategory.Subtitles -> SubtitlesRows(state)
+                    SettingsCategory.Subtitles -> SubtitlesRows(state) { onOpenPage(SettingsCategory.OwnKeys) }
+                    SettingsCategory.OwnKeys -> OwnKeysRows()
                     SettingsCategory.Library -> {
                         // Home's rows, then the library's (Raju pass 2, 11.1: two pages became one).
                         HomeLayoutRows(state, chatList)
                         Group(LocalStrings.current.settingsLibrary)
-                        LibraryRows(state, chatList, jumps)
+                        LibraryRows(state, chatList, jumps) { onOpenPage(SettingsCategory.OwnKeys) }
                     }
                     SettingsCategory.Notifications -> NotificationRows(state)
                     SettingsCategory.Storage -> {
@@ -757,7 +780,7 @@ private fun desktopSearchRows(state: ShellState): List<SettingsRow> {
     return remember(updates) {
         SettingsMap.on(DeviceForm.Desktop).filter { row ->
             when (row.need) {
-                null, SettingsNeed.Advanced -> true
+                null, SettingsNeed.Advanced, SettingsNeed.Gestures -> true
                 SettingsNeed.Updates, SettingsNeed.UpdateFeed -> updates
                 SettingsNeed.CrashReports -> com.tmplayer.desktop.DesktopCrashReports.available
                 SettingsNeed.OnlineSubtitles -> OnlineSubtitles.current?.inBuild == true
@@ -879,7 +902,7 @@ private fun KidsChatsDialog(
     val s = LocalStrings.current
     val scope = rememberCoroutineScope()
     val every by produceState(initialValue = chatList, chatList) {
-        val remembered = runCatching { settings.cachedChatSnapshot() }.getOrNull().orEmpty()
+        val remembered = runCatchingCancellable { settings.cachedChatSnapshot() }.getOrNull().orEmpty()
         value = (chatList + remembered).distinctBy { it.id }
     }
     TmAlertDialog(
@@ -889,16 +912,25 @@ private fun KidsChatsDialog(
             Column(Modifier.widthIn(max = 520.dp)) {
                 Text(s.lockAllowedChatsNote, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
                 val scroll = rememberScrollState()
+                val folderBook by com.tmplayer.data.FolderBooks.book.collectAsState()
                 Column(Modifier.padding(top = 12.dp).heightIn(max = 420.dp).verticalScroll(scroll)) {
+                    com.tmplayer.data.KidsLock.folderOffers(folderBook, chosen, every.mapTo(HashSet()) { it.id }).forEach { folder ->
+                        val members = folder.members.orEmpty()
+                        TextButton(onClick = { scope.launch { settings.setKidsChats(chosen + members) } }) {
+                            Text(folder.info.title + ": " + s.lockAllowFolder(members.size))
+                        }
+                        Text(s.lockAllowFolderNote, style = MaterialTheme.typography.bodySmall, color = Tone.muted)
+                    }
                     every.forEach { chat ->
                         val ticked = chat.id in chosen
                         Row(
+                            // no-press: desktop row: hover and ripple are the recipe
                             Modifier.fillMaxWidth().clickable {
                                 scope.launch { settings.setKidsChats(if (ticked) chosen - chat.id else chosen + chat.id) }
                             },
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Checkbox(checked = ticked, onCheckedChange = null)
+                            TmCheckbox(checked = ticked, onCheckedChange = null)
                             Text(chat.title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 8.dp))
                         }
                     }

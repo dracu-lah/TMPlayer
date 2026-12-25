@@ -1,6 +1,6 @@
-import { createEffect, createResource, createSignal, on, onCleanup, Show } from 'solid-js'
+import { createEffect, createMemo, createResource, createSignal, For, on, onCleanup, Show } from 'solid-js'
 import { A, useSearchParams } from '@solidjs/router'
-import { PinIcon, Search01Icon, StarIcon, UserAdd01Icon } from '@hugeicons/core-free-icons'
+import { ArrowLeft02Icon, PinIcon, Search01Icon, StarIcon, UserAdd01Icon } from '@hugeicons/core-free-icons'
 import { api, call, errorText } from '../tg/rpc'
 import { onBackOnline } from '../net'
 import { t } from '../i18n'
@@ -15,7 +15,17 @@ import { tvDp, VirtualGrid, type GridLayout } from '../ui/VirtualGrid'
 import { form } from '../form'
 import { ChatPicture } from './ChatPicture'
 import { SponsorQuiet } from './SponsorCards'
-import type { ChatItem, ChatsEvent } from '../tg/types'
+import { stableCards, tileCard, VideoList, type CardData } from './VideoList'
+import { useVideoSearch } from './videoSearch'
+import { useFolders } from './FoldersRow'
+import { FolderPicker } from './FolderPicker'
+import { FolderMenu } from './FolderMenu'
+import { shownFolders } from './folderActions'
+import { FolderIconDialog } from '../ui/FolderArt'
+import { splitName } from '../ui/folderMark'
+import { DEFAULT_FILTERS, filterTiles, KIND_FILTERS, type KindFilter } from '../ui/searchPalette'
+import type { ChatItem, ChatsEvent, Tile } from '../tg/types'
+import { chatListAnswered } from '../ui/finalWords'
 
 /** The app's list rows: one column on a phone, as many 320 px columns as fit from 840. */
 function chatLayout(width: number): GridLayout {
@@ -32,18 +42,32 @@ export const chatName = (c: { title: string; self: boolean }) => (c.self ? t('ch
 
 /**
  * Every chat outside the archive, pinned first, as Telegram orders them; pages of a hundred show
- * as they arrive. The filter's words are in the address (`?q=`), and the app's fuzzy search ranks
- * the names. Each row has its star.
+ * as they arrive. The search's words are in the address (`?q=`), and the app's fuzzy search ranks
+ * the names; the videos that match them follow, from the Search page's own engine. Each row has its star.
  */
 export function Chats() {
-    const [params, setParams] = useSearchParams<{ q?: string }>()
+    const [params, setParams] = useSearchParams<{ q?: string; folder?: string }>()
     const [partial, setPartial] = createSignal<ChatItem[]>([])
     const [chats, { refetch }] = createResource(() => call('chats', [false], { onEvent: (e) => void setPartial((e as ChatsEvent).chats) }))
     onBackOnline(() => chats.error && refetch())
+    // Home's Folders row narrows the list to one folder (`?folder=`); one Telegram no longer has leaves the whole list.
+    const folder = () => Number(params.folder) || 0
+    const [held, { refetch: refetchHeld }] = createResource(
+        () => folder() || false,
+        async (id) => {
+            const found = await call('folderChats', [id])
+            if (!found) setParams({ folder: undefined }, { replace: true })
+            return found
+        },
+    )
+    onBackOnline(() => held.error && refetchHeld())
+    const all = useFolders()
+    const choices = () => shownFolders(all.folders())
+    const inFolder = () => (folder() && !held.error ? held.latest : undefined)
     // Refresh (WP-40): the button, a pull on a phone and coming back after 5 minutes hidden are one asked reload; the list on
     // screen stays while it runs (a resource keeps its last value), so the scroll stays.
     const refresh = useAskedRefresh(async () => {
-        await refetch()
+        await Promise.all([refetch(), folder() ? refetchHeld() : undefined])
         if (chats.error) throw chats.error
     })
     // Chats browses the viewer's own choice (HX27): a chat left out of it never shows here, though
@@ -58,7 +82,9 @@ export function Chats() {
         return [...gate].some((id) => !here.has(id))
     }
     const [archived] = createResource(archiveWanted, () => call('archivedChats', []) as Promise<ChatItem[]>)
+    const allCount = () => (chats.loading && !chats() ? undefined : main().length + (archived.error ? 0 : (archived() ?? []).filter((c) => addedShows(c.id)).length))
     const list = () => {
+        if (folder()) return (inFolder()?.chats ?? []).filter((c) => addedShows(c.id))
         const extra = archived.error ? [] : (archived() ?? []).filter((c) => addedShows(c.id))
         return extra.length ? [...main(), ...extra] : main()
     }
@@ -87,7 +113,7 @@ export function Chats() {
         debounce = window.setTimeout(() => {
             typing = false
             setParams({ q: v || undefined }, { replace: true })
-        }, 200)
+        }, form() === 'tv' ? 350 : 250)
     }
     createEffect(on(() => params.q, (q) => !typing && setText(q ?? ''), { defer: true }))
     // Clear search (the empty state's): the box and the address's words at once, the cursor back in the box.
@@ -99,12 +125,38 @@ export function Chats() {
         setParams({ q: undefined }, { replace: true })
         field?.focus()
     }
+    // The videos that match, under the chats: from two letters and a pause (the words reach the address after it). A folder
+    // searches its own chats' names only, as Telegram cannot search a folder.
+    const videoWords = () => (!folder() && query().length >= 2 ? query() : undefined)
+    // "Search my other chats", once for these words.
+    const [everyChatFor, setEveryChatFor] = createSignal('')
+    const videos = useVideoSearch(videoWords, () => everyChatFor() === videoWords())
+    const found = () => (videoWords() && !videos.results.error ? videos.results.latest : undefined)
+    const [kind, setKind] = createSignal<KindFilter>('all')
+    createEffect(on(videoWords, () => setKind('all'), { defer: true }))
+    const tiles = createMemo(() => filterTiles(found()?.tiles ?? [], { ...DEFAULT_FILTERS, kind: kind() }))
+    const toCards = stableCards<Tile, CardData>((tile) => tileCard(tile, true))
+    const cards = createMemo(() => toCards(tiles()))
+    const searching = () => !!videoWords() && videos.results.loading
+    // Nothing of either kind: the chats ranked, and the videos (where they are asked for) answered with none.
+    const nothing = () => !!query() && !ranked.loading && !!ranked() && !shown().length && (!videoWords() || (!searching() && !videos.results.error && !!found() && !found()!.tiles.length && !found()!.slowChats))
+    const offerOthers = () => !!found() && !searching() && !!found()!.addedOnly && everyChatFor() !== videoWords()
+    const fieldHint = () => (folder() ? t('chats.search') : t('search.field_hint'))
     // The first read of the list is a status line too (LS-27), merged with the asked refresh's: one region, Failed first.
-    const loadingStatus = (): WorkStatus => (chats.loading && !list().length ? { kind: 'loading', what: t('browse.loading_chats') } : idle)
+    const loadingStatus = (): WorkStatus => ((folder() ? held.loading : chats.loading) && !list().length ? { kind: 'loading', what: t('browse.loading_chats') } : idle)
     return (
-        <>
+        <div classList={{ 'folder-layout': choices().length > 0 }}>
+            <Show when={choices().length}>
+                <FolderPicker folders={choices()} chosen={folder()} all={allCount()} />
+            </Show>
+            <div class="folder-layout-page">
             <div class="list-head">
-                <h1 class="page-title">{t('nav.chats')}</h1>
+                <Show when={folder()}>
+                    <A class="icon-button folder-back" href="/chats" aria-label={t('nav.chats')} title={t('nav.chats')}>
+                        <Icon icon={ArrowLeft02Icon} size={24} />
+                    </A>
+                </Show>
+                <h1 class="page-title" dir="auto">{folder() ? inFolder() && splitName(inFolder()!.folder.title).name : t('nav.chats')}</h1>
                 {/* The TV's bar holds its own (tv/index.tsx). */}
                 <div class="list-head-actions">
                     <RefreshButton busy={refresh.busy()} onRefresh={refresh.ask} />
@@ -118,7 +170,7 @@ export function Chats() {
             <PullToRefresh onRefresh={refresh.ask} />
             <label class="search-field">
                 <Icon icon={Search01Icon} size={20} />
-                <input ref={field} type="search" placeholder={t('chats.search')} aria-label={t('chats.search')} value={text()} onInput={(e) => onType(e.currentTarget.value)} />
+                <input ref={field} type="search" placeholder={fieldHint()} aria-label={fieldHint()} value={text()} onInput={(e) => onType(e.currentTarget.value)} />
             </label>
             <Show when={chats.error}>
                 <div class="notice error-notice">
@@ -129,7 +181,19 @@ export function Chats() {
                 </div>
             </Show>
             {/* Every chat removed from the picked set: a choice to make, not Telegram still sending the list. */}
-            <Show when={!chats.loading && !chats.error && !list().length}>
+            <Show when={held.error}>
+                <div class="notice error-notice">
+                    <p class="error" role="alert">{errorText(held.error)}</p>
+                    <button class="link" type="button" disabled={held.loading} onClick={() => !held.loading && void refetchHeld()}>{t('common.try_again')}</button>
+                </div>
+            </Show>
+            <Show when={folder() && inFolder()}>
+                <A class="folder-videos link" href={`/folder/${folder()}`}>{t('folders.videos_in', { name: splitName(inFolder()!.folder.title).name })}</A>
+            </Show>
+            <Show when={folder() && !held.loading && !held.error && !list().length}>
+                <p class="muted">{t('browse.no_chats')}</p>
+            </Show>
+            <Show when={!folder() && chatListAnswered({ loading: chats.loading, failed: !!chats.error, archiveLoading: archived.loading }) && !list().length}>
                 <Show when={addedGate()?.size === 0 && chats()?.length} fallback={<p class="muted">{t('browse.no_chats')}</p>}>
                     <div class="notice home-none-chosen">
                         <p>{t('browse.no_chats_added')}</p>
@@ -140,15 +204,62 @@ export function Chats() {
                     </div>
                 </Show>
             </Show>
-            <Show when={query() && ranked() && !shown().length}>
-                <EmptyState icon={Search01Icon} title={t('chats.no_match', { query: query() })}>
+            <Show when={nothing()}>
+                <EmptyState icon={Search01Icon} title={t(videoWords() ? (offerOthers() ? 'search.none_in_added' : 'search.none_in_chats') : 'chats.no_match', { query: query() })}>
                     <button class="primary" type="button" onClick={clearQuery}>{t('browse.clear_search')}</button>
+                    <Show when={offerOthers()}>
+                        <button class="outline-button" type="button" onClick={() => setEveryChatFor(query())}>{t('search.other_chats')}</button>
+                    </Show>
                 </EmptyState>
             </Show>
             <VirtualGrid items={shown()} layout={chatLayout} rowClass="chats" label={t('nav.chats')}>
                 {(c) => <ChatRow chat={c} />}
             </VirtualGrid>
-        </>
+            <Show when={videoWords()}>
+                <section class="chats-videos" aria-labelledby="chats-videos-title">
+                    <Show when={found()?.tiles.length}>
+                        <h2 class="row-title" id="chats-videos-title">{t('search.videos_heading')}</h2>
+                        <div class="palette-chips search-kind-tabs" role="group" aria-label={t('search.filters')}>
+                            <For each={KIND_FILTERS.filter((k) => k !== 'chats')}>
+                                {(k) => (
+                                    <button class="history-tab" type="button" aria-pressed={kind() === k} onClick={() => setKind(k)}>
+                                        {k === 'all' ? t('browse.filter_all') : k === 'shows' ? t('grid.filter_shows') : k === 'films' ? t('search.films_heading') : t('search.videos_heading')}
+                                    </button>
+                                )}
+                            </For>
+                        </div>
+                    </Show>
+                    <div class="search-status" role="status">
+                        <Show when={searching()}>
+                            <p class="muted">{videos.reading() ? t('search.progress', { read: videos.reading()!.read, total: videos.reading()!.total }) : t('browse.finding_videos')}</p>
+                        </Show>
+                        <Show when={!searching() && (found()?.slowChats ?? 0) > 0}>
+                            <p class="muted">{t('search.slow_chats', { count: found()!.slowChats ?? 0 })}</p>
+                            <button class="link" type="button" onClick={videos.refetch}>{t('common.try_again')}</button>
+                        </Show>
+                    </div>
+                    <Show when={videos.results.error}>
+                        <div class="notice error-notice">
+                            <p class="error" role="alert">{errorText(videos.results.error)}</p>
+                            <button class="link" type="button" onClick={videos.refetch}>{t('common.try_again')}</button>
+                        </div>
+                    </Show>
+                    <Show when={found()?.tiles.length && !tiles().length}>
+                        <div class="search-other-kinds">
+                            <span class="muted">{t('search.other_kinds')}</span>
+                            <button type="button" class="outline-button" onClick={() => setKind('all')}>{t('search.show_all_kinds')}</button>
+                        </div>
+                    </Show>
+                    <VideoList cards={cards()} label={t('search.videos_heading')} />
+                    <Show when={offerOthers() && !nothing()}>
+                        <button class="link" type="button" onClick={() => setEveryChatFor(query())}>{t('search.other_chats')}</button>
+                    </Show>
+                </section>
+            </Show>
+            </div>
+            <FolderMenu />
+            <FolderIconDialog />
+        </div>
     )
 }
 

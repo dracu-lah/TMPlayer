@@ -25,6 +25,8 @@ import com.tmplayer.ui.theme.TmSchemes
 import org.junit.Assert.assertFalse
 import java.io.File
 import com.tmplayer.data.Store
+import com.tmplayer.data.Effects
+import com.tmplayer.ui.start.SplashMotion
 import org.junit.Assert.assertSame
 import org.junit.Assume.assumeFalse
 import org.junit.Assume.assumeTrue
@@ -88,7 +90,7 @@ class ManifestCrashGuardsTest {
 
     // Moved from SplashResourcesTest: same tests, same assertions.
     /**
-     * The launch splash (androidx.core.splashscreen): a still mark on the window colour that leaves on
+     * The launch splash (androidx.core.splashscreen): a mark on the window colour that leaves on
      * the app's first frame, the same colour as the first Compose frame so nothing flashes between the
      * two, light, dark and on a television (UX2, 2026-12-06).
      */
@@ -111,7 +113,7 @@ class ManifestCrashGuardsTest {
     }
 
     @Test
-    @Config(sdk = [34])
+    @Config(sdk = [30])
     fun `the splash theme is the soft white ground, the still mark, and hands over to the app theme`() {
         val theme = context.resources.newTheme()
         theme.applyStyle(R.style.Theme_TMPlayer_Starting, true)
@@ -134,21 +136,133 @@ class ManifestCrashGuardsTest {
         assertEquals(TmSchemes.Dark.background.toArgb(), windowColour("values-television"))
     }
 
+    private fun pathData(file: String): List<String> =
+        Regex("""android:pathData="([^"]+)"""").findAll(File(res, file).readText()).map { it.groupValues[1] }.toList()
+
     @Test
     @Config(sdk = [34])
-    fun `the splash mark is the launcher's foreground card inside the 192 dp circle, still`() {
-        val icon = File(res, "drawable/splash_icon.xml").readText()
-        val foreground = File(res, "drawable/ic_launcher_foreground.xml").readText()
-        val marks = Regex("""android:pathData="([^"]+)"""").findAll(foreground).map { it.groupValues[1] }.toList()
-        assertTrue(marks.isNotEmpty())
-        marks.forEach { assertTrue("the launcher's path is in the splash mark: $it", icon.contains(it)) }
+    fun `the still splash mark is exactly the launcher logo inside the 192 dp circle`() {
+        assertEquals(pathData("drawable/ic_launcher_foreground.xml"), pathData("drawable/splash_icon.xml"))
+        val colour = Regex("""android:fillColor="(#\w+)"""")
+        fun colours(file: String) = colour.findAll(File(res, file).readText()).map { it.groupValues[1] }.toList()
+        assertEquals(colours("drawable/ic_launcher_foreground.xml"), colours("drawable/splash_icon.xml"))
         // 288 dp canvas on a 108 unit viewport; the card sits inside the 36 unit radius circle
         // (192 dp) that Android 12 cuts a splash icon to.
+        val icon = File(res, "drawable/splash_icon.xml").readText()
         assertTrue(icon.contains("""android:width="288dp""""))
         assertTrue(icon.contains("""android:viewportWidth="108""""))
-        // No animation: a still vector, no animated-vector or objectAnimator anywhere.
-        assertFalse(icon.contains("animated-vector"))
         assertFalse(icon.contains("objectAnimator"))
+    }
+
+    private val motion = File(res, "drawable-v31/splash_icon_motion.xml")
+
+    private class Run(val target: String, val start: Int, val length: Int, val property: String, val from: Float, val to: Float)
+
+    private fun runs(): List<Run> {
+        val doc = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(motion)
+        fun org.w3c.dom.Element.all(tag: String) = getElementsByTagName(tag).let { n -> (0 until n.length).map { n.item(it) as org.w3c.dom.Element } }
+        return doc.documentElement.all("target").flatMap { target ->
+            var after = 0
+            target.all("objectAnimator").flatMap { animator ->
+                val length = animator.getAttribute("android:duration").toInt()
+                val start = after + (animator.getAttribute("android:startOffset").toIntOrNull() ?: 0)
+                after = start + length
+                animator.all("propertyValuesHolder").map {
+                    Run(
+                        target.getAttribute("android:name"), start, length, it.getAttribute("android:propertyName"),
+                        it.getAttribute("android:valueFrom").toFloat(), it.getAttribute("android:valueTo").toFloat(),
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `the moving splash mark ends as the launcher logo`() {
+        val last = runs().groupBy { it.target to it.property }.mapValues { (_, v) -> v.last().to }
+        assertEquals(1f, last.getValue("play" to "scaleX"))
+        assertEquals(1f, last.getValue("play" to "scaleY"))
+        assertEquals(0f, last.getValue("knob" to "translateX"))
+        // The launcher's blue fill ends at x 661.333 of the bar from 128 to 896.
+        assertEquals((661.333f - 128f) / 768f, last.getValue("played" to "trimPathEnd"), 0.0001f)
+        assertEquals(4, last.size)
+        // Every shape is the launcher's: the blue's shape first as the empty track, the blue a stroke
+        // over it that can grow, the ink path cut into knob and triangle.
+        val launcher = pathData("drawable/ic_launcher_foreground.xml")
+        val knob = launcher.last().substringBefore("zM426") + "z"
+        val play = "M426" + launcher.last().substringAfter("zM426")
+        val drawn = pathData("drawable-v31/splash_icon_motion.xml").filterNot { it.startsWith("M0,0") }
+        assertEquals(launcher.take(4) + "M128,874.667 H896" + knob + play, drawn)
+    }
+
+    @Test
+    @Config(sdk = [34])
+    fun `the moving splash mark waits out the fade in, is over by 500 ms and the theme says so`() {
+        val runs = runs()
+        // The system's fade in covers about the first 100 ms (seen on the phone): nothing moves in it.
+        val play = runs.filter { it.target == "play" }
+        assertEquals(100, play.minOf { it.start })
+        assertEquals(320, play.maxOf { it.start + it.length })
+        val slider = runs.filter { it.target != "play" }
+        assertEquals(listOf(140), slider.map { it.start }.distinct())
+        assertEquals(480, runs.maxOf { it.start + it.length })
+        val theme = splashTheme(R.style.Theme_TMPlayer_Starting)
+        assertEquals(R.drawable.splash_icon_motion, theme(android.R.attr.windowSplashScreenAnimatedIcon).resourceId)
+        assertEquals(480, theme(android.R.attr.windowSplashScreenAnimationDuration).data)
+        assertNotNull(context.getDrawable(R.drawable.splash_icon_motion) as android.graphics.drawable.AnimatedVectorDrawable)
+    }
+
+    private fun splashTheme(style: Int): (Int) -> TypedValue {
+        val theme = context.resources.newTheme().apply { applyStyle(style, true) }
+        return { attr -> TypedValue().also { assertTrue(theme.resolveAttribute(attr, it, true)) } }
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "night")
+    fun `the reduced splash theme is still and keeps the night ground and the brand name`() {
+        val theme = splashTheme(R.style.Theme_TMPlayer_Starting_Still)
+        assertEquals(R.drawable.splash_icon, theme(android.R.attr.windowSplashScreenAnimatedIcon).resourceId)
+        assertEquals(context.getColor(R.color.window_background), theme(android.R.attr.windowSplashScreenBackground).data)
+        assertEquals(R.drawable.splash_brand, theme(android.R.attr.windowSplashScreenBrandingImage).resourceId)
+    }
+
+    private fun iconAsked(style: Int): Int? {
+        val theme = context.resources.newTheme().apply { applyStyle(style, true) }
+        val value = TypedValue()
+        return if (theme.resolveAttribute(android.R.attr.windowSplashScreenBehavior, value, true)) value.data else null
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "notnight")
+    fun `both splash themes ask for the icon from any launcher, in light`() = bothThemesAskForTheIcon()
+
+    @Test
+    @Config(sdk = [34], qualifiers = "night")
+    fun `both splash themes ask for the icon from any launcher, in dark`() = bothThemesAskForTheIcon()
+
+    private fun bothThemesAskForTheIcon() {
+        // 1 is icon_preferred.
+        assertEquals(1, iconAsked(R.style.Theme_TMPlayer_Starting))
+        assertEquals(1, iconAsked(R.style.Theme_TMPlayer_Starting_Still))
+    }
+
+    @Test
+    fun `reduced motion or animations off ask for the still splash and full motion clears it`() {
+        val still = R.style.Theme_TMPlayer_Starting_Still
+        assertEquals(android.content.res.Resources.ID_NULL, SplashMotion.theme(Effects.Full, animators = true))
+        assertEquals(still, SplashMotion.theme(Effects.Subtle, animators = true))
+        assertEquals(still, SplashMotion.theme(Effects.Off, animators = true))
+        assertEquals(still, SplashMotion.theme(Effects.Full, animators = false))
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "television")
+    fun `a television keeps the still splash on Android 12 and later`() {
+        assertNull(iconAsked(R.style.Theme_TMPlayer_Starting))
+        assertNull(iconAsked(R.style.Theme_TMPlayer_Starting_Still))
+        val theme = splashTheme(R.style.Theme_TMPlayer_Starting)
+        assertEquals(R.drawable.splash_icon, theme(android.R.attr.windowSplashScreenAnimatedIcon).resourceId)
+        assertEquals(R.drawable.splash_brand, theme(android.R.attr.windowSplashScreenBrandingImage).resourceId)
     }
 
     @Test
@@ -160,6 +274,7 @@ class ManifestCrashGuardsTest {
         assertTrue(install in 1 until create)
         // Waiting on TDLib or the network would be a fake wait: the splash goes on the first frame.
         assertFalse(source.contains("setKeepOnScreenCondition"))
+        assertFalse(source.contains("setOnExitAnimationListener"))
         // The in-app loader has no splash of its own to repeat the mark: it stays a bare ground.
         assertFalse(File("../ui/src/shared/kotlin/com/tmplayer/ui/components/BrandLoader.kt").readText().contains("splash_icon"))
     }

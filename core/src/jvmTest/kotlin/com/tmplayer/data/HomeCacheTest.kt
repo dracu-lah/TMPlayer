@@ -52,8 +52,8 @@ class HomeCacheTest {
         miniThumbnail = byteArrayOf(10, 20, 30, 40, -5, -120),
         date = 1_700_000_000 + messageId.toInt(),
         fileName = fileName,
-        locality = MediaItem.Locality.Cached,
-        onDevice = true,
+        locality = MediaItem.Locality.Remote,
+        onDevice = false,
         canBeSaved = true,
         caption = "Episode $messageId",
         width = 1920,
@@ -65,6 +65,17 @@ class HomeCacheTest {
         hasCover = true,
         pictureKey = thumbKey,
     )
+
+    /** A badge written down may no longer be true: after a restart nothing says On device until the disk is read. */
+    @Test
+    fun aSavedCopyIsReadBackWithoutItsOnDeviceBadge() {
+        val kept = item(7L, 1L, "Harbour Notes", "Harbour.Notes.mp4").copy(locality = MediaItem.Locality.Downloaded, onDevice = true)
+        HomeCache.save(HomeCache.Snapshot(mapOf(7L to listOf(kept)), null, emptySet(), emptyMap(), 1L))
+        HomeCache.clearMemoryForTest()
+        val back = HomeCache.load()!!.loaded.getValue(7L).single()
+        assertFalse(back.onDevice)
+        assertEquals(MediaItem.Locality.Remote, back.locality)
+    }
 
     @Test
     fun binarySnapshotRoundTripsEveryBuiltHomeRowVariantAndDeduplicatesMediaPool() {
@@ -117,6 +128,7 @@ class HomeCacheTest {
             series = "harbournotes",
         )
         val builtRows = listOf(
+            HomeRow.Folders(listOf(ChatFolderSummary(3, "🎬 Clips", "Custom"), ChatFolderSummary(4, "Work"))),
             HomeRow.Continue(records = listOf(resumeRec)),
             HomeRow.Recent(
                 entries = listOf(ShelfEntry.Show(series), ShelfEntry.File(film)),
@@ -166,7 +178,7 @@ class HomeCacheTest {
         // Pool deduplication shares identical MediaItem instances across loaded, recent, art, and built rows.
         val fromLoaded = loadedBack.loaded.getValue(8L).first()
         val fromRecent = loadedBack.recent!!.first()
-        val fromRow = ((loadedBack.rows[1] as HomeRow.Recent).entries[1] as ShelfEntry.File).item
+        val fromRow = ((loadedBack.rows[2] as HomeRow.Recent).entries[1] as ShelfEntry.File).item
         assertTrue(fromLoaded === fromRecent && fromLoaded === fromRow)
     }
 
@@ -286,5 +298,44 @@ class HomeCacheTest {
         // A frame of the previous format (version 2) is discarded, to be rebuilt.
         val old = bytes.copyOf()
         assertNull(HomeCache.decodeBinary(old.also { it[4] = 2 }))
+    }
+
+    @Test
+    fun theLargeCoverIsKeptAndAnOlderCacheWithoutItStillReads() {
+        val large = item(5L, 12L).copy(largeCoverFileId = 77)
+        fun frame(one: MediaItem) = HomeCache.encodeBinary(
+            HomeCache.Snapshot(loaded = mapOf(5L to listOf(one)), recent = null, partial = emptySet(), art = emptyMap(), savedAt = 10L),
+        )
+        val bytes = frame(large)
+        assertEquals(77, HomeCache.decodeBinary(bytes)!!.loaded.getValue(5L).single().largeCoverFileId)
+
+        // Version 3 has no id after the item: the one place 77 is written.
+        val back = HomeCache.decodeBinary(olderFrame(bytes, version = 3, without = 77))!!.loaded.getValue(5L).single()
+        assertEquals(0, back.largeCoverFileId)
+        assertEquals(large.title, back.title)
+    }
+
+    @Test
+    fun theFolderColorIsKeptAndAnOlderCacheWithoutItStillReads() {
+        val folder = ChatFolderSummary(3, "Clips", "Custom", color = 77)
+        val snapshot = HomeCache.Snapshot(emptyMap(), null, emptySet(), emptyMap(), 10L, rows = listOf(HomeRow.Folders(listOf(folder))))
+        val bytes = HomeCache.encodeBinary(snapshot)
+        assertEquals(listOf(HomeRow.Folders(listOf(folder))), HomeCache.decodeBinary(bytes)!!.rows)
+
+        val back = HomeCache.decodeBinary(olderFrame(bytes, version = 4, without = 77))!!.rows
+        assertEquals(listOf(HomeRow.Folders(listOf(folder.copy(color = -1)))), back)
+    }
+
+    /** [bytes] as [version] wrote them: the one number [without] taken out and the checksum made anew. */
+    private fun olderFrame(bytes: ByteArray, version: Byte, without: Byte): ByteArray {
+        val marker = byteArrayOf(0, 0, 0, without)
+        val at = (9..bytes.size - 4).single { i -> bytes.copyOfRange(i, i + 4).contentEquals(marker) }
+        // Nor did it write version 7's last three bytes (no pages, no layout, no card shape).
+        val old = bytes.copyOfRange(0, at) + bytes.copyOfRange(at + 4, bytes.size - 3)
+        old[4] = version
+        var sum = -0x7ee3623b
+        for (i in 9 until old.size) sum = (sum xor (old[i].toInt() and 0xFF)) * 0x01000193
+        ByteBuffer.wrap(old, 5, 4).putInt(sum)
+        return old
     }
 }

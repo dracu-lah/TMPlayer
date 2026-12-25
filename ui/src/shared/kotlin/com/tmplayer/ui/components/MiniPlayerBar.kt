@@ -93,6 +93,7 @@ fun MiniPlayerBar(
                     .weight(1f)
                     .heightIn(min = 56.dp)
                     // A keyboard or remote on the title shows where it is (the bar's border is no mark).
+                    .tvPressScale(expandInteractions)
                     .focusRing(expandFocused, RoundedCornerShape(12.dp))
                     .clickable(
                         interactionSource = expandInteractions,

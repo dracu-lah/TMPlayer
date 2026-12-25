@@ -45,6 +45,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -103,8 +105,6 @@ fun ChoiceSheet(
      * pickers, which a landscape phone otherwise squeezes to three lines. See [FullScreenChoiceSheet].
      */
     fullScreen: Boolean = false,
-    /** False for a sheet closed by swipe, Back or a tap outside, as the detail page's versions sheet: no X on a full-screen phone sheet. */
-    closeButton: Boolean = true,
     /** A wider panel than the 560/640 dp default, for a picker that sets its choices in two columns. */
     panelMax: Dp? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -122,7 +122,7 @@ fun ChoiceSheet(
     val filled = fullScreen && touch && minOf(screen.screenWidthDp, screen.screenHeightDp).dp < FULL_SCREEN_BELOW
     FloatingWindow(onDismiss = onDismiss, ignoreRelease = ignoreRelease, immersive = filled) {
         if (filled) {
-            FullScreenChoiceSheet(title, note, onClose ?: onDismiss, wide = maxWidth >= WIDE_FROM, closeButton = closeButton, content = content)
+            FullScreenChoiceSheet(title, note, onClose ?: onDismiss, wide = maxWidth >= WIDE_FROM, closeLabel = closeLabel, content = content)
             return@FloatingWindow
         }
         val panel = min(maxWidth - PhonePad.Side * 2, panelMax ?: if (touch) 560.dp else 640.dp)
@@ -134,7 +134,7 @@ fun ChoiceSheet(
                 // Material's 24 dp around a dialog's content; the text buttons at the foot carry
                 // room of their own, so the bottom is less by that much.
                 .padding(top = 24.dp, bottom = if (touch) 16.dp else 24.dp)
-                .padding(horizontal = if (touch) PANEL_PAD_TOUCH else 28.dp),
+                .padding(horizontal = if (touch) PANEL_PAD_TOUCH else 24.dp),
         ) {
             Text(title, style = MaterialTheme.typography.headlineSmall, color = Tone.text)
             if (note != null) {
@@ -151,13 +151,11 @@ fun ChoiceSheet(
                 content()
                 if (scrolls.value) ChoiceDivider()
             }
-            if (onClose != null) {
-                Row(
-                    Modifier.fillMaxWidth().padding(top = if (touch) 8.dp else 16.dp),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    SheetCloseButton(onClose, if (closeFocus != null) Modifier.focusRequester(closeFocus) else Modifier, closeLabel)
-                }
+            Row(
+                Modifier.fillMaxWidth().padding(top = if (touch) 8.dp else 16.dp),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                CloseButton(onClose ?: onDismiss, if (closeFocus != null) Modifier.focusRequester(closeFocus) else Modifier, closeLabel)
             }
         }
     }
@@ -184,7 +182,7 @@ class ChoicePage(
 val LocalChoicePageHost = compositionLocalOf<(@Composable (ChoicePage) -> Unit)?> { null }
 
 /**
- * A [ChoiceSheet] that fills a phone's screen: the title and an X that closes at the top, the way
+ * A [ChoiceSheet] that fills a phone's screen: the title and Close at the top, the way
  * Material's full-screen dialog has them, and every other dp given to the lines, which scroll under
  * the bar. With Close up top there is no button row eating the foot of a landscape screen, so a
  * picker that showed three lines in the floating panel shows five or six.
@@ -198,10 +196,9 @@ private fun FullScreenChoiceSheet(
     note: String?,
     onClose: () -> Unit,
     wide: Boolean,
-    closeButton: Boolean = true,
+    closeLabel: String,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val close = LocalStrings.current.commonClose
     Column(
         Modifier
             .fillMaxSize()
@@ -218,13 +215,7 @@ private fun FullScreenChoiceSheet(
                 Text(title, style = MaterialTheme.typography.headlineSmall, color = Tone.text)
                 if (note != null) Text(note, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
             }
-            if (closeButton) {
-                com.tmplayer.ui.components.IconTip(close, side = com.tmplayer.ui.components.TipSide.Below) {
-                    PressIconButton(onClick = onClose) {
-                        M3Icon(TmIcons.Close, contentDescription = close, tint = Tone.text)
-                    }
-                }
-            }
+            CloseButton(onClose, label = closeLabel)
         }
         HorizontalDivider(color = Tone.outline)
         CompositionLocalProvider(LocalChoiceWide provides wide, LocalChoiceFullScreen provides true) {
@@ -266,21 +257,6 @@ private val FULL_SCREEN_BELOW = 600.dp
 private val WIDE_FROM = 640.dp
 
 /**
- * Close at the bottom end of a [ChoiceSheet]: Material's text button on a phone, as a basic
- * dialog's action is; on a television the app's quiet button, which the remote can stand on.
- */
-@Composable
-fun SheetCloseButton(onClick: () -> Unit, modifier: Modifier = Modifier, label: String = LocalStrings.current.commonClose) {
-    if (isTouch()) {
-        TextButton(onClick = onClick, modifier = modifier) { M3Text(label) }
-    } else {
-        CompositionLocalProvider(LocalOnFloating provides true) {
-            TmSecondaryButton(onClick = onClick, modifier = modifier) { Text(label) }
-        }
-    }
-}
-
-/**
  * Sends the remote to [requester] once a panel is up (and again when [key] changes). Called from
  * inside the panel's content, which is a dialog window's own composition: asked from outside it,
  * the request came before the panel's lines existed and the window put focus on its first line.
@@ -306,6 +282,9 @@ private fun ChoiceDivider() {
 
 /** Material's padding inside a dialog, on a phone. */
 private val PANEL_PAD_TOUCH = 24.dp
+
+/** The fill under a [ChoiceList], for the fade at its foot; set by a panel that is not the dialog's colour. */
+val LocalChoiceGround = compositionLocalOf { Color.Unspecified }
 
 /** Set by a [ChoiceList] whose lines outgrow the panel, so its [ChoiceSheet] draws the dividers. */
 private val LocalListScrolls = compositionLocalOf<MutableState<Boolean>?> { null }
@@ -341,7 +320,8 @@ fun TvChoiceRow(
     Row(
         modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
+            .heightIn(min = if (isTouch()) 52.dp else 56.dp)
+            .tvPressScale(interactions)
             .clip(shape)
             // The current choice tinted as well as ticked, as the phone's popover draws it.
             .background(if (focused) Tone.focusFill else if (selected == true) Tone.accent.copy(alpha = 0.14f) else Tone.surface)
@@ -406,16 +386,26 @@ fun ColumnScope.ChoiceList(content: @Composable ColumnScope.() -> Unit) {
     // padding inside themselves, as a Material dialog's list does: the press reaches the edges
     // and the radios still line up with the headline. A television's tiles stay inside it, so a
     // focused tile's fill and ring have the panel's edge around them.
+    val ground = LocalChoiceGround.current.takeOrElse { FloatingTone.dialog }
     CompositionLocalProvider(LocalChoiceInset provides if (touch) PANEL_PAD_TOUCH else 20.dp) {
-        Column(
-            Modifier
-                .weight(1f, fill = false)
-                .then(if (touch) Modifier.bleed(PANEL_PAD_TOUCH) else Modifier)
-                .verticalScroll(scroll)
-                .padding(vertical = if (touch) 0.dp else Tv.FocusClearance),
-            verticalArrangement = Arrangement.spacedBy(if (touch) 0.dp else 6.dp),
-            content = content,
-        )
+        // The focused line stands above the fade that says more lines follow.
+        EdgeStep(start = Tv.FocusClearance, end = MoreBelow.Fade, enabled = !touch, column = scroll) {
+            Column(
+                Modifier
+                    .weight(1f, fill = false)
+                    .then(
+                        if (touch) {
+                            Modifier.bleed(PANEL_PAD_TOUCH)
+                        } else {
+                            Modifier.moreBelow(scroll, Tone.muted).bottomFade(scroll, MoreBelow.Fade, ground)
+                        },
+                    )
+                    .verticalScroll(scroll)
+                    .padding(vertical = if (touch) 0.dp else Tv.FocusClearance),
+                verticalArrangement = Arrangement.spacedBy(if (touch) 0.dp else 8.dp),
+                content = content,
+            )
+        }
     }
 }
 
@@ -430,18 +420,23 @@ fun ColumnScope.ChoiceLazyList(state: LazyListState, content: LazyListScope.() -
     val scrolls = LocalListScrolls.current
     val outgrown = state.canScrollForward || state.canScrollBackward
     SideEffect { if (scrolls != null && scrolls.value != outgrown) scrolls.value = outgrown }
+    val ground = LocalChoiceGround.current.takeOrElse { FloatingTone.dialog }
     CompositionLocalProvider(LocalChoiceInset provides if (touch) PANEL_PAD_TOUCH else 20.dp) {
-        LazyColumn(
-            state = state,
-            modifier = Modifier
-                .weight(1f, fill = false)
-                // A lazy list cannot be measured without a bound: never let one reach past the screen's height.
-                .heightIn(max = LocalConfiguration.current.screenHeightDp.dp)
-                .then(if (touch) Modifier.bleed(PANEL_PAD_TOUCH) else Modifier),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = if (touch) 0.dp else Tv.FocusClearance),
-            verticalArrangement = Arrangement.spacedBy(if (touch) 0.dp else 6.dp),
-            content = content,
-        )
+        EdgeStep(start = Tv.FocusClearance, end = MoreBelow.Fade, enabled = !touch) {
+            StepList(state) {
+                LazyColumn(
+                    state = state,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        // A lazy list cannot be measured without a bound: never let one reach past the screen's height.
+                        .heightIn(max = LocalConfiguration.current.screenHeightDp.dp)
+                        .then(if (touch) Modifier.bleed(PANEL_PAD_TOUCH) else Modifier.moreBelow(state, ground, Tone.muted)),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = if (touch) 0.dp else Tv.FocusClearance),
+                    verticalArrangement = Arrangement.spacedBy(if (touch) 0.dp else 8.dp),
+                    content = content,
+                )
+            }
+        }
     }
 }
 

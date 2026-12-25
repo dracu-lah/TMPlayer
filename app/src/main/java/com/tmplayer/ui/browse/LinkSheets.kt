@@ -1,7 +1,9 @@
 package com.tmplayer.ui.browse
 
-import android.content.Intent
-import android.net.Uri
+import androidx.compose.ui.unit.DpSize
+import com.tmplayer.ui.components.RowSkeletons
+import com.tmplayer.ui.components.TmButtonGlyph
+import com.tmplayer.ui.theme.DOT_SEPARATOR
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -38,7 +40,6 @@ import com.tmplayer.ui.components.ChoiceList
 import com.tmplayer.ui.components.ChoiceSheet
 import com.tmplayer.ui.components.FocusOnOpen
 import com.tmplayer.ui.components.MediaPreview
-import com.tmplayer.ui.components.Spinner
 import com.tmplayer.ui.components.rememberToast
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
@@ -66,7 +67,7 @@ internal fun TelegramLinkHost(onPlay: (MediaItem, String) -> Unit, onOpenChat: (
             },
             onOpenChat = onOpenChat,
             say = toast,
-            onOpenExternal = { url -> context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+            onOpenExternal = { url -> openLink(context, url) },
         )
     }
     val asked by LinkRequests.asked.collectAsState()
@@ -89,10 +90,10 @@ private fun LinkStepSheet(step: LinkStep, flow: LinkFlow) {
     val first = remember { FocusRequester() }
     when (step) {
         is LinkStep.Opening -> ChoiceSheet(title = s.linkOpening, onDismiss = flow::dismiss, onClose = flow::dismiss) {
-            Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Spinner(size = 22.dp, strokeWidth = 2.dp)
-                Spacer(Modifier.width(14.dp))
+            Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(step.link.url.removePrefix("https://"), style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
+                // What the link opens: a picture, a name and a line of facts.
+                RowSkeletons(1, leading = DpSize(56.dp, 56.dp), leadingShape = CircleShape, label = s.linkOpening)
             }
         }
         is LinkStep.Failed -> ChoiceSheet(title = s.linkOpening, note = step.message, onDismiss = flow::dismiss, onClose = flow::dismiss, closeFocus = first) {
@@ -103,7 +104,7 @@ private fun LinkStepSheet(step: LinkStep, flow: LinkFlow) {
             val facts = listOfNotNull(
                 (if (preview.isChannel) L.chatsKindChannels else L.chatsKindGroups),
                 preview.memberCount.takeIf { it > 0 }?.let { if (preview.isChannel) s.chatsInfoSubscribers(it) else s.chatsInfoMembers(it) },
-            ).joinToString("  ·  ")
+            ).joinToString(DOT_SEPARATOR)
             NotMemberSheet(
                 title = preview.title,
                 facts = facts,
@@ -127,7 +128,7 @@ private fun LinkStepSheet(step: LinkStep, flow: LinkFlow) {
                 info.summary.kind.label,
                 info.memberCount?.let { if (channel) s.chatsInfoSubscribers(it) else s.chatsInfoMembers(it) },
                 info.username?.let { "@$it" },
-            ).joinToString("  ·  ")
+            ).joinToString(DOT_SEPARATOR)
             NotMemberSheet(
                 title = info.summary.title,
                 facts = facts,
@@ -210,7 +211,7 @@ internal fun MoreVideosSheet(
                 val detail = listOfNotNull(
                     s.formatter.duration(item.durationSec.toLong()).takeIf { item.durationSec > 0 },
                     s.formatter.size(item.sizeBytes).takeIf { item.sizeBytes > 0 },
-                ).joinToString("  ·  ")
+                ).joinToString(DOT_SEPARATOR)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     MediaPreview(
                         miniThumbnail = item.miniThumbnail,
@@ -232,11 +233,7 @@ internal fun MoreVideosSheet(
                 }
             }
             when {
-                state.loading -> Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Spinner(size = 18.dp, strokeWidth = 2.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Text(s.commonLoading, color = Tone.muted)
-                }
+                state.loading -> RowSkeletons(2, Modifier.padding(16.dp), leading = DpSize(48.dp, 48.dp), label = s.commonLoading)
                 // A flow: Try again wraps under the words at a large font rather than squeezing them.
                 state.failure != null && !state.done -> @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
                 androidx.compose.foundation.layout.FlowRow(
@@ -246,7 +243,10 @@ internal fun MoreVideosSheet(
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(state.failure.orEmpty(), color = Tone.muted)
-                    com.tmplayer.ui.components.TmButton(onClick = list::loadMore) { Text(s.commonTryAgain) }
+                    com.tmplayer.ui.components.TmButton(onClick = list::loadMore) {
+                        TmButtonGlyph(TmIcons.Refresh)
+                        Text(s.commonTryAgain)
+                    }
                 }
                 state.failure != null -> Text(state.failure.orEmpty(), color = Tone.muted, modifier = Modifier.padding(16.dp))
                 !state.done -> ChoiceLine(
@@ -287,7 +287,7 @@ internal fun PinnedEntry(pinned: com.tmplayer.data.PinnedPost, onPlay: (MediaIte
         com.tmplayer.ui.components.TvChoiceRow(
             title = if (video != null) video.title else s.gridPinnedOpen,
             detail = listOfNotNull(s.gridPinnedLabel, if (video == null) s.gridPinnedLinkDetail else pinned.text.takeIf { it != video.title && it.isNotBlank() })
-                .joinToString("  ·  "),
+                .joinToString(DOT_SEPARATOR),
             icon = TmIcons.Pin,
             onClick = {
                 if (video != null) onPlay(video) else pinned.link?.let(LinkRequests::ask)

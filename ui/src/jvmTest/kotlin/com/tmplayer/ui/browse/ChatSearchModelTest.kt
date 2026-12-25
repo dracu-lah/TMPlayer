@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import androidx.lifecycle.viewModelScope
 import com.tmplayer.data.ChatGrid
 import com.tmplayer.data.ChatHistoryPage
 import com.tmplayer.data.ChatSearchSource
@@ -13,6 +14,7 @@ import com.tmplayer.ui.components.StateAction
 import com.tmplayer.ui.components.UiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -37,6 +39,9 @@ import kotlin.time.Duration.Companion.minutes
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatSearchModelTest {
 
+    /** Closed at the end: an open screen goes on listening for the lock into the next class. */
+    private val opened = mutableListOf<MediaListViewModel>()
+
     private val dispatcher = StandardTestDispatcher()
     private val chatId = 3L
 
@@ -44,6 +49,7 @@ class ChatSearchModelTest {
 
     @After fun tearDown() {
         PageQueries.cache.remove { it.chatId == chatId }
+        opened.forEach { it.viewModelScope.cancel() }
         Dispatchers.resetMain()
     }
 
@@ -86,7 +92,7 @@ class ChatSearchModelTest {
             QueryKey.ChatMedia(chatId),
             ChatGrid(items = chat.videos.take(loaded), cursors = MediaCursors(video = chat.videos[loaded - 1].messageId), endReached = false),
         )
-        return MediaListViewModel(chatId, minSizeBytes = 0, maxSizeBytes = Long.MAX_VALUE, searchSource = { _, _ -> chat }, knownVideos = { emptyList() })
+        return MediaListViewModel(chatId, minSizeBytes = 0, maxSizeBytes = Long.MAX_VALUE, searchSource = { _, _ -> chat }, knownVideos = { emptyList() }).also { opened += it }
     }
 
     private fun MediaListViewModel.names(): List<String> = (state.value as? UiState.Content)?.value?.items.orEmpty().map { it.fileName }
@@ -183,7 +189,7 @@ class ChatSearchModelTest {
         val named = mapOf(150 to dotted, 9_000 to "Resident Evil 2002.mkv")
         val source = account.chatSearch(1L, named)
         PageQueries.cache.put(QueryKey.ChatMedia(1L), ChatGrid(items = emptyList(), cursors = MediaCursors(), endReached = false))
-        val model = MediaListViewModel(1L, 0, Long.MAX_VALUE, searchSource = { _, _ -> source }, knownVideos = { emptyList() })
+        val model = MediaListViewModel(1L, 0, Long.MAX_VALUE, searchSource = { _, _ -> source }, knownVideos = { emptyList() }).also { opened += it }
         try {
             runCurrent()
             val started = at()

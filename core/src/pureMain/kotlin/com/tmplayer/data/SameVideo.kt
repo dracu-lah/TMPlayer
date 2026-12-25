@@ -61,12 +61,14 @@ object SameVideo {
             eligible = { corrections[it.id]?.separate != true },
             keyOf = { SeriesShelf.candidateKey(it, corrections) },
         )
-        val keyed = joined.map { item -> item to (cutSiblings[item.id] ?: SeriesShelf.candidateKey(item, corrections)) }
-        val byKey = keyed.filter { it.second != null }.groupBy({ it.second!! }, { it.first })
+        val claims = joined.map { TitleMerge.Claim(it, cutSiblings[it.id] ?: SeriesShelf.candidateKey(it, corrections)) }
+        val merged = TitleMerge.merge(claims, corrections)
+        val keyed = claims.map { it.item to merged.key(it) }
+        val byKey = keyed.mapNotNull { (item, key) -> key?.let { it to item } }.groupBy({ it.first }, { it.second })
         val groupOf = HashMap<String, List<MediaItem>>()
         for ((key, files) in byKey) {
             val dated = key.startsWith("episode:") || key.startsWith("date:") || !key.endsWith("|")
-            videosOf(files.map { it to SeriesShelf.episodeOf(it, corrections) }, dated, durationOf).forEach { video ->
+            videosOf(files.map { it to SeriesShelf.episodeOf(it, corrections) }, dated, durationOf, corrections).forEach { video ->
                 video.members.forEach { groupOf[it.id] = video.members }
             }
         }
@@ -99,7 +101,20 @@ object SameVideo {
         val lead: MediaItem get() = members.first()
         val durationSec: Int = members.map(durationOf).let { lengths -> if (lengths.any { it <= 0 }) 0 else lengths.sum() }
         val sizeBytes: Long = members.sumOf { it.sizeBytes.coerceAtLeast(0) }
+
+        /**
+         * The lead's [partMark], read once however many others this is weighed against. A candidate
+         * lives inside one [videosOf] call, on one thread.
+         */
+        val part: Int? by lazy(LazyThreadSafetyMode.NONE) {
+            partReads++
+            partMark(lead)
+        }
     }
+
+    /** How often a candidate has read its [Candidate.part] from a name: for tests. */
+    internal var partReads = 0
+        private set
 
     /** One video once the evidence is weighed: every file in it, and the tile that stands for it. */
     internal class Video(val members: List<MediaItem>, val lead: MediaItem)
@@ -115,6 +130,7 @@ object SameVideo {
         files: List<Pair<MediaItem, ParsedName>>,
         dated: Boolean,
         durationOf: (MediaItem) -> Int = statedLength,
+        corrections: Map<String, VideoCorrection> = VideoCorrections.current,
     ): List<Video> {
         // A file alone is the one video, whatever it is: most keys in a chat have one file.
         if (files.size == 1) return files.first().first.let { listOf(Video(listOf(it), it)) }
@@ -123,8 +139,9 @@ object SameVideo {
         val pieceIds = pieces.mapTo(HashSet()) { it.first.id }
         val sets = pieces.groupBy { it.first.nameMarkers }.values.flatMap { set ->
             // The newest file of each number, in order; pieces far apart in size are not one cut.
-            val ordered = set.groupBy { it.second.part!! }.sortedByKey().values.map { it.first().first }
-            if (ordered.size > 1 && alikeInSize(ordered)) {
+            val numbered = set.mapNotNull { candidate -> candidate.second.part?.let { it to candidate.first } }
+            val ordered = numbered.groupBy({ it.first }, { it.second }).sortedByKey().values.map { it.first() }
+            if (ordered.size > 1 && (alikeInSize(ordered) || timeCut(ordered))) {
                 listOf(Candidate(ordered, split = true, durationOf))
             } else {
                 ordered.map { Candidate(listOf(it), split = false, durationOf) }
@@ -139,15 +156,26 @@ object SameVideo {
         // depends on the files alone, never on the order a caller listed them in. Which part an
         // unmarked copy joins is decided by that order (the newest one it matches); joining every
         // file linked by a chain of matches instead would fold the two parts back into one card.
-        val clusters = ArrayList<MutableList<Candidate>>()
-        for (candidate in candidates) {
-            // One piece on its own is not the film, so it is never a copy of the film either.
-            val lonePiece = !candidate.split && candidate.lead.id in pieceIds
-            val home = if (lonePiece) null else clusters.firstOrNull { cluster ->
-                cluster.none { !it.split && it.lead.id in pieceIds } && cluster.all { sameVideo(it, candidate, dated) }
-            }
-            if (home != null) home += candidate else clusters += mutableListOf(candidate)
+        // Files the viewer joined by hand are one unit, met and placed together whatever they weigh.
+        val units = if (corrections.isEmpty()) {
+            candidates.map { listOf(it) }
+        } else {
+            candidates.groupBy { c -> c.members.firstNotNullOfOrNull { corrections[it.id]?.same } ?: c.lead.id }.values.toList()
         }
+        val joinedUnits = ArrayList<MutableList<List<Candidate>>>()
+        for (unit in units) {
+            // One piece on its own is not the film, so it is never a copy of the film either.
+            val home = if (lonePiece(unit, pieceIds)) {
+                null
+            } else {
+                joinedUnits.firstOrNull { cluster ->
+                    cluster.none { lonePiece(it, pieceIds) } &&
+                        cluster.all { held -> held.any { a -> unit.any { b -> sameVideo(a, b, dated) } } }
+                }
+            }
+            if (home != null) home += unit else joinedUnits += mutableListOf(unit)
+        }
+        val clusters = joinedUnits.map { it.flatten() }
         return clusters.map { cluster ->
             // The recommended copy first, not the newest: the card's badge, its count and the copy Play opens are its (HX38).
             val leads = GlobalSearch.copyOrder(cluster.map { if (it.split) it.lead.copy(parts = it.members).keptReads(it.lead) else it.lead })
@@ -155,6 +183,9 @@ object SameVideo {
             Video(cluster.flatMap { it.members }, lead)
         }
     }
+
+    private fun lonePiece(unit: List<Candidate>, pieceIds: Set<String>): Boolean =
+        unit.size == 1 && unit.any { !it.split && it.lead.id in pieceIds }
 
     /** Whether [item]'s own file name says what it is, rather than only its (possibly borrowed) caption. */
     private fun namedByFile(item: MediaItem): Boolean =
@@ -193,6 +224,10 @@ object SameVideo {
     // "Part 2 of 3" is read by PART_WORD.
     private val PART_OF = Regex("""(?:[(\[]\s*|^\s*)(\d{1,2})\s+of\s+(\d{1,2})(?:\s*[)\]]|\s*$)""", RegexOption.IGNORE_CASE)
 
+    /** "Name.part001.mkv" files that are each a whole video: one upload cut by time, of any sizes. */
+    private fun timeCut(pieces: List<MediaItem>): Boolean =
+        pieces.all { it.splitPiece?.certain == false } && SplitPieces.wholeVideos(pieces)
+
     /** Pieces of one cut are about the same size: none more than twice another. Unknown sizes pass. */
     private fun alikeInSize(pieces: List<MediaItem>): Boolean {
         val sizes = pieces.map { it.sizeBytes }.filter { it > 0 }
@@ -216,13 +251,15 @@ object SameVideo {
             }
         }
         if (!a.split && !b.split && a.lead.fileId != 0 && a.lead.fileId == b.lead.fileId) return true
+        // One name Telegram cut, two sizes: maybe two episodes that lost their numbers.
+        if (!a.split && !b.split && SplitPieces.cutTwins(a.lead, b.lead)) return false
         // Two parts of one video are two files to watch, never copies (HX99): "S01E05 Part 1" and
         // "Part 2", "(1 of 2)" and "(2 of 2)", or one file name under the captions "Part 1" and
         // "Part 2". Their lengths agree and their names otherwise match, so without this the second
         // part was folded under the first as a copy and never shown. A set of pieces is weighed as one.
         if (!a.split && !b.split) {
-            val partA = partMark(a.lead)
-            val partB = partMark(b.lead)
+            val partA = a.part
+            val partB = b.part
             if (partA != null && partB != null && partA != partB) return false
         }
         val x = a.durationSec

@@ -164,7 +164,14 @@ internal fun DemoShell(
                     if (name == "home") pick(BrowseSection.of(BrowseTab.Home))
                 },
             ) {
-                DemoDownloadsScreen(onPlay = actions.play, onBack = home)
+                DemoDownloadsScreen(
+                    onPlay = actions.play,
+                    onBack = home,
+                    onBrowse = {
+                        pick(BrowseSection.of(BrowseTab.Chats))
+                        home()
+                    },
+                )
             }
             else -> {
                 // Composed before the browser's own, so it answers only a Back nothing there took: on

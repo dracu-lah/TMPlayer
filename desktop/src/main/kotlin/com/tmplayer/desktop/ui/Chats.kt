@@ -1,5 +1,10 @@
 package com.tmplayer.desktop.ui
 
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.foundation.focusGroup
+import com.tmplayer.data.runCatchingCancellable
+import com.tmplayer.ui.components.fromSkeleton
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.runtime.SideEffect
@@ -57,8 +62,9 @@ import com.tmplayer.ui.theme.FocusVisibility
 import com.tmplayer.ui.components.ScrollToTop
 import com.tmplayer.ui.components.FastScroller
 import com.tmplayer.ui.components.TmDropdownMenu
+import com.tmplayer.ui.components.TmFilterChip
+import com.tmplayer.ui.components.UiState
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -88,10 +94,8 @@ import com.tmplayer.data.ChatSummary
 import com.tmplayer.ui.browse.BrowseSection
 import com.tmplayer.ui.browse.BrowseTab
 import com.tmplayer.ui.browse.ChatListViewModel
-import com.tmplayer.ui.browse.filterChats
 import com.tmplayer.ui.browse.isSelected
 import com.tmplayer.ui.components.rememberToast
-import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.theme.Avatar
 import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.launch
@@ -112,6 +116,11 @@ fun ChatsPage(
 ) {
     val s = LocalStrings.current
     val ui by model.state.collectAsState()
+    // The chat list's order is kept live while this page is seen, not under the player.
+    androidx.compose.runtime.DisposableEffect(state.playerUp) {
+        val gone = if (state.playerUp) null else com.tmplayer.ui.browse.ChatOrderWatch.show()
+        onDispose { gone?.invoke() }
+    }
     val favourites by state.settings.favorites.collectAsState(initial = emptySet())
     // "All chats" on (HX86): the row menu offers turning it off where Remove would be.
     val addedChoice by com.tmplayer.data.AddedChats.choice.collectAsState()
@@ -128,8 +137,10 @@ fun ChatsPage(
 
     // The folder chip chosen, while Telegram still has that folder; its members are read while it shows.
     val folders by com.tmplayer.data.Td.folders.collectAsState()
+    val layout by remember(state) { state.settings.homeLayout }.collectAsState(initial = com.tmplayer.data.HomeLayout())
+    val marks = com.tmplayer.ui.components.rememberFolderMarks(remember(folders) { com.tmplayer.ui.browse.chipFolders(folders) }, layout.folderMarks)
     val folderStatus by model.folderStatus.collectAsState()
-    val chatFolder = if (favouritesOnly) null else com.tmplayer.ui.browse.ChatPageChoice(folder = state.chatFolder).folderIn(folders)
+    val chatFolder = if (favouritesOnly) null else com.tmplayer.ui.browse.ChatPageChoice(folder = state.chatFolder).folderIn(folders.filterNot { it.id in com.tmplayer.ui.browse.HiddenFolders.ids })
     com.tmplayer.ui.browse.ChatPageFolderReads(chatFolder != null, folders.map { it.id }) { wanted ->
         if (wanted) model.wantFolders(com.tmplayer.ui.browse.FolderReader.ChatsPage) else model.unwantFolders(com.tmplayer.ui.browse.FolderReader.ChatsPage)
     }
@@ -152,8 +163,14 @@ fun ChatsPage(
             if (waiting > 0) toast(s.chatsRefreshWait(waiting))
         }
     }
+    // A show found under the Chats search, its page over the list.
+    var openSeries by remember { mutableStateOf<com.tmplayer.data.Series?>(null) }
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
+        // From 900 dp the folders stand down the side, and the chips keep the order and the filters.
+        val hiddenFolders = com.tmplayer.ui.browse.HiddenFolders.ids
+        val railFolders = remember(folders, hiddenFolders) { com.tmplayer.ui.browse.chipFolders(folders, hiddenFolders) }
+        val sideList = !favouritesOnly && railFolders.isNotEmpty() && folderWide()
         // The chat list keeps itself live on its own (HX44): titles, photos, order, unread counts,
         // mutes and a newly appeared chat all arrive through TDLib's own updates. F5 and Ctrl+R
         // refresh it anyway, as Home's do, for anyone who reaches for them.
@@ -174,13 +191,32 @@ fun ChatsPage(
                 SearchField(
                     query = query,
                     onQuery = { query = it },
-                    placeholder = s.chatsSearch,
+                    // On the Chats page the words find videos too (CH-1); Favourites lists chats alone.
+                    placeholder = if (favouritesOnly) s.chatsSearch else s.searchAllChats,
                     focus = state.searchFocus,
                     modifier = Modifier.widthIn(min = 160.dp, max = 280.dp),
                     onDown = { nav.focus(0) },
                 )
             },
         )
+        Row(Modifier.fillMaxWidth().weight(1f)) {
+        if (sideList) {
+            val listed = (ui as? UiState.Content)?.value?.chatsFor(BrowseSection.of(BrowseTab.Chats)).orEmpty()
+            val counts = remember(listed) { listed.flatMap { it.folderIds }.groupingBy { it }.eachCount() }
+            FolderSideList(
+                railFolders,
+                marks,
+                counts,
+                selected = chatFolder,
+                onAll = {
+                    state.chatFilter = ChatFilter.All
+                    state.chatFolder = null
+                    state.showChats(BrowseSection.of(BrowseTab.Chats))
+                },
+                onFolder = { state.showFolderChats(it) },
+            )
+        }
+        Column(Modifier.weight(1f).fillMaxHeight()) {
         if (!favouritesOnly) {
             ChoiceChips(
                 buildList {
@@ -193,9 +229,17 @@ fun ChatsPage(
                         )
                     }
                     // All chats, the viewer's Telegram folders, then TMPlayer's own filters.
-                    com.tmplayer.ui.browse.chatPageChips(folders).forEach { chip ->
+                    com.tmplayer.ui.browse.chatPageChips(folders).filterNot {
+                        sideList && (it is com.tmplayer.ui.browse.ChatPageChip.Folder || it.choice.filter == ChatFilter.All)
+                    }.forEach { chip ->
                         add(
-                            Choice(chip.key, chip.label, chip.icon, chip.isSelected(section.isChats, state.chatFilter, chatFolder)) {
+                            Choice(
+                                chip.key,
+                                chip.label,
+                                chip.icon,
+                                chip.isSelected(section.isChats, state.chatFilter, chatFolder),
+                                mark = (chip as? com.tmplayer.ui.browse.ChatPageChip.Folder)?.let { marks[it.folder.id] },
+                            ) {
                                 state.chatFilter = chip.choice.filter
                                 state.chatFolder = chip.choice.folder
                                 state.showChats(BrowseSection.of(BrowseTab.Chats))
@@ -205,17 +249,32 @@ fun ChatsPage(
                 },
             )
         }
+        folders.firstOrNull { it.id == chatFolder }?.let { folder ->
+            FolderVideosLine(folder.title, marks[folder.id], { state.showFolder(folder.id) }, Modifier.padding(horizontal = pageMargin(), vertical = 4.dp))
+        }
         StateBox(ui, onRetry = { model.retry() }, onAction = { action -> action.runOnChatsList { model.load() } }, skeleton = { ChatListSkeleton() }) { data ->
             LaunchedEffect(data.chats) { state.noteChatTitles(data.chats) }
             val filter = state.chatFilter
             val sort = state.chatSort
-            val visible = remember(data, section, favourites, query, filter, sort, chatFolder) {
-                filterChats(data.chatsFor(section), section, favourites, query, filter, sort, chatFolder)
-            }
-            if (visible.isEmpty()) {
+            val visible = com.tmplayer.ui.browse.rememberFilteredChats(data.chatsFor(section), section, favourites, query, filter, sort, chatFolder)
+            val videos = if (favouritesOnly) emptyList() else desktopChatsVideoRows(state, query, filter, data.chats, onOpenSeries = { openSeries = it }, folder = chatFolder)
+            if (visible.isEmpty() && videos.isEmpty()) {
                 val folderRead = chatFolder?.let { folderStatus.read(it) }
-                val next = com.tmplayer.ui.browse.emptyTabNext(section, query, filter, folderRead = folderRead)
-                EmptyNote(
+                val noneAdded = com.tmplayer.ui.browse.rememberFolderNoneAdded(chatFolder)
+                val next = com.tmplayer.ui.browse.emptyTabNext(section, query, filter, folderRead = folderRead, noneAdded = noneAdded != null)
+                // Older chats never read may hold what Unread and Archived look for: no final word yet.
+                val paging = model.paging.collectAsState().value
+                val unsure = com.tmplayer.ui.browse.emptyTabUnsure(section, query, filter, null, folderRead, paging)
+                if (videos.isEmpty() && unsure == com.tmplayer.ui.browse.EmptyTabUnsure.Older) {
+                    EmptyNote(
+                        icon = com.tmplayer.ui.browse.emptyTabIcon(section, query, filter),
+                        text = s.browseEmptyOlder,
+                        actionLabel = s.browseMoreChats,
+                        onAction = { model.loadMoreChats() },
+                    )
+                } else if (videos.isEmpty() && unsure == com.tmplayer.ui.browse.EmptyTabUnsure.Loading) {
+                    EmptyNote(icon = com.tmplayer.ui.browse.emptyTabIcon(section, query, filter), text = s.browseLoadingChats, actionLabel = null, onAction = {})
+                } else EmptyNote(
                     icon = when {
                         favouritesOnly && query.isBlank() -> TmIcons.StarOutline
                         else -> com.tmplayer.ui.browse.emptyTabIcon(section, query, filter, folder = folderRead != null)
@@ -223,6 +282,8 @@ fun ChatsPage(
                     text = when {
                         query.isNotBlank() -> s.chatsNoMatch(query)
                         favouritesOnly -> s.chatsFavouritesEmpty
+                        next == com.tmplayer.ui.browse.EmptyTabNext.AddFolder && noneAdded != null ->
+                            s.browseFolderNoneAdded(name = noneAdded.name, count = noneAdded.members.size) + "\n" + s.browseFolderNoneAddedBlurb
                         folderRead == com.tmplayer.ui.browse.FolderRead.Loading -> s.browseFolderLoading
                         folderRead == com.tmplayer.ui.browse.FolderRead.NotLoaded -> s.browseFolderNotLoaded
                         folderRead != null -> s.browseEmptyFolder
@@ -235,12 +296,17 @@ fun ChatsPage(
                         com.tmplayer.ui.browse.EmptyTabNext.SearchAllChats -> s.searchAllChats
                         com.tmplayer.ui.browse.EmptyTabNext.ReadFoldersAgain -> s.commonTryAgain
                         com.tmplayer.ui.browse.EmptyTabNext.GoToChats -> s.browseGoToChats
+                        com.tmplayer.ui.browse.EmptyTabNext.AddFolder -> s.browseAddFolder
                         com.tmplayer.ui.browse.EmptyTabNext.None -> null
                     },
+                    secondLabel = if (next == com.tmplayer.ui.browse.EmptyTabNext.AddFolder) s.pickerChooseChats else null,
+                    onSecondAction = { com.tmplayer.ui.browse.AddChatsRequest.ask() },
                     onAction = {
                         when (next) {
                             com.tmplayer.ui.browse.EmptyTabNext.SearchAllChats -> state.searchEverywhere(query)
                             com.tmplayer.ui.browse.EmptyTabNext.ReadFoldersAgain -> model.retryFolders()
+                            com.tmplayer.ui.browse.EmptyTabNext.AddFolder ->
+                                noneAdded?.let { com.tmplayer.ui.browse.addWholeFolder(state.settings, it, toast) }
                             else -> {
                                 state.chatFilter = ChatFilter.All
                                 state.chatFolder = null
@@ -256,6 +322,7 @@ fun ChatsPage(
                     nav.focus(visible.indexOfFirst { it.id == back })
                 }
                 ChatList(
+                    foot = videos,
                     chats = visible,
                     favourites = favourites,
                     listState = listState,
@@ -270,9 +337,9 @@ fun ChatsPage(
                     actions = ChatRowActions(
                         allChatsOn = !com.tmplayer.data.AddedChats.removable(addedChoice),
                         onTurnOffAll = {
-                            val whole = !model.paging.value.more && !model.paging.value.partial
+                            val whole = model.wholeList()
                             scope.launch {
-                                runCatching { state.settings.turnOffAllChats(model.everything.value, whole) }
+                                runCatchingCancellable { state.settings.turnOffAllChats(model.everything.value, whole) }
                                     .onFailure { System.err.println("Chats: turning off All chats failed: $it") }
                             }
                         },
@@ -291,7 +358,10 @@ fun ChatsPage(
                 )
             }
         }
+        }
+        }
     }
+    openSeries?.let { series -> SeriesPage(state, series, rememberSeriesWatch(state), onClose = { openSeries = null }) }
     com.tmplayer.ui.components.AskedRefreshLine(
         status = asked.status,
         onRetry = refreshChats,
@@ -309,6 +379,8 @@ internal class Choice(
     val selected: Boolean,
     /** What a screen reader says instead of [label], when the label alone is unclear. */
     val description: String? = null,
+    /** A Telegram folder's mark, drawn in [icon]'s place. */
+    val mark: com.tmplayer.data.FolderMark? = null,
     val onClick: () -> Unit,
 )
 
@@ -332,13 +404,7 @@ internal fun ChoiceChips(choices: List<Choice>, inset: androidx.compose.ui.unit.
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 // A pick cross-fades the chip into its chosen colours rather than switching them,
                 // and the chip gives a little under the press, as on the phone.
-                val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                 val scheme = MaterialTheme.colorScheme
-                val container by androidx.compose.animation.animateColorAsState(
-                    if (choice.selected) scheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent,
-                    com.tmplayer.ui.theme.Motion.standard(com.tmplayer.ui.theme.Motion.Fast),
-                    label = "chipBack",
-                )
                 val ink by androidx.compose.animation.animateColorAsState(
                     if (choice.selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
                     com.tmplayer.ui.theme.Motion.standard(com.tmplayer.ui.theme.Motion.Fast),
@@ -349,22 +415,27 @@ internal fun ChoiceChips(choices: List<Choice>, inset: androidx.compose.ui.unit.
                     com.tmplayer.ui.theme.Motion.standard(com.tmplayer.ui.theme.Motion.Fast),
                     label = "chipIcon",
                 )
-                FilterChip(
+                TmFilterChip(
                     selected = choice.selected,
                     onClick = choice.onClick,
                     label = { Text(choice.label, maxLines = 1) },
                     // The chosen chip's glyph fills in with a drop, as the bar's do.
-                    leadingIcon = { com.tmplayer.ui.components.SelectableIcon(choice.icon, selected = choice.selected, tint = glyph, size = 18.dp) },
+                    leadingIcon = {
+                        if (choice.mark != null) {
+                            com.tmplayer.ui.components.FolderMarkTile(choice.mark, 20.dp)
+                        } else {
+                            com.tmplayer.ui.components.SelectableIcon(choice.icon, selected = choice.selected, tint = glyph, size = 18.dp)
+                        }
+                    },
                     colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
-                        containerColor = container,
-                        selectedContainerColor = container,
+                        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                        selectedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
                         labelColor = ink,
                         selectedLabelColor = ink,
                         iconColor = glyph,
                         selectedLeadingIconColor = glyph,
                     ),
-                    interactionSource = press,
-                    modifier = Modifier.pressScale(press).then(
+                    modifier = Modifier.then(
                         choice.description?.let { words -> Modifier.semantics { contentDescription = words } } ?: Modifier,
                     ),
                 )
@@ -415,6 +486,8 @@ internal fun ChatList(
     /** The wide window's grid, and the surface the keyboard follows between it and the list. */
     gridState: androidx.compose.foundation.lazy.grid.LazyGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState(),
     surface: SwitchingSurface = remember(listState, gridState) { SwitchingSurface(ListSurface(listState), GridSurface(gridState, { 0 }, { Int.MAX_VALUE })) },
+    /** Full width lines under the last chat: the videos of the Chats search (CH-1). */
+    foot: List<com.tmplayer.ui.browse.FootRow> = emptyList(),
 ) {
     val more = paging.more && !paging.loading && paging.failure == null
     // A narrow window keeps the rows. A wide one has room for two or more columns of cards, so the
@@ -429,13 +502,68 @@ internal fun ChatList(
         }
         val count by rememberUpdatedState(chats.size)
         val byId = remember(chats) { chats.associateBy { it.id } }
+        // The videos under the chats (CH-1): Down from the last row goes on into them, Up comes back.
+        val footKeys = remember(foot) { foot.map { it.key }.filter { it.startsWith("videos-") && it != "videos-heading" && it != "videos-status" } }
+        val footFocus = remember { mutableMapOf<String, FocusRequester>() }
+        var footAt by remember { mutableStateOf<String?>(null) }
+        var footPending by remember { mutableStateOf<String?>(null) }
+        val scope = rememberCoroutineScope()
+        fun toFoot(key: String) {
+            footPending = key
+            // The chats, then the footer while it is there, then the foot's lines.
+            val item = count + (if (paging.loading || paging.failure != null) 1 else 0) + foot.indexOfFirst { it.key == key }
+            val shown = if (wide) gridState.layoutInfo.visibleItemsInfo.any { it.index == item } else listState.layoutInfo.visibleItemsInfo.any { it.index == item }
+            if (!shown) scope.launch { if (wide) gridState.scrollToItem(item) else listState.scrollToItem(item) }
+        }
+        val footArrows = Modifier.onPreviewKeyEvent { event ->
+            if (event.type != KeyEventType.KeyDown || event.isCtrlPressed || event.isAltPressed || event.isMetaPressed || event.isShiftPressed) {
+                return@onPreviewKeyEvent false
+            }
+            val at = footKeys.indexOf(footAt)
+            val down = event.key == Key.DirectionDown
+            val up = event.key == Key.DirectionUp
+            val columns = surface.columns().coerceAtLeast(1)
+            when {
+                down && at >= 0 -> footKeys.getOrNull(at + 1)?.let { toFoot(it) }
+                up && at > 0 -> toFoot(footKeys[at - 1])
+                up && at == 0 -> nav.focus(count - 1)
+                down && footKeys.isNotEmpty() && nav.current >= 0 && nav.current / columns == (count - 1) / columns -> toFoot(footKeys.first())
+                else -> return@onPreviewKeyEvent false
+            }
+            true
+        }
+        // With no chat matching, the search field's Down lands on the first video.
+        LaunchedEffect(nav.pending, footKeys) {
+            if (count == 0 && nav.pending == 0 && footKeys.isNotEmpty()) {
+                nav.pending = null
+                toFoot(footKeys.first())
+            }
+        }
+        val footLine: @Composable (com.tmplayer.ui.browse.FootRow) -> Unit = { row ->
+            if (row.key !in footKeys) {
+                row.content()
+            } else {
+                val focus = footFocus.getOrPut(row.key) { FocusRequester() }
+                LaunchedEffect(footPending) {
+                    if (footPending != row.key) return@LaunchedEffect
+                    val _ = runCatching { focus.requestFocus() }
+                    footPending = null
+                }
+                Box(
+                    Modifier
+                        .focusRequester(focus)
+                        .onFocusChanged { if (it.hasFocus) footAt = row.key else if (footAt == row.key) footAt = null }
+                        .focusGroup(),
+                ) { row.content() }
+            }
+        }
         val label: ((Any) -> String?)? = if (byName) ({ key -> byId[key]?.let { com.tmplayer.ui.browse.ScrollLabels.letter(it.title) } }) else null
         if (wide) {
             com.tmplayer.ui.components.LoadMoreAhead(gridState, more, onLoadMore = onMoreChats)
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(ChatCardMin),
                 state = gridState,
-                modifier = Modifier.fillMaxSize().padding(end = 12.dp).navKeys(nav) { count }.remembersRemoteItem(),
+                modifier = Modifier.fillMaxSize().fromSkeleton().padding(end = 12.dp).then(footArrows).navKeys(nav) { count }.remembersRemoteItem(),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(
                     start = pageMargin(),
                     end = pageMargin(),
@@ -459,6 +587,7 @@ internal fun ChatList(
                 if (paging.loading || paging.failure != null) {
                     item(key = "more-chats", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, contentType = "more-chats") { footer() }
                 }
+                foot.forEach { row -> item(key = row.key, span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, contentType = "foot") { footLine(row) } }
             }
             ScrollToTop(gridState)
             FastScroller(gridState, label = label) {
@@ -469,7 +598,7 @@ internal fun ChatList(
             com.tmplayer.ui.components.LoadMoreAhead(listState, more, onLoadMore = onMoreChats)
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize().padding(end = 12.dp).navKeys(nav) { count }.remembersRemoteItem(),
+                modifier = Modifier.fillMaxSize().fromSkeleton().padding(end = 12.dp).then(footArrows).navKeys(nav) { count }.remembersRemoteItem(),
                 // The row's own 12 dp inset plus this is the page margin, so the avatars line up with
                 // the heading and the chips above them. The rows sit 2 dp apart, so a hovered row and
                 // the focused one beside it never run into one block.
@@ -496,6 +625,7 @@ internal fun ChatList(
                 if (paging.loading || paging.failure != null) {
                     item(key = "more-chats", contentType = "more-chats") { footer() }
                 }
+                foot.forEach { row -> item(key = row.key, contentType = "foot") { footLine(row) } }
             }
             ScrollToTop(listState)
             // The hold to scroll handle on a long list (the letter in its bubble when listed by name),
@@ -573,6 +703,7 @@ internal fun ChatRow(
                 }
                 true
             }
+            // no-press: desktop row: hover and ripple are the recipe
             .clickable(role = Role.Button, onClick = onOpen)
             .padding(horizontal = ChatRowInset, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -622,9 +753,18 @@ private fun ChatRowMenu(
 ) {
     val s = LocalStrings.current
     @Composable
-    fun entry(label: String, key: String?, icon: ImageVector, action: () -> Unit) {
+    fun entry(label: String, key: String?, icon: ImageVector, detail: String? = null, action: () -> Unit) {
         DropdownMenuItem(
-            text = { Text(label) },
+            text = {
+                if (detail == null) {
+                    Text(label)
+                } else {
+                    Column(Modifier.widthIn(max = 280.dp).padding(vertical = 6.dp)) {
+                        Text(label)
+                        Text(detail, color = Tone.muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
             leadingIcon = { Icon(icon, contentDescription = null) },
             trailingIcon = key?.let { { Text(it, color = Tone.muted, style = MaterialTheme.typography.labelMedium) } },
             onClick = {
@@ -634,16 +774,16 @@ private fun ChatRowMenu(
         )
     }
     TmDropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        entry(s.commonOpen, s.keysEnter, TmIcons.Folder, onOpen)
+        entry(s.commonOpen, s.keysEnter, TmIcons.Folder, action = onOpen)
         entry(
             if (favourite) s.chatsUnfavourite else s.chatsFavourite,
             "S",
             if (favourite) TmIcons.Star else TmIcons.StarOutline,
-            onStar,
+            action = onStar,
         )
         // Private to this computer too: the chat leaves TMPlayer's lists, never Telegram.
         if (!actions.allChatsOn) {
-            actions.onHide?.let { hide -> entry(s.browseRemoveChat, "H", TmIcons.VisibilityOff) { hide(chat) } }
+            actions.onHide?.let { hide -> entry(s.browseRemoveChat, "H", TmIcons.VisibilityOff, s.browseRemoveChatDetailChosen) { hide(chat) } }
         } else {
             actions.onTurnOffAll?.let { off -> entry(s.browseTurnOffAllChats, "H", TmIcons.VisibilityOff) { off() } }
         }
@@ -651,7 +791,7 @@ private fun ChatRowMenu(
 }
 
 /** How far a chat row's avatar sits in from the row's own edge. */
-private val ChatRowInset = 12.dp
+internal val ChatRowInset = 12.dp
 
 /** The narrowest a chat card gets in the wide layout, and the gap between cards. */
 private val ChatCardMin = 340.dp

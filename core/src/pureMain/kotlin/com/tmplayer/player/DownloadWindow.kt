@@ -1,5 +1,7 @@
 package com.tmplayer.player
 
+import com.tmplayer.data.CacheShelf
+
 /**
  * How much of a partially downloaded Telegram file can be read right now.
  *
@@ -77,10 +79,11 @@ object DownloadWindow {
 
     /**
      * Whether coming back after [awayMs] tells TDLib the network again: away more than 30 s, and
-     * not already done within the last 30 s ([sinceLastWakeMs]). Negative input never does.
+     * not already done within the last 30 s ([sinceLastWakeMs]). Negative input never does, and
+     * neither does a line whose bytes still arrive ([flowing]): telling TDLib drops every connection.
      */
-    fun wakeNeedsReconnect(awayMs: Long, sinceLastWakeMs: Long): Boolean =
-        awayMs > WAKE_AWAY_MS && sinceLastWakeMs > WAKE_AWAY_MS
+    fun wakeNeedsReconnect(awayMs: Long, sinceLastWakeMs: Long, flowing: Boolean = false): Boolean =
+        !flowing && awayMs > WAKE_AWAY_MS && sinceLastWakeMs > WAKE_AWAY_MS
 
     const val WAKE_AWAY_MS = 30_000L
     const val NUDGE_IDLE_MS = 8_000L
@@ -101,13 +104,14 @@ object DownloadWindow {
  * downloads a range on request and leaves the rest of the file as holes, which the file system
  * keeps sparse: after a delete and a fresh start at 509 MB, the file was 549 MB long and took 40 MB
  * of disk (measured with `du` on the desktop's TDLib). So the window is bounded by asking for
- * [WINDOW_BYTES] at a time instead of the rest of the file, and moved on by a roll: delete the
- * file, ask again from just behind the read position. To the reader a roll is a seek it made to
- * itself.
+ * [WINDOW_BYTES] at a time instead of the rest of the file, and moved on by a roll: ask again from
+ * just behind the read position. To the reader a roll is a seek it made to itself. What earlier
+ * requests brought stays on the disk up to a budget that grows with the free space ([keepBudget]);
+ * only past it, or with no room left, is the file deleted first.
  *
- * The bytes on disk are tracked as the ranges asked for since the last delete, which can only
- * overstate them: TDLib keeps a range it was moved away from, which is why a seek far away has to
- * delete first, too.
+ * The bytes on disk are tracked as TDLib's own count of them, or without one as the ranges asked
+ * for since the last delete, which can only overstate them: TDLib keeps a range it was moved away
+ * from, which is why far seeks add up and in the end delete.
  *
  * Pure, so the roll and the budget are tested without TDLib.
  */
@@ -134,6 +138,9 @@ object LowStorageWindow {
      * index) do not cost the start of the film.
      */
     const val SLACK_BYTES = 16L * 1024 * 1024
+
+    /** The most a played file may hold, however much is free. */
+    const val MAX_KEEP_BYTES = 1536L * 1024 * 1024
 
     /** One stretch of the file asked for, bytes `[start, end)`. */
     data class Range(val start: Long, val end: Long) {
@@ -209,7 +216,9 @@ object LowStorageWindow {
         val here = held.firstOrNull { offset >= it.start && offset < it.end }
         if (here != null) {
             val spare = (budget - counted(held, indexStart, size)).coerceAtLeast(0)
-            val shortEnd = if (size > 0) minOf(size, here.end + spare) else here.end + spare
+            // Never more than a window in one request: ranges merged by many seeks can run for
+            // gigabytes, of which only scraps are on the disk.
+            val shortEnd = minOf(if (size > 0) minOf(size, here.end + spare) else here.end + spare, offset + window)
             if (shortEnd - offset > ROLL_MARGIN_BYTES) {
                 return Request(shortEnd - offset, deleteFirst = false, ranges = merge(held + Range(offset, shortEnd)))
             }
@@ -218,26 +227,93 @@ object LowStorageWindow {
     }
 
     /**
-     * What a played file may hold on disk before a delete is allowed again: twice the window and
-     * the slack. Under it a roll or seek keeps what is held; over it the old delete and restart
-     * is the only way to stay inside the disk Low storage mode exists for.
+     * What a played file may hold on disk before a delete is allowed again. Under it a roll or
+     * seek keeps what is held; over it the old delete and restart is the only way.
+     *
+     * Half of what the file could ever have, which is the [free] space and what it [held] already
+     * less the headroom kept clear ([CacheShelf.HEADROOM_BYTES]), at most [MAX_KEEP_BYTES] and
+     * never under twice the window and the slack, which is also the answer with no figure for
+     * [free]. The sum of the two stays the same while the file grows, so the budget does not move
+     * under the file it judges. The budget alone does not keep the headroom clear: [room] does.
      */
-    fun keepBudget(window: Long): Long = 2 * window + SLACK_BYTES
+    fun keepBudget(window: Long, held: Long = 0, free: Long? = null): Long {
+        val least = 2 * window.coerceIn(0, MAX_KEEP_BYTES) + SLACK_BYTES
+        if (free == null || free < 0) return least
+        val own = held.coerceAtLeast(0)
+        val all = if (own > Long.MAX_VALUE - free) Long.MAX_VALUE else own + free
+        return maxOf(least, minOf(MAX_KEEP_BYTES, (all - CacheShelf.HEADROOM_BYTES) / 2))
+    }
 
     /**
-     * [plan] for a file that is being played: it asks for a delete only when the ranges held pass
-     * [keepBudget]. Below that, what would have been a delete and restart (a roll, a seek past the
-     * window) goes out as a plain request from [offset] with the old ranges kept, so the stretch
-     * being read is not thrown away under the player (RZ9D and RAYD logs, 2026-12-21: "deleting
-     * file ... to restart" 6 s after start). The disk is thus bounded by [keepBudget] plus one
-     * window, not by the film.
+     * What the disk says at the moment of a request, null where it cannot be told.
+     *
+     * @property held the bytes of the file really on the disk (TDLib's downloaded size).
+     * @property free what the volume has left.
+     * @property ready the bytes already there in one stretch from the requested offset on.
      */
-    fun planKeeping(ranges: List<Range>, offset: Long, size: Long, window: Long, roll: Boolean = false, indexStart: Long = NO_INDEX): Request {
-        val asked = plan(ranges, offset, size, window, roll, indexStart)
-        if (!asked.deleteFirst) return asked
-        if (bytes(ranges) + asked.limit > keepBudget(window)) return asked
-        return Request(asked.limit, deleteFirst = false, ranges = merge(ranges + Range(offset, offset + asked.limit)))
+    data class Disk(val held: Long? = null, val free: Long? = null, val ready: Long = 0) {
+        /** What a request for [limit] bytes can add to the disk. */
+        fun fresh(limit: Long): Long = limit - ready.coerceIn(0, limit)
     }
+
+    /**
+     * The new bytes a request may add: up to [keepBudget] held, and while that leaves the free
+     * space kept clear ([CacheShelf.HEADROOM_BYTES]) alone. Whatever the disk says, up to
+     * [MIN_WINDOW_BYTES] may be held, or a disk already under that line could play nothing.
+     */
+    fun room(window: Long, held: Long, free: Long?): Long {
+        val budget = keepBudget(window, held, free) - held.coerceAtLeast(0)
+        if (free == null || free < 0) return budget.coerceAtLeast(0)
+        return minOf(budget, maxOf(free - CacheShelf.HEADROOM_BYTES, MIN_WINDOW_BYTES - held)).coerceAtLeast(0)
+    }
+
+    /**
+     * [plan] for a file that is being played: it deletes only when there is no room ([room]) for
+     * what the request would add and none can be made another way. Otherwise what would have been
+     * a delete and restart (a roll, a seek past the window) goes out as a plain request from
+     * [offset] with what is held kept, so the stretch being read is not thrown away under the
+     * player (RZ9D and RAYD logs, 2026-12-21: "deleting file ... to restart" 6 s after start).
+     *
+     * With no room for all of it, the request is cut to what is there from [offset] plus the room,
+     * not deleted for: when [READY_BYTES] are there already, or when [plan] asked for no delete
+     * and at least that much new fits. A delete frees the file, and the request after it asks for
+     * no more than then fits.
+     *
+     * [Disk.held] counts and not the ranges: each far seek asks for a whole window and may fetch a
+     * few megabytes of it, and counting the asked ranges deleted the file at the second far seek.
+     * With no figure (null, or nothing above 0) the ranges stand in, which can only overstate, so
+     * they only ever turn down what [plan] would delete for.
+     *
+     * The ranges answered end where this request ends ([asked]), so that the window rolls there.
+     */
+    fun planKeeping(ranges: List<Range>, offset: Long, size: Long, window: Long, roll: Boolean = false, indexStart: Long = NO_INDEX, disk: Disk = Disk()): Request {
+        val plain = plan(ranges, offset, size, window, roll, indexStart)
+        val held = disk.held?.takeIf { it > 0 } ?: if (plain.deleteFirst) bytes(ranges) else 0
+        val room = room(window, held, disk.free)
+        fun keeping(limit: Long) = Request(limit, deleteFirst = false, ranges = asked(ranges, Range(offset, offset + limit)))
+        if (disk.fresh(plain.limit) <= room) return keeping(plain.limit)
+        if (disk.ready >= READY_BYTES || (!plain.deleteFirst && room >= READY_BYTES)) {
+            return keeping(minOf(plain.limit, disk.ready.coerceAtLeast(0) + room))
+        }
+        // The delete gives back what is really held, so the room is judged by the disk without it.
+        // What the ranges only stand in for is not on the disk and gives nothing back.
+        val real = disk.held?.coerceAtLeast(0) ?: 0
+        val freed = disk.free?.takeIf { it >= 0 }?.let { if (real > Long.MAX_VALUE - it) Long.MAX_VALUE else it + real }
+        val limit = minOf(plain.limit, room(window, 0, freed)).coerceAtLeast(1)
+        return Request(limit, deleteFirst = true, ranges = listOf(Range(offset, offset + limit)))
+    }
+
+    /**
+     * [ranges] with [wanted] asked for: a stretch [wanted] runs into is cut where [wanted] ends.
+     * Ranges merged by earlier seeks reach far past what this request fetches, and a range that
+     * claims more than was asked never rolls, so playback waited at its end.
+     */
+    private fun asked(ranges: List<Range>, wanted: Range): List<Range> = merge(
+        merge(ranges).map { if (it.start <= wanted.end && it.end > wanted.end) Range(it.start, wanted.end) else it } + wanted,
+    )
+
+    /** Enough on the disk from a request's offset to play from while nothing new fits. */
+    const val READY_BYTES = 8L * 1024 * 1024
 
     /**
      * Whether reading at [position] should roll the window on now.
@@ -300,11 +376,17 @@ object LowStorageWindow {
     }
 
     /**
-     * Whether a probe of `[start, end)` (a small fetch of its own, see `TdByteWindow`) still keeps
-     * what [ranges] hold within the window and its slack, the known index aside ([counted]).
+     * Whether a probe of `[start, end)` (a small fetch of its own, see `TdByteWindow`) keeps the
+     * disk within its limit: by what is really held and free, as [planKeeping] judges, or with no
+     * figure held by what [ranges] ask for, within the window and its slack, the known index aside
+     * ([counted]).
      */
-    fun probeFits(ranges: List<Range>, start: Long, end: Long, size: Long, window: Long, indexStart: Long = NO_INDEX): Boolean =
-        counted(ranges + indexRange(start, end, size, indexStart), indexStart, size) <= window + SLACK_BYTES
+    fun probeFits(ranges: List<Range>, start: Long, end: Long, size: Long, window: Long, indexStart: Long = NO_INDEX, disk: Disk = Disk()): Boolean {
+        val fresh = disk.fresh((end - start).coerceAtLeast(0))
+        val held = disk.held?.takeIf { it > 0 }
+        if (fresh > 0 && fresh > room(window, held ?: 0, disk.free)) return false
+        return held != null || counted(ranges + indexRange(start, end, size, indexStart), indexStart, size) <= window + SLACK_BYTES
+    }
 
     /**
      * The range held for `[start, end)` read as an index: up to the end of the file when it lies

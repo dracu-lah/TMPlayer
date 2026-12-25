@@ -13,28 +13,35 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.vectorResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tmplayer.R
 import com.tmplayer.data.ChatGate
-import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.FormatFacts
 import com.tmplayer.data.LowEndProbe
 import com.tmplayer.data.PlayerEngine
+import com.tmplayer.data.SettingsStore
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.player.EngineAdvice
 import com.tmplayer.player.EngineAdvisor
 import com.tmplayer.player.EngineAvailability
+import com.tmplayer.player.EngineChoice
 import com.tmplayer.player.EngineCrashWatch
 import com.tmplayer.player.EngineDevice
 import com.tmplayer.player.EngineHistory
 import com.tmplayer.player.EngineInput
-import com.tmplayer.player.EngineChoice
 import com.tmplayer.player.EngineOptions
 import com.tmplayer.player.ExternalPlay
 import com.tmplayer.player.InstalledPlayers
 import com.tmplayer.player.PlayerChoice
 import com.tmplayer.player.RangeChoice
+import com.tmplayer.player.ScreenOrientation
 import com.tmplayer.player.ToneMapChoice
 import com.tmplayer.player.TunneledMode
+import com.tmplayer.player.VideosOpen
 import com.tmplayer.ui.components.ChoiceLine
 import com.tmplayer.ui.components.ChoiceList
 import com.tmplayer.ui.components.ChoiceSheet
@@ -64,6 +71,10 @@ internal fun LazyListScope.playerRows(
      */
     vlcShown: Boolean,
     onToggleAdvanced: () -> Unit,
+    /** Titles of the folded rows [advancedRows] draws that are not at their defaults. */
+    changedAbove: List<String> = emptyList(),
+    /** Rows of the screen's own that are folded into Advanced, first in it. */
+    advancedRows: LazyListScope.() -> Unit = {},
     /** The decoder, beside the engine it is part of. */
     decoderRow: LazyListScope.() -> Unit,
 ) {
@@ -88,14 +99,17 @@ internal fun LazyListScope.playerRows(
     // switch that changed nothing (U20). Its key is still read for old backups.
     item {
         val s = LocalStrings.current
+        // Closed over a setting the viewer changed, the row names it: nothing hides without a sign.
+        val changed = changedAbove + changedPlayer(settings, touch)
         ActionRow(
             title = s.settingsAdvanced,
-            subtitle = s.settingsAdvancedDetail,
+            subtitle = if (advancedOpen || changed.isEmpty()) s.settingsAdvancedDetail else s.settingsFoldChanged(changed.joinToString(", ")),
             icon = if (advancedOpen) TmIcons.ChevronUp else TmIcons.ChevronDown,
             onClick = onToggleAdvanced,
         )
     }
     if (!advancedOpen) return
+    advancedRows()
     // The television's own: frame-rate matching (Android 12 and later, where the display can be
     // asked) and tunneled playback. Not drawn on a phone, which has neither.
     if (!touch && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -202,6 +216,26 @@ internal fun LazyListScope.playerRows(
             },
             onWrap = { scope.launch { settings.setPictureRange(ranges.first()) } },
         )
+    }
+}
+
+/** The titles of Advanced's own rows that are not at their defaults, as the rows are drawn here. */
+@Composable
+private fun changedPlayer(settings: SettingsStore, touch: Boolean): List<String> {
+    val s = LocalStrings.current
+    val matching by settings.frameRateMatching.collectAsStateWithLifecycle(initialValue = true)
+    val tunneled by settings.tunneledMode.collectAsStateWithLifecycle(initialValue = TunneledMode.Auto)
+    val passthrough by settings.audioPassthrough.collectAsStateWithLifecycle(initialValue = true)
+    val stats by settings.playbackStats.collectAsStateWithLifecycle(initialValue = false)
+    val tone by settings.pictureToneMapping.collectAsStateWithLifecycle(initialValue = ToneMapChoice.Auto)
+    val range by settings.pictureRange.collectAsStateWithLifecycle(initialValue = RangeChoice.Auto)
+    return buildList {
+        if (!touch && !matching && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) add(s.settingsFrameRateMatching)
+        if (!touch && tunneled != TunneledMode.Auto) add(s.settingsTunneled)
+        if (!touch && !passthrough) add(s.settingsAudioPassthrough)
+        if (stats) add(s.settingsPlaybackStats)
+        if (tone != ToneMapChoice.Auto) add(s.settingsPictureTone)
+        if (range != RangeChoice.Auto) add(s.settingsPictureRange)
     }
 }
 
@@ -346,7 +380,7 @@ private fun EngineRow(settings: SettingsStore) {
     var open by rememberSaveable { mutableStateOf(false) }
     val vlc = EngineAvailability.vlcOffered
     val advice by produceState(initialValue = recommend(context, vlc, EngineHistory.None), vlc) {
-        val history = runCatching { settings.engineHistoryNow() }.getOrDefault(EngineHistory.None)
+        val history = runCatchingCancellable { settings.engineHistoryNow() }.getOrDefault(EngineHistory.None)
         value = recommend(context, vlc, history)
     }
     val recommended = s.settingsEngineRecommendedShort(engine = s.adviceEngineName(advice.engine))
@@ -412,4 +446,55 @@ private fun com.tmplayer.i18n.Strings.engineDetail(engine: EngineChoice): String
     EngineChoice.Automatic -> settingsEngineAutomaticDetail
     EngineChoice.ExoPlayer -> settingsEngineExoplayerDetail
     EngineChoice.Vlc -> settingsEngineVlcDetail
+}
+
+/** Whether "Videos open" does anything here: not on a television, a shared window or a large screen from Android 16. */
+@Composable
+internal fun videosOpenOffered(touch: Boolean): Boolean {
+    val activity = LocalContext.current as? android.app.Activity
+    return ScreenOrientation.honoured(
+        tv = !touch,
+        smallestWidthDp = LocalConfiguration.current.smallestScreenWidthDp,
+        multiWindow = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && activity?.isInMultiWindowMode == true,
+        sdk = Build.VERSION.SDK_INT,
+    )
+}
+
+private fun com.tmplayer.i18n.Messages.videosOpenLabel(value: VideosOpen): String = when (value) {
+    VideosOpen.Sideways -> settingsVideosOpenSideways
+    VideosOpen.Follow -> settingsVideosOpenFollow
+    VideosOpen.Upright -> settingsVideosOpenUpright
+}
+
+@Composable
+internal fun VideosOpenRow(current: VideosOpen, onClick: () -> Unit) {
+    val s = LocalStrings.current
+    ActionRow(
+        title = s.settingsVideosOpen,
+        subtitle = s.videosOpenLabel(current),
+        icon = ImageVector.vectorResource(R.drawable.ic_rotate_auto),
+        onClick = onClick,
+    )
+}
+
+@Composable
+internal fun VideosOpenSheet(current: VideosOpen, onPick: (VideosOpen) -> Unit, onClose: () -> Unit) {
+    val s = LocalStrings.current
+    val focus = remember { FocusRequester() }
+    ChoiceSheet(title = s.settingsVideosOpen, note = s.settingsVideosOpenDetail, onDismiss = onClose, onClose = onClose) {
+        ChoiceList {
+            VideosOpen.entries.forEach { value ->
+                val selected = value == current
+                ChoiceLine(
+                    title = s.videosOpenLabel(value),
+                    selected = selected,
+                    modifier = if (selected) Modifier.focusRequester(focus) else Modifier,
+                ) {
+                    onPick(value)
+                    onClose()
+                }
+            }
+        }
+        FocusOnOpen(focus)
+    }
 }

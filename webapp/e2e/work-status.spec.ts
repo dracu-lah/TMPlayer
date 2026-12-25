@@ -130,5 +130,11 @@ test('a toast slides in under the default motion', async ({ page, context }) => 
     await page.locator('.reach-banner').getByRole('button', { name: 'Retry' }).click()
     const toast = page.locator('.toast')
     await expect(toast).toContainText('Trying again')
-    expect(await toast.evaluate((el) => getComputedStyle(el).animationName)).toBe('toast-in')
+    // A transition (MS-1), so a new toast in the middle of a fade turns it round.
+    const slide = await toast.evaluate((el) => {
+        const css = getComputedStyle(el)
+        return { moves: css.transitionProperty, seconds: Math.max(...css.transitionDuration.split(',').map(parseFloat)) }
+    })
+    expect(slide.moves).toContain('translate')
+    expect(slide.seconds).toBeGreaterThan(0)
 })

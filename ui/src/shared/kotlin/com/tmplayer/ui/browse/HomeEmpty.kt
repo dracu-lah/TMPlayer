@@ -1,5 +1,11 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import com.tmplayer.ui.components.EmptyArt
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.icons.TmIcons
@@ -109,10 +116,23 @@ fun FirstVideoCard(
  * ([AddedMode.Picked]), "Nothing to show from your chosen chats yet" with the way to
  * [AddChatsRequest] (ON-15): the forwarding advice would contradict the choice just made. The
  * phone, the television and the desktop all draw this one.
+ *
+ * With [allWatched] (Hide watched left nothing to show) it says so instead, with the way to Home's
+ * settings ([onSettings]): an account full of watched videos is no first run.
  */
 @Composable
-fun HomeEmptyCard(onOpenSaved: () -> Unit, modifier: Modifier = Modifier, focus: FocusRequester? = null) {
+fun HomeEmptyCard(
+    onOpenSaved: () -> Unit,
+    modifier: Modifier = Modifier,
+    focus: FocusRequester? = null,
+    allWatched: Boolean = false,
+    onSettings: () -> Unit = {},
+) {
     val s = com.tmplayer.ui.i18n.LocalStrings.current
+    if (allWatched) {
+        HomeNoticeCard(s.seriesAllWatched, s.settingsHomeHideWatchedOn, onSettings, modifier, focus)
+        return
+    }
     val picked = com.tmplayer.data.AddedChats.choice.collectAsState().value.mode == com.tmplayer.data.AddedMode.Picked
     if (picked) {
         FirstVideoCard(
@@ -238,6 +258,13 @@ fun FavouritesHintCard(
 @Composable
 fun HomeOffCard(onSettings: () -> Unit, modifier: Modifier = Modifier, focus: FocusRequester? = null) {
     val s = com.tmplayer.ui.i18n.LocalStrings.current
+    HomeNoticeCard(s.homeOffTitle, s.homeOffBody, onSettings, modifier, focus)
+}
+
+/** Why Home is empty, and the way to Home's settings. */
+@Composable
+private fun HomeNoticeCard(title: String, body: String, onSettings: () -> Unit, modifier: Modifier, focus: FocusRequester?) {
+    val s = com.tmplayer.ui.i18n.LocalStrings.current
     val touch = isTouch()
     Column(
         modifier
@@ -251,19 +278,19 @@ fun HomeOffCard(onSettings: () -> Unit, modifier: Modifier = Modifier, focus: Fo
     ) {
         EmptyArt(TmIcons.Home, size = if (touch) 72.dp else 88.dp)
         Text(
-            s.homeOffTitle,
+            title,
             style = (if (touch) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineMedium)
                 .copy(fontWeight = FontWeight.Bold),
             color = Tone.text,
             textAlign = TextAlign.Center,
         )
         Text(
-            s.homeOffBody,
+            body,
             style = if (touch) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleMedium,
             color = Tone.muted,
             textAlign = TextAlign.Center,
         )
-        HeroPill(label = s.homeOpenSettings, onClick = onSettings, focus = focus, icon = TmIcons.Settings, modifier = Modifier.padding(top = 4.dp))
+        HeroPill(label = s.homeEdit, onClick = onSettings, focus = focus, icon = TmIcons.Settings, modifier = Modifier.padding(top = 4.dp))
     }
 }
 
@@ -321,17 +348,132 @@ private fun IconChip(icon: androidx.compose.ui.graphics.vector.ImageVector, size
  * remote reaches them like any other button (Down from the last row, Left and Right between them).
  */
 @Composable
-fun KeepPlaceCard(onYes: () -> Unit, onNotNow: () -> Unit, start: Dp, end: Dp, modifier: Modifier = Modifier, focus: FocusRequester? = null) {
+fun KeepPlaceCard(
+    onYes: () -> Unit,
+    onNotNow: () -> Unit,
+    start: Dp,
+    end: Dp,
+    modifier: Modifier = Modifier,
+    focus: FocusRequester? = null,
+    /** Another device already syncs: the card asks to use it here. */
+    found: Boolean = false,
+    /** The other device's chosen chats, one press ([KeepPlaceCardState.useOffer]). */
+    offer: com.tmplayer.data.SyncChats? = null,
+    onUseOffer: () -> Unit = {},
+    /** Called once the card has stood on screen for [SEEN_AFTER_MS]. */
+    onSeen: () -> Unit = {},
+) {
     val s = com.tmplayer.ui.i18n.LocalStrings.current
+    val from = offer?.device?.ifBlank { s.syncplaceConflictOtherDevice }.orEmpty()
+    val offerText = when {
+        offer == null -> null
+        offer.all -> s.syncplaceOfferAll(from)
+        offer.ids.isNotEmpty() -> s.syncplaceOfferChats(offer.ids.size, from)
+        else -> s.syncplaceOfferFolders(from)
+    }
+    var onScreen by remember { mutableStateOf(false) }
+    LaunchedEffect(onScreen) {
+        if (!onScreen) return@LaunchedEffect
+        kotlinx.coroutines.delay(SEEN_AFTER_MS)
+        onSeen()
+    }
+    HomeAskCard(
+        icon = TmIcons.History,
+        title = if (found) s.syncplaceCardFoundTitle else s.syncplaceCardTitle,
+        body = s.syncplaceCardBody,
+        hint = s.syncplaceCardHint,
+        yes = s.syncplaceCardYes,
+        no = s.syncplaceCardNo,
+        onYes = onYes,
+        onNo = onNotNow,
+        start = start,
+        end = end,
+        leaveTo = androidx.compose.ui.focus.FocusDirection.Up,
+        // Composed is not seen: at least half of it has to be inside the window.
+        modifier = modifier.onGloballyPositioned { onScreen = it.boundsInWindow().height >= it.size.height / 2f && it.size.height > 0 },
+        focus = focus,
+        extra = offerText?.let { text -> { leave -> OfferRow(text, tv = !isTouch(), onUse = { leave(); onUseOffer() }) } },
+    )
+}
+
+internal const val SEEN_AFTER_MS = 1_000L
+
+/**
+ * Home's card on a weak device: animations are all on, and it may run smoother with them reduced.
+ * Either button ends it; the remote goes on to the row under it.
+ */
+@Composable
+fun EffectsCard(onReduce: () -> Unit, onNotNow: () -> Unit, start: Dp, end: Dp, modifier: Modifier = Modifier) {
+    val s = com.tmplayer.ui.i18n.LocalStrings.current
+    HomeAskCard(
+        icon = TmIcons.Frames,
+        title = s.settingsEffectsCardTitle,
+        body = s.settingsEffectsCardBody,
+        hint = null,
+        yes = s.settingsEffects,
+        no = s.settingsEffectsCardNo,
+        onYes = onReduce,
+        onNo = onNotNow,
+        start = start,
+        end = end,
+        leaveTo = androidx.compose.ui.focus.FocusDirection.Down,
+        modifier = modifier,
+    )
+}
+
+/**
+ * [EffectsCard] wired to [settings]: "Reduce animations" turns the switch on, "Not now" keeps what is
+ * set; either ends the card for good. "Reduce animations" also dismisses it, so a
+ * reset of the Appearance settings does not bring it back.
+ */
+@Composable
+fun EffectsCard(settings: com.tmplayer.data.SettingsStore, start: Dp, end: Dp, modifier: Modifier = Modifier) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    EffectsCard(
+        onReduce = {
+            scope.launch {
+                // Writing the choice takes the card off the page, and this scope with it.
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                    settings.setEffects(com.tmplayer.data.Effects.reducing(true))
+                    settings.dismissCard(com.tmplayer.data.CardIds.EFFECTS_WEAK)
+                }
+            }
+        },
+        onNotNow = { scope.launch { settings.dismissCard(com.tmplayer.data.CardIds.EFFECTS_WEAK) } },
+        start = start,
+        end = end,
+        modifier = modifier,
+    )
+}
+
+/** A notice card on Home with two answers, shared by [KeepPlaceCard] and [EffectsCard]. */
+@Composable
+private fun HomeAskCard(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    body: String,
+    hint: String?,
+    yes: String,
+    no: String,
+    onYes: () -> Unit,
+    onNo: () -> Unit,
+    start: Dp,
+    end: Dp,
+    leaveTo: androidx.compose.ui.focus.FocusDirection,
+    modifier: Modifier = Modifier,
+    focus: FocusRequester? = null,
+    /** A further answer under the two buttons; [leave] moves the remote off the card first. */
+    extra: (@Composable (leave: () -> Unit) -> Unit)? = null,
+) {
     val touch = isTouch()
     // The card goes the moment a button is pressed; the remote or the keyboard must not be on it
     // then, or focus is lost with it. It moves up to the row above first (or is let go of).
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     fun leave() {
-        if (!focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Up)) focusManager.clearFocus()
+        if (!focusManager.moveFocus(leaveTo)) focusManager.clearFocus()
     }
-    val yes = { leave(); onYes() }
-    val notNow = { leave(); onNotNow() }
+    val pressYes = { leave(); onYes() }
+    val pressNo = { leave(); onNo() }
     Column(
         modifier
             .fillMaxWidth()
@@ -342,38 +484,41 @@ fun KeepPlaceCard(onYes: () -> Unit, onNotNow: () -> Unit, start: Dp, end: Dp, m
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (touch) 14.dp else 18.dp)) {
-            IconChip(TmIcons.History, size = if (touch) 36.dp else 44.dp)
+            IconChip(icon, size = if (touch) 36.dp else 44.dp)
             Text(
-                s.syncplaceCardTitle,
+                title,
                 style = (if (touch) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge).copy(fontWeight = FontWeight.SemiBold),
                 color = Tone.text,
                 modifier = Modifier.weight(1f),
             )
         }
         Text(
-            s.syncplaceCardBody,
+            body,
             style = if (touch) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
             color = Tone.muted,
         )
-        Text(
-            s.syncplaceCardHint,
-            style = if (touch) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
-            color = Tone.muted,
-        )
+        if (hint != null) {
+            Text(
+                hint,
+                style = if (touch) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
+                color = Tone.muted,
+            )
+        }
         // Stacked and as wide as the card where it is narrow (a phone upright); side by side where
         // there is room (a television, the desktop, a phone on its side).
         androidx.compose.foundation.layout.BoxWithConstraints {
             if (maxWidth < 480.dp) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HeroPill(label = s.syncplaceCardYes, onClick = yes, stretch = true, focus = focus, icon = TmIcons.Check)
-                    HeroPill(label = s.syncplaceCardNo, onClick = notNow, stretch = true, icon = null, calm = true)
+                    HeroPill(label = yes, onClick = pressYes, stretch = true, focus = focus, icon = TmIcons.Check)
+                    HeroPill(label = no, onClick = pressNo, stretch = true, icon = null, calm = true)
                 }
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    HeroPill(label = s.syncplaceCardYes, onClick = yes, focus = focus, icon = TmIcons.Check)
-                    HeroPill(label = s.syncplaceCardNo, onClick = notNow, icon = null, calm = true)
+                    HeroPill(label = yes, onClick = pressYes, focus = focus, icon = TmIcons.Check)
+                    HeroPill(label = no, onClick = pressNo, icon = null, calm = true)
                 }
             }
         }
+        extra?.invoke(::leave)
     }
 }

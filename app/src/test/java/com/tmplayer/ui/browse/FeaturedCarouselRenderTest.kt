@@ -157,7 +157,7 @@ class FeaturedCarouselRenderTest {
             ) {
                 BoxWithConstraints(Modifier.fillMaxSize().background(Tone.background)) {
                     val under = 24.dp
-                    val height = if (tv) TV_FEATURED_HEIGHT else featuredHeight(maxWidth, maxHeight - under) + under
+                    val height = if (tv) tvFeaturedHeight(540.dp) else featuredHeight(maxWidth, maxHeight - under) + under
                     Column(Modifier.fillMaxSize()) {
                       if (tv) {
                         // The television's carousel: no status bar, a fixed height.
@@ -386,7 +386,9 @@ class FeaturedCarouselRenderTest {
             val px = bitmap.getPixel(x, y)
             return (0.2126f * Color.red(px) + 0.7152f * Color.green(px) + 0.0722f * Color.blue(px)) / 255f
         }
-        assertTrue("top of light art stays clean with no top shadow (lum=${lum(2)})", lum(2) >= 0.85f)
+        // The one shade is behind the status icons ([HeroStatusShade], 24 dp here as in [compose]).
+        val clear = (26f * density).toInt()
+        assertTrue("light art stays clean below the status bar (lum=${lum(clear)})", lum(clear) >= 0.85f)
         for (y in 0 until top48Px) {
             val step = kotlin.math.abs(lum(y + 1) - lum(y))
             assertTrue("hard alpha step $step between y=$y and y=${y + 1}", step <= 0.05f)

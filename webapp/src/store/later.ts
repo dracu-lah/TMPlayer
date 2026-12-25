@@ -1,7 +1,8 @@
 // Watch later: the video itself is kept, so the list draws without asking Telegram.
 import { createSignal } from 'solid-js'
 import type { VideoItem } from '../tg/types'
-import { all, id, remove, write } from './kv'
+import { undoTimes } from '../sync/undo'
+import { all, id, remove, removedAt, write } from './kv'
 
 export interface Later {
     item: VideoItem
@@ -87,13 +88,15 @@ export async function removeLater(keys: readonly string[] | null): Promise<Later
     return gone
 }
 
-/** Undo for `removeLater`: the same lines back, with the times they had. */
-export function restoreLater(lines: readonly Later[]) {
+/** Undo for `removeLater`: the same lines back, dated by `undoTimes` (`syncedAt`). */
+export async function restoreLater(lines: readonly Later[], syncedAt = 0) {
+    const removed = await Promise.all(lines.map((l) => removedAt(`later:${laterId(l)}`)))
+    const times = undoTimes(lines.map((l, i) => ({ time: l.time, removedAt: removed[i] })), syncedAt, Date.now())
     const next = new Set(laterIds())
-    for (const l of lines) {
+    lines.forEach((l, i) => {
         const key = laterId(l)
         next.add(key)
-        write(`later:${key}`, l)
-    }
+        write(`later:${key}`, { ...l, time: times[i] })
+    })
     setLaterIds(next)
 }

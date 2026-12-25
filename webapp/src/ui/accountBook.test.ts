@@ -49,6 +49,7 @@ import {
     writeBook,
     type Book,
 } from './accountBook.ts'
+import * as B from './accountBook.ts'
 
 const crypto = globalThis.crypto
 let seed = 1
@@ -182,7 +183,7 @@ test('a stored book that does not hold up is the adopted profile alone', () => {
 test('one bad profile in the book is left out, the rest stand', () => {
     const good = added(added(defaultBook()))
     const raw = JSON.parse(writeBook(good))
-    raw.profiles.splice(1, 0, { id: 'BAD!', name: 1 }, { id: good.profiles[1].id }, { id: 'qqqqqq', userId: -5 }, { id: 'pppppp', pin: { salt: 1 } })
+    raw.profiles.splice(1, 0, { id: 'BAD!', name: 1 }, { id: good.profiles[1].id }, { id: 7 }, { name: 'no id' })
     raw.active = 'nope'
     const back = readBook(JSON.stringify(raw))
     assert.deepEqual(back.profiles.map((p) => p.id), good.profiles.map((p) => p.id))
@@ -452,4 +453,93 @@ test('a tab hidden for more than a minute locks its PIN profile again', async ()
     assert.ok(relockDue(book, locked, 1_000_000, 1_000_000 + RELOCK_HIDDEN_MS + 1))
     // A profile with no PIN has nothing to lock.
     assert.ok(!relockDue(book, ADOPTED, 0, 10 * RELOCK_HIDDEN_MS))
+})
+
+// ---- A damaged PIN locks (forgotten-pin.md, W1) ----
+
+const storedBook = (...profiles: unknown[]) => JSON.stringify({ v: 1, profiles, active: 'main' })
+const GOOD_PIN = { salt: 'c2FsdHNhbHQ=', hash: 'aGFzaGhhc2hoYXNoaGFzaA==', rounds: 2000 }
+
+test('a damaged stored PIN stays locked: it never opens the profile', async () => {
+    const damaged: unknown[] = [{ ...GOOD_PIN, rounds: 5 }, 'x', '', 0, 1234, false, true, [], {}, { salt: 'c2FsdHNhbHQ=' }, { ...GOOD_PIN, hash: 7 }, { ...GOOD_PIN, rounds: 2_000_000_000 }]
+    for (const pin of damaged) {
+        const book = B.readBook(storedBook({ id: 'main', name: 'Dana', userId: 1, pin }))
+        const label = JSON.stringify(pin)
+        assert.ok(book.profiles[0].pin, label)
+        assert.equal(book.profiles[0].name, 'Dana', label)
+        assert.ok(B.pickerAtLaunch(book), label)
+        assert.ok(!B.mayOpen(book, 'main', null), label)
+        for (const guess of ['0000', '1234', '9999']) {
+            const answer = await B.checkPin(book, 'main', guess, 0, globalThis.crypto)
+            assert.ok(!('ok' in answer && answer.ok), `${label} ${guess}`)
+        }
+        // Written back and read again it is locked still.
+        assert.ok(B.readBook(B.writeBook(book)).profiles[0].pin, label)
+    }
+})
+
+test('a damaged PIN beside another profile, and a damaged field beside a good PIN, keep the PIN', () => {
+    const two = B.readBook(storedBook({ id: 'main', pin: { ...GOOD_PIN, rounds: 5 } }, { id: 'abc123', name: 'Robin', userId: 2 }))
+    assert.deepEqual(two.profiles.map((p) => [p.id, !!p.pin]), [['main', true], ['abc123', false]])
+    for (const change of [{ userId: 'x' }, { userId: -1 }, { name: 'n'.repeat(500) }, { name: 7 }, { state: 'gone' }, { fails: -3 }, { lockedUntil: 'soon' }, { added: null }]) {
+        const book = B.readBook(storedBook({ id: 'main', name: 'Dana', userId: 1, pin: GOOD_PIN, ...change }))
+        assert.deepEqual(book.profiles[0].pin, GOOD_PIN, JSON.stringify(change))
+    }
+    assert.equal(B.readBook(storedBook({ id: 'main', userId: 'x', pin: GOOD_PIN })).profiles[0].userId, null)
+})
+
+test('someone who never set a PIN is not locked out by old or damaged values', () => {
+    const none = [{ id: 'main' }, { id: 'main', pin: null }, { id: 'main', name: 7, userId: 'x', state: 'gone', fails: -1, lockedUntil: 'x', added: 'x' }]
+    for (const entry of none) {
+        const book = B.readBook(storedBook(entry))
+        assert.equal(book.profiles[0].pin, null, JSON.stringify(entry))
+        assert.ok(B.mayOpen(book, 'main', null))
+        assert.ok(!B.pickerAtLaunch(book))
+    }
+    // An entry with no usable id is still left out.
+    assert.deepEqual(B.readBook(storedBook({ id: '../x', pin: GOOD_PIN }, { name: 'n' }, 7, null)), B.defaultBook())
+})
+
+// ---- "Forgot the PIN?": whether two-step verification was on (forgotten-pin.md) ----
+
+test('the two-step note: missing or null is never looked, anything odd is off', () => {
+    const read = (reset: unknown) => B.readBook(storedBook({ id: 'main', userId: 1, pin: GOOD_PIN, reset })).profiles[0].reset
+    assert.equal(read(undefined), null)
+    assert.equal(read(null), null)
+    assert.equal(read(0), 0)
+    assert.equal(read(1), 1)
+    for (const bad of ['1', -1, 1.5, [1], {}, true]) assert.equal(read(bad), 0, JSON.stringify(bad))
+    assert.equal(B.readBook(B.writeBook(B.readBook(storedBook({ id: 'main', reset: 7 })))).profiles[0].reset, 7)
+})
+
+test('the note is written for a PIN profile of that account alone', () => {
+    const book = B.readBook(storedBook({ id: 'main', userId: 5, pin: GOOD_PIN }))
+    const noted = (b: B.Book) => b.profiles[0].reset
+    assert.equal(noted(B.noteTwoStep(book, 'main', true, 5)), 5)
+    assert.equal(noted(B.noteTwoStep(book, 'main', false, 5)), 0)
+    assert.equal(noted(B.noteTwoStep(book, 'main', true, 6)), null)
+    const off = B.noteTwoStep(book, 'main', false, 5)
+    assert.equal(noted(B.noteTwoStep(off, 'main', true, 5)), 5)
+    const open = B.readBook(storedBook({ id: 'main', userId: 5 }))
+    assert.equal(noted(B.noteTwoStep(open, 'main', true, 5)), null)
+    assert.ok(B.canReset(B.noteTwoStep(book, 'main', true, 5).profiles[0]))
+    assert.ok(!B.canReset(off.profiles[0]))
+    assert.ok(!B.canReset(book.profiles[0]))
+    assert.ok(!B.canReset(B.readBook(storedBook({ id: 'main', pin: GOOD_PIN, reset: 5 })).profiles[0]))
+    // Setting or removing a PIN forgets the note.
+    assert.equal(noted(B.setPin(off, 'main', GOOD_PIN)), null)
+    assert.equal(noted(B.setPin(off, 'main', null)), null)
+})
+
+test('a pending PIN reset is taken for a profile that exists', () => {
+    const book = B.defaultBook()
+    assert.deepEqual(B.readPending('{"kind":"pinReset","id":"main"}', book), { kind: 'pinReset', id: 'main' })
+    assert.equal(B.readPending('{"kind":"pinReset","id":"zzzzzz"}', book), null)
+})
+
+test('a pending PIN reset keeps the profile to go back to, only when it exists', () => {
+    const book = B.defaultBook()
+    assert.deepEqual(B.readPending('{"kind":"pinReset","id":"main","from":"main"}', book), { kind: 'pinReset', id: 'main', from: 'main' })
+    assert.deepEqual(B.readPending('{"kind":"pinReset","id":"main","from":"zzzzzz"}', book), { kind: 'pinReset', id: 'main' })
+    assert.deepEqual(B.readPending('{"kind":"pinReset","id":"main","from":7}', book), { kind: 'pinReset', id: 'main' })
 })

@@ -1,6 +1,8 @@
 package com.tmplayer.data
 
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /**
  * [runCatching] for code that suspends: a cancelled coroutine is rethrown instead of being caught
@@ -13,6 +15,21 @@ suspend inline fun <T> runCatchingCancellable(block: suspend () -> T): Result<T>
         Result.success(block())
     } catch (cancelled: CancellationException) {
         throw cancelled
+    } catch (e: Throwable) {
+        Result.failure(e)
+    }
+
+/**
+ * [runCatchingCancellable] for a Compose scroll or animation: the viewer's own scroll, drag or key
+ * press stops one with a CancellationException while the coroutine that asked lives on, and what
+ * follows it must still run. Rethrown only when the coroutine itself is cancelled.
+ */
+suspend inline fun <T> runCatchingInterruptible(block: suspend () -> T): Result<T> =
+    try {
+        Result.success(block())
+    } catch (stopped: CancellationException) {
+        currentCoroutineContext().ensureActive()
+        Result.failure(stopped)
     } catch (e: Throwable) {
         Result.failure(e)
     }

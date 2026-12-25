@@ -112,6 +112,10 @@ internal class KitPlatform : ProfilePlatform {
     /** Set: saying something throws this, as a failing platform would. */
     @Volatile var sayFails: Exception? = null
 
+    /** Telegram, as the reset asks it. */
+    val telegram = KitTwoStep()
+    override val twoStep: com.tmplayer.data.TwoStepCheck get() = telegram
+
     override fun say(text: String) {
         sayFails?.let { throw it }
         said += text
@@ -138,6 +142,28 @@ internal class KitPlatform : ProfilePlatform {
         override suspend fun check(pin: String): com.tmplayer.data.PinCheck =
             if (pin == appPin) com.tmplayer.data.PinCheck.Right else com.tmplayer.data.PinCheck.Wrong(com.tmplayer.data.PinAttempts(1))
         override fun freeLeft(attempts: com.tmplayer.data.PinAttempts): Int = 3
+    }
+}
+
+/** A fake two-step verification: [on] for [id], the right password [password]; [offline] answers nothing. */
+internal class KitTwoStep : com.tmplayer.data.TwoStepCheck {
+    @Volatile var id = 100L
+    @Volatile var on = true
+    @Volatile var password = "correct horse"
+    @Volatile var offline = false
+    val tried = java.util.Collections.synchronizedList(mutableListOf<String>())
+
+    override suspend fun isOn(owner: com.tmplayer.data.AccountStamp): com.tmplayer.data.TwoStepState =
+        if (offline) com.tmplayer.data.TwoStepState.Offline else com.tmplayer.data.TwoStepState.Known(id, on)
+
+    override suspend fun check(owner: com.tmplayer.data.AccountStamp, expectedId: Long, password: String): com.tmplayer.data.TwoStepAnswer {
+        tried += password
+        return when {
+            offline -> com.tmplayer.data.TwoStepAnswer.Offline
+            !on -> com.tmplayer.data.TwoStepAnswer.NotOn
+            password == this.password && expectedId == id -> com.tmplayer.data.TwoStepAnswer.Right
+            else -> com.tmplayer.data.TwoStepAnswer.Wrong
+        }
     }
 }
 

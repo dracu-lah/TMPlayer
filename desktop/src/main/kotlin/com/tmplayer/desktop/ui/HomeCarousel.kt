@@ -1,5 +1,13 @@
 package com.tmplayer.desktop.ui
 
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.filterNotNull
+import com.tmplayer.ui.browse.rememberHeroTurnMotion
+import com.tmplayer.ui.browse.rememberHeroSource
+import com.tmplayer.ui.browse.rememberHeroPageTint
+import com.tmplayer.ui.browse.heroTintGround
+import com.tmplayer.ui.browse.PrepareHeroPicture
+import com.tmplayer.ui.browse.rememberHeroPictures
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import com.tmplayer.ui.theme.focusDrawn
 import com.tmplayer.ui.theme.focusRingColor
@@ -27,6 +35,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,6 +68,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.isPrimaryPressed
+import androidx.compose.ui.input.pointer.isCtrlPressed
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -67,6 +82,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import com.tmplayer.ui.theme.Focus
 import kotlinx.coroutines.delay
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.sign
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -100,10 +116,8 @@ import com.tmplayer.ui.browse.rememberHeroDwellStepMs
 import com.tmplayer.ui.browse.HeroDwell
 import com.tmplayer.ui.browse.seriesPlayLabel
 import com.tmplayer.ui.components.EdgeBackdrop
-import com.tmplayer.ui.components.BackdropSource
 import com.tmplayer.ui.components.SkeletonBox
 import com.tmplayer.ui.components.pressScale
-import com.tmplayer.ui.components.rememberCover
 import com.tmplayer.ui.components.rememberShimmer
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
@@ -159,6 +173,8 @@ internal fun FeaturedCarousel(
     topFade: Dp? = null,
     /** False while Home is covered or the window is away: the pages hold and nothing is drawn for them. */
     active: Boolean = true,
+    /** The video's own menu, at a right click or the menu key: Home hands it the card menu's lines. */
+    menu: @Composable (pick: FeaturedPick, playing: MediaItem, open: Boolean, onDismiss: () -> Unit) -> Unit = { _, _, _, _ -> },
 ) {
     Box(modifier.fillMaxWidth().height(height)) {
         if (picks == null) {
@@ -183,6 +199,9 @@ internal fun FeaturedCarousel(
         if (active) com.tmplayer.ui.online.PrefetchTitleLogos(remember(picks) { picks.map { it.item to it.isShow } }, pager.currentPage)
 
         val still = rememberReducedMotion() || Motion.reduced
+        val motion = rememberHeroTurnMotion()
+        val pictures = rememberHeroPictures(picks)
+        val keysOfPages = remember(picks) { picks.map { it.key } }
         val hover = remember { MutableInteractionSource() }
         val hovered by hover.collectIsHoveredAsState()
         val dragged by pager.interactionSource.collectIsDraggedAsState()
@@ -197,9 +216,17 @@ internal fun FeaturedCarousel(
             delay(TOUCH_HOLD_MS)
             touchHeld = false
         }
-        // Drawn by the processor (RenderCheck), the pages turn only when asked.
-        val auto = count > 1 && !still && !Motion.lowEnd
-        val paused = !active || hovered || focusedWithin || dragged || touchHeld
+        // The pick whose menu is up, and where the pointer asked for it.
+        var menuFor by remember { mutableStateOf<FeaturedPick?>(null) }
+        var menuOpen by remember { mutableStateOf(false) }
+        var menuAt by remember { mutableStateOf(Offset.Zero) }
+        fun openMenu(at: Offset) {
+            menuFor = latest.getOrNull(pager.currentPage) ?: return
+            menuAt = at
+            menuOpen = true
+        }
+        val auto = count > 1 && !still
+        val paused = !active || hovered || focusedWithin || dragged || touchHeld || menuOpen
         // Ticks a pixel of the dot's fill at a time ([HeroDwell]), so an idle Home draws nothing between.
         val progress = remember { mutableFloatStateOf(0f) }
         var progressPage by remember { mutableIntStateOf(-1) }
@@ -209,7 +236,14 @@ internal fun FeaturedCarousel(
         val scope = rememberCoroutineScope()
         // Counts the turns that were cut short, so the clock starts again on the page they stayed on.
         var cutShort by remember { mutableIntStateOf(0) }
-        LaunchedEffect(settled, paused, auto, count, stepMs, cutShort) {
+        // The page the carousel turns to next by itself, its picture decoded ahead.
+        val nextPick = picks.firstOrNull { it.key == keysOfPages.getOrNull(settled)?.let { at -> pictures.next(keysOfPages, at) } }
+        if (auto && active && nextPick != null) {
+            androidx.compose.runtime.key(nextPick.key) {
+                PrepareHeroPicture(nextPick, chatTitle(nextPick.item.chatId), com.tmplayer.ui.online.rememberFeaturedMetaState(nextPick).value, com.tmplayer.ui.components.edgeDrawnWidth, pictures)
+            }
+        }
+        LaunchedEffect(settled, paused, auto, count, stepMs, cutShort, pictures, motion) {
             if (progressPage != settled || progress.floatValue >= 1f) {
                 progress.floatValue = 0f
                 progressPage = settled
@@ -220,10 +254,16 @@ internal fun FeaturedCarousel(
                 return@LaunchedEffect
             }
             dwell.run(progress, stepMs)
+            // Not until the next picture is in; a page whose picture did not come is passed over.
+            val from = keysOfPages.getOrNull(settled) ?: return@LaunchedEffect
+            val wanted = snapshotFlow { pictures.next(keysOfPages, from)?.takeIf(pictures::isReady) }.filterNotNull().first()
+            val next = keysOfPages.indexOf(wanted)
             // Outside the effect, so a pause part way through the turn lets it land on a whole page.
             scope.launch {
                 try {
-                    pager.animateScrollToPage((settled + 1) % count, animationSpec = Motion.HeroTurn)
+                    // Drawn by the processor (RenderCheck), a turn is a cut rather than a slide.
+                    // Subtle cuts, the picture's short fade ([HeroTurnMotion]) standing for the slide.
+                    if (Motion.lowEnd || !motion.moves) pager.scrollToPage(next) else pager.animateScrollToPage(next, animationSpec = Motion.HeroTurn)
                 } catch (e: CancellationException) {
                     if (pager.settledPage == settled) {
                         progress.floatValue = 0f
@@ -297,6 +337,10 @@ internal fun FeaturedCarousel(
                 }
                 // Sideways scrolls turn the page here, one per gesture, before the pager could
                 // scroll by them; an upright one is the page's and is left alone.
+                .onPointerEvent(PointerEventType.Press) { event ->
+                    val macContext = IS_MAC && event.keyboardModifiers.isCtrlPressed && event.buttons.isPrimaryPressed
+                    if (event.buttons.isSecondaryPressed || macContext) openMenu(event.changes.first().position)
+                }
                 .onPointerEvent(PointerEventType.Scroll, PointerEventPass.Initial) { event ->
                     if (count < 2) return@onPointerEvent
                     val change = event.changes.firstOrNull() ?: return@onPointerEvent
@@ -309,6 +353,10 @@ internal fun FeaturedCarousel(
                 .onFocusChanged { focusedWithin = it.hasFocus }
                 .onPreviewKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    if (focusedSelf && GridNav.isMenuKey(event)) {
+                        openMenu(Offset.Zero)
+                        return@onPreviewKeyEvent true
+                    }
                     val back = if (rtl) Key.DirectionRight else Key.DirectionLeft
                     val on = if (rtl) Key.DirectionLeft else Key.DirectionRight
                     when {
@@ -345,9 +393,14 @@ internal fun FeaturedCarousel(
             // than a picture on every page sliding with it: a sliding page showed its picture's
             // end as a hard edge across the frame and the next page's start peeking in beside it.
             val up = latest.getOrNull(pager.currentPage)
+            val tint = rememberHeroPageTint(
+                up?.let { rememberHeroSource(it, chatTitle(it.item.chatId), com.tmplayer.ui.online.rememberFeaturedMetaState(it).value) },
+                com.tmplayer.ui.components.edgeDrawnWidth,
+            )
+            androidx.compose.foundation.layout.Spacer(Modifier.fillMaxSize().heroTintGround(tint, Tone.background))
             androidx.compose.animation.Crossfade(
                 targetState = up,
-                animationSpec = Motion.standard(Motion.Slow),
+                animationSpec = Motion.settle(motion.pictureMs),
                 modifier = Modifier.fillMaxSize(),
                 label = "featuredBackdrop",
             ) { shown ->
@@ -356,7 +409,7 @@ internal fun FeaturedCarousel(
             // The picture keeps its right side; its left side and its foot go into the page's colour
             // under the words, as Netflix's, Plex's and Disney+'s heroes do, so the words read on
             // the faded part and the picture shows on the right even in a small window.
-            HeroScrim(Modifier.fillMaxSize())
+            HeroScrim(tint, Modifier.fillMaxSize())
             HorizontalPager(
                 state = pager,
                 modifier = Modifier.fillMaxSize(),
@@ -380,6 +433,11 @@ internal fun FeaturedCarousel(
                         alpha = (1f - abs(o).coerceIn(0f, 1f) * 2f).coerceIn(0f, 1f)
                     },
                 )
+            }
+            menuFor?.let { pick ->
+                Box(Modifier.align(Alignment.TopStart).absoluteOffset { IntOffset(menuAt.x.roundToInt(), menuAt.y.roundToInt()) }) {
+                    menu(pick, playTarget(pick, watch), menuOpen) { menuOpen = false }
+                }
             }
             // Which page is up, at the foot of the end, level with Play; a click goes to that page.
             // The pages also turn by the arrow keys, a drag, a sideways swipe and the auto advance.
@@ -447,11 +505,7 @@ private fun playTarget(pick: FeaturedPick, watch: SeriesWatch): MediaItem {
 @Composable
 private fun FeaturedBackdrop(pick: FeaturedPick, chatTitle: (Long) -> String, topFade: Dp) {
     val item = pick.item
-    val meta = rememberFeaturedMetaState(pick).value
-    val cover = rememberCover(item, chatTitle(item.chatId))
-    // The picture the viewer chose for this video ("Fix this video"), where there is no wide one.
-    val ownPoster = com.tmplayer.ui.browse.rememberOwnPosterUrl(item).takeIf { !pick.isShow }
-    val source = remember(item, meta?.wideUrl, meta?.posterUrl, ownPoster, cover) { BackdropSource(item.miniThumbnail, item.thumbnailFileId, cover, meta?.wideUrl, ownPoster ?: meta?.posterUrl, gated = item) }
+    val source = rememberHeroSource(pick, chatTitle(item.chatId), rememberFeaturedMetaState(pick).value)
     EdgeBackdrop(source, Modifier.fillMaxSize(), topFade = topFade, overhang = if (BigScreen.on) com.tmplayer.ui.components.EDGE_OVERHANG else 0f, onPictured = com.tmplayer.ui.browse.HomeFirstPaint::markReady)
 }
 
@@ -461,27 +515,34 @@ private fun FeaturedBackdrop(pick: FeaturedPick, chatTitle: (Long) -> String, to
  * picture ends in the page rather than in an edge above the first row.
  */
 @Composable
-private fun HeroScrim(modifier: Modifier = Modifier) {
-    val ground = Tone.background
+private fun HeroScrim(tint: androidx.compose.runtime.State<Color>, modifier: Modifier = Modifier) {
+    val page = Tone.background
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Box(
         modifier.drawWithCache {
-            val across = Brush.horizontalGradient(
-                0f to ground,
-                0.22f to ground.copy(alpha = 0.86f),
-                0.40f to ground.copy(alpha = 0.45f),
-                SCRIM_REACH to Color.Transparent,
-                startX = if (rtl) size.width else 0f,
-                endX = if (rtl) 0f else size.width,
-            )
             val foot = Brush.verticalGradient(
                 0f to Color.Transparent,
-                1f to ground,
+                1f to page,
                 startY = (size.height - SCRIM_FOOT.toPx()).coerceAtLeast(0f),
                 endY = size.height,
             )
+            // Under the words, in the page's tint, made again only when that colour moves.
+            var of = Color.Unspecified
+            var across: Brush? = null
             onDrawBehind {
-                drawRect(across)
+                val ground = tint.value
+                if (ground != of) {
+                    of = ground
+                    across = Brush.horizontalGradient(
+                        0f to ground,
+                        0.22f to ground.copy(alpha = 0.86f),
+                        0.40f to ground.copy(alpha = 0.45f),
+                        SCRIM_REACH to Color.Transparent,
+                        startX = if (rtl) size.width else 0f,
+                        endX = if (rtl) 0f else size.width,
+                    )
+                }
+                across?.let { drawRect(it) }
                 drawRect(foot)
             }
         },
@@ -553,38 +614,38 @@ private fun FeaturedPage(
                 name = title,
                 markBox = MarkBox.Hero,
             )
-            FeaturedInfo(pick, meta, Modifier.widthIn(max = INFO_WIDTH), overviewLines = 3, scoreLogoHeight = 22.dp, scoreLines = 2, leftSec = remember(pick, watch) { watch.leftSec(pick) })
+            FeaturedInfo(pick, meta, Modifier.widthIn(max = INFO_WIDTH), overviewLines = 3, leftSec = remember(pick, watch) { watch.leftSec(pick) })
             Spacer(Modifier.height(6.dp))
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 HeroPill(label = playLabel, onClick = { onPlay(playItem) }, modifier = Modifier.warmUpOnIntent(playItem))
-                RoundButton(TmIcons.Info, s.detailOpenDetails, size = com.tmplayer.ui.browse.HERO_PILL_HEIGHT) { onDetails(pick) }
+                DetailsPill(s.detailOpenDetails, height = com.tmplayer.ui.browse.HERO_PILL_HEIGHT) { onDetails(pick) }
             }
         }
     }
 }
 
-/** A round button over the picture in the floating look: Details. */
+/** Details over the picture in the floating look: the sign and the word, as the television's button says it. */
 @Composable
-private fun RoundButton(icon: ImageVector, label: String, size: Dp, onClick: () -> Unit) {
+private fun DetailsPill(label: String, height: Dp, onClick: () -> Unit) {
     val press = remember { MutableInteractionSource() }
-    BarTooltip(label, null) {
-        Box(
-            Modifier
-                .size(size)
-                .pressScale(press)
-                .clip(CircleShape)
-                .background(FloatingTone.menu.copy(alpha = 0.85f))
-                .border(floatingBorder(), CircleShape)
-                .focusDrawn(press.collectIsFocusVisibleAsState(), focusRingColor(), CircleShape)
-                .clickable(interactionSource = press, indication = androidx.compose.foundation.LocalIndication.current, role = Role.Button, onClick = onClick)
-                .semantics { contentDescription = label },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(icon, contentDescription = null, tint = Tone.text, modifier = Modifier.size(22.dp))
-        }
+    Row(
+        Modifier
+            .height(height)
+            .pressScale(press)
+            .clip(CircleShape)
+            .background(FloatingTone.menu.copy(alpha = 0.85f))
+            .border(floatingBorder(), CircleShape)
+            .focusDrawn(press.collectIsFocusVisibleAsState(), focusRingColor(), CircleShape)
+            .clickable(interactionSource = press, indication = androidx.compose.foundation.LocalIndication.current, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(TmIcons.Info, contentDescription = null, tint = Tone.text, modifier = Modifier.size(22.dp))
+        Text(label, color = Tone.text, style = MaterialTheme.typography.labelLarge, maxLines = 1)
     }
 }
 
@@ -593,10 +654,11 @@ private fun featuredFacts(pick: FeaturedPick, title: String, chat: String, s: co
     val item = pick.item
     val series = pick.series
     val name = SeriesShelf.episodeOf(item)
-    val year = name.year?.takeIf { series == null && it.toString() !in title }?.toString()
+    val year = (item.titleYear ?: name.year)?.takeIf { series == null && it.toString() !in title }?.toString()
+    val copies = if (series == null) com.tmplayer.data.VideoCopies.versionCount(item) else 1
     val which = when {
         series != null -> series.seasons.maxOfOrNull { it.number }?.takeIf { it > 0 }?.let { s.seriesSeason(it) }
-        com.tmplayer.data.VideoCopies.versionCount(item) > 1 -> s.detailVersions(com.tmplayer.data.VideoCopies.versionCount(item))
+        copies > 1 -> s.detailVersions(copies)
         else -> null
     }
     return listOfNotNull(year, which, com.tmplayer.data.QualityRead.of(item), chat.ifBlank { null }).joinToString("  ·  ")

@@ -27,7 +27,7 @@ export interface RarEntry extends ZipEntry {
 
 /** What a walk found: the entries, or why there are none. */
 export type RarWalk =
-    | { kind: 'entries'; entries: RarEntry[] }
+    | { kind: 'entries'; entries: RarEntry[]; volume?: number }
     | { kind: 'huge' }
     | { kind: 'locked' }
     | { kind: 'unreadable' }
@@ -65,6 +65,29 @@ function vint(bytes: Uint8Array, at: number): { value: number; length: number } 
         factor *= 128
     }
     return null
+}
+
+/** Which volume of its set a RAR5 file's first bytes say it is, counted from 1, or null (core's RarArchive.volumeNumber). */
+export function rarVolumeNumber(head: Uint8Array): number | null {
+    if (rarVersion(head) !== 5) return null
+    // Past the signature and the checksum: the header's size, its type, flags, the optional sizes, the archive's flags.
+    let at = SIG5.length + 4
+    const next = (): number | null => {
+        const v = vint(head, at)
+        if (!v) return null
+        at += v.length
+        return v.value
+    }
+    if (next() === null || next() !== T5_MAIN) return null
+    const flags = next()
+    if (flags === null) return null
+    if ((flags & H5_EXTRA) !== 0 && next() === null) return null
+    if ((flags & H5_DATA) !== 0 && next() === null) return null
+    const archive = next()
+    if (archive === null || (archive & MAIN5_VOLUME) === 0) return null
+    if ((archive & MAIN5_VOLUME_NUMBER) === 0) return 1
+    const number = next()
+    return number !== null && number >= 1 && number < MAX_VOLUMES ? number + 1 : null
 }
 
 /** The entries of the archive in `source`, or why there are none. Never throws. */
@@ -168,6 +191,9 @@ async function walk4(source: ZipSource, start: number): Promise<RarWalk> {
 
 // ---- RAR 5.0 ------------------------------------------------------------------------------
 
+const MAIN5_VOLUME = 0x1
+const MAIN5_VOLUME_NUMBER = 0x2
+const T5_MAIN = 1
 const T5_FILE = 2
 const T5_ENCRYPTION = 4
 const T5_END = 5
@@ -186,6 +212,7 @@ async function walk5(source: ZipSource, start: number): Promise<RarWalk> {
     let pos = start
     const found: RarEntry[] = []
     let blocks = 0
+    let volume: number | undefined
     while (pos + 6 <= total) {
         if (blocks++ >= MAX_BLOCKS) return { kind: 'huge' }
         // The checksum, then the size of the rest of the header as a variable length number.
@@ -215,7 +242,9 @@ async function walk5(source: ZipSource, start: number): Promise<RarWalk> {
         const dataStart = bodyStart + headerSize
 
         if (type === T5_ENCRYPTION) return { kind: 'locked' }
-        if (type === T5_END) return { kind: 'entries', entries: found }
+        if (type === T5_END) return { kind: 'entries', entries: found, volume }
+        // The archive's flags, then its volume number where it says one (from the second volume on).
+        if (type === T5_MAIN && ((next() ?? 0) & MAIN5_VOLUME_NUMBER) !== 0) volume = next() ?? undefined
         if (type === T5_FILE) {
             const fileFlags = next()
             const unpacked = next()
@@ -249,7 +278,7 @@ async function walk5(source: ZipSource, start: number): Promise<RarWalk> {
         }
         pos = dataStart + dataSize
     }
-    return { kind: 'entries', entries: found }
+    return { kind: 'entries', entries: found, volume }
 }
 
 /** Records in one extra area that are looked at; a real header holds a handful. */
@@ -310,6 +339,8 @@ export function followVolumes(video: RarEntry, walks: RarEntry[][], starts: numb
         }
         if (part.encrypted) return { kind: 'encrypted' }
         if (part.method !== 0) return { kind: 'compressed' }
+        // Every part states the whole video's size: another size is a part of another cut of it.
+        if (part.uncompressedSize !== video.uncompressedSize) return { kind: 'unreadable' }
         const length = part.compressedSize
         if (!(length >= 0) || part.dataStart < 0 || length > sizes[index] - part.dataStart || length > video.uncompressedSize - have) return { kind: 'unreadable' }
         if (length > 0) slices.push({ start: starts[index] + part.dataStart, length })

@@ -1,5 +1,8 @@
 package com.tmplayer.player
 
+import org.junit.Assert.assertFalse
+import com.tmplayer.ui.components.CLOSE_BUTTON_TAG
+import androidx.compose.ui.test.onNodeWithTag
 import android.os.Looper
 import android.view.View
 import android.widget.FrameLayout
@@ -110,6 +113,20 @@ class PlayerMoreGroupsFocusTest {
             if (runCatching { rule.onNodeWithText(text).assertIsFocused() }.isSuccess) return
         }
         rule.onNodeWithText(text).assertIsFocused()
+    }
+
+    @Test
+    fun `Down walks the whole panel onto Close and OK closes`() {
+        val panel = open()
+        waitFocused(L.playerLockScreen)
+        val close = { rule.onNodeWithTag(CLOSE_BUTTON_TAG).assertIsFocused() }
+        for (step in 1..60) {
+            if (runCatching(close).isSuccess) break
+            press(Key.DirectionDown)
+        }
+        close()
+        press(Key.DirectionCenter)
+        assertFalse(panel.isOpen)
     }
 
     @Test
@@ -237,6 +254,7 @@ class PlayerMoreGroupsFocusTest {
     @Test
     @Config(qualifiers = "w411dp-h891dp-port-night-xhdpi")
     fun `the answer by number of tracks`() {
+        assertEquals(L.commonLoading, AudioButtonAnswer.unknown(androidx.media3.common.Tracks.EMPTY))
         assertEquals(L.playerNoAudioTracks, AudioButtonAnswer.line(0))
         assertEquals(L.playerOnlyOneAudio, AudioButtonAnswer.line(1))
         assertNull(AudioButtonAnswer.line(2))

@@ -136,12 +136,13 @@ class PhoneBrowseReviewTest {
 
     @Test
     @Config(sdk = [35], qualifiers = "w320dp-h640dp-port-night-xhdpi")
-    fun `a chat's selection bar keeps its words at a normal font`() {
+    fun `a chat's selection bar names its actions on a narrow phone, as icons beside the count`() {
         val activity = open {
             SelectionBar(count = 3, onDownload = {}, onSelectAll = {}, onCancel = {}, edge = 16.dp)
         }
-        assertNotNull(byWords(activity, L.gridSelectAll))
-        assertNotNull(byWords(activity, L.gridDownloadSelected))
+        assertNotNull(byName(activity, L.gridSelectAll))
+        assertNotNull(byName(activity, L.gridDownloadSelected))
+        assertNotNull("the count is drawn", byWords(activity, L.gridSelectedCount(3)))
     }
 
     @Test
@@ -285,7 +286,7 @@ class PhoneBrowseReviewTest {
     @Config(sdk = [35], qualifiers = "w320dp-h640dp-port-night-xhdpi")
     fun `the topic search failure keeps Retry on screen at a 2x font`() {
         val activity = open(fontScale = 2f) { TopicsFailed("Telegram did not answer", onRetry = {}) }
-        val retry = byWords(activity, L.commonRetry)
+        val retry = byWords(activity, L.commonTryAgain)
         assertNotNull(retry)
         assertInside(activity, retry!!)
     }

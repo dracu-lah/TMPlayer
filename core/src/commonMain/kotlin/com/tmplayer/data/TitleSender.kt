@@ -179,7 +179,7 @@ class TitleSender(
                 mutable.value = State.Idle
                 throw e
             } catch (e: Exception) {
-                val _ = runCatching { store.update { it.withQueued(report) } }
+                val _ = runCatchingCancellable { store.update { it.withQueued(report) } }.logFailure("TitleSender", "store.update")
                 mutable.value = State.Queued(report)
             }
         }
@@ -190,7 +190,7 @@ class TitleSender(
         val shown = mutable.value as? State.Review
         mutable.value = State.Idle
         val report = shown?.let { TitleReport.of(it.fileName, it.title) } ?: return
-        scope.launch { val _ = runCatching { store.update { it.withAsked(report) } } }
+        scope.launch { val _ = runCatchingCancellable { store.update { it.withAsked(report) } }.logFailure("TitleSender", "store.update") }
     }
 
     /** Closes whatever is showing, cancelling a send in flight. */

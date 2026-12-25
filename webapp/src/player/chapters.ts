@@ -149,7 +149,7 @@ const CHAP_STRING = 0x85
 const CHAP_LANGUAGE = 0x437c
 const CHAP_LANGUAGE_BCP47 = 0x437d
 
-interface El {
+export interface El {
     id: number
     data: number
     /** -1 for an unknown size. */
@@ -158,7 +158,7 @@ interface El {
 }
 
 /** The element header at `pos`, or null when it is cut short or malformed. */
-function element(b: Uint8Array, pos: number, limit = b.length): El | null {
+export function element(b: Uint8Array, pos: number, limit = b.length): El | null {
     const id = vint(b, pos, limit, true, 4)
     if (!id) return null
     const size = vint(b, pos + id.length, limit, false, 8)
@@ -196,7 +196,7 @@ function children(b: Uint8Array, from: number, to: number): El[] {
     return out
 }
 
-function uint(b: Uint8Array, e: El): number | null {
+export function uint(b: Uint8Array, e: El): number | null {
     if (e.size === 0) return 0
     if (e.size < 1 || e.size > 8) return null
     let v = 0

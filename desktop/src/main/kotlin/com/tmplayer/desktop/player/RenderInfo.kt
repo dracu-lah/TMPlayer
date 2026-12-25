@@ -19,9 +19,16 @@ internal object RenderInfo {
     /** Reads the live values; never throws, a missing piece reads as "unknown". */
     fun describe(player: Any?): String {
         val api = com.tmplayer.desktop.os.RenderCheck.api ?: "unknown"
-        val backend = runCatching { backendName(player) }.getOrNull() ?: "unknown"
+        val backend = surface(player) ?: "unknown"
         return line(System.getenv("SKIKO_RENDER_API"), System.getProperty("skiko.renderApi"), api, backend)
     }
+
+    /** mediamp's own name for what carries the frames ("D3D12", "D3D11 readback"), else the backend's class. */
+    fun surface(player: Any?): String? = runCatching { rendererName(player) ?: backendName(player) }.getOrNull()
+
+    private fun rendererName(player: Any?): String? = player?.javaClass?.methods
+        ?.firstOrNull { it.name.startsWith("getRendererName") && it.parameterCount == 0 }
+        ?.invoke(player) as? String
 
     /** The class of the surface backend mediamp attached, by reflection (its API is internal). */
     private fun backendName(player: Any?): String? {

@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.tmplayer.ui.components.Haptic
 import com.tmplayer.ui.components.IndeterminateSpinner
 import com.tmplayer.ui.components.Micro
@@ -49,6 +50,7 @@ import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.rememberHaptics
 import com.tmplayer.ui.icons.TmIcons
+import com.tmplayer.ui.theme.LocalFocusStyle
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.Tv
@@ -84,15 +86,23 @@ fun HeroPill(
     onTextLayout: ((TextLayoutResult) -> Unit)? = null,
     /** A pill at the end of a one line card on a television: only as wide as its word, [Tv.CompactPill] tall. */
     small: Boolean = false,
+    /** The television Home hero's pill: 52 dp high, 148 to 300 wide, a see-through fill at rest. */
+    hero: Boolean = false,
+    /** Play in the television detail page's one row: as tall as the pills beside it, as wide as its word. */
+    inRow: Boolean = false,
 ) {
     val tv = !isTouch()
     val interactions = remember { MutableInteractionSource() }
     val play = rememberHaptics()
     val focused by interactions.collectIsFocusVisibleAsState()
     val hovered by interactions.collectIsHoveredAsState()
+    // On a television a white button at rest beside a white focused one read as two focused buttons
+    // (2026-12-23): at rest the main button wears the Home banner's see-through fill there.
+    val quiet = hero || (!calm && LocalFocusStyle.current.tv)
     val fill by animateColorAsState(
         when {
             focused -> Tone.focusFill
+            quiet -> Tone.text.copy(alpha = HERO_PLAY_ALPHA)
             calm -> Tone.primaryAction.copy(alpha = CALM_TINT).compositeOver(Tone.surfaceHigh)
             hovered && !tv -> Tone.primaryAction.copy(alpha = 0.88f)
             else -> Tone.primaryAction
@@ -103,6 +113,7 @@ fun HeroPill(
     val ink by animateColorAsState(
         when {
             focused -> Tone.onFocusFill
+            quiet -> Tone.text
             calm -> Tone.text
             else -> Tone.onPrimaryAction
         },
@@ -110,9 +121,10 @@ fun HeroPill(
         label = "heroPillInk",
     )
     // Television: the bigger pill for 10 feet, sized in layout so focus never changes it.
-    val tvLarge = tv && !compact
+    val tvLarge = tv && !compact && !inRow
     val widthModifier = when {
-        small -> Modifier
+        small || inRow -> Modifier
+        hero -> Modifier.widthIn(min = HERO_HOME_MIN_WIDTH, max = HERO_HOME_MAX_WIDTH)
         stretch -> Modifier.widthIn(max = HERO_PILL_MAX).fillMaxWidth()
         compact -> Modifier.widthIn(min = HERO_COMPACT_MIN, max = HERO_COMPACT_MAX)
         tvLarge -> Modifier.widthIn(min = HERO_TV_MIN_WIDTH, max = HERO_PILL_MAX)
@@ -121,12 +133,16 @@ fun HeroPill(
     }
     val minHeight = when {
         small -> Tv.CompactPill
-        compact -> HERO_COMPACT_HEIGHT
+        hero -> HERO_PILL_HEIGHT
+        compact || inRow -> HERO_COMPACT_HEIGHT
         tv || large -> HERO_LARGE_HEIGHT
         else -> HERO_PILL_HEIGHT
     }
     val horizontalPad = when {
         small -> 16.dp
+        inRow -> if (LocalSqueezedPill.current) HERO_COMPACT_SIDE_PAD else 20.dp
+        hero -> HERO_HOME_SIDE_PAD
+        (compact || large) && LocalSqueezedPill.current -> HERO_SQUEEZED_SIDE_PAD
         compact -> HERO_COMPACT_SIDE_PAD
         tvLarge -> HERO_TV_SIDE_PAD
         large -> 26.dp
@@ -134,6 +150,7 @@ fun HeroPill(
     }
     val indication = if (!tv) LocalIndication.current else null
     val clickModifier = if (onLongClick != null) {
+        // press: on the pill below
         Modifier.combinedClickable(
             interactionSource = interactions,
             indication = indication,
@@ -143,6 +160,7 @@ fun HeroPill(
             onLongClick = { play(Haptic.LongPress); onLongClick() },
         )
     } else {
+        // press: on the pill below
         Modifier.clickable(
             interactionSource = interactions,
             indication = indication,
@@ -151,13 +169,17 @@ fun HeroPill(
         )
     }
     val iconSize = when {
+        inRow -> 22.dp
         compact -> COMPACT_ICON
+        hero -> 22.dp
         tvLarge -> HERO_TV_ICON
         large -> 24.dp
         else -> 22.dp
     }
     val textStyle = when {
+        inRow -> MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold)
         small -> MaterialTheme.typography.labelLarge
+        hero -> MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold)
         compact -> MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
         tvLarge -> MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold)
         large -> MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
@@ -169,12 +191,12 @@ fun HeroPill(
             .then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
             .then(widthModifier)
             .heightIn(min = minHeight)
-            .then(if (tv) Modifier else Modifier.pressScale(interactions, Micro.PillPressScale))
+            .pressScale(interactions, Micro.PillPressScale)
             .clip(CircleShape)
             .background(fill)
             .focusRingOnHighContrast(focused, CircleShape)
             .then(clickModifier)
-            .padding(horizontal = horizontalPad, vertical = if (compact || small) 6.dp else 8.dp),
+            .padding(horizontal = horizontalPad, vertical = if (compact || small || inRow) 6.dp else 8.dp),
         horizontalArrangement = Arrangement.spacedBy(if (compact) COMPACT_ICON_GAP else 8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -245,10 +267,21 @@ val HERO_TV_MIN_WIDTH = 180.dp
 val HERO_TV_SIDE_PAD = 28.dp
 val HERO_TV_ICON = 26.dp
 
+/** The television Home hero's pills (Play, Details): widths, side padding and their fills at rest. */
+val HERO_HOME_MIN_WIDTH = 148.dp
+val HERO_HOME_MAX_WIDTH = 300.dp
+val HERO_HOME_SIDE_PAD = 24.dp
+const val HERO_PLAY_ALPHA = 0.30f
+const val HERO_DETAILS_ALPHA = 0.15f
+
 /** Compact phone hero width bounds: 160 to 200 dp wide, 24 dp total side room (12 dp each side). */
 internal val HERO_COMPACT_MIN = 160.dp
 internal val HERO_COMPACT_MAX = 200.dp
 internal val HERO_COMPACT_SIDE_PAD = 12.dp
+internal val HERO_SQUEEZED_SIDE_PAD = 8.dp
+
+/** Set by a row too narrow for its buttons (DR-1): Play gives up side padding before a button leaves. */
+internal val LocalSqueezedPill = androidx.compose.runtime.compositionLocalOf { false }
 
 /** On a tablet or a phone on its side, a full-width pill would be a bar; this is its widest. */
 private val HERO_PILL_MAX = 420.dp

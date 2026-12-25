@@ -1,5 +1,6 @@
 package com.tmplayer.player
 
+import android.view.KeyEvent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -71,9 +72,39 @@ class BackStopsThePlayerTest {
             }
         }
         // A phone's row is held up while paused, and does not take the first Back: only a sheet opened from it does.
-        assertTrue("FormFactor.isTv(this) || menuOpen" in rowRule)
+        assertTrue("PlayerRemoteKeys.backTakesRow(" in rowRule)
+        assertTrue("panelOpen = menuOpen ||" in rowRule)
+        assertFalse(PlayerRemoteKeys.backTakesRow(tv = false, panelOpen = false, cameByItself = false))
         assertFalse("controlsUp" in rowRule)
         // The sound stops before the screen goes.
         assertTrue(leave.indexOf("pause()") in 0 until leave.indexOf("finish()"))
+    }
+
+    @Test
+    fun `on a television the row shown at the start costs no Back, a row a key was pressed on does`() {
+        assertFalse(PlayerRemoteKeys.backTakesRow(tv = true, panelOpen = false, cameByItself = true))
+        assertTrue(PlayerRemoteKeys.backTakesRow(tv = true, panelOpen = false, cameByItself = false))
+        for (key in listOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_CENTER)) {
+            assertFalse(PlayerRemoteKeys.stillCameByItself(true, key, KeyEvent.ACTION_DOWN))
+        }
+        // Back's own press, and the release of the OK that started the video, change nothing.
+        assertTrue(PlayerRemoteKeys.stillCameByItself(true, KeyEvent.KEYCODE_BACK, KeyEvent.ACTION_DOWN))
+        assertTrue(PlayerRemoteKeys.stillCameByItself(true, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.ACTION_UP))
+        assertFalse(PlayerRemoteKeys.stillCameByItself(false, KeyEvent.KEYCODE_BACK, KeyEvent.ACTION_DOWN))
+    }
+
+    @Test
+    fun `an open panel takes Back first, and a phone's bare row never does`() {
+        assertTrue(PlayerRemoteKeys.backTakesRow(tv = true, panelOpen = true, cameByItself = true))
+        assertTrue(PlayerRemoteKeys.backTakesRow(tv = false, panelOpen = true, cameByItself = false))
+        assertFalse(PlayerRemoteKeys.backTakesRow(tv = false, panelOpen = false, cameByItself = true))
+    }
+
+    @Test
+    fun `the start row is marked where it is shown, and the mark is dropped on a key and when the row goes`() {
+        val source = text("src/main/java/com/tmplayer/player/PlayerActivity.kt")
+        assertTrue("rowCameByItself = FormFactor.isTv(this@PlayerActivity)" in source)
+        assertTrue("PlayerRemoteKeys.stillCameByItself(rowCameByItself, event.keyCode, event.action)" in source)
+        assertTrue("if (!visible) rowCameByItself = false" in source)
     }
 }

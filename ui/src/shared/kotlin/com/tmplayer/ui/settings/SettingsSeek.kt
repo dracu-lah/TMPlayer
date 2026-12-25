@@ -64,7 +64,6 @@ fun Modifier.seekable(title: String): Modifier = composed {
 fun settingsLinkFor(step: SetupStep, form: DeviceForm): SettingsLink? = when (step) {
     SetupStep.Posters -> SettingsLink.SetupPosters
     SetupStep.Storage -> SettingsLink.SetupStorage
-    SetupStep.Performance -> SettingsLink.SetupPerformance
     SetupStep.MobileData -> SettingsLink.SetupMobileData
     // Its settings are on three pages; each row above has its own.
     SetupStep.Device -> null

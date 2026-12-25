@@ -1,5 +1,6 @@
 package com.tmplayer.ui.components
 
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,7 +13,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -78,14 +78,16 @@ fun <T> FolderCopyConfirmDialog(
                 }
                 plan.skippedLines.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = Tone.muted) }
                 if (!nothing && (plan.fits || someFit)) {
+                    val removePress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                     Row(
                         Modifier
                             .fillMaxWidth()
+                            .tvPressScale(removePress)
                             .clip(MaterialTheme.shapes.small)
-                            .toggleable(value = remove, role = Role.Checkbox, onValueChange = onRemove),
+                            .toggleable(interactionSource = removePress, indication = androidx.compose.foundation.LocalIndication.current, value = remove, role = Role.Checkbox, onValueChange = onRemove),
                         verticalAlignment = Alignment.Top,
                     ) {
-                        Checkbox(checked = remove, onCheckedChange = null, modifier = Modifier.height(24.dp))
+                        TmCheckbox(checked = remove, onCheckedChange = null, modifier = Modifier.height(24.dp))
                         Spacer(Modifier.width(12.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(s.downloadsSaveToFolderRemove, style = MaterialTheme.typography.bodyMedium)

@@ -50,7 +50,8 @@ internal class TileReturn(restoredKey: String? = null, restoredIndex: Int = -1) 
         private set
 
     /** The tile the remote is on, by key, or null when it is outside the list. */
-    private var focused: Any? = null
+    internal var focused: Any? = null
+        private set
 
     /** Set while a page is up, so its closing is told from a list that never had one. */
     private var waiting = restoredKey != null
@@ -62,6 +63,12 @@ internal class TileReturn(restoredKey: String? = null, restoredIndex: Int = -1) 
     fun open(key: Any, index: Int = -1) {
         opened = key
         openedIndex = index
+    }
+
+    /** The list loses the remote without a page over it: it comes back to [key] as after a page. */
+    fun comeBackTo(key: Any, index: Int) {
+        open(key, index)
+        waiting = true
     }
 
     /** The key [rememberTileReturn] keeps across a destroyed activity: only a string can be saved. */

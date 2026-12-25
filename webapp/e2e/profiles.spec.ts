@@ -3,7 +3,7 @@
 // signs a second in beside it; the picker switches, asks a PIN, signs one out; Remove all leaves the
 // normal sign in; two tabs never run one profile; a lost session is "Needs attention".
 import { mkdirSync } from 'node:fs'
-import { expect, test, type BrowserContext, type Page, type TestInfo } from '@playwright/test'
+import { expect, test, type BrowserContext, type Page, type TestInfo, type Locator } from '@playwright/test'
 import { fakeCase, isPhoneProject, openCard, openClips, playsPast } from './helpers'
 import { makePin, type Pin } from '../src/ui/accountBook'
 import { shotsDir } from './shots'
@@ -524,7 +524,7 @@ test('a PIN entered for a Remove all that was cancelled is asked again', async (
     await openSettings(page)
     const pin = page.locator('dialog.pin-dialog')
     await page.getByRole('button', { name: 'Remove all accounts' }).click()
-    await expect(pin.getByText("Forgot the PIN? Clearing this site's data in the browser settings resets it and removes every profile here.")).toBeVisible()
+    await expect(pin.getByRole('button', { name: 'Forgot the PIN?' })).toBeVisible()
     await page.keyboard.type('4821')
     await page.getByRole('dialog', { name: 'Remove all accounts?' }).getByRole('button', { name: 'Cancel' }).click()
     await page.getByRole('button', { name: 'Remove all accounts' }).click()
@@ -774,3 +774,383 @@ test('Remove all checks again right before wiping: a tab opened while its questi
     expect(await storedKeys(page)).toContain('@abc123:addedMode')
     await other.close()
 })
+
+// ---- "Forgot the PIN?" (forgotten-pin.md) ----
+
+const RESET = 'Reset the PIN for Robin Test'
+const resetDialog = (page: Page) => page.getByRole('dialog', { name: RESET })
+const field = (page: Page) => resetDialog(page).locator('input')
+
+/** Robin behind the PIN 4821, two-step verification on or off and noted as `noted` at the last right PIN; the picker at launch. */
+async function forgetful(page: Page, context: BrowserContext, twoStep = true, extra: { layout?: string } = {}, noted: number | null = twoStep ? 2 : 0) {
+    await twoProfiles(page, { pins: { abc123: await makePin('4821', globalThis.crypto, 2000) }, ...extra })
+    await page.evaluate((reset) => {
+        const book = JSON.parse(localStorage.getItem('tmplayer-accounts')!)
+        book.profiles[1].reset = reset
+        localStorage.setItem('tmplayer-accounts', JSON.stringify(book))
+    }, noted)
+    if (twoStep) await fakeCase(context, 'twostep')
+    await page.goto('/')
+    await expect(picker(page)).toBeVisible()
+}
+const storedPin = async (page: Page) => JSON.stringify((await readBook(page))!.profiles.find((p) => p.id === 'abc123')!.pin)
+const storedReset = async (page: Page) => (await readBook(page))!.profiles.find((p) => p.id === 'abc123') as unknown as { reset: number | null }
+
+/** The pad's way to the reset: the page reloads into the profile, showing nothing of it. */
+async function forgot(page: Page) {
+    await reloads(page, () => page.locator('dialog.pin-dialog').getByRole('button', { name: 'Forgot the PIN?' }).click())
+    await expect(resetDialog(page)).toBeVisible()
+    await expect(page.locator('main.page')).toHaveCount(0)
+    await expect(picker(page)).toHaveCount(0)
+}
+
+async function choose(page: Page, digits: string) {
+    await expect(page.getByRole('dialog', { name: 'Choose a four-digit PIN for Robin Test' })).toBeVisible()
+    await page.keyboard.type(digits)
+    await expect(page.getByRole('dialog', { name: 'Enter the same PIN again' })).toBeVisible()
+    await reloads(page, () => page.keyboard.type(digits))
+}
+
+test('forgot the PIN: a wrong password keeps it, the right one sets a new PIN and opens the profile', async ({ page, context }) => {
+    const said: string[] = []
+    page.on('console', (m) => said.push(m.text()))
+    await forgetful(page, context)
+    const before = await storedPin(page)
+    await tile(page, /^Robin Test/).click()
+    await forgot(page)
+    await field(page).fill('wrong one')
+    await page.keyboard.press('Enter')
+    await expect(resetDialog(page).getByText('Wrong password')).toBeVisible()
+    await expect(field(page)).toHaveValue('')
+    await expect(field(page)).toBeFocused()
+    expect(await storedPin(page)).toBe(before)
+    await field(page).fill('correct horse')
+    await resetDialog(page).getByRole('button', { name: 'Check the password' }).click()
+    await choose(page, '2580')
+    await expect(page.locator('main.page')).toBeVisible()
+    await expect(page.getByText('PIN set')).toBeVisible()
+    expect(await storedPin(page)).not.toBe(before)
+    expect((await storedReset(page)).reset).toBe(2)
+    const kept = await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, location.href]))
+    expect(kept + said.join()).not.toContain('correct horse')
+    expect(await storedKeys(page)).toContain('@abc123:addedMode')
+})
+
+test('forgot the PIN without two-step verification: said so, and turning it on later changes nothing', async ({ page, context }) => {
+    await forgetful(page, context, false)
+    const before = await storedPin(page)
+    await tile(page, /^Robin Test/).click()
+    await forgot(page)
+    await expect(resetDialog(page).getByText('This PIN cannot be reset here.', { exact: false })).toBeVisible()
+    await expect(field(page)).toHaveCount(0)
+    await reloads(page, () => resetDialog(page).getByRole('button', { name: 'OK' }).click())
+    await expect(picker(page)).toBeVisible()
+    expect((await storedReset(page)).reset).toBe(0)
+    await fakeCase(context, 'twostep')
+    await tile(page, /^Robin Test/).click()
+    await forgot(page)
+    await expect(resetDialog(page).getByText('This PIN cannot be reset here.', { exact: false })).toBeVisible()
+    await expect(field(page)).toHaveCount(0)
+    expect(await storedPin(page)).toBe(before)
+})
+
+test('forgot the PIN of a profile never noted: turning two-step verification on does not open the way', async ({ page, context }) => {
+    await forgetful(page, context, true, {}, null)
+    const before = await storedPin(page)
+    await tile(page, /^Robin Test/).click()
+    await forgot(page)
+    await expect(resetDialog(page).getByText('This PIN cannot be reset here.', { exact: false })).toBeVisible()
+    await expect(field(page)).toHaveCount(0)
+    expect((await storedReset(page)).reset).toBeNull()
+    expect(await storedPin(page)).toBe(before)
+})
+
+test('forgot the PIN, then Cancel or Escape: back to the locked pad, the old PIN kept', async ({ page, context }) => {
+    await forgetful(page, context)
+    const before = await storedPin(page)
+    for (const leave of [() => resetDialog(page).getByRole('button', { name: 'Cancel' }).click(), () => page.keyboard.press('Escape')]) {
+        await tile(page, /^Robin Test/).click()
+        await forgot(page)
+        await expect(field(page)).toBeFocused()
+        await reloads(page, leave)
+        await expect(picker(page)).toBeVisible()
+        await expect(page.locator('main.page')).toHaveCount(0)
+        await expect(page.getByText('Signing out did not finish', { exact: false })).toHaveCount(0)
+    }
+    await tile(page, /^Robin Test/).click()
+    await expect(page.locator('dialog.pin-dialog')).toBeVisible()
+    expect(await storedPin(page)).toBe(before)
+})
+
+test('forgot the PIN offline: said so, Try again, and the PIN stays', async ({ page, context }) => {
+    await forgetful(page, context)
+    await tile(page, /^Robin Test/).click()
+    await forgot(page)
+    await expect(field(page)).toBeFocused()
+    await context.setOffline(true)
+    await field(page).fill('correct horse')
+    await page.keyboard.press('Enter')
+    await expect(resetDialog(page).getByText('Telegram cannot be reached.', { exact: false })).toBeVisible()
+    await context.setOffline(false)
+    await resetDialog(page).getByRole('button', { name: 'Try again' }).click()
+    await expect(field(page)).toHaveValue('')
+    // No answer is not "off".
+    expect((await storedReset(page)).reset).toBe(2)
+})
+
+test('forgot the PIN and the two-step query fails while online: not taken as off, the note stays', async ({ page, context }) => {
+    await forgetful(page, context)
+    const before = await storedPin(page)
+    await tile(page, /^Robin Test/).click()
+    // The question whether two-step verification is on throws.
+    await fakeCase(context, 'twostep', 'passwordfails')
+    await forgot(page)
+    await expect(resetDialog(page).getByText('Telegram cannot be reached.', { exact: false })).toBeVisible()
+    await expect(field(page)).toHaveCount(0)
+    expect((await storedReset(page)).reset).toBe(2)
+    // It answers again, and then the check of the password throws.
+    await fakeCase(context, 'twostep')
+    await resetDialog(page).getByRole('button', { name: 'Try again' }).click()
+    await expect(field(page)).toBeFocused()
+    await fakeCase(context, 'twostep', 'passwordfails')
+    await field(page).fill('correct horse')
+    await page.keyboard.press('Enter')
+    await expect(resetDialog(page).getByText('Telegram cannot be reached.', { exact: false })).toBeVisible()
+    expect((await storedReset(page)).reset).toBe(2)
+    expect(await storedPin(page)).toBe(before)
+})
+
+test('forgot the PIN from a locked tab, and from Remove all, which then wipes nothing', async ({ page, context }) => {
+    await forgetful(page, context)
+    await tile(page, /^Dana Test/).click()
+    await expect(page.locator('main.page')).toBeVisible()
+    await openSettings(page)
+    await page.getByRole('button', { name: 'Remove all accounts' }).click()
+    await forgot(page)
+    await reloads(page, () => resetDialog(page).getByRole('button', { name: 'Cancel' }).click())
+    expect((await readBook(page))!.profiles.map((p) => p.id)).toEqual(['main', 'abc123'])
+    await expect(page.getByRole('dialog', { name: 'Remove all accounts?' })).toHaveCount(0)
+})
+
+test('forgot the PIN of a profile another tab runs: refused', async ({ page, context }) => {
+    await forgetful(page, context)
+    const other = await context.newPage()
+    await other.goto('/')
+    await tile(other, /^Robin Test/).click()
+    await other.keyboard.type('4821')
+    await expect(other.locator('main.page')).toBeVisible()
+    await tile(page, /^Robin Test/).click()
+    await page.locator('dialog.pin-dialog').getByRole('button', { name: 'Forgot the PIN?' }).click()
+    await expect(page.getByText('open in another tab', { exact: false })).toBeVisible()
+    await expect(resetDialog(page)).toHaveCount(0)
+})
+
+test('a right PIN notes whether two-step verification is on', async ({ page, context }) => {
+    await forgetful(page, context)
+    await tile(page, /^Robin Test/).click()
+    await page.keyboard.type('4821')
+    await expect(page.locator('main.page')).toBeVisible()
+    await expect.poll(async () => (await storedReset(page)).reset).toBe(2)
+})
+
+test('a damaged stored PIN stays locked', async ({ page }) => {
+    await twoProfiles(page, { pins: { abc123: { salt: 'c2FsdHNhbHQ=', hash: 'aGFzaGhhc2hoYXNoaGFzaA==', rounds: 5 } } })
+    await page.goto('/')
+    await tile(page, /^Robin Test/).click()
+    await page.keyboard.type('0000')
+    await expect(page.getByText('Wrong PIN', { exact: false })).toBeVisible()
+    await expect(page.locator('main.page')).toHaveCount(0)
+})
+
+test('forgot the PIN on a TV: the remote reaches it from the pad and works the password', async ({ page, context }) => {
+    // A TV's screen, whatever the project's: the remote walks by where things are.
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await forgetful(page, context, true, { layout: 'tv' })
+    await tile(page, /^Dana Test/).focus()
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('Enter')
+    const pad = page.locator('dialog.pin-dialog')
+    await expect(pad).toBeVisible()
+    const way = pad.getByRole('button', { name: 'Forgot the PIN?' })
+    await expect(way).not.toBeFocused()
+    // In the middle, under the pad: off to the side, a narrower font sends the remote past it to Cancel.
+    const middle = async (l: Locator) => l.boundingBox().then((b) => b!.x + b!.width / 2)
+    expect(Math.abs((await middle(way)) - (await middle(pad)))).toBeLessThan(2)
+    for (let i = 0; i < 6 && !(await way.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('ArrowDown')
+    await expect(way).toBeFocused()
+    await reloads(page, () => page.keyboard.press('Enter'))
+    await expect(field(page)).toBeFocused()
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('correct horse')
+    const check = resetDialog(page).getByRole('button', { name: 'Check the password' })
+    for (let i = 0; i < 4 && !(await check.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('ArrowDown')
+    // Cancel and Check stand side by side.
+    if (!(await check.evaluate((el) => el === document.activeElement))) await page.keyboard.press('ArrowRight')
+    await expect(check).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('dialog', { name: 'Choose a four-digit PIN for Robin Test' })).toBeVisible()
+})
+
+// Leaving a reset, its time limit, and two-step verification seen as off.
+
+const pending = (page: Page) => page.evaluate(() => sessionStorage.getItem('tmplayer-accounts-pending'))
+
+/** The tab is live on the adopted profile (no PIN); the picker opens from Settings, and Robin's pad with it. */
+async function fromLiveTab(page: Page, context: BrowserContext) {
+    await forgetful(page, context)
+    await tile(page, /^Dana Test/).click()
+    await expect(page.locator('main.page')).toBeVisible()
+    await openSettings(page)
+    await page.getByRole('button', { name: 'Switch profile' }).click()
+    await tile(page, /^Robin Test/).click()
+    await expect(page.locator('dialog.pin-dialog')).toBeVisible()
+}
+
+/** The profile that was live before is live again, the PIN as it was and nothing pending. */
+async function backOnDana(page: Page, before: string) {
+    await expect(page.locator('main.page')).toBeVisible()
+    await expect(resetDialog(page)).toHaveCount(0)
+    await expect(picker(page)).toHaveCount(0)
+    expect(await pending(page)).toBeNull()
+    expect(await page.evaluate(() => sessionStorage.getItem('tmplayer-tab-profile'))).toBe('main')
+    expect(await storedPin(page)).toBe(before)
+}
+
+test('forgot the PIN, then the tab is hidden: the reset goes and the profile live before is live again', async ({ page, context }) => {
+    await fromLiveTab(page, context)
+    const before = await storedPin(page)
+    await forgot(page)
+    await expect(field(page)).toBeFocused()
+    await reloads(page, () => showTab(page, 'hidden'))
+    await backOnDana(page, before)
+})
+
+test('forgot the PIN, then a reload: the reset goes and the profile live before is live again', async ({ page, context }) => {
+    await fromLiveTab(page, context)
+    const before = await storedPin(page)
+    await forgot(page)
+    await expect(field(page)).toBeFocused()
+    await page.reload()
+    await backOnDana(page, before)
+})
+
+test('the tab hidden during the switch to a reset: it never shows', async ({ page, context }) => {
+    await fromLiveTab(page, context)
+    const before = await storedPin(page)
+    // The reset's page loads in a tab already hidden.
+    await page.addInitScript(() => {
+        if (!sessionStorage.getItem('tmplayer-accounts-pending')?.includes('pinReset')) return
+        Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
+        sessionStorage.setItem('e2e-loaded-hidden', '1')
+    })
+    await page.locator('dialog.pin-dialog').getByRole('button', { name: 'Forgot the PIN?' }).click()
+    // Two page loads follow: the reset's, then the one back.
+    await page.waitForFunction(() => sessionStorage.getItem('e2e-loaded-hidden') && !sessionStorage.getItem('tmplayer-accounts-pending') && document.visibilityState === 'visible')
+    await backOnDana(page, before)
+})
+
+test('the tab hidden while the question before a reset shows: the question goes and nothing is pending', async ({ page, context }) => {
+    await fromLiveTab(page, context)
+    // As while a video plays: something to keep before the page leaves its profile.
+    await page.evaluate(async () => {
+        const accounts = '/src/accounts.ts'
+        ;(await import(/* @vite-ignore */ accounts)).beforeSwitch(() => {})
+    })
+    await page.locator('dialog.pin-dialog').getByRole('button', { name: 'Forgot the PIN?' }).click()
+    const question = page.locator('dialog.confirm-ask[open]').filter({ has: page.locator('#confirm-title') })
+    await expect(question).toBeVisible()
+    await showTab(page, 'hidden')
+    await expect(question).toHaveCount(0)
+    await showTab(page, 'visible')
+    expect(await pending(page)).toBeNull()
+    await expect(resetDialog(page)).toHaveCount(0)
+})
+
+test('forgot the PIN of a PIN profile live before, then hidden: it stays locked', async ({ page, context }) => {
+    await forgetful(page, context)
+    await page.evaluate(() => sessionStorage.setItem('tmplayer-tab-profile', 'abc123'))
+    await page.goto('/')
+    await tile(page, /^Robin Test/).click()
+    await forgot(page)
+    await reloads(page, () => showTab(page, 'hidden'))
+    await expect(picker(page)).toBeVisible()
+    await expect(page.locator('main.page')).toHaveCount(0)
+})
+
+/** A right password, the pad for the new PIN on screen; the page's clock is the test's. */
+async function passed(page: Page, context: BrowserContext) {
+    await page.clock.install()
+    await forgetful(page, context)
+    const before = await storedPin(page)
+    await tile(page, /^Robin Test/).click()
+    await forgot(page)
+    await field(page).fill('correct horse')
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('dialog', { name: 'Choose a four-digit PIN for Robin Test' })).toBeVisible()
+    return before
+}
+
+async function ended(page: Page, before: string) {
+    await expect(picker(page)).toBeVisible()
+    await expect(page.locator('main.page')).toHaveCount(0)
+    await expect(page.locator('dialog.pin-dialog')).toHaveCount(0)
+    expect(await pending(page)).toBeNull()
+    expect(await storedPin(page)).toBe(before)
+}
+
+test('after a right password, two minutes without input end the reset; the mouse moving is not input', async ({ page, context }) => {
+    const before = await passed(page, context)
+    await page.clock.fastForward(100_000)
+    await page.mouse.move(10, 10)
+    await page.mouse.move(200, 200)
+    await reloads(page, () => page.clock.fastForward(25_000))
+    await ended(page, before)
+})
+
+test('after a right password, five minutes end the reset whatever is pressed', async ({ page, context }) => {
+    const before = await passed(page, context)
+    for (let i = 0; i < 2; i++) {
+        await page.clock.fastForward(100_000)
+        await page.keyboard.press('Shift')
+    }
+    await page.clock.fastForward(95_000)
+    await expect(page.getByRole('dialog', { name: 'Choose a four-digit PIN for Robin Test' })).toBeVisible()
+    await page.keyboard.press('Shift')
+    await reloads(page, () => page.clock.fastForward(10_000))
+    await ended(page, before)
+})
+
+for (const [name, shift] of [
+    ['after a sleep', 3 * 60_000],
+    ['after the clock was set back', -60 * 60_000],
+] as const)
+    test(`a key ${name} ends the reset before it is taken`, async ({ page, context }) => {
+        const before = await passed(page, context)
+        await page.keyboard.type('258')
+        // The time moves and no timer runs, as when a computer slept or its clock was changed.
+        await page.clock.setSystemTime((await page.evaluate(() => Date.now())) + shift)
+        await reloads(page, () => page.keyboard.press('0'))
+        await ended(page, before)
+    })
+
+test('two-step verification seen as off is saved: turned on again, the PIN still cannot be reset', async ({ page, context }) => {
+    // Noted as on at the last right PIN, off by now.
+    await forgetful(page, context, false, {}, 2)
+    await tile(page, /^Robin Test/).click()
+    await forgot(page)
+    await expect(resetDialog(page).getByText('This PIN cannot be reset here.', { exact: false })).toBeVisible()
+    expect((await storedReset(page)).reset).toBe(0)
+})
+
+test('two-step verification turned off while the password is typed is saved as off', async ({ page, context }) => {
+    await forgetful(page, context)
+    await tile(page, /^Robin Test/).click()
+    await forgot(page)
+    await expect(field(page)).toBeFocused()
+    await context.clearCookies()
+    await field(page).fill('correct horse')
+    await page.keyboard.press('Enter')
+    await expect(resetDialog(page).getByText('This PIN cannot be reset here.', { exact: false })).toBeVisible()
+    expect((await storedReset(page)).reset).toBe(0)
+})
+

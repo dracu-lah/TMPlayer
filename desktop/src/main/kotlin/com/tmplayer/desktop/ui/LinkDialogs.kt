@@ -1,5 +1,8 @@
 package com.tmplayer.desktop.ui
 
+import androidx.compose.ui.unit.DpSize
+import com.tmplayer.ui.components.ButtonGlyph
+import com.tmplayer.ui.components.RowSkeletons
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,7 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -104,8 +106,9 @@ internal fun LinkStepCard(step: LinkStep, flow: LinkFlow) {
         when (step) {
             is LinkStep.Opening -> {
                 Text(s.linkOpening, style = MaterialTheme.typography.headlineSmall)
-                CircularProgressIndicator(Modifier.size(28.dp))
                 Text(step.link.url.removePrefix("https://"), color = Tone.muted)
+                // What the link opens: a picture, a name and a line of facts.
+                RowSkeletons(1, leading = DpSize(96.dp, 96.dp), leadingShape = CircleShape, label = s.linkOpening)
                 TextButton(onClick = flow::dismiss) { Text(s.commonClose) }
             }
             is LinkStep.Failed -> {
@@ -221,10 +224,13 @@ internal fun MoreVideosDialog(
                     }
                 }
                 when {
-                    shown.loading -> CircularProgressIndicator(Modifier.padding(16.dp).size(24.dp))
+                    shown.loading -> RowSkeletons(2, Modifier.padding(8.dp), leading = DpSize(48.dp, 48.dp), label = s.commonLoading)
                     shown.failure != null && !shown.done -> Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(shown.failure.orEmpty(), color = Tone.muted, modifier = Modifier.weight(1f))
-                        PressOutlinedButton(onClick = list::loadMore) { Text(s.commonTryAgain) }
+                        PressOutlinedButton(onClick = list::loadMore) {
+                            ButtonGlyph(TmIcons.Refresh)
+                            Text(s.commonTryAgain)
+                        }
                     }
                     shown.failure != null -> Text(shown.failure.orEmpty(), color = Tone.muted, modifier = Modifier.padding(vertical = 8.dp))
                     !shown.done -> TextButton(onClick = list::loadMore, modifier = Modifier.loadWhenShown(list::loadMore)) { Text(if (round) s.gridAudioMore else s.detailCommentsMore) }

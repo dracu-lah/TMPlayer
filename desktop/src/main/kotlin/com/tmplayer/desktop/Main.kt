@@ -1,5 +1,6 @@
 package com.tmplayer.desktop
 
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.online.OnlineSubtitles
 import com.tmplayer.online.OnlineSubtitlesStore
 import com.tmplayer.online.SubtitleCache
@@ -136,6 +137,8 @@ fun main(args: Array<String>) {
             crashLoop.clean()
         }, "crash-loop-clean").apply { isDaemon = true }.start()
     }
+    // Windows 11 dynamic refresh, before the first window; off unless switched on (WindowsRefresh).
+    val _ = runCatching { com.tmplayer.desktop.os.WindowsRefresh.optOut() }
     // Until the window is up, an error ends the launch out loud instead of leaving a process with
     // no window that holds the single instance lock (see StartupFailure).
     StartupFailure.install()
@@ -166,6 +169,9 @@ fun main(args: Array<String>) {
         val settings = DesktopServices.settings
         // The interface size for a viewer who never chose one, from the screen (see UiScale.forScreen).
         settings.unchosenUiScale = unchosenUiScale()
+        // Home as it was last built, read now so its first frame finds it in memory (HomeCache).
+        // Before the added chats are followed: the folder book stands beside this file.
+        com.tmplayer.data.HomeCache.file = java.io.File(DesktopPaths.dataDir, "home-cache.json")
         // The kids lock (CP57), read once here for every list of chats in the process.
         com.tmplayer.data.ChatGate.follow(settings)
         // The chats the viewer added (HX27), read once here for every list that browses.
@@ -192,8 +198,6 @@ fun main(args: Array<String>) {
         OnlineMetadata.current = desktopOnlineMetadata()
         // The intros the viewer marked in the player, kept here and sent nowhere.
         com.tmplayer.online.UserSkipMarks.open(com.tmplayer.online.FileSkipMarks(java.io.File(DesktopPaths.dataDir, "skip-marks.json")))
-        // Home as it was last built, read now so its first frame finds it in memory (HomeCache).
-        com.tmplayer.data.HomeCache.file = java.io.File(DesktopPaths.dataDir, "home-cache.json")
         // Home's thumbnails by Telegram's stable id, drawn sharp on a cold start's first frame (HomeThumbs, SP1).
         com.tmplayer.data.HomeThumbs.dir = DesktopPaths.cacheDir
         // The seek bar's own storyboard frames, kept while videos play (TP1).
@@ -204,6 +208,8 @@ fun main(args: Array<String>) {
         // And the chats opened most recently, so a cold start opens one of them at once (PageQueries).
         com.tmplayer.data.PageQueries.store = com.tmplayer.data.ChatGridDisk(java.io.File(DesktopPaths.dataDir, "chat-grids.json"))
         Background.scope.launch { val _ = runCatching { com.tmplayer.data.PageQueries.preload() } }
+        // The index of listed videos, for browsing across chats: nothing is read here.
+        com.tmplayer.data.LibraryIndexDisk(java.io.File(DesktopPaths.dataDir, "library-index.txt")).install()
         // Every store that keeps a profile's data is open now (HX88, review LOW 1): the first sweep
         // of a removed profile's folders may clear its keys and cache files from all of them.
         DesktopServices.watched
@@ -218,7 +224,7 @@ fun main(args: Array<String>) {
         // ask TDLib about.
         // A storage move a crash or a kill cut short is finished first: it needs the settings store
         // and the disk, not TDLib, which is already starting over the new folders.
-        Background.scope.launch { val _ = runCatching { DesktopStorage.relocation.resumePending() } }
+        Background.scope.launch { val _ = runCatchingCancellable { DesktopStorage.relocation.resumePending() } }
         // The UI language: the Settings choice, else the system's, else English. The en-XA
         // pseudo-locale is for development runs only (-Dtmplayer.pseudo=true).
         Translator.pseudoEnabled = System.getProperty("tmplayer.pseudo") == "true"
@@ -229,8 +235,8 @@ fun main(args: Array<String>) {
         Background.scope.launch {
             settings.language.collect { saved -> Translator.select(saved, listOf(Locale.getDefault().toLanguageTag())) }
         }
-        // Lighter pictures and Reduce motion (CP68) have no rows on a computer, but a backup made
-        // on a phone can carry them, and they mean the same here.
+        // The picture size is automatic here too: a computer is short of memory only by an older
+        // choice a backup carried.
         // Pictures are decoded at full size here and the carousel's can be a 4K screen wide (33 MB
         // decoded), past the phone's cap: a sixth of the heap, between 64 and 256 MB.
         com.tmplayer.data.Thumbnails.budget(
@@ -247,13 +253,13 @@ fun main(args: Array<String>) {
                 com.tmplayer.player.StreamWarmup.unmetered = {
                     !DesktopConnectivity.metered.value && DesktopConnectivity.canTryInternet()
                 }
+                com.tmplayer.player.StreamWarmup.queueRead = { com.tmplayer.data.OfflineDownloads.rowsOwner == it }
                 com.tmplayer.player.StreamWarmup.allowed = { true }
             }
         }
-        // The viewer's choice, else the shared flag, else the OS's Animation effects (WP-50).
-        Background.scope.launch {
-            com.tmplayer.desktop.ui.SystemDefaults.reduceMotion(settings, DesktopServices.prefs).collect { com.tmplayer.ui.theme.Motion.reduced = it }
-        }
+        // Animations and effects; the system's animations off wins (WP-50).
+        com.tmplayer.desktop.ui.SystemDefaults.followEffects(Background.scope, settings)
+        Background.scope.launch { com.tmplayer.ui.theme.followEffectsNotice(settings) }
         // `-Dtmplayer.lowend=true`: the low-end verdict, short of storage, for checking the card and the step.
         if (System.getProperty("tmplayer.lowend") == "true") {
             com.tmplayer.data.DeviceFitOverride.forced = com.tmplayer.data.DeviceFit(shortOfMemory = false, shortOfStorage = true)
@@ -277,7 +283,7 @@ fun main(args: Array<String>) {
         }
         DesktopUpdates.configure()
         // Before anything can rewrite desktop.properties, which would drop the old update keys.
-        Background.scope.launch { val _ = runCatching { DesktopUpdates.migrate(DesktopServices.prefs, settings) } }
+        Background.scope.launch { val _ = runCatchingCancellable { DesktopUpdates.migrate(DesktopServices.prefs, settings) } }
         // Compose would end the process itself once the last window closes, with System.exit, which on
         // Linux can hang for good (see AppExit). It returns here instead, and AppExit ends it.
         // Who draws minimize, maximize and close: Windows gets an undecorated window with the app's
@@ -423,6 +429,8 @@ fun main(args: Array<String>) {
                     check()
                     window.onRenderApiChanged { check() }
                 }
+                // Linux: Skiko's frame limiter at the real rate of the window's display (LinuxDisplayRate).
+                DisposableEffect(window) { onDispose(com.tmplayer.desktop.os.LinuxDisplayRate.follow(window)) }
                 // Minimised or hidden for more than a minute, the open profile asks its PIN again
                 // when the window is back (HX88); a window that only lost the focus is still shown.
                 DisposableEffect(window) { onDispose(com.tmplayer.desktop.profiles.WindowPresence.live.follow(window)) }
@@ -436,6 +444,7 @@ fun main(args: Array<String>) {
                         com.tmplayer.desktop.player.PlayerKeyRoute.textInput = { false }
                     }
                 }
+                DisposableEffect(window) { onDispose(com.tmplayer.desktop.os.WindowsRefresh.follow(window)) }
                 val chrome = remember(window) {
                     if (!chromeMode.inApp) {
                         null

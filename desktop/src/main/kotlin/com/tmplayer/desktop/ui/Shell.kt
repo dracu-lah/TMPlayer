@@ -1,5 +1,8 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
+import com.tmplayer.ui.components.arrive
 import kotlinx.coroutines.flow.drop
 import androidx.compose.runtime.snapshotFlow
 import com.tmplayer.ui.browse.HistoryTab
@@ -30,7 +33,6 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
@@ -193,22 +195,22 @@ fun DesktopShell(
                         // The video the old session was playing goes with it, not back on screen
                         // after the next sign in.
                         state.closePlayer()
-                        val _ = runCatching { Td.clearMediaCache() }
+                        val _ = runCatchingCancellable { Td.clearMediaCache() }
                         // Telegram ended the session: the database it signs in to next is a new
                         // one (HX88), so nothing stored with this one's file ids is resumed on it.
                         val _ = runCatching { Td.renewDatabaseMarker() }
-                        val _ = runCatching { state.settings.clearColdStartSnapshots() }
+                        val _ = runCatchingCancellable { state.settings.clearColdStartSnapshots() }.logFailure("Shell", "settings.clearColdStartSnapshots")
                     }
                     if (Setup.isSignInStep(auth)) {
                         // The setup is for a new start: after an ended session the preferences stay.
-                        if (!Td.sessionEnded.value) { val _ = runCatching { state.settings.armSetup() } }
+                        if (!Td.sessionEnded.value) { val _ = runCatchingCancellable { state.settings.armSetup() } }
                         // The account is gone, however it went (signed out from Telegram's
                         // Devices list is the way back from a forgotten PIN): so is its lock.
                         // Unless other profiles share the computer (HX88): the lock is the
                         // device's, and a new profile's sign in, or one profile's ended login,
                         // is not theirs.
                         val others = com.tmplayer.data.AccountSwitcher.current()?.profiles?.value?.profiles?.size ?: 1
-                        if (others <= 1) { val _ = runCatching { state.settings.clearAppLock() } }
+                        if (others <= 1) { val _ = runCatchingCancellable { state.settings.clearAppLock() }.logFailure("Shell", "settings.clearAppLock") }
                     }
                 }
                 val appLock by state.settings.appLock.collectAsState(initial = null)
@@ -274,7 +276,7 @@ fun DesktopShell(
                     kotlinx.coroutines.delay(com.tmplayer.ui.browse.HomeFirstPaint.HOLD_MAX_MS)
                     homeHoldOver = true
                 }
-                val holdForHome = signedIn && !earlyShown && !askOnOpen && !homeHoldOver && !com.tmplayer.ui.browse.HomeFirstPaint.ready
+                val holdForHome = signedIn && !com.tmplayer.ui.components.StartLoader.done && !earlyShown && !askOnOpen && !homeHoldOver && !com.tmplayer.ui.browse.HomeFirstPaint.ready
                 BrandLoaderHandOff(
                     label = if (earlyHome) {
                         null
@@ -286,6 +288,14 @@ fun DesktopShell(
                         null
                     },
                     modifier = Modifier.windowDrag(),
+                    // What the start has really done (SL-1). The settings and the saved Home are read
+                    // before the shell is drawn here.
+                    steps = com.tmplayer.ui.components.StartSteps(
+                        settingsRead = true,
+                        accountKnown = auth != AuthState.Connecting,
+                        savedHomeRead = true,
+                        telegramReached = signedIn,
+                    ),
                 ) {
                     // Composed only while the loader is up: over Home's header, held under it.
                     CoverWindowControls()
@@ -400,18 +410,21 @@ private fun Browse(state: ShellState, player: PlayerContent) {
     // the account goes, which cancels everything it was loading.
     val chats = rememberViewModel(Unit) { ChatListViewModel(state.settings, com.tmplayer.data.PageQueries.cache) }
     DisposableEffect(chats) { onDispose { chats.reset() } }
+    val folderNotices = rememberCoroutineScope()
+    val folderToasts = LocalToastHost.current
+    com.tmplayer.ui.browse.FolderStoppedNotice(chats) { said -> folderNotices.launch { folderToasts?.showSnackbar(said) } }
     LaunchedEffect(Unit) { chats.refreshIfStale() }
     LaunchedEffect(state) { state.settings.detailFirst.collect { state.detailFirst = it } }
     // New videos in the starred chats and the sponsor reminder, for as long as the app runs.
     DesktopChecks(state)
     // Keys the removed support flow left in this profile's settings are dropped, once per profile shell.
-    LaunchedEffect(state) { val _ = runCatching { state.settings.retireOldKeys() } }
+    LaunchedEffect(state) { val _ = runCatchingCancellable { state.settings.retireOldKeys() } }
     // "Only my folders" is retired, and the folders themselves moved into Add chats (HX29): the
     // old switch is read once and dropped, and nothing is hidden because of it.
-    LaunchedEffect(Unit) { val _ = runCatching { state.settings.takeOnlyFolders() } }
+    LaunchedEffect(Unit) { val _ = runCatchingCancellable { state.settings.takeOnlyFolders() } }
     // The chips over Chats and History: the saved choice first, then every change written back.
     LaunchedEffect(state) {
-        val _ = runCatching {
+        val _ = runCatchingCancellable {
             val choice = com.tmplayer.ui.browse.ChatPageChoice.decode(state.settings.chatFilter.first())
             state.chatFilter = choice.filter
             state.chatFolder = choice.folder
@@ -420,19 +433,31 @@ private fun Browse(state: ShellState, player: PlayerContent) {
             state.historySort = ChatSort.decode(state.settings.historySort.first())
         }
         launch {
-            snapshotFlow { state.historySort }.drop(1).collect { val _ = runCatching { state.settings.setHistorySort(it.name) } }
+            snapshotFlow { state.historySort }.drop(1).collect { val _ = runCatchingCancellable { state.settings.setHistorySort(it.name) }.logFailure("Shell", "settings.setHistorySort") }
         }
         snapshotFlow { Triple(com.tmplayer.ui.browse.ChatPageChoice(state.chatFilter, state.chatFolder), state.chatSort, state.historyTab) }.drop(1).collect { (choice, sort, tab) ->
-            val _ = runCatching {
+            val _ = runCatchingCancellable {
                 state.settings.setChatFilter(choice.key)
                 state.settings.setChatSort(sort.name)
                 state.settings.setHistoryTab(tab.name)
-            }
+            }.logFailure("Shell", "settings.setChatFilter")
         }
+    }
+    com.tmplayer.ui.browse.KeepHiddenFolders(state.settings)
+    // "Open on" (folders plan, FD-G): once a start, from where Back is Home. A start already sent
+    // elsewhere (a crash loop opens Chats) is left alone.
+    LaunchedEffect(Unit) {
+        if (state.openedOn) return@LaunchedEffect
+        state.openedOn = true
+        val target = runCatchingCancellable { com.tmplayer.ui.browse.startOn(state.settings) }.getOrNull() ?: return@LaunchedEffect
+        if (state.destination != Destination.Home || state.openChat != null) return@LaunchedEffect
+        if (target == com.tmplayer.data.HomeLayout.OPEN_CHATS) state.go(Destination.Chats) else if (target > 0) openFolder(state, target)
     }
     // "Open the last chat on launch": once the list has it, open it, once per sign in.
     LaunchedEffect(Unit) {
-        val target = runCatching { state.settings.autoOpenTarget() }.getOrNull() ?: return@LaunchedEffect
+        // A chosen start page stands in place of the last chat.
+        if (runCatchingCancellable { state.settings.homeLayout.first().openOn }.getOrDefault(0) != com.tmplayer.data.HomeLayout.OPEN_HOME) return@LaunchedEffect
+        val target = runCatchingCancellable { state.settings.autoOpenTarget() }.getOrNull() ?: return@LaunchedEffect
         val chat = chats.state
             .mapNotNull { (it as? UiState.Content)?.value?.withStarred?.firstOrNull { chat -> chat.id == target } }
             .firstOrNull() ?: return@LaunchedEffect
@@ -443,7 +468,7 @@ private fun Browse(state: ShellState, player: PlayerContent) {
     // settled. The update check is not here: it runs from Main.kt, sign in or not.
     LaunchedEffect(Unit) {
         delay(HOUSEKEEPING_DELAY_MS)
-        val _ = runCatching { com.tmplayer.desktop.DesktopStorage.housekeeping(state.extras.watchCache) }
+        val _ = runCatchingCancellable { com.tmplayer.desktop.DesktopStorage.housekeeping(state.extras.watchCache) }
     }
     val update = rememberNavUpdate(state)
     UpdatePopupTrigger(state, update)
@@ -465,13 +490,14 @@ private fun Browse(state: ShellState, player: PlayerContent) {
         state.chooseChatsAllowed = !setupPending && !gateUp
         onDispose { state.chooseChatsAllowed = false }
     }
-    val chatsUi by chats.state.collectAsState()
+    // Handed down as a State: a new message changes the list, and reading it here composes the shell.
+    val chatsUi = chats.state.collectAsState()
     DownloadToasts(state)
     // Half watched entries that can no longer become a card are swept once per sign in, as on the
     // phone. Left alone they are invisible: the page skips them, so nothing can ever clear them.
     val toast = rememberToast()
     LaunchedEffect(Unit) {
-        val removed = runCatching { state.settings.pruneBrokenHistory() }.getOrDefault(0)
+        val removed = runCatchingCancellable { state.settings.pruneBrokenHistory() }.getOrDefault(0)
         if (removed > 0) {
             toast(
                 s.continuePruned(removed),
@@ -517,7 +543,7 @@ private fun Browse(state: ShellState, player: PlayerContent) {
     // Back online is not said: the card going is the news, and the lists refresh in place.
     val connection = rememberConnectionNotice(offline, telegramConnected) {
         chats.load()
-        browseScope.launch { val _ = runCatching { state.extras.updates?.checkIfDue() } }
+        browseScope.launch { val _ = runCatchingCancellable { state.extras.updates?.checkIfDue() } }
     }
 
     // The corner's line for catching up, a wait Telegram asked for and a sync that needs the viewer (WP-100): a
@@ -542,7 +568,7 @@ private fun Browse(state: ShellState, player: PlayerContent) {
     BackHandler(enabled = state.openChat != null) { state.closeChat() }
     // Back from any page lands on Home, the first destination, as on the phone and the TV; in the
     // big-screen mode by way of the page's place on the bar (ShellState.backFromPage).
-    BackHandler(enabled = state.openChat == null && state.destination != Destination.Home) {
+    BackHandler(enabled = state.openChat == null && state.folderPage == null && state.destination != Destination.Home) {
         state.backFromPage()
     }
     // The end of a video puts the remote back on the item it was started from, unless a detail
@@ -564,6 +590,14 @@ private fun Browse(state: ShellState, player: PlayerContent) {
     LaunchedEffect(state.destination) {
         Destination.entries.filter { it != state.destination && it != state.pageDestination }.forEach { pages.removeState(it.name) }
     }
+    // A folder's page and its model last while it is open, a chat over it included.
+    val folderId = state.folderPage
+    val folderModel = folderId?.let { androidx.compose.runtime.key(it) { rememberFolderModel(state, it) } }
+    var lastFolder by remember { mutableStateOf(folderId) }
+    LaunchedEffect(folderId) {
+        lastFolder?.takeIf { it != folderId }?.let { pages.removeState("folder-$it") }
+        lastFolder = folderId
+    }
 
     val account by chats.accountHeader.collectAsState()
     val shownPage: @Composable (Destination) -> Unit = { destination ->
@@ -577,7 +611,7 @@ private fun Browse(state: ShellState, player: PlayerContent) {
                 SettingsPage(
                     state,
                     BuildInfo.VERSION,
-                    chatList = (chatsUi as? UiState.Content)?.value?.chats.orEmpty(),
+                    chatList = (chatsUi.value as? UiState.Content)?.value?.chats.orEmpty(),
                     account = account,
                     initialCategory = state.settingsAsk,
                     onInitialTaken = { state.settingsAsk = null },
@@ -598,11 +632,16 @@ private fun Browse(state: ShellState, player: PlayerContent) {
             // and its place under it. A chat brings its own bar, which takes the floating one's place.
             NavFrame(state, update, account, Modifier.fillMaxSize(), barShown = state.openChat == null) {
                 val open = state.openChat
-                when {
-                    // One page per chat (WP-94): the scroll, the shelf and the focus of the chat left never show under the next one's header.
-                    open != null -> androidx.compose.runtime.key(open.id) { MediaGridPage(state, open) }
-                    else -> pages.SaveableStateProvider(state.pageDestination.name) {
-                        shownPage(state.pageDestination)
+                // Another page fades in; a chat opened from it also rises a little. No sideways travel on a wide window.
+                val arriving = Modifier.fillMaxSize().arrive(open?.id ?: folderId ?: state.pageDestination, dy = if (open != null || folderId != null) 12.dp else 0.dp)
+                Box(arriving) {
+                    when {
+                        // One page per chat (WP-94): the scroll, the shelf and the focus of the chat left never show under the next one's header.
+                        open != null -> androidx.compose.runtime.key(open.id) { MediaGridPage(state, open) }
+                        folderModel != null -> pages.SaveableStateProvider("folder-$folderId") { FolderRoute(state, chats, folderModel) }
+                        else -> pages.SaveableStateProvider(state.pageDestination.name) {
+                            shownPage(state.pageDestination)
+                        }
                     }
                 }
             }
@@ -656,6 +695,15 @@ private fun Browse(state: ShellState, player: PlayerContent) {
             )
         }
         LaunchedEffect(telegramConnected) { if (telegramConnected) com.tmplayer.data.ResumeSync.syncSoon(state.settings) }
+        // Back to this window: the other devices' places are read. Nothing is while a video is up.
+        val windowFocused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+        LaunchedEffect(windowFocused) { if (windowFocused) com.tmplayer.data.ResumeSync.setForeground(true) }
+        if (state.playerUp) {
+            DisposableEffect(Unit) {
+                com.tmplayer.data.ResumeSync.playerOpened()
+                onDispose { com.tmplayer.data.ResumeSync.playerClosed() }
+            }
+        }
         var searchSeries by remember { mutableStateOf<com.tmplayer.data.Series?>(null) }
         searchSeries?.let { shown ->
             Box(Modifier.fillMaxSize().underPlayer(state).background(Tone.background)) {
@@ -666,12 +714,7 @@ private fun Browse(state: ShellState, player: PlayerContent) {
         DetailPaneHost(state)
         if (state.shortcutsOpen && !state.playerUp) ShellShortcutsDialog(onClose = { state.shortcutsOpen = false })
         if (state.paletteOpen && !state.playerUp) {
-            SearchPalette(
-                state = state,
-                search = searchModel,
-                chats = (chatsUi as? UiState.Content)?.value?.chats.orEmpty(),
-                onOpenSeries = { searchSeries = it },
-            )
+            ShellPalette(state, searchModel, chatsUi, onOpenSeries = { searchSeries = it })
         }
 
         // Telegram links from the palette and pinned posts (CP79), and videos off the grids (CP81).
@@ -699,8 +742,8 @@ private fun Browse(state: ShellState, player: PlayerContent) {
             CoverWindowControls()
             Surface(Modifier.fillMaxSize().windowDrag(), color = Tone.background) {
                 com.tmplayer.ui.onboarding.TourOnly(
-                    onDone = { tourScope.launch { val _ = runCatching { state.settings.markTourDone() } } },
-                    onSkip = { tourScope.launch { val _ = runCatching { state.settings.markTourSkipped() } } },
+                    onDone = { tourScope.launch { val _ = runCatchingCancellable { state.settings.markTourDone() }.logFailure("Shell", "settings.markTourDone") } },
+                    onSkip = { tourScope.launch { val _ = runCatchingCancellable { state.settings.markTourSkipped() }.logFailure("Shell", "settings.markTourSkipped") } },
                 )
             }
         }
@@ -735,7 +778,7 @@ private fun Browse(state: ShellState, player: PlayerContent) {
                 quiet = quiet,
                 refresh = landed,
                 now = { System.currentTimeMillis() },
-                measure = { runCatching { measureStorage(state).chart() }.getOrNull() },
+                measure = { runCatchingCancellable { measureStorage(state).chart() }.getOrNull() },
                 onOpenReview = { openFreeUp(state) },
             )
         }
@@ -772,10 +815,10 @@ private fun Browse(state: ShellState, player: PlayerContent) {
                 }
             },
             onOpenSettings = {
-                syncHintId?.let { id -> browseScope.launch { val _ = runCatching { state.settings.markHintSeen(id) } } }
+                syncHintId?.let { id -> browseScope.launch { val _ = runCatchingCancellable { state.settings.markHintSeen(id) }.logFailure("Shell", "settings.markHintSeen") } }
                 state.go(Destination.Settings)
             },
-            onDismiss = { syncHintId?.let { id -> browseScope.launch { val _ = runCatching { state.settings.markHintSeen(id) } } } },
+            onDismiss = { syncHintId?.let { id -> browseScope.launch { val _ = runCatchingCancellable { state.settings.markHintSeen(id) }.logFailure("Shell", "settings.markHintSeen") } } },
         )
 
         // Over the page rather than instead of it, so the page keeps its scroll position and its
@@ -817,7 +860,7 @@ private fun SetupOverlay(
                     settings = state.settings,
                     chatsViewModel = chats,
                     model = model,
-                    onClose = { scope.launch { val _ = runCatching { state.settings.finishChatsStep() } } },
+                    onClose = { scope.launch { val _ = runCatchingCancellable { state.settings.finishChatsStep() } } },
                     required = com.tmplayer.data.SetupFlow.required(replay),
                     sendLogs = { SendLogsActions() },
                 )
@@ -833,7 +876,8 @@ private fun SetupOverlay(
                 }
                 com.tmplayer.ui.sponsor.FirstRunSponsorStep(state.settings, host)
             }
-            else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Tone.accent) }
+            // The stored answer is being read: the chat picker's rows, which is what this step leads to.
+            else -> ChatListSkeleton()
         }
     }
 }
@@ -874,3 +918,19 @@ internal fun computerName(): String = sequenceOf(
     { java.io.File("/etc/hostname").takeIf { it.isFile && it.length() < 256 }?.readText() },
     { System.getProperty("os.name") },
 ).firstNotNullOfOrNull { read -> runCatching { read() }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() } }.orEmpty()
+
+/** The palette, in a function of its own: the chat list it reads changes with every message. */
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.ShellPalette(
+    state: ShellState,
+    search: com.tmplayer.ui.browse.GlobalSearchViewModel,
+    chats: androidx.compose.runtime.State<UiState<com.tmplayer.ui.browse.BrowseData>>,
+    onOpenSeries: (com.tmplayer.data.Series) -> Unit,
+) {
+    SearchPalette(
+        state = state,
+        search = search,
+        chats = (chats.value as? UiState.Content)?.value?.chats.orEmpty(),
+        onOpenSeries = onOpenSeries,
+    )
+}

@@ -163,7 +163,7 @@ object DownloadRelocation {
     suspend fun useWithoutMoving(settings: SettingsStore, destination: Destination) {
         settings.setDownloadRoot(destination.key)
         AndroidStorage.currentRoot = destination.key
-        val _ = AndroidStorage.appContext?.let { runCatching { DownloadTree.releaseUnused(it, settings) } }
+        val _ = AndroidStorage.appContext?.let { runCatchingCancellable { DownloadTree.releaseUnused(it, settings) } }
     }
 
     /**
@@ -344,7 +344,7 @@ object DownloadRelocation {
     ): Outcome {
         val to = dirOf(context, destination)
         to?.mkdirs()
-        val records = runCatching { settings.downloadsNow() }.getOrDefault(emptyList())
+        val records = runCatchingCancellable { settings.downloadsNow() }.getOrDefault(emptyList())
         val files = toMove(context, records, destination)
         val total = files.sumOf { (_, video) -> video.length() ?: 0L }
         var movedCount = 0
@@ -395,7 +395,7 @@ object DownloadRelocation {
             if (to != null) removeIfEmpty(File(pending.oldDownloads), to)
         }
         // A folder the viewer gave up keeps its grant only while a download is still in it.
-        val _ = runCatching { DownloadTree.releaseUnused(context, settings) }
+        val _ = runCatchingCancellable { DownloadTree.releaseUnused(context, settings) }
         return Outcome(movedCount, failed, to, label, stoppedBy)
     }
 

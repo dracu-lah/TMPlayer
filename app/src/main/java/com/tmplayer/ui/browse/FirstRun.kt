@@ -41,6 +41,8 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.tmplayer.data.SettingsStore
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.online.MetaNotice
 import com.tmplayer.online.OnlineMetadata
 import com.tmplayer.ui.components.LocalBottomChrome
@@ -66,7 +68,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * in Saved Messages' own empty state, where nobody new would look.
  */
 @Composable
-internal fun FirstVideoEmpty(onOpen: (BrowseSection) -> Unit) {
+internal fun FirstVideoEmpty(onOpen: (BrowseSection) -> Unit, allWatched: Boolean = false, onHomeSettings: () -> Unit = {}) {
     val s = LocalStrings.current
     val touch = isTouch()
     val focus = remember { FocusRequester() }
@@ -81,7 +83,12 @@ internal fun FirstVideoEmpty(onOpen: (BrowseSection) -> Unit) {
             .padding(start = side, end = side, top = 24.dp, bottom = 24.dp + LocalBottomChrome.current),
         contentAlignment = Alignment.Center,
     ) {
-        com.tmplayer.ui.browse.HomeEmptyCard(onOpenSaved = { onOpen(BrowseSection.of(BrowseTab.Saved)) }, focus = focus)
+        com.tmplayer.ui.browse.HomeEmptyCard(
+            onOpenSaved = { onOpen(BrowseSection.of(BrowseTab.Saved)) },
+            focus = focus,
+            allWatched = allWatched,
+            onSettings = onHomeSettings,
+        )
     }
     if (!touch) LaunchedEffect(Unit) { val _ = runCatching { focus.requestFocus() } }
 }
@@ -135,7 +142,7 @@ internal fun FirstVideoTip(nothingPlayed: Boolean, start: Dp, end: Dp) {
         )
         if (touch) {
             com.tmplayer.ui.components.IconTip(s.commonDismiss) {
-                PressIconButton(onClick = { scope.launch { val _ = runCatching { settings.setFirstVideoTipDismissed() } } }) {
+                PressIconButton(onClick = { scope.launch { val _ = runCatchingCancellable { settings.setFirstVideoTipDismissed() }.logFailure("FirstRun", "settings.setFirstVideoTipDismissed") } }) {
                     Icon(TmIcons.Close, contentDescription = s.commonDismiss, tint = Tone.muted)
                 }
             }
@@ -145,7 +152,7 @@ internal fun FirstVideoTip(nothingPlayed: Boolean, start: Dp, end: Dp) {
             com.tmplayer.ui.components.CardCloseButton(
                 onClick = {
                     focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Down)
-                    scope.launch { val _ = runCatching { settings.setFirstVideoTipDismissed() } }
+                    scope.launch { val _ = runCatchingCancellable { settings.setFirstVideoTipDismissed() }.logFailure("FirstRun", "settings.setFirstVideoTipDismissed") }
                 },
             )
         }
@@ -187,7 +194,7 @@ internal fun OnlineMetaInvite(onAnswered: () -> Unit = {}) {
         MetaNoticeOverride.invite = null
         if (turnOn) online.setEnabled(true)
         scope.launch {
-            val _ = runCatching { settings.markOnlineMetaInviteSeen(turnedOn = turnOn) }
+            val _ = runCatchingCancellable { settings.markOnlineMetaInviteSeen(turnedOn = turnOn) }.logFailure("FirstRun", "settings.markOnlineMetaInviteSeen")
             onAnswered()
         }
     }
@@ -252,7 +259,7 @@ internal fun OnlineMetaNotice(
     fun dismiss() {
         MetaNoticeOverride.show = null
         scope.launch {
-            val _ = runCatching { settings.setOnlineMetaNoticeDismissed() }
+            val _ = runCatchingCancellable { settings.setOnlineMetaNoticeDismissed() }.logFailure("FirstRun", "settings.setOnlineMetaNoticeDismissed")
             onDismissed()
         }
     }
@@ -347,10 +354,10 @@ internal fun TvBrowseHint(keys: KeyPresses, modifier: Modifier = Modifier, onBus
     LaunchedEffect(Unit) {
         onBusy(true)
         try {
-            if (runCatching { settings.tvBrowseHintSeenNow() }.getOrDefault(true)) return@LaunchedEffect
+            if (runCatchingCancellable { settings.tvBrowseHintSeenNow() }.getOrDefault(true)) return@LaunchedEffect
             // After the chat list has drawn, so it does not land on a loading screen.
             delay(TV_HINT_DELAY_MS)
-            val _ = runCatching { settings.markTvBrowseHintSeen() }
+            val _ = runCatchingCancellable { settings.markTvBrowseHintSeen() }.logFailure("FirstRun", "settings.markTvBrowseHintSeen")
             shownAt = System.currentTimeMillis()
             showing = true
             // Up for TV_HINT_MS, or until a key put it away.
@@ -366,7 +373,13 @@ internal fun TvBrowseHint(keys: KeyPresses, modifier: Modifier = Modifier, onBus
         keys.add(hide)
         onDispose { keys.remove(hide) }
     }
-    AnimatedVisibility(showing, modifier = modifier, enter = fadeIn(), exit = fadeOut()) { TvBrowseHintCard() }
+    val shown = com.tmplayer.ui.theme.rememberMotion()
+    AnimatedVisibility(
+        showing,
+        modifier = modifier,
+        enter = fadeIn(com.tmplayer.ui.theme.Motion.enter(com.tmplayer.ui.theme.Motion.Role.Small, shown)),
+        exit = fadeOut(com.tmplayer.ui.theme.Motion.leave(com.tmplayer.ui.theme.Motion.Role.Small, shown)),
+    ) { TvBrowseHintCard() }
 }
 
 /** What [TvBrowseHint] shows; the promo build draws it on its own for screenshots. */

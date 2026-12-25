@@ -1,5 +1,7 @@
 package com.tmplayer.player
 
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.pressScale
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.foundation.background
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,9 +32,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.tmplayer.BuildConfig
 import com.tmplayer.data.FormFactor
 import com.tmplayer.data.LogUpload
@@ -120,6 +121,7 @@ object PlayerErrorSheet {
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
+                .pressScale(interactions, Micro.PillPressScale)
                 .clip(CircleShape)
                 .background(if (focused) Color.White else Color.Transparent)
                 .border(1.dp, if (focused) Color.White else Color(0x33FFFFFF), CircleShape)
@@ -130,7 +132,7 @@ object PlayerErrorSheet {
         ) {
             Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
-            Text(label, color = ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            Text(label, color = ink, style = MaterialTheme.typography.labelLarge, maxLines = 1)
         }
     }
 }

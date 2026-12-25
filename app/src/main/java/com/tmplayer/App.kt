@@ -15,6 +15,8 @@ import com.tmplayer.data.PlayPolicy
 import com.tmplayer.data.RemoveAfterWatching
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.Td
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.data.start
 import com.tmplayer.data.Thumbnails
 import com.tmplayer.data.trim
@@ -45,6 +47,8 @@ class App : Application() {
         super.onCreate()
         // The layout switch's own process only reopens the app (HX78): nothing to start there.
         if (FormRestart.inRestartProcess(this)) return
+        // Ahead of the first frame's need for it, on a thread of its own (Android 9 and older).
+        warmBlendModes()
         // Before that: two crashes in a row soon after opening make this start a safe one (SafeMode).
         com.tmplayer.data.SafeMode.watch(this)
         val safe = com.tmplayer.data.SafeMode.active
@@ -52,19 +56,8 @@ class App : Application() {
         CrashReports.watch(this)
         // Before anything reads them: a television trades looks for speed (see [Motion.television]).
         com.tmplayer.ui.theme.Motion.television = com.tmplayer.data.FormFactor.isTv(this)
-        // A low-end device moves nothing the polish modifiers would move (docs/agents/motion.md).
+        // A low-end device drops the heavy effects at Subtle ([Motion.lowEnd]) and is offered it on Home.
         com.tmplayer.ui.theme.Motion.lowEnd = com.tmplayer.data.LowEndProbe.isLowEnd(this)
-        // And less motion until the viewer says otherwise, from the first frame: the stored answer follows.
-        SettingsStore.slowDevice = com.tmplayer.ui.theme.Motion.lowEnd
-        com.tmplayer.ui.theme.Motion.reduced = com.tmplayer.ui.theme.Motion.lowEnd
-        com.tmplayer.ui.theme.Frost.startsOn = false
-        com.tmplayer.ui.theme.Frost.deviceCapable = runCatching {
-            val peak = (getSystemService(android.content.Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager)
-                .getDisplay(android.view.Display.DEFAULT_DISPLAY)?.supportedModes?.maxOf { it.refreshRate } ?: 60f
-            val perfClass = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) android.os.Build.VERSION.MEDIA_PERFORMANCE_CLASS else 0
-            val lowRam = (getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.isLowRamDevice == true
-            com.tmplayer.ui.theme.Frost.capableOfBlur(peak, perfClass, lowRam)
-        }.getOrDefault(true)
         com.tmplayer.data.SettingsDefaults.evenVolume = !com.tmplayer.data.FormFactor.isTv(this)
         // The shared code logs through a facade; on Android it goes to logcat as it always has.
         Logger.sink = AndroidLogSink
@@ -111,6 +104,8 @@ class App : Application() {
         // promo return, so the screenshot fixture speaks whatever the emulator is set to. Only a
         // debug build may pick the en-XA pseudo-locale.
         Translator.pseudoEnabled = BuildConfig.DEBUG
+        // Why the hero shows a name in place of a logo, counted in debug builds.
+        if (BuildConfig.DEBUG) com.tmplayer.ui.online.HeroLogoLog.sink = { android.util.Log.d("TMPlayer", it) }
         // The debug tools' words ("No poster only"), found by name in debug and preview builds.
         NoPosterDebugHook.install()
         NoPosterDebugHook.installProfiler(this)
@@ -160,14 +155,14 @@ class App : Application() {
         suspend fun warmAndroidItem(item: com.tmplayer.data.MediaItem, resumeHintMs: Long? = null) {
             com.tmplayer.player.StreamWarmup.noteItemProtection(item)
             val store = SettingsStore(this@App)
-            val picked = if (item.versions.size > 1) runCatching { store.copyToPlay(item) }.getOrDefault(item) else item
+            val picked = if (item.versions.size > 1) runCatchingCancellable { store.copyToPlay(item) }.getOrDefault(item) else item
             com.tmplayer.player.StreamWarmup.noteItemProtection(picked)
             if (picked.locality == com.tmplayer.data.MediaItem.Locality.Downloaded) return
             if (picked.isJoined) {
                 val playable = com.tmplayer.data.SplitPieces.playablePieces(picked.pieces)
                 if (playable.isEmpty()) return
                 val remote = playable.filter { piece ->
-                    val rec = runCatching { store.downloadRecord(piece.chatId, piece.messageId) }.getOrNull()
+                    val rec = runCatchingCancellable { store.downloadRecord(piece.chatId, piece.messageId) }.getOrNull()
                     com.tmplayer.data.LocalDownloads.presentVideo(rec) == null
                 }
                 if (remote.isEmpty()) return
@@ -182,9 +177,9 @@ class App : Application() {
             }
             val first = if (picked.parts.size > 1) picked.parts.first() else picked
             if (first.fileId <= 0) return
-            val rec = runCatching { store.downloadRecord(first.chatId, first.messageId) }.getOrNull()
+            val rec = runCatchingCancellable { store.downloadRecord(first.chatId, first.messageId) }.getOrNull()
             if (com.tmplayer.data.LocalDownloads.presentVideo(rec) != null) return
-            val local = runCatching { com.tmplayer.data.Td.localFileAvailability(first.fileId) }.getOrNull()
+            val local = runCatchingCancellable { com.tmplayer.data.Td.localFileAvailability(first.fileId) }.getOrNull()
             if (local == com.tmplayer.data.LocalFileAvailability.Complete) return
             com.tmplayer.player.StreamWarmup.warm(
                 picked,
@@ -216,20 +211,23 @@ class App : Application() {
                 .collect { (low, save) ->
                     val saving = com.tmplayer.data.MeteredPolicy.saveMobileDataInForce(save, tv)
                     com.tmplayer.player.StreamWarmup.lowStorage = { low }
+                    com.tmplayer.player.StreamWarmup.queueRead = { com.tmplayer.data.OfflineDownloads.rowsOwner == it }
                     com.tmplayer.player.StreamWarmup.allowed = { !(saving && NetworkMonitor.metered.value) }
                 }
         }
-        // Lighter pictures and Reduce motion (CP68), from the stored choice and whenever it changes.
-        // Before the promo return, so the fixture shows a screen as a low-end device draws it.
+        // Animations and effects and the picture size, from the stored choice and whenever it changes.
+        // Short of memory is read first: it decides the automatic picture size. Before the promo return, so the fixture shows a screen as a low-end device draws it.
+        com.tmplayer.data.DeviceMemory.short =
+            runCatching { com.tmplayer.ui.onboarding.DeviceProbes.fit(this).shortOfMemory }.getOrDefault(false)
         backgroundScope.launch {
             val store = SettingsStore(this@App)
             // First, so the first frame finds the interface size without reading the file itself.
-            launch { val _ = runCatching { com.tmplayer.ui.theme.primeUiScale(store.uiScale.first()) } }
+            launch { val _ = runCatchingCancellable { com.tmplayer.ui.theme.primeUiScale(store.uiScale.first()) } }
             launch { store.lighterPictures.collect { Thumbnails.light = it } }
             // 18+ videos: the profile's blur setting and Telegram's own option, read for every card (LG7).
             launch { com.tmplayer.ui.components.SensitiveGate.follow(store) }
-            launch { store.reduceMotion.collect { com.tmplayer.ui.theme.Motion.reduced = it } }
-            launch { store.blur.collect { com.tmplayer.ui.theme.Frost.wanted = it } }
+            launch { store.effects.collect { com.tmplayer.ui.theme.Motion.level = it } }
+            launch { com.tmplayer.ui.theme.followEffectsNotice(store) }
             // No glass under high contrast, the app's switch or the system's.
             launch {
                 kotlinx.coroutines.flow.combine(store.highContrast, com.tmplayer.ui.theme.systemHighContrast(this@App)) { app, system -> app || system }
@@ -251,7 +249,7 @@ class App : Application() {
         // review always runs, since MainActivity may be holding its shell back for its answer.
         if (CrashReports.available) {
             backgroundScope.launch {
-                val enabled = runCatching { SettingsStore(this@App).crashReportsNow() }.getOrDefault(false)
+                val enabled = runCatchingCancellable { SettingsStore(this@App).crashReportsNow() }.getOrDefault(false)
                 val _ = runCatching { CrashReports.start(this@App, enabled) }
                 val _ = runCatching { CrashReports.review(this@App, enabled) }
             }
@@ -269,6 +267,9 @@ class App : Application() {
             AndroidStorage.currentRoot = settings.downloadRootNow()
             DownloadRelocation.resumePending(this@App, settings)
         }
+        // Home as it was last built, read now so its first frame finds it in memory (HomeCache).
+        // Before the added chats are followed: the folder book stands beside this file.
+        com.tmplayer.data.HomeCache.file = java.io.File(filesDir, "home/home-cache.json")
         // The kids lock (CP57), read once here for every list of chats in the process.
         ChatGate.follow(SettingsStore(this))
         // The chats the viewer added (HX27), read once here for every list that browses.
@@ -300,6 +301,7 @@ class App : Application() {
         // screen. Counted across activities, so the player starting in front of the browse screen
         // (and the browse screen stopping behind it) does not count as leaving.
         registerActivityLifecycleCallbacks(LockOnLeave())
+        registerActivityLifecycleCallbacks(AwayTrim(backgroundScope, AwayTrim::giveBack))
         // Online subtitles: the build's OpenSubtitles key, the viewer's account in private files,
         // and the cache under the app's cache. A build without a key gets an instance that says
         // so (inBuild false), and nothing of the feature is drawn.
@@ -319,13 +321,12 @@ class App : Application() {
         // What a chat's grid keeps once it is left, and the shelves kept for a quick reopen, on the
         // same measure (Mi TV 2026-12-06: three chats left 21 MB of listings behind on a 160 MB heap).
         val tight = com.tmplayer.data.LowEndProbe.isMemoryTight(this)
+        com.tmplayer.data.MediaItem.keepLongCaptions = !com.tmplayer.data.MemoryBudget.small(memory, tight)
         com.tmplayer.data.PageQueries.keptItems = com.tmplayer.data.MemoryBudget.keptGridItems(memory, tight)
         com.tmplayer.ui.browse.ShelfMemo.chats = com.tmplayer.data.MemoryBudget.keptShelves(memory, tight)
         com.tmplayer.ui.browse.ShelfMemo.maxItems = com.tmplayer.data.MemoryBudget.shelfItems(memory, tight)
         // Posters and overviews: the build's TMDB key, the switches in private files, the answers
         // and pictures under the app's cache. Off until the viewer turns it on in Settings.
-        // Home as it was last built, read now so its first frame finds it in memory (HomeCache).
-        com.tmplayer.data.HomeCache.file = java.io.File(filesDir, "home/home-cache.json")
         // Home's thumbnails by Telegram's stable id, drawn sharp on a cold start's first frame: in
         // the cache folder, so the system's cache clear takes them too (HomeThumbs, SP1).
         com.tmplayer.data.HomeThumbs.dir = cacheDir
@@ -343,6 +344,10 @@ class App : Application() {
         // And the chats opened most recently, so a cold start opens one of them at once (PageQueries).
         com.tmplayer.data.PageQueries.store = com.tmplayer.data.ChatGridDisk(java.io.File(filesDir, "home/chat-grids.json"))
         if (!safe) backgroundScope.launch { val _ = runCatching { com.tmplayer.data.PageQueries.preload() } }
+        // The index of listed videos, for browsing across chats: nothing is read here.
+        com.tmplayer.data.LibraryIndexDisk(java.io.File(filesDir, "home/library-index.txt")).install(
+            if (com.tmplayer.ui.theme.Motion.lowEnd && com.tmplayer.data.FormFactor.isTv(this)) com.tmplayer.data.LibraryIndex.MAX_WEAK_TV else com.tmplayer.data.LibraryIndex.MAX,
+        )
         // Every store that keeps a profile's data is open now (HX88, review LOW 1): the first sweep
         // of a removed profile's folders may clear its keys and cache files from all of them.
         SettingsStore(this)
@@ -360,7 +365,7 @@ class App : Application() {
         if (!com.tmplayer.data.FormFactor.isTv(this)) com.tmplayer.data.LauncherShortcuts.follow(this, backgroundScope)
         if (com.tmplayer.data.FormFactor.isTv(this)) {
             com.tmplayer.data.OutsideSurfaces.follow(backgroundScope) {
-                val _ = runCatching { com.tmplayer.data.TvChannelsPublisher.clearPrograms(this@App) }
+                val _ = runCatchingCancellable { com.tmplayer.data.TvChannelsPublisher.clearPrograms(this@App) }.logFailure("App", "clearPrograms")
                 val _ = runCatching { com.tmplayer.data.WatchNextPublisher.clearAll(this@App) }
             }
         }
@@ -402,7 +407,7 @@ class App : Application() {
         // Settings, Playback, Advanced, frame-rate matching: followed for the life of the process, so
         // the player (which cannot wait for a disk read) and a backup restore both see the setting.
         backgroundScope.launch {
-            val _ = runCatching { SettingsStore(this@App).frameRateMatching.collect { com.tmplayer.player.FrameRateMatch.enabled = it } }
+            val _ = runCatchingCancellable { SettingsStore(this@App).frameRateMatching.collect { com.tmplayer.player.FrameRateMatch.enabled = it } }
         }
         // "Remove after watching". Here, for the life of the process, rather than on a screen or in
         // the player: a video is marked watched from the grid, from the player's own button and by
@@ -419,7 +424,7 @@ class App : Application() {
         // Smart downloads (WP-83): the next episodes of the shows that asked, on a mark, a network
         // change or a switch; nothing by itself, and not in safe mode. Phone and tablet only for
         // now: a TV has no switch for it, so a phone's list restored there keeps nothing.
-        if (!safe && !com.tmplayer.data.FormFactor.isTv(this)) { val _ = runCatching { com.tmplayer.ui.browse.KeepNextDownloads.start(this) } }
+        if (!safe && !com.tmplayer.data.FormFactor.isTv(this)) { val _ = runCatching { com.tmplayer.ui.browse.KeepNextDownloads.start(this) }.logFailure("App", "KeepNextDownloads.start") }
         // The checks a phone makes while the app is closed (new videos in starred chats, the
         // sponsor reminder), scheduled or cancelled to match the settings.
         if (!safe) backgroundScope.launch { val _ = runCatching { com.tmplayer.data.BackgroundChecks.schedule(this@App) } }
@@ -552,16 +557,6 @@ private fun setupDrawable(choice: SetupChoice, tv: Boolean, dark: Boolean): Int 
     }
     SetupChoice.KeepWhilePlaying, SetupChoice.LowStorage, SetupChoice.SaveData, SetupChoice.NoLimits,
     SetupChoice.ApplyRecommended, SetupChoice.NotNow -> 0
-    SetupChoice.FullQuality -> when {
-        tv -> R.drawable.setup_performance_full_tv
-        dark -> R.drawable.setup_performance_full_dark
-        else -> R.drawable.setup_performance_full
-    }
-    SetupChoice.Lighter -> when {
-        tv -> R.drawable.setup_performance_lighter_tv
-        dark -> R.drawable.setup_performance_lighter_dark
-        else -> R.drawable.setup_performance_lighter
-    }
 }
 
 /**

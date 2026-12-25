@@ -6,7 +6,6 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.platform.testTag
 import com.tmplayer.ui.player.loaderDrifts
-import com.tmplayer.ui.player.loaderFadeMs
 import com.tmplayer.ui.theme.Motion
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -77,7 +76,5 @@ class LoaderMotionTest {
         assertFalse(loaderDrifts(motion = false, tv = false, weakGpu = false))
         assertFalse(loaderDrifts(motion = true, tv = true, weakGpu = false))
         assertFalse(loaderDrifts(motion = true, tv = false, weakGpu = true))
-        assertEquals(300, loaderFadeMs(tv = true))
-        assertEquals(600, loaderFadeMs(tv = false))
     }
 }

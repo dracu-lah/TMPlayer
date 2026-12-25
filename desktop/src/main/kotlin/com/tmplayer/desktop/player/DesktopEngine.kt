@@ -3,9 +3,9 @@ package com.tmplayer.desktop.player
 import com.tmplayer.player.EnginePick
 
 /**
- * The engine chip's rules on the desktop (T9): mpv only, so the chip is HW (`hwdec=auto`) or SW
- * (`hwdec=no`). The device's default is Settings' software decoding (and the panel's line); the
- * chip changes one video, remembered for it on this computer ([com.tmplayer.data.SettingsStore.setVideoEnginePick]).
+ * The decoder's rules on the desktop (T9): mpv only, hardware (`hwdec=auto`) or software (`hwdec=no`).
+ * The device's default is Settings' software decoding; the player menu's line changes one video,
+ * remembered for it on this computer ([com.tmplayer.data.SettingsStore.setVideoEnginePick]).
  */
 object DesktopEngine {
 
@@ -25,7 +25,7 @@ object DesktopEngine {
         else -> deviceSoftware
     }
 
-    /** What the chip stores for this video: nothing when it matches the device's default, so the video follows it again. */
+    /** What the menu's line stores for this video: nothing when it matches the device's default, so the video follows it again. */
     fun pickFor(software: Boolean, deviceSoftware: Boolean): EnginePick? = when {
         software == deviceSoftware -> null
         software -> EnginePick.Software

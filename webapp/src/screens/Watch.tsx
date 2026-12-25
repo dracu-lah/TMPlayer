@@ -35,7 +35,7 @@ export function Watch() {
     const navigate = useNavigate()
     const ids = () => ({ chatId: Number(params.chatId), messageId: Number(params.messageId) })
     // While locked nothing of the profile starts: no lookup, no warm-up download, no play note.
-    const [video] = createResource(() => (locked() ? null : ids()), async ({ chatId, messageId }) => {
+    const [video, { refetch: readAgain }] = createResource(() => (locked() ? null : ids()), async ({ chatId, messageId }) => {
         const passed = location.state?.video
         let found: VideoItem | null
         try {
@@ -46,7 +46,7 @@ export function Watch() {
             throw e
         }
         // Opened on one piece of a video cut into pieces (Continue watching, an address): the rest of its pieces are found in the chat.
-        if (found && !found.joined && found.fileName && looksSplit(found.fileName)) found = (await api.joined(chatId, messageId).catch(() => null)) ?? found
+        if (found && !found.joined && found.fileName && looksSplit(found.fileName, found.size)) found = (await api.joined(chatId, messageId).catch(() => null)) ?? found
         // Gone from the chat: it leaves Continue watching, Watched and Watch later (HX21), which
         // the page need not say on top of saying the video is gone.
         if (found === null) void forgetGone([{ chatId, messageId }], false)
@@ -131,11 +131,12 @@ export function Watch() {
     return (
         <Show when={!locked()}>
             <div class="watch">
-                <Switch fallback={<div class="player"><div class="spinner" aria-label={t('web.loading_player')} /></div>}>
+                <Switch fallback={<div class="player"><div class="player-skeleton" role="progressbar" aria-label={t('web.loading_player')} /></div>}>
                     <Match when={video.error}>
                         <div class="boot">
                             <p class="error" role="alert">{errorText(video.error)}</p>
-                            <button class="primary" onClick={close}>{t('common.back')}</button>
+                            <button class="primary" onClick={() => void readAgain()}>{t('common.try_again')}</button>
+                            <button class="link" onClick={close}>{t('common.back')}</button>
                         </div>
                     </Match>
                     <Match when={video.state === 'ready' && video() === null}>

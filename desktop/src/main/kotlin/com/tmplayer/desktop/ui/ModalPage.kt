@@ -3,9 +3,15 @@ package com.tmplayer.desktop.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.scaleIn
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInWindow
+import com.tmplayer.ui.components.Deeper
+import com.tmplayer.ui.components.Origin
+import com.tmplayer.ui.components.deeperWindow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
@@ -33,7 +39,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tmplayer.ui.components.scrimDismiss
 import com.tmplayer.ui.components.LocalBottomChrome
-import com.tmplayer.ui.components.rememberLessMotion
+import com.tmplayer.ui.theme.rememberMotion
+import com.tmplayer.data.Effects
 import com.tmplayer.ui.theme.FloatingTone
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.Tone
@@ -74,9 +81,11 @@ internal fun modalSize(windowWidth: Dp, windowHeight: Dp): ModalSize =
 @Composable
 fun ModalPageHost(state: ShellState, content: @Composable () -> Unit) {
     val open = state.modalOpen
-    val still = rememberLessMotion()
+    val shown = rememberMotion()
     val entry = remember { FocusRequester() }
-    val fade = tween<Float>(Motion.Normal)
+    // The button that opened the panel, which it grows out of ([Deeper]); with none it fades.
+    val card = remember(open) { if (open) Origin.take()?.pressed else null }.takeIf { shown == Effects.Full }
+    var place by remember { mutableStateOf(Offset.Zero) }
 
     // Focus back on the page the panel was opened from, once it has gone.
     var wasOpen by remember { mutableStateOf(false) }
@@ -91,11 +100,15 @@ fun ModalPageHost(state: ShellState, content: @Composable () -> Unit) {
     AnimatedVisibility(
         visible = open,
         modifier = Modifier.fillMaxSize(),
-        enter = fadeIn(fade) + if (still) EnterTransition.None else scaleIn(fade, initialScale = 0.97f),
+        enter = EnterTransition.None,
         // No exit: the content (Settings behind its PIN, Downloads' lists) is gone with the destination.
         exit = ExitTransition.None,
     ) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
+        val share = transition.animateFloat(
+            transitionSpec = { Motion.caught(Motion.Role.Deeper, shown, entering = true) },
+            label = "modalShare",
+        ) { if (it == EnterExitState.Visible) 1f else 0f }
+        BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { alpha = Deeper.alpha(share.value, card != null) }) {
             val size = modalSize(maxWidth, maxHeight)
             Box(
                 Modifier
@@ -111,6 +124,8 @@ fun ModalPageHost(state: ShellState, content: @Composable () -> Unit) {
                     .align(Alignment.Center)
                     .width(size.width)
                     .height(size.height)
+                    .onPlaced { place = it.positionInWindow() }
+                    .deeperWindow({ share.value }, { card?.translate(-place.x, -place.y) })
                     .focusRequester(entry)
                     // Tab and the arrows stay in the panel; a video on top takes the keys, so then focus may leave.
                     .focusProperties { onExit = { if (!state.playerUp) cancelFocusChange() } }

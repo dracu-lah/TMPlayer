@@ -8,6 +8,13 @@ import com.tmplayer.data.AlbumPosts
 import com.tmplayer.data.ArchiveFile
 import com.tmplayer.data.ArchiveKind
 import com.tmplayer.data.Archives
+import com.tmplayer.data.AddedFolder
+import com.tmplayer.data.AddedFolders
+import com.tmplayer.data.BookFolder
+import com.tmplayer.data.ChatFolderSummary
+import com.tmplayer.data.FolderBook
+import com.tmplayer.data.FolderFeed
+import com.tmplayer.data.FeedMerge
 import com.tmplayer.data.ChatKind
 import com.tmplayer.data.ChatSummary
 import com.tmplayer.data.ContentProtection
@@ -20,13 +27,18 @@ import com.tmplayer.data.Fuzzy
 import com.tmplayer.data.GlobalSearch
 import com.tmplayer.data.HomeLayout
 import com.tmplayer.data.HomeOrder
+import com.tmplayer.data.LibraryRules
+import com.tmplayer.online.Genre
+import com.tmplayer.online.GenreBook
 import com.tmplayer.data.HomeRow
+import com.tmplayer.data.HideWatched
 import com.tmplayer.data.HomeRows
 import com.tmplayer.data.LessonSteps
 import com.tmplayer.data.MediaFacts
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.MediaName
 import com.tmplayer.data.MediaText
+import com.tmplayer.data.PlayerTitle
 import com.tmplayer.data.PosterPick
 import com.tmplayer.data.QualityHabit
 import com.tmplayer.data.QualityRead
@@ -131,6 +143,17 @@ fun shelf(
     return plain("tiles" to sorted.map(::tile).toTypedArray(), "hiddenBySize" to split.hidden)
 }
 
+/**
+ * A folder page's cards, as the apps arrange them ([FolderFeed.shelf]): newest first, a show one tile and copies of a film
+ * one. With [unwatched], without the tiles [watched] (video ids) says are watched through.
+ */
+fun folderCards(videos: Array<Video>, minBytes: Double, maxBytes: Double, watched: Array<String>, unwatched: Boolean): Shelf {
+    val split = SizeFilter.split(videos.map(::toItem), minBytes.toLong(), maxBytes.toLong()) { it.sizeBytes }
+    val done = watched.toHashSet()
+    val entries = FolderFeed.shelf(split.kept.sortedWith(FeedMerge.newestFirst), unwatched = unwatched) { it.id in done }
+    return plain("tiles" to entries.map(::tile).toTypedArray(), "hiddenBySize" to split.hidden)
+}
+
 /** [items] arranged into shows, copies and pieces, in [sort]'s order, with where the viewer is with each video. */
 private fun sortedEntries(
     items: List<MediaItem>,
@@ -174,6 +197,9 @@ fun shelfView(
     touched: Array<String>,
     touchedAt: Array<Double>,
     nowSec: Double,
+    /** Video ids with a known genre, and beside each its mask ([genreMaskOfTmdb]). */
+    genreIds: Array<String> = emptyArray(),
+    genreMasks: Array<Int> = emptyArray(),
 ): ShelfView {
     val split = SizeFilter.split(videos.map(::toItem), minBytes.toLong(), maxBytes.toLong()) { it.sizeBytes }
     val led = sortedEntries(split.kept, sort, watched, started, touched, touchedAt)
@@ -186,8 +212,14 @@ fun shelfView(
             else -> VideoSorting.Progress.Untouched
         }
     }
-    val parsed = VideoFacets.decode(facets)
-    val faceted = VideoFaceting.screen(VideoFiltering.filter(led, VideoFilter.decode(filter), progress), parsed, nowSec.toLong())
+    val genres = HashMap<String, Long>()
+    for (i in 0 until minOf(genreIds.size, genreMasks.size)) if (genreMasks[i] != 0) genres[genreIds[i]] = GenreBook.clean(genreMasks[i].toLong())
+    val here = split.kept.mapNotNull { genres[it.id]?.takeIf { mask -> mask != 0L } }
+    val offered = LibraryRules.genreChoices(split.kept.size, here.size, LibraryRules.genreCounts(here)) { it.key }
+    // A remembered genre that cannot be offered is ignored rather than emptying the chat.
+    val stored = VideoFacets.decode(facets)
+    val parsed = if (stored.genre == null || offered.any { it.bit == stored.genre }) stored else stored.copy(genre = null)
+    val faceted = VideoFaceting.screen(VideoFiltering.filter(led, VideoFilter.decode(filter), progress), parsed, nowSec.toLong(), genres)
     return plain(
         "tiles" to faceted.shown.map(::tile).toTypedArray(),
         "hiddenBySize" to split.hidden,
@@ -195,6 +227,8 @@ fun shelfView(
         "hiddenByFilter" to (led.size - faceted.shown.size),
         "unknown" to faceted.unknown,
         "languages" to VideoFaceting.languagesIn(led, keep = parsed.language).toTypedArray(),
+        "years" to VideoFaceting.yearsIn(led, keep = parsed.year).toTypedArray(),
+        "genres" to offered.map { it.bit }.toTypedArray(),
         "videos" to split.kept.size,
         "seconds" to split.kept.sumOf { it.durationSec.coerceAtLeast(0).toLong() }.toDouble(),
         "unlengthed" to split.kept.count { it.durationSec <= 0 },
@@ -228,6 +262,24 @@ fun parse(fileName: String, caption: String?): Parsed {
         "airDate" to name.airDate,
         "code" to name.episodeCode,
     )
+}
+
+/**
+ * The title line of the player's controls ([PlayerTitle]): [showName] set for an episode, [renamed]
+ * the viewer's own title, [matchTitle] and [matchYear] a match the poster worker accepted.
+ */
+fun playerTitle(video: Video, showName: String?, renamed: String?, matchTitle: String?, matchYear: Int?): String {
+    val item = toItem(video)
+    return PlayerTitle.line(
+        parsed = renamed?.let { MediaName.parse(it) } ?: item.parsedName,
+        episode = showName?.let { EpisodeTag(code = "", show = it) },
+        fallback = item.title,
+        renamed = renamed != null,
+        matchTitle = matchTitle,
+        matchYear = matchYear,
+        // The page asks about a renamed video only when a title was picked for it (asksMatch).
+        picked = matchYear != null,
+    ).text
 }
 
 /** The poster lookup's question for [video], or null when its name holds nothing worth asking (MetaQuery.of). */
@@ -436,6 +488,8 @@ fun home(
     recentFrom: Array<Double>?,
     noneChosen: Boolean,
     watched: Array<String> = emptyArray(),
+    /** Videos nobody has started, one per show, for the Unwatched row ([libraryOptionalRows]). */
+    unwatched: Array<Video> = emptyArray(),
 ): Array<WebHomeRow> {
     val records = resumes.map { r ->
         val v = r.video
@@ -468,7 +522,9 @@ fun home(
         layout = homeLayout(layout),
         recentFrom = recentFrom?.map { it.toLong() },
         noneChosen = noneChosen,
-        watchedKeys = webWatchedKeys(watched),
+        unwatched = unwatched.map(::toItem),
+        hidden = HideWatched.of(emptyList(), records, webWatchedKeys(watched))
+            .learning((loaded.asSequence().flatMap { it.videos.asSequence() } + recent.orEmpty().asSequence()).map(::toItem)),
     )
     return rows.mapNotNull { row ->
         val base = arrayOf<Pair<String, Any?>>(
@@ -492,8 +548,12 @@ fun home(
                 *base, "kind" to "chat", "chatId" to row.chatId.toDouble(), "title" to row.title, "loaded" to row.loaded, "starredOnly" to true,
                 "resumes" to emptyArray<String>(), "tiles" to row.entries.map(::tile).toTypedArray(),
             )
-            // Not built where Home fills itself; the page builds its own lists' rows (lists.ts).
-            is HomeRow.WatchLater, is HomeRow.NewEpisodes, is HomeRow.Listed -> null
+            is HomeRow.Unwatched -> plain<WebHomeRow>(
+                *base, "kind" to "unwatched", "chatId" to null, "title" to null, "loaded" to true, "starredOnly" to false,
+                "resumes" to emptyArray<String>(), "tiles" to row.entries.map(::tile).toTypedArray(),
+            )
+            // Watch later and New episodes are the page's own, as its lists' rows are (lists.ts).
+            is HomeRow.WatchLater, is HomeRow.NewEpisodes, is HomeRow.Listed, is HomeRow.MyChannels, is HomeRow.Folders, is HomeRow.FolderVideos -> null
         }
     }.toTypedArray()
 }
@@ -515,10 +575,12 @@ interface WebHomeLayout {
     val continueWatching: Boolean
     val recentlyAdded: Boolean
     val starredRows: Boolean
-    /** Hide watched: watched videos leave Recently added and the carousel. */
+    /** Hide watched: watched videos leave Recently added, the carousel and starred chats' rows. */
     val hideWatched: Boolean
     /** The order of the rows as stored (HomeOrder): row keys, comma separated; missing or garbage is Home's own. */
     val order: String?
+    /** The rows that start off and were switched on, as stored: row keys of [libraryOptionalRows], comma separated. */
+    val added: String?
 }
 
 /** Which of Home's chats are read, and where Recently added comes from, as HomeViewModel picks them. */
@@ -542,6 +604,7 @@ private fun homeLayout(l: WebHomeLayout) = HomeLayout(
     starredRows = l.starredRows,
     hideWatched = l.hideWatched,
     order = HomeOrder.parse(l.order),
+    added = HomeOrder.parse(l.added).filterTo(HashSet()) { it in HomeOrder.OPTIONAL },
 )
 
 /**
@@ -612,10 +675,10 @@ fun archive(fileName: String, mimeType: String?): Archive? {
 /** MediaMapper's rules, for a message the worker read instead of TDLib. */
 private fun mapped(raw: RawVideo): MediaItem? {
     if (raw.withheld) return null
-    val name = raw.fileName.orEmpty()
+    val name = MediaText.fullName(raw.fileName.orEmpty(), raw.caption)
     val mime = raw.mimeType.orEmpty()
     val round = raw.kind == "round"
-    if (raw.kind == "document" && !MediaText.looksLikeVideo(name, mime) && !MediaText.looksLikeVideoArchive(name, raw.size.toLong())) return null
+    if (raw.kind == "document" && !MediaText.looksLikeVideo(name, mime, raw.size.toLong()) && !MediaText.looksLikeVideoArchive(name, raw.size.toLong())) return null
     val fallback = when (raw.kind) {
         "document" -> L.mediaUntitledFile
         "animation" -> L.mediaUntitledClip
@@ -638,6 +701,7 @@ private fun mapped(raw: RawVideo): MediaItem? {
         height = raw.height.toInt(),
         topicId = raw.topicId.toInt(),
         albumId = raw.albumId?.toLongOrNull() ?: 0L,
+        senderId = raw.senderId?.toLong() ?: 0L,
     )
     return when (ContentProtection.verdict(raw.canBeSaved, chatProtected = false, selfDestructs = false)) {
         ContentProtection.Verdict.Full -> item
@@ -678,6 +742,7 @@ private fun toItem(video: Video): MediaItem = MediaItem(
     topicId = video.topicId.toInt(),
     albumId = video.albumId?.toLongOrNull() ?: 0L,
     albumPhotoFileId = if (video.albumPhoto) 1 else 0,
+    senderId = video.senderId?.toLong() ?: 0L,
 )
 
 private fun toWeb(item: MediaItem): Video = plain(
@@ -695,6 +760,7 @@ private fun toWeb(item: MediaItem): Video = plain(
     "date" to item.date.toDouble(),
     "topicId" to item.topicId.toDouble(),
     "albumId" to item.albumId.takeIf { it != 0L }?.toString(),
+    "senderId" to item.senderId.toDouble(),
     "albumPhoto" to (item.albumPhotoFileId != 0),
     "canBeSaved" to item.canBeSaved,
     "round" to MediaText.isRound(item),
@@ -845,6 +911,10 @@ fun chatSubtitles(
 }
 
 // ---- one quality read, recommended copy first, versions (HX38) ----------------------------------
+
+/** The picture the browser really decoded for an upload (never a Telegram copy): it names its quality from here on. */
+fun noteDecoded(chatId: String, messageId: String, width: Int, height: Int): Boolean =
+    QualityRead.noteDecoded("$chatId:$messageId", QualityRead.ofDecoded(width, height))
 
 /** What picture a copy is, read one way for the badge, the list and the order ([QualityRead]). */
 interface WebQuality {
@@ -1005,6 +1075,7 @@ fun correctionSet(text: String?, field: String, value: String?): String {
     val next = when (field) {
         "separate" -> c.copy(separate = value == "1")
         "wrong" -> c.withWrongMatch(value == "1")
+        "same" -> c.copy(same = VideoCorrection.decode("same=" + value.orEmpty()).same)
         "title" -> c.copy(title = value?.trim()?.take(VideoCorrections.TITLE_MAX)?.trim()?.ifEmpty { null })
         "pick" -> c.withPick(
             PICK_LINE.matchEntire(value.orEmpty().trim())?.let { found ->
@@ -1044,6 +1115,10 @@ interface WebFacets {
     val subtitles: Boolean
     /** An ISO 639-1 code, or null for any language. */
     val language: String?
+    /** The year in the name, or null for any. */
+    val year: Int?
+    /** A genre's bit, or null for any. */
+    val genre: Int?
     /** "any", "week", "month" or "year". */
     val added: String
     /** How many filters are on, for the Sort button's badge. */
@@ -1060,6 +1135,8 @@ fun facetsRead(line: String?): WebFacets {
         "subtitles" to f.subtitles,
         "language" to f.language,
         "added" to f.added.code,
+        "year" to f.year,
+        "genre" to f.genre,
         "count" to f.count,
     )
 }
@@ -1067,7 +1144,7 @@ fun facetsRead(line: String?): WebFacets {
 /**
  * [line] with one filter changed, as the stored line: [field] "length", "picture", "added" take a
  * code of [facetsRead] (an unknown one is off), "hdr" and "subtitles" take "1" for on, "language"
- * takes a code or null for any. "clear" drops every filter.
+ * takes a code or null for any, "year" and "genre" (a genre's bit) a number or null. "clear" drops every filter.
  */
 fun facetsWith(line: String?, field: String, value: String?): String {
     val f = VideoFacets.decode(line)
@@ -1078,6 +1155,9 @@ fun facetsWith(line: String?, field: String, value: String?): String {
         "hdr" -> f.copy(hdr = value == "1")
         "subtitles" -> f.copy(subtitles = value == "1")
         "language" -> f.copy(language = value?.lowercase()?.takeIf { it.length in 2..3 && it.all { c -> c in 'a'..'z' } })
+        // The stored line's own reading says what a year or a genre may be.
+        "year" -> f.copy(year = VideoFacets.decode("yr=${value.orEmpty()}").year)
+        "genre" -> f.copy(genre = VideoFacets.decode("gen=${value.orEmpty()}").genre)
         "clear" -> VideoFacets.NONE
         else -> f
     }
@@ -1097,6 +1177,36 @@ fun videoSorts(): Array<String> = VideoSort.entries.map { it.name }.toTypedArray
 fun playRandom(videos: Array<Video>, watched: Array<String>, last: String?): String? {
     val done = watched.toHashSet()
     return RandomPick.pick(videos.toList(), { it.id }, { it.id in done }, last)?.id
+}
+
+// ---- the library (DSC): its limits, genres and optional Home rows -------------------------------------
+
+/** Fewer known videos than this and there are no chips and no pick. */
+fun libraryMinKnown(): Int = LibraryRules.MIN_KNOWN
+
+/** Home's rows that start off, by key, in their default order. */
+fun libraryOptionalRows(): Array<String> = HomeOrder.OPTIONAL.toTypedArray()
+
+/** Every genre's key (the i18n name is "library.genre_<key>"), by its bit. */
+fun genreKeys(): Array<String> = Genre.entries.map { it.key }.toTypedArray()
+
+/** TMDB genre ids as the app's mask, one bit a genre; unknown ids are skipped. */
+fun genreMaskOfTmdb(ids: Array<Int>): Int = GenreBook.ofTmdb(ids.asIterable()).toInt()
+
+/** The same for a provider's genre words (AniList, TVmaze). */
+fun genreMaskOfNames(names: Array<String>): Int = GenreBook.ofNames(names.asIterable()).toInt()
+
+/** Whether [mask] has the genre at [bit]. */
+fun genreHas(mask: Int, bit: Int): Boolean = bit in Genre.entries.indices && mask and (1 shl bit) != 0
+
+/**
+ * The genre bits to offer over [known] videos, [masks] being those that have any genre: the most
+ * videos first, then by [names] (by bit).
+ */
+fun genreChoiceBits(known: Int, masks: Array<Int>, names: Array<String>): Array<Int> {
+    val held = masks.filter { it != 0 }.map { it.toLong() }
+    return LibraryRules.genreChoices(known, held.size, LibraryRules.genreCounts(held)) { names.getOrElse(it.bit) { _ -> it.key } }
+        .map { it.bit }.toTypedArray()
 }
 
 // ---- speed, per series, chat and topic (CP48) ------------------------------------------------------
@@ -1418,9 +1528,93 @@ fun playerKeyAction(
     return plain("kind" to action.kind.id, "value" to action.value, "flag" to action.flag)
 }
 
+// Folders added whole ([AddedFolders], the apps' FolderBook): the page keeps the follows as the
+// apps' `added_folders` text, and the members read last beside them. The web has no kids lock.
+
+/** One folder's chats: [members] null when they were not read. */
+external interface WebBookFolder {
+    val id: Double
+    val title: String
+    val members: Array<Double>?
+}
+
+/** What the viewer just did: a folder's switch on ([add]) or off ([drop]), and the picker's Done. */
+external interface WebFollowEdit {
+    val add: Double?
+    val drop: Double?
+    val ticked: Array<Double>?
+    val unticked: Array<Double>?
+}
+
+/**
+ * [stored] follows to write back; [on] the folders followed now; [through] the chats they show;
+ * [stopped] the old names of those just found to be another folder.
+ */
+external interface WebFollowed {
+    val stored: String
+    val on: Array<Double>
+    val through: Array<Double>
+    val stopped: Array<String>
+}
+
+/**
+ * [stored] against [now], the folders Telegram lists (with the members of the followed ones), and
+ * [before], the members read the time before on [bookAccount]. With [listed] false [now] is not a
+ * fresh read, and no folder is dropped for missing from it.
+ */
+fun followFolders(
+    stored: String,
+    account: Double,
+    before: Array<WebBookFolder>,
+    bookAccount: Double,
+    now: Array<WebBookFolder>,
+    listed: Boolean,
+    edit: WebFollowEdit,
+): WebFollowed {
+    val me = account.toLong()
+    fun book(folders: Array<WebBookFolder>, owner: Long) = FolderBook(
+        folders.map { f ->
+            BookFolder(ChatFolderSummary(f.id.toInt(), f.title), f.members?.map { it.toLong() })
+        },
+        owner,
+    )
+    val old = book(before, bookAccount.toLong()).ownedBy(me)
+    val titles = now.associate { it.id.toInt() to it.title }
+    val fresh = now.mapNotNull { f -> f.members?.let { m -> f.id.toInt() to m.map { it.toLong() } } }.toMap()
+    var follows = AddedFolders.decode(stored)
+    // The web sees no rename happen (nothing tells it of folder changes), so every new name is told
+    // apart by its chats ([AddedFolders.settled]).
+    if (listed) follows = AddedFolders.listed(follows, titles.keys, emptyMap())
+    val settled = AddedFolders.settled(follows, old, titles, fresh, me)
+    follows = settled.followed
+    edit.drop?.let { id -> follows = follows.filter { it.id != id.toInt() } }
+    val after = book(now, me)
+    edit.add?.toInt()?.let { id ->
+        val title = titles[id]
+        // A follow with no account lets nothing through, for ever.
+        if (title != null && me != 0L) follows = follows.filter { it.id != id } + AddedFolder(id, title, account = me)
+    }
+    val unticked = edit.unticked.orEmpty().mapTo(HashSet()) { it.toLong() }
+    if (unticked.isNotEmpty()) {
+        follows = follows.map { f -> AddedFolders.leavingOut(listOf(f), unticked.intersect(fresh[f.id].orEmpty().toSet())).single() }
+    }
+    edit.ticked?.forEach { follows = AddedFolders.takingBack(follows, it.toLong()) }
+    val through = LinkedHashSet<Long>()
+    follows.forEach { through += AddedFolders.members(it, after) }
+    return plain(
+        "stored" to AddedFolders.encode(follows),
+        "on" to follows.filter { it.account == me && !AddedFolders.renamed(it, after) }.map { it.id.toDouble() }.toTypedArray(),
+        "through" to through.map { it.toDouble() }.toTypedArray(),
+        "stopped" to settled.stopped.toTypedArray(),
+    )
+}
+
 /** A plain JS object of [fields], typed as the exported interface it stands for. */
 private fun <T> plain(vararg fields: Pair<String, Any?>): T {
     val o: dynamic = js("({})")
     for ((name, value) in fields) o[name] = value
     return o.unsafeCast<T>()
 }
+
+/** A WebVTT line with its right to left marks: the page's cueDirection.ts is held to this by its test. */
+fun cueMarked(text: String): String = com.tmplayer.player.CueDirection.mark(text, markup = true)

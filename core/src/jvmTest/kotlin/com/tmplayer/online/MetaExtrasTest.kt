@@ -16,6 +16,12 @@ import java.nio.file.Files
  */
 class MetaExtrasTest {
 
+    @Test
+    fun `a name listed twice is shown once, with both parts`() {
+        val people = listOf(MetaPerson("Ana Lee", "Cook"), MetaPerson("Bo", "Guard"), MetaPerson("Ana Lee", "Twin", "p.jpg")).onePerName()
+        assertEquals(listOf(MetaPerson("Ana Lee", "Cook, Twin", "p.jpg"), MetaPerson("Bo", "Guard")), people)
+    }
+
     private class FakeHttp : HttpTransport {
         val requests = mutableListOf<HttpRequest>()
         val rules = mutableListOf<Triple<String, Map<String, String>, String>>()
@@ -401,7 +407,8 @@ class MetaExtrasTest {
         val show = MetaInfo(MetaProvider.Tmdb, "9", MetaKind.Show, "Seoul Nights", 2024, originalLanguage = "ml")
         http.on("tv/9/images") { """{"logos":[]}""" }
         assertNull(metadata().logo(show))
-        assertEquals(2, http.requests.size)
+        // Then the extras, waited for once before the miss is written down.
+        assertEquals(3, http.requests.size)
         assertTrue(http.requests[0].url.contains("include_image_language="))
         assertTrue(http.requests[1].url, !http.requests[1].url.contains("include_image_language"))
     }
@@ -431,6 +438,16 @@ class MetaExtrasTest {
         )
         assertEquals("https://image.tmdb.org/t/p/w500/ko.png", online.logo(show))
         assertEquals(2, local.urls.size)
+    }
+
+    @Test
+    fun aVeryTallLogoIsTakenLastAndAGarbageShapeNever() {
+        fun logo(name: String, aspect: Double, language: String = "en") =
+            MetaPoster("/$name.png", language, aspect = aspect, width = 400, voteAverage = 7.0, voteCount = 4)
+        val tall = logo("tall", 0.5)
+        assertEquals("/tall.png", MetaRules.logo(listOf(tall), "en")?.path)
+        assertEquals("/upright.png", MetaRules.logo(listOf(tall, logo("upright", 0.8, "ko")), "en")?.path)
+        for (bad in listOf(0.4, 0.0, -1.0, Double.NaN)) assertNull("$bad", MetaRules.logo(listOf(logo("bad", bad)), "en"))
     }
 
     @Test

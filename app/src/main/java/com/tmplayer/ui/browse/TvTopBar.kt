@@ -1,5 +1,8 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.rememberPressSink
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.onGloballyPositioned
 import com.tmplayer.ui.theme.focusRingOnTv
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -29,6 +32,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -103,10 +107,10 @@ internal val TV_BAR_HEIGHT: Dp = Tv.SafeV + BAR_ROW + TV_BAR_GAP
 /**
  * The one start inset every page under the bar lines up with: the start edge of the bar's first
  * item (the account's picture), which is the TV safe area. The end of the bar's last item (the
- * app's mark and name) stands at [TV_BAR_END], where the rows' own end inset is.
+ * app's mark and name) stands at [TV_BAR_END], the TV safe area again, so both ends line up with the page.
  */
 internal val TV_START: Dp = Tv.SafeH
-internal val TV_BAR_END: Dp = Tv.SafeH + Tv.FocusClearance
+internal val TV_BAR_END: Dp = Tv.SafeH
 
 
 /** The phone's two tabs, which the television's bar carries in the same order. */
@@ -159,6 +163,9 @@ internal object TvBarSignals {
      * the caller does what Menu did before.
      */
     fun askAccountMenu(): Boolean = accountMenuAsked.subscriptionCount.value > 0 && accountMenuAsked.tryEmit(Unit)
+
+    /** The tabs' pill, one for every bar, so a page with a bar of its own takes it over where it stood. */
+    internal val highlight = TabHighlight()
 }
 
 /**
@@ -245,7 +252,10 @@ internal fun TvTopBar(
     val target = if (searchOpen) null else current
     fun focusOf(tab: TvBarTab, own: FocusRequester) = if (target == tab) currentFocus else own
     val searchRequester = if (searchOpen) currentFocus else searchFocus
-    val profileRequester = if (!searchOpen && current == null) currentFocus else ownProfileFocus
+    // Downloads is a page with a tab of its own, so it is not the picture's page (History and Favourites are).
+    val onDownloads = downloadsShown && !searchOpen
+    val profileRequester = if (!searchOpen && current == null && !onDownloads) currentFocus else ownProfileFocus
+    val downloadsRequester = if (onDownloads) currentFocus else downloadsFocus
 
     Box(
         modifier
@@ -296,6 +306,8 @@ internal fun TvTopBar(
                 onClick = { profileOpen = true },
                 open = profileOpen,
                 modifier = Modifier
+                    // The picture stands a ring's width inside its 48 dp rect; its edge is what lines up with the page's start.
+                    .offset(x = -(PROFILE_RECT - CLUSTER_ITEM) / 2)
                     .focusRequester(profileRequester)
                     .tvReturnPoint(profileRequester)
                     .then(if (profileFocus != null) Modifier.focusRequester(profileFocus) else Modifier),
@@ -322,21 +334,22 @@ internal fun TvTopBar(
                     )
                 },
             ) {
+            val highlight = TvBarSignals.highlight
             Row(
-                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Tv.FocusClearance),
+                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Tv.FocusClearance).tabHighlight(highlight, Tone.focusFill),
                 // The width the account's name used to take goes to the gaps, one gap between every item (user, 2026-11-25).
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                BarTab(s.commonSearch, TmIcons.Search, searchOpen, onSearch, Modifier.focusRequester(searchRequester).tvReturnPoint(searchRequester))
-                BarTab(s.browseTabHome, TmIcons.Home, current == TvBarTab.Home && !searchOpen, onHome, Modifier.focusRequester(focusOf(TvBarTab.Home, homeFocus)).tvReturnPoint(focusOf(TvBarTab.Home, homeFocus)))
-                BarTab(s.browseTabChats, TmIcons.Chats, current == TvBarTab.Chats && !searchOpen, onChats, Modifier.focusRequester(focusOf(TvBarTab.Chats, chatsFocus)).tvReturnPoint(focusOf(TvBarTab.Chats, chatsFocus)))
+                BarTab(highlight, s.commonSearch, TmIcons.Search, searchOpen, onSearch, Modifier.focusRequester(searchRequester).tvReturnPoint(searchRequester))
+                BarTab(highlight, s.browseTabHome, TmIcons.Home, current == TvBarTab.Home && !searchOpen, onHome, Modifier.focusRequester(focusOf(TvBarTab.Home, homeFocus)).tvReturnPoint(focusOf(TvBarTab.Home, homeFocus)))
+                BarTab(highlight, s.browseTabChats, TmIcons.Chats, current == TvBarTab.Chats && !searchOpen, onChats, Modifier.focusRequester(focusOf(TvBarTab.Chats, chatsFocus)).tvReturnPoint(focusOf(TvBarTab.Chats, chatsFocus)))
                 // Downloads is a place of its own (R2, PL-16): its name written, after Chats, so Right
                 // from Chats reaches it and it shows how many are running.
                 BarTab(
-                    s.navDownloads, TmIcons.Download, selected = downloadsShown && !searchOpen, onClick = { beforeProfile(); nav.onDownloads() },
+                    highlight, s.navDownloads, TmIcons.Download, selected = downloadsShown && !searchOpen, onClick = { beforeProfile(); nav.onDownloads() },
                     badge = nav.downloadCount,
-                    modifier = Modifier.focusRequester(downloadsFocus).tvReturnPoint(downloadsFocus),
+                    modifier = Modifier.focusRequester(downloadsRequester).tvReturnPoint(downloadsRequester),
                 )
                 // Watch later is no tab here (WP-14): it stays in the account menu and in History.
                 // Add or remove chats, after the quick entries: an action, not a page, so it is
@@ -392,6 +405,7 @@ internal fun TvTopBar(
             onHistory = go { nav.onHistory(HistoryTab.Continue) },
             onWatchLater = go { nav.onHistory(HistoryTab.WatchLater) },
             onSettings = go(nav.onSettings),
+            onLists = go { ListsPageRequest.open { nav.onHistory(HistoryTab.Continue) } },
             onSwitchOrAdd = (nav.onSwitchProfile ?: nav.onSwitchOrAdd)?.let(go),
             onRefresh = onRefresh?.let { refresh -> { profileOpen = false; refresh() } },
             onUpdate = go(nav.onUpdate),
@@ -427,6 +441,8 @@ private val PROFILE_RECT = CLUSTER_ITEM + 8.dp
 /** One of the tabs: its icon and name in a pill, the icon filled while its page is shown. */
 @Composable
 private fun BarTab(
+    /** Draws the focus fill, which glides between the tabs. */
+    highlight: TabHighlight,
     label: String,
     icon: ImageVector,
     selected: Boolean,
@@ -441,23 +457,19 @@ private fun BarTab(
     val focused by interactions.collectIsFocusedAsState()
     val pressed by interactions.collectIsPressedAsState()
     val still = rememberReducedMotion() || Motion.reduced
+    val sink = rememberPressSink(interactions, Motion.PressScale)
     val scale by animateFloatAsState(
         when {
             still -> 1f
-            pressed -> Motion.PressScale
             // No growth under focus: the fill and the ring mark it inside the 48 dp rect, as the rail's items do.
             else -> 1f
         },
         Motion.standard(Motion.Fast),
         label = "barTabScale",
     )
-    val fill by animateColorAsState(if (focused) Tone.focusFill else Color.Transparent, Motion.standard(Motion.Fast), label = "barTabFill")
     val ink by animateColorAsState(
-        when {
-            focused -> Tone.onFocusFill
-            selected -> Tone.text
-            else -> Tone.muted
-        },
+        // Off the pill; what the pill covers is drawn dark by [tabInk].
+        if (focused || selected) Tone.text else Tone.muted,
         Motion.standard(Motion.Fast),
         label = "barTabInk",
     )
@@ -465,6 +477,7 @@ private fun BarTab(
     // The focus rect is 48 dp tall (the target size); the 40 dp pill and its ring are drawn centred inside it.
     Box(
         modifier
+            .onFocusChanged { highlight.focus(label, it.isFocused) }
             .height(PROFILE_RECT)
             .clickable(interactionSource = interactions, indication = null, role = Role.Tab, onClick = onClick)
             .semantics {
@@ -480,23 +493,26 @@ private fun BarTab(
             Modifier
                 .height(CLUSTER_ITEM)
                 .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
+                    scaleX = scale * sink.value
+                    scaleY = scale * sink.value
                 }
+                .onGloballyPositioned { highlight.place(label, it) }
                 .clip(pill)
-                .background(fill)
                 .focusRingOnTv(focused, pill)
                 .padding(horizontal = if (compact && !focused && !selected) 10.dp else 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            com.tmplayer.ui.components.SelectableIcon(icon, selected = selected, tint = ink, size = 20.dp)
+            Box(Modifier.tabInk(highlight, Tone.onFocusFill)) {
+                com.tmplayer.ui.components.SelectableIcon(icon, selected = selected, tint = ink, size = 20.dp)
+            }
             if (!compact || focused || selected) Text(
                 label,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = if (selected || focused) FontWeight.SemiBold else FontWeight.Medium,
                 color = ink,
                 maxLines = 1,
+                modifier = Modifier.tabInk(highlight, Tone.onFocusFill),
             )
             if (badge > 0) {
                 Text(
@@ -544,10 +560,10 @@ private fun ProfileButton(
     val pressed by interactions.collectIsPressedAsState()
     val still = rememberReducedMotion() || Motion.reduced
     val lit = focused || open
+    val sink = rememberPressSink(interactions, Motion.PressScale)
     val scale by animateFloatAsState(
         when {
             still -> 1f
-            pressed -> Motion.PressScale
             lit -> PROFILE_FOCUS_SCALE
             else -> 1f
         },
@@ -579,7 +595,7 @@ private fun ProfileButton(
                     if (ring > 0f) {
                         val width = RING_WIDTH.toPx()
                         // The picture's edge as it is now, so no gap shows, with reduced motion either.
-                        val inner = CLUSTER_ITEM.toPx() / 2f * scale
+                        val inner = CLUSTER_ITEM.toPx() / 2f * scale * sink.value
                         val halo = HALO_WIDTH.toPx()
                         drawCircle(ground.copy(alpha = 0.7f * ring), radius = inner + width + halo / 2f, center = center, style = Stroke(halo))
                         drawCircle(accent.copy(alpha = ring), radius = inner + width / 2f, center = center, style = Stroke(width))
@@ -602,8 +618,8 @@ private fun ProfileButton(
                 Modifier
                     .size(CLUSTER_ITEM)
                     .graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
+                        scaleX = scale * sink.value
+                        scaleY = scale * sink.value
                     }
                     .clip(CircleShape),
             ) { AccountPicture(account, profile) }
@@ -659,17 +675,20 @@ internal fun TvBarFrame(
      * pressed.
      */
     holdBar: Int = 0,
-    bar: @Composable () -> Unit,
+    /** Handed the requester for the account's picture, which the bar puts on it: Back from Settings lands there. */
+    bar: @Composable (picture: FocusRequester) -> Unit,
     content: @Composable () -> Unit,
 ) {
     val pressed = remember { booleanArrayOf(false) }
+    // Not [barFocus]: that one is on the page's own item, which is not the picture on Downloads.
+    val picture = remember { FocusRequester() }
     androidx.compose.runtime.LaunchedEffect(holdBar) {
         if (holdBar == 0) return@LaunchedEffect
         pressed[0] = false
         repeat(BAR_HOLD_FRAMES) {
             if (pressed[0]) return@LaunchedEffect
             androidx.compose.runtime.withFrameNanos { }
-            if (shown && !pressed[0]) { val _ = runCatching { barFocus.requestFocus() } }
+            if (shown && !pressed[0]) { val _ = runCatching { picture.requestFocus() } }
         }
     }
     Box(
@@ -686,7 +705,7 @@ internal fun TvBarFrame(
                 .clipToBounds()
                 .then(if (shown) Modifier.underTvBar(contentFocus, barFocus) else Modifier),
         ) { content() }
-        if (shown) bar()
+        if (shown) bar(picture)
     }
 }
 

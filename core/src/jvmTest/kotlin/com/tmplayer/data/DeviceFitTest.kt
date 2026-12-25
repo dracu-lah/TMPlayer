@@ -56,7 +56,7 @@ class DeviceFitTest {
         assertEquals("nothing read, nothing claimed", DeviceFit.Fine, DeviceFitRules.assess(DeviceProbe()))
     }
 
-    private val defaults = LightSettings(lowStorageMode = false, seekThumbnails = true, lighterPictures = false, reduceMotion = false)
+    private val defaults = LightSettings(lowStorageMode = false, seekThumbnails = true)
 
     @Test
     fun `short of both, every change, Low storage mode first`() {
@@ -73,9 +73,9 @@ class DeviceFitTest {
     }
 
     @Test
-    fun `short of memory only, thumbnails, pictures and motion, not storage`() {
+    fun `short of memory only, thumbnails, not storage`() {
         assertEquals(
-            listOf(Recommendation.NoSeekThumbnails, Recommendation.LighterPictures, Recommendation.ReduceMotion),
+            listOf(Recommendation.NoSeekThumbnails),
             DeviceFitRules.recommendations(DeviceFit(true, false), defaults, seekThumbnailsShown = true),
         )
     }
@@ -89,16 +89,8 @@ class DeviceFitTest {
     }
 
     @Test
-    fun `the desktop is offered storage only`() {
-        assertEquals(
-            listOf(Recommendation.LowStorageMode),
-            DeviceFitRules.recommendations(DeviceFit(true, true), defaults, seekThumbnailsShown = false, pictures = false),
-        )
-    }
-
-    @Test
     fun `what is already set is not offered again, and a fine device gets nothing`() {
-        val applied = LightSettings(lowStorageMode = true, seekThumbnails = false, lighterPictures = true, reduceMotion = true)
+        val applied = LightSettings(lowStorageMode = true, seekThumbnails = false)
         assertEquals(emptyList<Recommendation>(), DeviceFitRules.recommendations(DeviceFit(true, true), applied, seekThumbnailsShown = true))
         assertEquals(emptyList<Recommendation>(), DeviceFitRules.recommendations(DeviceFit.Fine, defaults, seekThumbnailsShown = true))
     }
@@ -111,13 +103,8 @@ class DeviceFitTest {
         assertEquals(defaults, store.lightSettings.first())
         store.applyRecommendations(Recommendation.entries)
         val now = store.lightSettings.first()
-        assertEquals(LightSettings(lowStorageMode = true, seekThumbnails = false, lighterPictures = true, reduceMotion = true), now)
+        assertEquals(LightSettings(lowStorageMode = true, seekThumbnails = false), now)
         assertTrue(DeviceFitRules.recommendations(DeviceFit(true, true), now, seekThumbnailsShown = true).isEmpty())
-        store.setReduceMotion(false)
-        assertEquals(
-            listOf(Recommendation.ReduceMotion),
-            DeviceFitRules.recommendations(DeviceFit(true, true), store.lightSettings.first(), seekThumbnailsShown = true),
-        )
     }
 
     @Test
@@ -129,10 +116,9 @@ class DeviceFitTest {
         assertFalse(store.deviceHintShown.first())
         store.dismissDeviceCard()
         store.markDeviceHintShown()
-        store.setLighterPictures(true)
+        store.applyRecommendations(listOf(Recommendation.LowStorageMode))
         store.clearEverything()
         assertTrue(store.deviceCardDismissed.first())
         assertTrue(store.deviceHintShown.first())
-        assertTrue("the device's own setting outlives the account", store.lighterPictures.first())
     }
 }

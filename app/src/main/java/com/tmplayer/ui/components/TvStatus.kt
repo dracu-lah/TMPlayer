@@ -1,7 +1,8 @@
 package com.tmplayer.ui.components
 
+import com.tmplayer.ui.theme.rememberMotion
+import com.tmplayer.ui.theme.Motion
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -184,7 +185,7 @@ object TvStatusRules {
 }
 
 /** The smallest the text is drawn on a television (a 10-foot read). */
-private val TV_PILL_TEXT = 16.sp
+private val TV_PILL_TEXT = 16.sp // size-ok: the floor under a smaller interface size
 
 /**
  * The television's one status pill ([TvStatusRules.pick]): a small spinner where work runs and a few words that fit
@@ -196,7 +197,7 @@ private val TV_PILL_TEXT = 16.sp
 @Composable
 fun TvStatusPill(input: TvStatusInput, modifier: Modifier = Modifier) {
     val m = LocalStrings.current
-    val reduced = rememberLessMotion()
+    val motion = rememberMotion()
     val shownWork = rememberWorkStatusTimer(input.work.status, input.work.asked)
     val status = shownWork.status
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -221,12 +222,11 @@ fun TvStatusPill(input: TvStatusInput, modifier: Modifier = Modifier) {
     // Kept for the fade out, after the status itself has gone.
     val kept = remember { arrayOf<TvStatusSay?>(null) }
     if (say != null && say.drawn) kept[0] = say
-    val fade = if (reduced) 0 else 150
     AnimatedVisibility(
         visible = say != null && say.drawn,
         modifier = modifier.focusProperties { canFocus = false },
-        enter = fadeIn(tween(fade)),
-        exit = fadeOut(tween(fade)),
+        enter = fadeIn(Motion.enter(Motion.Role.Small, motion)),
+        exit = fadeOut(Motion.leave(Motion.Role.Small, motion)),
     ) {
         val shown = say?.takeIf { it.drawn } ?: kept[0] ?: return@AnimatedVisibility
         // Heard when it appears; a count down is not read every second.

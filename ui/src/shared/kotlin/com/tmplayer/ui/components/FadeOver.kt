@@ -1,7 +1,6 @@
 package com.tmplayer.ui.components
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,7 +26,7 @@ import com.tmplayer.ui.theme.rememberMotionAllowed
 fun <T : Any> FadeOver(
     target: T,
     modifier: Modifier = Modifier,
-    durationMs: Int = Motion.Normal,
+    durationMs: Int = Motion.Short,
     content: @Composable (T) -> Unit,
 ) {
     // None on a television: the better picture replaces the preview at once, with no second
@@ -50,7 +49,7 @@ fun <T : Any> FadeOver(
             alpha.snapTo(1f)
         } else {
             alpha.snapTo(0f)
-            alpha.animateTo(1f, tween(durationMs, easing = Motion.Decelerate))
+            alpha.animateTo(1f, Motion.Loops.own(durationMs, Motion.Settle))
         }
         under = null
     }

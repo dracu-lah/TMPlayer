@@ -1,5 +1,11 @@
 package com.tmplayer.desktop.ui
 
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterTransition
+import com.tmplayer.ui.theme.rememberMotion
+import com.tmplayer.ui.theme.Motion
+import com.tmplayer.ui.components.pressScale
+import com.tmplayer.ui.components.Micro
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -154,6 +160,8 @@ internal fun ChatBar(
     sortAnchor: com.tmplayer.ui.components.PopoverAnchor,
     /** A filter is on in this chat: the Sort button is drawn in the accent. */
     filtered: Boolean = false,
+    /** Play all, as the Sort menu's first line; null leaves it out. */
+    onPlayAll: (() -> Unit)? = null,
 ) {
     val s = LocalStrings.current
     val command = if (OsInfo.isMac) "⌘" else "Ctrl+"
@@ -164,10 +172,15 @@ internal fun ChatBar(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        val shown = rememberMotion()
+        // The recent searches come out of the field under them; Subtle only fades.
+        val rises = shown == com.tmplayer.data.Effects.Full
         AnimatedVisibility(
             visible = searching && query.isBlank() && recent.isNotEmpty(),
-            enter = fadeIn() + slideInVertically { it / 3 },
-            exit = fadeOut() + slideOutVertically { it / 3 },
+            enter = fadeIn(Motion.enter(Motion.Role.Small, shown)) +
+                if (rises) slideInVertically(Motion.enter(Motion.Role.Small, shown)) { it / 3 } else EnterTransition.None,
+            exit = fadeOut(Motion.leave(Motion.Role.Small, shown)) +
+                if (rises) slideOutVertically(Motion.leave(Motion.Role.Small, shown)) { it / 3 } else ExitTransition.None,
         ) {
             RecentPanel(recent, onPick = { onQuery(it); onSubmit(it) }, onClear = onClearRecent, onRemove = onRemoveRecent)
         }
@@ -225,8 +238,9 @@ internal fun ChatBar(
             }
         } else {
             BarPill {
-                // One width for all three whatever their captions, one gap between them.
+                // One width for all whatever their captions, one gap between them.
                 EqualWidthRow(FloatingChrome.DesktopBarGap) {
+                    onPlayAll?.let { BarIcon(TmIcons.Play, s.browsePlayAll, null, it, caption = s.browsePlayAll) }
                     // Each with its name under it, as the phone's bar has them.
                     BarIcon(TmIcons.Search, s.gridSearchThisChat, "${command}F", onOpenSearch, caption = s.commonSearch)
                     BarTooltip(if (favourite) s.browseRemoveFavourite else s.browseAddFavourite, null) {
@@ -312,10 +326,12 @@ internal fun RecentPanel(searches: List<String>, onPick: (String) -> Unit, onCle
             // No box round each: the panel already says these go together. The cross takes the one
             // search off the list; Clear takes them all.
             Row(Modifier.clip(CircleShape), verticalAlignment = Alignment.CenterVertically) {
+                val recentPress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                 Row(
                     Modifier
+                        .pressScale(recentPress, Micro.PillPressScale)
                         .clip(CircleShape)
-                        .clickable(role = Role.Button) { onPick(recent) }
+                        .clickable(interactionSource = recentPress, indication = androidx.compose.foundation.LocalIndication.current, role = Role.Button) { onPick(recent) }
                         .padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -324,12 +340,14 @@ internal fun RecentPanel(searches: List<String>, onPick: (String) -> Unit, onCle
                     Text(recent, style = MaterialTheme.typography.bodyMedium, color = Tone.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 val removeLabel = "${s.commonRemove}: $recent"
+                val removePress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                 Box(
                     Modifier
                         .size(RECENT_REMOVE)
+                        .pressScale(removePress)
                         .clip(CircleShape)
                         .testTag("recent-remove")
-                        .clickable(role = Role.Button, onClickLabel = removeLabel) { onRemove(recent) }
+                        .clickable(interactionSource = removePress, indication = androidx.compose.foundation.LocalIndication.current, role = Role.Button, onClickLabel = removeLabel) { onRemove(recent) }
                         .semantics { contentDescription = removeLabel },
                     contentAlignment = Alignment.Center,
                 ) {

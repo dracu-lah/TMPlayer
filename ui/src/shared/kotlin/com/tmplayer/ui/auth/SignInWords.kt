@@ -1,5 +1,9 @@
 package com.tmplayer.ui.auth
 
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.Modifier
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -15,6 +19,7 @@ import com.tmplayer.data.AuthState
 import com.tmplayer.data.CodeDelivery
 import com.tmplayer.data.PhoneFormat
 import com.tmplayer.data.Td
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.i18n.L
 import kotlinx.coroutines.delay
 
@@ -74,6 +79,26 @@ object SignInWords {
         dial.filter { it.isDigit() }.takeIf { it.isNotEmpty() }?.let { "+$it" }
 
     /**
+     * The number about to be sent ([full], "+" and digits) grouped as it is written in its
+     * country, for the line under the fields: the same digits, only spaced.
+     */
+    fun numberSent(full: String, countries: List<com.tmplayer.data.Country>, pattern: String?): String =
+        PhoneFormat.formatInternational(full, countries, pattern)
+
+    /** [numberSent] in its sentence, the number held left to right in a right to left language. */
+    fun sentLine(number: String): String = L.errorsPhoneSent("\u2066$number\u2069")
+
+    /** A hint that [national] looks too short or too long for [dial] ([PhoneRules.lengthHint]), or null. */
+    fun lengthLine(dial: String, national: String): String? {
+        val hint = PhoneRules.lengthHint(dial, national)
+        return when {
+            hint < 0 -> L.loginNumberShort
+            hint > 0 -> L.loginNumberLong
+            else -> null
+        }
+    }
+
+    /**
      * The line that stands where the resend button would, when TDLib offers no other way to send
      * the code: the row is never just gone, it says what is left to do. Null when it can be sent
      * again (the button itself, greyed under its countdown, is the row then).
@@ -85,6 +110,35 @@ object SignInWords {
     const val DEFAULT_CODE_LENGTH = 5
     const val MAX_CODE_LENGTH = 8
 }
+
+/** [line] to draw, [now] for Continue, [field] on the number's field so leaving it counts. */
+class LengthHint(val line: String?, val now: () -> Unit, val field: Modifier)
+
+/**
+ * [SignInWords.lengthLine] held back while the number is still being typed: "too long" is said at
+ * once, "too short" only after [SHORT_HINT_MS] without a change, or once the field is left or
+ * Continue pressed. Drawing only: the number and the button are untouched.
+ */
+@Composable
+fun rememberLengthHint(dial: String, national: String): LengthHint {
+    var settled by remember(dial, national) { mutableStateOf(false) }
+    var entered by remember { mutableStateOf(false) }
+    LaunchedEffect(dial, national) {
+        delay(SHORT_HINT_MS)
+        settled = true
+    }
+    val line = SignInWords.lengthLine(dial, national)
+        ?.takeIf { settled || PhoneRules.lengthHint(dial, national) > 0 }
+    return LengthHint(
+        line = line,
+        now = { settled = true },
+        field = Modifier.onFocusChanged {
+            if (it.hasFocus) entered = true else if (entered) settled = true
+        },
+    )
+}
+
+const val SHORT_HINT_MS = 1500L
 
 /**
  * Seconds left of [seconds], counting down once a second from when [key] last changed. Survives a
@@ -108,7 +162,7 @@ fun rememberCountdown(seconds: Int, key: Any?): Int {
 @Composable
 fun rememberPhonePattern(dial: String, national: String): String? {
     val pattern by produceState<String?>(null, dial, national.take(PATTERN_PREFIX)) {
-        value = runCatching { Td.formatPhone(dial, national) }.getOrNull()
+        value = runCatchingCancellable { Td.formatPhone(dial, national) }.getOrNull()
     }
     return pattern
 }
@@ -173,7 +227,8 @@ fun keepInternational(raw: String): String {
     // Any script's digits, written as 0 to 9: an Arabic or Persian keyboard types its own.
     val digits = PhoneRules.digits(trimmed)
     val body = if (!trimmed.startsWith('+') && digits.startsWith("00")) digits.removePrefix("00") else digits
-    return "+" + body.take(MAX_INTERNATIONAL_DIGITS)
+    // A calling code typed twice needs room for both until PhoneRules.sent decides.
+    return "+" + body.take(MAX_INTERNATIONAL_DIGITS + com.tmplayer.data.PhoneCountries.MAX_DIAL_DIGITS)
 }
 
 /** E.164 allows fifteen digits, the dial code included. */

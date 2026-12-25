@@ -1,0 +1,8 @@
+# Methods still over check-method-size.py's limits (8,000 code units, 255 registers), each with the
+# ceiling it may not pass: `name units registers`. Add no name (M4 of the TV motion plan splits
+# them). Units leave about 3 % over the release build of 1.29.12, so a release does not fail on R8's
+# noise; registers have no such room, and none may pass 255 that does not already.
+com.tmplayer.data.ResumeSync.run 15200 360
+com.tmplayer.player.StreamWarmup.run 8650 255
+com.tmplayer.ui.downloads.DownloadsScreenKt.DownloadsScreen 11850 255
+com.tmplayer.ui.settings.SettingsScreenKt.SettingsScreen 10250 283

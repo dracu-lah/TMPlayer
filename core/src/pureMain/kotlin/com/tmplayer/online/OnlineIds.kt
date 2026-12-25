@@ -7,5 +7,5 @@ internal fun hostOf(url: String): String? {
     return authority.substringBefore(':').lowercase().takeIf { it.isNotEmpty() }
 }
 
-/** A video's ids on TMDB and IMDb, either unknown. */
-data class VideoIds(val tmdb: String? = null, val imdb: String? = null)
+/** A video's ids on TMDB and IMDb, either unknown. [show] says they are a show's, not a film's. */
+data class VideoIds(val tmdb: String? = null, val imdb: String? = null, val show: Boolean = false)

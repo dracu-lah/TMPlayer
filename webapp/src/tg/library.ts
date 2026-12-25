@@ -4,7 +4,7 @@
 // gets the kept answer.
 import type { Message, TelegramClient } from '@mtcute/web'
 import { rules, type Rules, type Shelf, type ShelfTile, type Video } from '../rules'
-import { chatProtects, itemOf, photosAmong, rawOf, thumbnails, videoId } from './media'
+import { chatProtects, itemOf, mediaOf, photosAmong, rawOf, thumbnails, videoId } from './media'
 import { forgetChatTitles, noteChatTitle } from './hints'
 import { forgetSponsored, loadSponsored } from './sponsored'
 import { tally } from '../ui/searchTally'
@@ -14,10 +14,13 @@ import { copyRows, groupRefs, playCopy } from './copyPick'
 import { versionsOf } from './episodeVersions'
 import { touchesFor } from './touchCache'
 import { createVideoCounter } from './counts'
+import { createGoneCheck, type Ref } from './goneCheck'
+import { cutSet } from './cutSet.ts'
 import { forgetDialogs } from './dialogs'
 import { forgetRecent } from './recent'
+import { forgetFolderPages } from './folderPage'
 import { firstThenSpelled } from './spelled'
-import type { ArchiveRow, CopyRef, ChatPage, ChatView, Found, ListView, SponsoredItem, Tile, VideoItem, WatchInfo } from './types'
+import type { ArchiveRow, Browsed, CopyRef, ChatPage, ChatView, Found, GenreChoice, GenreRow, ListView, SponsoredItem, Tile, VideoItem, WatchInfo } from './types'
 
 export const PAGE = 100
 /** Messages asked per filter of Telegram's search inside a chat. */
@@ -125,6 +128,8 @@ export function forgetAll() {
     topicChats.clear()
     forgetDialogs()
     homeStates.clear()
+    genreOf.clear()
+    genreEpoch++
     searches.clear()
     watchKept.clear()
     groups.clear()
@@ -135,9 +140,32 @@ export function forgetAll() {
         rulesNow?.setCorrections([], [])
     }
     forgetRecent()
+    forgetFolderPages()
     videoCounter.forget()
     forgetSponsored()
     forgetChatTitles()
+}
+
+/** Videos deleted from Telegram leave every listed state: no list or pick offers them again. */
+export function forgetVideos(refs: readonly Ref[]) {
+    for (const s of [...chats.values(), ...topicChats.values(), ...homeStates.values()]) {
+        for (const r of refs) {
+            if (r.chatId !== s.id) continue
+            const id = `${r.chatId}:${r.messageId}`
+            const had = s.videos.delete(id)
+            if (s.items.delete(id) || had) s.version++
+        }
+    }
+    watchKept.clear()
+}
+
+let goneClient: TelegramClient | null = null
+const goneCheck = createGoneCheck((chatId, ids) => goneClient!.getMessages(chatId, ids), forgetVideos)
+
+/** The "chatId:messageId" of `items` deleted from Telegram, already dropped from the lists. */
+export function goneAmong(tg: TelegramClient, items: readonly VideoItem[]): Promise<Set<string>> {
+    goneClient = tg
+    return goneCheck(items)
 }
 
 /** A topic's name, or '' when it cannot be read (the grid still lists its videos). */
@@ -227,8 +255,8 @@ async function albumPhotosFor(tg: TelegramClient, r: Rules, s: ChatState, messag
         if (Date.now() - (s.albumsWithout.get(album) ?? -Infinity) < ALBUM_RETRY_MS) continue
         const raw = rawOf(msg, s.protected)
         const v = raw ? r.video(raw) : null
-        const m = msg.media
-        const framed = !!m && (m.type === 'video' || m.type === 'document') && m.thumbnails.length > 0
+        const m = mediaOf(msg)
+        const framed = !!m && m.thumbnails.length > 0
         if (v && r.wantsAlbum(v, framed)) anchors.set(album, msg)
     }
     let reads = 0
@@ -560,7 +588,7 @@ export function groupOf(id: string): { videos: Video[]; items: Map<string, Video
 }
 
 function arrange(s: ChatState, view: ChatView): ChatPage {
-    const key = `${copyEpoch}|${JSON.stringify(view)}`
+    const key = `${copyEpoch}|${genreEpoch}|${JSON.stringify(view)}`
     if (s.kept && s.kept.version === s.version && s.kept.view === key) return s.kept.page
     const r = rulesNow!
     const query = view.query.trim()
@@ -582,6 +610,7 @@ function arrange(s: ChatState, view: ChatView): ChatPage {
         lastPlayed.ids,
         lastPlayed.times,
         Math.floor(Date.now() / 1000),
+        ...genresOf(videos),
     )
     let tiles = tilesOf(shelf, s.items, view, { r, videoOf: (id) => s.videos.get(id) ?? s.hits.get(id) })
     if (query) {
@@ -603,6 +632,8 @@ function arrange(s: ChatState, view: ChatView): ChatPage {
         hiddenByFilter: shelf.hiddenByFilter,
         unknown: shelf.unknown,
         languages: shelf.languages.slice(0, 40),
+        years: shelf.years,
+        genres: choicesOf(r, shelf.genres),
         loaded: s.videos.size,
         lengths: { videos: shelf.videos, seconds: shelf.seconds, unlengthed: shelf.unlengthed },
         done: query ? searchDone(s, query) : done(s),
@@ -905,8 +936,7 @@ async function spelledAcross(
         ),
     )
     const found = answers.flat().filter((msg) => {
-        const m = msg.media
-        const name = m && (m.type === 'video' || m.type === 'document') ? (m.fileName ?? '') : ''
+        const name = mediaOf(msg)?.fileName ?? ''
         return r.chatSearchMatches(`${name} ${msg.text ?? ''}`, query)
     })
     // Of a video hit's album only the photo is wanted (its caption and picture).
@@ -961,6 +991,124 @@ export async function searchAll(tg: TelegramClient, query: string, view: ListVie
     const shelf = r.shelf(videos, 'Newest', view.minBytes, view.maxBytes, view.watched, view.started)
     const tiles = tilesOf(shelf, items, view, { r, videoOf: lookup(videos) })
     return { tiles, hiddenBySize: shelf.hiddenBySize, ...tally(tiles), addedOnly: !!added, slowChats: slow, ...(pending ? { spellingsPending: true } : {}) }
+}
+
+// Genres of the viewer's videos (DSC): the page reads them from the poster answers it keeps (never
+// asked for here), and the rules turn them into bits. Held in memory only.
+const genreOf = new Map<string, number>()
+const GENRES_MAX = 20_000
+let genreEpoch = 0
+
+/** The page's genres for some videos, or null to drop every one (Posters and details off). True when anything changed. */
+export async function noteGenres(rows: GenreRow[] | null): Promise<boolean> {
+    const r = await rules()
+    let changed = false
+    if (rows === null) {
+        changed = genreOf.size > 0
+        genreOf.clear()
+    }
+    for (const row of rows?.slice(0, GENRES_MAX) ?? []) {
+        const mask = r.genreMaskOfTmdb(row.ids) | r.genreMaskOfNames(row.names)
+        if ((genreOf.get(row.id) ?? 0) === mask) continue
+        changed = true
+        if (mask) genreOf.set(row.id, mask)
+        else genreOf.delete(row.id)
+    }
+    while (genreOf.size > GENRES_MAX) genreOf.delete(genreOf.keys().next().value!)
+    if (changed) genreEpoch++
+    return changed
+}
+
+/** shelfView's two genre lists over `videos`: the ids with a known genre, and beside each its mask. */
+function genresOf(videos: Video[]): [string[], number[]] {
+    const ids = videos.map((v) => v.id).filter((id) => genreOf.has(id))
+    return [ids, ids.map((id) => genreOf.get(id)!)]
+}
+
+function choicesOf(r: Rules, bits: number[]): GenreChoice[] {
+    const keys = r.genreKeys()
+    return bits.map((bit) => ({ bit, key: keys[bit] }))
+}
+
+/**
+ * Every video this session has listed, across chats, or one chat's (`chatId`): from the chat pages,
+ * the topics and Home's rows. Nothing is asked of Telegram and nothing is kept: a reload starts
+ * empty. Chats not added are left out at each ask (an opened chat's own list is its own).
+ */
+function listed(added: Set<number> | null, chatId: number | null): { videos: Map<string, Video>; items: Map<string, VideoItem> } {
+    const videos = new Map<string, Video>()
+    const items = new Map<string, VideoItem>()
+    for (const s of [...chats.values(), ...topicChats.values(), ...homeStates.values()]) {
+        if (chatId !== null && s.id !== chatId) continue
+        for (const [id, v] of s.videos) {
+            const item = s.items.get(id)
+            if (!item || (chatId === null && added && !added.has(item.chatId))) continue
+            videos.set(id, v)
+            items.set(id, item)
+        }
+    }
+    return { videos, items }
+}
+
+/** Cards asked of the library for Home's Unwatched row, before the rules cut them to a row. */
+const UNWATCHED_POOL = 60
+
+/**
+ * Videos nobody has started, newest first, one per show and never 18+, for Home's Unwatched row
+ * (core HomeRow.Unwatched): those listed this session and Home's own [more]. Their items are put
+ * into [into], for the row's cards.
+ */
+export function unwatchedVideos(r: Rules, view: ListView, more: Video[], into: Map<string, VideoItem>): Video[] {
+    const added = addedSetOf(view)
+    const { videos, items } = listed(added, null)
+    for (const v of more) {
+        const item = into.get(v.id)
+        if (!item || (added && !added.has(item.chatId))) continue
+        videos.set(v.id, v)
+        items.set(v.id, item)
+    }
+    const pool = [...videos.values()]
+    const shelf = r.shelfView(pool, 'Newest', 'Unwatched', '', 0, r.sizeLimits().ceiling, view.watched, view.started, [], [], Math.floor(Date.now() / 1000))
+    return tilesOf(shelf, items, view)
+        .filter((tile) => !tile.item.sensitive)
+        .slice(0, UNWATCHED_POOL)
+        .flatMap((tile) => {
+            const id = videoId(tile.item)
+            const video = videos.get(id)
+            if (!video) return []
+            into.set(id, items.get(id)!)
+            return [video]
+        })
+}
+
+/** The videos whose genres the page may look up in the answers it keeps. */
+export function libraryItems(view: Pick<ListView, 'added'>, chatId: number | null): VideoItem[] {
+    return [...listed(addedSetOf(view), chatId).items.values()]
+}
+
+/**
+ * "Your videos" on Search (discovery-2026-12-22): every video listed this session ([listed]),
+ * through the chat's own pipeline (shelfView), newest first. [known] counts every video before
+ * the chips.
+ */
+export async function browse(tg: TelegramClient, view: ListView, unwatched: boolean, facets: string): Promise<Browsed> {
+    const r = await rules()
+    const { videos, items } = listed(addedSetOf(view), null)
+    const pool = [...videos.values()]
+    const genres = genresOf(pool)
+    const shelf = r.shelfView(pool, 'Newest', unwatched ? 'Unwatched' : 'All', facets.slice(0, 200), 0, r.sizeLimits().ceiling, view.watched, view.started, [], [], Math.floor(Date.now() / 1000), ...genres)
+    const tiles = tilesOf(shelf, items, view, { r, videoOf: lookup(pool) })
+    // Unwatched never offers a deleted video: its first cards are asked for, then arranged again without the gone ones.
+    if (unwatched && (await goneAmong(tg, tiles.slice(0, 100).map((tile) => tile.item))).size) return browse(tg, view, unwatched, facets)
+    return {
+        tiles,
+        known: pool.length,
+        min: r.libraryMinKnown(),
+        languages: shelf.languages.slice(0, 40),
+        years: shelf.years,
+        genres: choicesOf(r, shelf.genres),
+        withGenre: genres[0].length,
+    }
 }
 
 // The chats the viewer added (HX27): a rough video count, without reading or screening any of
@@ -1032,9 +1180,56 @@ export async function joinedFor(tg: TelegramClient, chatId: number, messageId: n
         const shelf = r.shelf([...s.videos.values()], 'Newest', 0, r.sizeLimits().ceiling, [], [])
         const tile = shelf.tiles.find((t) => t.kind === 'file' && t.pieces.includes(id))
         const own = s.items.get(id)
-        if (!tile || !own) return null
+        if (!tile || !own) return cutRarSet(tg, s, id)
         if (!tile.piecesFirstMissing || done(s) || round >= MORE_PAGES) return joinedItem(tile, own, s.items)
         await load(s, () => loadPage(tg, s))
+    }
+}
+
+/** A RAR whose name Telegram may have cut the part number out of (core's SplitPieces.maybeCutRar). */
+const CUT_RAR = /^.{56,}\.rar$/i
+
+/**
+ * The item for one file of a RAR set of one cut name, its parts numbered by their own headers
+ * (core's SplitPieces.provenSet), never by their place in the chat. Null when fewer than two prove
+ * a number, this one among them, or two sizes claim one number.
+ */
+async function cutRarSet(tg: TelegramClient, s: ChatState, id: string): Promise<VideoItem | null> {
+    const asked = s.videos.get(id)
+    const own = s.items.get(id)
+    const name = asked?.fileName.trim()
+    if (!asked || !own || !name || !CUT_RAR.test(name) || /[._ -]part\s?\d+\.rar$/i.test(name)) return null
+    // The message behind each file, fetched once; a failure ends the lookup (cutSet).
+    const messages = new Map<string, Message | null>()
+    const byNumber = await cutSet(
+        { id, size: asked.size },
+        {
+            files: () => [...s.videos.values()].filter((v) => v.fileName.trim().toLowerCase() === name.toLowerCase() && s.items.has(v.id)).map((v) => ({ id: v.id, size: v.size })),
+            done: () => done(s),
+            more: () => load(s, () => loadPage(tg, s)),
+            head: async (file) => {
+                if (!messages.has(file.id)) {
+                    const [msg] = (await tg.getMessages(s.id, s.videos.get(file.id)!.messageId)) as (Message | null)[]
+                    messages.set(file.id, msg)
+                }
+                const msg = messages.get(file.id)
+                if (!msg?.media || msg.media.type !== 'document') return null
+                return tg.downloadAsBuffer(msg.media, { limit: 4096 }).catch(() => null)
+            },
+        },
+    )
+    if (!byNumber) return null
+    const numbers = [...byNumber.keys()].sort((a, b) => a - b)
+    const total = numbers[numbers.length - 1]
+    // From part 1 up to the first gap plays.
+    let playable = 0
+    while (byNumber.has(playable + 1)) playable++
+    const files = Array.from({ length: playable }, (_, i) => s.items.get(byNumber.get(i + 1)!.id)!)
+    return {
+        ...own,
+        fileName: `${name.slice(0, -4)}.part${numbers[0]}.rar`,
+        size: [...byNumber.values()].reduce((n, p) => n + Math.max(0, p.size), 0),
+        joined: { files: files.map((p) => ({ key: p.key, size: p.size })), total, firstMissing: playable < total ? playable + 1 : 0 },
     }
 }
 
@@ -1066,6 +1261,14 @@ const watchKept = new Map<string, { version: number; view: string; info: WatchIn
  * EpisodeNeighbours, through WebRules' `steps`), or the chat's other cards when it is not an
  * episode. `steps` arranges the whole chat, so the answer is kept until the chat or the view changes.
  */
+/** The player's title line for a video (the apps' PlayerTitle); null when the message is gone. */
+export async function playerTitle(tg: TelegramClient, chatId: number, messageId: number, showName: string | null, renamed: string | null, matchTitle: string | null, matchYear: number | null): Promise<string | null> {
+    const r = await rules()
+    const s = await stateFor(tg, chatId)
+    const current = s.videos.get(`${chatId}:${messageId}`) ?? (await addMessage(tg, s, messageId))
+    return current ? r.playerTitle(current, showName, renamed, matchTitle, matchYear) : null
+}
+
 export async function watchInfo(tg: TelegramClient, chatId: number, messageId: number, view: ChatView): Promise<WatchInfo | null> {
     const r = await rules()
     rulesNow = r
@@ -1132,6 +1335,7 @@ export async function watchInfo(tg: TelegramClient, chatId: number, messageId: n
         next: item(steps.next) ?? around?.next ?? null,
         nextCode: steps.nextLabel?.code ?? null,
         seasons,
+        partial: !done(s),
         packs,
         more,
         fileName: current.fileName,

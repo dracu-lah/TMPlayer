@@ -247,7 +247,7 @@ function offlineShell(): Plugin {
         closeBundle() {
             const sw = join(outDir, 'sw.js')
             const assets = readdirSync(join(outDir, 'assets')).filter((f) => !NOT_IN_SHELL.test(f)).sort()
-            const shell = ['/', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png', '/licenses.txt', ...assets.map((f) => `/assets/${f}`)]
+            const shell = ['/', '/manifest.webmanifest', '/icon.svg', '/mark.svg', '/icon-192.png', '/icon-512.png', '/licenses.txt', ...assets.map((f) => `/assets/${f}`)]
             const version = createHash('sha256').update(readFileSync(join(outDir, 'index.html'))).update(shell.join('\n')).digest('hex').slice(0, 12)
             const source = readFileSync(sw, 'utf8')
             const out = source.replace("const VERSION = 'dev'", `const VERSION = '${version}'`).replace('const SHELL = []', `const SHELL = ${JSON.stringify(shell)}`)

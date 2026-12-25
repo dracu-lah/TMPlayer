@@ -38,11 +38,11 @@ class HomeLayoutTest {
     private val loaded = mapOf(1L to listOf(one, video(1)), 2L to listOf(video(2), video(2)), 3L to listOf(video(3)))
     private val recent = loaded.values.flatten()
 
-    private fun build(layout: HomeLayout, home: List<ChatSummary> = chats.take(2), recentFrom: List<Long>? = null, noneChosen: Boolean = false, watchedKeys: Set<String> = emptySet()) =
+    private fun build(layout: HomeLayout, home: List<ChatSummary> = chats.take(2), recentFrom: List<Long>? = null, noneChosen: Boolean = false, hidden: HideWatched = HideWatched.NONE) =
         HomeRows.build(
             continueWatching = listOf(resume(one)), favourites = home, loaded = loaded, recent = recent,
             recentMinStarred = 1, starred = setOf(1, 2), autoFill = true,
-            layout = layout, recentFrom = recentFrom, noneChosen = noneChosen, watchedKeys = watchedKeys,
+            layout = layout, recentFrom = recentFrom, noneChosen = noneChosen, hidden = hidden,
         )
 
     @Test
@@ -132,18 +132,20 @@ class HomeLayoutTest {
     @Test
     fun `Hide watched takes a watched video out of Recently added and the carousel, off keeps it`() {
         val seen = loaded.getValue(1)[1]
-        val keys = HomeRows.watchedKeys(
+        val keys = HideWatched.of(
             listOf(WatchedRecord(seen.chatId, seen.messageId, 1, seen.title, "", 1, 60, 1, true)), emptyList(),
         )
-        fun recentIds(layout: HomeLayout) = ids(build(layout, watchedKeys = keys).filterIsInstance<HomeRow.Recent>().single())
+        fun recentIds(layout: HomeLayout) = ids(build(layout, hidden = keys).filterIsInstance<HomeRow.Recent>().single())
         assertTrue(seen.id in recentIds(HomeLayout()))
         assertFalse(seen.id in recentIds(HomeLayout(hideWatched = true)))
         // The carousel reads the same row: carousel on, Recently added off.
-        val carousel = build(HomeLayout(hideWatched = true, recentlyAdded = false), watchedKeys = keys).filterIsInstance<HomeRow.Recent>().single()
+        val carousel = build(HomeLayout(hideWatched = true, recentlyAdded = false), hidden = keys).filterIsInstance<HomeRow.Recent>().single()
         assertFalse(seen.id in ids(carousel))
         assertTrue(carousel.entries.isNotEmpty())
-        // The chat's own row still shows it.
-        assertTrue(seen.id in ids(build(HomeLayout(hideWatched = true), watchedKeys = keys).filterIsInstance<HomeRow.Chat>().first { it.chatId == 1L }))
+        // A starred chat's row drops it too, and shows it with the switch off.
+        fun chatIds(layout: HomeLayout) = build(layout, hidden = keys).filterIsInstance<HomeRow.Chat>().filter { it.chatId == 1L }.flatMap(::ids)
+        assertFalse(seen.id in chatIds(HomeLayout(hideWatched = true)))
+        assertTrue(seen.id in chatIds(HomeLayout()))
     }
 
     @Test
@@ -152,8 +154,8 @@ class HomeLayoutTest {
         val b = loaded.getValue(2)[1]
         val done = resume(a).copy(positionMs = 59_000, durationMs = 60_000)
         val part = resume(b)
-        assertEquals(setOf(ProgressKeys.of(a.chatId, a.messageId)), HomeRows.watchedKeys(emptyList(), listOf(done, part)))
-        assertTrue(HomeRows.watchedKeys(emptyList(), emptyList()).isEmpty())
+        assertEquals(setOf(ProgressKeys.of(a.chatId, a.messageId)), HideWatched.of(emptyList(), listOf(done, part)).keys)
+        assertEquals(HideWatched.NONE, HideWatched.of(emptyList(), emptyList()))
     }
 
     @Test
@@ -161,8 +163,98 @@ class HomeLayoutTest {
         val a = loaded.getValue(2)[0]
         val record = WatchedRecord(a.chatId, a.messageId, 1, a.title, "", 1, 60, 1, true)
         val again = resume(a).copy(positionMs = 20_000, durationMs = 60_000)
-        assertTrue(HomeRows.watchedKeys(listOf(record), listOf(again)).isEmpty())
-        assertEquals(setOf(ProgressKeys.of(a.chatId, a.messageId)), HomeRows.watchedKeys(listOf(record), emptyList()))
+        assertTrue(HideWatched.of(listOf(record), listOf(again)).keys.isEmpty())
+        assertEquals(setOf(ProgressKeys.of(a.chatId, a.messageId)), HideWatched.of(listOf(record), emptyList()).keys)
+    }
+
+    private fun mark(item: MediaItem, fileName: String? = item.fileName, title: String = item.title) =
+        WatchedRecord(item.chatId, item.messageId, 1, title, "", 1, 60, 1, true, fileName)
+
+    private fun rowsWith(videos: Map<Long, List<MediaItem>>, hidden: HideWatched, resume: List<ResumeRecord> = emptyList()) =
+        HomeRows.build(
+            continueWatching = resume, favourites = chats.take(2), loaded = videos, recent = videos.values.flatten(),
+            recentMinStarred = 1, starred = setOf(1, 2), autoFill = true, layout = HomeLayout(hideWatched = true), hidden = hidden,
+        )
+
+    private fun shownIds(rows: List<HomeRow>) = rows.filterNot { it is HomeRow.Continue }.flatMap(::ids).toSet()
+
+    @Test
+    fun `a watched film leaves no copy of itself in any chat`() {
+        val best = video(1, "Quiet.Coast.2021.1080p.mkv")
+        val small = video(1, "Quiet.Coast.2021.720p.mkv")
+        val other = video(2, "Quiet Coast (2021) 480p.mp4")
+        val kept = video(2, "Night.Ferry.2020.mkv")
+        val videos = mapOf(1L to listOf(best, small), 2L to listOf(other, kept))
+        for (hidden in listOf(
+            HideWatched.of(listOf(mark(best)), emptyList()),
+            // An old mark with no file name, and one with a bare id (the web).
+            HideWatched.of(listOf(mark(best, fileName = null, title = "Quiet Coast 2021")), emptyList()),
+            HideWatched.of(emptyList(), emptyList(), setOf(ProgressKeys.of(best.chatId, best.messageId))),
+        )) assertEquals(setOf(kept.id), shownIds(rowsWith(videos, hidden.learning(videos.values.asSequence().flatten()))))
+    }
+
+    @Test
+    fun `a film begun again in another copy is not hidden by its watched copy`() {
+        val best = video(1, "Quiet.Coast.2021.1080p.mkv")
+        val small = video(2, "Quiet.Coast.2021.720p.mkv")
+        val again = resume(small).copy(fileName = small.fileName)
+        val hidden = HideWatched.of(listOf(mark(best)), listOf(again))
+        assertFalse(hidden.hides(small))
+        // The folded tile (and so the watched copy too) stays with Continue watching off.
+        assertFalse(hidden.hides(best))
+        assertFalse(hidden.hides(best.copy(versions = listOf(best, small))))
+        val rows = HomeRows.build(
+            continueWatching = listOf(again), favourites = chats.take(2), loaded = mapOf(1L to listOf(best), 2L to listOf(small)),
+            recent = listOf(best, small), recentMinStarred = 1, starred = setOf(1, 2), autoFill = true,
+            layout = HomeLayout(hideWatched = true, continueWatching = false), hidden = hidden,
+        )
+        assertTrue(rows.any { it.hasContent() })
+    }
+
+    @Test
+    fun `a named list's Home row leaves out what was watched, and goes when nothing is left`() {
+        val watched = video(1, "Quiet.Coast.2021.1080p.mkv")
+        val kept = video(2, "Night.Ferry.2020.mkv")
+        fun line(item: MediaItem) = WatchLaterRecord(
+            item.chatId, item.messageId, 1, item.title, item.fileName, "", 1, 60, "video/x-matroska", 1,
+        )
+        fun list(id: String, vararg items: MediaItem) = VisibleList(ListInfo(id, id, 1), items.map(::line))
+        fun rows(layout: HomeLayout) = HomeRows.build(
+            continueWatching = emptyList(), favourites = emptyList(), loaded = emptyMap(), recent = null,
+            layout = layout, lists = listOf(list("mixed", watched, kept), list("done", watched)),
+            hidden = HideWatched.of(listOf(mark(watched)), emptyList()),
+        ).filterIsInstance<HomeRow.Listed>()
+        val shown = rows(HomeLayout(hideWatched = true))
+        assertEquals(listOf("mixed"), shown.map { it.listId })
+        assertEquals(listOf(kept.messageId), shown.single().records.map { it.messageId })
+        assertEquals(listOf("mixed", "done"), rows(HomeLayout()).map { it.listId })
+    }
+
+    @Test
+    fun `a name that says neither year nor episode hides only itself`() {
+        val a = video(1, "Lecture.mp4")
+        // Another size: the same name and size would be one file, forwarded.
+        val b = video(2, "Lecture.mp4").copy(sizeBytes = 2)
+        assertEquals(setOf(b.id), shownIds(rowsWith(mapOf(1L to listOf(a), 2L to listOf(b)), HideWatched.of(listOf(mark(a)), emptyList()))))
+    }
+
+    @Test
+    fun `a show stays whole while one episode is unwatched, and goes when none is`() {
+        val one = video(1, "Harbour.Notes.S01E01.mkv")
+        val two = video(1, "Harbour.Notes.S01E02.mkv")
+        val videos = mapOf(1L to listOf(one, two))
+        val some = shownIds(rowsWith(videos, HideWatched.of(listOf(mark(one)), emptyList())))
+        assertEquals(setOf(one.id, two.id), some)
+        assertTrue(rowsWith(videos, HideWatched.of(listOf(mark(one), mark(two)), emptyList())).none { it.hasContent() })
+    }
+
+    @Test
+    fun `everything watched leaves no row and no empty carousel, and many marks and garbage names are read`() {
+        val videos = mapOf(1L to listOf(video(1, "Night.Ferry.2020.mkv")), 2L to emptyList())
+        val marks = videos.getValue(1).map { mark(it) } +
+            (1L..5_000L).map { WatchedRecord(9, it, 1, "\u0000 )( $it", "", 1, 60, 1, true, if (it % 2 == 0L) "" else null) }
+        val rows = rowsWith(videos, HideWatched.of(marks, emptyList()))
+        assertTrue(rows.none { it is HomeRow.Recent || it is HomeRow.Chat })
     }
 
     @Test

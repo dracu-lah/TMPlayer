@@ -1,5 +1,8 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.theme.DOT_SEPARATOR
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.TopMessageHost
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -61,7 +64,7 @@ internal fun SeriesCard(
     /** A long press or a held OK: the show's menu ([ShowMenu]), as a video's tile opens its panel (HX20). */
     onLongClick: (() -> Unit)? = null,
 ) {
-    val summary = listOfNotNull(seriesSummary(series), seriesProgressLine(progress)).joinToString("  ·  ")
+    val summary = listOfNotNull(seriesSummary(series), seriesProgressLine(progress)).joinToString(DOT_SEPARATOR)
     VideoTile(
         title = series.title,
         // A show whose newest episode is 18+ reveals first, then opens (LG7).
@@ -141,7 +144,8 @@ internal fun SeriesOpened(
     onSearchOpened: () -> Unit = {},
 ) {
     // Every episode its chat holds, not only those the screen behind had read.
-    val wholeRead = com.tmplayer.ui.browse.rememberWhole(series)
+    var checkAgain by remember(series.key) { androidx.compose.runtime.mutableIntStateOf(0) }
+    val wholeRead = com.tmplayer.ui.browse.rememberWhole(series, attempt = checkAgain)
     val whole = wholeRead.series
     // Which episodes are in the Downloads folder, for the season's download buttons: read again
     // whenever the index changes (a download finishing, or one deleted while the page is open),
@@ -161,7 +165,7 @@ internal fun SeriesOpened(
     // from, as the video page's Start over does.
     val startOver: (MediaItem) -> Unit = { item ->
         scope.launch {
-            val _ = runCatching { settings.clearResumePosition(item.chatId, item.messageId, item) }
+            val _ = runCatchingCancellable { settings.clearResumePosition(item.chatId, item.messageId, item) }.logFailure("SeriesScreens", "settings.clearResumePosition")
             onPlay(item)
         }
     }
@@ -184,7 +188,7 @@ internal fun SeriesOpened(
         val show = com.tmplayer.data.KeepNextShow(keepChat, whole.key)
         KeepNextSwitch(on = show in keepShows) { on ->
             scope.launch {
-                val _ = runCatching { settings.setKeepNext(show, on) }
+                val _ = runCatchingCancellable { settings.setKeepNext(show, on) }.logFailure("SeriesScreens", "settings.setKeepNext")
                 if (on) {
                     com.tmplayer.ui.components.showMessage(context, com.tmplayer.i18n.L.downloadsKeepNextDetail)
                     KeepNextDownloads.ask()
@@ -198,7 +202,7 @@ internal fun SeriesOpened(
     val picks by remember(settings) { settings.copyPicks }.collectAsStateWithLifecycle(initialValue = emptyMap())
     val shownSeries = remember(whole, groupVersions) { if (groupVersions) whole else com.tmplayer.data.EpisodeVersions.ungrouped(whole) }
     val versionChoice = if (groupVersions) {
-        remember(picks) { EpisodeVersionChoice(picks) { copy -> scope.launch { val _ = runCatching { settings.setCopyPick(copy) } } } }
+        remember(picks) { EpisodeVersionChoice(picks) { copy -> scope.launch { val _ = runCatchingCancellable { settings.setCopyPick(copy) }.logFailure("SeriesScreens", "settings.setCopyPick") } } }
     } else {
         null
     }
@@ -220,7 +224,7 @@ internal fun SeriesOpened(
                 val app = context.applicationContext
                 fixing = false
                 App.backgroundScope.launch {
-                    val fault = runCatching { com.tmplayer.ui.browse.saveFix(settings, fixState, chatTitle?.ifBlank { null }) }.getOrNull()
+                    val fault = runCatchingCancellable { com.tmplayer.ui.browse.saveFix(settings, fixState, chatTitle?.ifBlank { null }) }.getOrNull()
                     if (fault != null) {
                         withContext(Dispatchers.Main) {
                             com.tmplayer.ui.components.showMessage(app, strings.fixOwnSavedNot(com.tmplayer.ui.browse.ownPosterMessage(fault, strings)))
@@ -235,6 +239,8 @@ internal fun SeriesOpened(
         shownSeries, watch, onPlay, startOver, onDismiss, onLongClick.takeIf { isTouch() }, onDownload, chatTitle, downloadedIds, showActions,
         versions = versionChoice,
         complete = wholeRead.complete,
+        wholeRead = wholeRead,
+        onCheckAgain = { checkAgain++ },
         keepNext = keepNext,
         onlyMine = onlyMine,
         onOnlyMine = { on -> scope.launch { settings.setSeriesOnlyMine(on) } },
@@ -273,6 +279,8 @@ private fun SeriesPage(
     onFixMatch: (() -> Unit)? = null,
     versions: EpisodeVersionChoice? = null,
     complete: Boolean = true,
+    wholeRead: com.tmplayer.ui.browse.WholeSeries.Whole? = null,
+    onCheckAgain: () -> Unit = {},
 ) {
     val cancelContext = androidx.compose.ui.platform.LocalContext.current
     val touch = isTouch()
@@ -289,6 +297,8 @@ private fun SeriesPage(
         Box(Modifier.fillMaxSize().background(Tone.background)) {
             SeriesPanel(
                 complete = complete,
+                wholeRead = wholeRead,
+                onCheckAgain = onCheckAgain,
                 series = series,
                 watch = watch,
                 // The page stays open under the player, so Back from an episode lands on the

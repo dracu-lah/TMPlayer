@@ -25,6 +25,8 @@ data class ArchiveFile(
      * be judged as one ([Archives.listed]): the last part of a split RAR is often a fraction of the others.
      */
     val candidate: Boolean = false,
+    /** A plain-named piece listed as a video too ([MediaText.isUnnamedPiece]): a row only while its set is one small piece. */
+    val videoPiece: Boolean = false,
 ) {
     /** Why it is not played, in a sentence. */
     val reason: String get() = Archives.reason(this)
@@ -114,6 +116,19 @@ object Archives {
         }
         if (item.splitPiece?.certain == false) return null
         return badge(item.fileName)
+    }
+
+    /**
+     * [badge] for a poster card. A television's poster does not say how many parts a whole video
+     * came in (the versions card and the version say it); what stops it playing, a missing part or
+     * an archive, is still said.
+     */
+    fun tileBadge(item: MediaItem, television: Boolean): String? {
+        if (television) {
+            if (item.parts.size > 1) return null
+            if (item.pieces.isNotEmpty() && SplitPieces.report(item.pieces).complete) return null
+        }
+        return badge(item)
     }
 
     /** The word for a kind of archive. */
@@ -215,11 +230,18 @@ object Archives {
      * gigabyte) is never lost to the size a single part is held to. A candidate alone is not listed.
      */
     fun listed(all: List<ArchiveFile>): List<ArchiveFile> {
-        if (all.none { it.candidate }) return all
+        if (all.none { it.candidate || it.videoPiece }) return all
         val sets = all.groupBy { setKey(it.fileName) }
         return all.filter { file ->
-            if (!file.candidate) return@filter true
+            if (!file.candidate && !file.videoPiece) return@filter true
             val set = sets.getValue(setKey(file.fileName))
+            // Two such pieces, or one as large as a video, are a video in the list above.
+            if (file.videoPiece &&
+                (file.sizeBytes >= MediaText.UNNAMED_SET_PIECE_BYTES || set.count { it.videoPiece } > 1)
+            ) {
+                return@filter false
+            }
+            if (!file.candidate) return@filter true
             set.any { !it.candidate } || set.sumOf { it.sizeBytes.coerceAtLeast(0) } >= UNNAMED_VIDEO_BYTES
         }
     }
@@ -229,7 +251,8 @@ object Archives {
 
     /** Newest first and each message once, as a listing gathers pages of them. */
     fun merge(listed: List<ArchiveFile>, more: List<ArchiveFile>): List<ArchiveFile> =
-        if (more.isEmpty()) listed else (listed + more).distinctBy { it.messageId }.sortedByDescending { it.messageId }
+        if (more.isEmpty()) listed
+        else (listed + more).distinctBy { it.chatId to it.messageId }.sortedWith(ChatTimeline.ARCHIVES_NEWEST_FIRST)
 
     /** The archive's own suffixes, volumes included, taken off to read the name of what is inside. */
     private val SUFFIX = Regex(

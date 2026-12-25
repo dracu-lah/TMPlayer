@@ -1,5 +1,9 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.runtime.key
+import com.tmplayer.ui.theme.DOT_SEPARATOR
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.ToastKind
 import com.tmplayer.ui.components.TopMessageHost
 import android.widget.Toast
@@ -43,6 +47,7 @@ import com.tmplayer.data.WatchLaterRecord
 import com.tmplayer.data.WatchLaterStore
 import com.tmplayer.data.WatchPoint
 import com.tmplayer.data.cancel
+import com.tmplayer.data.resume
 import com.tmplayer.i18n.Messages
 import com.tmplayer.data.MediaFacts
 import com.tmplayer.ui.components.MenuAction
@@ -50,6 +55,7 @@ import com.tmplayer.ui.components.TvConfirm
 import com.tmplayer.ui.components.TvMenu
 import com.tmplayer.ui.components.ignoreStrayRelease
 import com.tmplayer.ui.components.isTouch
+import com.tmplayer.ui.components.rememberFromDownloads
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Tv
@@ -105,6 +111,8 @@ internal fun MediaDetailOpened(
     onTurnTo: ((MediaItem) -> Unit)? = onOpenItem,
     onBack: (() -> Unit)? = null,
     returnTo: DetailReturn? = null,
+    /** The lines of the page the held menu was opened on (History, a list), in place of the video's own. */
+    pageLines: PageLines? = null,
 ) {
     // Done with this page: back to the one under it, or closed when there is none.
     val leave: () -> Unit = onBack ?: onDismiss
@@ -112,14 +120,17 @@ internal fun MediaDetailOpened(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val touch = isTouch()
-    val downloads by OfflineDownloads.active.collectAsStateWithLifecycle()
+    val downloads = OfflineDownloads.active.collectAsStateWithLifecycle()
     // The demo's own downloader (CP35): its clips are not on the app's queue or in its index.
     val demoDownloads = LocalDemoDownloads.current
     val demoState = demoDownloads?.state?.invoke(item)
     // Another copy of the same film on the queue counts too: the film is coming down, and a second
     // size of it is not what anybody asked for. Its Cancel then acts on that copy.
-    val downloading = downloads[item.fileId]
-        ?: item.versions.firstNotNullOfOrNull { copy -> downloads[copy.fileId]?.takeIf { copy.id != item.id } }
+    // Its own entry only: the queue changes every second, whichever video is coming down.
+    val downloading = rememberFromDownloads(downloads, item) { active ->
+        active[item.fileId]
+            ?: item.versions.firstNotNullOfOrNull { copy -> active[copy.fileId]?.takeIf { copy.id != item.id } }
+    }.value
     // Pressed, and still being planned against the disk: the button shows it took the press and
     // a second press does not plan it twice. See [QueueingDownloads].
     val planning by QueueingDownloads.fileIds.collectAsStateWithLifecycle()
@@ -149,7 +160,7 @@ internal fun MediaDetailOpened(
     }
     val inDownloads = kept.here || demoState is DemoDetailDownloads.State.Saved
     val cachedHere by produceState(initialValue = false, item.fileId, downloading) {
-        value = runCatching { Td.isFileCached(item.fileId) }.getOrDefault(false)
+        value = runCatchingCancellable { Td.isFileCached(item.fileId) }.getOrDefault(false)
     }
     // Offline (R4): a video that is neither downloaded nor whole in the watch cache cannot start,
     // so its Play says why in place of a press that would fail.
@@ -160,8 +171,7 @@ internal fun MediaDetailOpened(
     ) {
         value = offlineHome.offline && !inDownloads && item.locality == MediaItem.Locality.Remote &&
             !offlineHome.plays(item.chatId, item.messageId) &&
-            com.tmplayer.data.runCatchingCancellable { Td.localFileAvailability(item.fileId) }
-                .getOrDefault(com.tmplayer.data.LocalFileAvailability.Missing) != com.tmplayer.data.LocalFileAvailability.Complete
+            !com.tmplayer.data.runCatchingCancellable { Td.wholeOnDevice(item) }.getOrDefault(false)
     }
     // Room on the volume downloads go to, measured off the UI thread (a statvfs), for the
     // "x GB free" on the download line.
@@ -175,7 +185,7 @@ internal fun MediaDetailOpened(
     // once: the copy it turns to picks itself again.
     androidx.compose.runtime.LaunchedEffect(item.id) {
         if (item.versions.size <= 1 || onTurnTo == null) return@LaunchedEffect
-        val pick = runCatching { settings.copyToPlay(item) }.getOrNull() ?: return@LaunchedEffect
+        val pick = runCatchingCancellable { settings.copyToPlay(item) }.getOrNull() ?: return@LaunchedEffect
         if (pick.id != item.id) onTurnTo(pick)
     }
     // Cancel on a download that is coming down asks first (the hold menu stays up until it is answered).
@@ -197,7 +207,7 @@ internal fun MediaDetailOpened(
                 removing = true
                 scope.launch {
                     val record = settings.downloadRecord(item.chatId, item.messageId)
-                    val removed = record != null && LocalDownloads.delete(settings, record)
+                    val removed = record != null && LocalDownloads.removeByUser(settings, record)
                     com.tmplayer.ui.components.showMessage(context, if (removed) s.gridRemovedDownload else s.gridRemoveDownloadFailed, if (removed) ToastKind.Success else ToastKind.Error, byPress = true)
                     onRemoved()
                     // The hold menu is gone already; the page goes, back to the one under it.
@@ -224,6 +234,8 @@ internal fun MediaDetailOpened(
             message = s.browseRemoveFromHistoryMessage(rememberVideoName(item)),
             detail = s.browseRemoveSelectedDetail,
             confirmLabel = s.commonRemove,
+// Undone by watching again, so a second OK does it rather than cancelling unseen.
+focusConfirm = true,
             onConfirm = {
                 confirmingHistory = false
                 removeFromHistory()
@@ -241,6 +253,18 @@ internal fun MediaDetailOpened(
     val matched = shownMatch != null
     // "Fix this video" is a window over the page (or the hold menu), so the focus the row had is
     // where the remote is back to when it closes, and the page stays where it was under it.
+    var joining by remember { mutableStateOf(false) }
+    if (joining) {
+        SameVideoMenu(
+            item,
+            settings,
+            // The card changes under the page, so it goes with the menu.
+            onJoined = { joining = false; if (asMenu) onDismiss() else leave() },
+            onDismiss = { joining = false; if (asMenu) onDismiss() },
+        )
+        // The hold menu gives way to this one; a page stays under it.
+        if (asMenu) return
+    }
     var fixing by remember { mutableStateOf(false) }
     if (fixing) {
         val fixState = com.tmplayer.ui.browse.rememberFixVideoState(
@@ -254,7 +278,7 @@ internal fun MediaDetailOpened(
                 // The review the viewer ticked outlives this page, as the rename's question did.
                 val app = context.applicationContext
                 App.backgroundScope.launch {
-                    val fault = runCatching { com.tmplayer.ui.browse.saveFix(settings, fixState, chatTitle.ifBlank { null }) }.getOrNull()
+                    val fault = runCatchingCancellable { com.tmplayer.ui.browse.saveFix(settings, fixState, chatTitle.ifBlank { null }) }.getOrNull()
                     // Everything else was saved; only the picture could not be kept: say why, in a toast that outlives the sheet.
                     if (fault != null) {
                         withContext(Dispatchers.Main) {
@@ -311,7 +335,9 @@ internal fun MediaDetailOpened(
             copyInDownloads = kept.copy != null,
             cached = cachedHere,
             downloading = downloading != null || demoState is DemoDetailDownloads.State.Coming,
-            canSelect = onSelectVideos != null,
+            downloadHeld = downloading?.busy == false,
+            // Picking several starts from a held menu only, never from the video's page.
+            canSelect = asMenu && onSelectVideos != null,
             // A television has no other app to hand a file to and no clipboard worth a link.
             canHandOff = touch,
             hasClipboard = touch,
@@ -322,7 +348,9 @@ internal fun MediaDetailOpened(
             // The demo's ids are made up: nothing that needs a Telegram message is offered (CP35).
             demo = com.tmplayer.data.DataSandbox.active,
             grouped = item.versions.size > 1,
+            joinable = com.tmplayer.data.HandMerge.offered(item),
             separated = correction?.separate == true,
+            unmerged = correction?.unmerged == true,
             matched = matched,
             wrongMatch = correction?.wrongMatch == true,
             comments = comments,
@@ -330,6 +358,7 @@ internal fun MediaDetailOpened(
             // television has no gallery anyone looks at.
             canExport = touch && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q,
             canRemoveFromHistory = true,
+            inContinue = (listOf(item) + item.versions).any { com.tmplayer.data.SettingsStore.progressKey(it.chatId, it.messageId) in com.tmplayer.data.UpNext.shown },
             externalDefault = defaultPlayer != com.tmplayer.player.PlayerChoice.TmPlayer,
             canStreamElsewhere = touch,
         ),
@@ -347,14 +376,14 @@ internal fun MediaDetailOpened(
             DetailAction.Resume, DetailAction.Play -> { { if (asMenu) onDismiss(); onPlay() } }
             // The saved position goes first, so the player opening a moment later finds nothing
             // to resume from.
-            DetailAction.StartOver -> { {
+            DetailAction.StartOver -> pageLines?.onStartOver?.let { restart -> { onDismiss(); restart() } } ?: {
                 demoDownloads?.startOver?.invoke(item)
                 scope.launch {
-                    val _ = runCatching { settings.clearResumePosition(item.chatId, item.messageId, item) }
+                    val _ = runCatchingCancellable { settings.clearResumePosition(item.chatId, item.messageId, item) }.logFailure("MediaDetailSheet", "settings.clearResumePosition")
                     if (asMenu) onDismiss()
                     onPlay()
                 }
-            } }
+            }
             // On the page these turn over in place, as the download button does: closing it sent
             // the viewer back to the list for a tick they could have seen right here.
             DetailAction.MarkWatched -> { { if (asMenu) onDismiss(); onSetWatched(true) } }
@@ -372,13 +401,13 @@ internal fun MediaDetailOpened(
                 val add = action == DetailAction.AddWatchLater
                 // On the app's scope: the hold menu closes at once and takes its own scope with it.
                 App.backgroundScope.launch {
-                    val _ = runCatching {
+                    val _ = runCatchingCancellable {
                         if (add) {
                             laterStore.add(WatchLaterRecord.of(item, chatTitle, System.currentTimeMillis()))
                         } else {
                             laterStore.remove(item.chatId, item.messageId)
                         }
-                    }
+                    }.logFailure("MediaDetailSheet", if (add) "laterStore.add" else "laterStore.remove")
                 }
                 com.tmplayer.ui.components.showMessage(context, if (add) s.detailWatchLaterAdded(item.title) else s.detailWatchLaterRemoved(item.title))
                 if (asMenu) onDismiss()
@@ -400,11 +429,16 @@ internal fun MediaDetailOpened(
                 asMenu -> onDismiss
                 kept.copy != null && onTurnTo != null -> { {
                     val copy = kept.copy
-                    if (copy != null) scope.launch { val _ = runCatching { settings.setCopyPick(copy) }; onTurnTo(copy) }
+                    if (copy != null) scope.launch { val _ = runCatchingCancellable { settings.setCopyPick(copy) }.logFailure("MediaDetailSheet", "settings.setCopyPick"); onTurnTo(copy) }
                 } }
                 else -> { {} }
             }
             DetailAction.RemoveDownload -> { { confirmingRemove = true } }
+            // The page stays: Resume turns into the ring, with Cancel in its place.
+            DetailAction.ResumeDownload -> { {
+                downloading?.let { OfflineDownloads.resume(context, it.fileId) }
+                if (asMenu) onDismiss()
+            } }
             // The file on the queue, which is another copy's when that is the one coming down.
             DetailAction.CancelDownload -> { {
                 val coming = downloading
@@ -425,11 +459,15 @@ internal fun MediaDetailOpened(
             DetailAction.PlayInTmPlayer -> { { if (asMenu) onDismiss(); com.tmplayer.player.ExternalPlayRouter.bypassNext(item); onPlay() } }
             DetailAction.CopyLink -> { { scope.launch { MessageLink.copy(context, item.chatId, item.messageId); if (asMenu) onDismiss() } } }
             DetailAction.OpenChat -> { { onDismiss(); onOpenChat?.invoke() } }
-            DetailAction.SplitCopy, DetailAction.JoinCopies -> { {
-                val apart = action == DetailAction.SplitCopy
-                App.backgroundScope.launch { val _ = runCatching { settings.correct(listOf(item)) { it.copy(separate = apart) } } }
+            DetailAction.SplitCopy -> { {
+                App.backgroundScope.launch { val _ = runCatching { com.tmplayer.data.HandMerge.split(item, settings::correct) } }
                 leave()
             } }
+            DetailAction.JoinCopies -> { {
+                App.backgroundScope.launch { val _ = runCatchingCancellable { com.tmplayer.data.HandMerge.rejoin(item, settings::correct) } }
+                leave()
+            } }
+            DetailAction.SameVideoAs -> { { joining = true } }
             DetailAction.FixVideo -> { { fixing = true } }
             DetailAction.CommentVideos -> { { commentsOpen = true } }
             DetailAction.Report -> { { reporting = ReportTarget(item.chatId, longArrayOf(item.messageId)) } }
@@ -444,7 +482,7 @@ internal fun MediaDetailOpened(
                     // is looked up on the disk and the chat is asked whether it allows saving.
                     val app = context.applicationContext
                     App.backgroundScope.launch(Dispatchers.IO) {
-                        val record = runCatching { settings.downloadRecord(item.chatId, item.messageId) }.getOrNull()
+                        val record = runCatchingCancellable { settings.downloadRecord(item.chatId, item.messageId) }.getOrNull()
                         val said = if (record == null || LocalDownloads.presentVideo(record) == null) {
                             s.downloadsFileGone
                         } else {
@@ -494,7 +532,7 @@ internal fun MediaDetailOpened(
     }
 
     if (asMenu) {
-        HoldMenu(item, chatTitle, watched, rows, onDismiss, onOpenDetails)
+        HoldMenu(item, chatTitle, watched, rows, onDismiss, onOpenDetails, pageLines)
     } else {
         val bookmarkStore = remember(context) { BookmarkStore(context) }
         val bookmarks by remember(item.chatId, item.messageId) { bookmarkStore.bookmarks(item.chatId, item.messageId) }
@@ -502,7 +540,7 @@ internal fun MediaDetailOpened(
         val progress by remember(settings) { settings.watchProgress }.collectAsStateWithLifecycle(initialValue = emptyMap())
         // Remembered for the video before the page turns, or the turn would pick the old copy again.
         val onPickCopy: ((MediaItem) -> Unit)? = onTurnTo?.let { open ->
-            { copy: MediaItem -> scope.launch { val _ = runCatching { settings.setCopyPick(copy) }; open(copy) }; Unit }
+            { copy: MediaItem -> scope.launch { val _ = runCatchingCancellable { settings.setCopyPick(copy) }.logFailure("MediaDetailSheet", "settings.setCopyPick"); open(copy) }; Unit }
         }
         val started: (MediaItem) -> Boolean = { SettingsStore.progressKey(it.chatId, it.messageId) in progress }
         DetailScreen(item, chatTitle, watched, finished, rows, onDismiss, onBack, returnTo, onOpenItem, bookmarks, onPickCopy, started) { mark ->
@@ -514,9 +552,18 @@ internal fun MediaDetailOpened(
     }
 }
 
+/** What a page adds to a video's held menu (UX-B): its own Remove line, in place of those in [drop]. */
+internal class PageLines(
+    val remove: MenuAction,
+    val drop: Set<DetailAction> = emptySet(),
+    /** Start over, where the page starts a video its own way. */
+    val onStartOver: (() -> Unit)? = null,
+)
+
 /**
  * The hold menu: what the file is in one line under its name (length, size, picture, codec and
- * chat), then Play or Resume, Details, and the rest of the actions as the page has them.
+ * chat), then the same lines on every page in the order [DetailActions.heldMenu] gives them, with
+ * Details right under the way to play and the page's Remove after the download line.
  */
 @Composable
 private fun HoldMenu(
@@ -526,6 +573,7 @@ private fun HoldMenu(
     rows: List<DetailRow>,
     onDismiss: () -> Unit,
     onOpenDetails: (() -> Unit)?,
+    pageLines: PageLines?,
 ) {
     val s = LocalStrings.current
     val facts = remember(item.id) { MediaFacts.of(item) }
@@ -535,19 +583,33 @@ private fun HoldMenu(
         com.tmplayer.data.VideoCopies.qualityLabel(item) ?: facts.resolution,
         facts.videoCodec,
         chatTitle.ifBlank { null },
-    ).joinToString("  ·  ").ifBlank { null }
+    ).joinToString(DOT_SEPARATOR).ifBlank { null }
     val details = onOpenDetails?.let { open ->
         MenuAction(s.detailOpenDetails, TmIcons.Info, s.detailOpenDetailsDetail) { open(); onDismiss() }
     }
-    val actions = rows.map { MenuAction(it.label, it.icon, it.detail, it.destructive, it.onSelect) }
-    TvMenu(
-        // The name the tile it was held on goes by, not the file's release name.
-        title = rememberVideoName(item),
-        subtitle = subtitle,
-        // Details right under the way to play, where a viewer holding a tile to learn more looks.
-        actions = if (details == null) actions else actions.take(1) + details + actions.drop(1),
-        onDismiss = onDismiss,
-    )
+    val shown = rows.filter { pageLines == null || it.action !in pageLines.drop }
+    val menu = DetailActions.heldMenu(shown.map { it.action }, own = listOfNotNull(details, pageLines).size)
+    fun line(action: DetailAction): MenuAction {
+        val row = shown.first { it.action == action }
+        val label = if (action == DetailAction.SelectVideos) s.browseSelect else row.label
+        return MenuAction(label, row.icon, row.detail, row.destructive, row.onSelect)
+    }
+    var more by remember { mutableStateOf(false) }
+    val main = menu.main.map(::line).toMutableList()
+    if (pageLines != null) {
+        val remove = pageLines.remove
+        main.add(menu.main.count(DetailActions::beforePageRemove), remove.copy(onSelect = { remove.onSelect(); onDismiss() }))
+    }
+    // Details right under the way to play, where a viewer holding a tile to learn more looks.
+    if (details != null) main.add(minOf(1, main.size), details)
+    if (menu.more.isNotEmpty()) main.add(MenuAction(s.commonMore, TmIcons.MoreVert) { more = true })
+    // The name the tile it was held on goes by, not the file's release name.
+    val title = rememberVideoName(item)
+    if (more) {
+        key("more") { TvMenu(title, menu.more.map(::line), onDismiss = { more = false }, subtitle = subtitle, onClose = onDismiss) }
+    } else {
+        TvMenu(title, main, onDismiss = onDismiss, subtitle = subtitle)
+    }
 }
 
 /** A queued download's line, worded for the stage it is at. */

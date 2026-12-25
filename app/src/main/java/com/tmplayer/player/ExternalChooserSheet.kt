@@ -1,5 +1,6 @@
 package com.tmplayer.player
 
+import com.tmplayer.ui.components.tvPressScale
 import android.graphics.drawable.Drawable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -156,6 +157,7 @@ private fun ChooserLine(
         modifier
             .fillMaxWidth()
             .heightIn(min = if (touch) 56.dp else 60.dp)
+            .tvPressScale(interactions)
             .clip(shape)
             .background(if (focused) Tone.focusFill else if (selected) Tone.accent.copy(alpha = 0.14f) else androidx.compose.ui.graphics.Color.Transparent)
             .focusRing(focused, shape)

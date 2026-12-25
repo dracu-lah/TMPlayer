@@ -144,6 +144,8 @@ if (providers.gradleProperty("tmDevTools").isPresent) kotlin.sourceSets.main { k
 
 // The Android promo build's demo library (plain Kotlin over :core), for the desktop's promo shots.
 kotlin.sourceSets.test { kotlin.srcDir("../app/src/promo/shared") }
+// The fake TDLib client, shared with core and app tests.
+kotlin.sourceSets.test { kotlin.srcDir("../core/src/testShared/kotlin") }
 
 // The tests ask for less motion themselves (Motion.reduced); the machine's own setting stays out
 // of them, since the macOS and Windows CI runners have animations off and Linux has none.
@@ -162,6 +164,7 @@ tasks.withType<Test>().configureEach {
             "DownloadsRenderTest",
             "TileRenderTest",
             "BrowseRenderTest",
+            "HeroPillsShots",
         ).forEach { exclude("**/$it.class") }
     }
     // The slowest classes (about 5 minutes together, of the 10 the suite takes) run in the nightly set and with
@@ -569,16 +572,18 @@ dependencies {
     implementation(libs.sentry)
     runtimeOnly(libs.slf4j.nop)
 
+    testImplementation(libs.asm)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     // ComposeUiTest: the browse keyboard and the player's mouse driven off screen.
     testImplementation(libs.cmp.ui.test.junit4)
 }
 
-// Per-user cache directory for JVM AppCDS dynamic class archives during local Desktop runs.
-// Packaged Linux AppImages resolve the viewer's own cache directory at launch in AppRun.
-// No base CDS archive is generated in the jlink runtime: --generate-cds-archive fails because
-// Compose passes --strip-native-commands, which removes bin/java.
+// Per-user cache directory for JVM AppCDS dynamic class archives during local Desktop runs only.
+// No packaged app uses one. jlink writes no base CDS archive (--generate-cds-archive fails because
+// Compose passes --strip-native-commands, which removes bin/java), and without it the JVM refuses a
+// dynamic one; an AppImage is also mounted at a new path on every start, where no archive of its
+// classes written by an earlier start loads (D6).
 val appCdsCacheDir: File = when {
     hostOs.contains("win") -> {
         val localAppData = System.getenv("LOCALAPPDATA")?.takeIf { it.isNotBlank() }?.let(::File)

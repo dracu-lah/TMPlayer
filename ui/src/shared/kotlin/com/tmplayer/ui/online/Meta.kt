@@ -1,5 +1,8 @@
 package com.tmplayer.ui.online
 
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
+import kotlin.math.roundToInt
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +22,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.paint
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.aspectRatio
@@ -54,10 +58,12 @@ import com.tmplayer.online.MetaWords
 import com.tmplayer.online.OnlineMetadata
 import com.tmplayer.online.MetaProvider
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.layout.layout
 import com.tmplayer.ui.browse.neverShrink
 import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.pow
 
 /*
  * Posters and overviews in Compose, shared by the phone, the television and the desktop. Every
@@ -131,13 +137,24 @@ fun rememberMatchedState(item: MediaItem, showOnly: Boolean = false): MetaState<
         // produceState keeps its value across new keys: an answer that arrived after the first
         // frame (always so on the web) would otherwise never be taken.
         value = Verdict(quick, found, !asks)
-        if (asks) {
-            value = Verdict(withContext(Dispatchers.IO) { OnlineMetadata.current?.matched(item, name, found!!) }, found, true)
+        if (asks && found != null) {
+            value = Verdict(withContext(Dispatchers.IO) { OnlineMetadata.current?.matched(item, name, found) }, found, true)
         }
     }
     // A verdict for an earlier answer than the one in hand is not one yet.
     val current = matched.takeIf { it.of == found }
     val settled = lookup.settled && current?.done == true
+    // The index keeps the matched title's genres, for the Genre chip.
+    val wrong = correction?.wrongMatch == true
+    val picked = correction?.pick != null
+    val genreSource = current?.matched?.info?.takeIf { !wrong }
+    LaunchedEffect(item.id, genreSource?.genreMask, wrong, picked) {
+        withContext(Dispatchers.Default) {
+            // "Wrong match": the genres that title brought go with it.
+            if (wrong) com.tmplayer.data.LibraryIndex.setGenres(mapOf(item.id to 0L), (com.tmplayer.platform.nowMillis() / 1000).toInt())
+            else if (genreSource != null) online?.noteGenres(item, genreSource, replaces = picked)
+        }
+    }
     if (correction?.wrongMatch == true) return MetaState(null, lookup.settled)
     return MetaState(current?.matched?.takeIf { it.info == found }, settled)
 }
@@ -195,7 +212,7 @@ private fun rememberLookup(
  */
 internal suspend fun askUntilKnown(online: OnlineMetadata, query: MetaQuery, answer: (MetaState<MetaInfo>) -> Unit) {
     online.epoch.untilKnown(
-        ask = { withContext(Dispatchers.IO) { runCatching { online.lookup(query) }.getOrNull() } },
+        ask = { withContext(Dispatchers.IO) { runCatchingCancellable { online.lookup(query) }.getOrNull() } },
         unknown = { it == null || it == MetaResult.Unavailable },
         answer = { got ->
             val info = (got as? MetaResult.Found)?.info
@@ -228,7 +245,7 @@ fun rememberTitleLogoReady(meta: MetaInfo?, metaSettled: Boolean): Boolean {
     val known = remember(meta) { logoInMemory(online, meta) }
     val ready by produceState(known, meta) {
         if (value) return@produceState
-        val _ = runCatching { prefetchTitleLogo(meta) }
+        val _ = runCatchingCancellable { prefetchTitleLogo(meta) }.logFailure("Meta", "prefetchTitleLogo")
         value = true
     }
     return ready
@@ -372,7 +389,7 @@ fun MetaPicture(
     // Already decoded when the tile was composed: shown sharp at once, no fade.
     val reveal = remember(url) { Animatable(if (bitmap != null) 1f else 0f) }
     // No fades on a television, where speed comes before looks.
-    val still = com.tmplayer.ui.theme.Motion.television || com.tmplayer.ui.theme.rememberReducedMotion() || com.tmplayer.ui.theme.Motion.reduced
+    val still = com.tmplayer.ui.theme.Motion.television || com.tmplayer.ui.theme.rememberMotion() == com.tmplayer.data.Effects.Off
     LaunchedEffect(url, wanted) {
         val have = bitmap
         // Against the width it would be decoded at: on a television (or under Lighter pictures)
@@ -418,12 +435,12 @@ fun MetaPicture(
     val tinyIn = remember(url) { Animatable(if (tiny != null) 1f else 0f) }
     LaunchedEffect(tiny != null) {
         if (tiny == null || tinyIn.value >= 1f) return@LaunchedEffect
-        if (still) tinyIn.snapTo(1f) else tinyIn.animateTo(1f, androidx.compose.animation.core.tween(TINY_FADE_MS))
+        if (still) tinyIn.snapTo(1f) else tinyIn.animateTo(1f, com.tmplayer.ui.theme.Motion.enter(com.tmplayer.ui.theme.Motion.Role.FadeLarge, com.tmplayer.data.Effects.Full))
     }
     val shown = bitmap
     LaunchedEffect(shown != null) {
         if (shown == null || reveal.value >= 1f) return@LaunchedEffect
-        if (still) reveal.snapTo(1f) else reveal.animateTo(1f, androidx.compose.animation.core.tween(REVEAL_MS))
+        if (still) reveal.snapTo(1f) else reveal.animateTo(1f, com.tmplayer.ui.theme.Motion.enter(com.tmplayer.ui.theme.Motion.Role.FadeLarge, com.tmplayer.data.Effects.Full))
     }
     // The animations are read where they are drawn, so a fade redraws the poster rather than
     // composing it again every frame; only its end is read here, once.
@@ -504,10 +521,7 @@ private val TINY_BLUR = 12.dp
 private const val TINY_PICTURE_WIDTH = 160
 
 /** How long the small copy takes to fade in over the video's own picture. */
-private const val TINY_FADE_MS = 220
 
-/** How long the sharp copy takes to come into focus over the small one. */
-private const val REVEAL_MS = 380
 
 /** The first few pictures' timings, for a device pass to read in the log; past that they would only be noise. */
 private object PicturePerf {
@@ -666,21 +680,21 @@ fun TitleArt(
     }
     LaunchedEffect(meta, enabled) {
         if (answer != null || meta == null || online == null || !enabled) return@LaunchedEffect
-        answer = com.tmplayer.online.LogoAnswer(withContext(Dispatchers.IO) { runCatching { online.logo(meta) }.getOrNull() })
+        answer = settledLogo(online, meta)
     }
     val url = answer?.url
-    var logo by remember(url) { mutableStateOf(url?.let { Thumbnails.peekOnline(it, LOGO_PIXELS) }) }
+    var logo by remember(url) { mutableStateOf(url?.let { Thumbnails.peekOnline(it, LOGO_PIXELS, full = true) }) }
     var failed by remember(url) { mutableStateOf(false) }
     LaunchedEffect(url) {
         if (url == null || logo != null || online == null) return@LaunchedEffect
-        val decoded = Thumbnails.online(url, LOGO_PIXELS, alpha = true) { online.image(url) }
+        val decoded = retried { Thumbnails.online(url, LOGO_PIXELS, alpha = true, full = true) { online.image(url) } }
         if (decoded == null) failed = true else logo = decoded
     }
     val shown = logo
     // Logos are drawn for dark grounds, white or near white as a rule, while Wikimedia Commons and
-    // some TMDB uploads are black ink on a clear ground: a white logo on a light page or a near-black
-    // one (< 0.15 luminance) on a dark page is set in the page's ink, its shape kept, and transparent
-    // PNG margins are trimmed in the same pixel scan. Kept per logo for frame-1 reuse.
+    // some TMDB uploads are black or navy ink on a clear ground: one that would not read on this
+    // page ([LogoScan.reads]) is set in the page's ink, its shape kept, and transparent PNG
+    // margins are trimmed in the same pixel scan. Kept per logo for frame-1 reuse.
     var scan by remember(url, shown) { mutableStateOf(if (url != null && shown != null) LogoTone.known(url, shown) else null) }
     LaunchedEffect(url, shown) {
         if (url == null || shown == null || scan != null) return@LaunchedEffect
@@ -700,13 +714,7 @@ fun TitleArt(
         waited = true
     }
     val verdict = scan
-    val ink = Tone.text
-    val light = Tone.background.luminance() > 0.5f
-    val tint = if (verdict != null && ((light && verdict.bright) || (!light && verdict.dark))) {
-        androidx.compose.ui.graphics.ColorFilter.tint(ink)
-    } else {
-        null
-    }
+    val tint = logoTint(verdict)
     val noLogo = online == null || !enabled || failed || (answer != null && url == null) || (meta == null && settled)
     val step: Any = when {
         // Wait the sub-millisecond scan so neither white-on-light nor black-on-dark flashes untinted,
@@ -719,7 +727,7 @@ fun TitleArt(
     val slotModifier = modifier.then(
         if (reserveBox) Modifier.fillMaxWidth().heightIn(min = maxHeight).neverShrink(bottom = isBottom, key = name) else Modifier,
     )
-    androidx.compose.animation.Crossfade(targetState = step, animationSpec = com.tmplayer.ui.theme.Motion.standard(), modifier = slotModifier, label = "titleArt") { picture ->
+    androidx.compose.animation.Crossfade(targetState = step, animationSpec = com.tmplayer.ui.theme.Motion.enter(com.tmplayer.ui.theme.Motion.Role.FadeLarge, com.tmplayer.ui.theme.rememberMotion()), modifier = slotModifier, label = "titleArt") { picture ->
         when (picture) {
             is RenderedLogo -> LogoImage(picture.bitmap, tint, maxWidth, maxHeight, alignment, minHeight = minBoxHeight, scan = picture.scan)
             TitleStep.Name -> nameSlot()
@@ -779,38 +787,77 @@ private fun LogoImage(
     val top = (scan?.top ?: 0).coerceIn(0, (picture.height - 1).coerceAtLeast(0))
     val cropW = (scan?.width ?: picture.width).coerceIn(1, (picture.width - left).coerceAtLeast(1))
     val cropH = (scan?.height ?: picture.height).coerceIn(1, (picture.height - top).coerceAtLeast(1))
-    val ratio = cropW.toFloat() / cropH.coerceAtLeast(1)
     val filter = Thumbnails.drawFilter
     val painter = remember(picture, left, top, cropW, cropH, filter) {
-        androidx.compose.ui.graphics.painter.BitmapPainter(
-            image = picture,
-            srcOffset = androidx.compose.ui.unit.IntOffset(left, top),
-            srcSize = androidx.compose.ui.unit.IntSize(cropW, cropH),
-            filterQuality = filter,
-        )
+        InkPainter(picture, left, top, cropW, cropH, filter)
     }
     Box(
         Modifier.fillMaxWidth().then(if (minHeight.isSpecified) Modifier.heightIn(min = minHeight) else Modifier),
         contentAlignment = alignment,
     ) {
-        Box(Modifier.sizeIn(maxWidth = maxWidth, maxHeight = maxHeight), contentAlignment = alignment) {
-            Image(
-                painter = painter,
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                alignment = alignment,
-                colorFilter = tint,
-                modifier = Modifier.aspectRatio(ratio, matchHeightConstraintsFirst = maxWidth / maxHeight > ratio),
-            )
-        }
+        // Not an Image, which clips: the glow round the ink is drawn past the box.
+        Box(
+            Modifier.logoSize(cropW, cropH, maxWidth, maxHeight)
+                .paint(painter, contentScale = ContentScale.Fit, alignment = alignment, colorFilter = tint),
+        )
     }
 }
+
+/** The page's ink for a logo that would not read on the page, null for one that keeps its colours. */
+@Composable
+internal fun logoTint(scan: LogoScan?): androidx.compose.ui.graphics.ColorFilter? {
+    val ground = Tone.background.luminance()
+    val ink = Tone.text
+    return if (scan != null && !scan.reads(ground)) androidx.compose.ui.graphics.ColorFilter.tint(ink) else null
+}
+
+/**
+ * How big a logo of [pictureW] by [pictureH] pixels is drawn in a box of [maxW] by [maxH] pixels:
+ * every shape gets about the same area ([LOGO_AREA] of the box), so a square or two line logo is as
+ * tall as the box and a long one is wide and low, and none is drawn over [LOGO_UPSCALE] times its own
+ * pixels.
+ */
+internal fun logoDrawn(
+    pictureW: Int,
+    pictureH: Int,
+    maxW: Int,
+    maxH: Int,
+    area: Float = LOGO_AREA * maxW * maxH,
+): androidx.compose.ui.unit.IntSize {
+    if (pictureW <= 0 || pictureH <= 0 || maxW <= 0 || maxH <= 0) return androidx.compose.ui.unit.IntSize.Zero
+    val ratio = pictureW.toFloat() / pictureH
+    var height = minOf(maxH.toFloat(), kotlin.math.sqrt(area / ratio))
+    height = minOf(height, maxW / ratio, pictureW * LOGO_UPSCALE / ratio)
+    return androidx.compose.ui.unit.IntSize(
+        (height * ratio).roundToInt().coerceIn(1, maxW),
+        height.roundToInt().coerceIn(1, maxH),
+    )
+}
+
+/** [logoDrawn] as a modifier: the logo's own size inside [maxWidth] by [maxHeight] and the room given. */
+internal fun Modifier.logoSize(pictureW: Int, pictureH: Int, maxWidth: androidx.compose.ui.unit.Dp, maxHeight: androidx.compose.ui.unit.Dp): Modifier =
+    layout { measurable, constraints ->
+        val size = logoDrawn(
+            pictureW,
+            pictureH,
+            minOf(maxWidth.roundToPx(), constraints.maxWidth),
+            minOf(maxHeight.roundToPx(), constraints.maxHeight),
+        )
+        val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(size.width, size.height))
+        layout(size.width, size.height) { placeable.place(0, 0) }
+    }
+
+/** The share of its box a logo's area may fill. */
+private const val LOGO_AREA = 0.7f
+
+/** How far past its own pixels a logo may be drawn and still look sharp. */
+private const val LOGO_UPSCALE = 1.5f
 
 private data class RenderedLogo(val bitmap: ImageBitmap, val scan: LogoScan)
 
 /**
- * A title logo already decoded, and whether it is near-white ([bright], inked on a light page) or
- * near-black ([dark], lifted in light ink on a dark page).
+ * A title logo already decoded, and whether it would not read on a light page ([bright]) or on a
+ * dark one ([dark]), so it is set in the page's ink there.
  */
 @androidx.compose.runtime.Immutable
 class TitleLogo(val picture: ImageBitmap, val bright: Boolean, val dark: Boolean = false) {
@@ -832,13 +879,13 @@ fun rememberCachedTitleLogo(meta: MetaInfo?): TitleLogo? {
     val enabled = online.settings.collectAsState().value.enabled
     return remember(meta, enabled) {
         val url = if (meta != null && enabled) online.peekLogo(meta)?.url else null
-        val picture = url?.let { Thumbnails.peekOnline(it, LOGO_PIXELS) }
+        val picture = url?.let { Thumbnails.peekOnline(it, LOGO_PIXELS, full = true) }
         val scan = if (url != null && picture != null) LogoTone.known(url, picture) else null
         if (picture != null && scan != null) TitleLogo(picture, scan) else null
     }
 }
 
-/** [logo] as [TitleArt] draws it: inside [maxWidth] by [maxHeight], white inked on light pages and near-black lifted on dark pages. */
+/** [logo] as [TitleArt] draws it: inside [maxWidth] by [maxHeight], inked where it would not read on the page. */
 @Composable
 fun TitleLogoImage(
     logo: TitleLogo,
@@ -847,12 +894,7 @@ fun TitleLogoImage(
     modifier: Modifier = Modifier,
     alignment: Alignment = Alignment.BottomStart,
 ) {
-    val light = Tone.background.luminance() > 0.5f
-    val tint = if ((light && logo.bright) || (!light && logo.dark)) {
-        androidx.compose.ui.graphics.ColorFilter.tint(Tone.text)
-    } else {
-        null
-    }
+    val tint = logoTint(logo.scan ?: LogoScan.of(logo.bright, logo.dark))
     Box(modifier) { LogoImage(logo.picture, tint, maxWidth, maxHeight, alignment, scan = logo.scan) }
 }
 
@@ -873,14 +915,58 @@ fun PrefetchTitleLogos(items: List<Pair<MediaItem, Boolean>>, from: Int = 0) {
     val settings by online.settings.collectAsState()
     if (!settings.enabled || items.isEmpty()) return
     val start by androidx.compose.runtime.rememberUpdatedState(from)
-    LaunchedEffect(items) {
-        val first = start.coerceIn(0, items.size - 1)
-        for (i in items.indices) {
-            val (item, show) = items[(first + i) % items.size]
+    // Started again when the page turns, so the pages beside the one shown always come first; a
+    // logo already here costs a look in memory.
+    LaunchedEffect(items, start) {
+        prefetchInTurns(prefetchOrder(items.size, start)) { i ->
+            val (item, show) = items[i]
             prefetchTitleLogo(item, show)
         }
     }
 }
+
+/** The pages of [size] as their logos are wanted: the one at [from], the next, the previous, then the rest onwards. */
+internal fun prefetchOrder(size: Int, from: Int): List<Int> {
+    if (size <= 0) return emptyList()
+    val first = from.coerceIn(0, size - 1)
+    return (listOf(first, (first + 1) % size, (first - 1 + size) % size) + (2 until size).map { (first + it) % size }).distinct()
+}
+
+/** [fetch] for each of [pages] in that order, two at a time, none held longer than [LOGO_PREFETCH_LIMIT_MS]. */
+internal suspend fun prefetchInTurns(pages: List<Int>, fetch: suspend (Int) -> Unit) = kotlinx.coroutines.coroutineScope {
+    val gate = kotlinx.coroutines.sync.Semaphore(LOGO_PREFETCH_PARALLEL)
+    for (page in pages) {
+        gate.acquire()
+        launch {
+            try {
+                kotlinx.coroutines.withTimeoutOrNull(LOGO_PREFETCH_LIMIT_MS) { fetch(page) }
+            } finally {
+                gate.release()
+            }
+        }
+    }
+}
+
+private const val LOGO_PREFETCH_PARALLEL = 2
+private const val LOGO_PREFETCH_LIMIT_MS = 8_000L
+
+/** The waits between asks for a logo nobody could answer for yet: offline, throttled or a failed download. */
+private val LOGO_RETRY_MS = listOf(5_000L, 20_000L, 60_000L)
+
+/** [attempt], again after each of [LOGO_RETRY_MS] while it gives null. */
+internal suspend fun <T : Any> retried(attempt: suspend () -> T?): T? {
+    attempt()?.let { return it }
+    for (wait in LOGO_RETRY_MS) {
+        kotlinx.coroutines.delay(wait)
+        attempt()?.let { return it }
+    }
+    return null
+}
+
+/** [meta]'s logo answer, asked again while it is not settled; "none" for this visit after the last. */
+internal suspend fun settledLogo(online: OnlineMetadata, meta: MetaInfo): com.tmplayer.online.LogoAnswer =
+    retried { withContext(Dispatchers.IO) { runCatchingCancellable { online.logoAnswer(meta) }.getOrNull() } }
+        ?: com.tmplayer.online.LogoAnswer(null)
 
 /**
  * The next [BACKDROPS_AHEAD] carousel pages after [current]'s pictures decoded ahead: their
@@ -912,16 +998,30 @@ private const val BACKDROPS_AHEAD = 2
  * [item]'s match as a tile or a carousel page would find it (the viewer's own name for it first),
  * from memory, the disk or the providers; null when lookups are off or nothing matched.
  */
-private suspend fun metaFor(item: MediaItem, showOnly: Boolean): MetaInfo? {
+internal suspend fun metaFor(item: MediaItem, showOnly: Boolean): MetaInfo? {
     val online = OnlineMetadata.current ?: return null
     if (!online.settings.value.enabled) return null
     val correction = com.tmplayer.data.VideoCorrections.state.value[item.id]
+    // Off the main thread: working out a question reads the name with regular expressions, and a
+    // carousel asks for several pages in the frames of its turn.
+    val (query, known) = withContext(Dispatchers.Default) {
+        val query = askedQuery(item, correction, showOnly)
+        query to query?.let { online.peek(it) as? MetaResult.Found }
+    }
+    if (query == null) return null
+    return known?.info
+        ?: (withContext(Dispatchers.IO) { runCatchingCancellable { online.lookup(query) }.getOrNull() } as? MetaResult.Found)?.info
+}
+
+/**
+ * The question a page asks about [item]: its own kept one ([MediaItem.metaQuery], with the chat's
+ * language and nothing for a camera's made up name), the viewer's name for it in place of that
+ * after a rename, and their chosen poster forced. Everything that fetches ahead asks this too.
+ */
+internal fun askedQuery(item: MediaItem, correction: com.tmplayer.data.VideoCorrection?, showOnly: Boolean): MetaQuery? {
     val renamed = correction?.title
-    val base = MetaQuery.of(renamed ?: item.nameForParsing, if (renamed != null) null else item.caption)
-    val query = (correction?.pick?.forcing(base, renamed ?: item.title) ?: base)
-        ?.let { if (showOnly) it.showOnly() else it } ?: return null
-    return (online.peek(query) as? MetaResult.Found)?.info
-        ?: (withContext(Dispatchers.IO) { runCatching { online.lookup(query) }.getOrNull() } as? MetaResult.Found)?.info
+    val base = if (renamed == null) item.metaQuery else MetaQuery.of(renamed, null)
+    return (correction?.pick?.forcing(base, renamed ?: item.title) ?: base)?.let { if (showOnly) it.showOnly() else it }
 }
 
 /**
@@ -1050,9 +1150,7 @@ private class FeaturedTarget(val item: MediaItem, val query: MetaQuery?, val nam
 
 private fun featuredTarget(pick: com.tmplayer.data.FeaturedPick, correction: com.tmplayer.data.VideoCorrection?): FeaturedTarget {
     val item = pick.item
-    val renamed = correction?.title
-    val base = if (renamed == null) item.metaQuery else MetaQuery.of(renamed, null)
-    val query = (correction?.pick?.forcing(base, renamed ?: item.title) ?: base)?.let { if (pick.isShow) it.showOnly() else it }
+    val query = askedQuery(item, correction, pick.isShow)
     val name = com.tmplayer.data.SeriesShelf.episodeOf(item, onlyThis(item, correction))
     return FeaturedTarget(item, query, name, correction?.wrongMatch == true)
 }
@@ -1063,22 +1161,47 @@ suspend fun prefetchTitleLogo(info: MetaInfo) {
     val known = online.peekLogo(info)
     val url = if (known != null) known.url else withContext(Dispatchers.IO) { runCatching { online.logo(info) }.getOrNull() }
     url ?: return
-    val picture = Thumbnails.peekOnline(url, LOGO_PIXELS)
-        ?: Thumbnails.online(url, LOGO_PIXELS, alpha = true) { online.image(url) }
+    val picture = Thumbnails.peekOnline(url, LOGO_PIXELS, full = true)
+        ?: Thumbnails.online(url, LOGO_PIXELS, alpha = true, full = true) { online.image(url) }
         ?: return
     if (LogoTone.known(url, picture) == null) withContext(Dispatchers.Default) { LogoTone.of(url, picture) }
 }
 
-/** One pass over a decoded title logo: its bright/dark ink verdict and its trimmed opaque bounds. */
+/**
+ * One pass over a decoded title logo: how light its ink is and its trimmed opaque bounds. [light] is
+ * the luminance 40 % of the ink is above, [shade] the one 40 % is below, so a logo of several colours
+ * reads as long as enough of it does.
+ */
 @androidx.compose.runtime.Immutable
 internal data class LogoScan(
-    val bright: Boolean,
-    val dark: Boolean,
+    val light: Float,
+    val shade: Float,
     val left: Int,
     val top: Int,
     val width: Int,
     val height: Int,
-)
+) {
+    /** Whether enough of the ink stands out from a ground of relative luminance [ground], about 3:1. */
+    fun reads(ground: Float): Boolean =
+        (light + 0.05f) / (ground + 0.05f) >= MIN_LOGO_CONTRAST || (ground + 0.05f) / (shade + 0.05f) >= MIN_LOGO_CONTRAST
+
+    /** It would not read on a light page. */
+    val bright: Boolean get() = !reads(LIGHT_PAGE)
+
+    /** It would not read on a dark page. */
+    val dark: Boolean get() = !reads(DARK_PAGE)
+
+    companion object {
+        fun of(bright: Boolean, dark: Boolean, width: Int = Int.MAX_VALUE, height: Int = Int.MAX_VALUE) =
+            LogoScan(if (dark) 0f else 1f, if (bright) 1f else 0f, 0, 0, width, height)
+    }
+}
+
+/** Under the 3:1 of large graphics by a little, so a gold logo on white keeps its colour. */
+private const val MIN_LOGO_CONTRAST = 2.7f
+
+private const val LIGHT_PAGE = 0.9f
+private const val DARK_PAGE = 0.007f
 
 /**
  * Each title logo's [LogoScan] seen this run, by its address and the size of the picture read: the
@@ -1091,7 +1214,7 @@ internal object LogoTone {
 
     fun of(url: String, picture: ImageBitmap): LogoScan =
         known(url, picture) ?: runCatching { scanLogo(picture) }
-            .getOrElse { LogoScan(bright = false, dark = false, left = 0, top = 0, width = picture.width.coerceAtLeast(1), height = picture.height.coerceAtLeast(1)) }
+            .getOrElse { LogoScan.of(bright = false, dark = false, width = picture.width.coerceAtLeast(1), height = picture.height.coerceAtLeast(1)) }
             .also { verdicts.put(key(url, picture), it) }
 
     private fun key(url: String, picture: ImageBitmap) = "$url ${picture.width}x${picture.height}"
@@ -1113,23 +1236,28 @@ internal const val LOGO_SKELETON_TAG = "logoSkeleton"
 private const val LOGO_SKELETON_SHARE = 0.66f
 
 /**
- * Single-pass alpha and luminance scan over [picture]: measures alpha-weighted luminance of solid
- * pixels (`alpha > 127`) for [BRIGHT_LOGO] (`> 0.72`) and [DARK_LOGO] (`< 0.15`), and finds the
- * tight bounding box of non-transparent pixels (`alpha > LOGO_TRIM_ALPHA`) so padded PNG margins
- * do not shrink the rendered logo.
+ * Single-pass alpha and luminance scan over [picture]: counts the solid pixels (`alpha > 127`) by
+ * their relative luminance for [LogoScan.reads], and finds the tight bounding box of the solid ink
+ * (of everything over `LOGO_TRIM_ALPHA` when there is none) so neither padded PNG margins nor a glow
+ * shrink the rendered logo.
  */
 internal fun scanLogo(picture: ImageBitmap): LogoScan {
     val w = picture.width
     val h = picture.height
-    if (w <= 0 || h <= 0) return LogoScan(false, false, 0, 0, 1, 1)
+    if (w <= 0 || h <= 0) return LogoScan.of(false, false, 1, 1)
     val pixels = IntArray(w * h)
     picture.readPixels(pixels)
-    var sum = 0.0
-    var weight = 0.0
+    val counts = IntArray(LUMINANCE_STEPS)
+    var solid = 0
     var minX = w
     var minY = h
     var maxX = -1
     var maxY = -1
+    // The solid ink alone (alpha over 127): a soft glow or shadow is drawn, and sizes nothing.
+    var solidMinX = w
+    var solidMinY = h
+    var solidMaxX = -1
+    var solidMaxY = -1
     var idx = 0
     for (y in 0 until h) {
         for (x in 0 until w) {
@@ -1141,21 +1269,38 @@ internal fun scanLogo(picture: ImageBitmap): LogoScan {
                 if (y < minY) minY = y
                 if (y > maxY) maxY = y
                 if (alpha > 127) {
-                    val a = alpha / 255.0
-                    val r = (c shr 16 and 0xFF) / 255.0
-                    val g = (c shr 8 and 0xFF) / 255.0
-                    val b = (c and 0xFF) / 255.0
-                    sum += (0.2126 * r + 0.7152 * g + 0.0722 * b) * a
-                    weight += a
+                    if (x < solidMinX) solidMinX = x
+                    if (x > solidMaxX) solidMaxX = x
+                    if (y < solidMinY) solidMinY = y
+                    if (y > solidMaxY) solidMaxY = y
+                    val luminance = 0.2126f * LINEAR[c shr 16 and 0xFF] + 0.7152f * LINEAR[c shr 8 and 0xFF] + 0.0722f * LINEAR[c and 0xFF]
+                    counts[(luminance * (LUMINANCE_STEPS - 1)).toInt().coerceIn(0, LUMINANCE_STEPS - 1)]++
+                    solid++
                 }
             }
         }
     }
-    val mean = if (weight > 0.0) sum / weight else -1.0
+    // The luminance with [share] of the ink below it; with no solid ink, one that reads anywhere.
+    fun below(share: Float, none: Float): Float {
+        if (solid == 0) return none
+        var seen = 0
+        for (step in counts.indices) {
+            seen += counts[step]
+            if (seen > solid * share) return step.toFloat() / (LUMINANCE_STEPS - 1)
+        }
+        return 1f
+    }
+    // A mark with no solid ink at all is placed by what it has.
+    if (solidMaxX >= 0) {
+        minX = solidMinX
+        minY = solidMinY
+        maxX = solidMaxX
+        maxY = solidMaxY
+    }
     val hasInk = maxX >= minX && maxY >= minY
     return LogoScan(
-        bright = weight > 0.0 && mean > BRIGHT_LOGO,
-        dark = weight > 0.0 && mean < DARK_LOGO,
+        light = below(1f - READING_SHARE, 1f),
+        shade = below(READING_SHARE, 0f),
         left = if (hasInk) minX else 0,
         top = if (hasInk) minY else 0,
         width = if (hasInk) (maxX - minX + 1) else w,
@@ -1163,11 +1308,16 @@ internal fun scanLogo(picture: ImageBitmap): LogoScan {
     )
 }
 
-/** Above this mean luminance a logo is white or near it, and vanishes on a light page. */
-internal const val BRIGHT_LOGO = 0.72
+/** The share of a logo's ink that has to stand out for the logo to read. */
+private const val READING_SHARE = 0.4f
 
-/** Below this mean luminance a logo is black or near it, and sinks into a dark hero scrim. */
-internal const val DARK_LOGO = 0.15
+private const val LUMINANCE_STEPS = 1024
+
+/** sRGB channel to linear light. */
+private val LINEAR = FloatArray(256) {
+    val v = it / 255.0
+    (if (v <= 0.04045) v / 12.92 else ((v + 0.055) / 1.055).pow(2.4)).toFloat()
+}
 
 /** Alpha values at or below this threshold (out of 255) are transparent export margin dust. */
 internal const val LOGO_TRIM_ALPHA = 8

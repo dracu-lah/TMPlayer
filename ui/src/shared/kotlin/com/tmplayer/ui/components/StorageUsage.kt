@@ -1,8 +1,7 @@
 package com.tmplayer.ui.components
 
+import com.tmplayer.data.Effects
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -36,18 +35,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tmplayer.data.DeviceForm
@@ -106,12 +111,6 @@ fun StorageUsage(
     clearFocus: FocusRequester? = null,
     /** Where the remote lands when Clear cannot be pressed (nothing ticked): the first part. */
     firstRowFocus: FocusRequester? = null,
-    /**
-     * The Downloads page's card: the same donut, header, parts, percents and sizes, but nothing to tick and no Clear
-     * there (the page's own Free up space review does the clearing), so the rows are plain and the one button is
-     * Choose videos, which opens that review. [picks], [onPicks] and [onClear] are not used.
-     */
-    summary: Boolean = false,
     below: @Composable ColumnScope.() -> Unit = {},
 ) {
     val s = LocalStrings.current
@@ -123,8 +122,8 @@ fun StorageUsage(
         else -> 176.dp
     }
     // A part that is not ticked draws at 30 per cent; a part that is a mix of items, ticked.
-    val dim = remember(rows, picks, summary) {
-        if (summary) emptySet() else rows.filter { FreeUpReview.tick(picks, it) == FreeUpReview.Tick.Off }.map { it.group.part }.toSet()
+    val dim = remember(rows, picks) {
+        rows.filter { FreeUpReview.tick(picks, it) == FreeUpReview.Tick.Off }.map { it.group.part }.toSet()
     }
     Column(
         modifier.fillMaxWidth().widthIn(max = ContentMax),
@@ -151,9 +150,130 @@ fun StorageUsage(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp).liveMessage(),
             )
-            else -> Parts(figures, rows, picks, onPicks, onClear, onChoose, form, busy, result, clearFocus, firstRowFocus, summary)
+            else -> Parts(figures, rows, picks, onPicks, onClear, onChoose, form, busy, result, clearFocus, firstRowFocus)
         }
         below()
+    }
+}
+
+/**
+ * Downloads' top line, on the phone and the desktop: what TMPlayer uses, what is free, and Free up
+ * space, with a thin bar of TMPlayer's parts under them. Short, so the videos start on the first
+ * screen; the chart is in the review it opens.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+fun StorageLine(
+    figures: StorageChart.Figures,
+    measured: Boolean,
+    onFreeUp: () -> Unit,
+    modifier: Modifier = Modifier,
+    busy: Boolean = false,
+    result: String? = null,
+) {
+    val s = LocalStrings.current
+    val f = s.formatter
+    val share = if (measured && figures.app > 0) StorageChart.deviceShare(figures) else null
+    val used = when {
+        !measured -> s.storageUsageTitle
+        share == null -> f.bytes(figures.app.coerceAtLeast(0))
+        else -> s.storageUsageLine(
+            size = f.bytes(figures.app),
+            percent = if (share.tiny) s.storageUsageShareUnderOne else storageSharePercent(share.fraction, f),
+        )
+    }
+    Column(modifier.fillMaxWidth()) {
+        // The button drops to its own line when the words need the whole width (large text).
+        androidx.compose.foundation.layout.FlowRow(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween,
+        ) {
+            Column(Modifier.align(Alignment.CenterVertically).padding(vertical = 4.dp)) {
+                Text(used, style = MaterialTheme.typography.titleSmall, color = Tone.text)
+                val under = when {
+                    busy -> s.downloadsReviewFreeing
+                    result != null -> result
+                    measured && figures.deviceTotal > 0 -> s.downloadsStorageFree(free = f.bytes(figures.deviceFree), total = f.bytes(figures.deviceTotal))
+                    else -> null
+                }
+                if (under != null) Text(under, style = MaterialTheme.typography.bodySmall, color = Tone.muted, modifier = Modifier.liveMessage())
+            }
+            TextButton(
+                onClick = onFreeUp,
+                enabled = !busy,
+                modifier = Modifier.align(Alignment.CenterVertically).heightIn(min = 48.dp).testTag("storage-free-up"),
+                colors = ButtonDefaults.textButtonColors(contentColor = Tone.accent, disabledContentColor = Tone.muted),
+            ) {
+                Text(s.downloadsFreeUpSpace, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+        StorageBar(figures, measured, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp))
+    }
+}
+
+/**
+ * The round chart, straightened: TMPlayer's own parts across the card, in the ring's order, colours
+ * and minimum slice ([StorageChart.appSlices]). A bare track until [measured] and when nothing is
+ * stored, so the card never changes height. The words above say it all, so a screen reader skips it.
+ */
+@Composable
+private fun StorageBar(figures: StorageChart.Figures, measured: Boolean, modifier: Modifier = Modifier) {
+    val slices = remember(figures, measured) { if (measured) StorageChart.appSlices(figures) else emptyList() }
+    val colours = StorageChart.Part.entries.associateWith { storagePartColor(it) }
+    val track = Tone.surfaceHigh
+    Spacer(
+        modifier
+            .fillMaxWidth()
+            .height(PART_BAR_HEIGHT)
+            .clearAndSetSemantics { testTag = "storage-bar" }
+            .drawBehind {
+                val end = CornerRadius(size.height / 2f)
+                if (slices.isEmpty()) {
+                    drawRoundRect(track, cornerRadius = end)
+                    return@drawBehind
+                }
+                val inner = CornerRadius(2.dp.toPx())
+                val rtl = layoutDirection == LayoutDirection.Rtl
+                val spans = storageBarSpans(slices, size.width, gap = 2.dp.toPx(), least = 2.dp.toPx())
+                spans.forEachIndexed { i, span ->
+                    val x = if (rtl) size.width - span.start - span.width else span.start
+                    val first = if (i == 0) end else inner
+                    val last = if (i == spans.lastIndex) end else inner
+                    val left = if (rtl) last else first
+                    val right = if (rtl) first else last
+                    val shape = RoundRect(x, 0f, x + span.width, size.height, left, right, right, left)
+                    drawPath(Path().apply { addRoundRect(shape) }, colours.getValue(slices[i].part))
+                }
+            },
+    )
+}
+
+/** Where one part of the bar starts, from the reading edge, and how wide it is, in pixels. */
+internal data class BarSpan(val start: Float, val width: Float)
+
+/**
+ * [slices] laid across [width] with [gap] between them: each takes its sweep / 360 of what the
+ * gaps leave. Too narrow for [least] per part beside the gaps, the gaps go, so nothing overflows.
+ */
+internal fun storageBarSpans(slices: List<StorageChart.Slice>, width: Float, gap: Float, least: Float): List<BarSpan> {
+    val between = if (width - gap * (slices.size - 1) < least * slices.size) 0f else gap
+    val room = (width - between * (slices.size - 1)).coerceAtLeast(0f)
+    var at = 0f
+    return slices.map { slice ->
+        val span = BarSpan(at, room * slice.sweepDeg / 360f)
+        at += span.width + between
+        span
+    }
+}
+
+/** The ring and its words, at the head of Free up space's review. */
+@Composable
+fun StorageChartHeader(figures: StorageChart.Figures, measured: Boolean, modifier: Modifier = Modifier) {
+    val empty = measured && figures.app <= 0
+    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Donut(figures, measured, empty, 144.dp, emptySet())
+        Spacer(Modifier.height(12.dp))
+        HeaderWords(figures, measured, empty, Alignment.CenterHorizontally)
     }
 }
 
@@ -210,7 +330,7 @@ private fun Centre(number: String, unit: String, hole: Dp, modifier: Modifier) {
             if (unit.isNotEmpty()) {
                 Text(
                     unit,
-                    style = base.copy(fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = Tone.muted,
                     maxLines = 1,
                 )
@@ -292,7 +412,6 @@ private fun Parts(
     result: String?,
     clearFocus: FocusRequester?,
     firstRowFocus: FocusRequester?,
-    summary: Boolean,
 ) {
     val s = LocalStrings.current
     val percents = remember(figures) { StorageChart.appPercents(figures) }
@@ -307,14 +426,9 @@ private fun Parts(
                 form = form,
                 onToggle = { onPicks(FreeUpReview.toggleGroup(picks, section)) },
                 focus = if (index == 0) firstRowFocus else null,
-                summary = summary,
             )
         }
         Spacer(Modifier.height(16.dp))
-        if (summary) {
-            SummaryAction(s.storageUsageChoose, onChoose, busy, form == StorageForm.Tv, result, clearFocus)
-            return@Column
-        }
         val canClear = FreeUpReview.canClear(picks, rows)
         ReviewButton(
             label = when {
@@ -361,36 +475,6 @@ private fun Parts(
     }
 }
 
-/** The summary card's one button (Choose videos, the review), its result line and the page's note. */
-@Composable
-private fun ColumnScope.SummaryAction(label: String, onChoose: () -> Unit, busy: Boolean, large: Boolean, result: String?, focus: FocusRequester?) {
-    val s = LocalStrings.current
-    ReviewButton(
-        label = if (busy) s.downloadsReviewFreeing else label,
-        icon = null,
-        onClick = onChoose,
-        kind = ButtonKind.Primary,
-        enabled = !busy,
-        busy = busy,
-        large = large,
-        press = true,
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = CLEAR_HEIGHT)
-            .testTag("usage-choose")
-            .then(if (focus != null) Modifier.focusRequester(focus) else Modifier),
-    )
-    if (result != null && !busy) {
-        Text(
-            result,
-            style = MaterialTheme.typography.bodyMedium,
-            color = Tone.muted,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp).liveMessage(),
-        )
-    }
-}
-
 /**
  * One part: its tick circle in the part's hue, its name, and at the end its size over its share
  * of TMPlayer's total. The whole row toggles. A part whose items are all in use is muted, cannot
@@ -405,7 +489,6 @@ private fun PartRow(
     form: StorageForm,
     onToggle: () -> Unit,
     focus: FocusRequester? = null,
-    summary: Boolean = false,
 ) {
     val s = LocalStrings.current
     val f = s.formatter
@@ -435,34 +518,24 @@ private fun PartRow(
             .groupedCard(place, dividerStart = 56.dp)
             .focusRing(focused, shape)
             .then(if (lit) Modifier.background(Tone.focusFill) else Modifier)
-            .then(
-                if (summary) {
-                    Modifier
-                } else {
-                    Modifier.triStateToggleable(
-                        state = state,
-                        interactionSource = interactions,
-                        indication = androidx.compose.foundation.LocalIndication.current,
-                        enabled = enabled,
-                        role = Role.Checkbox,
-                        onClick = {
-                            haptic(state != ToggleableState.On)
-                            onToggle()
-                        },
-                    )
+            .tvPressScale(interactions)
+            .triStateToggleable(
+                state = state,
+                interactionSource = interactions,
+                indication = androidx.compose.foundation.LocalIndication.current,
+                enabled = enabled,
+                role = Role.Checkbox,
+                onClick = {
+                    haptic(state != ToggleableState.On)
+                    onToggle()
                 },
             )
             .heightIn(min = ROW_HEIGHT)
-            .alpha(if (enabled || summary) 1f else 0.6f)
+            .alpha(if (enabled) 1f else 0.6f)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (summary) {
-            // A key to the donut, not a control: the part's hue as a plain disc the size of the tick.
-            Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(14.dp).background(hue, CircleShape)) }
-        } else {
-            TickCircle(hue, state)
-        }
+        TickCircle(hue, state)
         Spacer(Modifier.width(16.dp))
         val stacked = LocalDensity.current.fontScale >= 1.5f
         val figures: @Composable (Alignment.Horizontal) -> Unit = { align ->
@@ -519,7 +592,7 @@ private fun PartRow(
 
 /**
  * The tick: a 24 dp circle, filled in the part's hue under a white 16 dp check when ticked (a dash
- * when only some of its items are), else a 2 dp ring in the hue. The fill takes [Motion.Fast];
+ * when only some of its items are), else a 2 dp ring in the hue. The fill takes [Motion.Role.Fade];
  * where motion is not allowed it lands at once.
  */
 @Composable
@@ -527,7 +600,7 @@ private fun TickCircle(hue: androidx.compose.ui.graphics.Color, state: Toggleabl
     val on = state != ToggleableState.Off
     val fill by animateFloatAsState(
         if (on) 1f else 0f,
-        if (rememberStorageMotion()) tween(Motion.Fast, easing = Motion.Standard) else snap(),
+        Motion.enter(Motion.Role.Fade, if (rememberStorageMotion()) Effects.Full else Effects.Off),
         label = "tick",
     )
     Box(
@@ -579,5 +652,6 @@ private const val MAX_CENTRE_FONT_SCALE = 1.3f
 private const val MIN_CENTRE_SP = 14f
 private val BAR_WIDTH = 200.dp
 private val BAR_HEIGHT = 4.dp
+private val PART_BAR_HEIGHT = 8.dp
 private val ROW_HEIGHT = 56.dp
 private val CLEAR_HEIGHT = 52.dp

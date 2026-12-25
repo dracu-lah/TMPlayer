@@ -33,6 +33,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.StorageNudgeSession
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
@@ -209,9 +211,9 @@ fun SupportAskHost(state: ShellState) {
         } else if (System.getProperty("tmplayer.supportReminder") == "true" || System.getenv("TMPLAYER_SUPPORT_REMINDER") == "1") {
             SupportReminder.forced = true
         }
-        val _ = runCatching { settings.noteSupportFirstSeen(System.currentTimeMillis()) }
+        val _ = runCatchingCancellable { settings.noteSupportFirstSeen(System.currentTimeMillis()) }.logFailure("Support", "settings.noteSupportFirstSeen")
         SupportReminder.finished.collect { done ->
-            val _ = runCatching { settings.noteSupportCompleted(done.key, done.at) }
+            val _ = runCatchingCancellable { settings.noteSupportCompleted(done.key, done.at) }.logFailure("Support", "settings.noteSupportCompleted")
         }
     }
     val moment by SupportReminder.moment.collectAsState()

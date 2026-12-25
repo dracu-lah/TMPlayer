@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.tvPressScale
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -51,6 +52,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -64,9 +66,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import com.tmplayer.data.DetailAction
 import com.tmplayer.data.WatchPoint
 import com.tmplayer.i18n.Messages
@@ -80,6 +84,7 @@ import com.tmplayer.ui.components.LocalSheetHost
 import com.tmplayer.ui.components.Micro
 import com.tmplayer.ui.components.SkeletonBox
 import com.tmplayer.ui.components.SwapIcon
+import com.tmplayer.ui.components.fadingFill
 import com.tmplayer.ui.components.Haptic
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.components.rememberHaptics
@@ -95,10 +100,12 @@ import com.tmplayer.ui.theme.FloatingTone
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.Scrims
 import com.tmplayer.ui.theme.Tone
+import com.tmplayer.ui.theme.Tv
 import com.tmplayer.ui.theme.floatingBorder
 import com.tmplayer.ui.theme.focusFillOver
 import com.tmplayer.ui.nav.BackHandler
 import com.tmplayer.ui.theme.focusRing
+import com.tmplayer.ui.theme.focusRingOnHighContrast
 import com.tmplayer.ui.theme.focusRingOnSameFill
 import kotlin.math.roundToInt
 
@@ -222,6 +229,7 @@ fun HeroPill(
     focusRequester: FocusRequester? = null,
     large: Boolean = false,
     compact: Boolean = false,
+    inRow: Boolean = false,
 ) {
     HeroPill(
         label = label,
@@ -231,6 +239,7 @@ fun HeroPill(
         icon = icon,
         compact = compact,
         large = large,
+        inRow = inRow,
         showBusy = true,
     )
 }
@@ -312,6 +321,7 @@ fun RoundAction(
             modifier
                 .then(requester)
                 .heightIn(min = 48.dp)
+                .pressScale(interactions, Micro.PillPressScale)
                 .clip(CircleShape)
                 .background(
                     when {
@@ -340,20 +350,17 @@ fun RoundAction(
     // Switched on it rests in the accent, which is also the focus fill in the dark theme: it keeps the
     // fill and the ring shows focus (focusFillOver, focusRingOnSameFill).
     val rest = if (on) Tone.selectedFill else Tone.surfaceHigh
-    val fill by androidx.compose.animation.animateColorAsState(
-        when {
-            focused -> focusFillOver(rest)
-            hovered && enabled -> Tone.hoverOverlay.compositeOver(rest)
-            else -> rest
-        },
-        Motion.standard(Motion.Fast),
-        label = "roundActionFill",
-    )
+    val fill = when {
+        focused -> focusFillOver(rest)
+        hovered && enabled -> Tone.hoverOverlay.compositeOver(rest)
+        else -> rest
+    }
     Column(
         modifier
             .then(requester)
             .width(RoundActionWidth)
             .clip(RoundedCornerShape(Corner.Medium))
+            // press: the round button inside sinks
             .clickable(interactionSource = interactions, indication = if (enabled) LocalIndication.current else null, enabled = !ghost, role = Role.Button) {
                 if (enabled) {
                     toggles?.let(tick)
@@ -381,7 +388,7 @@ fun RoundAction(
                 .pressScale(interactions)
                 .downloadRing(progress)
                 .clip(CircleShape)
-                .background(fill)
+                .fadingFill(fill, CircleShape)
                 .focusRingOnSameFill(focused, CircleShape, rest)
                 .border(1.dp, if (focused || on) Color.Transparent else Tone.outline, CircleShape),
             contentAlignment = Alignment.Center,
@@ -447,6 +454,8 @@ internal fun Modifier.downloadRing(progress: Float?): Modifier {
  * An overview or a caption, cut to three lines under a finger and four on a television, with
  * "More" under it while it is cut. A press opens it whole and "Less" closes it. On a remote it is
  * a stop only while there is more to read, so a short one is not a dead step for the D-pad.
+ * Focus is the shared fill, never an outline; the fill reaches past the words into the margin, so
+ * they neither touch its edge nor move when it comes and goes.
  *
  * With [holdLines] it takes all its lines and the "More" line's room whatever its length, so an
  * overview arriving in place of a caption (or a short one) moves nothing under it ([SynopsisSlot]).
@@ -469,26 +478,36 @@ fun Synopsis(
     val shape = RoundedCornerShape(Corner.Small)
     val pressable = cut || open
     val measurer = rememberTextMeasurer()
-    val bodyStyle = androidx.compose.material3.LocalTextStyle.current.merge(style)
+    // By its own words' direction, so an English story in an Arabic page keeps its full stop at the end.
+    val words = style.copy(textDirection = TextDirection.Content)
+    val bodyStyle = androidx.compose.material3.LocalTextStyle.current.merge(words)
+    // A television's page holds the "More" line only under the placeholder (blank text) or words that
+    // are cut, so a story that fits gives its room to the rows.
+    val holdMore = holdLines && (!tvRowHere() || text.isBlank())
+    // The words stay where they always sat (a television's 6 dp in, else flush with the column).
+    val inset = if (tv) 12.dp else 10.dp
+    val outSide = if (tv) 6.dp else inset
     Layout(
         modifier = modifier
             .playIsNextDown(LocalPlayFocus.current)
+            .reachingOut(outSide, SYNOPSIS_OUT_V)
             .clip(shape)
-            .background(if (focused) Tone.surfaceHigh else Color.Transparent)
-            .focusRing(focused, shape, filled = false)
+            .background(if (focused) Tone.focusFill else Color.Transparent)
+            .focusRingOnHighContrast(focused, shape)
             .then(
                 if (pressable) {
+                    // no-press: the words open out, no button
                     Modifier.clickable(interactionSource = interactions, indication = if (tv) null else LocalIndication.current, role = Role.Button) { open = !open }
                 } else {
                     Modifier
                 },
             )
-            .padding(vertical = 2.dp, horizontal = if (tv) 6.dp else 0.dp),
+            .padding(vertical = SYNOPSIS_OUT_V + 2.dp, horizontal = inset),
         content = {
             Text(
                 text,
-                style = style,
-                color = Tone.text,
+                style = words,
+                color = if (focused) Tone.onFocusFill else Tone.text,
                 maxLines = if (open) Int.MAX_VALUE else cutAt,
                 minLines = if (holdLines && !open) cutAt else 1,
                 overflow = TextOverflow.Ellipsis,
@@ -497,7 +516,7 @@ fun Synopsis(
                 if (open) s.commonLess else s.commonMore,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
-                color = Tone.accent,
+                color = if (focused) Tone.onFocusFill else Tone.accent,
                 // Held with nothing more to read: the room kept, the word neither shown nor read out.
                 modifier = Modifier
                     .graphicsLayer { alpha = if (cut || open) 1f else 0f }
@@ -521,7 +540,7 @@ fun Synopsis(
             ).hasVisualOverflow
             if (over != cut) cut = over
         }
-        val more = if (cut || open || holdLines) measurables[1].measure(loose) else null
+        val more = if (cut || open || holdMore) measurables[1].measure(loose) else null
         val gap = 2.dp.roundToPx()
         val width = maxOf(body.width, more?.width ?: 0)
         val height = body.height + (more?.let { gap + it.height } ?: 0)
@@ -530,6 +549,25 @@ fun Synopsis(
             more?.placeRelative(0, body.height + gap)
         }
     }
+}
+
+private val SYNOPSIS_OUT_V = 6.dp
+
+/** Draws [side] and [vertical] past the room it takes: a focus fill with padding, and nothing moves for it. */
+private fun Modifier.reachingOut(side: Dp, vertical: Dp): Modifier = layout { measurable, constraints ->
+    val x = side.roundToPx()
+    val y = vertical.roundToPx()
+    val placeable = measurable.measure(constraints.offset(x * 2, y * 2))
+    layout((placeable.width - x * 2).coerceAtLeast(0), (placeable.height - y * 2).coerceAtLeast(0)) {
+        placeable.placeRelative(-x, -y)
+    }
+}
+
+/** The seconds left of a video begun and not finished; 0 where there is nothing to say. */
+internal fun resumeLeftSec(watched: com.tmplayer.data.WatchPoint?, finished: Boolean, durationSec: Int): Long {
+    if (finished || watched == null || watched.positionMs <= 0L) return 0L
+    val totalSec = if (watched.durationMs > 0) watched.durationMs / 1000L else durationSec.toLong()
+    return if (totalSec > 0L) (totalSec - watched.positionMs / 1000L).coerceAtLeast(1L) else 0L
 }
 
 /**
@@ -553,7 +591,7 @@ internal fun ResumeLine(
         durationSec > 0 -> durationSec.toLong()
         else -> 0L
     }
-    val leftSec = if (totalSec > 0L) (totalSec - watched.positionMs / 1000L).coerceAtLeast(1L) else 0L
+    val leftSec = resumeLeftSec(watched, finished, durationSec)
     val fraction = when {
         watched.durationMs > 0 -> (watched.positionMs.toFloat() / watched.durationMs.toFloat()).coerceIn(0f, 1f)
         durationSec > 0 -> (watched.positionMs.toFloat() / (durationSec * 1000f)).coerceIn(0f, 1f)
@@ -597,6 +635,7 @@ internal fun ResumeLine(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
+                            .pressScale(interactions, Micro.PillPressScale)
                             .clip(CircleShape)
                             .background(
                                 when {
@@ -640,6 +679,7 @@ internal fun ResumeLine(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
+                        .pressScale(interactions, Micro.PillPressScale)
                         .clip(CircleShape)
                         .background(
                             when {
@@ -674,34 +714,25 @@ internal fun detailPrimaryLabel(
     else -> row.label
 }
 
-/** Picks the one primary rating score for a compact detail badge row, or null when unscored. */
-internal fun primaryScoreOf(
-    extras: com.tmplayer.online.MetaExtras?,
-    provider: MetaProvider = MetaProvider.Tmdb,
-): MetaScore? {
-    extras ?: return null
-    val all = extras.withProviderScore(provider).scores
-    return all.firstOrNull { it.source == ScoreSource.Imdb }
-        ?: all.firstOrNull { it.source == ScoreSource.Tmdb }
-        ?: all.firstOrNull()
-}
-
 /**
- * Single clean badge row for portrait phone detail: primary rating chip (e.g. `8.6`) + quality chip
+ * Single clean badge row for portrait phone detail: the named scores ([NamedScores]) + quality chip
  * (e.g. `1080p`), holding a fixed 26 dp height while [hold] is active so late score arrival never
  * shifts Play, and collapsing completely on lean unmatched videos.
  */
 @Composable
 internal fun HeroBadgeRow(
-    score: MetaScore?,
+    extras: com.tmplayer.online.MetaExtras?,
+    provider: MetaProvider,
     quality: String?,
     hold: Boolean,
     waiting: Boolean,
     modifier: Modifier = Modifier,
     centered: Boolean = true,
 ) {
-    if (score == null && quality == null && !hold) return
-    val s = LocalStrings.current
+    val scored = remember(extras, provider) {
+        extras != null && MetaScore.detailPick(extras.withProviderScore(provider).scores).isNotEmpty()
+    }
+    if (!scored && quality == null && !hold) return
     Row(
         modifier
             .then(if (centered) Modifier.fillMaxWidth() else Modifier)
@@ -712,43 +743,8 @@ internal fun HeroBadgeRow(
         ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (score != null) {
-            val whole = score.value.roundToInt()
-            val percent = score.source == ScoreSource.RottenTomatoes || score.source == ScoreSource.AniList
-            val text = when {
-                percent -> s.formatter.percent((whole + 0.5) / 100.0)
-                score.outOfHundred -> s.formatter.number(whole)
-                else -> s.formatter.decimal(score.value, 1)
-            }
-            val site = when (score.source) {
-                ScoreSource.Imdb -> "IMDb"
-                ScoreSource.RottenTomatoes -> "Rotten Tomatoes"
-                ScoreSource.Metacritic -> "Metacritic"
-                ScoreSource.Tmdb -> "TMDB"
-                ScoreSource.AniList -> "AniList"
-                ScoreSource.TvMaze -> "TVmaze"
-            }
-            val spoken = when {
-                percent -> s.metadataScorePerCent(site = site, score = s.formatter.number(whole))
-                score.outOfHundred -> s.metadataScoreOutOfHundred(site = site, score = text)
-                else -> s.metadataScoreOutOfTen(site = site, score = text)
-            }
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(RATING_BADGE_GREEN)
-                    .semantics(mergeDescendants = true) { contentDescription = spoken }
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    maxLines = 1,
-                )
-            }
+        if (scored && extras != null) {
+            com.tmplayer.ui.online.NamedScores(extras, provider = provider, style = MaterialTheme.typography.labelMedium)
         } else if (hold && waiting && quality == null) {
             SkeletonBox(
                 rememberShimmer(),
@@ -776,8 +772,6 @@ internal fun HeroBadgeRow(
     }
 }
 
-private val RATING_BADGE_GREEN = Color(0xFF1F8A3B)
-
 /**
  * Round secondary icon button placed right beside [HeroPill] on compact touch detail (Download /
  * Cancel / Downloaded, and the upright row's Watch later, Watched and More), wearing the live
@@ -795,13 +789,24 @@ internal fun SecondaryRoundIconButton(
     on: Boolean = false,
     caption: String? = null,
     toggles: Boolean? = null,
+    captionStyle: TextStyle? = null,
+    /**
+     * The television's row: a switched on button wears a muted accent, never the bright fill, which across
+     * a room read as the remote standing on it.
+     */
+    calmOn: Boolean = false,
 ) {
     val tick = rememberToggleTick()
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusVisibleAsState()
     val hovered by interactions.collectIsHoveredAsState()
     val playHaptics = rememberHaptics()
-    val rest = if (on) Tone.selectedFill else Tone.surfaceHigh
+    val calm = on && calmOn
+    val rest = when {
+        calm -> MaterialTheme.colorScheme.secondaryContainer
+        on -> Tone.selectedFill
+        else -> Tone.surfaceHigh
+    }
     val fill by androidx.compose.animation.animateColorAsState(
         when {
             focused -> focusFillOver(rest)
@@ -813,10 +818,24 @@ internal fun SecondaryRoundIconButton(
     )
     val ink = when {
         focused -> Tone.onFocusFill
+        calm -> MaterialTheme.colorScheme.onSecondaryContainer
         on -> Tone.onSelected
         !enabled -> Tone.muted
         else -> Tone.text
     }
+    // The tiles' own tick disc round the icon: it says "on" across a room, focused or not, beside
+    // neighbours of the same shape.
+    val disc = if (focused) ink else MaterialTheme.colorScheme.primary
+    val mark: @Composable () -> Unit = {
+        if (calm) {
+            Box(Modifier.size(22.dp).background(disc, CircleShape), contentAlignment = Alignment.Center) {
+                SwapIcon(icon, fill, size = 16.dp)
+            }
+        } else {
+            SwapIcon(icon, ink, size = 22.dp)
+        }
+    }
+    val captionSide = if (LocalSqueezedPill.current) HERO_COMPACT_SIDE_PAD else 16.dp
     // With a caption the button is a stadium that wears its words (the phone Series page's
     // "Download season" was a bare icon); it grows in height for a long translation, so it wraps.
     val shape = if (caption == null) CircleShape else RoundedCornerShape(HERO_COMPACT_HEIGHT / 2)
@@ -826,7 +845,7 @@ internal fun SecondaryRoundIconButton(
             .pressScale(interactions)
             .downloadRing(progress)
             .clip(shape)
-            .background(fill)
+            .fadingFill(fill, shape)
             .focusRingOnSameFill(focused, shape, rest)
             .border(1.dp, if (focused || on) Color.Transparent else Tone.outline, shape)
             .clickable(
@@ -848,18 +867,18 @@ internal fun SecondaryRoundIconButton(
         contentAlignment = Alignment.Center,
     ) {
         if (caption == null) {
-            SwapIcon(icon, ink, size = 22.dp)
+            mark()
         } else {
             Row(
-                Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                Modifier.padding(horizontal = captionSide, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                SwapIcon(icon, ink, size = 22.dp)
+                mark()
                 CapFontScale(ROUND_CAPTION_MAX_SCALE) {
                     Text(
                         caption,
-                        style = MaterialTheme.typography.labelLarge,
+                        style = captionStyle ?: MaterialTheme.typography.labelLarge,
                         color = ink,
                         textAlign = TextAlign.Center,
                         maxLines = 2,
@@ -872,158 +891,8 @@ internal fun SecondaryRoundIconButton(
     }
 }
 
-/** Test tag of each action of the bar below Play: this and the action's key ("more-overflow" for More). */
+/** Test tag of each action of the row beside Play: this and the action's key ("more-overflow" for More). */
 const val PRIORITY_ACTION_TAG_PREFIX = "detail-action-"
-
-/** The most actions the bar below Play shows, More included: the rest live in the More sheet. */
-internal const val MAX_PRIORITY_ACTIONS = 4
-
-/** One item in [FlatPriorityActionRow]. */
-internal data class PriorityActionItem(
-    val key: Any,
-    val label: String,
-    val short: String,
-    val icon: ImageVector,
-    val onClick: () -> Unit,
-    val detail: String? = null,
-    val toggles: Boolean? = null,
-    val on: Boolean = false,
-    val enabled: Boolean = true,
-    val ghost: Boolean = false,
-    val waiting: Boolean = false,
-    /** Put on the action so focus can be handed back to it (More, once its sheet closes). */
-    val focusRequester: androidx.compose.ui.focus.FocusRequester? = null,
-)
-
-/**
- * Single clean flat row of at most 4 top-priority actions right below Play (Requirement 2, T3.33):
- * each action draws its icon above a single-line short label with equal weight or balanced spacing,
- * staying on one horizontal line even at 1.3x font scale.
- */
-@Composable
-internal fun FlatPriorityActionRow(
-    items: List<PriorityActionItem>,
-    modifier: Modifier = Modifier,
-    align: Alignment.Horizontal = Alignment.CenterHorizontally,
-) {
-    if (items.isEmpty()) return
-    val shown = remember(items) { items.take(MAX_PRIORITY_ACTIONS) }
-    Row(
-        modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp, align),
-        verticalAlignment = Alignment.Top,
-    ) {
-        shown.forEach { item ->
-            androidx.compose.runtime.key(item.key) {
-                FlatPriorityAction(
-                    item = item,
-                    modifier = Modifier.weight(1f, fill = false).widthIn(min = 68.dp, max = 92.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun FlatPriorityAction(
-    item: PriorityActionItem,
-    modifier: Modifier = Modifier,
-) {
-    if (item.ghost && item.waiting) {
-        Column(
-            modifier.padding(vertical = 6.dp).clearAndSetSemantics {},
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            SkeletonBox(rememberShimmer(), Modifier.size(24.dp), CircleShape)
-            SkeletonBox(rememberShimmer(), Modifier.width(44.dp).height(10.dp), RoundedCornerShape(4.dp))
-        }
-        return
-    }
-    val interactions = remember { MutableInteractionSource() }
-    val focused by interactions.collectIsFocusVisibleAsState()
-    val hovered by interactions.collectIsHoveredAsState()
-    val tick = rememberToggleTick()
-    val shownAlpha by animateFloatAsState(if (item.ghost) 0f else 1f, Motion.standard(), label = "flatActionShown")
-    val ink = when {
-        focused -> Tone.onFocusFill
-        !item.enabled -> Tone.muted
-        else -> Tone.text
-    }
-    Column(
-        modifier
-            .graphicsLayer { alpha = shownAlpha }
-            .then(if (item.ghost) Modifier.clearAndSetSemantics {} else Modifier)
-            .then(item.focusRequester?.let { Modifier.focusRequester(it) } ?: Modifier)
-            .testTag(PRIORITY_ACTION_TAG_PREFIX + item.key)
-            .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(Corner.Medium))
-            .background(
-                when {
-                    focused -> Tone.focusFill
-                    hovered && item.enabled && !item.ghost -> Tone.hoverOverlay
-                    else -> Color.Transparent
-                },
-            )
-            .focusRing(focused, RoundedCornerShape(Corner.Medium))
-            .clickable(
-                interactionSource = interactions,
-                indication = if (item.enabled && !item.ghost) LocalIndication.current else null,
-                enabled = !item.ghost,
-                role = Role.Button,
-            ) {
-                if (item.enabled && !item.ghost) {
-                    item.toggles?.let(tick)
-                    item.onClick()
-                }
-            }
-            .then(
-                if (item.ghost) {
-                    Modifier
-                } else {
-                    Modifier.semantics {
-                        contentDescription = listOfNotNull(item.label, item.detail).joinToString(". ")
-                        if (item.on) selected = true
-                        if (!item.enabled) disabled()
-                    }
-                },
-            )
-            .padding(horizontal = 4.dp, vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Box(
-            Modifier
-                .size(28.dp)
-                .pressScale(interactions)
-                .then(
-                    if (item.on && !focused) {
-                        Modifier.clip(CircleShape).background(Tone.selectedFill)
-                    } else {
-                        Modifier
-                    },
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            SwapIcon(
-                item.icon,
-                if (focused) Tone.onFocusFill else if (item.on) Tone.onSelected else ink,
-                size = if (item.on && !focused) 18.dp else 22.dp,
-            )
-        }
-        CapFontScale(ROUND_CAPTION_MAX_SCALE) {
-            Text(
-                item.short,
-                style = fitLongestWord(item.short, MaterialTheme.typography.labelMedium, 76.dp),
-                color = ink,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
 
 /**
  * Overflow bottom sheet / dialog for Detail and Series secondary actions (`Add to list`,
@@ -1093,6 +962,7 @@ internal fun DetailMoreSheet(
                         color = if (pillFocused) Tone.onFocusFill else Tone.text,
                         modifier = Modifier
                             .focusRequester(backPill)
+                            .pressScale(pillInteractions, Micro.PillPressScale)
                             .clip(pillShape)
                             .background(if (pillFocused) Tone.focusFill else Color.Transparent)
                             .focusRing(pillFocused, pillShape)
@@ -1191,6 +1061,7 @@ private fun DetailMoreLine(
         modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
+            .tvPressScale(interactions)
             .clip(shape)
             .background(
                 when {
@@ -1280,7 +1151,11 @@ internal fun PageBackdrop(
     }
     Box(modifier.clipToBounds()) {
         ArtBackdrop(source, art.then(dragStretch).testTag(DETAIL_ART_LAYER_TAG).fillMaxSize())
-        if (fromStart) Box(Modifier.fillMaxSize().background(Scrims.startLong()))
+        if (fromStart) {
+            // The television's story column runs further across than the fade's own reach.
+            val start = if (tvRowHere()) Scrims.startText(Tv.SafeH + TV_STORY_WIDTH - 6.dp) else Scrims.startLong()
+            Box(Modifier.fillMaxSize().background(start))
+        }
         Box(Modifier.fillMaxSize().background(Scrims.bottomLong(fade)))
     }
 }
@@ -1360,6 +1235,7 @@ internal fun roundLabel(row: DetailRow, s: Messages): String = when (row.action)
     DetailAction.SaveToDownloads -> s.detailRoundSave
     DetailAction.InDownloads -> s.detailRoundDownloaded
     DetailAction.RemoveDownload -> s.detailRoundDelete
+    DetailAction.ResumeDownload -> s.commonResume
     // "Cancel" here and on the Downloads page: one word for one action (Raju 5.2).
     DetailAction.CancelDownload -> s.commonCancel
     DetailAction.SelectVideos -> s.detailRoundSelect
@@ -1368,6 +1244,7 @@ internal fun roundLabel(row: DetailRow, s: Messages): String = when (row.action)
     DetailAction.OpenChat -> s.detailRoundChat
     DetailAction.SplitCopy -> s.detailRoundSplit
     DetailAction.JoinCopies -> s.detailRoundJoin
+    DetailAction.SameVideoAs -> s.detailRoundSame
     DetailAction.FixVideo -> s.fixRound
     // Play rows beside the pill are the extras, told apart by their wording.
     else -> roundLabel(row.label, s)

@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
@@ -38,6 +39,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.PerfLog
 import com.tmplayer.data.SettingsStore
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Tone
@@ -98,7 +100,12 @@ fun rememberCardDismissal(
     onDismissed: () -> Unit = {},
     refocus: FocusDirection? = FocusDirection.Up,
 ): CardDismissal {
-    val stored by settings.cardDismissed(id).collectAsState(initial = true)
+    // The last answer, saved: a page coming back draws the card in its first frame, so a list scrolled
+    // to its very end is not pulled up by the card's height. Never read yet counts as closed.
+    var known by rememberSaveable("known-$id") { mutableStateOf(true) }
+    val answered by settings.cardDismissed(id).collectAsState(initial = null)
+    val stored = answered ?: known
+    SideEffect { answered?.let { known = it } }
     // Saved, so a lazy item scrolled off and back (or a rotation) stays closed before the write lands.
     var closed by rememberSaveable(id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -108,7 +115,7 @@ fun rememberCardDismissal(
         if (refocus != null) focus.moveFocus(refocus)
         closed = true
         scope.launch {
-            runCatching { settings.dismissCard(id) }.onFailure { PerfLog.note("card $id: dismiss not saved: ${it.message}") }
+            runCatchingCancellable { settings.dismissCard(id) }.onFailure { PerfLog.note("card $id: dismiss not saved: ${it.message}") }
             after()
         }
     }
@@ -142,6 +149,9 @@ fun DismissibleCard(
  */
 val LocalNoteStore = staticCompositionLocalOf<SettingsStore?> { null }
 
+/** Card shape as the root read it (true is Landscape): null until the store has answered. */
+val LocalCardShapeRead = staticCompositionLocalOf<Boolean?> { null }
+
 /** The closed note ids as the root read them from [LocalNoteStore]: null until the store has answered. */
 private val LocalClosedNotes = staticCompositionLocalOf<State<Set<String>?>?> { null }
 
@@ -153,7 +163,15 @@ private val LocalClosedNotes = staticCompositionLocalOf<State<Set<String>?>?> { 
 @Composable
 fun ProvideNotes(settings: SettingsStore, content: @Composable () -> Unit) {
     val closed = settings.closedCards.collectAsState(initial = null)
-    CompositionLocalProvider(LocalNoteStore provides settings, LocalClosedNotes provides closed, content = content)
+    // Card shape is read here too: this is the one root the phone, the television and the desktop share.
+    val landscapeCards by settings.cardsLandscape.collectAsState(initial = null as Boolean?)
+    CompositionLocalProvider(
+        LocalNoteStore provides settings,
+        LocalClosedNotes provides closed,
+        LocalCardShapeRead provides landscapeCards,
+        LocalLandscapeCards provides (landscapeCards == true),
+        content = content,
+    )
 }
 
 private var loggedNoStore = false
@@ -168,6 +186,7 @@ private var loggedNoStore = false
 fun rememberNoteDismissal(id: String): CardDismissal {
     val store = LocalNoteStore.current
     var closedHere by rememberSaveable(id) { mutableStateOf(false) }
+    var known by rememberSaveable("known-note-$id") { mutableStateOf<Boolean?>(null) }
     val scope = rememberCoroutineScope()
     val rooted = LocalClosedNotes.current
     // Without a provider above (a test), the store is read here instead.
@@ -177,11 +196,13 @@ fun rememberNoteDismissal(id: String): CardDismissal {
         loggedNoStore = true
         PerfLog.note("notes: no store provided, a closed note comes back next visit")
     }
-    val shown = !closedHere && (if (store == null) true else stored != null && id !in stored)
+    val closedThere = stored?.let { id in it }
+    SideEffect { closedThere?.let { known = it } }
+    val shown = !closedHere && (if (store == null) true else !(closedThere ?: known ?: true))
     return CardDismissal(shown = shown) {
         closedHere = true
         if (store != null) {
-            scope.launch { runCatching { store.dismissCard(id) }.onFailure { PerfLog.note("note $id: dismiss not saved: ${it.message}") } }
+            scope.launch { runCatchingCancellable { store.dismissCard(id) }.onFailure { PerfLog.note("note $id: dismiss not saved: ${it.message}") } }
         }
     }
 }

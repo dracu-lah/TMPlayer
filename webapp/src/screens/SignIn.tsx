@@ -1,5 +1,5 @@
 import { onGlobal } from '../ui/globalInput'
-import { batch, createMemo, createSignal, lazy, Match, onCleanup, onMount, Show, Suspense, Switch } from 'solid-js'
+import { batch, createMemo, createSignal, lazy, Match, onCleanup, onMount, Show, Suspense, Switch, createEffect } from 'solid-js'
 import { renderSVG } from 'uqr'
 import { ArrowDown01Icon } from '@hugeicons/core-free-icons'
 import { api, call } from '../tg/rpc'
@@ -52,7 +52,7 @@ export function SignIn() {
     const waitLeft = () => Math.max(0, Math.ceil((waitUntil() - now()) / 1000))
 
     const fail = (e: unknown) => {
-        const f = failure(e)
+        const f = failure(e, sentFor)
         if (!f) return
         setError(f.text)
         if (f.wait) {
@@ -155,14 +155,26 @@ export function SignIn() {
     let natInput: HTMLInputElement | undefined
     let pickerDialog: HTMLDialogElement | undefined
 
-    const country = createMemo(() => phoneRules.countryFor(countries(), dial(), nat(), chosenIso()))
+    const country = createMemo(() => phoneRules.countryFor(countries(), dial(), phoneRules.sentNational(nat(), dial()), chosenIso()))
     const pattern = () => phoneRules.patternFor(country(), dial(), nat())
     const shownNat = () => phoneRules.format(nat(), pattern())
-    const full = () => `+${dial()}${nat()}`
+    // What goes out, which differs from the field only when a calling code was typed twice.
+    const sentNat = () => phoneRules.sentNational(nat(), dial())
+    const full = () => `+${dial()}${sentNat()}`
+    /** The line under the fields: exactly the digits of `full`, grouped as the country writes them. */
+    const sentShown = () => `+${dial()} ${phoneRules.format(sentNat(), phoneRules.patternFor(country(), dial(), sentNat()))}`
     // Without Telegram's list (offline at first) any code is let through and Telegram judges it;
     // so is the test servers' 999 (worker.ts, testMode).
     const knownCode = () => !countries().length || !!country() || (import.meta.env.DEV && import.meta.env.VITE_TG_TEST === '1')
-    const ready = () => knownCode() && (dial() + nat()).length >= phoneRules.MIN_DIGITS
+    const ready = () => knownCode() && (dial() + sentNat()).length >= phoneRules.MIN_DIGITS
+    // "Too short" waits for a pause, a left field or Continue; drawing only.
+    const [settled, setSettled] = createSignal(false)
+    createEffect(() => {
+        full()
+        setSettled(false)
+        onCleanup(phoneRules.afterQuiet(() => setSettled(true)))
+    })
+    const lengthHint = () => phoneRules.shownHint(phoneRules.lengthHint(dial(), sentNat()), settled())
 
     onMount(() => {
         if (wide) startQr()
@@ -255,6 +267,7 @@ export function SignIn() {
 
     const sendCode = async (e: Event) => {
         e.preventDefault()
+        setSettled(true)
         if (!ready() || busy() || waitLeft()) return
         setBusy(true)
         setError(null)
@@ -447,7 +460,7 @@ export function SignIn() {
         <main class="signin" classList={{ "is-qr": step().kind === 'qr' }}>
             {/* The mark and the name beside it, as the apps open sign in (AppLogo). */}
             <div class="signin-brand">
-                <img class="signin-mark" src="/icon.svg" alt="" width="42" height="42" />
+                <img class="signin-mark" src="/mark.svg" alt="" width="42" height="42" />
                 <span class="signin-word">TMPlayer</span>
             </div>
             {/* Telegram ended the session (HX23): why the sign in is back, as in the apps. */}
@@ -495,9 +508,16 @@ export function SignIn() {
                                 readOnly={tv}
                                 tabIndex={tv ? -1 : undefined}
                                 onInput={(e) => onNat(e.currentTarget)}
+                                onBlur={() => setSettled(true)}
                                 autofocus={!tv}
                             />
                         </div>
+                        <Show when={dial() && sentNat()}>
+                            <p class="phone-sent">{t('errors.phone_sent', { number: `\u2066${sentShown()}\u2069` })}</p>
+                        </Show>
+                        <Show when={lengthHint()}>
+                            {(hint) => <p class="phone-sent">{t(hint() < 0 ? 'login.number_short' : 'login.number_long')}</p>}
+                        </Show>
                         <Show when={tv}>
                             <Suspense><Keypad label={t('login.phone_number')} onDigit={padDigit} onDelete={padDelete} /></Suspense>
                         </Show>
@@ -532,7 +552,7 @@ export function SignIn() {
                                 </Show>
                                 <button class="primary" disabled={busy() || !codeText().trim() || !!waitLeft()}>{sendWords(t('login.sign_in'), t('login.signing_in'))}</button>
                             </form>
-                            <Problem error={error()} />
+                            <Problem error={error()} typed />
                             <Show
                                 when={canResend(sent())}
                                 fallback={<p class="muted small resend-none" role="status">{t('login.resend_none')}</p>}
@@ -575,7 +595,7 @@ export function SignIn() {
                                 </Show>
                                 <button class="primary" disabled={busy() || !password() || !!waitLeft()}>{sendWords(t('login.sign_in'), t('login.signing_in'))}</button>
                             </form>
-                            <Problem error={error()} />
+                            <Problem error={error()} typed />
                             <button class="link" onClick={startOver}>{t('login.start_over')}</button>
                         </>
                     )}

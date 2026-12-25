@@ -1,6 +1,8 @@
 package com.tmplayer.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import com.tmplayer.ui.theme.LocalFocusStyle
+import com.tmplayer.ui.browse.HERO_PLAY_ALPHA
 import com.tmplayer.ui.theme.Motion
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -30,7 +32,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -84,6 +85,8 @@ fun FreeUpReviewDialog(
     onFree: (FreeUpReview.Picks) -> Unit,
     onDismiss: () -> Unit,
     lowStorage: LowStorageOffer? = null,
+    /** The storage chart, at the head of the list ([StorageChartHeader]). */
+    chart: (@Composable () -> Unit)? = null,
 ) {
     var confirming by remember { mutableStateOf(false) }
     Dialog(
@@ -98,6 +101,7 @@ fun FreeUpReviewDialog(
                 onFree = onFree,
                 onDismiss = onDismiss,
                 lowStorage = lowStorage,
+                chart = chart,
                 confirming = confirming,
                 onConfirming = { confirming = it },
                 modifier = Modifier.width(panel).heightIn(max = maxHeight - if (maxHeight < 480.dp) 16.dp else 48.dp),
@@ -133,6 +137,7 @@ fun FreeUpReviewPanel(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     lowStorage: LowStorageOffer? = null,
+    chart: (@Composable () -> Unit)? = null,
     confirming: Boolean = false,
     onConfirming: (Boolean) -> Unit = {},
     /** Ticks to start from, for a picture of the sheet part way through a choice. */
@@ -212,38 +217,43 @@ fun FreeUpReviewPanel(
             Spacer(Modifier.size(12.dp))
             // The groups and their items scroll between the heading and the buttons, which stay on
             // screen however short the window (a phone on its side) and however long the list.
-            LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth()) {
-                if (lowStorage != null) {
-                    item(key = "low") { LowStorageLine(lowStorage, pad, if (landOnLow) first else null) }
-                }
-                if (nothing) {
-                    item(key = "nothing") {
-                        Text(
-                            s.downloadsReviewNothing,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = Tone.text,
-                            modifier = Modifier.padding(horizontal = pad, vertical = 12.dp),
-                        )
+            StepList { stepState ->
+                LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth(), state = stepState) {
+                    if (chart != null) {
+                        item(key = "chart") { chart() }
                     }
-                }
-                shown.forEachIndexed { index, section ->
-                    item(key = "g-" + section.group.name) {
-                        GroupLine(
-                            section = section,
-                            tick = FreeUpReview.tick(picks, section),
-                            ticked = FreeUpReview.bytes(picks, section),
-                            pad = pad,
-                            focus = if (!landOnLow && index == firstGroup) first else null,
-                            onToggle = { picks = FreeUpReview.toggleGroup(picks, section) },
-                        )
+                    if (lowStorage != null) {
+                        item(key = "low") { LowStorageLine(lowStorage, pad, if (landOnLow) first else null) }
                     }
-                    items(section.items, key = { "i-" + section.group.name + "-" + it.key }) { item ->
-                        ItemLine(
-                            item = item,
-                            checked = FreeUpReview.id(section.group, item.key) in picks.ids,
-                            pad = pad,
-                            onToggle = { picks = FreeUpReview.toggleItem(picks, section, item.key) },
-                        )
+                    if (nothing) {
+                        item(key = "nothing") {
+                            Text(
+                                s.downloadsReviewNothing,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = Tone.text,
+                                modifier = Modifier.padding(horizontal = pad, vertical = 12.dp),
+                            )
+                        }
+                    }
+                    shown.forEachIndexed { index, section ->
+                        item(key = "g-" + section.group.name) {
+                            GroupLine(
+                                section = section,
+                                tick = FreeUpReview.tick(picks, section),
+                                ticked = FreeUpReview.bytes(picks, section),
+                                pad = pad,
+                                focus = if (!landOnLow && index == firstGroup) first else null,
+                                onToggle = { picks = FreeUpReview.toggleGroup(picks, section) },
+                            )
+                        }
+                        items(section.items, key = { "i-" + section.group.name + "-" + it.key }) { item ->
+                            ItemLine(
+                                item = item,
+                                checked = FreeUpReview.id(section.group, item.key) in picks.ids,
+                                pad = pad,
+                                onToggle = { picks = FreeUpReview.toggleItem(picks, section, item.key) },
+                            )
+                        }
                     }
                 }
             }
@@ -285,11 +295,9 @@ fun FreeUpReviewPanel(
 @Composable
 internal fun FocusWhenUp(requester: FocusRequester, key: Any) {
     if (isTouch()) return
+    val pause = LocalFocusPause.current
     LaunchedEffect(key) {
-        repeat(6) {
-            kotlinx.coroutines.delay(50)
-            if (runCatching { requester.requestFocus() }.isSuccess) return@LaunchedEffect
-        }
+        val _ = requestFocusWhenReady(requester, pause, attempts = 6, pauseMs = 50)
     }
 }
 
@@ -429,6 +437,7 @@ private fun TickLine(
         Modifier
             .fillMaxWidth()
             .padding(start = pad - 8.dp + indent, end = pad - 8.dp, top = top)
+            .tvPressScale(interactions)
             .clip(shape)
             .then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
             .focusRing(focused, shape)
@@ -448,7 +457,7 @@ private fun TickLine(
             .padding(horizontal = 8.dp, vertical = if (tv) 8.dp else 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TriStateCheckbox(state = state, onClick = null, enabled = enabled)
+        TmTriStateCheckbox(state = state, onClick = null, enabled = enabled)
         Spacer(Modifier.width(8.dp))
         content(lit)
     }
@@ -514,9 +523,17 @@ internal fun ReviewButton(
     // Off and not working: drawn as a quiet button with muted words, never the accent fill at a lower
     // alpha, which on a television still read as a button to press (Mi TV, 2026-12-07).
     val off = !enabled && !busy
-    val rest = if (kind == ButtonKind.Primary && !off) Tone.accent else Tone.surfaceHigh
+    // On a television a white main button at rest reads as the focused one, so it wears Play's
+    // quiet fill there ([com.tmplayer.ui.browse.HeroPill]).
+    val quiet = kind == ButtonKind.Primary && !off && LocalFocusStyle.current.tv
+    val rest = when {
+        quiet -> Tone.text.copy(alpha = HERO_PLAY_ALPHA)
+        kind == ButtonKind.Primary && !off -> Tone.accent
+        else -> Tone.surfaceHigh
+    }
     val target = when {
         focused && kind == ButtonKind.Danger -> Tone.danger
+        focused && quiet -> Tone.focusFill
         focused && !isTouch() -> focusFillOver(rest)
         else -> rest
     }
@@ -525,6 +542,7 @@ internal fun ReviewButton(
         off -> Tone.muted
         focused && kind == ButtonKind.Danger -> Color.White
         focused && !isTouch() -> Tone.onFocusFill
+        quiet -> Tone.text
         kind == ButtonKind.Primary -> Tone.onAccent
         kind == ButtonKind.Danger -> Tone.danger
         else -> Tone.text

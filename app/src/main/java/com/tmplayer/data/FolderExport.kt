@@ -1,5 +1,6 @@
 package com.tmplayer.data
 
+import com.tmplayer.ui.theme.DOT_SEPARATOR
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -150,7 +151,7 @@ object FolderExport {
         val app = context.applicationContext
         _state.value = State(preparing = true, gallery = tree == null)
         if (tree != null) { val _ = runCatching { app.contentResolver.takePersistableUriPermission(tree, GRANT) } }
-        val offer = runCatching { plan(app, tree, chosen, settings) }.getOrElse { error ->
+        val offer = runCatchingCancellable { plan(app, tree, chosen, settings) }.getOrElse { error ->
             // Cancelled is not a lost folder: nothing is said, and nothing is left preparing.
             if (error is kotlinx.coroutines.CancellationException) {
                 _state.value = State()
@@ -177,7 +178,7 @@ object FolderExport {
     suspend fun saveToGalleryNow(context: Context, candidate: Candidate, settings: SettingsStore): String? {
         if (busy) return L.downloadsSaveBusy
         val app = context.applicationContext
-        val plan = runCatching { plan(app, null, listOf(candidate), settings).plan }.getOrElse { error ->
+        val plan = runCatchingCancellable { plan(app, null, listOf(candidate), settings).plan }.getOrElse { error ->
             if (error is kotlinx.coroutines.CancellationException) throw error
             Log.w(TAG, "Save to gallery could not be prepared", error)
             return L.keepExportFailed(Failures.humanise(error))
@@ -194,7 +195,10 @@ object FolderExport {
         withContext(Dispatchers.IO) {
             val withFiles = chosen.map { candidate ->
                 val path = if (candidate.whole) {
-                    runCatching { LocalDownloads.shareablePath(settings, candidate.record.chatId, candidate.record.messageId, candidate.fileId) }.getOrNull()
+                    val record = candidate.record
+                    runCatchingCancellable {
+                        LocalDownloads.shareablePath(settings, record.chatId, record.messageId, candidate.fileId, record.sizeBytes)
+                    }.getOrNull()
                 } else {
                     null
                 }
@@ -205,8 +209,8 @@ object FolderExport {
                 whole = { it.second != null },
                 canBeSaved = { Td.maySave(it.first.record.chatId, it.first.record.messageId) },
             )
-            val items = sorted.copy.map { (candidate, video) ->
-                val local = video!!
+            val items = sorted.copy.mapNotNull { (candidate, video) ->
+                val local = video ?: return@mapNotNull null
                 Item(
                     FolderCopyIo.Source(
                         candidate.record.fileName ?: candidate.title, candidate.title, "", candidate.key,
@@ -359,15 +363,18 @@ object FolderExport {
                 kept++
                 continue
             }
-            val gone = runCatching {
+            val gone = runCatchingCancellable {
                 if (record.localPath != null) {
                     LocalDownloads.delete(settings, record)
                 } else {
-                    val fileId = runCatching { Td.currentFileId(record.chatId, record.messageId, record.fileId) }.getOrDefault(record.fileId)
+                    // Only the proven file; without proof nothing is deleted and the record stays.
+                    val fileId = runCatchingCancellable {
+                        Td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes)
+                    }.getOrNull() ?: return@runCatchingCancellable false
                     // Again after the lookup, which suspends: never another profile's file of that id.
-                    if (!ProfileJobs.mayWrite(owner)) return@runCatching false
-                    val _ = runCatching { Td.deleteFile(fileId) }
-                    val left = runCatching { Td.localDownloadedBytes(fileId) }.getOrDefault(0L)
+                    if (!ProfileJobs.mayWrite(owner)) return@runCatchingCancellable false
+                    val _ = runCatchingCancellable { Td.deleteFile(fileId, "the viewer moved it to a folder") }.logFailure("FolderExport", "deleteFile")
+                    val left = runCatchingCancellable { Td.localDownloadedBytes(fileId) }.getOrDefault(0L)
                     if (left > 0) {
                         false
                     } else {
@@ -600,7 +607,7 @@ class FolderExportService : Service() {
             // Nobody on the Downloads screen to see the result, or a copy started from a video's
             // page, which has no dialog for it: it is said in the shade as well.
             if (detached || FolderExport.watchers.get() == 0) {
-                val _ = runCatching {
+                val _ = runCatchingCancellable {
                     com.tmplayer.data.ProfileNotifications.post(
                         this@FolderExportService,
                         DONE_ID,
@@ -652,7 +659,7 @@ class FolderExportService : Service() {
         val title = if (FolderExport.runningToGallery) L.downloadsSaveToGalleryTitle else L.downloadsSaveToFolderTitle
         return builder()
             .setContentTitle(progress?.line ?: title)
-            .setContentText(listOfNotNull(progress?.title, progress?.bytesLine).joinToString("  ·  "))
+            .setContentText(listOfNotNull(progress?.title, progress?.bytesLine).joinToString(DOT_SEPARATOR))
             .setOngoing(true)
             .setProgress(1000, ((progress?.overall ?: 0f) * 1000).toInt(), progress == null)
             .addAction(Notification.Action.Builder(null, L.commonCancel, cancelIntent).build())

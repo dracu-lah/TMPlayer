@@ -320,6 +320,11 @@ android {
             useLegacyPackaging = true
         }
         resources.excludes += setOf("META-INF/*.version", "kotlin/**", "DebugProbesKt.bin")
+        // Each language is read from its flat file (:core generates them), so Android does not carry
+        // the JSON too: that was 2.3 MB of the APK. en.json stays, as the one fallback.
+        resources.excludes += rootProject.file("core/src/commonMain/resources/i18n").list().orEmpty()
+            .filter { it.endsWith(".json") && it != "en.json" }
+            .map { "i18n/$it" }
     }
 
     signingConfigs {
@@ -401,6 +406,8 @@ android {
         sourceSets.getByName("debug").res.directories += listOf("src/promo/res", "src/demo/res")
         sourceSets.getByName("test").kotlin.directories += listOf("src/promo/shared", "src/demo/java")
     }
+    // The fake TDLib client, shared with core and desktop tests.
+    sourceSets.getByName("test").kotlin.directories += "../core/src/testShared/kotlin"
     // The large-account model the UI's scale tests use, for the debug-only fake chat source on the
     // picker (`--ez fakechats true`). Debug alone: a release carries none of it.
     sourceSets.getByName("debug").kotlin.directories += "../ui/src/synthetic/kotlin"
@@ -495,10 +502,15 @@ android {
                         "com/tmplayer/ui/onboarding/Onboarding*Shots*",
                         "com/tmplayer/ui/auth/QrPaneShots*",
                         "com/tmplayer/ui/settings/SupportCardsRenderTest*",
+                        "com/tmplayer/ui/settings/SettingsSectionShots*",
+                        "com/tmplayer/ui/settings/PhoneSettingsShots*",
                         "com/tmplayer/ui/settings/AppearanceRenderTest*",
                         "com/tmplayer/ui/settings/SettingsRootRenderTest*",
                         "com/tmplayer/ui/settings/ProfileHeaderRenderTest*",
                         "com/tmplayer/ui/browse/TileGridRenderTest*",
+                        "com/tmplayer/ui/browse/TvHeroShots*",
+                        "com/tmplayer/ui/browse/HeroPillsShots*",
+                        "com/tmplayer/ui/browse/TvDetailRowShots*",
                         "com/tmplayer/ui/downloads/StorageChartRenderTest*",
                         "com/tmplayer/ui/settings/CoffeeDialogRenderTest*",
                         "com/tmplayer/ui/browse/TvFocusPicturesTest*",
@@ -511,6 +523,7 @@ android {
                         "com/tmplayer/ui/components/FastScrollerRenderDarkTest*",
                         "com/tmplayer/ui/components/FastScrollerRenderLightTest*",
                         "com/tmplayer/player/PlayerMoreRenderTest*",
+                        "com/tmplayer/player/SubtitleRtlRenderTest*",
                         "com/tmplayer/ui/components/BrandLoaderRenderTest*",
                         "com/tmplayer/ui/components/EmptyAndFillRenderTest*",
                         "com/tmplayer/ui/auth/IntroScreenShots*",
@@ -606,6 +619,7 @@ dependencies {
     // startup: auto-init is switched off in the manifest and CrashReports does the rest.
     implementation(libs.sentry.android.core)
 
+    testImplementation(libs.asm)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)
@@ -681,6 +695,38 @@ androidComponents {
         }
         variant.sources.assets?.addGeneratedSourceDirectory(pack, UpdateDexMetadata::output)
     }
+}
+
+// No method of ours too large to be compiled, or past the registers that once made R8 write code
+// Android refused to load at start, and a baseline profile that still covers what a start runs:
+// read off R8's output, so a preview build or install, or a Play bundle, fails by itself and no
+// device is needed.
+// Not for release: F-Droid's own assembleRelease must not need python (release.yml runs the same
+// scripts).
+fun perfCheck(task: String, script: String, outputs: String, extension: String, mappingFile: String, vararg more: String) =
+    tasks.register<Exec>(task) {
+        val built = fileTree(layout.buildDirectory.dir(outputs)) { include("*.$extension") }
+        val mapping = layout.buildDirectory.file(mappingFile).get().asFile
+        val rest = more.map { rootProject.file(it).absolutePath }
+        commandLine("python3", "-I", rootProject.file("scripts/perf/$script").absolutePath)
+        argumentProviders.add(
+            CommandLineArgumentProvider {
+                listOf(built.files.minByOrNull { it.name }?.absolutePath ?: "no $extension in $outputs", mapping.absolutePath) + rest
+            },
+        )
+    }
+val previewChecks = listOf(
+    perfCheck("checkPreviewMethodSize", "check-method-size.py", "outputs/apk/preview", "apk", "outputs/mapping/preview/mapping.txt"),
+    perfCheck("checkPreviewProfile", "check-profile.py", "outputs/apk/preview", "apk", "outputs/mapping/preview/mapping.txt", "app/src/main/baseline-prof.txt"),
+)
+// installPreview does not run assemblePreview, so it asks for them itself.
+tasks.matching { it.name == "assemblePreview" || it.name == "installPreview" }.configureEach { finalizedBy(previewChecks) }
+if (playBuild) {
+    val bundleChecks = listOf(
+        perfCheck("checkBundleMethodSize", "check-method-size.py", "outputs/bundle/release", "aab", "outputs/mapping/release/mapping.txt"),
+        perfCheck("checkBundleProfile", "check-profile.py", "outputs/bundle/release", "aab", "outputs/mapping/release/mapping.txt", "app/src/main/baseline-prof.txt"),
+    )
+    tasks.matching { it.name == "bundleRelease" }.configureEach { finalizedBy(bundleChecks) }
 }
 
 // The :core models that are immutable in fact though the compiler cannot see it; the file says which.

@@ -13,12 +13,13 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import com.tmplayer.R
+import com.tmplayer.data.Effects
+import com.tmplayer.ui.theme.Motion
 
 /**
  * When the scrub card waits, gives up and starts over. Plain numbers, so they are tested without
@@ -97,7 +98,7 @@ internal class ScrubPreviewCard(
     private val isTv: Boolean,
     /** The time a moment is written as, for the hint over a nearest frame. */
     private val clock: (Long) -> String,
-    /** True where motion is to stand still: the app's Reduce motion, or the system's animations off. */
+    /** True below Full: the shimmer stands still. A fresh frame still fades in, except at Off. */
     private val lessMotion: () -> Boolean,
 ) {
     private enum class Face { Skeleton, Frame, Nearest, TimeOnly }
@@ -159,7 +160,7 @@ internal class ScrubPreviewCard(
         background = ContextCompat.getDrawable(context, R.drawable.bg_player_chip)
         setPadding(px(7f), px(1f), px(7f), px(1f))
         setTextColor(Color.argb(0xE6, 0xFF, 0xFF, 0xFF))
-        textSize = if (isTv) 13f else 11f
+        textSize = if (isTv) 14f else 11f
         maxLines = 1
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         visibility = View.GONE
@@ -383,9 +384,9 @@ internal class ScrubPreviewCard(
             hint.visibility = View.VISIBLE
         }
         frame.animate().cancel()
-        if (fresh && !lessMotion()) {
+        if (fresh && view.shownMotion() != Effects.Off) {
             frame.alpha = 0f
-            frame.animate().alpha(target).setDuration(FADE_MS).withEndAction { afterFrameIn() }.start()
+            frame.moveTo(Motion.Role.Small, entering = true).alpha(target).withEndAction { afterFrameIn() }.start()
         } else {
             frame.alpha = target
             afterFrameIn()
@@ -402,7 +403,6 @@ internal class ScrubPreviewCard(
     private companion object {
         const val PHONE_WIDTH_DP = 176f
         const val TV_WIDTH_DP = 256f
-        const val FADE_MS = 160L
 
         fun blend(color: Int, amount: Float): Int = Color.rgb(
             (Color.red(color) * amount).toInt(),
@@ -426,10 +426,9 @@ internal class ShimmerDrawable(private val corner: Float) : Drawable() {
 
     fun start() {
         if (animator?.isRunning == true) return
-        animator = ValueAnimator.ofFloat(0f, 1f).apply {
+        animator = ValueAnimator.ofFloat(0f, 1f).linear().apply {
             duration = SWEEP_MS
             repeatCount = ValueAnimator.INFINITE
-            interpolator = LinearInterpolator()
             addUpdateListener {
                 progress = it.animatedValue as Float
                 invalidateSelf()

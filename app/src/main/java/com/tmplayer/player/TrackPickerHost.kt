@@ -19,6 +19,14 @@ interface TrackPickerHost {
 
     fun stepDelay(trackType: Int, direction: Int)
 
+    /**
+     * "Use for every video on this device" under the sound delay: whether it is on, or null where
+     * it is not drawn (no delay, casting, the fixture).
+     */
+    val soundEverywhere: Boolean? get() = null
+
+    fun setSoundEverywhere(on: Boolean) = Unit
+
     fun subtitleStyleNow(): SubtitleStyle
 
     fun changeSubtitleStyle(style: SubtitleStyle)

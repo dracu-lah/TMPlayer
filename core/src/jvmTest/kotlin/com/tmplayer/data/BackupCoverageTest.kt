@@ -24,16 +24,25 @@ class BackupCoverageTest {
         // The account and cold start snapshots, and the device's own bookkeeping.
         "account_snapshot", "chat_snapshot", "last_chat", "last_seen_version", "language_announced",
         "downloads_migrated", "download_queue", "download_queue_db", "developer_options",
+        // Marks the downloads that were running on this device when the app was killed.
+        "download_queue_busy",
         // The brightness the player was left at: this device's screen (WP-27); the switch travels.
         "player_brightness",
+        // The one-time tidy of places a finish left behind: runs again where it has not.
+        "finished_places_tidied",
         // One video's own subtitle look ("This video only", WP-29): per video, this device.
         "substyle_",
         // Keep my place on all my devices: the Home question was shown, and when this device last synced.
         "keep_place_card_seen", "keep_place_wrote_at",
+        // The same question: visits it was shown on, and this device's one look for the account's sync file
+        // and what that found. A restored device looks for itself.
+        "keep_place_card_visits", "keep_place_looked", "keep_place_offer",
         // Locks: a PIN's hash has no place in a mailed file, and a restore never undoes a lock. The fingerprint
         // switch is tied to this device's sensor (WP-41).
         "app_lock_on_open", "app_lock_biometric", "app_pin", "app_pin_failures", "app_pin_wait_left_ms", "app_pin_wait_stamp",
         "kids_chats", "kids_lock",
+        // Which group upgrades this device's lists already carry: relearnt from Telegram, and a restore carries again.
+        "chat_upgrades", "chat_upgrade_rows",
         // Whether this device was signed in: a session belongs to the device, and a restore on
         // another one must not read as "Telegram signed you out" there (HX23).
         "signed_in",
@@ -48,6 +57,8 @@ class BackupCoverageTest {
         "update_auto_install", "update_auto_tried", "update_silent_refused", "update_installing",
         // Scan then jump (WP-79): a choice about this device's TV stick, made on the one that needs it.
         "scan_then_jump",
+        // The one sound delay for every video: this device's speakers or sound bar, never carried.
+        "device_audio_delay_ms",
         // An interface size being tried (WP-10): the size before it, until Keep. A change in progress on this device.
         "ui_scale_tentative",
         // The search page's filter chips (SRCH): how this screen is used on this device, never carried.
@@ -81,7 +92,7 @@ class BackupCoverageTest {
         "support_note_seen",
         // Which video each starred chat had at the last new videos check, and whether the offer
         // after a star was made: this account on this device, started afresh on another.
-        "new_video_seen", "new_video_offered",
+        "new_video_seen", "new_video_offered", "new_video_waiting", "episode_alert_waiting",
         // The star rung's bookkeeping (CP76), with the support card's above.
         "support_star_asked_at", "support_starred",
         // What the CP76 notifications already said and where each chat check got to: this

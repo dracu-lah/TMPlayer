@@ -239,6 +239,103 @@ class AccountStoreTest {
         assertEquals("home-cache.json", Accounts.scopedFile(File("/x/home-cache.json")).name)
         assertEquals(File("/a/tdlib-p1"), AccountDirs.beside(File("/a/tdlib"), "p1"))
     }
+    private fun entry(extra: String) =
+        "{\"v\":1,\"active\":\"main\",\"profiles\":[{\"id\":\"main\",\"folder\":null$extra}]}"
+
+    @Test
+    fun `a stored PIN that is blank, oversized or not text locks, never reads as no PIN`() {
+        val bad = listOf("\"\"", "\"   \"", "\"" + "x".repeat(300) + "\"", "1234", "true", "[]", "{}", "1.5")
+        for (value in bad) {
+            val pin = AccountCodec.decode(entry(",\"pin\":$value"))!!.profiles.single().pin
+            assertEquals(value, ProfilePin.DAMAGED, pin)
+        }
+        val locked = AccountCodec.decode(entry(",\"pin\":\"\""))!!.profiles.single()
+        for (guess in listOf("0000", "1234", "9999")) assertTrue(ProfilePin.check(locked, guess, 0L).second is PinCheck.Wrong)
+        assertEquals("it stays locked once written", ProfilePin.DAMAGED, AccountCodec.decode(AccountCodec.encode(AccountCodec.decode(entry(",\"pin\":7"))!!))!!.profiles.single().pin)
+    }
+
+    @Test
+    fun `someone who never set a PIN is not locked, from an old file or a damaged one`() {
+        assertNull("an old file without the key", AccountCodec.decode(entry(""))!!.profiles.single().pin)
+        assertNull(AccountCodec.decode(entry(",\"pin\":null"))!!.profiles.single().pin)
+        assertNull(AccountCodec.decode(entry(",\"pinFailures\":\"x\",\"pinWaitLeftMs\":[],\"name\":5"))!!.profiles.single().pin)
+        for (damaged in listOf("", "{", "\u0000\u0000", "x".repeat(300_000))) {
+            file.writeText(damaged)
+            File(file.path + ".bak").writeText(damaged)
+            assertNull(testBook(dir).list.value.active?.pin)
+        }
+    }
+
+    @Test
+    fun `the copy before never opens a profile that has a new PIN`() = runBlocking {
+        val book = testBook(dir)
+        val s = switcher(book)
+        assertTrue(s.setPin(AccountRules.ADOPTED_ID, "1234"))
+        for (damaged in listOf("", "{ not json", "x".repeat(300_000))) {
+            file.writeText(damaged)
+            val pin = testBook(dir).list.value.active?.pin
+            assertNotNull(damaged.take(12), pin)
+            assertTrue(PinHash.verify("1234", pin))
+        }
+    }
+
+    @Test
+    fun `a list with a PIN written by the version before gets it into the copy at the next start`() = runBlocking {
+        val pinned = AccountRules.adopted(1L).let { l -> l.replace(ProfilePin.set(l.profiles.single(), "1234")!!) }
+        File(file.path + ".bak").writeText(AccountCodec.encode(AccountRules.adopted(1L)))
+        file.writeText(AccountCodec.encode(pinned))
+        testBook(dir)
+        file.writeText("cut short")
+        assertNotNull(testBook(dir).list.value.active?.pin)
+    }
+
+    @Test
+    fun `removing the PIN reaches the copy too, so a damaged file does not bring it back`() = runBlocking {
+        val s = switcher(testBook(dir))
+        s.setPin(AccountRules.ADOPTED_ID, "1234")
+        s.setPin(AccountRules.ADOPTED_ID, null)
+        file.writeText("")
+        assertNull(testBook(dir).list.value.active?.pin)
+    }
+
+    @Test
+    fun `the two-step note is missing until looked, off when unreadable, and survives the file`() {
+        assertNull(AccountCodec.decode(entry(",\"pin\":\"x\""))!!.profiles.single().pinReset)
+        assertNull(AccountCodec.decode(entry(",\"pinReset\":null"))!!.profiles.single().pinReset)
+        for (value in listOf("\"100\"", "-1", "1.5", "[]", "{}", "true")) {
+            assertEquals(value, 0L, AccountCodec.decode(entry(",\"pinReset\":$value"))!!.profiles.single().pinReset)
+        }
+        val kept = AccountCodec.decode(entry(",\"pinReset\":5000000000"))!!
+        assertEquals(5_000_000_000L, AccountCodec.decode(AccountCodec.encode(kept))!!.profiles.single().pinReset)
+    }
+
+    @Test
+    fun `the note is for a PIN profile that is open, for its own account, and a new PIN forgets it`() = runBlocking {
+        val book = testBook(dir)
+        val s = switcher(book)
+        val id = AccountRules.ADOPTED_ID
+        s.noteSignedIn(SignedInAs(id, host.generation, 100L, "Asha", null))
+        s.noteTwoStep(id, true, 100L)
+        assertNull("no PIN", book.list.value.active?.pinReset)
+        s.setPin(id, "1234")
+        s.noteTwoStep(id, true, 101L)
+        assertNull("another account", book.list.value.active?.pinReset)
+        s.noteTwoStep(id, false, 100L)
+        assertEquals(0L, book.list.value.active?.pinReset)
+        s.noteTwoStep(id, true, 100L)
+        assertEquals(100L, book.list.value.active?.pinReset)
+        s.setPin(id, "5678")
+        assertNull(book.list.value.active?.pinReset)
+    }
+
+    @Test
+    fun `a damaged main file never replaces the good copy before it`() {
+        val pinned = AccountRules.adopted(1L).let { l -> l.replace(ProfilePin.set(l.profiles.single(), "1234")!!) }
+        File(file.path + ".bak").writeText(AccountCodec.encode(pinned))
+        file.writeText("cut short")
+        AccountStore(file).write(pinned)
+        assertNotNull(AccountCodec.decode(File(file.path + ".bak").readText())?.profiles?.single()?.pin)
+    }
 }
 
 private fun launchCollect(s: AccountSwitcher, into: MutableList<AccountEvent>) =

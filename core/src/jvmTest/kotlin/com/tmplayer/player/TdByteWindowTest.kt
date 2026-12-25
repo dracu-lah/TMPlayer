@@ -69,6 +69,7 @@ class TdByteWindowTest {
         private val updates = MutableSharedFlow<UpdateFile>(extraBufferCapacity = 64)
         override val fileUpdates: Flow<UpdateFile> = updates
         val getFileCalls = AtomicInteger(0)
+        val deletes = AtomicInteger(0)
         val downloads = CopyOnWriteArrayList<DownloadReq>()
         private val onDiskRanges = ArrayList<StreamIndex.Range>()
 
@@ -114,6 +115,10 @@ class TdByteWindowTest {
             return r.end - offset
         }
 
+        /** Every byte on the disk, holes not counted: what TDLib reports as the downloaded size. */
+        @Synchronized
+        fun heldBytes(): Long = onDiskRanges.sumOf { it.end - it.start }
+
         fun snapshot(fileId: Int): TdFile = TdFile(
             id = fileId,
             size = fileSize,
@@ -126,7 +131,7 @@ class TdByteWindowTest {
                 isDownloadingCompleted = false,
                 downloadOffset = activeOffset,
                 downloadedPrefixSize = activePrefix,
-                downloadedSize = activePrefix,
+                downloadedSize = heldBytes(),
             ),
             remote = RemoteFile(
                 id = "remote-$fileId",
@@ -173,7 +178,11 @@ class TdByteWindowTest {
             active = false
         }
 
-        override suspend fun deleteFile(fileId: Int) = Unit
+        override suspend fun deleteFile(fileId: Int) {
+            synchronized(this) { onDiskRanges.clear() }
+            activePrefix = 0L
+            deletes.incrementAndGet()
+        }
     }
 
     private fun buildSmallCues(): ByteArray = ByteArrayOutputStream().apply {
@@ -674,5 +683,46 @@ class TdByteWindowTest {
         assertTrue(DownloadWindow.shouldReask(0, 3, true))
         assertFalse(DownloadWindow.shouldReask(-1, 0, false))
         assertFalse(DownloadWindow.shouldReask(99_000, -1, false))
+    }
+
+    @Test
+    fun `many far seeks in Low storage mode that fetched little delete nothing`() = runBlocking {
+        val mb = 1024L * 1024
+        val calls = FakeWindowCalls(File(dir, "low.mkv").apply { writeBytes(ByteArray(16)) }, fileSize = 4_000 * mb)
+        LowStorageStreams.allow(77, LowStorageWindow.WINDOW_BYTES)
+        val window = TdByteWindow(calls, Any())
+        try {
+            window.watch(77)
+            window.lookUp()
+            for (at in listOf(0L, 700L, 1_400L, 2_100L, 2_800L, 3_500L)) window.requestDownloadFrom(at * mb)
+            assertEquals(0, calls.deletes.get())
+            assertEquals(6, calls.downloads.size)
+            assertTrue(calls.downloads.all { it.limit in 1..LowStorageWindow.WINDOW_BYTES })
+        } finally {
+            window.close()
+            LowStorageStreams.revoke(77)
+        }
+    }
+
+    @Test
+    fun `an index read after far seeks in Low storage mode is still a probe`() = runBlocking {
+        val mb = 1024L * 1024
+        val size = 4_000 * mb
+        val calls = FakeWindowCalls(File(dir, "probe.mkv").apply { writeBytes(ByteArray(16)) }, fileSize = size)
+        LowStorageStreams.allow(78, LowStorageWindow.WINDOW_BYTES)
+        val window = TdByteWindow(calls, Any())
+        try {
+            window.watch(78)
+            window.lookUp()
+            window.requestUnlessOnDisk(0L)
+            window.requestUnlessOnDisk(700 * mb)
+            window.awaitBytesAt(size - mb)
+            val probe = calls.downloads.first { it.offset == size - mb }
+            assertTrue("asked ${probe.limit}", probe.limit in 1..mb)
+            assertEquals(0, calls.deletes.get())
+        } finally {
+            window.close()
+            LowStorageStreams.revoke(78)
+        }
     }
 }

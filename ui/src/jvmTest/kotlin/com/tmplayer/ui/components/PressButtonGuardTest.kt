@@ -8,7 +8,7 @@ import org.junit.Test
 /**
  * MI5: every native filled, tonal and outlined button and every round icon button is one of
  * [PressButton], [PressTonalButton], [PressOutlinedButton] and [PressIconButton], so the press feel
- * (0.97 pills, 0.92 round, 100 ms, no bounce) is one thing and a new screen cannot forget it. A bare
+ * (0.98 pills, 0.92 round, 100 ms, no bounce) is one thing and a new screen cannot forget it. A bare
  * Material `Button(...)`, `OutlinedButton(...)`, `FilledTonalButton(...)` or `IconButton(...)` in the
  * app, the shared screens or the desktop fails. Text buttons are not part of it.
  *
@@ -63,5 +63,21 @@ class PressButtonGuardTest {
         assertTrue("the press versions are fine", offences("PressButton(onClick = a) { }\nPressIconButton(onClick = a) { }").isEmpty())
         assertTrue("a name from elsewhere is not Material's", offences("import androidx.tv.material3.Button as TvButton\nTvButton(onClick = a) { }").isEmpty())
         assertTrue("a text button is not part of it", offences("import androidx.compose.material3.TextButton\nTextButton(onClick = a) { }").isEmpty())
+    }
+
+    /** AN-1a: switches, ticks, radios and chips that can be chosen go through Toggles.kt, so their motion is one. */
+    @Test
+    fun noBareMaterialToggleOutsideTheSharedOnes() {
+        val bare = Regex("""(?<![A-Za-z0-9_])(Switch|Checkbox|TriStateCheckbox|RadioButton|FilterChip)\(""")
+        val skip = setOf("Toggles.kt")
+        val bad = sources().filter { it.name !in skip }.flatMap { f ->
+            val text = f.readText()
+            if (!text.contains("androidx.compose.material3")) return@flatMap emptyList()
+            // The app's Settings has its own private `Switch(`, a drawn one for its rows: only that name is let off there.
+            val own = f.name == "SettingsScreen.kt" && text.contains("private fun Switch(") && !text.contains("import androidx.compose.material3.Switch\n")
+            text.lineSequence().map { it.trim() }.filter { line -> !line.startsWith("*") && !line.startsWith("//") && bare.findAll(line).any { !(own && it.groupValues[1] == "Switch") } }
+                .map { "${f.path}: $it" }.toList()
+        }
+        assertEquals("use TmSwitch, TmCheckbox, TmRadioButton or TmFilterChip:\n" + bad.joinToString("\n"), emptyList<String>(), bad)
     }
 }

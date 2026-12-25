@@ -13,11 +13,11 @@ html[data-form=tv] .episode-list .episode:not(.gap) { padding: calc(var(--dp) * 
 /* An episode the chat lacks. A missing one is a button that wakes up on hover and focus; an upcoming one is no control. */
 .episode-list .episode.gap { align-items: center; gap: 12px; padding: 8px; }
 .episode-list .episode.gap .episode-still, .episode-list .episode.gap .episode-text { opacity: .45; }
-.episode-list .episode.gap:hover .episode-still, .episode-list .episode.gap:hover .episode-text,
 .episode-list .episode.gap:focus-visible .episode-still, .episode-list .episode.gap:focus-visible .episode-text { opacity: 1; }
+@media (hover: hover) { .episode-list .episode.gap:hover .episode-still, .episode-list .episode.gap:hover .episode-text { opacity: 1; } }
 .episode-list .episode.gap { opacity: 1; background: var(--surface); border: 1px solid var(--outline); }
 .episode-list .episode.gap.upcoming { cursor: default; }
-.episode-list .episode.gap.upcoming:hover { background: var(--surface); }
+@media (hover: hover) { .episode-list .episode.gap.upcoming:hover { background: var(--surface); } }
 .episode-list .episode.gap:active { transform: none; }
 .episode-list .episode.gap .episode-code { font-size: 0.75rem; line-height: 1rem; }
 .episode-list .episode.gap .episode-name { color: var(--fg); font-weight: 600; opacity: 1; }
@@ -54,5 +54,5 @@ html[data-form=tv] .episode-list .episode.gap .episode-code { font-size: calc(va
 html[data-form=tv] .episode-list .episode.gap:focus-visible { outline: calc(var(--dp) * 3) solid var(--accent); outline-offset: calc(var(--dp) * 2); }
 
 @media (prefers-reduced-motion: no-preference) {
-  .episode-list .episode.gap .episode-still, .episode-list .episode.gap .episode-text { transition: opacity .15s var(--ease); }
+  .episode-list .episode.gap .episode-still, .episode-list .episode.gap .episode-text { transition: opacity var(--fade-large-in) var(--settle); }
 }

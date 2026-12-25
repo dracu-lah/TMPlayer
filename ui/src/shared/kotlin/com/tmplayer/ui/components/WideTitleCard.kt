@@ -1,5 +1,8 @@
 package com.tmplayer.ui.components
 
+import com.tmplayer.ui.theme.rememberMotion
+import com.tmplayer.data.Effects
+import com.tmplayer.ui.theme.rememberFocusScale
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -23,6 +26,7 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -34,13 +38,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.paint
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -59,14 +63,18 @@ import androidx.compose.ui.unit.isSpecified
 import com.tmplayer.data.Accounts
 import com.tmplayer.data.DeviceForm
 import com.tmplayer.data.HomeThumbs
+import com.tmplayer.data.MediaItem
 import com.tmplayer.data.Td
 import com.tmplayer.data.Thumbnails
+import com.tmplayer.online.LandscapeCard
 import com.tmplayer.online.LogoAnswer
 import com.tmplayer.online.MetaInfo
 import com.tmplayer.online.OnlineMetadata
+import com.tmplayer.ui.online.MetaPicture
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.online.LogoScan
 import com.tmplayer.ui.online.LogoTone
+import com.tmplayer.ui.online.logoSize
 import com.tmplayer.ui.online.scanLogo
 import com.tmplayer.ui.theme.CardSize
 import com.tmplayer.ui.theme.LocalDarkTheme
@@ -99,6 +107,108 @@ private const val BADGE_MAX_FONT_SCALE = 1.3f
 private val CONTAINED_BLUR = 18.dp
 private val PROGRESS_HEIGHT = 3.dp
 
+/** Card shape set to Landscape: films' and shows' cards are 16:9. False (Portrait) by default. */
+val LocalLandscapeCards = staticCompositionLocalOf { false }
+
+/**
+ * A film's or show's picture in a 16:9 card ([LandscapeCard]): the backdrop over the video's own
+ * thumbnail, or a poster fitted whole on a plain ground. Never stretched, never cropped from a
+ * poster. The caller sizes it and lays [LandscapeMark] over it.
+ */
+@Composable
+fun LandscapeArt(
+    meta: MetaInfo?,
+    ownPoster: String?,
+    miniThumbnail: ByteArray?,
+    thumbnailFileId: Int,
+    cover: Cover,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    thumbnailKey: String = "",
+) {
+    BoxWithConstraints(modifier) {
+        val pixels = constraints.maxWidth.takeIf { constraints.hasBoundedWidth } ?: 0
+        val decode = if (pixels in 1..WIDE_CARD_DECODE_WIDTH) pixels else WIDE_CARD_DECODE_WIDTH
+        val backdrop = meta?.backdropUrl
+        val art = LandscapeCard.art(ownPoster, backdrop, miniThumbnail != null || thumbnailFileId != 0, meta?.posterUrl)
+        if (art == LandscapeCard.Art.Poster) {
+            Box(Modifier.fillMaxSize().background(Tone.surfaceHigh)) {
+                MetaPicture(ownPoster?.takeIf { it.isNotBlank() } ?: meta?.posterUrl, Modifier.fillMaxSize(), ContentScale.Fit, maxWidth = decode)
+            }
+        } else {
+            val url = backdrop?.takeIf { art == LandscapeCard.Art.Backdrop }?.let { LandscapeCard.backdropAt(it, pixels) }
+            // A television drops the frame once the backdrop covers it, as [OnlineArt] does.
+            var covered by remember(url) { mutableStateOf(false) }
+            if (!covered) {
+                MediaArt(miniThumbnail, thumbnailFileId, Modifier.fillMaxSize(), thumbnailKey = thumbnailKey) {
+                    GeneratedCover(cover, Modifier.fillMaxSize(), compact = compact, showTitle = false)
+                }
+            }
+            MetaPicture(url, Modifier.fillMaxSize(), maxWidth = decode, onShown = if (Motion.television) ({ covered = true }) else null)
+        }
+    }
+}
+
+/**
+ * The name on a [LandscapeArt] card: the title logo, else the name in type, at the bottom start over
+ * the card's foot shade. [bottomInset] lifts it clear of what the caller draws on the foot.
+ */
+@Composable
+fun LandscapeMark(title: String, meta: MetaInfo?, modifier: Modifier = Modifier, bottomInset: Dp = 0.dp) {
+    BoxWithConstraints(modifier) {
+        val cardW = maxWidth
+        val cardH = maxHeight
+        val logo = rememberWideCardLogo(meta, null, null)
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .fillMaxHeight(Scrims.CARD_FOOT_SHARE)
+                .background(Scrims.cardFoot),
+        )
+        val density = LocalDensity.current
+        val capped = remember(density) { Density(density.density, density.fontScale.coerceAtMost(BADGE_MAX_FONT_SCALE)) }
+        // On a short card at large text two lines of name would run into the top edge: one then.
+        val twoLines = with(capped) { MaterialTheme.typography.titleSmall.lineHeight.toDp() * 2 }
+        val lines = if (twoLines > cardH - bottomInset - CardSize.WideMarkInset - MARK_TOP_ROOM) 1 else 2
+        CompositionLocalProvider(LocalDensity provides capped) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(start = CardSize.WideMarkInset, end = CardSize.WideMarkInset, bottom = CardSize.WideMarkInset + bottomInset),
+                contentAlignment = Alignment.BottomStart,
+            ) {
+                if (logo != null) {
+                    WideCardLogo(
+                        logo = logo.first,
+                        scan = logo.second,
+                        maxWidth = (cardW * CardSize.WideLogoMaxWidthShare).coerceAtLeast(32.dp),
+                        maxHeight = (cardH * CardSize.WideLogoMaxHeightShare).coerceAtLeast(20.dp),
+                        modifier = Modifier.testTag(WIDE_CARD_LOGO_TAG),
+                    )
+                } else if (title.isNotBlank()) {
+                    if (TitleMarkRules.markable(title)) {
+                        TitleMark(title, MarkBox.Card, alignment = Alignment.BottomStart, color = OnArt, maxLines = lines, modifier = Modifier.testTag(WIDE_CARD_TITLE_TAG))
+                    } else {
+                        Text(
+                            title.trim(),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = OnArt,
+                            maxLines = lines,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag(WIDE_CARD_TITLE_TAG),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The least a [LandscapeMark]'s name keeps clear of its card's top edge. */
+private val MARK_TOP_ROOM = 6.dp
+
 /** Which art step a [WideTitleCard] shows: online backdrop/still > video frame > designed cover. */
 enum class WideCardArtStep { Backdrop, Frame, Cover }
 
@@ -128,6 +238,10 @@ fun pickWideCardArtStep(hasBackdrop: Boolean, hasFrame: Boolean): WideCardArtSte
  *   when `> 1`), and [progress] bar.
  * - Platform states: TV [LocalFocusStyle] scale and [focusEdge]; desktop 1.03 inner art hover scale
  *   plus [Tone.hoverOverlay]; touch [pressScale].
+ *
+ * The video's own frame comes only from [video], never from raw bytes or a file id, so no caller
+ * can draw it past [SensitiveGate] (LG7): while an 18+ video is hidden the art is [SensitiveCover],
+ * no picture of it is fetched, and the first press reveals it instead of calling [onClick].
  */
 @Composable
 fun WideTitleCard(
@@ -140,9 +254,7 @@ fun WideTitleCard(
     cover: Cover = remember(title) { CoverArt.of(0L, title) },
     backdropUrl: String? = null,
     backdropBitmap: ImageBitmap? = null,
-    miniThumbnail: ByteArray? = null,
-    thumbnailFileId: Int = 0,
-    thumbnailKey: String = "",
+    video: MediaItem? = null,
     frameBitmap: ImageBitmap? = null,
     meta: MetaInfo? = null,
     logoUrl: String? = null,
@@ -162,19 +274,21 @@ fun WideTitleCard(
     val hovered by interactions.collectIsHoveredAsState()
     val playHaptic = rememberHaptics()
 
-    val outerScale by animateFloatAsState(
-        targetValue = if (tv && focused && motionAllowed) focusScale else 1f,
-        animationSpec = Motion.standard(Motion.Fast),
-        label = "wideCardFocusScale",
-    )
+    val outerScale by rememberFocusScale(tv && focused && motionAllowed, focusScale, "wideCardFocusScale")
     val artHoverScale by animateFloatAsState(
         targetValue = if (desktop && hovered && motionAllowed) CardSize.WideHoverScale else 1f,
-        animationSpec = Motion.standard(Motion.Fast),
+        animationSpec = Motion.enter(Motion.Role.Focus, if (motionAllowed) rememberMotion() else Effects.Off),
         label = "wideCardArtHover",
     )
 
-    val resolvedBackdrop = rememberWideCardBackdrop(backdropUrl, backdropBitmap)
-    val resolvedFrame = rememberWideCardFrame(miniThumbnail, thumbnailFileId, thumbnailKey, frameBitmap, skip = tv && resolvedBackdrop != null)
+    val hidden = video != null && SensitiveGate.hidden(video)
+    val press: () -> Unit = { if (video != null) SensitiveGate.openOrReveal(video, onClick) else onClick() }
+    val resolvedBackdrop = if (hidden) null else rememberWideCardBackdrop(backdropUrl, backdropBitmap)
+    val resolvedFrame = if (hidden) {
+        null
+    } else {
+        rememberWideCardFrame(video?.miniThumbnail, video?.thumbnailFileId ?: 0, video?.id.orEmpty(), frameBitmap, skip = tv && resolvedBackdrop != null)
+    }
     val resolvedLogo = rememberWideCardLogo(meta, logoUrl, logoBitmap)
 
     val activeArt = resolvedBackdrop ?: resolvedFrame
@@ -185,20 +299,22 @@ fun WideTitleCard(
 
     val indication = if (tv) null else LocalIndication.current
     val clickMod = if (onLongClick != null) {
+        // press: on the card below
         Modifier.combinedClickable(
             interactionSource = interactions,
             indication = indication,
             role = Role.Button,
-            onClick = { playHaptic(Haptic.Tap); onClick() },
+            onClick = { playHaptic(Haptic.Tap); press() },
             onLongClickLabel = onLongClickLabel,
             onLongClick = { playHaptic(Haptic.LongPress); onLongClick() },
         )
     } else {
+        // press: on the card below
         Modifier.clickable(
             interactionSource = interactions,
             indication = indication,
             role = Role.Button,
-            onClick = { playHaptic(Haptic.Tap); onClick() },
+            onClick = { playHaptic(Haptic.Tap); press() },
         )
     }
 
@@ -214,7 +330,7 @@ fun WideTitleCard(
                 scaleX = outerScale
                 scaleY = outerScale
             }
-            .then(if (tv) Modifier else Modifier.pressScale(interactions, Micro.PillPressScale))
+            .pressScale(interactions, Micro.PillPressScale)
             .clip(TmShape.Poster)
             .background(Tone.surface)
             .focusEdge(focused, TmShape.Poster)
@@ -228,7 +344,9 @@ fun WideTitleCard(
             scaleY = artHoverScale
         }
 
-        if (activeArt != null) {
+        if (hidden) {
+            SensitiveCover(video?.miniThumbnail, artLayerMod)
+        } else if (activeArt != null) {
             WideCardBitmapLayer(
                 bitmap = activeArt,
                 cover = cover,
@@ -427,30 +545,21 @@ private fun WideCardLogo(
     val top = scan.top.coerceIn(0, (logo.height - 1).coerceAtLeast(0))
     val cropW = scan.width.coerceIn(1, (logo.width - left).coerceAtLeast(1))
     val cropH = scan.height.coerceIn(1, (logo.height - top).coerceAtLeast(1))
-    val ratio = cropW.toFloat() / cropH.coerceAtLeast(1)
     val filter = Thumbnails.drawFilter
     val painter = remember(logo, left, top, cropW, cropH, filter) {
-        BitmapPainter(
-            image = logo,
-            srcOffset = IntOffset(left, top),
-            srcSize = IntSize(cropW, cropH),
-            filterQuality = filter,
-        )
+        com.tmplayer.ui.online.InkPainter(logo, left, top, cropW, cropH, filter)
     }
-    // Card foot scrim is always black, so near-black logos lift to white OnArt in both themes.
-    val tint = if (scan.dark) ColorFilter.tint(OnArt) else null
+    // Card foot scrim is always black, so a logo too dark to read on it is drawn white in both themes.
+    val tint = if (scan.reads(0f)) null else ColorFilter.tint(OnArt)
 
     Box(
         modifier.sizeIn(maxWidth = maxWidth, maxHeight = maxHeight),
         contentAlignment = Alignment.BottomStart,
     ) {
-        Image(
-            painter = painter,
-            contentDescription = null,
-            contentScale = ContentScale.Fit,
-            alignment = Alignment.BottomStart,
-            colorFilter = tint,
-            modifier = Modifier.aspectRatio(ratio, matchHeightConstraintsFirst = maxWidth / maxHeight > ratio),
+        // Not an Image, which clips: the glow round the ink is drawn past the box.
+        Box(
+            Modifier.logoSize(cropW, cropH, maxWidth, maxHeight)
+                .paint(painter, contentScale = ContentScale.Fit, alignment = Alignment.BottomStart, colorFilter = tint),
         )
     }
 }
@@ -538,7 +647,7 @@ private fun rememberWideCardLogo(
     if (explicitBitmap != null) {
         val scan = remember(explicitBitmap) {
             runCatching { scanLogo(explicitBitmap) }
-                .getOrElse { LogoScan(false, false, 0, 0, explicitBitmap.width.coerceAtLeast(1), explicitBitmap.height.coerceAtLeast(1)) }
+                .getOrElse { LogoScan.of(false, false, explicitBitmap.width.coerceAtLeast(1), explicitBitmap.height.coerceAtLeast(1)) }
         }
         return explicitBitmap to scan
     }
@@ -555,13 +664,13 @@ private fun rememberWideCardLogo(
     }
     LaunchedEffect(meta, explicitUrl, online, enabled) {
         if (answer != null || meta == null || online == null || !enabled) return@LaunchedEffect
-        answer = LogoAnswer(withContext(Dispatchers.IO) { runCatching { online.logo(meta) }.getOrNull() })
+        answer = com.tmplayer.ui.online.settledLogo(online, meta)
     }
     val url = if (explicitUrl != null || enabled) answer?.url else null
     var bitmap by remember(url) { mutableStateOf(url?.let { Thumbnails.peekOnline(it, WIDE_CARD_LOGO_PIXELS) }) }
     LaunchedEffect(url, online) {
         if (url == null || bitmap != null || online == null) return@LaunchedEffect
-        bitmap = Thumbnails.online(url, WIDE_CARD_LOGO_PIXELS, alpha = true) { online.image(url) }
+        bitmap = com.tmplayer.ui.online.retried { Thumbnails.online(url, WIDE_CARD_LOGO_PIXELS, alpha = true) { online.image(url) } }
     }
     val shown = bitmap ?: return null
     var scan by remember(url, shown) { mutableStateOf(url?.let { LogoTone.known(it, shown) }) }

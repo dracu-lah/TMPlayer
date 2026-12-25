@@ -1,5 +1,9 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.pressScale
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
@@ -91,6 +95,7 @@ internal fun rememberSeriesWatch(state: ShellState): SeriesWatch {
             point = { progress[SettingsStore.progressKey(it.chatId, it.messageId)] },
             finished = { SettingsStore.progressKey(it.chatId, it.messageId) in watched },
             touchedAt = { times[SettingsStore.progressKey(it.chatId, it.messageId)] },
+            seen = progress.keys + watched.keys,
         )
     }
 }
@@ -157,6 +162,7 @@ internal fun SeriesPoster(
                     Modifier
                 },
             )
+            .pressScale(interaction, Micro.PillPressScale)
             .clickable(interactionSource = interaction, indication = null, role = androidx.compose.ui.semantics.Role.Button, onClick = onOpen)
     if (menu && state != null) {
         val whole = com.tmplayer.ui.browse.rememberWholeSeries(series)
@@ -175,6 +181,7 @@ internal fun SeriesPoster(
         val facts = com.tmplayer.ui.browse.rememberShowRowFacts(series.cover, series.title, summary, progress.watched, progress.total, progress.finished)
         val next = progress.next
         val playNext: (() -> Unit)? = if (state != null && next != null) ({ state.openPlayer(watch.pick(next, progress), startFromBeginning = false) }) else null
+        val playPress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
         com.tmplayer.ui.browse.DetailListRow(
             facts = facts,
             art = { artModifier ->
@@ -186,7 +193,7 @@ internal fun SeriesPoster(
                 .background(if (hovered || focused) Tone.surfaceHigh else androidx.compose.ui.graphics.Color.Transparent)
                 .then(if (focused) Modifier.border(com.tmplayer.ui.theme.Focus.Ring, Tone.accent, MaterialTheme.shapes.medium) else Modifier),
             onPlay = playNext,
-            playModifier = if (playNext != null) Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button) { playNext() } else Modifier,
+            playModifier = if (playNext != null) Modifier.pressScale(playPress).clickable(interactionSource = playPress, indication = androidx.compose.foundation.LocalIndication.current, role = androidx.compose.ui.semantics.Role.Button) { playNext() } else Modifier,
             large = true,
         )
         return
@@ -204,7 +211,9 @@ internal fun SeriesPoster(
             SeriesArt(series, progress, Modifier.fillMaxWidth(), poster = poster, fresh = remember(series, watch) { watch.newEpisodes(series) > 0 })
         }
         // The poster's own lines (see Poster), so a show sits level with the videos beside it.
-        if (poster) {
+        if (poster && com.tmplayer.ui.components.LocalLandscapeCards.current) {
+            // The name is on the art.
+        } else if (poster) {
             Text(series.title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
         } else {
             Text(series.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -240,7 +249,8 @@ internal fun SeriesPage(
     outsideChat: Boolean = true,
 ) {
     // Every episode its chat holds, not only those the screen behind had read.
-    val wholeRead = com.tmplayer.ui.browse.rememberWhole(shown)
+    var checkAgain by remember(shown.key) { androidx.compose.runtime.mutableIntStateOf(0) }
+    val wholeRead = com.tmplayer.ui.browse.rememberWhole(shown, attempt = checkAgain)
     val whole = wholeRead.series
     // Group versions of an episode (issue #43): one row with a versions chip, or a row per version.
     val groupVersions by state.settings.groupEpisodeVersions.collectAsState(initial = true)
@@ -277,7 +287,7 @@ internal fun SeriesPage(
                 onSave = {
                     fixing = false
                     Background.scope.launch {
-                        val fault = runCatching { com.tmplayer.ui.browse.saveFix(state.settings, fixState, state.chatTitleOf(fixItem.chatId).ifBlank { null }) }.getOrNull()
+                        val fault = runCatchingCancellable { com.tmplayer.ui.browse.saveFix(state.settings, fixState, state.chatTitleOf(fixItem.chatId).ifBlank { null }) }.getOrNull()
                         if (fault != null) toast(s.fixOwnSavedNot(com.tmplayer.ui.browse.ownPosterMessage(fault, s)), ToastKind.Error)
                     }
                 },
@@ -287,11 +297,13 @@ internal fun SeriesPage(
         SeriesPanel(
             series = series,
             complete = wholeRead.complete,
+            wholeRead = wholeRead,
+            onCheckAgain = { checkAgain++ },
             watch = watch,
             onFixMatch = if (fixItem != null) ({ fixing = true }) else null,
             versions = if (groupVersions) {
                 remember(picks) {
-                    com.tmplayer.ui.browse.EpisodeVersionChoice(picks) { copy -> scope.launch { val _ = runCatching { state.settings.setCopyPick(copy) } } }
+                    com.tmplayer.ui.browse.EpisodeVersionChoice(picks) { copy -> scope.launch { val _ = runCatchingCancellable { state.settings.setCopyPick(copy) }.logFailure("SeriesViews", "settings.setCopyPick") } }
                 }
             } else {
                 null
@@ -326,13 +338,12 @@ internal fun SeriesPage(
                 scope.launch {
                     val active = OfflineDownloads.active.value
                     val chosen = request.copies { it.id in index || active[it.fileId]?.busy == true }
-                    toast(
-                        if (chosen.isEmpty()) {
-                            s.browseAlreadyDownloaded
-                        } else {
-                            downloadSelected(state.downloads, state.settings, chosen, state.chatTitleOf(chosen.first().chatId), index)
-                        },
-                    )
+                    val said = if (chosen.isEmpty()) {
+                        s.browseAlreadyDownloaded
+                    } else {
+                        downloadSelected(state.downloads, state.settings, chosen, state.chatTitleOf(chosen.first().chatId), index)
+                    }
+                    said?.let { toast(it) }
                 }
             },
             onCancelDownload = { item -> OfflineDownloads.cancel(state.downloads, item.fileId) },

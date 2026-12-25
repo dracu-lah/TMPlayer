@@ -5,11 +5,13 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.runComposeUiTest
@@ -81,9 +83,12 @@ class OfflineHomeTest {
                 }
             }
         }
-        onNodeWithText(L.homeRowOnPhone).assertExists()
+        // The rows come once the watch cache has answered, off the main thread.
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText(L.homeRowOnPhone).fetchSemanticsNodes().isNotEmpty() }
         onAllNodesWithText(L.homeNeedsInternet).assertCountEquals(0)
         val card = hasClickAction() and hasAnyDescendant(hasText("Distant Lights", substring = true))
+        // Under the hero the second row starts below the window, where a lazy list composes nothing.
+        onAllNodes(hasScrollToNodeAction(), useUnmergedTree = true).onFirst().performScrollToNode(card)
         // Space plays a card: on a greyed one it opens the page, and a click does the same.
         onAllNodes(card, useUnmergedTree = true).onFirst().requestFocus()
         onNode(androidx.compose.ui.test.isFocused()).performKeyInput { pressKey(androidx.compose.ui.input.key.Key.Spacebar) }

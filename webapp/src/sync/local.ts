@@ -20,6 +20,8 @@ import { toFile } from './listsFile.ts'
 import {
     REMOVAL_DAYS,
     TITLE_MAX,
+    MAX_CHOSEN,
+    NAME_MAX,
     emptyDoc,
     keyOf,
     tdlibMessageId,
@@ -63,6 +65,8 @@ export interface Lists {
     titleTombs?: { key: string; at: number }[]
     /** The named lists (WP-56): written to the file as the apps write theirs. */
     named?: ListsDoc
+    /** The chats chosen and when; absent while this browser never chose. */
+    chosen?: { all: boolean; ids: number[]; at: number }
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -70,6 +74,8 @@ const PLACEHOLDER = 'Video'
 
 const cut = (title: string) => title.trim().slice(0, TITLE_MAX).trim()
 
+/** "Same video as...": files holding one token are one video (VideoCorrection.same). */
+export const SAME_LINE = /^same=-?\d{1,20}:-?\d{1,20}$/
 const PICK_LINE = /^tmdb=(film|show):\d{1,9}$/
 /** The lines VideoCorrection.encode writes: everything else on a correction is another version's. */
 const KNOWN_LINE = /^(separate|wrong|title=.*|tmdb=(film|show):\d{1,9})$/
@@ -96,6 +102,10 @@ export function withLines(text: string | undefined, change: { pick?: string | nu
 }
 
 /** `text` with the pick line set to `pick` (null: none), the rename and the rest kept. */
+/** The lines of a correction that change how copies are grouped. */
+export const groupingLines = (text: string): string =>
+    text.split(/\r\n|\r|\n/).map((l) => l.trim()).filter((l) => l === 'separate' || l === 'unmerged' || SAME_LINE.test(l)).join('\n')
+
 export const withPick = (text: string | undefined, pick: string | null): string => withLines(text, { pick })
 
 /** The correction's lines without its pick: what is left of a correction once the pick is taken off. */
@@ -105,8 +115,12 @@ export const withoutPick = (text: string) => withPick(text, null)
  * This device's lists as a sync file. `remote` is the file as just read (its titles and the other
  * lines of a correction are kept), `remoteFavourites` its favourites with their times.
  */
-export function collect(lists: Lists, base: Base, remote: SyncDoc, account: number, now: number, appVersion: string): SyncDoc {
+export function collect(lists: Lists, base: Base, remote: SyncDoc, account: number, now: number, appVersion: string, device = ''): SyncDoc {
     const doc = emptyDoc(account)
+    const c = lists.chosen
+    // A choice made before its time was kept is dated 1, so any dated one is newer (SyncDocuments.chatsOf).
+    // The web chooses no folders, so the file's own ride along: a newer choice here never erases them.
+    if (c) doc.chats = { all: c.all, ids: c.ids.slice(0, MAX_CHOSEN), at: c.at > 0 ? c.at : 1, device: device.slice(0, NAME_MAX), folders: remote.chats?.folders ?? [] }
     doc.updatedAt = now
     doc.appVersion = appVersion
     const titles = new Map<string, string>()
@@ -157,6 +171,13 @@ export function collect(lists: Lists, base: Base, remote: SyncDoc, account: numb
     for (const t of lists.tombs) if (t.list === 'resume' || t.list === 'favourite') noted.set(`${t.list}|${t.key}`, t.at)
     for (const key of base.resumeKeys) if (!held.has(key)) removed.push({ list: 'resume', key, at: baseRemovalAt(noted.get(`resume|${key}`), base.at, now) })
     for (const id of base.favourites) if (!starred.has(id)) removed.push({ list: 'favourite', key: String(id), at: baseRemovalAt(noted.get(`favourite|${id}`), base.at, now) })
+    // A noted removal is said again whether or not the last sync held the entry (SyncDocuments.collect).
+    const synced = new Set([...base.resumeKeys.map((k) => `resume|${k}`), ...base.favourites.map((id) => `favourite|${id}`)])
+    for (const t of lists.tombs) {
+        if ((t.list !== 'resume' && t.list !== 'favourite') || !(t.at > 0 && t.at <= now) || !validKey(t.list, t.key) || synced.has(`${t.list}|${t.key}`)) continue
+        if (t.list === 'resume' ? held.has(t.key) : starred.has(Number(t.key))) continue
+        removed.push({ list: t.list, key: t.key, at: t.at })
+    }
 
     // Poster picks and renames are the corrections the web has: each joined to the other lines the file holds for that video.
     const others = new Map(remote.corrections.map((c) => [keyOf(c.chat, c.msg), c] as const))
@@ -233,7 +254,8 @@ export function baseRemovalAt(noted: number | undefined, baseAt: number, now: nu
 
 /** What a merged file writes into this device's lists. Every method is quiet (no removal noted) and keeps the times the file gave. */
 export interface Writer {
-    putResume(r: { chatId: number; messageId: number; position: number; length: number; time: number }): void
+    /** False: removed here after that save, so not written. */
+    putResume(r: { chatId: number; messageId: number; position: number; length: number; time: number }): Promise<boolean | void> | boolean | void
     dropResume(chatId: number, messageId: number): void
     putWatched(chatId: number, messageId: number, time: number): Promise<void> | void
     dropWatched(chatId: number, messageId: number): void
@@ -246,6 +268,8 @@ export interface Writer {
     putPick(chatId: number, messageId: number, pick: Pick | 'none' | null, at: number): void
     /** The video's rename from the file (null: none, the file name reads again), cleaned already. */
     putTitle(chatId: number, messageId: number, title: string | null, at: number): void
+    /** The video's "Not the same video" and "Same video as..." lines from the file, "" for none. */
+    putFix?(chatId: number, messageId: number, lines: string): void
     /** The merged file's named lists (raw): joined into this device's, the lines it lacks read from Telegram. */
     mergeLists?(raw: unknown): Promise<number> | number
 }
@@ -269,7 +293,8 @@ export async function applyLocal(apply: SyncApply, writer: Writer, budget = LATE
     for (const r of apply.resumeIn) {
         const messageId = webMessageId(r.msg)
         if (messageId === null || !(r.positionMs > 0)) continue
-        writer.putResume({ chatId: r.chat, messageId, position: Math.floor(r.positionMs / 1000), length: Math.round(r.durationMs / 1000), time: r.updatedAt })
+        const wrote = await writer.putResume({ chatId: r.chat, messageId, position: Math.floor(r.positionMs / 1000), length: Math.round(r.durationMs / 1000), time: r.updatedAt })
+        if (wrote === false) continue
         resumed.add(keyOf(r.chat, r.msg))
         changes++
     }
@@ -320,6 +345,7 @@ export async function applyLocal(apply: SyncApply, writer: Writer, budget = LATE
         if (messageId === null) continue
         writer.putPick(c.chat, messageId, decodeMatch(c.text), c.at)
         writer.putTitle(c.chat, messageId, titleOf(c.text), c.at)
+        writer.putFix?.(c.chat, messageId, groupingLines(c.text))
         changes++
     }
     for (const key of apply.correctionsOut.keys()) {
@@ -328,6 +354,7 @@ export async function applyLocal(apply: SyncApply, writer: Writer, budget = LATE
         if (messageId === null) continue
         writer.putPick(chat, messageId, null, 0)
         writer.putTitle(chat, messageId, null, 0)
+        writer.putFix?.(chat, messageId, '')
         changes++
     }
     return { changes, resumed, left }

@@ -1,5 +1,7 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.theme.Corner
+import com.tmplayer.ui.components.tvPressScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -202,11 +204,12 @@ internal fun MenuCard(
 internal fun MenuRow(label: String, icon: ImageVector?, detail: String?, onClick: () -> Unit, modifier: Modifier) {
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusVisibleAsState()
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(Corner.Medium)
     Row(
         modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
+            .heightIn(min = if (isTouch()) 52.dp else 56.dp)
+            .tvPressScale(interactions)
             .clip(shape)
             .background(if (focused) Tone.focusFill else androidx.compose.ui.graphics.Color.Transparent)
             .clickable(interactionSource = interactions, indication = androidx.compose.material3.ripple(), role = Role.Button, onClick = onClick)

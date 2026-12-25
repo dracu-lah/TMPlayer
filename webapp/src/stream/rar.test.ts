@@ -2,7 +2,7 @@
 // same layouts). `node --test "src/stream/*.test.ts"` (pnpm test:stream).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { looksLikeRar, MAX_BLOCKS, rarVersion, rarWalk } from './rar.ts'
+import { followVolumes, looksLikeRar, MAX_BLOCKS, rarVersion, rarVolumeNumber, rarWalk, type RarEntry } from './rar.ts'
 import { bestVideo, blockedVideo, blockerOf, type ZipSource } from './zip.ts'
 
 interface Item {
@@ -159,6 +159,27 @@ test('signatures are told apart', () => {
     assert.equal(rarVersion(Uint8Array.of(0x50, 0x4b, 3, 4, 0, 0, 0, 0)), 0)
     assert.equal(rarVersion(new Uint8Array(0)), 0)
     assert.equal(looksLikeRar(Uint8Array.of(0x52, 0x61, 0x72)), false)
+})
+
+test('a volume of another cut with the same inner name is refused', () => {
+    const part = (splitBefore: boolean, splitAfter: boolean, uncompressedSize = 100): RarEntry =>
+        ({ name: 'Release.mkv', method: 0, encrypted: false, compressedSize: splitBefore && splitAfter ? 30 : splitAfter ? 40 : 30, uncompressedSize, dataStart: 10, split: true, splitBefore, splitAfter }) as RarEntry
+    const open = (middle: number) => followVolumes(part(false, true), [[part(false, true)], [part(true, true, middle)], [part(true, false)]], [0, 100, 200], [100, 100, 100])
+    assert.equal(open(100).kind, 'plays')
+    assert.equal(open(105).kind, 'unreadable')
+})
+
+test('a volume number is never read out of garbage', () => {
+    let seed = 11
+    const next = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff
+    const bodies = [new Uint8Array(0), new Uint8Array(64), new Uint8Array(64).fill(0xff)]
+    for (let round = 0; round < 500; round++) bodies.push(Uint8Array.from({ length: Math.floor(next() * 40) }, () => Math.floor(next() * 256)))
+    for (const body of bodies) {
+        for (const head of [body, Uint8Array.from([0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x01, 0x00, ...body]), Uint8Array.from([0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x00, ...body])]) {
+            const n = rarVolumeNumber(head)
+            assert.ok(n === null || (Number.isInteger(n) && n >= 1 && n <= 999))
+        }
+    }
 })
 
 test('random bytes after a signature are unreadable or empty, never a throw', async () => {

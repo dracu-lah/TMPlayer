@@ -9,6 +9,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
@@ -17,6 +18,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.TouchPullRefresh
 import com.tmplayer.data.KidsLock
 import com.tmplayer.data.WorkStatus
@@ -49,6 +52,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -114,6 +118,8 @@ internal fun PhoneBrowse(
     sections: List<BrowseSection>,
     /** The active filter chip on the Chats page, carried into search when opened from its top bar (T2.4). */
     chatFilter: ChatFilter = ChatFilter.All,
+    /** The folder chip chosen there, carried the same way. */
+    chatFolder: Int? = null,
     favourites: Set<Long>,
     downloadCount: Int,
     updateVersion: String?,
@@ -163,11 +169,13 @@ internal fun PhoneBrowse(
         search.setSort(SearchSort.BestMatch)
         search.type("")
     }
+    // Opened from a folder's page: the search keeps to that folder.
+    LaunchedEffect(searchOpen) { if (searchOpen) FolderSearchAsk.take()?.let(search::setFolder) }
     // The filters this device kept, put back once, and kept again as they change.
     LaunchedEffect(search) {
-        val kept = runCatching { settings.searchFilters.first() }.getOrNull()
+        val kept = runCatchingCancellable { settings.searchFilters.first() }.getOrNull()
         if (kept != null && (search.state.value.filters.isDefault || search.state.value.chatsFirst)) search.restoreFilters(kept)
-        search.onFiltersChanged = { chosen -> scope.launch { val _ = runCatching { settings.setSearchFilters(chosen) } } }
+        search.onFiltersChanged = { chosen -> scope.launch { val _ = runCatchingCancellable { settings.setSearchFilters(chosen) }.logFailure("PhoneBrowse", "settings.setSearchFilters") } }
     }
 
     // Back after the process was stopped: the model is new, the saved filters are not.
@@ -266,6 +274,10 @@ internal fun PhoneBrowse(
         null
     }
 
+    // A show held in the results, or the one ticked video's dots.
+    var resultMenu by remember { mutableStateOf<com.tmplayer.data.ResultGroup?>(null) }
+    // The chats page's Unread and Archived chips narrow its search's videos, as on TV and desktop.
+    LaunchedEffect(searchState.chip, chats) { search.setOnlyChats(searchState.chip?.let { com.tmplayer.ui.browse.chipChatsOf(it, chats) }) }
     val openSearch = {
         // Back with the last query, all of it selected, so typing replaces it and the arrow keeps it.
         // Global search from the bar clears any Chats-page scope.
@@ -274,8 +286,10 @@ internal fun PhoneBrowse(
         searchOpen = true
     }
     val currentChatFilter by rememberUpdatedState(chatFilter)
+    val currentChatFolder by rememberUpdatedState(chatFolder)
     val openChatsSearch = {
-        search.setChatsFirst(true, searchChatTypeOf(currentChatFilter))
+        search.setChatsFirst(true, searchChatTypeOf(currentChatFilter), currentChatFilter)
+        currentChatFolder?.let(search::setFolder)
         searchText = searchText.copy(selection = TextRange(0, searchText.text.length))
         searchOpen = true
     }
@@ -299,13 +313,27 @@ internal fun PhoneBrowse(
         selected = tab,
         searchOpen = searchOpen,
         onOpenSearch = openSearch,
+        onCloseSearch = { searchOpen = false; search.setFolder(null) },
         searchScreen = { field ->
+            resultMenu?.let { group ->
+                ResultMenu(
+                    group = group,
+                    watch = watch,
+                    titleOf = { id -> searchState.chats[id]?.title ?: chats.firstOrNull { it.id == id }?.title.orEmpty() },
+                    onPlay = { playCopy(group, it) },
+                    onDetails = { openGroup(group) },
+                    onOpenShow = { openGroup(group) },
+                    onMessage = onMessage,
+                    onDismiss = { resultMenu = null },
+                )
+            }
             PhoneSearchScreen(
+                onResultMenu = { resultMenu = it },
                 state = searchState,
                 text = searchText,
                 onText = { searchText = it },
                 onSubmit = { search.submit(searchText.text) },
-                onClose = { searchOpen = false },
+                onClose = { searchOpen = false; search.setFolder(null) },
                 fieldModifier = field,
                 // The kids lock on the idle page too: its chats, starred chats and Continue watching
                 // only from the chats a child may open, whatever the lists above hand in.
@@ -329,6 +357,8 @@ internal fun PhoneBrowse(
                 onRetryTopics = search::retryTopics,
                 onOpenGroup = openGroup,
                 onPlayCopy = playCopy,
+                seen = watch.seen,
+                onPlayVideo = { onPlayMedia(it, titleOf(it.chatId)) },
                 onResume = onResume,
                 onFilters = search::setFilters,
                 onSort = search::setSort,
@@ -336,6 +366,9 @@ internal fun PhoneBrowse(
                 onRetryMore = search::retryMore,
                 onRetry = search::retry,
                 onSearchOthers = search::searchOtherChats,
+                onFolder = search::setFolder,
+                onClearChip = search::clearChip,
+                onSearchFolderRest = search::searchFolderRest,
                 onWhereToWatch = search::openWhereToWatch,
                 onCloseWhereToWatch = search::closeWhereToWatch,
                 onRetryTitles = search::retryTitles,
@@ -356,33 +389,41 @@ internal fun PhoneBrowse(
         refresh = refreshOf(tab),
     ) {
         val order = remember(sections) { navGroups(sections).flatMap { it.entries }.filterIsInstance<NavEntry.Section>().map { it.section } }
+        val shownMotion = com.tmplayer.ui.theme.rememberMotion()
+        val moves = shownMotion == com.tmplayer.data.Effects.Full
+        // Each page keeps its scroll while another is up: Home after History, opened by a row's See all.
+        val kept = rememberSaveableStateHolder()
         AnimatedContent(
             targetState = tab,
-            // Home and Chats are one pager, swiped between; only leaving it for another page fades.
+            // Home and Chats are one pager, swiped between; leaving it for another page goes sideways too.
             contentKey = { if (swipePage(it) != null) SWIPE_PAGES else it.navSection },
             transitionSpec = {
                 val from = order.indexOf(initialState.navSection)
                 val to = order.indexOf(targetState.navSection)
-                val enter = if (reduced) {
-                    fadeIn(Motion.standard(Motion.Fast))
+                if (reduced || !moves) {
+                    val role = Motion.Role.FadeLarge
+                    fadeIn(Motion.enter(role, shownMotion)) togetherWith fadeOut(Motion.leave(role, shownMotion))
                 } else {
-                    fadeIn(Motion.standard(Motion.Normal)) +
-                        slideInHorizontally(Motion.standard(Motion.Normal)) { width -> (if (to >= from) width else -width) / SLIDE_PART }
+                    // Beside: the whole width, one page leaving as the other comes, on the bar's spring.
+                    val way = if (to >= from) 1 else -1
+                    slideInHorizontally(Motion.highlight(shownMotion)) { width -> way * width } togetherWith
+                        slideOutHorizontally(Motion.highlight(shownMotion)) { width -> -way * width }
                 }
-                enter togetherWith fadeOut(Motion.standard(Motion.Fast))
             },
             label = "phonePage",
         ) { page ->
             val frame: @Composable (BrowseSection) -> Unit = { section ->
-                PhonePageFrame(
-                    section = section,
-                    count = if (section.onChatsPage) 0 else countOf(section),
-                    refresh = refreshOf(section),
-                    refreshing = refreshingOf(section),
-                    refreshStatus = refreshStatusOf(section),
-                    onSearch = if (section.onChatsPage) openChatsSearch else null,
-                    pane = pane,
-                )
+                kept.SaveableStateProvider(BrowseSection.encode(section)) {
+                    PhonePageFrame(
+                        section = section,
+                        count = if (section.onChatsPage) 0 else countOf(section),
+                        refresh = refreshOf(section),
+                        refreshing = refreshingOf(section),
+                        refreshStatus = refreshStatusOf(section),
+                        onSearch = if (section.onChatsPage) openChatsSearch else null,
+                        pane = pane,
+                    )
+                }
             }
             if (swipePage(page) != null) {
                 HomeChatsPager(
@@ -450,13 +491,6 @@ private fun decodeFilters(raw: String): SavedSearchFilters? {
     }.getOrNull()
 }
 
-internal fun searchChatTypeOf(filter: ChatFilter): SearchChatType = when (filter) {
-    ChatFilter.Channels -> SearchChatType.Channels
-    ChatFilter.Groups -> SearchChatType.Groups
-    ChatFilter.People -> SearchChatType.People
-    ChatFilter.All, ChatFilter.Unread, ChatFilter.Archived -> SearchChatType.All
-}
-
 /** Which page of the Home and Chats pager [section] is: 0 for Home, 1 for Chats or a folder, null for neither. */
 internal fun swipePage(section: BrowseSection): Int? = when {
     section.isHome -> HOME_PAGE
@@ -495,6 +529,7 @@ private fun HomeChatsPager(
     page: @Composable (BrowseSection) -> Unit,
 ) {
     val reduced = rememberReducedMotion() || Motion.reduced
+    val shownMotion = com.tmplayer.ui.theme.rememberMotion()
     val pager = rememberPagerState(initialPage = swipePage(tab) ?: HOME_PAGE) { SWIPE_PAGE_COUNT }
     DisposableEffect(pager) {
         onState(pager)
@@ -503,10 +538,8 @@ private fun HomeChatsPager(
     val target = swipePage(tab)
     LaunchedEffect(target) {
         if (target == null || target == pager.currentPage && pager.currentPageOffsetFraction == 0f) return@LaunchedEffect
-        // On the bar's own curve and time rather than the pager's default spring, which is soft
-        // enough at the start that a press seemed to wait before the page moved, and took about
-        // twice as long to settle.
-        if (reduced) pager.scrollToPage(target) else pager.animateScrollToPage(target, animationSpec = Motion.standard(Motion.Normal))
+        // The page and the bar's pill go on one spring ([Motion.highlight]).
+        if (reduced || shownMotion != com.tmplayer.data.Effects.Full) pager.scrollToPage(target) else pager.animateScrollToPage(target, animationSpec = Motion.highlight(shownMotion))
     }
     // The page beside the one on screen is composed a frame later, not in the same frame: coming
     // back from Settings or a chat, the browser is built again, and building Home and Chats at
@@ -757,9 +790,6 @@ private const val SWIPE_PAGE_COUNT = 2
 
 /** The content key of the Home and Chats pager, which a swipe between them does not change. */
 private const val SWIPE_PAGES = "home-chats"
-
-/** How far a page slides in as it fades: a twelfth of the width, a nudge rather than a swipe. */
-private const val SLIDE_PART = 12
 
 /** How long the pull's spinner stays after a pull, as the acknowledgement of it. */
 private const val PULL_ACK_MS = 900L

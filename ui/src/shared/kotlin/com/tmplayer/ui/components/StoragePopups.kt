@@ -186,10 +186,13 @@ private fun StoragePopupHost(onDismiss: () -> Unit, content: @Composable (FocusR
     val first = remember { FocusRequester() }
     val sheet = LocalSheetHost.current?.takeIf { isTouch() }
     if (sheet != null) {
-        sheet.Sheet(onDismiss, false) {
-            CompositionLocalProvider(LocalOnFloating provides true) {
-                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = SHEET_PAD, end = SHEET_PAD, top = SHEET_TOP, bottom = SHEET_PAD)) {
-                    content(first)
+        // The popups end in their own quiet answers ("Not now"), so the sheet adds no Close.
+        CompositionLocalProvider(LocalSheetOwnsClose provides true) {
+            sheet.Sheet(onDismiss, false) {
+                CompositionLocalProvider(LocalOnFloating provides true) {
+                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = SHEET_PAD, end = SHEET_PAD, top = SHEET_TOP, bottom = SHEET_PAD)) {
+                        content(first)
+                    }
                 }
             }
         }

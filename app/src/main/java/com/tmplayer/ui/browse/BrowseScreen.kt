@@ -1,5 +1,24 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.lifecycle.compose.LifecycleStartEffect
+import com.tmplayer.data.DetailAction
+import com.tmplayer.data.runCatchingInterruptible
+import com.tmplayer.ui.theme.DOT_SEPARATOR
+import com.tmplayer.ui.components.origin
+import com.tmplayer.ui.components.rememberPressSink
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.tvPressScale
+import com.tmplayer.ui.components.pressScale
+import com.tmplayer.ui.components.StepList
+import com.tmplayer.ui.components.fromSkeleton
+import com.tmplayer.ui.components.Glide
+import com.tmplayer.ui.components.GlideVisit
+import com.tmplayer.ui.components.arrive
+import com.tmplayer.ui.theme.rememberFocusScale
+import com.tmplayer.ui.components.glideJumps
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.ui.platform.testTag
 import com.tmplayer.ui.theme.focusScale
@@ -16,6 +35,7 @@ import com.tmplayer.ui.components.bringIntoViewMargin
 import com.tmplayer.ui.components.pageKeys
 import com.tmplayer.ui.components.pageTile
 import com.tmplayer.ui.components.dropStaleArrowRepeats
+import com.tmplayer.ui.components.fadingFill
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -156,6 +176,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -179,7 +200,6 @@ import com.tmplayer.ui.components.MenuAction
 import com.tmplayer.ui.components.holdable
 import com.tmplayer.ui.components.AppMark
 import com.tmplayer.ui.i18n.LocalStrings
-import com.tmplayer.ui.components.pressScale
 import kotlinx.coroutines.delay
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.components.TvConfirm
@@ -207,6 +227,9 @@ import com.tmplayer.ui.components.PressButton
 import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.graphics.graphicsLayer
+
+/** The furthest a television tab slides as it arrives. */
+private val TAB_SLIDE = 48.dp
 
 /**
  * What the line under the app bar's title counts.
@@ -306,10 +329,17 @@ internal fun BrowseScreen(
     /** Home's rows, built by [com.tmplayer.data.HomeRows] from what has loaded so far. */
     homeRows: List<HomeRow> = emptyList(),
     homeRowsReady: Boolean = true,
+    /** Hide watched left nothing on Home ([HomeViewModel.allWatched]). */
+    homeAllWatched: Boolean = false,
     /** Home was drawn from last session's saved copy ([HomeViewModel.restored]): see [HomePane]'s fromSaved. */
     homeFromSaved: Boolean = false,
     /** Which of Home's rows Settings has on: the carousel, and every row off for the all-off card. */
     homeLayout: com.tmplayer.data.HomeLayout = com.tmplayer.data.HomeLayout(),
+    /** The carousel's pages as last decided, and the way to keep them ([HomeViewModel.savedHero]). */
+    homeSavedHero: List<String>? = null,
+    onHomeHero: (List<String>) -> Unit = {},
+    /** What My channels' editor lists. */
+    homeChannels: List<ChatSummary> = emptyList(),
     /** Settings, on its Home page. */
     onOpenHomeSettings: () -> Unit = {},
     /** Continue watching videos as Telegram describes them, by progress key, for their pictures. */
@@ -366,6 +396,17 @@ internal fun BrowseScreen(
     val s = LocalStrings.current
     // The lists' page, by the list it opens on ("" for the first); null while it is closed.
     var openList by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val listsAsked by ListsPageRequest.pending.collectAsStateWithLifecycle()
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        ListsPageRequest.hosts++
+        onDispose { ListsPageRequest.hosts-- }
+    }
+    LaunchedEffect(listsAsked) {
+        if (listsAsked) {
+            openList = ""
+            ListsPageRequest.taken()
+        }
+    }
     // An unfinished video wins the landing tab, otherwise Recent, so the first screen is never
     // empty. Those are read from disk after the first frame, so the tab settles once they arrive;
     // an explicit pick always wins. [picked] is hoisted rather than remembered here because
@@ -382,33 +423,10 @@ internal fun BrowseScreen(
         com.tmplayer.PerfReady("browse." + ((tab as? BrowseSection.Tab)?.tab?.name ?: "other"), state is UiState.Content)
     }
     var query by remember { mutableStateOf("") }
-    // What the viewer held OK on. Only ever one at a time, so two nullable slots cover both lists.
-    var chatMenu by remember { mutableStateOf<ChatSummary?>(null) }
-    // The chat being reported to Telegram from its menu (CP35 DM14).
-    var reportingChat by remember { mutableStateOf<ReportTarget?>(null) }
-    // The chat just starred from its menu, whose row's star pops in rather than simply appearing.
-    var justStarred by remember { mutableStateOf<Long?>(null) }
+    // What is held open over the pages: the hold menus and the questions ([BrowseMenus]).
+    val menus = remember { BrowseMenus() }
     // Home's "Choose favourites" (phone): the chat list answers a tap with a star until Done.
     var starMode by rememberSaveable { mutableStateOf(false) }
-    var mediaMenu by remember { mutableStateOf<ResumeRecord?>(null) }
-    var watchedMenu by remember { mutableStateOf<WatchedRecord?>(null) }
-    var laterMenu by remember { mutableStateOf<WatchLaterRecord?>(null) }
-    // A show opened from Watch later, with its chat's name (HX20).
-    var laterShow by remember { mutableStateOf<Pair<com.tmplayer.data.Series, String>?>(null) }
-    // A show card held on Home: its menu, with its chat's name (HX20).
-    var heldShow by remember { mutableStateOf<Pair<com.tmplayer.data.Series, String>?>(null) }
-    // Remove from history on a Continue card, asked first under a remote only: a touch screen
-    // gets Undo instead, which a remote cannot reach.
-    var confirmForget by remember { mutableStateOf<ResumeRecord?>(null) }
-    // History's select mode: the cards ticked, by card key, on the tab it was started on.
-    var selecting by remember { mutableStateOf(false) }
-    var ticked by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var confirmRemoveTicked by remember { mutableStateOf(false) }
-    // Leaving select mode under a remote puts it back on the list's first card: the bar it stood
-    // on goes with the mode.
-    var listRefocus by remember { mutableStateOf(0) }
-    val historyRemoval = rememberHistoryRemoval()
-    var confirmClearFavorites by remember { mutableStateOf(false) }
     // The video whose detail panel is open, with its chat's name, from Home or the search, over
     // the pages "More like this" was taken from, so Back walks back through them.
     val details = rememberDetailBackStack<Pair<MediaItem, String>>(itemOf = { it.first }, labelOf = { it.second }, rebuild = { item, chat -> item to chat })
@@ -426,7 +444,7 @@ internal fun BrowseScreen(
                 ) as T
         },
     )
-    val searchState by search.state.collectAsState()
+    val searchStateHolder = search.state.collectAsState()
     // Back online: a search that could only list this device's videos asks Telegram again, as
     // the desktop's does, rather than saying "offline" until the viewer types something new.
     val searchConnected by com.tmplayer.data.Td.connected.collectAsState()
@@ -443,8 +461,7 @@ internal fun BrowseScreen(
     // "Keep my place on all my devices?", asked once at the end of Home (FQ12).
     val keepPlaceCard = rememberKeepPlaceCardState(remember(panelContext) { SettingsStore(panelContext) }, eligible = homeRowsReady, say = onMessage)
     // A hold, the info key or a right click: the quick menu, which leads to the page by Details.
-    var held by remember { mutableStateOf<Pair<MediaItem, String>?>(null) }
-    val holdMedia: (MediaItem, String) -> Unit = { item, title -> held = item to title }
+    val holdMedia: (MediaItem, String) -> Unit = { item, title -> menus.held = item to title }
     val showDetail: (MediaItem, String) -> Unit = { item, title -> details.open(item to title) }
     // A tap or OK on a video opens its page first, as a streaming app's title does, unless
     // Settings says to play at once; the page is then still a hold and Details away.
@@ -468,7 +485,7 @@ internal fun BrowseScreen(
     // longer reads as an episode falls back to that video.
     val openLater: (WatchLaterRecord) -> Unit = { record ->
         val stub = record.stubSeries()
-        if (stub != null) laterShow = stub to record.chatTitle else openLaterVideo(record)
+        if (stub != null) menus.laterShow = stub to record.chatTitle else openLaterVideo(record)
     }
     // The Watched list opens the page (a watched video has no place to resume from); Continue
     // watching plays at once since PL-2 (2026-11-15), reversing the 2026-10-23 rule that the two
@@ -490,20 +507,1477 @@ internal fun BrowseScreen(
         .collectAsState(initial = ChatPageChoice())
     val chatFilter = chatChoice.filter
     // The folder chip chosen, while Telegram still has that folder.
-    val chatFolder = chatChoice.folderIn(folders)
+    val chatFolder = chatChoice.folderIn(folders.filterNot { it.id in com.tmplayer.ui.browse.HiddenFolders.ids })
     val chatSort by remember(browseSettings) { browseSettings.chatSort.map(ChatSort::decode) }
         .collectAsState(initial = ChatSort.Recent)
     val historyTab by remember(browseSettings) { browseSettings.historyTab.map(HistoryTab::decode) }
         .collectAsState(initial = HistoryTab.Continue)
-    val pickChatChip: (ChatPageChoice) -> Unit = { panelScope.launch { browseSettings.setChatFilter(it.key) } }
+    val pickChatChip: (ChatPageChoice) -> Unit = {
+        // Chosen on Chats: Back no longer leads to the folder's tile on Home.
+        HomeFolderReturn.opened = null
+        panelScope.launch { browseSettings.setChatFilter(it.key) }
+    }
     val pickFilter: (ChatFilter) -> Unit = { pickChatChip(ChatPageChoice(it)) }
     val pickSort: (ChatSort) -> Unit = { panelScope.launch { browseSettings.setChatSort(it.name) } }
     val pickHistory: (HistoryTab) -> Unit = { panelScope.launch { browseSettings.setHistoryTab(it.name) } }
+    // History's lists, their ticks and their clears.
+    val history = rememberHistoryPage(historyTab, tab, continueWatching, watchLater, watchedHistory, browseSettings, panelScope)
+    val pickHistorySort: (ChatSort) -> Unit = { panelScope.launch { browseSettings.setHistorySort(it.name) } }
+    val touchHere = !FormFactor.isTv(LocalContext.current)
+    // One question decides the whole shape of this screen: a permanent rail beside the listing on
+    // a television, a drawer behind a hamburger on a phone. Everything below the chrome is the
+    // same composition either way, told only how much room it has and how far in it may start.
+    val touch = !FormFactor.isTv(LocalContext.current)
+    // The phone's lists run under the floating bar (TouchNav) and the navigation bar, and end
+    // clear of both.
+    val navigationBar = with(androidx.compose.ui.platform.LocalDensity.current) {
+        WindowInsets.navigationBars.getBottom(this).toDp()
+    }
+    val insets = if (touch) {
+        TouchInsets.clearing(navigationBar + touchShellClearance(withActions = true, rail = LocalTouchRail.current) + com.tmplayer.ui.components.LocalBannerRoom.current)
+    } else {
+        TvInsets
+    }
+
+    // While a chip has the remote's focus, a list that changes under it (because OK picked that
+    // chip) must not pull focus down to its first row: the viewer is still choosing.
+    var chipsFocused by remember { mutableStateOf(false) }
+    // Nor while the remote is on the television's top bar: picking a page there keeps it there.
+    val tvBarFocused = remember { mutableStateOf(false) }
+    var tvBarHasFocus by tvBarFocused
+    // Home's carousel Play: Down from the TV top bar lands there at once, with nothing scrolled,
+    // while the carousel is on screen.
+    val tvPlayFocus = remember { FocusRequester() }
+    // Nor while the viewer is on the search line (D1): each typed letter changes the list's first
+    // chat, and pulling the focus to that row closed the keyboard after one letter.
+    var searchRowFocused by remember { mutableStateOf(false) }
+    // Nor while it is on the Chats page's folder rail, where OK changes the list beside it.
+    var railFocused by remember { mutableStateOf(false) }
+    val listMayTakeFocus: () -> Boolean = { !chipsFocused && !tvBarHasFocus && !searchRowFocused && !railFocused }
+    // The folders the Chats page offers. With any of them the five filters fold into one chip, and
+    // a television lists the folders down a rail rather than along the chips (FD-F).
+    val shownFolders = com.tmplayer.ui.browse.chipFolders(folders, com.tmplayer.ui.browse.HiddenFolders.ids)
+    // The Chats page's chips: the order, All chats, the viewer's Telegram folders, then TMPlayer's
+    // own filters (chatPageChips). A folder chip narrows the chats this page lists to that folder.
+    val chatChips: @Composable (BrowseSection, BrowseInsets) -> Unit = { section, insets ->
+        val marks = com.tmplayer.ui.components.rememberFolderMarks(remember(folders) { com.tmplayer.ui.browse.chipFolders(folders) }, homeLayout.folderMarks)
+        if (section.isChats && shownFolders.isNotEmpty()) {
+            FoldedChatChips(
+                folders = shownFolders,
+                marks = marks,
+                choice = ChatPageChoice(chatFilter, chatFolder),
+                sort = chatSort,
+                insets = insets,
+                onFocus = { chipsFocused = it },
+                onSort = pickSort,
+                onPick = {
+                    pickChatChip(it)
+                    onPickTab(BrowseSection.of(BrowseTab.Chats))
+                },
+            )
+        } else ChipRow(
+            insets = insets,
+            onFocus = { chipsFocused = it },
+            chips = buildList {
+                if (section.isChats) {
+                    add(
+                        ChipSpec(
+                            key = SORT_CHIP,
+                            label = chatSort.label,
+                            icon = chatSort.icon,
+                            selected = false,
+                            description = s.browseSortBy(chatSort.label),
+                        ) { pickSort(chatSort.toggled) },
+                    )
+                }
+                chatPageChips(folders).forEach { chip ->
+                    add(
+                        ChipSpec(
+                            chip.key,
+                            chip.label,
+                            chip.icon,
+                            selected = chip.isSelected(section.isChats, chatFilter, chatFolder),
+                            mark = (chip as? com.tmplayer.ui.browse.ChatPageChip.Folder)?.let { marks[it.folder.id] },
+                        ) {
+                            pickChatChip(chip.choice)
+                            onPickTab(BrowseSection.of(BrowseTab.Chats))
+                        },
+                    )
+                }
+            },
+        )
+    }
+    val historyChips: @Composable () -> Unit = {
+        ChipRow(
+            insets = insets,
+            onFocus = { chipsFocused = it },
+            chips = buildList {
+                // The lists' order first, as the Chats page has its own: Recent or A to Z.
+                add(
+                    ChipSpec(
+                        key = SORT_CHIP,
+                        label = history.sort.label,
+                        icon = history.sort.icon,
+                        selected = false,
+                        description = s.browseSortBy(history.sort.label),
+                    ) { pickHistorySort(history.sort.toggled) },
+                )
+                HistoryTab.entries.forEach { entry ->
+                    add(ChipSpec(entry.name, entry.label, entry.icon, selected = entry == historyTab) { pickHistory(entry) })
+                }
+            },
+        )
+    }
+
+    // The bar that stands in for History's chips while cards are being ticked.
+    val historySelectionBar: @Composable () -> Unit = {
+        HistorySelectionBar(
+            count = history.tickedShown.size,
+            all = history.tickedShown.size == history.shownKeys.size,
+            insets = insets,
+            removeLabel = s.browseRemoveCount(history.tickedShown.size),
+            onSelectAll = { history.marks.ticked = history.shownKeys },
+            onSelectNone = { history.marks.ticked = emptySet() },
+            onRemove = history.askRemoveTicked,
+            onDone = history.leaveSelecting,
+            onMore = history.tickedShown.singleOrNull()?.takeIf { touchHere }?.let { key ->
+                {
+                    when (historyTab) {
+                        HistoryTab.Continue -> menus.mediaMenu = history.continuing.firstOrNull { SettingsStore.progressKey(it.chatId, it.messageId) == key }
+                        HistoryTab.Watched -> menus.watchedMenu = history.watchedShown.firstOrNull { it.key == key }
+                        HistoryTab.WatchLater -> menus.laterMenu = history.laterShown.firstOrNull { it.id == key }
+                    }
+                }
+            },
+        )
+    }
+
+    // The chat the television's list was left for is put back only on the way back from it: a
+    // page with no chat list in between (Home, History) means the viewer moved on.
+    LaunchedEffect(tab) { if (tab.isHome || tab.listsVideos) ChatListReturn.forget() }
+    // A folder chip reads its folder's members while it is the one shown, as Add chats does (HX29).
+    ChatPageFolderReads(active = tab.isChats && chatFolder != null, folderIds = folders.map { it.id }, onWant = onFolderMembers)
+    ChatOrderOnScreen(tab.onChatsPage)
+    val goToChats: () -> Unit = {
+        pickFilter(ChatFilter.All)
+        onPickTab(BrowseSection.of(BrowseTab.Chats))
+        query = ""
+    }
+    // A phone's Back on any section but Home goes to a page of the browser, never out of the app.
+    // History, Favourites and Saved go back to Home or the chat list, whichever they were opened
+    // from; one opened from another of the three keeps that answer, so two never loop. First
+    // composed, so the star mode, a folder, select mode, the search and a sheet all come before it.
+    var openedFrom by rememberSaveable { mutableStateOf("") }
+    var sectionSeen by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(tab) {
+        val key = BrowseSection.encode(tab)
+        if (sectionSeen == key) return@LaunchedEffect
+        val before = BrowseSection.decode(sectionSeen)
+        if (before != null && (before.isHome || before.onChatsPage)) openedFrom = sectionSeen
+        sectionSeen = key
+    }
+    BackHandler(enabled = isTouch() && !tab.isHome) {
+        val back = if (tab.onChatsPage) null else BrowseSection.decode(openedFrom)
+        onPickTab(back ?: BrowseSection.of(BrowseTab.Home))
+        query = ""
+    }
+    // Star mode lives on the chat list: leaving it (another tab, a folder) ends the mode, and Back does.
+    LaunchedEffect(tab) { if (!tab.isChats) starMode = false }
+    BackHandler(enabled = starMode) { starMode = false }
+    // A folder opened from Home stays Home's only while Chats stands on it.
+    LaunchedEffect(tab) { if (!tab.onChatsPage) HomeFolderReturn.opened = null }
+    val backToFolderTile: () -> Unit = {
+        HomeFolderReturn.back()
+        onPickTab(BrowseSection.of(BrowseTab.Home))
+        query = ""
+    }
+    val fromHomeFolder = tab.onChatsPage && HomeFolderReturn.opened != null && !starMode
+    // A television's is under its bar's handlers, which would otherwise take it first.
+    BackHandler(enabled = fromHomeFolder && isTouch()) { backToFolderTile() }
+    // Home does not wait for the chat list (HX8): with rows of its own (its cached copy, its starred
+    // and found chats) it is drawn, under the TV's bar, while the list is still on its way.
+    val savedHomeDrawn = state is UiState.Loading && homeRows.isNotEmpty()
+    val paneOf: @Composable (BrowseSection) -> Unit = { tab ->
+        val showsContinue = tab.listsVideos && historyTab == HistoryTab.Continue
+        val showsWatched = tab.listsVideos && historyTab == HistoryTab.Watched
+        val showsWatchLater = tab.listsVideos && historyTab == HistoryTab.WatchLater
+        // The loader held over a cold start waits for Home only (HomeFirstPaint): another tab, an
+        // error or an empty list has nothing more on its way, so it goes at once.
+        val homeComing = tab.isHome && (state is UiState.Loading || state is UiState.Content)
+        LaunchedEffect(homeComing) { if (!homeComing) HomeFirstPaint.markReady() }
+        val paneState = if (tab.isHome && savedHomeDrawn) UiState.Content(BrowseData(emptyList(), account)) else state
+        androidx.compose.runtime.CompositionLocalProvider(LocalJustStarred provides menus.justStarred) {
+        StateScaffold(
+            paneState,
+            onRetry = onRetry,
+            loading = { ChatListSkeleton(columns = if (touch) 1 else TV_CHAT_COLUMNS) },
+            // "No chats yet" offers Refresh: the list may still be on its way after a sign in.
+            // "No chats added" offers Choose chats: the picker, not a reload that finds the same empty list.
+            onAction = { action -> action.runOnChatsList(onRetry) },
+        ) { data ->
+            val visible = rememberFilteredChats(data.chatsFor(tab), tab, favorites, query, chatFilter, chatSort, chatFolder)
+
+            // The signed in account, for the picture in the heading's top right corner.
+            val headerAccount = data.account ?: account
+            Column(Modifier.fillMaxSize()) {
+                    if (tab.isHome) {
+                        val titles = remember(data.withStarred) { data.withStarred.associate { it.id to it.title } }
+                        // A show card held on Home opens its menu (HX20), drawn below with the other menus.
+                        // Home's thumbnails are kept on the disk for the next cold start (HomeThumbs, SP1).
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            LocalSeriesHold provides { show -> menus.heldShow = show to titles[show.cover.chatId].orEmpty() },
+                            com.tmplayer.ui.components.LocalKeepThumbnails provides true,
+                        ) {
+                        Box(Modifier.fillMaxSize()) {
+                            // Offline (R4): the rows as an offline Home draws them, and the cards' greying.
+                            val editContext = LocalContext.current
+                            val editSettings = remember(editContext) { SettingsStore(editContext.applicationContext) }
+                            com.tmplayer.ui.components.TvHomeNameField {
+                            HomeEditHost(
+                                settings = editSettings,
+                                channels = homeChannels,
+                                layout = homeLayout,
+                                onEditHome = onOpenHomeSettings,
+                                undoToast = com.tmplayer.ui.components.rememberActionToast().takeIf { touch },
+                                remote = !touch,
+                                onPlay = onPlayMedia,
+                                finished = homeWatch.finished,
+                                onOpenFolder = FolderPageRequest::ask,
+                            ) {
+                            OfflineHomeScope(homeRows) { shownRows ->
+                            HomePane(
+                                layout = homeLayout,
+                                savedHero = homeSavedHero,
+                                onHero = onHomeHero,
+                                rows = shownRows,
+                                rowsReady = homeRowsReady,
+                                allWatched = homeAllWatched,
+                                fromSaved = homeFromSaved,
+                                carouselOn = homeLayout.carousel,
+                                allOff = homeLayout.allOff,
+                                onOpenHomeSettings = onOpenHomeSettings,
+                                watch = homeWatch,
+                                art = homeArt,
+                                chatTitle = { titles[it].orEmpty() },
+                                start = insets.start,
+                                // The safe area the page leaves to Home on a television (see the pane's column).
+                                end = if (touch) insets.end else Tv.SafeH,
+                                bottom = insets.bottom,
+                                onRowShown = onHomeRowShown,
+                                onRowSeen = onHomeRowSeen,
+                                onRowLeft = onHomeRowLeft,
+                                onArtWanted = onHomeArtWanted,
+                                feedOf = homeFeedOf,
+                                onResume = openResume,
+                                onPlay = openMedia,
+                                onPlayNow = onPlayMedia,
+                                onDetails = showDetail,
+                                onHoldMedia = holdMedia,
+                                onSeeContinue = {
+                                    pickHistory(HistoryTab.Continue)
+                                    onPickTab(BrowseSection.of(BrowseTab.History))
+                                    query = ""
+                                },
+                                onOpenChat = { id -> data.withStarred.firstOrNull { it.id == id }?.let(onOpenChat) },
+                                onOpenFolder = FolderPageRequest::ask,
+                                // Starred chats get a row each under Recently added (2026-10-23), so
+                                // with none the hint says how to add them; only once the rows are
+                                // built, since it flashed up while they were still coming in.
+                                noFavourites = favorites.isEmpty() && homeRowsReady && homeLayout.starredRows,
+                                onChooseFavourites = if (touch) {
+                                    {
+                                        starMode = true
+                                        goToChats()
+                                    }
+                                } else {
+                                    null
+                                },
+                                keepPlace = keepPlaceCard,
+                                onOpenSection = { onPickTab(it); query = "" },
+                                onOpenWatchLater = openLater,
+                                onLaterArtWanted = onHomeLaterArtWanted,
+                                mayTakeFocus = listMayTakeFocus,
+                                tvPlayFocus = tvPlayFocus,
+                                onSeeList = { openList = it },
+                                onSeeWatchLater = {
+                                    pickHistory(HistoryTab.WatchLater)
+                                    onPickTab(BrowseSection.of(BrowseTab.History))
+                                    query = ""
+                                },
+                                onDownloadSeason = if (onDownloadMedia != null) null else { request ->
+                                    panelScope.launch {
+                                        queueSeason(panelContext, SettingsStore(panelContext), request, byPress = true) { titles[it.chatId].orEmpty() }?.let(onMessage)
+                                    }
+                                },
+                                // The heading stands on the carousel's picture, as the phone's
+                                // status bar does, and scrolls away with it.
+                                // Room for the television's top bar, which stands over the carousel's picture.
+                                tvHeader = if (touch) null else { _ -> Spacer(Modifier.fillMaxWidth().height(TV_BAR_HEIGHT)) },
+                                // Rows that failed or are slow are said in Home's foot (WP-93, LS-06).
+                                work = homeStatus,
+                                stalled = homeStalled,
+                                onRetryRows = onRetryHomeRows,
+                                onRefresh = onRefreshHome,
+                                topNotice = homeNotice,
+                            )
+                            }
+                            }
+                            }
+                        }
+                        }
+                    } else if (tab.listsVideos) {
+                        // One branch for both tabs, so the chip row stays the same composition when
+                        // OK switches tab and the remote's focus stays on the chip it pressed.
+                        // On a phone the heading, the count and the actions live in the app bar, so
+                        // the content area starts with the content.
+                        if (!touch) {
+                            val historyActions: @Composable () -> Unit = {
+                                // The named lists (HX43) sit beside History's own: the same kind of keeping.
+                                if (listsStore != null) HeaderAction(label = s.listsOpen, icon = TmIcons.List, onClick = { openList = "" })
+                                // No Refresh here: History is read off this device and cannot be
+                                // behind, so the button would be one that visibly does nothing.
+                                if (history.shownKeys.isNotEmpty()) {
+                                    // Icons alone (named under them in focus), so no chip gives way to them.
+                                    HeaderAction(label = s.browseSelect, icon = TmIcons.Checklist, onClick = { history.startSelecting(null) }, showLabel = false)
+                                    HeaderAction(
+                                        label = if (showsWatchLater) s.browseClearWatchLater else s.browseClearHistory,
+                                        icon = TmIcons.Delete,
+                                        onClick = history.askClear,
+                                        showLabel = false,
+                                    )
+                                }
+                            }
+                            // No heading under the top bar, which already names the page: the chips
+                            // lead, and the page's own buttons close their line.
+                            if (history.marks.selecting) historySelectionBar() else Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.weight(1f)) { historyChips() }
+                                Row(
+                                    Modifier.padding(start = 12.dp, end = insets.end),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) { historyActions() }
+                            }
+                        } else if (history.marks.selecting) {
+                            historySelectionBar()
+                        } else {
+                            historyChips()
+                        }
+                        val tickedOrNull = if (history.marks.selecting) history.tickedShown else null
+                        if (showsContinue) {
+                            if (history.continuing.isEmpty()) {
+                                EmptyTab(tab, query = "", history = HistoryTab.Continue, onGoToChats = goToChats)
+                            } else {
+                                ContinueSection(
+                                    records = history.continuing,
+                                    byName = history.sort == ChatSort.Name,
+                                    insets = insets,
+                                    autoFocus = !touch,
+                                    mayTakeFocus = listMayTakeFocus,
+                                    pageOpen = details.top != null,
+                                    text = { it.cardText() },
+                                    onResume = openResume,
+                                    // On a phone a hold ticks and the bar's dots open the menu (UX-A).
+                                    onHold = { if (touchHere) history.startSelecting(SettingsStore.progressKey(it.chatId, it.messageId)) else menus.mediaMenu = it },
+                                    dayOf = { it.updatedAt },
+                                    ticked = tickedOrNull,
+                                    onTick = { history.tick(SettingsStore.progressKey(it.chatId, it.messageId)) },
+                                    refocusSignal = history.marks.listRefocus,
+                                )
+                            }
+                        } else if (showsWatchLater) {
+                            if (watchLater.isEmpty()) {
+                                EmptyTab(tab, query = "", history = HistoryTab.WatchLater, onGoToChats = goToChats)
+                            } else {
+                                ContinueSection(
+                                    records = history.laterShown,
+                                    byName = history.sort == ChatSort.Name,
+                                    text = { it.cardText() },
+                                    insets = insets,
+                                    autoFocus = !touch,
+                                    mayTakeFocus = listMayTakeFocus,
+                                    pageOpen = details.top != null,
+                                    onResume = openLater,
+                                    onHold = { if (touchHere) history.startSelecting(it.id) else menus.laterMenu = it },
+                                    ticked = tickedOrNull,
+                                    onTick = { history.tick(it.id) },
+                                    refocusSignal = history.marks.listRefocus,
+                                )
+                            }
+                        } else {
+                            if (watchedHistory.isEmpty()) {
+                                EmptyTab(tab, query = "", history = HistoryTab.Watched, onGoToChats = goToChats)
+                            } else {
+                                // Read once per visit rather than ticking: "5 minutes ago" going
+                                // stale while the tab is open is harmless, and a clock here would
+                                // recompose every card each minute for it.
+                                val now = remember(watchedHistory) { System.currentTimeMillis() }
+                                ContinueSection(
+                                    records = history.watchedShown,
+                                    byName = history.sort == ChatSort.Name,
+                                    text = { it.cardText(now) },
+                                    insets = insets,
+                                    autoFocus = !touch,
+                                    mayTakeFocus = listMayTakeFocus,
+                                    pageOpen = details.top != null,
+                                    onResume = openWatched,
+                                    onHold = { if (touchHere) history.startSelecting(it.key) else menus.watchedMenu = it },
+                                    dayOf = { it.watchedAt },
+                                    dayText = { record, day -> record.cardText(now, day) },
+                                    ticked = tickedOrNull,
+                                    onTick = { history.tick(it.key) },
+                                    refocusSignal = history.marks.listRefocus,
+                                )
+                            }
+                        }
+                    } else {
+                        val rail = !touch && tab.onChatsPage && shownFolders.isNotEmpty()
+                        val railChosen = remember { FocusRequester() }
+                        val listFirst = remember { FocusRequester() }
+                        // Folders that arrive, or go, with the remote on the chips or the rail hand it
+                        // on; anywhere else it stays where it stands.
+                        val chipsHeld = remember(rail) { chipsFocused }
+                        val railHeld = remember(rail) { railFocused }
+                        LaunchedEffect(rail) {
+                            if (rail && chipsHeld) {
+                                chipsFocused = false
+                                withFrameNanos { }
+                                val _ = runCatching { railChosen.requestFocus() }
+                            } else if (!rail && railHeld) {
+                                railFocused = false
+                                withFrameNanos { }
+                                val _ = runCatching { listFirst.requestFocus() }
+                            }
+                        }
+                        // A folder opened from the rail: the remote goes to its first chat once listed.
+                        var entering by remember { mutableStateOf<ChatPageChoice?>(null) }
+                        LaunchedEffect(entering, chatChoice) {
+                            if (entering == null || entering != chatChoice) return@LaunchedEffect
+                            repeat(2) { withFrameNanos { } }
+                            val _ = runCatching { listFirst.requestFocus() }
+                            entering = null
+                        }
+                        val outer = insets
+                        val largeText = LocalDensity.current.fontScale >= RAIL_LARGE_TEXT
+                        Row(Modifier.fillMaxSize()) {
+                            if (rail) {
+                                ChatRail(
+                                    folders = shownFolders,
+                                    chats = data.chatsFor(tab),
+                                    choices = homeLayout.folderMarks,
+                                    folderStatus = folderStatus,
+                                    chosen = chatFolder,
+                                    chosenFocus = railChosen,
+                                    modifier = Modifier
+                                        .padding(start = outer.start, top = 4.dp, bottom = outer.bottom)
+                                        .onFocusChanged { railFocused = it.hasFocus },
+                                    onOpen = { id ->
+                                        if (id != chatFolder) {
+                                            val next = ChatPageChoice(chatFilter, id)
+                                            entering = next
+                                            pickChatChip(next)
+                                            true
+                                        } else if (visible.isNotEmpty()) {
+                                            runCatching { listFirst.requestFocus() }.isSuccess
+                                        } else {
+                                            // Nothing listed: the key goes on to the page's own button.
+                                            false
+                                        }
+                                    },
+                                )
+                            }
+                            Column(Modifier.weight(1f).fillMaxHeight()) {
+                                val insets = if (rail) BrowseInsets(RAIL_GAP, outer.end, outer.top, outer.bottom) else outer
+                                if (!touch) {
+                                    val chatActions: @Composable () -> Unit = {
+                                        // Refresh is in the account's menu on the top bar.
+                                        // Stars are added one at a time from a menu, so the only way back
+                                        // from a tab full of them is here, beside the tab they fill.
+                                        if (tab == BrowseSection.of(BrowseTab.Favorites) && favorites.isNotEmpty()) {
+                                            HeaderAction(
+                                                label = s.browseClearFavourites,
+                                                icon = TmIcons.Close,
+                                                onClick = { menus.confirmClearFavorites = true },
+                                            )
+                                        }
+                                    }
+                                    // The top bar names the page; the search line carries its buttons.
+                                    Spacer(Modifier.height(4.dp))
+                                    SearchRow(query = query, placeholder = if (tab.onChatsPage) s.searchAllChats else s.browseSearchChats, insets = insets, onQuery = { query = it }, actions = chatActions.takeIf { tab == BrowseSection.of(BrowseTab.Favorites) && favorites.isNotEmpty() }, onFocusChange = { searchRowFocused = it })
+                                    Spacer(Modifier.height(if (tab.onChatsPage) 4.dp else 20.dp))
+                                }
+                                // Up from the top of the list reaches the chips, and Up again the search.
+                                if (tab.onChatsPage) chatChips(tab, insets)
+
+                                // The Chats page's words find videos too, under the chats (CH-1). A phone's
+                                // Chats search is the search page itself.
+                                val videos = if (!touch && tab.onChatsPage) {
+                                    tvChatsVideoRows(
+                                        query = query,
+                                        filter = chatFilter,
+                                        folder = chatFolder,
+                                        source = videoSearch,
+                                        onSearched = onSearched,
+                                        chats = data.chats,
+                                        watch = homeWatch,
+                                        pageOpen = details.top != null || menus.held != null,
+                                        onOpenMedia = openMedia,
+                                        onPlayMedia = onPlayMedia,
+                                        onOpenChat = onOpenChat,
+                                        onMessage = onMessage,
+                                        onDownloadSeason = downloadFromSearch,
+                                    )
+                                } else {
+                                    emptyList()
+                                }
+
+                                if (visible.isEmpty() && videos.isEmpty()) {
+                                    // A filter that leaves nothing of a folder says the filter's words, not that the folder is empty.
+                                    val filteredOut = chatFolder != null && chatFilter != ChatFilter.All && data.chats.any { chatFolder in it.folderIds }
+                                    // Beside the rail, an empty folder's button waits to be walked to rather
+                                    // than taking the remote off the rail or the pills.
+                                    val emptyTakesFocus = remember(rail, chatFolder, chatFilter) { !rail || (!railFocused && !chipsFocused) }
+                                    EmptyTab(
+                                        tab,
+                                        query,
+                                        chatFilter,
+                                        folderRead = chatFolder?.takeUnless { filteredOut }?.let { folderStatus.read(it) },
+                                        noneAdded = rememberFolderNoneAdded(chatFolder.takeUnless { filteredOut }),
+                                        chats = data.chatsFor(tab),
+                                        onRetryFolders = onRetryFolders,
+                                        onGoToChats = goToChats,
+                                        takeFocus = emptyTakesFocus,
+                                        paging = chatPaging,
+                                        onMoreChats = onMoreChats,
+                                    )
+                                } else {
+                                    // A first run's chat list says how to get a first video in (CP42).
+                                    if (query.isBlank() && tab != BrowseSection.of(BrowseTab.Saved)) {
+                                        FirstVideoTip(
+                                            // Nor for an account whose chats already have videos, which Home's rows show.
+                                            nothingPlayed = continueWatching.isEmpty() && watchedHistory.isEmpty() && homeRowsReady && homeRows.none { it.hasVideos() },
+                                            start = insets.start,
+                                            end = insets.end,
+                                        )
+                                    }
+                                    // A folder picked on the rail lists from its own top.
+                                    key(if (rail) chatFolder else null) { ChatSection(
+                                        first = listFirst,
+                                        columns = if (rail && largeText) 1 else TV_CHAT_COLUMNS,
+                                        chats = visible,
+                                        foot = videos,
+                                        favorites = favorites,
+                                        sort = chatSort,
+                                        // Telegram's own list is ordered by recency: when the list below
+                                        // is reordered (sorted by name), the recent non-archived chats
+                                        // differ from its first rows and the strip brings them to the top;
+                                        // when already in recency order, [jumpBackInShown] hides the strip
+                                        // so the first rows are never listed twice (T2.11).
+                                        recentChats = if (
+                                            tab.isChats &&
+                                            chatFilter == ChatFilter.All &&
+                                            chatFolder == null &&
+                                            query.isBlank()
+                                        ) {
+                                            remember(data, tab) { data.chatsFor(tab).filterNot { it.isArchived }.take(RECENT_COUNT) }
+                                        } else {
+                                            emptyList()
+                                        },
+                                        insets = insets,
+                                        autoFocus = !touch,
+                                        mayTakeFocus = listMayTakeFocus,
+                                        query = query,
+                                        onOpenChat = onOpenChat,
+                                        onHold = { menus.chatMenu = it },
+                                        launchChatId = launchChatId,
+                                        paging = chatPaging,
+                                        onMoreChats = onMoreChats,
+                                        starMode = starMode,
+                                        onStar = { chat ->
+                                            menus.justStarred = if (chat.id in favorites) null else chat.id
+                                            onToggleFavorite(chat)
+                                        },
+                                        onStarDone = { starMode = false },
+                                    ) }
+                                }
+                            }
+                        }
+                    }
+                }
+        }
+    }
+    }
+
+    // A phone's Home runs up under the status bar for its carousel (see LocalUnderStatusBar); while
+    // the chat list is still loading, or failed, what stands in its place keeps below the bar.
+    val pane: @Composable (BrowseSection) -> Unit = { tab ->
+        // Not while Home is drawn from its own rows (the chat list still loading): HomePane keeps
+        // clear of the bar itself, and a second gap here pushed it down by the bar's height, which
+        // then jumped back up when the list arrived.
+        val homeDrawn = tab.isHome && state is UiState.Loading && homeRows.isNotEmpty()
+        val under = if (tab.isHome && state !is UiState.Content && !homeDrawn) LocalUnderStatusBar.current else 0.dp
+        // Left Downloads by the bar: that is a page change too, so the pane arrives.
+        val fromDownloads = remember { returnToRail == RailReturn.Downloads }
+        // On a television a tab arrives from its own side: Home from the start, the others from the end.
+        val arrives = if (touch) Modifier else Modifier.arrive(tab to LocalPaneVisit.current, dx = if (tab.isHome) (-TAB_SLIDE) else TAB_SLIDE, ms = Glide.PageMs, first = fromDownloads)
+        Box(Modifier.fillMaxSize().padding(top = under).then(arrives)) { GlideVisit(tab) { paneOf(tab) } }
+    }
+    // Every way to refresh (the pull, the account menu's row, F5 and Ctrl+R, the TV's menu, the screen
+    // reader's action) goes through one asked refresh per page (WP-40): a refresh already running is
+    // not started twice, and the status line says it runs, ended, or that Telegram asked to wait.
+    val homeAsk = rememberAskedRefresh(homeRefreshing)
+    val chatsAsk = rememberAskedRefresh(chatsRefreshing)
+    val askHome: () -> Unit = { homeAsk.ask(onRefreshHome) }
+    val askChats: () -> Unit = { chatsAsk.ask(onRefresh) }
+    if (touch) {
+        PhoneBrowse(
+            refreshOf = { page ->
+                when {
+                    page.isHome -> askHome
+                    !page.listsVideos -> askChats
+                    else -> null
+                }
+            },
+            refreshingOf = { page ->
+                when {
+                    page.isHome -> homeRefreshing
+                    !page.listsVideos -> chatsRefreshing
+                    else -> false
+                }
+            },
+            // A failure or Telegram's wait the view model saw stays on the line until the next
+            // success (WP-93, LS-01); its Syncing is the pull spinner's to show.
+            refreshStatusOf = { page ->
+                val now = System.currentTimeMillis()
+                when {
+                    page.isHome -> pageWork(homeAsk.status, homeStatus.failureOnly(), now).status
+                    !page.listsVideos -> pageWork(chatsAsk.status, chatsStatus.failureOnly(), now).status
+                    else -> WorkStatus.Idle
+                }
+            },
+            tab = tab,
+            account = (state as? UiState.Content)?.value?.account ?: account,
+            pane = pane,
+            countOf = { section ->
+                val chats = (state as? UiState.Content)?.value?.chatsFor(section)
+                when {
+                    section.isHome -> 0
+                    section.listsVideos -> when (historyTab) {
+                        HistoryTab.Continue -> history.continuing.size
+                        HistoryTab.Watched -> watchedHistory.size
+                        HistoryTab.WatchLater -> watchLater.size
+                    }
+                    else -> chats?.let { filterChats(it, section, favorites, query, chatFilter, chatSort, chatFolder).size } ?: 0
+                }
+            },
+            // Home refreshes with a pull, and a page with nothing to offer has no pill at all.
+            actions = unlessHidden(
+                tab.isHome || !(tab.listsVideos || (tab == BrowseSection.of(BrowseTab.Favorites) && favorites.isNotEmpty())),
+            ) actions@{
+                // History's Select and Clear sit in the bar, one press each: a clear here is said
+                // with Undo, so a mis-tap costs nothing. Favourites' clear has no Undo and stays
+                // behind the overflow, asked first.
+                if (tab.listsVideos && !history.marks.selecting && listsStore != null) {
+                    BarIcon(label = s.listsOpen, icon = TmIcons.List, onClick = { openList = "" })
+                }
+                if (tab.listsVideos && history.shownKeys.isNotEmpty() && !history.marks.selecting) {
+                    BarIcon(label = s.browseSelect, icon = TmIcons.Checklist, onClick = { history.startSelecting(null) })
+                    BarIcon(
+                        label = if (historyTab == HistoryTab.WatchLater) s.browseClearWatchLater else s.browseClearHistory,
+                        icon = TmIcons.Delete,
+                        onClick = history.askClear,
+                    )
+                }
+                val clearFavorites = tab == BrowseSection.of(BrowseTab.Favorites) && favorites.isNotEmpty()
+                if (clearFavorites) {
+                    BarOverflow(items = listOf(s.browseClearFavourites to { menus.confirmClearFavorites = true }))
+                }
+            },
+            sections = sections,
+            chatFilter = chatFilter,
+            chatFolder = chatFolder,
+            favourites = favorites,
+            downloadCount = downloadCount,
+            updateVersion = updateVersion,
+            onPickTab = { onPickTab(it); query = "" },
+            onHistory = { pickHistory(it); onPickTab(BrowseSection.of(BrowseTab.History)) },
+            onOpenDownloads = onOpenDownloads,
+            onOpenSettings = onOpenSettings,
+            onUpdate = onUpdate,
+            search = search,
+            chats = (state as? UiState.Content)?.value?.chats.orEmpty(),
+            continueWatching = history.continuing,
+            watchLater = watchLater,
+            homeArt = homeArt,
+            watch = homeWatch,
+            onOpenChat = onOpenChat,
+            onOpenMedia = openMedia,
+            onPlayMedia = onPlayMedia,
+            onResume = openResume,
+            onMessage = onMessage,
+            onDownloadSeason = downloadFromSearch,
+        )
+    } else if (tvNav != null) {
+        BrowseTv(
+            tvNav = tvNav,
+            tab = tab,
+            state = state,
+            account = account,
+            search = search,
+            searchState = searchStateHolder,
+            tvBarFocus = tvBarFocused,
+            tvPlayFocus = tvPlayFocus,
+            savedHomeDrawn = savedHomeDrawn,
+            homeRows = homeRows,
+            homeWatch = homeWatch,
+            favorites = favorites,
+            homeAsk = homeAsk,
+            chatsAsk = chatsAsk,
+            homeStatus = homeStatus,
+            chatsStatus = chatsStatus,
+            askHome = askHome,
+            askChats = askChats,
+            pane = pane,
+            details = details,
+            fromHomeFolder = fromHomeFolder,
+            backToFolderTile = backToFolderTile,
+            returnToRail = returnToRail,
+            onReturnedToRail = onReturnedToRail,
+            onPickTab = onPickTab,
+            onClearQuery = { query = "" },
+            onOpenChat = onOpenChat,
+            onOpenMedia = openMedia,
+            onPlayMedia = onPlayMedia,
+            onMessage = onMessage,
+            onDownloadSeason = downloadFromSearch,
+        )
+    }
+
+    val panels = BrowsePanels(
+        watch = homeWatch,
+        chats = (state as? UiState.Content)?.value?.chats.orEmpty(),
+        details = details,
+        scope = panelScope,
+        context = panelContext,
+        onPlayMedia = onPlayMedia,
+        onSetMediaWatched = onSetMediaWatched,
+        onDownloadMedia = onDownloadMedia,
+        onOpenChat = onOpenChat,
+        onMessage = onMessage,
+    )
+    BrowseDetailPanels(panels, menus)
+    BrowseChatMenus(menus, favorites, onOpenChat, onToggleFavorite, onRemoveChat, onTurnOffAllChats, onClearFavorites)
+    HistoryQuestions(menus, history, historyTab)
+    WatchedHeldMenu(menus, history, panels, onOpenWatched)
+    ShowPanels(menus, panels)
+    BrowseListPage(
+        open = openList,
+        onDismiss = { openList = null },
+        panels = panels,
+        lists = namedLists,
+        store = listsStore,
+        art = homeArt,
+        onArtWanted = onHomeLaterArtWanted,
+        onOpen = openLater,
+        showDetail = showDetail,
+        onOpenWatchLater = onOpenWatchLater,
+    )
+    LaterHeldMenu(menus, history, panels, openLater, onOpenWatchLater)
+    MediaHeldMenu(menus, history, panels, touchHere, onRestartMedia, onResumeMedia, onMarkMediaWatched)
+}
+
+/**
+ * The television's side of [BrowseScreen]: the top bar, the search page and the pages under them.
+ * A function of its own for the method size check (scripts/perf/check-method-size.py).
+ */
+@Composable
+private fun BrowseTv(
+    tvNav: TouchNav,
+    tab: BrowseSection,
+    state: UiState<BrowseData>,
+    account: Account?,
+    search: GlobalSearchViewModel,
+    searchState: androidx.compose.runtime.State<com.tmplayer.ui.browse.GlobalSearchState>,
+    tvBarFocus: androidx.compose.runtime.MutableState<Boolean>,
+    tvPlayFocus: FocusRequester,
+    savedHomeDrawn: Boolean,
+    homeRows: List<HomeRow>,
+    homeWatch: SeriesWatch,
+    favorites: Set<Long>,
+    homeAsk: com.tmplayer.ui.components.AskedRefresh,
+    chatsAsk: com.tmplayer.ui.components.AskedRefresh,
+    homeStatus: WorkStatus,
+    chatsStatus: WorkStatus,
+    askHome: () -> Unit,
+    askChats: () -> Unit,
+    pane: @Composable (BrowseSection) -> Unit,
+    details: DetailBackStack<Pair<MediaItem, String>>,
+    fromHomeFolder: Boolean,
+    backToFolderTile: () -> Unit,
+    returnToRail: RailReturn?,
+    onReturnedToRail: () -> Unit,
+    onPickTab: (BrowseSection) -> Unit,
+    onClearQuery: () -> Unit,
+    onOpenChat: (ChatSummary) -> Unit,
+    onOpenMedia: (MediaItem, String) -> Unit,
+    onPlayMedia: (MediaItem, String) -> Unit,
+    onMessage: (String) -> Unit,
+    onDownloadSeason: ((SeasonDownloadRequest) -> Unit)?,
+) {
+    var tvBarHasFocus by tvBarFocus
+    // The search across every chat: the bar's Search, and the remote's search key.
+    var tvSearchOpen by rememberSaveable { mutableStateOf(false) }
+    // Away for more than two minutes, or restored into a new process: the search page is shut.
+    SearchFreshness {
+        tvSearchOpen = false
+        search.setFilters(com.tmplayer.data.SearchFilters())
+        search.setSort(com.tmplayer.data.SearchSort.BestMatch)
+        search.type("")
+    }
+    // Opened from a folder's page the search keeps to that folder, until it is shut.
+    LaunchedEffect(tvSearchOpen) {
+        if (tvSearchOpen) FolderSearchAsk.take()?.let(search::setFolder) else search.setFolder(null)
+    }
+    val barFocus = remember { FocusRequester() }
+    val pageFocus = remember { FocusRequester() }
+    // The account's picture, which Back from Settings returns the remote to.
+    val profileFocus = remember { FocusRequester() }
+    // The Choose chats button, which Back from that screen returns the remote to.
+    val chooseChatsFocus = remember { FocusRequester() }
+    var barRefocus by remember { mutableIntStateOf(0) }
+    LaunchedEffect(barRefocus) {
+        if (barRefocus == 0) return@LaunchedEffect
+        withFrameNanos { }
+        val _ = runCatching { barFocus.requestFocus() }
+    }
+    val homeShown = !tvSearchOpen && tab.isHome
+    // Back anywhere in a page goes up to the bar first, on the page's own item, and Home
+    // goes back to its top as it does; only Back on Home's bar asks to leave the app.
+    BackHandler(enabled = !tvBarHasFocus) {
+        if (homeShown) TvBarSignals.homeToTop.tryEmit(Unit)
+        val _ = runCatching { barFocus.requestFocus() }
+    }
+    // Back on the bar of any other page: Home, the remote still on the bar.
+    BackHandler(enabled = tvBarHasFocus && !homeShown) {
+        tvSearchOpen = false
+        onPickTab(BrowseSection.of(BrowseTab.Home))
+        onClearQuery()
+        barRefocus++
+    }
+    // Chats on a folder opened from Home: one Back, to that folder's tile.
+    BackHandler(enabled = fromHomeFolder && !tvSearchOpen) { backToFolderTile() }
+    // "Search all chats" from a chat or the list's filter: the search page, on those words.
+    val asked by SearchRequest.pending.collectAsState()
+    LaunchedEffect(asked) {
+        val text = SearchRequest.take() ?: return@LaunchedEffect
+        search.submit(text)
+        tvSearchOpen = true
+    }
+    // Search picked on the bar over Downloads.
+    val barAsked by TvBarSignals.searchAsked.collectAsState()
+    LaunchedEffect(barAsked) {
+        if (!barAsked) return@LaunchedEffect
+        tvSearchOpen = true
+        TvBarSignals.searchAsked.value = false
+    }
+    // Back from Settings (to the account picture, whose menu opened it) or Downloads, or a tab
+    // picked on Downloads' bar: the remote stays on the bar, held there against the page
+    // taking focus as it loads, until a key is pressed.
+    val pressedSinceArrival = remember { booleanArrayOf(false) }
+    LaunchedEffect(returnToRail) {
+        if (returnToRail == null) return@LaunchedEffect
+        val landing = when (returnToRail) {
+            RailReturn.Profile -> profileFocus
+            RailReturn.ChooseChats -> chooseChatsFocus
+            else -> barFocus
+        }
+        repeat(RETURN_HOLD_FRAMES) {
+            if (pressedSinceArrival[0]) return@repeat
+            withFrameNanos { }
+            if (!pressedSinceArrival[0]) { val _ = runCatching { landing.requestFocus() } }
+        }
+        onReturnedToRail()
+    }
+    Box(
+        Modifier.fillMaxSize().onPreviewKeyEvent { event ->
+            if (event.type == KeyEventType.KeyDown) pressedSinceArrival[0] = true
+            if (event.type == KeyEventType.KeyDown && event.key == Key.Search) {
+                tvSearchOpen = true
+                true
+            } else {
+                false
+            }
+        },
+    ) {
+        // Home runs up under the bar, its carousel's picture with it; every other page, and
+        // Home while it loads, starts below the bar.
+        val underBar = homeShown && (state is UiState.Content || savedHomeDrawn)
+        // The asked refresh's status (WP-40, LS-03): Updating after the menu's Refresh, or after 3 s of an automatic
+        // one, then Up to date for 2 s after a pressed one (WP-93); a failure the viewer asked to see is said as words
+        // for 6 s (F-02), and Try again is the page foot's line. It is drawn by the top bar in its one status slot
+        // (TvStatusRules.pick: one at a time, by priority), never at the foot over the cards (Mi TV, 2026-11-25).
+        val pillWork = System.currentTimeMillis().let { now ->
+            when {
+                tvSearchOpen -> PageWork(WorkStatus.Idle, false)
+                tab.isHome -> pageWork(homeAsk.status, homeStatus, now)
+                tab.onChatsPage -> pageWork(chatsAsk.status, chatsStatus, now)
+                else -> PageWork(WorkStatus.Idle, false)
+            }
+        }
+        androidx.compose.runtime.SideEffect { TvBarSignals.statusWork.value = pillWork }
+        androidx.compose.runtime.DisposableEffect(Unit) {
+            onDispose { TvBarSignals.statusWork.value = PageWork(WorkStatus.Idle, false) }
+        }
+        val homeScrolled by TvBarSignals.homeScrolled.collectAsState()
+        // The ground comes in at once when the rows run up under the bar (a fade let the first row's
+        // title and cards show through the bar's words on a busy TV, Mi TV 2026-12-15) and fades out on return.
+        val barGroundFade by androidx.compose.animation.core.animateFloatAsState(
+            if (underBar && homeScrolled) 1f else 0f,
+            com.tmplayer.ui.theme.Motion.standard(com.tmplayer.ui.theme.Motion.Fast),
+            label = "barGround",
+        )
+        val barGround = if (underBar && homeScrolled) 1f else barGroundFade
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(top = if (underBar) 0.dp else TV_BAR_HEIGHT, end = when {
+                    homeShown -> 0.dp
+                    tvSearchOpen -> Tv.SafeH
+                    // With a list's own room for focus, its controls end at the safe area.
+                    else -> Tv.SafeH - Tv.FocusClearance
+                })
+                // Every page below the bar is clipped at the bar's foot, never drawn up under it.
+                .then(if (underBar) Modifier else Modifier.clipToBounds())
+                // The bar is read first, then this page as one group (WP-90).
+                .semantics { isTraversalGroup = true; traversalIndex = 0f }
+                // A held arrow from a header pill or a row would run down the whole page otherwise.
+                .dropStaleArrowRepeats()
+                // Up from Home's top row to the bar brings Home back to its top, the carousel whole.
+                .underTvBar(pageFocus, barFocus, onUpToBar = { if (homeShown) TvBarSignals.homeToTop.tryEmit(Unit) }),
+        ) {
+            if (tvSearchOpen) {
+                com.tmplayer.PerfPage("search")
+                TvSearchPage(
+                    search = search,
+                    state = searchState.value,
+                    chats = (state as? UiState.Content)?.value?.chats.orEmpty(),
+                    favourites = favorites,
+                    homeRows = homeRows,
+                    watch = homeWatch,
+                    onOpenChat = onOpenChat,
+                    onOpenMedia = onOpenMedia,
+                    onPlayMedia = onPlayMedia,
+                    onMessage = onMessage,
+                    onDownloadSeason = onDownloadSeason,
+                    pageOpen = details.top != null,
+                    account = (state as? UiState.Content)?.value?.account ?: account,
+                )
+            } else if (!tab.isHome) {
+                pane(tab)
+            }
+            // Home stays behind the other tabs, so coming back to it builds nothing.
+            val keptFor = ((state as? UiState.Content)?.value?.account ?: account)?.let { it.username to it.name }
+            val keptContext = LocalContext.current
+            val kids by remember(keptContext) { SettingsStore(keptContext.applicationContext).appLock.map { it.kids } }
+                .collectAsState(initial = false)
+            com.tmplayer.ui.browse.KeptPane(shown = homeShown, dropKey = keptFor to kids) { pane(BrowseSection.of(BrowseTab.Home)) }
+        }
+        TvTopBar(
+            nav = tvNav,
+            current = when {
+                tab.isHome -> TvBarTab.Home
+                tab.onChatsPage -> TvBarTab.Chats
+                else -> null
+            },
+            inProfile = !tab.isHome && !tab.onChatsPage,
+            searchOpen = tvSearchOpen,
+            onHome = {
+                tvSearchOpen = false
+                onPickTab(BrowseSection.of(BrowseTab.Home))
+                onClearQuery()
+            },
+            onChats = {
+                tvSearchOpen = false
+                onClearQuery()
+                tvNav.onChats()
+            },
+            onSearch = { tvSearchOpen = true },
+            beforeProfile = {
+                tvSearchOpen = false
+                onClearQuery()
+            },
+            onRefresh = when {
+                // The chat list keeps itself live on its own (HX44): titles, photos, order,
+                // unread counts, mutes and a newly appeared chat all arrive through TDLib's
+                // own updates, so the menu's Refresh is only Home's own (its rows, not the
+                // chat list); the chats, favourites and history tabs offer none any more.
+                // A remote has no pull and no F5, so the menu's Refresh is how a TV asks (WP-40):
+                // Home's rows and the chat list, with the pill below to say it runs.
+                //
+                // The account sheet always has the row (user, 2026-11-25: the TV had none on Favourites, History or
+                // the search, where a remote has no pull): on a page with no fetch of its own it asks Home's rows,
+                // the lists those pages are built from.
+                tvSearchOpen -> askHome
+                tab.isHome -> askHome
+                tab.onChatsPage -> askChats
+                else -> askHome
+            },
+            currentFocus = barFocus,
+            contentFocus = pageFocus,
+            overArt = homeShown,
+            modifier = Modifier.onFocusChanged { tvBarHasFocus = it.hasFocus },
+            solid = { barGround },
+            onDown = { homeShown && runCatching { tvPlayFocus.requestFocus(FocusDirection.Enter) }.getOrDefault(false) },
+            profileFocus = profileFocus,
+            // Only on Chats (and in Settings): Home and the other pages do not carry it.
+            onChooseChats = if (tab.onChatsPage && !com.tmplayer.data.DataSandbox.active) ({ AddChatsRequest.ask() }) else null,
+            chooseChatsFocus = chooseChatsFocus,
+        )
+    }
+}
+
+/** What [BrowseScreen] holds open over its pages: the hold menus, the questions, the held shows. */
+private class BrowseMenus {
+    // What the viewer held OK on. Only ever one at a time, so two nullable slots cover both lists.
+    var chatMenu by mutableStateOf<ChatSummary?>(null)
+
+    /** The chat being reported to Telegram from its menu (CP35 DM14). */
+    var reportingChat by mutableStateOf<ReportTarget?>(null)
+
+    /** The chat just starred from its menu, whose row's star pops in rather than simply appearing. */
+    var justStarred by mutableStateOf<Long?>(null)
+    var mediaMenu by mutableStateOf<ResumeRecord?>(null)
+    var watchedMenu by mutableStateOf<WatchedRecord?>(null)
+    var laterMenu by mutableStateOf<WatchLaterRecord?>(null)
+
+    /** A show opened from Watch later, with its chat's name (HX20). */
+    var laterShow by mutableStateOf<Pair<com.tmplayer.data.Series, String>?>(null)
+
+    /** A show card held on Home: its menu, with its chat's name (HX20). */
+    var heldShow by mutableStateOf<Pair<com.tmplayer.data.Series, String>?>(null)
+
+    /**
+     * Remove from history on a Continue card, asked first under a remote only: a touch screen
+     * gets Undo instead, which a remote cannot reach.
+     */
+    var confirmForget by mutableStateOf<ResumeRecord?>(null)
+    var confirmClearFavorites by mutableStateOf(false)
+
+    /** A hold, the info key or a right click: the quick menu, which leads to the page by Details. */
+    var held by mutableStateOf<Pair<MediaItem, String>?>(null)
+}
+
+/** What a video's menu and page need wherever [BrowseScreen] opens one. */
+private class BrowsePanels(
+    val watch: SeriesWatch,
+    val chats: List<ChatSummary>,
+    val details: DetailBackStack<Pair<MediaItem, String>>,
+    val scope: CoroutineScope,
+    val context: android.content.Context,
+    val onPlayMedia: (MediaItem, String) -> Unit,
+    val onSetMediaWatched: (MediaItem, String, Boolean) -> Unit,
+    val onDownloadMedia: ((MediaItem, String) -> Unit)?,
+    val onOpenChat: (ChatSummary) -> Unit,
+    val onMessage: (String) -> Unit,
+) {
+    fun download(item: MediaItem, title: String) {
+        val own = onDownloadMedia
+        if (own != null) {
+            own(item, title)
+        } else {
+            scope.launch { queueDownloads(context, SettingsStore(context), listOf(item), byPress = true) { title }?.let(onMessage) }
+        }
+    }
+
+    /** Opens the chat a video is in, when the list has it. */
+    fun chatOpener(id: Long): (() -> Unit)? = chats.firstOrNull { it.id == id }?.let { chat -> { onOpenChat(chat) } }
+}
+
+/** The quick menu of a held video, and the video's page. */
+@Composable
+private fun BrowseDetailPanels(panels: BrowsePanels, menus: BrowseMenus) {
+    menus.held?.let { (item, title) ->
+        MediaDetailOpened(
+            item = item,
+            chatTitle = title,
+            watched = panels.watch.point(item),
+            finished = panels.watch.finished(item),
+            onPlay = { panels.onPlayMedia(item, title) },
+            onSetWatched = { panels.onSetMediaWatched(item, title, it) },
+            onDownload = { panels.download(item, title) },
+            onOpenChat = panels.chatOpener(item.chatId),
+            onDismiss = { menus.held = null },
+            asMenu = true,
+            onOpenDetails = { panels.details.open(item to title) },
+        )
+    }
+    panels.details.top?.let { entry ->
+        val (item, title) = entry.page
+        fun titled(other: MediaItem) = other to (panels.chats.firstOrNull { it.id == other.chatId }?.title ?: "")
+        MediaDetailOpened(
+            item = item,
+            chatTitle = title,
+            watched = panels.watch.point(item),
+            finished = panels.watch.finished(item),
+            onPlay = { panels.onPlayMedia(item, title) },
+            onSetWatched = { panels.onSetMediaWatched(item, title, it) },
+            onDownload = { panels.download(item, title) },
+            onOpenChat = panels.chatOpener(item.chatId),
+            onDismiss = { panels.details.clear() },
+            onOpenItem = { other -> panels.details.push(titled(other)) },
+            onTurnTo = { other -> panels.details.turn(titled(other)) },
+            onBack = if (panels.details.canGoBack) ({ panels.details.back() }) else null,
+            returnTo = entry.returnTo,
+        )
+    }
+}
+
+/** A chat's menu, its report, and the question before every favourite is cleared. */
+@Composable
+private fun BrowseChatMenus(
+    menus: BrowseMenus,
+    favorites: Set<Long>,
+    onOpenChat: (ChatSummary) -> Unit,
+    onToggleFavorite: (ChatSummary) -> Unit,
+    onRemoveChat: (ChatSummary) -> Unit,
+    onTurnOffAllChats: () -> Unit,
+    onClearFavorites: () -> Unit,
+) {
+    val s = LocalStrings.current
+    menus.chatMenu?.let { chat ->
+        val favorite = chat.id in favorites
+        TvMenu(
+            title = chat.title,
+            subtitle = chatCaption(chat),
+            onDismiss = { menus.chatMenu = null },
+            actions = buildList {
+                add(
+                    MenuAction(s.navOpen, TmIcons.Play) {
+                        menus.chatMenu = null
+                        onOpenChat(chat)
+                    },
+                )
+                add(
+                    MenuAction(
+                        label = if (favorite) s.browseRemoveFavourite else s.browseAddFavourite,
+                        icon = if (favorite) TmIcons.Star else TmIcons.StarOutline,
+                        detail = if (favorite) {
+                            s.browseRemoveFavouriteDetail
+                        } else {
+                            s.browseAddFavouriteDetail
+                        },
+                    ) {
+                        menus.chatMenu = null
+                        menus.justStarred = if (favorite) null else chat.id
+                        onToggleFavorite(chat)
+                    },
+                )
+                // Also private to this device: the chat is unticked in Add chats, the one list of
+                // which chats TMPlayer shows, so it leaves the lists at once, which is the answer;
+                // no toast (user, 2026-10-22). Never Telegram.
+                // While "All chats" is on nothing is carved out of it (HX86): the entry says so and
+                // offers the switch instead. Remove is back once the viewer's own picks are.
+                add(
+                    chatRemoveAction(
+                        s,
+                        com.tmplayer.data.AddedChats.choice.value,
+                        onRemove = {
+                            menus.chatMenu = null
+                            onRemoveChat(chat)
+                        },
+                        onTurnOffAllChats = {
+                            menus.chatMenu = null
+                            onTurnOffAllChats()
+                        },
+                    ),
+                )
+                // Last, so the remote's order above stays. Telegram takes no report of the
+                // viewer's own Saved Messages.
+                if (chat.kind != ChatKind.Saved) {
+                    add(
+                        MenuAction(s.reportLabel, TmIcons.Warning, s.reportChatDetail) {
+                            menus.chatMenu = null
+                            menus.reportingChat = ReportTarget(chat.id)
+                        },
+                    )
+                }
+            },
+        )
+    }
+    menus.reportingChat?.let { target -> ReportFlow(target) { menus.reportingChat = null } }
+
+    if (menus.confirmClearFavorites) {
+        TvConfirm(
+            title = s.browseClearFavouritesTitle,
+            message = s.browseClearFavouritesMessage(favorites.size),
+            detail = s.browseClearFavouritesDetail,
+            confirmLabel = s.commonClear,
+            onConfirm = {
+                menus.confirmClearFavorites = false
+                onClearFavorites()
+            },
+            onDismiss = { menus.confirmClearFavorites = false },
+        )
+    }
+}
+
+/** What History asks before a remove, and Back out of its select mode. */
+@Composable
+private fun HistoryQuestions(menus: BrowseMenus, history: HistoryPage, historyTab: HistoryTab) {
+    val s = LocalStrings.current
+    if (history.marks.confirmRemoveTicked) {
+        val count = history.tickedShown.size
+        TvConfirm(
+            title = s.browseRemoveSelectedTitle(count),
+            message = if (historyTab == HistoryTab.WatchLater) s.browseRemoveSelectedLaterMessage(count) else s.browseRemoveSelectedMessage(count),
+            detail = s.browseRemoveSelectedDetail,
+            confirmLabel = s.commonRemove,
+            onConfirm = {
+                history.marks.confirmRemoveTicked = false
+                history.removeTicked()
+            },
+            onDismiss = { history.marks.confirmRemoveTicked = false },
+        )
+    }
+
+    menus.confirmForget?.let { record ->
+        TvConfirm(
+            title = s.browseRemoveFromHistoryTitle,
+            message = s.browseRemoveFromHistoryMessage(SeriesShelf.tileTitle(record.toMediaItem())),
+            detail = s.browseRemoveSelectedDetail,
+            confirmLabel = s.commonRemove,
+// Undone by watching again, so a second OK does it rather than cancelling unseen.
+focusConfirm = true,
+            onConfirm = {
+                menus.confirmForget = null
+                // The card leaving is the answer, and the remote moves to the one beside it.
+                history.removeContinue(record)
+            },
+            onDismiss = { menus.confirmForget = null },
+        )
+    }
+
+    // Back leaves select mode before it leaves the page.
+    BackHandler(enabled = history.marks.selecting) { history.leaveSelecting() }
+}
+
+/** History's held menus are the video's own, the same as everywhere (UX-B), with the list's Remove. */
+@Composable
+private fun HeldVideoMenu(
+    history: HistoryPage,
+    panels: BrowsePanels,
+    item: MediaItem,
+    title: String,
+    key: String,
+    lines: PageLines,
+    onPlay: () -> Unit,
+    onSetWatched: (Boolean) -> Unit,
+    close: () -> Unit,
+) {
+    MediaDetailOpened(
+        item = item,
+        chatTitle = title,
+        watched = panels.watch.point(item),
+        finished = panels.watch.finished(item),
+        onPlay = onPlay,
+        onSetWatched = onSetWatched,
+        onDownload = { panels.download(item, title) },
+        onSelectVideos = if (history.marks.selecting) null else ({ history.startSelecting(key) }),
+        onOpenChat = panels.chatOpener(item.chatId),
+        onDismiss = close,
+        asMenu = true,
+        onOpenDetails = { panels.details.open(item to title) },
+        pageLines = lines,
+    )
+}
+
+@Composable
+private fun WatchedHeldMenu(menus: BrowseMenus, history: HistoryPage, panels: BrowsePanels, onOpenWatched: (WatchedRecord) -> Unit) {
+    val s = LocalStrings.current
+    menus.watchedMenu?.let { record ->
+        // On the Watched list taking the tick off is taking it out of History, so it is called that:
+        // one action with one name.
+        HeldVideoMenu(
+            history, panels,
+            record.toMediaItem(), record.chatTitle, record.key,
+            PageLines(
+                remove = MenuAction(s.browseRemoveFromHistory, TmIcons.History, s.browseWatchedRemoveDetail, destructive = true) { history.removeWatched(record) },
+                drop = setOf(DetailAction.RemoveFromHistory, DetailAction.MarkUnwatched),
+                onStartOver = null,
+            ),
+            { onOpenWatched(record) },
+            { panels.onSetMediaWatched(record.toMediaItem(), record.chatTitle, it) },
+            { menus.watchedMenu = null },
+        )
+    }
+}
+
+/** A show opened from Watch later, and the menu of a show held on Home. */
+@Composable
+private fun ShowPanels(menus: BrowseMenus, panels: BrowsePanels) {
+    menus.laterShow?.let { (series, title) ->
+        SeriesOpened(
+            series = series,
+            watch = panels.watch,
+            onPlay = { panels.onPlayMedia(it, title) },
+            onDismiss = { menus.laterShow = null },
+            onLongClick = { menus.held = it to title },
+            onDownload = if (panels.onDownloadMedia != null) null else { request ->
+                panels.scope.launch { queueSeason(panels.context, SettingsStore(panels.context), request, byPress = true) { title }?.let(panels.onMessage) }
+            },
+            chatTitle = title,
+            onOpenChat = panels.chatOpener(series.cover.chatId)?.let { open -> { menus.laterShow = null; open() } },
+        )
+    }
+    menus.heldShow?.let { (series, title) ->
+        SeriesMenuOpened(
+            series = series,
+            watch = panels.watch,
+            chatTitle = title,
+            onOpen = { menus.laterShow = series to title },
+            onDismiss = { menus.heldShow = null },
+            onOpenChat = panels.chatOpener(series.cover.chatId),
+        )
+    }
+}
+
+/** The named lists' page (HX43). */
+@Composable
+private fun BrowseListPage(
+    open: String?,
+    onDismiss: () -> Unit,
+    panels: BrowsePanels,
+    lists: List<com.tmplayer.data.VisibleList>?,
+    store: com.tmplayer.data.ListsStore?,
+    art: Map<String, MediaItem>,
+    onArtWanted: (WatchLaterRecord) -> Unit,
+    onOpen: (WatchLaterRecord) -> Unit,
+    showDetail: (MediaItem, String) -> Unit,
+    onOpenWatchLater: (WatchLaterRecord) -> Unit,
+) {
+    // Home's carousel does not turn under the page.
+    CoversHome(open != null && store != null)
+    if (open != null && store != null) {
+        ListPage(
+            initial = open,
+            lists = lists,
+            store = store,
+            art = art,
+            onArtWanted = onArtWanted,
+            onOpen = onOpen,
+            onDetails = { record -> showDetail(record.toMediaItem(), record.chatTitle) },
+            onMessage = panels.onMessage,
+            onDismiss = onDismiss,
+            watch = panels.watch,
+            onSetWatched = panels.onSetMediaWatched,
+            onPlayVideo = onOpenWatchLater,
+            onStartDownload = panels.onDownloadMedia,
+            // Play all and Shuffle (WP-32): the list's own order, or a seeded one, the first video opened at once
+            // (not through its page, whatever "Open the video's page first" says: the press asked to play).
+            onPlay = { list, shuffle ->
+                val press = com.tmplayer.data.PlayAllLists.request(list.records, shuffle, com.tmplayer.data.PlayAll.newSeed(System.nanoTime()))
+                val first = press?.let { p -> list.records.firstOrNull { it.chatId == p.chatId && it.messageId == p.messageId && !it.isShow } }
+                if (press != null && first != null) {
+                    com.tmplayer.data.PlayAll.arm(press)
+                    onOpenWatchLater(first)
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun LaterHeldMenu(
+    menus: BrowseMenus,
+    history: HistoryPage,
+    panels: BrowsePanels,
+    openLater: (WatchLaterRecord) -> Unit,
+    onOpenWatchLater: (WatchLaterRecord) -> Unit,
+) {
+    val s = LocalStrings.current
+    menus.laterMenu?.let { record ->
+        val remove = MenuAction(s.detailWatchLaterRemove, TmIcons.Close, destructive = true) { history.removeLater(record) }
+        if (record.isShow) {
+            // A show saved whole opens its page, where Play carries on from the episode up next.
+            TvMenu(
+                title = record.title,
+                subtitle = record.chatTitle.ifBlank { null },
+                onDismiss = { menus.laterMenu = null },
+                actions = listOf(
+                    MenuAction(s.detailOpenDetails, TmIcons.Info) {
+                        menus.laterMenu = null
+                        openLater(record)
+                    },
+                    MenuAction(s.browseSelect, TmIcons.Checklist) {
+                        menus.laterMenu = null
+                        history.startSelecting(record.id)
+                    },
+                    remove.copy(onSelect = { menus.laterMenu = null; remove.onSelect() }),
+                ),
+            )
+        } else {
+            HeldVideoMenu(
+                history, panels,
+                record.toMediaItem(), record.chatTitle, record.id,
+                PageLines(remove, drop = setOf(DetailAction.RemoveWatchLater, DetailAction.RemoveFromHistory)),
+                { onOpenWatchLater(record) },
+                { panels.onSetMediaWatched(record.toMediaItem(), record.chatTitle, it) },
+                { menus.laterMenu = null },
+            )
+        }
+    }
+}
+
+@Composable
+private fun MediaHeldMenu(
+    menus: BrowseMenus,
+    history: HistoryPage,
+    panels: BrowsePanels,
+    touchHere: Boolean,
+    onRestartMedia: (ResumeRecord) -> Unit,
+    onResumeMedia: (ResumeRecord) -> Unit,
+    onMarkMediaWatched: (ResumeRecord) -> Unit,
+) {
+    val s = LocalStrings.current
+    menus.mediaMenu?.let { record ->
+        HeldVideoMenu(
+            history, panels,
+            record.toMediaItem(), record.chatTitle, SettingsStore.progressKey(record.chatId, record.messageId),
+            PageLines(
+                remove = MenuAction(s.browseRemoveFromHistory, TmIcons.History, s.browseRemoveFromHistoryDetail, destructive = true) {
+                    if (touchHere) history.removeContinue(record) else menus.confirmForget = record
+                },
+                drop = setOf(DetailAction.RemoveFromHistory),
+                onStartOver = { onRestartMedia(record) },
+            ),
+            { onResumeMedia(record) },
+            { watched -> if (watched) onMarkMediaWatched(record) else panels.onSetMediaWatched(record.toMediaItem(), record.chatTitle, false) },
+            { menus.mediaMenu = null },
+        )
+    }
+}
+
+/**
+ * History's three lists as they are shown, the cards ticked and what can be done with them. Apart
+ * from [BrowseScreen], whose one method had more registers than the check allows
+ * (scripts/perf/check-method-size.py).
+ */
+@Composable
+private fun rememberHistoryPage(
+    historyTab: HistoryTab,
+    tab: BrowseSection,
+    continueWatching: List<ResumeRecord>,
+    watchLater: List<WatchLaterRecord>,
+    watchedHistory: List<WatchedRecord>,
+    browseSettings: SettingsStore,
+    panelScope: CoroutineScope,
+): HistoryPage {
+    val s = LocalStrings.current
+    // History's select mode: the cards ticked, by card key, on the tab it was started on.
+    val marks = remember { HistoryMarks() }
+    val historyRemoval = rememberHistoryRemoval()
     // History's order, one for its three lists: most recent first, or by title (ChatSort's two).
     val historySort by remember(browseSettings) { browseSettings.historySort.map(ChatSort::decode) }
         .collectAsState(initial = ChatSort.Recent)
-    val pickHistorySort: (ChatSort) -> Unit = { panelScope.launch { browseSettings.setHistorySort(it.name) } }
-    val showsContinue = tab.listsVideos && historyTab == HistoryTab.Continue
     // History's Continue tab, with the copies of one film or episode as one card, as on Home.
     // Built again when the viewer says two of them are not the same video.
     val corrections by com.tmplayer.data.VideoCorrections.state.collectAsState()
@@ -518,8 +1992,6 @@ internal fun BrowseScreen(
     val watchedShown = remember(watchedHistory, historySort) {
         if (historySort == ChatSort.Name) com.tmplayer.data.VideoSorting.byName(watchedHistory, { SeriesShelf.tileTitle(it.toMediaItem()) }) else watchedHistory
     }
-    val showsWatched = tab.listsVideos && historyTab == HistoryTab.Watched
-    val showsWatchLater = tab.listsVideos && historyTab == HistoryTab.WatchLater
     val touchHere = !FormFactor.isTv(LocalContext.current)
 
     // The cards of the History tab on screen, by the key each card is ticked by.
@@ -532,22 +2004,21 @@ internal fun BrowseScreen(
     }
     // A card that left the list while ticked (finished on another device, removed from its page)
     // is no longer counted or removed.
-    val tickedShown = ticked intersect shownKeys
+    val tickedShown = marks.ticked intersect shownKeys
     val leaveSelecting: () -> Unit = {
-        if (selecting && !touchHere) listRefocus++
-        selecting = false
-        ticked = emptySet()
+        if (marks.selecting && !touchHere) marks.listRefocus++
+        marks.selecting = false
+        marks.ticked = emptySet()
     }
     // A new tab, or another page, is a new start: nothing ticked is carried over.
-    LaunchedEffect(historyTab, tab.listsVideos) { selecting = false; ticked = emptySet() }
+    LaunchedEffect(historyTab, tab.listsVideos) { marks.selecting = false; marks.ticked = emptySet() }
     // An emptied list has nothing left to pick.
-    LaunchedEffect(shownKeys.isEmpty()) { if (shownKeys.isEmpty()) { selecting = false; ticked = emptySet() } }
+    LaunchedEffect(shownKeys.isEmpty()) { if (shownKeys.isEmpty()) { marks.selecting = false; marks.ticked = emptySet() } }
     val startSelecting: (String?) -> Unit = { key ->
-        selecting = true
-        ticked = setOfNotNull(key)
+        marks.selecting = true
+        marks.ticked = setOfNotNull(key)
     }
-    val tick: (String) -> Unit = { key -> ticked = if (key in ticked) ticked - key else ticked + key }
-    val historyHas = shownKeys.isNotEmpty()
+    val tick: (String) -> Unit = { key -> marks.ticked = if (key in marks.ticked) marks.ticked - key else marks.ticked + key }
     // Remove from history for the ticked cards, or Remove from Watch later on that tab.
     val removeTicked: () -> Unit = {
         val keys = tickedShown
@@ -599,7 +2070,7 @@ internal fun BrowseScreen(
     }
     val askRemoveTicked: () -> Unit = {
         if (tickedShown.isNotEmpty()) {
-            if (touchHere) removeTicked() else confirmRemoveTicked = true
+            if (touchHere) removeTicked() else marks.confirmRemoveTicked = true
         }
     }
     val removeContinue: (ResumeRecord) -> Unit = { record ->
@@ -612,1023 +2083,56 @@ internal fun BrowseScreen(
         historyRemoval.run({ s.browseRemovedFromWatchLater(it) }) { _, w -> com.tmplayer.data.HistoryEdits.removeLater(w, listOf(record.id), 1) }
     }
 
-    // One question decides the whole shape of this screen: a permanent rail beside the listing on
-    // a television, a drawer behind a hamburger on a phone. Everything below the chrome is the
-    // same composition either way, told only how much room it has and how far in it may start.
-    val touch = !FormFactor.isTv(LocalContext.current)
-    // The phone's lists run under the floating bar (TouchNav) and the navigation bar, and end
-    // clear of both.
-    val navigationBar = with(androidx.compose.ui.platform.LocalDensity.current) {
-        WindowInsets.navigationBars.getBottom(this).toDp()
-    }
-    val insets = if (touch) {
-        TouchInsets.clearing(navigationBar + touchShellClearance(withActions = true, rail = LocalTouchRail.current) + com.tmplayer.ui.components.LocalBannerRoom.current)
-    } else {
-        TvInsets
-    }
-
-    // While a chip has the remote's focus, a list that changes under it (because OK picked that
-    // chip) must not pull focus down to its first row: the viewer is still choosing.
-    var chipsFocused by remember { mutableStateOf(false) }
-    // Nor while the remote is on the television's top bar: picking a page there keeps it there.
-    var tvBarHasFocus by remember { mutableStateOf(false) }
-    // Home's carousel Play: Down from the TV top bar lands there at once, with nothing scrolled,
-    // while the carousel is on screen.
-    val tvPlayFocus = remember { FocusRequester() }
-    // Nor while the viewer is on the search line (D1): each typed letter changes the list's first
-    // chat, and pulling the focus to that row closed the keyboard after one letter.
-    var searchRowFocused by remember { mutableStateOf(false) }
-    val listMayTakeFocus: () -> Boolean = { !chipsFocused && !tvBarHasFocus && !searchRowFocused }
-    // The Chats page's chips: the order, All chats, the viewer's Telegram folders, then TMPlayer's
-    // own filters (chatPageChips). A folder chip narrows the chats this page lists to that folder.
-    val chatChips: @Composable (BrowseSection) -> Unit = { section ->
-        ChipRow(
-            insets = insets,
-            onFocus = { chipsFocused = it },
-            chips = buildList {
-                if (section.isChats) {
-                    add(
-                        ChipSpec(
-                            key = SORT_CHIP,
-                            label = chatSort.label,
-                            icon = chatSort.icon,
-                            selected = false,
-                            description = s.browseSortBy(chatSort.label),
-                        ) { pickSort(chatSort.toggled) },
-                    )
-                }
-                chatPageChips(folders).forEach { chip ->
-                    add(
-                        ChipSpec(chip.key, chip.label, chip.icon, selected = chip.isSelected(section.isChats, chatFilter, chatFolder)) {
-                            pickChatChip(chip.choice)
-                            onPickTab(BrowseSection.of(BrowseTab.Chats))
-                        },
-                    )
-                }
-            },
-        )
-    }
-    val historyChips: @Composable () -> Unit = {
-        ChipRow(
-            insets = insets,
-            onFocus = { chipsFocused = it },
-            chips = buildList {
-                // The lists' order first, as the Chats page has its own: Recent or A to Z.
-                add(
-                    ChipSpec(
-                        key = SORT_CHIP,
-                        label = historySort.label,
-                        icon = historySort.icon,
-                        selected = false,
-                        description = s.browseSortBy(historySort.label),
-                    ) { pickHistorySort(historySort.toggled) },
-                )
-                HistoryTab.entries.forEach { entry ->
-                    add(ChipSpec(entry.name, entry.label, entry.icon, selected = entry == historyTab) { pickHistory(entry) })
-                }
-            },
-        )
-    }
-
-    // The bar that stands in for History's chips while cards are being ticked.
-    val historySelectionBar: @Composable () -> Unit = {
-        HistorySelectionBar(
-            count = tickedShown.size,
-            all = tickedShown.size == shownKeys.size,
-            insets = insets,
-            removeLabel = s.browseRemoveCount(tickedShown.size),
-            onSelectAll = { ticked = shownKeys },
-            onSelectNone = { ticked = emptySet() },
-            onRemove = askRemoveTicked,
-            onDone = leaveSelecting,
-        )
-    }
-
-    // The chat the television's list was left for is put back only on the way back from it: a
-    // page with no chat list in between (Home, History) means the viewer moved on.
-    LaunchedEffect(tab) { if (tab.isHome || tab.listsVideos) ChatListReturn.forget() }
-    // A folder chip reads its folder's members while it is the one shown, as Add chats does (HX29).
-    ChatPageFolderReads(active = tab.isChats && chatFolder != null, folderIds = folders.map { it.id }, onWant = onFolderMembers)
-    val goToChats: () -> Unit = {
-        pickFilter(ChatFilter.All)
-        onPickTab(BrowseSection.of(BrowseTab.Chats))
-        query = ""
-    }
-    // Star mode lives on the chat list: leaving it (another tab, a folder) ends the mode, and Back does.
-    LaunchedEffect(tab) { if (!tab.isChats) starMode = false }
-    BackHandler(enabled = starMode) { starMode = false }
-    val paneOf: @Composable (BrowseSection) -> Unit = { tab ->
-        val showsContinue = tab.listsVideos && historyTab == HistoryTab.Continue
-        val showsWatched = tab.listsVideos && historyTab == HistoryTab.Watched
-        val showsWatchLater = tab.listsVideos && historyTab == HistoryTab.WatchLater
-        // The loader held over a cold start waits for Home only (HomeFirstPaint): another tab, an
-        // error or an empty list has nothing more on its way, so it goes at once.
-        val homeComing = tab.isHome && (state is UiState.Loading || state is UiState.Content)
-        LaunchedEffect(homeComing) { if (!homeComing) HomeFirstPaint.markReady() }
-        // Home does not wait for the chat list (HX8): with rows of its own (its cached copy, its
-        // starred and found chats) it is drawn while the list is still on its way.
-        val paneState = if (tab.isHome && state is UiState.Loading && homeRows.isNotEmpty()) UiState.Content(BrowseData(emptyList(), account)) else state
-        androidx.compose.runtime.CompositionLocalProvider(LocalJustStarred provides justStarred) {
-        StateScaffold(
-            paneState,
-            onRetry = onRetry,
-            loading = { ChatListSkeleton(columns = if (touch) 1 else TV_CHAT_COLUMNS) },
-            // "No chats yet" offers Refresh: the list may still be on its way after a sign in.
-            // "No chats added" offers Choose chats: the picker, not a reload that finds the same empty list.
-            onAction = { action -> action.runOnChatsList(onRetry) },
-        ) { data ->
-            val visible = remember(data, tab, favorites, query, chatFilter, chatSort, chatFolder) {
-                filterChats(data.chatsFor(tab), tab, favorites, query, chatFilter, chatSort, chatFolder)
-            }
-
-            // The signed in account, for the picture in the heading's top right corner.
-            val headerAccount = data.account ?: account
-            Column(Modifier.fillMaxSize()) {
-                    if (tab.isHome) {
-                        val titles = remember(data.withStarred) { data.withStarred.associate { it.id to it.title } }
-                        // A show card held on Home opens its menu (HX20), drawn below with the other menus.
-                        // Home's thumbnails are kept on the disk for the next cold start (HomeThumbs, SP1).
-                        androidx.compose.runtime.CompositionLocalProvider(
-                            LocalSeriesHold provides { show -> heldShow = show to titles[show.cover.chatId].orEmpty() },
-                            com.tmplayer.ui.components.LocalKeepThumbnails provides true,
-                        ) {
-                        Box(Modifier.fillMaxSize()) {
-                            // Offline (R4): the rows as an offline Home draws them, and the cards' greying.
-                            OfflineHomeScope(homeRows) { shownRows ->
-                            HomePane(
-                                rows = shownRows,
-                                rowsReady = homeRowsReady,
-                                fromSaved = homeFromSaved,
-                                carouselOn = homeLayout.carousel,
-                                allOff = homeLayout.allOff,
-                                onOpenHomeSettings = onOpenHomeSettings,
-                                watch = homeWatch,
-                                art = homeArt,
-                                chatTitle = { titles[it].orEmpty() },
-                                start = insets.start,
-                                // The safe area the page leaves to Home on a television (see the pane's column).
-                                end = insets.end + if (touch) 0.dp else Tv.SafeH,
-                                bottom = insets.bottom,
-                                onRowShown = onHomeRowShown,
-                                onRowSeen = onHomeRowSeen,
-                                onRowLeft = onHomeRowLeft,
-                                onArtWanted = onHomeArtWanted,
-                                feedOf = homeFeedOf,
-                                onResume = openResume,
-                                onPlay = openMedia,
-                                onPlayNow = onPlayMedia,
-                                onDetails = showDetail,
-                                onHoldMedia = holdMedia,
-                                onSeeContinue = {
-                                    pickHistory(HistoryTab.Continue)
-                                    onPickTab(BrowseSection.of(BrowseTab.History))
-                                    query = ""
-                                },
-                                onOpenChat = { id -> data.withStarred.firstOrNull { it.id == id }?.let(onOpenChat) },
-                                // Starred chats get a row each under Recently added (2026-10-23), so
-                                // with none the hint says how to add them; only once the rows are
-                                // built, since it flashed up while they were still coming in.
-                                noFavourites = favorites.isEmpty() && homeRowsReady && homeLayout.starredRows,
-                                onChooseFavourites = if (touch) {
-                                    {
-                                        starMode = true
-                                        goToChats()
-                                    }
-                                } else {
-                                    null
-                                },
-                                keepPlace = keepPlaceCard,
-                                onOpenSection = { onPickTab(it); query = "" },
-                                onOpenWatchLater = openLater,
-                                onLaterArtWanted = onHomeLaterArtWanted,
-                                mayTakeFocus = listMayTakeFocus,
-                                tvPlayFocus = tvPlayFocus,
-                                onSeeList = { openList = it },
-                                onSeeWatchLater = {
-                                    pickHistory(HistoryTab.WatchLater)
-                                    onPickTab(BrowseSection.of(BrowseTab.History))
-                                    query = ""
-                                },
-                                onDownloadSeason = if (onDownloadMedia != null) null else { request ->
-                                    panelScope.launch {
-                                        queueSeason(panelContext, SettingsStore(panelContext), request, byPress = true) { titles[it.chatId].orEmpty() }?.let(onMessage)
-                                    }
-                                },
-                                // The heading stands on the carousel's picture, as the phone's
-                                // status bar does, and scrolls away with it.
-                                // Room for the television's top bar, which stands over the carousel's picture.
-                                tvHeader = if (touch) null else { _ -> Spacer(Modifier.fillMaxWidth().height(TV_BAR_HEIGHT)) },
-                                // Rows that failed or are slow are said in Home's foot (WP-93, LS-06).
-                                work = homeStatus,
-                                stalled = homeStalled,
-                                onRetryRows = onRetryHomeRows,
-                                onRefresh = onRefreshHome,
-                                topNotice = homeNotice,
-                            )
-                            }
-                        }
-                        }
-                    } else if (tab.listsVideos) {
-                        // One branch for both tabs, so the chip row stays the same composition when
-                        // OK switches tab and the remote's focus stays on the chip it pressed.
-                        // On a phone the heading, the count and the actions live in the app bar, so
-                        // the content area starts with the content.
-                        if (!touch) {
-                            val historyActions: @Composable () -> Unit = {
-                                // The named lists (HX43) sit beside History's own: the same kind of keeping.
-                                if (listsStore != null) HeaderAction(label = s.listsOpen, icon = TmIcons.List, onClick = { openList = "" })
-                                // No Refresh here: History is read off this device and cannot be
-                                // behind, so the button would be one that visibly does nothing.
-                                if (historyHas) {
-                                    HeaderAction(label = s.browseSelect, icon = TmIcons.Checklist, onClick = { startSelecting(null) })
-                                    HeaderAction(
-                                        label = if (showsWatchLater) s.browseClearWatchLater else s.browseClearHistory,
-                                        icon = TmIcons.Delete,
-                                        onClick = askClear,
-                                    )
-                                }
-                            }
-                            // No heading under the top bar, which already names the page: the chips
-                            // lead, and the page's own buttons close their line.
-                            if (selecting) historySelectionBar() else Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.weight(1f)) { historyChips() }
-                                Row(
-                                    Modifier.padding(start = 12.dp, end = insets.end),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) { historyActions() }
-                            }
-                        } else if (selecting) {
-                            historySelectionBar()
-                        } else {
-                            historyChips()
-                        }
-                        val tickedOrNull = if (selecting) tickedShown else null
-                        if (showsContinue) {
-                            if (continuing.isEmpty()) {
-                                EmptyTab(tab, query = "", history = HistoryTab.Continue, onGoToChats = goToChats)
-                            } else {
-                                ContinueSection(
-                                    records = continuing,
-                                    byName = historySort == ChatSort.Name,
-                                    insets = insets,
-                                    autoFocus = !touch,
-                                    mayTakeFocus = listMayTakeFocus,
-                                    pageOpen = details.top != null,
-                                    text = { it.cardText() },
-                                    onResume = openResume,
-                                    onHold = { mediaMenu = it },
-                                    dayOf = { it.updatedAt },
-                                    ticked = tickedOrNull,
-                                    onTick = { tick(SettingsStore.progressKey(it.chatId, it.messageId)) },
-                                    refocusSignal = listRefocus,
-                                )
-                            }
-                        } else if (showsWatchLater) {
-                            if (watchLater.isEmpty()) {
-                                EmptyTab(tab, query = "", history = HistoryTab.WatchLater, onGoToChats = goToChats)
-                            } else {
-                                ContinueSection(
-                                    records = laterShown,
-                                    byName = historySort == ChatSort.Name,
-                                    text = { it.cardText() },
-                                    insets = insets,
-                                    autoFocus = !touch,
-                                    mayTakeFocus = listMayTakeFocus,
-                                    pageOpen = details.top != null,
-                                    onResume = openLater,
-                                    onHold = { laterMenu = it },
-                                    ticked = tickedOrNull,
-                                    onTick = { tick(it.id) },
-                                    refocusSignal = listRefocus,
-                                )
-                            }
-                        } else {
-                            if (watchedHistory.isEmpty()) {
-                                EmptyTab(tab, query = "", history = HistoryTab.Watched, onGoToChats = goToChats)
-                            } else {
-                                // Read once per visit rather than ticking: "5 minutes ago" going
-                                // stale while the tab is open is harmless, and a clock here would
-                                // recompose every card each minute for it.
-                                val now = remember(watchedHistory) { System.currentTimeMillis() }
-                                ContinueSection(
-                                    records = watchedShown,
-                                    byName = historySort == ChatSort.Name,
-                                    text = { it.cardText(now) },
-                                    insets = insets,
-                                    autoFocus = !touch,
-                                    mayTakeFocus = listMayTakeFocus,
-                                    pageOpen = details.top != null,
-                                    onResume = openWatched,
-                                    onHold = { watchedMenu = it },
-                                    dayOf = { it.watchedAt },
-                                    dayText = { record, day -> record.cardText(now, day) },
-                                    ticked = tickedOrNull,
-                                    onTick = { tick(it.key) },
-                                    refocusSignal = listRefocus,
-                                )
-                            }
-                        }
-                    } else {
-                        if (!touch) {
-                            val chatActions: @Composable () -> Unit = {
-                                // Refresh is in the account's menu on the top bar.
-                                // Stars are added one at a time from a menu, so the only way back
-                                // from a tab full of them is here, beside the tab they fill.
-                                if (tab == BrowseSection.of(BrowseTab.Favorites) && favorites.isNotEmpty()) {
-                                    HeaderAction(
-                                        label = s.browseClearFavourites,
-                                        icon = TmIcons.Close,
-                                        onClick = { confirmClearFavorites = true },
-                                    )
-                                }
-                            }
-                            // The top bar names the page; the search line carries its buttons.
-                            Spacer(Modifier.height(4.dp))
-                            SearchRow(query = query, insets = insets, onQuery = { query = it }, actions = chatActions, onFocusChange = { searchRowFocused = it })
-                            Spacer(Modifier.height(if (tab.onChatsPage) 4.dp else 20.dp))
-                        }
-                        // Up from the top of the list reaches the chips, and Up again the search.
-                        if (tab.onChatsPage) chatChips(tab)
-
-                        if (visible.isEmpty()) {
-                            EmptyTab(
-                                tab,
-                                query,
-                                chatFilter,
-                                folderRead = chatFolder?.let { folderStatus.read(it) },
-                                onRetryFolders = onRetryFolders,
-                                onGoToChats = goToChats,
-                            )
-                        } else {
-                            // A first run's chat list says how to get a first video in (CP42).
-                            if (query.isBlank() && tab != BrowseSection.of(BrowseTab.Saved)) {
-                                FirstVideoTip(
-                                    nothingPlayed = continueWatching.isEmpty() && watchedHistory.isEmpty(),
-                                    start = insets.start,
-                                    end = insets.end,
-                                )
-                            }
-                            ChatSection(
-                                chats = visible,
-                                favorites = favorites,
-                                sort = chatSort,
-                                // Telegram's own list is ordered by recency: when the list below
-                                // is reordered (sorted by name), the recent non-archived chats
-                                // differ from its first rows and the strip brings them to the top;
-                                // when already in recency order, [jumpBackInShown] hides the strip
-                                // so the first rows are never listed twice (T2.11).
-                                recentChats = if (
-                                    tab.isChats &&
-                                    chatFilter == ChatFilter.All &&
-                                    chatFolder == null &&
-                                    query.isBlank()
-                                ) {
-                                    remember(data, tab) { data.chatsFor(tab).filterNot { it.isArchived }.take(RECENT_COUNT) }
-                                } else {
-                                    emptyList()
-                                },
-                                insets = insets,
-                                autoFocus = !touch,
-                                mayTakeFocus = listMayTakeFocus,
-                                query = query,
-                                onOpenChat = onOpenChat,
-                                onHold = { chatMenu = it },
-                                launchChatId = launchChatId,
-                                paging = chatPaging,
-                                onMoreChats = onMoreChats,
-                                starMode = starMode,
-                                onStar = { chat ->
-                                    justStarred = if (chat.id in favorites) null else chat.id
-                                    onToggleFavorite(chat)
-                                },
-                                onStarDone = { starMode = false },
-                            )
-                        }
-                    }
-                }
-        }
-    }
-    }
-
-    val chatsNow = (state as? UiState.Content)?.value?.chats.orEmpty()
-    val openDetail: @Composable () -> Unit = {
-        held?.let { (item, title) ->
-            MediaDetailOpened(
-                item = item,
-                chatTitle = title,
-                watched = homeWatch.point(item),
-                finished = homeWatch.finished(item),
-                onPlay = { onPlayMedia(item, title) },
-                onSetWatched = { onSetMediaWatched(item, title, it) },
-                onDownload = {
-                    if (onDownloadMedia != null) {
-                        onDownloadMedia(item, title)
-                    } else {
-                        panelScope.launch {
-                            queueDownloads(panelContext, SettingsStore(panelContext), listOf(item), byPress = true) { title }?.let(onMessage)
-                        }
-                    }
-                },
-                onOpenChat = chatsNow.firstOrNull { it.id == item.chatId }?.let { chat -> { onOpenChat(chat) } },
-                onDismiss = { held = null },
-                asMenu = true,
-                onOpenDetails = { details.open(item to title) },
-            )
-        }
-        details.top?.let { entry ->
-            val (item, title) = entry.page
-            fun titled(other: MediaItem) = other to (chatsNow.firstOrNull { it.id == other.chatId }?.title ?: "")
-            MediaDetailOpened(
-                item = item,
-                chatTitle = title,
-                watched = homeWatch.point(item),
-                finished = homeWatch.finished(item),
-                onPlay = { onPlayMedia(item, title) },
-                onSetWatched = { onSetMediaWatched(item, title, it) },
-                onDownload = {
-                    if (onDownloadMedia != null) {
-                        onDownloadMedia(item, title)
-                    } else {
-                        panelScope.launch {
-                            queueDownloads(panelContext, SettingsStore(panelContext), listOf(item), byPress = true) { title }?.let(onMessage)
-                        }
-                    }
-                },
-                onOpenChat = chatsNow.firstOrNull { it.id == item.chatId }?.let { chat -> { onOpenChat(chat) } },
-                onDismiss = { details.clear() },
-                onOpenItem = { other -> details.push(titled(other)) },
-                onTurnTo = { other -> details.turn(titled(other)) },
-                onBack = if (details.canGoBack) ({ details.back() }) else null,
-                returnTo = entry.returnTo,
-            )
-        }
-    }
-
-    // A phone's Home runs up under the status bar for its carousel (see LocalUnderStatusBar); while
-    // the chat list is still loading, or failed, what stands in its place keeps below the bar.
-    val pane: @Composable (BrowseSection) -> Unit = { tab ->
-        // Not while Home is drawn from its own rows (the chat list still loading): HomePane keeps
-        // clear of the bar itself, and a second gap here pushed it down by the bar's height, which
-        // then jumped back up when the list arrived.
-        val homeDrawn = tab.isHome && state is UiState.Loading && homeRows.isNotEmpty()
-        val under = if (tab.isHome && state !is UiState.Content && !homeDrawn) LocalUnderStatusBar.current else 0.dp
-        Box(Modifier.fillMaxSize().padding(top = under)) { paneOf(tab) }
-    }
-    // Every way to refresh (the pull, the account menu's row, F5 and Ctrl+R, the TV's menu, the screen
-    // reader's action) goes through one asked refresh per page (WP-40): a refresh already running is
-    // not started twice, and the status line says it runs, ended, or that Telegram asked to wait.
-    val homeAsk = rememberAskedRefresh(homeRefreshing)
-    val chatsAsk = rememberAskedRefresh(chatsRefreshing)
-    val askHome: () -> Unit = { homeAsk.ask(onRefreshHome) }
-    val askChats: () -> Unit = { chatsAsk.ask(onRefresh) }
-    if (touch) {
-        PhoneBrowse(
-            refreshOf = { page ->
-                when {
-                    page.isHome -> askHome
-                    !page.listsVideos -> askChats
-                    else -> null
-                }
-            },
-            refreshingOf = { page ->
-                when {
-                    page.isHome -> homeRefreshing
-                    !page.listsVideos -> chatsRefreshing
-                    else -> false
-                }
-            },
-            // A failure or Telegram's wait the view model saw stays on the line until the next
-            // success (WP-93, LS-01); its Syncing is the pull spinner's to show.
-            refreshStatusOf = { page ->
-                val now = System.currentTimeMillis()
-                when {
-                    page.isHome -> pageWork(homeAsk.status, homeStatus.failureOnly(), now).status
-                    !page.listsVideos -> pageWork(chatsAsk.status, chatsStatus.failureOnly(), now).status
-                    else -> WorkStatus.Idle
-                }
-            },
-            tab = tab,
-            account = (state as? UiState.Content)?.value?.account ?: account,
-            pane = pane,
-            countOf = { section ->
-                val chats = (state as? UiState.Content)?.value?.chatsFor(section)
-                when {
-                    section.isHome -> 0
-                    section.listsVideos -> when (historyTab) {
-                        HistoryTab.Continue -> continuing.size
-                        HistoryTab.Watched -> watchedHistory.size
-                        HistoryTab.WatchLater -> watchLater.size
-                    }
-                    else -> chats?.let { filterChats(it, section, favorites, query, chatFilter, chatSort, chatFolder).size } ?: 0
-                }
-            },
-            // Home refreshes with a pull, and a page with nothing to offer has no pill at all.
-            actions = unlessHidden(
-                tab.isHome || !(tab.listsVideos || (tab == BrowseSection.of(BrowseTab.Favorites) && favorites.isNotEmpty())),
-            ) actions@{
-                // History's Select and Clear sit in the bar, one press each: a clear here is said
-                // with Undo, so a mis-tap costs nothing. Favourites' clear has no Undo and stays
-                // behind the overflow, asked first.
-                if (tab.listsVideos && !selecting && listsStore != null) {
-                    BarIcon(label = s.listsOpen, icon = TmIcons.List, onClick = { openList = "" })
-                }
-                if (tab.listsVideos && historyHas && !selecting) {
-                    BarIcon(label = s.browseSelect, icon = TmIcons.Checklist, onClick = { startSelecting(null) })
-                    BarIcon(
-                        label = if (showsWatchLater) s.browseClearWatchLater else s.browseClearHistory,
-                        icon = TmIcons.Delete,
-                        onClick = askClear,
-                    )
-                }
-                val clearFavorites = tab == BrowseSection.of(BrowseTab.Favorites) && favorites.isNotEmpty()
-                if (clearFavorites) {
-                    BarOverflow(items = listOf(s.browseClearFavourites to { confirmClearFavorites = true }))
-                }
-            },
-            sections = sections,
-            chatFilter = chatFilter,
-            favourites = favorites,
-            downloadCount = downloadCount,
-            updateVersion = updateVersion,
-            onPickTab = { onPickTab(it); query = "" },
-            onHistory = { pickHistory(it); onPickTab(BrowseSection.of(BrowseTab.History)) },
-            onOpenDownloads = onOpenDownloads,
-            onOpenSettings = onOpenSettings,
-            onUpdate = onUpdate,
-            search = search,
-            chats = (state as? UiState.Content)?.value?.chats.orEmpty(),
-            continueWatching = continuing,
-            watchLater = watchLater,
-            homeArt = homeArt,
-            watch = homeWatch,
-            onOpenChat = onOpenChat,
-            onOpenMedia = openMedia,
-            onPlayMedia = onPlayMedia,
-            onResume = openResume,
-            onMessage = onMessage,
-            onDownloadSeason = downloadFromSearch,
-        )
-    } else if (tvNav != null) {
-        // The search across every chat: the bar's Search, and the remote's search key.
-        var tvSearchOpen by rememberSaveable { mutableStateOf(false) }
-        // Away for more than two minutes, or restored into a new process: the search page is shut.
-        SearchFreshness {
-            tvSearchOpen = false
-            search.setFilters(com.tmplayer.data.SearchFilters())
-            search.setSort(com.tmplayer.data.SearchSort.BestMatch)
-            search.type("")
-        }
-        val barFocus = remember { FocusRequester() }
-        val pageFocus = remember { FocusRequester() }
-        // The account's picture, which Back from Settings returns the remote to.
-        val profileFocus = remember { FocusRequester() }
-        // The Choose chats button, which Back from that screen returns the remote to.
-        val chooseChatsFocus = remember { FocusRequester() }
-        var barRefocus by remember { mutableIntStateOf(0) }
-        LaunchedEffect(barRefocus) {
-            if (barRefocus == 0) return@LaunchedEffect
-            withFrameNanos { }
-            val _ = runCatching { barFocus.requestFocus() }
-        }
-        val homeShown = !tvSearchOpen && tab.isHome
-        // Back anywhere in a page goes up to the bar first, on the page's own item, and Home
-        // goes back to its top as it does; only Back on Home's bar asks to leave the app.
-        BackHandler(enabled = !tvBarHasFocus) {
-            if (homeShown) TvBarSignals.homeToTop.tryEmit(Unit)
-            val _ = runCatching { barFocus.requestFocus() }
-        }
-        // Back on the bar of any other page: Home, the remote still on the bar.
-        BackHandler(enabled = tvBarHasFocus && !homeShown) {
-            tvSearchOpen = false
-            onPickTab(BrowseSection.of(BrowseTab.Home))
-            query = ""
-            barRefocus++
-        }
-        // "Search all chats" from a chat or the list's filter: the search page, on those words.
-        val asked by SearchRequest.pending.collectAsState()
-        LaunchedEffect(asked) {
-            val text = SearchRequest.take() ?: return@LaunchedEffect
-            search.submit(text)
-            tvSearchOpen = true
-        }
-        // Search picked on the bar over Downloads.
-        val barAsked by TvBarSignals.searchAsked.collectAsState()
-        LaunchedEffect(barAsked) {
-            if (!barAsked) return@LaunchedEffect
-            tvSearchOpen = true
-            TvBarSignals.searchAsked.value = false
-        }
-        // Back from Settings (to the account picture, whose menu opened it) or Downloads, or a tab
-        // picked on Downloads' bar: the remote stays on the bar, held there against the page
-        // taking focus as it loads, until a key is pressed.
-        val pressedSinceArrival = remember { booleanArrayOf(false) }
-        LaunchedEffect(returnToRail) {
-            if (returnToRail == null) return@LaunchedEffect
-            val landing = when (returnToRail) {
-                RailReturn.Profile -> profileFocus
-                RailReturn.ChooseChats -> chooseChatsFocus
-                else -> barFocus
-            }
-            repeat(RETURN_HOLD_FRAMES) {
-                if (pressedSinceArrival[0]) return@repeat
-                withFrameNanos { }
-                if (!pressedSinceArrival[0]) { val _ = runCatching { landing.requestFocus() } }
-            }
-            onReturnedToRail()
-        }
-        Box(
-            Modifier.fillMaxSize().onPreviewKeyEvent { event ->
-                if (event.type == KeyEventType.KeyDown) pressedSinceArrival[0] = true
-                if (event.type == KeyEventType.KeyDown && event.key == Key.Search) {
-                    tvSearchOpen = true
-                    true
-                } else {
-                    false
-                }
-            },
-        ) {
-            // Home runs up under the bar, its carousel's picture with it; every other page, and
-            // Home while it loads, starts below the bar.
-            val underBar = homeShown && state is UiState.Content
-            // The asked refresh's status (WP-40, LS-03): Updating after the menu's Refresh, or after 3 s of an automatic
-            // one, then Up to date for 2 s after a pressed one (WP-93); a failure the viewer asked to see is said as words
-            // for 6 s (F-02), and Try again is the page foot's line. It is drawn by the top bar in its one status slot
-            // (TvStatusRules.pick: one at a time, by priority), never at the foot over the cards (Mi TV, 2026-11-25).
-            val pillWork = System.currentTimeMillis().let { now ->
-                when {
-                    tvSearchOpen -> PageWork(WorkStatus.Idle, false)
-                    tab.isHome -> pageWork(homeAsk.status, homeStatus, now)
-                    tab.onChatsPage -> pageWork(chatsAsk.status, chatsStatus, now)
-                    else -> PageWork(WorkStatus.Idle, false)
-                }
-            }
-            androidx.compose.runtime.SideEffect { TvBarSignals.statusWork.value = pillWork }
-            androidx.compose.runtime.DisposableEffect(Unit) {
-                onDispose { TvBarSignals.statusWork.value = PageWork(WorkStatus.Idle, false) }
-            }
-            val homeScrolled by TvBarSignals.homeScrolled.collectAsState()
-            // The ground comes in at once when the rows run up under the bar (a fade let the first row's
-            // title and cards show through the bar's words on a busy TV, Mi TV 2026-12-15) and fades out on return.
-            val barGroundFade by androidx.compose.animation.core.animateFloatAsState(
-                if (underBar && homeScrolled) 1f else 0f,
-                com.tmplayer.ui.theme.Motion.standard(com.tmplayer.ui.theme.Motion.Fast),
-                label = "barGround",
-            )
-            val barGround = if (underBar && homeScrolled) 1f else barGroundFade
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .padding(top = if (underBar) 0.dp else TV_BAR_HEIGHT, end = if (homeShown) 0.dp else Tv.SafeH)
-                    // Every page below the bar is clipped at the bar's foot, never drawn up under it.
-                    .then(if (underBar) Modifier else Modifier.clipToBounds())
-                    // The bar is read first, then this page as one group (WP-90).
-                    .semantics { isTraversalGroup = true; traversalIndex = 0f }
-                    // A held arrow from a header pill or a row would run down the whole page otherwise.
-                    .dropStaleArrowRepeats()
-                    // Up from Home's top row to the bar brings Home back to its top, the carousel whole.
-                    .underTvBar(pageFocus, barFocus, onUpToBar = { if (homeShown) TvBarSignals.homeToTop.tryEmit(Unit) }),
-            ) {
-                if (tvSearchOpen) {
-                    com.tmplayer.PerfPage("search")
-                    TvSearchPage(
-                        search = search,
-                        state = searchState,
-                        chats = (state as? UiState.Content)?.value?.chats.orEmpty(),
-                        favourites = favorites,
-                        homeRows = homeRows,
-                        watch = homeWatch,
-                        onOpenChat = onOpenChat,
-                        onOpenMedia = openMedia,
-                        onPlayMedia = onPlayMedia,
-                        onMessage = onMessage,
-                        onDownloadSeason = downloadFromSearch,
-                        pageOpen = details.top != null,
-                        account = (state as? UiState.Content)?.value?.account ?: account,
-                    )
-                } else {
-                    pane(tab)
-                }
-            }
-            TvTopBar(
-                nav = tvNav,
-                current = when {
-                    tab.isHome -> TvBarTab.Home
-                    tab.onChatsPage -> TvBarTab.Chats
-                    else -> null
-                },
-                inProfile = !tab.isHome && !tab.onChatsPage,
-                searchOpen = tvSearchOpen,
-                onHome = {
-                    tvSearchOpen = false
-                    onPickTab(BrowseSection.of(BrowseTab.Home))
-                    query = ""
-                },
-                onChats = {
-                    tvSearchOpen = false
-                    query = ""
-                    tvNav.onChats()
-                },
-                onSearch = { tvSearchOpen = true },
-                beforeProfile = {
-                    tvSearchOpen = false
-                    query = ""
-                },
-                onRefresh = when {
-                    // The chat list keeps itself live on its own (HX44): titles, photos, order,
-                    // unread counts, mutes and a newly appeared chat all arrive through TDLib's
-                    // own updates, so the menu's Refresh is only Home's own (its rows, not the
-                    // chat list); the chats, favourites and history tabs offer none any more.
-                    // A remote has no pull and no F5, so the menu's Refresh is how a TV asks (WP-40):
-                    // Home's rows and the chat list, with the pill below to say it runs.
-                    //
-                    // The account sheet always has the row (user, 2026-11-25: the TV had none on Favourites, History or
-                    // the search, where a remote has no pull): on a page with no fetch of its own it asks Home's rows,
-                    // the lists those pages are built from.
-                    tvSearchOpen -> askHome
-                    tab.isHome -> askHome
-                    tab.onChatsPage -> askChats
-                    else -> askHome
-                },
-                currentFocus = barFocus,
-                contentFocus = pageFocus,
-                overArt = homeShown,
-                modifier = Modifier.onFocusChanged { tvBarHasFocus = it.hasFocus },
-                solid = { barGround },
-                onDown = { homeShown && runCatching { tvPlayFocus.requestFocus(FocusDirection.Enter) }.getOrDefault(false) },
-                profileFocus = profileFocus,
-                // Only on Chats (and in Settings): Home and the other pages do not carry it.
-                onChooseChats = if (tab.onChatsPage && !com.tmplayer.data.DataSandbox.active) ({ AddChatsRequest.ask() }) else null,
-                chooseChatsFocus = chooseChatsFocus,
-            )
-        }
-    }
-
-    openDetail()
-
-    chatMenu?.let { chat ->
-        val favorite = chat.id in favorites
-        TvMenu(
-            title = chat.title,
-            subtitle = chatCaption(chat),
-            onDismiss = { chatMenu = null },
-            actions = buildList {
-                add(
-                    MenuAction(s.navOpen, TmIcons.Play) {
-                        chatMenu = null
-                        onOpenChat(chat)
-                    },
-                )
-                add(
-                    MenuAction(
-                        label = if (favorite) s.browseRemoveFavourite else s.browseAddFavourite,
-                        icon = if (favorite) TmIcons.Star else TmIcons.StarOutline,
-                        detail = if (favorite) {
-                            s.browseRemoveFavouriteDetail
-                        } else {
-                            s.browseAddFavouriteDetail
-                        },
-                    ) {
-                        chatMenu = null
-                        justStarred = if (favorite) null else chat.id
-                        onToggleFavorite(chat)
-                    },
-                )
-                // Also private to this device: the chat is unticked in Add chats, the one list of
-                // which chats TMPlayer shows, so it leaves the lists at once, which is the answer;
-                // no toast (user, 2026-10-22). Never Telegram.
-                // While "All chats" is on nothing is carved out of it (HX86): the entry says so and
-                // offers the switch instead. Remove is back once the viewer's own picks are.
-                add(
-                    chatRemoveAction(
-                        s,
-                        com.tmplayer.data.AddedChats.choice.value,
-                        onRemove = {
-                            chatMenu = null
-                            onRemoveChat(chat)
-                        },
-                        onTurnOffAllChats = {
-                            chatMenu = null
-                            onTurnOffAllChats()
-                        },
-                    ),
-                )
-                // Last, so the remote's order above stays. Telegram takes no report of the
-                // viewer's own Saved Messages.
-                if (chat.kind != ChatKind.Saved) {
-                    add(
-                        MenuAction(s.reportLabel, TmIcons.Warning, s.reportChatDetail) {
-                            chatMenu = null
-                            reportingChat = ReportTarget(chat.id)
-                        },
-                    )
-                }
-            },
-        )
-    }
-    reportingChat?.let { target -> ReportFlow(target) { reportingChat = null } }
-
-    if (confirmClearFavorites) {
-        TvConfirm(
-            title = s.browseClearFavouritesTitle,
-            message = s.browseClearFavouritesMessage(favorites.size),
-            detail = s.browseClearFavouritesDetail,
-            confirmLabel = s.commonClear,
-            onConfirm = {
-                confirmClearFavorites = false
-                onClearFavorites()
-            },
-            onDismiss = { confirmClearFavorites = false },
-        )
-    }
-
-    if (confirmRemoveTicked) {
-        val count = tickedShown.size
-        TvConfirm(
-            title = s.browseRemoveSelectedTitle(count),
-            message = if (historyTab == HistoryTab.WatchLater) s.browseRemoveSelectedLaterMessage(count) else s.browseRemoveSelectedMessage(count),
-            detail = s.browseRemoveSelectedDetail,
-            confirmLabel = s.commonRemove,
-            onConfirm = {
-                confirmRemoveTicked = false
-                removeTicked()
-            },
-            onDismiss = { confirmRemoveTicked = false },
-        )
-    }
-
-    confirmForget?.let { record ->
-        TvConfirm(
-            title = s.browseRemoveFromHistoryTitle,
-            message = s.browseRemoveFromHistoryMessage(SeriesShelf.tileTitle(record.toMediaItem())),
-            detail = s.browseRemoveSelectedDetail,
-            confirmLabel = s.commonRemove,
-            onConfirm = {
-                confirmForget = null
-                // The card leaving is the answer, and the remote moves to the one beside it.
-                removeContinue(record)
-            },
-            onDismiss = { confirmForget = null },
-        )
-    }
-
-    // Back leaves select mode before it leaves the page.
-    BackHandler(enabled = selecting) { leaveSelecting() }
-
-    watchedMenu?.let { record ->
-        TvMenu(
-            title = record.title,
-            subtitle = listOf(
-                WatchedWhen.phrase(record.watchedAt, System.currentTimeMillis()),
-                record.chatTitle,
-            ).filter { it.isNotBlank() }.joinToString("  ·  "),
-            onDismiss = { watchedMenu = null },
-            actions = listOf(
-                MenuAction(s.browsePlayAgain, TmIcons.Play, detail = s.browseFromTheStart) {
-                    watchedMenu = null
-                    onOpenWatched(record)
-                },
-                // On the Watched list taking the tick off is taking it out of History, so it is
-                // called that, as on Continue watching: one action with one name.
-                MenuAction(
-                    label = s.browseRemoveFromHistory,
-                    icon = TmIcons.History,
-                    detail = s.browseWatchedRemoveDetail,
-                    destructive = true,
-                ) {
-                    watchedMenu = null
-                    removeWatched(record)
-                },
-                MenuAction(s.browseSelect, TmIcons.Checklist) {
-                    watchedMenu = null
-                    startSelecting(record.key)
-                },
-            ),
-        )
-    }
-
-    laterShow?.let { (series, title) ->
-        SeriesOpened(
-            series = series,
-            watch = homeWatch,
-            onPlay = { onPlayMedia(it, title) },
-            onDismiss = { laterShow = null },
-            onLongClick = { held = it to title },
-            onDownload = if (onDownloadMedia != null) null else { request ->
-                panelScope.launch { queueSeason(panelContext, SettingsStore(panelContext), request, byPress = true) { title }?.let(onMessage) }
-            },
-            chatTitle = title,
-            onOpenChat = chatsNow.firstOrNull { it.id == series.cover.chatId }?.let { chat -> { laterShow = null; onOpenChat(chat) } },
-        )
-    }
-    heldShow?.let { (series, title) ->
-        SeriesMenuOpened(
-            series = series,
-            watch = homeWatch,
-            chatTitle = title,
-            onOpen = { laterShow = series to title },
-            onDismiss = { heldShow = null },
-            onOpenChat = chatsNow.firstOrNull { it.id == series.cover.chatId }?.let { chat -> { onOpenChat(chat) } },
-        )
-    }
-
-    if (openList != null && listsStore != null) {
-        ListPage(
-            initial = openList,
-            lists = namedLists,
-            store = listsStore,
-            art = homeArt,
-            onArtWanted = onHomeLaterArtWanted,
-            onOpen = openLater,
-            onDetails = { record -> showDetail(record.toMediaItem(), record.chatTitle) },
-            onMessage = onMessage,
-            onDismiss = { openList = null },
-            // Play all and Shuffle (WP-32): the list's own order, or a seeded one, the first video opened at once
-            // (not through its page, whatever "Open the video's page first" says: the press asked to play).
-            onPlay = { list, shuffle ->
-                val press = com.tmplayer.data.PlayAllLists.request(list.records, shuffle, com.tmplayer.data.PlayAll.newSeed(System.nanoTime()))
-                val first = press?.let { p -> list.records.firstOrNull { it.chatId == p.chatId && it.messageId == p.messageId && !it.isShow } }
-                if (press != null && first != null) {
-                    com.tmplayer.data.PlayAll.arm(press)
-                    onOpenWatchLater(first)
-                }
-            },
-        )
-    }
-
-    laterMenu?.let { record ->
-        TvMenu(
-            title = record.title,
-            subtitle = record.chatTitle.ifBlank { null },
-            onDismiss = { laterMenu = null },
-            actions = listOf(
-                // A show saved whole opens its page, where Play carries on from the episode up next.
-                if (record.isShow) {
-                    MenuAction(s.detailOpenDetails, TmIcons.Info) {
-                        laterMenu = null
-                        openLater(record)
-                    }
-                } else {
-                    MenuAction(s.commonPlay, TmIcons.Play) {
-                        laterMenu = null
-                        onOpenWatchLater(record)
-                    }
-                },
-                MenuAction(
-                    label = s.detailWatchLaterRemove,
-                    icon = TmIcons.Close,
-                    destructive = true,
-                ) {
-                    laterMenu = null
-                    removeLater(record)
-                },
-                MenuAction(s.browseSelect, TmIcons.Checklist) {
-                    laterMenu = null
-                    startSelecting(record.id)
-                },
-            ),
-        )
-    }
-
-    mediaMenu?.let { record ->
-        TvMenu(
-            title = record.title,
-            subtitle = s.browseWatchedUpTo(s.formatter.clock(record.positionMs)),
-            onDismiss = { mediaMenu = null },
-            actions = listOf(
-                MenuAction(s.commonResume, TmIcons.Play, detail = s.browseResumeDetail) {
-                    mediaMenu = null
-                    onResumeMedia(record)
-                },
-                MenuAction(s.gridPlayFromStart, TmIcons.Refresh) {
-                    mediaMenu = null
-                    onRestartMedia(record)
-                },
-                MenuAction(
-                    label = s.gridMarkWatched,
-                    icon = TmIcons.Check,
-                    detail = s.browseMarkWatchedDetail,
-                ) {
-                    mediaMenu = null
-                    onMarkMediaWatched(record)
-                },
-                MenuAction(
-                    label = s.browseRemoveFromHistory,
-                    icon = TmIcons.History,
-                    detail = s.browseRemoveFromHistoryDetail,
-                    destructive = true,
-                ) {
-                    mediaMenu = null
-                    if (touchHere) removeContinue(record) else confirmForget = record
-                },
-                MenuAction(s.browseSelect, TmIcons.Checklist) {
-                    mediaMenu = null
-                    startSelecting(SettingsStore.progressKey(record.chatId, record.messageId))
-                },
-            ),
-        )
-    }
+    return HistoryPage(
+        marks = marks,
+        sort = historySort,
+        continuing = continuing,
+        laterShown = laterShown,
+        watchedShown = watchedShown,
+        shownKeys = shownKeys,
+        tickedShown = tickedShown,
+        leaveSelecting = leaveSelecting,
+        startSelecting = startSelecting,
+        tick = tick,
+        removeTicked = removeTicked,
+        askClear = askClear,
+        askRemoveTicked = askRemoveTicked,
+        removeContinue = removeContinue,
+        removeWatched = removeWatched,
+        removeLater = removeLater,
+    )
 }
+
+/** History's select mode and the question it asks, kept as long as the screen. */
+private class HistoryMarks {
+    var selecting by mutableStateOf(false)
+    var ticked by mutableStateOf<Set<String>>(emptySet())
+    var confirmRemoveTicked by mutableStateOf(false)
+
+    /** Counts the times a remote left select mode, to put it back on the list's first card. */
+    var listRefocus by mutableStateOf(0)
+}
+
+/** What [rememberHistoryPage] built this time. Equal when nothing changed, so what captures it keeps still. */
+@androidx.compose.runtime.Immutable
+private data class HistoryPage(
+    val marks: HistoryMarks,
+    val sort: ChatSort,
+    val continuing: List<ResumeRecord>,
+    val laterShown: List<WatchLaterRecord>,
+    val watchedShown: List<WatchedRecord>,
+    val shownKeys: Set<String>,
+    val tickedShown: Set<String>,
+    val leaveSelecting: () -> Unit,
+    val startSelecting: (String?) -> Unit,
+    val tick: (String) -> Unit,
+    val removeTicked: () -> Unit,
+    val askClear: () -> Unit,
+    val askRemoveTicked: () -> Unit,
+    val removeContinue: (ResumeRecord) -> Unit,
+    val removeWatched: (WatchedRecord) -> Unit,
+    val removeLater: (WatchLaterRecord) -> Unit,
+)
 
 /**
  * One button in the pill of a page's own buttons over the floating bar: [FloatingBarIcon], in
@@ -1682,7 +2186,7 @@ private fun ResumeRecord.cardText() = VideoCardText(
     detail = buildString {
         append(L.messages.formatter.clock(positionMs))
         if (remainingMs > 0) {
-            append("  ·  ")
+            append(DOT_SEPARATOR)
             append(L.browseTimeLeft(L.messages.formatter.clock(remainingMs)))
         }
     },
@@ -1750,7 +2254,7 @@ private fun WatchLaterRecord.cardText() = VideoCardText(
         listOfNotNull(
             durationSec.takeIf { it > 0 }?.let { L.messages.formatter.duration(it.toLong()) },
             sizeBytes.takeIf { it > 0 }?.let { L.messages.formatter.size(it) },
-        ).joinToString("  ·  ")
+        ).joinToString(DOT_SEPARATOR)
     },
     chatTitle = chatTitle,
     chatId = chatId,
@@ -1804,7 +2308,7 @@ private fun <T : Any> ContinueSection(
     var held by remember { mutableStateOf<Pair<String, Int>?>(null) }
     val refocus = remember { FocusRequester() }
     val heldGone = held?.let { (key, _) -> records.none { text(it).key == key } } == true
-    val standIn: T? = if (heldGone) records.getOrNull(minOf(held!!.second, records.lastIndex)) else null
+    val standIn: T? = held?.takeIf { heldGone }?.let { records.getOrNull(minOf(it.second, records.lastIndex)) }
     val holdThis: (T) -> Unit = { record ->
         if (ticked != null) {
             onTick(record)
@@ -1830,9 +2334,12 @@ private fun <T : Any> ContinueSection(
 
     // The same start inset the chat list uses, so the cards line up under their heading instead of
     // butting against the rail.
+    val bleed = if (isTouch()) 0.dp else LIST_ROW_PAD
+    // Beside a rail History's pill (lists, Select, Clear) stands over the rows' end corner.
+    val pillRoom = if (LocalTouchRail.current && ticked == null) railActionsRoom(buttons = 3) else 0.dp
     val padding = PaddingValues(
-        start = insets.start,
-        end = insets.end,
+        start = (insets.start - bleed).coerceAtLeast(0.dp),
+        end = maxOf(insets.end - bleed, pillRoom, 0.dp),
         // Room above the first row for a focused tile to grow into; nothing on a phone.
         top = if (isTouch()) 0.dp else Tv.FocusClearance,
         bottom = insets.bottom,
@@ -1849,32 +2356,34 @@ private fun <T : Any> ContinueSection(
     Box(Modifier.fillMaxSize()) {
             // The rows of a chat's list, poster, type and spacing alike: History's list is the same
             // kind of list, and a card around each row here made it the one list that was boxed.
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.keepTopInSight(listState, enabled = !isTouch()).pageKeys(listState, pageTiles),
-                verticalArrangement = Arrangement.spacedBy(if (isTouch()) 2.dp else 4.dp),
-                contentPadding = padding,
-            ) {
-                sections.forEach { (day, members) ->
-                if (day != null) item(key = "day-$day") { DayHeading(day) }
-                items(members, key = { text(it).key }) { record ->
-                    val card = cardOf(record, day)
-                    TickedCard(ticked?.let { card.key in it }, row = true) {
-                        VideoListRow(
-                            item = card.item,
-                            title = card.title,
-                            detail = card.detail,
-                            chatTitle = card.chatTitle,
-                            fraction = card.fraction,
-                            finished = card.fraction >= 1f,
-                            onClick = { resumeThis(record) },
-                            onHold = { holdThis(record) },
-                            // More is the hold menu; while ticking, the tick has that corner.
-                            onMore = if (ticked == null) ({ holdThis(record) }) else null,
-                            modifier = focusOf(record).pageTile(pageTiles, text(record).key).returnTile(tileReturn, text(record).key),
-                        )
+            StepList(listState) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.glideJumps(horizontal = false).keepTopInSight(listState, enabled = !isTouch()).pageKeys(listState, pageTiles),
+                    verticalArrangement = Arrangement.spacedBy(if (isTouch()) 2.dp else 4.dp),
+                    contentPadding = padding,
+                ) {
+                    sections.forEach { (day, members) ->
+                    if (day != null) item(key = "day-$day") { Box(Modifier.padding(start = bleed)) { DayHeading(day) } }
+                    items(members, key = { text(it).key }) { record ->
+                        val card = cardOf(record, day)
+                        TickedCard(ticked?.let { card.key in it }, row = true) {
+                            VideoListRow(
+                                item = card.item,
+                                title = card.title,
+                                detail = card.detail,
+                                chatTitle = card.chatTitle,
+                                fraction = card.fraction,
+                                finished = card.fraction >= 1f,
+                                onClick = { resumeThis(record) },
+                                onHold = { holdThis(record) },
+                                // More is the hold menu; while ticking, the tick has that corner.
+                                onMore = if (ticked == null) ({ holdThis(record) }) else null,
+                                modifier = focusOf(record).pageTile(pageTiles, text(record).key).returnTile(tileReturn, text(record).key),
+                            )
+                        }
                     }
-                }
+                    }
                 }
             }
 
@@ -1906,7 +2415,7 @@ private fun <T : Any> ContinueSection(
     LaunchedEffect(refocusSignal) {
         if (refocusSignal == 0 || !autoFocus) return@LaunchedEffect
         androidx.compose.runtime.withFrameNanos { }
-        val _ = runCatching { listState.scrollToItem(0) }
+        val _ = runCatchingInterruptible { listState.scrollToItem(0) }
         androidx.compose.runtime.withFrameNanos { }
         val _ = runCatching { first.requestFocus() }
     }
@@ -1950,7 +2459,7 @@ private fun <T : Any> ContinueSection(
  * card outside select mode, drawn as it is.
  */
 @Composable
-private fun TickedCard(ticked: Boolean?, row: Boolean, content: @Composable () -> Unit) {
+internal fun TickedCard(ticked: Boolean?, row: Boolean, content: @Composable () -> Unit) {
     if (ticked == null) {
         content()
         return
@@ -1981,6 +2490,7 @@ private fun TickedCard(ticked: Boolean?, row: Boolean, content: @Composable () -
  * History's select mode bar, in place of its chips: how many are ticked, Select all (or none once
  * all are), Remove (n) and Done. On a television Up from the first row reaches it.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun HistorySelectionBar(
     count: Int,
@@ -1991,10 +2501,14 @@ internal fun HistorySelectionBar(
     onSelectNone: () -> Unit,
     onRemove: () -> Unit,
     onDone: () -> Unit,
+    /** The one ticked video's menu, behind the dots; null with none or several ticked. */
+    onMore: (() -> Unit)? = null,
 ) {
     val s = LocalStrings.current
     val label = s.browseSelectedCount(count)
     if (isTouch()) {
+        // As the chat grid's bar: words only where there is room for them beside the count.
+        val iconsOnly = rememberLargeFont() || androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
         Row(
             Modifier.fillMaxWidth().padding(start = insets.start, end = insets.end, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -2002,40 +2516,44 @@ internal fun HistorySelectionBar(
             com.tmplayer.ui.components.IconTip(s.commonDone, side = com.tmplayer.ui.components.TipSide.Below) {
                 PressIconButton(onClick = onDone) { M3Icon(TmIcons.Close, contentDescription = s.commonDone) }
             }
-            M3Text(
-                label,
-                style = M3MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (rememberLargeFont()) {
-                // At a large font the words would push the count out of the row, and the count is
-                // what the viewer needs to see: the two actions shrink to icons with their names.
-                val toggleLabel = if (all) s.browseSelectNone else s.browseSelectAll
-                com.tmplayer.ui.components.IconTip(toggleLabel, side = com.tmplayer.ui.components.TipSide.Below) {
-                    PressIconButton(onClick = if (all) onSelectNone else onSelectAll) { M3Icon(TmIcons.Check, contentDescription = toggleLabel) }
+            // The actions drop under the count where the two do not fit side by side, so it is never cut.
+            androidx.compose.foundation.layout.FlowRow(Modifier.weight(1f)) {
+                M3Text(
+                    label,
+                    style = M3MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    modifier = Modifier.align(Alignment.CenterVertically),
+                )
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                    if (iconsOnly) {
+                        val toggleLabel = if (all) s.browseSelectNone else s.browseSelectAll
+                        com.tmplayer.ui.components.IconTip(toggleLabel, side = com.tmplayer.ui.components.TipSide.Below) {
+                            PressIconButton(onClick = if (all) onSelectNone else onSelectAll) { M3Icon(TmIcons.Check, contentDescription = toggleLabel) }
+                        }
+                        com.tmplayer.ui.components.IconTip(removeLabel, side = com.tmplayer.ui.components.TipSide.Below) {
+                            PressIconButton(onClick = onRemove, enabled = count > 0) { M3Icon(TmIcons.Delete, contentDescription = removeLabel) }
+                        }
+                    } else {
+                        androidx.compose.material3.TextButton(onClick = if (all) onSelectNone else onSelectAll) {
+                            M3Text(if (all) s.browseSelectNone else s.browseSelectAll, maxLines = 1)
+                        }
+                        PressButton(
+                            onClick = onRemove,
+                            enabled = count > 0,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        ) {
+                            M3Icon(TmIcons.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            M3Text(removeLabel, maxLines = 1)
+                        }
+                    }
+                    if (onMore != null) SelectionDots(onMore)
                 }
-                com.tmplayer.ui.components.IconTip(removeLabel, side = com.tmplayer.ui.components.TipSide.Below) {
-                    PressIconButton(onClick = onRemove, enabled = count > 0) { M3Icon(TmIcons.Delete, contentDescription = removeLabel) }
-                }
-                return
-            }
-            androidx.compose.material3.TextButton(onClick = if (all) onSelectNone else onSelectAll) {
-                M3Text(if (all) s.browseSelectNone else s.browseSelectAll, maxLines = 1)
-            }
-            PressButton(
-                onClick = onRemove,
-                enabled = count > 0,
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-            ) {
-                M3Icon(TmIcons.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                M3Text(removeLabel, maxLines = 1)
             }
         }
         return
     }
+
     Row(
         Modifier.fillMaxWidth().padding(start = insets.start, end = insets.end, top = 4.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -2157,11 +2675,7 @@ internal fun HeaderAction(
 ) {
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
-    val background by animateColorAsState(
-        targetValue = if (focused) Tone.focusFill else Tone.surface,
-        animationSpec = Motion.standard(Motion.Fast),
-        label = "headerAction",
-    )
+    val background = if (focused) Tone.focusFill else Tone.surface
     val foreground = if (focused) Tone.onFocusFill else Tone.text
 
     // A wordless chip says its name under it while the remote is on it, as the rail's icons do.
@@ -2169,8 +2683,9 @@ internal fun HeaderAction(
         if (!showLabel && !isTouch()) com.tmplayer.ui.components.FocusTip(focused, label)
         Row(
             Modifier
+                .pressScale(interactions, Micro.PillPressScale)
                 .clip(CircleShape)
-                .background(background)
+                .fadingFill(background, CircleShape)
                 .focusRing(focused, CircleShape)
                 .clickable(interactionSource = interactions, indication = null, role = Role.Button, onClick = onClick)
                 // Even padding with no words, so a wordless chip comes out round rather than wide.
@@ -2192,6 +2707,8 @@ internal fun HeaderAction(
 @Composable
 private fun SearchRow(
     query: String,
+    /** What the field says it searches: chats, or on the Chats page chats and videos (CH-1). */
+    placeholder: String,
     insets: BrowseInsets,
     onQuery: (String) -> Unit,
     /** The page's own buttons at the end of the line, where the bar has taken the heading's place. */
@@ -2216,7 +2733,7 @@ private fun SearchRow(
         TvSearchField(
             value = query,
             onValueChange = onQuery,
-            placeholder = s.browseSearchChats,
+            placeholder = placeholder,
             modifier = Modifier.weight(1f).focusRequester(searchField),
             editRequests = keyboardRequests,
         )
@@ -2247,7 +2764,8 @@ private fun SearchRow(
     }
 }
 
-private const val SORT_CHIP = "sort"
+internal const val SORT_CHIP = "sort"
+internal const val FILTER_CHIP = "filter"
 
 /** How wide the fade is at a chip row's scrolled ends on a television. */
 private val CHIP_EDGE_FADE = 40.dp
@@ -2321,13 +2839,17 @@ internal fun OrderChips(chips: List<OrderChip>, description: String, modifier: M
  * since it shows the order in use rather than one of several to pick).
  */
 @androidx.compose.runtime.Immutable
-private class ChipSpec(
+internal class ChipSpec(
     val key: String,
     val label: String,
     val icon: ImageVector,
     val selected: Boolean,
     /** What a screen reader says instead of [label], when the label alone is unclear. */
     val description: String? = null,
+    /** A Telegram folder's mark, drawn in [icon]'s place. */
+    val mark: com.tmplayer.data.FolderMark? = null,
+    /** A phone draws it as a round chip with the icon alone; [description] then says what it is. */
+    val iconOnly: Boolean = false,
     val onClick: () -> Unit,
 )
 
@@ -2341,7 +2863,7 @@ private class ChipSpec(
  * list's first row comes back here.
  */
 @Composable
-private fun ChipRow(
+internal fun ChipRow(
     chips: List<ChipSpec>,
     insets: BrowseInsets,
     onFocus: (Boolean) -> Unit,
@@ -2369,9 +2891,9 @@ private fun ChipRow(
     // On a phone one pill slides from chip to chip behind the row (ChipSlider); a television's
     // chips keep their own fills, which its focus colours replace.
     if (touch) {
-        ChipSliderBox(rowModifier) { ChipRowItems(chips, insets, chosen, touch, rtl, Modifier) }
+        ChipSliderBox(rowModifier) { ChipRowItems(chips, insets, chosen, touch, rtl, Modifier, scroll) }
     } else {
-        ChipRowItems(chips, insets, chosen, touch, rtl, rowModifier)
+        ChipRowItems(chips, insets, chosen, touch, rtl, rowModifier, scroll)
     }
 }
 
@@ -2383,6 +2905,7 @@ private fun ChipRowItems(
     touch: Boolean,
     rtl: Boolean,
     modifier: Modifier,
+    scroll: androidx.compose.foundation.ScrollState,
 ) {
     // A chip taken away under the remote (a folder deleted in Telegram) hands the focus to the
     // chip in use rather than to nowhere, where the next key press would start from the top.
@@ -2408,9 +2931,14 @@ private fun ChipRowItems(
                 var size by remember { mutableStateOf(IntSize.Zero) }
                 val margin = with(LocalDensity.current) { insets.end.toPx() }
                 val onScreen = LocalPageOnScreen.current
+                // On a phone, again whenever the chip or the row's room moves under it: back from a
+                // folder the chips before it arrive late and pushed it half past the edge.
+                var place by remember { mutableIntStateOf(0) }
                 if (chip.selected && size != IntSize.Zero && onScreen) {
-                    LaunchedEffect(Unit) {
-                        val _ = runCatching { view.bringIntoView(Rect(-margin, 0f, size.width + margin, size.height.toFloat())) }
+                    LaunchedEffect(if (touch) listOf(place, size.width, scroll.maxValue, scroll.viewportSize) else Unit) {
+                        // Once the row has been laid out, or the request finds nothing to scroll.
+                        androidx.compose.runtime.withFrameNanos { }
+                        val _ = runCatchingInterruptible { view.bringIntoView(Rect(-margin, 0f, size.width + margin, size.height.toFloat())) }
                     }
                 }
                 val last = chip === chips.last()
@@ -2418,6 +2946,7 @@ private fun ChipRowItems(
                     Modifier
                         .bringIntoViewRequester(view)
                         .onSizeChanged { size = it }
+                        .onGloballyPositioned { place = it.positionInParent().x.toInt() }
                         .onFocusChanged { state ->
                             // Kept when the chip itself went (keysNow no longer has it), so the effect above moves the focus on.
                             if (state.hasFocus) focusedKey = chip.key else if (focusedKey == chip.key && chip.key in keysNow) focusedKey = null
@@ -2438,7 +2967,8 @@ private fun ChipRowItems(
             }
             // The order is a different kind of control from the filters after it, so a hairline
             // sets it apart rather than letting it read as one more filter.
-            if (chip.key == SORT_CHIP) {
+            // With the filters folded into one chip there is no run of them to set apart.
+            if (chip.key == SORT_CHIP && chips.none { it.key == FILTER_CHIP }) {
                 Box(Modifier.width(1.dp).height(24.dp).background(Tone.outline))
             }
         }
@@ -2447,7 +2977,7 @@ private fun ChipRowItems(
 
 @Composable
 private fun TouchChip(chip: ChipSpec) {
-    TouchFilterChip(chip.label, chip.icon, chip.selected, chip.description, chip.onClick)
+    TouchFilterChip(chip.label, chip.icon, chip.selected, chip.description, chip.mark, chip.iconOnly, chip.onClick)
 }
 
 /**
@@ -2460,20 +2990,16 @@ internal fun TouchFilterChip(
     icon: ImageVector,
     selected: Boolean,
     description: String? = null,
+    mark: com.tmplayer.data.FolderMark? = null,
+    iconOnly: Boolean = false,
     onClick: () -> Unit,
 ) {
     // A pick cross-fades the chip into its chosen colours rather than switching them, and the chip
     // gives a little under the finger, as the bar's buttons do.
-    val press = remember { MutableInteractionSource() }
     // Material's own filter chip colours, which its chip switches between at once. In a row with
     // a sliding pill behind it ([ChipSliderBox]) the pill is the chosen chip's fill.
     val scheme = androidx.compose.material3.MaterialTheme.colorScheme
     val sliding = LocalChipSlider.current != null
-    val container by androidx.compose.animation.animateColorAsState(
-        if (selected && !sliding) scheme.secondaryContainer else Color.Transparent,
-        Motion.standard(Motion.Fast),
-        label = "chipBack",
-    )
     val ink by androidx.compose.animation.animateColorAsState(
         if (selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
         Motion.standard(Motion.Fast),
@@ -2485,27 +3011,35 @@ internal fun TouchFilterChip(
         label = "chipIcon",
     )
     val toggleTick = com.tmplayer.ui.components.rememberToggleTick()
-    androidx.compose.material3.FilterChip(
+    com.tmplayer.ui.components.TmFilterChip(
         selected = selected,
+        selectedFill = if (sliding) Color.Transparent else scheme.secondaryContainer,
         // A chip taken is felt; pressing the one already chosen is not news.
         onClick = { if (!selected) toggleTick(true); onClick() },
-        label = { M3Text(label, maxLines = 1) },
+        label = {
+            if (iconOnly) {
+                com.tmplayer.ui.components.SelectableIcon(icon, selected = selected, tint = glyph, size = 18.dp)
+            } else {
+                M3Text(label, maxLines = 1)
+            }
+        },
         // A pill, like the television's chips and every other chip in the app.
         shape = CircleShape,
-        leadingIcon = {
-            // The chosen chip's glyph fills in with a drop, as the bar's do.
-            com.tmplayer.ui.components.SelectableIcon(icon, selected = selected, tint = glyph, size = 18.dp)
+        // The chosen chip's glyph fills in with a drop, as the bar's do.
+        leadingIcon = when {
+            iconOnly -> null
+            mark != null -> ({ com.tmplayer.ui.components.FolderMarkTile(mark, 20.dp) })
+            else -> ({ com.tmplayer.ui.components.SelectableIcon(icon, selected = selected, tint = glyph, size = 18.dp) })
         },
         colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
-            containerColor = container,
-            selectedContainerColor = container,
+            containerColor = Color.Transparent,
+            selectedContainerColor = Color.Transparent,
             labelColor = ink,
             selectedLabelColor = ink,
             iconColor = glyph,
             selectedLeadingIconColor = glyph,
         ),
-        interactionSource = press,
-        modifier = Modifier.chipSlot(selected).pressScale(press).then(
+        modifier = Modifier.chipSlot(selected).then(
             description?.let { words -> Modifier.semantics { contentDescription = words } } ?: Modifier,
         ),
     )
@@ -2534,15 +3068,11 @@ internal fun TouchChipStrip(content: @Composable RowScope.() -> Unit) {
 private fun TvChip(chip: ChipSpec) {
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
-    val background by animateColorAsState(
-        targetValue = when {
+    val background = when {
             focused -> Tone.focusFill
             chip.selected -> Tone.accent.copy(alpha = 0.16f)
             else -> Tone.surfaceHigh
-        },
-        animationSpec = Motion.standard(Motion.Fast),
-        label = "chipBackground",
-    )
+        }
     val foreground = when {
         focused -> Tone.onFocusFill
         chip.selected -> Tone.accent
@@ -2551,8 +3081,9 @@ private fun TvChip(chip: ChipSpec) {
     Row(
         Modifier
             .height(48.dp)
+            .pressScale(interactions, Micro.PillPressScale)
             .clip(CircleShape)
-            .background(background)
+            .fadingFill(background, CircleShape)
             .semantics {
                 selected = chip.selected
                 chip.description?.let { contentDescription = it }
@@ -2562,7 +3093,11 @@ private fun TvChip(chip: ChipSpec) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        com.tmplayer.ui.components.SelectableIcon(chip.icon, selected = chip.selected, tint = foreground, size = 22.dp)
+        if (chip.mark != null) {
+            com.tmplayer.ui.components.FolderMarkTile(chip.mark, 24.dp)
+        } else {
+            com.tmplayer.ui.components.SelectableIcon(chip.icon, selected = chip.selected, tint = foreground, size = 22.dp)
+        }
         Text(
             chip.label,
             style = MaterialTheme.typography.bodyLarge,
@@ -2583,11 +3118,7 @@ internal fun PillButton(
 ) {
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
-    val background by animateColorAsState(
-        targetValue = if (focused) Tone.focusFill else Tone.surfaceHigh,
-        animationSpec = Motion.standard(Motion.Fast),
-        label = "pillBackground",
-    )
+    val background = if (focused) Tone.focusFill else Tone.surfaceHigh
     val foreground = if (focused) Tone.onFocusFill else Tone.text
 
     // An icon on its own says its name under it while the remote is on it.
@@ -2596,8 +3127,9 @@ internal fun PillButton(
         Row(
             Modifier
                 .height(48.dp)
+                .pressScale(interactions, Micro.PillPressScale)
                 .clip(CircleShape)
-                .background(background)
+                .fadingFill(background, CircleShape)
                 .clickable(interactionSource = interactions, indication = null, role = Role.Button, onClick = onClick)
                 // An icon on its own gets even padding, so the pill comes out round rather than wide.
                 .padding(horizontal = if (showLabel) 18.dp else 13.dp),
@@ -2704,6 +3236,12 @@ internal fun ChatSection(
     onStar: (ChatSummary) -> Unit = {},
     onStarDone: () -> Unit = {},
     listState: LazyListState = com.tmplayer.ui.components.rememberAheadListState(column = true),
+    /** Full width lines under the last chat: the videos of the Chats search (CH-1). */
+    foot: List<FootRow> = emptyList(),
+    /** Stands on the first chat or tile; the folder rail moves the remote to it. */
+    first: FocusRequester = remember { FocusRequester() },
+    /** The television's columns of chats. */
+    columns: Int = TV_CHAT_COLUMNS,
 ) {
     val s = LocalStrings.current
     val rowsAreFullBleed = isTouch()
@@ -2711,7 +3249,6 @@ internal fun ChatSection(
     val starring = starMode && rowsAreFullBleed
     // Around the strip's tiles, for the television's focus scale. A phone does not grow them.
     val clearance = if (rowsAreFullBleed) 0.dp else Tv.FocusClearance
-    val first = remember { FocusRequester() }
     // The rows a Page or Channel key, or the first Back from deep in the list, can land on (WP-12).
     val chatContext = androidx.compose.ui.platform.LocalContext.current
     val pageTiles = com.tmplayer.ui.components.rememberPageTiles(
@@ -2813,25 +3350,28 @@ internal fun ChatSection(
                 color = Tone.text,
                 modifier = Modifier.padding(bottom = 14.dp),
             )
-            LazyRow(
-                // Drawn [clearance] past every side and padded back in by as much, so
-                // a focused tile keeps its border and the strip still lines up under its
-                // heading and sits where it did.
-                modifier = Modifier.bleed(clearance),
-                contentPadding = PaddingValues(clearance),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                items(recent, key = { "r-${it.id}" }) { chat ->
-                    ChatTile(
-                        chat = chat,
-                        favorite = chat.id in favorites,
-                        opensOnLaunch = chat.id == launchChatId,
-                        onClick = { open(chat, "r-${chat.id}") },
-                        onHold = { onHold(chat) },
-                        modifier = focusOf(chat, inStrip = true)
-                            .then(backOf("r-${chat.id}"))
-                            .width(RECENT_TILE_WIDTH),
-                    )
+            StepList { stepState ->
+                LazyRow(
+                    // Drawn [clearance] past every side and padded back in by as much, so
+                    // a focused tile keeps its border and the strip still lines up under its
+                    // heading and sits where it did.
+                    modifier = Modifier.bleed(clearance),
+                    contentPadding = PaddingValues(clearance),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    state = stepState,
+                ) {
+                    items(recent, key = { "r-${it.id}" }) { chat ->
+                        ChatTile(
+                            chat = chat,
+                            favorite = chat.id in favorites,
+                            opensOnLaunch = chat.id == launchChatId,
+                            onClick = { open(chat, "r-${chat.id}") },
+                            onHold = { onHold(chat) },
+                            modifier = focusOf(chat, inStrip = true)
+                                .then(backOf("r-${chat.id}"))
+                                .width(RECENT_TILE_WIDTH),
+                        )
+                    }
                 }
             }
             Text(
@@ -2853,77 +3393,83 @@ internal fun ChatSection(
         // phone and on the television, whose two columns already use the width.
         val gutter = com.tmplayer.ui.components.largePaneGutter(maxWidth, touch = rowsAreFullBleed)
         when {
-            twoColumns -> LazyVerticalGrid(
-                columns = GridCells.Fixed(TV_CHAT_COLUMNS),
-                state = rowsState,
-                modifier = Modifier.fillMaxSize().keepTopInSight(rowsState).dropStaleArrowRepeats().pageKeys(rowsState, pageTiles),
-                // The television's rows are cards, with room on every side to grow a border.
-                contentPadding = PaddingValues(start = insets.start, end = insets.end, bottom = insets.bottom),
-                horizontalArrangement = Arrangement.spacedBy(TV_CHAT_COLUMN_GAP),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                if (recent.isNotEmpty()) {
-                    item(key = "recent-strip", span = { GridItemSpan(maxLineSpan) }, contentType = "recent-strip") { strip() }
-                }
-                gridItems(chats, key = { it.id }, contentType = { "chat" }) { chat ->
-                    ChatRow(
-                        chat = chat,
-                        favorite = chat.id in favorites,
-                        opensOnLaunch = chat.id == launchChatId,
-                        onClick = { open(chat, chat.id) },
-                        onHold = { onHold(chat) },
-                        modifier = focusOf(chat, inStrip = false).pageTile(pageTiles, chat.id).then(backOf(chat.id)).bringIntoViewMargin(CHAT_FOOT_ROOM),
-                    )
-                }
-                if (paging.loading || paging.failure != null) {
-                    item(key = "more-chats", span = { GridItemSpan(maxLineSpan) }, contentType = "more-chats") {
-                        MoreChatsFoot(paging, onMoreChats)
+            twoColumns -> StepList(rowsState) {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(columns),
+                    state = rowsState,
+                    modifier = Modifier.fillMaxSize().glideJumps(horizontal = false).keepTopInSight(rowsState).dropStaleArrowRepeats().pageKeys(rowsState, pageTiles),
+                    // The television's rows are cards, with room on every side to grow a border.
+                    contentPadding = PaddingValues(start = insets.start, end = insets.end, bottom = insets.bottom),
+                    horizontalArrangement = Arrangement.spacedBy(TV_CHAT_COLUMN_GAP),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    if (recent.isNotEmpty()) {
+                        item(key = "recent-strip", span = { GridItemSpan(maxLineSpan) }, contentType = "recent-strip") { strip() }
                     }
+                    gridItems(chats, key = { it.id }, contentType = { "chat" }) { chat ->
+                        ChatRow(
+                            chat = chat,
+                            favorite = chat.id in favorites,
+                            opensOnLaunch = chat.id == launchChatId,
+                            onClick = { open(chat, chat.id) },
+                            onHold = { onHold(chat) },
+                            modifier = focusOf(chat, inStrip = false).pageTile(pageTiles, chat.id).then(backOf(chat.id)).bringIntoViewMargin(CHAT_FOOT_ROOM),
+                        )
+                    }
+                    if (paging.loading || paging.failure != null) {
+                        item(key = "more-chats", span = { GridItemSpan(maxLineSpan) }, contentType = "more-chats") {
+                            MoreChatsFoot(paging, onMoreChats)
+                        }
+                    }
+                    gridItems(foot, key = { it.key }, span = { GridItemSpan(maxLineSpan) }, contentType = { "foot" }) { it.content() }
                 }
             }
 
-            else -> LazyColumn(
-                Modifier.fillMaxSize().keepTopInSight(listState, enabled = !isTouch()).pageKeys(listState, pageTiles).testTag("chat-list"),
-                state = listState,
-                // Rows carry their own side padding on a phone so the ripple reaches both edges, and
-                // they sit against each other with no gap: the list is one surface, not a stack of
-                // cards. The television keeps both, because its cards need room to grow a border.
-                contentPadding = if (rowsAreFullBleed) {
-                    PaddingValues(start = gutter, end = gutter, bottom = insets.bottom)
-                } else {
-                    PaddingValues(start = insets.start, end = insets.end, bottom = insets.bottom)
-                },
-                verticalArrangement = Arrangement.spacedBy(if (rowsAreFullBleed) 0.dp else 14.dp),
-            ) {
-                if (starring) {
-                    item(key = "star-mode", contentType = "star-mode") { StarModeBar(onStarDone, Modifier.padding(horizontal = insets.start)) }
-                } else if (rowsAreFullBleed) {
-                    // The sponsor flow's quiet line at the top of Chats (place 7): a phone's and a tablet's only.
-                    item(key = "sponsor-quiet", contentType = "sponsor-quiet") {
-                        com.tmplayer.ui.sponsor.SponsorQuietRow(Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+            else -> StepList(listState) {
+                LazyColumn(
+                    Modifier.fillMaxSize().fromSkeleton().glideJumps(horizontal = false).keepTopInSight(listState, enabled = !isTouch()).pageKeys(listState, pageTiles).testTag("chat-list"),
+                    state = listState,
+                    // Rows carry their own side padding on a phone so the ripple reaches both edges, and
+                    // they sit against each other with no gap: the list is one surface, not a stack of
+                    // cards. The television keeps both, because its cards need room to grow a border.
+                    contentPadding = if (rowsAreFullBleed) {
+                        PaddingValues(start = gutter, end = gutter, bottom = insets.bottom)
+                    } else {
+                        PaddingValues(start = insets.start, end = insets.end, bottom = insets.bottom)
+                    },
+                    verticalArrangement = Arrangement.spacedBy(if (rowsAreFullBleed) 0.dp else 14.dp),
+                ) {
+                    if (starring) {
+                        item(key = "star-mode", contentType = "star-mode") { StarModeBar(onStarDone, Modifier.padding(horizontal = insets.start)) }
+                    } else if (rowsAreFullBleed) {
+                        // The sponsor flow's quiet line at the top of Chats (place 7): a phone's and a tablet's only.
+                        item(key = "sponsor-quiet", contentType = "sponsor-quiet") {
+                            com.tmplayer.ui.sponsor.SponsorQuietRow(Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                        }
                     }
-                }
-                if (recent.isNotEmpty()) {
-                    item(key = "recent-strip") { strip() }
-                }
+                    if (recent.isNotEmpty()) {
+                        item(key = "recent-strip") { strip() }
+                    }
 
-                items(chats, key = { it.id }) { chat ->
-                    ChatRow(
-                        chat = chat,
-                        favorite = chat.id in favorites,
-                        opensOnLaunch = chat.id == launchChatId,
-                        onClick = { open(chat, chat.id) },
-                        onHold = { onHold(chat) },
-                        modifier = focusOf(chat, inStrip = false)
-                            .pageTile(pageTiles, chat.id)
-                            .testTag("chat-row-${chat.id}")
-                            .then(if (animateRows) Modifier.animateItem(placementSpec = null) else Modifier),
-                    )
-                }
-                if (paging.loading || paging.failure != null) {
-                    item(key = "more-chats", contentType = "more-chats") {
-                        MoreChatsFoot(paging, onMoreChats, Modifier.padding(horizontal = if (rowsAreFullBleed) insets.start else 0.dp))
+                    items(chats, key = { it.id }) { chat ->
+                        ChatRow(
+                            chat = chat,
+                            favorite = chat.id in favorites,
+                            opensOnLaunch = chat.id == launchChatId,
+                            onClick = { open(chat, chat.id) },
+                            onHold = { onHold(chat) },
+                            modifier = focusOf(chat, inStrip = false)
+                                .pageTile(pageTiles, chat.id)
+                                .testTag("chat-row-${chat.id}")
+                                .then(if (animateRows) Modifier.animateItem(placementSpec = null) else Modifier),
+                        )
                     }
+                    if (paging.loading || paging.failure != null) {
+                        item(key = "more-chats", contentType = "more-chats") {
+                            MoreChatsFoot(paging, onMoreChats, Modifier.padding(horizontal = if (rowsAreFullBleed) insets.start else 0.dp))
+                        }
+                    }
+                    items(foot, key = { it.key }, contentType = { "foot" }) { it.content() }
                 }
             }
 
@@ -2971,7 +3517,7 @@ internal fun ChatSection(
                     }
                     settled = 0
                     val placed = runCatching { backFocus.requestFocus() }.getOrDefault(false)
-                    if (!placed) { val _ = runCatching { shownGrid.scrollToItem(index) } }
+                    if (!placed) { val _ = runCatchingInterruptible { shownGrid.scrollToItem(index) } }
                 }
             }
             ChatListReturn.forget()
@@ -3001,7 +3547,7 @@ internal object ChatListReturn {
 }
 
 /** Columns of chat rows on a television, and the gap between them. */
-private const val TV_CHAT_COLUMNS = 2
+internal const val TV_CHAT_COLUMNS = 2
 private val TV_CHAT_COLUMN_GAP = 20.dp
 
 /** How many frames after coming back from a chat its card is held against other claims. */
@@ -3089,7 +3635,8 @@ internal fun ChatTile(
         Column(
             modifier
                 .height(tileHeight)
-                .focusGrow(focused, focusScale)
+                .origin(interactions)
+                .focusGrow(focused, focusScale, rememberPressSink(interactions, Micro.PillPressScale))
                 .clip(RoundedCornerShape(Corner.Large))
                 .background(if (focused) Tone.surfaceHigh else Tone.surface)
                 .focusEdge(focused, RoundedCornerShape(Corner.Large))
@@ -3106,16 +3653,12 @@ internal fun ChatTile(
  * animations are off; the ring and the fill still say it.
  */
 @Composable
-private fun Modifier.focusGrow(focused: Boolean, scale: Float): Modifier {
+private fun Modifier.focusGrow(focused: Boolean, scale: Float, press: androidx.compose.runtime.State<Float>): Modifier {
     val still = rememberReducedMotion()
-    val grown by animateFloatAsState(
-        targetValue = if (focused && !still) scale else 1f,
-        animationSpec = Motion.standard(Motion.Fast),
-        label = "focusGrow",
-    )
+    val grown by rememberFocusScale(focused && !still, scale, "focusGrow")
     return graphicsLayer {
-        scaleX = grown
-        scaleY = grown
+        scaleX = grown * press.value
+        scaleY = grown * press.value
     }
 }
 
@@ -3172,7 +3715,8 @@ private fun ChatRow(
             .height(84.dp)
             // 1.02, not the tiles' 1.05: a row the width of the content grown by that much would
             // reach past the safe area.
-            .focusGrow(focused, ROW_FOCUS_SCALE)
+            .origin(interactions)
+            .focusGrow(focused, ROW_FOCUS_SCALE, rememberPressSink(interactions, Micro.PillPressScale))
             .clip(RoundedCornerShape(Corner.Large))
             .background(if (focused) Tone.surfaceHigh else Tone.surface)
             .focusEdge(focused, RoundedCornerShape(Corner.Large))
@@ -3299,6 +3843,7 @@ private fun TouchChatRow(
             .heightIn(min = TOUCH_ROW_HEIGHT)
             // No clip and no background: the row sits on the window, so a press ripples across
             // the whole width of the screen the way a phone's list rows do.
+            .tvPressScale(interactions)
             .holdable(interactionSource = interactions, onClick = onClick, onHold = onHold),
         supportingContent = {
             M3Text(
@@ -3328,16 +3873,19 @@ private fun TouchChatRow(
                 ) {
                     ChatMarkers(chat, size = 16.dp)
                     if (favorite) {
-                        // Starred a moment ago from the hold menu: the star pops in on a spring.
-                        // Any other time (a scroll, a launch) it is simply there.
-                        val pop = LocalJustStarred.current == chat.id && !(rememberReducedMotion() || Motion.reduced)
+                        // Starred a moment ago from the hold menu: the star comes in like any small
+                        // thing. Any other time (a scroll, a launch) it is simply there.
+                        val motion = com.tmplayer.ui.theme.rememberMotion()
+                        val pop = LocalJustStarred.current == chat.id && motion != com.tmplayer.data.Effects.Off
                         val shown = remember { androidx.compose.animation.core.MutableTransitionState(!pop).apply { targetState = true } }
                         androidx.compose.animation.AnimatedVisibility(
                             visibleState = shown,
-                            enter = androidx.compose.animation.scaleIn(
-                                androidx.compose.animation.core.spring(dampingRatio = 0.4f, stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
-                                initialScale = 0.3f,
-                            ) + androidx.compose.animation.fadeIn(Motion.standard(Motion.Fast)),
+                            enter = androidx.compose.animation.fadeIn(Motion.enter(Motion.Role.Small, motion)) +
+                                if (motion != com.tmplayer.data.Effects.Full) {
+                                    androidx.compose.animation.EnterTransition.None
+                                } else {
+                                    androidx.compose.animation.scaleIn(Motion.enter(Motion.Role.Small, motion), initialScale = Motion.SmallFrom)
+                                },
                         ) {
                             M3Icon(
                                 TmIcons.Star,
@@ -3372,8 +3920,25 @@ private fun EmptyTab(
      * trip through the rail. Null where the tab is already all of them.
      */
     onGoToChats: (() -> Unit)? = null,
+    noneAdded: FolderNoneAdded? = null,
+    chats: List<ChatSummary> = emptyList(),
+    /** False leaves the remote where it is rather than on the page's button. */
+    takeFocus: Boolean = true,
+    /** Where the chat list's reading stands: a list read short cannot say a tab of it is empty. */
+    paging: com.tmplayer.ui.browse.ChatPaging = com.tmplayer.ui.browse.ChatPaging(),
+    onMoreChats: () -> Unit = {},
 ) {
     val s = LocalStrings.current
+    val context = LocalContext.current
+    when (com.tmplayer.ui.browse.emptyTabUnsure(tab, query, filter, history, folderRead, paging)) {
+        com.tmplayer.ui.browse.EmptyTabUnsure.Loading ->
+            return BigEmpty(s.browseLoadingChats, icon = emptyTabIcon(tab, query, filter, history), takeFocus = false)
+        com.tmplayer.ui.browse.EmptyTabUnsure.Short ->
+            return BigEmpty(s.chatsSomeNotLoaded, icon = emptyTabIcon(tab, query, filter, history), takeFocus = takeFocus, actionLabel = s.commonTryAgain, onAction = onMoreChats)
+        com.tmplayer.ui.browse.EmptyTabUnsure.Older ->
+            return BigEmpty(s.browseEmptyOlder, icon = emptyTabIcon(tab, query, filter, history), takeFocus = takeFocus, actionLabel = s.browseMoreChats, onAction = onMoreChats)
+        null -> Unit
+    }
     // Each empty tab says what to do about it, in its own words.
     val message = when {
         query.isNotBlank() -> s.browseEmptyNoMatch(query)
@@ -3385,6 +3950,8 @@ private fun EmptyTab(
             s.browseEmptyWatchLater
         tab == BrowseSection.of(BrowseTab.Favorites) ->
             if (isTouch()) s.browseEmptyFavouritesTouch else s.browseEmptyFavourites
+        tab.isChats && folderRead != null && noneAdded != null ->
+            s.browseFolderNoneAdded(name = noneAdded.name, count = noneAdded.members.size) + "\n" + s.browseFolderNoneAddedBlurb
         // Folders are made and filled in Telegram itself, so a read empty one says where to go.
         tab.isChats && folderRead == FolderRead.Loading -> s.browseFolderLoading
         tab.isChats && folderRead == FolderRead.NotLoaded -> s.browseFolderNotLoaded
@@ -3401,7 +3968,18 @@ private fun EmptyTab(
     val icon = emptyTabIcon(tab, query, filter, history, folder = folderRead != null)
     // One decision for the three platforms (emptyTabNext): Search all chats for a search, Go to
     // Chats for every other tab that fills from them.
-    when (com.tmplayer.ui.browse.emptyTabNext(tab, query, filter, history, folderRead)) {
+    val folderToast = com.tmplayer.ui.components.rememberToast()
+    when (com.tmplayer.ui.browse.emptyTabNext(tab, query, filter, history, folderRead, noneAdded != null)) {
+        com.tmplayer.ui.browse.EmptyTabNext.AddFolder ->
+            BigEmpty(
+                message,
+                icon = icon,
+                takeFocus = takeFocus,
+                actionLabel = s.browseAddFolder,
+                onAction = { noneAdded?.let { addWholeFolder(SettingsStore(context), it, folderToast) } },
+                secondLabel = s.pickerChooseChats,
+                onSecondAction = { AddChatsRequest.ask() },
+            )
         com.tmplayer.ui.browse.EmptyTabNext.SearchAllChats ->
             // The remote stays in the search field: a button that took it here closed the keyboard on
             // the letter that stopped matching.
@@ -3413,10 +3991,10 @@ private fun EmptyTab(
                 takeFocus = false,
             )
         com.tmplayer.ui.browse.EmptyTabNext.ReadFoldersAgain ->
-            BigEmpty(message, icon = icon, actionLabel = s.commonTryAgain, onAction = onRetryFolders)
+            BigEmpty(message, icon = icon, takeFocus = takeFocus, actionLabel = s.commonTryAgain, onAction = onRetryFolders, actionIcon = TmIcons.Refresh)
         com.tmplayer.ui.browse.EmptyTabNext.GoToChats ->
-            BigEmpty(message, icon = icon, actionLabel = onGoToChats?.let { s.browseGoToChats }, onAction = onGoToChats)
-        com.tmplayer.ui.browse.EmptyTabNext.None -> BigEmpty(message, icon = icon)
+            BigEmpty(message, icon = icon, takeFocus = takeFocus, actionLabel = onGoToChats?.let { s.browseGoToChats }, onAction = onGoToChats)
+        com.tmplayer.ui.browse.EmptyTabNext.None -> BigEmpty(message, icon = icon, takeFocus = takeFocus)
     }
 }
 
@@ -3510,3 +4088,19 @@ private fun unlessHidden(hidden: Boolean, content: @Composable RowScope.() -> Un
 
 /** The room a television's chat row keeps under it as the remote scrolls down to it (D4). */
 private val CHAT_FOOT_ROOM = 72.dp
+
+private fun HomeRow.hasVideos(): Boolean = when (this) {
+    is HomeRow.Recent -> entries.isNotEmpty()
+    is HomeRow.Chat -> entries.isNotEmpty()
+    is HomeRow.FolderVideos -> entries.isNotEmpty()
+    else -> false
+}
+
+/** While [on] and the screen is in front (not under the player), the chat list's order is kept live. */
+@Composable
+private fun ChatOrderOnScreen(on: Boolean) {
+    LifecycleStartEffect(on) {
+        val gone = if (on) com.tmplayer.ui.browse.ChatOrderWatch.show() else null
+        onStopOrDispose { gone?.invoke() }
+    }
+}

@@ -142,6 +142,25 @@ class PlayerScrubHapticsTest {
         assertEquals("a television has no motor", emptyList<Haptic>(), played)
     }
 
+    @Test
+    fun theFingerMeetingAnEndOfTheBarTicksOnce() {
+        val seen = mutableListOf<Haptic>()
+        val (root, _) = openControls(tv = false, seen = seen)
+        val bar = root.findViewById<DefaultTimeBar>(R.id.controls_timebar)
+        val listeners = scrubListeners(root)
+        listeners.forEach { it.onScrubStart(bar, 1_000L) }
+        listOf(600_000L, 600_000L, 300_000L, 0L).forEach { at -> listeners.forEach { it.onScrubMove(bar, at) } }
+        assertEquals(listOf(Haptic.GestureStart, Haptic.Tick, Haptic.Tick), seen)
+    }
+
+    @Test
+    fun aLongPressOnSpeedIsFelt() {
+        val seen = mutableListOf<Haptic>()
+        val (root, _) = openControls(tv = false, seen = seen)
+        root.findViewById<View>(R.id.control_speed).performLongClick()
+        assertEquals(listOf(Haptic.LongPress), seen)
+    }
+
     // ---- the sideways swipe's scrub card -------------------------------------------------------
 
     private fun feedback(): PlayerFeedback {

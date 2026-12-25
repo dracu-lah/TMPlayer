@@ -14,6 +14,8 @@ import com.tmplayer.data.SupportReminder
 import com.tmplayer.data.Td
 import com.tmplayer.data.UpdateAlerts
 import com.tmplayer.data.Updates
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.desktop.DesktopPaths
 import com.tmplayer.desktop.os.DesktopNotices
 import com.tmplayer.desktop.os.DesktopTransferNotifier
@@ -44,7 +46,7 @@ fun DesktopChecks(state: ShellState) {
     LaunchedEffect(state) {
         delay(FIRST_AFTER_MS)
         while (true) {
-            runCatching { checkOnce(state) }.onFailure { Logger.w(TAG, "check failed: ${it.message}") }
+            runCatchingCancellable { checkOnce(state) }.onFailure { Logger.w(TAG, "check failed: ${it.message}") }
             delay(EVERY_MS)
         }
     }
@@ -64,10 +66,12 @@ private suspend fun checkOnce(state: ShellState) = withContext(Dispatchers.IO) {
     val owner = com.tmplayer.data.Accounts.stamp
     if ((newVideos || episodes || pieces) && com.tmplayer.desktop.os.ProfileOutside.alertsAllowed(com.tmplayer.desktop.os.ProfileOutside.hiddenNow())) {
         val session = Td.sessionFor(owner, CONNECT_WAIT_MS)
-        if (session != null) {
+        // Unread in time: no pass at all, or the alerts would forget what they had seen.
+        val read = if (session == null) null else ChatGate.readBrowsing()
+        if (session != null && read != null) {
             // The kids lock and the chats the viewer added (HX27): no alert comes from a chat
             // they never added.
-            val allowed = ChatGate.awaitBrowsing()
+            val allowed = read.chats
             if (newVideos) {
                 val alert = NewVideoAlerts.check(session.client, settings, allowed)
                 if (alert != null && !focused) {
@@ -150,7 +154,7 @@ private suspend fun askForSupport(state: ShellState, notices: DesktopNotices, ru
                     Background.scope.launch {
                         if (SupportReminder.mayLinkOut()) {
                             OpenExternal.browse(About.SOURCE)
-                            val _ = runCatching { state.settings.markSupportStarred() }
+                            val _ = runCatchingCancellable { state.settings.markSupportStarred() }.logFailure("DesktopChecks", "settings.markSupportStarred")
                         }
                     }
                 },

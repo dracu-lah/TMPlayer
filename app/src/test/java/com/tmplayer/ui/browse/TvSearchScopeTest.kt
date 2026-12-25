@@ -10,19 +10,24 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import com.tmplayer.data.AllChatsSearch
 import com.tmplayer.data.FormFactor
 import com.tmplayer.data.GlobalSearch
 import com.tmplayer.data.MediaItem
@@ -34,6 +39,7 @@ import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.Tv
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -128,6 +134,10 @@ class TvSearchScopeTest {
         pill.performKeyInput { pressKey(Key.DirectionCenter) }
         rule.waitForIdle()
         assertEquals(1, asked)
+        // The remote left the pill as it was picked (it goes in the app); here it stays, so go back to it.
+        pill.assertIsNotFocused()
+        pill.requestFocus()
+        rule.waitForIdle()
         // Down from it is the first result: the top card's art on a strong title match (T3.49).
         pill.performKeyInput { pressKey(Key.DirectionDown) }
         rule.waitForIdle()
@@ -157,6 +167,9 @@ class TvSearchScopeTest {
         others.performKeyInput { pressKey(Key.DirectionCenter) }
         rule.waitForIdle()
         assertEquals(1, asked)
+        others.assertIsNotFocused()
+        others.requestFocus()
+        rule.waitForIdle()
         others.performKeyInput { pressKey(Key.DirectionDown) }
         rule.waitForIdle()
         rule.mainClock.advanceTimeBy(500)
@@ -164,6 +177,30 @@ class TvSearchScopeTest {
         rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionCenter) }
         rule.waitForIdle()
         assertEquals(1, added)
+    }
+
+    @Test
+    fun `nothing found keeps every pill inside the 540 dp screen, walked by Down`() {
+        show(GlobalSearchState(query = GlobalSearch.parse("night harbour"), addedOnly = true))
+        rule.mainClock.advanceTimeBy(1_000)
+        val screen = rule.onRoot().getUnclippedBoundsInRoot()
+        val pill = rule.onNodeWithTag("search-other-chats")
+        pill.requestFocus()
+        rule.waitForIdle()
+        val word = AllChatsSearch.fallbackQuery(GlobalSearch.parse("night harbour").server)!!
+        val labels = listOf("Search my other chats", "Add more chats", "Search for")
+        // Measured before the remote moves: nothing may need a scroll to be seen.
+        labels.forEach { label ->
+            val bounds = rule.onNode(hasText(label, substring = true) and hasClickAction()).getUnclippedBoundsInRoot()
+            assertTrue("$label ends at ${bounds.bottom}, the screen at ${screen.bottom}", bounds.bottom <= screen.bottom)
+        }
+        labels.drop(1).forEach { label ->
+            rule.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
+            rule.waitForIdle()
+            rule.mainClock.advanceTimeBy(500)
+            rule.onNode(isFocused()).assertTextContains(label, substring = true)
+        }
+        rule.onNode(isFocused()).assertTextContains(word, substring = true)
     }
 
     @Test

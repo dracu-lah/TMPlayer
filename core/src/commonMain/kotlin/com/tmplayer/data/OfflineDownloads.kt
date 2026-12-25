@@ -2,10 +2,19 @@ package com.tmplayer.data
 
 import com.tmplayer.i18n.L
 import com.tmplayer.platform.Logger
+import com.tmplayer.player.TdByteWindow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.async
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -51,7 +60,30 @@ object OfflineDownloads {
     val databaseChanges: kotlinx.coroutines.flow.SharedFlow<Unit> = _databaseChanges
 
     /** For tests: the rows of a process that just started (none, no owner), without telling the runner. */
-    internal fun resetForTest() = dropRows()
+    internal fun resetForTest() {
+        dropRows()
+        cancelFetch = sendCancel
+        playerHas = { false }
+        synchronized(this) { interruptedFolders.clear() }
+    }
+
+    /** The profiles whose interrupted downloads this process has already picked up (BG-1e). */
+    private val interruptedFolders = HashSet<String?>()
+
+    /** Endings in a row without a new byte ([DownloadBusy.kills]); guarded by this object. */
+    private var kills = 0
+
+    /** A download got new bytes: true when that clears a count that has to be written down. */
+    fun noteBytes(): Boolean = synchronized(this) { (kills > 0).also { kills = 0 } }
+
+    /**
+     * The rows the system stopped, not the viewer (a kill, the foreground service's time running
+     * out): to be resumed once the app is on screen with their profile open (BG-1e).
+     */
+    fun takeInterrupted(): List<Int> = synchronized(this) {
+        if (rowsOwner != Accounts.stamp) return@synchronized emptyList()
+        ordered.filter { it.interrupted && it.stage == Stage.Paused }.map { it.fileId }
+    }
 
     /**
      * The profile and set of rows [restore] has read the stored queue into, or null: it runs once
@@ -77,6 +109,7 @@ object OfflineDownloads {
             rowsOwner = null
             rowsGeneration++
             restoredFor = null
+            kills = 0
         }
     }
 
@@ -105,7 +138,12 @@ object OfflineDownloads {
      * read together. A write that straddles a session end hands [generation] to
      * [SettingsStore.saveDownloadQueue], which drops it when the rows went meanwhile (HX88).
      */
-    data class PersistSnapshot(val owner: AccountStamp?, val requests: List<DownloadRequest>, val generation: Long)
+    data class PersistSnapshot(
+        val owner: AccountStamp?,
+        val requests: List<DownloadRequest>,
+        val generation: Long,
+        val busy: DownloadBusy = DownloadBusy.NONE,
+    )
 
     /**
      * Removes the row of [fileId] only while the rows are still the set [rows] it was queued in
@@ -117,7 +155,11 @@ object OfflineDownloads {
     }
 
     /** The rows to persist and the profile they are for, read together. */
-    fun persistSnapshot(): PersistSnapshot = synchronized(this) { PersistSnapshot(rowsOwner, ordered.map { it.request }, rowsGeneration) }
+    fun persistSnapshot(): PersistSnapshot = synchronized(this) {
+        val rows = ordered
+        val on = rows.filter { it.busy || (it.interrupted && it.stage == Stage.Paused) }.map { it.fileId }.toSet()
+        PersistSnapshot(rowsOwner, rows.map { it.request }, rowsGeneration, DownloadBusy(on, kills))
+    }
 
     private val persistLock = Mutex()
 
@@ -146,12 +188,12 @@ object OfflineDownloads {
         afterSnapshot: suspend () -> Unit = {},
     ) {
         persistLock.withLock {
-            val (owner, queued, generation) = persistSnapshot()
+            val (owner, queued, generation, busy) = persistSnapshot()
             afterSnapshot()
             if (owner == null) return@withLock
             if (onlyFor != null && (owner != onlyFor.first || generation != onlyFor.second)) return@withLock
             try {
-                settings.saveDownloadQueue(queued, owner = owner, database = database, rowsGeneration = generation)
+                settings.saveDownloadQueue(queued, owner = owner, database = database, rowsGeneration = generation, busy = busy)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (failed: Exception) {
@@ -228,6 +270,8 @@ object OfflineDownloads {
         val movedBytes: Long = 0,
         /** While [stage] is [Stage.Moving], whether the move is waiting for a player to let go. */
         val heldByPlayer: Boolean = false,
+        /** While [stage] is [Stage.Paused], the system stopped it, not the viewer ([takeInterrupted]). */
+        val interrupted: Boolean = false,
     ) {
         val fileId: Int get() = request.fileId
         val title: String get() = request.title
@@ -284,6 +328,59 @@ object OfflineDownloads {
      * grid uses it to avoid queueing a video that is already on the list.
      */
     fun isDownloading(fileId: Int): Boolean = _active.value.containsKey(fileId)
+
+    /** Whether a row is that message's video, under whatever file id it was listed. */
+    fun holdsMessage(chatId: Long, messageId: Long): Boolean = messageId != 0L &&
+        _active.value.values.any { it.request.chatId == chatId && it.request.messageId == messageId }
+
+    /**
+     * Whether a download is pulling this file's bytes right now. Narrower than [isDownloading]: a
+     * paused, failed or waiting row asks TDLib for nothing, so a player that closes over one stops
+     * its own fetch. Never a reason to delete anything.
+     */
+    fun isFetching(fileId: Int): Boolean =
+        _active.value[fileId]?.stage.let { it == Stage.Running || it == Stage.Moving }
+
+    /**
+     * Stops the queue's fetch of [fileId]. TDLib has one fetch per file, so while a player has the
+     * file open it is left running (the player stops it on closing). Asked again right before the
+     * call, for a player that opened in between.
+     */
+    fun stopFetch(fileId: Int) {
+        if (hasPlayer(fileId)) return
+        val _ = figures.launch { if (!hasPlayer(fileId)) cancelFetch(fileId) }
+    }
+
+    /**
+     * Whether a player outside [TdByteWindow] has the file open: iOS's streams, which report to
+     * its ActiveStreams and open no window. Set by that platform; asked beside `isStreaming`.
+     */
+    @Volatile var playerHas: (Int) -> Boolean = { false }
+
+    /** The files a player is fetching whole before it plays, once per fetch. */
+    private val wholeFetches = mutableListOf<Int>()
+
+    /**
+     * Runs a player's "Download whole video first" fetch of [fileId]. It opens no window, so this is
+     * how [hasPlayer] knows of it: a Pause, Cancel or Resume on that video's row leaves it alone.
+     */
+    suspend fun <T> playerFetching(fileId: Int, fetch: suspend () -> T): T {
+        synchronized(this) { wholeFetches.add(fileId) }
+        try {
+            return fetch()
+        } finally {
+            synchronized(this) { wholeFetches.remove(fileId) }
+        }
+    }
+
+    /** A player has the file open, by any way of knowing. TDLib's one fetch of it is then the player's. */
+    fun hasPlayer(fileId: Int): Boolean =
+        TdByteWindow.isStreaming(fileId) || playerHas(fileId) || synchronized(this) { fileId in wholeFetches }
+
+    private val sendCancel: suspend (Int) -> Unit = { Td.cancelDownload(it) }
+
+    /** What [stopFetch] sends to TDLib; a test puts its own in. */
+    internal var cancelFetch: suspend (Int) -> Unit = sendCancel
 
     /**
      * Asks for a video to be kept.
@@ -388,6 +485,7 @@ object OfflineDownloads {
                 Action.Cancel -> touched.forEach(::forget)
                 Action.Pause -> touched.forEach { stage(it, Stage.Paused) }
             }
+            runner.saveQueue()
         }
     }
 
@@ -397,7 +495,9 @@ object OfflineDownloads {
      * Called once at launch. Nothing is fetched: every restored video is [Stage.Paused], with
      * whatever bytes TDLib still has on disk, and it is the Downloads screen that offers to carry
      * on. Restoring them as running would mean a process the system killed for using too much
-     * silently starting to use it again, with the viewer nowhere near the phone.
+     * silently starting to use it again, with the viewer nowhere near the phone. The ones that were
+     * on their way are marked [Progress.interrupted], for the runner to resume with the viewer there
+     * ([takeInterrupted], BG-1e).
      *
      * Called again after each switch and sign in (HX88), and safe to call twice: it runs once for
      * each profile and set of rows ([rowsGeneration]), so a second call (the screen composing again)
@@ -417,25 +517,34 @@ object OfflineDownloads {
         // The database could not be told: the stored queue stays as it is, unrestored and not
         // written over (the rows are nobody's, so nothing persists them), for a later start.
         if (marker == null) return
-        val stored = runCatching { settings.downloadQueueNow() }.getOrDefault(emptyList())
+        val stored = runCatchingCancellable { settings.downloadQueueNow() }.getOrDefault(emptyList())
         // A queue of another TDLib database (Sign in again, a sign out and in, an ended session):
         // its file ids are other files now. Dropped, never offered (HX88).
-        val storedFor = runCatching { settings.downloadQueueDatabaseNow() }.getOrNull()
+        val storedFor = runCatchingCancellable { settings.downloadQueueDatabaseNow() }.getOrNull()
         val old = beforeMarkers ?: (database == DATABASE_OF_STORE && Td.databaseFromBeforeMarkers(owner.folder, marker))
         val usable = if (stored.isEmpty() || DatabaseMarker.matches(storedFor, marker, old)) stored else emptyList()
         val live = _active.value
+        val busy = runCatchingCancellable { settings.downloadBusyNow() }.getOrDefault(DownloadBusy.NONE)
         var order = -usable.size.toLong()
         val restored = usable.filter { it.fileId !in live }.mapNotNull { request ->
             // A file the last run finished and recorded is not a download to offer resuming: the
             // queue is written before the work, so it outlives its own entries. One that finished
             // without a record is different: it was fetched and never moved into Downloads, and
             // Resume is what moves it.
-            val availability = runCatching { Td.localFileAvailability(request.fileId) }
+            val availability = runCatchingCancellable { Td.localFileAvailability(request.fileId) }
                 .getOrDefault(LocalFileAvailability.Missing)
             val record = runCatching { settings.downloadRecord(request.chatId, request.messageId) }.getOrNull()
             if (record?.localPath != null) return@mapNotNull null
-            if (availability == LocalFileAvailability.Complete && record != null) return@mapNotNull null
-            val done = runCatching { Td.localDownloadedBytes(request.fileId) }.getOrDefault(0L)
+            // The stored id may name another, whole file in this session: it is this video's only
+            // when the message says so. Asked for a whole file alone, so a launch rarely waits.
+            val whole = availability == LocalFileAvailability.Complete
+            val proven = whole && runCatchingCancellable {
+                Td.mayFetchAs(request.chatId, request.messageId, request.fileId, request.sizeBytes)
+            }.getOrDefault(false)
+            if (proven && record != null) return@mapNotNull null
+            val fits = (!whole || proven) &&
+                runCatchingCancellable { Td.fileIdFits(request.fileId, request.sizeBytes) }.getOrDefault(false)
+            val done = if (fits) runCatchingCancellable { Td.localDownloadedBytes(request.fileId) }.getOrDefault(0L) else 0L
             request.fileId to Progress(
                 request = request,
                 downloadedBytes = done,
@@ -453,7 +562,11 @@ object OfflineDownloads {
             // viewer cancelled since.
             if (restoredFor == owner to generation) return@synchronized false
             // What is in memory now wins over what was stored under the same id.
-            _active.value = restored + _active.value
+            // Once per process and profile: a switch back never resumes what it left paused.
+            val marked = if (interruptedFolders.add(owner.folder)) restored.keys.intersect(busy.ids) else emptySet()
+            kills = if (marked.isEmpty()) 0 else (busy.kills + 1).coerceAtMost(DownloadBusy.MAX_KILLS)
+            val resumable = if (kills < DownloadBusy.MAX_KILLS) marked else emptySet()
+            _active.update { restored.mapValues { (id, row) -> row.copy(interrupted = id in resumable) } + it }
             rowsOwner = owner
             restoredFor = owner to generation
             true
@@ -463,6 +576,98 @@ object OfflineDownloads {
         // they went meanwhile (a switch or a session end after the merge).
         afterMerge?.invoke()
         persistQueue(settings, database = marker, onlyFor = owner to generation)
+        // Apart, so a launch or a press on a notification never waits for Telegram's answers.
+        val _ = figures.launch { measureRestored(owner, generation, restored.values.filter { it.downloadedBytes == 0L }) }
+    }
+
+    /** A test's place to act between a measured row being read and written. */
+    internal var beforeMeasuredWrite: (() -> Unit)? = null
+
+    private val figures = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /**
+     * What is on disk of restored rows whose stored id TDLib does not know in this run: a part file
+     * is there all the same, and the row read "0 MB" until Resume. The message gives the file's id
+     * in this run, and with it the figure. The row keeps its stored id, which Resume moves.
+     */
+    private suspend fun measureRestored(owner: AccountStamp, generation: Long, rows: List<Progress>) {
+        if (rows.isEmpty() || Td.sessionFor(owner) == null) return
+        for (row in rows) {
+            val request = row.request
+            val done = runCatchingCancellable {
+                val fileId = Td.provenFileId(request.chatId, request.messageId, request.fileId, request.sizeBytes)
+                if (fileId == null) 0L else Td.localDownloadedBytes(fileId)
+            }.logFailure("OfflineDownloads", "measure a restored row").getOrDefault(0L)
+            synchronized(this) {
+                if (Accounts.stamp != owner || rowsGeneration != generation) return
+                // Checked inside the update: [forget] takes no lock, and a row it removed stays gone.
+                _active.update { map ->
+                    val now = map[request.fileId]
+                    beforeMeasuredWrite?.invoke()
+                    if (done > 0 && now != null && now.request == request && now.downloadedBytes == 0L) {
+                        map + (request.fileId to now.copy(downloadedBytes = done))
+                    } else {
+                        map
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Deletes what a removed unfinished row had fetched, so cancelling leaves no part file with
+     * nothing naming it. Only the proven file ([Td.provenFileId]): the row's stored id can name
+     * another download's part file now, and with no proof the sweep takes the leftovers later. A
+     * file that is also the recently played video is left to that, and so is one a finished
+     * download still lives in ([inFinishedDownload]).
+     *
+     * @return whether the bytes went.
+     */
+    suspend fun deletePart(settings: SettingsStore, request: DownloadRequest): Boolean {
+        val owner = Accounts.stamp
+        val fileId = Td.provenFileId(request.chatId, request.messageId, request.fileId, request.sizeBytes)
+            ?: return false
+        // After the lookup, which suspends (HX88).
+        if (owner != Accounts.stamp || !OwnedSessions.mayAct(owner)) return false
+        val message = request.chatId to request.messageId
+        // Another video's row holds that file now.
+        if (active.value[fileId]?.request?.let { it.chatId to it.messageId != message } == true) return false
+        // A player has it open: its fetch and its bytes are not to be touched.
+        if (hasPlayer(fileId)) return false
+        Td.cancelDownload(fileId)
+        val cached = runCatchingCancellable { settings.cachedVideosNow() }.getOrNull() ?: return false
+        if (cached.any { it.fileId == fileId || it.chatId to it.messageId == message }) return false
+        if (inFinishedDownload(settings, fileId, request)) return false
+        if (hasPlayer(fileId)) return false
+        Td.deleteFile(fileId, "an unfinished download was removed by the viewer")
+        return Td.localDownloadedBytes(fileId) <= 0
+    }
+
+    /**
+     * Whether a finished download may be [fileId]: this message's own record, or one from before
+     * the Downloads folder, still TDLib's file (one video forwarded into two chats is one file).
+     * A record that cannot be proven holds a file of its size, and an unreadable history holds all.
+     * Not [keptFiles]: it counts the queue, where this row may still be.
+     */
+    private suspend fun inFinishedDownload(settings: SettingsStore, fileId: Int, request: DownloadRequest): Boolean {
+        val history = runCatchingCancellable { settings.downloadHistory.first() }.getOrNull() ?: return true
+        val old = history.filter { it.localPath == null }
+        if (old.any { it.chatId == request.chatId && it.messageId == request.messageId }) return true
+        // All at once: an unanswered question costs its time limit once, not once a row.
+        return coroutineScope {
+            old.map { record ->
+                async {
+                    val proven = runCatchingCancellable {
+                        Td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes)
+                    }.getOrNull()
+                    when {
+                        record.fileId == fileId || proven == fileId -> true
+                        proven != null -> false
+                        else -> record.sizeBytes <= 0 || request.sizeBytes <= 0 || record.sizeBytes == request.sizeBytes
+                    }
+                }
+            }.awaitAll().any { it }
+        }
     }
 
     // ---- called by the runner ---------------------------------------------------------------
@@ -486,10 +691,23 @@ object OfflineDownloads {
         }
     }
 
-    /** Moves one entry to another stage, leaving its figures alone. Absent ids are ignored. */
-    fun stage(fileId: Int, stage: Stage, failure: String? = null) {
+    /**
+     * Moves one entry to another stage, leaving its figures alone. Absent ids are ignored, and with
+     * [onlyFrom] a row that is in another stage by now: the check and the change are one step, so a
+     * pause that got there first stands. True when the row moved.
+     */
+    fun stage(
+        fileId: Int,
+        stage: Stage,
+        failure: String? = null,
+        interrupted: Boolean = false,
+        onlyFrom: Stage? = null,
+    ): Boolean {
+        var moved = false
         _active.update { map ->
-            val previous = map[fileId] ?: return@update map
+            val previous = map[fileId]?.takeIf { onlyFrom == null || it.stage == onlyFrom }
+            moved = previous != null
+            if (previous == null) return@update map
             map + (
                 fileId to previous.copy(
                     stage = stage,
@@ -500,9 +718,11 @@ object OfflineDownloads {
                     sampledAtMs = if (stage == Stage.Running) previous.sampledAtMs else 0,
                     rateSpanMs = if (stage == Stage.Running) previous.rateSpanMs else 0,
                     heldByPlayer = stage == Stage.Moving && previous.heldByPlayer,
+                    interrupted = interrupted,
                 )
                 )
         }
+        return moved
     }
 
     /**
@@ -614,6 +834,9 @@ interface DownloadRunner {
 
     /** Holds [fileId], or everything when it is [OfflineDownloads.EVERYTHING], where it is. */
     fun pause(fileId: Int)
+
+    /** Writes the queue down after a cancel or pause that [OfflineDownloads] had to carry out itself. */
+    fun saveQueue() = Unit
 
     companion object {
         /** The fallback for a runner that has nothing more particular to say. */

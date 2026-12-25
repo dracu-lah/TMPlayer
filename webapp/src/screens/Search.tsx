@@ -1,10 +1,10 @@
-import { createEffect, createMemo, createResource, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js'
 import { A, useNavigate, useSearchParams } from '@solidjs/router'
-import { call, errorText } from '../tg/rpc'
+import { errorText } from '../tg/rpc'
 import { onBackOnline } from '../net'
-import { Cancel01Icon, Search01Icon } from '@hugeicons/core-free-icons'
+import { Cancel01Icon, Search01Icon, UserAdd01Icon } from '@hugeicons/core-free-icons'
 import { t } from '../i18n'
-import { addedIds, addedMode, addedView, clearSearches, forgetSearch, noteSearch, progress, recentSearches, settings } from '../store'
+import { clearSearches, forgetSearch, noteSearch, recentSearches } from '../store'
 import { locked } from '../accounts'
 import { showToast } from '../ui/Toast'
 import { Icon } from '../ui/Icon'
@@ -13,10 +13,13 @@ import { back, entryState } from '../session'
 import { dropsAddressSearch, keepsSearch, loadType } from '../ui/searchLifetime'
 import { SearchTopics } from './SearchTopics'
 import { SearchPalette } from './SearchPalette'
+import { useVideoSearch } from './videoSearch'
 import { detailPath, stableCards, tileCard, VideoList, watchPath, type CardData } from './VideoList'
 import { SearchTopCard } from './SearchTopCard'
 import { DEFAULT_FILTERS, filterTiles, KIND_FILTERS, topMatchTile, type KindFilter } from '../ui/searchPalette'
 import { form } from '../form'
+import { LibraryBrowse } from './LibraryBrowse'
+import { chipParams, chipsOf, narrowed, NO_CHIPS, type ChipParams } from '../ui/libraryBrowse'
 import type { Tile } from '../tg/types'
 
 /** Whether this page load has already shown the search: a reload or a new tab starts with an empty box, though the address may still carry `?q=`. The app's own link to it ("Find in other chats") brings its words (dropsAddressSearch). */
@@ -24,7 +27,7 @@ let shownThisLoad = false
 
 /** Videos across every chat, grouped into shows, copies and pieces as a chat's are. The words are in the address (`?q=`), so Back returns to the same results. */
 export function Search() {
-    const [params, setParams] = useSearchParams<{ q?: string }>()
+    const [params, setParams] = useSearchParams<{ q?: string } & ChipParams>()
     const navigate = useNavigate()
     // A fresh page load (reload, a pasted address, a restored tab) never brings an old search back; a link from inside the app does bring its words.
     const stale = dropsAddressSearch({ shownThisLoad, words: !!params.q, entry: !!entryState(), loadType: loadType() })
@@ -34,53 +37,7 @@ export function Search() {
     // "Search my other chats" (HX62): the same words over every chat, once. The next words go back to the added chats.
     const [everyChatFor, setEveryChatFor] = createSignal('')
     const everyChat = () => !!params.q && everyChatFor() === params.q.trim()
-    // The added chats are read one by one (2026-12-06): how far the read has got, told to the
-    // status line at most once a second (it is a polite live region), and the read of the words
-    // before is stopped the moment other words are asked.
-    const [reading, setReading] = createSignal<{ read: number; total: number } | null>(null)
-    let asking: AbortController | null = null
-    let toldAt = 0
-    const [results, { refetch, mutate }] = createResource(
-        () => {
-            const q = params.q?.trim()
-            // The added chats travel with every ask, even one the gate itself did not change (a watched tick): `addedView()` is cheap.
-            return q ? ([q, addedMode(), [...(addedIds() ?? [])].join(), everyChat()] as const) : false
-        },
-        // A search names the video the viewer is after, so the size floor stands aside for it (as the apps' chat search).
-        async ([q, , , wide]) => {
-            asking?.abort()
-            const ask = new AbortController()
-            asking = ask
-            setReading(null)
-            toldAt = 0
-            const view = { minBytes: 0, maxBytes: Number.MAX_SAFE_INTEGER, added: addedView(), ...(await progress()) }
-            const first = await call('search', [q, view, wide], {
-                signal: ask.signal,
-                onEvent: (e) => {
-                    const ev = e as { kind?: string; read?: unknown; total?: unknown }
-                    if (ev?.kind !== 'searchProgress' || asking !== ask) return
-                    const read = Number(ev.read)
-                    const total = Number(ev.total)
-                    if (!Number.isFinite(read) || !Number.isFinite(total) || total <= 0) return
-                    const now = Date.now()
-                    if (now - toldAt < 1_000 && read < total) return
-                    toldAt = now
-                    setReading({ read: Math.min(read, total), total })
-                },
-            })
-            // The release spellings (HX98) once this answer is on screen: the large release-named files join it, and a failure leaves it as it is.
-            if (first.spellingsPending) {
-                // Only while this ask is the newest, so an older ask's answer never lands over a newer one.
-                call('search', [q, view, wide, true], { signal: ask.signal }).then(
-                    (more) => asking === ask && mutate(more),
-                    () => undefined,
-                )
-            }
-            return first
-        },
-    )
-    onCleanup(() => asking?.abort())
-    onBackOnline(() => results.error && refetch())
+    const { results, reading, refetch } = useVideoSearch(() => params.q, everyChat)
     let debounce = 0
     let typing = false
     onCleanup(() => clearTimeout(debounce))
@@ -116,8 +73,10 @@ export function Search() {
         if (e.key !== 'Escape') return
         e.preventDefault()
         if (text()) clear()
-        else back(navigate)
+        else leave()
     }
+    // Leaving an empty box takes the library's chips off first.
+    const leave = () => (narrowed(chipsOf(params)) ? setParams(chipParams(NO_CHIPS), { replace: true }) : back(navigate))
     const onType = (v: string) => {
         setText(v)
         typing = true
@@ -197,9 +156,9 @@ export function Search() {
                     <button class="link" type="button" onClick={refetch}>{t('common.try_again')}</button>
                 </Show>
                 <Show when={noMatch()}>
-                    <EmptyState icon={Search01Icon} title={t('search.none', { query: params.q!.trim() })} detail={offerOthers() ? [t('search.none_detail'), t('search.none_added')] : t('search.none_detail')}>
+                    <EmptyState icon={Search01Icon} title={t(offerOthers() ? 'search.none_in_added' : 'search.none_in_chats', { query: params.q!.trim() })} detail={offerOthers() ? [t('search.none_detail'), t('search.none_added')] : t('search.none_detail')}>
                         <button class="primary" type="button" onClick={clear}>{t('browse.clear_search')}</button>
-                        <A class="outline-button" href="/added-chats">{t('picker.add_more')}</A>
+                        <A class="outline-button" href="/added-chats"><Icon icon={UserAdd01Icon} size={18} />{t('picker.add_more')}</A>
                         {/* "or search your other chats this once" only while that is still on offer, never after it ran. */}
                         <Show when={offerOthers()}>
                             <button class="outline-button" type="button" onClick={() => setEveryChatFor(params.q!.trim())}>{t('search.other_chats')}</button>
@@ -216,7 +175,7 @@ export function Search() {
             onType={onType}
             onSubmit={() => text().trim() && rerun(text())}
             onClear={clear}
-            onLeave={() => back(navigate)}
+            onLeave={leave}
             field={(el) => (input = el)}
             recents={recents}
             rerun={rerun}
@@ -230,7 +189,14 @@ export function Search() {
             error={<ErrorNotice />}
             progress={<Progress />}
             status={<Status />}
-            topics={<SearchTopics words={params.q} everyChat={everyChat()} />}
+            topics={
+                <>
+                    <Show when={!text().trim() && !locked()}>
+                        <LibraryBrowse />
+                    </Show>
+                    <SearchTopics words={params.q} everyChat={everyChat()} />
+                </>
+            }
         />
     )
     return (
@@ -272,6 +238,9 @@ export function Search() {
                         </For>
                     </ul>
                 </section>
+            </Show>
+            <Show when={!text().trim() && !locked()}>
+                <LibraryBrowse />
             </Show>
             <ErrorNotice />
             <Progress />

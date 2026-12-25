@@ -27,7 +27,7 @@ the same change.
 | Menu | account menu, on release (today) | item options (today) | account menu where the bar is shown, else the profile picker with two profiles or more (today) | the profile picker with two profiles or more, as no bar is shown there (today) | player menu where the quirk says so (today) | player menu (today) | closes the panel (today, check) | OK on the picture; long OK on a tile; the video grid header's "Options for {name}" button (WP-14); the details page's buttons; More button |
 | Info | nothing | item options (today) | nothing | nothing | details on a short Info, report stutter on a held one (today; the first short Info says so once through the hint registry, WP-21) | same | nothing | long OK; More, Help (today, WP-89) |
 | Long OK | picture: account menu (today, plain OK does the same) | item options (today) | nothing | nothing | the "open with" chooser after 1.5 s, only when the press began over the bare picture (WP-19, today) | plain OK (WP-19, today) | nothing | More, Open in another app |
-| Back | leaves to Home or exits (today); in the reviewer demo, Home's bar leaves the demo to the sign in (CP35, `TvKeyOwnershipTest`) | to the bar, or to the top first in the chat list and the video grid once more than 2 screens down (today, WP-12) | top first, then leave (today, WP-12) | pane to rail (a sub-page closes first), rail out (today, WP-07, `SettingsPaneTvFocusTest`) | leave (today) | row down (today) | closes the panel, focus on its opener | n/a |
+| Back | leaves to Home or exits (today); in the reviewer demo, Home's bar leaves the demo to the sign in (CP35, `TvKeyOwnershipTest`) | to the bar, or to the top first in the chat list and the video grid once more than 2 screens down (today, WP-12) | top first, then leave (today, WP-12) | pane to rail (a sub-page closes first), rail out (today, WP-07, `SettingsPaneTvFocusTest`) | leave (today) | row down; a row that came by itself at the start does not count, Back leaves (`BackStopsThePlayerTest`) | closes the panel, focus on its opener | n/a |
 | Search | TV search (today) | TV search (today: the browse shell answers it, a chat's videos and Downloads go to it from `MainActivity`, WP-22) | TV search (today, WP-22) | nothing | nothing | nothing | nothing | the bar's Search tab |
 | CC, Audio | nothing | nothing | nothing | nothing | CC toggles subtitles (last used track, or off), a second press within 3 s or a held CC opens the picker (WP-19, today); Audio opens its picker (today) | same | nothing | the row's subtitle and audio buttons |
 | Page, Channel | nothing | screenful (today, WP-12; Fast forward and Rewind too) | screenful (today, WP-12) | section jump: first row of the next section, Up: this section then the one before (today, WP-75, `SettingsPaneTvFocusTest`) | Page: chapter, or 60 s without chapters, once per press (WP-18); Channel: previous or next video (today) | same | group jump in More (WP-20) | Back to top; row buttons; More entries (today, WP-89) |
@@ -106,6 +106,10 @@ Found while pinning the table (WP-69):
   a television remote's only, whatever sent the key there (PB-03).
 - **Info.** A short Info (released before the long press) shows the details; a held Info reports a
   stutter.
+- **Select in a chat's grid.** A tile's menu (held OK or Menu) has Select: that video is ticked, OK
+  ticks more, the bar downloads them or marks them watched, and Back leaves the mode.
+- **Home's sync question.** It stands under Continue watching: Down from that row reaches it, and
+  the remote never lands on it by itself.
 - **Menu elsewhere.** Besides the tile (`Holdable.kt`) and the player: the profile picker's tiles
   (options, on key up), the Add chats rows (star), and `MainActivity.onKeyUp`, which opens the
   profile picker for a Menu nobody took when the device has two or more profiles. Since WP-02 that
@@ -135,11 +139,18 @@ Found while pinning the table (WP-69):
   (a remote cannot reach an Undo line). Plain OK still plays; Cancel and Back close. Pinned by
   `EpisodeMarksMenuTest` (app). A show with nothing to mark (one episode, or all watched) opens nothing.
 
+- **One menu for a video (UX-B), and Select (UX-A).** Held OK, Menu or Info on a video opens the same
+  lines on every page: Play or Resume, Details, Select (a chat's grid and History), Watched, Watch later,
+  list, download, the page's Remove, the rest under More past 8 lines. Select ticks that card: OK ticks
+  more, Back leaves choosing and the remote stays on the card. A search result's Menu or held OK opens
+  its menu (a show's: the show menu) and never plays (`holdKeys` on the top card, `holdable` on a poster).
+  On a phone a hold ticks and the bar's dots open the menu.
 - **Options without a Menu key (WP-14).** A video tile and a History row keep Menu, Info and a held OK
   for their options (`Holdable.kt`) and OK plays at once. A remote with none of those (Google TV)
   has the "Options for {name}" button in the video grid's header (beside Sort, hidden until a tile
   has had the remote; it brings the tile into view first and opens the same menu), the details
-  page's own row (Play, Mark as watched, Watch later, Add to list, Download, one Right apart), and
+  page's one row (Play, Download, Trailer, Watch later, Watched, More, one Right apart; Down goes to
+  the versions or seasons and Up comes back to the button left; Add to list is in More), and
   the tile's focus tip "Hold OK or press Menu for options" for its first five focuses
   (`HintIds.TILE_OPTIONS`, through the hint registry). Watch later is no tab in the TV bar: it is
   in the account menu and in History. Web TV: a held OK or the context key opens the card menu,
@@ -161,11 +172,21 @@ Found while pinning the table (WP-69):
   the page goes to the header's Find a setting, so a button over the first row (Free up space over Storage
   location) is reached first. About's privacy paragraph takes the remote like a row; while it runs past
   the pane, Down and Up move it a little more than half a screen before focus may leave
-  (`TvReadableNote`). The pane draws whole items only and keeps the focused row 24 dp above the strip.
+  (`TvReadableNote`). While more follows, the pane's foot fades over the next row and a bar at its end edge shows the place; the
+  focused row stays above the fade (`MoreBelow`), and no row is drawn cut under the header.
   Pinned by `SettingsPaneTvFocusTest`.
 - **Key prompts (TMDB, OMDb).** On the field OK opens the keyboard when it is let go, never on its press
   (the keyboard took the press's release as a key); the keyboard's Done, or Enter, puts the remote on OK;
   with the keyboard down the arrows leave the field (`confirmFieldKeys`, `TvKeyDialogTest`).
+- **Search inside a folder.** The Folder pill stands after Filters. OK on it opens a row of folder pills
+  under the line; OK on a folder searches it. With a folder chosen the pill carries its name and OK lets it
+  go. "Search the rest of" the folder leads the count line, as "Search my other chats" does. No new key.
+
+- **The folder rail on Chats** (only with Telegram folders). Up and Down walk All chats and the
+  folders and read nothing; Down on the last stays. OK, or the key towards the list (Right, Left in a
+  right to left language), opens a folder and moves to its first chat; an empty one keeps the rail,
+  and pressing towards the list again reaches its button. The key away from the list does nothing.
+  Back and Up from the top behave as on the rest of the page. No new key.
 
 ## Who may claim a key today
 

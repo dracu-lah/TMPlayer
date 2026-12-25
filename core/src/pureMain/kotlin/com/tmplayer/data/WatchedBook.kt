@@ -1,7 +1,6 @@
 package com.tmplayer.data
 
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
@@ -28,8 +27,9 @@ class WatchedBook(
     val watched: Flow<Map<String, WatchedRecord>> = read { entries -> decodeAll(entries).associateBy { it.key } }
 
     /** The "Watched" list, most recently finished first, without the chats the kids lock hides. */
-    val history: Flow<List<WatchedRecord>> = read { entries -> decodeAll(entries).sortedByDescending { it.watchedAt } }
-        .combine(ChatGate.allowed) { records, allowed -> KidsLock.filter(records, allowed) { it.chatId } }
+    val history: Flow<List<WatchedRecord>> = ChatGate.gated(read { entries -> decodeAll(entries).sortedByDescending { it.watchedAt } }) { records, allowed ->
+        KidsLock.filter(records, allowed) { it.chatId }
+    }
 
     suspend fun isWatched(chatId: Long, messageId: Long): Boolean = kv.snapshot()[keyOf(chatId, messageId)] != null
 
@@ -96,8 +96,9 @@ class WatchLaterBook(private val kv: KeyValueStore) {
     private fun <T> read(transform: (Map<String, Any>) -> T): Flow<T> = kv.data.map(transform).distinctUntilChanged()
 
     /** The list, most recently added first, without the chats the kids lock hides. */
-    val items: Flow<List<WatchLaterRecord>> = read { entries -> decodeAll(entries).sortedByDescending { it.addedAt } }
-        .combine(ChatGate.allowed) { records, allowed -> KidsLock.filter(records, allowed) { it.chatId } }
+    val items: Flow<List<WatchLaterRecord>> = ChatGate.gated(read { entries -> decodeAll(entries).sortedByDescending { it.addedAt } }) { records, allowed ->
+        KidsLock.filter(records, allowed) { it.chatId }
+    }
 
     /** Every saved video's progress key. */
     val keys: Flow<Set<String>> = read { entries ->

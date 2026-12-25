@@ -11,6 +11,7 @@ import com.tmplayer.data.DeviceFitRules
 import com.tmplayer.data.LightSettings
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.SetupFlow
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.i18n.Translator
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -47,8 +48,8 @@ fun SetupFlowEffects(settings: SettingsStore, next: SetupFlow.Next, replay: Bool
     val now = light
     val recommend: suspend (LightSettings) -> Unit = { current ->
         applied = true
-        val _ = runCatching {
-            settings.applyRecommendations(DeviceFitRules.recommendations(fit, current, seekThumbnails, pictures = hasPictureSettings), byDevice = true)
+        val _ = runCatchingCancellable {
+            settings.applyRecommendations(DeviceFitRules.recommendations(fit, current, seekThumbnails))
         }
     }
     // A replay's question is asked, not just opened: the stored answer is read and is still missing (or the wait for it).
@@ -65,10 +66,10 @@ fun SetupFlowEffects(settings: SettingsStore, next: SetupFlow.Next, replay: Bool
                 if (now == null) return@LaunchedEffect
                 withContext(NonCancellable) {
                     if (!applied) recommend(now)
-                    val _ = runCatching { settings.finishChatsStep(allChats = true) }
+                    val _ = runCatchingCancellable { settings.finishChatsStep(allChats = true) }
                 }
             }
-            SetupFlow.Next.Finish -> withContext(NonCancellable) { val _ = runCatching { settings.finishChatsStep() } }
+            SetupFlow.Next.Finish -> withContext(NonCancellable) { val _ = runCatchingCancellable { settings.finishChatsStep() } }
             else -> {}
         }
     }

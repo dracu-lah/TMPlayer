@@ -161,7 +161,9 @@ class HomeAutoFillTest {
             val snapshot = HomeCache.Snapshot(mapOf(7L to listOf(item)), listOf(item), setOf(7L), mapOf("7:1" to item), 1234L)
             val decoded = HomeCache.decode(HomeCache.encode(snapshot))
             assertNotNull(decoded)
-            assertEquals(snapshot, decoded)
+            // A kept Home says nothing is on the device until the disk is read ([HomeCacheTest]).
+            val back = item.copy(locality = MediaItem.Locality.Remote, onDevice = false)
+            assertEquals(snapshot.copy(loaded = mapOf(7L to listOf(back)), recent = listOf(back), art = mapOf("7:1" to back)), decoded)
             HomeCache.save(snapshot)
             assertTrue(HomeCache.file!!.isFile)
             HomeCache.clear()
@@ -189,9 +191,11 @@ class HomeAutoFillTest {
         assertEquals("/en.png", MetaRules.logo(logos, "de")?.path)
         // TMDB rasterizes vector logos when asked for `.png` on its CDN.
         assertEquals("/x.png", MetaRules.logo(listOf(logo("/x.svg", "en")), "en")?.path)
-        // Stacked logos (0.75..1.19) stand in only when no wide (>= 1.2) logo exists; < 0.75 posters are rejected.
+        // Stacked logos (0.75..1.19) stand in only when no wide (>= 1.2) logo exists, upright ones (0.5..0.74) after those; taller is a poster.
         assertEquals("/tall.png", MetaRules.logo(listOf(logo("/tall.png", "en", aspect = 0.9)), "en")?.path)
-        assertNull(MetaRules.logo(listOf(logo("/poster.png", "en", aspect = 0.67)), "en"))
+        assertEquals("/tall.png", MetaRules.logo(listOf(logo("/upright.png", "en", aspect = 0.67), logo("/tall.png", "en", aspect = 0.9)), "en")?.path)
+        assertEquals("/upright.png", MetaRules.logo(listOf(logo("/upright.png", "en", aspect = 0.67)), "en")?.path)
+        assertNull(MetaRules.logo(listOf(logo("/poster.png", "en", aspect = 0.45)), "en"))
         // Community-vetted logos (>= 3 votes) beat a 1-vote 10.0 upload.
         assertEquals(
             "/official.png",

@@ -13,6 +13,11 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -35,6 +40,7 @@ class HomeCarouselActiveTest {
 
     private var active by mutableStateOf(true)
     private var shown by mutableStateOf(true)
+    private var opened = 0
 
     private val picks = (0..2).map { at ->
         val name = "Clip.$at.mp4"
@@ -58,7 +64,8 @@ class HomeCarouselActiveTest {
                         Box(Modifier.size(WIDTH.dp, 200.dp)) {
                             FeaturedCarousel(
                                 picks = picks, height = 180.dp, side = 24.dp, watch = SeriesWatch.None,
-                                chatTitle = { "Film Club" }, onPlay = {}, onDetails = {}, active = active,
+                                chatTitle = { "Film Club" }, onPlay = {}, onDetails = { opened++ }, active = active,
+                                menu = { pick, _, open, _ -> if (open) androidx.compose.material3.Text("menu of ${pick.item.fileName}") },
                             )
                         }
                     }
@@ -101,6 +108,20 @@ class HomeCarouselActiveTest {
     }
 
     @Test
+    fun `a right click opens the slide's menu, not its page`() = moving {
+        show()
+        onRoot().performMouseInput { rightClick(Offset(300f, 60f)) }
+        repeat(3) { mainClock.advanceTimeByFrame() }
+        onNodeWithText("menu of Clip.0.mp4").assertExists()
+        assertEquals(0, opened)
+        // The page holds under its own menu.
+        wait(Motion.HeroAdvanceMs * 2)
+        mainClock.advanceTimeByFrame()
+        assertEquals(0f, position(), 0f)
+        end()
+    }
+
+    @Test
     fun `not active, the page holds and the fill stays, and it goes on from there`() = moving {
         show()
         wait(Motion.HeroAdvanceMs / 2)
@@ -122,16 +143,15 @@ class HomeCarouselActiveTest {
     }
 
     @Test
-    fun `on a software renderer the page does not turn by itself and the dot does not fill`() = moving {
+    fun `on a software renderer the page still turns by itself`() = moving {
         val lowEnd = Motion.lowEnd
         Motion.lowEnd = true
         try {
             show()
             val at = position()
-            wait(Motion.HeroAdvanceMs * 2)
+            wait(Motion.HeroAdvanceMs + 500)
             mainClock.advanceTimeByFrame()
-            assertEquals(at, position(), 0f)
-            onNodeWithTag(DOT_FILL_TAG, useUnmergedTree = true).assertDoesNotExist()
+            assertEquals(at + 1, position(), 0.001f)
             end()
         } finally {
             Motion.lowEnd = lowEnd

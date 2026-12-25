@@ -56,6 +56,8 @@ data class MediaItem(
      */
     val width: Int = 0,
     val height: Int = 0,
+    /** The year of the title where its copies name different ones ([TitleMerge]); never stored. */
+    val titleYear: Int? = null,
     /**
      * Every copy of this one film in the chat, this one among them, newest first, when the chat
      * posted it more than once (a 720p and a 1080p): see [SeriesShelf.arrange]. Empty for a file
@@ -125,10 +127,20 @@ data class MediaItem(
      */
     val hasCover: Boolean = false,
     /**
+     * The same cover as [thumbnailFileId] at up to 1920 px wide, for a details page or a carousel
+     * that draws it far wider than a card. 0 when there is no larger one.
+     */
+    val largeCoverFileId: Int = 0,
+    /**
      * Telegram's stable id of the picture [thumbnailFileId] names, as the mapper read it. Never read
      * it for drawing or keeping: [thumbnailKey] is the one to use, empty for a protected video.
      */
     internal val pictureKey: String = "",
+    /**
+     * Who posted it, a user's or a chat's id, or 0 where unknown (the web app, the Home cache).
+     * Only tells bare numbered files of two senders apart ([SplitPieces.join]); not part of equality.
+     */
+    val senderId: Long = 0,
 ) {
     /**
      * Telegram's stable id of the picture [thumbnailFileId] names (`file.remote.uniqueId`), or empty
@@ -156,6 +168,8 @@ data class MediaItem(
     // threads may both work one out the first time; the answer is the same, so either may stay.
     // Volatile, so a list such as [qualityTags] is seen whole on another thread.
     @Volatile private var splitPieceRead: Any? = null
+    /** What the list of versions reads off the names ([VersionChoices]), kept like the rest. */
+    @Volatile internal var rowFactsRead: Any? = null
     @Volatile private var qualityTagsRead: List<String>? = null
     @Volatile private var nameForParsingRead: String? = null
     @Volatile private var parsedNameRead: ParsedName? = null
@@ -163,6 +177,8 @@ data class MediaItem(
     @Volatile private var fileTileTitleRead: Any? = null
     @Volatile private var parsedNameAloneRead: ParsedName? = null
     @Volatile private var searchTextRead: String? = null
+    @Volatile private var searchFoldedRead: String? = null
+    @Volatile private var tileFoldedRead: Pair<String, String>? = null
     @Volatile private var genericNameRead: Int = 0
     @Volatile private var filmKeyRead: Any? = null
     @Volatile private var copyKeyRead: Any? = null
@@ -196,6 +212,8 @@ data class MediaItem(
         fileTileTitleRead = from.fileTileTitleRead
         parsedNameAloneRead = from.parsedNameAloneRead
         searchTextRead = from.searchTextRead
+        searchFoldedRead = from.searchFoldedRead
+        tileFoldedRead = from.tileFoldedRead
         genericNameRead = from.genericNameRead
         alternateKeysRead = from.alternateKeysRead
         looseHintRead = from.looseHintRead
@@ -212,6 +230,15 @@ data class MediaItem(
     }
 
     companion object {
+        /** False on a small heap ([MemoryBudget.small]), set by the app at its start. */
+        var keepLongCaptions: Boolean = true
+
+        /** A caption over this many letters is a long one. */
+        const val LONG_CAPTION = 500
+
+        /** Counts the folding, for tests. */
+        internal var onFold: ((String) -> Unit)? = null
+
         /**
          * [fresh], a new answer for a list already [held] (looked up by [id]), with each video the
          * list had kept as the instance already held, or, where only something past its names
@@ -419,6 +446,27 @@ data class MediaItem(
         get() = searchTextRead
             ?: listOf(fileName, title, caption).filter { it.isNotBlank() }.distinct().joinToString("\n").also { searchTextRead = it }
 
+    /**
+     * [searchText] as search reads it ([Fuzzy.fold]), made at the first question and kept, so a
+     * list is folded once and not at every letter typed.
+     */
+    internal val searchFolded: String
+        get() = searchFoldedRead ?: folded(searchText).also { if (keepsFolded) searchFoldedRead = it }
+
+    /** [title], the name the video's tile goes by, folded; kept while the tile keeps that name. */
+    internal fun foldedTitle(title: String): String {
+        tileFoldedRead?.let { if (it.first == title) return it.second }
+        return folded(title).also { if (keepsFolded) tileFoldedRead = title to it }
+    }
+
+    private fun folded(text: String): String {
+        onFold?.invoke(text)
+        return Fuzzy.fold(text)
+    }
+
+    /** A small heap keeps nothing of a video with a long caption: it is folded as asked. */
+    private val keepsFolded: Boolean get() = keepLongCaptions || caption.length <= LONG_CAPTION
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is MediaItem) return false
@@ -430,6 +478,7 @@ data class MediaItem(
             durationSec == other.durationSec &&
             mimeType == other.mimeType &&
             thumbnailFileId == other.thumbnailFileId &&
+            largeCoverFileId == other.largeCoverFileId &&
             pictureKey == other.pictureKey &&
             date == other.date &&
             fileName == other.fileName &&
@@ -466,6 +515,7 @@ data class MediaItem(
         result = 31 * result + durationSec
         result = 31 * result + mimeType.hashCode()
         result = 31 * result + thumbnailFileId
+        result = 31 * result + largeCoverFileId
         result = 31 * result + pictureKey.hashCode()
         result = 31 * result + date
         result = 31 * result + fileName.hashCode()

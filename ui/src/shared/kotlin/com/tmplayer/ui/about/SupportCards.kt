@@ -1,5 +1,10 @@
 package com.tmplayer.ui.about
 
+import com.tmplayer.ui.theme.rememberMotion
+import com.tmplayer.data.Effects
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
@@ -131,7 +136,8 @@ fun SupportCard(
     val tv = LocalFocusStyle.current.tv
     val lift by animateFloatAsState(
         targetValue = if (!calm && !tv && (hovered || focused)) CARD_LIFT else 1f,
-        animationSpec = Motion.standard(Motion.Fast),
+        // Below Full a focused card has its size at once.
+        animationSpec = Motion.enter(Motion.Role.Focus, rememberMotion().let { if (it == Effects.Full) it else Effects.Off }),
         label = "supportCardLift",
     )
     val shape = RoundedCornerShape(Corner.Large)
@@ -293,11 +299,12 @@ fun SupportDialog(
         onDismissRequest = back,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
+        val motion = rememberMotion()
         CompositionLocalProvider(LocalOnFloating provides true) {
             Box(Modifier.padding(horizontal = 16.dp).widthIn(max = if (touch) 440.dp else 560.dp)) {
                 AnimatedContent(
                     targetState = step,
-                    transitionSpec = { fadeIn(Motion.standard(Motion.Fast)) togetherWith fadeOut(Motion.standard(Motion.Fast)) },
+                    transitionSpec = { fadeIn(Motion.enter(Motion.Role.Fade, motion)) togetherWith fadeOut(Motion.leave(Motion.Role.Fade, motion)) },
                     label = "supportStep",
                 ) { shown ->
                     Column(
@@ -421,23 +428,23 @@ private fun WaysPage(
 
     // The two free or quieter ways: a sponsorship, and a star, which costs nothing and is worth
     // asking for as much as a coffee (user, 2026-10-18).
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        SupportButton(s.supportSponsorGithub, { val _ = actions.openLink(About.SPONSORS) }, Modifier.weight(1f), icon = TmIcons.Favorite)
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SupportButton(s.supportSponsorGithub, { val _ = actions.openLink(About.SPONSORS) }, Modifier.weight(1f).fillMaxHeight(), icon = TmIcons.Favorite)
         SupportButton(
             s.supportStarGithub,
             {
                 val _ = actions.openLink(About.SOURCE)
                 actions.onStarred()
             },
-            Modifier.weight(1f),
+            Modifier.weight(1f).fillMaxHeight(),
             icon = TmIcons.StarOutline,
         )
     }
 
     if (onNever != null) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SupportButton(s.supportDontShow, onNever, Modifier.weight(1f), quiet = true)
-            SupportButton(s.supportMaybeLater, onClose, Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SupportButton(s.supportDontShow, onNever, Modifier.weight(1f).fillMaxHeight(), quiet = true)
+            SupportButton(s.supportMaybeLater, onClose, Modifier.weight(1f).fillMaxHeight())
         }
     } else {
         SupportButton(s.commonClose, onClose, Modifier.fillMaxWidth())

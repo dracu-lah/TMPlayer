@@ -1,5 +1,6 @@
 package com.tmplayer.data
 
+import com.tmplayer.online.KnownMedia
 import com.tmplayer.online.MetaInfo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -112,6 +113,20 @@ object HomeFeatured {
             .map(::FeaturedPick)
             .filter { pick -> fresh(pick, seen, online) }
             .take(limit)
+    }
+
+    /**
+     * The carousel's pages kept from the last run by their [keys], found again in this run's
+     * Recently added [entries] and in [watching], the videos of its Continue watching cards. Both
+     * must already be filtered (kids lock, added chats, sizes): a key resolves against nothing
+     * else. Null when none is there, which is "not known".
+     */
+    fun saved(keys: List<String>?, entries: List<ShelfEntry>, watching: List<MediaItem>): List<FeaturedPick>? {
+        if (keys.isNullOrEmpty()) return null
+        val byKey = HashMap<String, FeaturedPick>()
+        watching.forEach { item -> FeaturedPick(ShelfEntry.File(item)).let { byKey.getOrPut(it.key) { it } } }
+        pick(entries, CANDIDATES - LIMIT).forEach { byKey.getOrPut(it.key) { it } }
+        return keys.mapNotNull(byKey::get).distinctBy { it.key }.take(LIMIT).ifEmpty { null }
     }
 
     /**
@@ -270,6 +285,86 @@ object HomeFeatured {
         }
         return out
     }
+
+    /**
+     * The pages to show once the carousel has been filled again: [shown] is what the viewer has,
+     * [decided] the new fill (null while it is being worked out). A page stays the same video at
+     * the same place for as long as [rows] still hold that video; only a page whose video is gone
+     * is replaced, and the new fill's other pages join behind, up to [limit]. A refresh a few
+     * seconds after a cold start would otherwise put another video where the viewer is looking.
+     */
+    fun hold(
+        shown: List<FeaturedPick>?,
+        decided: List<FeaturedPick>?,
+        rows: List<HomeRow>,
+        limit: Int = LIMIT,
+        online: (MediaItem) -> String? = SameTitle::onlineKey,
+    ): List<FeaturedPick>? {
+        if (decided == null) return shown
+        if (shown.isNullOrEmpty()) return decided
+        fun keys(pick: FeaturedPick): List<String> =
+            listOfNotNull(pick.key, identity(pick)?.first) + SameTitle.keysOf(pick.entry, online)
+        // A row still being read says nothing about what is gone.
+        val reading = rows.any { it is HomeRow.Recent && !it.loaded }
+        val held = HashSet<String>()
+        val records = HashSet<Pair<Long, Long>>()
+        rows.forEach { row ->
+            val entries = when (row) {
+                is HomeRow.Recent -> row.entries
+                is HomeRow.Chat -> row.entries
+                is HomeRow.Continue -> {
+                    (row.records + row.more).forEach { records += it.chatId to it.messageId }
+                    emptyList()
+                }
+                else -> emptyList()
+            }
+            entries.forEach { held += keys(FeaturedPick(it)) }
+        }
+        val next = ArrayDeque(decided)
+        val used = HashSet<String>()
+        // What the new fill says of a held video (a better match, another copy) under the held page's key.
+        val kept = shown.map { old ->
+            val mine = keys(old).toSet()
+            val again = next.firstOrNull { pick -> keys(pick).any { it in mine } }
+            val here = reading || again != null || mine.any { it in held } ||
+                (old.item.chatId to old.item.messageId) in records
+            if (!here) return@map null
+            used += mine
+            if (again == null) return@map old
+            next.remove(again)
+            used += keys(again)
+            if (again.key == old.key) again else old
+        }
+        next.removeAll { pick -> keys(pick).any { it in used } }
+        return (kept.mapNotNull { it ?: next.removeFirstOrNull() } + next).take(limit)
+    }
+
+    /**
+     * The series page [pick] opens, or null when it is no show's and its own page is the one. A
+     * lone episode (one from Continue watching) always gets one, whether or not Home's [rows] still
+     * hold it (sleepy_wolf, 1.29.11): the row's show with that episode, else the row's show of its
+     * name in its chat joined with it, else what [known] videos make of it, else a show of this one
+     * episode, which the series page fills from the chat.
+     */
+    fun showOf(pick: FeaturedPick, rows: List<HomeRow>, known: () -> Collection<MediaItem> = KnownMedia::all): Series? {
+        pick.series?.let { return it }
+        val item = pick.item
+        heldShows(rows).firstOrNull { show -> show.episodes.any { e -> e.copies.any { it.id == item.id } } }?.let { return it }
+        val alone = SeriesShelf.seriesOfOne(item) ?: return null
+        val held = heldShows(rows).firstOrNull { it.key == alone.key && it.cover.chatId == item.chatId }
+        return SeriesFill.merge(held ?: EpisodeGuide.seriesOf(item, known()) ?: alone, listOf(item))
+    }
+
+    private fun heldShows(rows: List<HomeRow>): Sequence<Series> = rows.asSequence()
+        .flatMap { row ->
+            when (row) {
+                is HomeRow.Recent -> row.entries.asSequence()
+                is HomeRow.Chat -> row.entries.asSequence()
+                else -> emptySequence()
+            }
+        }
+        .filterIsInstance<ShelfEntry.Show>()
+        .map { it.series }
 
     /**
      * Whether [item] has a picture of its own from Telegram: a thumbnail to fetch, or at least the

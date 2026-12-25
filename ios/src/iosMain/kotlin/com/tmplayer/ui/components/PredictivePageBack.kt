@@ -8,7 +8,7 @@ import androidx.compose.ui.Modifier
 /** iOS has no predictive back preview (the swipe back is the shell's): a plain Back, with the same names as Android's (WP-44). */
 @Composable
 @Suppress("UNUSED_PARAMETER")
-fun PredictivePageBack(progress: MutableFloatState, enabled: Boolean = true, onBack: () -> Unit) {
+fun PredictivePageBack(progress: MutableFloatState, enabled: Boolean = true, keepOnBack: Boolean = false, onBack: () -> Unit) {
     BackHandler(enabled = enabled, onBack = onBack)
 }
 

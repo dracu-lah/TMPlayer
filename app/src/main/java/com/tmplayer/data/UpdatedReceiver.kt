@@ -14,14 +14,14 @@ import java.io.File
  * Runs in the new version once Android has replaced the old one (`MY_PACKAGE_REPLACED`), which
  * Android delivers to the app's own manifest receiver whatever its background limits (HX5).
  *
- * An update installed in a session on Android 12 and later closes the app with no "Open" button
- * to bring it back. Android 10 and later do not let an app start an activity from the background,
+ * An update installed in a session (Android 12 and later, and Android 9) closes the app with no
+ * "Open" button to bring it back. Android 9 lets the app start itself again from here. Android 10 and later do not let an app start an activity from the background,
  * this broadcast included, and an exact alarm would need a permission the app has no other use
  * for, so the way back is a notification, "TMPlayer updated to 1.29.0", whose tap opens it. After
  * an install the viewer started, the activity is also asked for directly: where Android allows it
  * (a vendor's build that lets it through) the app simply comes back, and the shell takes the
- * notification down again. On Android 6 to 11 the system installer's own screen has Open, so
- * nothing is posted. Either way the downloaded APK is deleted here, and the shell says "Updated to"
+ * notification down again. The system installer's own screen (Android 6 to 11) has Open, so
+ * nothing is posted after it. Either way the downloaded APK is deleted here, and the shell says "Updated to"
  * once on the next launch ([AfterUpdate.onLaunch]).
  */
 class UpdatedReceiver : BroadcastReceiver() {
@@ -31,7 +31,7 @@ class UpdatedReceiver : BroadcastReceiver() {
         val pending = goAsync()
         Background.scope.launch {
             try {
-                runCatching { AfterUpdate.afterReplace(context.applicationContext) }
+                runCatchingCancellable { AfterUpdate.afterReplace(context.applicationContext) }
                     .onFailure { Logger.w("UpdatedReceiver", "after the update", it) }
             } finally {
                 pending.finish()

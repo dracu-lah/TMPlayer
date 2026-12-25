@@ -77,8 +77,9 @@ class AheadFirstLoadControlTest {
     ): AheadFirstLoadControl {
         val delegate = DefaultLoadControl.Builder()
             .setAllocator(allocator)
-            .setBufferDurationsMs(15_000, 50_000, initialMs, AheadFirstLoadControl.REBUFFER_MS)
-            .setBufferDurationsMsForLocalPlayback(15_000, 50_000, initialMs, AheadFirstLoadControl.REBUFFER_MS)
+            // As the player builds it: the delegate asks for the least wait, the control decides the rest.
+            .setBufferDurationsMs(15_000, 50_000, initialMs, RebufferTarget.LEAST_MS.toInt())
+            .setBufferDurationsMsForLocalPlayback(15_000, 50_000, initialMs, RebufferTarget.LEAST_MS.toInt())
             .setTargetBufferBytes(targetBufferBytes)
             .setPrioritizeTimeOverSizeThresholds(false)
             .build()
@@ -219,6 +220,76 @@ class AheadFirstLoadControlTest {
         assertFalse(control.shouldStartPlayback(params(bufferedMs = 500)))
         assertTrue(control.shouldStartPlayback(params(bufferedMs = 2_000)))
         assertTrue("spent after one start", control.shouldStartPlayback(params(bufferedMs = 250)))
+    }
+
+    @Test
+    fun aStallSetsTheTargetAndANewItemSetsItBack() {
+        val control = buildControl(AheadFirstLoadControl.INITIAL_PHONE_MS)
+        control.onFirstFrameRendered()
+
+        assertEquals(1_500L, control.onStall(1_000, 2_000_000, 1_000_000, 1f))
+        assertFalse(control.shouldStartPlayback(params(bufferedMs = 1_499, rebuffering = true)))
+        assertTrue(control.shouldStartPlayback(params(bufferedMs = 1_500, rebuffering = true)))
+
+        assertEquals(4_000L, control.onStall(2_000, 2_000_000, 1_000_000, 1f))
+        assertEquals(8_000L, control.onStall(3_000, 2_000_000, 1_000_000, 1f))
+        assertFalse(control.shouldStartPlayback(params(bufferedMs = 7_999, rebuffering = true)))
+
+        // waitForMore still wins.
+        control.waitForMore(10_000_000L)
+        assertFalse(control.shouldStartPlayback(params(bufferedMs = 8_000, rebuffering = true)))
+        assertTrue(control.shouldStartPlayback(params(bufferedMs = 10_000, rebuffering = true)))
+
+        control.resetForNewItem()
+        assertFalse(control.shouldStartPlayback(params(bufferedMs = 3_999, rebuffering = true)))
+        assertTrue(control.shouldStartPlayback(params(bufferedMs = 4_000, rebuffering = true)))
+        assertEquals("the count starts again", 1_500L, control.onStall(4_000, 2_000_000, 1_000_000, 1f))
+    }
+
+    @Test
+    fun fasterThanNormalWaitsAsLongAsBeforeWhenNothingIsKnown() {
+        val control = buildControl(AheadFirstLoadControl.INITIAL_PHONE_MS)
+        assertEquals(8_000L, control.onStall(1_000, 0, 0, 2f))
+        control.resetForNewItem()
+        // A line twice the video's rate is only just enough at twice the speed.
+        assertEquals(8_000L, control.onStall(2_000, 2_000_000, 1_000_000, 2f))
+        control.resetForNewItem()
+        assertEquals(4_000L, control.onStall(3_000, 0, 0, Float.NaN))
+    }
+
+    /** The small TV buffers: the byte target is full long before the time target, and playback still goes on. */
+    @Test
+    fun aSmallBufferLoadsOnToTheTargetOrStartsAtItsCeiling() {
+        // Media3 warns about a full byte target here, and its log needs an Android this test has not.
+        androidx.media3.common.util.Log.setLogLevel(androidx.media3.common.util.Log.LOG_LEVEL_OFF)
+        val allocator = DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE)
+        val target = com.tmplayer.data.MemoryBudget.PLAYER_BUFFER_SMALLEST
+        val ceiling = com.tmplayer.data.MemoryBudget.playerBufferCeiling(target, 160L * 1024 * 1024)
+        val control = buildControl(
+            AheadFirstLoadControl.INITIAL_TV_MS,
+            targetBufferBytes = target,
+            ceilingBytes = ceiling,
+            allocator = allocator,
+        )
+        control.onFirstFrameRendered()
+        control.onStall(1_000, 0, 0, 1f)
+        control.onStall(2_000, 0, 0, 1f)
+        assertEquals(8_000L, control.onStall(3_000, 0, 0, 1f))
+
+        // Filled as the player fills it: Media3 counts each player's bytes through its own allocator.
+        val mine = control.getAllocator(playerId)
+        val held = ArrayList<androidx.media3.exoplayer.upstream.Allocation>()
+        fun fill(bytes: Long) {
+            while (mine.totalBytesAllocated < bytes) held.add(mine.allocate())
+        }
+        fill(target.toLong())
+        for (ms in 0L..9_000L step 500L) {
+            val p = params(bufferedMs = ms, rebuffering = true)
+            assertTrue("stuck at $ms ms", control.shouldStartPlayback(p) || control.shouldContinueLoading(p))
+        }
+        fill(ceiling)
+        assertTrue(control.shouldStartPlayback(params(bufferedMs = 1_500, rebuffering = true)))
+        held.forEach(mine::release)
     }
 
     @Test

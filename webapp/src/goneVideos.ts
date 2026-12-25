@@ -4,6 +4,7 @@
 // answer counts: a lookup that failed (offline, a flood wait, anything unknown) keeps the entry.
 import { t } from './i18n'
 import { dropLater, forgetListVideos, removeFromHistory } from './store'
+import { api } from './tg/rpc'
 import { showToast } from './ui/Toast'
 import { chatGone, goneKey } from './goneRules'
 
@@ -29,6 +30,8 @@ export async function forgetGone(gone: { chatId: number; messageId: number }[], 
         return true
     })
     if (!fresh.length) return 0
+    // And out of what the worker has listed, so Unwatched and the pick no longer offer it.
+    void api.forgetVideos(fresh.map(({ chatId, messageId }) => ({ chatId, messageId }))).catch(() => {})
     const ids = fresh.map((g) => `${g.chatId}:${g.messageId}`)
     const removed = await removeFromHistory(ids).catch(() => null)
     const inHistory = new Set(removed ? [...removed.snapshot.resumes, ...removed.snapshot.watched].map(([k]) => k.slice(k.indexOf(':') + 1)) : [])

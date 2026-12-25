@@ -1,6 +1,7 @@
 package com.tmplayer.ui.components
 
 import androidx.compose.ui.unit.dp
+import com.tmplayer.ui.theme.Motion
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -44,19 +45,9 @@ class ToastLayoutTest {
     }
 
     @Test
-    fun `each icon starts apart from where it ends and settles in its final state`() {
-        assertEquals(0f, shake(0f), 0.001f)
-        assertEquals(0f, shake(1f), 0.001f)
-        assertEquals(1f, pulse(0f), 0.001f)
-        assertEquals(1f, pulse(1f), 0.001f)
-        assertTrue("the pulse grows in between", pulse(0.5f) > 1.1f)
-        assertTrue("the shake moves in between", (1..9).any { kotlin.math.abs(shake(it / 10f)) > 0.2f })
-    }
-
-    @Test
-    fun `the tick takes about 300 ms and nothing takes longer than half a second`() {
-        assertEquals(300, glyphMs(ToastKind.Success))
-        assertTrue(ToastKind.entries.all { glyphMs(it) <= 500 })
+    fun `the tick draws over the longest length and no icon takes longer`() {
+        assertEquals(Motion.Long, glyphMs(ToastKind.Success))
+        assertTrue(ToastKind.entries.all { glyphMs(it) <= Motion.Long })
     }
 
     @Test

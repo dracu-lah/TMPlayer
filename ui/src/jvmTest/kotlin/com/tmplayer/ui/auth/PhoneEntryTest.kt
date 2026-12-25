@@ -162,4 +162,119 @@ class PhoneEntryTest {
         assertEquals(je, found)
         assertEquals(700L, currentTime)
     }
+
+    // SI-1 (a Bangladesh number typed with its code but no plus). All numbers here are made up.
+    private val bd = Country("BD", "Bangladesh", listOf("880"))
+    private val all = countries + bd + Country("DE", "Germany", listOf("49")) + Country("BR", "Brazil", listOf("55"))
+
+    private fun sent(dial: String, typed: String) = PhoneEntry(dial).also { it.typeNational(typed, all) }.full
+
+    @Test
+    fun `a calling code repeated without its plus is sent once`() {
+        assertEquals("+8801700000000", sent("880", "8801700000000"))
+        assertEquals("+8801700000000", sent("880", "880 1700-000000"))
+        assertEquals("+8801700000000", sent("880", "88001700000000"))
+        assertEquals("+8801700000000", sent("880", "‏৮৮০১৭০০০০০০০০‎"))
+        assertEquals("+919000000000", sent("91", "919000000000"))
+        assertEquals("+447700900123", sent("44", "447700900123"))
+        assertEquals("+12025550123", sent("1", "12025550123"))
+        assertEquals("+79000000000", sent("7", "79000000000"))
+        assertEquals("+5511900000000", sent("55", "5511900000000"))
+    }
+
+    @Test
+    fun `digits that may be real are never removed`() {
+        assertEquals("+919100000000", sent("91", "9100000000"))
+        assertEquals("+77000000000", sent("7", "7000000000"))
+        assertEquals("+5555900000000", sent("55", "55900000000"))
+        assertEquals("+393900000000", sent("39", "3900000000"))
+        assertEquals("+39393900000000", sent("39", "393900000000"))
+        assertEquals("+49493000000000", sent("49", "493000000000"))
+        // Too short or the wrong shape for a whole number after the code: left as typed.
+        assertEquals("+880880170000", sent("880", "880170000"))
+        assertEquals("+880880200000000", sent("880", "880200000000"))
+    }
+
+    @Test
+    fun `typing digit by digit keeps every digit until the number is whole`() {
+        val entry = PhoneEntry("880")
+        var typed = ""
+        for (c in "8801700000000") {
+            typed = entry.national + c
+            entry.typeNational(typed, all)
+        }
+        assertEquals("8801700000000", entry.national)
+        assertEquals("+8801700000000", entry.full)
+    }
+
+    @Test
+    fun `a code changed after typing cuts nothing real`() {
+        val entry = PhoneEntry("44")
+        entry.typeNational("8801700000000", all)
+        entry.pick(bd)
+        assertEquals("+8801700000000", entry.full)
+        val italy = PhoneEntry("39")
+        italy.typeNational("0612345678", all)
+        italy.typeDial("44", all)
+        assertEquals("+44612345678", italy.full)
+    }
+
+    @Test
+    fun `Russia's trunk 8 is dropped from an eleven digit number only`() {
+        assertEquals("+79000000000", sent("7", "89000000000"))
+        assertEquals("+78000000000", sent("7", "8000000000"))
+    }
+
+    @Test
+    fun `invisible marks and a full width plus still read as international`() {
+        for (raw in listOf("‏+880 1700 000000", "‪ ＋880 1700 000000‬", "‎00880 1700 000000")) {
+            val entry = PhoneEntry("91")
+            entry.typeNational(raw, all)
+            assertEquals(raw, "+8801700000000", entry.full)
+        }
+    }
+
+    @Test
+    fun `the television's one field sends the code once, and keeps room to show it twice`() {
+        val typed = PhoneRules.international("+8808801700000000", all)
+        assertEquals("+8808801700000000", typed)
+        assertEquals("+8801700000000", PhoneRules.sent(typed, all))
+        assertEquals("+393900000000", PhoneRules.sent("+393900000000", all))
+        assertEquals("+880", PhoneRules.sent("+880", all))
+    }
+
+    @Test
+    fun `picking a country keeps a number typed without any code`() {
+        assertEquals("+8801700000000", PhoneRules.picked("+01700000000", "880", all))
+        assertEquals("+8801700000000", PhoneRules.picked("+911700000000", "880", all))
+        assertEquals("+91", PhoneRules.picked("+880", "91", all))
+    }
+
+    @Test
+    fun `the number shown is the number sent`() {
+        val entry = PhoneEntry("880")
+        entry.typeNational("8801700000000", all)
+        val line = SignInWords.numberSent(entry.full, all, "-- ---- ----")
+        assertEquals("+880 17 0000 0000", line)
+        assertEquals(entry.full.filter { it.isDigit() }, line.filter { it.isDigit() })
+    }
+
+    @Test
+    fun `garbage gives digits or nothing`() {
+        for (junk in listOf("", "+", "++++", "abc", "\u0000\ud800", "9".repeat(10_000))) {
+            for (dial in listOf("", "880", "7")) {
+                assertTrue(PhoneRules.sentNational(junk.let(PhoneRules::digits), dial).length <= PhoneRules.MAX_DIGITS)
+                assertTrue(PhoneRules.sent(PhoneRules.international(junk, all), all).startsWith("+"))
+            }
+        }
+    }
+
+    @Test
+    fun `a length hint only where the usual length is known`() {
+        assertEquals(-1, PhoneRules.lengthHint("880", "170000000"))
+        assertEquals(0, PhoneRules.lengthHint("880", "1700000000"))
+        assertEquals(1, PhoneRules.lengthHint("880", "17000000000"))
+        assertEquals(0, PhoneRules.lengthHint("91", "90"))
+        assertEquals(0, PhoneRules.lengthHint("49", "170000000000"))
+    }
 }

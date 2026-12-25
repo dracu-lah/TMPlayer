@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -132,6 +131,7 @@ internal fun BoxScope.OnlineSubtitlesPanel(
                 fileName = edited.ifEmpty { base.fileName },
                 caption = if (edited.isEmpty() || edited == defaultQuery) base.caption else null,
                 hash = if (edited.isEmpty() || edited == defaultQuery) base.hash else null,
+                searchById = edited.isEmpty() || edited == defaultQuery,
                 languages = langs,
             )
         } else {
@@ -163,7 +163,7 @@ internal fun BoxScope.OnlineSubtitlesPanel(
                     size = com.tmplayer.ui.components.ServiceBadgeSize.Line,
                 )
                 Text(if (msone) s.msoneTitle else if (submaker) s.submakerTitle else s.onlineResultsTitle, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                OverlayButton(TmIcons.Close, s.commonClose, onClose, size = 32)
+                com.tmplayer.ui.components.CloseButton(onClose)
             }
             Spacer(Modifier.height(8.dp))
             if (customSearch) {
@@ -192,7 +192,7 @@ internal fun BoxScope.OnlineSubtitlesPanel(
                     items(savedChips.size) { idx ->
                         val code = savedChips[idx]
                         val selected = pickedLang == code
-                        androidx.compose.material3.FilterChip(
+                        com.tmplayer.ui.components.TmFilterChip(
                             selected = selected,
                             onClick = {
                                 pickedLang = if (selected) null else code
@@ -228,7 +228,7 @@ internal fun BoxScope.OnlineSubtitlesPanel(
                         androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
                             items(matching.size) { idx ->
                                 val code = matching[idx]
-                                androidx.compose.material3.FilterChip(
+                                com.tmplayer.ui.components.TmFilterChip(
                                     selected = pickedLang == code,
                                     onClick = {
                                         pickedLang = code
@@ -246,11 +246,9 @@ internal fun BoxScope.OnlineSubtitlesPanel(
             }
             val shown = result
             if (shown == null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Text(if (msone) s.msoneSearching else if (submaker) s.submakerSearching else s.onlineSearching, color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp)
-                }
+                val searching = if (msone) s.msoneSearching else if (submaker) s.submakerSearching else s.onlineSearching
+                Text(searching, color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp)
+                com.tmplayer.ui.components.RowSkeletons(3, Modifier.padding(top = 10.dp), label = searching)
                 // A search that runs long says so, with Try again, rather than spinning in silence.
                 var slow by remember(attempt) { mutableStateOf(false) }
                 LaunchedEffect(attempt) {
@@ -344,6 +342,7 @@ internal fun BoxScope.OnlineSubtitlesPanel(
                     Column(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
                             .overlayFocusRing(hitInteractions, RoundedCornerShape(8.dp))
+                            // no-press: desktop row: hover and ripple are the recipe
                             .clickable(interactionSource = hitInteractions, indication = LocalIndication.current, enabled = enabled, role = Role.Button) {
                                 if (hit.translateTo.isNotEmpty()) {
                                     if (online.submakerAsked(hit.translateTo)) begin(hit) else asking = hit

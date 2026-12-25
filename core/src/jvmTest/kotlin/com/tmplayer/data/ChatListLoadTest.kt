@@ -163,6 +163,19 @@ class ChatListLoadTest {
     }
 
     @Test
+    fun `a row without its 18+ mark is read again once, and kept when that fails`() = runTest {
+        val calls = Calls(main = 3, archive = 0)
+        calls.missing += 3L
+        val old = (1L..3L).map { ChatSummary(it, "Old $it", null, 0, ChatKind.Channel, sensitiveKnown = it == 1L) }
+        val first = ChatListLoad.sync(calls, limit = 300, known = old, archiveLimit = 4_000)
+        assertEquals(listOf("Old 1", "Chat 2", "Old 3"), first.chats.map { it.title })
+        calls.missing.clear()
+        val second = ChatListLoad.sync(calls, limit = 300, known = first.chats, archiveLimit = 4_000)
+        assertEquals(listOf("Old 1", "Chat 2", "Chat 3"), second.chats.map { it.title })
+        assertTrue(second.chats.all { it.sensitiveKnown })
+    }
+
+    @Test
     fun `a chat that cannot be described is counted, not silently dropped`() = runTest {
         val calls = Calls(main = 40, archive = 0)
         calls.mainLoaded = 40
@@ -204,6 +217,28 @@ class ChatListLoadTest {
         val membership = ChatListLoad.membership(calls, 2_000)
         assertTrue(membership.failed.isEmpty())
         assertEquals(listOf(2), membership.byChat[4L])
+    }
+
+    @Test
+    fun `a folder keeps its own order, and only the folders asked for are read`() = runTest {
+        val calls = Calls(main = 5, archive = 0)
+        calls.folderMembers[1] = listOf(4L, 1L, 3L)
+        calls.folderMembers[2] = listOf(5L)
+        val all = ChatListLoad.membership(calls, 2_000)
+        assertEquals(listOf(4L, 1L, 3L), all.members[1])
+
+        calls.folderMembers[2] = listOf(1L, 5L)
+        calls.folderMembers[1] = emptyList()
+        val some = ChatListLoad.membership(calls, 2_000, only = setOf(2, 9))
+        assertEquals(setOf(2), some.members.keys)
+        val next = all.replacedBy(some)
+        assertEquals(listOf(4L, 1L, 3L), next.members[1])
+        assertEquals(listOf(1, 2), next.byChat[1L])
+
+        calls.failedFolders += 1
+        val failed = next.replacedBy(ChatListLoad.membership(calls, 2_000, only = setOf(1)))
+        assertEquals(listOf(4L, 1L, 3L), failed.members[1])
+        assertTrue(failed.failed.isEmpty())
     }
 
     @Test

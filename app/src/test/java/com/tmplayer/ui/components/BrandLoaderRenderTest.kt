@@ -5,6 +5,8 @@ import android.graphics.Canvas
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.toArgb
 import com.tmplayer.data.FormFactor
 import com.tmplayer.i18n.L
@@ -60,6 +62,23 @@ class BrandLoaderRenderTest {
     @Config(sdk = [28], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
     fun tvLight() = frames("tv", tv = true, dark = false)
 
+    /** SM-1: the splash ends on the logo, so the start's loader goes on from there, not from 0. */
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
+    fun `the start's loader goes on from where the splash left the slider`() {
+        val logo = render(tv = false, dark = true, at = RESTING)
+        StartLoader.reset()
+        val start = draw(tv = false) {
+            TmMaterialTheme(dark = true) {
+                CompositionLocalProvider(LocalStartArt provides StartArt(TmSchemes.Dark.background, sliderFrom = RESTING)) {
+                    BrandLoaderHandOff(label = L.stateConnecting)
+                }
+            }
+        }
+        StartLoader.reset()
+        assertTrue(logo.sameAs(start))
+    }
+
     private fun frames(device: String, tv: Boolean, dark: Boolean) {
         val theme = if (dark) "dark" else "light"
         for (at in listOf(0.15f, 0.35f, 0.5f, 0.65f, 0.85f)) {
@@ -71,12 +90,13 @@ class BrandLoaderRenderTest {
         }
     }
 
-    private fun render(tv: Boolean, dark: Boolean, at: Float): Bitmap {
+    private fun render(tv: Boolean, dark: Boolean, at: Float): Bitmap =
+        draw(tv) { TmMaterialTheme(dark = dark) { BrandLoader(label = L.stateConnecting, at = at) } }
+
+    private fun draw(tv: Boolean, content: @Composable () -> Unit): Bitmap {
         FormFactor.override(tv)
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
-        activity.setContent {
-            TmMaterialTheme(dark = dark) { BrandLoader(label = L.stateConnecting, sweepAt = at) }
-        }
+        activity.setContent(content = content)
         repeat(10) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100)) }
         val root = activity.window.decorView
         val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)

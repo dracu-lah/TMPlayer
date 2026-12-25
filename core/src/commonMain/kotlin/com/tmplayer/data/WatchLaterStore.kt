@@ -7,7 +7,6 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
@@ -38,9 +37,11 @@ class WatchLaterStore internal constructor(private val store: DataStore<Preferen
      * The list, most recently added first, without the chats the kids lock leaves out
      * ([ChatGate], CP57): the Home row and the History tab both read this.
      */
-    val items: Flow<List<WatchLaterRecord>> = read { prefs ->
-        decodeAll(prefs).sortedByDescending { it.addedAt }
-    }.combine(ChatGate.allowed) { records, allowed -> KidsLock.filter(records, allowed) { it.chatId } }
+    val items: Flow<List<WatchLaterRecord>> = ChatGate.gated(
+        read { prefs ->
+            decodeAll(prefs).sortedByDescending { it.addedAt }
+        },
+    ) { records, allowed -> KidsLock.filter(records, allowed) { it.chatId } }
 
     /** Every saved video's [SettingsStore.progressKey], for a menu deciding between add and remove. Shows are not in it. */
     val keys: Flow<Set<String>> = read { prefs ->

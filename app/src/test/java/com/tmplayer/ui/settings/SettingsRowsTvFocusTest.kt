@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.unit.Dp
 import androidx.compose.runtime.SideEffect
+import com.tmplayer.i18n.L
 import com.tmplayer.ui.theme.contrastRatio
 import com.tmplayer.ui.theme.focusRingColor
 import kotlin.math.abs
@@ -190,6 +191,31 @@ class SettingsRowsTvFocusTest {
 
     // ---- rows that remove themselves ---------------------------------------------------------
 
+    // ---- Own keys and services ---------------------------------------------------------------
+
+    @Test
+    fun `OK on Own keys lands on its first row, and Back returns to the row it came from`() {
+        val before = com.tmplayer.online.OnlineMetadata.current
+        show(SettingsPage.Library)
+        org.junit.Assume.assumeTrue("a build with online details", before != null)
+        focus(L.settingsPageOwnKeys)
+        press(L.settingsPageOwnKeys, Key.Enter)
+        waitFocused(L.metadataKey)
+        press(L.metadataKey, Key.DirectionRight)
+        assertTrue("the remote stays on the page", focused(L.metadataKey))
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        waitFocused(L.settingsPageOwnKeys)
+    }
+
+    @Test
+    fun `the step from 50 to 25 MB keeps the smallest row and the remote on it`() {
+        show(SettingsPage.Library)
+        focus(L.settingsSmallest)
+        press(L.settingsSmallest, Key.DirectionLeft)
+        rule.waitUntil(5_000) { rule.waitForIdle(); runBlocking { settings.minSizeBytes.first() } == 25 * com.tmplayer.data.SizeFilter.MB }
+        waitFocused(L.settingsSmallest)
+    }
+
     @Test
     fun `Clear favourites, confirmed, leaves the remote on Clear history under it`() {
         seedLibrary(favourites = true, history = true, lastChat = false)
@@ -206,7 +232,7 @@ class SettingsRowsTvFocusTest {
         rule.waitForIdle()
         assertEquals("answered once, it is gone", 0, rule.onAllNodesWithText("Clear favourites?").fetchSemanticsNodes().size)
         waitFocused("Clear history")
-        assertTrue(runBlocking { settings.favorites.first().isEmpty() })
+        rule.waitUntil(5_000) { runBlocking { settings.favorites.first().isEmpty() } }
         assertEquals(0, rule.onAllNodesWithText("Clear favourites").fetchSemanticsNodes().size)
     }
 
@@ -374,14 +400,14 @@ class SettingsRowsTvFocusTest {
     @Test
     fun `a switch row is a switch with its state`() {
         show(SettingsPage.Appearance)
-        reveal(row("Reduce motion"))
-        val node = rule.onNode(row("Reduce motion"))
+        reveal(row("High contrast"))
+        val node = rule.onNode(row("High contrast"))
         assertEquals(Role.Switch, node.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Role))
         node.assertIsOff()
-        focus("Reduce motion")
-        press("Reduce motion", Key.Enter)
-        rule.waitUntil(5_000) { runBlocking { settings.reduceMotion.first() } }
-        rule.onNode(row("Reduce motion")).assertIsOn()
+        focus("High contrast")
+        press("High contrast", Key.Enter)
+        rule.waitUntil(5_000) { runBlocking { settings.highContrast.first() } }
+        rule.onNode(row("High contrast")).assertIsOn()
     }
 
     // ---- nothing moves under Theme -----------------------------------------------------------

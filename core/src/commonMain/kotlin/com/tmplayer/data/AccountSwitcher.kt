@@ -419,9 +419,10 @@ class AccountSwitcher(
             }
             book.update { l ->
                 l.byId(id)?.let {
-                    l.replace(it.copy(telegramId = 0L, name = "", photo = null, adding = false, pin = null, pinFailures = 0, pinWaitLeftMs = 0L, pinWaitStamp = 0L))
+                    l.replace(it.copy(telegramId = 0L, name = "", photo = null, adding = false, pin = null, pinReset = null, pinFailures = 0, pinWaitLeftMs = 0L, pinWaitStamp = 0L))
                 } ?: l
             }
+            book.settle()
             val _ = target.photo?.let { runCatching { File(it).delete() } }
             return SignOutResult.SignedOut(null, partial, remoteEnded)
         }
@@ -554,9 +555,27 @@ class AccountSwitcher(
         book.update { l ->
             val now = l.byId(id) ?: return@update l
             done = true
-            l.replace(now.copy(pin = made.pin, pinFailures = 0, pinWaitLeftMs = 0L, pinWaitStamp = 0L))
+            l.replace(now.copy(pin = made.pin, pinReset = null, pinFailures = 0, pinWaitLeftMs = 0L, pinWaitStamp = 0L))
         }
+        if (done) book.settle()
         done
+    }
+
+    /**
+     * Writes [Profile.pinReset] for the open profile [id]: whether two-step verification is [on] for
+     * [telegramId], which must be the account this profile holds. Only ever asked for right after
+     * that profile's PIN was given: a note taken without it could be made by whoever holds the
+     * phone and has just turned two-step verification on.
+     */
+    suspend fun noteTwoStep(id: String, on: Boolean, telegramId: Long) {
+        withContext(Dispatchers.Default) {
+            book.update { l ->
+                val now = l.byId(id)
+                if (now?.pin == null || l.activeId != id || l.switchingTo != null) return@update l
+                if (telegramId == 0L || telegramId != now.telegramId) return@update l
+                l.replace(now.copy(pinReset = if (on) telegramId else 0L))
+            }
+        }
     }
 
     /**
@@ -668,7 +687,7 @@ object TdClientHost : ClientHost {
      * counts, whether or not a client was live when the switch began.
      */
     override suspend fun reopen(paths: Paths, timeoutMs: Long, onClosed: () -> Unit): Boolean {
-        val carried = runCatching { Td.proxies() }.getOrDefault(emptyList())
+        val carried = runCatchingCancellable { Td.proxies() }.getOrDefault(emptyList())
         val ran = CompletableDeferred<Long>()
         opened = ran
         Td.reopenFor(paths) {
@@ -714,11 +733,11 @@ object TdClientHost : ClientHost {
     /** The proxies are the device's (HX88): ones the next profile's database lacks are added to it. */
     private suspend fun carryProxies(from: List<ProxyEntry>) {
         if (from.isEmpty()) return
-        val have = runCatching { Td.proxies() }.getOrDefault(emptyList())
+        val have = runCatchingCancellable { Td.proxies() }.getOrDefault(emptyList())
         val anyOn = have.any { it.enabled }
         for (entry in from) {
             if (have.any { it.spec == entry.spec }) continue
-            val _ = runCatching { Td.addProxy(entry.spec, enable = entry.enabled && !anyOn) }
+            val _ = runCatchingCancellable { Td.addProxy(entry.spec, enable = entry.enabled && !anyOn) }
         }
     }
 

@@ -157,7 +157,7 @@ class SettingsGroupsTvTest {
         // and the warning switch above 100% follows Volume boost.
         walk(
             "Preferred audio language", "Remembered languages", "Downmix to stereo", "Volume boost",
-            "Warn when volume goes above 100%", "Night mode", "Even out volume",
+            "Warn when volume goes above 100%", "Quiet loud scenes", "Even out volume",
         )
     }
 
@@ -196,7 +196,7 @@ class SettingsGroupsTvTest {
         // has the crash switch under Privacy; a fork or CI build has none. Walk what this build has.
         // The devices and Sign out are on Account since WP-08.
         val crash = if (com.tmplayer.data.CrashReports.available) arrayOf("Send crash reports") else emptyArray()
-        walk("Allowed chats only", "Allowed chats", "Privacy", *crash)
+        walk("Kids lock: allowed chats only", "Allowed chats", "Privacy", *crash)
         rule.onNodeWithText("Connected devices").assertDoesNotExist()
     }
 

@@ -41,6 +41,7 @@ import com.tmplayer.data.FormFactor
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.UiScale
 import com.tmplayer.ui.DrainMainLooperRule
+import com.tmplayer.ui.components.MoreBelow
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.TMPlayerTheme
 import com.tmplayer.ui.theme.UiScaled
@@ -48,6 +49,7 @@ import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -204,26 +206,103 @@ class SettingsPaneTvFocusTest {
         rail(SettingsPage.Subtitles).assertIsFocused().assertIsSelected()
     }
 
-    @Test
-    fun `the strip shows the focused row's sentence and is empty with the remote on the rail (WP-74)`() {
-        show()
-        fun strip(): String = rule.onNodeWithTag(SETTINGS_DETAIL_TAG, useUnmergedTree = true).fetchSemanticsNode().children
-            .firstNotNullOfOrNull { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text) }
-            ?.joinToString { it.text } ?: ""
-        assertEquals("", strip())
-        rail(SettingsPage.Playback).press(Key.DirectionRight)
-        settle()
-        // A row's sentence moved out of the row into the strip: it is the focused row's own.
-        val first = strip()
-        assertTrue("the first Playback row has a sentence", first.isNotBlank())
-        rule.onNode(isFocused()).press(Key.DirectionDown)
-        settle()
-        assertTrue("the next row writes its own", strip().isNotBlank() && strip() != first)
+    /** Whether the page's list has more under its foot. */
+    private fun moreBelow(): Boolean {
+        val range = rule.onAllNodes(
+            hasAnyAncestor(hasTestTag(SETTINGS_PANE_TAG)) and
+                androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.ScrollToIndex),
+        ).fetchSemanticsNodes().first().config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange]
+        return range.value() < range.maxValue()
+    }
+
+    /** Whether the column of the scroll bar, beside the list, has anything drawn on it. */
+    private fun barDrawn(image: android.graphics.Bitmap, list: androidx.compose.ui.geometry.Rect): Boolean {
+        val x = (list.right + (MoreBelow.BarGap.value + 1.5f) * rule.density.density).toInt()
+        val ground = image.getPixel((list.left - 8 * rule.density.density).toInt(), list.center.y.toInt())
+        return (list.top.toInt() + 2 until list.bottom.toInt() - 2 step 4).any { image.getPixel(x, it) != ground }
+    }
+
+    /** What the pane shows now: more below means a next row under the fade and a bar; at the end, neither a fade. */
+    private fun assertEndIsPlain(where: String) {
+        val list = paneList()
+        val density = rule.density.density
+        val image = rule.onRoot().captureToImage().asAndroidBitmap()
+        if (!moreBelow()) return
+        assertTrue("$where: a scroll bar says there is more", barDrawn(image, list))
+        val fadeTop = list.bottom - MoreBelow.Fade.value * density
+        val peeks = rule.onAllNodes(hasAnyAncestor(hasTestTag(SETTINGS_PANE_TAG)), useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .any { it.positionInRoot.y < list.bottom - 4 * density && it.positionInRoot.y + it.size.height > fadeTop && it.size.height < list.height / 2 }
+        assertTrue("$where: the next row shows under the fade", peeks)
+        assertTrue("$where: the fade ends on the page colour", bare(image, list, (list.bottom - 1f).toInt()))
+    }
+
+    private fun walkEverySection(page: SettingsPage) {
+        if (page.parent == null) {
+            show()
+            val _ = rail(page).requestFocus()
+            settle()
+            rail(page).press(Key.DirectionRight)
+        } else {
+            show(page)
+        }
+        settle(1_500)
+        // The remote is in the page; Left puts it on the rail, where the page still says it goes on.
         rule.onNode(isFocused()).press(Key.DirectionLeft)
         settle()
-        rail(SettingsPage.Playback).assertIsFocused()
-        assertEquals("", strip())
+        assertEndIsPlain("$page, the rail has the remote")
+        rail(page.railItem).assertIsFocused()
+        rail(page.railItem).press(Key.DirectionRight)
+        settle()
+        var last = ""
+        var steps = 0
+        while (steps++ < 60) {
+            val list = paneList()
+            val focused = rule.onNode(isFocused()).fetchSemanticsNode().boundsInRoot
+            assertTrue("$page step $steps: the focused row is whole ($focused in $list)", focused.top >= list.top - 1f && focused.bottom <= list.bottom + 1f)
+            if (moreBelow()) {
+                val room = list.bottom - MoreBelow.Fade.value * rule.density.density
+                assertTrue("$page step $steps: the fade never covers the focused row ${focusedText()} ($focused in $list)", focused.bottom <= room + 1f)
+            }
+            assertEndIsPlain("$page step $steps")
+            val now = focusedText() + focused.toString()
+            if (now == last) break
+            last = now
+            rule.onNode(isFocused()).press(Key.DirectionDown)
+            settle()
+        }
+        assertTrue("$page: the walk reached the foot", steps < 60)
     }
+
+    @Test
+    fun `Account says where it goes on, and ends plainly`() = walkEverySection(SettingsPage.Accounts)
+
+    @Test
+    fun `Playback says where it goes on, and ends plainly`() = walkEverySection(SettingsPage.Playback)
+
+    @Test
+    fun `Subtitles and audio says where it goes on, and ends plainly`() = walkEverySection(SettingsPage.Subtitles)
+
+    @Test
+    fun `Downloads and data says where it goes on, and ends plainly`() = walkEverySection(SettingsPage.Storage)
+
+    @Test
+    fun `Appearance says where it goes on, and ends plainly`() = walkEverySection(SettingsPage.Appearance)
+
+    @Test
+    fun `Home and library says where it goes on, and ends plainly`() = walkEverySection(SettingsPage.Library)
+
+    @Test
+    fun `Privacy and lock says where it goes on, and ends plainly`() = walkEverySection(SettingsPage.Privacy)
+
+    @Test
+    fun `Help says where it goes on, and ends plainly`() = walkEverySection(SettingsPage.Help)
+
+    @Test
+    fun `Troubleshooting says where it goes on, and ends plainly`() = walkEverySection(SettingsPage.Troubleshooting)
+
+    @Test
+    fun `About says where it goes on, and ends plainly`() = walkEverySection(SettingsPage.About)
 
     /** The words of the row the remote is on. */
     private fun focusedText(): String = rule.onNode(isFocused()).fetchSemanticsNode().config
@@ -328,7 +407,8 @@ class SettingsPaneTvFocusTest {
         val top = title.positionInRoot.y
         val bottom = detail.positionInRoot.y + detail.size.height
         assertTrue("the row's title is inside the pane ($top in $list)", top >= list.top)
-        assertTrue("the row's last line is inside the pane, above its foot room ($bottom in $list)", bottom <= list.bottom - PANE_FOOT_ROOM.value * density + 1f)
+        val room = if (moreBelow()) PANE_FOOT_ROOM.value * density else 0f
+        assertTrue("the row's last line is inside the pane, clear of the fade ($bottom in $list)", bottom <= list.bottom - room + 1f)
         val image = rule.onRoot().captureToImage().asAndroidBitmap()
         val middle = rule.onNodeWithTag(STREAM_SWITCH_TAG).fetchSemanticsNode().boundsInRoot.let { ((it.top + it.bottom) / 2f).toInt() }
         assertTrue("the focused tabs are drawn", !bare(image, list, middle))
@@ -437,15 +517,15 @@ class SettingsPaneTvFocusTest {
             val focused = rule.onNode(isFocused()).fetchSemanticsNode().boundsInRoot
             assertTrue("$page step $steps: the focused row is whole under the header ($focused in $list)", focused.top >= list.top - 1f)
             assertTrue(
-                "$page step $steps: the focused row keeps ${PANE_FOOT_ROOM} above the strip ($focused in $list)",
-                focused.bottom <= list.bottom - foot + 1f,
+                "$page step $steps: the focused row keeps ${PANE_FOOT_ROOM} above the foot ($focused in $list)",
+                focused.bottom <= list.bottom - (if (moreBelow()) foot else 0f) + 1f,
             )
-            // Anything the edges cut through is not drawn: the lines just inside the list's top and foot are bare.
+            // Anything the head cuts through is not drawn; the foot fades to the page colour while more follows.
             val crossing = rule.onAllNodes(hasAnyAncestor(hasTestTag(SETTINGS_PANE_TAG))).fetchSemanticsNodes()
                 .any { it.boundsInRoot.top < list.bottom - 3f && it.boundsInRoot.bottom > list.bottom - 2f && it.boundsInRoot.height < list.height }
             if (crossing) cut++
             val image = rule.onRoot().captureToImage().asAndroidBitmap()
-            assertTrue("$page step $steps: nothing drawn cut at the strip", bare(image, list, (list.bottom - 1f).toInt()))
+            if (moreBelow()) assertTrue("$page step $steps: the foot is faded", bare(image, list, (list.bottom - 1f).toInt()))
             assertTrue("$page step $steps: nothing drawn cut under the header", bare(image, list, (list.top + 1f).toInt()))
             val now = focusedText() + focused.toString()
             if (now == last) break
@@ -453,7 +533,7 @@ class SettingsPaneTvFocusTest {
             rule.onNode(isFocused()).press(Key.DirectionDown)
             settle()
         }
-        assertTrue("$page: the walk met an item the strip cuts, so the drawing was checked", cut > 0)
+        assertTrue("$page: the walk met an item the foot cuts, so the fade was checked", cut > 0)
     }
 
     @Test
@@ -498,24 +578,6 @@ class SettingsPaneTvFocusTest {
     }
 
     @Test
-    fun `with the rail focused, a chevron under the last row drawn says the page goes on`() {
-        // TV pass 2 (Mi TV, 2026-12-08): Playback showed 4 of its 14 rows over an empty band, nothing hinting at more.
-        show()
-        rail(SettingsPage.Playback).assertIsFocused()
-        val list = paneList()
-        val drawn = rule.onAllNodes(hasAnyAncestor(hasTestTag(SETTINGS_PANE_TAG)) and hasClickAction()).fetchSemanticsNodes()
-            // Unclipped: a row the strip cuts reports bounds clipped to the list, so its own size is read.
-            .map { it.positionInRoot.y to it.positionInRoot.y + it.size.height }
-            .filter { (top, bottom) -> top >= list.top - 1f && bottom <= list.bottom + 1f }
-            .maxOf { it.second }
-        assertTrue("Playback has rows below the last one drawn ($drawn in $list)", drawn < list.bottom - 40 * rule.density.density)
-        val image = rule.onRoot().captureToImage().asAndroidBitmap()
-        val marked = ((drawn + 4f).toInt() until (list.bottom - 2f).toInt()).any { !bare(image, list, it) }
-        assertTrue("something is drawn under the last row: the chevron", marked)
-        assertTrue("and nothing at the strip itself", bare(image, list, (list.bottom - 1f).toInt()))
-    }
-
-    @Test
     fun `About's privacy paragraph takes the remote and is brought whole into view`() {
         // Mi TV: the paragraph was cut at the strip and the remote could not reach the rest.
         show()
@@ -536,6 +598,11 @@ class SettingsPaneTvFocusTest {
         val list = paneList()
         val focused = rule.onNode(isFocused()).fetchSemanticsNode().boundsInRoot
         assertTrue("the paragraph is whole in the pane ($focused in $list)", focused.top >= list.top - 1f && focused.bottom <= list.bottom + 1f)
+        // It is small print under the card: clear of the last row, and clear of the pane's foot.
+        val gap = with(rule.density) { 8.dp.toPx() }
+        val about = row(com.tmplayer.i18n.L.settingsAbout).fetchSemanticsNode().boundsInRoot
+        assertTrue("the paragraph is under the card ($focused, About $about)", focused.top >= about.bottom + gap - 1f)
+        assertTrue("there is room under the paragraph ($focused in $list)", focused.bottom <= list.bottom - gap + 1f)
         // Down from the last thing on the page stays on it; Up goes back to the row above.
         rule.onNode(isFocused()).press(Key.DirectionDown)
         settle()

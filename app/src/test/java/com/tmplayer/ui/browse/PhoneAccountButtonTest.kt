@@ -413,7 +413,7 @@ class PhoneAccountButtonTest {
         val k = com.tmplayer.ui.profiles.ProfileKit("Asha Rao").also { kit = it }
         show(flow = k.flow())
         openMenu()
-        row(L.profilesAdd).performSemanticsAction(SemanticsActions.OnClick)
+        pressAdd()
         rule.waitForIdle()
         rule.waitUntil(15_000) { k.book.list.value.profiles.size == 2 }
         assertFalse(exists(L.lockEnterPin))
@@ -427,7 +427,7 @@ class PhoneAccountButtonTest {
         val flow = k.flow()
         show(flow = flow)
         openMenu()
-        row(L.profilesAdd).performSemanticsAction(SemanticsActions.OnClick)
+        pressAdd()
         // Never a sheet that closes on nothing (user, 2026-11-25).
         rule.waitUntil(15_000) { exists(L.profilesWaiting(what = "a sync")) }
         hold.complete(Unit)
@@ -484,7 +484,7 @@ class PhoneAccountButtonTest {
         runBlocking { settings.setPin(PIN) }
         show(flow = k.flow(), pinGate = true)
         openMenu()
-        row(L.profilesAdd).performSemanticsAction(SemanticsActions.OnClick)
+        pressAdd()
         rule.waitForIdle()
         rule.waitUntil(5_000) { pads() > 0 }
         assertEquals("one PIN pad, not two", 1, pads())
@@ -493,7 +493,7 @@ class PhoneAccountButtonTest {
         assertEquals(0, pads())
         assertEquals(1, k.book.list.value.profiles.size)
         openMenu()
-        row(L.profilesAdd).performSemanticsAction(SemanticsActions.OnClick)
+        pressAdd()
         rule.waitForIdle()
         rule.waitUntil(5_000) { pads() > 0 }
         assertEquals("one PIN pad, not two", 1, pads())
@@ -502,6 +502,15 @@ class PhoneAccountButtonTest {
         rule.waitUntil(15_000) { k.book.list.value.profiles.size == 2 }
         rule.waitForIdle()
         assertEquals("no second PIN after the first", 0, pads())
+    }
+
+    /** The menu's Add account row, then Continue on the page that says what it does. */
+    private fun pressAdd() {
+        row(L.profilesAdd).performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitForIdle()
+        rule.waitUntil(5_000) { exists(L.profilesAddOwn) }
+        row(L.mainSafeContinue).performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitForIdle()
     }
 
     // (g) The one-time hint ------------------------------------------------------------------

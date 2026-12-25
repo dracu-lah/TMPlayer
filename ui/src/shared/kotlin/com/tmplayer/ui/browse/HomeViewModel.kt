@@ -1,6 +1,7 @@
 package com.tmplayer.ui.browse
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -19,11 +20,13 @@ import com.tmplayer.data.HomeLayout
 import com.tmplayer.data.HomeRow
 import com.tmplayer.data.HomeRows
 import com.tmplayer.data.hasContent
-import com.tmplayer.data.LocalFileAvailability
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.NewEpisode
 import com.tmplayer.data.NewEpisodes
 import com.tmplayer.data.UpNext
+import kotlinx.coroutines.sync.withLock
+import com.tmplayer.data.runCatchingCancellable
+import com.tmplayer.data.EpisodeNeighbours
 import com.tmplayer.data.ResumeRecord
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.ShowReached
@@ -105,6 +108,9 @@ interface HomeSource {
      */
     suspend fun recentMediaSettled(): List<MediaItem> = recentMedia()
 
+    /** The one search across the account every folder row starts from ([com.tmplayer.data.FolderFeed.window]). */
+    suspend fun folderWindow(): com.tmplayer.data.FolderFeed.Window = com.tmplayer.data.FolderFeed.Window(emptyList(), null)
+
     /** The video behind a Continue watching record, for its picture; null when Telegram has no answer. */
     suspend fun mediaItem(chatId: Long, messageId: Long): MediaItem?
 
@@ -122,6 +128,9 @@ interface HomeSource {
      * (an episode the viewer watched) was posted in, newest first: one small search, for New
      * episodes. None by default.
      */
+    /** One page of a chat's videos, for the next episode a show's newest few did not hold; null where there is none to ask. */
+    suspend fun showPage(chatId: Long, messageId: Long, query: String, cursors: MediaCursors): MediaPage? = null
+
     suspend fun showMedia(chatId: Long, messageId: Long, query: String): List<MediaItem> = emptyList()
 
     /**
@@ -227,11 +236,12 @@ object TdHomeSource : HomeSource {
 
     override suspend fun recentMediaSettled(): List<MediaItem> = repository().recentMedia(settled = true)
 
+    override suspend fun folderWindow(): com.tmplayer.data.FolderFeed.Window = repository().folderWindow()
+
     override suspend fun mediaItem(chatId: Long, messageId: Long): MediaItem? =
         repository().mediaItem(chatId, messageId)
 
-    override suspend fun wholeOnDevice(item: MediaItem): Boolean =
-        Td.localFileAvailability(item.fileId) == LocalFileAvailability.Complete
+    override suspend fun wholeOnDevice(item: MediaItem): Boolean = Td.wholeOnDevice(item)
 
     override suspend fun chatSummaries(ids: Collection<Long>): List<ChatSummary> {
         val repository = repository()
@@ -239,7 +249,7 @@ object TdHomeSource : HomeSource {
         val wanted = (ids + Td.myId()).filter { it != 0L }.distinct()
         return kotlinx.coroutines.coroutineScope {
             wanted.chunked(SUMMARY_CHUNK).flatMap { chunk ->
-                chunk.map { id -> async { runCatching { repository.summary(id) }.getOrNull() } }.awaitAll().filterNotNull()
+                chunk.map { id -> async { runCatchingCancellable { repository.summary(id) }.getOrNull() } }.awaitAll().filterNotNull()
             }
         }
     }
@@ -254,11 +264,17 @@ object TdHomeSource : HomeSource {
         return Td.watchChat(chatId)
     }
 
+    override suspend fun showPage(chatId: Long, messageId: Long, query: String, cursors: MediaCursors): MediaPage {
+        val repository = repository()
+        val topic = runCatchingCancellable { repository.topicOf(chatId, messageId) }.getOrDefault(0)
+        return repository.mediaPage(chatId, cursors, query = query, topicId = topic)
+    }
+
     override suspend fun showMedia(chatId: Long, messageId: Long, query: String): List<MediaItem> {
         val repository = repository()
         // In a group with topics the show is looked for in its own topic, as the player does, or
         // another section's "Lecture 12" would pass for the next one of this course.
-        val topic = runCatching { repository.topicOf(chatId, messageId) }.getOrDefault(0)
+        val topic = runCatchingCancellable { repository.topicOf(chatId, messageId) }.getOrDefault(0)
         return repository.mediaPage(chatId, query = query, pageSize = SHOW_PAGE, topicId = topic).items
     }
 
@@ -315,6 +331,18 @@ class HomeViewModel(
      */
     signedIn: () -> Boolean = { true },
 ) : ViewModel(com.tmplayer.platform.JobFailures.viewModelScope("Home")) {
+    /** The channels My channels can show, as the rows were last built from them: what its editor lists. */
+    var channels by androidx.compose.runtime.mutableStateOf(emptyList<ChatSummary>())
+
+    /** The order My channels was first drawn in this visit: later news never moves a tile. */
+    private var channelOrder = emptyList<Long>()
+
+    /** [listed] in the order first drawn, a channel that turned up since at the end. */
+    internal fun steady(listed: List<ChatSummary>): List<ChatSummary> {
+        val kept = HomeRows.steadyChannels(listed, channelOrder)
+        channelOrder = (channelOrder + kept.map { it.id }).distinct()
+        return kept
+    }
 
     /**
      * Every TDLib fetch Home makes, run to a budget ([HomeFetches]). Declared ahead of `init`,
@@ -381,6 +409,39 @@ class HomeViewModel(
 
     private val _builtRows = MutableStateFlow<List<HomeRow>>(emptyList())
 
+    private val _savedHero = MutableStateFlow<List<String>?>(null)
+
+    /**
+     * The carousel's pages as last decided, by key ([HomeCache.Snapshot.heroKeys]): null is not
+     * known, empty is nothing to feature.
+     */
+    val savedHero: StateFlow<List<String>?> = _savedHero.asStateFlow()
+
+    private val _savedLayout = MutableStateFlow<HomeLayout?>(null)
+
+    /** Home's layout as last drawn, for the frames before Settings is read; null when not known. */
+    val savedLayout: StateFlow<HomeLayout?> = _savedLayout.asStateFlow()
+
+    private val _savedLandscape = MutableStateFlow<Boolean?>(null)
+
+    /** Card shape as Home was last drawn, for the frames before Settings is read; null when not known. */
+    val savedLandscape: StateFlow<Boolean?> = _savedLandscape.asStateFlow()
+
+    /** Settings was read: Home's cards are [landscape] ones, or portrait. */
+    fun noteLandscape(landscape: Boolean) {
+        _savedLandscape.value = landscape
+    }
+
+    /** Home's carousel decided on [keys]. */
+    fun noteHero(keys: List<String>) {
+        _savedHero.value = keys
+    }
+
+    /** Settings was read: [layout] is what Home draws. */
+    fun noteLayout(layout: HomeLayout) {
+        _savedLayout.value = layout.drawnOnly()
+    }
+
     /** Current size bounds applied to Home items, kept in sync for frame-1 cached row filtering. */
     @Volatile internal var currentMinBytes: Long = SizeFilter.homeMin(SizeFilter.DEFAULT_MIN)
     @Volatile internal var currentMaxBytes: Long = SizeFilter.DEFAULT_MAX
@@ -420,6 +481,7 @@ class HomeViewModel(
             maxBytes = currentMaxBytes.takeIf { sizeLimitsRead },
         )
         if (rows.isEmpty()) return
+        rows.forEach { row -> if (row is HomeRow.FolderVideos) folderFeed.seed(row.folderId, row.videos()) }
         lastRows = rows
         _builtRows.value = rows
         if (rows.any { it.hasContent() }) rowsSettled = true
@@ -438,6 +500,10 @@ class HomeViewModel(
      * "Open Saved Messages" card to accounts full of videos.
      */
     var rowsSettled: Boolean by androidx.compose.runtime.mutableStateOf(false)
+        internal set
+
+    /** The last build was empty because Hide watched left everything out: the empty page says so. */
+    var allWatched: Boolean by androidx.compose.runtime.mutableStateOf(false)
         internal set
 
     /**
@@ -478,6 +544,58 @@ class HomeViewModel(
 
     /** The newest videos across every chat, or null until they arrive. */
     val recent: StateFlow<List<MediaItem>?> = _recent.asStateFlow()
+
+    internal val folderFeed = HomeFolderFeed(
+        scope = viewModelScope,
+        clock = clock,
+        window = { source.folderWindow() },
+        page = { chatId -> source.chatMediaFrom(chatId, MediaCursors()) },
+        held = { chatId -> reads[chatId]?.let { lane -> _loaded.value[chatId]?.let { it to lane } } },
+        keep = { withinLimits(it) },
+    )
+
+    /** The members each added folder's row may show, as the rows were last built from them. */
+    internal var folderChats: Map<Int, List<Long>> = emptyMap()
+        set(value) {
+            if (field == value) return
+            val changed = value.filter { (id, members) -> field[id] != members && id in folderAsked }.keys
+            field = value
+            changed.forEach { requestFolder(it, fresh = true) }
+        }
+
+    /** Folder rows that came on screen: read, and read again by a refresh or a change of members. */
+    private val folderAsked = HashSet<Int>()
+    private val folderDwell = HashMap<Int, Job>()
+
+    /** A folder's row came on screen: read once it has stayed [ROW_DWELL_MS], as a chat's row is. */
+    fun folderShown(folderId: Int) {
+        if (folderDwell[folderId]?.isActive == true) return
+        folderDwell[folderId] = viewModelScope.launch {
+            delay(ROW_DWELL_MS)
+            folderDwell.remove(folderId)
+            folderAsked += folderId
+            requestFolder(folderId)
+        }
+    }
+
+    fun folderGone(folderId: Int) {
+        folderDwell.remove(folderId)?.cancel()
+    }
+
+    private fun requestFolder(folderId: Int, fresh: Boolean = false) = fetches.ask("$FOLDER_KEY$folderId", fresh = fresh) {
+        val members = folderChats[folderId]
+        // During a flood wait nothing is asked: the row keeps what it has until the next refresh.
+        if (members.isNullOrEmpty() || Td.floodWaitRemainingSeconds() > 0) return@ask HomeFetches.Outcome.Done
+        try {
+            folderFeed.read(folderId, members)
+            HomeFetches.Outcome.Done
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            Td.noteFailure(failure.message)
+            HomeFetches.Outcome.of(failure)
+        }
+    }
 
     private val _art = MutableStateFlow<Map<String, MediaItem>>(emptyMap())
 
@@ -545,6 +663,10 @@ class HomeViewModel(
     /** The New episodes row's tiles, empty until a show in progress turns one up. */
     val newEpisodes: StateFlow<List<NewEpisode>> = _newEpisodes.asStateFlow()
 
+    /** The Unwatched row's videos as last read, and what they were read for ([rememberUnwatched]). */
+    internal val unwatched = MutableStateFlow<List<MediaItem>>(emptyList())
+    internal var unwatchedKey: List<Any?>? = null
+
     private var showsJob: Job? = null
 
     /** The chats whose grid Home has prefetched this run, at most [PREFETCH_CHATS] of them. */
@@ -596,6 +718,32 @@ class HomeViewModel(
 
     private val upNextMemo = UpNext.Memo()
 
+    /** The episodes already looked for this visit, by show and the episode before. */
+    private val lookedFor = java.util.Collections.synchronizedSet(HashSet<String>())
+    private val lookLock = kotlinx.coroutines.sync.Mutex()
+
+    /**
+     * The next episode of a show that the newest few did not hold, looked for as the player does:
+     * one show at a time, at most [LOOK_PAGES] pages each, once a visit. What it finds joins the
+     * show's videos, which draws the card.
+     */
+    private fun lookFor(shows: List<ShowReached>) {
+        for (show in shows) {
+            if (!lookedFor.add("${show.key}|${show.item.id}")) continue
+            viewModelScope.launch {
+                lookLock.withLock {
+                    var pages = 0
+                    val next = runCatchingCancellable {
+                        EpisodeNeighbours.lookUp(show.item, show.searchFor) { query, cursors ->
+                            if (pages++ >= LOOK_PAGES) null else runCatchingCancellable { source.showPage(show.chatId, show.item.messageId, query, cursors) }.getOrNull()
+                        }.next
+                    }.getOrNull() ?: return@withLock
+                    found.update { it + (show.key to (it[show.key].orEmpty() + next)) }
+                }
+            }
+        }
+    }
+
     @OptIn(FlowPreview::class)
     private fun followNewEpisodes() {
         viewModelScope.launch {
@@ -614,6 +762,7 @@ class HomeViewModel(
                 if (inputs.tracked.shows.isEmpty()) {
                     _newEpisodes.value = emptyList()
                     _upNext.value = emptyList()
+                    UpNext.shown = emptySet()
                     return@collectLatest
                 }
                 val (fresh, next) = withContext(work) {
@@ -621,10 +770,17 @@ class HomeViewModel(
                     // newer answer stops this one between shows instead of queueing behind it.
                     val pools = inputs.pools()
                     val stop = currentCoroutineContext()
-                    inputs.newEpisodes(pools) to UpNext.cards(inputs.tracked.shows, pools, inputs.tracked.resume, inputs.tracked.watched, inputs.tracked.dismissed, upNextMemo) { stop.ensureActive() }
+                    val missing = ArrayList<ShowReached>()
+                    val cards = UpNext.cards(
+                        inputs.tracked.shows, pools, inputs.tracked.resume, inputs.tracked.watched, inputs.tracked.dismissed,
+                        upNextMemo, System.currentTimeMillis(), { missing += it },
+                    ) { stop.ensureActive() }
+                    lookFor(missing)
+                    inputs.newEpisodes(pools) to cards
                 }
                 _newEpisodes.value = fresh
                 _upNext.value = next
+                UpNext.shown = next.mapTo(HashSet()) { SettingsStore.progressKey(it.chatId, it.messageId) }
             }
         }
     }
@@ -698,6 +854,7 @@ class HomeViewModel(
         val chats = failed.mapNotNull { key -> if (key.startsWith(CHAT_KEY)) key.removePrefix(CHAT_KEY).toLongOrNull() else null }
         if (chats.any { it !in _loaded.value }) _loaded.update { now -> now + chats.filter { it !in now }.associateWith { emptyList() } }
         if (RECENT_KEY in failed && _recent.value == null) _recent.value = emptyList()
+        failed.forEach { key -> if (key.startsWith(FOLDER_KEY)) key.removePrefix(FOLDER_KEY).toIntOrNull()?.let(folderFeed::giveUp) }
     }
 
     /** Returns once no video is playing ([busy]) and Home is on screen ([shown]), checking every [BUSY_RECHECK_MS]. */
@@ -738,18 +895,20 @@ class HomeViewModel(
             _partial.value = snapshot.partial
             _art.value = snapshot.art
             _own.value = snapshot.chats
+            _savedHero.value = snapshot.heroKeys
+            _savedLayout.value = snapshot.layout
+            _savedLandscape.value = snapshot.cardsLandscape
             freshWallAt = snapshot.savedAt
             snapshot.art.values.forEach(RecordItems::keep)
             restored = true
             if (snapshot.rows.isNotEmpty()) {
                 // Built under the last run's kids lock and added chats: drawn only once both are read
                 // in this one and the rows are filtered by them, so a cold start fails closed.
-                if (com.tmplayer.data.ChatGate.loaded.value && com.tmplayer.data.AddedChats.loaded.value) {
+                if (com.tmplayer.data.ChatGate.readNow() && com.tmplayer.data.AddedChats.readNow()) {
                     seedCachedRows(snapshot.rows)
                 } else {
                     viewModelScope.launch {
-                        combine(com.tmplayer.data.ChatGate.loaded, com.tmplayer.data.AddedChats.loaded) { kids, added -> kids && added }
-                            .first { it }
+                        com.tmplayer.data.ChatGate.untilRead()
                         // Another profile opened meanwhile: these rows are not its own (HX88).
                         if (owner == com.tmplayer.data.Accounts.stamp && lastRows.isEmpty()) seedCachedRows(snapshot.rows)
                     }
@@ -801,7 +960,8 @@ class HomeViewModel(
                 _art,
                 _own,
                 _builtRows,
-            ) { (loaded, recent, partial), art, own, builtRows ->
+                combine(_savedHero, _savedLayout, _savedLandscape) { h, l, c -> Triple(h, l, c) },
+            ) { (loaded, recent, partial), art, own, builtRows, (hero, layout, landscape) ->
                 HomeCache.Snapshot(
                     loaded = loaded,
                     recent = recent,
@@ -811,6 +971,9 @@ class HomeViewModel(
                     chats = own,
                     stamp = owner,
                     rows = builtRows,
+                    heroKeys = hero,
+                    layout = layout,
+                    cardsLandscape = landscape,
                 )
             }.collectLatest { snapshot ->
                 // Settled, not mid-refresh: a row at a time arriving should not write ten times.
@@ -857,13 +1020,52 @@ class HomeViewModel(
         if (wanted.isEmpty()) return
         chatsAsked += wanted
         viewModelScope.launch {
-            val found = runCatching { source.chatSummaries(wanted) }.getOrElse { failure ->
+            val found = runCatchingCancellable { source.chatSummaries(wanted) }.getOrElse { failure ->
                 if (failure is CancellationException) throw failure
                 wanted.forEach { chatsAsked -= it }
                 emptyList()
             }
             if (found.isEmpty()) return@launch
             _own.update { now -> (now + found.filter { f -> now.none { it.id == f.id } }) }
+        }
+    }
+
+    private val _folderOwn = MutableStateFlow<List<ChatSummary>>(emptyList())
+
+    /** Members of the added folders that the chat list has not brought, read by [learnFolderMembers]. */
+    internal val folderOwn: StateFlow<List<ChatSummary>> = _folderOwn.asStateFlow()
+
+    private var folderWanted: List<Long> = emptyList()
+    private val folderLearned = HashSet<Long>()
+    private var folderLearn: Job? = null
+
+    /**
+     * Reads [ids], the folder members Home has no chat for, so their rows can show them: all of them, but
+     * not at the start and [FOLDER_LEARN_STEP] at a time, while Home is on screen and nothing plays.
+     */
+    internal fun learnFolderMembers(ids: List<Long>) {
+        folderWanted = ids
+        if (folderLearn?.isActive == true || ids.all { it in folderLearned }) return
+        folderLearn = viewModelScope.launch {
+            delay(FOLDER_LEARN_AFTER_MS)
+            while (true) {
+                untilIdle()
+                val wait = Td.floodWaitRemainingSeconds()
+                if (wait > 0) {
+                    delay(wait * 1_000L)
+                    continue
+                }
+                val batch = folderWanted.asSequence().filterNot { it in folderLearned }.take(FOLDER_LEARN_STEP).toList()
+                if (batch.isEmpty()) return@launch
+                folderLearned += batch
+                val found = runCatchingCancellable { source.chatSummaries(batch) }.getOrElse {
+                    // Asked again when the list next changes.
+                    folderLearned -= batch.toSet()
+                    return@launch
+                }
+                _folderOwn.update { now -> now + found.filter { f -> f.id in batch && now.none { it.id == f.id } } }
+                delay(FOLDER_LEARN_STEP_MS)
+            }
         }
     }
 
@@ -875,8 +1077,10 @@ class HomeViewModel(
      * hundred chats every few minutes. Rows answer one by one and replace their own tiles only,
      * keyed as before, so the list does not jump and the remote stays on its tile.
      */
-    fun refreshInPlace(background: Boolean = false) {
+    fun refreshInPlace(background: Boolean = false, asked: Boolean = !background) {
         refreshedAt = clock()
+        // Asked for: a carousel held off as "nothing to feature" may come now ([noHeroHeld]).
+        if (asked) _savedHero.value = null
         if (!background) {
             manualRefreshToken++
             heroSettledAtMs = -1L
@@ -893,9 +1097,14 @@ class HomeViewModel(
             fetchRow(chatId, fresh = true)
         }
         fetchRecent(fresh = true)
+        folderFeed.refresh()
+        folderAsked.forEach { requestFolder(it, fresh = true) }
         fetches.retryFailed()
         if (!fetches.busy.value) _refreshing.value = false
     }
+
+    /** [refreshInPlace] as the line to Telegram comes back: nobody asked, so a carousel held off stays off. */
+    fun refreshOnReconnect() = refreshInPlace(asked = false)
 
     /**
      * [refreshInPlace] for a press of F5 or Refresh, unless Telegram has told us to wait: asking again
@@ -916,7 +1125,7 @@ class HomeViewModel(
     /** [refreshInPlace] when the rows are older than [STALE_MS]: for the app coming back to the front. */
     fun refreshIfStale() {
         val at = refreshedAt
-        if (at == 0L || clock() - at > STALE_MS) refreshInPlace()
+        if (at == 0L || clock() - at > STALE_MS) refreshInPlace(asked = false)
     }
 
     /** Asks again for every row whose fetches failed, past their retries. */
@@ -1107,7 +1316,8 @@ class HomeViewModel(
         val ended = readTo?.done == true
         if (readTo == null) reads.remove(chatId) else reads[chatId] = readTo
         val kept = carryReads(window.let { it + piecesBeyond(it) }, _loaded.value[chatId].orEmpty() + _recent.value.orEmpty())
-        _partial.update { if (ended && kept.size == items.size) it - chatId else it + chatId }
+        // More of the chat left unread: not what the size limits dropped, which holds nothing back.
+        _partial.update { if (ended && window.size == within.size) it - chatId else it + chatId }
         // Unchanged rows are not written again, so nothing recomposes for an answer that is the same.
         _loaded.update { if (it[chatId] == kept) it else it + (chatId to kept) }
         // Adverts on the covers of this chat's row, found off the main thread for the tiles to read.
@@ -1251,10 +1461,17 @@ class HomeViewModel(
         fetches.clear()
         _loaded.value = emptyMap()
         _partial.value = emptySet()
+        folderFeed.clear()
+        folderChats = emptyMap()
+        folderAsked.clear()
         _recent.value = null
         _art.value = emptyMap()
         _own.value = emptyList()
         chatsAsked.clear()
+        folderLearn?.cancel()
+        folderLearned.clear()
+        folderWanted = emptyList()
+        _folderOwn.value = emptyList()
         order = emptyList()
         filled = false
         stale.clear()
@@ -1266,6 +1483,11 @@ class HomeViewModel(
         freshWallAt = 0L
         lastRows = emptyList()
         _builtRows.value = emptyList()
+        unwatched.value = emptyList()
+        unwatchedKey = null
+        _savedHero.value = null
+        _savedLayout.value = null
+        _savedLandscape.value = null
         rowsSettled = false
         heroSettledAtMs = -1L
         heroInitialDwell = true
@@ -1288,10 +1510,11 @@ class HomeViewModel(
     fun refreshLocalAvailability() {
         availabilityJob?.cancel()
         availabilityJob = viewModelScope.launch {
-            val answers = HashMap<Int, Boolean>()
+            // By video, not by file id: a kept list's old number can be another video's now.
+            val answers = HashMap<String, Boolean>()
             suspend fun recheckOne(item: MediaItem): MediaItem {
-                val whole = answers.getOrPut(item.fileId) {
-                    runCatching { source.wholeOnDevice(item) }.getOrElse { failure ->
+                val whole = answers.getOrPut(item.id) {
+                    runCatchingCancellable { source.wholeOnDevice(item) }.getOrElse { failure ->
                         if (failure is CancellationException) throw failure
                         item.onDevice
                     }
@@ -1342,9 +1565,9 @@ class HomeViewModel(
         val chats = when (row) {
             is HomeRow.Recent -> row.chatIds
             is HomeRow.Chat -> listOf(row.chatId)
+            is HomeRow.FolderVideos -> row.chatIds
             else -> return null
         }
-        HomeRows.seeAll(row, emptyList()) ?: return null
         val key = row.key
         feeds[key]?.let { return it.also { feed -> feed.reshape(row) } }
         val held = _loaded.value.filterKeys { it in chats }
@@ -1383,7 +1606,7 @@ class HomeViewModel(
                 } else {
                     var answered = false
                     SplitPieces.lookUp(lead, known = known, deep = false) { query, cursors ->
-                        runCatching { source.searchPage(lead.chatId, lead.topicId, query, cursors) }.getOrNull()?.also { answered = true }
+                        runCatchingCancellable { source.searchPage(lead.chatId, lead.topicId, query, cursors) }.getOrNull()?.also { answered = true }
                     }.orEmpty().also { found ->
                         // Only an answer from Telegram is remembered, never a missing connection.
                         if (answered) pieceSearches[key] = now to found
@@ -1406,7 +1629,8 @@ class HomeViewModel(
         currentMaxBytes = max
         sizeLimitsRead = true
         WholeSeries.floor = floor
-        return items.filter { SizeFilter.matches(it.sizeBytes, floor, max) }
+        // A cut video is judged by its pieces together: its small last piece stays with it.
+        return SizeFilter.keep(items, floor, max)
     }
 
     companion object {
@@ -1418,6 +1642,7 @@ class HomeViewModel(
 
         private const val CHAT_KEY = "chat:"
         private const val RECENT_KEY = "recent"
+        private const val FOLDER_KEY = "folder:"
 
         /**
          * Home's status from its parts, pure for the tests (WP-93). [failed] are the fetch keys
@@ -1478,6 +1703,11 @@ class HomeViewModel(
         /** Chats Home reads by itself while the chat list is not there ([learnChats]). */
         const val OWN_CHATS = 64
 
+        /** [learnFolderMembers]: how long after it is first asked, how many chats a step, and the pause between. */
+        const val FOLDER_LEARN_AFTER_MS = 10_000L
+        const val FOLDER_LEARN_STEP = 16
+        const val FOLDER_LEARN_STEP_MS = 2_000L
+
         /** See all pages whose read is kept at once: going back and in again finds the same pages. */
         const val FEEDS_KEPT = 4
 
@@ -1531,6 +1761,9 @@ class HomeViewModel(
 
         /** Inputs of the up next and new episodes pass settle this long before it runs. */
         const val UP_NEXT_DEBOUNCE_MS = 300L
+
+        /** Pages read at most, per show, looking for its next episode. */
+        const val LOOK_PAGES = 3
 
         /**
          * Where Home's read of each chat stopped, for a See all page to read on from ([seeAll]).
@@ -1602,6 +1835,8 @@ fun rememberHomeRows(
     lists: List<com.tmplayer.data.VisibleList> = emptyList(),
     /** Where the rows are worked out: Home's own thread ([homeBuild]); a test passes one that holds each build. */
     buildOn: kotlin.coroutines.CoroutineContext = homeBuild,
+    /** Asks for the folders' members, when an added folder's were never read. */
+    onNeedFolders: () -> Unit = {},
 ): List<HomeRow> {
     // The chats the viewer added (HX27): with a choice made, Recently added reads them one by one
     // ([HomeLayout.chosenChats]) rather than Telegram's newest across the whole account, which a
@@ -1619,6 +1854,7 @@ fun rememberHomeRows(
     val partial by model.partial.collectAsState()
     val fresh by model.newEpisodes.collectAsState()
     val upNext by model.upNext.collectAsState()
+    val unwatched = rememberUnwatched(model, layout?.isOn(com.tmplayer.data.HomeOrder.UNWATCHED) == true, continueWatching, watched)
     val stalled by model.stalled.collectAsState()
     LaunchedEffect(model, continueWatching, watched, upNextDismissed) { model.followShows(continueWatching, watched, upNextDismissed) }
     // Recently added's search across chats only while it or the carousel is on; turned back on,
@@ -1652,12 +1888,92 @@ fun rememberHomeRows(
     // (1.28.0, Bell Streamer). The last rows stay on screen meanwhile.
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val firstBuild = remember { FirstBuild() }
-    // Hide watched (users, 2026-12-17): the progress keys of what the viewer has watched, only while the switch is on.
+    // Hide watched (users, 2026-12-17): the Watched list is an input of the rows only while the switch is on.
     val hideWatched = layout?.hideWatched == true
-    val watchedKeys = remember(hideWatched, watched, continueWatching) {
-        if (!hideWatched) emptySet() else HomeRows.watchedKeys(watched, continueWatching)
+    val marks = if (hideWatched) watched else emptyList()
+    // My channels, from the chats already listed: no request of its own, newest video known first.
+    val marked = com.tmplayer.ui.components.SensitiveGate.showsChats
+    val channels = remember(chats, added, kidsAllowed, recent, loaded, marked) {
+        // Last time's channels, as saved: they hold the row's place and its order until the list is in.
+        val saved = model.lastRows.filterIsInstance<HomeRow.MyChannels>().firstOrNull()?.channels.orEmpty()
+            .filter { com.tmplayer.data.AddedChats.shows(added, it.id) && com.tmplayer.data.KidsLock.allows(kidsAllowed, it.id) }
+        if (!fromList) {
+            saved
+        } else {
+            val newest = HashMap<Long, Int>()
+            recent?.forEach { if (it.date > (newest[it.chatId] ?: 0)) newest[it.chatId] = it.date }
+            loaded.forEach { (id, items) -> items.firstOrNull()?.let { if (it.date > (newest[id] ?: 0)) newest[id] = it.date } }
+            val listed = HomeRows.myChannels(chats, added, kidsAllowed, newest, showSensitive = marked)
+            val byId = listed.associateBy { it.id }
+            val _ = model.steady(saved.mapNotNull { byId[it.id] })
+            model.steady(listed)
+        }
     }
-    val rows by produceState(model.lastRows, continueWatching, watchLater, chats, own, favourites, loaded, recent, partial, fresh, upNext, corrections, recentMinStarred, autoFill, stalled, layout, added, kidsAllowed, lists, watchedKeys) {
+    // The folders Telegram pushed, the ones Chats shows as chips: nothing is asked for them.
+    val liveFolders by com.tmplayer.data.Td.folders.collectAsState()
+    val foldersRead by com.tmplayer.data.Td.foldersRead.collectAsState()
+    val hidden = layout?.hidden.orEmpty()
+    val folders = remember(liveFolders, foldersRead, hidden) {
+        // Until Telegram has said, last time's row holds its place.
+        if (!foldersRead && liveFolders.isEmpty()) {
+            model.lastRows.filterIsInstance<HomeRow.Folders>().firstOrNull()?.folders.orEmpty().filterNot { it.id in hidden }
+        } else {
+            chipFolders(liveFolders, hidden)
+        }
+    }
+    // The added folders' members, through the same gate as every row: added to TMPlayer (or
+    // starred), allowed by the kids lock, and not marked 18+ unless those show.
+    val book by com.tmplayer.data.FolderBooks.book.collectAsState()
+    val addedFolders = layout?.folders.orEmpty().filterNot { it in hidden }
+    val folderOwn by model.folderOwn.collectAsState()
+    val folderChats = remember(addedFolders, book, chats, folderOwn, added, kidsAllowed, marked, favourites) {
+        if (addedFolders.isEmpty()) {
+            emptyMap()
+        } else {
+            val byId = (folderOwn + chats).associateBy { it.id }
+            addedFolders.associateWith { id ->
+                book.members(id).orEmpty().filter { member ->
+                    val chat = byId[member]
+                    chat != null && homeFolderAllows(chat, added, favourites, kidsAllowed, marked)
+                }
+            }
+        }
+    }
+    val wantMembers = addedFolders.any { it in folders.map { folder -> folder.id } && book.members(it) == null }
+    LaunchedEffect(wantMembers) { if (wantMembers) onNeedFolders() }
+    LaunchedEffect(model, addedFolders, book, added) {
+        // Members further down than the chat list has come: read one by one, from what TDLib knows.
+        val missing = addedFolders.flatMap { book.members(it).orEmpty() }.filter { added?.contains(it) == true }
+        if (missing.isNotEmpty()) model.learnChats(missing.take(HomeLayout.CHOSEN_MAX))
+    }
+    // Every member the chat list has not brought, old chats too: read later, in small steps.
+    LaunchedEffect(model, addedFolders, book, chats, added, kidsAllowed, favourites) {
+        val members = addedFolders.flatMap { book.members(it).orEmpty() }
+        if (members.isEmpty()) return@LaunchedEffect
+        val listed = chats.mapTo(HashSet()) { it.id }
+        model.learnFolderMembers(
+            members.distinct().filter {
+                it !in listed && (com.tmplayer.data.AddedChats.shows(added, it) || it in favourites) && com.tmplayer.data.KidsLock.allows(kidsAllowed, it)
+            },
+        )
+    }
+    val folderReads by model.folderFeed.reads.collectAsState()
+    // What Edit Home calls empty: no chat to show, or chats read and found with no video.
+    SideEffect {
+        HomeEmptyFolders.ids = HomeEmptyFolders.of(addedFolders, chats.isNotEmpty(), book::members, { folderChats[it].orEmpty() }, folderReads::get)
+    }
+    // A television is weak: it reads fewer chats for its folder rows.
+    val weak = !com.tmplayer.ui.components.isTouch()
+    SideEffect {
+        model.folderFeed.rowCap = if (weak) HomeFolderFeed.TV_ROW_CHATS else HomeFolderFeed.ROW_CHATS
+        model.folderFeed.visitCap = if (weak) HomeFolderFeed.TV_VISIT_CHATS else HomeFolderFeed.VISIT_CHATS
+    }
+    SideEffect {
+        model.folderChats = folderChats
+        model.channels = channels
+        HomeChannelOrder.ids = channels.map { it.id }
+    }
+    val rows by produceState(model.lastRows, folderChats, folderReads, channels, folders, continueWatching, watchLater, chats, own, favourites, loaded, recent, partial, fresh, upNext, corrections, recentMinStarred, autoFill, stalled, layout, added, kidsAllowed, lists, marks, unwatched) {
         suspend fun buildOnce(first: Boolean) {
             // The setting not read yet: nothing is picked, built or fetched (see [layout]).
             val layout = layout ?: return
@@ -1719,7 +2035,7 @@ fun rememberHomeRows(
             // the placeholders stay (below): an empty Home built from stand-ins reads as "nothing to show".
             val standIns = if (stalled) loaded + home.filter { it.id !in loaded }.associate { it.id to emptyList() } else loaded
             val recentIn = if (stalled) recent ?: emptyList() else recent
-            val inputs = listOf(continueWatching, watchLater, home, favourites, standIns, recentIn, partial, fresh, upNext, corrections, recentMinStarred, autoFill, chatsPending, layout, recentFrom, noneChosen, lists, answered, kidsAllowed, watchedKeys)
+            val inputs = listOf(continueWatching, watchLater, home, favourites, standIns, recentIn, partial, fresh, upNext, corrections, recentMinStarred, autoFill, chatsPending, layout, recentFrom, noneChosen, lists, answered, kidsAllowed, marks, channels, folderChats, folderReads, unwatched)
             if (value.isNotEmpty() && homeMemo.same(homeMemo.built, inputs) && !homeMemo.heroDeferred) return
             if (value.isNotEmpty()) delay(HomeViewModel.ROWS_SETTLE_MS)
             // Whether the rows come from last session's saved Home rather than this run's answers:
@@ -1727,17 +2043,32 @@ fun rememberHomeRows(
             val fromSaved = model.restored && !model.live.value
             val asked = System.nanoTime()
             var began = asked
+            // Read off the main thread: thousands of marks are thousands of names.
+            var hidden = com.tmplayer.data.HideWatched.NONE
+            var emptied = false
             val built = withContext(buildOn) { atScreenPriority(first) {
+                // One set for the build and the merge, with what the videos read here add to it.
+                fun read() = sequence {
+                    loaded.values.forEach { yieldAll(it) }
+                    yieldAll(recent.orEmpty())
+                    folderReads.values.forEach { yieldAll(it.videos) }
+                }
+                if (hideWatched) hidden = com.tmplayer.data.HideWatched.of(marks, continueWatching).learning(read())
                 began = System.nanoTime()
                 HomeBuildLog.started(first, fromSaved, loaded, recent)
                 fun buildWith(loaded: Map<Long, List<MediaItem>>, recent: List<MediaItem>?) = HomeRows.build(
                     continueWatching, home, loaded, recent, partial = partial, watchLater = watchLater, fresh = fresh,
                     recentMinStarred = recentMinStarred, starred = favourites, autoFill = autoFill,
                     chatsPending = chatsPending, layout = layout, recentFrom = recentFrom, noneChosen = noneChosen,
-                    lists = lists, watchedKeys = watchedKeys, upNext = upNext,
+                    lists = lists, hidden = hidden, upNext = upNext, channels = channels, folders = folders,
+                    folderVideos = HomeRows.folderRows(layout, folders, folderChats, folderReads, hidden),
+                    unwatched = unwatched,
                 )
-                HomeRows.buildStalled(stalled, answered) { stand -> if (stand) buildWith(standIns, recentIn) else buildWith(loaded, recent) }
+                val rows = HomeRows.buildStalled(stalled, answered) { stand -> if (stand) buildWith(standIns, recentIn) else buildWith(loaded, recent) }
+                emptied = rows.isEmpty() && read().any { hidden.hides(it) }
+                rows
             } }
+            model.allWatched = emptied
             HomeBuildLog.ended(first, fromSaved, built, asked, began)
             val preserveOrder = homeMemo.lastLayoutOrder == null || homeMemo.lastLayoutOrder == layout.order
             val correctionsChanged = homeMemo.lastCorrections != null && homeMemo.lastCorrections != corrections
@@ -1773,6 +2104,7 @@ fun rememberHomeRows(
                 chatItemAllowed = ::chatItemAllowed,
                 holdHeroDwell = dwellLeft > 0L,
                 retainHeroPicks = layout.carousel && !manualRefresh && !correctionsChanged,
+                hidden = hidden,
             )
 
             homeMemo.built = inputs
@@ -1815,6 +2147,7 @@ fun rememberHomeRows(
                     chatItemAllowed = ::chatItemAllowed,
                     holdHeroDwell = false,
                     retainHeroPicks = layout.carousel,
+                    hidden = hidden,
                 )
                 homeMemo.heroDeferred = false
                 if (settledOutcome.rows !== value) {
@@ -1840,6 +2173,8 @@ fun rememberHomeRows(
             job.join()
         }
     }
+    // Kept with the saved Home, for the next start's frames before Settings is read.
+    LaunchedEffect(layout) { layout?.let(model::noteLayout) }
     PrefetchHomeArt(rows, model)
     val liveForWarmup by model.live.collectAsState()
     val warmDcsReady = model.rowsSettled && liveForWarmup && rows.isNotEmpty()
@@ -2005,12 +2340,13 @@ internal object HomeLiveMerge {
         val heroDeferred: Boolean,
     )
 
-    /** [entries] with every file [itemAllowed] refuses taken out: the same list when none is. */
+    /** [entries] without the files [itemAllowed] refuses or the tiles [hidden] hides: the same list when none is. */
     private fun keptEntries(
         entries: List<com.tmplayer.data.ShelfEntry>,
         itemAllowed: (MediaItem) -> Boolean,
+        hidden: com.tmplayer.data.HideWatched,
     ): List<com.tmplayer.data.ShelfEntry> {
-        val kept = entries.mapNotNull { filterEntry(it, itemAllowed) }
+        val kept = entries.mapNotNull { filterEntry(it, itemAllowed) }.filterNot { hidden.hides(it) }
         return if (kept == entries) entries else kept
     }
 
@@ -2158,6 +2494,48 @@ internal object HomeLiveMerge {
                         }
                     }
                 }
+                is HomeRow.MyChannels -> {
+                    val kept = row.channels.filter { kidsOk(it.id) && com.tmplayer.data.AddedChats.shows(addedChats, it.id) }
+                    when {
+                        kept.size == row.channels.size -> row
+                        else -> {
+                            anyChanged = true
+                            if (kept.isEmpty()) null else row.copy(channels = kept)
+                        }
+                    }
+                }
+                // Every folder has its chip on Chats whatever the lock allows; the lock holds inside it.
+                is HomeRow.Folders -> row
+                is HomeRow.FolderVideos -> {
+                    val entries = row.entries.mapNotNull { filterEntry(it, ::chatItemOk) }
+                    val more = row.more.filter(::chatItemOk)
+                    val chatIds = row.chatIds.filter { kidsOk(it) && com.tmplayer.data.AddedChats.shows(addedChats, it) }
+                    when {
+                        chatIds.isEmpty() || (row.loaded && entries.isEmpty()) -> {
+                            anyChanged = true
+                            null
+                        }
+                        entries == row.entries && more == row.more && chatIds == row.chatIds -> row
+                        else -> {
+                            anyChanged = true
+                            row.copy(entries = entries, more = more, chatIds = chatIds)
+                        }
+                    }
+                }
+                is HomeRow.Unwatched -> {
+                    val entries = row.entries.filter { it !is com.tmplayer.data.ShelfEntry.File || (kidsOk(it.item.chatId) && com.tmplayer.data.AddedChats.shows(addedChats, it.item.chatId)) }
+                    when {
+                        entries.isEmpty() -> {
+                            anyChanged = true
+                            null
+                        }
+                        entries.size == row.entries.size -> row
+                        else -> {
+                            anyChanged = true
+                            row.copy(entries = entries)
+                        }
+                    }
+                }
                 is HomeRow.NewEpisodes -> {
                     val eps = row.episodes.filter { chatItemOk(it.item) }
                     when {
@@ -2201,10 +2579,19 @@ internal object HomeLiveMerge {
         if (prevHero.isEmpty()) return nextEntries
         val nextKeys = nextEntries.mapTo(HashSet()) { it.key }
         val nextFeaturedKeys = com.tmplayer.data.HomeFeatured.pick(nextEntries, candidateCap).mapTo(HashSet()) { it.key }
-        val displaced = prevHero.filter { it.key !in nextKeys && it.key !in nextFeaturedKeys }.take(2).map { it.entry }
+        // A video that folded into another card under another spelling is still there: never twice.
+        val folded = HashSet<String>()
+        for (entry in nextEntries) (entry as? com.tmplayer.data.ShelfEntry.File)?.item?.versions?.forEach { folded += it.id }
+        val displaced = prevHero.filter { it.key !in nextKeys && it.key !in nextFeaturedKeys && !heldAsCopy(it.entry, folded) }
+            .take(2).map { it.entry }
         if (displaced.isEmpty()) return nextEntries
         val room = (HomeRows.LIMIT - displaced.size).coerceAtLeast(1)
         return nextEntries.take(room) + displaced
+    }
+
+    private fun heldAsCopy(entry: com.tmplayer.data.ShelfEntry, folded: Set<String>): Boolean {
+        val item = (entry as? com.tmplayer.data.ShelfEntry.File)?.item ?: return false
+        return item.id in folded || item.versions.any { it.id in folded }
     }
 
     fun merge(
@@ -2217,6 +2604,7 @@ internal object HomeLiveMerge {
         chatItemAllowed: (MediaItem) -> Boolean = { true },
         holdHeroDwell: Boolean = false,
         retainHeroPicks: Boolean = true,
+        hidden: com.tmplayer.data.HideWatched = com.tmplayer.data.HideWatched.NONE,
     ): MergeOutcome {
         if (previous.isEmpty()) return MergeOutcome(next, heroDeferred = false)
         val prevByKey = previous.associateBy { it.key }
@@ -2229,7 +2617,7 @@ internal object HomeLiveMerge {
                 is HomeRow.Chat -> {
                     if (prevRow is HomeRow.Chat) {
                         if (!nextRow.loaded && nextRow.entries.isEmpty() && prevRow.loaded) {
-                            val validEntries = keptEntries(prevRow.entries, chatItemAllowed)
+                            val validEntries = keptEntries(prevRow.entries, chatItemAllowed, hidden)
                             if (validEntries.isNotEmpty()) {
                                 val updated = if (validEntries === prevRow.entries && prevRow.title == nextRow.title) {
                                     prevRow
@@ -2253,7 +2641,7 @@ internal object HomeLiveMerge {
                 }
                 is HomeRow.Recent -> {
                     if (prevRow is HomeRow.Recent && prevRow.loaded && prevRow.entries.isNotEmpty() && !nextRow.noneChosen) {
-                        val validPrevEntries = keptEntries(prevRow.entries, recentItemAllowed)
+                        val validPrevEntries = keptEntries(prevRow.entries, recentItemAllowed, hidden)
                         if (!nextRow.loaded && nextRow.entries.isEmpty() && validPrevEntries.isNotEmpty()) {
                             if (validPrevEntries === prevRow.entries && prevRow.asRow == nextRow.asRow) {
                                 prevRow
@@ -2298,7 +2686,7 @@ internal object HomeLiveMerge {
         if (holdUnansweredChats) {
             for (prevRow in previous) {
                 if (prevRow is HomeRow.Chat && prevRow.key !in mergedByKey && prevRow.loaded && canKeepChatRow(prevRow.chatId)) {
-                    val validEntries = keptEntries(prevRow.entries, chatItemAllowed)
+                    val validEntries = keptEntries(prevRow.entries, chatItemAllowed, hidden)
                     if (validEntries.isNotEmpty()) {
                         mergedByKey[prevRow.key] = if (validEntries === prevRow.entries) {
                             prevRow
@@ -2440,3 +2828,22 @@ enum class HomeLoad {
     /** True once an empty page means "nothing to show" rather than "not here yet". */
     val ready: Boolean get() = this != Loading
 }
+
+/** Whether [chat] may give videos to a folder's row on Home: the gate every other row has. */
+internal fun homeFolderAllows(
+    chat: ChatSummary,
+    added: Set<Long>?,
+    favourites: Set<Long>,
+    kidsAllowed: Set<Long>?,
+    showSensitive: Boolean,
+): Boolean = (com.tmplayer.data.AddedChats.shows(added, chat.id) || chat.id in favourites) &&
+    com.tmplayer.data.KidsLock.allows(kidsAllowed, chat.id) &&
+    chat.sensitiveKnown && (!chat.isSensitive || (showSensitive && kidsAllowed == null))
+
+/** Every video a folder row holds, a show's episodes and copies one by one. */
+private fun HomeRow.FolderVideos.videos(): List<MediaItem> = entries.flatMap { entry ->
+    when (entry) {
+        is com.tmplayer.data.ShelfEntry.File -> listOf(entry.item)
+        is com.tmplayer.data.ShelfEntry.Show -> entry.series.episodes.flatMap { it.copies }
+    }
+} + more

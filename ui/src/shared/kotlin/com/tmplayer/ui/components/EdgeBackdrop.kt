@@ -1,5 +1,7 @@
 package com.tmplayer.ui.components
 
+import com.tmplayer.ui.theme.rememberMotion
+import com.tmplayer.data.Effects
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
@@ -151,7 +153,7 @@ fun EdgeBackdropOf(
         androidx.compose.runtime.LaunchedEffect(art != null) { if (art != null) pictured?.invoke() }
         // From nothing as well as between steps, so the first picture fades in rather than popping.
         // At once on a television: no two backdrops drawn together for a fade.
-        Crossfade(targetState = art, animationSpec = if (Motion.television) androidx.compose.animation.core.snap() else Motion.standard(), modifier = Modifier.fillMaxSize(), label = "edgeBackdrop") { step ->
+        Crossfade(targetState = art, animationSpec = Motion.enter(Motion.Role.FadeLarge, if (Motion.television) Effects.Off else rememberMotion()), modifier = Modifier.fillMaxSize(), label = "edgeBackdrop") { step ->
             if (step == null) return@Crossfade
             Box(Modifier.fillMaxSize()) {
                 // Until the sharp picture is in, the inline preview stands in its place, blurry but

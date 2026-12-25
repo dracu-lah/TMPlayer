@@ -1,5 +1,6 @@
 package com.tmplayer.data
 
+import com.tmplayer.platform.Logger
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -66,7 +67,7 @@ class RemoveAfterWatching(
         var retry: Set<String> = emptySet()
         var retryFor: AccountStamp? = null
         marks.collect { mark ->
-            val on = runCatching { enabled.first() }.getOrDefault(false)
+            val on = runCatchingCancellable { enabled.first() }.getOrDefault(false)
             val stamp = profile()
             if (!on || mark.owner != stamp) return@collect
             val keys = mark.keys + if (retryFor == stamp) retry else emptySet()
@@ -78,7 +79,7 @@ class RemoveAfterWatching(
                     // Nor while a switch is under way: its folders are already the next profile's.
                     if (profile() != stamp || !mayAct(stamp)) break
                     val gone = !busy(record) && runCatching { delete(record) }.getOrDefault(false)
-                    if (!gone) failed += record.key
+                    if (!gone) failed += record.key else Logger.i("RemoveAfterWatching", "A download marked watched was deleted: Remove after watching is on")
                 }
             }
             retry = failed

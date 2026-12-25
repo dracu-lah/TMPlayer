@@ -315,3 +315,16 @@ test('the state kept is read strictly: the switch is on only when it is true', (
     assert.equal(parseState({ on: true, file: 'x', account: null })?.on, true)
     assert.deepEqual(parseState({ on: true, base: { resumeKeys: [1, 'a'], favourites: ['x', 2] } })?.base, { resumeKeys: ['a'], favourites: [2], at: 0 })
 })
+
+test('a place from a clock far ahead is read as now, so a removal in the file still takes it (the apps\' rule)', async () => {
+    const c = cloud()
+    const clock = { t: T0 }
+    const a = device(c, clock)
+    a.lists.resumes.push(place(5, 300, T0 + 48 * 3_600_000))
+    const theirs = emptyDoc(777)
+    theirs.updatedAt = T0
+    theirs.removed.push({ list: 'resume', key: keyOf(CHAT, tdlibMessageId(5)), at: T0 + 3_600_000 })
+    await c.transport.write(null, (await encode(theirs)).bytes)
+    await runSync(a.deps())
+    assert.deepEqual(a.lists.resumes, [])
+})

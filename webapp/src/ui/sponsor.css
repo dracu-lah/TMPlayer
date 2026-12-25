@@ -2,7 +2,7 @@
    The sheet is the page's .confirm window on a desktop and a bottom sheet on a phone. The pay button
    and the exit beside it are the same size: declining is never harder than accepting. */
 .confirm.sponsor-sheet { width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; overscroll-behavior: contain; }
-.confirm.sponsor-sheet[open] { gap: 0; }
+.confirm.sponsor-sheet { gap: 0; }
 .sponsor-state { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
 .sponsor-title { margin: 0; font-size: 1.5rem; line-height: 2rem; font-weight: 500; overflow-wrap: anywhere; }
 .sponsor-title:focus { outline: none; }
@@ -10,7 +10,7 @@
 .sponsor-body { font-size: 0.9375rem; line-height: 1.375rem; color: var(--fg); }
 .sponsor-said { font-size: 0.8125rem; line-height: 1.125rem; color: var(--muted); }
 .sponsor-said:empty { display: none; }
-.sponsor-art { display: block; width: 112px; height: 112px; object-fit: contain; animation: sponsor-float 3s var(--ease) infinite; }
+.sponsor-art { display: block; width: 112px; height: 112px; object-fit: contain; animation: sponsor-float var(--loop-float) var(--settle) infinite; }
 @keyframes sponsor-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
 
 .sponsor-amount { display: flex; flex-direction: column; gap: 8px; width: 100%; margin-top: 4px; text-align: start; }
@@ -26,7 +26,7 @@
 
 .sponsor-ways { display: flex; flex-direction: column; gap: 8px; width: 100%; margin-top: 4px; text-align: start; }
 .sponsor-way { display: flex; flex-direction: column; gap: 2px; min-height: 56px; padding: 10px 16px; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--surface); color: var(--fg); font: inherit; text-align: start; text-decoration: none; cursor: pointer; }
-.sponsor-way:hover { background: var(--surface-high); }
+@media (hover: hover) { .sponsor-way:hover { background: var(--surface-high); } }
 .sponsor-way-title { font-size: 0.9375rem; font-weight: 500; }
 .sponsor-way-detail { font-size: 0.8125rem; line-height: 1.125rem; color: var(--muted); overflow-wrap: anywhere; }
 

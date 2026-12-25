@@ -1,5 +1,7 @@
 package com.tmplayer.ui.downloads
 
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.pressScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -78,6 +80,7 @@ private fun TvTile(
     val shape = RoundedCornerShape(Corner.Medium)
     Box(
         modifier
+            .pressScale(interactions, Micro.PillPressScale)
             .focusRing(focused, shape)
             .clip(shape)
             .background(if (focused) Tone.focusFill else Tone.surface)
@@ -182,7 +185,7 @@ internal fun TvDownloadRow(
             val fraction = loaded ?: watched?.let { if (it.durationMs > 0) (it.positionMs.toFloat() / it.durationMs).coerceIn(0f, 1f) else 0f } ?: 0f
             val seen = if (fraction > 0f) WatchPoint(positionMs = (fraction * 10_000).toLong(), durationMs = 10_000) else null
             // No file id: the picture would draw its own download badge, cut at this size.
-            MediaArt(item.copy(onDevice = false, fileId = 0), seen, Modifier.size(THUMB_WIDTH, THUMB_HEIGHT), compact = true, poster = false, thumb = true)
+            MediaArt(item.copy(onDevice = false, fileId = 0), seen, Modifier.size(THUMB_WIDTH, THUMB_HEIGHT), compact = true, poster = false, thumb = true, queueBadge = false)
             if (picking) {
                 Box(
                     Modifier.align(Alignment.TopStart).padding(2.dp).size(18.dp).clip(CircleShape)
@@ -218,7 +221,7 @@ internal fun TvActiveRow(
             accent = if (failed) MaterialTheme.colorScheme.error else null,
             bar = progress.fraction.takeIf { !failed },
         ) {
-            MediaArt(item.copy(onDevice = false, fileId = 0), null, Modifier.size(THUMB_WIDTH, THUMB_HEIGHT), compact = true, poster = false, thumb = true)
+            MediaArt(item.copy(onDevice = false, fileId = 0), null, Modifier.size(THUMB_WIDTH, THUMB_HEIGHT), compact = true, poster = false, thumb = true, queueBadge = false)
         }
     }
 }
@@ -232,7 +235,7 @@ internal fun tvActiveLine(progress: OfflineDownloads.Progress, place: Int, withS
     val state = when (progress.stage) {
         OfflineDownloads.Stage.Failed -> return progress.failure.orEmpty()
         OfflineDownloads.Stage.Queued -> if (place <= 0) s.downloadsNextInQueue else s.downloadsPlaceInQueue(place = place + 1)
-        OfflineDownloads.Stage.Paused -> s.downloadsPaused
+        OfflineDownloads.Stage.Paused -> if (progress.interrupted) s.downloadsContinuesByItself else s.downloadsPaused
         OfflineDownloads.Stage.NoWifi -> s.downloadsWaitingWifi
         OfflineDownloads.Stage.Offline -> s.downloadsWaitingConnection
         OfflineDownloads.Stage.Yielding -> s.downloadsWaitingPlayback
@@ -268,7 +271,8 @@ private fun RowBody(
     ) {
         Box(Modifier.size(THUMB_WIDTH, THUMB_HEIGHT).clip(RoundedCornerShape(Corner.Small)), content = picture)
         Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        Column(Modifier.width(STATE_COLUMN * scale), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        // With nothing to say the name takes the column's room.
+        if (state.isNotEmpty() || bar != null) Column(Modifier.width(STATE_COLUMN * scale), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             // Two lines where a language needs them: nothing here is cut.
             if (state.isNotEmpty()) Text(state, style = MaterialTheme.typography.bodySmall, maxLines = 2)
             if (bar != null) {

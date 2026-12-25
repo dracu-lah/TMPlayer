@@ -1,7 +1,7 @@
 package com.tmplayer.ui.components
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -25,6 +25,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.onPlaced
+import com.tmplayer.data.runCatchingInterruptible
 import com.tmplayer.ui.theme.LocalFocusStyle
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.Tone
@@ -43,6 +44,9 @@ class JumpTarget {
     internal var placed by mutableStateOf(false)
     internal var flashes by mutableIntStateOf(0)
 
+    /** The scroll that shows the row; a test stands in for one the viewer interrupts. */
+    internal var bringRow: suspend () -> Unit = { bring.bringIntoView() }
+
     /**
      * Brings the row into view, focuses it when [focus] and lights it. In a lazy [list] the row
      * may not be composed yet, so the list is walked down a screen at a time until it is.
@@ -51,7 +55,7 @@ class JumpTarget {
         repeat(MAX_TRIES) {
             withFrameNanos { }
             if (placed) {
-                val _ = runCatching { bring.bringIntoView() }
+                val _ = runCatchingInterruptible { bringRow() }
                 if (focus) { val _ = runCatching { this.focus.requestFocus() } }
                 flashes++
                 return
@@ -78,7 +82,7 @@ fun Modifier.jumpTarget(target: JumpTarget?): Modifier = if (target == null) {
             if (target.flashes == 0) return@LaunchedEffect
             glow.snapTo(FLASH_ALPHA)
             delay(FLASH_HOLD_MS)
-            glow.animateTo(0f, tween(FLASH_FADE_MS))
+            glow.animateTo(0f, Motion.Loops.own(FLASH_FADE_MS, FastOutSlowInEasing))
         }
         // The found-row ring (MI6): the web's `.set-found`. Phone, tablet and desktop only: a remote
         // already has its focus ring on the row, which `arrive` gave it.
@@ -90,7 +94,7 @@ fun Modifier.jumpTarget(target: JumpTarget?): Modifier = if (target == null) {
             ring.snapTo(1f)
             if (motion) {
                 delay(FoundRing.HOLD_MS - FoundRing.FADE_MS)
-                ring.animateTo(0f, tween(FoundRing.FADE_MS, easing = Motion.Standard))
+                ring.animateTo(0f, Motion.Loops.own(FoundRing.FADE_MS, Motion.Settle))
             } else {
                 // Reduce motion: the ring stands for the same time and is gone at once.
                 delay(FoundRing.HOLD_MS)

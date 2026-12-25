@@ -1,6 +1,8 @@
 package com.tmplayer.ui.settings
 
+import com.tmplayer.ui.components.StepList
 import com.tmplayer.ui.components.keepTopInSight
+import com.tmplayer.ui.components.moreBelow
 import com.tmplayer.ui.components.rememberMoved
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
@@ -118,110 +120,113 @@ fun AboutScreen(onBack: () -> Unit) {
 
     val aboutState = rememberLazyListState()
     val list: @Composable () -> Unit = {
-        LazyColumn(
-            state = aboutState,
-            modifier = Modifier
-                .fillMaxSize()
-                .then(
-                    if (touch) {
-                        Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                    } else {
-                        Modifier
-                    },
-                )
-                .padding(horizontal = if (touch) PhonePad.Side else Tv.SafeH),
-            contentPadding = PaddingValues(
-                // A television's list starts under the pinned header, which owns the safe area's top.
-                top = 4.dp,
-                bottom = if (touch) insets.calculateBottomPadding() + 32.dp else 40.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(if (touch) 0.dp else 10.dp),
-        ) {
-            item { Masthead() }
-            if (sponsor != null) {
-                // "I already support" only changes the row's heading: no badge, no medal, no perk.
-                val gave = supporter.supporter
-                if (sponsor.available) {
-                    item(key = "sponsor") {
-                        ActionRow(
-                            title = if (gave) About.SUPPORT_THANKS_TITLE else About.SUPPORT_TITLE,
-                            subtitle = s.supportPlaceCard,
-                            icon = TmIcons.Favorite,
-                            modifier = Modifier.focusRequester(coffeeRow),
-                            onClick = openSponsor ?: sponsor::openFromSettings,
-                        )
-                    }
-                }
-            }
-
-            About.groups(Updates.installedVersion, support = supportShown, supporter = supporter.supporter).forEachIndexed { index, group ->
-                item { SectionTitle(group.title) }
-                group.note?.let { note ->
-                    item {
-                        Column(
-                            Modifier.padding(
-                                start = if (touch) 16.dp else 0.dp,
-                                end = if (touch) 16.dp else 0.dp,
-                                bottom = 8.dp,
-                            ),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            // TMDB's logo with its notice, smaller than TMPlayer's own mark.
-                            if (group.tmdbLogo) com.tmplayer.ui.about.TmdbMark(height = if (touch) 14.dp else 18.dp)
-                            Text(
-                                note,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Tone.muted,
-                            )
-                        }
-                    }
-                }
-                // The notices lead the first group: they are read here, not in a browser.
-                if (index == 0) {
-                    item {
-                        ActionRow(
-                            title = s.aboutNotices,
-                            subtitle = s.aboutNoticesDetail,
-                            icon = TmIcons.List,
-                            modifier = Modifier.focusRequester(first),
-                            onClick = { reading = true },
-                        )
-                    }
-                }
-                // Buy Me a Coffee first, then GitHub Sponsors, then the codes and the page that lists
-                // every way to help. A phone has BMC's own yellow button; a television has the same
-                // row as the others, with the cup on a yellow tile (nothing on a remote grows, WP-03).
-                if (group.support) {
-                    // On a phone the sponsor sheet above carries Buy Me a Coffee.
-                    if (sponsor == null) item {
+        StepList(aboutState) {
+            LazyColumn(
+                state = aboutState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(
                         if (touch) {
-                            CoffeeButton(
-                                onClick = { open(About.Link(s.supportBuyCoffee, "", About.COFFEE)) },
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                            )
+                            Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                         } else {
-                            CoffeeRow(onClick = { coffee = true }, modifier = Modifier.focusRequester(coffeeRow))
+                            Modifier
+                        },
+                    )
+                    .padding(horizontal = if (touch) PhonePad.Side else Tv.SafeH)
+                    .then(if (touch) Modifier else Modifier.moreBelow(aboutState, Tone.background, Tone.muted)),
+                contentPadding = PaddingValues(
+                    // A television's list starts under the pinned header, which owns the safe area's top.
+                    top = 4.dp,
+                    bottom = if (touch) insets.calculateBottomPadding() + 32.dp else 0.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(if (touch) 0.dp else 10.dp),
+            ) {
+                item { Masthead() }
+                if (sponsor != null) {
+                    // "I already support" only changes the row's heading: no badge, no medal, no perk.
+                    val gave = supporter.supporter
+                    if (sponsor.available) {
+                        item(key = "sponsor") {
+                            ActionRow(
+                                title = if (gave) About.SUPPORT_THANKS_TITLE else About.SUPPORT_TITLE,
+                                subtitle = s.supportPlaceCard,
+                                icon = TmIcons.Favorite,
+                                modifier = Modifier.focusRequester(coffeeRow),
+                                onClick = openSponsor ?: sponsor::openFromSettings,
+                            )
                         }
                     }
-                    item {
+                }
+
+                About.groups(Updates.installedVersion, support = supportShown, supporter = supporter.supporter).forEachIndexed { index, group ->
+                    item { SectionTitle(group.title) }
+                    group.note?.let { note ->
+                        item {
+                            Column(
+                                Modifier.padding(
+                                    start = if (touch) 16.dp else 4.dp,
+                                    end = if (touch) 16.dp else 0.dp,
+                                    bottom = 8.dp,
+                                ),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                // TMDB's logo with its notice, smaller than TMPlayer's own mark.
+                                if (group.tmdbLogo) com.tmplayer.ui.about.TmdbMark(height = if (touch) 14.dp else 18.dp)
+                                Text(
+                                    note,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Tone.muted,
+                                )
+                            }
+                        }
+                    }
+                    // The notices lead the first group: they are read here, not in a browser.
+                    if (index == 0) {
+                        item {
+                            ActionRow(
+                                title = s.aboutNotices,
+                                subtitle = s.aboutNoticesDetail,
+                                icon = TmIcons.List,
+                                modifier = Modifier.focusRequester(first),
+                                onClick = { reading = true },
+                            )
+                        }
+                    }
+                    // Buy Me a Coffee first, then GitHub Sponsors, then the codes and the page that lists
+                    // every way to help. A phone has BMC's own yellow button; a television has the same
+                    // row as the others, with the cup on a yellow tile (nothing on a remote grows, WP-03).
+                    if (group.support) {
+                        // On a phone the sponsor sheet above carries Buy Me a Coffee.
+                        if (sponsor == null) item {
+                            if (touch) {
+                                CoffeeButton(
+                                    onClick = { open(About.Link(s.supportBuyCoffee, "", About.COFFEE)) },
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                                )
+                            } else {
+                                CoffeeRow(onClick = { coffee = true }, modifier = Modifier.focusRequester(coffeeRow))
+                            }
+                        }
+                        item {
+                            ActionRow(
+                                title = s.supportSponsorGithub,
+                                subtitle = readableUrl(About.SPONSORS),
+                                icon = TmIcons.Favorite,
+                                onClick = { open(About.Link(s.supportSponsorGithub, "", About.SPONSORS)) },
+                            )
+                        }
+                    }
+                    // No Support QR row here (WP-08): Settings has one Support row, and its dialog shows the codes.
+                    items(group.links, key = { it.url + it.title }) { link ->
                         ActionRow(
-                            title = s.supportSponsorGithub,
-                            subtitle = readableUrl(About.SPONSORS),
-                            icon = TmIcons.Favorite,
-                            onClick = { open(About.Link(s.supportSponsorGithub, "", About.SPONSORS)) },
+                            title = link.title,
+                            subtitle = link.detail,
+                            icon = iconFor(group.title),
+                            service = link.service,
+                            modifier = if (touch) Modifier else Modifier.focusRequester(linkRows.getOrPut(link.url) { FocusRequester() }),
+                            onClick = { open(link) },
                         )
                     }
-                }
-                // No Support QR row here (WP-08): Settings has one Support row, and its dialog shows the codes.
-                items(group.links, key = { it.url + it.title }) { link ->
-                    ActionRow(
-                        title = link.title,
-                        subtitle = link.detail,
-                        icon = iconFor(group.title),
-                        service = link.service,
-                        modifier = if (touch) Modifier else Modifier.focusRequester(linkRows.getOrPut(link.url) { FocusRequester() }),
-                        onClick = { open(link) },
-                    )
                 }
             }
         }
@@ -254,7 +259,8 @@ fun AboutScreen(onBack: () -> Unit) {
             }
             // The padding is outside the list, so its viewport and clip end at the safe line: the last row
             // is never in the bottom overscan margin (contentPadding would let it draw there).
-            Box(Modifier.fillMaxWidth().weight(1f).padding(bottom = Tv.SafeV)) { list() }
+            // The focused row stays clear of the fade at the foot, as in Settings' pane.
+            Box(Modifier.fillMaxWidth().weight(1f).padding(bottom = Tv.SafeV)) { PaneBringIntoView(enabled = true) { list() } }
         }
         // A frame first: the row is a lazy item, composed only once the list has been measured.
         LaunchedEffect(Unit) {
@@ -284,7 +290,7 @@ private fun Masthead() {
         Modifier
             .fillMaxWidth()
             .padding(
-                start = if (touch) 16.dp else 0.dp,
+                start = if (touch) 16.dp else 4.dp,
                 end = if (touch) 16.dp else 0.dp,
                 top = if (touch) 12.dp else 0.dp,
                 bottom = 12.dp,
@@ -311,6 +317,7 @@ private fun Masthead() {
                         if (touch) {
                             Modifier
                                 .heightIn(min = 48.dp)
+                                // no-press: the version line, text
                                 .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = s.aboutVersionCopy, onClick = copier::copy)
                                 .wrapContentHeight(Alignment.CenterVertically)
                         } else {
@@ -369,48 +376,50 @@ private fun NoticesScreen(onBack: () -> Unit) {
     val insets = WindowInsets.safeDrawing.asPaddingValues()
 
     val list: @Composable () -> Unit = {
-        LazyColumn(
-            state = state,
-            modifier = Modifier
-                .fillMaxSize()
-                .keepTopInSight(state, enabled = !touch)
-                .then(
-                    if (touch) {
-                        Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                    } else {
-                        Modifier
-                            .focusRequester(page)
-                            .onKeyEvent { event ->
-                                if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
-                                val step = state.layoutInfo.viewportSize.height * 0.8f
-                                when (event.key) {
-                                    Key.DirectionDown -> scope.launch { state.animateScrollBy(step) }
-                                    Key.DirectionUp -> scope.launch { state.animateScrollBy(-step) }
-                                    else -> return@onKeyEvent false
+        StepList(state) {
+            LazyColumn(
+                state = state,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .keepTopInSight(state, enabled = !touch)
+                    .then(
+                        if (touch) {
+                            Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                        } else {
+                            Modifier
+                                .focusRequester(page)
+                                .onKeyEvent { event ->
+                                    if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                                    val step = state.layoutInfo.viewportSize.height * 0.8f
+                                    when (event.key) {
+                                        Key.DirectionDown -> scope.launch { state.animateScrollBy(step) }
+                                        Key.DirectionUp -> scope.launch { state.animateScrollBy(-step) }
+                                        else -> return@onKeyEvent false
+                                    }
+                                    true
                                 }
-                                true
-                            }
-                            .focusable(interactionSource = interactions)
-                            .focusRing(focused, RoundedCornerShape(Corner.Large), filled = false)
-                    },
-                )
-                .padding(horizontal = if (touch) PhonePad.Side + 16.dp else Tv.SafeH),
-            contentPadding = PaddingValues(
-                top = if (touch) 8.dp else Tv.SafeV,
-                bottom = if (touch) insets.calculateBottomPadding() + 32.dp else 40.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (!touch) {
-                item {
-                    Text(
-                        s.aboutNoticesTvHint,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Tone.muted,
+                                .focusable(interactionSource = interactions)
+                                .focusRing(focused, RoundedCornerShape(Corner.Large), filled = false)
+                        },
                     )
+                    .padding(horizontal = if (touch) PhonePad.Side + 16.dp else Tv.SafeH),
+                contentPadding = PaddingValues(
+                    top = if (touch) 8.dp else Tv.SafeV,
+                    bottom = if (touch) insets.calculateBottomPadding() + 32.dp else Tv.SafeV,
+                ),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (!touch) {
+                    item {
+                        Text(
+                            s.aboutNoticesTvHint,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Tone.muted,
+                        )
+                    }
                 }
+                items(About.noticesBody) { block -> NoticeBlock(block) }
             }
-            items(About.noticesBody) { block -> NoticeBlock(block) }
         }
     }
 

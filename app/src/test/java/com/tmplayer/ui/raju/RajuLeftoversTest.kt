@@ -104,7 +104,7 @@ class RajuLeftoversPhoneTest {
         rule.setContent {
             val base = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(base.density, scale)) {
-                TMPlayerTheme { BrandLoader(label = L.stateConnecting, sweepAt = 0.5f, below = { FirstOpenPromiseView() }) }
+                TMPlayerTheme { BrandLoader(label = L.stateConnecting, at = 0.5f, below = { FirstOpenPromiseView() }) }
             }
         }
         rule.waitForIdle()
@@ -272,7 +272,7 @@ class RajuLeftoversTvTest {
     fun `1_1 the television's loader carries the same line`() {
         Motion.reduced = true
         FormFactor.override(true)
-        rule.setContent { TMPlayerTheme { BrandLoader(label = L.stateConnecting, sweepAt = 0.5f, below = { FirstOpenPromiseView() }) } }
+        rule.setContent { TMPlayerTheme { BrandLoader(label = L.stateConnecting, at = 0.5f, below = { FirstOpenPromiseView() }) } }
         rule.waitForIdle()
         assertTrue(RajuPass.count(rule, L.stateFirstOpenPromise) > 0)
         RajuPass.shot(rule, "tv-loader-promise")

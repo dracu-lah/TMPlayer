@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.tmplayer.player.SpeedMemory
@@ -40,6 +41,7 @@ private val FAVORITES = stringSetPreferencesKey("favorite_chats")
 private val HIDDEN_CHATS = stringPreferencesKey("hidden_chats")
 private val ADDED_CHATS = stringPreferencesKey("added_chats") // AddedChats.KEY
 private val ADDED_CHATS_MODE = stringPreferencesKey("added_chats_mode") // AddedChats.MODE_KEY
+private val ADDED_FOLDERS = stringPreferencesKey("added_folders") // AddedFolders.KEY
 private val PLAYER_HINT_SEEN = booleanPreferencesKey("player_hint_seen")
 private val FIRST_VIDEO_TIP_DISMISSED = booleanPreferencesKey("first_video_tip_dismissed")
 private val TV_BROWSE_HINT_SEEN = booleanPreferencesKey("tv_browse_hint_seen")
@@ -90,6 +92,12 @@ private val SYNC_OLD_COPY = stringPreferencesKey("sync_old_copy")
 // "Keep my place on all my devices": the Home card that asks once (answered or left), and when this
 // device last wrote the file, so a restart does not start the few minutes' pause over.
 private val KEEP_PLACE_CARD_SEEN = booleanPreferencesKey("keep_place_card_seen")
+private val KEEP_PLACE_VISITS = intPreferencesKey("keep_place_card_visits")
+private val KEEP_PLACE_LOOKED = booleanPreferencesKey("keep_place_looked")
+private val KEEP_PLACE_OFFER = stringPreferencesKey("keep_place_offer")
+
+/** How many visits to Home the question about syncing is shown on before it is left to Settings. */
+const val KEEP_PLACE_MAX_VISITS = 3
 private val KEEP_PLACE_WROTE_AT = longPreferencesKey("keep_place_wrote_at")
 private val SKIP_SILENCE = booleanPreferencesKey("skip_silence")
 private val BACKGROUND_AUDIO = booleanPreferencesKey("background_audio")
@@ -120,7 +128,10 @@ private val LIGHTER_PICTURES = booleanPreferencesKey("lighter_pictures")
 private val REDUCE_MOTION = booleanPreferencesKey("reduce_motion")
 // The phone's floating bar as frosted glass over the page (user, 2026-12-12); absent until pressed.
 private val BLUR = booleanPreferencesKey("blur")
-// The setup chose the lighter pictures and less motion for this device: a device's answer, not the viewer's.
+private val HEAVY_EFFECTS = booleanPreferencesKey("heavy_effects")
+// "Animations and effects" ([Effects]): absent until pressed, then "full", "subtle" or "off".
+private val EFFECTS = stringPreferencesKey("effects")
+// An older setup found this device short and chose the lighter pictures for it: read, never written.
 private val DEVICE_LIGHT = booleanPreferencesKey("device_light")
 // 18+ media shown without blur (LG6): per profile, off on every build.
 private val SHOW_SENSITIVE = booleanPreferencesKey("show_sensitive")
@@ -131,6 +142,7 @@ private val DEVICE_CARD_DISMISSED = booleanPreferencesKey("device_card_dismissed
 private val DISMISSED_CARDS = stringSetPreferencesKey("dismissed_cards")
 // Up next cards the viewer removed from Continue watching: "time|show key" lines (see UpNext).
 private val UP_NEXT_DISMISSED = stringSetPreferencesKey("up_next_dismissed")
+private val FINISHED_PLACES_TIDIED = booleanPreferencesKey("finished_places_tidied")
 private val DEVICE_HINT_SHOWN = booleanPreferencesKey("device_hint_shown")
 private val TRICKPLAY = booleanPreferencesKey("trickplay")
 private val WATCH_NEXT = booleanPreferencesKey("watch_next")
@@ -140,7 +152,18 @@ private val HOME_CONTINUE = booleanPreferencesKey("home_continue")
 private val HOME_RECENT = booleanPreferencesKey("home_recent")
 private val HOME_STARRED_ROWS = booleanPreferencesKey("home_starred_rows")
 private val HOME_HIDE_WATCHED = booleanPreferencesKey("home_hide_watched")
+private val CARD_LANDSCAPE = booleanPreferencesKey("card_shape_landscape")
 private val HOME_ORDER = stringPreferencesKey("home_order") // HomeOrder: row keys, comma separated
+private val HOME_OFF = stringPreferencesKey("home_off") // row keys switched off
+private val HOME_ADDED = stringPreferencesKey("home_added") // HomeLayout.added: rows that start off
+private val HOME_CHANNELS_ORDER = stringPreferencesKey("home_channels_order") // chat keys
+private val HOME_CHANNELS_OFF = stringPreferencesKey("home_channels_off") // chat keys
+private val HOME_CHANNELS_NAME = stringPreferencesKey("home_channels_name")
+private val FOLDER_MARKS = stringPreferencesKey("folder_marks") // FolderMarks.encode
+private val HOME_FOLDERS = stringPreferencesKey("home_folders") // folder ids added to Home, comma separated
+private val FOLDERS_HIDDEN = stringPreferencesKey("folders_hidden") // folder ids hidden in this app, comma separated
+private val OPEN_ON = longPreferencesKey("open_on") // [HomeLayout.OPEN_HOME], [HomeLayout.OPEN_CHATS] or a folder id
+private val HOME_ROW_NAMES = stringPreferencesKey("home_row_names") // HomeLayout.rowNames
 private val CRASH_REPORTS = booleanPreferencesKey("crash_reports")
 private val DETAILED_LOGS = booleanPreferencesKey("detailed_logs")
 
@@ -186,6 +209,10 @@ private val LOCK_ON_OPEN = booleanPreferencesKey("app_lock_on_open")
 private val LOCK_BIOMETRIC = booleanPreferencesKey("app_lock_biometric")
 private val KIDS_LOCK = booleanPreferencesKey("kids_lock")
 private val KIDS_CHATS = stringSetPreferencesKey("kids_chats")
+// The upgrades carried, so none is carried twice: "<target>:<old>><new>" for the account's lists, and
+// Home's rows, which are the device's, apart. See [SettingsStore.followUpgrades].
+private val CHAT_UPGRADES = stringSetPreferencesKey("chat_upgrades")
+private val CHAT_UPGRADE_ROWS = stringSetPreferencesKey("chat_upgrade_rows")
 
 private val SETUP = stringPreferencesKey("setup")
 private val TOUR = stringPreferencesKey("tour")
@@ -285,6 +312,7 @@ private val SUPPORT_NOTE_SEEN = booleanPreferencesKey("support_note_seen")
 private val NEW_VIDEO_ALERTS = booleanPreferencesKey("new_video_alerts")
 private val NEW_VIDEO_OFFERED = booleanPreferencesKey("new_video_offered")
 private val NEW_VIDEO_SEEN = stringPreferencesKey("new_video_seen")
+private val NEW_VIDEO_WAITING = stringPreferencesKey("new_video_waiting")
 // "Sponsor reminders", the notification's switch. The device's, like the counters.
 private val SPONSOR_REMINDERS = booleanPreferencesKey("sponsor_reminders")
 // The sponsor flow's shared clock (2026-12-07), all the device's: which "Remind me" step the viewer
@@ -313,6 +341,7 @@ private val NOTIFY_LOW_STORAGE = booleanPreferencesKey("notify_low_storage")
 private val NOTIFY_PIECES = booleanPreferencesKey("notify_pieces")
 private val NOTIFY_UPDATE = booleanPreferencesKey("notify_update")
 private val EPISODE_SEEN = stringPreferencesKey("episode_alert_seen")
+private val EPISODE_WAITING = stringPreferencesKey("episode_alert_waiting")
 private val EPISODE_TOLD = stringPreferencesKey("episode_alert_told")
 private val LOW_STORAGE_ALERT = stringPreferencesKey("low_storage_alert")
 private val PIECE_GAPS = stringPreferencesKey("piece_gaps")
@@ -340,6 +369,7 @@ private val DOWNLOAD_QUEUE = stringPreferencesKey("download_queue")
 
 /** The TDLib database the stored queue's file ids belong to ([DatabaseMarker], HX88). */
 private val DOWNLOAD_QUEUE_DB = stringPreferencesKey("download_queue_db")
+private val DOWNLOAD_QUEUE_BUSY = stringPreferencesKey("download_queue_busy")
 
 /** Set once the downloads recorded before they had a folder of their own have been moved into it. */
 private val DOWNLOADS_MIGRATED = booleanPreferencesKey("downloads_migrated")
@@ -408,6 +438,12 @@ private val PICTURE_RANGE = stringPreferencesKey("picture_range")
 // Dolby and DTS to the television or receiver as they are (A2); off decodes them to plain sound here.
 private val AUDIO_PASSTHROUGH = booleanPreferencesKey("audio_passthrough")
 private val PLAYBACK_STATS = booleanPreferencesKey("playback_stats")
+
+// Settings, Playback: which way up a player starts ([VideosOpen]).
+private val VIDEOS_OPEN = stringPreferencesKey("videos_open")
+
+// The one sound delay for every video on this device (a sound bar): never synced, never in a backup.
+private val DEVICE_AUDIO_DELAY = longPreferencesKey("device_audio_delay_ms")
 
 // Play the chat in order, and Repeat this video (EG-F30, EG-F52): see [ChatOrder] and [RepeatVideo].
 private val PLAY_CHAT_ORDER = booleanPreferencesKey("play_chat_order")
@@ -603,7 +639,18 @@ private fun continueWatchingOf(
             if (KidsLock.allows(allowed, record.chatId)) add(record)
         }
     }.sortedByDescending { it.updatedAt }
-    return mergeOverlayIntoContinue(prefs, base, overlay)
+    return openPlaces(prefs, mergeOverlayIntoContinue(prefs, base, overlay))
+}
+
+/** Watched marks end places where they are made and in the sync, each with a removal line here. */
+private fun openPlaces(prefs: Preferences, records: List<ResumeRecord>): List<ResumeRecord> {
+    val removals = buildMap {
+        for ((key, value) in prefs.asMap()) {
+            if (!key.name.startsWith(SyncDocuments.RESUME_REMOVAL_PREFIX)) continue
+            put(key.name.removePrefix(SyncDocuments.RESUME_REMOVAL_PREFIX), value as? Long ?: continue)
+        }
+    }
+    return ContinueRules.open(records, emptyMap(), removals)
 }
 
 private fun decodeDownload(prefs: Preferences, ids: String, encoded: String?): ResumeRecord? =
@@ -671,6 +718,8 @@ class PlayerLaunchPrefs internal constructor(
     val pictureRange: com.tmplayer.player.RangeChoice,
     val audioPassthrough: Boolean,
     val playbackStats: Boolean,
+    val videosOpen: com.tmplayer.player.VideosOpen,
+    val deviceAudioDelayMs: Long,
     val subtitleStyle: SubtitleStyle,
     val touchPrefs: TouchPrefs,
     val switchEngineOnError: Boolean,
@@ -689,7 +738,8 @@ class PlayerLaunchPrefs internal constructor(
         continueWatchingOf(snapshot)
     }
     val continueWatching: List<ResumeRecord>
-        get() = overlayProvider()?.let { mergeOverlayIntoContinue(snapshot, baseContinueWatching, it) } ?: baseContinueWatching
+        get() = overlayProvider()?.let { openPlaces(snapshot, mergeOverlayIntoContinue(snapshot, baseContinueWatching, it)) }
+            ?: baseContinueWatching
 
     fun hintSeen(id: String): Boolean = hints.count(id) >= 1
     fun hintCount(id: String): Int = hints.count(id)
@@ -797,6 +847,8 @@ class PlayerLaunchPrefs internal constructor(
                 pictureRange = com.tmplayer.player.RangeChoice.from(prefs[PICTURE_RANGE]),
                 audioPassthrough = prefs[AUDIO_PASSTHROUGH] ?: true,
                 playbackStats = prefs[PLAYBACK_STATS] ?: false,
+                videosOpen = com.tmplayer.player.VideosOpen.from(prefs[VIDEOS_OPEN]),
+                deviceAudioDelayMs = SyncDelays.audio(prefs[DEVICE_AUDIO_DELAY]),
                 subtitleStyle = subtitleStyleOf(prefs),
                 touchPrefs = touchPrefsOf(prefs),
                 switchEngineOnError = prefs[ENGINE_SWITCH_ON_ERROR] ?: true,
@@ -859,7 +911,11 @@ private class WarmLaunchPrefs(val store: DataStore<Preferences>) {
         ++nextEpoch
     }
 
-    fun onDirectEdited(stamp: AccountStamp, epoch: Long, updated: Preferences) {
+    /**
+     * Publishes a direct edit. [before] is what the edit started from: the collector may not have
+     * handed it over yet (a cold start), and arriving late it must not undo the edit.
+     */
+    fun onDirectEdited(stamp: AccountStamp, epoch: Long, before: Preferences?, updated: Preferences) {
         val built = PlayerLaunchPrefs.from(updated, overlayLookup)
         synchronized(lock) {
             val now = Accounts.stamp
@@ -868,6 +924,7 @@ private class WarmLaunchPrefs(val store: DataStore<Preferences>) {
                 rememberSuperseded(updated)
                 return
             }
+            before?.takeIf { it !== updated }?.let(::rememberSuperseded)
             entry?.raw?.takeIf { it !== updated }?.let(::rememberSuperseded)
             appliedEpoch = epoch
             entry = Entry(stamp, updated, built)
@@ -922,7 +979,7 @@ private class WarmLaunchPrefs(val store: DataStore<Preferences>) {
                     if (first) {
                         first = false
                         if (p[THEME_CHOICE] == null && p.asMap().isNotEmpty()) {
-                            val _ = runCatching {
+                            val _ = runCatchingCancellable {
                                 store.updateData { cur ->
                                     if (cur[THEME_CHOICE] == null && cur.asMap().isNotEmpty()) {
                                         cur.toMutablePreferences().apply { this[THEME_CHOICE] = ThemeChoice.System.name }.toPreferences()
@@ -930,7 +987,7 @@ private class WarmLaunchPrefs(val store: DataStore<Preferences>) {
                                         cur
                                     }
                                 }
-                            }
+                            }.logFailure("SettingsStore", "updateData")
                         }
                         migDone.complete(Unit)
                     }
@@ -1027,12 +1084,19 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     private suspend fun DataStore<Preferences>.edit(transform: suspend (MutablePreferences) -> Unit): Preferences {
         val ctx = currentCoroutineContext()
         val owner = ctx[AccountOwner]?.stamp
-        val direct = ctx[AccountAddress] == null && (owner == null || owner == Accounts.stamp)
+        val address = ctx[AccountAddress]
+        // An edit addressed to the profile now open (a crash record folded at start) is direct too:
+        // the launch cache has to show it by the time the write returns, or the next read of a
+        // video's place can still be the one from before the crash.
+        val direct = (address == null || address.folder == Accounts.activeFolder.value) &&
+            (owner == null || owner == Accounts.stamp)
         var editedStamp: AccountStamp? = null
+        var before: Preferences? = null
         var epoch = 0L
         if (direct) warmLaunch.beginDirectEdit()
         return try {
             val updated = this.updateData { current ->
+                before = current
                 val wasEmpty = current.asMap().isEmpty()
                 val neededImplicitSystem = !wasEmpty && current[THEME_CHOICE] == null
                 val next = current.toMutablePreferences().apply {
@@ -1045,7 +1109,9 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 val saved = next.toPreferences()
                 if (direct) {
                     val now = Accounts.stamp
-                    if ((owner == null || owner == now) && Accounts.activeFolder.value == now.folder) {
+                    if ((owner == null || owner == now) && Accounts.activeFolder.value == now.folder &&
+                        (address == null || address.folder == now.folder)
+                    ) {
                         editedStamp = now
                         epoch = warmLaunch.allocateEpoch()
                     }
@@ -1054,7 +1120,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             }
             val s = editedStamp
             if (s != null && (owner == null || owner == Accounts.stamp)) {
-                warmLaunch.onDirectEdited(s, epoch, updated)
+                warmLaunch.onDirectEdited(s, epoch, before, updated)
             }
             updated
         } finally {
@@ -1086,9 +1152,27 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     // ---- added chats ------------------------------------------------------------------------
 
+    private fun storedChoice(prefs: Preferences) = AddedChoice(
+        AddedChats.modeOf(prefs[ADDED_CHATS_MODE]),
+        AddedChats.decode(prefs[ADDED_CHATS]),
+        AddedFolders.decode(prefs[ADDED_FOLDERS]),
+    )
+
+    /** The folder book off the disk, then every change to it. */
+    override val folderBook: Flow<FolderBook>
+        get() = flow {
+            FolderBooks.load()
+            emitAll(FolderBooks.book)
+        }.flowOn(Dispatchers.IO)
+
+    /** When the viewer last chose chats, for the newest choice to win in the sync file ([SyncChats]). */
+    private fun stampChoice(prefs: MutablePreferences) {
+        prefs[longPreferencesKey(SyncDocuments.CHOICE_AT)] = System.currentTimeMillis()
+    }
+
     /** The chats the viewer added, with the mode beside them. See [AddedChats]. */
     override val addedChats: Flow<AddedChoice> = read { prefs ->
-        AddedChoice(AddedChats.modeOf(prefs[ADDED_CHATS_MODE]), AddedChats.decode(prefs[ADDED_CHATS]))
+        storedChoice(prefs)
     }
 
     /**
@@ -1097,7 +1181,13 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * answer is an answer. The key is NOT removed when the list empties, since an absent key
      * means "never asked".
      */
-    suspend fun setAddedChats(chats: List<AddedChat>) = setAddedChoice(AddedChoice(AddedMode.Picked, chats))
+    suspend fun setAddedChats(chats: List<AddedChat>) {
+        prefs.edit { prefs ->
+            stampChoice(prefs)
+            prefs[ADDED_CHATS] = AddedChats.encode(chats)
+            prefs[ADDED_CHATS_MODE] = AddedChats.MODE_PICKED
+        }
+    }
 
     /**
      * Stores the picker's whole answer in one edit (HX86): under [AddedMode.All], the "All chats"
@@ -1106,8 +1196,46 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      */
     suspend fun setAddedChoice(choice: AddedChoice) {
         prefs.edit { prefs ->
+            stampChoice(prefs)
             prefs[ADDED_CHATS] = AddedChats.encode(choice.chats)
             prefs[ADDED_CHATS_MODE] = if (choice.mode == AddedMode.All) AddedChats.MODE_ALL else AddedChats.MODE_PICKED
+            writeFolders(prefs, choice.folders)
+        }
+    }
+
+    private fun writeFolders(prefs: MutablePreferences, folders: List<AddedFolder>) {
+        if (folders.isEmpty()) prefs.remove(ADDED_FOLDERS) else prefs[ADDED_FOLDERS] = AddedFolders.encode(folders)
+    }
+
+    /**
+     * Adds [folder] whole, from the empty folder page, beside the picks, which stay as they are.
+     * Only a picked choice changes, as [addChat].
+     */
+    suspend fun addFolder(folder: AddedFolder) {
+        // A follow with no account lets nothing through, for ever.
+        if (folder.account == 0L) return
+        prefs.edit { prefs ->
+            if (AddedChats.modeOf(prefs[ADDED_CHATS_MODE]) != AddedMode.Picked) return@edit
+            stampChoice(prefs)
+            writeFolders(prefs, AddedFolders.decode(prefs[ADDED_FOLDERS]).filter { it.id != folder.id } + folder.copy(leftOut = emptySet()))
+        }
+    }
+
+    /** The followed folders once Telegram listed its folders ([AddedFolders.listed]); the picks stay. */
+    suspend fun listedFolders(there: Set<Int>, renamed: Map<Int, Pair<String, String>> = emptyMap()) {
+        prefs.edit { prefs ->
+            val now = AddedFolders.decode(prefs[ADDED_FOLDERS])
+            val next = AddedFolders.listed(now, there, renamed)
+            if (next != now) writeFolders(prefs, next)
+        }
+    }
+
+    /** Brings the followed folders up to date with a fresh read of them ([AddedFolders.settled]). */
+    suspend fun settleFolders(change: (List<AddedFolder>) -> List<AddedFolder>) {
+        prefs.edit { prefs ->
+            val now = AddedFolders.decode(prefs[ADDED_FOLDERS])
+            val next = change(now)
+            if (next != now) writeFolders(prefs, next)
         }
     }
 
@@ -1130,7 +1258,9 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             // Adding one chat while every chat is shown would narrow the app to that chat alone,
             // which nobody asked for, so the choice is only touched once the viewer has made one.
             if (mode != AddedMode.Picked) return@edit
+            stampChoice(prefs)
             prefs[ADDED_CHATS] = AddedChats.encode(AddedChats.with(AddedChats.decode(prefs[ADDED_CHATS]), AddedChat(chatId, title)))
+            writeFolders(prefs, AddedFolders.takingBack(AddedFolders.decode(prefs[ADDED_FOLDERS]), chatId))
         }
     }
 
@@ -1143,11 +1273,13 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      */
     suspend fun removeChat(chatId: Long, everything: List<AddedChat> = emptyList()) {
         prefs.edit { prefs ->
-            val now = AddedChoice(AddedChats.modeOf(prefs[ADDED_CHATS_MODE]), AddedChats.decode(prefs[ADDED_CHATS]))
+            val now = storedChoice(prefs)
             val next = AddedChats.removing(now, chatId, everything)
             if (next == now) return@edit
+            stampChoice(prefs)
             prefs[ADDED_CHATS] = AddedChats.encode(next.chats)
             prefs[ADDED_CHATS_MODE] = AddedChats.MODE_PICKED
+            writeFolders(prefs, next.folders)
         }
     }
 
@@ -1158,11 +1290,13 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      */
     suspend fun turnOffAllChats(everything: List<ChatSummary>, listComplete: Boolean) {
         prefs.edit { prefs ->
-            val now = AddedChoice(AddedChats.modeOf(prefs[ADDED_CHATS_MODE]), AddedChats.decode(prefs[ADDED_CHATS]))
+            val now = storedChoice(prefs)
             val next = AddedChats.turningOffAll(now, everything, listComplete)
             if (next == now) return@edit
+            stampChoice(prefs)
             prefs[ADDED_CHATS] = AddedChats.encode(next.chats)
             prefs[ADDED_CHATS_MODE] = AddedChats.MODE_PICKED
+            writeFolders(prefs, next.folders)
         }
     }
 
@@ -1174,7 +1308,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     override suspend fun migrateHiddenChats(everything: List<AddedChat>) {
         prefs.edit { prefs ->
             val raw = prefs[HIDDEN_CHATS] ?: return@edit
-            val now = AddedChoice(AddedChats.modeOf(prefs[ADDED_CHATS_MODE]), AddedChats.decode(prefs[ADDED_CHATS]))
+            val now = storedChoice(prefs)
             val next = AddedChats.withoutHidden(now, AddedChats.hiddenIds(raw), everything) ?: return@edit
             if (next != now && next.mode == AddedMode.Picked) {
                 prefs[ADDED_CHATS] = AddedChats.encode(next.chats)
@@ -1197,6 +1331,11 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             val key = chatId.toString()
             nowFavorite = if (current.remove(key)) false else current.add(key)
             prefs[FAVORITES] = current
+            // A star the viewer set on an upgraded group is theirs, not the carried one ([SyncDocuments.collect]).
+            val own = "own:$chatId"
+            val marks = prefs[CHAT_UPGRADES].orEmpty()
+            if (nowFavorite && chatId in upgradesDone(prefs, UpgradeTarget.Favorites).values) prefs[CHAT_UPGRADES] = marks + own
+            if (!nowFavorite && own in marks) prefs[CHAT_UPGRADES] = marks - own
             // When it was unstarred, for the sync (HX96 review); starred again, the time is no news.
             if (!nowFavorite) SyncRemovals.favourite(prefs, chatId) else prefs.remove(longPreferencesKey(SyncDocuments.FAVOURITE_REMOVAL_PREFIX + key))
             SyncRemovals.prune(prefs)
@@ -1226,8 +1365,9 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             val uiScale = prefs[UI_SCALE]
             // How light the device needs the app to be is the device's, not the account's, and so
             // is how sparingly it may use the mobile data it pays for.
-            val device = listOf(LIGHTER_PICTURES, REDUCE_MOTION, DEVICE_LIGHT, DEVICE_CARD_DISMISSED, DEVICE_HINT_SHOWN, SAVE_MOBILE_DATA, WATCH_NEXT_ASKED, INTRO_SEEN)
+            val device = listOf(LIGHTER_PICTURES, REDUCE_MOTION, HEAVY_EFFECTS, DEVICE_LIGHT, DEVICE_CARD_DISMISSED, DEVICE_HINT_SHOWN, SAVE_MOBILE_DATA, WATCH_NEXT_ASKED, INTRO_SEEN)
                 .mapNotNull { key -> prefs[key]?.let { Pair(key, it) } }
+            val effects = prefs[EFFECTS]
             val keptMobileData = prefs[MOBILE_DATA]
             val closedCards = prefs[DISMISSED_CARDS]
             val customAccent = prefs[ACCENT_CUSTOM]
@@ -1264,6 +1404,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             typeface?.let { prefs[APP_TYPEFACE] = it }
             highContrast?.let { prefs[HIGH_CONTRAST] = it }
             for ((key, value) in device) prefs[key] = value
+            effects?.let { prefs[EFFECTS] = it }
             keptMobileData?.let { prefs[MOBILE_DATA] = it }
             closedCards?.let { prefs[DISMISSED_CARDS] = it }
             for ((key, value) in support) prefs[key] = value
@@ -1699,52 +1840,45 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     // ---- low-end devices (CP68) -------------------------------------------------------------
 
     /**
-     * "Lighter pictures": the picture memory takes half its usual share of the heap, posters,
-     * stills and thumbnails are decoded smaller, and art is not blurred behind itself. Untouched, it
-     * is off unless the setup chose it ([deviceLighter]): a low-end device alone never lowers the
-     * picture size.
+     * "Animations and effects" ([Effects]). A profile of an older version has no key of its own and
+     * is read from its "Reduce motion" ([Effects.resolve]); garbage reads as [Effects.Full].
      */
-    val lighterPictures: Flow<Boolean> = read { it[LIGHTER_PICTURES] ?: deviceLighter(it) }
+    val effects: Flow<Effects> = read { Effects.resolve(it[EFFECTS], it[REDUCE_MOTION], it[LIGHTER_PICTURES]) }
 
-    /** What the viewer set [lighterPictures] to; null while it follows the device. */
-    val lighterPicturesChoice: Flow<Boolean?> = read { it[LIGHTER_PICTURES] }
+    /** What the viewer picked; null while the setting was never pressed. */
+    val effectsChoice: Flow<Effects?> = read { p -> p[EFFECTS]?.let(Effects::of) }
 
-    /** The viewer's choice, kept even where it matches the device's; null goes back to automatic. */
-    suspend fun setLighterPictures(value: Boolean?) {
-        prefs.edit { if (value == null) it.remove(LIGHTER_PICTURES) else it[LIGHTER_PICTURES] = value }
-    }
-
-    /** Whether the setup chose lighter pictures for this device: what an untouched switch follows. */
-    val deviceLighter: Flow<Boolean> = read { deviceLighter(it) }
-
-    /** Whether an untouched Reduce motion is on: a low-end device ([slowDevice]), or the setup chose it. */
-    val deviceLessMotion: Flow<Boolean> = read { deviceLessMotion(it) }
-
-    private fun deviceLighter(prefs: Preferences): Boolean = prefs[DEVICE_LIGHT] == true
-
-    private fun deviceLessMotion(prefs: Preferences): Boolean = slowDevice || deviceLighter(prefs)
-
-    /** "Reduce motion": pictures and panels appear at once and the loading shimmer stands still. */
-    val reduceMotion: Flow<Boolean> = read { it[REDUCE_MOTION] ?: deviceLessMotion(it) }
-
-    /** What the viewer set [reduceMotion] to; null while it follows the device. */
-    val reduceMotionChoice: Flow<Boolean?> = read { it[REDUCE_MOTION] }
-
-    /** As [setLighterPictures]. */
-    suspend fun setReduceMotion(value: Boolean?) {
-        prefs.edit { if (value == null) it.remove(REDUCE_MOTION) else it[REDUCE_MOTION] = value }
+    /**
+     * Writes the choice, and the old keys beside it, so 1.29.11 reading the same file (or a backup
+     * of it) does the nearest thing. A picture size picked by hand is given up: it is automatic again.
+     */
+    suspend fun setEffects(value: Effects) {
+        prefs.edit {
+            it[EFFECTS] = value.stored
+            it[REDUCE_MOTION] = value == Effects.Off
+            if (value == Effects.Full) {
+                it.remove(HEAVY_EFFECTS)
+                it.remove(BLUR)
+            } else {
+                it[HEAVY_EFFECTS] = false
+                it[BLUR] = false
+            }
+            it.remove(LIGHTER_PICTURES)
+        }
     }
 
     /**
-     * "Frosted bar": the page shows blurred through the phone's floating bar. Null while never
-     * touched, which is the app's own default ([com.tmplayer.ui.theme.Frost]); a stored value, from any
-     * version, was the viewer's own press (nothing else ever wrote one).
+     * Whether posters, stills and thumbnails are decoded smaller, the picture memory takes half its
+     * usual share and art is not blurred behind itself. Automatic: on a device short of memory
+     * ([DeviceMemory], or the older setup's verdict), unless Full was chosen by hand. A choice an
+     * older version stored by hand stays until [setEffects].
      */
-    val blur: Flow<Boolean?> = read { it[BLUR] }
+    val lighterPictures: Flow<Boolean> = read { lighter(it) }
 
-    /** Null goes back to following the device. */
-    suspend fun setBlur(value: Boolean?) {
-        prefs.edit { if (value == null) it.remove(BLUR) else it[BLUR] = value }
+    private fun lighter(prefs: Preferences): Boolean {
+        val setup = prefs[EFFECTS] == null && Effects.bySetup(prefs[REDUCE_MOTION], prefs[LIGHTER_PICTURES])
+        return prefs[LIGHTER_PICTURES]?.takeUnless { setup }
+            ?: (prefs[EFFECTS] != Effects.Full.stored && (DeviceMemory.short || prefs[DEVICE_LIGHT] == true))
     }
 
     /**
@@ -1772,22 +1906,17 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         LightSettings(
             lowStorageMode = it[LOW_STORAGE_MODE] ?: false,
             seekThumbnails = it[TRICKPLAY] ?: true,
-            lighterPictures = it[LIGHTER_PICTURES] ?: deviceLighter(it),
-            reduceMotion = it[REDUCE_MOTION] ?: deviceLessMotion(it),
         )
     }
 
     /** Applies [recommendations] in one write; each stays its own setting, undone in its own row. */
-    suspend fun applyRecommendations(recommendations: Collection<Recommendation>, byDevice: Boolean = false) {
+    suspend fun applyRecommendations(recommendations: Collection<Recommendation>) {
         if (recommendations.isEmpty()) return
         prefs.edit {
             for (recommendation in recommendations) {
                 when (recommendation) {
                     Recommendation.LowStorageMode -> it[LOW_STORAGE_MODE] = true
                     Recommendation.NoSeekThumbnails -> it[TRICKPLAY] = false
-                    // The setup's own answer is the device's: an untouched switch follows it.
-                    Recommendation.LighterPictures -> if (byDevice) it[DEVICE_LIGHT] = true else it[LIGHTER_PICTURES] = true
-                    Recommendation.ReduceMotion -> if (byDevice) it[DEVICE_LIGHT] = true else it[REDUCE_MOTION] = true
                 }
             }
         }
@@ -1821,6 +1950,21 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     /** The shows whose up next card was removed from Continue watching, by [HomeRows.seriesKeyOf], with when ([UpNext.cards]). */
     val upNextDismissed: Flow<Map<String, Long>> = read { UpNextDismissals.decode(it[UP_NEXT_DISMISSED]) }
+
+    /** Undo for [dismissUpNext]: each show back to when it was removed before, or to never. */
+    suspend fun restoreUpNextDismissals(earlier: Map<String, Long?>) {
+        if (earlier.isEmpty()) return
+        prefs.edit { prefs ->
+            val then = earlier.mapNotNull { (key, at) -> at?.let { key to it } }
+            prefs[UP_NEXT_DISMISSED] = UpNextDismissals.encode(UpNextDismissals.decode(prefs[UP_NEXT_DISMISSED]) - earlier.keys + then)
+        }
+    }
+
+    suspend fun finishedPlacesTidied(): Boolean = read { it[FINISHED_PLACES_TIDIED] == true }.first()
+
+    suspend fun setFinishedPlacesTidied() {
+        prefs.edit { it[FINISHED_PLACES_TIDIED] = true }
+    }
 
     /** Removes the up next cards of the shows [keys] ([HomeRows.seriesKeyOf]): they return once the show is watched again. */
     suspend fun dismissUpNext(keys: Collection<String>, nowMs: Long = System.currentTimeMillis()) {
@@ -1966,11 +2110,34 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     /**
      * Whether the one question about keeping the viewer's place on all their devices still waits
-     * to be asked on Home: not once it was shown, answered or sync was turned on in Settings.
+     * to be asked on Home: not once it was answered, seen on [KEEP_PLACE_MAX_VISITS] visits or sync
+     * was turned on in Settings.
      */
-    val keepPlaceCardPending: Flow<Boolean> = read { !(it[KEEP_PLACE_CARD_SEEN] ?: false) && !(it[RESUME_SYNC] ?: false) }
+    val keepPlaceCardPending: Flow<Boolean> = read {
+        !(it[KEEP_PLACE_CARD_SEEN] ?: false) && !(it[RESUME_SYNC] ?: false) && (it[KEEP_PLACE_VISITS] ?: 0) < KEEP_PLACE_MAX_VISITS
+    }
 
-    /** The card was shown (or answered): it is not shown again, whatever came of it. */
+    /** One more visit to Home on which the question was on screen. */
+    suspend fun countKeepPlaceVisit() {
+        prefs.edit { it[KEEP_PLACE_VISITS] = (it[KEEP_PLACE_VISITS] ?: 0) + 1 }
+    }
+
+    suspend fun kidsLockedNow(): Boolean = prefs.data.first().let { KidsLock.inForce(it[KIDS_LOCK] == true, it[APP_PIN] != null) }
+
+    /** Whether this device has already looked for the account's sync file. */
+    suspend fun keepPlaceLookedNow(): Boolean = prefs.data.first()[KEEP_PLACE_LOOKED] ?: false
+
+    /** What that one look found ([ResumeSync.SyncPeek.encoded]); null while it found no file. */
+    val keepPlaceFound: Flow<String?> = read { it[KEEP_PLACE_OFFER] }
+
+    suspend fun setKeepPlaceLooked(found: String?) {
+        prefs.edit {
+            it[KEEP_PLACE_LOOKED] = true
+            if (found != null) it[KEEP_PLACE_OFFER] = found
+        }
+    }
+
+    /** The card was answered: it is not shown again, whatever came of it. */
     suspend fun setKeepPlaceCardSeen() {
         prefs.edit { it[KEEP_PLACE_CARD_SEEN] = true }
     }
@@ -2154,12 +2321,25 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * would be when it is newer than whatever is here. [fileId] and [title] are read from the
      * message on this device: TDLib's file ids differ from one device to the next.
      */
-    suspend fun importSyncedResume(record: ResumeRecord, fileId: Int, title: String, chatTitle: String): Boolean {
+    suspend fun importSyncedResume(
+        record: ResumeRecord,
+        fileId: Int,
+        title: String,
+        chatTitle: String,
+        fileName: String = "",
+        caption: String = "",
+    ): Boolean {
         if (fileId <= 0) return false
         var wrote = false
         prefs.edit { prefs ->
             val local = ResumeRecord.updatedAtOf(prefs[metaKey(record.chatId, record.messageId)]) ?: Long.MIN_VALUE
             if (local >= record.updatedAt && prefs[resumeKey(record.chatId, record.messageId)] != null) return@edit
+            // Removed here after the other device saved it, perhaps while this sync ran: it stays removed.
+            val removed = prefs[longPreferencesKey(SyncDocuments.RESUME_REMOVAL_PREFIX + progressKey(record.chatId, record.messageId))]
+            if (removed != null && record.updatedAt <= removed) {
+                logContinue("place dropped: removed")
+                return@edit
+            }
             prefs[resumeKey(record.chatId, record.messageId)] = record.positionMs
             if (record.durationMs > 0) prefs[durationKey(record.chatId, record.messageId)] = record.durationMs
             prefs[metaKey(record.chatId, record.messageId)] = ResumeRecord.encode(
@@ -2170,7 +2350,11 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 durationSec = record.durationSec,
                 updatedAt = record.updatedAt,
                 state = record.state,
+                // So the card folds with its show and its copies.
+                fileName = fileName.ifBlank { record.fileName },
+                caption = caption.ifBlank { record.caption },
             )
+            removedHere.remove(progressKey(record.chatId, record.messageId))
             prefs.remove(longPreferencesKey(SyncDocuments.RESUME_REMOVAL_PREFIX + SettingsStore.progressKey(record.chatId, record.messageId)))
             evictOldestHistory(prefs)
             wrote = true
@@ -2179,13 +2363,15 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     }
 
     /** A place another device removed at [at], after this one last saved it: gone here too. */
-    suspend fun dropSyncedResume(key: String, at: Long) {
+    suspend fun dropSyncedResume(key: String, at: Long, now: Long = System.currentTimeMillis()) {
         val ids = key.split('_')
         val chatId = ids.getOrNull(0)?.toLongOrNull() ?: return
         val messageId = ids.getOrNull(1)?.toLongOrNull() ?: return
         prefs.edit { prefs ->
             val local = ResumeRecord.updatedAtOf(prefs[metaKey(chatId, messageId)]) ?: return@edit
-            if (local >= at) return@edit
+            // A time far ahead is a wrong clock, read as now, as the merge reads it.
+            if ((if (local >= now + SyncDocuments.MAX_SKEW_MS) now else local) > at) return@edit
+            noteRemovedElsewhere(prefs, progressKey(chatId, messageId), at, now)
             prefs.remove(resumeKey(chatId, messageId))
             prefs.remove(durationKey(chatId, messageId))
             prefs.remove(metaKey(chatId, messageId))
@@ -2214,6 +2400,14 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         prefs.edit { prefs ->
             val local = ResumeRecord.updatedAtOf(prefs[metaKey(entry.chatId, entry.messageId)]) ?: Long.MIN_VALUE
             if (local >= entry.updatedAt && prefs[resumeKey(entry.chatId, entry.messageId)] != null) return@edit
+            // Removed here after the other device saved it: it stays removed, as in [importSyncedResume].
+            val line = longPreferencesKey(SyncDocuments.RESUME_REMOVAL_PREFIX + progressKey(entry.chatId, entry.messageId))
+            prefs[line]?.let { removed ->
+                if (entry.updatedAt <= removed) {
+                    logContinue("place dropped: removed")
+                    return@edit
+                }
+            }
             prefs[resumeKey(entry.chatId, entry.messageId)] = entry.positionMs
             if (entry.durationMs > 0) prefs[durationKey(entry.chatId, entry.messageId)] = entry.durationMs
             prefs[metaKey(entry.chatId, entry.messageId)] = ResumeRecord.encode(
@@ -2225,6 +2419,8 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 updatedAt = entry.updatedAt,
                 fileName = entry.fileName,
             )
+            removedHere.remove(progressKey(entry.chatId, entry.messageId))
+            prefs.remove(line)
             evictOldestHistory(prefs)
             wrote = true
         }
@@ -2236,6 +2432,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         prefs.edit { prefs ->
             val local = ResumeRecord.updatedAtOf(prefs[metaKey(tomb.chatId, tomb.messageId)]) ?: return@edit
             if (local >= tomb.at) return@edit
+            noteRemovedElsewhere(prefs, progressKey(tomb.chatId, tomb.messageId), tomb.at)
             prefs.remove(resumeKey(tomb.chatId, tomb.messageId))
             prefs.remove(durationKey(tomb.chatId, tomb.messageId))
             prefs.remove(metaKey(tomb.chatId, tomb.messageId))
@@ -2343,12 +2540,17 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * the disk keeps something nothing can name.
      */
     suspend fun rememberCachedVideo(item: MediaItem, chatTitle: String) {
+        // A lighter copy the message gave no size for carries the upload's. Its own, once TDLib
+        // knows it, is what tells the two apart at the next start.
+        val unsized = item.playingQuality != 0 &&
+            item.qualities.any { it.fileId == item.fileId && it.sizeBytes <= 0 }
+        val size = (if (unsized) Td.knownSize(item.fileId) else 0L).takeIf { it > 0 } ?: item.sizeBytes
         prefs.edit { prefs ->
             prefs[cachedKey(item.chatId, item.messageId)] = ResumeRecord.encode(
                 fileId = item.fileId,
                 title = item.title,
                 chatTitle = chatTitle,
-                sizeBytes = item.sizeBytes,
+                sizeBytes = size,
                 durationSec = item.durationSec,
                 updatedAt = System.currentTimeMillis(),
             )
@@ -2526,6 +2728,13 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         prefs.edit { it[HOME_CAROUSEL] = value }
     }
 
+    /** Card shape: films and shows as 16:9 cards rather than posters. Off (Portrait) by default. */
+    val cardsLandscape: Flow<Boolean> = read { it[CARD_LANDSCAPE] ?: false }
+
+    suspend fun setCardsLandscape(value: Boolean) {
+        prefs.edit { it[CARD_LANDSCAPE] = value }
+    }
+
     /** Which rows Home shows ([HomeLayout]); every row on by default. */
     val homeLayout: Flow<HomeLayout> = read {
         HomeLayout.of(
@@ -2535,6 +2744,16 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             starredRows = it[HOME_STARRED_ROWS],
             order = it[HOME_ORDER],
             hideWatched = it[HOME_HIDE_WATCHED],
+            off = it[HOME_OFF],
+            added = it[HOME_ADDED],
+            channelOrder = it[HOME_CHANNELS_ORDER],
+            channelsOff = it[HOME_CHANNELS_OFF],
+            channelsName = it[HOME_CHANNELS_NAME],
+            folderMarks = it[FOLDER_MARKS],
+            folders = it[HOME_FOLDERS],
+            hidden = it[FOLDERS_HIDDEN],
+            openOn = it[OPEN_ON]?.toInt(),
+            rowNames = it[HOME_ROW_NAMES],
         )
     }
 
@@ -2545,8 +2764,145 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      */
     suspend fun setHomeOrder(order: List<String>) {
         prefs.edit {
-            val text = HomeOrder.encode(order)
+            // Keys the new order does not name (a newer version's) are kept; an empty one gives it up.
+            val text = HomeOrder.encode(if (order.isEmpty()) order else HomeOrder.merge(HomeOrder.parse(it[HOME_ORDER]), order))
             if (text.isEmpty()) it.remove(HOME_ORDER) else it[HOME_ORDER] = text
+        }
+    }
+
+    /**
+     * Edit Home's switch for one row, the carousel or the hint cards, by its [HomeOrder] key.
+     * [chatRows] are the listed chat rows: one asked back while every starred row is off keeps the others off.
+     */
+    suspend fun setHomeRowOn(key: String, on: Boolean, chatRows: List<String> = emptyList()) {
+        prefs.edit {
+            when {
+                key == HomeOrder.CAROUSEL -> it[HOME_CAROUSEL] = on
+                key == HomeOrder.CONTINUE -> it[HOME_CONTINUE] = on
+                key == HomeOrder.RECENT -> it[HOME_RECENT] = on
+                key in HomeOrder.OPTIONAL -> {
+                    val added = LinkedHashSet(HomeOrder.parse(it[HOME_ADDED]))
+                    if (on) added.add(key) else added.remove(key)
+                    if (added.isEmpty()) it.remove(HOME_ADDED) else it[HOME_ADDED] = HomeOrder.encode(added.toList())
+                }
+                else -> {
+                    val off = LinkedHashSet(HomeOrder.parse(it[HOME_OFF]))
+                    if (on) off.remove(key) else off.add(key)
+                    if (on && key.startsWith("chat-") && it[HOME_STARRED_ROWS] == false) {
+                        off.addAll(chatRows.filter { row -> row != key })
+                        it[HOME_STARRED_ROWS] = true
+                    }
+                    if (off.isEmpty()) it.remove(HOME_OFF) else it[HOME_OFF] = HomeOrder.encode(off.toList())
+                }
+            }
+        }
+    }
+
+    /** Which channels My channels shows and in what order, as [HomeOrder.chatKey]s. */
+    suspend fun setHomeChannels(order: List<String>, off: Set<String>) {
+        prefs.edit {
+            val kept = HomeOrder.encode(HomeOrder.merge(HomeOrder.parse(it[HOME_CHANNELS_ORDER]), order))
+            if (kept.isEmpty()) it.remove(HOME_CHANNELS_ORDER) else it[HOME_CHANNELS_ORDER] = kept
+            val left = HomeOrder.encode(off.toList())
+            if (left.isEmpty()) it.remove(HOME_CHANNELS_OFF) else it[HOME_CHANNELS_OFF] = left
+        }
+    }
+
+    /** The viewer's name for My channels; null or blank gives the app's back. */
+    /** Adds or takes off [folderId]'s video row. Adding also switches a removed row back on. */
+    suspend fun setHomeFolder(folderId: Int, added: Boolean) {
+        prefs.edit {
+            val now = HomeLayout.folderIds(it[HOME_FOLDERS])
+            val next = if (added) (now + folderId).distinct() else now - folderId
+            if (next.isEmpty()) it.remove(HOME_FOLDERS) else it[HOME_FOLDERS] = next.joinToString(",")
+            val off = HomeOrder.parse(it[HOME_OFF]) - HomeOrder.folderKey(folderId)
+            if (off.isEmpty()) it.remove(HOME_OFF) else it[HOME_OFF] = HomeOrder.encode(off)
+        }
+    }
+
+    /** Hide folder and its Undo: out of Home and Chats in this app only; Telegram is not told. */
+    suspend fun setFolderHidden(folderId: Int, hidden: Boolean) {
+        prefs.edit {
+            val now = HomeLayout.folderIds(it[FOLDERS_HIDDEN])
+            val next = if (hidden) (now + folderId).distinct() else now - folderId
+            if (next.isEmpty()) it.remove(FOLDERS_HIDDEN) else it[FOLDERS_HIDDEN] = next.joinToString(",")
+        }
+    }
+
+    /** Where TMPlayer starts ([HomeLayout.openOn]). */
+    suspend fun setOpenOn(value: Int) {
+        prefs.edit { if (value == HomeLayout.OPEN_HOME) it.remove(OPEN_ON) else it[OPEN_ON] = value.toLong() }
+    }
+
+    /**
+     * Forgets the added folders Telegram no longer lists, with their names, so an id it hands to a
+     * new folder starts clean. Call it only with a list Telegram really sent.
+     */
+    suspend fun pruneHomeFolders(present: Set<Int>) {
+        prefs.edit {
+            val now = HomeLayout.folderIds(it[HOME_FOLDERS])
+            val names = HomeLayout.rowNames(it[HOME_ROW_NAMES])
+            val kept = now.filter { id -> id in present }
+            val keptNames = names.filterKeys { key -> HomeOrder.folderOf(key) in present }
+            val hidden = HomeLayout.folderIds(it[FOLDERS_HIDDEN])
+            val keptHidden = hidden.filter { id -> id in present }
+            if (keptHidden != hidden) {
+                if (keptHidden.isEmpty()) it.remove(FOLDERS_HIDDEN) else it[FOLDERS_HIDDEN] = keptHidden.joinToString(",")
+            }
+            val open = it[OPEN_ON]?.toInt()
+            if (open != null && open > 0 && open !in present) it.remove(OPEN_ON)
+            if (kept != now) {
+                if (kept.isEmpty()) it.remove(HOME_FOLDERS) else it[HOME_FOLDERS] = kept.joinToString(",")
+            }
+            if (keptNames.size != names.size) {
+                if (keptNames.isEmpty()) it.remove(HOME_ROW_NAMES) else it[HOME_ROW_NAMES] = HomeLayout.encodeRowNames(keptNames)
+            }
+        }
+    }
+
+    /** The viewer's own name for the row [key]; null or blank gives the app's back. */
+    suspend fun setHomeRowName(key: String, name: String?) {
+        prefs.edit {
+            val names = HomeLayout.rowNames(it[HOME_ROW_NAMES]).toMutableMap()
+            val kept = HomeLayout.rowName(name)
+            if (kept == null) names.remove(key) else names[key] = kept
+            if (names.isEmpty()) it.remove(HOME_ROW_NAMES) else it[HOME_ROW_NAMES] = HomeLayout.encodeRowNames(names)
+        }
+    }
+
+    suspend fun setHomeChannelsName(name: String?) {
+        prefs.edit {
+            val kept = HomeLayout.rowName(name)
+            if (kept == null) it.remove(HOME_CHANNELS_NAME) else it[HOME_CHANNELS_NAME] = kept
+        }
+    }
+
+    /** Edit Channels' "Default": every channel, in the app's order, under the app's name. */
+    suspend fun resetHomeChannels() {
+        prefs.edit {
+            it.remove(HOME_CHANNELS_ORDER)
+            it.remove(HOME_CHANNELS_OFF)
+            it.remove(HOME_CHANNELS_NAME)
+        }
+    }
+
+    /** Change icon: what the viewer chose for one folder. Nothing chosen (Automatic) removes it. */
+    suspend fun setFolderMark(id: Int, choice: FolderMarkChoice) {
+        prefs.edit {
+            val all = LinkedHashMap(FolderMarks.parse(it[FOLDER_MARKS]))
+            // To the end, so the newest choice is never the one past the cap.
+            all.remove(id)
+            if (choice.glyph != null || choice.hue != null) all[id] = choice
+            val text = FolderMarks.encode(all.entries.toList().takeLast(200).associate { e -> e.key to e.value })
+            if (text.isEmpty()) it.remove(FOLDER_MARKS) else it[FOLDER_MARKS] = text
+        }
+    }
+
+    /** Folders deleted in Telegram take their choices: the next new folder gets a freed id. */
+    suspend fun dropFolderMarks(ids: Set<Int>) {
+        prefs.edit {
+            val text = FolderMarks.encode(FolderMarks.parse(it[FOLDER_MARKS]) - ids)
+            if (text.isEmpty()) it.remove(FOLDER_MARKS) else it[FOLDER_MARKS] = text
         }
     }
 
@@ -2829,6 +3185,15 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         prefs.edit { it[NEW_VIDEO_SEEN] = NewVideoAlerts.encode(seen) }
     }
 
+    /** Starred chats with something new that the last check had no room for, first in line. */
+    suspend fun newVideoWaitingNow(): List<Long> = chatIds(prefs.data.first()[NEW_VIDEO_WAITING])
+
+    suspend fun setNewVideoWaiting(chats: List<Long>) {
+        prefs.edit { it[NEW_VIDEO_WAITING] = chats.joinToString(";") }
+    }
+
+    private fun chatIds(text: String?): List<Long> = text.orEmpty().split(';').mapNotNull(String::toLongOrNull)
+
     // ---- the notifications that help (CP76) -------------------------------------------------
 
     private fun noticeKey(notice: Notice): Preferences.Key<Boolean> = when (notice) {
@@ -2871,6 +3236,13 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     suspend fun setEpisodeSeen(seen: Map<Long, Long>) {
         prefs.edit { it[EPISODE_SEEN] = NewVideoAlerts.encode(seen) }
+    }
+
+    /** The same as [newVideoWaitingNow] for the episode check. */
+    suspend fun episodeWaitingNow(): List<Long> = chatIds(prefs.data.first()[EPISODE_WAITING])
+
+    suspend fun setEpisodeWaiting(chats: List<Long>) {
+        prefs.edit { it[EPISODE_WAITING] = chats.joinToString(";") }
     }
 
     /** The episodes already announced ([EpisodeAlerts.toldKey]), newest first. */
@@ -3377,6 +3749,25 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         }
     }
 
+    /** The sound delay every video without one of its own plays with, on this device; 0 for none. */
+    val deviceAudioDelay: Flow<Long> = read { SyncDelays.audio(it[DEVICE_AUDIO_DELAY]) }
+
+    suspend fun deviceAudioDelayNow(): Long = playerLaunchPrefs().deviceAudioDelayMs
+
+    suspend fun setDeviceAudioDelay(ms: Long) {
+        prefs.edit { prefs ->
+            val held = SyncDelays.audio(ms)
+            if (held == 0L) prefs.remove(DEVICE_AUDIO_DELAY) else prefs[DEVICE_AUDIO_DELAY] = held
+        }
+    }
+
+    /** Which way up a player starts on a phone. */
+    val videosOpen: Flow<com.tmplayer.player.VideosOpen> = read { com.tmplayer.player.VideosOpen.from(it[VIDEOS_OPEN]) }
+
+    suspend fun setVideosOpen(value: com.tmplayer.player.VideosOpen) {
+        prefs.edit { it[VIDEOS_OPEN] = value.name }
+    }
+
     /**
      * The subtitle look this one video has of its own (WP-29 "This video only"), or null when it follows
      * the look of every video. This device only: a look chosen for one video on one screen is not worth
@@ -3833,9 +4224,101 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         notifyLaunchFlags(updated)
     }
 
+    /** The chats the kids lock allows, as stored, whether or not the lock is on. */
+    suspend fun kidsChatsNow(): Set<Long> = kidsChatsOf(prefs.data.first())
+
+    /** Where a chat's id is chosen: each is carried, and remembered, on its own. */
+    private enum class UpgradeTarget(val mark: String) { Added("added"), LeftOut("out"), Kids("kids"), Favorites("fav"), Chat("chat"), Rows("rows") }
+
+    private fun upgradesDone(prefs: Preferences, target: UpgradeTarget): Map<Long, Long> =
+        if (target == UpgradeTarget.Rows) {
+            ChatUpgrades.decode(prefs[CHAT_UPGRADE_ROWS].orEmpty())
+        } else {
+            val head = "${target.mark}:"
+            ChatUpgrades.decode(prefs[CHAT_UPGRADES].orEmpty().filter { it.startsWith(head) }.mapTo(HashSet()) { it.removePrefix(head) })
+        }
+
+    private fun setUpgradesDone(prefs: MutablePreferences, target: UpgradeTarget, done: Map<Long, Long>) {
+        if (target == UpgradeTarget.Rows) {
+            prefs[CHAT_UPGRADE_ROWS] = ChatUpgrades.encode(done)
+        } else {
+            val head = "${target.mark}:"
+            val others = prefs[CHAT_UPGRADES].orEmpty().filterNot { it.startsWith(head) }
+            prefs[CHAT_UPGRADES] = (others + ChatUpgrades.encode(done).map { head + it }).toSet()
+        }
+    }
+
+    private fun holdsChat(prefs: Preferences, target: UpgradeTarget, id: Long): Boolean = when (target) {
+        UpgradeTarget.Added -> AddedChats.decode(prefs[ADDED_CHATS]).any { it.id == id }
+        UpgradeTarget.LeftOut -> AddedFolders.decode(prefs[ADDED_FOLDERS]).any { id in it.leftOut }
+        UpgradeTarget.Kids -> id.toString() in prefs[KIDS_CHATS].orEmpty()
+        UpgradeTarget.Favorites -> id.toString() in prefs[FAVORITES].orEmpty()
+        UpgradeTarget.Chat ->
+            prefs[LAST_CHAT] == id || listOf(videoSortKey(id), videoFilterKey(id), videoFacetsKey(id)).any { prefs[it] != null }
+        UpgradeTarget.Rows ->
+            HomeOrder.chatKey(id).let { it in HomeOrder.parse(prefs[HOME_CHANNELS_ORDER]) || it in HomeOrder.parse(prefs[HOME_CHANNELS_OFF]) }
+    }
+
+    private fun carry(prefs: MutablePreferences, target: UpgradeTarget, links: Map<Long, Long>) {
+        when (target) {
+            UpgradeTarget.Added ->
+                prefs[ADDED_CHATS]?.let { prefs[ADDED_CHATS] = AddedChats.encode(ChatUpgrades.chats(AddedChats.decode(it), links)) }
+            // A group taken out of a followed folder stays out under its new id.
+            UpgradeTarget.LeftOut -> prefs[ADDED_FOLDERS]?.let { stored ->
+                writeFolders(prefs, AddedFolders.decode(stored).map { folder ->
+                    folder.copy(leftOut = folder.leftOut + links.filterKeys { it in folder.leftOut }.values)
+                })
+            }
+            UpgradeTarget.Kids -> prefs[KIDS_CHATS]?.let { prefs[KIDS_CHATS] = ChatUpgrades.ids(it, links) }
+            UpgradeTarget.Favorites -> prefs[FAVORITES]?.let { prefs[FAVORITES] = ChatUpgrades.ids(it, links) }
+            UpgradeTarget.Chat -> for ((old, new) in links) {
+                if (prefs[LAST_CHAT] == old) prefs[LAST_CHAT] = new
+                for (key in listOf(::videoSortKey, ::videoFilterKey, ::videoFacetsKey)) {
+                    prefs[key(old)]?.let { if (prefs[key(new)] == null) prefs[key(new)] = it }
+                }
+            }
+            UpgradeTarget.Rows -> for (rows in listOf(HOME_CHANNELS_ORDER, HOME_CHANNELS_OFF)) {
+                prefs[rows]?.let { prefs[rows] = HomeOrder.encode(ChatUpgrades.rowKeys(HomeOrder.parse(it), links)) }
+            }
+        }
+    }
+
+    /** What an upgrade is carried into: a change brings [followUpgrades] back, for an old id that arrived or a write that failed. */
+    override val upgradeTriggers: Flow<Any?> = read { prefs ->
+        listOf(
+            prefs[ADDED_CHATS], prefs[ADDED_FOLDERS], prefs[KIDS_CHATS], prefs[FAVORITES],
+            prefs[HOME_CHANNELS_ORDER], prefs[HOME_CHANNELS_OFF],
+        )
+    }.distinctUntilChanged()
+
+    /**
+     * Carries what was chosen for each upgraded group to its supergroup ([ChatUpgrades]): the added
+     * chats and those left out of followed folders, the kids lock's allowed chats, favourites, My
+     * channels, the chat opened last and the chat's own sort and filters. One edit. The old entries
+     * stay. A link is marked only where the old id was found and carried, so one that arrives later
+     * (an older device's choice, a backup) is still carried, and a removal after that is the
+     * viewer's. The choice's own time is left alone, as nobody chose anything now.
+     */
+    override suspend fun followUpgrades(links: Map<Long, Long>) {
+        prefs.edit { prefs ->
+            for (target in UpgradeTarget.entries) {
+                val done = upgradesDone(prefs, target)
+                val found = links.filter { (old, _) -> old !in done && holdsChat(prefs, target, old) }
+                if (found.isEmpty()) continue
+                carry(prefs, target, found)
+                setUpgradesDone(prefs, target, done + found)
+            }
+        }
+    }
+
     /** The chats the kids lock allows, replacing the last choice whole. */
     suspend fun setKidsChats(chats: Set<Long>) {
-        prefs.edit { it[KIDS_CHATS] = chats.map(Long::toString).toSet() }
+        prefs.edit { prefs ->
+            prefs[KIDS_CHATS] = chats.map(Long::toString).toSet()
+            // A parent who saw both chats and allowed this set has answered for them: nothing is added later.
+            val answered = ChatUpgrades.seen.value.filter { (old, new) -> old in chats || new in chats }
+            if (answered.isNotEmpty()) setUpgradesDone(prefs, UpgradeTarget.Kids, upgradesDone(prefs, UpgradeTarget.Kids) + answered)
+        }
     }
 
     /**
@@ -4166,11 +4649,12 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             before = AppearanceSnapshot(
                 theme = p[THEME_CHOICE], pureBlack = p[PURE_BLACK], accent = p[ACCENT], customAccent = p[ACCENT_CUSTOM]?.toInt(),
                 dynamic = p[DYNAMIC_COLOUR], uiScale = p[UI_SCALE], typeface = p[APP_TYPEFACE], highContrast = p[HIGH_CONTRAST],
-                blur = p[BLUR],
+                blur = p[BLUR], heavyEffects = p[HEAVY_EFFECTS], effects = p[EFFECTS], reduceMotion = p[REDUCE_MOTION], lighterPictures = p[LIGHTER_PICTURES],
             )
             listOf(ACCENT, UI_SCALE, UI_SCALE_TENTATIVE, APP_TYPEFACE).forEach { p.remove(it) }
             p[THEME_CHOICE] = ThemeChoice.Default.name
-            listOf(PURE_BLACK, DYNAMIC_COLOUR, HIGH_CONTRAST, BLUR).forEach { p.remove(it) }
+            listOf(PURE_BLACK, DYNAMIC_COLOUR, HIGH_CONTRAST, BLUR, HEAVY_EFFECTS, REDUCE_MOTION, LIGHTER_PICTURES).forEach { p.remove(it) }
+            p.remove(EFFECTS)
             p.remove(ACCENT_CUSTOM)
         }
         return before!!
@@ -4189,6 +4673,10 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             put(APP_TYPEFACE, snapshot.typeface)
             put(HIGH_CONTRAST, snapshot.highContrast)
             put(BLUR, snapshot.blur)
+            put(HEAVY_EFFECTS, snapshot.heavyEffects)
+            put(REDUCE_MOTION, snapshot.reduceMotion)
+            put(EFFECTS, snapshot.effects)
+            put(LIGHTER_PICTURES, snapshot.lighterPictures)
         }
     }
 
@@ -4250,8 +4738,9 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         var back: UiScale? = null
         prefs.edit {
             val old = it[UI_SCALE_TENTATIVE] ?: return@edit
-            back = UiScale.from(old, unchosenUiScale)
-            putUiScale(it, back!!)
+            val put = UiScale.from(old, unchosenUiScale)
+            back = put
+            putUiScale(it, put)
             it.remove(UI_SCALE_TENTATIVE)
         }
         return back
@@ -4478,7 +4967,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             .distinctUntilChanged { a, b -> a.second == b.second && a.third == b.third },
         liveResume.activeOverlayFlow,
     ) { (p, _, base), overlay ->
-        mergeOverlayIntoContinue(p, base, overlay)
+        openPlaces(p, mergeOverlayIntoContinue(p, base, overlay))
     }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
     /**
@@ -4579,6 +5068,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         owner: AccountStamp? = null,
         database: String? = DATABASE_OF_STORE,
         rowsGeneration: Long? = null,
+        busy: DownloadBusy = DownloadBusy.NONE,
     ) = owned(owner) {
         // The database of the profile this store writes for (its owner, else the open one), read
         // from that profile's own folder (HX88): never from the folder a switch points at first.
@@ -4597,7 +5087,9 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             if (requests.isEmpty()) {
                 prefs.remove(DOWNLOAD_QUEUE)
                 prefs.remove(DOWNLOAD_QUEUE_DB)
+                prefs.remove(DOWNLOAD_QUEUE_BUSY)
             } else {
+                if (busy.ids.isEmpty()) prefs.remove(DOWNLOAD_QUEUE_BUSY) else prefs[DOWNLOAD_QUEUE_BUSY] = busy.encode()
                 prefs[DOWNLOAD_QUEUE] = DownloadRequest.encodeAll(requests)
                 // Its file ids are this database's: a queue of another one is never resumed. A
                 // marker that could not be read keeps the tag there was: a tagged queue is never
@@ -4606,6 +5098,9 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             }
         }
     }
+
+    /** What was on its way at the last write of the queue ([DownloadBusy]). */
+    suspend fun downloadBusyNow(): DownloadBusy = DownloadBusy.decode(prefs.data.first()[DOWNLOAD_QUEUE_BUSY])
 
     /** The database the stored queue was written for, or null for one from before markers. */
     suspend fun downloadQueueDatabaseNow(): String? = prefs.data.first()[DOWNLOAD_QUEUE_DB]
@@ -4672,6 +5167,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         description: String? = null,
         owner: AccountStamp? = null,
         nowMs: Long = System.currentTimeMillis(),
+        sessionAt: Long = System.currentTimeMillis(),
     ): Boolean {
         if (chatId == 0L || messageId == 0L) return false
         val ctxOwner = currentCoroutineContext()[AccountOwner]?.stamp
@@ -4683,6 +5179,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         liveResume.awaitFolded(currentStamp.folder)
         // A tick taken before this video's place was last saved (the player closed meanwhile).
         if (liveResume.isLate(currentStamp.folder, chatId, messageId, nowMs)) return false
+        if (removedSince(progressKey(chatId, messageId), sessionAt)) return false
 
         val previousOverlay = liveResume.overlayFor(currentStamp)
         var flushedOtherItem = false
@@ -4699,6 +5196,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 description = previousOverlay.description,
                 owner = currentStamp,
                 nowMs = previousOverlay.updatedAt,
+                sessionAt = previousOverlay.sessionAt,
             )
             flushedOtherItem = true
         }
@@ -4712,7 +5210,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
         if (!ResumeRules.keeps(keptPositionMs, durationMs)) {
             if (baseline != null) {
-                saveResumePositionAt(chatId, messageId, positionMs, durationMs, description, owner = currentStamp, nowMs = nowMs)
+                saveResumePositionAt(chatId, messageId, positionMs, durationMs, description, owner = currentStamp, nowMs = nowMs, sessionAt = sessionAt)
                 return true
             }
             liveResume.clearIfMatches(currentStamp.folder, chatId, messageId)
@@ -4721,7 +5219,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
         val dirtySince = currentOverlay?.takeIf { !it.recoveredFromCrash }?.dirtySinceMs ?: nowMs
         if (nowMs - dirtySince >= LiveResumeHeartbeat.FLUSH_INTERVAL_MS) {
-            saveResumePositionAt(chatId, messageId, keptPositionMs, durationMs, description, owner = currentStamp, nowMs = nowMs)
+            saveResumePositionAt(chatId, messageId, keptPositionMs, durationMs, description, owner = currentStamp, nowMs = nowMs, sessionAt = sessionAt)
             return true
         }
 
@@ -4735,6 +5233,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 description = description ?: currentOverlay?.description,
                 updatedAt = nowMs,
                 dirtySinceMs = dirtySince,
+                sessionAt = sessionAt,
             ),
         )
         return flushedOtherItem
@@ -4755,6 +5254,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             description = dirty.description,
             owner = currentStamp,
             nowMs = dirty.updatedAt,
+            sessionAt = dirty.sessionAt,
         )
         return true
     }
@@ -4767,6 +5267,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         description: String? = null,
         owner: AccountStamp? = null,
         nowMs: Long = System.currentTimeMillis(),
+        sessionAt: Long = System.currentTimeMillis(),
     ) = saveResumePositionAt(
         chatId = chatId,
         messageId = messageId,
@@ -4775,6 +5276,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         description = description,
         owner = owner,
         nowMs = nowMs,
+        sessionAt = sessionAt,
     )
 
     private suspend fun saveResumePositionAt(
@@ -4785,6 +5287,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         description: String?,
         owner: AccountStamp?,
         nowMs: Long,
+        sessionAt: Long,
     ) = owned(owner) {
         val folder = activeWriteFolder(owner)
         liveResume.awaitFolded(folder)
@@ -4793,6 +5296,11 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         liveResume.seal(folder, chatId, messageId, nowMs)
         val liveFallback = liveResume.overlayFor()?.takeIf { it.chatId == chatId && it.messageId == messageId }
         prefs.edit { prefs ->
+            // Removed (or finished) since this viewing began: nothing from it comes back.
+            if (removedSince(progressKey(chatId, messageId), sessionAt)) {
+                logContinue("place dropped: removed")
+                return@edit
+            }
             writeResumePositionToPrefs(
                 prefs = prefs,
                 chatId = chatId,
@@ -4832,8 +5340,9 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         // In the credits: there is nothing worth resuming.
         if (!ResumeRules.keeps(positionMs, durationMs)) {
             val played = recordOf(prefs, chatId, messageId, description)?.toMediaItem()
-            // Finished: a removal for the other devices, with its own time (HX96 review).
-            if (prefs[key] != null) SyncRemovals.resume(prefs, ids, nowMs)
+            // Finished: a removal, noted with or without a place here.
+            noteRemoved(prefs, ids, nowMs)
+            logContinue("place dropped: finished")
             prefs.remove(key)
             prefs.remove(durationKey(chatId, messageId))
             prefs.remove(metaKey(chatId, messageId))
@@ -4847,7 +5356,14 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             if (durationMs > 0) prefs[durationKey(chatId, messageId)] = durationMs
             if (description != null) prefs[metaKey(chatId, messageId)] = description
             // Played again: an earlier removal of it no longer stands, and the cap may let it go quietly.
-            prefs.remove(longPreferencesKey(SyncDocuments.RESUME_REMOVAL_PREFIX + ids))
+            val line = longPreferencesKey(SyncDocuments.RESUME_REMOVAL_PREFIX + ids)
+            prefs[line]?.let { removedAt ->
+                // One dated ahead (another device's clock): the new place is dated after it, so the
+                // other devices read it as the later of the two.
+                if (removedAt > System.currentTimeMillis()) prefs.redate("meta_$ids", ids, removedAt + 1)
+                prefs.remove(line)
+            }
+            logContinue(if (durationMs > 0) "place saved ${positionMs * 100 / durationMs}%" else "place saved")
             evictOldestHistory(prefs)
         }
     }
@@ -4874,6 +5390,11 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             prefs.edit { mutablePrefs ->
                 val key = resumeKey(record.chatId, record.messageId)
                 val ids = progressKey(record.chatId, record.messageId)
+                val removedAt = mutablePrefs[longPreferencesKey(SyncDocuments.RESUME_REMOVAL_PREFIX + ids)]
+                if (removedAt != null && modifiedAt <= removedAt) {
+                    logContinue("place dropped: removed")
+                    return@edit
+                }
                 noteSupportProgress(mutablePrefs, ids, record.positionMs, modifiedAt)
                 val positionMs = ResumeRewind.kept(
                     mutablePrefs[key],
@@ -4906,7 +5427,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 } ?: existingMeta
                 if (durationMs > 0L && !ResumeRules.keeps(positionMs, durationMs)) {
                     val played = fallbackRecord?.toMediaItem()
-                    if (mutablePrefs[key] != null) SyncRemovals.resume(mutablePrefs, ids, modifiedAt)
+                    noteRemoved(mutablePrefs, ids, modifiedAt)
                     mutablePrefs.remove(key)
                     mutablePrefs.remove(durationKey(record.chatId, record.messageId))
                     mutablePrefs.remove(metaKey(record.chatId, record.messageId))
@@ -4957,7 +5478,45 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * Removes the places of every other copy of [played], in this chat or any other: whatever
      * [VideoCopies.sameVideo] calls the same video. The copy's own line is the caller's to remove.
      */
-    private fun forgetCopies(prefs: MutablePreferences, played: MediaItem) {
+    /** When each place was removed or finished in this process, by this device's own clock. */
+    private val removedHere = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    private fun removedSince(ids: String, sessionAt: Long): Boolean = (removedHere[ids] ?: Long.MIN_VALUE) > sessionAt
+
+    /**
+     * A removal made at [at] elsewhere and taken in here: its line is kept, as for one made here (a
+     * restore dates the place past it), and a viewing begun before it writes no place back.
+     * Dated by the removal, not by its arrival, so a rewatch opened since is kept.
+     */
+    private fun noteRemovedElsewhere(prefs: MutablePreferences, ids: String, at: Long, now: Long = System.currentTimeMillis()) {
+        val noted = prefs[longPreferencesKey(SyncDocuments.RESUME_REMOVAL_PREFIX + ids)] ?: at
+        SyncRemovals.resume(prefs, ids, minOf(maxOf(at, noted), now + SyncDocuments.MAX_SKEW_MS))
+        removedHere.merge(ids, minOf(at, now), ::maxOf)
+    }
+
+    /**
+     * Every finish, removal and mark: the line the other devices and the readers go by, dated past
+     * the place's own time (a clock ahead) but never further than the sync accepts.
+     */
+    private fun noteRemoved(prefs: MutablePreferences, ids: String, at: Long = System.currentTimeMillis()) {
+        val now = System.currentTimeMillis()
+        val placeAt = ResumeRecord.updatedAtOf(prefs[stringPreferencesKey("meta_$ids")])
+        // Never earlier than the line already there (one dated ahead), up to what the sync accepts.
+        val noted = prefs[longPreferencesKey(SyncDocuments.RESUME_REMOVAL_PREFIX + ids)] ?: at
+        val past = maxOf(noted, if (placeAt == null) at else placeAt + 1)
+        val dated = maxOf(at, minOf(past, now + SyncDocuments.MAX_SKEW_MS))
+        SyncRemovals.resume(prefs, ids, dated)
+        removedHere[ids] = now
+    }
+
+    private fun logContinue(what: String) {
+        com.tmplayer.platform.Logger.i("Continue", what)
+    }
+
+    private fun savedAfter(prefs: Preferences, chatId: Long, messageId: Long, at: Long): Boolean =
+        (ResumeRecord.updatedAtOf(prefs[metaKey(chatId, messageId)]) ?: Long.MIN_VALUE) > at
+
+    private fun forgetCopies(prefs: MutablePreferences, played: MediaItem, repeatOf: Long? = null) {
         val copies = prefs.asMap().keys.mapNotNull { key ->
             val ids = key.name.removePrefixOrNull("meta_") ?: return@mapNotNull null
             ResumeRecord.decode(ids, prefs[stringPreferencesKey(key.name)], 0L, 0L)
@@ -4965,7 +5524,8 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             .filter { VideoCopies.sameVideo(played, it) }
         for (copy in copies) {
             // A removal only for a place that was there, as the finished copy's own (HX96 review).
-            if (prefs[resumeKey(copy.chatId, copy.messageId)] != null) SyncRemovals.resume(prefs, progressKey(copy.chatId, copy.messageId))
+            if (repeatOf != null && savedAfter(prefs, copy.chatId, copy.messageId, repeatOf)) continue
+            if (prefs[resumeKey(copy.chatId, copy.messageId)] != null) noteRemoved(prefs, progressKey(copy.chatId, copy.messageId))
             prefs.remove(resumeKey(copy.chatId, copy.messageId))
             prefs.remove(durationKey(copy.chatId, copy.messageId))
             prefs.remove(metaKey(copy.chatId, copy.messageId))
@@ -5069,6 +5629,9 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     // ---- backup -----------------------------------------------------------------------------
 
+    /** Fires on every write, for [SyncWatch]. */
+    val changes: Flow<Any> get() = prefs.data
+
     /** Every stored value under its stored name, for [Backups.collect] and [Backups.plan]. */
     suspend fun rawEntries(): Map<String, Any> {
         liveResume.awaitFolded()
@@ -5079,13 +5642,23 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * Writes what [writes] returns for the store as it is at that moment, in one edit, so nothing
      * written between reading the file and confirming the restore is overwritten by a stale merge.
      * The history cap is applied after, as after any other resume point.
+     * A fresh install holds no removal line, so a place restored there from before a removal made
+     * elsewhere is still taken by the next sync.
      */
     suspend fun restoreEntries(writes: (Map<String, Any>) -> Map<String, Any>) {
         liveResume.awaitFolded()
         val updated = prefs.edit { prefs ->
             val now = prefs.asMap().mapKeys { it.key.name }
             val written = writes(now)
+            // Upgrades whose old id a list no longer holds: if the restore brings it back, they are carried again.
+            val gone = UpgradeTarget.entries.associateWith { target ->
+                upgradesDone(prefs, target).filterKeys { !holdsChat(prefs, target, it) }
+            }
             for ((name, value) in written) prefs.putRaw(name, value)
+            for ((target, links) in gone) {
+                val back = links.keys.filterTo(HashSet()) { holdsChat(prefs, target, it) }
+                if (back.isNotEmpty()) setUpgradesDone(prefs, target, upgradesDone(prefs, target) - back)
+            }
             if (
                 now.isEmpty() &&
                 "theme_choice" !in written &&
@@ -5105,6 +5678,16 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                     prefs[longPreferencesKey(SyncDocuments.CORRECTION_AT_PREFIX + id)] = at
                 }
             }
+            // A place brought back likewise: its removal goes, and it is dated past it, or the next sync
+            // takes it again.
+            for (name in written.keys) {
+                val ids = name.removePrefixOrNull("resume_")?.takeIf(::isPlaceKey) ?: continue
+                removedHere.remove(ids)
+                val line = longPreferencesKey(SyncDocuments.RESUME_REMOVAL_PREFIX + ids)
+                val removedAt = prefs[line] ?: continue
+                prefs.redate("meta_$ids", ids, maxOf(at, minOf(removedAt + 1, at + SyncDocuments.MAX_SKEW_MS)))
+                prefs.remove(line)
+            }
             evictOldestHistory(prefs)
         }
         notifyLaunchFlags(updated)
@@ -5114,9 +5697,11 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * Forgets where one video was left: this copy's place, and the place of any other copy of the
      * same video ([VideoCopies.sameVideo]), so Start over or Mark as watched on one copy does not
      * leave another's older place to resume from. [item] names the video when this copy has no
-     * place of its own to read it from (Start over on a copy never played).
+     * place of its own to read it from (Start over on a copy never played). [repeatOf] is for a
+     * player forgetting again what it forgot at that time ([FinishedHere.forgetAgain]): a removal is
+     * noted only for a place really there, and a place saved since (a rewatch elsewhere) stays.
      */
-    suspend fun clearResumePosition(chatId: Long, messageId: Long, item: MediaItem? = null, owner: AccountStamp? = null, copies: List<MediaItem> = emptyList()) = owned(owner) {
+    suspend fun clearResumePosition(chatId: Long, messageId: Long, item: MediaItem? = null, owner: AccountStamp? = null, copies: List<MediaItem> = emptyList(), repeatOf: Long? = null) = owned(owner) {
         val folder = activeWriteFolder(owner)
         liveResume.awaitFolded(folder)
         val ownerCheck = owner ?: currentCoroutineContext()[AccountOwner]?.stamp
@@ -5126,18 +5711,20 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         prefs.edit {
             val played = item ?: recordOf(it, chatId, messageId, null)?.toMediaItem()
             playedItem = played
-            if (it[resumeKey(chatId, messageId)] != null) SyncRemovals.resume(it, progressKey(chatId, messageId))
-            it.remove(resumeKey(chatId, messageId))
-            it.remove(durationKey(chatId, messageId))
-            it.remove(metaKey(chatId, messageId))
-            if (played != null) forgetCopies(it, played)
+            fun forget(chat: Long, message: Long) {
+                val stored = it[resumeKey(chat, message)] != null
+                if (repeatOf != null && stored && savedAfter(it, chat, message, repeatOf)) return
+                if (repeatOf == null || stored) noteRemoved(it, progressKey(chat, message))
+                it.remove(resumeKey(chat, message))
+                it.remove(durationKey(chat, message))
+                it.remove(metaKey(chat, message))
+            }
+            forget(chatId, messageId)
+            if (played != null) forgetCopies(it, played, repeatOf)
             // Copies the caller names, found by code or id where sameVideo cannot tell (a bare-code copy).
             for (copy in copies) {
                 if (copy.chatId == chatId && copy.messageId == messageId) continue
-                if (it[resumeKey(copy.chatId, copy.messageId)] != null) SyncRemovals.resume(it, progressKey(copy.chatId, copy.messageId))
-                it.remove(resumeKey(copy.chatId, copy.messageId))
-                it.remove(durationKey(copy.chatId, copy.messageId))
-                it.remove(metaKey(copy.chatId, copy.messageId))
+                forget(copy.chatId, copy.messageId)
             }
             SyncRemovals.prune(it)
         }
@@ -5161,7 +5748,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         prefs.edit {
             val at = System.currentTimeMillis()
             for (copy in copies) {
-                if (it[resumeKey(copy.chatId, copy.messageId)] != null) SyncRemovals.resume(it, progressKey(copy.chatId, copy.messageId), at)
+                noteRemoved(it, progressKey(copy.chatId, copy.messageId), at)
                 it.remove(resumeKey(copy.chatId, copy.messageId))
                 it.remove(durationKey(copy.chatId, copy.messageId))
                 it.remove(metaKey(copy.chatId, copy.messageId))
@@ -5176,12 +5763,21 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * place, the length, the description and the sync delays) taken out in one edit and handed
      * back as stored, so Undo ([putBackResume]) writes exactly them again. An id with nothing
      * stored is skipped, so removing the same card twice takes nothing the second time.
+     * [removedAt] dates an id's removal other than now: a cleanup of places already finished dates
+     * each just after the place it takes, so a newer rewatch elsewhere stays.
      */
-    suspend fun takeResume(ids: Collection<String>): Map<String, Any> {
+    suspend fun takeResume(ids: Collection<String>, removedAt: Map<String, Long> = emptyMap()): Map<String, Any> {
         if (ids.isEmpty()) return emptyMap()
         val folder = activeWriteFolder()
         liveResume.awaitFolded(folder)
         val wanted = ids.toHashSet()
+        // A tick still on its way from the player must not write the place back after this.
+        val sealAt = System.currentTimeMillis()
+        for (id in wanted) {
+            val chat = id.substringBefore('_').toLongOrNull() ?: continue
+            val message = id.substringAfter('_', "").toLongOrNull() ?: continue
+            liveResume.seal(folder, chat, message, sealAt)
+        }
         val taken = LinkedHashMap<String, Any>()
         val activeLive = liveResume.overlayFor()
         if (activeLive != null && progressKey(activeLive.chatId, activeLive.messageId) in wanted) {
@@ -5197,9 +5793,10 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 ids != null && ids in wanted
             }
             val at = System.currentTimeMillis()
+            // Noted first: the place's own time is read before its lines go.
+            for ((key, _) in doomed) key.name.removePrefixOrNull("resume_")?.takeIf(::isPlaceKey)?.let { noteRemoved(prefs, it, removedAt[it] ?: at) }
             for ((key, value) in doomed) {
                 if (key.name !in taken) taken[key.name] = value
-                key.name.removePrefixOrNull("resume_")?.takeIf(::isPlaceKey)?.let { SyncRemovals.resume(prefs, it, at) }
                 prefs.remove(key)
             }
             SyncRemovals.prune(prefs, at)
@@ -5209,11 +5806,34 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     }
 
     /**
+     * Notes a removal for the other devices of places this one may not hold ([HistoryEdits.markWatched]).
+     * Answers the [ids] that had no note before, which Undo forgets again ([forgetResumeRemovals]).
+     */
+    suspend fun noteResumeRemovals(ids: Collection<String>, at: Long): List<String> {
+        val fresh = ArrayList<String>()
+        prefs.edit { prefs ->
+            fresh.clear()
+            for (id in ids) {
+                if (prefs[longPreferencesKey(SyncDocuments.RESUME_REMOVAL_PREFIX + id)] == null) fresh += id
+                noteRemoved(prefs, id, at)
+            }
+            SyncRemovals.prune(prefs, at)
+        }
+        return fresh
+    }
+
+    suspend fun forgetResumeRemovals(ids: Collection<String>) {
+        if (ids.isEmpty()) return
+        removedHere.keys.removeAll(ids.toSet())
+        prefs.edit { prefs -> for (id in ids) prefs.remove(longPreferencesKey(SyncDocuments.RESUME_REMOVAL_PREFIX + id)) }
+    }
+
+    /**
      * Undo for [takeResume]: the lines put back as they were, the card's place and its spot in
      * the order included. A video played again since keeps its newer place: an older one written
      * over it would move the viewer back. The history cap applies after, as after any place.
      */
-    suspend fun putBackResume(taken: Map<String, Any>) {
+    suspend fun putBackResume(taken: Map<String, Any>, stamps: Map<String, Long> = emptyMap()) {
         if (taken.isEmpty()) return
         liveResume.awaitFolded()
         prefs.edit { prefs ->
@@ -5224,21 +5844,24 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 val now = prefs[stringPreferencesKey("meta_$ids")]?.let(ResumeRecord::updatedAtOf)
                 if (prefs[longPreferencesKey("resume_$ids")] != null && now != null && now > then) continue
                 for ((name, value) in lines) prefs.putRaw(name, value)
+                stamps["meta_$ids"]?.let { prefs.redate("meta_$ids", ids, it) }
                 // Back: its removal no longer stands (HX96 review).
+                removedHere.remove(ids)
                 prefs.remove(longPreferencesKey(SyncDocuments.RESUME_REMOVAL_PREFIX + ids))
             }
             evictOldestHistory(prefs)
         }
     }
 
-    companion object {
-        /**
-         * A low-end device (LowEndProbe), set by the app before any setting is read: less motion
-         * until the viewer says otherwise.
-         */
-        @Volatile
-        var slowDevice: Boolean = false
+    private fun MutablePreferences.redate(name: String, ids: String, at: Long) {
+        val key = stringPreferencesKey(name)
+        val r = this[key]?.let { ResumeRecord.decode(ids, it, 0L, 0L) } ?: return
+        this[key] = ResumeRecord.encode(
+            r.fileId, r.title, r.chatTitle, r.sizeBytes, r.durationSec, at, r.localPath, r.state, r.fileName, r.caption,
+        )
+    }
 
+    companion object {
         /** What one video's place is kept in, each followed by its [progressKey]. */
         private val RESUME_LINES = listOf("resume_", "duration_", "meta_", "delay_")
 

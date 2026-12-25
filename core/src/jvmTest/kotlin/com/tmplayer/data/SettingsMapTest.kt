@@ -72,6 +72,16 @@ class SettingsMapTest {
     }
 
     @Test
+    fun `the rows few people change are folded, on every form that has them (M13)`() {
+        for (id in listOf("play_chat_order", "play_all_skip_watched", "keep_repeat", "picture_tone_desktop", "picture_range_desktop")) {
+            assertEquals(id, SettingsNeed.Advanced, SettingsMap.row(id)?.need)
+        }
+        for (id in listOf("haptics", "tap_plays", "double_tap", "hold_speed", "seek_gesture", "brightness_gesture", "remember_brightness", "volume_gesture")) {
+            assertEquals(id, SettingsNeed.Gestures, SettingsMap.row(id)?.need)
+        }
+    }
+
+    @Test
     fun `no page shows two rows with the same title`() {
         for (form in DeviceForm.entries) for (group in SettingsGroup.entries) {
             val titles = SettingsMap.on(form, group).map { text(it.titleOn(form)) }
@@ -269,6 +279,7 @@ class SettingsMapTest {
             "larger" to "interface_size",
             "font" to "interface_size",
             "zoom" to "interface_size",
+            "subtle" to "effects",
             "text size" to "interface_size",
             "big text" to "interface_size",
             "delete" to "free_up_space",

@@ -32,7 +32,7 @@ export const MAX_DIRECTORY = 16 * 1024 * 1024
 export const TAIL_READ = 22 + 65_535
 
 /** The extensions of a video (MediaText.VIDEO_EXTENSIONS). */
-const VIDEO_EXTENSIONS = new Set(['mkv', 'mp4', 'm4v', 'avi', 'mov', 'webm', 'ts', 'm2ts', 'mts', 'flv', 'wmv', 'mpg', 'mpeg', '3gp', 'ogv', 'divx', 'vob', 'asf', 'rmvb'])
+const VIDEO_EXTENSIONS = new Set(['mkv', 'mp4', 'm4v', 'avi', 'mov', 'webm', 'ts', 'm2ts', 'mts', 'flv', 'wmv', 'mpg', 'mpeg', '3gp', 'ogv', 'divx', 'vob', 'asf', 'rmvb', 'm2v', 'mpe', 'f4v', '3g2', 'ogm', 'rm', 'mk3d', 'tp', 'trp', 'wtv', 'mxf'])
 
 const SIG_EOCD = 0x06054b50
 const SIG_EOCD64 = 0x06064b50
@@ -66,6 +66,15 @@ export function isVideoName(name: string): boolean {
     const leaf = name.slice(name.lastIndexOf('/') + 1)
     const dot = leaf.lastIndexOf('.')
     return dot >= 0 && VIDEO_EXTENSIONS.has(leaf.slice(dot + 1).toLowerCase())
+}
+
+/** The videos an archive names; samples and a Mac's "._" shadow files are none. */
+export function videoCount(entries: ZipEntry[]): number {
+    const real = (name: string) => {
+        const leaf = name.slice(name.lastIndexOf('/') + 1)
+        return !name.startsWith('__MACOSX/') && !leaf.startsWith('._') && !/(^|[^a-z])sample([^a-z]|$)/i.test(leaf.slice(0, leaf.lastIndexOf('.')))
+    }
+    return entries.filter((e) => isVideoName(e.name) && real(e.name)).length
 }
 
 /** The one video to play out of an archive: the largest stored entry that is a video. */

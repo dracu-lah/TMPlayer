@@ -154,7 +154,7 @@ class StorageChartRenderTest {
                 .padding(horizontal = if (tv) 32.dp else 0.dp, vertical = if (tv) 24.dp else 48.dp)
                 .then(if (tv) Modifier.width(720.dp) else Modifier),
         ) {
-            StorageSummary(figures = figures, measured = true, nothingToFree = nothing, onFreeUp = {}, result = result)
+            StorageSummary(figures = figures, measured = true, onFreeUp = {}, result = result)
         }
     }
 

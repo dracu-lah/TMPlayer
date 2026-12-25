@@ -57,3 +57,23 @@ test('Select all over a thousand chats asks first', async ({ page }) => {
     await expect(page.getByRole('checkbox', { name: 'Test Clips' })).toBeChecked()
     await expect(page.getByRole('button', { name: 'Clear' })).toBeVisible()
 })
+
+test('a chosen group upgraded to a supergroup keeps its place under the new id, and stays out once taken out', async ({ context, page }) => {
+    await fakeCase(context, 'picked', 'upgraded')
+    await page.goto('/added-chats')
+    await page.getByRole('checkbox', { name: 'Old Yard' }).check()
+    await page.getByRole('button', { name: 'Done' }).click()
+    await expect(page).toHaveURL(/\/$/)
+    // The next visit's read of the chat list carries the choice.
+    await page.goto('/chats')
+    await expect(page.getByRole('link', { name: /New Yard/ })).toBeVisible()
+    await expect(page.getByRole('link', { name: /Old Yard/ })).toBeVisible()
+    await page.goto('/added-chats')
+    // The list draws only the rows in view: searching brings the chat's row up.
+    await page.getByRole('searchbox', { name: 'Search chats' }).fill('Yard')
+    await page.getByRole('checkbox', { name: 'New Yard' }).uncheck()
+    await page.getByRole('button', { name: 'Done' }).click()
+    await page.goto('/chats')
+    await expect(page.getByRole('link', { name: /Old Yard/ })).toBeVisible()
+    await expect(page.getByRole('link', { name: /New Yard/ })).toHaveCount(0)
+})

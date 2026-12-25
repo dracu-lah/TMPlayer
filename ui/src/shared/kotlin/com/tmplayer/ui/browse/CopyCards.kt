@@ -4,32 +4,36 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,9 +42,14 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -53,11 +62,15 @@ import com.tmplayer.data.ChatBrief
 import com.tmplayer.data.ChatKind
 import com.tmplayer.data.ChatSummary
 import com.tmplayer.data.MediaItem
+import com.tmplayer.data.MediaText
 import com.tmplayer.data.PlayPolicy
 import com.tmplayer.data.SplitPieces
 import com.tmplayer.data.VersionChoices
 import com.tmplayer.i18n.Messages
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.factsLine
 import com.tmplayer.ui.components.isTouch
+import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Corner
@@ -65,6 +78,8 @@ import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import com.tmplayer.ui.theme.focusRing
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import kotlin.concurrent.Volatile
 
 /*
@@ -88,12 +103,34 @@ object ChatBriefs {
         byId = HashMap<Long, ChatBrief>(chats.size * 2).also { map -> chats.forEach { map[it.id] = ChatBrief.of(it) } }
     }
 
+    /** Chats the list did not read (a pick reads only the picks), fetched as their cards open. */
+    private val fetched = mutableStateMapOf<Long, ChatBrief>()
+
+    suspend fun fetch(ids: List<Long>, read: suspend (Long) -> ChatSummary?) {
+        ids.distinct().filterNot { it in byId || it in fetched }.forEach { id ->
+            val chat = try {
+                read(id)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                null
+            }
+            if (chat != null) fetched[id] = ChatBrief.of(chat)
+        }
+    }
+
+    /** A sign out or an account switch. */
+    fun forget() {
+        byId = emptyMap()
+        fetched.clear()
+    }
+
     /**
      * The chat [id]: its known picture and name, else only [name] on a letter tile, else null (no
      * name is known, so the card shows no chat at all).
      */
     fun of(id: Long, name: String?): ChatBrief? =
-        byId[id] ?: name?.takeIf { it.isNotBlank() }?.let { ChatBrief(id, it, ChatKind.Group) }
+        byId[id] ?: fetched[id] ?: name?.takeIf { it.isNotBlank() }?.let { ChatBrief(id, it, ChatKind.Group) }
 }
 
 /** What a chip is about, so it takes its colour from one place ([copyChipTone]). */
@@ -120,6 +157,13 @@ data class CopyCardModel(
     val spoken: String,
     /** The card's full facts, for the more button. */
     val details: CopyDetails,
+    /**
+     * The name as written in Telegram, on one safe line: the file name, else the caption's first
+     * line; null when neither says anything. A television's card shows it.
+     */
+    val telegramName: String? = null,
+    /** [chat] before what every card shares was left off: a television's card always names it. */
+    val chatName: String? = null,
 )
 
 /** One version's full facts: a label and its words, in the order a details sheet lists them. */
@@ -211,8 +255,21 @@ fun copyCardModel(
         chat,
         quietLength,
     ).joinToString(", ")
-    return CopyCardModel(head, size, chat?.takeIf { it.isNotBlank() }, quietLength, chips, spoken, details)
+    val place = chat?.takeIf { it.isNotBlank() }
+    return CopyCardModel(head, size, place, quietLength, chips, spoken, details, telegramName(copy), place)
 }
+
+/** [CopyCardModel.telegramName]: a cut video's parts are read by the name they share. */
+private fun telegramName(copy: MediaItem): String? {
+    val file = if (copy.isJoined) SplitPieces.baseOf(copy.fileName) else copy.fileName
+    return MediaText.oneLine(file, NAME_CHARS)
+        ?: copy.caption.take(NAME_CHARS * 8).lineSequence().firstNotNullOfOrNull { MediaText.oneLine(it, NAME_CHARS) }
+}
+
+private const val NAME_CHARS = 200
+
+/** The details show a name whole; past this it is no name. */
+private const val DETAILS_NAME_CHARS = 1024
 
 /**
  * Every fact of [row]'s copy for the details sheet, nothing left out for being shared: the file's
@@ -236,7 +293,7 @@ fun copyDetails(row: VersionChoices.VersionRow, chat: String?, s: Messages, loca
     fact(s.detailRoundChat, chat)
     fact(s.detailPosted, copy.date.takeIf { it > 0 }?.let { s.formatter.date(it * 1000L) })
     return CopyDetails(
-        fileName = copy.fileName.ifBlank { copy.title },
+        fileName = MediaText.oneLine(copy.fileName, DETAILS_NAME_CHARS) ?: MediaText.oneLine(copy.title, DETAILS_NAME_CHARS).orEmpty(),
         caption = copy.caption.trim().takeIf { it.isNotEmpty() },
         facts = facts,
     )
@@ -305,7 +362,7 @@ private fun CopyChip(spec: CopyChipSpec, tv: Boolean, ink: Color?) {
         val textColour = tone
         if (icon != null) Icon(icon, contentDescription = null, tint = textColour, modifier = Modifier.size(if (tv) 14.dp else 12.dp))
         Text(
-            spec.text,
+            factsLine(spec.text),
             style = if (tv) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Medium,
             color = textColour,
@@ -341,7 +398,7 @@ fun CopyGroupHeader(label: String, key: Int, count: Int, modifier: Modifier = Mo
             modifier = Modifier.clip(CircleShape).background(tone.copy(alpha = 0.14f)).padding(horizontal = 12.dp, vertical = 3.dp),
         )
         Text(
-            s.detailVersions(count),
+            factsLine(s.detailVersions(count)),
             style = if (tv) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.labelMedium,
             color = Tone.muted,
         )
@@ -409,11 +466,13 @@ fun CopyCard(
             Modifier
                 .weight(1f)
                 .fillMaxHeight()
+                .pressScale(interactions, Micro.PillPressScale)
                 .then(if (tag != null) Modifier.testTag(tag) else Modifier)
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .semantics {
                     this.selected = selected
-                    contentDescription = s.seriesCopy(model.spoken)
+                    val name = model.telegramName.takeIf { tv }
+                    contentDescription = s.seriesCopy(listOfNotNull(model.spoken, name).joinToString(", "))
                 }
                 .clickable(
                     interactionSource = interactions,
@@ -429,7 +488,7 @@ fun CopyCard(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        model.title,
+                        factsLine(model.title),
                         style = if (tv) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = ink,
@@ -439,7 +498,7 @@ fun CopyCard(
                     )
                     if (model.size != null) {
                         Text(
-                            model.size,
+                            factsLine(model.size),
                             style = if (tv) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
                             color = ink,
@@ -447,8 +506,22 @@ fun CopyCard(
                         )
                     }
                 }
-                val place = listOfNotNull(model.chat, model.length).joinToString("  ·  ")
-                if (place.isNotEmpty() || model.chips.isNotEmpty()) {
+                if (tv && model.telegramName != null) {
+                    Text(
+                        model.telegramName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = quiet,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth().testTag(COPY_NAME_TAG),
+                    )
+                }
+                // A television names the chat on every card, the same in one place or not.
+                val chat = if (tv) MediaText.oneLine(brief?.title, NAME_CHARS) else model.chat
+                val place = listOfNotNull(chat, model.length).joinToString("  ·  ")
+                // The parts are said beside the size already.
+                val chips = if (tv && model.size != null) model.chips.filter { it.kind != CopyChipKind.Parts } else model.chips
+                if (place.isNotEmpty() || chips.isNotEmpty()) {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -456,15 +529,16 @@ fun CopyCard(
                     ) {
                         if (place.isNotEmpty()) {
                             Text(
-                                place,
+                                factsLine(place),
                                 style = if (tv) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.labelMedium,
                                 color = quiet,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.widthIn(max = if (tv) 280.dp else 200.dp),
+                                // A television's card is the width of the screen: nothing to cap, at any font size.
+                                modifier = if (tv) Modifier else Modifier.widthIn(max = 200.dp),
                             )
                         }
-                        model.chips.forEach { chip -> CopyChip(chip, tv, ink = if (focused) Tone.onFocusFill else null) }
+                        chips.forEach { chip -> CopyChip(chip, tv, ink = if (focused) Tone.onFocusFill else null) }
                     }
                 }
             }
@@ -485,6 +559,7 @@ private fun CopyMoreButton(onClick: () -> Unit, tv: Boolean) {
             .padding(end = 4.dp)
             .size(48.dp)
             .testTag(COPY_MORE_TAG)
+            .pressScale(interactions)
             .clip(CircleShape)
             .background(
                 when {
@@ -507,40 +582,71 @@ private fun CopyMoreButton(onClick: () -> Unit, tv: Boolean) {
     }
 }
 
+/** The test tag of a television card's line with the name written in Telegram. */
+const val COPY_NAME_TAG = "copy-name"
+
 /** The test tag of a card's three dots. */
 const val COPY_MORE_TAG = "copy-more"
 
 /**
  * One version's details over the list: the file name and caption whole, then each fact on a line
  * of its own under its label. A bottom sheet on a phone or the desktop, a centred card on a
- * television; a swipe, Back, Esc or a tap outside closes it, and there is no close button.
+ * television; it ends in Close (a phone's sheet has it in the handle row), and a swipe, Back, Esc
+ * or a tap outside closes it too.
  */
 @Composable
 fun CopyDetailsSheet(details: CopyDetails, onClose: () -> Unit, tv: Boolean = !isTouch()) {
     val host = com.tmplayer.ui.components.LocalSheetHost.current?.takeIf { !tv }
+    val scroll = androidx.compose.foundation.rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val step = with(LocalDensity.current) { 120.dp.toPx() }
     val body: @Composable ColumnScope.() -> Unit = {
-        androidx.compose.foundation.layout.Column(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(max = 560.dp)
-                .verticalScroll(androidx.compose.foundation.rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp)
-                .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Text(
-                details.fileName,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = Tone.text,
-                modifier = Modifier.testTag(COPY_DETAILS_TAG).semantics { heading() },
-            )
-            details.caption?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Tone.muted) }
-            details.facts.forEach { (label, value) ->
-                Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text(label, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, modifier = Modifier.widthIn(min = 88.dp, max = 120.dp))
-                    Text(value, style = MaterialTheme.typography.bodyMedium, color = Tone.text, modifier = Modifier.weight(1f))
+        androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().heightIn(max = 560.dp)) {
+            androidx.compose.foundation.layout.Column(
+                Modifier
+                    .weight(1f, fill = false)
+                    .fillMaxWidth()
+                    .verticalScroll(scroll)
+                    .padding(horizontal = 20.dp, vertical = 8.dp)
+                    .padding(bottom = if (host == null) 0.dp else 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Text(
+                    details.fileName,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Tone.text,
+                    modifier = Modifier.testTag(COPY_DETAILS_TAG).semantics { heading() },
+                )
+                details.caption?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Tone.muted) }
+                details.facts.forEach { (label, value) ->
+                    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Text(label, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, modifier = Modifier.widthIn(min = 88.dp, max = 120.dp))
+                        Text(value, style = MaterialTheme.typography.bodyMedium, color = Tone.text, modifier = Modifier.weight(1f))
+                    }
                 }
+            }
+            // Under the words, not among them: the card opens at the name, and Close stays in view.
+            if (host == null) {
+                val close = remember { androidx.compose.ui.focus.FocusRequester() }
+                com.tmplayer.ui.components.CloseButton(
+                    onClose,
+                    Modifier
+                        .align(Alignment.End)
+                        .padding(horizontal = 20.dp, vertical = 16.dp)
+                        .focusRequester(close)
+                        // Close is the card's one stop, so Up and Down move the words above it.
+                        .onPreviewKeyEvent { event ->
+                            val by = when (event.key) {
+                                Key.DirectionDown -> step
+                                Key.DirectionUp -> -step
+                                else -> return@onPreviewKeyEvent false
+                            }
+                            if (event.type == KeyEventType.KeyDown) scope.launch { scroll.animateScrollBy(by, Motion.standard()) }
+                            true
+                        },
+                )
+                if (tv) com.tmplayer.ui.components.FocusWhenUp(close, key = "copy-details")
             }
         }
     }

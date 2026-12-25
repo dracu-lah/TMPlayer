@@ -1,9 +1,10 @@
 package com.tmplayer.ui.components
 
+import com.tmplayer.data.Effects
+import com.tmplayer.ui.theme.rememberMotion
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -183,6 +184,7 @@ private fun BoxScope.FastScroller(
     val density = LocalDensity.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val lessMotion = rememberLessMotion()
+    val motion = rememberMotion()
     val haptics = rememberHaptics()
     val labelOf by rememberUpdatedState(label)
 
@@ -252,15 +254,15 @@ private fun BoxScope.FastScroller(
                     placedTop[0] = at.toFloat()
                     IntOffset(0, at)
                 },
-            enter = if (lessMotion) {
-                fadeIn(Motion.standard(Motion.Fast))
+            enter = if (motion != Effects.Full) {
+                fadeIn(Motion.enter(Motion.Role.Small, motion))
             } else {
-                fadeIn(Motion.standard(Motion.Fast)) + slideInHorizontally(Motion.standard(Motion.Normal)) { if (rtl) -it / 2 else it / 2 }
+                fadeIn(Motion.enter(Motion.Role.Small, motion)) + slideInHorizontally(Motion.enter(Motion.Role.Small, motion)) { if (rtl) -it / 2 else it / 2 }
             },
-            exit = if (lessMotion) {
-                fadeOut(Motion.standard(Motion.Normal))
+            exit = if (motion != Effects.Full) {
+                fadeOut(Motion.leave(Motion.Role.Small, motion))
             } else {
-                fadeOut(Motion.standard(Motion.Normal)) + slideOutHorizontally(Motion.standard(Motion.Normal)) { if (rtl) -it / 2 else it / 2 }
+                fadeOut(Motion.leave(Motion.Role.Small, motion)) + slideOutHorizontally(Motion.leave(Motion.Role.Small, motion)) { if (rtl) -it / 2 else it / 2 }
             },
         ) {
             Row(
@@ -279,8 +281,12 @@ private fun BoxScope.FastScroller(
                 if (bubble != null) said = bubble
                 AnimatedVisibility(
                     visible = bubble != null,
-                    enter = fadeIn(Motion.standard(Motion.Fast)) + if (lessMotion) fadeIn() else scaleIn(Motion.standard(Motion.Fast), initialScale = 0.85f),
-                    exit = fadeOut(Motion.standard(Motion.Fast)) + if (lessMotion) fadeOut() else scaleOut(Motion.standard(Motion.Fast), targetScale = 0.85f),
+                    enter = fadeIn(Motion.enter(Motion.Role.Small, motion)).let {
+                        if (motion != Effects.Full) it else it + scaleIn(Motion.enter(Motion.Role.Small, motion), initialScale = Motion.SmallFrom)
+                    },
+                    exit = fadeOut(Motion.leave(Motion.Role.Small, motion)).let {
+                        if (motion != Effects.Full) it else it + scaleOut(Motion.leave(Motion.Role.Small, motion), targetScale = Motion.SmallFrom)
+                    },
                 ) {
                     ScrollBubble(said)
                 }
@@ -326,11 +332,11 @@ private fun BoxScope.FastScroller(
 /** The half pill itself: the floating fill and hairline at rest, the accent while it is held. */
 @Composable
 private fun ScrollHandle(pressed: Boolean, rtl: Boolean, lessMotion: Boolean) {
-    val fill by animateColorAsState(if (pressed) Tone.accent else FloatingTone.menu, Motion.standard(Motion.Fast), label = "fastScrollFill")
-    val ink by animateColorAsState(if (pressed) Tone.onAccent else Tone.text, Motion.standard(Motion.Fast), label = "fastScrollInk")
+    val fill by animateColorAsState(if (pressed) Tone.accent else FloatingTone.menu, Motion.enter(Motion.Role.Fade, rememberMotion()), label = "fastScrollFill")
+    val ink by animateColorAsState(if (pressed) Tone.onAccent else Tone.text, Motion.enter(Motion.Role.Fade, rememberMotion()), label = "fastScrollInk")
     val grow by animateFloatAsState(
         if (pressed && !lessMotion) PRESS_GROW else 1f,
-        if (pressed) tween(Motion.Fast / 2) else Micro.release(),
+        if (pressed) Motion.enter(Motion.Role.Press, Effects.Full) else Motion.leave(Motion.Role.Press, Effects.Full),
         label = "fastScrollGrow",
     )
     val shape = EdgeTabShape

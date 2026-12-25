@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Add account, before and after</title>
+<style>
+  body { margin: 0; padding: 24px 16px 64px; background: #0c0e10; color: #f2f4f5; font: 15px/1.5 system-ui, sans-serif; }
+  h2 { font-size: 17px; margin: 32px 0 8px; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+  figure { margin: 0; max-width: 100%; }
+  img { display: block; max-width: 100%; height: 320px; width: auto; object-fit: contain; border: 1px solid #23272a; border-radius: 8px; }
+  figcaption { color: #aeb5bb; font-size: 13px; }
+  li { margin: 4px 0; max-width: 80ch; }
+</style>
+</head>
+<body>
+<h1>Add account</h1>
+<p>Render tests only, no device: <code>AddAccountShotsTest</code> (TV, phone), <code>AddAccountRenderTest</code> (desktop). Set <code>ADD_ACCOUNT_SHOTS_DIR</code> to draw them again.</p>
+<h2>What looked unfinished before</h2>
+<ul>
+  <li>A press went straight into the work: nothing said what a second account is, or that the first stays signed in.</li>
+  <li>The sign in of the new account had no Cancel on screen; only the Back key gave it up, and the desktop showed nothing.</li>
+  <li>Panels: the second button's words sat at the start, on a fill the same as the panel, so it did not look like a button.</li>
+  <li>The Add tile was a hollow ring with a plus; on a 360 dp phone it wrapped alone to a second row.</li>
+  <li>The new account arrived with a hard cut, and nothing said who had signed in.</li>
+</ul>
+<div id="shots"></div>
+<script>
+  const sets = {
+    Television: ["tv-0-account-sheet", "tv-1-picker", "tv-2-pressed", "tv-2-pressed-rtl", "tv-3-wait", "tv-4-error", "tv-5-sign-in"],
+    Phone: ["phone-1-picker", "phone-1-picker-font2", "phone-2-pressed", "phone-2-pressed-font2", "phone-2-pressed-rtl", "phone-3-wait", "phone-4-error", "phone-5-sign-in", "phone-5-sign-in-rtl"],
+    Desktop: ["desktop-1-picker", "desktop-2-pressed", "desktop-5-sign-in"],
+  };
+  const out = document.getElementById("shots");
+  for (const [title, names] of Object.entries(sets)) {
+    out.insertAdjacentHTML("beforeend", `<h2>${title}</h2>` + names.map((n) => `<div class="row">` + ["before", "after"].map((w) =>
+      `<figure><img src="${w}/${n}.png" alt="${n}, ${w}" loading="lazy"><figcaption>${n}, ${w}</figcaption></figure>`).join("") + `</div>`).join(""));
+  }
+</script>
+</body>
+</html>

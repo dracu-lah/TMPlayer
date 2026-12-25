@@ -251,6 +251,9 @@ class TelegramWritesPolicyTest {
             // Telling TDLib which chat is on screen (no read marks), and sign out.
             // resetAuthenticationEmailAddress is the sign in step for a lost login email (Telegram's own flow).
             "data/Td.kt" to setOf("openChat", "closeChat", "logOut", "resetAuthenticationEmailAddress"),
+            // Hands back the chat object of a basic group the viewer was already in, so its older videos
+            // can be listed after the group was upgraded. It makes no group and writes nothing.
+            "data/ChatRepository.kt" to setOf("createBasicGroupChat"),
             // Not Telegram: D-Bus messages to the desktop's notification and media player services.
             "desktop/os/LinuxNotifications.kt" to setOf("sendMessage"),
             "desktop/os/Mpris.kt" to setOf("sendMessage"),

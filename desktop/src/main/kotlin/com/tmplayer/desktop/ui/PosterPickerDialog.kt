@@ -1,11 +1,12 @@
 package com.tmplayer.desktop.ui
 
+import androidx.compose.ui.unit.DpSize
+import com.tmplayer.ui.components.RowSkeletons
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -14,7 +15,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -119,11 +119,7 @@ internal fun PosterPickerBody(
             CheckRow(alsoOthers, { alsoOthers = it }, s.posterOthers(others.size), Modifier.testTag("poster-others"))
         }
         when (load) {
-            PickerLoad.Loading -> Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.width(18.dp), strokeWidth = 2.dp)
-                Spacer(Modifier.width(12.dp))
-                Text(s.commonLoading, color = Tone.muted)
-            }
+            PickerLoad.Loading -> RowSkeletons(3, leading = DpSize(40.dp, 60.dp), label = s.commonLoading)
             is PickerLoad.Message -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(load.text, color = Tone.muted, modifier = Modifier.weight(1f))
                 if (load.canRetry) TextButton(onClick = onRetry, modifier = Modifier.focusRequester(first)) { Text(s.commonTryAgain) }
@@ -165,6 +161,7 @@ internal fun PosterPickerBody(
                                     }
                                 }
                                 .border(if (focused) 2.dp else 1.dp, if (focused) Tone.accent else Tone.outline, RoundedCornerShape(8.dp))
+                                // no-press: desktop row: hover and ripple are the recipe
                                 .clickable(role = Role.Button) {
                                     if (!chosen) {
                                         chosen = true

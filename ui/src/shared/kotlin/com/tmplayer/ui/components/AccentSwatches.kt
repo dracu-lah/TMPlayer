@@ -1,5 +1,8 @@
 package com.tmplayer.ui.components
 
+import androidx.compose.animation.core.snap
+import com.tmplayer.ui.theme.rememberMotion
+import com.tmplayer.data.Effects
 import androidx.compose.animation.core.animateFloatAsState
 import com.tmplayer.ui.theme.focusStrokeWidth
 import androidx.compose.foundation.Canvas
@@ -36,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import com.tmplayer.data.Accent
 import com.tmplayer.data.DeviceForm
 import com.tmplayer.ui.icons.TmIcons
+import com.tmplayer.ui.theme.FocusStyle
 import com.tmplayer.ui.theme.LocalDarkTheme
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.TmAccents
@@ -70,7 +74,8 @@ fun AccentSwatches(
     var picking by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     FlowRow(
         modifier.alpha(if (enabled) 1f else DISABLED_ALPHA),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        // Ten 48 dp targets stay on one line of the television's pane.
+        horizontalArrangement = Arrangement.spacedBy(if (deviceForm() == DeviceForm.Tv) 4.dp else 6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Accent.entries.filter { it != Accent.Custom || onCustom != null }.forEach { accent ->
@@ -109,16 +114,19 @@ private fun Swatch(accent: Accent, chosen: Boolean, enabled: Boolean, size: Dp, 
     val focused by interactions.collectIsFocusVisibleAsState()
     val hovered by interactions.collectIsHoveredAsState()
     val pressed by interactions.collectIsPressedAsState()
-    val less = rememberLessMotion()
+    val motion = rememberMotion()
+    val less = motion == Effects.Off
+    val tv = deviceForm() == DeviceForm.Tv
     val scale by animateFloatAsState(
         when {
             less -> 1f
-            pressed -> 0.92f
-            focused -> 1.15f
+            pressed && motion == Effects.Full -> 0.92f
+            // A television's controls all grow by one scale.
+            focused -> if (tv) FocusStyle.TvScale else 1.15f
             hovered -> 1.08f
             else -> 1f
         },
-        animationSpec = Motion.standard(Motion.Fast),
+        animationSpec = if (motion == Effects.Full) Motion.enter(if (pressed) Motion.Role.Press else Motion.Role.Focus, motion) else snap(),
         label = "swatchScale",
     )
     val ring = when {
@@ -133,9 +141,10 @@ private fun Swatch(accent: Accent, chosen: Boolean, enabled: Boolean, size: Dp, 
                 scaleX = scale
                 scaleY = scale
             }
-            .size(size + 12.dp)
+            // At least the 48 dp target on a television.
+            .size(if (tv) maxOf(size + 12.dp, 48.dp) else size + 12.dp)
+            .pressScale(interactions)
             .border(if (focused) focusStrokeWidth(3.dp) else 2.dp, ring, CircleShape)
-            .padding(5.dp)
             .focusProperties { canFocus = enabled }
             .semantics {
                 contentDescription = accent.label
@@ -147,7 +156,8 @@ private fun Swatch(accent: Accent, chosen: Boolean, enabled: Boolean, size: Dp, 
                 enabled = enabled,
                 role = Role.RadioButton,
                 onClick = onClick,
-            ),
+            )
+            .padding(5.dp),
         contentAlignment = Alignment.Center,
     ) {
         val edge = Tone.outline

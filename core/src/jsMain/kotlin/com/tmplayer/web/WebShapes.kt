@@ -29,6 +29,8 @@ interface RawVideo {
     val topicId: Double
     /** The album (grouped_id) as a decimal string, or null for a post on its own. */
     val albumId: String?
+    /** Who posted it, or absent: files of one cut name are joined only from one known sender. */
+    val senderId: Double?
     /** The message's own "can be saved" (false under the chat's "restrict saving content"). */
     val canBeSaved: Boolean
     /** A timer or "view once": never listed. */
@@ -69,6 +71,7 @@ interface Video {
     val date: Double
     val topicId: Double
     val albumId: String?
+    val senderId: Double?
     /** True when the album's photo is this video's picture (the worker draws it from the photo's message). */
     val albumPhoto: Boolean
     /** False: stream only, nothing kept (ContentProtection.StreamOnly). */
@@ -329,6 +332,10 @@ interface ShelfView {
     val unknown: Int
     /** The audio languages the loaded names state, most common first, for the Language group; the picked one is always in. */
     val languages: Array<String>
+    /** The years the loaded names state, newest first; the picked one is always in. */
+    val years: Array<Int>
+    /** The genre bits to offer ([genreKeys]); none until enough videos of the chat have one. */
+    val genres: Array<Int>
     /** Videos that pass the size limits (what the chat's header counts, [com.tmplayer.data.ChatTotals]), before the filters. */
     val videos: Int
     /** Their lengths added up, in seconds; a video that states none adds nothing. */

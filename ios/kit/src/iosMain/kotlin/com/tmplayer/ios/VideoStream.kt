@@ -122,8 +122,14 @@ class VideoStream internal constructor(private val td: TdlClient, val fileId: In
         cancel()
         scope.cancel()
         // The player's fetching stops with it, unless the Downloads queue is fetching the same file.
-        if (!com.tmplayer.data.OfflineDownloads.isDownloading(fileId)) {
-            CoroutineScope(Dispatchers.Default).launch { td.cancelDownloadFile(fileId, false) }
+        CoroutineScope(Dispatchers.Default).launch {
+            // Opened again, or a download pulling it: a paused one is not.
+            if (com.tmplayer.desktop.player.ActiveStreams.isOpen(fileId) ||
+                com.tmplayer.data.OfflineDownloads.isFetching(fileId)
+            ) {
+                return@launch
+            }
+            td.cancelDownloadFile(fileId, false)
         }
     }
 

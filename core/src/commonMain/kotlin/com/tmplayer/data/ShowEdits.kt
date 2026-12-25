@@ -35,13 +35,14 @@ object ShowEdits {
         val already = watched.markedAmong(items.map { ProgressKeys.of(it.chatId, it.messageId) })
         val later = watched.watchLater.take(ids)
         val resume = settings.takeResume(ids)
+        val noted = HistoryEdits.noteUnstored(settings, ids, resume, now)
         val records = items.mapIndexed { index, item ->
             WatchedRecord.of(item, chatTitle, now - (items.size - 1 - index), manual = true)
         }
         watched.markAllWatched(records, ShowMarks.copiesOf(choice.episodes, items))
         HistoryEdits.pushLater(settings, resume.isNotEmpty())
         val written = items.filter { ProgressKeys.of(it.chatId, it.messageId) !in already }.map { it.chatId to it.messageId }
-        val undo = HistoryUndo(resume, emptyList(), later, choice.count, written)
+        val undo = HistoryUndo(resume, emptyList(), later, choice.count, written, noted = noted)
         return choice.count to undo.takeUnless { it.isEmpty }
     }
 
@@ -68,11 +69,15 @@ object ShowEdits {
             watched.markAllWatched(records, ShowMarks.copiesOf(choice.episodes, items))
             val ids = ShowMarks.toUnmark(choice.episodes).map { ProgressKeys.of(it.chatId, it.messageId) }
             val resume = settings.takeResume(ids)
+            HistoryEdits.noteUnstored(settings, ids, resume, now)
             HistoryEdits.pushLater(settings, resume.isNotEmpty())
         } else {
+            // Or the episode before them comes back as an up next card.
+            settings.dismissUpNext(choice.episodes.flatMap { it.copies }.mapNotNull { HomeRows.seriesKeyOf(it) }.distinct(), now)
             val ids = ShowMarks.toUnmark(choice.episodes).map { ProgressKeys.of(it.chatId, it.messageId) }
             watched.takeMarks(ids)
             val resume = settings.takeResume(ids)
+            HistoryEdits.noteUnstored(settings, ids, resume, now)
             HistoryEdits.pushLater(settings, resume.isNotEmpty())
         }
         return choice.count

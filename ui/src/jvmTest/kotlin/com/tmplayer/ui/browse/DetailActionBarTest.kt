@@ -25,9 +25,8 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * The bar below Play on wide layouts holds Watch later, Watched, Trailer or Share and More (at most
- * [MAX_PRIORITY_ACTIONS]); an upright phone's row ([UprightDetailRowTest]) leaves Trailer and Share
- * to More. Either way each other action is a line of the More sheet.
+ * The one row holds Download, Trailer, Watch later, Watched and More after Play, on every form
+ * factor; Share and each other action is a line of the More sheet.
  */
 class DetailActionBarTest {
 
@@ -71,35 +70,25 @@ class DetailActionBarTest {
     }
 
     @Test
-    fun `the model keeps four actions, More last, and sends the rest to More`() {
-        val model = actionBarModel(rows(), episodes = null, trailer = null, unmatched = false)
+    fun `the model keeps the row's four actions and sends the rest to More`() {
+        val trailer = DetailRow(DetailAction.Play, L.metadataTrailer, TmIcons.Play, onSelect = {})
+        val model = actionBarModel(rows(), episodes = null, trailer = trailer, unmatched = false)
         assertEquals(DetailAction.Download, model.download?.action)
+        assertEquals(L.metadataTrailer, model.trailer?.label)
+        assertEquals(DetailAction.AddWatchLater, model.watchLater?.action)
+        assertEquals(DetailAction.MarkWatched, model.watched?.action)
         assertTrue(model.hasMore)
         assertEquals(
-            listOf(DetailAction.AddWatchLater, DetailAction.MarkWatched, DetailAction.Share),
-            model.bar.map { it.action },
-        )
-        assertTrue(model.bar.size + 1 <= MAX_PRIORITY_ACTIONS)
-        assertEquals(
-            listOf(DetailAction.AddToList, DetailAction.OpenChat, DetailAction.FixVideo, DetailAction.SplitCopy),
+            listOf(DetailAction.Share, DetailAction.AddToList, DetailAction.OpenChat, DetailAction.FixVideo, DetailAction.SplitCopy),
             model.more.map { it.action },
         )
     }
 
     @Test
-    fun `a trailer takes Share's place and a trimmed trailer-less action lands in More`() {
-        val trailer = DetailRow(DetailAction.Play, L.metadataTrailer, TmIcons.Play, onSelect = {})
-        val model = actionBarModel(rows(), episodes = null, trailer = trailer, unmatched = false)
-        assertEquals(MAX_PRIORITY_ACTIONS - 1, model.bar.size)
-        assertEquals(L.metadataTrailer, model.bar.first().label)
-        assertTrue("Share is in More", model.more.any { it.action == DetailAction.Share })
-    }
-
-    @Test
-    fun `every secondary row stays reachable in the bar or More`() {
+    fun `every secondary row stays reachable in the row or More, without a trailer too`() {
         val all = rows()
         val model = actionBarModel(all, episodes = null, trailer = null, unmatched = false)
-        val reachable = (listOfNotNull(model.download) + model.bar + model.more).map { it.action }.toSet()
+        val reachable = (listOfNotNull(model.download, model.watchLater, model.watched) + model.more).map { it.action }.toSet()
         all.drop(1).forEach { assertTrue("${it.action} is reachable", it.action in reachable) }
     }
 
@@ -126,6 +115,31 @@ class DetailActionBarTest {
         compose.waitForIdle()
         assertTrue(DetailAction.AddToList in opened)
         assertFalse(DetailAction.FixVideo in opened)
+    }
+
+    @Test
+    fun `a television keeps every button on Play's row and sends Share to More`() {
+        Motion.reduced = true
+        compose.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(LocalTvRowOverride provides true) {
+                TmMaterialTheme(dark = true) {
+                    Box(Modifier.size(960.dp, 540.dp)) {
+                        MediaDetailScreen(item = item, chatTitle = "Archive", watched = null, finished = false, rows = rows(), onClose = {}, onOpenItem = {})
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        val play = compose.onNodeWithTag(PLAY_PILL_TAG).fetchSemanticsNode().boundsInRoot
+        listOf(DetailAction.Download, DetailAction.AddWatchLater, DetailAction.MarkWatched, "more-overflow").forEach {
+            val bounds = compose.onNodeWithTag(PRIORITY_ACTION_TAG_PREFIX + it).fetchSemanticsNode().boundsInRoot
+            assertEquals("$it", play.top, bounds.top, 1f)
+            assertEquals("$it", play.height, bounds.height, 1f)
+        }
+        compose.onNodeWithText(L.detailRoundWatchLater).assertIsDisplayed()
+        compose.onNodeWithTag("${PRIORITY_ACTION_TAG_PREFIX}more-overflow").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(L.commonShare).assertIsDisplayed()
     }
 
     @Test
@@ -160,5 +174,17 @@ class DetailActionBarTest {
         assertEquals("another video is a new page", "c", visit.key)
         visit.see("c")
         assertEquals("c", visit.key)
+    }
+
+    @Test
+    fun `Resume of a held download stands beside Play with Cancel next to it, neither in More`() {
+        fun row(action: DetailAction) = DetailRow(action, action.name, TmIcons.Download, onSelect = {})
+        val held = actionBarModel(listOf(row(DetailAction.Play), row(DetailAction.ResumeDownload), row(DetailAction.CancelDownload)), null, null, false)
+        assertEquals(DetailAction.ResumeDownload, held.download?.action)
+        assertEquals(DetailAction.CancelDownload, held.cancel?.action)
+        assertTrue(held.more.isEmpty())
+        val running = actionBarModel(listOf(row(DetailAction.Play), row(DetailAction.CancelDownload)), null, null, false)
+        assertEquals(DetailAction.CancelDownload, running.download?.action)
+        assertEquals(null, running.cancel)
     }
 }

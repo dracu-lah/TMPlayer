@@ -1,5 +1,12 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.theme.DOT_SEPARATOR
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import com.tmplayer.ui.theme.Tone
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.filterNotNull
+import androidx.compose.animation.core.Animatable
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.snap
@@ -65,9 +72,7 @@ import com.tmplayer.data.HomeFeatured
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.SeriesShelf
 import com.tmplayer.ui.components.EdgeBackdrop
-import com.tmplayer.ui.components.BackdropSource
 import com.tmplayer.ui.components.SkeletonBox
-import com.tmplayer.ui.components.rememberCover
 import com.tmplayer.ui.components.rememberShimmer
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.components.MarkBox
@@ -99,8 +104,9 @@ import kotlin.math.abs
  * starred chats are still being asked) the same frame holds a shimmering stand-in, so nothing on
  * Home moves when the pages land. The pictures run up under the status bar ([under]).
  *
- * The pages move on by themselves every [Motion.HeroAdvanceMs] only while nobody is touching them,
- * Home is [active] (on screen, with no sheet or dialog over it), motion is on, and TalkBack is off.
+ * The pages move on by themselves every [Motion.HeroAdvanceMs] on every device while nobody is
+ * touching them, Home is [active] (on screen, with no sheet or dialog over it), motion is on, and
+ * TalkBack is off. A weak device ([Motion.lowEnd]) cuts to the next page rather than sliding.
  * Only the page up and its neighbours are composed, so only they fetch pictures.
  */
 @Composable
@@ -158,17 +164,32 @@ internal fun FeaturedCarousel(
         // Every page's title logo looked up, fetched and decoded ahead, from the page up on, so a
         // turn shows the next page's logo at once.
         com.tmplayer.ui.online.PrefetchTitleLogos(remember(picks) { picks.map { it.item to it.isShow } }, currentActual)
+        val pictures = rememberHeroPictures(picks)
+        val keysOfPages = remember(picks) { picks.map { it.key } }
+        val up = picks[currentActual.coerceIn(0, count - 1)]
+        val upSource = rememberHeroSource(up, chatTitle(up.item.chatId), rememberFeaturedMetaState(up).value)
+        val tint = rememberHeroPageTint(upSource, com.tmplayer.ui.components.edgeDrawnWidth)
+        val motion = rememberHeroTurnMotion()
+        // A turn that cuts (Subtle, or a weak device) fades the new page in instead of sliding.
+        val arriving = remember { Animatable(1f) }
 
         val still = rememberReducedMotion() || Motion.reduced
         val talkBack = rememberTouchExploration()
         val auto = count > 1 && !still && !talkBack
+        // The page the carousel turns to next by itself, its picture decoded ahead.
+        val nextPick = picks.firstOrNull { it.key == pictures.next(keysOfPages, up.key) }
+        if (auto && nextPick != null) {
+            androidx.compose.runtime.key(nextPick.key) {
+                PrepareHeroPicture(nextPick, chatTitle(nextPick.item.chatId), rememberFeaturedMetaState(nextPick).value, com.tmplayer.ui.components.edgeDrawnWidth, pictures)
+            }
+        }
         var held by remember { mutableStateOf(false) }
         val dragged by pager.interactionSource.collectIsDraggedAsState()
         val paused = held || dragged || !active
         val moving = rememberMotionAllowed()
         // A turn slides on the hero's spring; with motion off it lands at once.
         val turn: FiniteAnimationSpec<Float> = if (moving) Motion.HeroTurn else snap()
-        // The dwell's clock ticks a pixel of the dot's fill at a time ([HeroDwell]), not per frame:
+        // The dwell's clock ticks two pixels of the dot's fill at a time ([HeroDwell]), not per frame:
         // between two ticks nothing changes, so Home draws no frame at all (a per-frame animation kept
         // the GPU at full load).
         val progress = remember { mutableFloatStateOf(0f) }
@@ -176,7 +197,9 @@ internal fun FeaturedCarousel(
         val dwell = remember { HeroDwell() }
         val settled = pager.settledPage
         val stepMs = rememberHeroDwellStepMs()
-        LaunchedEffect(settled, paused, auto, count, stepMs) {
+        val scope = rememberCoroutineScope()
+        val cut = !motion.moves || Motion.lowEnd
+        LaunchedEffect(settled, paused, auto, count, stepMs, pictures, cut) {
             // A new page starts its time from empty, as does a turn interrupted after the dwell finished;
             // a pause during the dwell keeps it where it stopped.
             if (progressPage != settled || progress.floatValue >= 1f) {
@@ -189,9 +212,23 @@ internal fun FeaturedCarousel(
                 return@LaunchedEffect
             }
             dwell.run(progress, stepMs)
+            // Not until the next picture is in; a page whose picture did not come is passed over.
+            val from = actualSlideIndex(settled, count)
+            val wanted = snapshotFlow { pictures.next(keysOfPages, keysOfPages[from])?.takeIf(pictures::isReady) }.filterNotNull().first()
+            val steps = (keysOfPages.indexOf(wanted) - from).mod(count)
             try {
-                val next = if (settled + 1 < pager.pageCount) settled + 1 else loopStartPage(count, actualSlideIndex(settled + 1, count))
-                pager.animateScrollToPage(next, animationSpec = turn)
+                val next = if (settled + steps < pager.pageCount) settled + steps else loopStartPage(count, actualSlideIndex(settled + steps, count))
+                // Sliding past a passed over page would show its empty frame: that cuts too.
+                if (cut || steps > 1) {
+                    // Outside this effect, which starts again the moment the page has changed.
+                    scope.launch {
+                        arriving.snapTo(if (motion.pictureMs > 0) CUT_FADE_FROM else 1f)
+                        if (motion.pictureMs > 0) arriving.animateTo(1f, Motion.settle(motion.pictureMs))
+                    }
+                    pager.scrollToPage(next)
+                } else {
+                    pager.animateScrollToPage(next, animationSpec = turn)
+                }
             } catch (e: CancellationException) {
                 if (pager.settledPage == settled) {
                     progress.floatValue = 0f
@@ -199,15 +236,14 @@ internal fun FeaturedCarousel(
                 throw e
             }
         }
-        // The page up's dot fills with its time; empty on the incoming dot until the turn settles,
-        // frozen where it is while a finger holds the carousel (it carries on from there), whole only
-        // when the dwell is not running at all.
-        val dotProgress: (() -> Float)? = if (auto && active) {
+        // The page up's pill fills with its time; empty on the incoming one until the turn settles,
+        // held where it is while the carousel is paused (it carries on from there), whole only
+        // where the pages never turn by themselves.
+        val dotProgress: (() -> Float)? = if (auto) {
             { if (pager.currentPage == pager.settledPage && progressPage == pager.settledPage) progress.floatValue else 0f }
         } else {
             null
         }
-        val scope = rememberCoroutineScope()
         val pickDot: (Int) -> Unit = { wanted ->
             val step = shortestLoopStep(actualSlideIndex(pager.currentPage, count), wanted, count)
             if (step != 0) {
@@ -223,6 +259,7 @@ internal fun FeaturedCarousel(
         Box(
             Modifier
                 .fillMaxSize()
+                .heroTintGround(tint, Tone.background)
                 // Every sideways drag that starts anywhere on the carousel, Play included, stays
                 // with it rather than turning the outer Home and Chats pager.
                 .nestedScroll(KeepSideways)
@@ -243,7 +280,10 @@ internal fun FeaturedCarousel(
         ) {
             HorizontalPager(
                 state = pager,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().graphicsLayer {
+                    alpha = arriving.value
+                    compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+                },
                 flingBehavior = fling,
                 // The page up and its neighbours, and no further: only they fetch pictures.
                 beyondViewportPageCount = 1,
@@ -302,6 +342,9 @@ internal fun FeaturedCarousel(
 }
 
 private const val LOOP_CYCLES = 400
+
+/** Where a cut page fades in from: never from nothing, which would flash an empty frame. */
+private const val CUT_FADE_FROM = 0.4f
 
 internal fun loopPageCount(count: Int): Int = if (count > 1) count * LOOP_CYCLES else count.coerceAtLeast(1)
 
@@ -387,14 +430,8 @@ private fun FeaturedPage(
     // A show's backdrop rather than one episode's still: the page stands for the whole show.
     val metaState = rememberFeaturedMetaState(pick)
     val meta = metaState.value
-    val cover = rememberCover(item, chat)
-    // An uploader's advert on the cover is not the hero's picture: the generated cover stands in, and a provider's art still wins.
-    val promo = com.tmplayer.ui.components.rememberIsPromoCover(item.miniThumbnail, item.thumbnailFileId, item.thumbnailKey)
-    // The picture the viewer chose for this video ("Fix this video"), where there is no wide one.
-    val ownPoster = com.tmplayer.ui.browse.rememberOwnPosterUrl(item).takeIf { !pick.isShow }
-    val source = remember(item, meta?.wideUrl, meta?.posterUrl, ownPoster, cover, promo) {
-        if (promo) BackdropSource(null, 0, cover, meta?.wideUrl, ownPoster ?: meta?.posterUrl, gated = item) else BackdropSource(item.miniThumbnail, item.thumbnailFileId, cover, meta?.wideUrl, ownPoster ?: meta?.posterUrl, gated = item)
-    }
+    val source = rememberHeroSource(pick, chat, meta)
+    val cover = source.cover
     val title = remember(pick) { series?.title?.ifBlank { null } ?: pick.loneEpisode?.title ?: SeriesShelf.tileTitle(item) }
     val facts = remember(pick, chat, s) { featuredFacts(pick, title, chat, s) }
     // The words stand on the foot, growing upward: in a short frame or at a large font they met the app's name and
@@ -415,6 +452,7 @@ private fun FeaturedPage(
             // Touch only: on a television the page is not a focus stop, Play is (tv-keys.md).
             .then(
                 if (com.tmplayer.ui.components.isTouch()) {
+                    // no-press: the whole hero picture: it pages under the finger
                     Modifier.combinedClickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -456,6 +494,7 @@ private fun FeaturedPage(
             overhang = com.tmplayer.ui.components.EDGE_OVERHANG,
             onPictured = HomeFirstPaint::markReady,
         )
+        HeroStatusShade(under)
         // Close over the dots: the title's logo where TMDB has one (the name in type until then
         // and otherwise), the facts line, two lines of the overview, and the compact Play pill,
         // centred upright and at the start on its side.
@@ -477,7 +516,7 @@ private fun FeaturedPage(
                     markBox = MarkBox.Hero,
                     maxLines = titleLines,
                 )
-                if (showInfo) FeaturedInfo(pick, meta, Modifier.fillMaxWidth(), overviewLines = shownOverview, leftSec = leftSec)
+                if (showInfo) FeaturedInfo(pick, meta, Modifier.fillMaxWidth(), overviewLines = shownOverview, leftSec = leftSec, scoreOnFacts = true)
                 FeaturedPlayButton(pick, watch, chatTitle, onPlay, onHold, isCurrent, Modifier.padding(top = 2.dp))
             }
             return@Box
@@ -501,7 +540,7 @@ private fun FeaturedPage(
                 markBox = MarkBox.Hero,
                 maxLines = titleLines,
             )
-            if (showInfo) FeaturedInfo(pick, meta, Modifier.fillMaxWidth(), overviewLines = minOf(2, shownOverview), textAlign = TextAlign.Center, leftSec = leftSec)
+            if (showInfo) FeaturedInfo(pick, meta, Modifier.fillMaxWidth(), overviewLines = minOf(2, shownOverview), textAlign = TextAlign.Center, leftSec = leftSec, scoreOnFacts = true)
             FeaturedPlayButton(pick, watch, chatTitle, onPlay, onHold, isCurrent, Modifier.padding(top = 2.dp))
         }
     }
@@ -561,10 +600,11 @@ internal fun featuredFacts(pick: FeaturedPick, title: String, chat: String, s: c
     val item = pick.item
     val series = pick.series
     val name = SeriesShelf.episodeOf(item)
-    val year = name.year?.takeIf { series == null && it.toString() !in title }?.toString()
+    val year = (item.titleYear ?: name.year)?.takeIf { series == null && it.toString() !in title }?.toString()
+    val copies = if (series == null) com.tmplayer.data.VideoCopies.versionCount(item) else 1
     val which = when {
         series != null -> series.seasons.maxOfOrNull { it.number }?.takeIf { it > 0 }?.let { s.seriesSeason(it) }
-        com.tmplayer.data.VideoCopies.versionCount(item) > 1 -> s.detailVersions(com.tmplayer.data.VideoCopies.versionCount(item))
+        copies > 1 -> s.detailVersions(copies)
         else -> null
     }
     return listOfNotNull(year, which, com.tmplayer.data.QualityRead.of(item), chat.ifBlank { null }).joinToString(SEPARATOR)
@@ -622,6 +662,26 @@ internal fun featuredHeight(width: Dp, height: Dp): Dp =
         (width * 1.33f).coerceAtMost(height * VIEWPORT_SHARE).coerceAtLeast(min(MIN_HEIGHT, height * 0.9f))
     }
 
+internal const val HERO_STATUS_SHADE_TAG = "hero-status-shade"
+
+/**
+ * A soft dark over the picture behind a phone's clock and system icons, [under] high, the status
+ * bar's own height, and faded out by its foot: they are white over the hero ([StatusIconsOverArt])
+ * and were lost on a bright one.
+ * Black in either theme, and next to nothing to see on a dark picture.
+ */
+@Composable
+internal fun HeroStatusShade(under: Dp) {
+    if (under <= 0.dp) return
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(under)
+            .background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.5f), 0.65f to Color.Black.copy(alpha = 0.35f), 1f to Color.Transparent))
+            .testTag(HERO_STATUS_SHADE_TAG),
+    )
+}
+
 /**
  * Light status bar icons while the carousel's picture is under the status bar, whatever the
  * theme; the theme's own otherwise, and again when Home leaves.
@@ -672,11 +732,11 @@ private val TEXT_GAP = 10.dp
 /** What the app's name takes above the words on Home: its 12 dp gap, 32 dp line and a breath. */
 private val BRAND_ROOM_ABOVE = 52.dp
 
-private const val SEPARATOR = "  ·  "
+private const val SEPARATOR = DOT_SEPARATOR
 
 /** The most a title logo takes over the phone's carousel: about two lines of the name. */
 private val LOGO_MAX_WIDTH = 260.dp
-private val LOGO_MAX_HEIGHT = 84.dp
+private val LOGO_MAX_HEIGHT = 96.dp
 
 /** A logo on its side, where the height is short: about one line and a half of the name. */
 private val WIDE_LOGO_MAX_HEIGHT = 64.dp

@@ -5,6 +5,7 @@ import com.tmplayer.data.MediaName
 import com.tmplayer.data.MediaText
 import com.tmplayer.json.JSONObject
 import kotlin.math.abs
+import kotlin.concurrent.Volatile
 
 /** Where a poster and an overview came from. Each one is credited where its words appear. */
 enum class MetaProvider(val label: String) {
@@ -92,6 +93,13 @@ data class MetaQuery(
     )
 
     internal var resolveContext: ResolveContext? = null
+        set(value) {
+            field = value
+            keyRead = null
+        }
+
+    /** [cacheKey]'s last answer: every [OnlineMetadata.peek] asks for it, on every grouping. */
+    @Volatile private var keyRead: Pair<String, String>? = null
 
     private fun carrying(ctx: ResolveContext? = resolveContext): MetaQuery = apply {
         if (ctx != null) resolveContext = ctx
@@ -142,13 +150,14 @@ data class MetaQuery(
      * found in Arabic, a poster TMDB named) are asked again rather than kept for months. The
      * audio [languages] (sorted, joined with "-") come last and only when there are some.
      */
-    fun cacheKey(language: String): String = listOfNotNull(
+    fun cacheKey(language: String): String {
+        keyRead?.let { if (it.first == language) return it.second }
+        return keyFor(language).also { keyRead = language to it }
+    }
+
+    private fun keyFor(language: String): String = listOfNotNull(
         kind.name,
-        if (resolveContext?.edgeOnly == true && resolveContext?.prebuilt != null) {
-            "resolve:${resolveContext!!.prebuilt!!.sig}"
-        } else {
-            MetaMatch.normalise(title)
-        },
+        resolveContext?.takeIf { it.edgeOnly }?.prebuilt?.let { "resolve:${it.sig}" } ?: MetaMatch.normalise(title),
         year?.toString().orEmpty(),
         if (wantsEpisode) "${season ?: 1}x$episode" else "",
         if (anime) "anime" else "",
@@ -375,6 +384,8 @@ data class MetaInfo(
      * staying available offline until re-asked.
      */
     val incomplete: Boolean = false,
+    /** [GenreBook] bits of the title, 0 when unknown; answers kept before it have none. */
+    val genreMask: Long = 0,
 ) {
     /** The best picture for a 16:9 tile: the episode's own still, the show's backdrop, its poster. */
     val wideUrl: String? get() = episode?.stillUrl ?: backdropUrl
@@ -393,6 +404,7 @@ data class MetaInfo(
         .apply { if (linked) put("linked", true) }
         .apply { if (originalLanguage.isNotEmpty()) put("original", originalLanguage) }
         .apply { if (incomplete) put("incomplete", true) }
+        .apply { if (genreMask != 0L) put("genreMask", genreMask) }
         .apply {
             episode?.let {
                 put(
@@ -418,6 +430,7 @@ data class MetaInfo(
                 linked = json.optBoolean("linked", false),
                 originalLanguage = json.optString("original").lowercase().takeIf { it.length in 2..3 && it.all { c -> c in 'a'..'z' } }.orEmpty(),
                 incomplete = json.optBoolean("incomplete", false),
+                genreMask = GenreBook.clean(json.optLong("genreMask")),
                 aliases = json.optJSONArray("aliases")?.let { list -> (0 until minOf(list.length(), 16)).map { list.optString(it) }.filter { it.isNotBlank() } }.orEmpty(),
                 episode = json.optJSONObject("episode")?.let {
                     MetaEpisode(
@@ -835,4 +848,4 @@ object MetaPick {
 }
 
 /** What is known of a title's logo: its address, or null for a title that has none. */
-data class LogoAnswer(val url: String?)
+data class LogoAnswer(val url: String?, val recent: Boolean = false)

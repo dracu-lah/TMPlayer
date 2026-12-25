@@ -299,14 +299,14 @@ class PromoShots {
     /** A show opened: the season dropdown, the play button and the episode list. */
     @Test
     fun seriesOpen() = both("series-open", before = ::seedWatching) {
-        val show = (SeriesShelf.arrange(seriesVideos).first { it is ShelfEntry.Show && it.series.key == "harbour lines" } as ShelfEntry.Show).series
+        val show = (SeriesShelf.arrange(seriesVideos).first { it is ShelfEntry.Show && it.series.key == "harbour walk" } as ShelfEntry.Show).series
         chatPage("${seriesVideos.size} videos") { SeriesPage(shell, show, rememberSeriesWatch(shell), onClose = {}) }
     }
 
     /** The season dropdown open over the episodes. */
     @Test
     fun seriesDropdown() = both("series-dropdown", before = ::seedWatching, darkOnly = true) {
-        val show = (SeriesShelf.arrange(seriesVideos).first { it is ShelfEntry.Show && it.series.key == "harbour lines" } as ShelfEntry.Show).series
+        val show = (SeriesShelf.arrange(seriesVideos).first { it is ShelfEntry.Show && it.series.key == "harbour walk" } as ShelfEntry.Show).series
         chatPage("${seriesVideos.size} videos") { SeriesPage(shell, show, rememberSeriesWatch(shell), onClose = {}, startOpen = true) }
     }
 
@@ -335,7 +335,7 @@ class PromoShots {
     }
 
     /**
-     * The quick tour's player page (CP69): an episode of Harbour Lines with the next one in the
+     * The quick tour's player page (CP69): an episode of Harbour Walks with the next one in the
      * chat, inside a canned intro, so Skip intro and the next episode button are both on screen.
      */
     @Test
@@ -455,40 +455,6 @@ class PromoShots {
                 }
             } finally {
                 com.tmplayer.online.OnlineMetadata.current = null
-            }
-        }
-    }
-
-    /**
-     * The raw shots of the setup's Performance step (CP69): Home with the films posted under their
-     * posters, so the wide Continue watching tile shows one whole over a blurred fill, and the same
-     * Home with Lighter pictures, which drops the blur.
-     */
-    @Test
-    fun setupPerformance() {
-        val posterLibrary = PromoCatalog.Library(pictures, posterThumbnails = true)
-        val rows = com.tmplayer.data.HomeRows.build(
-            continueWatching = posterLibrary.continueWatching,
-            favourites = com.tmplayer.data.HomeRows.favouriteChats(chats, posterLibrary.favourites),
-            loaded = posterLibrary.byChat.filterKeys { it in posterLibrary.favourites },
-            recent = posterLibrary.all,
-            watchLater = posterLibrary.watchLater,
-            fresh = posterLibrary.newEpisodes,
-        )
-        for (lighter in listOf(false, true)) {
-            com.tmplayer.data.Thumbnails.light = lighter
-            com.tmplayer.ui.theme.Motion.reduced = lighter
-            try {
-                both(if (lighter) "setup-raw-performance-lighter" else "setup-raw-performance-full", before = ::seedWatching) {
-                    withSidebar {
-                        com.tmplayer.desktop.ui.HomeRowsView(
-                            shell, rows, chats, posterLibrary.art, onRowShown = {}, onArtWanted = {}, onRefresh = {},
-                        )
-                    }
-                }
-            } finally {
-                com.tmplayer.data.Thumbnails.light = false
-                com.tmplayer.ui.theme.Motion.reduced = false
             }
         }
     }

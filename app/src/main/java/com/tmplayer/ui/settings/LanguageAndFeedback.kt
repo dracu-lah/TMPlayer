@@ -1,5 +1,6 @@
 package com.tmplayer.ui.settings
 
+import androidx.compose.runtime.collectAsState
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -11,7 +12,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -73,6 +73,7 @@ import com.tmplayer.ui.components.feedbackHeading
 import com.tmplayer.ui.components.ChoiceSheet
 import com.tmplayer.ui.components.FloatingWindow
 import com.tmplayer.ui.components.PhonePad
+import com.tmplayer.ui.components.PromptButtons
 import com.tmplayer.ui.components.TmButton
 import com.tmplayer.ui.components.TmSecondaryButton
 import com.tmplayer.ui.components.deviceForm
@@ -101,16 +102,20 @@ fun LanguageDialog(settings: SettingsStore, onClose: () -> Unit) {
     val touch = isTouch()
     val s = LocalStrings.current
     val close = remember { FocusRequester() }
+    // Read before the list is composed: it opens scrolled to the chosen row and hands it the remote,
+    // and a first frame without the answer did both to "System default".
+    val current by settings.language.collectAsState(initial = null)
     ChoiceSheet(title = s.languagePickerTitle, note = s.languagePickerNote, onDismiss = onClose, onClose = onClose) {
         if (touch) {
             ChoiceList { LanguageList(settings, columns = 1) }
         } else {
             BackHandler(onBack = onClose)
-            TvLanguages(settings, Modifier.weight(1f, fill = false), focusSelected = close)
+            current?.let { TvLanguages(settings, Modifier.weight(1f, fill = false), focusSelected = close, current = it) }
         }
     }
     // The chosen row is a lazy item: composed a frame after the list is measured, so asked a few times.
-    if (!touch) LaunchedEffect(Unit) {
+    if (!touch) LaunchedEffect(current != null) {
+        if (current == null) return@LaunchedEffect
         repeat(5) {
             androidx.compose.runtime.withFrameNanos { }
             if (runCatching { close.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
@@ -146,11 +151,7 @@ fun LanguageNoticeCard(language: String, onKeep: () -> Unit, onChange: () -> Uni
         Text(s.languageNowInBody, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
         CompositionLocalProvider(LocalOnFloating provides true) {
             // Wraps whole buttons at a large font or in a long translation.
-            FlowRow(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            PromptButtons(Modifier.fillMaxWidth()) {
                 TmSecondaryButton(onClick = onChange) { Label(s.commonChange) }
                 TmButton(onClick = onKeep, modifier = Modifier.focusRequester(keep)) { Label(s.languageKeep) }
             }
@@ -259,11 +260,7 @@ internal fun WhatsNewPanel(
         CompositionLocalProvider(LocalOnFloating provides true) {
             // Wraps rather than squeezes: "Vollständiges Änderungsprotokoll" left "Schließen"
             // a column of single letters on a phone.
-            FlowRow(
-                Modifier.fillMaxWidth().padding(top = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            PromptButtons(Modifier.fillMaxWidth().padding(top = 6.dp)) {
                 TmSecondaryButton(onClick = onChangelog) { Label(s.whatsnewFullChangelog) }
                 TmButton(onClick = onClose, modifier = Modifier.focusRequester(close)) { Label(s.commonClose) }
             }
@@ -402,7 +399,7 @@ internal fun FeedbackTvContent(
         ) {
             Text(feedbackHeading(s, state), style = MaterialTheme.typography.headlineSmall, color = Tone.text)
             FeedbackBody(state, logsAvailable, actions)
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
+            PromptButtons(Modifier.fillMaxWidth().padding(top = 4.dp), spacing = 12.dp) {
                 when (state) {
                     is FeedbackSender.State.Editing -> {
                         TmSecondaryButton(onClick = actions.onClose) { Text(s.commonClose) }

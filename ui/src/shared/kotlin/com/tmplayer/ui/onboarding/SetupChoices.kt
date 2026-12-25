@@ -1,5 +1,7 @@
 package com.tmplayer.ui.onboarding
 
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -82,8 +84,6 @@ fun SetupChoicesList(
     landing: FocusRequester? = null,
     focusStep: SetupStep? = null,
     fit: DeviceFit = rememberDeviceFit(),
-    /** Given an answer before it is written: the host may ask first, and call the write or not. */
-    guard: (SetupChoice, () -> Unit) -> Unit = { _, write -> write() },
 ) {
     val s = LocalStrings.current
     val scope = rememberCoroutineScope()
@@ -93,19 +93,17 @@ fun SetupChoicesList(
     // Read once, as the page opens, the way the setup reads them: applying them must not take the
     // Device step away under the viewer.
     val atOpen = remember(light != null) {
-        light?.let { DeviceFitRules.recommendations(fit, it, seekThumbnails, pictures = hasPictureSettings) }
+        light?.let { DeviceFitRules.recommendations(fit, it, seekThumbnails) }
     }
     val stillOff = light?.let { now ->
-        remember(now) { DeviceFitRules.recommendations(fit, now, seekThumbnails, pictures = hasPictureSettings) }
+        remember(now) { DeviceFitRules.recommendations(fit, now, seekThumbnails) }
     }
     val lowStorage by settings.lowStorageMode.collectAsState(initial = false)
-    val lighter by settings.lighterPictures.collectAsState(initial = false)
     val saveData by settings.saveMobileData.collectAsState(initial = false)
     val posters = online?.settings?.collectAsState()?.value?.enabled ?: true
     val values = SetupValues(
         posters = posters,
         lowStorage = lowStorage,
-        lighter = lighter,
         saveData = saveData,
     )
     if (atOpen == null) return
@@ -113,7 +111,7 @@ fun SetupChoicesList(
         Setup.stepsFor(form, posters = online != null, recommendations = atOpen)
     }
 
-    fun write(choice: SetupChoice) {
+    fun pick(choice: SetupChoice) {
         scope.launch {
             val _ = runCatching {
                 choice.applyTo(
@@ -124,8 +122,6 @@ fun SetupChoicesList(
             }
         }
     }
-
-    fun pick(choice: SetupChoice) = guard(choice) { write(choice) }
 
     val starts = focusStep?.takeIf { it in steps } ?: steps.firstOrNull()
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -265,6 +261,7 @@ private fun PlaceLink(label: String, onClick: () -> Unit) {
     val touch = deviceForm() == DeviceForm.Phone
     Row(
         Modifier
+            .pressScale(interactions, Micro.PillPressScale)
             .clip(CircleShape)
             .background(if (focused) Tone.focusFill else Color.Transparent)
             .focusRing(focused, CircleShape)

@@ -15,7 +15,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -23,6 +22,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import com.tmplayer.data.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -49,6 +49,7 @@ import com.tmplayer.ui.browse.fixAutomaticDetail
 import com.tmplayer.ui.browse.fixPickedDetail
 import com.tmplayer.ui.browse.fixReportDetail
 import com.tmplayer.ui.components.TmAlertDialog
+import com.tmplayer.ui.components.TmRadioButton
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.theme.Tone
 
@@ -82,7 +83,7 @@ internal fun FixVideoDialog(state: FixVideoState, onSave: () -> Unit, onDismiss:
         state.ownBusy = true
         state.ownFault = null
         scope.launch {
-            val file = runCatching { FilePicker.openImages(s.fixOwn, 1).firstOrNull() }.getOrNull()
+            val file = runCatchingCancellable { FilePicker.openImages(s.fixOwn, 1).firstOrNull() }.getOrNull()
             if (file == null) {
                 state.ownBusy = false
             } else {
@@ -219,10 +220,11 @@ private fun MatchRow(label: String, detail: String, selected: Boolean, tag: Stri
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .testTag(tag)
+            // no-press: desktop row: hover and ripple are the recipe
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(selected = selected, onClick = null)
+        TmRadioButton(selected = selected, onClick = null)
         Column(Modifier.padding(start = 8.dp).weight(1f)) {
             Text(label)
             Text(detail, color = Tone.muted, style = MaterialTheme.typography.bodySmall)

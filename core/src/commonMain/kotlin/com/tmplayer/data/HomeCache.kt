@@ -70,6 +70,15 @@ object HomeCache {
         val stamp: AccountStamp = Accounts.stamp,
         /** Already-built Home rows ready to render on frame 1 before live rebuilds run. */
         val rows: List<HomeRow> = emptyList(),
+        /**
+         * The keys of the carousel's pages ([FeaturedPick.key]) as last decided, so the next start
+         * has them on its first frame: null is not known, empty is nothing to feature.
+         */
+        val heroKeys: List<String>? = null,
+        /** Home's layout as last drawn ([HomeLayout.drawnOnly]), for the frames before Settings is read. */
+        val layout: HomeLayout? = null,
+        /** Card shape as Home was last drawn (true is Landscape), for the same frames: null is not known. */
+        val cardsLandscape: Boolean? = null,
     ) {
         val isEmpty: Boolean get() = loaded.isEmpty() && recent == null && art.isEmpty() && rows.isEmpty()
     }
@@ -131,7 +140,7 @@ object HomeCache {
     fun save(whole: Snapshot) {
         val base = file ?: return
         val cappedItems = HomeCacheRules.capped(whole)
-        val snapshot = capBuiltRows(cappedItems)
+        val snapshot = capDrawn(capBuiltRows(cappedItems))
         if (snapshot.isEmpty) {
             PerfLog.note("home snapshot not saved: empty")
             return
@@ -145,7 +154,10 @@ object HomeCache {
             before.partial == snapshot.partial &&
             before.art == snapshot.art &&
             before.chats == snapshot.chats &&
-            before.rows == snapshot.rows
+            before.rows == snapshot.rows &&
+            before.heroKeys == snapshot.heroKeys &&
+            before.layout == snapshot.layout &&
+            before.cardsLandscape == snapshot.cardsLandscape
         ) {
             PerfLog.note("home snapshot not saved: unchanged")
             return
@@ -179,10 +191,25 @@ object HomeCache {
         PerfLog.note("home snapshot saved (${describe(snapshot)}, ${encoded.size / 1024} KiB)")
     }
 
+    /** [Snapshot.heroKeys] and [Snapshot.layout] cut to what [decodeBinary] reads back. */
+    private fun capDrawn(snapshot: Snapshot): Snapshot {
+        fun fits(key: String) = key.length <= MAX_KEY_CHARS
+        return snapshot.copy(
+            heroKeys = snapshot.heroKeys?.filter(::fits)?.take(MAX_HERO_KEYS),
+            layout = snapshot.layout?.let { layout ->
+                layout.copy(
+                    order = layout.order.filter(::fits).take(MAX_LIST_ITEMS),
+                    off = layout.off.filter(::fits).take(MAX_LIST_ITEMS).toSet(),
+                )
+            },
+        )
+    }
+
     private fun capBuiltRows(snapshot: Snapshot): Snapshot {
         if (snapshot.rows.isEmpty()) return snapshot
+        // Unwatched is read from the library after Home is up, never drawn from the last session.
         val kept = snapshot.rows
-            .filter { it.hasContent() }
+            .filter { it !is HomeRow.Unwatched && it.hasContent() }
             .take(MAX_BUILT_ROWS)
             .map { row ->
                 when (row) {
@@ -201,8 +228,13 @@ object HomeCache {
                     } else {
                         row
                     }
-                    is HomeRow.Listed -> row
+                    is HomeRow.Listed, is HomeRow.MyChannels, is HomeRow.Folders -> row
                     is HomeRow.NewEpisodes -> row
+                    is HomeRow.Unwatched -> row
+                    is HomeRow.FolderVideos -> row.copy(
+                        chatIds = row.chatIds.take(MAX_LIST_ITEMS),
+                        more = row.more.take(HomeCacheRules.WHOLE_ROW_CARDS),
+                    )
                     is HomeRow.Recent -> if (row.chatIds.size > MAX_LIST_ITEMS) {
                         row.copy(chatIds = row.chatIds.take(MAX_LIST_ITEMS))
                     } else {
@@ -236,13 +268,27 @@ object HomeCache {
     // ---- binary format (TMHC v3) --------------------------------------------------------------
 
     private const val BINARY_MAGIC = 0x544D4843 // "TMHC"
-    private const val BINARY_VERSION: Byte = 3
+    private const val BINARY_VERSION: Byte = 7
+    /** Still read: version 6 ends at the rows, without [Snapshot.heroKeys], [Snapshot.layout] and [Snapshot.cardsLandscape]. */
+    private const val BINARY_VERSION_NO_HERO: Byte = 6
+    /** Still read: version 5 is the same, without the folder video rows ([ROW_FOLDER_VIDEOS]). */
+    private const val BINARY_VERSION_COLOR: Byte = 5
+    /** Still read: version 4 has no [ChatFolderSummary.color] after each folder. */
+    private const val BINARY_VERSION_NO_COLOR: Byte = 4
+    /** Still read: version 3 also has no [MediaItem.largeCoverFileId] after each item. */
+    private const val BINARY_VERSION_NO_COVER: Byte = 3
     private const val BINARY_HEADER_BYTES = 9 // 4-byte magic + 1-byte version + 4-byte FNV-1a checksum
 
     private const val MAX_CACHE_BYTES = 4 * 1024 * 1024
     private const val MAX_POOL_ITEMS = 8_192
     private const val MAX_LIST_ITEMS = 2_048
     private const val MAX_BUILT_ROWS = 64
+    private const val MAX_HERO_KEYS = 16
+    private const val CARDS_UNKNOWN = 0
+    private const val CARDS_PORTRAIT = 1
+    private const val CARDS_LANDSCAPE = 2
+    /** Under [MAX_STRING_BYTES] in any script, so a kept key always writes. */
+    private const val MAX_KEY_CHARS = 4_096
     private const val MAX_STRING_BYTES = 65_536
     private const val MAX_MINI_BYTES = 65_536
     private const val MAX_ITEM_DEPTH = 2
@@ -253,6 +299,9 @@ object HomeCache {
     private const val ROW_LISTED = 4
     private const val ROW_NEW_EPISODES = 5
     private const val ROW_RECENT = 6
+    private const val ROW_MY_CHANNELS = 7
+    private const val ROW_FOLDERS = 8
+    private const val ROW_FOLDER_VIDEOS = 9
 
     private const val ENTRY_FILE = 1
     private const val ENTRY_SHOW = 2
@@ -300,15 +349,20 @@ object HomeCache {
         snapshot.loaded.values.forEach { list -> list.forEach { val _ = intern(it) } }
         snapshot.recent?.forEach { val _ = intern(it) }
         snapshot.art.values.forEach { val _ = intern(it) }
-        snapshot.rows.forEach { row ->
+        val rows = snapshot.rows.filterNot { it is HomeRow.Unwatched }
+        rows.forEach { row ->
             when (row) {
                 is HomeRow.Chat -> {
                     row.entries.forEach(::internEntry)
                     row.more.forEach { val _ = intern(it) }
                 }
                 is HomeRow.Recent -> row.entries.forEach(::internEntry)
+                is HomeRow.FolderVideos -> {
+                    row.entries.forEach(::internEntry)
+                    row.more.forEach { val _ = intern(it) }
+                }
                 is HomeRow.NewEpisodes -> row.episodes.forEach { val _ = intern(it.item) }
-                is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed -> Unit
+                is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.MyChannels, is HomeRow.Folders, is HomeRow.Unwatched -> Unit
             }
         }
 
@@ -365,10 +419,26 @@ object HomeCache {
         }
 
         // rows: List<HomeRow>
-        out.writeCount(snapshot.rows.size, MAX_BUILT_ROWS)
-        for (row in snapshot.rows) {
+        out.writeCount(rows.size, MAX_BUILT_ROWS)
+        for (row in rows) {
             out.writeHomeRow(row, ::intern)
         }
+
+        fun writeKeys(keys: Collection<String>, max: Int) {
+            out.writeCount(keys.size, max)
+            keys.forEach { out.writeString(it) }
+        }
+        val hero = snapshot.heroKeys
+        out.writeBoolean(hero != null)
+        if (hero != null) writeKeys(hero, MAX_HERO_KEYS)
+        val layout = snapshot.layout
+        out.writeBoolean(layout != null)
+        if (layout != null) {
+            out.writeBoolean(layout.carousel)
+            writeKeys(layout.order, MAX_LIST_ITEMS)
+            writeKeys(layout.off, MAX_LIST_ITEMS)
+        }
+        out.writeByte(when (snapshot.cardsLandscape) { null -> CARDS_UNKNOWN; false -> CARDS_PORTRAIT; true -> CARDS_LANDSCAPE })
 
         val bytes = out.toByteArray()
         if (bytes.size > MAX_CACHE_BYTES) throw CacheTooBig
@@ -403,7 +473,10 @@ object HomeCache {
         return try {
             val reader = BinReader(bytes)
             if (reader.readInt() != BINARY_MAGIC) return null
-            if (reader.readByte() != BINARY_VERSION) return null
+            val version = reader.readByte()
+            if (version !in BINARY_VERSION_NO_COVER..BINARY_VERSION) return null
+            reader.largeCovers = version >= BINARY_VERSION_NO_COLOR
+            reader.folderColors = version >= BINARY_VERSION_COLOR
             val expectedChecksum = reader.readInt()
             val actualChecksum = fnv1a32(bytes, BINARY_HEADER_BYTES, bytes.size)
             if (expectedChecksum != actualChecksum) return null
@@ -478,6 +551,30 @@ object HomeCache {
                 reader.readHomeRow(pool)?.let(rows::add)
             }
 
+            fun readKeys(max: Int): List<String> {
+                val count = reader.readCount(max)
+                val keys = ArrayList<String>(count)
+                repeat(count) { keys += reader.readString() }
+                return keys
+            }
+            var heroKeys: List<String>? = null
+            var layout: HomeLayout? = null
+            var cardsLandscape: Boolean? = null
+            if (version > BINARY_VERSION_NO_HERO) {
+                if (reader.readBoolean()) heroKeys = readKeys(MAX_HERO_KEYS)
+                if (reader.readBoolean()) {
+                    val carousel = reader.readBoolean()
+                    val order = readKeys(MAX_LIST_ITEMS)
+                    layout = HomeLayout(carousel = carousel, order = order, off = readKeys(MAX_LIST_ITEMS).toSet())
+                }
+                // A file without the byte, or with one this build does not know: not known, so Portrait.
+                cardsLandscape = when (if (reader.hasRemaining()) reader.readByte().toInt() else CARDS_UNKNOWN) {
+                    CARDS_PORTRAIT -> false
+                    CARDS_LANDSCAPE -> true
+                    else -> null
+                }
+            }
+
             if (reader.hasRemaining()) return null
             Snapshot(
                 loaded = loaded,
@@ -487,6 +584,9 @@ object HomeCache {
                 savedAt = savedAt,
                 chats = chats,
                 rows = rows,
+                heroKeys = heroKeys,
+                layout = layout,
+                cardsLandscape = cardsLandscape,
             )
         } catch (_: Throwable) {
             // CorruptBinaryCache from a lying count or length, or anything else garbage can cause.
@@ -574,6 +674,7 @@ object HomeCache {
                 writeCount(item.pieces.size, MAX_LIST_ITEMS)
                 for (p in item.pieces) writeMediaItem(p, depth + 1)
             }
+            writeInt(item.largeCoverFileId)
         }
 
         fun writeResumeRecord(r: ResumeRecord) {
@@ -671,12 +772,49 @@ object HomeCache {
                     writeCount(row.more.size, MAX_LIST_ITEMS)
                     for (m in row.more) writeInt(intern(m))
                 }
+                is HomeRow.FolderVideos -> {
+                    writeByte(ROW_FOLDER_VIDEOS)
+                    writeInt(row.folderId)
+                    writeString(row.title)
+                    writeString(row.folderName)
+                    writeBoolean(row.loaded)
+                    writeBoolean(row.complete)
+                    writeInt(row.fetched)
+                    writeCount(row.entries.size, MAX_LIST_ITEMS)
+                    for (e in row.entries) writeShelfEntry(e, intern)
+                    writeCount(row.more.size, MAX_LIST_ITEMS)
+                    for (m in row.more) writeInt(intern(m))
+                    writeCount(row.chatIds.size, MAX_LIST_ITEMS)
+                    for (id in row.chatIds) writeLong(id)
+                }
                 is HomeRow.WatchLater -> {
                     writeByte(ROW_WATCH_LATER)
                     writeCount(row.records.size, MAX_LIST_ITEMS)
                     for (r in row.records) writeWatchLaterRecord(r)
                     writeCount(row.more.size, MAX_LIST_ITEMS)
                     for (r in row.more) writeWatchLaterRecord(r)
+                }
+                is HomeRow.MyChannels -> {
+                    writeByte(ROW_MY_CHANNELS)
+                    writeString(row.name.orEmpty())
+                    // An 18+ channel is never written: the next start may not be allowed to show it.
+                    val saved = row.channels.filterNot { it.isSensitive }
+                    writeCount(saved.size, MAX_LIST_ITEMS)
+                    for (chat in saved) {
+                        writeLong(chat.id)
+                        writeString(chat.title)
+                        writeBoolean(chat.isOwned)
+                    }
+                }
+                is HomeRow.Folders -> {
+                    writeByte(ROW_FOLDERS)
+                    writeCount(row.folders.size, MAX_LIST_ITEMS)
+                    for (folder in row.folders) {
+                        writeInt(folder.id)
+                        writeString(folder.title)
+                        writeString(folder.icon)
+                        writeInt(folder.color)
+                    }
                 }
                 is HomeRow.Listed -> {
                     writeByte(ROW_LISTED)
@@ -686,6 +824,7 @@ object HomeCache {
                     writeCount(row.records.size, MAX_LIST_ITEMS)
                     for (r in row.records) writeWatchLaterRecord(r)
                 }
+                is HomeRow.Unwatched -> error("Unwatched is never kept")
                 is HomeRow.NewEpisodes -> {
                     writeByte(ROW_NEW_EPISODES)
                     writeCount(row.episodes.size, MAX_LIST_ITEMS)
@@ -782,6 +921,12 @@ object HomeCache {
             return pool[idx]
         }
 
+        /** Whether the file read carries [MediaItem.largeCoverFileId]. */
+        var largeCovers = true
+
+        /** Whether the file read carries [ChatFolderSummary.color]. */
+        var folderColors = true
+
         fun readMediaItem(keepIds: Boolean, depth: Int): MediaItem {
             if (depth > MAX_ITEM_DEPTH) throw CorruptBinaryCache
             val chatId = readLong()
@@ -795,7 +940,7 @@ object HomeCache {
             val mini = readBytes(MAX_MINI_BYTES)
             val date = readInt()
             val fileName = readString()
-            val localityName = readString(64)
+            readString(64)
             val canBeSaved = readBoolean()
             val caption = readString()
             val width = readInt()
@@ -815,8 +960,8 @@ object HomeCache {
             val parts = if (partsCount == 0) emptyList() else List(partsCount) { readMediaItem(keepIds, depth + 1) }
             val piecesCount = readCount(MAX_LIST_ITEMS)
             val pieces = if (piecesCount == 0) emptyList() else List(piecesCount) { readMediaItem(keepIds, depth + 1) }
+            val rawLargeCoverId = if (largeCovers) readInt() else 0
 
-            val locality = MediaItem.Locality.entries.firstOrNull { it.name == localityName } ?: MediaItem.Locality.Remote
             val pictureKey = rawThumbKey.takeIf(HomeThumbs::validKey).orEmpty()
             return MediaItem(
                 chatId = chatId,
@@ -830,8 +975,9 @@ object HomeCache {
                 miniThumbnail = mini,
                 date = date,
                 fileName = fileName,
-                onDevice = locality != MediaItem.Locality.Remote,
-                locality = locality,
+                // Not what was written down: a copy may be gone since, so no badge until
+                // this run has read the disk (or the live row says so).
+                onDevice = false,
                 canBeSaved = canBeSaved,
                 caption = caption,
                 width = width,
@@ -845,6 +991,7 @@ object HomeCache {
                 startSec = startSec,
                 albumPhotoFileId = if (keepIds) rawAlbumPhotoId else 0,
                 hasCover = hasCover,
+                largeCoverFileId = if (keepIds) rawLargeCoverId else 0,
                 pictureKey = pictureKey,
                 sensitive = sensitive,
             ).also {
@@ -970,6 +1117,26 @@ object HomeCache {
                 val more = if (moreCount == 0) emptyList() else List(moreCount) { readPoolItem(pool) }
                 if (!loaded || entries.isEmpty()) null else HomeRow.Chat(chatId, title, entries, true, more, complete, fetched)
             }
+            ROW_FOLDER_VIDEOS -> {
+                val folderId = readInt()
+                val title = readString()
+                val folderName = readString()
+                val loaded = readBoolean()
+                val complete = readBoolean()
+                val fetched = readInt().coerceAtLeast(0)
+                val entryCount = readCount(MAX_LIST_ITEMS)
+                val entries = ArrayList<ShelfEntry>(entryCount)
+                repeat(entryCount) { readShelfEntry(pool)?.let(entries::add) }
+                val moreCount = readCount(MAX_LIST_ITEMS)
+                val more = if (moreCount == 0) emptyList() else List(moreCount) { readPoolItem(pool) }
+                val idCount = readCount(MAX_LIST_ITEMS)
+                val chatIds = List(idCount) { readLong() }
+                if (!loaded || entries.isEmpty()) {
+                    null
+                } else {
+                    HomeRow.FolderVideos(folderId, title, folderName, entries, true, chatIds, more, complete, fetched)
+                }
+            }
             ROW_WATCH_LATER -> {
                 val recCount = readCount(MAX_LIST_ITEMS)
                 val records = List(recCount) { readWatchLaterRecord() }
@@ -1004,6 +1171,21 @@ object HomeCache {
                 repeat(entryCount) { readShelfEntry(pool)?.let(entries::add) }
                 if ((!loaded || entries.isEmpty()) && !noneChosen) null
                 else HomeRow.Recent(entries, loaded, starredOnly, chatIds, asRow, noneChosen)
+            }
+            ROW_MY_CHANNELS -> {
+                val name = readString().ifEmpty { null }
+                val count = readCount(MAX_LIST_ITEMS)
+                // No picture ids, as for the chats above: the letter stands until the chat list is in.
+                val channels = List(count) {
+                    val id = readLong()
+                    val title = readString()
+                    ChatSummary(id, title, miniThumbnail = null, photoFileId = 0, kind = ChatKind.Channel, isOwned = readBoolean())
+                }
+                if (channels.isEmpty()) null else HomeRow.MyChannels(channels, name)
+            }
+            ROW_FOLDERS -> {
+                val folders = List(readCount(MAX_LIST_ITEMS)) { ChatFolderSummary(readInt(), readString(), readString(), if (folderColors) readInt() else -1) }
+                if (folders.isEmpty()) null else HomeRow.Folders(folders)
             }
             else -> throw CorruptBinaryCache
         }
@@ -1104,6 +1286,7 @@ object HomeCache {
         .apply {
             if (albumPhotoFileId != 0) put("aph", albumPhotoFileId)
             if (hasCover) put("cov", true)
+            if (largeCoverFileId != 0) put("lc", largeCoverFileId)
             if (thumbnailKey.isNotEmpty()) put("tk", thumbnailKey)
             if (versions.isNotEmpty()) put("versions", versions.toJson())
             if (parts.isNotEmpty()) put("parts", parts.toJson())
@@ -1113,7 +1296,6 @@ object HomeCache {
     private fun items(list: JSONArray?, keepIds: Boolean): List<MediaItem> = objects(list).mapNotNull { item(it, keepIds) }
 
     private fun item(json: JSONObject, keepIds: Boolean): MediaItem? = runCatching {
-        val locality = MediaItem.Locality.entries.firstOrNull { it.name == json.optString("loc") } ?: MediaItem.Locality.Remote
         MediaItem(
             chatId = json.getLong("c"),
             messageId = json.getLong("m"),
@@ -1126,8 +1308,7 @@ object HomeCache {
             miniThumbnail = json.optString("mini").takeIf { it.isNotEmpty() }?.let { Base64.getDecoder().decode(it) },
             date = json.optInt("dt"),
             fileName = json.optString("fn"),
-            onDevice = locality != MediaItem.Locality.Remote,
-            locality = locality,
+            onDevice = false,
             canBeSaved = json.optBoolean("save", true),
             sensitive = json.optBoolean("sens", false),
             caption = json.optString("cap"),
@@ -1142,6 +1323,7 @@ object HomeCache {
             startSec = json.optInt("start"),
             albumPhotoFileId = if (keepIds) json.optInt("aph") else 0,
             hasCover = json.optBoolean("cov"),
+            largeCoverFileId = if (keepIds) json.optInt("lc") else 0,
             pictureKey = json.optString("tk").takeIf(HomeThumbs::validKey).orEmpty(),
         ).also {
             if (!it.canBeSaved && it.pictureKey.isNotEmpty()) HomeThumbs.forget(it.pictureKey)

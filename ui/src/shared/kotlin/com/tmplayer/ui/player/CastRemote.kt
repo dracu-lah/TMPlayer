@@ -2,7 +2,6 @@ package com.tmplayer.ui.player
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -73,6 +72,7 @@ import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import com.tmplayer.ui.theme.focusDrawn
 import com.tmplayer.ui.theme.focusRingColor
+import com.tmplayer.ui.theme.rememberMotion
 import java.util.Locale
 
 /** Everything the cast remote draws, as of now. */
@@ -272,7 +272,8 @@ private fun StatusPanel(state: CastRemoteState, actions: CastRemoteActions, s: M
     val trouble = state.lost || state.error != null || state.phase == CastPhase.Stopped || state.phase == CastPhase.Failed
     Column(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            val tint by animateColorAsState(if (trouble) Tone.muted else Tone.accent, tween(Motion.Normal), label = "tv")
+            val level = rememberMotion()
+            val tint by animateColorAsState(if (trouble) Tone.muted else Tone.accent, Motion.enter(Motion.Role.Fade, level), label = "tv")
             Box(
                 Modifier.size(if (inline) 44.dp else 56.dp).clip(CircleShape).background(Tone.surfaceHigh),
                 contentAlignment = Alignment.Center,
@@ -329,7 +330,8 @@ private fun StateLine(state: CastRemoteState, s: Messages) {
         }
     } ?: return
     val busy = !state.lost && state.error == null && state.phase in setOf(CastPhase.Starting, CastPhase.Loading, CastPhase.Buffering)
-    AnimatedContent(line to busy, transitionSpec = { fadeIn(tween(Motion.Fast)) togetherWith fadeOut(tween(Motion.Fast)) }, label = "state") { (text, spinning) ->
+    val level = rememberMotion()
+    AnimatedContent(line to busy, transitionSpec = { fadeIn(Motion.enter(Motion.Role.Fade, level)) togetherWith fadeOut(Motion.leave(Motion.Role.Fade, level)) }, label = "state") { (text, spinning) ->
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
             if (spinning) {
                 IndeterminateSpinner(Modifier.size(12.dp), color = Tone.muted, strokeWidth = 1.5.dp)
@@ -575,7 +577,7 @@ private fun RoundIcon(
     onClick: () -> Unit,
 ) {
     val interactions = remember { MutableInteractionSource() }
-    val fill by animateColorAsState(if (selected) Tone.focusFill else Color.Transparent, tween(Motion.Fast), label = "fill")
+    val fill by animateColorAsState(if (selected) Tone.focusFill else Color.Transparent, Motion.enter(Motion.Role.Fade, rememberMotion()), label = "fill")
     val color = when {
         !enabled -> Tone.muted.copy(alpha = 0.45f)
         selected -> Tone.onFocusFill

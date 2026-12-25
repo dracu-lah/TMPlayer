@@ -203,7 +203,7 @@ object SeriesShelf {
         if (items.size < 2) return emptyMap()
         val out = HashMap<String, String>()
         for (chat in items.groupBy { it.chatId }.values) {
-            val cuts = chat.filter { it.fileName.length in CUT_MIN..CUT_MAX && eligible(it) }
+            val cuts = chat.filter { maybeCut(it) && eligible(it) }
             if (cuts.isEmpty()) continue
             val sorted = chat.filter { it.fileName.length > CUT_MIN && eligible(it) }
                 .map { it.fileName.lowercase() to it }
@@ -239,6 +239,9 @@ object SeriesShelf {
     /** The shortest and the longest name Telegram leaves of a cut file name: 64 characters, a little less where trailing space went. */
     private const val CUT_MIN = 60
     private const val CUT_MAX = 64
+
+    /** Whether [item]'s file name is as long as one Telegram cut. Says nothing of whether it has its year. */
+    internal fun maybeCut(item: MediaItem): Boolean = item.fileName.length in CUT_MIN..CUT_MAX
 
     /**
      * "harbour notes" for "Harbour.Notes", "Harbour Notes:" and "HARBOUR NOTES": the letters,
@@ -380,6 +383,15 @@ object SeriesShelf {
         return out
     }
 
+    /** A show of the one episode [item] is, keyed as [arrange] keys it; null when it is no episode. */
+    fun seriesOfOne(item: MediaItem, corrections: Map<String, VideoCorrection> = VideoCorrections.current): Series? {
+        val name = episodeOf(item, corrections)
+        val number = name.episode
+        if (name.extra != null || number == null || name.titleKey.isEmpty()) return null
+        val file = Found(item, name.titleKey, name, number, emptyList())
+        return series(name.titleKey, listOf(file), emptyList(), separate = { false }, SameVideo.statedLength)
+    }
+
     /**
      * One file's tile and the extras listed after it, unless it is an extra already listed after
      * its film, or a copy of a video already listed.
@@ -484,19 +496,25 @@ object SeriesShelf {
             eligible = { corrections[it.id]?.separate != true && names[indexOf.getValue(it.id)].extra == null },
             keyOf = { candidateKey(it, corrections, names[indexOf.getValue(it.id)], spelling = true) },
         )
-        loose.mapNotNull { index ->
-            (cutSiblings[items[index].id] ?: candidateKey(items[index], corrections, names[index], spelling = true))?.let { it to index }
+        val claims = loose.map { index ->
+            val key = cutSiblings[items[index].id] ?: candidateKey(items[index], corrections, names[index], spelling = true)
+            TitleMerge.Claim(items[index], key, foldAccents(names[index].titleKey))
         }
+        // A year-less file never joins a film of a name the chat also has a show of.
+        val showClaims = items.indices.filter { showOf[it] != null }.map { TitleMerge.Claim(items[it], "episode:${foldAccents(names[it].titleKey)}|") }
+        val merged = TitleMerge.merge(claims + showClaims, corrections)
+        loose.indices.mapNotNull { n -> merged.key(claims[n])?.let { it to loose[n] } }
             .groupBy({ it.first }, { it.second })
             .forEach { (key, members) ->
                 // An episode's code or its air date says which one it is as surely as a year
                 // says which film.
                 val dated = members.any { names[it].year != null } || key.startsWith("episode:") || key.startsWith("date:")
-                SameVideo.videosOf(members.map { items[it] to names[it] }, dated, durationOf).forEachIndexed { n, video ->
+                SameVideo.videosOf(members.map { items[it] to names[it] }, dated, durationOf, corrections).forEachIndexed { n, video ->
                     if (video.members.size < 2) return@forEachIndexed
+                    val lead = merged.dated(video.lead)
                     video.members.forEach { member ->
                         group[member.id] = "$key#$n"
-                        shown[member.id] = video.lead
+                        shown[member.id] = lead
                     }
                 }
             }
@@ -627,11 +645,12 @@ object SeriesShelf {
      */
     fun tileTitle(item: MediaItem): String {
         val renamed = VideoCorrections.current[item.id]?.title
+        val hash = if (item.caption.isBlank()) MediaText.hashEpisode(item.fileName) else null
         val title = when {
             renamed != null -> renamed
             item.versions.size > 1 || item.parts.size > 1 || item.isJoined -> filmTitle(item)
             // "52 356d77.mp4" with no caption: the hash is no title, the number is the episode.
-            item.caption.isBlank() && MediaText.hashEpisode(item.fileName) != null -> L.messages.seriesEpisode(MediaText.hashEpisode(item.fileName)!!)
+            hash != null -> L.messages.seriesEpisode(hash)
             item.fileName.isBlank() || item.genericFileName -> item.title
             else -> item.fileTileTitle ?: item.title
         }
@@ -919,7 +938,7 @@ object SeriesShelf {
         if (multi.isEmpty()) return rows
         return rows.map { row ->
             val holders = multi.filter { file ->
-                (file.name.season ?: defaultSeason) == row.season && row.episode in (file.episode + 1)..file.name.lastEpisode!!
+                (file.name.season ?: defaultSeason) == row.season && row.episode > file.episode && row.episode <= (file.name.lastEpisode ?: 0)
             }.map { it.item }.filter { holder -> row.copies.none { it.id == holder.id } }
             if (holders.isEmpty()) row else row.copy(alsoIn = holders)
         }

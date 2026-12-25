@@ -35,6 +35,7 @@ enum class SettingsGroup(val title: String, val summary: String, val parent: Set
     Help("settings.help", "settings.group_help_summary"),
     Troubleshooting("settings.page_troubleshooting", "settings.page_troubleshooting_summary", Help),
     SetupChoices("settings.redo_setup_choices", "setup.choices_summary", Help),
+    OwnKeys("settings.page_own_keys", "settings.page_own_keys_summary", Library),
     About("settings.group_about", "settings.group_about_page_summary"),
     ;
 
@@ -77,8 +78,14 @@ enum class SettingsNeed {
     /** Playback's Advanced group opened; search opens it on the way to the row. */
     Advanced,
 
+    /** Playback's Player gestures group opened; search opens it as it does [Advanced]. */
+    Gestures,
+
     /** Android 12 or later (wallpaper colours, frame-rate matching). */
     Android12,
+
+    /** A screen that turns when the app asks: a phone, and a tablet before Android 16, in a full window. */
+    Rotation,
 
     /** Android's picture in picture. */
     PictureInPicture,
@@ -191,9 +198,7 @@ object SettingsMap {
     val rows: List<SettingsRow> = buildList {
         val g = SettingsGroup.Playback
         row("autoplay", g, "settings.autoplay", PTD, onOff("settings.autoplay"))
-        row("play_chat_order", g, "settings.play_chat_order", PTD, onOff("settings.play_chat_order"))
-        row("play_all_skip_watched", g, "settings.play_all_skip_watched", PTD, onOff("settings.play_all_skip_watched"))
-        row("keep_repeat", g, "settings.keep_repeat", PTD, onOff("settings.keep_repeat"))
+        row("videos_open", g, "settings.videos_open", P, listOf("settings.videos_open_sideways", "settings.videos_open_follow", "settings.videos_open_upright"), SettingsNeed.Rotation)
         row("default_player", g, "settings.default_player", PT, listOf("settings.default_player_ask"))
         row("player_engine", g, "settings.engine", PT, listOf("settings.engine_automatic_detail", "settings.engine_vlc_detail"), SettingsNeed.Vlc)
         row("engine_switch", g, "settings.engine_switch", PT, onOff("settings.engine_switch"), SettingsNeed.Vlc)
@@ -221,31 +226,36 @@ object SettingsMap {
         // For a TV that discovery never finds: opens the same address dialog as the Cast picker's last line. A television has no casting.
         row("add_tv", g, "cast.add_entry", PD, listOf("settings.add_tv_detail"))
         row("advanced", g, "settings.advanced", PT, listOf("settings.advanced_detail"))
+        row("play_chat_order", g, "settings.play_chat_order", PTD, onOff("settings.play_chat_order"), SettingsNeed.Advanced)
+        row("play_all_skip_watched", g, "settings.play_all_skip_watched", PTD, onOff("settings.play_all_skip_watched"), SettingsNeed.Advanced)
+        row("keep_repeat", g, "settings.keep_repeat", PTD, onOff("settings.keep_repeat"), SettingsNeed.Advanced)
         row("frame_rate_matching", g, "settings.frame_rate_matching", T, onOff("settings.frame_rate_matching"), SettingsNeed.Advanced)
         row("tunneled", g, "settings.tunneled", T, listOf("settings.tunneled_detail"), SettingsNeed.Advanced)
         // A phone's output and the desktop's mpv never pass a bitstream through, so the row would change nothing there.
         row("audio_passthrough", g, "settings.audio_passthrough", T, onOff("settings.audio_passthrough"), SettingsNeed.Advanced)
         row("playback_stats", g, "settings.playback_stats", PT, onOff("settings.playback_stats"), SettingsNeed.Advanced)
         // The picture (HX114): HDR tone mapping and the video range. A phone and a television draw them last,
-        // in Playback's Advanced group; the desktop draws them in the open, before its mouse rows.
+        // in Playback's Advanced group, as the desktop does.
         row("picture_tone", g, "settings.picture_tone", PT, listOf("settings.picture_tone_detail"), SettingsNeed.Advanced)
         row("picture_range", g, "settings.picture_range", PT, listOf("settings.picture_range_detail"), SettingsNeed.Advanced)
 
         // Touch only (a remote has a button for each), then the mouse where the phone has these: the player's
         // own controls, after the rows about what plays. The decoder choice on a desktop comes last, under Advanced.
         val m = g
-        row("haptics", m, "settings.haptics", P, listOf("settings.haptics_detail"))
-        row("tap_plays", m, "settings.tap_plays", P, onOff("settings.tap_plays"))
-        row("double_tap", m, "settings.double_tap", P, listOf("settings.double_tap_detail"))
-        row("hold_speed", m, "settings.hold_speed", P, listOf("settings.hold_speed_detail"))
-        row("seek_gesture", m, "settings.seek_gesture", P, listOf("settings.seek_gesture_detail"))
-        row("brightness_gesture", m, "settings.brightness_gesture", P, listOf("settings.brightness_gesture_detail"))
-        row("remember_brightness", m, "settings.remember_brightness", P, listOf("settings.remember_brightness_detail"))
-        row("volume_gesture", m, "settings.volume_gesture", P, listOf("settings.volume_gesture_detail"))
+        // One row for the player's touch gestures, opened in place: eight rows few people change (M13).
+        row("gestures", m, "settings.page_gestures", P, listOf("settings.page_gestures_summary"))
+        row("haptics", m, "settings.haptics", P, listOf("settings.haptics_detail"), SettingsNeed.Gestures)
+        row("tap_plays", m, "settings.tap_plays", P, onOff("settings.tap_plays"), SettingsNeed.Gestures)
+        row("double_tap", m, "settings.double_tap", P, listOf("settings.double_tap_detail"), SettingsNeed.Gestures)
+        row("hold_speed", m, "settings.hold_speed", P, listOf("settings.hold_speed_detail"), SettingsNeed.Gestures)
+        row("seek_gesture", m, "settings.seek_gesture", P, listOf("settings.seek_gesture_detail"), SettingsNeed.Gestures)
+        row("brightness_gesture", m, "settings.brightness_gesture", P, listOf("settings.brightness_gesture_detail"), SettingsNeed.Gestures)
+        row("remember_brightness", m, "settings.remember_brightness", P, listOf("settings.remember_brightness_detail"), SettingsNeed.Gestures)
+        row("volume_gesture", m, "settings.volume_gesture", P, listOf("settings.volume_gesture_detail"), SettingsNeed.Gestures)
 
         val mouse = g
-        row("picture_tone_desktop", mouse, "settings.picture_tone", D, listOf("settings.picture_tone_detail"))
-        row("picture_range_desktop", mouse, "settings.picture_range", D, listOf("settings.picture_range_detail"))
+        row("picture_tone_desktop", mouse, "settings.picture_tone", D, listOf("settings.picture_tone_detail"), SettingsNeed.Advanced)
+        row("picture_range_desktop", mouse, "settings.picture_range", D, listOf("settings.picture_range_detail"), SettingsNeed.Advanced)
         row("mouse_hold_speed", mouse, "settings.hold_speed", D, listOf("settings.hold_speed_detail_desktop"))
         row("wheel_seeks", mouse, "settings.wheel_seeks", D, onOff("settings.wheel_seeks"))
         // Esc outside full screen leaves the video, or does nothing (WP-47): a stray Esc cannot close one.
@@ -261,19 +271,19 @@ object SettingsMap {
         row("audio_language", sub, "settings.audio_language", PTD, listOf("settings.track_languages_note"))
         row("learnt_languages", sub, "settings.learnt_languages", PTD, listOf("settings.learnt_languages_empty"))
         row("downmix", sub, "settings.downmix", PTD, onOff("settings.downmix"))
-        row("even_volume", sub, "player.even_volume", PTD, onOff("settings.even_volume"))
+        row("even_volume", sub, "player.even_volume", PT, onOff("settings.even_volume"))
         // Volume boost and Night mode (WP-24): the stored values the player's menu also switches, with the
         // plain line that Dolby and DTS sound sent to the speakers is not touched by either.
         row("volume_boost", sub, "settings.volume_boost", PT, onOff("settings.volume_boost") + "settings.sound_untouched")
         // The warning line and the phone's tick when the volume first goes above 100 per cent; the yellow stays when it is off.
         row("volume_warning", sub, "settings.volume_warning", PTD, onOff("settings.volume_warning"))
-        row("night_mode", sub, "settings.night_mode", PT, onOff("settings.night_mode") + "settings.sound_untouched")
+        row("night_mode", sub, "player.quiet_loud_scenes", PT, onOff("settings.night_mode") + "settings.sound_untouched")
+        // Drawn only once a delay was set for every video, from the player's sound panel.
+        row("sound_delay", sub, "settings.sound_delay", PTD, listOf("settings.sound_delay_detail"), SettingsNeed.State)
         row("online_account", sub, "online.sign_in", PTD, need = SettingsNeed.OnlineSubtitles, drawnAs = listOf("online.sign_out", "online.title"))
         row("find_subtitles", sub, "online.suggest_toggle", PT, onOff("online.suggest"), SettingsNeed.OnlineSubtitles)
         row("machine_subtitles", sub, "online.machine_toggle", PTD, onOff("online.machine"), SettingsNeed.OnlineSubtitles)
-        row("subdl_key", sub, "online.subdl", PTD, need = SettingsNeed.OnlineSubtitles)
-        row("submaker_base", sub, "submaker.settings_title", PTD, need = SettingsNeed.OnlineSubtitles, details = listOf("submaker.settings_message"))
-        row("msone", sub, "msone.title", PTD, need = SettingsNeed.State)
+        row("own_keys_subtitles", sub, "settings.page_own_keys", PTD, listOf("settings.page_own_keys_summary"), SettingsNeed.OnlineSubtitles)
         row("online_cache", sub, "online.clear_cache", PTD, need = SettingsNeed.OnlineSubtitles)
 
         val st = SettingsGroup.Storage
@@ -317,10 +327,8 @@ object SettingsMap {
         row("interface_size", a, "interface.size", PTD, listOf("interface.size_detail"), keywords = true)
         // How large posters are on a television (user, 2026-12-06): Home, a chat's grid and a video's page.
         row("cover_size", a, "interface.cover_size", T, listOf("interface.cover_size_detail"))
-        row("lighter_pictures", a, "settings.lighter_pictures", PT, onOff("settings.lighter_pictures"))
-        row("reduce_motion", a, "settings.reduce_motion", PTD, onOff("settings.reduce_motion"))
-        // The phone's floating bar as glass (user, 2026-12-12); a television has no such bar.
-        row("blur", a, "settings.blur", P, listOf("settings.blur_detail"))
+        // How much moves and is drawn ([Effects]): one switch for motion, effects and glass.
+        row("effects", a, "settings.effects", PTD, listOf("settings.effects_full_detail", "settings.effects_subtle_detail", "settings.effects_off_detail"), keywords = true)
         row("high_contrast_focus", a, "settings.high_contrast_focus", T, listOf("settings.high_contrast_focus_detail"))
         row("start_fullscreen", a, "settings.start_fullscreen", D, onOff("settings.start_fullscreen"))
         row("compact_nav", a, "settings.compact_nav", D)
@@ -364,6 +372,7 @@ object SettingsMap {
         row("home_recent", h, "settings.home_recent", PTD, onOff("settings.home_recent"))
         row("home_starred_rows", h, "settings.home_starred_rows", PTD, onOff("settings.home_starred_rows"))
         row("home_hide_watched", h, "settings.home_hide_watched", PTD, onOff("settings.home_hide_watched"))
+        row("card_shape", h, "settings.card_shape", PTD, listOf("settings.card_shape_portrait", "settings.card_shape_landscape"))
         row("home_order", h, "settings.home_order", PTD, listOf("settings.home_order_hint", "settings.home_order_hint_tv"))
 
         val lib = SettingsGroup.Library
@@ -389,8 +398,7 @@ object SettingsMap {
         row("skip_times", lib, "metadata.skip_times", PTD, listOf("metadata.skip_times_privacy"), SettingsNeed.OnlineMetadata)
         // Search lists the videos of the viewer's chats alone: no online titles, no Where to watch (issue 44).
         row("search_only_mine", lib, "metadata.search_only_mine", PTD, onOff("metadata.search_only_mine"), SettingsNeed.OnlineMetadata, keywords = true)
-        row("tmdb_key", lib, "metadata.key", PTD, need = SettingsNeed.OnlineMetadata)
-        row("omdb_key", lib, "metadata.omdb_key", PTD, need = SettingsNeed.OnlineMetadata)
+        row("own_keys", lib, "settings.page_own_keys", PTD, listOf("settings.page_own_keys_summary"), SettingsNeed.OnlineMetadata)
         row("details_cache", lib, "metadata.clear_cache", PTD, need = SettingsNeed.OnlineMetadata)
 
         // The television's launcher rows are a section of Home and library (WP-08), after the library.
@@ -414,6 +422,13 @@ object SettingsMap {
         row("setup_choices", help, "settings.redo_setup_choices", PTD, listOf("setup.choices_summary"))
         row("troubleshooting", help, "settings.page_troubleshooting", PTD, listOf("settings.page_troubleshooting_summary"))
 
+        // Own keys and services: a page of its own, opened from Home and library and from Subtitles and audio.
+        val keys = SettingsGroup.OwnKeys
+        row("tmdb_key", keys, "metadata.key", PTD, need = SettingsNeed.OnlineMetadata)
+        row("omdb_key", keys, "metadata.omdb_key", PTD, need = SettingsNeed.OnlineMetadata)
+        row("subdl_key", keys, "online.subdl", PTD, need = SettingsNeed.OnlineSubtitles)
+        row("submaker_base", keys, "submaker.settings_title", PTD, need = SettingsNeed.OnlineSubtitles, details = listOf("submaker.settings_message"))
+        row("msone", keys, "msone.title", PTD, need = SettingsNeed.State)
         val fix = SettingsGroup.Troubleshooting
         row("proxy", fix, "proxy.title", PTD, listOf("proxy.settings_detail_off"), from = was2)
         // Beside the proxy (HX112): the viewer's own API ID, for a network that limits or blocks TMPlayer's.

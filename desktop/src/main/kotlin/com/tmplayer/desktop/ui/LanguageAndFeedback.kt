@@ -1,5 +1,8 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
+import com.tmplayer.ui.components.arrive
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -296,7 +299,7 @@ fun ShellNotices(state: ShellState, modifier: Modifier = Modifier) {
                 close()
             },
             onDismiss = ::close,
-            modifier = modifier,
+            modifier = modifier.arrive(Unit, dy = 12.dp, first = true),
         )
         return
     }
@@ -312,7 +315,7 @@ fun ShellNotices(state: ShellState, modifier: Modifier = Modifier) {
                 notice.dismiss()
                 picking = true
             },
-            modifier = modifier,
+            modifier = modifier.arrive(Unit, dy = 12.dp, first = true),
         )
     }
     if (picking) LanguagePopup(state.settings, onClose = { picking = false })
@@ -323,8 +326,8 @@ fun ShellNotices(state: ShellState, modifier: Modifier = Modifier) {
     if (SettingsStore.tipsDue(tour) && language == null && !whatsNew.showing && !playing && !state.updatePopup) {
         val scope = rememberCoroutineScope()
         com.tmplayer.ui.onboarding.TipsCard(
-            onShow = { scope.launch { val _ = runCatching { state.settings.openTour() } } },
-            onDismiss = { scope.launch { val _ = runCatching { state.settings.markTourSkipped() } } },
+            onShow = { scope.launch { val _ = runCatchingCancellable { state.settings.openTour() } } },
+            onDismiss = { scope.launch { val _ = runCatchingCancellable { state.settings.markTourSkipped() }.logFailure("LanguageAndFeedback", "settings.markTourSkipped") } },
             modifier = modifier.widthIn(max = 640.dp),
         )
     }

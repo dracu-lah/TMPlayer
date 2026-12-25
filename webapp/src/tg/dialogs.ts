@@ -6,7 +6,24 @@ import { rules } from '../rules'
 import { thumbnails } from './media'
 import { noteChatTitle } from './hints'
 import { forgetTopics, type ForumChat } from './topics'
+import { factsOf, folderSummary, inFolder, readFolders, wantsArchive, forgetHeld, holdMembers, type ChatFolder, type DialogFacts, type FolderRules, type Held } from './folders'
+import { restrictions, type Reasons } from './sensitive'
 import type { ChatItem } from './types'
+import type { BookFolder } from '../store/chats'
+import { upgradeLinks, type Link } from './upgrades'
+
+// Groups upgraded to supergroups, as the lists show them (upgrades.ts).
+
+const upgrades = upgradeLinks()
+let tellUpgrades: (links: Link[]) => void = () => {}
+export function onUpgrades(fn: (links: Link[]) => void) {
+    tellUpgrades = fn
+}
+/** After a list's read: told again each time, so what arrives for the old chat later is carried too. */
+function sayUpgrades() {
+    const links = upgrades.links()
+    if (links.length) tellUpgrades(links)
+}
 
 // The chat list
 
@@ -14,6 +31,7 @@ import type { ChatItem } from './types'
 export function forgetDialogs() {
     topicHead = null
     forgetTopics()
+    upgrades.clear()
     dialogs = null
     dialogsLoading = null
     dialogsSoFar = []
@@ -21,6 +39,9 @@ export function forgetDialogs() {
     headLoading = null
     archived = null
     archivedLoading = null
+    folders = []
+    facts.clear()
+    held.clear()
     epoch++
 }
 
@@ -35,6 +56,8 @@ export function chatItem(peer: Peer, pinned: boolean): ChatItem {
     if (small) thumbnails.set(small.uniqueFileId, small)
     const self = peer.type === 'user' && peer.isSelf
     noteChatTitle(peer.id, peer.displayName)
+    upgrades.note(peer)
+    const raw = (peer as { raw?: { creator?: boolean; restrictionReason?: Reasons } }).raw
     return {
         id: peer.id,
         title: peer.displayName,
@@ -43,6 +66,8 @@ export function chatItem(peer: Peer, pinned: boolean): ChatItem {
         kind: peer.type === 'user' ? (peer.isBot ? 'bot' : 'user') : peer.chatType === 'channel' ? 'channel' : 'group',
         forum: peer.type === 'chat' && peer.isForum,
         self,
+        ...(restrictions(raw?.restrictionReason).sensitive ? { sensitive: true } : {}),
+        ...(raw?.creator ? { owned: true } : {}),
     }
 }
 
@@ -77,6 +102,7 @@ export async function chatList(tg: TelegramClient, refresh: boolean, onBatch: (c
             for await (const d of tg.iterDialogs({ archived: 'exclude', pinned: 'include' })) {
                 if (seen.has(d.peer.id)) continue
                 seen.add(d.peer.id)
+                facts.set(d.peer.id, factsOf(d))
                 out.push(chatItem(d.peer, d.isPinned))
                 if (out.length % PAGE === 0) {
                     if (mine !== epoch) break
@@ -87,6 +113,7 @@ export async function chatList(tg: TelegramClient, refresh: boolean, onBatch: (c
             if (mine === epoch) {
                 dialogs = out
                 dialogsAt = Date.now()
+                sayUpgrades()
             }
             return out
         })().finally(() => (dialogsLoading = null))
@@ -110,6 +137,7 @@ async function freshenHead(tg: TelegramClient): Promise<ChatItem[]> {
         for await (const d of tg.iterDialogs({ archived: 'exclude', pinned: 'include', limit: PAGE })) {
             if (seen.has(d.peer.id)) continue
             seen.add(d.peer.id)
+            facts.set(d.peer.id, factsOf(d))
             head.push(chatItem(d.peer, d.isPinned))
         }
         if (mine !== epoch) return kept
@@ -117,6 +145,7 @@ async function freshenHead(tg: TelegramClient): Promise<ChatItem[]> {
         const rest = kept.filter((c) => !seen.has(c.id)).map((c) => (c.pinned ? { ...c, pinned: false } : c))
         dialogs = [...head, ...rest]
         dialogsAt = Date.now()
+        sayUpgrades()
         return dialogs
     } catch {
         if (mine === epoch) dialogsAt = Date.now()
@@ -144,6 +173,7 @@ export async function archivedList(tg: TelegramClient, onBatch: (chats: ChatItem
             for await (const d of tg.iterDialogs({ archived: 'only', pinned: 'include' })) {
                 if (seen.has(d.peer.id)) continue
                 seen.add(d.peer.id)
+                facts.set(d.peer.id, factsOf(d))
                 out.push({ ...chatItem(d.peer, false), archived: true })
                 if (out.length % PAGE === 0) {
                     if (mine !== epoch) break
@@ -151,13 +181,39 @@ export async function archivedList(tg: TelegramClient, onBatch: (chats: ChatItem
                     for (const fn of archivedListeners) fn(soFar)
                 }
             }
-            if (mine === epoch) archived = out
+            if (mine === epoch) {
+                archived = out
+                sayUpgrades()
+            }
             return out
         })().finally(() => (archivedLoading = null))
         return await archivedLoading
     } finally {
         archivedListeners.delete(onBatch)
     }
+}
+
+/** What each chat's list entry says to a folder's rules. */
+const facts = new Map<number, DialogFacts>()
+let folders: FolderRules[] = []
+
+/** The viewer's Telegram folders, in Telegram's order: one read, nothing else asked. */
+export async function folderList(tg: TelegramClient): Promise<ChatFolder[]> {
+    const mine = epoch
+    const read = readFolders(await tg.call({ _: 'messages.getDialogFilters' }))
+    if (mine === epoch) folders = read
+    return read.map(folderSummary)
+}
+
+/** A folder and the chats it holds, in the chat list's order, archived ones after; null when there is no such folder. */
+export async function folderChats(tg: TelegramClient, id: number): Promise<{ folder: ChatFolder; chats: ChatItem[] } | null> {
+    if (!folders.some((f) => f.id === id)) await folderList(tg)
+    const folder = folders.find((f) => f.id === id)
+    if (!folder) return null
+    const main = await chatList(tg, false, () => {})
+    const all = wantsArchive(folder, main) ? [...main, ...(await archivedList(tg, () => {}))] : main
+    const unknown = factsOf(null)
+    return { folder: folderSummary(folder), chats: all.filter((c) => inFolder(folder, c, facts.get(c.id) ?? unknown)) }
 }
 
 /** The chat list: whole once it has loaded (`done`), else as far as it has come. */
@@ -233,4 +289,31 @@ export async function rankChats(query: string): Promise<number[]> {
     const r = await rules()
     const list = dialogs ?? []
     return r.rank(list.map((c) => c.title), query).map((i) => list[i].id)
+}
+
+const held: Held = new Map()
+
+/**
+ * Every folder as Telegram lists it, with the members of the `wanted` ones (core's followFolders reads this).
+ * Null while the chat list answers empty: that early, nothing may be told from it.
+ */
+export async function folderMembers(tg: TelegramClient, wanted: ReadonlySet<number>): Promise<BookFolder[] | null> {
+    const main = await chatList(tg, false, () => {})
+    if (!main.length) return null
+    await folderList(tg)
+    const listed = folders
+    forgetHeld(held, listed)
+    const read = listed.filter((f) => wanted.has(f.id))
+    const all = read.some((f) => wantsArchive(f, main)) ? [...main, ...(await archivedList(tg, () => {}))] : main
+    const unknown = factsOf(null)
+    return listed.map((f) => {
+        const entry = { id: f.id, title: f.title }
+        if (!wanted.has(f.id)) return entry
+        const now = all.filter((c) => inFolder(f, c, facts.get(c.id) ?? unknown)).map((c) => c.id)
+        if (!(f.contacts || f.nonContacts || f.groups || f.channels || f.bots)) {
+            held.delete(f.id)
+            return { ...entry, members: now }
+        }
+        return { ...entry, members: holdMembers(held, f, now) }
+    })
 }

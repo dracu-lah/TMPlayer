@@ -170,6 +170,8 @@ export function Episodes(props: { info: WatchInfo; current: VideoItem; extras: E
         return showChoices(all, all.find((s) => s.number === season()?.number), watchedSet())
     })
     const showLater = () => laterIds().has(showLaterId(props.current.chatId, props.info.title))
+    // Both mark menus show what there was to mark when they opened: a choice changes the watched list while they fade.
+    const [offered, setOffered] = createSignal<MarkChoice<VideoItem>[]>([])
     const [said, setSaid] = createSignal('')
     let marks!: HTMLDialogElement
     const pick = (choice: MarkChoice<VideoItem>) => {
@@ -193,10 +195,6 @@ export function Episodes(props: { info: WatchInfo; current: VideoItem; extras: E
     // A video menu is one line away for what it had before; with nothing to mark the hold opens that.
     const [held, setHeld] = createSignal<VideoItem | null>(null)
     let episodeMenu!: HTMLDialogElement
-    const around = createMemo(() => {
-        const a = held()
-        return a ? episodeChoices(seasons(), a, watchedSet()) : []
-    })
     const heldTitle = () => {
         const v = held()
         const ep = v && season()?.episodes.find((x) => x.item.messageId === v.messageId && x.item.chatId === v.chatId)
@@ -206,7 +204,8 @@ export function Episodes(props: { info: WatchInfo; current: VideoItem; extras: E
         // Before the watched list is in, the hold has nothing true to offer: it does nothing rather than offer watched episodes in its ranges.
         if (!seenReady()) return
         setHeld(item)
-        if (around().length) episodeMenu.showModal()
+        setOffered(episodeChoices(seasons(), item, watchedSet()))
+        if (offered().length) episodeMenu.showModal()
         else openVideoMenu(item)
     }
     const pickAround = (choice: MarkChoice<VideoItem>) => {
@@ -220,7 +219,6 @@ export function Episodes(props: { info: WatchInfo; current: VideoItem; extras: E
                 {t('detail.episodes')}
             </h2>
             <div class="detail-rounds show-actions">
-                <Round icon={Tick02Icon} label={t('series.mark_title')} on={choices().length > 0 && choices().every((c) => !c.watched)} onClick={() => marks.showModal()} disabled={!seenReady()} />
                 <Round
                     icon={Clock01Icon}
                     label={showLater() ? t('detail.watch_later_remove') : t('detail.watch_later_add')}
@@ -231,6 +229,7 @@ export function Episodes(props: { info: WatchInfo; current: VideoItem; extras: E
                         setSaid(on ? t('detail.watch_later_added', { title: props.info.title }) : t('detail.watch_later_removed', { title: props.info.title }))
                     }}
                 />
+                <Round icon={Tick02Icon} label={t('series.mark_title')} on={choices().length > 0 && choices().every((c) => !c.watched)} onClick={() => (setOffered(choices()), marks.showModal())} disabled={!seenReady()} />
                 {/* The whole show in one of the viewer's named lists (HX43). */}
                 <Round icon={LeftToRightListBulletIcon} label={t('lists.add_to')} onClick={() => openListPicker(props.current, props.info.title)} />
                 {/* The honest full list is the default; this is the way back to only the viewer's own (T9). */}
@@ -252,8 +251,8 @@ export function Episodes(props: { info: WatchInfo; current: VideoItem; extras: E
             <dialog class="confirm card-menu" ref={marks} aria-labelledby="marks-title" onClick={(e) => e.target === marks && marks.close()}>
                 <h2 id="marks-title">{t('series.mark_title')}</h2>
                 <p class="muted">{props.info.title}</p>
-                <Show when={choices().length} fallback={<p class="muted">{t('series.all_watched')}</p>}>
-                    <For each={choices()}>
+                <Show when={offered().length} fallback={<p class="muted">{t('series.all_watched')}</p>}>
+                    <For each={offered()}>
                         {(c) => (
                             <button class="menu-row" type="button" onClick={() => pick(c)}>
                                 <Icon icon={c.watched ? Tick02Icon : Cancel01Icon} size={22} />
@@ -284,7 +283,7 @@ export function Episodes(props: { info: WatchInfo; current: VideoItem; extras: E
                                 {!guide()
                                     ? t('series.episodes_count', { count: s.have })
                                     : s.state === 'missing'
-                                      ? t('series.not_in_chats')
+                                      ? props.info.partial ? '' : t('series.not_in_chats')
                                       : s.state === 'upcoming'
                                         ? s.airDate
                                             ? t('detail.airs_on', { date: day(s.airDate) })
@@ -299,7 +298,7 @@ export function Episodes(props: { info: WatchInfo; current: VideoItem; extras: E
             </div>
             <Show when={guide() && !season()?.episodes.length && !packsHere().length}>
                 <div class="gap-note">
-                    <p class="muted">{stops().find((s) => s.number === shown())?.state === 'upcoming' ? t('detail.airs_on', { date: day(stops().find((s) => s.number === shown())?.airDate ?? '') }) : t('series.season_gap_note', { season: seasonName(shown()) })}</p>
+                    <p class="muted">{stops().find((s) => s.number === shown())?.state === 'upcoming' ? t('detail.airs_on', { date: day(stops().find((s) => s.number === shown())?.airDate ?? '') }) : props.info.partial ? t('folders.older_in_chats') : t('series.season_gap_note', { season: seasonName(shown()) })}</p>
                     <Show when={stops().find((s) => s.number === shown())?.state === 'missing'}>
                         <button type="button" class="link" onClick={() => find(`${props.info.title} S${String(shown()).padStart(2, '0')}`)}>{t('series.find_elsewhere')}</button>
                     </Show>
@@ -309,7 +308,7 @@ export function Episodes(props: { info: WatchInfo; current: VideoItem; extras: E
             <dialog class="confirm card-menu" ref={episodeMenu} aria-labelledby="episode-menu-title" onClick={(e) => e.target === episodeMenu && episodeMenu.close()}>
                 <h2 id="episode-menu-title">{heldTitle()}</h2>
                 <p class="muted">{props.info.title}</p>
-                <For each={around()}>
+                <For each={offered()}>
                     {(c) => (
                         <button class="menu-row" type="button" onClick={() => pickAround(c)}>
                             <Icon icon={Tick02Icon} size={22} />
@@ -331,7 +330,7 @@ export function Episodes(props: { info: WatchInfo; current: VideoItem; extras: E
             <dialog class="confirm card-menu" ref={gapCard} aria-labelledby="gap-title" onClick={(e) => e.target === gapCard && gapCard.close()}>
                 <h2 id="gap-title">{gap() ? code(gap()!.number) : ''}</h2>
                 <p class="muted">{props.info.title}</p>
-                <p>{gap()?.state === 'upcoming' ? (gap()!.airDate ? t('detail.airs_on', { date: day(gap()!.airDate!) }) : t('detail.upcoming')) : gap() ? t('series.gap_missing', { code: code(gap()!.number) }) : ''}</p>
+                <p>{gap()?.state === 'upcoming' ? (gap()!.airDate ? t('detail.airs_on', { date: day(gap()!.airDate!) }) : t('detail.upcoming')) : gap() ? (props.info.partial ? t('folders.older_in_chats') : t('series.gap_missing', { code: code(gap()!.number) })) : ''}</p>
                 <Show when={gap()?.state === 'missing'}>
                     <button class="menu-row" type="button" onClick={() => { const g = gap(); gapCard.close(); if (g) find(`${props.info.title} ${code(g.number)}`) }}>
                         <Icon icon={Search01Icon} size={22} />
@@ -362,14 +361,14 @@ export function Episodes(props: { info: WatchInfo; current: VideoItem; extras: E
                                         <button
                                             type="button"
                                             class="episode gap"
-                                            aria-label={t('series.gap_spoken_missing', { number: line.number })}
+                                            aria-label={props.info.partial ? t('series.episode', { number: line.number }) : t('series.gap_spoken_missing', { number: line.number })}
                                             onClick={() => {
                                                 if (line.kind !== 'gap') return
                                                 setGap({ number: line.number, state: line.state, airDate: line.airDate })
                                                 gapCard.showModal()
                                             }}
                                         >
-                                            <GapBody number={line.number} season={shown()} state="missing" airDate={line.kind === 'gap' ? line.airDate : null} meta={meta().get(line.number)} day={day} />
+                                            <GapBody partial={props.info.partial} number={line.number} season={shown()} state="missing" airDate={line.kind === 'gap' ? line.airDate : null} meta={meta().get(line.number)} day={day} />
                                         </button>
                                     </Show>
                                 </li>
@@ -476,9 +475,9 @@ function Still(props: { path: string | null; number: number }) {
  * An episode TMDB lists and no chat holds, laid out as a held one and dimmed: its still (else its number), its code and a
  * small tag saying why it does not play, its name, length and day, and a line or two of its words.
  */
-function GapBody(props: { number: number; season: number; state: 'missing' | 'upcoming'; airDate: string | null; meta: ProviderEpisode | undefined; day: (iso: string) => string }) {
+function GapBody(props: { partial?: boolean; number: number; season: number; state: 'missing' | 'upcoming'; airDate: string | null; meta: ProviderEpisode | undefined; day: (iso: string) => string }) {
     const name = () => titled(props.meta, props.number) || t('series.episode', { number: props.number })
-    const tag = () => (props.state === 'upcoming' ? (props.airDate ? t('detail.airs_on', { date: props.day(props.airDate) }) : t('detail.upcoming')) : t('series.gap_not_in_chat'))
+    const tag = () => (props.state === 'upcoming' ? (props.airDate ? t('detail.airs_on', { date: props.day(props.airDate) }) : t('detail.upcoming')) : props.partial ? '' : t('series.gap_not_in_chat'))
     // An upcoming one says its day in the tag already.
     const facts = () => [props.meta?.runtime && props.meta.runtime <= 1440 ? shortLength(props.meta.runtime * 60) : '', props.state === 'missing' && props.airDate ? props.day(props.airDate) : ''].filter(Boolean).join(dot)
     return (

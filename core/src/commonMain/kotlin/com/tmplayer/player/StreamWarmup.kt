@@ -12,6 +12,8 @@ import com.tmplayer.data.ShelfEntry
 import com.tmplayer.data.SplitPieces
 import com.tmplayer.data.Td
 import com.tmplayer.data.WatchPoint
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.platform.Background
 import com.tmplayer.platform.Logger
 import kotlinx.coroutines.CancellationException
@@ -47,6 +49,19 @@ object StreamWarmup {
      */
     @Volatile
     var allowed: () -> Boolean = { false }
+
+    /**
+     * Whether [owner]'s download queue has been read, so a queued video is known as one. A platform
+     * that restores a queue sets this; one with no queue has nothing to wait for.
+     */
+    @Volatile
+    var queueRead: (owner: AccountStamp) -> Boolean = { true }
+
+    /** Waits up to [QUEUE_WAIT_MS] for [queueRead]; false is a skip, nothing is asked for. */
+    private suspend fun queueKnown(owner: AccountStamp): Boolean = withTimeoutOrNull(QUEUE_WAIT_MS) {
+        while (!queueRead(owner)) delay(QUEUE_POLL_MS)
+        true
+    } == true
 
     /** Whether Low storage mode is on, which keeps a warm-up to the head and the index only. */
     @Volatile
@@ -396,6 +411,7 @@ object StreamWarmup {
 
     private suspend fun runDcWarmup(owner: AccountStamp, candidates: List<MediaItem>, delayMs: Long) {
         if (delayMs > 0L) delay(delayMs)
+        if (!queueKnown(owner)) return
         if (!OwnedSessions.mayAct(owner) || !mayWarmDcsNow() || playingAny()) return
         val calls = openCalls(owner) ?: return
         for (item in candidates) {
@@ -405,7 +421,12 @@ object StreamWarmup {
             }
             if (doneAll) return
             val fileId = item.fileId
-            if (isClaimed(fileId) || OfflineDownloads.isDownloading(fileId)) continue
+            // By message as well: a restored row can hold the file id of an earlier run.
+            if (isClaimed(fileId) || OfflineDownloads.isDownloading(fileId) ||
+                OfflineDownloads.holdsMessage(item.chatId, item.messageId)
+            ) {
+                continue
+            }
             val file = calls.getFile(fileId).valueOrNull ?: continue
             if (file.local.isDownloadingCompleted) continue
             val actualSize = if (file.size > 0) file.size else file.expectedSize
@@ -432,15 +453,18 @@ object StreamWarmup {
                         warmedDcs.add(dc)
                 }
                 if (shouldPing) {
-                    val result = runCatching {
-                        calls.downloadFile(fileId, DC_PING_PRIORITY, 0L, pingLen, false)
-                    }.getOrNull()
-                    if (result == null || result.errorMessage != null) {
-                        synchronized(this@StreamWarmup) {
-                            if (warmedDcsOwner == owner) warmedDcs.remove(dc)
+                    try {
+                        val result = runCatchingCancellable {
+                            calls.downloadFile(fileId, DC_PING_PRIORITY, 0L, pingLen, false)
+                        }.getOrNull()
+                        sent = result != null && result.errorMessage == null
+                    } finally {
+                        // A ping that failed or was cancelled warmed nothing: the data center stays unseen.
+                        if (!sent) {
+                            synchronized(this@StreamWarmup) {
+                                if (warmedDcsOwner == owner) warmedDcs.remove(dc)
+                            }
                         }
-                    } else {
-                        sent = true
                     }
                 }
             }
@@ -463,8 +487,10 @@ object StreamWarmup {
             when (row) {
                 is HomeRow.Recent -> if (row.loaded) row.entries.forEach(::addEntry)
                 is HomeRow.Chat -> if (row.loaded) row.entries.forEach(::addEntry)
+                is HomeRow.FolderVideos -> if (row.loaded) row.entries.forEach(::addEntry)
+                is HomeRow.Unwatched -> row.entries.forEach(::addEntry)
                 is HomeRow.NewEpisodes -> row.episodes.forEach { out.add(it.item) }
-                is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed -> Unit
+                is HomeRow.Continue, is HomeRow.WatchLater, is HomeRow.Listed, is HomeRow.MyChannels, is HomeRow.Folders -> Unit
             }
         }
         return out
@@ -528,6 +554,7 @@ object StreamWarmup {
         mode: Mode,
         canBeSaved: Boolean?,
     ) {
+        if (!queueKnown(owner)) return
         val started = System.currentTimeMillis()
         val calls = openCalls(owner) ?: return
         if (!OwnedSessions.mayAct(owner)) return
@@ -661,7 +688,7 @@ object StreamWarmup {
             withContext(NonCancellable) {
                 lock.withLock {
                     if (OwnedSessions.mayAct(owner) && !isClaimed(fileId) && !OfflineDownloads.isDownloading(fileId)) {
-                        val _ = runCatching { calls.cancelDownloadFile(fileId, onlyIfPending = false) }
+                        val _ = runCatching { calls.cancelDownloadFile(fileId, onlyIfPending = false) }.logFailure("StreamWarmup", "cancelDownloadFile")
                     }
                 }
             }
@@ -738,7 +765,7 @@ object StreamWarmup {
                 if (file.local.isDownloadingCompleted || file.local.downloadedSize <= 0L) return@withLock
                 Logger.i(TAG, "Low storage: file $fileId was warmed and not played, deleting it again")
                 HotSliceCache.invalidate(owner, fileId)
-                val _ = runCatching { calls.deleteFile(fileId) }
+                val _ = runCatchingCancellable { calls.deleteFile(fileId) }.logFailure("StreamWarmup", "deleteFile")
             }
         }
     }
@@ -807,9 +834,12 @@ object StreamWarmup {
         allowed = { false }
         lowStorage = { false }
         unmetered = { true }
+        queueRead = { true }
         detailWarmer = null
         sessionProvider = null
     }
 
     private const val TAG = "StreamWarmup"
+    private const val QUEUE_WAIT_MS = 3_000L
+    private const val QUEUE_POLL_MS = 100L
 }

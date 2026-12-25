@@ -15,7 +15,9 @@ import { addAccount } from '../accountFlows'
 import { locked, many, openPicker } from '../accounts'
 import { askSignOut } from '../screens/settings/SignOut'
 import { t } from '../i18n'
-import { HERO_ADVANCE_MS } from '../ui/motion'
+import { HERO_ADVANCE_MS, reducedMotion } from '../ui/motion'
+import { createDwell } from '../screens/heroDwell'
+import { onGlobal } from '../ui/globalInput'
 import { loadThumb } from '../screens/thumbs'
 import { answer, askOf, loadBackdropLightFirst, loadExtras, loadLogo, type Answer, type Extras } from '../screens/posters'
 import { coverBackground } from '../screens/cover'
@@ -23,7 +25,7 @@ import { featuredFactsLine } from '../screens/featuredFacts'
 import { settings } from '../store'
 import { detailPath, shortLength, tileCard, useProgress, watchPath } from '../screens/VideoList'
 import { TitleLogo } from '../ui/TitleLogo'
-import { TmdbMark } from '../ui/TmdbMark'
+import { Rating } from '../ui/Rating'
 import { VersionFooter } from '../ui/VersionFooter'
 import { createFocusMap, resting } from './focus'
 import type { HomeRow, Tile } from '../tg/types'
@@ -65,13 +67,14 @@ export function TvKeys() {
         path: () => window.location.pathname + window.location.search,
         go: (to) => navigate(to),
         back: () => back(navigate),
-        isSubPage: (p) => !isTop(p.split('?')[0]),
+        // Chats narrowed to a folder was opened from Home: Back returns there.
+        isSubPage: (p) => !isTop(p.split('?')[0]) || p.startsWith('/chats?folder='),
     })
     onMount(map.start)
     onMount(samsungKeys)
     onCleanup(map.stop)
     // A new page, not new words in its address (a search being typed keeps the remote in its field).
-    createEffect(on(() => location.pathname, () => queueMicrotask(() => map.routed(window.location.pathname + window.location.search))))
+    createEffect(on(() => `${location.pathname} ${location.query.folder ?? ''}`, () => queueMicrotask(() => map.routed(window.location.pathname + window.location.search))))
     return null
 }
 
@@ -208,7 +211,7 @@ export function TvBar() {
                 </Show>
                 <TvFullscreenToggle />
                 <div class="tv-brand" aria-hidden="true">
-                    <img src="/icon.svg" alt="" width="40" height="40" />
+                    <img src="/mark.svg" alt="" width="40" height="40" />
                     <span>TMPlayer</span>
                 </div>
             </div>
@@ -281,6 +284,8 @@ const [heroPage, setHeroPage] = createSignal<string | null>(null)
 
 /** How long a page is up before the next one's answers and logo are asked for, so a turn finds them kept. */
 const AHEAD_MS = 1_500
+/** How long after a key the carousel holds its page. */
+const KEY_HOLD_MS = 3_000
 
 /**
  * Home's carousel on a TV (TvHomeCarousel): the newest five in Recently added, one picture at a
@@ -288,10 +293,11 @@ const AHEAD_MS = 1_500
  * Details stay put while the pages change under them; Left on Play goes back a page, Right on
  * Details goes on one. Both are the same plain bright pill, and the remote on one swaps its fill
  * to the focus fill, nothing more (no scale, no ring), so the mark holds with reduced motion and
- * in the dark theme alike (HX42). It moves on by itself only while the remote is elsewhere, the tab
- * is in sight, motion is allowed and a key was pressed in the last minute, so a TV left on Home is
- * not drawing a new picture every few seconds for hours, nor while it is scrolled out of sight
- * under the rows. It has its size from the first frame.
+ * in the dark theme alike (HX42). It moves on by itself, also with the remote resting on Play (where
+ * Home opens), but not on Details, only while the tab is in sight, motion is allowed and a key was
+ * pressed in the last minute, so a TV left on Home is not drawing a new picture for hours, nor while
+ * it is scrolled out of sight under the rows. No page turns within [KEY_HOLD_MS] of a key, so OK
+ * plays what is on screen. It has its size from the first frame.
  */
 export function TvHero(props: { rows: HomeRow[] | undefined }) {
     /** null while Recently added is still asked for; empty when there is nothing to show. */
@@ -308,12 +314,15 @@ export function TvHero(props: { rows: HomeRow[] | undefined }) {
     onCleanup(() => setHeroUp(false))
 
     // The clock: one timer, started again on each page, stopped while anything says so.
-    const [focusedIn, setFocusedIn] = createSignal(false)
+    const [onDetails, setOnDetails] = createSignal(false)
+    let keyAt = -KEY_HOLD_MS
+    const keyed = () => (keyAt = performance.now())
+    for (const e of ['keydown', 'keyup'] as const) onCleanup(onGlobal(window, e, keyed, { capture: true }))
     const [seen, setSeen] = createSignal(!document.hidden)
     const onVisible = () => setSeen(!document.hidden)
     document.addEventListener('visibilitychange', onVisible)
     onCleanup(() => document.removeEventListener('visibilitychange', onVisible))
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+    const still = reducedMotion()
     // In sight: the rows scroll the carousel away under the bar, and a page nobody sees neither
     // turns nor pulses its logo's placeholder. A TV engine with no IntersectionObserver keeps the
     // pages turning as before and draws the placeholder still.
@@ -334,12 +343,26 @@ export function TvHero(props: { rows: HomeRow[] | undefined }) {
         io.observe(el)
         onCleanup(() => io.disconnect())
     }
+    // What is left of the page's dwell: a pause keeps it, as the fill holds where it is.
+    const dwell = createDwell(HERO_ADVANCE_MS)
+    const filling = () => (picks()?.length ?? 0) > 1 && !still && !resting()
+    const frozen = () => onDetails() || !seen() || !inSight()
     createEffect(() => {
-        const n = picks()?.length ?? 0
-        if (n < 2 || still || resting() || focusedIn() || !seen() || !inSight()) return
-        index()
-        const timer = window.setTimeout(() => go(index() + 1), HERO_ADVANCE_MS)
-        onCleanup(() => clearTimeout(timer))
+        dwell.at(index())
+        if (!filling()) return dwell.reset()
+        if (frozen()) return
+        const startedAt = performance.now()
+        let timer = 0
+        const turnWhenStill = () => {
+            const hold = keyAt + KEY_HOLD_MS - performance.now()
+            if (hold > 0) timer = window.setTimeout(turnWhenStill, hold)
+            else go(index() + 1)
+        }
+        timer = window.setTimeout(turnWhenStill, dwell.left())
+        onCleanup(() => {
+            clearTimeout(timer)
+            dwell.spend(performance.now() - startedAt)
+        })
     })
 
     // The page's picture as the app's TvFeaturedArt picks it (BackdropSource): the title's wide
@@ -439,12 +462,12 @@ export function TvHero(props: { rows: HomeRow[] | undefined }) {
                     </Show>
                     <div
                         class="tv-hero-actions"
-                        onFocusIn={() => {
-                            setFocusedIn(true)
+                        onFocusIn={(e) => {
+                            setOnDetails((e.target as HTMLElement).dataset.tvKey === 'hero-details')
                             // The page the remote is on is kept by its key, so Home come back to shows it again.
                             if (key() !== pick()?.key) setKey(pick()?.key ?? null)
                         }}
-                        onFocusOut={() => setFocusedIn(false)}
+                        onFocusOut={() => setOnDetails(false)}
                     >
                         <A
                             class="tv-hero-play"
@@ -470,7 +493,9 @@ export function TvHero(props: { rows: HomeRow[] | undefined }) {
                     </div>
                     <Show when={(picks()?.length ?? 0) > 1}>
                         <div class="tv-hero-dots" aria-label={t('home.featured_page', { index: index() + 1, count: picks()!.length })} role="img">
-                            <For each={picks()!}>{(_, i) => <span classList={{ on: i() === index() }} />}</For>
+                            <For each={picks()!}>
+                                {(_, i) => <span classList={{ on: i() === index(), filling: i() === index() && filling(), frozen: i() === index() && frozen() }} />}
+                            </For>
                         </div>
                     </Show>
                 </Show>
@@ -490,7 +515,7 @@ const countOf = (n: unknown): number | null => (typeof n === 'number' && Number.
  * One page's words over Play and Details (TvHomeCarousel's column): the title's logo where TMDB has
  * one, in a 340 by 56 dp box (TV_LOGO_MAX_*), the name in type until it is clear there is none;
  * the facts line as the apps write it (kind, year, two genres, a film's length or a show's
- * seasons); and the score with its site's mark. Lookups off or no question to ask: the name at
+ * seasons); and one rating. Lookups off or no question to ask: the name at
  * once, no placeholder. What the worker answers is checked before it is drawn.
  */
 function TvHeroWords(props: { tile: Tile; title: string }) {
@@ -532,7 +557,7 @@ function TvHeroWords(props: { tile: Tile; title: string }) {
             { film: t('home.featured_film'), series: t('home.featured_series'), length: shortLength, seasons: (count) => t('metadata.seasons', { count }) },
         )
     }
-    // The anime provider answers for a fansub name; its score says so, with its name for a mark.
+    // The anime provider answers for a fansub name; its score says so to a screen reader.
     const site = () => (found()?.source === 'anilist' ? 'AniList' : 'TMDB')
     const score = () => scoreOf(extras())
     return (
@@ -540,23 +565,8 @@ function TvHeroWords(props: { tile: Tile; title: string }) {
             <TitleLogo level={2} class="tv-hero-title" name={props.title} extras={extras()} pending={pending()} />
             <p class="tv-hero-facts">{facts()}</p>
             {/* The score's line is always there, empty until the extras come, so the logo and facts above it never jump. */}
-            <p
-                class="tv-hero-score"
-                classList={{ empty: !score() }}
-                role={score() ? 'img' : undefined}
-                aria-hidden={score() ? undefined : 'true'}
-                aria-label={score() ? t('metadata.score_out_of_ten', { site: site(), score: score()! }) : undefined}
-            >
-                <Show when={score()}>
-                    {(value) => (
-                        <>
-                            <Show when={site() === 'TMDB'} fallback={<span class="tv-hero-site">{site()}</span>}>
-                                <TmdbMark height={14} />
-                            </Show>
-                            <span>{value().toFixed(1)}</span>
-                        </>
-                    )}
-                </Show>
+            <p class="tv-hero-score" classList={{ empty: !score() }} aria-hidden={score() ? undefined : 'true'}>
+                <Show when={score()}>{(value) => <Rating class="" value={value()} site={site()} />}</Show>
             </p>
         </div>
     )

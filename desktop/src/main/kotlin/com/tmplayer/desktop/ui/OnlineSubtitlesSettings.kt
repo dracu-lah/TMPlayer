@@ -47,7 +47,7 @@ import kotlinx.coroutines.withContext
  * in a build with the OpenSubtitles key.
  */
 @Composable
-internal fun OnlineSubtitlesGroup() {
+internal fun OnlineSubtitlesGroup(keys: Boolean = false, ownKeys: @Composable () -> Unit = {}) {
     val s = LocalStrings.current
     val online = OnlineSubtitles.current?.takeIf { it.inBuild } ?: return
     val account by online.account.collectAsState()
@@ -62,6 +62,7 @@ internal fun OnlineSubtitlesGroup() {
     var bytes by remember { mutableLongStateOf(0L) }
     LaunchedEffect(Unit) { bytes = withContext(Dispatchers.IO) { online.cacheBytes() } }
 
+    if (!keys) {
     Group(s.onlineTitle)
     when (status) {
         OnlineStatus.NotInBuild, OnlineStatus.Unavailable ->
@@ -83,6 +84,8 @@ internal fun OnlineSubtitlesGroup() {
         account.includeMachine,
         icon = TmIcons.Language,
     ) { online.setIncludeMachine(it) }
+    ownKeys()
+    } else {
     Action(
         s.onlineSubdl,
         when {
@@ -100,7 +103,8 @@ internal fun OnlineSubtitlesGroup() {
         TmIcons.Lock,
         service = com.tmplayer.ui.components.Service.SubMaker,
     ) { editingSubMaker = true }
-    Action(
+    }
+    if (!keys) Action(
         s.onlineClearCache,
         if (bytes > 0) s.onlineCacheDetail(Translator.messages.formatter.size(bytes)) else s.onlineCacheEmpty,
         TmIcons.Delete,

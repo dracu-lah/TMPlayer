@@ -165,6 +165,7 @@ private fun TvAccentControls(hue: Float, strength: Float, onHue: (Float) -> Unit
             Box(
                 Modifier
                     .size(TV_SWATCH)
+                    .pressScale(interactions)
                     .then(if (index == 0) Modifier.focusRequester(first) else Modifier)
                     .border(if (focused) focusStrokeWidth(3.dp) else 2.dp, if (focused) Tone.text else if (chosen) Tone.accent else Color.Transparent, CircleShape)
                     .padding(5.dp)

@@ -7,7 +7,8 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -105,7 +106,9 @@ import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.nav.BackHandler
 import com.tmplayer.ui.theme.FloatingTone
+import com.tmplayer.data.Effects
 import com.tmplayer.ui.theme.Motion
+import com.tmplayer.ui.theme.rememberMotion
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import com.tmplayer.ui.theme.floatingBorder
@@ -284,7 +287,7 @@ private fun NavBar(
                 val index = current?.ordinal
                 val x by animateDpAsState(
                     targetValue = (cell.width + NAV_GAP) * (index ?: 0),
-                    animationSpec = if (reduced || resized) snap() else spring(dampingRatio = 0.8f, stiffness = 500f),
+                    animationSpec = if (resized) snap() else Motion.highlight(rememberMotion()),
                     label = "navHighlight",
                 )
                 val shown by animateFloatAsState(
@@ -647,7 +650,6 @@ private fun BoxScope.ProfilePopover(
 ) {
     val s = LocalStrings.current
     val open = state.profileOpen
-    val reduced = rememberReducedMotion() || Motion.reduced
     BackHandler(enabled = open) { state.profileOpen = false }
     if (open) {
         // Catches the click outside; no dim, the card is small and the page stays readable.
@@ -686,12 +688,13 @@ private fun BoxScope.ProfilePopover(
                 layout(x + placeable.width, placeable.height) { placeable.place(x, 0) }
             },
     ) {
+        val popover = rememberMotion()
         AnimatedVisibility(
             visible = open,
-            enter = if (reduced) fadeIn(Motion.standard(0)) else fadeIn(Motion.standard(Motion.Fast)) +
-                scaleIn(Motion.standard(Motion.Normal), initialScale = 0.85f, transformOrigin = origin),
-            exit = if (reduced) fadeOut(Motion.standard(0)) else fadeOut(Motion.standard(Motion.Fast)) +
-                scaleOut(Motion.standard(Motion.Fast), targetScale = 0.9f, transformOrigin = origin),
+            enter = fadeIn(Motion.enter(Motion.Role.Small, popover)) +
+                if (popover == Effects.Full) scaleIn(Motion.enter(Motion.Role.Small, popover), initialScale = Motion.SmallFrom, transformOrigin = origin) else EnterTransition.None,
+            exit = fadeOut(Motion.leave(Motion.Role.Small, popover)) +
+                if (popover == Effects.Full) scaleOut(Motion.leave(Motion.Role.Small, popover), targetScale = Motion.SmallFrom, transformOrigin = origin) else ExitTransition.None,
         ) {
             val first = remember { FocusRequester() }
             val focus = LocalFocusManager.current
@@ -746,6 +749,7 @@ private fun BoxScope.ProfilePopover(
                     firstFocus = first,
                 )
                 MenuDivider()
+                PopoverRow(TmIcons.List, s.listsOpen, null, onClick = close { state.openLists() })
                 PopoverRow(TmIcons.Settings, s.navSettings, null, shortcut = "$COMMAND,", onClick = close { state.go(Destination.Settings) })
                 if (profileFlow != null) {
                     PopoverRow(
@@ -847,6 +851,7 @@ private fun HeadIconButton(icon: ImageVector, label: String, shortcut: String?, 
         Box(
             Modifier
                 .size(POPOVER_ROW)
+                .pressScale(interactions)
                 .clip(CircleShape)
                 .background(if (hovered || focused) Tone.surfaceHigh else Color.Transparent)
                 .then(if (focused) Modifier.border(2.dp, Tone.accent, CircleShape) else Modifier)
@@ -891,6 +896,7 @@ private fun PopoverRow(
             // The card's 20 dp corner less the 8 dp inset, so a lit row runs parallel to it.
             .clip(RoundedCornerShape(12.dp))
             .background(if (focused || hovered) Tone.surfaceHigh else Color.Transparent)
+            // no-press: desktop row: hover and ripple are the recipe
             .clickable(interactionSource = interactions, indication = androidx.compose.foundation.LocalIndication.current, role = Role.Button, onClick = onClick)
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

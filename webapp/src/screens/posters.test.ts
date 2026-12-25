@@ -295,3 +295,12 @@ test('TVmaze answers from /tmdb/resolve short-circuit loadExtras and keptExtras 
     assert.equal(await keptExtras(tvmazeMatch, { season: 1, episode: 1 }), null)
     assert.equal(fetchCount, 0)
 })
+
+test('an answer with a missing, broken or future saved time is expired, so its genres are not kept for ever', () => {
+    const body = { match: true, overview: '' }
+    const day = 24 * 60 * 60 * 1000
+    for (const saved of [NaN, 0, -1, Number(null), Number('soon'), Infinity, Date.now() + day, Date.now() - 181 * day]) {
+        assert.equal(fresh('/tmdb/poster?t=a', body, saved), false, String(saved))
+    }
+    assert.equal(fresh('/tmdb/poster?t=a', body, Date.now() - day), true)
+})

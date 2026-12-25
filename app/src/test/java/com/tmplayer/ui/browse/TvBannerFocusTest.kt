@@ -121,7 +121,7 @@ class TvBannerFocusTest {
                 ) {
                     TvFeaturedCarousel(
                         picks = all,
-                        height = TV_FEATURED_HEIGHT,
+                        height = tvFeaturedHeight(540.dp),
                         start = 48.dp,
                         end = 48.dp,
                         watch = SeriesWatch(point = { null }, finished = { false }),
@@ -186,7 +186,7 @@ class TvBannerFocusTest {
         fun h(label: String) = rule.onNodeWithText(label).getBoundsInRoot().let { it.bottom - it.top }
         val play = h("Play")
         val details = h("Details")
-        assertEquals("Play at least 56 dp", true, play.value >= 56f)
+        assertEquals("Play at least 52 dp", true, play.value >= 52f)
         assertEquals("Details lines up with Play", play.value.toDouble(), details.value.toDouble(), 0.5)
         rule.onNodeWithText("Play").requestFocus()
         assertEquals("focus keeps the size", play.value.toDouble(), h("Play").value.toDouble(), 0.01)

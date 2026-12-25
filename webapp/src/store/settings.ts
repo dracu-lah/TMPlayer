@@ -1,5 +1,6 @@
 // The page's settings (the apps' SettingsStore, on the web): the signal every screen reads, the
 // theme and look put on the page, and the write that keeps a change.
+import { effectsOf, motionMark } from '../ui/effects'
 import { createSignal } from 'solid-js'
 import type { Sort } from '../tg/types'
 import { DEFAULT_THEME, resolveInitialTheme, type StoredTheme } from '../ui/stored'
@@ -28,8 +29,10 @@ export interface Settings {
     posters: boolean
     /** A detail page's trailer in YouTube's embedded player on the page (the apps' MetadataStore `trailers_in_app`), on by default; off, it opens on YouTube. */
     trailersInApp: boolean
-    /** Search lists only the videos of the viewer's chats (the apps' MetaSettings `search_only_mine`), off by default. The page's search names no online titles yet, so today it only keeps the choice. */
+    /** Search lists only the videos of the viewer's chats (the apps' MetaSettings `search_only_mine`), on by default. The page's search names no online titles yet, so today it only keeps the choice. */
     searchOnlyMine: boolean
+    /** Saved with every write, so a later false is told from the false every write held before (stored.ts). */
+    searchOnlyMineChosen: boolean
     /** Taken off a saved position when a video resumes, in milliseconds; null for the app's default. */
     rewindMs: number | null
     /** The carousel at the top of Home (the apps' "Carousel on Home"), on by default. */
@@ -39,8 +42,11 @@ export interface Settings {
     homeRecent: boolean
     homeStarred: boolean
     homeHideWatched: boolean
+    /** The apps' card_shape_landscape: films and shows as 16:9 cards. Off (Portrait) by default. */
+    cardsLandscape: boolean
     /** Recent searches are kept to pick again (the apps' `remember_searches`), on by default. */
     rememberSearches: boolean
+    effects: '' | 'full' | 'subtle' | 'off'
     reduceMotion: 'auto' | 'on' | 'off'
     contrast: 'auto' | 'on' | 'off'
     /** The 1080p and 720p files of one episode are one row with a versions chip (the apps' `group_episode_versions`, issue #43), on by default; off, every file is a row of its own. */
@@ -49,6 +55,21 @@ export interface Settings {
     videoLayout: 'posters' | 'details'
     /** The order of Home's rows (the apps' HomeOrder): row keys, comma separated; empty is Home's own order. */
     homeOrder: string
+    /** Home's rows switched off by key, comma separated, for those without a switch above: a chat's row, a list's, My channels, Folders, the tips' cards. */
+    homeOff: string
+    /** The rows that start off and were switched on (ui/homeOrder.ts OPTIONAL), comma separated (the apps' `home_added`). */
+    homeAdded: string
+    /** My channels in the viewer's order, the channels left out of it (both as "chat-<id>" keys) and the viewer's own name for the row. */
+    homeChannelOrder: string
+    folderMarks: string
+    /** Folders with a video row on Home and folders hidden here (ids, comma separated), and the folder TMPlayer opens on (0 is Home). */
+    homeFolders: string
+    /** The viewer's own names for folder rows (ui/homeOrder.ts, parseRowNames). */
+    homeRowNames: string
+    hiddenFolders: string
+    openOn: number
+    homeChannelsOff: string
+    homeChannelsName: string
     /** Preview pictures (the apps' Trickplay switch, owner 2026-12-08), on by default: frames over the seek bar and a tile's storyboard on hover or focus. Off, the bar shows the time alone and no storyboard is read. */
     previewPictures: boolean
     /** Show 18+ videos as they are (the apps' `show_sensitive`, LG6/LG8): off by default, so their pictures are blurred until tapped. */
@@ -66,19 +87,32 @@ export const DEFAULTS: Settings = {
     sort: 'Newest',
     posters: true,
     trailersInApp: true,
-    searchOnlyMine: false,
+    searchOnlyMine: true,
+    searchOnlyMineChosen: true,
     rewindMs: null,
     carousel: true,
     homeContinue: true,
     homeRecent: true,
     homeStarred: true,
     homeHideWatched: false,
+    cardsLandscape: false,
     rememberSearches: true,
+    effects: '',
     reduceMotion: 'auto',
     contrast: 'auto',
     groupVersions: true,
     videoLayout: 'posters',
     homeOrder: '',
+    homeOff: '',
+    homeAdded: '',
+    homeChannelOrder: '',
+    homeChannelsOff: '',
+    homeChannelsName: '',
+    folderMarks: '',
+    homeFolders: '',
+    homeRowNames: '',
+    hiddenFolders: '',
+    openOn: 0,
     previewPictures: true,
     showSensitive: false,
 }
@@ -102,12 +136,15 @@ function savedTheme(): Theme {
     return DEFAULTS.theme
 }
 
-/** Reduce motion and High contrast on the page: `html[data-motion]` is reduce or full, `html[data-contrast]` high or off; Automatic leaves both off the element and the system's own query decides (styles.css). */
-export function applyLook(s: { reduceMotion: Settings['reduceMotion']; contrast: Settings['contrast'] }) {
+/** Animations and High contrast on the page: `html[data-motion]` is reduce at Off and subtle at Subtle (else absent, and the system's own query decides), `html[data-contrast]` high or off (styles.css). */
+export function applyLook(s: { effects?: Settings['effects']; reduceMotion?: Settings['reduceMotion']; contrast: Settings['contrast']; cardsLandscape?: boolean }) {
     if (typeof document === 'undefined') return
     const root = document.documentElement
-    if (s.reduceMotion === 'on') root.dataset.motion = 'reduce'
-    else if (s.reduceMotion === 'off') root.dataset.motion = 'full'
+    // Card shape: the stylesheet and the grid's row height read it (`html[data-cards="landscape"]`).
+    if (s.cardsLandscape) root.dataset.cards = 'landscape'
+    else delete root.dataset.cards
+    const mark = motionMark(effectsOf(s))
+    if (mark) root.dataset.motion = mark
     else delete root.dataset.motion
     if (s.contrast === 'on') root.dataset.contrast = 'high'
     else if (s.contrast === 'off') root.dataset.contrast = 'off'
@@ -143,5 +180,5 @@ export function setSetting<K extends keyof Settings>(key: K, value: Settings[K])
     setSettings(next)
     write('settings', next)
     if (key === 'theme') applyTheme(value as Theme)
-    if (key === 'reduceMotion' || key === 'contrast') applyLook(next)
+    if (key === 'effects' || key === 'contrast' || key === 'cardsLandscape') applyLook(next)
 }

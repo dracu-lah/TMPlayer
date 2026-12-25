@@ -31,19 +31,28 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
+import com.tmplayer.data.Accounts
 import com.tmplayer.data.CacheShelf
 import com.tmplayer.data.DownloadRunner
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.OfflineDownloads
+import com.tmplayer.data.OwnedSessions
 import com.tmplayer.data.ResumeRecord
+import com.tmplayer.data.Series
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.Td
+import com.tmplayer.data.heldIds
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.desktop.DesktopPaths
 import com.tmplayer.i18n.L
 import com.tmplayer.ui.components.rememberToast
 import com.tmplayer.ui.components.PressButton
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.theme.Tone
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 /**
@@ -60,6 +69,8 @@ class GridSelection(
      * anyone keep), each tile shows its tick box on hover, and the mode can be on with none ticked.
      */
     val history: Boolean = false,
+    /** The copies folded into the card at an index: a tick on one of them is a tick on the card. */
+    private val copiesAt: (Int) -> List<String> = { emptyList() },
     private val idAt: (Int) -> String?,
 ) {
     var ids by mutableStateOf<Set<String>>(emptySet())
@@ -78,10 +89,17 @@ class GridSelection(
 
     fun isSelected(id: String) = id in ids
 
+    /** Whether [card] holds a ticked file, itself or a copy folded into it. */
+    fun isTicked(card: MediaItem) = card.heldIds().any { it in ids }
+
+    /** The ticked files on the card at [index]. */
+    private fun heldAt(index: Int, id: String): Set<String> = (copiesAt(index) + id).filterTo(HashSet()) { it in ids }
+
     /** Ctrl+click: one poster in or out. */
     fun toggle(index: Int) {
         val id = idAt(index) ?: return
-        ids = if (id in ids) ids - id else ids + id
+        val held = heldAt(index, id)
+        ids = if (held.isEmpty()) ids + id else ids - held
         anchor = index
     }
 
@@ -98,7 +116,8 @@ class GridSelection(
     fun pick(index: Int, on: Boolean) {
         if (index < 0) return
         val id = idAt(index) ?: return
-        ids = if (on) ids + id else ids - id
+        val held = heldAt(index, id)
+        ids = if (!on) ids - held else if (held.isEmpty()) ids + id else ids
         anchor = index
     }
 
@@ -121,6 +140,23 @@ class GridSelection(
     fun keepOnly(present: Set<String>) {
         if (ids.any { it !in present }) ids = ids.filterTo(HashSet()) { it in present }
     }
+}
+
+/**
+ * The ticked files among [cards] and [shows], each as itself, never another copy of it; a ticked
+ * piece gives the split video that now holds it. Marking watched then marks all of a file's versions,
+ * as on one card, and a download takes the file given here.
+ */
+internal fun tickedItems(cards: List<MediaItem>, ids: Set<String>, shows: Collection<Series> = emptyList()): List<MediaItem> {
+    val inShows = shows.asSequence().flatMap { show ->
+        show.episodes.asSequence().flatMap { sequenceOf(it.item) + it.copies } + show.packs.asSequence().map { it.item }
+    }
+    return (cards.asSequence() + inShows)
+        .flatMap { sequenceOf(it) + it.versions }
+        .flatMap { sequenceOf(it) + it.parts }
+        .filter { file -> file.id in ids || file.pieces.any { it.id in ids } }
+        .distinctBy { it.id }
+        .toList()
 }
 
 /** Ctrl+A, or Cmd+A on a Mac: the chord every list answers with "pick everything". */
@@ -173,6 +209,8 @@ internal fun SelectionBar(
     modifier: Modifier = Modifier,
     /** The chat's archives, which cannot be picked: said with the cut videos that are picked whole. */
     archives: List<com.tmplayer.data.ArchiveFile> = emptyList(),
+    /** The shows behind the cards, where a ticked episode may have gone ([tickedItems]). */
+    shows: Collection<Series> = emptyList(),
 ) {
     val s = LocalStrings.current
     val scope = rememberCoroutineScope()
@@ -182,7 +220,7 @@ internal fun SelectionBar(
     var markAsk by remember { mutableStateOf<Boolean?>(null) }
     val mixNote = remember(items, archives) { com.tmplayer.data.SelectionMix.of(items, archives).note }
     markAsk?.let { watched ->
-        val chosen = items.filter { selection.isSelected(it.id) }
+        val chosen = tickedItems(items, selection.ids, shows)
         if (chosen.isEmpty()) markAsk = null else ConfirmDialog(
             title = if (watched) s.gridMarkManyWatchedTitle(chosen.size) else s.gridMarkManyUnwatchedTitle(chosen.size),
             message = if (watched) s.gridMarkManyWatchedMessage else s.gridMarkManyUnwatchedMessage,
@@ -198,7 +236,7 @@ internal fun SelectionBar(
                     }
                 } else {
                     com.tmplayer.platform.Background.scope.launch {
-                        runCatching { com.tmplayer.data.HistoryEdits.markManyUnwatched(state.watched, chosen) }
+                        runCatchingCancellable { com.tmplayer.data.HistoryEdits.markManyUnwatched(state.watched, chosen) }
                             .onFailure { toast(com.tmplayer.data.Failures.humanise(it)) }
                     }
                 }
@@ -213,18 +251,18 @@ internal fun SelectionBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            val count = selection.ids.size
+            val count = tickedItems(items, selection.ids, shows).size
             Text(s.browseSelectedCount(count), style = MaterialTheme.typography.titleSmall)
             TextButton(onClick = { selection.selectAll(items.filter { it.canBeSaved }.map { it.id }) }) { Text(s.browseSelectAll) }
             TextButton(onClick = { selection.clear() }) { Text(s.commonClear) }
             TextButton(onClick = { markAsk = true }, enabled = count > 0) { Text(s.gridMarkWatched) }
             TextButton(onClick = { markAsk = false }, enabled = count > 0) { Text(s.gridMarkUnwatched) }
             PressButton(onClick = {
-                val chosen = items.filter { selection.isSelected(it.id) }
+                val chosen = tickedItems(items, selection.ids, shows)
                 selection.clear()
                 scope.launch {
                     val title = chatTitle.ifBlank { chosen.firstOrNull()?.let { state.chatTitleOf(it.chatId) }.orEmpty() }
-                    toast(downloadSelected(state.downloads, state.settings, chosen, title, index))
+                    downloadSelected(state.downloads, state.settings, chosen, title, index)?.let { toast(it) }
                 }
             }) { Text(s.browseDownloadSelected) }
         }
@@ -250,7 +288,7 @@ private suspend fun offerLowStorage(
     candidates: List<CacheShelf.Candidate>,
     batch: CacheShelf.Batch,
 ) {
-    if (runCatching { settings.lowStorageModeNow() }.getOrDefault(true)) return
+    if (runCatchingCancellable { settings.lowStorageModeNow() }.getOrDefault(true)) return
     val refused = candidates.indices.firstOrNull { it !in batch.fits && it !in batch.alreadyHere } ?: return
     val candidate = candidates[refused]
     val plan = CacheShelf.plan(
@@ -269,7 +307,8 @@ private suspend fun offerLowStorage(
  * Queues every picked video that will fit, over [CacheShelf.planBatch]: one already downloaded or
  * coming down is skipped, one whole in the cache is moved rather than fetched and costs nothing,
  * and the rest are planned against the cache drive's free space with the cached videos nobody
- * picked offered as room. Returns the sentence for the toast.
+ * picked offered as room. Returns the sentence for the toast, or null when the profile that asked
+ * is gone.
  */
 internal suspend fun downloadSelected(
     runner: DownloadRunner,
@@ -277,7 +316,8 @@ internal suspend fun downloadSelected(
     chosen: List<MediaItem>,
     chatTitle: String,
     index: Map<String, ResumeRecord>,
-): String {
+): String? {
+    val owner = Accounts.stamp
     val active = OfflineDownloads.active.value
     val wanted = chosen.filter { item -> item.canBeSaved && item.id !in index && active[item.fileId]?.busy != true }
     if (wanted.isEmpty()) return L.browseAlreadyDownloaded
@@ -285,16 +325,30 @@ internal suspend fun downloadSelected(
         CacheShelf.Candidate(
             fileId = item.fileId,
             sizeBytes = item.sizeBytes,
-            partialBytes = runCatching { Td.localDownloadedBytes(item.fileId) }.getOrDefault(0L),
+            partialBytes = runCatchingCancellable { Td.localDownloadedBytes(item.fileId) }.getOrDefault(0L),
             alreadyHere = item.onDevice,
         )
     }
-    val records = runCatching { settings.cachedVideosNow() }.getOrDefault(emptyList())
-    val held = records.map { CacheShelf.Held(it.fileId, runCatching { Td.localDownloadedBytes(it.fileId) }.getOrDefault(0L), it.updatedAt) }
+    val records = runCatchingCancellable { settings.cachedVideosNow() }.getOrDefault(emptyList())
+    // The plan deletes by these ids, so only proven ones are offered to it.
+    // All asked at once: offline each question runs to its time limit, and one after another adds them up.
+    val owners = coroutineScope {
+        records.map { record ->
+            async {
+                runCatchingCancellable { Td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes) }
+                    .getOrNull()?.let { it to record }
+            }
+        }.awaitAll().filterNotNull().toMap()
+    }
+    // The wait can outlast the profile: its videos are neither deleted nor queued for another.
+    if (!OwnedSessions.mayAct(owner)) return null
+    val held = owners.map { (id, record) ->
+        CacheShelf.Held(id, runCatchingCancellable { Td.localDownloadedBytes(id) }.getOrDefault(0L), record.updatedAt)
+    }
     val batch = CacheShelf.planBatch(candidates, held, DesktopPaths.disk().freeBytes)
     for (id in batch.reclaimFileIds) {
-        val _ = runCatching { Td.deleteFile(id) }
-        val _ = records.firstOrNull { it.fileId == id }?.let { runCatching { settings.forgetCachedVideo(it.chatId, it.messageId) } }
+        val _ = runCatchingCancellable { Td.deleteFile(id, "removed by the viewer") }.logFailure("GridSelection", "deleteFile")
+        val _ = owners[id]?.let { runCatchingCancellable { settings.forgetCachedVideo(it.chatId, it.messageId) }.logFailure("GridSelection", "settings.forgetCachedVideo") }
     }
     val starting = (batch.alreadyHere + batch.fits).sorted().map { wanted[it] }
     starting.forEach { OfflineDownloads.start(runner, it, chatTitle) }

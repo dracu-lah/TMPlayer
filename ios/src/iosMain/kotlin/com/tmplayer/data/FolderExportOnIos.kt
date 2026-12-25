@@ -103,7 +103,7 @@ object FolderExport {
         withContext(Dispatchers.IO) {
             val withFiles = chosen.map { candidate ->
                 val path = if (candidate.whole) {
-                    runCatching { LocalDownloads.shareablePath(settings, candidate.record.chatId, candidate.record.messageId, candidate.fileId) }.getOrNull()
+                    runCatching { LocalDownloads.shareablePath(settings, candidate.record.chatId, candidate.record.messageId, candidate.fileId, candidate.record.sizeBytes) }.getOrNull()
                 } else {
                     null
                 }

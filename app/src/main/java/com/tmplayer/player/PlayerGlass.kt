@@ -113,7 +113,8 @@ internal class PlayerGlass(private val root: View, private val playing: () -> Bo
 
     /** Whether this device draws the blur at all: Android 12 and up, [Frost.allowed] and a radius. */
     private val enabled: Boolean
-        get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && Frost.allowed && Frost.Blur.value > 0f
+        get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && Frost.allowed && Frost.Blur.value > 0f &&
+            com.tmplayer.ui.theme.systemAnimatorsEnabled(root.context)
 
     init {
         // The window gone (the activity destroyed): its bitmaps and render nodes go with it.

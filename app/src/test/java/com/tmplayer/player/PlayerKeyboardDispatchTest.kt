@@ -55,7 +55,7 @@ class PlayerKeyboardDispatchTest {
     @Test
     fun `a keyboard's Page keys are episodes and say when there is none, the chapter step stays a television's (PB-03)`() {
         val perform = activity.substringAfter("private fun performKeyboardAction(").substringBefore("/** M: the sound off")
-        assertTrue("PlayerKeyMap.Kind.Episode -> if (once && !stepEpisode(action.flag)) {" in perform)
+        assertTrue("PlayerKeyMap.Kind.Episode -> if (once && !stepEpisode(action.flag) && !_episodes.value.unread) {" in perform)
         assertTrue("L.playerNoNextEpisode else L.playerNoPreviousEpisode" in perform)
         // The remote's Page case, chapters or a minute, only answers on a television.
         val page = activity.substringAfter("KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_PAGE_DOWN -> {").substringBefore("return true")

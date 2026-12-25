@@ -46,6 +46,8 @@ object IosDownloads {
         )
         made.notifier = AndroidTransferNotifier(context)
         runner = made
+        // The iOS player streams through its own reader, which opens no TdByteWindow.
+        OfflineDownloads.playerHas = com.tmplayer.desktop.player.ActiveStreams::isOpen
         com.tmplayer.App.backgroundScope.launch {
             for (action in actions) {
                 try {

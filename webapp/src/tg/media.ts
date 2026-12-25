@@ -1,6 +1,6 @@
 // Worker only: turns Telegram messages into the page's plain items and remembers where each file's
 // bytes are, so the page can ask for them by key.
-import type { FileLocation, Message, tl } from '@mtcute/web'
+import { _messageMediaFromTl, type FileLocation, type Message, type tl } from '@mtcute/web'
 import type { PosterAsk, RawPhoto, RawVideo, Video } from '../rules'
 import { restrictions, type Reasons } from './sensitive.ts'
 import type { FileRef, Storyboard, VideoCopy, VideoItem } from './types'
@@ -56,11 +56,63 @@ const RAR_VOLUME = /\.part\d{1,4}\.rar$/i
 
 const VIDEO_NAME = /\.(mkv|mp4|m4v|mov|webm|avi|ts|m2ts|wmv|flv|3gp)$/i
 
+/** How deep a rich message's blocks are followed: what a person writes is a few levels, the rest is noise. */
+const MAX_BLOCK_DEPTH = 16
+
+/** The first video block's document id in reading order, or null. The blocks come from anyone: nothing here throws. */
+function firstBlockVideo(block: unknown, documents: Map<string, tl.RawDocument>, depth: number): tl.RawDocument | null {
+    if (!block || typeof block !== 'object' || depth > MAX_BLOCK_DEPTH) return null
+    const b = block as { _?: string; videoId?: { toString(): string }; cover?: unknown; blocks?: unknown; items?: unknown }
+    if (b._ === 'pageBlockVideo') return documents.get(String(b.videoId)) ?? null
+    for (const inner of [b.cover, ...(Array.isArray(b.blocks) ? b.blocks : []), ...(Array.isArray(b.items) ? b.items : [])]) {
+        const found = firstBlockVideo(inner, documents, depth + 1)
+        if (found) return found
+    }
+    return null
+}
+
+/** A document that is a video to play, as Telegram's apps post one inside a poll: not a file, a GIF or a round one. */
+function videoDocument(media: unknown): tl.RawDocument | null {
+    const m = media as tl.TypeMessageMedia | undefined
+    if (m?._ !== 'messageMediaDocument' || m.document?._ !== 'document') return null
+    const attrs = m.document.attributes
+    const video = attrs.find((a): a is tl.RawDocumentAttributeVideo => a._ === 'documentAttributeVideo')
+    return video && !video.roundMessage && !attrs.some((a) => a._ === 'documentAttributeAnimated') ? m.document : null
+}
+
+/** The first video a rich message or a poll carries inside it, or null. */
+function innerVideo(msg: Message): tl.RawDocument | null {
+    const raw = msg.raw._ === 'message' ? msg.raw : null
+    if (!raw) return null
+    const rich = (raw as { richMessage?: { blocks?: unknown; documents?: unknown } }).richMessage
+    if (rich && Array.isArray(rich.blocks) && Array.isArray(rich.documents)) {
+        const documents = new Map(rich.documents.filter((d): d is tl.RawDocument => d?._ === 'document').map((d) => [d.id.toString(), d]))
+        return firstBlockVideo({ blocks: rich.blocks }, documents, 0)
+    }
+    const media = raw.media as { _?: string; attachedMedia?: unknown; poll?: { answers?: unknown } } | undefined
+    if (media?._ !== 'messageMediaPoll') return null
+    const answers = Array.isArray(media.poll?.answers) ? (media.poll.answers as { media?: unknown }[]) : []
+    for (const inner of [media.attachedMedia, ...answers.map((a) => a?.media)]) {
+        const document = videoDocument(inner)
+        if (document) return document
+    }
+    return null
+}
+
+/** A message's video or file: its own media, or the first video inside a rich message or a poll. */
+export function mediaOf(msg: Message) {
+    const own = msg.media
+    if (own && (own.type === 'video' || own.type === 'document')) return own
+    const inner = innerVideo(msg)
+    const made = inner && _messageMediaFromTl(null, { _: 'messageMediaDocument', document: inner })
+    return made && (made.type === 'video' || made.type === 'document') ? made : null
+}
+
 /** A message's video, posted as a video or as a file, or null. Restricted messages are skipped. */
 export function toItem(msg: Message): VideoItem | null {
     if (restrictions((msg.raw as { restrictionReason?: Reasons }).restrictionReason).withheld) return null
-    const m = msg.media
-    if (!m || (m.type !== 'video' && m.type !== 'document')) return null
+    const m = mediaOf(msg)
+    if (!m) return null
     if (m.type === 'video' && (m.isRound || m.isAnimation)) return null
     if (m.type === 'document' && !m.mimeType.startsWith('video/') && !VIDEO_NAME.test(m.fileName ?? '')) return null
     const name = m.fileName?.replace(/\.[^.]+$/, '').replace(/[._]+/g, ' ').trim()
@@ -97,8 +149,8 @@ export function itemOf(
     /** The poster tile's resolution pill (the rules' tileTag), or null for none. */
     tile?: string | null,
 ): VideoItem | null {
-    const m = msg.media
-    if (!m || (m.type !== 'video' && m.type !== 'document')) return null
+    const m = mediaOf(msg)
+    if (!m) return null
     const key = m.uniqueFileId
     const size = m.fileSize ?? 0
     files.set(key, {
@@ -154,8 +206,8 @@ export function topicOf(msg: Message): number {
  * file. `chatProtected` is the chat's "restrict saving content".
  */
 export function rawOf(msg: Message, chatProtected: boolean): RawVideo | null {
-    const m = msg.media
-    if (!m || (m.type !== 'video' && m.type !== 'document')) return null
+    const m = mediaOf(msg)
+    if (!m) return null
     const raw = msg.raw._ === 'message' ? msg.raw : null
     const media = raw?.media?._ === 'messageMediaDocument' ? raw.media : null
     return {
@@ -172,6 +224,7 @@ export function rawOf(msg: Message, chatProtected: boolean): RawVideo | null {
         date: Math.floor(msg.date.getTime() / 1000),
         topicId: topicOf(msg),
         albumId: msg.groupedId ? msg.groupedId.toString() : null,
+        senderId: msg.sender?.id ?? 0,
         canBeSaved: !chatProtected && !raw?.noforwards,
         selfDestructs: !!media?.ttlSeconds,
         withheld: restrictions(raw?.restrictionReason).withheld || !!raw?.fromScheduled,

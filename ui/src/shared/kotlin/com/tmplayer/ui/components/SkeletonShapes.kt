@@ -1,5 +1,7 @@
 package com.tmplayer.ui.components
 
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -54,7 +56,7 @@ import kotlinx.coroutines.delay
  * moves when the content arrives. All of them draw with one [Shimmer] a screen makes once
  * ([rememberShimmer]), which stands still where motion is not allowed. A skeleton is only for a
  * screen with nothing cached to show; after [SkeletonTimeouts.STILL_LOADING_AFTER_MS] the screen
- * swaps it for [StillLoadingLine] ([rememberSkeletonStalled]). Rules: docs/agents/motion.md.
+ * swaps it for [StillLoadingLine] ([rememberSkeletonStalled]). Rules: docs/agents/layout.md.
  */
 
 /** The caption under a card, as each device's real card draws it. */
@@ -123,8 +125,11 @@ fun CardSkeleton(
     index: Int = 0,
 ) {
     Column(modifier.width(width)) {
-        SkeletonBox(shimmer, Modifier.fillMaxWidth().aspectRatio(if (poster) 2f / 3f else 16f / 9f), TmShape.Poster)
+        // Card shape set to Landscape: a poster card is 16:9 and has no name line under it.
+        val onArt = poster && LocalLandscapeCards.current
+        SkeletonBox(shimmer, Modifier.fillMaxWidth().aspectRatio(if (poster && !onArt) 2f / 3f else 16f / 9f), TmShape.Poster)
         captionParts(caption, poster).forEachIndexed { at, part ->
+            if (onArt && at == 0) return@forEachIndexed
             Spacer(Modifier.height(part.gapBefore))
             val share = if (at == 0) NAME_FRACTIONS[index.mod(NAME_FRACTIONS.size)] else part.fraction
             TextLineSkeleton(shimmer, part.style, lines = part.lines, fraction = share)
@@ -246,6 +251,44 @@ fun DetailRowSkeleton(
     }
 }
 
+/**
+ * A short list on its way (sessions, search hits, the videos behind a link): [rows] rows of a name
+ * and a line of facts, with [leading]'s room at the start where the real rows have a picture.
+ * [card] draws each row on its own card, as a signed in device is drawn.
+ */
+@Composable
+fun RowSkeletons(
+    rows: Int,
+    modifier: Modifier = Modifier,
+    leading: DpSize? = null,
+    leadingShape: Shape = TmShape.Small,
+    card: Boolean = false,
+    label: String? = null,
+) {
+    val shimmer = rememberShimmer(raised = card)
+    val words = rememberSkeletonLabel(label)
+    val type = MaterialTheme.typography
+    Column(modifier.fillMaxWidth().skeletonSemantics(words), verticalArrangement = Arrangement.spacedBy(Space.X3)) {
+        repeat(rows.coerceIn(1, MAX_ROW_SKELETONS)) { index ->
+            Row(
+                if (card) {
+                    Modifier.fillMaxWidth().clip(TmShape.Large).background(Tone.surface).padding(horizontal = 14.dp, vertical = 12.dp) // size-ok: the height of what it stands for
+                } else {
+                    Modifier.fillMaxWidth()
+                },
+                horizontalArrangement = Arrangement.spacedBy(Space.X3),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (leading != null) SkeletonBox(shimmer, Modifier.size(leading), leadingShape)
+                Column(Modifier.weight(1f)) {
+                    TextLineSkeleton(shimmer, type.titleSmall, fraction = NAME_FRACTIONS[index.mod(NAME_FRACTIONS.size)])
+                    TextLineSkeleton(shimmer, type.bodySmall, fraction = 0.4f)
+                }
+            }
+        }
+    }
+}
+
 /** The height of a chip: Material 3's filter and assist chips, which every chip row here uses. */
 val ChipHeight: Dp = 32.dp
 
@@ -271,8 +314,8 @@ fun HeroSkeleton(shimmer: Shimmer, modifier: Modifier = Modifier, pillHeight: Dp
             verticalArrangement = Arrangement.spacedBy(Space.X2),
         ) {
             // A shade of the art's own tone stands out from it, the way the real words do.
-            SkeletonBox(shimmer, Modifier.fillMaxWidth(0.8f).height(30.dp), TmShape.Small)
-            SkeletonBox(shimmer, Modifier.fillMaxWidth(0.5f).height(14.dp), TmShape.ExtraSmall)
+            SkeletonBox(shimmer, Modifier.fillMaxWidth(0.8f).height(30.dp), TmShape.Small) // size-ok: the height of what it stands for
+            SkeletonBox(shimmer, Modifier.fillMaxWidth(0.5f).height(14.dp), TmShape.ExtraSmall) // size-ok: the height of what it stands for
             SkeletonBox(shimmer, Modifier.padding(top = Space.X1).width(160.dp).height(pillHeight), CircleShape)
         }
     }
@@ -322,7 +365,7 @@ fun StillLoadingLine(onRetry: (() -> Unit)?, modifier: Modifier = Modifier) {
             modifier = Modifier.liveMessage(),
         )
         if (onRetry != null) {
-            TextButton(onClick = onRetry) { Text(s.commonRetry) }
+            TextButton(onClick = onRetry) { Text(s.commonTryAgain) }
         }
     }
 }
@@ -332,6 +375,8 @@ private const val BAR_SHARE = 0.62f
 
 /** More lines than any real text block has: the cap on a count from outside. */
 private const val MAX_TEXT_LINES = 8
+
+private const val MAX_ROW_SKELETONS = 12
 
 private val DETAIL_PAD = 10.dp
 private val DESKTOP_ART_GAP = 8.dp

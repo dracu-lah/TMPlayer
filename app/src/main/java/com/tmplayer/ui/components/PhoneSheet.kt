@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -14,6 +16,8 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -46,8 +50,11 @@ fun PhoneSheet(
     sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     /** The whole height and no drag handle, for a page-like sheet with its own close. */
     fullScreen: Boolean = false,
+    /** Close at the end of the handle's row. Off where the content has a way out of its own. */
+    closeButton: Boolean = !LocalSheetOwnsClose.current,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val scope = rememberCoroutineScope()
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
@@ -64,7 +71,16 @@ fun PhoneSheet(
                 .windowInsetsPadding(BottomSheetDefaults.windowInsets),
         ) {
             if (!fullScreen) {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { BottomSheetDefaults.DragHandle() }
+                // The handle's row is 48 dp high already, so Close costs the sheet no height.
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    BottomSheetDefaults.DragHandle()
+                    if (closeButton) {
+                        CloseButton(
+                            { scope.launch { sheetState.hide() }.invokeOnCompletion { onDismissRequest() } },
+                            Modifier.align(Alignment.CenterEnd).padding(end = 8.dp),
+                        )
+                    }
+                }
             }
             content()
         }

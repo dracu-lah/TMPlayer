@@ -1,5 +1,6 @@
 package com.tmplayer.ui.components
 
+import com.tmplayer.ui.theme.rememberMotion
 import com.tmplayer.ui.theme.focusRingOnTv
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.semantics.Role
@@ -76,7 +77,7 @@ data class MenuAction(
  * window ignores ([FloatingWindow]'s ignoreRelease), so that line is not run without being chosen.
  * The heading stays put at the top and Close at the foot while a long list scrolls between them.
  *
- * It ends with Close at the bottom end ([SheetCloseButton]), as every picker and Material dialog
+ * It ends with Close at the bottom end ([CloseButton]), as every picker and Material dialog
  * does, which Down from the last line reaches. Close is [onClose], which is [onDismiss] unless a
  * page of a bigger menu (the player's More) uses Back to step back a page and Close to shut it.
  */
@@ -109,6 +110,20 @@ fun TvMenu(
 ) {
     val s = LocalStrings.current
     val first = remember { FocusRequester() }
+    // Held on a row of the television's Home: the row can be taken off from here as well.
+    // Not the offline "on this phone" row, which Home's layout cannot take off.
+    val row = remember { com.tmplayer.ui.browse.HomeRowAsk.focused?.takeIf { it.key != com.tmplayer.ui.browse.ON_PHONE_KEY } }
+    // Named by its row: on a video's menu a bare "Remove" would read as removing the video.
+    val removeRow = row?.let { "${s.homeRowHide}: ${it.title}" }.orEmpty()
+    @Suppress("NAME_SHADOWING")
+    val actions = if (row == null) {
+        actions
+    } else {
+        actions + MenuAction(removeRow, com.tmplayer.ui.icons.TmIcons.VisibilityOff) {
+            com.tmplayer.ui.browse.HomeRowAsk.remove = row
+            onDismiss()
+        }
+    }
     val touch = isTouch()
 
     if (touch) {
@@ -118,7 +133,9 @@ fun TvMenu(
 
     // This menu is opened by a hold, so OK is still down as it appears; without ignoreRelease
     // the release would choose the first action on the viewer's behalf.
-    FloatingWindow(onDismiss = onDismiss, ignoreRelease = true) {
+    // The tile or row that was held, taken once: the menu comes out of it.
+    val owner = remember { Origin.take() }
+    FloatingWindow(onDismiss = onDismiss, ignoreRelease = true, menu = true, owner = owner) {
         val panel = min(maxWidth - Tv.SafeH * 2, MENU_MAX)
 
         // The phone's sheet, in the middle of the screen: the sheet's fill, edge and corner.
@@ -197,7 +214,7 @@ fun TvMenu(
                     modifier = Modifier.weight(1f).padding(start = 4.dp, end = 12.dp),
                 )
                 // A 48 dp target, as every TV control: the button alone is 40 dp.
-                if (onClose != null) SheetCloseButton(onClose, Modifier.heightIn(min = 48.dp))
+                if (onClose != null) CloseButton(onClose)
             }
         }
 
@@ -270,6 +287,7 @@ private fun MenuRow(action: MenuAction, touch: Boolean, modifier: Modifier = Mod
     if (touch) {
         val destructive = action.destructive
         ListItem(
+            // no-press: touch row: the ripple is the recipe
             modifier = modifier.clickable(role = Role.Button, onClick = action.onSelect),
             headlineContent = {
                 M3Text(action.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -302,7 +320,7 @@ private fun MenuRow(action: MenuAction, touch: Boolean, modifier: Modifier = Mod
             focused -> Tone.focusFill
             else -> Tone.surfaceHigh
         },
-        animationSpec = Motion.standard(Motion.Fast),
+        animationSpec = Motion.enter(Motion.Role.Focus, rememberMotion()),
         label = "menuRow",
     )
     val foreground = when {
@@ -314,6 +332,7 @@ private fun MenuRow(action: MenuAction, touch: Boolean, modifier: Modifier = Mod
     Row(
         modifier
             .fillMaxWidth()
+            .tvPressScale(interactions)
             .clip(RoundedCornerShape(Corner.Medium))
             .background(background)
             .focusRingOnTv(focused, RoundedCornerShape(Corner.Medium))

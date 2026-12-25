@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The launch splash's moving mark, Android 12 and later (never a television): the system runs it
+  while the process starts, with no exit listener and no hold, so any frame can be the last one.
+  The system fades the splash in over about the first 100 ms, so nothing moves before that. The play
+  triangle grows from 86 % around its optical centre with a small overshoot (100 to 320 ms); the
+  slider's blue fill and knob run together to the launcher logo's own place (140 to 480 ms).
+  The last frame is splash_icon, the launcher logo. Card, screen and ground do not move.
+-->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+
+    <aapt:attr name="android:drawable">
+        <vector
+            android:width="288dp"
+            android:height="288dp"
+            android:viewportWidth="108"
+            android:viewportHeight="108">
+            <group android:translateX="30" android:translateY="30" android:scaleX="0.046875" android:scaleY="0.046875">
+                <path android:fillColor="#1E1E28" android:pathData="M512,0 C830,0 926,16 968,58 C1008,98 1024,194 1024,512 C1024,830 1008,926 968,968 C926,1008 830,1024 512,1024 C194,1024 98,1008 58,968 C16,926 0,830 0,512 C0,194 16,98 58,58 C98,16 194,0 512,0 Z" />
+                <path android:fillColor="#0E0E12" android:pathData="M184 64h656a120 120 0 0 1 120 120v442.666667a120 120 0 0 1-120 120H184a120 120 0 0 1-120-120V184a120 120 0 0 1 120-120z" />
+                <path android:fillColor="#3A3A46" android:pathData="M896 896H597.333333a21.333333 21.333333 0 1 1 0-42.666667h298.666667a21.333333 21.333333 0 1 1 0 42.666667z" />
+                <path android:fillColor="#3A3A46" android:pathData="M661.333333 896H128a21.333333 21.333333 0 1 1 0-42.666667h533.333333a21.333333 21.333333 0 1 1 0 42.666667z" />
+                <path
+                    android:name="played"
+                    android:pathData="M128,874.667 H896"
+                    android:strokeColor="#2AABEE"
+                    android:strokeWidth="42.667"
+                    android:strokeLineCap="round"
+                    android:trimPathEnd="0" />
+                <group
+                    android:name="knob"
+                    android:translateX="-512">
+                    <path android:fillColor="#EDEDF2" android:pathData="M640 960c-47.04 0-85.333333-38.293333-85.333333-85.333333s38.293333-85.333333 85.333333-85.333334 85.333333 38.293333 85.333333 85.333334-38.293333 85.333333-85.333333 85.333333z" />
+                </group>
+                <group
+                    android:name="play"
+                    android:pivotX="483"
+                    android:pivotY="405"
+                    android:scaleX="0.86"
+                    android:scaleY="0.86">
+                    <path android:fillColor="#EDEDF2" android:pathData="M426.666667 554.666667a21.269333 21.269333 0 0 1-21.333334-21.333334V277.333333a21.333333 21.333333 0 0 1 33.173334-17.749333l192 128a21.333333 21.333333 0 0 1 0 35.498667l-192 128A21.333333 21.333333 0 0 1 426.666667 554.666667z" />
+                </group>
+            </group>
+        </vector>
+    </aapt:attr>
+
+    <target android:name="play">
+        <aapt:attr name="android:animation">
+            <set android:ordering="sequentially">
+                <objectAnimator
+                    android:duration="150"
+                    android:startOffset="100">
+                    <propertyValuesHolder
+                        android:propertyName="scaleX"
+                        android:valueFrom="0.86"
+                        android:valueTo="1.03" />
+                    <propertyValuesHolder
+                        android:propertyName="scaleY"
+                        android:valueFrom="0.86"
+                        android:valueTo="1.03" />
+                    <aapt:attr name="android:interpolator">
+                        <pathInterpolator android:pathData="M0,0 C0.23,1 0.32,1 1,1" />
+                    </aapt:attr>
+                </objectAnimator>
+                <objectAnimator
+                    android:duration="70">
+                    <propertyValuesHolder
+                        android:propertyName="scaleX"
+                        android:valueFrom="1.03"
+                        android:valueTo="1" />
+                    <propertyValuesHolder
+                        android:propertyName="scaleY"
+                        android:valueFrom="1.03"
+                        android:valueTo="1" />
+                    <aapt:attr name="android:interpolator">
+                        <pathInterpolator android:pathData="M0,0 C0.45,0 0.55,1 1,1" />
+                    </aapt:attr>
+                </objectAnimator>
+            </set>
+        </aapt:attr>
+    </target>
+
+    <target android:name="played">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:duration="340"
+                android:startOffset="140">
+                <propertyValuesHolder
+                    android:propertyName="trimPathEnd"
+                    android:valueFrom="0"
+                    android:valueTo="0.694444" />
+                <aapt:attr name="android:interpolator">
+                    <pathInterpolator android:pathData="M0,0 C0.33,1 0.68,1 1,1" />
+                </aapt:attr>
+            </objectAnimator>
+        </aapt:attr>
+    </target>
+
+    <target android:name="knob">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:duration="340"
+                android:startOffset="140">
+                <propertyValuesHolder
+                    android:propertyName="translateX"
+                    android:valueFrom="-512"
+                    android:valueTo="0" />
+                <aapt:attr name="android:interpolator">
+                    <pathInterpolator android:pathData="M0,0 C0.33,1 0.68,1 1,1" />
+                </aapt:attr>
+            </objectAnimator>
+        </aapt:attr>
+    </target>
+</animated-vector>

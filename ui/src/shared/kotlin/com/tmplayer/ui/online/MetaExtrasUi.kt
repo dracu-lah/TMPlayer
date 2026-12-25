@@ -1,5 +1,14 @@
 package com.tmplayer.ui.online
 
+import com.tmplayer.data.runCatchingCancellable
+import com.tmplayer.data.runCatchingInterruptible
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.pressScale
+import com.tmplayer.ui.components.overhang
+import com.tmplayer.ui.components.glideJumps
+import com.tmplayer.ui.components.rememberGlideRoom
+import com.tmplayer.ui.components.EdgeStep
+import com.tmplayer.ui.components.StepList
 import com.tmplayer.ui.theme.focusEdge
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import androidx.compose.foundation.Image
@@ -54,6 +63,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -70,6 +81,7 @@ import com.tmplayer.online.MetaExtras
 import com.tmplayer.online.MetaInfo
 import com.tmplayer.online.MetaKind
 import com.tmplayer.online.MetaPerson
+import com.tmplayer.online.onePerName
 import com.tmplayer.online.MetaProvider
 import com.tmplayer.online.withProviderScore
 import androidx.compose.ui.text.font.FontWeight
@@ -80,17 +92,18 @@ import com.tmplayer.online.OnlineMetadata
 import com.tmplayer.online.TrailerRoute
 import com.tmplayer.online.TrailerRules
 import com.tmplayer.ui.auth.QrCode
+import com.tmplayer.ui.browse.DetailRowFacts
 import com.tmplayer.ui.components.MediaArt
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Focus
+import com.tmplayer.ui.theme.Space
 import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.math.roundToInt
 
 /*
  * The detail page's extras in Compose, shared by the phone, the television and the desktop: the
@@ -150,20 +163,20 @@ fun rememberMetaExtrasState(info: MetaInfo?, infoSettled: Boolean): MetaState<Me
         // The page waits a moment for the guide so its first paint already lists the run; a slow
         // answer lands when it comes, and each source asked so far is kept, so nothing is asked twice.
         value = MetaState(resolved, false)
-        val quick = withTimeoutOrNull(ANIME_GUIDE_WAIT_MS) { withContext(Dispatchers.IO) { runCatching { online.animeExtras(info, resolved) }.getOrNull() } }
+        val quick = withTimeoutOrNull(ANIME_GUIDE_WAIT_MS) { withContext(Dispatchers.IO) { runCatchingCancellable { online.animeExtras(info, resolved) }.getOrNull() } }
         if (quick != null) {
             value = MetaState(quick, true)
             return@produceState
         }
         value = MetaState(resolved, true)
-        value = MetaState(withContext(Dispatchers.IO) { runCatching { online.animeExtras(info, resolved) }.getOrNull() } ?: resolved, true)
+        value = MetaState(withContext(Dispatchers.IO) { runCatchingCancellable { online.animeExtras(info, resolved) }.getOrNull() } ?: resolved, true)
     }
     return extras
 }
 
 /**
  * "Drama, Crime  ·  56 min  ·  5 seasons  ·  TV-MA", or null with nothing to say. The scores are
- * not in it: [MetaScoresRow] draws them under it, each with its site's mark. A page whose own
+ * not in it: [NamedScores] draws them under it. A page whose own
  * facts line already says the length or the number of seasons leaves them out here
  * ([runtime], [seasons] false), so neither is said twice.
  */
@@ -191,44 +204,77 @@ fun MetaFactsLines(extras: MetaExtras?, modifier: Modifier = Modifier, maxLines:
     val s = LocalStrings.current
     val facts = metaFactsLine(extras, s, runtime = runtime)
     val people = metaPeopleLine(extras, s)
-    val scored = extras.scores.isNotEmpty() || extras.rating != null
+    val scored = MetaScore.detailPick(extras.withProviderScore(MetaProvider.Tmdb).scores).isNotEmpty()
     if (facts == null && people == null && !scored) return
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         facts?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, maxLines = maxLines, overflow = TextOverflow.Ellipsis) }
-        if (scored) MetaScoresRow(extras, maxLines = maxLines)
+        if (scored) NamedScores(extras, maxLines = maxLines)
         people?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, maxLines = maxLines, overflow = TextOverflow.Ellipsis) }
     }
 }
 
-/**
- * Each site's score as plain text ("IMDb 7.8", "Rotten Tomatoes 91%", "Metacritic 74",
- * "AniList 82%"), with TMDB's own attributed mark when shown, wrapping to another line when narrow,
- * no more than [maxLines]. [limit] keeps only the first few (the Home carousel's one line),
- * [centered] centres them under centred text. An answer kept from before the scores were asked for
- * has only the provider's rating: it is shown as [provider]'s own score, like any other.
- */
-@OptIn(ExperimentalLayoutApi::class)
+/** The one rating of [extras] as [StarRating]; nothing, no gap, when there is none. */
 @Composable
-fun MetaScoresRow(
+fun RatingLine(
     extras: MetaExtras,
     modifier: Modifier = Modifier,
-    maxLines: Int = 2,
-    limit: Int = Int.MAX_VALUE,
-    centered: Boolean = false,
     provider: MetaProvider = MetaProvider.Tmdb,
     style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.bodyMedium,
-    logoHeight: Dp = LOGO_HEIGHT,
 ) {
-    val scores = remember(extras, provider) { extras.withProviderScore(provider).scores }
+    val score = remember(extras, provider) { MetaScore.rating(extras.withProviderScore(provider).scores) }
+    StarRating(score ?: return, modifier, style)
+}
+
+/** The scores a title's page names ([MetaScore.detailPick]), as plain text; nothing when there is none. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun NamedScores(
+    extras: MetaExtras,
+    modifier: Modifier = Modifier,
+    provider: MetaProvider = MetaProvider.Tmdb,
+    centered: Boolean = false,
+    maxLines: Int = 1,
+    style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.bodyMedium,
+) {
+    val s = LocalStrings.current
+    val scores = remember(extras, provider) { MetaScore.detailPick(extras.withProviderScore(provider).scores) }
     if (scores.isEmpty()) return
     FlowRow(
         modifier,
-        horizontalArrangement = if (centered) Arrangement.spacedBy(SCORE_GAP, Alignment.CenterHorizontally) else Arrangement.spacedBy(SCORE_GAP),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        itemVerticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.X3, if (centered) Alignment.CenterHorizontally else Alignment.Start),
         maxLines = maxLines,
     ) {
-        for (score in scores.take(limit)) ScoreItem(score, style, logoHeight = logoHeight)
+        for (score in scores) {
+            val (value, spoken) = DetailRowFacts.scoreText(score, s) ?: continue
+            Text(
+                "${scoreSiteName(score.source)} $value",
+                Modifier.semantics { contentDescription = spoken },
+                style = style,
+                color = Tone.text,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/** One rating everywhere: a star and the figure out of ten, no site's name or mark; the screen reader hears both. */
+@Composable
+fun StarRating(
+    score: MetaScore,
+    modifier: Modifier = Modifier,
+    style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.labelLarge,
+    ink: Color = Tone.text,
+) {
+    val s = LocalStrings.current
+    val value = score.outOfTen ?: return
+    val spoken = DetailRowFacts.scoreText(score, s)?.second.orEmpty()
+    Row(
+        modifier.clearAndSetSemantics { contentDescription = spoken },
+        horizontalArrangement = Arrangement.spacedBy(Space.X1),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(com.tmplayer.ui.icons.TmIcons.Star, contentDescription = null, tint = Tone.accent, modifier = Modifier.size(with(LocalDensity.current) { style.fontSize.toDp() }))
+        Text(s.formatter.decimal(value, 1), style = style, color = ink, maxLines = 1)
     }
 }
 
@@ -250,70 +296,22 @@ fun rememberCardScore(meta: MetaInfo?): MetaScore? {
 }
 
 /**
- * A card's one score ([MetaScore.cardPick]) with its site's mark, in a small dark pill for the
- * corner of a poster or a tile: only from what is already on this device
- * ([OnlineMetadata.cachedCardScore]), never a lookup per card, and nothing at all, no placeholder,
- * when none is kept. [meta] is the card's match, or null for none.
+ * A card's one rating in a small dark pill for the corner of a poster or a tile: only from what is
+ * already on this device ([OnlineMetadata.cachedCardScore]), never a lookup per card, and nothing
+ * at all, no placeholder, when none is kept. [meta] is the card's match, or null for none.
  */
 @Composable
-fun CardScore(meta: MetaInfo?, modifier: Modifier = Modifier, compact: Boolean = false, markless: Boolean = false) {
+fun CardScore(meta: MetaInfo?, modifier: Modifier = Modifier, compact: Boolean = false) {
     val shown = rememberCardScore(meta) ?: return
-    val style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold)
-    Box(
+    StarRating(
+        shown,
         modifier
             // A rounded fill, not a clip layer per card, as the tiles' other badges.
             .background(com.tmplayer.ui.components.TileBadgeFill, CircleShape)
-            .padding(horizontal = if (compact) 6.dp else 8.dp, vertical = 3.dp),
-    ) {
-        ScoreItem(shown, style, ink = Color.White, logoHeight = if (compact) 11.dp else 12.dp, gap = 4.dp, markless = markless)
-    }
-}
-
-@Composable
-private fun ScoreItem(
-    score: MetaScore,
-    style: androidx.compose.ui.text.TextStyle,
-    ink: Color = Tone.text,
-    logoHeight: Dp = LOGO_HEIGHT,
-    gap: Dp = 6.dp,
-    /** No site mark or name, a star and the figure: for a tile too narrow for both (the television's Compact cover size). */
-    markless: Boolean = false,
-) {
-    val s = LocalStrings.current
-    val site = scoreSiteName(score.source)
-    val whole = score.value.roundToInt()
-    val percent = score.source == ScoreSource.RottenTomatoes || score.source == ScoreSource.AniList
-    val value = when {
-        // percent() rounds down, so half a point more keeps 29 from coming out as 28.
-        percent -> s.formatter.percent((whole + 0.5) / 100.0)
-        score.outOfHundred -> s.formatter.number(whole)
-        else -> s.formatter.decimal(score.value, 1)
-    }
-    val spoken = when {
-        percent -> s.metadataScorePerCent(site = site, score = s.formatter.number(whole))
-        score.outOfHundred -> s.metadataScoreOutOfHundred(site = site, score = value)
-        else -> s.metadataScoreOutOfTen(site = site, score = value)
-    }
-    Row(
-        Modifier.semantics(mergeDescendants = true) { contentDescription = spoken },
-        horizontalArrangement = Arrangement.spacedBy(gap),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val logo = scoreLogo(score)
-        if (markless) {
-            Icon(com.tmplayer.ui.icons.TmIcons.Star, contentDescription = null, tint = Tone.accent, modifier = Modifier.size(logoHeight))
-        } else if (logo != null) {
-            Image(
-                logo,
-                contentDescription = null,
-                modifier = Modifier.height(logoHeight * TMDB_SHARE)
-                    .aspectRatio(logo.viewportWidth / logo.viewportHeight),
-            )
-        } else {
-            Text(site, style = style, color = if (ink == Tone.text) Tone.muted else ink.copy(alpha = 0.8f), maxLines = 1)
-        }
-        Text(value, style = style, color = ink, maxLines = 1)
-    }
+            .padding(horizontal = if (compact) Space.X1 else Space.X2, vertical = Space.X1),
+        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+        ink = Color.White,
+    )
 }
 
 /** Brand names stay as the sites write them, in every language. */
@@ -326,17 +324,9 @@ private fun scoreSiteName(source: ScoreSource): String = when (source) {
     ScoreSource.TvMaze -> "TVmaze"
 }
 
-private fun scoreLogo(score: MetaScore): ImageVector? =
-    if (score.source == ScoreSource.Tmdb) com.tmplayer.ui.about.TmdbLogo else null
-
 /** How long a show's page holds its first paint for the anime episode guide (T11), before it lists what it has. */
 private const val ANIME_GUIDE_WAIT_MS = 2_500L
 
-private val LOGO_HEIGHT: Dp = 16.dp
-
-/** TMDB's mark is a long wordmark; at this share of the others' height its letters stand as tall as the text's. */
-private const val TMDB_SHARE = 11f / 16f
-private val SCORE_GAP: Dp = 14.dp
 
 // ---- the trailer ------------------------------------------------------------------------------
 
@@ -470,6 +460,7 @@ fun TrailerPill(onClick: () -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier
             .height(if (tv) 48.dp else 40.dp)
+            .pressScale(interactions, Micro.PillPressScale)
             .clip(CircleShape)
             .background(if (focused) Tone.focusFill else Color.Transparent)
             .border(1.dp, if (focused) Color.Transparent else Tone.muted.copy(alpha = 0.6f), CircleShape)
@@ -496,31 +487,31 @@ private fun Modifier.onceOnScreen(seen: Boolean, onSeen: () -> Unit): Modifier =
 @Composable
 fun MetaCastRow(cast: List<MetaPerson>, modifier: Modifier = Modifier, contentPadding: PaddingValues = PaddingValues(0.dp)) {
     if (cast.isEmpty()) return
+    val people = remember(cast) { cast.onePerName() }
     val s = LocalStrings.current
     val tv = !isTouch()
     var seen by remember { mutableStateOf(false) }
     Column(modifier.onceOnScreen(seen) { seen = true }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(s.metadataCast, style = MaterialTheme.typography.titleSmall, color = Tone.text, modifier = Modifier.padding(contentPadding.startOnly()))
-        LazyRow(
-            // Under a remote the first face is the row's left edge: Left there stays put.
-            modifier = if (tv) {
-                Modifier.focusProperties {
-                    exit = { if (it == FocusDirection.Left) FocusRequester.Cancel else FocusRequester.Default }
-                }.focusGroup()
-            } else {
-                Modifier
-            },
-            horizontalArrangement = Arrangement.spacedBy(if (tv) 12.dp else 8.dp),
-            // Room for a focused face to grow without its edge being cut off.
-            contentPadding = PaddingValues(
-                start = contentPadding.startOnly().calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) + if (tv) 6.dp else 0.dp,
-                end = 6.dp,
-                top = if (tv) 6.dp else 0.dp,
-                bottom = if (tv) 6.dp else 0.dp,
-            ),
-        ) {
-            items(cast) { person -> PersonCard(person, loadPhoto = seen) }
-        }
+        val room = rememberGlideRoom()
+        EdgeStep(start = room, end = room + 6.dp, enabled = room > 0.dp) { StepList { stepState ->
+            LazyRow(
+                // Under a remote the first face is the row's left edge: Left there stays put.
+                modifier = if (tv) {
+                    Modifier.focusProperties {
+                        exit = { if (it == FocusDirection.Left) FocusRequester.Cancel else FocusRequester.Default }
+                    }.focusGroup()
+                } else {
+                    Modifier
+                }.glideJumps(horizontal = true).overhang(room),
+                horizontalArrangement = Arrangement.spacedBy(if (tv) 12.dp else 8.dp),
+                // Room for a focused face to grow without its edge being cut off.
+                contentPadding = posterRowPadding(contentPadding, tv, room),
+                state = stepState,
+            ) {
+                items(people) { person -> PersonCard(person, loadPhoto = seen) }
+            }
+        } }
     }
 }
 
@@ -567,6 +558,7 @@ private fun PersonCard(person: MetaPerson, loadPhoto: Boolean) {
         Modifier
             .width(face + 16.dp)
             // A face is small in a row; a press shows it large, with the name and the part.
+            .pressScale(interactions, Micro.PillPressScale)
             .clickable(
                 interactionSource = interactions,
                 indication = if (tv) null else androidx.compose.foundation.LocalIndication.current,
@@ -587,22 +579,18 @@ private fun PersonCard(person: MetaPerson, loadPhoto: Boolean) {
             Text(initials(person.name), style = MaterialTheme.typography.titleMedium, color = Tone.muted)
             if (loadPhoto) MetaPicture(person.photoUrl, Modifier.fillMaxSize(), maxWidth = FACE_PIXELS)
         }
-        Text(
+        com.tmplayer.ui.components.WholeWordsText(
             person.name,
+            width = face + 16.dp,
             style = MaterialTheme.typography.labelMedium,
             color = if (focused) Tone.accent else Tone.text,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
         )
         if (person.role.isNotBlank()) {
-            Text(
+            com.tmplayer.ui.components.WholeWordsText(
                 person.role,
+                width = face + 16.dp,
                 style = MaterialTheme.typography.bodySmall,
                 color = Tone.muted,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
             )
         }
     }
@@ -647,18 +635,20 @@ private fun PersonEnlarged(person: MetaPerson, onClose: () -> Unit) {
             }
             val interactions = remember { MutableInteractionSource() }
             val focused by interactions.collectIsFocusVisibleAsState()
-            com.tmplayer.ui.components.IconTip(
+            if (tv) {
+                com.tmplayer.ui.components.CloseButton(onClose, Modifier.align(Alignment.TopEnd).padding(32.dp).focusRequester(close))
+            } else com.tmplayer.ui.components.IconTip(
                 LocalStrings.current.commonClose,
-                Modifier.align(Alignment.TopEnd).padding(if (tv) 32.dp else 16.dp),
+                Modifier.align(Alignment.TopEnd).padding(16.dp),
                 side = com.tmplayer.ui.components.TipSide.Below,
             ) {
                 Box(
                     Modifier
-                        .size(if (tv) 48.dp else 40.dp)
+                        .size(40.dp)
+                        .pressScale(interactions)
                         .clip(CircleShape)
                         .background(if (focused) Tone.focusFill else Color.White.copy(alpha = 0.15f))
-                        .focusRequester(close)
-                        .clickable(interactionSource = interactions, indication = if (tv) null else androidx.compose.foundation.LocalIndication.current, onClick = onClose),
+                        .clickable(interactionSource = interactions, indication = androidx.compose.foundation.LocalIndication.current, onClick = onClose),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -723,7 +713,7 @@ fun MoreLikeThisRow(
                 if (back.done) return@LaunchedEffect
                 val placed = if (tv) runCatching { returnFocus.requestFocus() }.isSuccess else true
                 if (placed && back.claim()) {
-                    val _ = runCatching { returnView.bringIntoView() }
+                    val _ = runCatchingInterruptible { returnView.bringIntoView() }
                     return@LaunchedEffect
                 }
             }
@@ -731,28 +721,27 @@ fun MoreLikeThisRow(
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(s.metadataMoreLikeThis, style = MaterialTheme.typography.titleSmall, color = Tone.text, modifier = Modifier.padding(contentPadding.startOnly()))
-        LazyRow(
-            state = rowState,
-            horizontalArrangement = Arrangement.spacedBy(if (tv) 12.dp else 8.dp),
-            contentPadding = PaddingValues(
-                start = contentPadding.startOnly().calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) + if (tv) 6.dp else 0.dp,
-                end = 6.dp,
-                top = if (tv) 6.dp else 0.dp,
-                bottom = if (tv) 6.dp else 0.dp,
-            ),
-        ) {
-            items(titles, key = { it.item.id }) { known ->
-                KnownPoster(
-                    known,
-                    onClick = { onOpen(known.item) },
-                    modifier = if (known.item.id == returnId) {
-                        Modifier.focusRequester(returnFocus).bringIntoViewRequester(returnView)
-                    } else {
-                        Modifier
-                    },
-                )
+        val room = rememberGlideRoom()
+        EdgeStep(start = room, end = room + 6.dp, enabled = room > 0.dp) { StepList(rowState) {
+            LazyRow(
+                modifier = Modifier.glideJumps(horizontal = true).overhang(room),
+                state = rowState,
+                horizontalArrangement = Arrangement.spacedBy(if (tv) 12.dp else 8.dp),
+                contentPadding = posterRowPadding(contentPadding, tv, room),
+            ) {
+                items(titles, key = { it.item.id }) { known ->
+                    KnownPoster(
+                        known,
+                        onClick = { onOpen(known.item) },
+                        modifier = if (known.item.id == returnId) {
+                            Modifier.focusRequester(returnFocus).bringIntoViewRequester(returnView)
+                        } else {
+                            Modifier
+                        },
+                    )
+                }
             }
-        }
+        } }
     }
 }
 
@@ -768,6 +757,7 @@ private fun KnownPoster(known: KnownTitle, onClick: () -> Unit, modifier: Modifi
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
+                .pressScale(interactions, Micro.PillPressScale)
                 .clip(shape)
                 .background(Tone.surfaceHigh)
                 .focusEdge(focused, shape)
@@ -790,6 +780,20 @@ private fun KnownPoster(known: KnownTitle, onClick: () -> Unit, modifier: Modifi
 
 private fun PaddingValues.startOnly(): PaddingValues =
     PaddingValues(start = calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr))
+
+/**
+ * The content padding of a row of faces or posters: the caller's start, on a television the space a
+ * focused tile grows into, and the glide's [room], which [overhang] takes back.
+ */
+private fun posterRowPadding(contentPadding: PaddingValues, tv: Boolean, room: Dp): PaddingValues {
+    val grow = if (tv) 6.dp else 0.dp
+    return PaddingValues(
+        start = contentPadding.startOnly().calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) + grow + room,
+        end = 6.dp + room,
+        top = grow,
+        bottom = grow,
+    )
+}
 
 private val FACE: Dp = 72.dp
 private val FACE_TV: Dp = 88.dp

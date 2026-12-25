@@ -253,6 +253,26 @@ object ResumeRules {
     const val END_FRACTION = 0.08
     const val WATCHED_FRACTION = 0.90
 
+    /** Timed credits that begin before this much of the video are taken for a wrong time. */
+    const val CREDITS_FLOOR = 0.75
+
+    /** Going on to the next episode from here says this one is done with. */
+    const val MOVING_ON_FRACTION = 0.80
+
+    /**
+     * Whether the viewer is done with a video at [positionMs]: it [ended], or it is at
+     * [WATCHED_FRACTION], or past timed credits that begin no earlier than [CREDITS_FLOOR], or
+     * [movingOn] to the next episode from [MOVING_ON_FRACTION]. The caller passes the message's own
+     * length where the player has none, and never asks for a video missing a piece.
+     */
+    fun finished(positionMs: Long, durationMs: Long, creditsAtMs: Long?, ended: Boolean, movingOn: Boolean): Boolean {
+        if (ended) return true
+        if (durationMs <= 0) return false
+        if (watched(positionMs, durationMs)) return true
+        if (creditsAtMs != null && creditsAtMs >= durationMs * CREDITS_FLOOR && positionMs >= creditsAtMs) return true
+        return movingOn && positionMs >= durationMs * MOVING_ON_FRACTION
+    }
+
     /** Whether [positionMs] is a resume point worth writing down. */
     fun keeps(positionMs: Long, durationMs: Long): Boolean {
         if (positionMs < MIN_POSITION_MS) return false
@@ -274,4 +294,85 @@ object ResumeRules {
     /** Whether playback at [positionMs] has seen enough of the video to call it watched. */
     fun watched(positionMs: Long, durationMs: Long): Boolean =
         durationMs > 0 && positionMs >= durationMs * WATCHED_FRACTION
+}
+
+/**
+ * Gone means gone (TG-A stage 2): whatever wrote a place, it is not shown, merged or taken in when
+ * it is no newer than the viewer's removal of it, or than the video's watched mark. One rule for
+ * the readers here and the sync. A place saved after either is a rewatch, and stays.
+ */
+object ContinueRules {
+    fun closed(updatedAt: Long, markedAt: Long?, removedAt: Long?): Boolean =
+        (removedAt != null && updatedAt <= removedAt) || (markedAt != null && updatedAt <= markedAt)
+
+    /** [records] still open, given when each video was marked watched and removed, by "chat_message". */
+    fun open(records: List<ResumeRecord>, marks: Map<String, Long>, removals: Map<String, Long>): List<ResumeRecord> =
+        records.filter {
+            val key = "${it.chatId}_${it.messageId}"
+            !closed(it.updatedAt, marks[key], removals[key])
+        }
+}
+
+/**
+ * That the video on screen was finished here. While it [holds], a save forgets the place and writes
+ * none: the hand over to the next episode, a close or a last tick must not undo the finish. A save
+ * from further back than where it was noted (a seek back, Watch again) lets go of it. One per video.
+ */
+class FinishedHere(private val clock: () -> Long) {
+    private var from = -1L
+
+    /** This viewing forgot its place: the next one it keeps begins a viewing of its own. */
+    private var spent = false
+
+    /** When this finish's removal was noted: the forgets after it are repeats until a place is kept again. */
+    private var notedAt: Long? = null
+
+    /** Null for the first forget of a finish, which this counts as made; for a repeat, when that was. */
+    fun forgetAgain(): Long? = notedAt.also { if (it == null) notedAt = clock() }
+
+    /**
+     * When the viewing on screen began: the opening, Watch again, or keeping a place again after a
+     * finish (a seek back). A removal made after this keeps the viewing's later saves out.
+     */
+    var sessionAt = clock()
+        private set
+
+    fun note(positionMs: Long) {
+        from = positionMs.coerceAtLeast(0L)
+    }
+
+    /** A place was forgotten by this viewing itself (a finish, Start over). */
+    fun spend() {
+        spent = true
+    }
+
+    /** The [sessionAt] for a save about to be made, which [forgets] the place or keeps it. */
+    fun sessionFor(forgets: Boolean): Long {
+        if (!forgets) notedAt = null
+        if (forgets) {
+            spent = true
+        } else if (spent) {
+            spent = false
+            sessionAt = clock()
+        }
+        return sessionAt
+    }
+
+    /** A new video, or Watch again: nothing finished, a viewing that begins now. */
+    fun clear() {
+        notedAt = null
+        from = -1L
+        spent = false
+        sessionAt = clock()
+    }
+
+    fun holds(positionMs: Long): Boolean {
+        if (from >= 0 && positionMs < from - SEEK_BACK_MS) from = -1L
+        return from >= 0
+    }
+
+    private companion object {
+        /** A player's place can step back this far without anybody seeking. */
+        const val SEEK_BACK_MS = 5_000L
+    }
 }

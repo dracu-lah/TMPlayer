@@ -366,7 +366,7 @@ class DownloadsTabBarTest {
     @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-night-xhdpi")
     fun `the banner stands above the bar, not over it`() {
         offlineBannerBarShow(1f)
-        val banner = rule.onNodeWithText(L.commonRetry).getUnclippedBoundsInRoot()
+        val banner = rule.onNodeWithText(L.commonTryAgain).getUnclippedBoundsInRoot()
         val chatsButton = rule.onNodeWithText(L.browseTabChats).getUnclippedBoundsInRoot()
         assertTrue("Try again ends above the bar's captions: $banner vs $chatsButton", banner.bottom <= chatsButton.top)
     }
@@ -384,7 +384,7 @@ class DownloadsTabBarTest {
         // The bar's own button asks for the page too, and is not the banner's.
         words[1 - banners].performClick()
         assertEquals(2, downloads)
-        rule.onNodeWithText(L.commonRetry).assertIsDisplayed()
+        rule.onNodeWithText(L.commonTryAgain).assertIsDisplayed()
     }
 
     @Test
@@ -392,7 +392,7 @@ class DownloadsTabBarTest {
     fun `at 2 point 0 font the banner still stands above a tappable bar`() {
         offlineBannerBarShow(2f)
         rule.onNodeWithText(L.stateOffline).assertIsDisplayed()
-        val banner = rule.onNodeWithText(L.commonRetry).getUnclippedBoundsInRoot()
+        val banner = rule.onNodeWithText(L.commonTryAgain).getUnclippedBoundsInRoot()
         val chatsButton = rule.onNodeWithContentDescription(L.browseTabChats).getUnclippedBoundsInRoot()
         assertTrue("$banner vs $chatsButton", banner.bottom <= chatsButton.top)
         rule.onNodeWithContentDescription(L.browseTabChats).performClick()

@@ -37,8 +37,14 @@ import kotlinx.coroutines.launch
  * the room the list keeps under the focused row (the television's Settings pane, above its strip):
  * the top comes back only while the row and that room both fit on the first screen.
  */
-fun Modifier.keepTopInSight(state: LazyListState, enabled: Boolean = true, footRoom: Dp = 0.dp): Modifier =
-    if (!enabled) this else keepTopInSight(TopLink(state, footRoom))
+fun Modifier.keepTopInSight(
+    state: LazyListState,
+    enabled: Boolean = true,
+    footRoom: Dp = 0.dp,
+    /** The focused row's own place, for a list that keeps a [footRoom] under it; null when it cannot say. */
+    focusedRow: () -> LayoutCoordinates? = { null },
+): Modifier =
+    if (!enabled) this else keepTopInSight(TopLink(state, footRoom, focusedRow))
 
 /** [keepTopInSight] for a grid. */
 fun Modifier.keepTopInSight(state: LazyGridState, enabled: Boolean = true): Modifier =
@@ -54,7 +60,7 @@ fun Modifier.keepTopInSight(state: LazyGridState, enabled: Boolean = true): Modi
 private fun Modifier.keepTopInSight(link: TopLink): Modifier = this then KeepTopElement(link)
 
 /** Names the list's state; equal for the same state. */
-private class TopLink(val state: Any, val footRoom: Dp = 0.dp) {
+private class TopLink(val state: Any, val footRoom: Dp = 0.dp, val row: () -> LayoutCoordinates? = { null }) {
     override fun equals(other: Any?): Boolean = other is TopLink && other.state === state && other.footRoom == footRoom
 
     override fun hashCode(): Int = state.hashCode() * 31 + footRoom.hashCode()
@@ -125,8 +131,12 @@ private class KeepTopNode(private var link: TopLink) :
         if (firstIndex() != 0 || offset == 0) return
         if (job?.isActive == true) return
         // Where the focused row's foot would be with the list at its top.
-        val top = list.localPositionOf(from, focused.topLeft).y
-        val foot = top + focused.height + offset
+        // Where the row really is, when the list can say: the place passed up by its own scroll is where the row
+        // would have gone, not where a list at its end stopped, and going by it took the last row off the screen
+        // (Sign out of Telegram, Settings' Account page, 2026-12-23).
+        val row = link.row()?.takeIf { it.isAttached }
+        val top = if (row != null) list.localPositionOf(row, Offset.Zero).y else list.localPositionOf(from, focused.topLeft).y
+        val foot = top + (row?.size?.height?.toFloat() ?: focused.height) + offset
         val room = with(requireDensity()) { link.footRoom.toPx() }
         if (foot + room <= list.size.height) job = coroutineScope.launch { scrollToTop() }
     }

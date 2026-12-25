@@ -1,16 +1,20 @@
+import { finish, step } from './ui/startLoader'
+import { RefreshIcon } from '@hugeicons/core-free-icons'
 import { onGlobal } from './ui/globalInput'
+import { enterPage } from './ui/pageEnter'
 import { createEffect, createMemo, createSignal, ErrorBoundary, lazy, Match, on, onCleanup, onMount, Show, Switch, type Component, type ParentProps } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import { A, Route, Router, useLocation, useNavigate } from '@solidjs/router'
-import { api, errorText, sessionHere, useHere } from './tg/rpc'
+import { api, errorText, onUpgrades, sessionHere, useHere } from './tg/rpc'
 import { linkLine, online, unreachable, watchReach } from './net'
 import { back, entryState, me, sessionEndedElsewhere, setMe } from './session'
 import { closeTopLayer, locked, picker, shieldPage } from './accounts'
 import { holdClose, openModal } from './ui/confirmCore'
-import { afterSessionRead, attachSignedIn, cleanStaleProfiles, sessionUnreadable, showCarriedNotice } from './accountFlows'
+import { afterSessionRead, attachSignedIn, cleanStaleProfiles, pinResetting, sessionUnreadable, showCarriedNotice } from './accountFlows'
 import { loadSubmaker } from './submakerBase'
-import { chatsGated as gated, loadSettings, setChatsGateWaived } from './store'
+import { chatsGated as gated, followUpgrades, loadSettings, setChatsGateWaived } from './store'
 import { openSync, stopSync } from './sync'
+import { followFolders } from './screens/followFolders'
 import { SyncConflictAsk } from './ui/SyncConflict'
 import { form, holdForm } from './form'
 import { Home } from './screens/Home'
@@ -32,6 +36,7 @@ import { t } from './i18n'
 import { saveData } from './ui/saveData'
 import { focusTarget, pageName, pageTitle } from './ui/pageTitle'
 import { PAGE_TITLES, pageFor } from './ui/settingsMap'
+import { Icon } from './ui/Icon'
 
 // Home comes with the first load. Sign in (with its QR code), the watch page (with the player and
 // its remuxer) and the other pages load when needed; once signed in they are fetched while idle.
@@ -54,13 +59,15 @@ const Chat = lazy(loadChat)
 const ChatInfo = lazy(loadChatInfo)
 const Search = lazy(loadSearch)
 const Recent = lazy(loadRecent)
+const loadFolder = () => import('./screens/Folder').then((m) => ({ default: m.Folder }))
+const Folder = lazy(loadFolder)
 const Settings = lazy(loadSettingsPage)
 const Detail = lazy(loadDetail)
 const AddChats = lazy(loadAddChats)
 const Downloads = lazy(() => import('./screens/Downloads').then((m) => ({ default: m.Downloads })))
 const Favourites = lazy(() => loadLibrary().then((m) => ({ default: m.Favourites })))
 const HistoryPage = lazy(() => loadLibrary().then((m) => ({ default: m.HistoryPage })))
-const later = [loadChats, loadChat, loadChatInfo, loadSearch, loadRecent, loadSettingsPage, loadDetail, loadWatch, loadAddChats]
+const later = [loadChats, loadChat, loadChatInfo, loadSearch, loadRecent, loadFolder, loadSettingsPage, loadDetail, loadWatch, loadAddChats]
 // The TV layout's remote, bar and carousel (plan 8.5): only fetched in the TV form.
 const loadTv = () => import('./tv')
 const TvKeys = lazy(() => loadTv().then((m) => ({ default: m.TvKeys })))
@@ -68,14 +75,14 @@ const TvBar = lazy(() => loadTv().then((m) => ({ default: m.TvBar })))
 // "Who's watching?" (HX88): only fetched where a browser has profiles to choose from. Until it is in
 // (or when it cannot come, offline) an opaque cover stands in its place, so a locked profile's
 // screens never show under it.
-const [ProfilesView, setProfilesView] = createSignal<Component | null>(null)
+const [profilesModule, setProfilesModule] = createSignal<typeof import('./ui/Profiles') | null>(null)
 const [profilesFailed, setProfilesFailed] = createSignal(false)
 let profilesAsked = false
 function loadProfiles() {
     if (profilesAsked) return
     profilesAsked = true
     import('./ui/Profiles').then(
-        (m) => setProfilesView(() => m.Profiles),
+        (m) => setProfilesModule(() => m),
         () => setProfilesFailed(true),
     )
 }
@@ -95,6 +102,7 @@ function LockCover() {
                 <p role="alert">{t('accounts.cover_failed')}</p>
                 {/* A reload starts on the picker again: nothing unlocked rides along. */}
                 <button class="primary" type="button" ref={(el) => queueMicrotask(() => el.focus())} onClick={() => location.reload()}>
+                    <Icon icon={RefreshIcon} size={18} />
                     {t('common.try_again')}
                 </button>
             </Show>
@@ -132,6 +140,7 @@ function Shell(props: ParentProps) {
         try {
             // At launch with profiles to choose from, the session is read once one is chosen (rpc.openSession).
             const [user] = await Promise.all([api.me(), loadSettings(), loadSubmaker()])
+            step('session')
             const next = await afterSessionRead(user)
             if (next === 'leaving') return
             if (next === 'signedOut') return void setMe(null)
@@ -171,7 +180,10 @@ function Shell(props: ParentProps) {
         // The other pages are fetched ahead when the line has room; on Save-Data each is fetched when it opens (ui/saveData.ts).
         if (user && !saveData()) idle(() => later.forEach((load) => load().catch(() => {})))
         // Sync across my devices: what was kept is read, and a sync follows if the viewer turned it on.
-        if (user) openSync()
+        // Folders added whole: what joined or left them since the last visit.
+        if (user) (openSync(), void followFolders())
+        // A group upgraded to a supergroup: what was chosen for it follows to the new id.
+        if (user) onUpgrades((links) => void followUpgrades(links, user.id))
     })
     // Every other page, not only the one after signing in: a visitor already signed in who never
     // chose (an answer left open before choosing was required) meets the gate on their next visit.
@@ -194,6 +206,12 @@ function Shell(props: ParentProps) {
         scheduleTrim()
     })
 
+    // The start's loader fills and goes as soon as something is there to see under it (SL-1): the
+    // session is known, or a screen that does not wait for it is up.
+    createEffect(() => {
+        if (error() || me() !== undefined || picker() || sessionHere() === 'elsewhere' || location.pathname.startsWith('/watch/')) finish()
+    })
+
     const signedIn = () => me() && location.pathname !== '/signin'
     const playing = () => location.pathname.startsWith('/watch/')
     // A video's page is a page of its own over everything, as the apps' detail is: no bar under it.
@@ -214,7 +232,7 @@ function Shell(props: ParentProps) {
         onCleanup(off)
     })
     // The picker's code, the first time it is wanted (at launch, from the menu, or locking again).
-    createEffect(() => picker() && loadProfiles())
+    createEffect(() => (picker() || pinResetting()) && loadProfiles())
     // Locked (HX88): the rest of the page is inert and hidden, and the player closes, so its streams,
     // decoders and sound go (accounts.ts stopped its media and kept its place first).
     createEffect(() => shieldPage(locked()))
@@ -260,8 +278,9 @@ function Shell(props: ParentProps) {
     createEffect(
         on(
             () => location.pathname,
-            () => {
+            (to, from) => {
                 if (firstRoute) return void (firstRoute = false)
+                if (!playing()) requestAnimationFrame(() => enterPage(from ?? '', to))
                 // The TV's remote walk is tv/focus.ts; the player has its own keys; a locked profile shows the picker.
                 if (form() === 'tv' || playing() || locked() || picker()) return
                 settleFocus()
@@ -282,7 +301,7 @@ function Shell(props: ParentProps) {
                 <Match when={error()}>
                     <div class="boot">
                         <p class="error" role="alert">{error()}</p>
-                        <button class="primary" onClick={() => window.location.reload()}>{t('common.try_again')}</button>
+                        <button class="primary" onClick={() => window.location.reload()}><Icon icon={RefreshIcon} size={18} />{t('common.try_again')}</button>
                     </div>
                 </Match>
                 <Match when={me() === null && location.pathname === '/signin'}>
@@ -300,7 +319,7 @@ function Shell(props: ParentProps) {
                             fallback={(e, reset) => (
                                 <div class="boot">
                                     <p class="error" role="alert">{errorText(e)}</p>
-                                    <button class="primary" onClick={reset}>{t('common.try_again')}</button>
+                                    <button class="primary" onClick={reset}><Icon icon={RefreshIcon} size={18} />{t('common.try_again')}</button>
                                 </div>
                             )}
                         >
@@ -322,8 +341,14 @@ function Shell(props: ParentProps) {
                 </Show>
             </Show>
             <Show when={picker()}>
-                <Show when={ProfilesView()} fallback={<LockCover />}>
-                    {(View) => <Dynamic component={View()} />}
+                <Show when={profilesModule()} fallback={<LockCover />}>
+                    {(m) => <Dynamic component={m().Profiles} />}
+                </Show>
+            </Show>
+            {/* A forgotten PIN: over the empty first frame, nothing of the profile behind it. */}
+            <Show when={pinResetting()}>
+                <Show when={profilesModule()} fallback={<LockCover />}>
+                    {(m) => <Dynamic component={m().PinReset} />}
                 </Show>
             </Show>
             <Toaster />
@@ -352,6 +377,7 @@ export function App() {
             <Route path="/" component={Home} />
             <Route path="/signin" component={SignIn} />
             <Route path="/chats" component={Chats} />
+            <Route path="/folder/:id" component={Folder} />
             <Route path="/chat/:chatId" component={Chat} />
             <Route path="/chat/:chatId/info" component={ChatInfo} />
             <Route path="/search" component={Search} />
@@ -383,7 +409,7 @@ function NotFound() {
 function OtherTab() {
     return (
         <div class="other-tab" role="alertdialog" aria-labelledby="other-tab-title">
-            <img class="boot-mark" src="/icon.svg" alt="" width="64" height="64" />
+            <img class="boot-mark" src="/mark.svg" alt="" width="64" height="64" />
             <h1 id="other-tab-title">{t('web.other_tab_title')}</h1>
             <p class="muted">{t('web.other_tab_body')}</p>
             {/* An alert dialog takes the keyboard: Enter on its one button works at once. */}
@@ -392,13 +418,9 @@ function OtherTab() {
     )
 }
 
-/** The first frame while the session is checked: the logo mark, as index.html paints it. */
+/** Nothing while the session is checked: index.html's start loader is over the page (ui/startLoader.ts). */
 function Boot() {
-    return (
-        <div class="boot">
-            <div class="loader" role="progressbar" aria-label="TMPlayer" />
-        </div>
-    )
+    return null
 }
 
 /**

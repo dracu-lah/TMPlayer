@@ -202,6 +202,18 @@ class AddChatsTvKeysTest {
     }
 
     @Test
+    fun `the All chats card stands apart from the Saved Messages card under it`() {
+        val model = AddChatsViewModel(counts = null, write = {})
+        val activity = open(model, chats = CHATS)
+        val cards = nodes(activity).filter { it.config.getOrNull(SemanticsActions.OnClick) != null }
+        val all = cards.first { words(it).contains("All chats") }.boundsInRoot
+        val saved = cards.first { words(it).contains("Saved Messages") }.boundsInRoot
+        val gap = (saved.top - all.bottom) / activity.resources.displayMetrics.density
+        assertTrue("the two cards are ${gap}dp apart", gap >= 12f)
+        model.stop()
+    }
+
+    @Test
     fun `a held Down speeds up`() {
         val model = AddChatsViewModel(counts = Counts, write = {}, countsRest = false)
         val activity = open(model, chats = CHATS)
@@ -411,10 +423,11 @@ class AddChatsTvKeysTest {
         // Up from the first row is the folder's one button.
         settle(activity)
         press(activity, KeyEvent.KEYCODE_DPAD_UP)
-        assertEquals(listOf("Add these 5 chats"), focusedWords(activity))
+        assertEquals(listOf("Whole folder", "5 chats. New ones are added too."), focusedWords(activity))
         press(activity, KeyEvent.KEYCODE_DPAD_CENTER)
-        assertEquals(setOf(100L, 2_003L, 2_004L, 2_005L, 3_001L, 3_002L), model.state.value.ticked)
-        assertEquals(listOf("Remove these 5 chats"), focusedWords(activity))
+        assertEquals(setOf(100L, 2_003L, 2_004L, 2_005L, 3_001L, 3_002L), model.state.value.chosen)
+        assertEquals("shown ticked, not picked", setOf(100L), model.state.value.ticked)
+        assertEquals(listOf("Whole folder", "5 chats. New ones are added too."), focusedWords(activity))
         // The button hands Back to the rail like a row does.
         activity.onBackPressedDispatcher.onBackPressed()
         idle()
@@ -422,7 +435,7 @@ class AddChatsTvKeysTest {
         press(activity, KeyEvent.KEYCODE_DPAD_RIGHT)
         press(activity, KeyEvent.KEYCODE_DPAD_UP)
         press(activity, KeyEvent.KEYCODE_DPAD_CENTER)
-        assertEquals("the second press takes them out again, Saved Messages stays", setOf(100L), model.state.value.ticked)
+        assertEquals("the second press takes them out again, Saved Messages stays", setOf(100L), model.state.value.chosen)
         model.stop()
     }
 

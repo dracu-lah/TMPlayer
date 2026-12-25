@@ -59,6 +59,20 @@ data class ChatSummary(
      * folder in turn rather than reading it off the chat, for the reason [folderMembership] gives.
      */
     val folderIds: List<Int> = emptyList(),
+    /** A channel this account created, as Telegram says: My channels lists these first. */
+    val isOwned: Boolean = false,
+    /** A channel Telegram marks 18+: My channels leaves it out unless 18+ pictures are shown. */
+    val isSensitive: Boolean = false,
+    /**
+     * False for a row remembered from before [isSensitive] was kept ([ChatSnapshot]), until
+     * Telegram has been asked about it again: My channels leaves it out meanwhile.
+     */
+    val sensitiveKnown: Boolean = true,
+    /**
+     * Telegram's 640 px photo, for a tile drawn well over the 160 px of [photoFileId]; 0 with
+     * none. Never stored: a remembered row has the small one until the live list arrives.
+     */
+    val bigPhotoFileId: Int = 0,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -66,12 +80,16 @@ data class ChatSummary(
         return id == other.id &&
             title == other.title &&
             photoFileId == other.photoFileId &&
+            bigPhotoFileId == other.bigPhotoFileId &&
             kind == other.kind &&
             isPinned == other.isPinned &&
             isArchived == other.isArchived &&
             unreadCount == other.unreadCount &&
             isMuted == other.isMuted &&
             folderIds == other.folderIds &&
+            isOwned == other.isOwned &&
+            isSensitive == other.isSensitive &&
+            sensitiveKnown == other.sensitiveKnown &&
             miniThumbnail.contentEquals(other.miniThumbnail)
     }
 
@@ -79,12 +97,15 @@ data class ChatSummary(
         var result = id.hashCode()
         result = 31 * result + title.hashCode()
         result = 31 * result + photoFileId
+        result = 31 * result + bigPhotoFileId
         result = 31 * result + kind.hashCode()
         result = 31 * result + isPinned.hashCode()
         result = 31 * result + isArchived.hashCode()
         result = 31 * result + unreadCount
         result = 31 * result + isMuted.hashCode()
         result = 31 * result + folderIds.hashCode()
+        result = 31 * result + isOwned.hashCode()
+        result = 31 * result + isSensitive.hashCode()
         result = 31 * result + (miniThumbnail?.contentHashCode() ?: 0)
         return result
     }
@@ -96,10 +117,11 @@ data class ChatSummary(
  * The rules that decide what is in a folder are deliberately not here. TDLib evaluates them and
  * answers what is in each folder, so this carries only what has to be drawn on a chip: the name,
  * and [icon], the name of the folder's icon in Telegram ("Unread", "Channels", "Groups",
- * "Private", "Bots", "Custom" and the rest), empty when Telegram gave none.
+ * "Private", "Bots", "Custom" and the rest), empty when Telegram gave none. [color] is Telegram's
+ * folder colour, 0 to 6, or -1 for none (only a Premium account can set one).
  */
 @androidx.compose.runtime.Immutable
-data class ChatFolderSummary(val id: Int, val title: String, val icon: String = "")
+data class ChatFolderSummary(val id: Int, val title: String, val icon: String = "", val color: Int = -1)
 
 /**
  * Puts a chat list in the order Telegram itself would draw it.
@@ -131,6 +153,10 @@ data class ChatSync(
     val failure: String? = null,
     val archiveFailure: String? = null,
     val dropped: Int = 0,
+    /** Every chat id listed, main then archive, whether or not it was read (W2). */
+    val listed: List<Long> = emptyList(),
+    /** How many of [listed] came from the main list, for paging it. */
+    val mainListed: Int = 0,
 ) {
     val complete: Boolean get() = failure == null && archiveFailure == null
 
@@ -172,6 +198,8 @@ data class MediaPage(
      * opens: listed apart, so a chat of ZIPs does not read as an empty one.
      */
     val archives: List<ArchiveFile> = emptyList(),
+    /** One of the searches this page asked failed: newer videos than these may be missing. */
+    val partial: Boolean = false,
 )
 
 /**
@@ -191,6 +219,8 @@ data class MediaCursors(
      */
     val photo: Long = 0,
     val photoDone: Boolean = false,
+    /** The old group being read once the chat itself has ended ([ChatTimeline]), 0 while it is the chat. */
+    val older: Long = 0,
 ) {
     val allDone: Boolean get() = videoDone && documentDone && animationDone
 }

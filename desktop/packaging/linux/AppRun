@@ -1,26 +1,4 @@
 #!/bin/sh
 # AppImage entry point: the jpackage launcher finds its runtime and jars relative to itself.
 HERE="$(dirname "$(readlink -f "$0")")"
-if [ -n "${HOME:-}" ]; then
-	CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/TMPlayer"
-	case "$CACHE_DIR" in
-	*\"* | *"
-"*) ;;
-	*)
-		if mkdir -p "$CACHE_DIR" 2>/dev/null && [ -d "$CACHE_DIR" ] && [ -w "$CACHE_DIR" ]; then
-			case " ${_JAVA_OPTIONS:-} " in
-			*" -XX:SharedArchiveFile="*) ;;
-			*)
-				# HotSpot's _JAVA_OPTIONS parser unquotes double-quoted arguments itself.
-				# shellcheck disable=SC2089,SC2090
-				APPCDS_OPTS="-XX:+IgnoreUnrecognizedVMOptions -XX:+AutoCreateSharedArchive \"-XX:SharedArchiveFile=$CACHE_DIR/tmplayer-appcds.jsa\""
-				_JAVA_OPTIONS="${_JAVA_OPTIONS:+$_JAVA_OPTIONS }$APPCDS_OPTS"
-				# shellcheck disable=SC2090
-				export _JAVA_OPTIONS
-				;;
-			esac
-		fi
-		;;
-	esac
-fi
 exec "$HERE/usr/lib/tmplayer/bin/TMPlayer" "$@"

@@ -1,5 +1,12 @@
 package com.tmplayer.ui.components
 
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.WindowInsets
+import com.tmplayer.ui.theme.rememberMotion
+import com.tmplayer.data.Effects
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
@@ -46,6 +53,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -99,7 +107,7 @@ fun rememberPopoverAnchor(): PopoverAnchor = remember { PopoverAnchor() }
  * that opened it ([anchor]) the way the floating bar's profile popover grows out of the picture:
  * the floating surface, hairline and shadow, scaling in from the button's side. No radio buttons:
  * the chosen line is tinted in the accent with a tick at its end, and picking a line applies it
- * and closes the card. A tap outside, or Back, closes it too.
+ * and closes the card. A tap outside, or Back, closes it too; a television also has Close.
  *
  * Drawn where it is called, so call it last in a box that fills the screen.
  */
@@ -136,6 +144,9 @@ fun <T> ChoicePopover(
                 val _ = runCatching { focus.requestFocus() }
             }
         }
+        // A remote's picker ends in Close, as every other one does; a phone's or computer's card is
+        // a menu, closed by a tap outside.
+        if (!isTouch()) CloseButton(onDismiss, Modifier.align(Alignment.End).padding(4.dp))
     }
 }
 
@@ -183,22 +194,29 @@ private fun PopoverCard(
     onDismiss: () -> Unit,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) {
-    val reduced = rememberLessMotion()
+    val window = LocalWindowInfo.current
+    val shown = rememberMotion()
+    val weak = Motion.cheap(Motion.Role.Small)
+    val grows = shown == Effects.Full && !weak
     BackHandler(enabled = open, onBack = onDismiss)
     AnimatedVisibility(
         visible = open,
-        enter = fadeIn(Motion.standard(Motion.Fast)),
-        exit = fadeOut(Motion.standard(Motion.Fast)),
+        enter = fadeIn(Motion.enter(Motion.Role.Fade, shown)),
+        exit = fadeOut(if (weak) snap() else Motion.leave(Motion.Role.Fade, shown)),
     ) {
         Box(
             Modifier
                 .fillMaxSize()
                 .background(FloatingTone.scrim)
-                // Pointer only (see [scrimDismiss]): Esc and Back are the keyboard's way.
-                .scrimDismiss(onDismiss),
+                // Pointer only (see [scrimDismiss]): Esc and Back are the keyboard's way. A leaving
+                // scrim takes nothing: the next click is for what is under it.
+                .then(if (open) Modifier.scrimDismiss(onDismiss) else Modifier),
         )
     }
     var here by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    // The card keeps clear of the status bar and the foot of the screen: a long list of years stood
+    // over the clock on a phone on its side (phone round of build 17). Nothing on a television.
+    val safe = WindowInsets.safeDrawing
     Box(Modifier.fillMaxSize().onGloballyPositioned { here = it }) {
         val origin = remember { mutableStateOf(TransformOrigin(0.5f, 1f)) }
         AnimatedVisibility(
@@ -208,9 +226,12 @@ private fun PopoverCard(
                 val gap = 8.dp.roundToPx()
                 // Never taller than the room less its margins: a long menu (a chat's Sort and
                 // filter) scrolls inside the card rather than running off the screen.
-                val tallest = if (constraints.hasBoundedHeight) (constraints.maxHeight - margin * 2).coerceAtLeast(0) else constraints.maxHeight
-                val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0, maxHeight = tallest))
                 val own = here?.positionInWindow() ?: Offset.Zero
+                val top = (safe.getTop(this) - own.y.roundToInt()).coerceAtLeast(0)
+                val below = window.containerSize.height - (own.y.roundToInt() + constraints.maxHeight)
+                val bottom = (safe.getBottom(this) - below.coerceAtLeast(0)).coerceAtLeast(0)
+                val tallest = if (constraints.hasBoundedHeight) (constraints.maxHeight - top - bottom - margin * 2).coerceAtLeast(0) else constraints.maxHeight
+                val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0, maxHeight = tallest))
                 val button = anchor.bounds?.translate(-own.x, -own.y)
                 val width = constraints.maxWidth
                 val height = constraints.maxHeight
@@ -220,19 +241,20 @@ private fun PopoverCard(
                     room = width to height,
                     margin = margin,
                     gap = gap,
+                    top = top,
+                    bottom = bottom,
                 )
                 origin.value = spot.origin
                 layout(width, height) { placeable.place(spot.offset) }
             },
-            enter = if (reduced) {
-                fadeIn(Motion.standard(0))
+            // Grows out of its button; the way out is a fade and the same little shrink.
+            enter = fadeIn(Motion.enter(Motion.Role.Small, shown)) +
+                if (grows) scaleIn(Motion.enter(Motion.Role.Small, shown), initialScale = Motion.SmallFrom, transformOrigin = origin.value) else EnterTransition.None,
+            exit = if (weak) {
+                ExitTransition.None
             } else {
-                fadeIn(Motion.standard(Motion.Fast)) + scaleIn(Motion.standard(Motion.Normal), initialScale = 0.85f, transformOrigin = origin.value)
-            },
-            exit = if (reduced) {
-                fadeOut(Motion.standard(0))
-            } else {
-                fadeOut(Motion.standard(Motion.Fast)) + scaleOut(Motion.standard(Motion.Fast), targetScale = 0.9f, transformOrigin = origin.value)
+                fadeOut(Motion.leave(Motion.Role.Small, shown)) +
+                    if (grows) scaleOut(Motion.leave(Motion.Role.Small, shown), targetScale = Motion.SmallFrom, transformOrigin = origin.value) else ExitTransition.None
             },
         ) {
             Column(
@@ -264,8 +286,9 @@ fun ChoiceRow(label: String, icon: ImageVector?, chosen: Boolean, modifier: Modi
     val focused by press.collectIsFocusVisibleAsState()
     // A new choice taken is one tick; the one already chosen pressed again is not news.
     val tick = rememberStepTick()
-    val back by animateColorAsState(if (chosen) Tone.accent.copy(alpha = 0.14f) else Color.Transparent, Motion.standard(Motion.Fast), label = "choiceBack")
-    val ink by animateColorAsState(if (chosen) Tone.accent else Tone.text, Motion.standard(Motion.Fast), label = "choiceInk")
+    val shown = rememberMotion()
+    val back by animateColorAsState(if (chosen) Tone.accent.copy(alpha = 0.14f) else Color.Transparent, Motion.enter(Motion.Role.Fade, shown), label = "choiceBack")
+    val ink by animateColorAsState(if (chosen) Tone.accent else Tone.text, Motion.enter(Motion.Role.Fade, shown), label = "choiceInk")
     Row(
         modifier
             .fillMaxWidth()
@@ -274,6 +297,7 @@ fun ChoiceRow(label: String, icon: ImageVector?, chosen: Boolean, modifier: Modi
             .clip(ROW_SHAPE)
             .background(back)
             .focusRing(focused, ROW_SHAPE)
+            // press: the icon inside sinks
             .selectable(selected = chosen, interactionSource = press, indication = ripple(), role = Role.Button, onClick = { if (!chosen) tick(); onClick() })
             .padding(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
@@ -281,7 +305,12 @@ fun ChoiceRow(label: String, icon: ImageVector?, chosen: Boolean, modifier: Modi
     ) {
         if (icon != null) Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp).pressScale(press))
         Text(label, style = MaterialTheme.typography.bodyMedium, color = ink, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        AnimatedVisibility(visible = chosen, enter = fadeIn(Motion.standard(Motion.Fast)) + scaleIn(Motion.standard(Motion.Fast), initialScale = 0.6f), exit = fadeOut(Motion.standard(Motion.Fast))) {
+        AnimatedVisibility(
+            visible = chosen,
+            enter = fadeIn(Motion.enter(Motion.Role.Small, shown)) +
+                if (shown == Effects.Full) scaleIn(Motion.enter(Motion.Role.Small, shown), initialScale = Motion.IconSwapScale) else EnterTransition.None,
+            exit = fadeOut(Motion.leave(Motion.Role.Small, shown)),
+        ) {
             Icon(TmIcons.Check, contentDescription = null, tint = Tone.accent, modifier = Modifier.size(18.dp))
         }
     }
@@ -291,7 +320,8 @@ fun ChoiceRow(label: String, icon: ImageVector?, chosen: Boolean, modifier: Modi
 internal class PopoverSpot(val offset: IntOffset, val origin: TransformOrigin)
 
 /**
- * Places a [card] of the given size in [room]: above the [button] and centred on it, held [margin]
+ * Places a [card] of the given size in [room], out of the [top] and [bottom] of it that the system
+ * draws over: above the [button] and centred on it, held [margin]
  * clear of the edges, or below the button when there is no room above. With no button known, at
  * the foot of the room in the middle.
  */
@@ -301,7 +331,13 @@ internal fun popoverSpot(
     room: Pair<Int, Int>,
     margin: Int,
     gap: Int,
+    top: Int = 0,
+    bottom: Int = 0,
 ): PopoverSpot {
+    if (top != 0 || bottom != 0) {
+        val inner = popoverSpot(button?.translate(0f, -top.toFloat()), card, room.first to room.second - top - bottom, margin, gap)
+        return PopoverSpot(IntOffset(inner.offset.x, inner.offset.y + top), inner.origin)
+    }
     val (w, h) = card
     val (roomW, roomH) = room
     if (button == null) {

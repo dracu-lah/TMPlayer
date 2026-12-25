@@ -1,5 +1,8 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.pressScale
+import com.tmplayer.ui.components.StepList
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -100,39 +103,41 @@ fun TopicTabs(
     val chosenFocus = remember { FocusRequester() }
     LaunchedEffect(chosenAt) { listState.animateScrollToItem((chosenAt - 1).coerceAtLeast(0)) }
 
-    LazyRow(
-        state = listState,
-        modifier = modifier
-            .fillMaxWidth()
-            .semantics { contentDescription = s.gridTopicsLabel }
-            .then(if (tv) Modifier.focusRestorer(chosenFocus) else Modifier),
-        contentPadding = PaddingValues(horizontal = edge),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        item(key = 0) {
-            TopicTab(
-                topic = null,
-                chosen = chosenAt == 0,
-                tv = tv,
-                onClick = { onSelect(0) },
-                modifier = if (chosenAt == 0) Modifier.focusRequester(chosenFocus) else Modifier,
-            )
-        }
-        if (searchable) item(key = "find") { TopicFindField(find, { find = it }, tv) }
-        itemsIndexed(shown, key = { _, topic -> topic.id }) { index, topic ->
-            val chosen = index + lead == chosenAt
-            TopicTab(
-                topic = topic,
-                chosen = chosen,
-                tv = tv,
-                onClick = { onSelect(topic.id) },
-                modifier = if (chosen) Modifier.focusRequester(chosenFocus) else Modifier,
-            )
-        }
-        if (searchable && find.isNotBlank() && shown.none { it.id != bar.selected }) {
-            item(key = "find-none") {
-                Text(s.gridTopicFindNone(find.trim()), style = MaterialTheme.typography.bodyMedium, color = Tone.muted, maxLines = 1)
+    StepList(listState) {
+        LazyRow(
+            state = listState,
+            modifier = modifier
+                .fillMaxWidth()
+                .semantics { contentDescription = s.gridTopicsLabel }
+                .then(if (tv) Modifier.focusRestorer(chosenFocus) else Modifier),
+            contentPadding = PaddingValues(horizontal = edge),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            item(key = 0) {
+                TopicTab(
+                    topic = null,
+                    chosen = chosenAt == 0,
+                    tv = tv,
+                    onClick = { onSelect(0) },
+                    modifier = if (chosenAt == 0) Modifier.focusRequester(chosenFocus) else Modifier,
+                )
+            }
+            if (searchable) item(key = "find") { TopicFindField(find, { find = it }, tv) }
+            itemsIndexed(shown, key = { _, topic -> topic.id }) { index, topic ->
+                val chosen = index + lead == chosenAt
+                TopicTab(
+                    topic = topic,
+                    chosen = chosen,
+                    tv = tv,
+                    onClick = { onSelect(topic.id) },
+                    modifier = if (chosen) Modifier.focusRequester(chosenFocus) else Modifier,
+                )
+            }
+            if (searchable && find.isNotBlank() && shown.none { it.id != bar.selected }) {
+                item(key = "find-none") {
+                    Text(s.gridTopicFindNone(find.trim()), style = MaterialTheme.typography.bodyMedium, color = Tone.muted, maxLines = 1)
+                }
             }
         }
     }
@@ -171,6 +176,7 @@ private fun TopicFindField(value: String, onValue: (String) -> Unit, tv: Boolean
                 if (tv) {
                     Modifier
                         .semantics(mergeDescendants = !editing) { contentDescription = s.gridTopicFind }
+                        .pressScale(interactions, Micro.PillPressScale)
                         .clickable(interactionSource = interactions, indication = null) { editing = true }
                 } else {
                     Modifier.semantics { contentDescription = s.gridTopicFind }
@@ -257,6 +263,7 @@ private fun TopicTab(
                 selected = chosen
                 contentDescription = described
             }
+            .pressScale(interactions, Micro.PillPressScale)
             .clickable(interactionSource = interactions, indication = null, onClick = onClick)
             // A finger's 48 dp round a pill that stays 36 dp: the press lands on the taller box.
             .then(if (tv) Modifier else Modifier.minimumInteractiveComponentSize())

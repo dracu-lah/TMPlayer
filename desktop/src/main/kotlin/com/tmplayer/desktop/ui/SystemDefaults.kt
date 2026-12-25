@@ -1,12 +1,17 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.data.Effects
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.desktop.DesktopPrefs
+import com.tmplayer.desktop.os.AccessibilityReading
 import com.tmplayer.desktop.os.SystemAccessibility
+import com.tmplayer.ui.theme.Motion
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 /**
  * "Follow the system" for the two accessibility switches the OS also has (WP-50): high contrast and
@@ -24,13 +29,18 @@ internal object SystemDefaults {
         { stored, chosen, system -> effective(chosen, stored, system) },
     ).distinctUntilChanged()
 
-    /** Reduce motion as the app animates, the same way. */
-    fun reduceMotion(settings: SettingsStore, prefs: DesktopPrefs): Flow<Boolean> = combine(
-        settings.reduceMotion,
-        prefs.state.map { it.reduceMotion }.distinctUntilChanged(),
-        SystemAccessibility.reading.map { it.reduceMotion }.distinctUntilChanged(),
-        { stored, chosen, system -> effective(chosen, stored, system) },
-    ).distinctUntilChanged()
+    /** The level the app draws at: the stored setting, and Off while the OS has animations off. */
+    fun followEffects(
+        scope: CoroutineScope,
+        settings: SettingsStore,
+        reading: Flow<AccessibilityReading> = SystemAccessibility.reading,
+    ) {
+        scope.launch {
+            combine(settings.effects, reading.map { it.reduceMotion }.distinctUntilChanged()) { stored, system ->
+                if (system == true) Effects.Off else stored
+            }.distinctUntilChanged().collect { Motion.level = it }
+        }
+    }
 
     /** What is shown selected on the row: the choice, else on for a stored on, else "follow the system" (null). */
     fun shown(chosen: Boolean?, stored: Boolean): Boolean? = chosen ?: if (stored) true else null

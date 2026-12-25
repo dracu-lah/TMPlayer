@@ -156,4 +156,98 @@ class RoomOnDiskTest {
         assertEquals(CacheShelf.Plan.Evict(listOf(11), 800L * 1024 * 1024), decision.plan)
         assertEquals(2, tdlibCalls)
     }
+
+    /** A stream to another app: the watched video is given up whatever Low storage mode says. */
+    @Test
+    fun aStreamForAnotherAppGivesUpTheWatchedVideoFirst() = runTest {
+        val gb = 1024L * 1024 * 1024
+        val store = PreferenceDataStoreFactory.createWithPath(
+            scope = backgroundScope,
+            produceFile = { temp.newFolder().resolve("s.preferences_pb").absolutePath.toPath() },
+        )
+        val settings = SettingsStore(store)
+        settings.rememberCachedVideo(sampleItem(sizeBytes = 3 * gb, fileId = 7).copy(messageId = 201L), "Chat")
+        val decision = RoomOnDisk.decide(
+            item = sampleItem(sizeBytes = 2 * gb),
+            alreadyCached = false,
+            partialBytes = 0L,
+            readFreeBytes = { gb + gb / 2 },
+            loadSettings = { settings },
+            resolveFileId = { it.fileId },
+            downloadedBytes = { 3 * gb },
+            measureKept = { 0L },
+            lowStorageAllowed = false,
+        )
+        assertTrue(decision.plan is CacheShelf.Plan.Evict)
+    }
+
+    @Test
+    fun aQueuedOrBusyVideoIsNeverGivenUpForRoom() = runTest {
+        val settings = SettingsStore(PreferenceDataStoreFactory.createWithPath { temp.newFile("room-queued.preferences_pb").absolutePath.toPath() })
+        val gb = 1024L * 1024 * 1024
+        settings.rememberCachedVideo(sampleItem(sizeBytes = gb, fileId = 7), "Chat")
+        suspend fun plan() = RoomOnDisk.decide(
+            item = sampleItem(sizeBytes = 0L, fileId = 99),
+            alreadyCached = false,
+            partialBytes = 0L,
+            readFreeBytes = { 0L },
+            loadSettings = { settings },
+            resolveFileId = { it.fileId },
+            downloadedBytes = { gb },
+            measureKept = { 0L },
+        ).plan
+        assertEquals(CacheShelf.Plan.Evict(listOf(7), gb), plan())
+        val cached = settings.cachedVideosNow().single()
+        val request = DownloadRequest(
+            fileId = 7, title = "v", sizeBytes = gb, chatId = cached.chatId, messageId = cached.messageId,
+            chatTitle = "c", durationSec = 60, mimeType = "video/mp4", fileName = "v.mp4",
+        )
+        // Queued by message, whatever id the row holds.
+        settings.saveDownloadQueue(listOf(request.copy(fileId = 8)), database = "db")
+        assertEquals(CacheShelf.Plan.Proceed, plan())
+        settings.saveDownloadQueue(emptyList(), database = "db")
+        OfflineDownloads.note(OfflineDownloads.Progress(request.copy(messageId = 1234), 0, gb, OfflineDownloads.Stage.Paused, order = 0))
+        try {
+            assertEquals(CacheShelf.Plan.Proceed, plan())
+        } finally {
+            OfflineDownloads.forget(7)
+        }
+    }
+
+    private suspend fun planOver(settings: SettingsStore, gb: Long) = RoomOnDisk.decide(
+        item = sampleItem(sizeBytes = 0L, fileId = 99),
+        alreadyCached = false,
+        partialBytes = 0L,
+        readFreeBytes = { 0L },
+        loadSettings = { settings },
+        resolveFileId = { 7 },
+        downloadedBytes = { gb },
+        measureKept = { 0L },
+        proveFile = { chat, _, _, _ -> if (chat == 500L) 7 else null },
+    ).plan
+
+    private fun queuedElsewhere(gb: Long) = DownloadRequest(
+        fileId = 3, title = "Sample", sizeBytes = gb, chatId = 500, messageId = 9, chatTitle = "Other",
+        durationSec = 120, mimeType = "video/mp4", fileName = "sample.mp4",
+    )
+
+    @Test
+    fun theSameFileQueuedFromAnotherChatIsNeverRoom() = runTest {
+        val settings = SettingsStore(PreferenceDataStoreFactory.createWithPath { temp.newFile("room-other.preferences_pb").absolutePath.toPath() })
+        val gb = 1024L * 1024 * 1024
+        settings.rememberCachedVideo(sampleItem(sizeBytes = gb, fileId = 7), "Chat")
+        assertTrue(planOver(settings, gb) is CacheShelf.Plan.Evict)
+        // Queued from chat 500 before a restart: stored as file 3, the message answers 7 now.
+        settings.saveDownloadQueue(listOf(queuedElsewhere(gb)), database = "db")
+        assertFalse(planOver(settings, gb) is CacheShelf.Plan.Evict)
+    }
+
+    @Test
+    fun aFinishedDownloadStillInTelegramsFolderIsNeverRoom() = runTest {
+        val settings = SettingsStore(PreferenceDataStoreFactory.createWithPath { temp.newFile("room-finished.preferences_pb").absolutePath.toPath() })
+        val gb = 1024L * 1024 * 1024
+        settings.rememberCachedVideo(sampleItem(sizeBytes = gb, fileId = 7), "Chat")
+        settings.noteDownload(sampleItem(sizeBytes = gb, fileId = 3).copy(chatId = 500, messageId = 9), "Other")
+        assertFalse(planOver(settings, gb) is CacheShelf.Plan.Evict)
+    }
 }

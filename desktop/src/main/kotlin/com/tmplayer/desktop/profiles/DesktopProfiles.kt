@@ -13,6 +13,8 @@ import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.SwitchPause
 import com.tmplayer.data.Td
 import com.tmplayer.data.WatchedStore
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.i18n.L
 import com.tmplayer.platform.Background
 import com.tmplayer.platform.Logger
@@ -31,11 +33,11 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -57,7 +59,7 @@ object DesktopProfiles {
     /** The process's flow, made on first use over the live services, or null before [Accounts.open]. */
     fun flow(): ProfileFlow? = flow ?: synchronized(this) {
         flow ?: AccountSwitcher.current()?.let { switcher ->
-            ProfileFlow(switcher, DesktopProfilePlatform.live(), Background.scope).also { flow = it }
+            ProfileFlow(switcher, DesktopProfilePlatform.live(), Background.scope, clock = SuspendClock()::now).also { flow = it }
         }
     }
 
@@ -107,14 +109,14 @@ internal class DesktopProfilePlatform(
         val now = OfflineDownloads.active.value.values.filter { it.busy }
             .map { SwitchPause.Paused(it.fileId, it.request.chatId, it.request.messageId) }
         held = SwitchPause.hold(held, stamp, rows, now)
-        if (downloading()) { val _ = runCatching { OfflineDownloads.pauseAll(runner()) } }
+        if (downloading()) { val _ = runCatching { OfflineDownloads.pauseAll(runner()) }.logFailure("DesktopProfiles", "OfflineDownloads.pauseAll") }
         val pausing = downloading()
         BeforeSwitch.runAll(onWaiting = { what -> onWaiting(if (pausing && downloading()) what + L.profilesWaitingDownloads else what) })
         withTimeoutOrNull(PAUSE_WAIT_MS) {
-            while (downloading()) delay(50)
+            OfflineDownloads.active.first { rows -> rows.values.none { it.busy } }
         }
         // A finished download on its way into the Downloads folder: let it land as this profile's.
-        withTimeoutOrNull(MOVE_WAIT_MS) { runCatching { settleMoves() } }
+        withTimeoutOrNull(MOVE_WAIT_MS) { runCatchingCancellable { settleMoves() } }
     }
 
     override suspend fun switchCancelled() {
@@ -123,7 +125,7 @@ internal class DesktopProfilePlatform(
         // Only into the profile and the rows they belong to, while they are still the open ones.
         val rowsNow = OfflineDownloads.active.value.mapValues { (_, row) -> row.request.chatId to row.request.messageId }
         val ids = SwitchPause.toResume(was, Accounts.stamp, OfflineDownloads.rowsGeneration, rowsNow)
-        for (id in ids) { val _ = runCatching { OfflineDownloads.resume(runner(), id) } }
+        for (id in ids) { val _ = runCatching { OfflineDownloads.resume(runner(), id) }.logFailure("DesktopProfiles", "OfflineDownloads.resume") }
     }
 
     override suspend fun wipe(profile: Profile, last: Boolean, deleteDownloads: Boolean) {
@@ -183,14 +185,14 @@ internal suspend fun desktopForgetProfile(
         com.tmplayer.desktop.ui.signOut(settings, deleteDownloads, watched, bookmarks)
         return
     }
-    val downloads = runCatching { settings.downloadsNow() }.getOrDefault(emptyList())
+    val downloads = runCatchingCancellable { settings.downloadsNow() }.getOrDefault(emptyList())
     if (deleteDownloads) {
-        withContext(Dispatchers.IO) { downloads.forEach { val _ = runCatching { com.tmplayer.desktop.DownloadIndex.delete(settings, it) } } }
+        withContext(Dispatchers.IO) { downloads.forEach { val _ = runCatching { com.tmplayer.desktop.DownloadIndex.delete(settings, it) }.logFailure("DesktopProfiles", "DownloadIndex.delete") } }
     }
-    val _ = runCatching { withTimeoutOrNull(CLEAR_CACHE_MS) { Td.clearMediaCache() } }
+    val _ = runCatchingCancellable { withTimeoutOrNull(CLEAR_CACHE_MS) { Td.clearMediaCache() } }
     // The profile is leaving the list: its own API pair goes now, not at the next sweep (HX112).
-    val _ = runCatching { Td.forgetApiPair(keepPending = false) }
-    val _ = runCatching { settings.clearAccountData(keepDownloads = !deleteDownloads) }
+    val _ = runCatchingCancellable { Td.forgetApiPair(keepPending = false) }
+    val _ = runCatchingCancellable { settings.clearAccountData(keepDownloads = !deleteDownloads) }.logFailure("DesktopProfiles", "settings.clearAccountData")
     val _ = watched?.let {
         val _ = runCatching { it.clear() }
         runCatching { it.watchLater.clear() }
@@ -203,6 +205,51 @@ internal suspend fun desktopForgetProfile(
 private const val CLEAR_CACHE_MS = 5_000L
 
 /**
+ * The time a forgotten PIN's reset is measured with on a computer. `System.nanoTime` (the
+ * [com.tmplayer.data.PinClock] of a computer) stands still while Linux or macOS sleeps. Linux
+ * counts the sleep in `/proc/uptime` ([boot]), which setting the clock does not move. Elsewhere the
+ * wall clock counts it, and one seen set back counts as a long absence.
+ */
+class SuspendClock(
+    private val wall: () -> Long = System::currentTimeMillis,
+    private val mono: () -> Long = { System.nanoTime() / 1_000_000L },
+    private val boot: () -> Long? = ::uptimeMillis,
+) {
+    private var total = 0L
+    private var lastWall = wall()
+    private var lastMono = mono()
+    private var lastBoot = boot()
+
+    @Synchronized
+    fun now(): Long {
+        val w = wall()
+        val m = mono()
+        val b = boot()
+        val ran = (m - lastMono).coerceAtLeast(0L)
+        val since = lastBoot
+        total += when {
+            b != null && since != null -> maxOf(ran, b - since)
+            w - lastWall < ran - SET_BACK_MS -> SET_BACK_COUNTS_AS_MS
+            else -> maxOf(ran, w - lastWall)
+        }
+        lastWall = w
+        lastMono = m
+        lastBoot = b
+        return total
+    }
+
+    private companion object {
+        /** What a time server's small corrections stay under. */
+        const val SET_BACK_MS = 2_000L
+        const val SET_BACK_COUNTS_AS_MS = 86_400_000L
+    }
+}
+
+private fun uptimeMillis(): Long? = runCatching {
+    (java.io.File("/proc/uptime").readText().substringBefore(' ').toDouble() * 1000).toLong()
+}.getOrNull()
+
+/**
  * The desktop's windows on screen or not (HX88): [ProfileUnlock.onBackground] when the last one
  * is minimised or hidden, [ProfileUnlock.onForeground] when one is back. A window that only lost
  * the focus to another app is still on screen and counts as shown. Back after more than
@@ -210,8 +257,16 @@ private const val CLEAR_CACHE_MS = 5_000L
  */
 class WindowPresence(
     private val now: () -> Long = { com.tmplayer.data.PinClock.now() },
-    private val background: (Long) -> Unit = { ProfileUnlock.onBackground(it) },
-    private val foreground: (Long) -> Unit = { ProfileUnlock.onForeground(it) },
+    private val background: (Long) -> Unit = {
+        ProfileUnlock.onBackground(it)
+        // As Android's app leaving the screen: Settings locks, and a reset or a PIN change ends.
+        com.tmplayer.data.SettingsUnlock.appLeft()
+        com.tmplayer.data.ResumeSync.setForeground(false)
+    },
+    private val foreground: (Long) -> Unit = {
+        ProfileUnlock.onForeground(it)
+        com.tmplayer.data.ResumeSync.setForeground(true)
+    },
 ) {
     private val shown = java.util.Collections.synchronizedSet(HashSet<Any>())
     private var away = false

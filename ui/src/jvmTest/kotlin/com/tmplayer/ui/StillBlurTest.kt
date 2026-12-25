@@ -55,6 +55,12 @@ class StillBlurTest {
         Thread.sleep(150)
     }
 
+    /** The preview is decoded and blurred on background threads: a loaded machine takes longer than any fixed sleep. */
+    private fun waitFor(done: () -> Boolean) {
+        compose.waitUntil(20_000, done)
+        settle()
+    }
+
     /** How much red differs across a row near the foot, clear of the label: none on a flat cover. */
     private fun spread(): Float {
         val map = compose.onNodeWithTag("cover").captureToImage().toPixelMap()
@@ -71,15 +77,18 @@ class StillBlurTest {
     @Test
     fun theCoverIsFlatWhileTheBlurredCopyIsBeingMade() {
         val release = CountDownLatch(1)
+        // Where the blur got to, for the failure's message: seen to stall only inside a full run.
+        var stage = "not asked for"
         BlurPlan.make = { source, plan ->
+            stage = "held"
             release.await(20, TimeUnit.SECONDS)
-            BlurPlan.frost(source, plan)
+            runCatching { BlurPlan.frost(source, plan) }.onFailure { stage = "threw $it" }.onSuccess { stage = "made" }.getOrThrow()
         }
         cover(mini(green = 10))
         settle()
         assertTrue("nothing of the picture before its blur is made, spread ${spread()}", spread() < 0.02f)
         release.countDown()
-        settle()
+        runCatching { waitFor { spread() > 0.1f } }.onFailure { throw AssertionError("the blur never showed: $stage, spread ${spread()}", it) }
         assertTrue("the blurred picture once made, spread ${spread()}", spread() > 0.1f)
         assertTrue("and no hard edge in it, step ${sharpestStep()}", sharpestStep() < 0.2f)
     }
@@ -92,7 +101,7 @@ class StillBlurTest {
             throw OutOfMemoryError("no room")
         }
         cover(mini(green = 20))
-        settle()
+        waitFor { tried.get() > 0 }
         assertTrue("the blur was asked for", tried.get() > 0)
         assertTrue("never the clear picture, spread ${spread()}", spread() < 0.02f)
     }
@@ -105,7 +114,7 @@ class StillBlurTest {
             BlurPlan.frost(source, plan)
         }
         cover(mini(green = 30))
-        settle()
+        waitFor { made.get() > 0 }
         settle()
         assertEquals(1, made.get())
     }

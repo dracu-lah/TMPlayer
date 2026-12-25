@@ -1,5 +1,8 @@
 package com.tmplayer.online
 
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.MutableStateFlow
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.data.MediaItem
 import com.tmplayer.i18n.Translator
 import kotlinx.coroutines.CompletableDeferred
@@ -85,6 +88,7 @@ class OnlineMetadata(
     val epoch = MetaEpoch()
 
     init {
+        com.tmplayer.data.LibraryIndex.genresOn = store.now.enabled
         health.onRecovered = { epoch.bump() }
     }
 
@@ -97,6 +101,7 @@ class OnlineMetadata(
         health.networkChanged()
         net.networkChanged()
         fanartPausedUntil = 0L
+        fanartUnconfigured = false
         resolvePausedUntil = 0L
         transientMissUntil.clear()
         unsetLogoUntil.clear()
@@ -154,13 +159,34 @@ class OnlineMetadata(
 
     val settings: StateFlow<MetaSettings> get() = store.settings
 
+    private val brought = MutableStateFlow(0)
+
+    /** Moves each time a lookup brings a film's answer into memory: a listing may join its cards. */
+    val filmsBrought: StateFlow<Int> get() = brought
+
+    private fun counted(result: MetaResult): MetaResult = result.also {
+        if (it is MetaResult.Found && it.info.kind != MetaKind.Show) brought.update { n -> n + 1 }
+    }
+
     /** Whether this build carries a TMDB key of its own. */
     val buildHasKey: Boolean get() = buildKey.isNotBlank()
 
     /** Whether this build carries an OMDb key of its own. */
     val buildHasOmdbKey: Boolean get() = omdbProxyUrl.isNotBlank()
 
-    fun setEnabled(value: Boolean) = store.update { it.copy(enabled = value, offByChoice = !value) }
+    fun setEnabled(value: Boolean) {
+        store.update { it.copy(enabled = value, offByChoice = !value) }
+        com.tmplayer.data.LibraryIndex.genresOn = value
+    }
+
+    /**
+     * Keeps the genres of [info] with [item] in the index, for the Genre chip. No request.
+     * [replaces]: the viewer picked this title, so one without genres takes the old ones off.
+     */
+    fun noteGenres(item: MediaItem, info: MetaInfo, replaces: Boolean = false) {
+        if (!store.now.enabled || (info.genreMask == 0L && !replaces)) return
+        com.tmplayer.data.LibraryIndex.setGenres(mapOf(item.id to info.genreMask), (now() / 1000).toInt())
+    }
 
     fun setSkipTimes(value: Boolean) = store.update { it.copy(skipTimes = value) }
 
@@ -251,6 +277,9 @@ class OnlineMetadata(
 
     // ---- lookups ------------------------------------------------------------------------------
 
+    /** Whether [peek] could answer anything: lookups on, and an answer in memory. */
+    fun mayKnow(): Boolean = store.now.enabled && memory.size > 0
+
     /** What is already known for [query] in memory, for the first frame. Never touches the disk or the network. */
     fun peek(query: MetaQuery): MetaResult? {
         if (!store.now.enabled) return MetaResult.Off
@@ -273,20 +302,22 @@ class OnlineMetadata(
         if (!store.now.enabled) return MetaResult.Off
         val lang = tmdbLanguage()
         val key = query.cacheKey(lang)
-        remembered(key)?.let { return it }
+        memory[key]?.let { return it }
+        remembered(key)?.let { return counted(it) }
         return lockFor(key).withLock {
             remembered(key)?.let { return@withLock it }
             val (result, keep) = resolve(query, lang)
             if (result is MetaResult.Unavailable) {
                 cache.staleAnswer(key)?.let { stale ->
                     memory[key] = stale
-                    return@withLock stale
+                    return@withLock counted(stale)
                 }
             }
             if (keep) {
                 transientMissUntil.remove(key)
                 cache.putAnswer(key, result)
                 memory[key] = result
+                val _ = counted(result)
             }
             result
         }
@@ -834,8 +865,9 @@ class OnlineMetadata(
         if (linked != null) film = linked.film
         var forcedId = query.tmdbId?.toString() ?: linked?.id
         var forcedCandidate: MetaCandidate? = null
-        if (forcedId != null) {
-            val reply = retrying { if (film) tmdb.movie(key, forcedId!!, lang) else tmdb.tv(key, forcedId!!, lang) }
+        val asked = forcedId
+        if (asked != null) {
+            val reply = retrying { if (film) tmdb.movie(key, asked, lang) else tmdb.tv(key, asked, lang) }
             if (query.fromLink && reply is MetaReply.Failed && reply.code == 404) {
                 // A link to a title TMDB does not have: the title guess runs.
                 forcedId = null
@@ -1014,6 +1046,7 @@ class OnlineMetadata(
         linked = linked,
         originalLanguage = candidate.originalLanguage.lowercase(),
         incomplete = incomplete,
+        genreMask = candidate.genreMask,
     )
 
     private fun splitTrailingSeason(title: String): Pair<String, Int>? {
@@ -1201,6 +1234,7 @@ class OnlineMetadata(
                 posterUrl = show.posterUrl,
                 language = ENGLISH,
                 incomplete = bridge is BridgeResult.Failed,
+                genreMask = show.genreMask,
             ),
         )
     }
@@ -1276,6 +1310,7 @@ class OnlineMetadata(
                 backdropUrl = found.backdropUrl,
                 language = ENGLISH,
                 aliases = found.names.filter { it.isNotBlank() }.distinct().take(ALIASES),
+                genreMask = found.genreMask,
             ),
         )
     }
@@ -1553,11 +1588,11 @@ class OnlineMetadata(
      * details found, and the IMDb id from its extras (kept like a detail page's). Nulls when the
      * details are off or found nothing; never throws.
      */
-    suspend fun idsFor(item: MediaItem): VideoIds = runCatching {
+    suspend fun idsFor(item: MediaItem): VideoIds = runCatchingCancellable {
         val query = com.tmplayer.data.VideoCorrections.queryOf(item) ?: return VideoIds()
         val info = (lookup(query) as? MetaResult.Found)?.info ?: return VideoIds()
         val imdb = providerExtras(info)?.imdbId?.trim()?.lowercase()?.takeIf { IMDB_ID.matches(it) }
-        VideoIds(tmdb = info.id.takeIf { info.provider == MetaProvider.Tmdb && it.all(Char::isDigit) }, imdb = imdb)
+        VideoIds(tmdb = info.id.takeIf { info.provider == MetaProvider.Tmdb && it.all(Char::isDigit) }, imdb = imdb, show = info.kind == MetaKind.Show)
     }.getOrDefault(VideoIds())
 
     /**
@@ -2482,6 +2517,9 @@ class OnlineMetadata(
     @Volatile
     private var fanartPausedUntil = 0L
 
+    /** The server last said it has no fanart.tv key: a miss is written down for a day ([LogoAnswer.recent]). */
+    private var fanartUnconfigured = false
+
     /** Short in-memory retry hold for titles whose logo lookup had no logo while fanart was unsettled. */
     private val unsetLogoUntil = LruMap<String, Long>(MEMORY_ENTRIES)
 
@@ -2490,10 +2528,10 @@ class OnlineMetadata(
 
     /**
      * Where a title with no logo is kept on disk. Misses made before unfiltered retries, SVG-as-PNG,
-     * stacked logos, AniList bridging, Wikidata P154 and fanart.tv sit under older keys and are
+     * stacked logos, AniList bridging, Wikidata P154, fanart.tv and logos down to 0.5:1 sit under older keys and are
      * ignored; hits keep [logoKey], so they stay valid.
      */
-    private fun missKey(key: String): String = "logo4" + key.removePrefix("logo")
+    private fun missKey(key: String): String = "logo5" + key.removePrefix("logo")
 
     /** Whether [warmLogos] has run, so it reads the disk once a run. */
     private var logosWarm = false
@@ -2509,7 +2547,7 @@ class OnlineMetadata(
         logosWarm = true
         runCatching { cache.logos(MEMORY_ENTRIES) }.getOrNull()?.asReversed()?.forEach { (stored, answer) ->
             val key = when {
-                stored.startsWith("logo4|") -> if (answer.url == null) "logo" + stored.removePrefix("logo4") else return@forEach
+                stored.startsWith("logo5|") -> if (answer.url == null) "logo" + stored.removePrefix("logo5") else return@forEach
                 answer.url == null -> return@forEach
                 else -> stored
             }
@@ -2540,26 +2578,32 @@ class OnlineMetadata(
      * falling back to Wikidata's P154 logo when neither has one and the title's IMDb id is known.
      * One answer per title, kept in [MetadataCache.logo].
      */
-    suspend fun logo(info: MetaInfo): String? {
-        if (!store.now.enabled) return null
-        peekLogo(info)?.let { return it.url }
+    suspend fun logo(info: MetaInfo): String? = logoAnswer(info)?.url
+
+    /**
+     * [logo], telling a title that has none (a [LogoAnswer] with no url) from one not settled yet
+     * (null: offline, paused, throttled or failed), which is worth asking again.
+     */
+    suspend fun logoAnswer(info: MetaInfo): LogoAnswer? {
+        if (!store.now.enabled) return LogoAnswer(null)
+        peekLogo(info)?.let { return it }
         val lang = tmdbLanguage()
         val key = logoKey(info, lang)
         cache.logo(key)?.takeIf { it.url != null }?.let { stored ->
             logoMemory[key] = stored
-            return stored.url
+            return stored
         }
         if (storedExtras(info)?.wikidataLogo == null) {
             cache.logo(missKey(key))?.takeIf { it.url == null }?.let { stored ->
                 logoMemory[key] = stored
-                return null
+                return stored
             }
             unsetLogoUntil[key]?.let { until ->
                 if (now() < until) return null
             }
         }
         return lockFor(key).withLock {
-            logoMemory[key]?.let { return@withLock it.url }
+            logoMemory[key]?.let { return@withLock it }
             if (storedExtras(info)?.wikidataLogo == null) {
                 unsetLogoUntil[key]?.let { until ->
                     if (now() < until) return@withLock null
@@ -2580,7 +2624,7 @@ class OnlineMetadata(
                         animeTmdbLogoId(info, apiKey)
                     }
                     resolvedTmdbId = tmdbId
-                    if (!idSettled) return@withLock fanartLogoFor(info, resolvedTmdbId, ui).first ?: wikidataLogoFor(info)
+                    if (!idSettled) return@withLock second(info, resolvedTmdbId, ui)
                     if (tmdbId == null) {
                         tmdbSettled = true
                     } else {
@@ -2595,9 +2639,11 @@ class OnlineMetadata(
                         // for a title whose filtered response was empty or held only unusable marks.
                         val askedBefore = unfilteredAsked[key] == true
                         if (reply is MetaReply.Ok && picked == null && !askedBefore) {
-                            unfilteredAsked[key] = true
                             reply = retrying { tmdb.logos(apiKey, film, tmdbId, emptyList()) }
-                            if (reply is MetaReply.Ok) picked = MetaRules.logo(reply.value, ui)
+                            if (reply is MetaReply.Ok) {
+                                unfilteredAsked[key] = true
+                                picked = MetaRules.logo(reply.value, ui)
+                            }
                         }
                         when (trouble(MetaProvider.Tmdb, reply, apiKey)) {
                             null -> {
@@ -2605,7 +2651,7 @@ class OnlineMetadata(
                                 tmdbSettled = true
                             }
                             Outcome.Nothing -> tmdbSettled = true
-                            else -> return@withLock fanartLogoFor(info, resolvedTmdbId, ui).first ?: wikidataLogoFor(info)
+                            else -> return@withLock second(info, resolvedTmdbId, ui)
                         }
                     }
                 } else if (info.provider == MetaProvider.AniList && fanart.configured && now() >= fanartPausedUntil) {
@@ -2614,12 +2660,23 @@ class OnlineMetadata(
                 }
             }
             var fanartSettled = true
-            val resolved = if (tmdbUrl != null) {
+            var resolved = if (tmdbUrl != null) {
                 tmdbUrl
             } else {
                 val (fanartUrl, faSettled) = fanartLogoFor(info, resolvedTmdbId, ui)
                 fanartSettled = faSettled
                 fanartUrl ?: wikidataLogoFor(info)
+            }
+            // A show's TheTVDB id and the IMDb id are in the extras, not yet here at the first
+            // prefetch: they are waited for before a title is written down as having no logo.
+            var complete = true
+            if (resolved == null && tmdbSettled && fanartSettled && storedExtras(info) == null) {
+                complete = runCatchingCancellable { providerExtras(info) }.getOrNull() != null
+                if (complete) {
+                    val (fanartUrl, faSettled) = fanartLogoFor(info, resolvedTmdbId, ui)
+                    fanartSettled = faSettled
+                    resolved = fanartUrl ?: wikidataLogoFor(info)
+                }
             }
             if (resolved == null && !tmdbSettled) return@withLock null
             if (resolved == null && !fanartSettled) {
@@ -2627,13 +2684,23 @@ class OnlineMetadata(
                 return@withLock null
             }
             unsetLogoUntil.remove(key)
-            val answer = LogoAnswer(resolved)
-            if (resolved != null || info.provider != MetaProvider.TvMaze) {
+            val answer = LogoAnswer(resolved, recent = resolved == null && (fanartUnconfigured || recentTitle(info)))
+            if (resolved != null || (complete && info.provider != MetaProvider.TvMaze)) {
                 cache.putLogo(if (answer.url == null) missKey(key) else key, answer)
             }
             logoMemory[key] = answer
-            answer.url
+            answer
         }
+    }
+
+    /** What fanart.tv or Wikidata have while TMDB cannot be asked: their logo, or not settled. */
+    private suspend fun second(info: MetaInfo, tmdbId: String?, ui: String): LogoAnswer? =
+        (fanartLogoFor(info, tmdbId, ui).first ?: wikidataLogoFor(info))?.let { LogoAnswer(it) }
+
+    /** Whether [info] came out this year or the last. */
+    private fun recentTitle(info: MetaInfo): Boolean {
+        val year = info.year ?: return false
+        return year >= 1970 + (now() / YEAR_MS).toInt() - 1
     }
 
     private suspend fun keylessAnimeTmdbId(info: MetaInfo): String? {
@@ -2659,30 +2726,34 @@ class OnlineMetadata(
     /**
      * Asks `/tmdb/fanart` for a clearlogo. The boolean is `settled`: true only when no fanart route
      * is configured on this client (`metaProxy` blank), no id exists to query, or the server
-     * definitively answered with `configured = true`; false when unconfigured on the server,
-     * paused, throttled or failed, so `LogoAnswer(null)` is not persisted to disk.
+     * definitively answered; unconfigured on the server counts too and sets [fanartUnconfigured]
+     * (the miss is then kept one day only). False when paused, throttled or failed, so
+     * `LogoAnswer(null)` is not persisted to disk.
      */
     private suspend fun fanartLogoFor(info: MetaInfo, tmdbId: String?, ui: String): Pair<String?, Boolean> {
         if (!fanart.configured) return null to true
-        if (now() < fanartPausedUntil) return null to false
+        if (now() < fanartPausedUntil) return null to fanartUnconfigured
         val film = info.kind == MetaKind.Film
         val tvdbId = if (film) null else storedExtras(info)?.tvdbId
         if (film && tmdbId == null) return null to true
         if (!film && tmdbId == null && tvdbId == null) return null to true
         return when (val reply = fanart.logo(film, tmdbId, tvdbId, ui)) {
             is MetaReply.Ok -> {
+                fanartUnconfigured = !reply.value.configured
                 if (!reply.value.configured) {
                     fanartPausedUntil = now() + FANART_UNCONFIGURED_MS
-                    null to false
+                    null to true
                 } else {
                     reply.value.url to true
                 }
             }
             is MetaReply.Throttled -> {
+                fanartUnconfigured = false
                 fanartPausedUntil = now() + reply.retryAfterMs
                 null to false
             }
             MetaReply.Refused, is MetaReply.Failed -> {
+                fanartUnconfigured = false
                 fanartPausedUntil = now() + FANART_FAIL_PAUSE_MS
                 null to false
             }
@@ -2771,6 +2842,7 @@ class OnlineMetadata(
     /** Every answer and picture, from the disk and from memory. */
     fun purge() {
         cache.purge()
+        com.tmplayer.data.LibraryIndex.purgeGenres()
         memory.clear()
         transientMissUntil.clear()
         resolveItemMemory.clear()
@@ -2806,6 +2878,8 @@ class OnlineMetadata(
         /** Pictures fetched at once: a row's worth on screen, and few enough to leave the video its line. */
         const val IMAGE_PARALLEL = 6
         private const val MEMORY_ENTRIES = 600
+        /** A mean calendar year, near enough to tell this year's titles. */
+        private const val YEAR_MS = 31_556_952_000L
 
         /** Pickers' lists kept for this run: a few dozen opened by hand, never a tile's. */
         private const val CHOICES_MEMORY_ENTRIES = 24

@@ -1,5 +1,12 @@
 package com.tmplayer.player
 
+import com.tmplayer.ui.components.glideSegmentColors
+import com.tmplayer.ui.components.glideSegments
+import com.tmplayer.ui.components.glideSlot
+import com.tmplayer.ui.theme.DOT_SEPARATOR
+import com.tmplayer.ui.components.tvPressScale
+import com.tmplayer.ui.components.pressScale
+import com.tmplayer.ui.components.StepList
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -32,7 +39,6 @@ import androidx.compose.material3.MaterialTheme as M3Theme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.text.style.TextAlign
@@ -82,9 +88,9 @@ import com.tmplayer.online.SubtitleNotice
 import com.tmplayer.online.SubtitleTarget
 import com.tmplayer.player.browse.SubtitleBrowserSheet
 import com.tmplayer.ui.components.ChoiceLine
-import com.tmplayer.ui.components.IndeterminateSpinner
 import com.tmplayer.ui.components.SubtitlePreview
 import com.tmplayer.ui.components.SubtitleSliderRow
+import com.tmplayer.ui.components.TmSwitch
 import com.tmplayer.ui.components.ChoiceColumns
 import com.tmplayer.ui.components.ChoiceList
 import com.tmplayer.ui.components.ChoiceSection
@@ -283,7 +289,7 @@ class TrackPickerFragment : Fragment() {
                 if (group.type != trackType) continue
                 for (index in 0 until group.length) {
                     val format = group.getTrackFormat(index)
-                    val detail = tags(format).ifEmpty { null }?.joinToString("  ·  ")
+                    val detail = tags(format).ifEmpty { null }?.joinToString(DOT_SEPARATOR)
                     val badges = soundTags(format)
                     if (!group.isTrackSupported(index)) {
                         unsupported += Option(group, index, describe(group, index, number + unsupported.size), detail, badges)
@@ -295,6 +301,10 @@ class TrackPickerFragment : Fragment() {
             }
         }.let(::numberNamesakes)
         return buildList {
+            AudioButtonAnswer.unknown(player.currentTracks)?.let {
+                add(Line("none", it) { close() })
+                return@buildList
+            }
             val none = options.isEmpty() || (trackType == C.TRACK_TYPE_TEXT && options.size == 1)
             if (none && unsupported.isNotEmpty()) {
                 // Only tracks this device cannot play: they are named, not hidden, and online
@@ -336,7 +346,7 @@ class TrackPickerFragment : Fragment() {
                         key = "track$index",
                         title = option.label,
                         detail = listOfNotNull(if (selected) L.tracksPlayingNow else null, option.detail)
-                            .ifEmpty { null }?.joinToString("  ·  "),
+                            .ifEmpty { null }?.joinToString(DOT_SEPARATOR),
                         selected = selected,
                         tags = option.tags,
                     ) { choose(option) },
@@ -361,7 +371,7 @@ class TrackPickerFragment : Fragment() {
             Line(
                 key = "unsupported$index",
                 title = option.label,
-                detail = listOfNotNull(L.tracksNotSupported, option.detail).joinToString("  ·  "),
+                detail = listOfNotNull(L.tracksNotSupported, option.detail).joinToString(DOT_SEPARATOR),
                 selected = false,
                 enabled = false,
                 tags = option.tags,
@@ -428,7 +438,7 @@ class TrackPickerFragment : Fragment() {
             host.stepDelay(trackType, direction)
             onInPlace()
         }
-        return listOf(
+        return listOfNotNull(
             Line("earlier", if (subtitles) L.tracksSubtitlesEarlier else L.tracksSoundEarlier, step, icon = TmIcons.ChevronLeft, group = Group.Timing) { nudge(-1) },
             Line("later", if (subtitles) L.tracksSubtitlesLater else L.tracksSoundLater, step, icon = TmIcons.ChevronRight, group = Group.Timing) { nudge(1) },
             // Greys itself out at zero, but keeps the remote: the row stays focusable.
@@ -440,6 +450,18 @@ class TrackPickerFragment : Fragment() {
                 enabled = ms != 0L,
                 group = Group.Timing,
             ) { nudge(0) },
+            host.soundEverywhere?.takeUnless { subtitles }?.let { on ->
+                Line(
+                    key = "everywhere",
+                    title = L.playerSoundDelayEveryVideo,
+                    detail = L.commonWithDetail(if (on) L.commonOn else L.commonOff, L.playerSoundDelayEveryVideoDetail),
+                    icon = TmIcons.Audio,
+                    group = Group.Timing,
+                ) {
+                    host.setSoundEverywhere(!on)
+                    onInPlace()
+                }
+            },
         )
     }
 
@@ -578,6 +600,7 @@ class TrackPickerFragment : Fragment() {
                     fileName = edited.ifEmpty { base.fileName },
                     caption = if (edited.isEmpty() || edited == defaultQuery) base.caption else null,
                     hash = if (edited.isEmpty() || edited == defaultQuery) base.hash else null,
+                    searchById = edited.isEmpty() || edited == defaultQuery,
                     languages = langs,
                 )
             } else {
@@ -625,27 +648,30 @@ class TrackPickerFragment : Fragment() {
                     searchLabel = L.commonSearch,
                     onSearch = { attempt++ },
                 )
-                androidx.compose.foundation.lazy.LazyRow(
-                    Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(savedChips.size) { idx ->
-                        val code = savedChips[idx]
-                        val selected = pickedLang == code
-                        androidx.compose.material3.FilterChip(
-                            selected = selected,
-                            onClick = {
-                                pickedLang = if (selected) null else code
-                                showMoreLangs = false
-                            },
-                            label = { Text(OnlineSubtitles.languageName(code), maxLines = 1) },
-                        )
-                    }
-                    item {
-                        androidx.compose.material3.AssistChip(
-                            onClick = { showMoreLangs = !showMoreLangs },
-                            label = { Text(L.onlineMoreLanguages, maxLines = 1) },
-                        )
+                StepList { stepState ->
+                    androidx.compose.foundation.lazy.LazyRow(
+                        Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        state = stepState,
+                    ) {
+                        items(savedChips.size) { idx ->
+                            val code = savedChips[idx]
+                            val selected = pickedLang == code
+                            com.tmplayer.ui.components.TmFilterChip(
+                                selected = selected,
+                                onClick = {
+                                    pickedLang = if (selected) null else code
+                                    showMoreLangs = false
+                                },
+                                label = { Text(OnlineSubtitles.languageName(code), maxLines = 1) },
+                            )
+                        }
+                        item {
+                            androidx.compose.material3.AssistChip(
+                                onClick = { showMoreLangs = !showMoreLangs },
+                                label = { Text(L.onlineMoreLanguages, maxLines = 1) },
+                            )
+                        }
                     }
                 }
                 if (showMoreLangs) {
@@ -671,19 +697,21 @@ class TrackPickerFragment : Fragment() {
                             placeholder = { Text(L.onlineMoreLanguages, maxLines = 1) },
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(matching.size) { idx ->
-                                val code = matching[idx]
-                                androidx.compose.material3.FilterChip(
-                                    selected = pickedLang == code,
-                                    onClick = {
-                                        pickedLang = code
-                                        recentLangs = (listOf(code) + recentLangs).distinct().take(5)
-                                        showMoreLangs = false
-                                        langFilter = ""
-                                    },
-                                    label = { Text(OnlineSubtitles.languageName(code), maxLines = 1) },
-                                )
+                        StepList { stepState ->
+                            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), state = stepState) {
+                                items(matching.size) { idx ->
+                                    val code = matching[idx]
+                                    com.tmplayer.ui.components.TmFilterChip(
+                                        selected = pickedLang == code,
+                                        onClick = {
+                                            pickedLang = code
+                                            recentLangs = (listOf(code) + recentLangs).distinct().take(5)
+                                            showMoreLangs = false
+                                            langFilter = ""
+                                        },
+                                        label = { Text(OnlineSubtitles.languageName(code), maxLines = 1) },
+                                    )
+                                }
                             }
                         }
                     }
@@ -691,11 +719,9 @@ class TrackPickerFragment : Fragment() {
             }
             val shown = result
             if (shown == null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IndeterminateSpinner(Modifier.size(18.dp), color = Tone.accent, strokeWidth = 2.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Text(if (msone) L.msoneSearching else if (submaker) L.submakerSearching else L.onlineSearching, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
-                }
+                val searching = if (msone) L.msoneSearching else if (submaker) L.submakerSearching else L.onlineSearching
+                Text(searching, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
+                com.tmplayer.ui.components.RowSkeletons(3, Modifier.padding(top = 12.dp), label = searching)
                 // A search that runs long says so, with Retry, rather than spinning in silence.
                 com.tmplayer.ui.components.SlowAnswerNotice(key = attempt, onRetry = { attempt++ }, modifier = Modifier.padding(top = 12.dp))
                 // Nothing to choose yet, so the remote waits on Close.
@@ -998,6 +1024,25 @@ class TrackPickerFragment : Fragment() {
                     M3Icon(TmIcons.ChevronRight, contentDescription = null)
                 }
             }
+            host.soundEverywhere?.takeUnless { subtitles }?.let { on ->
+                val tick = com.tmplayer.ui.components.rememberToggleTick()
+                val soundPress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .tvPressScale(soundPress)
+                        .toggleable(interactionSource = soundPress, indication = androidx.compose.foundation.LocalIndication.current, value = on, role = Role.Switch) { next -> tick(next); host.setSoundEverywhere(next); onInPlace() }
+                        .padding(horizontal = ADJUST_PAD),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        M3Text(L.playerSoundDelayEveryVideo, style = M3Theme.typography.bodyLarge, color = Tone.text)
+                        M3Text(L.playerSoundDelayEveryVideoDetail, style = M3Theme.typography.bodySmall, color = Tone.muted)
+                    }
+                    TmSwitch(checked = on, onCheckedChange = null)
+                }
+            }
         }
         if (look) {
             val style = host.subtitleStyleNow()
@@ -1008,11 +1053,13 @@ class TrackPickerFragment : Fragment() {
             ChoiceSection(L.tracksSectionLook)
             host.subtitleThisVideo?.let { own ->
                 val scopeTick = com.tmplayer.ui.components.rememberToggleTick()
+                val subtitlePress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .heightIn(min = 56.dp)
-                        .toggleable(value = own, role = Role.Switch) { on -> scopeTick(on); host.setSubtitleThisVideo(on); onInPlace() }
+                        .tvPressScale(subtitlePress)
+                        .toggleable(interactionSource = subtitlePress, indication = androidx.compose.foundation.LocalIndication.current, value = own, role = Role.Switch) { on -> scopeTick(on); host.setSubtitleThisVideo(on); onInPlace() }
                         .padding(horizontal = ADJUST_PAD),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1020,7 +1067,7 @@ class TrackPickerFragment : Fragment() {
                         M3Text(L.subtitlesThisVideoOnly, style = M3Theme.typography.bodyLarge, color = Tone.text)
                         M3Text(L.subtitlesThisVideoOnlyDetail, style = M3Theme.typography.bodySmall, color = Tone.muted)
                     }
-                    Switch(checked = own, onCheckedChange = null)
+                    TmSwitch(checked = own, onCheckedChange = null)
                 }
             }
             // The sample line (T15): the look as it is now, here in the sheet, and the line can be dragged up and down.
@@ -1098,16 +1145,18 @@ class TrackPickerFragment : Fragment() {
             Segments(SubtitleFace.entries.map { it.label }, SubtitleFace.entries.indexOf(style.face)) {
                 change(host.subtitleStyleNow().copy(face = SubtitleFace.entries[it]))
             }
+            val boldPress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
             Row(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(min = 56.dp)
-                    .toggleable(value = style.bold, role = Role.Switch) { on -> boldTick(on); change(host.subtitleStyleNow().copy(bold = on)) }
+                    .tvPressScale(boldPress)
+                    .toggleable(interactionSource = boldPress, indication = androidx.compose.foundation.LocalIndication.current, value = style.bold, role = Role.Switch) { on -> boldTick(on); change(host.subtitleStyleNow().copy(bold = on)) }
                     .padding(horizontal = ADJUST_PAD),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 M3Text(L.subtitlesWeightBold, style = M3Theme.typography.bodyLarge, color = Tone.text, modifier = Modifier.weight(1f))
-                Switch(checked = style.bold, onCheckedChange = null)
+                TmSwitch(checked = style.bold, onCheckedChange = null)
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = ADJUST_PAD).padding(bottom = 8.dp), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = { change(SubtitleStyle()) }, enabled = !style.isDefault) {
@@ -1131,6 +1180,7 @@ class TrackPickerFragment : Fragment() {
         ) {
             SubtitleColour.entries.forEach { colour ->
                 val chosen = colour == selected
+                val swatchPress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                 Box(
                     Modifier
                         .size(48.dp)
@@ -1143,9 +1193,10 @@ class TrackPickerFragment : Fragment() {
                             },
                         )
                         .padding(5.dp)
+                        .pressScale(swatchPress)
                         .clip(CircleShape)
                         .background(androidx.compose.ui.graphics.Color(colour.argb))
-                        .selectable(selected = chosen, role = Role.RadioButton) { onPick(colour) }
+                        .selectable(interactionSource = swatchPress, indication = androidx.compose.foundation.LocalIndication.current, selected = chosen, role = Role.RadioButton) { onPick(colour) }
                         .semantics { contentDescription = colour.label },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1171,13 +1222,16 @@ class TrackPickerFragment : Fragment() {
     private fun Segments(labels: List<String>, selected: Int, onPick: (Int) -> Unit) {
         val segmentTick = com.tmplayer.ui.components.rememberStepTick()
         // Equal height (T5): one label that wrapped made its own box taller than its neighbours'.
+        val mark = remember { com.tmplayer.ui.components.GlideMark() }
         SingleChoiceSegmentedButtonRow(
             Modifier.fillMaxWidth().padding(horizontal = ADJUST_PAD).padding(bottom = 12.dp)
-                .height(androidx.compose.foundation.layout.IntrinsicSize.Min),
+                .height(androidx.compose.foundation.layout.IntrinsicSize.Min)
+                .glideSegments(mark),
         ) {
             labels.forEachIndexed { index, label ->
                 SegmentedButton(
-                    modifier = Modifier.fillMaxHeight(),
+                    modifier = Modifier.fillMaxHeight().glideSlot(mark, index == selected),
+                    colors = glideSegmentColors(),
                     selected = index == selected,
                     onClick = { if (index != selected) segmentTick(); onPick(index) },
                     shape = SegmentedButtonDefaults.itemShape(index, labels.size),
@@ -1303,7 +1357,7 @@ class TrackPickerFragment : Fragment() {
             number++
             if ((seen[Triple(option.label, option.detail, option.tags)] ?: 0) < 2) return@map option
             val tag = L.tracksTrackNumber(number.toString())
-            Option(option.group, option.trackIndex, option.label, listOfNotNull(option.detail, tag).joinToString("  ·  "), option.tags)
+            Option(option.group, option.trackIndex, option.label, listOfNotNull(option.detail, tag).joinToString(DOT_SEPARATOR), option.tags)
         }
     }
 

@@ -13,9 +13,9 @@ export interface ChatPref {
 
 export const NO_PREF: ChatPref = { filter: 'All', facets: '' }
 
-/** Longest stored line: six parts of at most eleven characters each, with their separators. */
+/** Longest stored line: eight parts of at most eleven characters each, with their separators. */
 const LINE_MAX = 80
-const PART = /^(?:(?:len|pic|add)=[a-z0-9]{1,6}|(?:hdr|sub)=1|lang=[a-z]{2,3})$/
+const PART = /^(?:(?:len|pic|add)=[a-z0-9]{1,6}|(?:hdr|sub)=1|lang=[a-z]{2,3}|yr=\d{4}|gen=\d{1,2})$/
 
 export function cleanFilter(raw: unknown): ChatFilter {
     return FILTERS.find((f) => f === raw) ?? 'All'

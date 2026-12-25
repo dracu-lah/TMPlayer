@@ -19,7 +19,8 @@
     <dimen name="player_timebar_height">6dp</dimen>
     <dimen name="player_scrubber">14dp</dimen>
     <dimen name="player_scrubber_dragged">20dp</dimen>
-    <dimen name="player_timebar_inset">0dp</dimen>
+    <!-- Out by half the dragged dot, Media3's own inset, so the track begins on the title's margin. -->
+    <dimen name="player_timebar_inset">-10dp</dimen>
     <dimen name="player_timebar_gap">10dp</dimen>
     <dimen name="player_timebar_gap_bottom">0dp</dimen>
     <dimen name="player_row_gap">2dp</dimen>

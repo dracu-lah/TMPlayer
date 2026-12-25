@@ -1,5 +1,10 @@
 package com.tmplayer.ui.player
 
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.tvPressScale
+import com.tmplayer.ui.components.pressScale
+import com.tmplayer.ui.components.StepList
+import com.tmplayer.ui.components.stuckSize
 import com.tmplayer.ui.theme.focusRingOnTv
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import androidx.compose.foundation.background
@@ -52,6 +57,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.runtime.snapshotFlow
 import com.tmplayer.data.SeriesEpisode
+import com.tmplayer.ui.theme.rememberMotion
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.ui.graphics.Color
@@ -207,7 +213,7 @@ fun EpisodesPanel(
             val rows: LazyListScope.() -> Unit = {
                 if (series.seasons.size > 1) {
                     // The chips stay at the top while the episodes scroll under them.
-                    stickyHeader(key = "seasons") {
+                    stickyHeader(key = SEASONS_KEY) {
                         Box(Modifier.fillMaxWidth().background(surface)) {
                             SeasonTabs(
                                 series.seasons,
@@ -265,30 +271,34 @@ fun EpisodesPanel(
                     ) {
                         Choices(state, actions)
                     }
-                    LazyColumn(
-                        state = list,
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(end = contentPadding, bottom = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        content = rows,
-                    )
+                    StepList(list, stuck = { list.stuckSize(SEASONS_KEY) }) {
+                        LazyColumn(
+                            state = list,
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(end = contentPadding, bottom = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            content = rows,
+                        )
+                    }
                 }
             } else {
                 // Narrow, the steps stay put at the top, side by side, and the choices follow the
                 // episodes: on a phone held upright the list is what the screen is for.
                 Steps(state, actions, sideBySide = true, modifier = Modifier.padding(pad).padding(bottom = 8.dp))
-                LazyColumn(
-                    state = list,
-                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
-                    contentPadding = PaddingValues(bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    rows()
-                    item(key = "choices") {
-                        Column(
-                            Modifier.padding(pad).padding(top = 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
-                        ) { Choices(state, actions, withSteps = false) }
+                StepList(list, stuck = { list.stuckSize(SEASONS_KEY) }) {
+                    LazyColumn(
+                        state = list,
+                        modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                        contentPadding = PaddingValues(bottom = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        rows()
+                        item(key = "choices") {
+                            Column(
+                                Modifier.padding(pad).padding(top = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                            ) { Choices(state, actions, withSteps = false) }
+                        }
                     }
                 }
             }
@@ -405,6 +415,7 @@ private fun PanelButton(
     Row(
         modifier
             .heightIn(min = 48.dp)
+            .pressScale(interactions, Micro.PillPressScale)
             .clip(shape)
             .background(if (focused) Tone.focusFill else Tone.surfaceHigh)
             .focusRingOnTv(focused, shape)
@@ -446,6 +457,7 @@ private fun SwitchLine(label: String, on: Boolean, onToggle: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .heightIn(min = if (tv) 52.dp else 48.dp)
+            .tvPressScale(interactions)
             .clip(shape)
             .background(if (focused) Tone.focusFill else Tone.surfaceHigh)
             .focusRingOnTv(focused, shape)
@@ -472,15 +484,15 @@ private fun SwitchLine(label: String, on: Boolean, onToggle: () -> Unit) {
         // desktop, and nothing in it that takes focus away from the line. The knob slides and the
         // track fades on the Fast token (they jumped before, R8); with less motion asked for, both
         // snap. The slide is read in the layout phase, so it composes nothing per frame.
-        val still = com.tmplayer.ui.components.rememberLessMotion()
+        val level = rememberMotion()
         val knobX by animateDpAsState(
             if (on) KNOB_ON else KNOB_OFF,
-            if (still) snap() else Motion.standard(Motion.Fast),
+            if (level != com.tmplayer.data.Effects.Full) snap() else Motion.enter(Motion.Role.Small, level),
             label = "knob",
         )
         val track by animateColorAsState(
             if (on) Tone.accent else Tone.muted.copy(alpha = 0.45f),
-            if (still) snap() else Motion.standard(Motion.Fast),
+            Motion.enter(Motion.Role.Small, level),
             label = "track",
         )
         Box(
@@ -521,6 +533,9 @@ const val AUTOPLAY_KNOB_TAG = "episodes-autoplay-knob"
 
 private val KNOB_OFF: Dp = 3.dp
 private val KNOB_ON: Dp = 19.dp
+
+/** The season chips' key in the list, which stay at its head. */
+private const val SEASONS_KEY = "seasons"
 
 /** From this width the choices take a column of their own beside the episodes. */
 private val WIDE_FROM: Dp = 640.dp

@@ -1,5 +1,7 @@
 package com.tmplayer.desktop.player
 
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.pressScale
 import com.tmplayer.player.HoldRail
 import com.tmplayer.player.TouchPrefs
 import com.tmplayer.ui.browse.copyHeading
@@ -8,9 +10,11 @@ import com.tmplayer.data.copyQuality
 import com.tmplayer.data.VideoCopies
 import com.tmplayer.data.CopyHandoff
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.ui.graphics.TransformOrigin
+import com.tmplayer.data.Effects
+import com.tmplayer.ui.components.SwapIcon
+import com.tmplayer.ui.theme.rememberMotion
 import androidx.compose.foundation.focusable
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -26,11 +30,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.TooltipArea
@@ -45,7 +44,6 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -154,7 +152,6 @@ import com.tmplayer.player.SubtitleStyle
 import com.tmplayer.player.SyncDelays
 import com.tmplayer.player.VideoScale
 import com.tmplayer.player.VolumeWarning
-import com.tmplayer.ui.theme.rememberReducedMotion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -169,6 +166,10 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import com.tmplayer.ui.components.tipFadeIn
 import com.tmplayer.ui.components.PressButton
+import com.tmplayer.ui.components.PressTextButton
+
+/** A title line that ends in its year ([com.tmplayer.data.TitleLine]). */
+private val ENDS_IN_YEAR = Regex("""\(\d{4}\)$""")
 
 /** What a menu entry asks for, beyond the plain [PlayerAction]s. */
 /**
@@ -181,6 +182,10 @@ internal data class PlayerCopies(
     /** Telegram's lighter copies of the upload playing (CP80), and the one playing (0 the upload). */
     val qualities: List<com.tmplayer.data.TelegramQuality> = emptyList(),
     val playingQuality: Int = 0,
+    /** Why a Telegram copy plays in place of the upload, or null. */
+    val note: String? = null,
+    /** The quality read off the decoded picture, so the labels are drawn again once it is known. */
+    val picture: String? = null,
 )
 
 internal val LocalPlayerCopies = androidx.compose.runtime.staticCompositionLocalOf { PlayerCopies() }
@@ -194,6 +199,9 @@ internal sealed interface MenuAction {
     /** Another copy of the video, played from the same moment. */
     data class SwitchCopy(val copy: MediaItem) : MenuAction
 
+    /** Forgets the intro this video was marked with. */
+    data object RemoveIntroMark : MenuAction
+
     /** Telegram's copy of that height in place of the upload, or the upload for 0 (CP80). */
     data class SwitchQuality(val height: Int) : MenuAction
     data class Track(val type: TrackType, val track: MediaTrack?) : MenuAction
@@ -204,11 +212,9 @@ internal sealed interface MenuAction {
     data object RotatePicture : MenuAction
     data object ToggleDownmix : MenuAction
 
-    /** Force software decoding from the player (WP-25): mpv's `hwdec` in place, kept as the setting. */
+    /** Force software decoding from the player (WP-25): mpv's `hwdec` in place, remembered for this video only. */
     data object ToggleSoftwareDecoding : MenuAction
 
-    /** The engine chip (T9): HW and SW swapped for this video only, mpv's `hwdec` in place, remembered for it. */
-    data object EngineChip : MenuAction
 
     /** Report stutter (WP-25): what the decoder saw goes into Send logs, and as a report with crash reporting on. */
     data object ReportStutter : MenuAction
@@ -236,6 +242,7 @@ internal sealed interface MenuAction {
 
     /** "This video only" (WP-29): the look in force becomes this video's own, or this video follows every video again. */
     data class SubtitleThisVideo(val on: Boolean) : MenuAction
+    data class SoundEverywhere(val on: Boolean) : MenuAction
     data object StartOver : MenuAction
 
     /** Locks the player against the mouse, the touchpad, the touch screen and the keyboard. */
@@ -301,8 +308,6 @@ private val BottomScrimHeight = 260.dp
 private val OnArtMuted = Color.White.copy(alpha = 0.72f)
 
 /** How the controls arrive and leave: in a touch slower than out, the way Nuvio's do. */
-private const val FADE_IN_MS = 250
-private const val FADE_OUT_MS = 200
 
 /**
  * The player's tonal surface, the Android player's player_tonal: a near-black surface container let
@@ -494,6 +499,8 @@ internal fun BoxScope.PlayerOverlay(
     addToList: Boolean = false,
     /** "This video only" for the subtitle look (WP-29): null where the video has nowhere to keep one, else whether it is on. */
     subtitleThisVideo: Boolean? = null,
+    /** Whether this video's sound delay is the one every video uses. */
+    soundEverywhere: Boolean = false,
     /** A running sleep timer as the menu reads it ("25 minutes left"), or null for none. */
     sleepTimer: String? = null,
     /** The A-B repeat as marked so far, drawn on the timebar and named above it; null for none. */
@@ -502,6 +509,8 @@ internal fun BoxScope.PlayerOverlay(
     repeatVideo: Boolean? = null,
     /** The label of "Mark this as the intro" (an episode only), or null for no such line. */
     markIntro: String? = null,
+    /** Whether "Remove my intro mark" is offered: this video has one. */
+    removeIntro: Boolean = false,
     /** This video's bookmarks for the menu and the timebar; null where the video can have none. */
     bookmarks: List<Bookmark>? = null,
     onHoverControls: (Boolean) -> Unit,
@@ -541,11 +550,14 @@ internal fun BoxScope.PlayerOverlay(
         }
     }
 
+    val motion = rememberMotion()
+    val rise = with(LocalDensity.current) { PlayerMotion.ControlsRiseDp.dp.roundToPx() }
+    val openMenu by rememberUpdatedState { onOpenMenu(MenuAt(MenuPage.Main, MenuAt.Anchor.Cursor)) }
     AnimatedVisibility(
         visible,
         Modifier.matchParentSize(),
-        enter = fadeIn(tween(FADE_IN_MS, easing = Motion.Standard)),
-        exit = fadeOut(tween(FADE_OUT_MS, easing = Motion.Standard)),
+        enter = PlayerMotion.fadeIn(Motion.Role.Part, motion),
+        exit = PlayerMotion.fadeOut(Motion.Role.Part, motion),
     ) {
         Box(Modifier.fillMaxSize()) {
             // The 30 % tint over the whole picture, so white glyphs read on a bright frame.
@@ -559,7 +571,9 @@ internal fun BoxScope.PlayerOverlay(
             // the window's own buttons end it (where the app draws them), fading out with the rest.
             Row(
                 Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                    .animateEnterExit(enter = PlayerMotion.barIn(motion, -rise), exit = PlayerMotion.barOut(motion, -rise))
                     .hoverReport(onHoverControls)
+                    .menuOnRightClick { openMenu() }
                     .then(if (fullscreen) Modifier else Modifier.windowDrag())
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -569,22 +583,6 @@ internal fun BoxScope.PlayerOverlay(
                 OverlayButton(TmIcons.ArrowBack, s.playerBackHint, onBack, size = 44, tonal = true)
                 Spacer(Modifier.width(12.dp))
                 ControlsPill {
-                    // The engine chip (T9), as the phone's and the television's: what decodes the picture.
-                    val engineLabel = if (status.softwareDecoding) "SW" else "HW"
-                    val engineName = if (status.softwareDecoding) s.playerEngineSw else s.playerEngineHw
-                    Tip(s.playerEngineChip(engineName)) {
-                        val chipInteractions = remember { MutableInteractionSource() }
-                        Box(
-                            Modifier.height(36.dp).widthIn(min = 48.dp).clip(CircleShape)
-                                .overlayFocusRing(chipInteractions, CircleShape)
-                                .clickable(interactionSource = chipInteractions, indication = LocalIndication.current, role = Role.Button) {
-                                    onMenuAction(MenuAction.EngineChip)
-                                }
-                                .semantics { contentDescription = s.playerEngineChip(engineName) }
-                                .padding(horizontal = 12.dp),
-                            contentAlignment = Alignment.Center,
-                        ) { Text(engineLabel, color = OnPlayerTonal, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
-                    }
                     // One click opens the side panel at once; a second (or Esc) closes it.
                     OverlayButton(
                         TmIcons.MoreVert,
@@ -617,13 +615,15 @@ internal fun BoxScope.PlayerOverlay(
                 onNext = { next?.let(onEpisode) },
                 onSkip = { deltaMs -> onMenuAction(MenuAction.Do(PlayerAction.SeekBy(deltaMs))) },
                 onTogglePlay = onTogglePlay,
-                modifier = Modifier.align(Alignment.Center).hoverReport(onHoverControls),
+                modifier = Modifier.align(Alignment.Center).hoverReport(onHoverControls).menuOnRightClick { openMenu() },
             )
 
             // Bottom: times, bar, button row.
             Column(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .animateEnterExit(enter = PlayerMotion.barIn(motion, rise), exit = PlayerMotion.barOut(motion, rise))
                     .hoverReport(onHoverControls)
+                    .menuOnRightClick { openMenu() }
                     .padding(start = 24.dp, end = 24.dp, top = 32.dp, bottom = 16.dp),
             ) {
                 // The name in two lines at the start over the bar, the second line (the chat, the
@@ -631,7 +631,8 @@ internal fun BoxScope.PlayerOverlay(
                 if (subtitle.isNotBlank()) {
                     Text(subtitle, color = OnArtMuted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Text(title, color = Color.White, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // A name too long for the line is cut in its middle when it ends in the year, which stays.
+                Text(title, color = Color.White, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = if (ENDS_IN_YEAR.containsMatchIn(title)) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis)
                 Spacer(Modifier.height(4.dp))
                 TimesAndBar(positionMs, bufferedMs, status.durationMs, status.chapters, loop, bookmarks, showRemaining, onToggleRemaining, onSeekTo)
                 Spacer(Modifier.height(4.dp))
@@ -641,23 +642,27 @@ internal fun BoxScope.PlayerOverlay(
                             Box {
                                 OverlayButton(TmIcons.Subtitles, s.playerSubtitlesHint, onClick = { onOpenMenu(MenuAt(MenuPage.Subtitles, MenuAt.Anchor.Subtitles)) })
                                 if (menu?.anchor == MenuAt.Anchor.Subtitles) {
-                                    PlayerMenu(menu, status, tracks, fullscreen, ignoreClicks, miniPlayerAvailable, alwaysOnTopAvailable, fromTelegram, savable, watchedLabel, sleepTimer, bookmarks, loop, onOpenMenu, onCloseMenu, onMenuAction, repeatVideo = repeatVideo, markIntro = markIntro, addToList = addToList, subtitleThisVideo = subtitleThisVideo)
+                                    PlayerMenu(menu, status, tracks, fullscreen, ignoreClicks, miniPlayerAvailable, alwaysOnTopAvailable, fromTelegram, savable, watchedLabel, sleepTimer, bookmarks, loop, onOpenMenu, onCloseMenu, onMenuAction, repeatVideo = repeatVideo, markIntro = markIntro, removeIntro = removeIntro, addToList = addToList, subtitleThisVideo = subtitleThisVideo, soundEverywhere = soundEverywhere)
                                 }
                             }
                         }
                         Box {
                             OverlayButton(TmIcons.Audio, s.playerAudioHint, onClick = { onOpenMenu(MenuAt(MenuPage.Audio, MenuAt.Anchor.Audio)) })
                             if (menu?.anchor == MenuAt.Anchor.Audio) {
-                                PlayerMenu(menu, status, tracks, fullscreen, ignoreClicks, miniPlayerAvailable, alwaysOnTopAvailable, fromTelegram, savable, watchedLabel, sleepTimer, bookmarks, loop, onOpenMenu, onCloseMenu, onMenuAction, repeatVideo = repeatVideo, markIntro = markIntro, addToList = addToList, subtitleThisVideo = subtitleThisVideo)
+                                PlayerMenu(menu, status, tracks, fullscreen, ignoreClicks, miniPlayerAvailable, alwaysOnTopAvailable, fromTelegram, savable, watchedLabel, sleepTimer, bookmarks, loop, onOpenMenu, onCloseMenu, onMenuAction, repeatVideo = repeatVideo, markIntro = markIntro, removeIntro = removeIntro, addToList = addToList, subtitleThisVideo = subtitleThisVideo, soundEverywhere = soundEverywhere)
                             }
                         }
                         Box {
                             Tip(s.playerSpeedHint) {
                                 val speedInteractions = remember { MutableInteractionSource() }
+                                val speedHovered by speedInteractions.collectIsHoveredAsState()
                                 val speedLabel = SeekMath.speedLabel(status.speed)
                                 Box(
                                     Modifier.height(40.dp).widthIn(min = 48.dp).clip(CircleShape)
+                                        .pressScale(speedInteractions, Micro.PillPressScale)
+                                        .background(if (speedHovered) OverlayHover else Color.Transparent)
                                         .overlayFocusRing(speedInteractions, CircleShape)
+                                        .hoverable(speedInteractions)
                                         .clickable(interactionSource = speedInteractions, indication = LocalIndication.current, role = Role.Button) {
                                             onOpenMenu(MenuAt(MenuPage.Speed, MenuAt.Anchor.Speed))
                                         }
@@ -667,7 +672,7 @@ internal fun BoxScope.PlayerOverlay(
                                 ) { Text(speedLabel, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
                             }
                             if (menu?.anchor == MenuAt.Anchor.Speed) {
-                                PlayerMenu(menu, status, tracks, fullscreen, ignoreClicks, miniPlayerAvailable, alwaysOnTopAvailable, fromTelegram, savable, watchedLabel, sleepTimer, bookmarks, loop, onOpenMenu, onCloseMenu, onMenuAction, repeatVideo = repeatVideo, markIntro = markIntro, addToList = addToList, subtitleThisVideo = subtitleThisVideo)
+                                PlayerMenu(menu, status, tracks, fullscreen, ignoreClicks, miniPlayerAvailable, alwaysOnTopAvailable, fromTelegram, savable, watchedLabel, sleepTimer, bookmarks, loop, onOpenMenu, onCloseMenu, onMenuAction, repeatVideo = repeatVideo, markIntro = markIntro, removeIntro = removeIntro, addToList = addToList, subtitleThisVideo = subtitleThisVideo, soundEverywhere = soundEverywhere)
                             }
                         }
                         // A click steps the shape through all eight, as W does; the panel has its page of them.
@@ -697,7 +702,7 @@ internal fun BoxScope.PlayerOverlay(
         PlayerMenu(
             open, status, tracks, fullscreen, ignoreClicks, miniPlayerAvailable, alwaysOnTopAvailable, fromTelegram, savable,
             watchedLabel, sleepTimer, bookmarks, loop, onOpenMenu, onCloseMenu, onMenuAction,
-            panel = true, subtitles = subtitlesButton, firstFocus = firstFocus, repeatVideo = repeatVideo, markIntro = markIntro, addToList = addToList, subtitleThisVideo = subtitleThisVideo,
+            panel = true, subtitles = subtitlesButton, firstFocus = firstFocus, repeatVideo = repeatVideo, markIntro = markIntro, removeIntro = removeIntro, addToList = addToList, subtitleThisVideo = subtitleThisVideo, soundEverywhere = soundEverywhere,
         )
     }
 }
@@ -708,7 +713,7 @@ private val MenuPanelWidth = 340.dp
 /**
  * The player's More options as a side panel inside the player's own window (HX16), docked to the
  * end edge (the left in a right to left language) at the player's full height, sliding in over
- * [Motion.Fast] (in place where motion is reduced). A dropdown was a window of its own on a tiling
+ * [Motion.Role.Part] (a fade where motion is reduced). A dropdown was a window of its own on a tiling
  * window manager, which showed it as a small window somewhere.
  *
  * A press anywhere outside closes it, as Esc does ([PlayerScreen]'s keys); the picture stays live
@@ -729,7 +734,7 @@ private fun BoxScope.MenuPanel(
     val open = menu ?: shown[0]
     val close by rememberUpdatedState(onClose)
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
-    val slide = !Motion.reduced
+    val motion = rememberMotion()
     if (menu != null) {
         // Outside the panel: any press closes it and goes no further, so a click meant to close
         // does not also pause the video or open another menu.
@@ -750,8 +755,8 @@ private fun BoxScope.MenuPanel(
     AnimatedVisibility(
         menu != null,
         Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
-        enter = if (slide) slideInHorizontally(tween(Motion.Fast, easing = Motion.Standard)) { if (rtl) -it else it } else androidx.compose.animation.EnterTransition.None,
-        exit = if (slide) slideOutHorizontally(tween(Motion.Fast, easing = Motion.Standard)) { if (rtl) -it else it } else androidx.compose.animation.ExitTransition.None,
+        enter = PlayerMotion.panelIn(motion, rtl),
+        exit = PlayerMotion.panelOut(motion, rtl),
     ) {
         if (open == null) return@AnimatedVisibility
         val focus = androidx.compose.ui.platform.LocalFocusManager.current
@@ -765,6 +770,7 @@ private fun BoxScope.MenuPanel(
             border = floatingBorder(),
             modifier = Modifier.fillMaxHeight().widthIn(max = MenuPanelWidth).fillMaxWidth()
                 .testTag("menu-panel")
+                .inert(menu == null)
                 .onPreviewKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     val direction = when (event.key) {
@@ -799,14 +805,15 @@ private fun BoxScope.MenuPanel(
 @Composable
 private fun ShapeButton(scale: VideoScale, onClick: () -> Unit) {
     val s = LocalStrings.current
+    val motion = rememberMotion()
     val pop = remember { Animatable(1f) }
     var drawn by remember { mutableStateOf<VideoScale?>(null) }
     LaunchedEffect(scale) {
         val before = drawn
         drawn = scale
-        if (before == null || before == scale || Motion.reduced) return@LaunchedEffect
-        pop.snapTo(0.82f)
-        pop.animateTo(1f, tween(220, easing = Motion.Standard))
+        if (before == null || before == scale || motion != Effects.Full) return@LaunchedEffect
+        pop.snapTo(Motion.SmallFrom)
+        pop.animateTo(1f, Motion.enter(Motion.Role.Small, motion))
     }
     val icon = shapeIcon(scale)
     Box(Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value }) {
@@ -863,6 +870,7 @@ internal fun OverlayButton(icon: ImageVector, label: String, onClick: () -> Unit
     Tip(label) {
         Box(
             modifier.size(size.dp).then(if (tonal) Modifier.videoGlass(CircleShape) else Modifier.clip(CircleShape))
+                .pressScale(hover)
                 .background(if (hovered) OverlayHover else Color.Transparent)
                 .overlayFocusRing(hover, CircleShape)
                 .hoverable(hover)
@@ -913,7 +921,12 @@ private fun VolumeControl(volume: Int, muted: Boolean, boost: Boolean, onVolume:
         pinned = false
     }
     val open = hovered || focused || pinned
-    val slideWidth by animateDpAsState(if (open) VOLUME_SLIDER_WIDTH else 0.dp, Motion.standard(Motion.Fast))
+    val motion = rememberMotion()
+    val move = if (motion == Effects.Full) motion else Effects.Off
+    val slideWidth by animateDpAsState(
+        if (open) VOLUME_SLIDER_WIDTH else 0.dp,
+        if (open) Motion.enter(Motion.Role.Small, move) else Motion.leave(Motion.Role.Small, move),
+    )
     Row(
         Modifier.onPointerEvent(PointerEventType.Enter) { hovered = true }
             .onPointerEvent(PointerEventType.Exit) { hovered = false }
@@ -1018,6 +1031,7 @@ private fun TimesAndBar(
                 fontSize = 13.sp,
                 modifier = Modifier.clip(RoundedCornerShape(4.dp))
                     .overlayFocusRing(toggleInteractions, RoundedCornerShape(4.dp))
+                    // no-press: the running time, text
                     .clickable(interactionSource = toggleInteractions, indication = LocalIndication.current, onClickLabel = toggleLabel, role = Role.Button, onClick = onToggleRemaining)
                     .padding(horizontal = 4.dp, vertical = 2.dp),
             )
@@ -1083,6 +1097,8 @@ private fun TimeBar(
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
+                    // A right click is the menu's, not a seek.
+                    if (currentEvent.buttons.isSecondaryPressed) return@awaitEachGesture
                     dragX = down.position.x
                     down.consume()
                     while (true) {
@@ -1104,8 +1120,13 @@ private fun TimeBar(
         val thick = hoverX != null || dragX != null
         val primary = MaterialTheme.colorScheme.primary
         val track = Tone.track
-        // 4 dp at rest, 8 dp under the pointer or a drag, grown over the quick motion step.
-        val barHeight by animateDpAsState(if (thick) 8.dp else 4.dp, Motion.standard(Motion.Fast))
+        // 4 dp at rest, 8 dp under the pointer or a drag.
+        val motion = rememberMotion()
+        val move = if (motion == Effects.Full) motion else Effects.Off
+        val barHeight by animateDpAsState(
+            if (thick) 8.dp else 4.dp,
+            if (thick) Motion.enter(Motion.Role.Focus, move) else Motion.leave(Motion.Role.Focus, move),
+        )
         Canvas(Modifier.fillMaxWidth().height(barHeight)) {
             val r = CornerRadius(size.height / 2)
             drawRoundRect(track, cornerRadius = r)
@@ -1184,10 +1205,13 @@ internal fun PlayerMenu(
     /** Whether Repeat this video is on, or null where the menu has no such line. */
     repeatVideo: Boolean? = null,
     markIntro: String? = null,
+    removeIntro: Boolean = false,
     /** Whether "Add to a list" is offered (a video from a message). */
     addToList: Boolean = false,
     /** "This video only" for the subtitle look (WP-29): null where the video has nowhere to keep one, else whether it is on. */
     subtitleThisVideo: Boolean? = null,
+    /** Whether this video's sound delay is the one every video uses. */
+    soundEverywhere: Boolean = false,
 ) {
     val s = LocalStrings.current
     val copies = LocalPlayerCopies.current
@@ -1257,6 +1281,7 @@ internal fun PlayerMenu(
 
     val body: @Composable () -> Unit = {
         when (menu.page) {
+            // The order of use (UX-E), the television's: what is picked most first, then the groups.
             MenuPage.Main -> {
                 // First, under its own divider, with the lock the phone's and the television's
                 // menus draw beside the same words (user, 2026-10-18).
@@ -1268,63 +1293,37 @@ internal fun PlayerMenu(
                     val trailing = if (copies.playingQuality != 0) com.tmplayer.data.TelegramQualities.label(copies.playingQuality) else playing?.copyQuality()
                     Entry(s.playerCopies, trailing = trailing) { page(MenuPage.Copies) }
                 }
-                if (alwaysOnTopAvailable) Entry(s.playerAlwaysOnTop, trailing = s.playerKeyCommandT(commandKey(s))) { pick(MenuAction.Do(PlayerAction.AlwaysOnTop)) }
-                // The bar's three, each with what it is set to, so the panel says it all in one place.
-                if (panel) {
-                    if (subtitles) {
-                        val on = tracks.firstOrNull { it.type == TrackType.Subtitle && it.selected }
-                        Entry(s.playerSubtitles, trailing = on?.label ?: s.commonOff) { page(MenuPage.Subtitles) }
-                    }
-                    val audio = tracks.firstOrNull { it.type == TrackType.Audio && it.selected }
-                    Entry(s.playerAudio, trailing = audio?.label) { page(MenuPage.Audio) }
-                    Entry(s.playerPlaybackSpeed, trailing = SeekMath.speedLabel(status.speed)) { page(MenuPage.Speed) }
-                }
-                Entry(s.playerPlaybackOptions) { page(MenuPage.Options) }
-                // On the first page, as the phone's pinch is one move away: W cycles it too.
-                Entry(s.playerPictureShape, trailing = status.scale.label) { page(MenuPage.Shape) }
-                // Each press turns a quarter more, the menu left up beside the turned picture.
-                Entry(
-                    s.playerRotatePicture,
-                    trailing = if (status.pictureRotation == 0) s.commonOff
-                    else s.playerRotatePictureDegrees(s.messages.formatter.number(status.pictureRotation)),
-                ) { onAction(MenuAction.RotatePicture) }
-                Entry(s.playerStereo, trailing = stereoSummary(status.stereo)) { page(MenuPage.Stereo) }
-                Entry(s.playerSubtitleStyleAndTiming) { page(MenuPage.SubtitleStyle) }
-                if (fromTelegram || watchedLabel != null || addToList) HorizontalDivider()
-                if (fromTelegram) {
-                    Entry(s.commonCopyLink) { pick(MenuAction.CopyLink) }
-                    if (savable) {
-                        Entry(s.downloadsSave) { pick(MenuAction.Download) }
-                        Entry(s.commonOpenElsewhere) { pick(MenuAction.OpenElsewhere) }
-                    }
-                }
+                // The bar's speed, with what it is set to.
+                if (panel) Entry(s.playerPlaybackSpeed, trailing = SeekMath.speedLabel(status.speed)) { page(MenuPage.Speed) }
+                Entry(s.playerSleepTimer, trailing = sleepTimer ?: s.commonOff) { page(MenuPage.Sleep) }
                 if (watchedLabel != null) Entry(watchedLabel) { pick(MenuAction.ToggleWatched) }
                 // A list keeps a name, never a copy: a chat that restricts saving may be in one too.
                 if (addToList) Entry(s.listsAddTo, detail = s.listsAddToDetail, icon = TmIcons.List) { pick(MenuAction.AddToList) }
-                if (bookmarks != null) {
-                    HorizontalDivider()
-                    Entry(s.playerAddBookmark, trailing = "B") { pick(MenuAction.AddBookmark) }
-                    Entry(s.playerBookmarks, trailing = bookmarks.size.takeIf { it > 0 }?.let { s.messages.formatter.number(it) }) { page(MenuPage.Bookmarks) }
+
+                Group(s.playerMenuGroupPicture)
+                if (alwaysOnTopAvailable) Entry(s.playerAlwaysOnTop, trailing = s.playerKeyCommandT(commandKey(s))) { pick(MenuAction.Do(PlayerAction.AlwaysOnTop)) }
+                // On the first page, as the phone's pinch is one move away: W cycles it too.
+                Entry(s.playerPictureShape, trailing = status.scale.label) { page(MenuPage.Shape) }
+
+                Group(s.playerMenuGroupSound)
+                if (panel) {
+                    val audio = tracks.firstOrNull { it.type == TrackType.Audio && it.selected }
+                    Entry(s.playerAudio, trailing = audio?.label) { page(MenuPage.Audio) }
                 }
-                HorizontalDivider()
-                Entry(s.playerHelp, trailing = "?") { pick(MenuAction.Shortcuts) }
-            }
-            MenuPage.Options -> {
                 Entry(s.playerDownmix, checked = status.downmix) { pick(MenuAction.ToggleDownmix) }
                 Entry(s.playerVolumeBoost, checked = status.volumeBoost) { pick(MenuAction.ToggleVolumeBoost) }
                 Entry(s.playerQuietLoudScenes, checked = status.nightMode) { pick(MenuAction.ToggleNightMode) }
-                Entry(s.playerSleepTimer, trailing = sleepTimer ?: s.commonOff) { page(MenuPage.Sleep) }
-                val repeat = when {
-                    loop == null -> s.playerLoopSetStart
-                    loop.endMs == null -> s.playerLoopSetEnd
-                    else -> s.playerLoopClear
+
+                Group(s.playerMenuGroupPlayback)
+                if (panel && subtitles) {
+                    val on = tracks.firstOrNull { it.type == TrackType.Subtitle && it.selected }
+                    Entry(s.playerSubtitles, trailing = on?.label ?: s.commonOff) { page(MenuPage.Subtitles) }
                 }
-                Entry(repeat, trailing = "R") { pick(MenuAction.Do(PlayerAction.AbRepeat)) }
+                Entry(s.playerSubtitleStyleAndTiming) { page(MenuPage.SubtitleStyle) }
+                Entry(s.playerStartOver) { pick(MenuAction.StartOver) }
                 // A switch: the menu stays up with the new value, as the volume lines do.
                 if (repeatVideo != null) Entry(s.playerRepeatVideo, checked = repeatVideo) { onAction(MenuAction.ToggleRepeatVideo) }
                 Entry(s.playerGoToTime, trailing = s.playerKeyCommandG(commandKey(s))) { pick(MenuAction.Do(PlayerAction.GoToTime)) }
-                // An episode only: two presses, the start and the end; the menu closes so the picture shows.
-                if (markIntro != null) Entry(markIntro, trailing = "O") { pick(MenuAction.Do(PlayerAction.MarkIntro)) }
                 // The chapters as a page (WP-26), from two marks; the steps stay beside it.
                 if (Chapters.listable(status.chapters, status.durationMs)) {
                     Entry(s.playerChapters, trailing = Chapters.labelAt(status.chapters, status.positionMs)) { page(MenuPage.Chapters) }
@@ -1334,27 +1333,71 @@ internal fun PlayerMenu(
                     Entry(s.playerChapterNext) { onAction(MenuAction.Do(PlayerAction.ChapterStep(forward = true))) }
                     Entry(s.playerChapterPrevious) { onAction(MenuAction.Do(PlayerAction.ChapterStep(forward = false))) }
                 }
-                // Paused only, as on the phone; the menu stays open for the next step.
-                if (!status.playing) {
-                    Entry(s.playerFrameNext, trailing = ".") { onAction(MenuAction.Do(PlayerAction.FrameStep(forward = true))) }
-                    Entry(s.playerFramePrevious, trailing = ",") { onAction(MenuAction.Do(PlayerAction.FrameStep(forward = false))) }
+                if (bookmarks != null) {
+                    Entry(s.playerAddBookmark, trailing = "B") { pick(MenuAction.AddBookmark) }
+                    Entry(s.playerBookmarks, trailing = bookmarks.size.takeIf { it > 0 }?.let { s.messages.formatter.number(it) }) { page(MenuPage.Bookmarks) }
                 }
+                // An episode only: two presses, the start and the end; the menu closes so the picture shows.
+                if (markIntro != null) Entry(markIntro, trailing = "O") { pick(MenuAction.Do(PlayerAction.MarkIntro)) }
+                if (removeIntro) Entry(s.playerMarkIntroRemove) { pick(MenuAction.RemoveIntroMark) }
                 Entry(s.playerIgnoreClicks, checked = ignoreClicks) { pick(MenuAction.ToggleIgnoreClicks) }
+
+                // A picture is refused where the chat restricts saving, so the line is left out there.
+                if (savable || fromTelegram) Group(s.playerMenuGroupLibrary)
+                if (savable) Entry(s.playerSaveFrame, trailing = "S") { pick(MenuAction.Do(PlayerAction.Screenshot(withSubtitles = true))) }
+                if (fromTelegram) {
+                    if (savable) {
+                        Entry(s.downloadsSave) { pick(MenuAction.Download) }
+                        Entry(s.commonOpenElsewhere) { pick(MenuAction.OpenElsewhere) }
+                    }
+                    Entry(s.commonCopyLink) { pick(MenuAction.CopyLink) }
+                }
+
+                // What few reach for is a page at the end (UX-E).
+                HorizontalDivider()
+                Entry(s.playerMorePictureSound) { page(MenuPage.More) }
+
+                Group(s.playerMenuGroupHelp)
                 // The decoder lines (WP-25): only for a picture decoded here, never a cast's.
                 if (status.decodedHere) {
                     Entry(s.settingsSoftwareDecoding, checked = status.softwareDecoding) { onAction(MenuAction.ToggleSoftwareDecoding) }
                     Entry(s.playerReportStutter, detail = s.playerReportStutterDetailDesktop) { pick(MenuAction.ReportStutter) }
                 }
                 Entry(s.playerDetails, trailing = "I") { pick(MenuAction.Details) }
+                Entry(s.playerHelp, trailing = "?") { pick(MenuAction.Shortcuts) }
+            }
+            MenuPage.More -> {
+                // Each press turns a quarter more, the menu left up beside the turned picture.
+                Entry(
+                    s.playerRotatePicture,
+                    trailing = if (status.pictureRotation == 0) s.commonOff
+                    else s.playerRotatePictureDegrees(s.messages.formatter.number(status.pictureRotation)),
+                ) { onAction(MenuAction.RotatePicture) }
+                Entry(s.playerStereo, trailing = stereoSummary(status.stereo)) { page(MenuPage.Stereo) }
+                val repeat = when {
+                    loop == null -> s.playerLoopSetStart
+                    loop.endMs == null -> s.playerLoopSetEnd
+                    else -> s.playerLoopClear
+                }
+                Entry(repeat, trailing = "R") { pick(MenuAction.Do(PlayerAction.AbRepeat)) }
+                // Paused only, as on the phone; the menu stays open for the next step.
+                if (!status.playing) {
+                    Entry(s.playerFrameNext, trailing = ".") { onAction(MenuAction.Do(PlayerAction.FrameStep(forward = true))) }
+                    Entry(s.playerFramePrevious, trailing = ",") { onAction(MenuAction.Do(PlayerAction.FrameStep(forward = false))) }
+                }
             }
             MenuPage.Audio -> {
                 val list = tracks.filter { it.type == TrackType.Audio }
-                if (list.isEmpty()) Entry(s.playerNoAudioTracks) { onClose() }
+                if (list.isEmpty()) Entry(noSoundLine(status.opened, s)) { onClose() }
                 list.forEach { t -> Entry(t.label, checked = t.selected) { pick(MenuAction.Track(TrackType.Audio, t)) } }
                 HorizontalDivider()
                 Nudge(s.playerDelay, SyncDelays.label(status.audioDelayMs), s.playerEarlier, s.playerLater,
                     { onAction(MenuAction.AudioDelay(-1)) }, { onAction(MenuAction.AudioDelay(1)) })
                 if (status.audioDelayMs != 0L) Entry(s.playerResetDelay) { onAction(MenuAction.AudioDelay(0)) }
+                // A cast's sound is the television's: it takes no delay.
+                if (status.audioDelayMs != 0L && status.decodedHere) {
+                    Entry(s.playerSoundDelayEveryVideo, detail = s.playerSoundDelayEveryVideoDetail, checked = soundEverywhere) { onAction(MenuAction.SoundEverywhere(!soundEverywhere)) }
+                }
             }
             MenuPage.Subtitles -> {
                 val list = tracks.filter { it.type == TrackType.Subtitle }
@@ -1425,6 +1468,7 @@ internal fun PlayerMenu(
             }
             MenuPage.Copies -> {
                 val spans = VideoCopies.spansChats(copies.copies)
+                copies.note?.let { note -> Entry(note, trailing = s.detailUploadQuality) { pick(MenuAction.SwitchQuality(0)) } }
                 copies.copies.forEach { copy ->
                     val chat = if (spans) CopyHandoff.chatTitleOf(copy) else null
                     val here = copy.id == copies.playing
@@ -1528,6 +1572,7 @@ internal fun PlayerMenu(
                 .then(
                     if (parent != null) {
                         Modifier.overlayFocusRing(backInteractions, RoundedCornerShape(8.dp))
+                            .pressScale(backInteractions)
                             .clickable(interactionSource = backInteractions, indication = LocalIndication.current, onClickLabel = s.commonBack, role = Role.Button) { page(parent) }
                     } else {
                         Modifier
@@ -1547,7 +1592,7 @@ internal fun PlayerMenu(
                 color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             )
-            OverlayButton(TmIcons.Close, s.commonClose, onClose, size = 36)
+            com.tmplayer.ui.components.CloseButton(onClose)
         }
         HorizontalDivider()
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 4.dp)) { body() }
@@ -1563,11 +1608,14 @@ internal fun PlayerMenu(
 }
 
 /** A menu page's name, as the side panel heads it. */
+/** What the sound menu says with no track listed: until the file is open the list is not read yet. */
+internal fun noSoundLine(opened: Boolean, s: Strings): String = if (opened) s.playerNoAudioTracks else s.commonLoading
+
 private fun menuPageTitle(page: MenuPage, s: Strings): String = when (page) {
     MenuPage.Main -> s.playerMoreOptions
-    MenuPage.Options -> s.playerPlaybackOptions
     MenuPage.Shape -> s.playerPictureShape
     MenuPage.Stereo -> s.playerStereo
+    MenuPage.More -> s.playerMorePictureSound
     MenuPage.Sleep -> s.playerSleepTimer
     MenuPage.SubtitleStyle -> s.playerSubtitleStyleAndTiming
     MenuPage.Bookmarks -> s.playerBookmarks
@@ -1635,12 +1683,13 @@ internal fun BoxScope.FeedbackLayer(
     val f = flash ?: return
     val alpha = remember { Animatable(0f) }
     val scale = remember { Animatable(1f) }
+    val motion = rememberMotion()
     LaunchedEffect(f.id) {
         alpha.snapTo(1f)
-        scale.snapTo(0.8f)
-        launch { scale.animateTo(1f, tween(250)) }
-        delay(650L)
-        alpha.animateTo(0f, tween(300))
+        scale.snapTo(if (motion == Effects.Full) Motion.SmallFrom else 1f)
+        launch { scale.animateTo(1f, Motion.enter(Motion.Role.Small, motion)) }
+        delay(FLASH_HOLD_MS)
+        alpha.animateTo(0f, Motion.leave(Motion.Role.Small, motion))
     }
     val layer = Modifier.graphicsLayer {
         this.alpha = alpha.value
@@ -1676,10 +1725,10 @@ internal fun BoxScope.FeedbackLayer(
             layer.align(Alignment.TopCenter).padding(top = 80.dp).clip(CircleShape).background(PlayerTonal)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
-            // Yellow above 100 per cent (VolumeWarning.YELLOW_ARGB), crossfaded over 150 ms, at once under reduce motion.
+            // Yellow above 100 per cent (VolumeWarning.YELLOW_ARGB), crossfaded; at once with motion off.
             val ink by animateColorAsState(
                 if (f.above) VolumeYellow else Color.White,
-                tween(VolumeWarning.crossfadeMs(Motion.reduced || rememberReducedMotion())),
+                Motion.enter(Motion.Role.Fade, motion),
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(if (f.text == s.playerMuted || f.text == s.messages.formatter.percent(0.0)) TmIcons.VolumeOff else TmIcons.VolumeUp, null, tint = ink, modifier = Modifier.size(20.dp))
@@ -1779,22 +1828,42 @@ private fun BoxScope.HoldRailColumn(current: Float) {
     }
 }
 
+private val BottomStartOrigin = TransformOrigin(0f, 1f)
+private val BottomEndOrigin = TransformOrigin(1f, 1f)
+
+/** A chip or card in a corner of the picture: it grows from [from] as it comes and goes back into it. */
+@Composable
+private fun Chipped(visible: Boolean, modifier: Modifier, from: TransformOrigin, content: @Composable () -> Unit) {
+    val motion = rememberMotion()
+    val state = remember { MutableTransitionState(false) }.apply { targetState = visible }
+    AnimatedVisibility(
+        state,
+        modifier.inert(!visible),
+        enter = PlayerMotion.chipIn(motion, from),
+        exit = PlayerMotion.chipOut(motion, from),
+    ) { content() }
+}
+
+/** How long a flash over the picture is read before it fades. */
+private const val FLASH_HOLD_MS = 650L
+
 /** "Resuming from 1:02:14" with Start over beside it (A4.8), for eight seconds. */
 @Composable
-internal fun BoxScope.ResumeNotice(from: Long, lifted: Boolean, onStartOver: () -> Unit, onTimeout: () -> Unit) {
+internal fun BoxScope.ResumeNotice(from: Long, lifted: Boolean, onStartOver: () -> Unit, onTimeout: () -> Unit, visible: Boolean = true) {
     val s = LocalStrings.current
     LaunchedEffect(from) {
         delay(8_000)
         onTimeout()
     }
-    Row(
-        Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = if (lifted) 120.dp else 24.dp)
-            .clip(CircleShape).background(Color(0xCC1C1C1E)).padding(start = 16.dp, end = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(s.playerResumingFrom(SeekMath.clock(from)), color = Color.White, fontSize = 14.sp)
-        Spacer(Modifier.width(8.dp))
-        TextButton(onClick = onStartOver) { Text(s.playerStartOver) }
+    Chipped(visible, Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = if (lifted) 120.dp else 24.dp), BottomStartOrigin) {
+        Row(
+            Modifier.clip(CircleShape).background(Color(0xCC1C1C1E)).padding(start = 16.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(s.playerResumingFrom(SeekMath.clock(from)), color = Color.White, fontSize = 14.sp)
+            Spacer(Modifier.width(8.dp))
+            TextButton(onClick = onStartOver) { Text(s.playerStartOver) }
+        }
     }
 }
 
@@ -1805,14 +1874,9 @@ internal fun BoxScope.ResumeNotice(from: Long, lifted: Boolean, onStartOver: () 
  * handler in PlayerScreen.
  */
 @Composable
-internal fun BoxScope.NextUpCard(label: String, secondsLeft: Int, lifted: Boolean, onPlayNow: () -> Unit, onHide: () -> Unit) {
+internal fun BoxScope.NextUpCard(label: String, secondsLeft: Int, lifted: Boolean, onPlayNow: () -> Unit, onHide: () -> Unit, visible: Boolean = true) {
     val s = LocalStrings.current
-    AnimatedVisibility(
-        true,
-        Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = if (lifted) 120.dp else 24.dp),
-        enter = slideInHorizontally { it } + fadeIn(),
-        exit = slideOutHorizontally { it } + fadeOut(),
-    ) {
+    Chipped(visible, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = if (lifted) 120.dp else 24.dp), BottomEndOrigin) {
         Surface(shape = RoundedCornerShape(12.dp), color = NextUpSurface, modifier = Modifier.width(300.dp)) {
             Column(Modifier.padding(16.dp)) {
                 Text(s.playerNextUp(label), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -1858,20 +1922,17 @@ internal fun BoxScope.SkipPill(
     /** Seconds left on a countdown for a stretch set to skip by itself, with a Cancel beside the words. */
     secondsLeft: Int? = null,
     onCancel: () -> Unit = {},
+    visible: Boolean = true,
 ) {
     val s = LocalStrings.current
     val label = if (secondsLeft == null) skipLabel(segment, s) else s.playerSkipIn(secondsLeft)
     val hover = remember { MutableInteractionSource() }
     val hovered by hover.collectIsHoveredAsState()
-    AnimatedVisibility(
-        true,
-        Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = if (lifted) 120.dp else 24.dp),
-        enter = slideInHorizontally { it } + fadeIn(),
-        exit = slideOutHorizontally { it } + fadeOut(),
-    ) {
+    Chipped(visible, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = if (lifted) 120.dp else 24.dp), BottomEndOrigin) {
         Tip("$label (G)") {
             Row(
                 Modifier.testTag("skip-pill").height(44.dp).clip(RoundedCornerShape(22.dp))
+                    .pressScale(hover, Micro.PillPressScale)
                     .background(NextUpSurface)
                     .background(if (hovered) OverlayHover else Color.Transparent)
                     .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(22.dp))
@@ -1893,6 +1954,7 @@ internal fun BoxScope.SkipPill(
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
+                        // no-press: a text link on the skip chip
                         modifier = Modifier.testTag("skip-cancel").clip(RoundedCornerShape(12.dp)).clickable(onClick = onCancel)
                             .padding(horizontal = 6.dp, vertical = 4.dp),
                     )
@@ -1904,34 +1966,22 @@ internal fun BoxScope.SkipPill(
 
 /**
  * "Back to 12:34" after a long jump ([com.tmplayer.player.SeekUndo]): bottom left, where the
- * resume notice sits, since it answers the same question (where was I?). Slides in from its edge
- * (fades only with reduced motion), sinks a little under the press, and takes the viewer back.
+ * resume notice sits, since it answers the same question (where was I?). Grows from its corner,
+ * sinks a little under the press, and takes the viewer back.
  * Shift+Backspace does the same; the tooltip says so.
  */
 @Composable
-internal fun BoxScope.UndoSeekChip(backToMs: Long, lifted: Boolean, onUndo: () -> Unit) {
+internal fun BoxScope.UndoSeekChip(backToMs: Long, lifted: Boolean, onUndo: () -> Unit, visible: Boolean = true) {
     val s = LocalStrings.current
-    val reduced = com.tmplayer.ui.theme.rememberReducedMotion()
     val label = s.playerBackTo(SeekMath.clock(backToMs))
-    val shown = remember { androidx.compose.animation.core.MutableTransitionState(false) }.apply { targetState = true }
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by androidx.compose.animation.core.animateFloatAsState(
-        if (pressed && !reduced) 0.94f else 1f,
-        tween(if (reduced) 0 else 120),
-        label = "undo-press",
-    )
-    AnimatedVisibility(
-        shown,
-        Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = if (lifted) 120.dp else 24.dp),
-        enter = if (reduced) fadeIn(tween(120)) else slideInHorizontally(tween(220, easing = Motion.Standard)) { -it } + fadeIn(tween(220)),
-        exit = fadeOut(tween(120)),
-    ) {
+    Chipped(visible, Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = if (lifted) 120.dp else 24.dp), BottomStartOrigin) {
         Tip("$label (${s.keysShiftBackspace})") {
             Row(
-                Modifier.testTag("undo-seek").graphicsLayer { scaleX = scale; scaleY = scale }
+                Modifier.testTag("undo-seek")
                     .height(44.dp).clip(RoundedCornerShape(22.dp))
+                    .pressScale(interaction, Micro.PillPressScale)
                     .background(NextUpSurface)
                     .background(if (hovered) OverlayHover else Color.Transparent)
                     .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(22.dp))
@@ -1957,6 +2007,7 @@ private fun EpisodesButton(onClick: () -> Unit) {
     val hovered by hover.collectIsHoveredAsState()
     Row(
         Modifier.padding(start = 8.dp).height(44.dp).videoGlass(CircleShape)
+            .pressScale(hover, Micro.PillPressScale)
             .background(if (hovered) OverlayHover else Color.Transparent)
             .overlayFocusRing(hover, CircleShape)
             .hoverable(hover)
@@ -1981,18 +2032,23 @@ internal fun BoxScope.EpisodesSheet(
     watch: com.tmplayer.ui.browse.SeriesWatch,
     actions: com.tmplayer.ui.player.EpisodesActions,
     onClose: () -> Unit,
+    /** False while the panel leaves: it goes back the way it came. */
+    visible: Boolean = true,
 ) {
     val s = LocalStrings.current
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     // A panel at the end, about a third of the window (380 to 520 dp), full height, as the television's
-    // and the tablet's is: it slides in on 200 ms (none under reduced motion) over the dimmed picture.
-    val still = com.tmplayer.ui.components.rememberLessMotion()
-    val slide = remember { Animatable(if (still) 0f else 1f) }
-    LaunchedEffect(Unit) {
-        if (slide.value > 0f) slide.animateTo(0f, tween(200, easing = com.tmplayer.ui.theme.Motion.Standard))
-    }
+    // and the tablet's is: a Part from the end edge over the dimming picture.
+    val motion = rememberMotion()
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    AnimatedVisibility(
+        visible,
+        Modifier.matchParentSize(),
+        enter = PlayerMotion.fadeIn(Motion.Role.Part, motion),
+        exit = PlayerMotion.fadeOut(Motion.Role.Part, motion),
+    ) {
     BoxWithConstraints(
-        Modifier.matchParentSize().background(FloatingTone.scrim).scrimDismiss(onClose),
+        Modifier.fillMaxSize().inert(!visible).background(FloatingTone.scrim).scrimDismiss(onClose),
         contentAlignment = Alignment.CenterEnd,
     ) {
         val width = (maxWidth * 0.32f).coerceIn(380.dp, 520.dp).coerceAtMost(maxWidth)
@@ -2001,7 +2057,7 @@ internal fun BoxScope.EpisodesSheet(
             color = FloatingTone.dialog,
             border = floatingBorder(),
             modifier = Modifier
-                .graphicsLayer { translationX = slide.value * size.width }
+                .animateEnterExit(enter = PlayerMotion.panelIn(motion, rtl), exit = PlayerMotion.panelOut(motion, rtl))
                 .width(width)
                 .fillMaxHeight()
                 .testTag(EPISODES_PANEL_TAG)
@@ -2027,9 +2083,10 @@ internal fun BoxScope.EpisodesSheet(
                 modifier = Modifier.padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 4.dp),
                 focusCurrent = true,
                 surface = FloatingTone.dialog,
-                trailing = { OverlayButton(TmIcons.Close, s.commonClose, onClose, size = 36) },
+                trailing = { com.tmplayer.ui.components.CloseButton(onClose) },
             )
         }
+    }
     }
 }
 
@@ -2053,7 +2110,7 @@ internal fun BoxScope.DetailsPanel(rows: () -> List<Pair<String, String>>, onClo
         Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState())) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(s.playerDetails, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                OverlayButton(TmIcons.Close, s.playerCloseDetailsHint, onClose, size = 32)
+                com.tmplayer.ui.components.CloseButton(onClose)
             }
             Spacer(Modifier.height(8.dp))
             lines.forEach { (label, value) ->
@@ -2133,8 +2190,8 @@ internal fun BoxScope.StatusSheet(
                         }
                         // Otherwise Try again takes the keyboard, so Enter answers the sheet.
                         val retry = remember { FocusRequester() }
-                        TextButton(onClick = onRetry, modifier = Modifier.focusRequester(retry)) { Text(s.commonTryAgain) }
-                        TextButton(onClick = onBack) { Text(s.commonBack) }
+                        PressTextButton(onClick = onRetry, modifier = Modifier.focusRequester(retry)) { Text(s.commonTryAgain) }
+                        PressTextButton(onClick = onBack) { Text(s.commonBack) }
                         if (!(phase.noRoom && onFreeUpSpace != null)) LaunchedEffect(phase) { val _ = runCatching { retry.requestFocus() } }
                     }
                     // The logs to send with a report of it: saved and shown, or straight to GitHub.
@@ -2143,7 +2200,7 @@ internal fun BoxScope.StatusSheet(
                     // What went wrong, in words a report or a forum post can carry.
                     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
                     var copied by remember(phase) { mutableStateOf(false) }
-                    TextButton(onClick = {
+                    PressTextButton(onClick = {
                         clipboard.setText(androidx.compose.ui.text.AnnotatedString(failureDetails(phase)))
                         copied = true
                     }, modifier = Modifier.testTag("copy-details")) { Text(if (copied) s.playerDetailsCopied else s.playerCopyDetails) }
@@ -2154,8 +2211,8 @@ internal fun BoxScope.StatusSheet(
                     Spacer(Modifier.height(12.dp))
                     Row {
                         val now = remember { FocusRequester() }
-                        TextButton(onClick = { onPlayNext(phase.next) }, modifier = Modifier.focusRequester(now)) { Text(s.playerPlayNow) }
-                        TextButton(onClick = onCancelNext) { Text(s.commonCancel) }
+                        PressTextButton(onClick = { onPlayNext(phase.next) }, modifier = Modifier.focusRequester(now)) { Text(s.playerPlayNow) }
+                        PressTextButton(onClick = onCancelNext) { Text(s.commonCancel) }
                         // Keyed on the episode, not the second, so the count does not steal focus each tick.
                         LaunchedEffect(phase.next) { val _ = runCatching { now.requestFocus() } }
                     }
@@ -2165,8 +2222,8 @@ internal fun BoxScope.StatusSheet(
                     Spacer(Modifier.height(12.dp))
                     Row {
                         val again = remember { FocusRequester() }
-                        TextButton(onClick = onWatchAgain, modifier = Modifier.focusRequester(again)) { Text(s.playerWatchAgain) }
-                        TextButton(onClick = onBack) { Text(s.commonBack) }
+                        PressTextButton(onClick = onWatchAgain, modifier = Modifier.focusRequester(again)) { Text(s.playerWatchAgain) }
+                        PressTextButton(onClick = onBack) { Text(s.commonBack) }
                         LaunchedEffect(Unit) { val _ = runCatching { again.requestFocus() } }
                     }
                 }
@@ -2185,7 +2242,7 @@ internal fun BoxScope.StatusSheet(
                     Row {
                         PressButton(onClick = onKeepWatching, modifier = Modifier.focusRequester(keep)) { Text(s.playerKeepWatching) }
                         Spacer(Modifier.width(8.dp))
-                        TextButton(onClick = onBack) { Text(s.commonBack) }
+                        PressTextButton(onClick = onBack) { Text(s.commonBack) }
                     }
                     // Enter answers it from the keyboard, as the remote's OK does on TV.
                     LaunchedEffect(phase) { val _ = runCatching { keep.requestFocus() } }
@@ -2219,7 +2276,7 @@ internal fun BoxScope.ShortcutSheet(onClose: () -> Unit, mac: Boolean = false, w
             Column(Modifier.padding(20.dp).verticalScroll(rememberScrollState())) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(s.playerShortcuts, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    OverlayButton(TmIcons.Close, s.commonClose, onClose, size = 32)
+                    com.tmplayer.ui.components.CloseButton(onClose)
                 }
                 Spacer(Modifier.height(12.dp))
                 @Composable
@@ -2312,6 +2369,7 @@ private fun SkipButton(forward: Boolean, label: String, seconds: Int, modifier: 
     Tip(label) {
         Box(
             modifier.size(TRANSPORT_SIDE.dp).videoGlass(CircleShape)
+                .pressScale(hover)
                 .background(if (hovered) OverlayHover else Color.Transparent)
                 .overlayFocusRing(hover, CircleShape)
                 .hoverable(hover)
@@ -2355,11 +2413,11 @@ private const val SKIP_GLYPH_SHARE = 0.6f
 @Composable
 private fun PlayPauseButton(status: PlaybackStatus, onTogglePlay: () -> Unit) {
     val s = LocalStrings.current
-    val reduced = com.tmplayer.ui.theme.rememberReducedMotion()
     Tip("${if (status.playing) s.playerPause else s.playerPlay} (${s.keysSpaceK})") {
         val interactions = remember { MutableInteractionSource() }
         Box(
             Modifier.size(PLAY_SIDE.dp).videoGlass(CircleShape)
+                .pressScale(interactions)
                 .overlayFocusRing(interactions, CircleShape)
                 .clickable(interactionSource = interactions, indication = LocalIndication.current, role = Role.Button, onClick = onTogglePlay)
                 .testTag("play-pause")
@@ -2372,26 +2430,26 @@ private fun PlayPauseButton(status: PlaybackStatus, onTogglePlay: () -> Unit) {
             if (status.buffering) {
                 CircularProgressIndicator(Modifier.size(40.dp), color = Color.White, strokeWidth = 3.dp)
             } else {
-                androidx.compose.animation.AnimatedContent(
-                    targetState = status.playing,
-                    transitionSpec = {
-                        if (reduced) {
-                            androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
-                        } else {
-                            (scaleIn(tween(180), initialScale = 0.6f) + fadeIn(tween(180))) togetherWith
-                                (scaleOut(tween(140), targetScale = 0.6f) + fadeOut(tween(140)))
-                        }
-                    },
-                    label = "play-pause",
-                ) { playing ->
-                    Icon(if (playing) TmIcons.PauseSolid else TmIcons.PlaySolid, if (playing) s.playerPause else s.playerPlay, tint = Color.White, modifier = Modifier.size((PLAY_SIDE * 0.7f).dp))
-                }
+                val label = if (status.playing) s.playerPause else s.playerPlay
+                SwapIcon(
+                    if (status.playing) TmIcons.PauseSolid else TmIcons.PlaySolid,
+                    Color.White,
+                    (PLAY_SIDE * 0.7f).dp,
+                    Modifier.semantics { contentDescription = label },
+                )
             }
         }
     }
 }
 
-/** A group's title inside the 3D video page. */
+/** A group's title over its rows in the menu, under a line. */
+@Composable
+private fun Group(text: String) {
+    HorizontalDivider()
+    StereoHeading(text)
+}
+
+/** A group's title inside the 3D video page and the menu. */
 @Composable
 private fun StereoHeading(text: String) {
     Text(

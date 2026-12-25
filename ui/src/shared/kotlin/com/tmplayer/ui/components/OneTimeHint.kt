@@ -11,6 +11,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.tmplayer.data.HintState
 import com.tmplayer.data.SettingsStore
+import com.tmplayer.data.runCatchingCancellable
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 // The one place a one-time hint is decided (WP-68). Every new hint goes through OneTimeHint with
 // an id from HintIds, so a new television user does not meet one on every screen:
@@ -93,7 +96,9 @@ fun OneTimeHint(
             active = true
             if (!counted) {
                 counted = true
-                val _ = runCatching { settings.bumpHint(id) }
+                // Focus leaving restarts this effect. The visit's one count must still be written,
+                // or a slow disk would lose it: [counted] stops a second try.
+                val _ = withContext(NonCancellable) { runCatchingCancellable { settings.bumpHint(id) } }
             }
         }
     }

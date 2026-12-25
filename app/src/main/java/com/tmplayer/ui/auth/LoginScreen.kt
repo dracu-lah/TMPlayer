@@ -1,5 +1,7 @@
 package com.tmplayer.ui.auth
 
+import com.tmplayer.ui.components.wrongShake
+import com.tmplayer.data.runCatchingInterruptible
 import com.tmplayer.i18n.L
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.nav.BackHandler
@@ -94,7 +96,6 @@ import com.tmplayer.data.SignInMethod
 import com.tmplayer.data.Td
 import com.tmplayer.ui.components.BigError
 import com.tmplayer.ui.components.BigLoader
-import com.tmplayer.ui.components.BrandLoader
 import com.tmplayer.ui.components.Pane
 import com.tmplayer.ui.components.TmButton
 import com.tmplayer.ui.components.TmSecondaryButton
@@ -221,7 +222,8 @@ fun LoginScreen(
             EmailAddressPane(state, submitError, onSubmitEmailAddress, onStartOver)
         is AuthState.EmailCode ->
             EmailCodePane(state, submitError, onSubmitEmailCode, onStartOver, onRun)
-        is AuthState.Ready -> BrandLoader(s.loginSigningInStatus)
+        // Under the host's loader too: Home takes over with its own placeholders (SL-1).
+        is AuthState.Ready -> Box(Modifier.fillMaxSize())
         // Starting over is the way out of every failure here, including a client that could not
         // start at all, which it tries again. A flood wait holds the button until it has passed.
         is AuthState.Failed -> FailedPane(state, onStartOver)
@@ -352,7 +354,10 @@ private fun PhonePane(
     var number by rememberSaveable { mutableStateOf(initial?.let(::keepInternational) ?: "+") }
     var picking by rememberSaveable { mutableStateOf(false) }
     val submission = rememberSubmission(state, error)
+    // What goes out, which differs from the field only when a calling code was typed twice.
+    val sent = PhoneRules.sent(number, countries)
     val (country, pattern) = rememberInternational(number, countries)
+    val sentPattern = rememberInternational(sent, countries).second
 
     // The country is filled in for the viewer: the one Telegram guesses from the address it sees,
     // else the device's own. The field stays closed until then, so the remote's keyboard never
@@ -370,8 +375,7 @@ private fun PhonePane(
             countries = countries,
             selected = country,
             onPick = { picked ->
-                val national = PhoneCountries.splitInternational(number, countries)?.second.orEmpty()
-                number = "+${picked.dialCode}$national"
+                number = PhoneRules.picked(number, picked.dialCode, countries)
                 picking = false
             },
             onDismiss = { picking = false },
@@ -379,9 +383,12 @@ private fun PhonePane(
         return
     }
 
+    val split = PhoneCountries.splitInternational(sent, countries)
+    val length = rememberLengthHint(split?.first.orEmpty(), split?.second.orEmpty())
     LoginForm(
         title = s.loginPhoneTitle,
         blurb = s.loginPhoneBlurbTv,
+        fieldModifier = length.field,
         note = country?.let { "${it.flag}  ${it.name}" } ?: s.loginInvalidCountryCode.takeIf { typedCode && countries.isNotEmpty() },
         noteLoading = detecting,
         enabled = !detecting,
@@ -395,11 +402,19 @@ private fun PhonePane(
         masked = false,
         transformation = InternationalGrouping(countries, pattern),
         error = error,
+        // The field is the number as sent, so the line only appears when the two differ.
+        below = {
+            if (sent != number) NumberSentLine(SignInWords.numberSent(sent, countries, sentPattern))
+            length.line?.let { NumberHintLine(it) }
+        },
         submitLabel = s.loginSendCode,
         busyLabel = s.loginSendingCode,
         busy = submission.busy,
-        canSubmit = country != null && number.count { it.isDigit() } >= PhoneRules.MIN_DIGITS,
-        onSubmit = { submission.start { onSubmit(number) } },
+        canSubmit = country != null && sent.count { it.isDigit() } >= PhoneRules.MIN_DIGITS,
+        onSubmit = {
+            length.now()
+            submission.start { onSubmit(sent) }
+        },
         // On a television the other way in is one press away, and it is the quicker one, so the
         // secondary button says where it goes rather than only that it goes back.
         backLabel = if (onBack == null) s.loginUseQr else s.commonBack,
@@ -444,6 +459,7 @@ private fun TouchPhonePane(
     var picking by rememberSaveable { mutableStateOf(false) }
     val country = rememberEntryCountry(entry, countries)
     val pattern = rememberPhonePattern(entry.dial, entry.national)
+    val sentPattern = rememberPhonePattern(entry.dial, entry.sentNational)
     val field = remember { FocusRequester() }
     val dialField = remember { FocusRequester() }
     val submission = rememberSubmission(state, error)
@@ -472,7 +488,11 @@ private fun TouchPhonePane(
     }
 
     val ready = entry.ready(country)
-    val submit = { if (ready) submission.start { onSubmit(entry.full) } }
+    val length = rememberLengthHint(entry.dial, entry.sentNational)
+    val submit = {
+        length.now()
+        if (ready) submission.start { onSubmit(entry.full) }
+    }
 
     Pane {
         // No arrow on the first screen: an arrow that leaves the app is not what a back arrow
@@ -550,6 +570,7 @@ private fun TouchPhonePane(
                     modifier = Modifier
                         .weight(1f)
                         .focusRequester(field)
+                        .then(length.field)
                         // Backspace in an empty number goes back into the code, as in Telegram.
                         .onPreviewKeyEvent { event ->
                             val back = event.type == KeyEventType.KeyDown && event.key == Key.Backspace && entry.national.isEmpty()
@@ -559,6 +580,11 @@ private fun TouchPhonePane(
                         .semantics { contentType = ContentType.PhoneNumberNational },
                 )
             }
+        }
+
+        if (country != null && entry.sentNational.isNotEmpty()) {
+            NumberSentLine(SignInWords.numberSent(entry.full, countries, sentPattern))
+            length.line?.let { NumberHintLine(it) }
         }
 
         if (error != null) {
@@ -585,6 +611,21 @@ private fun TouchPhonePane(
     // The keyboard is up either way on this pane, so it may as well be pointed at the field the
     // user came here to fill, the moment it opens.
     LaunchedEffect(detecting) { if (!detecting) { val _ = runCatching { field.requestFocus() } } }
+}
+
+/** The quiet line under the number fields: exactly the digits Telegram is about to be sent. */
+@Composable
+private fun NumberSentLine(number: String) {
+    NumberHintLine(SignInWords.sentLine(number))
+}
+
+@Composable
+private fun NumberHintLine(line: String) {
+    Text(
+        line,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 /**
@@ -1018,7 +1059,7 @@ private fun QrPane(link: String, scanned: Boolean, onUsePhone: () -> Unit, onRef
             Spacer(Modifier.height(8.dp))
             // On a remote these are the only focusable things on the pane, so they are also what
             // gives the D-pad somewhere to be. Without them the screen takes no input at all.
-            // One height for all three (a pill's 40 dp, as every TV button): the refresh pill was 44.
+            // One height for all three: every TV button is 48 dp, so the refresh pill is fixed to it too.
             // Wraps to a second row at a large font instead of squeezing.
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1026,7 +1067,7 @@ private fun QrPane(link: String, scanned: Boolean, onUsePhone: () -> Unit, onRef
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 TmSecondaryButton(onClick = onUsePhone, modifier = Modifier.focusRequester(first)) { Text(s.loginUsePhone) }
-                QrRefreshButton(onRefresh, Modifier.height(40.dp))
+                QrRefreshButton(onRefresh, Modifier.height(48.dp))
                 TvSignInMore()
             }
         }
@@ -1581,6 +1622,7 @@ internal fun LoginForm(
     transformation: VisualTransformation? = null,
     trailing: (@Composable () -> Unit)? = null,
     below: @Composable () -> Unit = {},
+    fieldModifier: Modifier = Modifier,
     extras: @Composable () -> Unit = {},
     /** False while the field waits on something (the country guess); it opens with the focus in it. */
     enabled: Boolean = true,
@@ -1600,7 +1642,7 @@ internal fun LoginForm(
     val keyboardUp = WindowInsets.isImeVisible
     if (touch) {
         LaunchedEffect(keyboardUp, scroll.maxValue) {
-            if (keyboardUp) { val _ = runCatching { scroll.animateScrollTo(scroll.maxValue) } }
+            if (keyboardUp) { val _ = runCatchingInterruptible { scroll.animateScrollTo(scroll.maxValue) } }
         }
     }
 
@@ -1631,7 +1673,7 @@ internal fun LoginForm(
             trailing = if (touch) trailing else null,
             isError = error != null,
             enabled = enabled,
-            modifier = Modifier.fillMaxWidth().focusRequester(focus),
+            modifier = Modifier.fillMaxWidth().wrongShake(error).focusRequester(focus).then(fieldModifier),
         )
         below()
 

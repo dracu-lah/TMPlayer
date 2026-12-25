@@ -15,7 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -158,7 +157,7 @@ fun TitleReportBody(state: State, onAgree: (Boolean) -> Unit, onIncludeChat: (Bo
                 style = MaterialTheme.typography.displaySmall.copy(
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 44.sp,
+                    fontSize = 44.sp, // size-ok: a code read across the room
                     letterSpacing = 3.sp,
                     textAlign = TextAlign.Center,
                 ),
@@ -213,6 +212,7 @@ fun TitleTick(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
+            .tvPressScale(interactions)
             .clip(shape)
             .focusRing(focused, shape, filled = false)
             .toggleable(
@@ -225,7 +225,7 @@ fun TitleTick(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Checkbox(checked = checked, onCheckedChange = null)
+        TmCheckbox(checked = checked, onCheckedChange = null)
         Spacer(Modifier.width(8.dp))
         Text(label, style = MaterialTheme.typography.bodyMedium, color = Tone.text)
     }

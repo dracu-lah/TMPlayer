@@ -60,15 +60,22 @@ object LowStorageStreams {
     /**
      * The request for a download of [fileId] from [offset], or null when the mode does not apply
      * and the download goes to the end of the file as it always has. Records what the request
-     * leaves on disk, so call it only for a request that is about to be made.
+     * leaves on disk, so call it only for a request that is about to be made. [disk] is what is
+     * really held and free now ([LowStorageWindow.planKeeping]).
      */
     @Synchronized
-    fun plan(fileId: Int, offset: Long, size: Long, roll: Boolean = false): LowStorageWindow.Request? {
+    fun plan(
+        fileId: Int,
+        offset: Long,
+        size: Long,
+        roll: Boolean = false,
+        disk: LowStorageWindow.Disk = LowStorageWindow.Disk(),
+    ): LowStorageWindow.Request? {
         val state = files[fileId] ?: return null
         // The download queue shares this file in TDLib: it is the viewer's now, and not ours to
         // delete or to cut short.
         if (OfflineDownloads.isDownloading(fileId)) return null
-        val request = LowStorageWindow.planKeeping(state.ranges, offset, size, state.window, roll, indexAt(fileId))
+        val request = LowStorageWindow.planKeeping(state.ranges, offset, size, state.window, roll, indexAt(fileId), disk)
         state.ranges = request.ranges
         return request
     }
@@ -88,14 +95,15 @@ object LowStorageStreams {
     }
 
     /**
-     * Whether a request from [offset] of [fileId] would delete the file first: only once the disk
-     * holds more than [LowStorageWindow.keepBudget] ([LowStorageWindow.planKeeping]). Records nothing.
+     * Whether a request from [offset] of [fileId] would delete the file first: only once the file
+     * holds its budget, which grows with the free space ([LowStorageWindow.keepBudget]), or the
+     * disk is nearly full ([LowStorageWindow.planKeeping]). Records nothing.
      */
     @Synchronized
-    fun wouldDelete(fileId: Int, offset: Long, size: Long): Boolean {
+    fun wouldDelete(fileId: Int, offset: Long, size: Long, disk: LowStorageWindow.Disk = LowStorageWindow.Disk()): Boolean {
         val state = files[fileId] ?: return false
         if (OfflineDownloads.isDownloading(fileId)) return false
-        return LowStorageWindow.planKeeping(state.ranges, offset, size, state.window, indexStart = indexAt(fileId)).deleteFirst
+        return LowStorageWindow.planKeeping(state.ranges, offset, size, state.window, indexStart = indexAt(fileId), disk = disk).deleteFirst
     }
 
     /** Whether [position] of [fileId] lies in a stretch the mode asked for or found on the disk. */
@@ -107,15 +115,16 @@ object LowStorageStreams {
 
     /**
      * Records a probe of `[start, end)` of [fileId], [size] bytes long, about to be fetched, if it
-     * keeps the disk within the window and its slack ([LowStorageWindow.probeFits]); false, and
-     * nothing recorded, when it would not, and the read is fetched as a seek instead.
+     * keeps the disk within its limit, [disk] being what is held and free now
+     * ([LowStorageWindow.probeFits]); false, and nothing recorded, when it would not, and the read
+     * is fetched as a seek instead.
      */
     @Synchronized
-    fun probe(fileId: Int, start: Long, end: Long, size: Long): Boolean {
+    fun probe(fileId: Int, start: Long, end: Long, size: Long, disk: LowStorageWindow.Disk = LowStorageWindow.Disk()): Boolean {
         val state = files[fileId] ?: return true
         if (OfflineDownloads.isDownloading(fileId)) return true
         val index = indexAt(fileId)
-        if (!LowStorageWindow.probeFits(state.ranges, start, end, size, state.window, index)) return false
+        if (!LowStorageWindow.probeFits(state.ranges, start, end, size, state.window, index, disk)) return false
         state.ranges = LowStorageWindow.merge(state.ranges + LowStorageWindow.indexRange(start, end, size, index))
         return true
     }

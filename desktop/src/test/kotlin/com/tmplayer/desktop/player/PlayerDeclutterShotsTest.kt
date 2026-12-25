@@ -39,8 +39,8 @@ class PlayerDeclutterShotsTest {
         assertNull(MenuAt(MenuPage.Main, MenuAt.Anchor.Overflow).parentPage())
         assertNull(MenuAt(MenuPage.Speed, MenuAt.Anchor.Speed).parentPage())
         assertNull(MenuAt(MenuPage.Subtitles, MenuAt.Anchor.Subtitles).parentPage())
-        assertEquals(MenuPage.Main, MenuAt(MenuPage.Options, MenuAt.Anchor.Overflow).parentPage())
-        assertEquals(MenuPage.Options, MenuAt(MenuPage.Sleep, MenuAt.Anchor.Overflow).parentPage())
+        assertEquals(MenuPage.Main, MenuAt(MenuPage.Chapters, MenuAt.Anchor.Overflow).parentPage())
+        assertEquals(MenuPage.Main, MenuAt(MenuPage.Sleep, MenuAt.Anchor.Overflow).parentPage())
         assertEquals(MenuPage.Main, MenuAt(MenuPage.Shape, MenuAt.Anchor.Cursor).parentPage())
         assertEquals(MenuPage.Main, MenuAt(MenuPage.SubtitleStyle, MenuAt.Anchor.Overflow).parentPage())
         assertEquals(MenuPage.Subtitles, MenuAt(MenuPage.SubtitleStyle, MenuAt.Anchor.Subtitles).parentPage())
@@ -60,7 +60,6 @@ class PlayerDeclutterShotsTest {
         assumeShots()
         shot("bar") { overlay(null) }
         shot("menu-main") { overlay(MenuAt(MenuPage.Main, MenuAt.Anchor.Overflow)) }
-        shot("menu-options") { overlay(MenuAt(MenuPage.Options, MenuAt.Anchor.Overflow)) }
         shot("menu-subtitle-style") { overlay(MenuAt(MenuPage.SubtitleStyle, MenuAt.Anchor.Overflow)) }
         shot("menu-speed") { overlay(MenuAt(MenuPage.Speed, MenuAt.Anchor.Speed)) }
         shot("shortcuts") { Box(Modifier.fillMaxSize()) { ShortcutSheet(onClose = {}) } }
@@ -77,10 +76,9 @@ class PlayerDeclutterShotsTest {
             com.tmplayer.i18n.Translator.use(tag)
             try {
                 val s = com.tmplayer.i18n.L
-                listOf(s.playerPlaybackOptions, s.playerSubtitleStyleAndTiming, s.playerHelp, s.keysGroupPlayback, s.keysGroupWindow, s.keysGroupAudioSubtitles, s.keysGroupOther)
+                listOf(s.playerMenuGroupPicture, s.playerMenuGroupSound, s.playerMenuGroupPlayback, s.playerSubtitleStyleAndTiming, s.playerHelp, s.keysGroupPlayback, s.keysGroupWindow, s.keysGroupAudioSubtitles, s.keysGroupOther)
                     .forEach { assertTrue("$tag still English: $it", it.none { c -> c in 'a'..'z' }) }
                 shot("$tag-menu-main") { overlay(MenuAt(MenuPage.Main, MenuAt.Anchor.Overflow)) }
-                shot("$tag-menu-options") { overlay(MenuAt(MenuPage.Options, MenuAt.Anchor.Overflow)) }
                 shot("$tag-shortcuts") { Box(Modifier.fillMaxSize()) { ShortcutSheet(onClose = {}) } }
             } finally {
                 com.tmplayer.i18n.Translator.use(com.tmplayer.i18n.Languages.ENGLISH)

@@ -1,5 +1,6 @@
 package com.tmplayer.ui.components
 
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +27,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.tmplayer.data.AccountSensitive
 import com.tmplayer.data.Accounts
 import com.tmplayer.data.MediaItem
@@ -81,6 +81,9 @@ object SensitiveGate {
                 account = option
             }
     }
+
+    /** Whether 18+ chats may be named and pictured outright (My channels): the setting and the account both allow it. */
+    val showsChats: Boolean get() = showSetting && account.ignores
 
     private fun key(item: MediaItem) = "${profile.orEmpty()}|${item.id}"
 
@@ -156,7 +159,7 @@ fun SensitiveCover(miniThumbnail: ByteArray?, modifier: Modifier = Modifier.fill
                 Text(
                     if (isTouch()) s.settingsSensitiveTap else s.settingsSensitivePressOk,
                     color = Color.White,
-                    fontSize = 12.sp,
+                    fontSize = MaterialTheme.typography.labelMedium.fontSize,
                     modifier = Modifier.padding(horizontal = 8.dp),
                 )
             }
@@ -170,7 +173,7 @@ fun SensitiveChip(modifier: Modifier = Modifier) {
     Text(
         LocalStrings.current.settingsSensitiveLabel,
         color = Color.White,
-        fontSize = 13.sp,
+        fontSize = MaterialTheme.typography.labelMedium.fontSize,
         fontWeight = FontWeight.Bold,
         modifier = modifier.background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 3.dp),
     )
@@ -179,6 +182,7 @@ fun SensitiveChip(modifier: Modifier = Modifier) {
 /** The chip over a hidden backdrop; a finger or a click on it reveals the video, a remote reaches the reveal from the card. */
 @Composable
 fun SensitiveBackdropChip(item: MediaItem, modifier: Modifier = Modifier) {
+    // no-press: a chip over a picture, touch only
     SensitiveChip(if (isTouch()) modifier.clickable { SensitiveGate.reveal(item) } else modifier)
 }
 

@@ -1,0 +1,218 @@
+package com.tmplayer.desktop
+
+import com.tmplayer.data.DownloadRequest
+import com.tmplayer.data.FakeTelegram
+import com.tmplayer.data.MediaItem
+import com.tmplayer.data.OfflineDownloads
+import com.tmplayer.data.SettingsStore
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.nio.file.Files
+
+/** A queue row whose stored file id names a whole small file in this run is not that video. */
+class DesktopVanishedPartFileTest {
+    private val dir = Files.createTempDirectory("tm-vanish-desktop").toFile()
+    private val settings = SettingsStore(SettingsStore.openDataStore(dir.resolve(SettingsStore.FILE_NAME)))
+    private val telegram = FakeTelegram()
+    private val downloads = dir.resolve("Downloads")
+
+    @After
+    fun tearDown() {
+        telegram.uninstall()
+        // The rows of a process that just started, or the next test's restore reads nothing
+        // (core's own reset is internal).
+        OfflineDownloads::class.java.declaredMethods.first { it.name.startsWith("dropRowsQuietly") }
+            .apply { isAccessible = true }.invoke(OfflineDownloads)
+    }
+
+    @Test
+    fun `the row is not moved at launch and Resume fetches the video's own file`() = runBlocking {
+        val thumb = dir.resolve("thumb.jpg").apply { writeBytes(ByteArray(12_000)) }
+        telegram.whole(12, thumb)
+        telegram.files[88] = FakeTelegram.Held(2_000_000, null)
+        telegram.messages[2L] = 88 to 2_000_000L
+        telegram.install()
+        val request = DownloadRequest(
+            fileId = 12, title = "Harbour", sizeBytes = 2_000_000, chatId = 7, messageId = 2, chatTitle = "c",
+            durationSec = 60, mimeType = "video/x-matroska", fileName = "v.mkv",
+        )
+        settings.saveDownloadQueue(listOf(request), database = "db")
+        // Read here, naming the database (a test has none on disk); the runner's own restore then only moves.
+        OfflineDownloads.restore(settings, database = "db")
+        val runner = DesktopDownloadRunner(settings, downloadsDir = { downloads }, isOpen = { false })
+        runner.restore()
+        Thread.sleep(500)
+        assertEquals(OfflineDownloads.Stage.Paused, OfflineDownloads.active.value[12]?.stage)
+        assertTrue("the small file stays where it is", thumb.isFile)
+        assertNull(settings.downloadRecord(7, 2)?.localPath)
+
+        OfflineDownloads.resume(runner, 12)
+        val end = System.currentTimeMillis() + 10_000
+        while (OfflineDownloads.active.value[88]?.stage != OfflineDownloads.Stage.Failed && System.currentTimeMillis() < end) {
+            Thread.sleep(20)
+        }
+        // The fake refuses the fetch: what matters is which file was asked for.
+        assertEquals(setOf(88), OfflineDownloads.active.value.keys)
+        assertTrue(thumb.isFile)
+    }
+
+    @Test
+    fun `a whole piece of the same size is not moved in as the other piece`() = runBlocking {
+        val second = dir.resolve("piece2").apply { writeBytes(ByteArray(2_000_000)) }
+        telegram.files[12] = FakeTelegram.Held(2_000_000, second)
+        telegram.files[88] = FakeTelegram.Held(2_000_000, null)
+        telegram.messages[2L] = 88 to 2_000_000L
+        telegram.install()
+        val request = DownloadRequest(
+            fileId = 12, title = "Harbour", sizeBytes = 2_000_000, chatId = 7, messageId = 2, chatTitle = "c",
+            durationSec = 60, mimeType = "video/x-matroska", fileName = "v.mkv",
+        )
+        settings.saveDownloadQueue(listOf(request), database = "db")
+        OfflineDownloads.restore(settings, database = "db")
+        DesktopDownloadRunner(settings, downloadsDir = { downloads }, isOpen = { false }).restore()
+        Thread.sleep(500)
+        assertEquals(OfflineDownloads.Stage.Paused, OfflineDownloads.active.value[12]?.stage)
+        assertTrue("the other piece stays where it is", second.isFile)
+        assertNull(settings.downloadRecord(7, 2)?.localPath)
+    }
+
+    @Test
+    fun `an old download whose message does not answer is neither measured nor shown complete`() = runBlocking {
+        val others = dir.resolve("another").apply { writeBytes(ByteArray(2_000_000)) }
+        telegram.whole(12, others)
+        telegram.install()
+        val record = com.tmplayer.data.ResumeRecord(7, 2, 12, "Harbour", "c", 2_000_000, 60, positionMs = 0, durationMs = 0, updatedAt = 1)
+        assertEquals(0L, DownloadIndex.bytesHeld(record))
+        assertEquals(com.tmplayer.data.LocalFileAvailability.Missing, DownloadIndex.legacyAvailability(record))
+    }
+
+    /** A download from before the folder: stored as file 12, which is another video's in this run. */
+    private suspend fun oldDownload(): Pair<File, File> {
+        val others = dir.resolve("others").apply { writeBytes(ByteArray(2_000_000)) }
+        val own = dir.resolve("own").apply { writeBytes(ByteArray(2_000_000)) }
+        telegram.files[12] = FakeTelegram.Held(2_000_000, others)
+        telegram.files[88] = FakeTelegram.Held(2_000_000, own)
+        telegram.messages[2L] = 88 to 2_000_000L
+        telegram.install()
+        settings.noteDownload(
+            MediaItem(7, 2, 12, "Harbour", 2_000_000, 60, "video/x-matroska", 0, null, 0), "c",
+        )
+        return others to own
+    }
+
+    @Test
+    fun `removing an old download deletes the file its message names now`() = runBlocking {
+        val (others, own) = oldDownload()
+        assertTrue(DownloadIndex.delete(settings, settings.downloadRecord(7, 2)!!))
+        assertTrue(others.isFile)
+        assertEquals(false, own.isFile)
+    }
+
+    @Test
+    fun `removing an old download with no answer deletes nothing, keeps the row and says so`() = runBlocking {
+        val (others, own) = oldDownload()
+        telegram.messages.clear()
+        assertFalse(DownloadIndex.delete(settings, settings.downloadRecord(7, 2)!!, byUser = true))
+        assertTrue(others.isFile && own.isFile)
+        assertNotNull(settings.downloadRecord(7, 2))
+    }
+
+    @Test
+    fun `the user can remove an old download whose message is deleted, and no file goes`() = runBlocking {
+        val (others, own) = oldDownload()
+        telegram.gone += 2L
+        val record = settings.downloadRecord(7, 2)!!
+        assertFalse("not by itself", DownloadIndex.delete(settings, record))
+        assertNotNull(settings.downloadRecord(7, 2))
+        assertTrue(DownloadIndex.delete(settings, record, byUser = true))
+        assertNull(settings.downloadRecord(7, 2))
+        assertTrue(others.isFile && own.isFile && telegram.deleted.isEmpty())
+    }
+
+    @Test
+    fun `the user can remove an old download whose message lists a copy of unknown size`() = runBlocking {
+        val (others, own) = oldDownload()
+        telegram.copies[2L] = listOf(90 to 0L)
+        // The stored id is another video's and the message no longer lists it.
+        assertTrue(DownloadIndex.delete(settings, settings.downloadRecord(7, 2)!!, byUser = true))
+        assertNull(settings.downloadRecord(7, 2))
+        assertTrue(others.isFile && own.isFile && telegram.deleted.isEmpty())
+    }
+
+    @Test
+    fun `a paused copy of unknown size with nothing left does not fetch the upload`() = runBlocking {
+        telegram.files[88] = FakeTelegram.Held(2_000_000, null)
+        telegram.messages[2L] = 88 to 2_000_000L
+        telegram.copies[2L] = listOf(90 to 0L)
+        telegram.install()
+        val request = DownloadRequest(
+            fileId = 12, title = "Harbour", sizeBytes = 2_000_000, chatId = 7, messageId = 2, chatTitle = "c",
+            durationSec = 60, mimeType = "video/x-matroska", fileName = "v.mkv",
+        )
+        settings.saveDownloadQueue(listOf(request), database = "db")
+        OfflineDownloads.restore(settings, database = "db")
+        val runner = DesktopDownloadRunner(settings, downloadsDir = { downloads }, isOpen = { false })
+        runner.restore()
+        OfflineDownloads.resume(runner, 12)
+        val end = System.currentTimeMillis() + 10_000
+        while (OfflineDownloads.active.value[12]?.stage != OfflineDownloads.Stage.Failed && System.currentTimeMillis() < end) {
+            Thread.sleep(20)
+        }
+        assertEquals(setOf(12), OfflineDownloads.active.value.keys)
+        assertEquals(OfflineDownloads.Stage.Failed, OfflineDownloads.active.value[12]?.stage)
+    }
+
+    @Test
+    fun `the old downloads move never takes the file a stale id names`() = runBlocking {
+        val (others, own) = oldDownload()
+        telegram.messages.clear()
+        val migration = DownloadMigration(settings, downloadsDir = { downloads }, isOpen = { false }, mayAct = { true })
+        val _ = migration.run()
+        assertTrue(others.isFile && own.isFile)
+        assertEquals("tried again next launch", false, settings.downloadsMigratedNow())
+    }
+
+    private fun playhead(name: String, vararg args: Any): Any? {
+        val companion = com.tmplayer.player.TdByteWindow.Companion
+        return companion.javaClass.declaredMethods.single { it.name.substringBefore('$') == name }
+            .apply { isAccessible = true }.invoke(companion, *args)
+    }
+
+    private fun until(what: () -> Boolean) {
+        val end = System.currentTimeMillis() + 10_000
+        while (!what() && System.currentTimeMillis() < end) Thread.sleep(20)
+    }
+
+    private fun asked() = telegram.calls.toList().filter { it == "cancelDownloadFile" || it == "downloadFile" }
+
+    @Test
+    fun `Download waits while the player streams the video, cancels once, then fetches`() = runBlocking {
+        telegram.files[12] = FakeTelegram.Held(2_000_000, dir.resolve("part").apply { writeBytes(ByteArray(900_000)) })
+        telegram.messages[2L] = 12 to 2_000_000L
+        telegram.install()
+        val request = DownloadRequest(
+            fileId = 12, title = "Harbour", sizeBytes = 2_000_000, chatId = 7, messageId = 2, chatTitle = "c",
+            durationSec = 60, mimeType = "video/x-matroska", fileName = "v.mkv",
+        )
+        val open = playhead("takePlayhead", com.tmplayer.data.Accounts.stamp, 12)!!
+        try {
+            DesktopDownloadRunner(settings, downloadsDir = { downloads }, isOpen = { false }).download(request)
+            until { OfflineDownloads.active.value[12]?.stage == OfflineDownloads.Stage.Yielding }
+            Thread.sleep(500)
+            assertEquals(OfflineDownloads.Stage.Yielding, OfflineDownloads.active.value[12]?.stage)
+            assertEquals(emptyList<String>(), asked())
+        } finally {
+            playhead("letGo", open)
+        }
+        until { OfflineDownloads.active.value[12]?.stage == OfflineDownloads.Stage.Failed }
+        // The fake refuses the fetch: what matters is that it was asked, after one cancel.
+        assertEquals(listOf("cancelDownloadFile", "downloadFile"), asked())
+    }
+}

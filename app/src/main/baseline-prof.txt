@@ -25,7 +25,6 @@ HSPLandroidx/media3/extractor/**;->**(**)**
 HSPLandroidx/media3/datasource/**;->**(**)**
 HSPLandroidx/media3/exoplayer/**;->**(**)**
 HSPLandroidx/media3/common/util/Util;->**(**)**
-HSPLcom/google/common/math/LongMath;->**(**)**
 # TDLib coroutine client and DTOs used from launch through every chat and playback call.
 HSPLdev/g000sha256/tdl/**;->**(**)**
 # The classes themselves, loaded at start rather than on first touch.
@@ -33,3 +32,35 @@ Lcom/tmplayer/ui/browse/**;
 Lcom/tmplayer/ui/components/**;
 Lcom/tmplayer/data/**;
 Lcom/tmplayer/player/**;
+# The rest of a start: the language, settings, what draws the other screens, and the libraries they
+# stand on. Each was under a third compiled on the TV (scripts/perf/check-profile.py holds the floor).
+HSPLcom/tmplayer/i18n/**;->**(**)**
+HSPLcom/tmplayer/platform/**;->**(**)**
+HSPLcom/tmplayer/cast/**;->**(**)**
+HSPLcom/tmplayer/ui/**;->**(**)**
+HSPLkotlinx/coroutines/**;->**(**)**
+HSPLkotlinx/serialization/json/**;->**(**)**
+HSPLandroidx/datastore/**;->**(**)**
+HSPLandroidx/lifecycle/**;->**(**)**
+HSPLandroidx/activity/**;->**(**)**
+HSPLandroidx/compose/material3/**;->**(**)**
+HSPLandroidx/media3/common/**;->**(**)**
+Lcom/tmplayer/i18n/**;
+Lcom/tmplayer/platform/**;
+Lcom/tmplayer/cast/**;
+Lcom/tmplayer/ui/**;
+# The libraries a start runs: left out, the Jit compiles them on the TV before the first frame.
+# Not j$: L8 adds it after this file is applied, so a line for it reaches almost none of it.
+HSPLkotlin/**;->**(**)**
+HSPLkotlinx/**;->**(**)**
+HSPLio/sentry/**;->**(**)**
+HSPLandroidx/core/**;->**(**)**
+HSPLandroidx/compose/**;->**(**)**
+HSPLandroidx/fragment/**;->**(**)**
+HSPLandroidx/appcompat/**;->**(**)**
+HSPLandroidx/savedstate/**;->**(**)**
+HSPLandroidx/arch/**;->**(**)**
+HSPLandroidx/collection/**;->**(**)**
+HSPLandroidx/emoji2/**;->**(**)**
+HSPLandroidx/tv/**;->**(**)**
+HSPLokio/**;->**(**)**

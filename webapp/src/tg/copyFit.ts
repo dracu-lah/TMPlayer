@@ -30,18 +30,21 @@ export interface CopyContext {
     habit: string | null
     /** The titles the viewer gave ("Rename", the apps' VideoCorrection.title) by "chatId:messageId", read by the grouping and every tile's title. */
     titles: { id: string; title: string }[]
+    /** Grouping lines the sync file holds for a file ("separate", "same=..."), made on another device. */
+    fixed: { id: string; lines: string }[]
 }
 
-export const NO_COPY_CONTEXT: CopyContext = { device: 'phone', slow: [], apart: [], chosen: [], habit: null, titles: [] }
+export const NO_COPY_CONTEXT: CopyContext = { device: 'phone', slow: [], apart: [], chosen: [], habit: null, titles: [], fixed: [] }
 
 /**
  * The corrections the rules group by (`setCorrections`: ids and stored lines) for a context: a file
  * kept apart reads `separate`, a renamed one `title=...` (cut and cleaned by the rules' own
  * `correctionSet`, so the worker and the apps read one title), both when both.
  */
-export function correctionLines(ctx: Pick<CopyContext, 'apart' | 'titles'>, set: (text: string | null, field: string, value: string | null) => string): { ids: string[]; texts: string[] } {
+export function correctionLines(ctx: Pick<CopyContext, 'apart' | 'titles'> & Partial<Pick<CopyContext, 'fixed'>>, set: (text: string | null, field: string, value: string | null) => string): { ids: string[]; texts: string[] } {
     const lines = new Map<string, string>()
-    for (const key of ctx.apart) lines.set(key, 'separate')
+    for (const f of ctx.fixed ?? []) lines.set(f.id, f.lines)
+    for (const key of ctx.apart) lines.set(key, [lines.get(key), 'separate'].filter(Boolean).join('\n'))
     for (const t of ctx.titles) {
         const before = lines.get(t.id) ?? null
         // The rules cut a title at 120 UTF-16 units; the page's cap is 120 whole characters, so a longer one is written as it is.
@@ -61,10 +64,20 @@ export function cleanContext(raw: unknown): CopyContext {
     const ids = (v: unknown) => (Array.isArray(v) ? [...new Set(v.slice(0, MAX_IDS).filter((x): x is string => typeof x === 'string' && ID.test(x)))] : [])
     const slow = Array.isArray(c.slow) ? PICTURE_KINDS.filter((k) => (c.slow as unknown[]).includes(k)) : []
     const habit = typeof c.habit === 'string' && HABIT.test(c.habit) && c.habit ? c.habit : null
-    return { device, slow, apart: ids(c.apart), chosen: ids(c.chosen), habit, titles: renames(c.titles) }
+    return { device, slow, apart: ids(c.apart), chosen: ids(c.chosen), habit, titles: renames(c.titles), fixed: fixes(c.fixed) }
 }
 
 /** The renames a context holds: each id checked, each title cleaned, the newest of an id kept, bounded. */
+const FIX_LINES = /^(separate|unmerged|same=-?\d{1,20}:-?\d{1,20})(\n(separate|unmerged|same=-?\d{1,20}:-?\d{1,20})){0,2}$/
+
+function fixes(v: unknown): CopyContext['fixed'] {
+    if (!Array.isArray(v)) return []
+    return v.slice(0, MAX_IDS).flatMap((f) => {
+        const { id, lines } = (f ?? {}) as Record<string, unknown>
+        return typeof id === 'string' && ID.test(id) && typeof lines === 'string' && FIX_LINES.test(lines) ? [{ id, lines }] : []
+    })
+}
+
 function renames(v: unknown): CopyContext['titles'] {
     if (!Array.isArray(v)) return []
     const out = new Map<string, string>()

@@ -1,5 +1,7 @@
 package com.tmplayer.ui.components
 
+import com.tmplayer.ui.theme.rememberMotion
+import com.tmplayer.ui.theme.Motion
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -88,7 +90,7 @@ fun rememberGlobalLine(
 val TV_STATUS_MAX_WIDTH = 560.dp
 
 /** The smallest the status line's text is drawn on a television (a 10-foot read). */
-private val TV_STATUS_TEXT = 16.sp
+private val TV_STATUS_TEXT = 16.sp // size-ok: the floor under a smaller interface size
 
 /**
  * The status pill for a [GlobalLine]: a spinner and a few words, in the snackbar's shape on a
@@ -116,7 +118,8 @@ fun GlobalStatusPill(
     // Kept for the fade out, after the line itself is gone.
     var last by remember { mutableStateOf<GlobalLine>(GlobalLine.Idle) }
     if (line != GlobalLine.Idle) last = line
-    AnimatedVisibility(visible = line != GlobalLine.Idle, modifier = modifier, enter = fadeIn(), exit = fadeOut()) {
+    AnimatedVisibility(visible = line != GlobalLine.Idle, modifier = modifier,
+        enter = fadeIn(Motion.enter(Motion.Role.Fade, rememberMotion())), exit = fadeOut(Motion.leave(Motion.Role.Fade, rememberMotion()))) {
         val touch = isTouch()
         val container = if (touch) SnackbarDefaults.color else Tone.surfaceHigh.copy(alpha = 0.96f)
         val onContainer = if (touch) SnackbarDefaults.contentColor else Tone.text
@@ -167,7 +170,7 @@ fun GlobalStatusPill(
             )
             if (touch) {
                 when (shown) {
-                    GlobalLine.SlowAnswer -> onRetry?.let { retry -> TextButton(onClick = retry) { Text(s.commonRetry) } }
+                    GlobalLine.SlowAnswer -> onRetry?.let { retry -> TextButton(onClick = retry) { Text(s.commonTryAgain) } }
                     is GlobalLine.SyncNeedsYou -> {
                         if (shown.kind == SyncStatus.Kind.Failed) {
                             // Failing again and again: the way out is a try now or the logs, not Settings.

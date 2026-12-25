@@ -138,6 +138,11 @@ data class SearchQuery(
 
     val isEmpty: Boolean get() = server.isEmpty()
 
+    /** What names are held to on the device, read once for all of them ([GlobalSearch.matchesLocally]). */
+    internal val prepared: Fuzzy.Prepared by lazy {
+        Fuzzy.prepare(if (filterOnly) server else titleWords.joinToString(" "))
+    }
+
     companion object {
         /**
          * The quality a word names. Not "hd": it is in "HDRip", "HDTV" and "HDR", and as a word on
@@ -232,11 +237,11 @@ data class ResultGroup(
     val lead: MediaItem get() = copies.first()
 
     /**
-     * How many files the copies are, the same file posted twice counted once, as the video's page
-     * counts its versions ([VideoCopies.distinctFiles]): the card said "4 copies" over a page of
-     * "3 versions" when one file had been forwarded to a second chat.
+     * How many versions the copies are, as the video's page counts them ([VideoCopies.versionCount]):
+     * the card said "4 copies" over a page of "3 versions" when one file had been forwarded to a
+     * second chat. A show's episodes are counted by their files.
      */
-    val fileCount: Int get() = VideoCopies.distinctFiles(copies).size
+    val fileCount: Int get() = if (isShow) VideoCopies.distinctFiles(copies).size else VideoCopies.versionsIn(copies)
 
     /** The chats the copies are in, the lead's first, each once. */
     val chatIds: List<Long> get() = copies.map { it.chatId }.distinct()
@@ -397,7 +402,7 @@ object GlobalSearch {
      * and by dots, the way release names are written. Nothing for one word.
      */
     fun variants(server: String): List<String> {
-        val words = Fuzzy.tokens(server)
+        val words = Fuzzy.serverWords(server)
         if (words.size < 2) return emptyList()
         return listOf(words.joinToString("_"), words.joinToString("."))
     }
@@ -438,7 +443,7 @@ object GlobalSearch {
         // alone, mid-video (device pass 2026-12-12). A set [SplitPieces.join] leaves as it is
         // (names that could be ordinary files, not cut alike) stays as its files.
         fun setKey(item: MediaItem): Pair<Long, String>? = item.splitPiece?.let { item.chatId to it.key }
-        val freshSets = fresh.filter { setKey(it) != null }.groupBy { setKey(it)!! }
+        val freshSets = fresh.mapNotNull { item -> setKey(item)?.let { it to item } }.groupBy({ it.first }, { it.second })
         val placing = if (freshSets.isEmpty()) fresh else {
             val held = HashMap<Pair<Long, String>, MutableList<Pair<Building, MediaItem>>>()
             for (group in building) for (copy in group.copies) {
@@ -475,7 +480,11 @@ object GlobalSearch {
         // what the file names alone do not tie together.
         val byOnline = HashMap<String, Building>()
         val byFilm = HashMap<String, Building>()
-        fun bucketOf(item: MediaItem, extra: Boolean) = identity.bucket(item)?.let { (if (extra) "x|" else "v|") + it }
+        val every = building.flatMap { it.copies } + placing
+        val merged = TitleMerge.merge(every.map { TitleMerge.Claim(it, identity.bucket(it)) })
+        val films = TitleMerge.merge(every.map { TitleMerge.Claim(it, SameTitle.filmKey(it)) })
+        fun filmOf(item: MediaItem) = films.keys[item.id] ?: SameTitle.filmKey(item)
+        fun bucketOf(item: MediaItem, extra: Boolean) = (merged.keys[item.id] ?: identity.bucket(item))?.let { (if (extra) "x|" else "v|") + it }
         fun note(group: Building, item: MediaItem) {
             if (group.extra) return
             // A show's card is where its match leads, ahead of a lone file matched to it.
@@ -483,7 +492,7 @@ object GlobalSearch {
             if (online != null) {
                 if (group.show != null) byOnline[online] = group else { val _ = byOnline.getOrPut(online) { group } }
             }
-            val film = if (group.show == null) SameTitle.filmKey(item) else null
+            val film = if (group.show == null) filmOf(item) else null
             if (film != null) { val _ = byFilm.getOrPut(film) { group } }
         }
         building.filter { it.show == null }.forEach { group -> bucketOf(group.copies.first(), group.extra)?.let { buckets.getOrPut(it) { mutableListOf() } += group } }
@@ -513,8 +522,9 @@ object GlobalSearch {
             }
             if (!extra) {
                 val owner = showFor(item)
-                    ?: identity.onlineKey(item)?.let { byOnline[it] }
-                    ?: SameTitle.filmKey(item)?.let { byFilm[it] }?.takeIf { group -> group.copies.any { SameTitle.sameLength(it, item) } }
+                    // Another cut or a song under one match is no copy.
+                    ?: identity.onlineKey(item)?.let { byOnline[it] }?.takeIf { group -> group.show != null || group.copies.any { SameTitle.sameLength(it, item) } }
+                    ?: filmOf(item)?.let { byFilm[it] }?.takeIf { group -> group.copies.any { SameTitle.sameLength(it, item) } }
                 if (owner != null) {
                     owner.copies += item
                     note(owner, item)
@@ -549,7 +559,7 @@ object GlobalSearch {
 
         val built = building.map { group ->
             val old = group.old
-            if (old != null && !group.changed && group.copies.size == old.copies.size) old else ResultGroup(group.key, identity.copyOrder(group.copies), group.show, group.extra)
+            if (old != null && !group.changed && group.copies.size == old.copies.size) old else ResultGroup(group.key, identity.copyOrder(group.copies).map(films::dated), group.show, group.extra)
         }
         val kept = built.filterIndexed { index, _ -> building[index].old != null }
         val appended = built.filterIndexed { index, _ -> building[index].old == null }
@@ -808,7 +818,9 @@ object GlobalSearch {
     fun localChats(chats: List<ChatSummary>, query: String, favourites: Set<Long> = emptySet()): List<ChatSummary> {
         val text = clean(query)
         if (text.isBlank()) return emptyList()
-        val scored = chats.map { it to Fuzzy.score(it.title, text) }.filter { it.second > 0 }
+        val prepared = Fuzzy.prepare(text)
+        // Words of nothing but marks or emoji are no words: every chat answers them.
+        val scored = chats.map { it to if (prepared.words.isEmpty()) 1 else Fuzzy.score(Fuzzy.fold(it.title), prepared) }.filter { it.second > 0 }
         return scored.sortedWith(
             compareByDescending<Pair<ChatSummary, Int>> { it.second }.thenByDescending { it.first.id in favourites },
         ).map { it.first }
@@ -820,13 +832,14 @@ object GlobalSearch {
      * [Fuzzy] folds case, accents, dots, underscores and dashes, and forgives a typo.
      */
     fun matchesLocally(item: MediaItem, query: SearchQuery, names: List<String> = emptyList()): Boolean {
-        if (query.filterOnly) {
-            val token = query.server
-            return Fuzzy.score(item.searchText, token) > 0
-        }
-        val text = query.titleWords.joinToString(" ").ifBlank { return false }
-        val fields = listOf(SeriesShelf.tileTitle(item), item.fileName, item.searchText) + names
-        return fields.any { it.isNotBlank() && Fuzzy.score(it, text) > 0 }
+        val prepared = query.prepared
+        if (query.filterOnly) return Fuzzy.score(item.searchFolded, prepared) > 0
+        if (prepared.words.isEmpty()) return false
+        // The file name is a line of the search text, so it is not asked on its own.
+        if (Fuzzy.score(item.searchFolded, prepared) > 0) return true
+        val tile = SeriesShelf.tileTitle(item)
+        if (tile.isNotBlank() && tile != item.fileName && Fuzzy.score(item.foldedTitle(tile), prepared) > 0) return true
+        return names.any { it.isNotBlank() && Fuzzy.score(Fuzzy.fold(it), prepared) > 0 }
     }
 
     /**
@@ -914,7 +927,7 @@ object GlobalSearch {
         choices: List<PosterChoice>,
         groups: List<ResultGroup>,
         query: SearchQuery,
-        online: (MediaItem) -> String? = SameTitle::onlineKey,
+        online: (MediaItem) -> String? = SameTitle::matchedTitle,
         chatLanguages: (Long) -> List<String> = ChatLanguageHints::of,
         limit: Int = TITLES_SHOWN,
     ): List<TitleHit> {

@@ -12,6 +12,8 @@ import { localLists, localWriter } from './index'
 import { settings } from '../store'
 import { namedListsDoc, recentSearches, restoreSearches, syncMergeLists } from '../store'
 import { emptyLists } from '../ui/lists'
+import { unmarkRestored } from '../ui/upgrades'
+import { readStored, writeKept } from '../store/kv'
 
 /** How many lines of a restored backup's lists are read from Telegram at once. */
 const RESTORE_LINES = 200
@@ -70,6 +72,7 @@ export async function planRestore(text: string, now = Date.now()): Promise<Resto
 /** Writes the plan into the stores. Returns how many places and lines changed. */
 export async function restore(plan: RestorePlan): Promise<number> {
     const applied = await applyLocal(plan.change, localWriter)
+    await unmarkRestored([...plan.change.favouritesIn], { read: readStored, write: writeKept })
     const lines = plan.read.lists === undefined ? 0 : await syncMergeLists(plan.read.lists, (c, m) => api.video(c, m), RESTORE_LINES, false)
     return applied.changes + lines + restoreSearches(plan.read.searches)
 }

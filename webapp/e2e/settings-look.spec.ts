@@ -1,5 +1,5 @@
-// WP-60: Reduce motion and High contrast (Automatic follows the system, On and Off are the viewer's
-// word), forced colours, the field edge token, and the Subtitles and audio page with the player's look.
+// WP-60: Reduce animations (one switch; the system's animations off wins), High contrast
+// (Automatic follows the system, On and Off are the viewer's word), forced colours, the field edge token, and the Subtitles and audio page with the player's look.
 import { expect, test, type Page } from '@playwright/test'
 
 const root = (page: Page, name: string) => page.evaluate((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), name)
@@ -9,25 +9,63 @@ async function choose(page: Page, group: RegExp | string, word: string) {
     await page.getByRole('radiogroup', { name: group }).locator('label', { hasText: new RegExp(`^${word}$`) }).click()
 }
 
-test('Reduce motion: On stills the transitions, Off keeps them over a system that reduces, Automatic follows it', async ({ page }) => {
+// The row is one switch over three stored words: a word saved by an older version shows, and a press writes a new one.
+async function save(page: Page, effects: string | undefined) {
+    await page.evaluate(
+        (effects) =>
+            new Promise<void>((resolve, reject) => {
+                const open = indexedDB.open('tmplayer-app')
+                open.onerror = () => reject(open.error)
+                open.onsuccess = () => {
+                    const tx = open.result.transaction('kv', 'readwrite')
+                    tx.objectStore('kv').put(effects === undefined ? {} : { effects }, 'settings')
+                    tx.oncomplete = () => (open.result.close(), resolve())
+                }
+            }),
+        effects,
+    )
+    await page.reload()
+}
+
+const reduceSwitch = (page: Page) => page.getByRole('switch', { name: /^Reduce animations/ })
+const motionWord = (page: Page) => page.evaluate(() => document.documentElement.dataset.motion ?? '')
+
+test('Reduce animations: off by default, on is Subtle, and the system stillness wins', async ({ page }) => {
     await page.goto('/settings/appearance')
-    await expect(page.getByRole('radiogroup', { name: 'Reduce motion' })).toBeVisible()
-    expect(await page.evaluate(() => document.documentElement.dataset.motion ?? '')).toBe('')
+    const row = reduceSwitch(page)
+    await expect(row).toHaveAttribute('aria-checked', 'false')
+    expect(await motionWord(page)).toBe('')
     expect(await navTransition(page)).not.toBe('0s')
-
-    await choose(page, 'Reduce motion', 'On')
-    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.motion)).toBe('reduce')
-    expect(await navTransition(page)).toBe('0s')
-
-    await choose(page, 'Reduce motion', 'Automatic')
+    await row.click()
+    await expect(row).toHaveAttribute('aria-checked', 'true')
+    await expect.poll(() => motionWord(page)).toBe('subtle')
+    if (process.env.WRITE_SHOTS) await page.screenshot({ path: '../design/animations-setting-2026-12-23/row-web.png' })
+    expect(await navTransition(page)).not.toBe('0s')
+    await page.reload()
+    await expect(row).toHaveAttribute('aria-checked', 'true')
+    await row.click()
+    await expect.poll(() => motionWord(page)).toBe('')
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await expect.poll(() => navTransition(page)).toBe('0s')
-    await choose(page, 'Reduce motion', 'Off')
-    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.motion)).toBe('full')
-    expect(await navTransition(page)).not.toBe('0s')
-    // The choice is kept over a reload.
+    // The row reads the system's setting as the page is drawn.
     await page.reload()
-    await expect(page.getByRole('radiogroup', { name: 'Reduce motion' }).locator('label.on')).toHaveText('Off')
+    await expect(row).toContainText('Animations are off in the system settings')
+})
+
+test('Reduce animations reads every saved word, and touching it writes a new one', async ({ page }) => {
+    await page.goto('/settings/appearance')
+    const row = reduceSwitch(page)
+    await expect(row).toBeVisible()
+    for (const [saved, on, mark] of [['off', 'true', 'reduce'], ['subtle', 'true', 'subtle'], ['full', 'false', ''], ['sparkly', 'false', ''], [undefined, 'false', '']] as const) {
+        await save(page, saved)
+        await expect(row).toHaveAttribute('aria-checked', on)
+        await expect.poll(() => motionWord(page)).toBe(mark)
+    }
+    await save(page, 'off')
+    await row.click()
+    await expect(row).toHaveAttribute('aria-checked', 'false')
+    await row.click()
+    await expect.poll(() => motionWord(page)).toBe('subtle')
 })
 
 test('High contrast: Automatic follows prefers-contrast, On forces it, Off beats the system', async ({ page }) => {

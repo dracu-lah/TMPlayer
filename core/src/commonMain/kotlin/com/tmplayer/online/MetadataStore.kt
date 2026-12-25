@@ -1,5 +1,6 @@
 package com.tmplayer.online
 
+import com.tmplayer.data.LibraryIndex
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,6 +22,8 @@ class MetadataStore(private val file: File) : MetaSettingsStore {
         if (next == state.value) return
         save(next)
         state.value = next
+        // Here rather than in the switch alone: a restored backup turns posters off too.
+        LibraryIndex.genresOn = next.enabled
     }
 
     private fun load(): MetaSettings {
@@ -38,7 +41,8 @@ class MetadataStore(private val file: File) : MetaSettingsStore {
             omdbRefusedKey = p.getProperty("omdb_refused_key").orEmpty(),
             skipTimes = p.getProperty("skip_times") != "false",
             trailersInApp = p.getProperty("trailers_in_app") != "false",
-            searchOnlyMine = p.getProperty("search_only_mine") == "true",
+            // An off counts only beside the mark: before DSC-0 every save wrote "false", chosen or not.
+            searchOnlyMine = p.getProperty(MINE_CHOSEN) != "true" || p.getProperty("search_only_mine") != "false",
             skipModes = SkipModes.decode(p.getProperty("skip_modes")),
             offByChoice = onAgain && p.getProperty("off_by_choice") == "true",
         )
@@ -55,6 +59,7 @@ class MetadataStore(private val file: File) : MetaSettingsStore {
         p["skip_times"] = s.skipTimes.toString()
         p["trailers_in_app"] = s.trailersInApp.toString()
         p["search_only_mine"] = s.searchOnlyMine.toString()
+        p[MINE_CHOSEN] = "true"
         p["skip_modes"] = s.skipModes.encode()
         p["off_by_choice"] = s.offByChoice.toString()
         p[ON_AGAIN] = "true"
@@ -72,5 +77,8 @@ class MetadataStore(private val file: File) : MetaSettingsStore {
     private companion object {
         /** Saved with every write once posters were turned back on for everybody; see [load]. */
         const val ON_AGAIN = "posters_on_again"
+
+        /** Says the saved "search_only_mine" was written where an off is the viewer's own; see [load]. */
+        const val MINE_CHOSEN = "search_only_mine_chosen"
     }
 }

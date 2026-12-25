@@ -23,13 +23,18 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.Density
 import com.tmplayer.data.DownloadRequest
+import com.tmplayer.data.Effects
 import com.tmplayer.data.FormFactor
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.OfflineDownloads
@@ -193,6 +198,41 @@ class TvDownloadsCompactTest {
         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    /** P6: the page slides in from the end as Home and Chats do, rather than cutting in. */
+    @Test
+    fun thePageArrivesFromTheEnd() {
+        val (early, rest) = arrival(Effects.Full)
+        assertTrue("slides in: $early, rests $rest", early - rest > 1f)
+    }
+
+    /** SB-1: at Subtle the page only fades, at Off it is simply there: neither travels. */
+    @Test
+    fun atSubtleThePageDoesNotTravel() {
+        val (early, rest) = arrival(Effects.Subtle)
+        assertEquals(rest, early, 0.5f)
+    }
+
+    @Test
+    fun atOffThePageDoesNotTravel() {
+        val (early, rest) = arrival(Effects.Off)
+        assertEquals(rest, early, 0.5f)
+    }
+
+    /** Where the page's start edge stands on its third frame, and where it rests. */
+    private fun arrival(level: Effects): Pair<Float, Float> {
+        FormFactor.override(true)
+        Motion.level = level
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            TMPlayerTheme { DownloadsScreen(onPlay = {}, onBack = {}, tdFiles = cache) }
+        }
+        fun left() = rule.onNodeWithTag(TV_DOWNLOADS_PAGE_TAG).getUnclippedBoundsInRoot().left.value
+        rule.mainClock.advanceTimeBy(48)
+        val early = left()
+        rule.mainClock.advanceTimeBy(1_000)
+        return early to left()
+    }
+
     private fun assertWhole(count: Int) {
         val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
         val whole = nodes(TV_CARD_TAG).count { it.boundsInRoot.bottom <= root.bottom && it.boundsInRoot.height > 0f }
@@ -225,6 +265,15 @@ class TvDownloadsCompactTest {
         show(fontScale = 1.3f)
         assertWhole(6)
         shot("9-items-large-font")
+    }
+
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w960dp-h540dp-land-television-night-xhdpi")
+    fun `right to left draws the rows mirrored`() {
+        keep(9)
+        queue(50, OfflineDownloads.Stage.Running)
+        show()
+        shot("9-items-rtl")
     }
 
     @Test
@@ -471,7 +520,7 @@ class TvDownloadsCompactTest {
         keepCached(90)
         val ux = show()
         val line = rule.onNode(hasTestTag(STORAGE_CARD_TAG)).fetchSemanticsNode().boundsInRoot
-        val words = rule.onAllNodes(hasText(L.downloadsAutoSavedNote)).fetchSemanticsNodes().single().boundsInRoot
+        val words = rule.onAllNodes(hasText(L.downloadsCachedNote)).fetchSemanticsNodes().single().boundsInRoot
         shot("auto-note")
         val dismiss = rule.onAllNodes(hasText(L.commonDismiss)).fetchSemanticsNodes().single().boundsInRoot
         assertTrue("within the list: $words $dismiss $line", words.left > line.left && dismiss.right <= line.right && dismiss.right > line.right - 24f * 2)
@@ -479,13 +528,51 @@ class TvDownloadsCompactTest {
         assertTrue("on Dismiss: '${focusedName(ux)}'", focusedName(ux).startsWith(L.commonDismiss))
         ux.key(KeyEvent.KEYCODE_DPAD_CENTER, 500)
         settle(ux, 3)
-        assertEquals(0, rule.onAllNodes(hasText(L.downloadsAutoSavedNote)).fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodes(hasText(L.downloadsCachedNote)).fetchSemanticsNodes().size)
         assertTrue("on a row: '${focusedTag()}'", focusedTag().startsWith(TV_CARD_TAG))
     }
 
     @Test
     fun `coming from the top bar the remote lands on the first row`() {
         keep(3)
+        val ux = showUnderBar()
+        val first = focusedTag()
+        assertTrue("on the first or second row, not '$first' '${focusedName(ux)}'", first == card(3) || first == card(2))
+    }
+
+    /**
+     * The page as the app has it, under the top bar. The bar's own Up handling moves the remote
+     * itself, so a list that redirects its exit must not read as "nothing above" to it.
+     */
+    @Test
+    fun `under the top bar, Up from the first row goes to the storage line, then the tabs, then the bar`() {
+        keep(9)
+        val ux = showUnderBar()
+        // Down from the bar lands on the first or second row.
+        if (focusedTag() != card(9)) ux.key(KeyEvent.KEYCODE_DPAD_UP, 300)
+        assertEquals(card(9), focusedTag())
+        ux.key(KeyEvent.KEYCODE_DPAD_UP, 300)
+        assertEquals("after Up: ${focusedName(ux)}", STORAGE_CARD_TAG, focusedTag())
+        ux.key(KeyEvent.KEYCODE_DPAD_UP, 300)
+        assertTrue("on a tab: '${focusedName(ux)}'", focusedName(ux).startsWith(L.downloadsOnThisDevice))
+        ux.key(KeyEvent.KEYCODE_DPAD_UP, 300)
+        assertTrue("on the bar: '${focusedName(ux)}'", focusedName(ux).startsWith("bar item"))
+    }
+
+    @Test
+    fun `under the top bar, Up from the queue's heading goes to the storage line`() {
+        queue(50, OfflineDownloads.Stage.Running)
+        queue(51, OfflineDownloads.Stage.Paused)
+        val ux = showUnderBar()
+        // From wherever entry landed up to the heading's pill, then one more.
+        repeat(3) { if (!focusedName(ux).startsWith(L.commonPauseAll)) ux.key(KeyEvent.KEYCODE_DPAD_UP, 300) }
+        assertTrue("on the heading: '${focusedName(ux)}'", focusedName(ux).startsWith(L.commonPauseAll))
+        ux.key(KeyEvent.KEYCODE_DPAD_UP, 300)
+        assertEquals("after Up: ${focusedName(ux)}", STORAGE_CARD_TAG, focusedTag())
+    }
+
+    /** Down from a bar item opens the page under it, then goes into it. */
+    private fun showUnderBar(): TvUxChecklist {
         FormFactor.override(true)
         Motion.reduced = true
         val ux = TvUxChecklist(rule, "downloads")
@@ -514,7 +601,7 @@ class TvDownloadsCompactTest {
                         )
                     },
                 ) {
-                    if (opened.value) DownloadsScreen(onPlay = {}, onBack = {}, onBrowse = {}, onDownloadSeason = {})
+                    if (opened.value) DownloadsScreen(onPlay = {}, onBack = {}, onBrowse = {}, onDownloadSeason = {}, tdFiles = cache)
                 }
             }
         }
@@ -526,13 +613,35 @@ class TvDownloadsCompactTest {
         settle(ux)
         ux.key(KeyEvent.KEYCODE_DPAD_DOWN, 300)
         settle(ux, 2)
-        val first = focusedTag()
-        assertTrue("on the first or second row, not '$first' '${focusedName(ux)}'", first == card(3) || first == card(2))
+        return ux
     }
 
     /** A video playing left behind: in the watch cache, with no file of its own. */
     private fun keepCached(id: Long) = runBlocking {
         cache.held[id.toInt()] = 211L * 1024 * 1024
         settings.rememberCachedVideo(item(id, "Night market walk $id"), "Weekend series")
+    }
+
+    @Test
+    fun aRowWithNothingToSayGivesTheNameTheStateColumn() {
+        keep(1)
+        show()
+        val row = nodes(card(1)).single().boundsInRoot
+        val name = rule.onNodeWithText(names[1] + " 1", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue("the name stops at ${name.width} of ${row.width}", name.width > row.width * 0.7f)
+    }
+
+    @Test
+    fun theQueueHeadingStandsAboveItsRowsOnTheirMargins() {
+        queue(50, OfflineDownloads.Stage.Running)
+        queue(51, OfflineDownloads.Stage.Paused)
+        val ux = show()
+        rule.onNodeWithText(L.commonPauseAll, useUnmergedTree = true).assertExists()
+        val rows = nodes(TV_CARD_TAG + "active_").map { it.boundsInRoot }
+        val pill = rule.onNode(hasText(L.commonPauseAll) and hasClickAction()).fetchSemanticsNode().boundsInRoot
+        assertTrue("heading under the rows", pill.bottom <= rows.minOf { it.top })
+        assertEquals(rows.first().right, pill.right, 2f)
+        shot("queue-heading")
+        ux.settle(100)
     }
 }

@@ -10,18 +10,21 @@ import com.tmplayer.data.MediaItem
  */
 object SmootherPick {
 
-    private class Pick(val chatId: Long, val messageId: Long, val heavy: String)
+    /** The copy passed over, and its codec where the decoder had already read it ("HEVC"). */
+    class Passed(val item: MediaItem, val codec: String?)
+
+    private class Pick(val chatId: Long, val messageId: Long, val heavy: Passed)
 
     @Volatile
     private var pending: Pick? = null
 
-    /** [copy] is about to play instead of the copy named [heavy] ("1080p"). */
-    fun offer(copy: MediaItem, heavy: String) {
-        pending = Pick(copy.chatId, copy.messageId, heavy)
+    /** [copy] is about to play instead of [heavy]. */
+    fun offer(copy: MediaItem, heavy: MediaItem, codec: String? = null) {
+        pending = Pick(copy.chatId, copy.messageId, Passed(heavy, codec))
     }
 
-    /** The name of the copy passed over for this video, once; null when none was. */
-    fun take(chatId: Long, messageId: Long): String? {
+    /** The copy passed over for this video, once; null when none was. */
+    fun take(chatId: Long, messageId: Long): Passed? {
         val pick = pending ?: return null
         if (pick.chatId != chatId || pick.messageId != messageId) return null
         pending = null

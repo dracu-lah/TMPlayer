@@ -1,7 +1,7 @@
 package com.tmplayer.ui.components
 
+import com.tmplayer.data.Effects
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -47,9 +47,6 @@ const val COLLAPSING_TOP_BAR_HAIRLINE_TAG = "collapsing-top-bar-hairline"
 
 /** Defaults for [CollapsingTopBar]. */
 object CollapsingTopBarDefaults {
-    /** Opacity of the surface ground once the art has scrolled past. */
-    const val SurfaceAlpha = 0.92f
-
     /** Gap between the floating Back button's trailing edge and the title text. */
     val TitleGap = 12.dp
 
@@ -58,12 +55,12 @@ object CollapsingTopBarDefaults {
 }
 
 /**
- * Top bar that fades in over [Motion.Fast] once a detail page's art has scrolled past, while the
+ * Top bar that fades in ([Motion.Role.Fade]) once a detail page's art has scrolled past, while the
  * floating Back button stays in its own layer above it.
  *
  * The bar's content band is [FloatingChrome.Bar] (`56.dp`) tall, padded below the status bar and
- * horizontal cutouts when [applyStatusInsets] is true, over a [Tone.surface] ground at
- * [CollapsingTopBarDefaults.SurfaceAlpha] and a 1 dp bottom hairline in [Tone.outline]. When hidden
+ * horizontal cutouts when [applyStatusInsets] is true, over a whole [Tone.surface] ground (a
+ * bright title logo showed through one that was not quite) and a 1 dp bottom hairline in [Tone.outline]. When hidden
  * (`!visible` and faded to `0f`), pointer interception and semantics are turned off so the art
  * beneath takes touches and screen readers ignore the bar.
  */
@@ -81,7 +78,7 @@ fun CollapsingTopBar(
     val targetAlpha = if (visible) 1f else 0f
     val alphaState = animateFloatAsState(
         targetValue = targetAlpha,
-        animationSpec = if (motionAllowed) Motion.standard(Motion.Fast) else snap(),
+        animationSpec = Motion.enter(Motion.Role.Fade, if (motionAllowed) Effects.Full else Effects.Off),
         label = "collapsingTopBarAlpha",
     )
     val visibleState = rememberUpdatedState(visible)
@@ -127,7 +124,7 @@ fun CollapsingTopBar(
                 } else {
                     Modifier
                         .testTag(COLLAPSING_TOP_BAR_TAG)
-                        .background(Tone.surface.copy(alpha = CollapsingTopBarDefaults.SurfaceAlpha))
+                        .background(Tone.surface)
                         .then(
                             if (visible) {
                                 Modifier.pointerInput(Unit) { detectTapGestures { } }

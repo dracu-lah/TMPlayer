@@ -8,9 +8,10 @@
 //   back to an older build still finds it. Any other profile has a folder name, and its storage is
 //   named after it (`tmplayer-<folder>`, keys `@<folder>:<key>`).
 // - With one profile nothing changes: no picker, the same names.
-// - The book is outside data (localStorage, hand edits, an older build): it is read through a
-//   schema, a profile that does not hold up is left out, and a book that does not is the adopted
-//   profile alone, the state of the version before.
+// - The book is outside data (localStorage, hand edits, an older build): it is read field by field
+//   through a schema, a damaged field falls back to its default (a damaged PIN stays a PIN that
+//   nothing matches), a profile without a usable id is left out, and a book that does not hold up is
+//   the adopted profile alone, the state of the version before.
 // - A write is tagged with the profile and the page's generation, and dropped once either changed.
 import * as z from 'zod/mini'
 
@@ -51,6 +52,11 @@ export interface Profile {
     /** Wrong PINs in a row; five lock the profile for 30 s. */
     fails: number
     lockedUntil: number
+    /**
+     * "Forgot the PIN?" (the apps' `pinReset`): null never looked, 0 two-step verification was off (or
+     * unreadable), else the Telegram id it was on for when this profile was last read with its PIN.
+     */
+    reset: number | null
     added: number
 }
 
@@ -66,16 +72,36 @@ const PIN = z.object({
     rounds: z.number().check(z.int(), z.gte(1000), z.lte(10_000_000)),
 })
 
-const PROFILE = z.object({
-    id: z.string().check(z.maxLength(12)),
-    name: z._default(z.string().check(z.maxLength(400)), ''),
-    userId: z._default(z.nullable(z.number().check(z.int(), z.gt(0))), null),
-    state: z._default(z.enum(['ok', 'adding', 'attention']), 'ok'),
-    pin: z._default(z.nullable(PIN), null),
-    fails: z._default(z.number().check(z.int(), z.gte(0), z.lte(1000)), 0),
-    lockedUntil: z._default(z.number().check(z.gte(0)), 0),
-    added: z._default(z.number().check(z.gte(0)), 0),
-})
+/**
+ * What a stored PIN that does not hold up reads as: a PIN that no digits match (its hash is not
+ * base64), so the profile stays locked. It passes the schema, so it survives a write and a read.
+ */
+export const DAMAGED_PIN: Pin = { salt: 'damaged0', hash: 'damaged-damaged0', rounds: 1000 }
+
+/** One field of a stored profile: a missing or damaged one is `fallback`, never the loss of the profile (its PIN with it). */
+const or = <T>(schema: z.ZodMiniType<T>, value: unknown, fallback: T): T => {
+    const read = z.safeParse(schema, value)
+    return read.success ? read.data : fallback
+}
+
+/** A stored profile, or null when it has no id to keep it by. A PIN that is there but damaged locks. */
+function readProfile(entry: unknown): Profile | null {
+    if (typeof entry !== 'object' || entry === null) return null
+    const e = entry as Record<string, unknown>
+    if (typeof e.id !== 'string' || !validId(e.id)) return null
+    return {
+        id: e.id,
+        name: cleanName(or(z.string().check(z.maxLength(400)), e.name, '')),
+        userId: or(z.nullable(z.number().check(z.int(), z.gt(0))), e.userId, null),
+        state: or(z.enum(['ok', 'adding', 'attention']), e.state, 'ok'),
+        // Only no PIN at all (absent, or the null this app writes) is no PIN.
+        pin: e.pin === undefined || e.pin === null ? null : or(PIN, e.pin, DAMAGED_PIN),
+        fails: or(z.number().check(z.int(), z.gte(0), z.lte(1000)), e.fails, 0),
+        lockedUntil: or(z.number().check(z.gte(0)), e.lockedUntil, 0),
+        reset: e.reset === undefined || e.reset === null ? null : or(z.number().check(z.int(), z.gte(0)), e.reset, 0),
+        added: or(z.number().check(z.gte(0)), e.added, 0),
+    }
+}
 
 export const validId = (id: string) => id === ADOPTED || FOLDER.test(id)
 
@@ -85,7 +111,7 @@ export function defaultBook(): Book {
 }
 
 function blank(id: string, now: number, state: ProfileState = 'ok'): Profile {
-    return { id, name: '', userId: null, state, pin: null, fails: 0, lockedUntil: 0, added: now }
+    return { id, name: '', userId: null, state, pin: null, fails: 0, lockedUntil: 0, reset: null, added: now }
 }
 
 /** The stored book, or the adopted profile alone when nothing (or nothing usable) is stored. */
@@ -103,10 +129,10 @@ export function readBook(text: string | null | undefined): Book {
     const profiles: Profile[] = []
     const seen = new Set<string>()
     for (const entry of list.slice(0, 20)) {
-        const ok = z.safeParse(PROFILE, entry)
-        if (!ok.success || !validId(ok.data.id) || seen.has(ok.data.id)) continue
-        seen.add(ok.data.id)
-        profiles.push({ ...ok.data, name: cleanName(ok.data.name) })
+        const profile = readProfile(entry)
+        if (!profile || seen.has(profile.id)) continue
+        seen.add(profile.id)
+        profiles.push(profile)
         if (profiles.length === MAX_PROFILES) break
     }
     if (!profiles.length) return defaultBook()
@@ -215,10 +241,12 @@ export const pickerAtLaunch = (book: Book) => book.profiles.length >= 2 || book.
 /** A tab hidden longer than this locks its PIN profile again. */
 export const RELOCK_HIDDEN_MS = 60_000
 
-/** Work a reload carries on in a profile's page without opening its screens: signing it out, or Remove all. */
+/** Work a reload carries on in a profile's page without opening its screens: signing it out, Remove all, or a forgotten PIN. */
 export interface Pending {
-    kind: 'signout' | 'removeAll'
+    kind: 'signout' | 'removeAll' | 'pinReset'
     id: string
+    /** For 'pinReset': the profile the tab had chosen before, which it goes back to when the reset is left. */
+    from?: string
 }
 
 export interface BootPlan {
@@ -284,8 +312,9 @@ export const pinsForRemoveAll = (book: Book, activeId: string, unlocked: string 
 export function readPending(text: string | null | undefined, book: Book): Pending | null {
     if (!text || text.length > 200) return null
     try {
-        const v = JSON.parse(text) as { kind?: unknown; id?: unknown }
-        if ((v.kind === 'signout' || v.kind === 'removeAll') && typeof v.id === 'string' && find(book, v.id)) return { kind: v.kind, id: v.id }
+        const v = JSON.parse(text) as { kind?: unknown; id?: unknown; from?: unknown }
+        if ((v.kind === 'signout' || v.kind === 'removeAll' || v.kind === 'pinReset') && typeof v.id === 'string' && find(book, v.id))
+            return typeof v.from === 'string' && find(book, v.from) ? { kind: v.kind, id: v.id, from: v.from } : { kind: v.kind, id: v.id }
     } catch {}
     return null
 }
@@ -332,11 +361,11 @@ export function storageOfWorker(workerName: string, test = false): string {
 
 /**
  * Keys of `tmplayer-app` every profile shares (core's AccountKeys.DEVICE): Settings' object (theme,
- * sizes, sort, Home's rows, rewind), the player's switches, speeds by show, the copy habit and the
+ * sizes, sort, Home's rows, rewind), which upgraded groups those rows followed, the player's switches, speeds by show, the copy habit and the
  * online subtitle setup. Every other key is the profile's own: a key nobody classed stays private.
  */
 const DEVICE_KEYS = new Set(['settings', 'copyhabit'])
-const DEVICE_PREFIXES = ['speed:', 'player:', 'secret:']
+const DEVICE_PREFIXES = ['speed:', 'player:', 'secret:', 'carried:']
 
 export const isDeviceKey = (key: string) => DEVICE_KEYS.has(key) || DEVICE_PREFIXES.some((p) => key.startsWith(p))
 
@@ -405,7 +434,20 @@ export async function makePin(pin: string, crypto: Crypto, rounds = PIN_ROUNDS):
     return { salt: b64(salt), hash: b64(await derive(crypto.subtle, pin, salt, rounds)), rounds }
 }
 
-export const setPin = (book: Book, id: string, pin: Pin | null): Book => (find(book, id) ? patch(book, id, { pin, fails: 0, lockedUntil: 0 }) : book)
+export const setPin = (book: Book, id: string, pin: Pin | null): Book => (find(book, id) ? patch(book, id, { pin, fails: 0, lockedUntil: 0, reset: null }) : book)
+
+/**
+ * Notes whether two-step verification is on for a PIN profile, as its own account (`userId`) answered.
+ * Only for a PIN just given or set (accountFlows.ts), never for a reset.
+ */
+export function noteTwoStep(book: Book, id: string, on: boolean, userId: number): Book {
+    const p = find(book, id)
+    if (!p?.pin || p.userId !== userId) return book
+    return patch(book, id, { reset: on ? userId : 0 })
+}
+
+/** Whether the PIN may be reset by the two-step password: it was on, for the account the profile is. */
+export const canReset = (p: Profile): boolean => p.userId !== null && p.reset === p.userId
 
 export type PinAnswer = { ok: true; book: Book } | { ok: false; left: number; book: Book } | { locked: number; book: Book }
 

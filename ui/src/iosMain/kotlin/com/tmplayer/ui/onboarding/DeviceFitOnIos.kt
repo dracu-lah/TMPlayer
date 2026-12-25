@@ -42,8 +42,6 @@ fun rememberDeviceFit(): DeviceFit = remember { DeviceProbes.fit() }
 @Composable
 fun rememberSeekThumbnailsShown(): Boolean = false
 
-/** The phone has the Lighter pictures and Reduce motion rows, as on Android. */
-val hasPictureSettings: Boolean = true
 
 /** iOS gives apps no wallpaper palette, so the appearance step never asks (as Android before 12). */
 internal val wallpaperColoursOffered: Boolean get() = false

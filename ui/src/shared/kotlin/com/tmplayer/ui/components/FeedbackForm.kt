@@ -281,11 +281,12 @@ fun FeedbackBody(state: State, logsAvailable: Boolean, actions: FeedbackActions)
             val clipboard = LocalClipboardManager.current
             Text(
                 state.code,
+                // no-press: a code to copy, shown as text
                 modifier = Modifier.fillMaxWidth().clickable { clipboard.setText(AnnotatedString(state.code)) }.testTag(FeedbackTags.CODE),
                 style = MaterialTheme.typography.displaySmall.copy(
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 34.sp,
+                    fontSize = 34.sp, // size-ok: a code read across the room
                     letterSpacing = 2.sp,
                     textAlign = TextAlign.Center,
                 ),
@@ -294,6 +295,7 @@ fun FeedbackBody(state: State, logsAvailable: Boolean, actions: FeedbackActions)
             state.logsCode?.let { logsCode ->
                 Text(
                     logsCode,
+                    // no-press: a code to copy, shown as text
                     modifier = Modifier.fillMaxWidth().clickable { clipboard.setText(AnnotatedString(logsCode)) }.testTag(FeedbackTags.LOGS_CODE),
                     style = MaterialTheme.typography.headlineSmall.copy(
                         fontFamily = FontFamily.Monospace,

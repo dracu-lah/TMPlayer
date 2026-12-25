@@ -1,5 +1,7 @@
 package com.tmplayer.player
 
+import com.tmplayer.ui.theme.DOT_SEPARATOR
+import com.tmplayer.ui.components.Micro
 import android.view.ViewGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.background
@@ -99,7 +101,7 @@ class PlayerSheets(
         class Stereo(val current: Stereo3d, val tagged: Stereo3d.Layout?, val onChange: (Stereo3d) -> Pair<String?, Stereo3d>) : Sheet
         class Sleep(val running: String?, val chosen: Int?, val onPick: (Int?) -> Unit) : Sheet
         class Details(val title: String, val lines: List<String>) : Sheet
-        class Bookmarks(val actions: BookmarkSheetActions) : Sheet
+        class Bookmarks(val actions: BookmarkSheetActions, val removed: Bookmark? = null) : Sheet
         class BookmarkActions(val mark: Bookmark, val actions: BookmarkSheetActions) : Sheet
 
         /** A note for a new bookmark at [positionMs] ([editing] null), or for [editing]. */
@@ -139,6 +141,8 @@ class PlayerSheets(
             /** The audio track playing ("Malayalam"), and the picker it opens: null when there is no audio to choose. */
             val audio: String? = null,
             val onAudio: (() -> Unit)? = null,
+            /** Why a Telegram copy plays in place of the upload, or null while the upload plays. */
+            val note: String? = null,
         ) : Sheet
     }
 
@@ -241,8 +245,9 @@ class PlayerSheets(
         onQuality: (Int) -> Unit = {},
         audio: String? = null,
         onAudio: (() -> Unit)? = null,
+        note: String? = null,
     ) {
-        sheet.value = Sheet.Copies(copies, playing, chatOf, onPick, qualities, playingQuality, onQuality, audio, onAudio)
+        sheet.value = Sheet.Copies(copies, playing, chatOf, onPick, qualities, playingQuality, onQuality, audio, onAudio, note)
     }
 
     private fun close() {
@@ -322,6 +327,7 @@ class PlayerSheets(
                 onQuality = { close(); shown.onQuality(it) },
                 audio = shown.audio,
                 onAudio = shown.onAudio?.let { open -> { close(); open() } },
+                note = shown.note,
             )
             is Sheet.LowStorageOffer -> {
                 val s = LocalStrings.current
@@ -373,6 +379,11 @@ class PlayerSheets(
                     onPick = { sheet.value = Sheet.BookmarkActions(it, actions) },
                     onDismiss = ::close,
                     onClose = ::close,
+                    removed = shown.removed,
+                    onUndo = {
+                        shown.removed?.let(actions.restore)
+                        sheet.value = Sheet.Bookmarks(actions)
+                    },
                 )
             }
             is Sheet.BookmarkActions -> {
@@ -382,7 +393,7 @@ class PlayerSheets(
                     mark = shown.mark,
                     onPlay = { close(); actions.jump(shown.mark) },
                     onNote = { sheet.value = Sheet.Note(shown.mark.positionMs, shown.mark, actions, fromList = true) },
-                    onDelete = { actions.delete(shown.mark); back() },
+                    onDelete = { actions.delete(shown.mark); sheet.value = Sheet.Bookmarks(actions, removed = shown.mark) },
                     onDismiss = back,
                     onClose = ::close,
                 )
@@ -484,18 +495,19 @@ private fun fineDetail(): String {
  */
 @Composable
 private fun SpeedFigure(speed: Float, modifier: Modifier = Modifier) {
-    val still = com.tmplayer.ui.components.rememberLessMotion()
+    val level = com.tmplayer.ui.theme.rememberMotion()
+    val still = level != com.tmplayer.data.Effects.Full
     androidx.compose.animation.AnimatedContent(
         targetState = speed,
         modifier = modifier,
         transitionSpec = {
             val up = targetState > initialState
-            val fadeIn = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(com.tmplayer.ui.theme.Motion.Fast))
-            val fadeOut = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(com.tmplayer.ui.theme.Motion.Fast))
+            val fadeIn = androidx.compose.animation.fadeIn(com.tmplayer.ui.theme.Motion.enter(com.tmplayer.ui.theme.Motion.Role.Fade, level))
+            val fadeOut = androidx.compose.animation.fadeOut(com.tmplayer.ui.theme.Motion.leave(com.tmplayer.ui.theme.Motion.Role.Fade, level))
             if (still) {
                 fadeIn togetherWith fadeOut
             } else {
-                val spec = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(com.tmplayer.ui.theme.Motion.Fast)
+                val spec = com.tmplayer.ui.theme.Motion.enter<androidx.compose.ui.unit.IntOffset>(com.tmplayer.ui.theme.Motion.Role.Small, level)
                 (androidx.compose.animation.slideInVertically(spec) { h -> if (up) h / 2 else -h / 2 } + fadeIn) togetherWith
                     (androidx.compose.animation.slideOutVertically(spec) { h -> if (up) -h / 2 else h / 2 } + fadeOut)
             }
@@ -612,19 +624,24 @@ private fun ColumnScope.SpeedTiles(current: Float, onPick: (Float) -> Unit) {
         val count = PlaybackSpeed.CHOICES.size
         val perRow = if (maxWidth >= (TILE_MIN + TILE_GAP) * count) count else 4
         val tile = (maxWidth - TILE_GAP * (perRow - 1)) / perRow
+        val rows = PlaybackSpeed.CHOICES.chunked(perRow)
+        // Shorter tiles where the room is short (a title on two lines at twice the font), so the last row is never cut.
+        val tall = ((maxHeight - TILE_GAP * (rows.size - 1)) / rows.size).coerceIn(TILE_LOW, TILE_HEIGHT)
         Column(verticalArrangement = Arrangement.spacedBy(TILE_GAP)) {
-            PlaybackSpeed.CHOICES.chunked(perRow).forEach { row ->
+            rows.forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(TILE_GAP)) {
                     row.forEach { choice ->
                         val selected = kotlin.math.abs(choice - current) < 0.001f
                         val shape = RoundedCornerShape(Corner.Large)
+                        val speedPress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                         Column(
                             Modifier
                                 .width(tile)
-                                .height(TILE_HEIGHT)
+                                .height(tall)
+                                .pressScale(speedPress, Micro.PillPressScale)
                                 .clip(shape)
                                 .background(if (selected) Tone.accent else FloatingTone.control)
-                                .selectable(selected = selected, role = Role.RadioButton) { onPick(choice) },
+                                .selectable(interactionSource = speedPress, indication = androidx.compose.foundation.LocalIndication.current, selected = selected, role = Role.RadioButton) { onPick(choice) },
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
@@ -645,6 +662,7 @@ private fun ColumnScope.SpeedTiles(current: Float, onPick: (Float) -> Unit) {
 
 private val TILE_HEIGHT = 112.dp
 private val TILE_MIN = 88.dp
+private val TILE_LOW = 48.dp
 private val TILE_GAP = 12.dp
 
 /**
@@ -1009,6 +1027,8 @@ internal fun CopiesSheet(
     /** The audio playing and the picker for it, so the one chip on the player reaches the copies and the audio together. */
     audio: String? = null,
     onAudio: (() -> Unit)? = null,
+    /** Why a Telegram copy plays: the first line, which a press answers with the upload. */
+    note: String? = null,
 ) {
     val s = LocalStrings.current
     val touch = isTouch()
@@ -1033,7 +1053,7 @@ internal fun CopiesSheet(
     val heading = listOfNotNull(
         s.detailVersions(choices.rows.size),
         if (chats.size > 1) s.detailCopyInChats(chats.size) else chats.firstOrNull(),
-    ).joinToString("  ·  ")
+    ).joinToString(DOT_SEPARATOR)
     fun ticked(row: com.tmplayer.data.VersionChoices.VersionRow) = row.same.any { it.id == playing } && playingQuality == 0
     ChoiceSheet(
         title = heading,
@@ -1041,7 +1061,6 @@ internal fun CopiesSheet(
         onClose = onClose,
         ignoreRelease = !touch,
         fullScreen = true,
-        closeButton = false,
         panelMax = 920.dp,
     ) {
         com.tmplayer.ui.browse.CopyCardList(
@@ -1054,8 +1073,13 @@ internal fun CopiesSheet(
             selected = ::ticked,
             focusRequester = focus,
             focusOn = ::ticked,
-            leadingCount = (if (onAudio != null) 1 else 0) + (if (notes.isNotEmpty()) 1 else 0),
+            leadingCount = (if (note != null) 1 else 0) + (if (onAudio != null) 1 else 0) + (if (notes.isNotEmpty()) 1 else 0),
             leading = {
+                if (note != null) {
+                    item(key = "copies-why") {
+                        ChoiceLine(title = note, detail = s.detailUploadQuality, selected = false) { onQuality(0) }
+                    }
+                }
                 if (onAudio != null) {
                     item(key = "copies-audio") {
                         ChoiceLine(title = s.playerAudio, detail = audio.orEmpty(), selected = false) { onAudio() }
@@ -1087,7 +1111,7 @@ internal fun CopiesSheet(
                         detail = listOfNotNull(
                             s.detailTelegramQualityDetail,
                             q.sizeBytes.takeIf { it > 0 }?.let { s.formatter.size(it) },
-                        ).joinToString("  ·  "),
+                        ).joinToString(DOT_SEPARATOR),
                         selected = on,
                         modifier = if (on) Modifier.focusRequester(focus) else Modifier,
                     ) { if (on) onClose() else onQuality(q.height) }

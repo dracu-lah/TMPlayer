@@ -1,5 +1,6 @@
 package com.tmplayer.player
 
+import com.tmplayer.ui.theme.DOT_SEPARATOR
 import android.annotation.SuppressLint
 import android.app.PictureInPictureParams
 import android.content.Context
@@ -14,6 +15,8 @@ import android.util.Rational
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.SensitiveGate
 import com.tmplayer.ui.components.haptic
 import android.view.WindowManager
@@ -22,6 +25,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.addCallback
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -67,6 +71,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
 import androidx.lifecycle.Lifecycle
+import com.tmplayer.data.DownloadRequest
 import com.tmplayer.data.guardedLifecycleScope as lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.withStarted
@@ -79,6 +84,7 @@ import com.tmplayer.data.copyQuality
 import com.tmplayer.data.hasAirPlay
 import com.tmplayer.data.setExternalPlaybackAllowed
 import com.tmplayer.data.hasPictureInPicture
+import com.tmplayer.data.pictureInPictureAllowed
 import com.tmplayer.data.pictureInPictureRefusal
 import com.tmplayer.data.showAirPlayPicker
 import com.tmplayer.data.videoFollowsTransforms
@@ -311,6 +317,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * into Continue watching a moment after they took it out.
      */
     private var markedWatchedHere = false
+    private val finishedHere = com.tmplayer.data.FinishedHere(System::currentTimeMillis)
+
+    private fun isNextEpisode(item: MediaItem): Boolean =
+        _episodes.value.next?.let { it.id == item.id || (com.tmplayer.data.VideoCopies.keyOf(it) != null && com.tmplayer.data.VideoCopies.keyOf(it) == com.tmplayer.data.VideoCopies.keyOf(item)) } == true
 
     /**
      * Set once leaving past 90 % has put this video on the Watched list, so going to the
@@ -440,6 +450,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** The lines on screen, for a [subtitleTwin] that comes up while one is showing. */
     private var shownCues: List<Cue> = emptyList()
 
+    /** How far a phone's centre buttons stand raised for the lines, and the screen height it was measured on. */
+    private var centreRaised = 0
+    private var centreRaisedIn = 0
+
     /** The lines on screen as the track gave them, fitted again when the look changes. */
     private var trackCues: List<Cue> = emptyList()
 
@@ -540,6 +554,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * settings before the player is built and written back on every step. See [SyncDelays].
      */
     private var syncDelays = SyncDelays()
+
+    /** The sound delay every video without one of its own plays with on this device, 0 for none. */
+    private var deviceAudioMs = 0L
+
+    /** The sound delay in force: this file's own, else the device's. */
+    private val heardAudioMs: Long get() = syncDelays.heardAudioMs(deviceAudioMs)
 
     /** [syncDelays]' subtitle half in microseconds, for [DelayedTextRenderer] on the playback thread. */
     @Volatile
@@ -658,10 +678,17 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * Which way up the picture is held: sideways for a video the viewer opened, and what the rotate
      * button said in the last episode for one reached from it ([CarriedOrientation]).
      */
-    private var orientation = CarriedOrientation.take()
+    private var orientation = ScreenOrientation.DEFAULT
 
     /** The video surface, on every device. Null until playback starts. */
     private var touchSurface: PlayerView? = null
+
+    /** The phone's swipe down from the middle into the small window; see [PlayerPull]. */
+    private val pull = PlayerPull(
+        view = { touchSurface },
+        onReached = { findViewById<View>(R.id.player_root)?.haptic(com.tmplayer.ui.components.Haptic.Tick, touchPrefs.haptics) },
+        enter = { runCatching { enterPictureInPictureMode(pictureInPictureParams()) }.getOrDefault(false) },
+    )
 
     private var fileId = 0
 
@@ -1289,7 +1316,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private var copyHandPicked = false
 
     /** The copy passed over as too heavy here, named as the picture lands ([SmootherPick]). */
-    private var passedOver: String? = null
+    private var passedOver: SmootherPick.Passed? = null
+
+    /** The passed-over note while it may be on screen, for a pause to take away. */
+    private var passedOverSaid: String? = null
 
     /** What the picture is, for the lines that name it ("AV1 10-bit"), once judged. */
     private var heavyLabel: String? = null
@@ -1479,7 +1509,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // before the viewer has seen anything, unless the viewer picked this copy themselves.
         if (!copyHandPicked && !qualityHandPicked && joinedSource == null && !castUp()) {
             smootherCopy()?.let { copy ->
-                SmootherPick.offer(copy, currentItem().copyQuality())
+                SmootherPick.offer(copy, currentItem(), heavyLabel)
                 switchCopy(copy, remember = false)
                 return true
             }
@@ -1549,9 +1579,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // file, since stopping the player leaves TDLib fetching (3.5 MB/s on the 1 GB TV after the
         // sheet was up, 2026-10-23).
         player?.stop()
-        if (fileId > 0 && !OfflineDownloads.isDownloading(fileId)) {
+        if (fileId > 0) {
             val id = fileId
-            lifecycleScope.launch { Td.cancelDownload(id) }
+            lifecycleScope.launch { cancelUnlessFetching(id) { Td.cancelDownload(id) } }
         }
         decoderPlan = null
         beyondDevice = true
@@ -1604,7 +1634,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             host.showHeavyAsk(codec, deviceWord(), lighter?.let { com.tmplayer.data.TelegramQualities.label(it.height) }) { useLighter, dontAsk ->
                 if (dontAsk && kind != null) {
                     heavyAskSkips = heavyAskSkips + kind
-                    App.backgroundScope.launch { val _ = runCatching { settings.skipHeavyAsk(kind) } }
+                    App.backgroundScope.launch { val _ = runCatchingCancellable { settings.skipHeavyAsk(kind) }.logFailure("PlayerActivity", "skipHeavyAsk") }
                 }
                 when (useLighter) {
                     true -> lighter?.let { handOverTo(it, copies) }
@@ -1678,10 +1708,16 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     }
 
     /** "Playing the 720p copy. The 1080p copy is too heavy for this TV.", with Change to the copies. */
-    private fun sayPassedOver(heavy: String) {
+    private fun sayPassedOver(heavy: SmootherPick.Passed) {
+        // No words over a paused picture, and none that compare a copy with its own name.
+        if (player?.playWhenReady == false) return
         val here = copies.firstOrNull { it.id == currentItem().id } ?: currentItem()
+        val codec = player?.videoFormat?.let { DeviceDecode.pictureOf(it)?.label }
+        val (quality, passed) = com.tmplayer.data.copyNamesApart(here, heavy.item, codec, heavy.codec) ?: return
+        val said = L.playerSmootherCopyPlaying(quality = quality, heavy = passed, device = deviceWord())
+        passedOverSaid = said
         feedback?.offer(
-            L.playerSmootherCopyPlaying(quality = here.copyQuality(), heavy = heavy, device = deviceWord()),
+            said,
             L.commonChange,
             holdMs = PASSED_OVER_MS,
             focus = FormFactor.isTv(this),
@@ -1865,7 +1901,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (fileId <= 0) return
         itemScope.launch {
             afterOpening()
-            fileDatacenter = runCatching { Td.remoteDatacenter(fileId) }.getOrNull()
+            fileDatacenter = runCatchingCancellable { Td.remoteDatacenter(fileId) }.getOrNull()
         }
     }
 
@@ -1955,7 +1991,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private var playAllQueue: List<MediaItem> = emptyList()
     private var shufflePool: com.tmplayer.data.PlayAll.ShufflePool? = null
 
-    private val _episodes = MutableStateFlow(EpisodeSteps())
+    private val _episodes = MutableStateFlow(EpisodeSteps(unread = true))
     val episodes: StateFlow<EpisodeSteps> = _episodes.asStateFlow()
 
     /**
@@ -2065,6 +2101,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private var subtitleLogLine: String? = null
     private var firstCuesLogged = false
 
+    private val titleHost by lazy { PlayerTitleHost(lifecycleScope) }
+
     /** What the track choice is filed under: the series name, or this video's own. */
     private val seriesKey: String
         get() = MediaName.parse(mediaTitle).title.ifBlank { mediaTitle }
@@ -2150,7 +2188,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     /** When the screen was locked, on the key events' clock: only a key pressed after it unlocks. */
     private var lockedAt = 0L
-    private val hideUnlockPill = Runnable { unlockPill?.animate()?.alpha(0f)?.setDuration(300)?.start() }
+    private val hideUnlockPill = Runnable { unlockPill?.moveTo(com.tmplayer.ui.theme.Motion.Role.Small, entering = false)?.alpha(0f)?.start() }
     private val unlockAfterHold = Runnable {
         unlockHeldKey = 0
         unlockScreen()
@@ -2226,6 +2264,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     /** Set once the row has introduced itself over the first frames, so it only does it once. */
     private var controlsShownOnStart = false
+    /** The row now up is the one shown at the first picture, with no key pressed on it since. */
+    private var rowCameByItself = false
 
     /** Playback has been ready once, so the resume offer has a picture to sit over. */
     private var firstFrameReady = false
@@ -2365,7 +2405,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private var backdropDropped = false
 
     /**
-     * The player's views fade in over [openingBackdrop] in [OPEN_FADE_MS]. Where motion is not
+     * The player's views fade in over [openingBackdrop] as a large fade. Where motion is not
      * allowed (Reduce motion, animations off) they are there at once.
      */
     private fun fadeContentThrough() {
@@ -2376,7 +2416,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (!motion) return
         val content = findViewById<View>(android.R.id.content)
         content.alpha = 0f
-        content.animate().alpha(1f).setDuration(OPEN_FADE_MS).start()
+        content.moveTo(com.tmplayer.ui.theme.Motion.Role.FadeLarge, entering = true).alpha(1f).start()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -2402,7 +2442,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         com.tmplayer.ui.profiles.SecureWindow.follow(this)
         // Before the first layout pass, on purpose: a window that turns after it has drawn is a
         // lurch the viewer sees. Almost every video is landscape, so landscape is what the loader
-        // opens in, and a portrait clip turns once, later.
+        // opens in unless Settings says otherwise, and a portrait clip turns once, later.
+        settings = SettingsStore(this)
+        openOrientation()
         applyOrientation()
         BrightnessCarry.restore(window, savedInstanceState)
         openOnTheTap()
@@ -2421,7 +2463,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         turnSeamlessly()
         setSystemBarsHidden(true)
 
-        settings = SettingsStore(this)
         watchedStore = WatchedStore(this)
         bookmarkStore = BookmarkStore(this)
         itemJob = Job(lifecycleScope.coroutineContext[Job])
@@ -2464,7 +2505,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         statusLighter = findViewById<android.widget.Button>(R.id.status_lighter).apply {
             setOnClickListener { lighterQuality()?.let { switchQuality(it.height) } }
         }
+        listOf(statusRetry, statusReload, statusOpenWith, statusBack, statusLighter).forEach { it?.pressSinks() }
         statusDecoder = findViewById<android.widget.Button>(R.id.status_decoder).apply {
+            pressSinks()
             text = L.playerDecoderOther
             setOnClickListener { tryOtherDecoder() }
         }
@@ -2477,9 +2520,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
         // The layout carries English for the preview; the words on screen come from the catalog.
         statusRetry?.text = L.commonTryAgain
-        statusReload?.text = L.commonReload
+        statusReload?.text = L.commonTryAgain
         statusOpenWith?.text = L.playerOpenInAnotherApp
-        statusBack?.text = L.playerGoBack
+        statusBack?.text = L.commonBack
         // Last button on every form factor, under Go back: the answer first, the report the quiet last stop.
         statusLogs = PlayerErrorSheet.addSendLogs(statusOpenWith)
         statusCopy = findViewById<android.widget.Button>(R.id.status_copy).apply {
@@ -2530,7 +2573,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             onRemainingToggled = { remaining ->
                 touchPrefs = touchPrefs.copy(showRemaining = remaining)
                 lifecycleScope.launch {
-                    val _ = runCatching { settings.updateTouchPrefs { it.copy(showRemaining = remaining) } }
+                    val _ = runCatchingCancellable { settings.updateTouchPrefs { it.copy(showRemaining = remaining) } }.logFailure("PlayerActivity", "updateTouchPrefs")
                 }
             },
         )
@@ -2545,7 +2588,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             fb.onVolumeWarningShown = {
                 if (!volumeWarningSeen) {
                     volumeWarningSeen = true
-                    lifecycleScope.launch { val _ = runCatching { settings.markHintSeen(HintIds.VOLUME_WARNING) } }
+                    lifecycleScope.launch { val _ = runCatchingCancellable { settings.markHintSeen(HintIds.VOLUME_WARNING) }.logFailure("PlayerActivity", "markHintSeen") }
                 }
             }
         }
@@ -2632,11 +2675,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
         // On a television too: the controls timeout and the remaining time readout apply there.
         lifecycleScope.launch {
-            touchPrefs = runCatching { settings.touchPrefsNow() }.getOrDefault(TouchPrefs())
+            touchPrefs = runCatchingCancellable { settings.touchPrefsNow() }.getOrDefault(TouchPrefs())
             applyTouchPrefs()
             // "Remember brightness" (WP-27): this video starts where the last one was left. Off by default.
             if (touchPrefs.rememberBrightness && !FormFactor.isTv(this@PlayerActivity)) {
-                val saved = runCatching { settings.playerBrightnessNow() }.getOrDefault(TouchPrefs.BRIGHTNESS_SYSTEM)
+                val saved = runCatchingCancellable { settings.playerBrightnessNow() }.getOrDefault(TouchPrefs.BRIGHTNESS_SYSTEM)
                 // Only on a window still at the system's level: a level carried across a rebuild
                 // ([BrightnessCarry]) or dragged while the disk was read is newer than the saved one.
                 if (saved >= TouchPrefs.BRIGHTNESS_MIN && window.attributes.screenBrightness < 0f) {
@@ -2958,14 +3001,14 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             keepRepeat = warmStart.keepRepeat
         } else {
             itemScope.launch {
-                val launch = runCatching { settings.playerLaunchPrefs() }.getOrNull()
+                val launch = runCatchingCancellable { settings.playerLaunchPrefs() }.getOrNull()
                 autoplayNext = launch?.autoplayNext ?: true
                 keepRepeat = launch?.keepRepeat ?: false
             }
         }
         if (hasMessage()) {
             itemScope.launch {
-                onWatchedList = runCatching { watchedStore.isWatched(chatId, messageId) }.getOrDefault(false)
+                onWatchedList = runCatchingCancellable { watchedStore.isWatched(chatId, messageId) }.getOrDefault(false)
             }
             itemScope.launch {
                 val _ = runCatching { bookmarkStore.bookmarks(chatId, messageId).collect { bookmarkList.value = it } }
@@ -3069,7 +3112,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // Warm launch prefs populate before first open so one snapshot serves every player
             // launch setting without 21+ sequential DataStore suspensions (falling back to a single
             // prefs.data.first() read here if still cold).
-            val warmCheck = async { runCatching { settings.playerLaunchPrefs() }.getOrNull() }
+            val warmCheck = async { runCatchingCancellable { settings.playerLaunchPrefs() }.getOrNull() }
             prewarmPlayerFromLaunchSnapshot(session.client)
             // A video cut into byte pieces plays as the one file it was, joined: none of its
             // pieces is a video on its own, whatever the download index or the cache holds of one.
@@ -3112,8 +3155,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 // before anything is decided about the file: the room check, the watch cache and
                 // Low storage mode all go by this id, and a mode granted to the old id left the
                 // stream of the new one unbounded, the whole video fetched onto the disk.
-                if (hasMessage() && !runCatching { Td.fileIdFits(fileId, fileSizeBytes) }.getOrDefault(true)) {
-                    runCatching { Td.refreshMedia(chatId, messageId) }.getOrNull()?.let { fresh ->
+                if (hasMessage() && !runCatchingCancellable { Td.fileIdFits(fileId, fileSizeBytes) }.getOrDefault(true)) {
+                    runCatchingCancellable { Td.refreshMedia(chatId, messageId) }.getOrNull()?.let { fresh ->
                         fileId = fresh.fileId
                         fileSizeBytes = fresh.sizeBytes
                     }
@@ -3148,7 +3191,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     downloadComplete = true
                     initialBufferWarm = true
                 } else if (availability == LocalFileAvailability.Partial && resumeMs <= 0L) {
-                    val warmedPrefix = runCatching {
+                    val warmedPrefix = runCatchingCancellable {
                         session.client.getFileDownloadedPrefixSize(fileId, 0).valueOrNull?.size ?: 0L
                     }.getOrDefault(0L)
                     val headNeeded = if (fileSizeBytes > 0) minOf(WARMED_HEAD_BYTES, fileSizeBytes) else WARMED_HEAD_BYTES
@@ -3158,7 +3201,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 claimTheWatchCache()
                 val streamsLow = boundTheStream(availability)
                 // Fetching the whole film first is exactly what Low storage mode is there to avoid.
-                val downloadFirst = !streamsLow && runCatching { settings.downloadBeforePlayingNow() }
+                val downloadFirst = !streamsLow && runCatchingCancellable { settings.downloadBeforePlayingNow() }
                     .getOrDefault(false)
                 if (downloadFirst) {
                     if (!fetchWholeFilm()) return@launch
@@ -3187,33 +3230,33 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // a preference applied after the first frame means the first line of dialogue is in
             // the wrong language.
             tracks = runCatching { launch?.trackChoice(seriesKey) ?: settings.trackChoice(seriesKey) }.getOrDefault(TrackChoice())
-            val trackPrefs = launch?.trackPreferences ?: runCatching { settings.trackPreferencesNow() }.getOrDefault(TrackPreferences())
+            val trackPrefs = launch?.trackPreferences ?: runCatchingCancellable { settings.trackPreferencesNow() }.getOrDefault(TrackPreferences())
             trackPrefsNow = trackPrefs
             trackPlan = TrackRules.plan(resumed, tracks, trackPrefs, Translator.messages.tag)
             resetSuggestions(trackPlan, trackPrefs)
             settingsSubtitlesPending = trackPlan.subtitleSource == TrackSource.Settings &&
                 (trackPlan.subtitles is SubtitlePlan.On || trackPlan.subtitles is SubtitlePlan.IfForeignAudio)
-            downmixChoice = if (launch != null) launch.downmixChoice else runCatching { settings.downmixChoiceNow() }.getOrNull()
-            boostStoredOn = launch?.volumeBoost ?: runCatching { settings.volumeBoostNow() }.getOrDefault(false)
+            downmixChoice = if (launch != null) launch.downmixChoice else runCatchingCancellable { settings.downmixChoiceNow() }.getOrNull()
+            boostStoredOn = launch?.volumeBoost ?: runCatchingCancellable { settings.volumeBoostNow() }.getOrDefault(false)
             boostPercent = if (boostStoredOn) VolumeSwipe.BOOST_MAX else VolumeSwipe.BOOST_OFF
             feedback?.let { fb ->
-                fb.volumeWarningEnabled = launch?.volumeWarning ?: runCatching { settings.volumeWarningNow() }.getOrDefault(true)
-                volumeWarningSeen = launch?.volumeWarningSeen ?: runCatching { settings.hintSeenNow(HintIds.VOLUME_WARNING) }.getOrDefault(true)
+                fb.volumeWarningEnabled = launch?.volumeWarning ?: runCatchingCancellable { settings.volumeWarningNow() }.getOrDefault(true)
+                volumeWarningSeen = launch?.volumeWarningSeen ?: runCatchingCancellable { settings.hintSeenNow(HintIds.VOLUME_WARNING) }.getOrDefault(true)
                 // Where the video starts is not a crossing: a boost kept on from before does not warn again.
                 fb.volumeLevelStart(volumeLevelNow())
             }
-            scanThenJump = launch?.scanThenJump ?: runCatching { settings.scanThenJumpNow() }.getOrDefault(false)
-            nightModeOn = launch?.nightMode ?: runCatching { settings.nightModeNow() }.getOrDefault(false)
-            evenVolumeOn = launch?.evenVolume ?: runCatching { settings.evenVolumeNow() }.getOrDefault(true)
-            playerVolumePercent = launch?.playerVolume ?: runCatching { settings.playerVolumeNow() }.getOrDefault(PlayerVolume.FULL)
-            skipSilence = launch?.skipSilence ?: runCatching { settings.skipSilenceNow() }.getOrDefault(false)
-            videoDecoder = launch?.videoDecoder ?: runCatching { settings.videoDecoderNow() }.getOrDefault(com.tmplayer.data.VideoDecoder.Automatic)
-            tunneledMode = launch?.tunneledMode ?: runCatching { settings.tunneledModeNow() }.getOrDefault(com.tmplayer.player.TunneledMode.Auto)
-            pictureTone = launch?.pictureToneMapping ?: runCatching { settings.pictureToneMappingNow() }.getOrDefault(ToneMapChoice.Auto)
-            pictureRange = launch?.pictureRange ?: runCatching { settings.pictureRangeNow() }.getOrDefault(RangeChoice.Auto)
-            val passthroughPref = launch?.audioPassthrough ?: runCatching { settings.audioPassthroughNow() }.getOrDefault(true)
+            scanThenJump = launch?.scanThenJump ?: runCatchingCancellable { settings.scanThenJumpNow() }.getOrDefault(false)
+            nightModeOn = launch?.nightMode ?: runCatchingCancellable { settings.nightModeNow() }.getOrDefault(false)
+            evenVolumeOn = launch?.evenVolume ?: runCatchingCancellable { settings.evenVolumeNow() }.getOrDefault(true)
+            playerVolumePercent = launch?.playerVolume ?: runCatchingCancellable { settings.playerVolumeNow() }.getOrDefault(PlayerVolume.FULL)
+            skipSilence = launch?.skipSilence ?: runCatchingCancellable { settings.skipSilenceNow() }.getOrDefault(false)
+            videoDecoder = launch?.videoDecoder ?: runCatchingCancellable { settings.videoDecoderNow() }.getOrDefault(com.tmplayer.data.VideoDecoder.Automatic)
+            tunneledMode = launch?.tunneledMode ?: runCatchingCancellable { settings.tunneledModeNow() }.getOrDefault(com.tmplayer.player.TunneledMode.Auto)
+            pictureTone = launch?.pictureToneMapping ?: runCatchingCancellable { settings.pictureToneMappingNow() }.getOrDefault(ToneMapChoice.Auto)
+            pictureRange = launch?.pictureRange ?: runCatchingCancellable { settings.pictureRangeNow() }.getOrDefault(RangeChoice.Auto)
+            val passthroughPref = launch?.audioPassthrough ?: runCatchingCancellable { settings.audioPassthroughNow() }.getOrDefault(true)
             audioPassthrough = AudioPolicy.passthroughAllowed(passthroughPref, FormFactor.isTv(this@PlayerActivity))
-            statsOn = launch?.playbackStats ?: runCatching { settings.playbackStatsNow() }.getOrDefault(false)
+            statsOn = launch?.playbackStats ?: runCatchingCancellable { settings.playbackStatsNow() }.getOrDefault(false)
             subtitleStyle = launch?.subtitleStyle ?: runCatching { settings.subtitleStyleNow() }.getOrDefault(SubtitleStyle())
             // A look this video has of its own (WP-29) takes the place of the shared one.
             if (hasMessage()) {
@@ -3227,6 +3270,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             if (hasMessage()) {
                 syncDelays = runCatching { launch?.syncDelays(chatId, messageId) ?: settings.syncDelays(chatId, messageId) }.getOrDefault(SyncDelays())
             }
+            deviceAudioMs = runCatchingCancellable { launch?.deviceAudioDelayMs ?: settings.deviceAudioDelayNow() }.getOrDefault(0L)
             applySubtitleDelay()
             // The saved position, given a moment more if it is still being read: set before
             // prepare(), the first request goes to where the video resumes, not to byte 0 and
@@ -3234,8 +3278,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             if (resumeRead.isActive) withTimeoutOrNull(RESUME_WAIT_MS) { resumeRead.join() }
             if (!session.isCurrent()) return@launch
             // The engine's inputs (PR2): nothing is read, and ExoPlayer plays, unless VLC can run here.
-            engineInput = runCatching { readEngineInput() }.getOrNull()
-            remedies.memoryLoaded(runCatching { launch?.remedyMemory(RemedyFacts.today()) ?: settings.remedyMemoryNow(RemedyFacts.today()) }.getOrDefault(com.tmplayer.data.RemedyMemory.Empty))
+            engineInput = runCatchingCancellable { readEngineInput() }.getOrNull()
+            remedies.memoryLoaded(runCatchingCancellable { launch?.remedyMemory(RemedyFacts.today()) ?: settings.remedyMemoryNow(RemedyFacts.today()) }.getOrDefault(com.tmplayer.data.RemedyMemory.Empty))
             markStart("file and settings decided", STAGE_DECIDED)
             languageCodes?.join()
             startPlayback(session.client)
@@ -3339,7 +3383,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val store = settings
         val chat = chatId
         val message = messageId
-        com.tmplayer.App.backgroundScope.launch { val _ = runCatching { store.setVideoEnginePick(chat, message, null) } }
+        com.tmplayer.App.backgroundScope.launch { val _ = runCatchingCancellable { store.setVideoEnginePick(chat, message, null) }.logFailure("PlayerActivity", "setVideoEnginePick") }
     }
 
     /**
@@ -3353,20 +3397,20 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         enginePickVideo = null
         lagQuietVideo = false
         if (hasMessage()) {
-            val stored = runCatching { store.enginePickNow(chatId, messageId) }.getOrNull()
+            val stored = runCatchingCancellable { store.enginePickNow(chatId, messageId) }.getOrNull()
             enginePickVideo = EngineSwitch.kept(stored, EngineAvailability.sideEngines)
-            lagQuietVideo = runCatching { store.lagQuietNow(chatId, messageId) }.getOrDefault(false)
+            lagQuietVideo = runCatchingCancellable { store.lagQuietNow(chatId, messageId) }.getOrDefault(false)
         }
         val pick = enginePickVideo
         val vlc = EngineAvailability.vlcOffered
         if (!vlc && pick == null) return null
-        engineSwitchOnError = runCatching { store.switchEngineOnErrorNow() }.getOrDefault(true)
+        engineSwitchOnError = runCatchingCancellable { store.switchEngineOnErrorNow() }.getOrDefault(true)
         // A VLC choice in Settings from a build that had it is Auto in one without.
-        val choice = runCatching { store.engineChoiceNow() }.getOrDefault(EngineChoice.Automatic)
+        val choice = runCatchingCancellable { store.engineChoiceNow() }.getOrDefault(EngineChoice.Automatic)
         return EngineInput(
             choice = if (choice == EngineChoice.Vlc && !EngineAvailability.sideEngines) EngineChoice.Automatic else choice,
             device = EngineDevice.facts(),
-            history = runCatching { store.engineHistoryNow() }.getOrDefault(EngineHistory.None),
+            history = runCatchingCancellable { store.engineHistoryNow() }.getOrDefault(EngineHistory.None),
             video = VideoFacts(mime = mediaMime.ifBlank { null }),
             vlcAvailable = vlc,
             vlcCrashes = EngineCrashWatch.crashes(this).count,
@@ -3452,7 +3496,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun startSidePlayback(client: TdlClient, carry: EngineCarry?, kind: com.tmplayer.data.PlayerEngine) {
         lifecycleScope.launch {
             val built = try {
-                buildSideEngine(client, kind)
+                buildSideEngine(client, kind, carry)
             } catch (e: Exception) {
                 Log.w(START_TAG, "${kind.key} did not start for file $fileId: ${e.message}")
                 null
@@ -3484,7 +3528,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             for (file in subtitleFiles.files) vlc.addSubtitleFile(file.uri.toString())
             vlc.speed = carry?.speed ?: playbackSpeed
             vlc.volume = if (keyMuted) 0f else carry?.volume ?: PlayerVolume.gain(playerVolumePercent)
-            vlc.setDelays(syncDelays.audioMs, syncDelays.subtitleMs)
+            vlc.setDelays(heardAudioMs, syncDelays.subtitleMs)
             crashNote.began(if (kind == com.tmplayer.data.PlayerEngine.Vlc) "libvlc" else kind.key)
             startStats()
             // The tracks are not listed yet: the engine puts them back as they are ([BackendEngine.restore]).
@@ -3503,7 +3547,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * The native engine [kind] over this video's bytes: libVLC, or the system's MediaPlayer (T9).
      * Null when its library does not start here (libVLC's failure is marked for this version).
      */
-    private suspend fun buildSideEngine(client: TdlClient, kind: com.tmplayer.data.PlayerEngine): Pair<BackendEngine, EngineSource>? {
+    private suspend fun buildSideEngine(client: TdlClient, kind: com.tmplayer.data.PlayerEngine, carry: EngineCarry?): Pair<BackendEngine, EngineSource>? {
         val backend: EngineBackend = when (kind) {
             com.tmplayer.data.PlayerEngine.Vlc -> {
                 val manager = getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
@@ -3514,6 +3558,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     lowMemory = lowMemory,
                     subtitleStyle = subtitleStyle,
                     audioOutput = vlcOutputTry ?: VlcAudioOutputStore.get(this),
+                    rightToLeft = VlcOptions.opensRightToLeft(carry),
                 )
                 VlcRuntime.backend(this, options) ?: run {
                     EngineAvailability.markLoadFailed(this)
@@ -3872,7 +3917,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             val store = settings
             val chat = chatId
             val message = messageId
-            com.tmplayer.App.backgroundScope.launch { val _ = runCatching { store.setVideoEnginePick(chat, message, pick) } }
+            com.tmplayer.App.backgroundScope.launch { val _ = runCatchingCancellable { store.setVideoEnginePick(chat, message, pick) }.logFailure("PlayerActivity", "setVideoEnginePick") }
         }
         val base = engineInput ?: EngineInput(choice = EngineChoice.Automatic, device = EngineDevice.facts(), vlcAvailable = EngineAvailability.vlcOffered)
         engineInput = base.copy(
@@ -3953,7 +3998,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             val store = settings
             val chat = chatId
             val message = messageId
-            com.tmplayer.App.backgroundScope.launch { val _ = runCatching { store.quietLag(chat, message) } }
+            com.tmplayer.App.backgroundScope.launch { val _ = runCatchingCancellable { store.quietLag(chat, message) }.logFailure("PlayerActivity", "quietLag") }
         }
         feedback?.offer(L.playerLagOffer, L.playerLagSwitch, holdMs = LagWatch.TOAST_MS, focus = FormFactor.isTv(this)) {
             applyEnginePick(EnginePick.Software)
@@ -3967,7 +4012,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun alwaysUseVlc() {
         if (com.tmplayer.data.ChatGate.allowed.value != null) return
         val store = settings
-        com.tmplayer.App.backgroundScope.launch { val _ = runCatching { store.setEngineChoice(EngineChoice.Vlc) } }
+        com.tmplayer.App.backgroundScope.launch { val _ = runCatchingCancellable { store.setEngineChoice(EngineChoice.Vlc) }.logFailure("PlayerActivity", "setEngineChoice") }
         engineInput = engineInput?.copy(choice = EngineChoice.Vlc, history = EngineHistory.None)
         moveToEngine(com.tmplayer.data.PlayerEngine.Vlc, EngineReason.UserChoice)
         feedback?.message(L.playerEngineAlwaysVlcDone, holdMs = SEEK_NOTICE_MS)
@@ -3994,7 +4039,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             enginesFailed += running
             engineInput = input.copy(history = input.history.failed(running))
             val store = settings
-            com.tmplayer.App.backgroundScope.launch { val _ = runCatching { store.noteEngineFailure(running) } }
+            com.tmplayer.App.backgroundScope.launch { val _ = runCatchingCancellable { store.noteEngineFailure(running) }.logFailure("PlayerActivity", "noteEngineFailure") }
         }
         if (!vlcRunning) {
             if (failure != EngineFailure.Decoder || !vlcCanTake()) return false
@@ -4134,6 +4179,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 built.prepare()
                 built.playWhenReady = startPlayWhenReady
                 markStart("prepare asked", STAGE_PREPARED)
+            } else {
+                // This player is never ready here, so why the chosen external player was not used is
+                // said now; a system toast, as the cast screen covers the player's own lines.
+                ExternalPlayRouter.takeNote(chatId, messageId)?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
             }
         }
         player = exo
@@ -4230,6 +4279,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 onPan = ::panZoom,
                 offFit = { zoom.changed },
                 onResetZoom = { resetZoom() },
+                pullAllowed = { hasPictureInPicture() && pictureInPictureAllowed() },
+                onPull = pull::drag,
+                onPullEnd = pull::release,
                 positionMs = { playing?.currentPosition ?: 0L },
                 durationMs = { playing?.duration?.takeIf { it > 0 } ?: 0L },
                 onSeekTo = { at -> if (!refuseSeek()) playing?.seekTo(at) },
@@ -4283,12 +4335,19 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val barLeft = topBar.paddingLeft
         val barRight = topBar.paddingRight
         val barTop = topBar.paddingTop
+        // The corner chips drop by the name's own line where the bar needs one (an upright phone).
+        (topBar as? PlayerTopBar)?.onSecondLine = { corner?.translationY = it.toFloat() }
         // On a phone the top bar owns the top edge, so the corner chips sit under it.
         val underTheBar = if (phone) (TOP_BAR_DP * resources.displayMetrics.density).toInt() else 0
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
-            val safe = insets.getInsets(
+            val reported = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
             )
+            val config = root.resources.configuration
+            val uprightPhone = phone && config.orientation == Configuration.ORIENTATION_PORTRAIT &&
+                config.smallestScreenWidthDp < 600 &&
+                !(android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N && isInMultiWindowMode)
+            val safe = if (uprightPhone) SideInsets.upright(reported) else reported
             cluster.updatePadding(
                 left = baseLeft + safe.left,
                 right = baseRight + safe.right,
@@ -4472,10 +4531,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** "Let go to jump here", on the first three scans, through the hint registry (WP-68). */
     private fun hintScan() {
         lifecycleScope.launch {
-            val state = runCatching { settings.hintState.first() }.getOrNull()
+            val state = runCatchingCancellable { settings.hintState.first() }.getOrNull()
             // A scan is the viewer steering, not a video playing on: the registry's playback rule does not apply.
             if (!com.tmplayer.ui.components.hintAllowed(state, com.tmplayer.data.HintIds.SCAN_JUMP, maxShows = 3, inPlayback = false)) return@launch
-            val _ = runCatching { settings.bumpHint(com.tmplayer.data.HintIds.SCAN_JUMP) }
+            val _ = runCatchingCancellable { settings.bumpHint(com.tmplayer.data.HintIds.SCAN_JUMP) }.logFailure("PlayerActivity", "bumpHint")
             showGestureFeedback(L.playerScanReleaseToJump)
         }
     }
@@ -4598,15 +4657,13 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      */
     private fun renderControlsTitle() {
         val here = currentItem()
-        val parsed = SeriesShelf.episodeOf(here)
         val episode = _episodes.value.current ?: EpisodeNeighbours.tagOf(here)
-        val name = (episode?.show ?: parsed.title).ifBlank { parsed.title }.ifBlank { mediaTitle }
         val detail = listOfNotNull(
             episode?.label,
             // The chat, as YouTube names the channel: the length and size belong in Playback details.
             chatTitle.ifBlank { mediaSubtitle }.takeIf { it.isNotBlank() },
-        ).joinToString("  ·  ")
-        controls?.setTitle(name, detail)
+        ).joinToString(DOT_SEPARATOR)
+        titleHost.show(controls, here, episode, detail)
     }
 
     /**
@@ -4632,12 +4689,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         setCopies(CopyHandoff.copiesOf(here))
         // The quality played counts towards the one chosen for the viewer next time.
         val played = copies.firstOrNull { it.id == here.id } ?: here
-        App.backgroundScope.launch { val _ = runCatching { settings.notePlayedQuality(played) } }
+        App.backgroundScope.launch { val _ = runCatchingCancellable { settings.notePlayedQuality(played) }.logFailure("PlayerActivity", "notePlayedQuality") }
         lifecycleScope.launch {
-            copyHandPicked = runCatching { settings.copyPickFor(here) == here.id }.getOrDefault(false)
-            heavyAskSkips = runCatching { settings.heavyAskSkipsNow() }.getOrDefault(emptySet())
+            copyHandPicked = runCatchingCancellable { settings.copyPickFor(here) == here.id }.getOrDefault(false)
+            heavyAskSkips = runCatchingCancellable { settings.heavyAskSkipsNow() }.getOrDefault(emptySet())
         }
-        if (VideoCopies.keyOf(here) == null) return
+        if (VideoCopies.keyOf(VideoCopies.whole(here)) == null) return
         itemScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 episodes.collect { steps ->
@@ -4651,10 +4708,19 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             afterOpening()
             val session = Td.awaitAuthorizedSession()
             val title = SeriesShelf.episodeOf(here).title.ifBlank { return@launch }
-            val found = runCatching { ChatRepository(session.client).mediaPage(chatId, query = title).items }.getOrNull().orEmpty()
-            val key = VideoCopies.keyOf(here)
-            setCopies(copies + found.filter { VideoCopies.keyOf(it) == key })
+            val repository = ChatRepository(session.client)
+            val found = VideoCopies.searchVersions(here) { cursors ->
+                runCatchingCancellable { repository.mediaPage(chatId, cursors, query = title) }.getOrNull()
+            }
+            setCopies(copies + found)
         }
+    }
+
+    /** The picture really decoded names the upload's quality from here on; never a Telegram copy's. */
+    private fun notePicture(size: VideoSize) {
+        if (playingQuality != 0 || stereo != Stereo3d.OFF || !hasMessage() || castUp()) return
+        val label = com.tmplayer.data.QualityRead.ofDecoded(size.width, size.height, size.pixelWidthHeightRatio) ?: return
+        if (com.tmplayer.data.QualityRead.noteDecoded(currentItem().id, label)) setCopies(copies)
     }
 
     /** Takes [list] as the copies, and names the one playing on the copy button when there is a choice. */
@@ -4696,6 +4762,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 list, currentItem().id, ::copyChatTitle, ::switchCopy,
                 qualities = qualities, playingQuality = playingQuality, onQuality = ::switchQuality,
                 audio = audioPlaying, onAudio = { showTrackPicker(C.TRACK_TYPE_AUDIO) },
+                note = qualityPickedWhy?.takeIf { playingQuality != 0 }?.let { lighterWords(it, playingQuality) },
             )
         }
     }
@@ -4718,7 +4785,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             BookmarkJump.request(copy.chatId, copy.messageId, it)
         }
         // A copy the player took by itself for smoothness is not the viewer's pick.
-        if (remember) App.backgroundScope.launch { val _ = runCatching { settings.setCopyPick(copy) } }
+        if (remember) App.backgroundScope.launch { val _ = runCatchingCancellable { settings.setCopyPick(copy) }.logFailure("PlayerActivity", "setCopyPick") }
         // The new player finds the same list, chats and all.
         CopyHandoff.offer(copies, copies.associate { it.chatId to copyChatTitle(it) }.filterValues { it.isNotBlank() })
         playEpisode(copy, copyChatTitle(copy).ifBlank { chatTitle })
@@ -4743,7 +4810,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private suspend fun readPost(): MediaItem? {
         postItem?.let { return it }
         if (!hasMessage()) return null
-        val fresh = runCatching { Td.refreshMedia(chatId, messageId) }.getOrNull() ?: return null
+        val fresh = runCatchingCancellable { Td.refreshMedia(chatId, messageId) }.getOrNull() ?: return null
         postItem = fresh
         lifecycleScope.launch { onPostRead(fresh) }
         return fresh
@@ -4791,6 +4858,16 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** The video's pictures are up or on their way, from the intent or the message read again. */
     private var artworkShown = false
 
+    /** Why Telegram's [height] copy plays in place of the upload, as a sentence. */
+    private fun lighterWords(why: com.tmplayer.data.TelegramQualities.Why, height: Int): String {
+        val label = com.tmplayer.data.TelegramQualities.label(height)
+        return when (why) {
+            com.tmplayer.data.TelegramQualities.Why.SaveData -> L.playerLighterPickedData(label)
+            com.tmplayer.data.TelegramQualities.Why.SlowLine -> L.playerLighterPickedSlow(label)
+            com.tmplayer.data.TelegramQualities.Why.Software -> L.playerLighterPickedSoftware(label)
+        }
+    }
+
     /**
      * Which copy to stream, decided before anything is asked about the file: the one chosen on the
      * detail page or the player's quality list ([QualityWish]), else a lighter copy of Telegram's
@@ -4815,13 +4892,13 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         var saveData = false
         if (wish == null) {
             saveData = NetworkMonitor.metered.value && MeteredPolicy.saveMobileDataInForce(
-                runCatching { settings.saveMobileDataNow() }.getOrDefault(false),
+                runCatchingCancellable { settings.saveMobileDataNow() }.getOrDefault(false),
                 FormFactor.isTv(this),
             )
             saveDataAtOpen = saveData
         }
         if (wish == null && !softwareSwap) {
-            if (runCatching { Td.localDownloadedBytes(fileId) }.getOrDefault(0L) > 0) return
+            if (runCatchingCancellable { Td.localDownloadedBytes(fileId) }.getOrDefault(0L) > 0) return
             val known = fileSizeBytes > 0 && durationSec > 0
             if (known && !com.tmplayer.data.TelegramQualities.mightChoose(fileSizeBytes, durationSec, saveData, com.tmplayer.player.LineSpeed.recent())) return
         }
@@ -4855,12 +4932,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         playingQuality = chosen.height
         refreshCopyChip()
         qualityPickedWhy?.let { why ->
-            val label = com.tmplayer.data.TelegramQualities.label(chosen.height)
-            val text = when (why) {
-                com.tmplayer.data.TelegramQualities.Why.SaveData -> L.playerLighterPickedData(label)
-                com.tmplayer.data.TelegramQualities.Why.SlowLine -> L.playerLighterPickedSlow(label)
-                com.tmplayer.data.TelegramQualities.Why.Software -> L.playerLighterPickedSoftware(label)
-            }
+            val text = lighterWords(why, chosen.height)
             // Long enough to read the longer line about software decoding.
             val software = why == com.tmplayer.data.TelegramQualities.Why.Software
             lifecycleScope.launch { if (software) feedback?.message(text, holdMs = SOFTWARE_NOTE_MS) else showGestureFeedback(text) }
@@ -5141,6 +5213,25 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     }
 
     /**
+     * The way up to open in: what the rotate button said in the episode before, else Settings'
+     * "Videos open", from the launch settings already warm. A cold process reads them a moment
+     * later and turns then.
+     */
+    private fun openOrientation() {
+        val handed = CarriedOrientation.takeHanded()
+        val warm = settings.launchPrefs
+        orientation = handed ?: ScreenOrientation.opening(warm?.videosOpen ?: VideosOpen.Sideways)
+        if (handed != null || warm != null) return
+        lifecycleScope.launch {
+            val open = runCatchingCancellable { settings.playerLaunchPrefs().videosOpen }.getOrNull() ?: return@launch
+            if (orientation != ScreenOrientation.DEFAULT) return@launch
+            orientation = ScreenOrientation.opening(open)
+            if (!locked) applyOrientation()
+            renderOrientationButton()
+        }
+    }
+
+    /**
      * Asks the system for the orientation this player is set to, and remembers it for the session.
      *
      * Called before the content view on the way in, so the window opens the right way up rather
@@ -5222,6 +5313,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             }
         }
         val honoured = orientationHonoured()
+        // The insets may have come while the configuration still said sideways.
+        ViewCompat.requestApplyInsets(findViewById(R.id.player_root))
         controls?.setRotateAvailable(honoured)
         controls?.sizeTransport()
         if (honoured == lastHonoured) return
@@ -5394,6 +5487,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
         subtitleView.setCues(cues)
         subtitleTwin?.setCues(cues)
+        // A taller line than the row came up over may need the centre buttons higher.
+        if (controlsUp && !FormFactor.isTv(this)) liftSubtitles()
     }
 
     /** Fits the subtitles again after 3D changed, as the picture's next layout would. */
@@ -5610,13 +5705,15 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         waitingForWholeFilm = true
         showStatus(L.playerDownloadingWhole)
         val session = Td.awaitConnectedSession()
-        val result = session.client.downloadFile(
-            fileId = fileId,
-            priority = DOWNLOAD_PRIORITY,
-            offset = 0,
-            limit = 0,
-            synchronous = true,
-        )
+        val result = com.tmplayer.data.OfflineDownloads.playerFetching(fileId) {
+            session.client.downloadFile(
+                fileId = fileId,
+                priority = DOWNLOAD_PRIORITY,
+                offset = DownloadRequest.FETCH_FROM,
+                limit = 0,
+                synchronous = true,
+            )
+        }
         waitingForWholeFilm = false
         val error = result.errorMessage
         if (error != null) {
@@ -5642,7 +5739,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      */
     private suspend fun allowedOnThisConnection(availability: LocalFileAvailability): Boolean {
         val wifiOnly = MeteredPolicy.wifiOnlyInForce(
-            runCatching { settings.wifiOnlyDownloadsNow() }.getOrDefault(false),
+            runCatchingCancellable { settings.wifiOnlyDownloadsNow() }.getOrDefault(false),
             FormFactor.isTv(this),
         )
         val decision = MeteredPolicy.decide(
@@ -5652,7 +5749,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             warnedThisSession = meteredWarningAccepted,
             sizeBytes = fileSizeBytes,
             // "On mobile data: Allow" is the viewer's answer in advance: nothing to ask.
-            asks = runCatching { settings.mobileDataNow().asks }.getOrDefault(true),
+            asks = runCatchingCancellable { settings.mobileDataNow().asks }.getOrDefault(true),
         )
         return when (decision) {
             MeteredDecision.Allow -> true
@@ -5759,6 +5856,14 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             audioTrackConfig: androidx.media3.exoplayer.audio.AudioSink.AudioTrackConfig,
         ) {
             soundBitstream = AudioPolicy.bitstreamEncoding(audioTrackConfig.encoding)
+            // What did open, to read beside Media3's "Audio sink error" line for a try that did not (a smaller
+            // buffer or a second try is silent otherwise).
+            Log.i(
+                "TMPlayer",
+                "Audio output: encoding ${audioTrackConfig.encoding}, ${audioTrackConfig.sampleRate} Hz, " +
+                    "channel mask ${audioTrackConfig.channelConfig}, buffer ${audioTrackConfig.bufferSize} bytes, " +
+                    "tunneled ${audioTrackConfig.tunneling}, offload ${audioTrackConfig.offload}",
+            )
         }
 
         override fun onAudioUnderrun(
@@ -5895,7 +6000,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             localOrWarmed = initialBufferWarm,
         )
         loadGate = entry.loadGate.also { it.resetForNewItem(initialPlaybackMs * 1000L) }
-        audioOffset = entry.binding.audioOffset?.also { it.offsetUs = syncDelays.audioMs * 1000 }
+        audioOffset = entry.binding.audioOffset?.also { it.offsetUs = heardAudioMs * 1000 }
         volumeBoost = entry.binding.volumeBoost?.also {
             it.amount = VolumeBoostProcessor.amountOf(boostPercent)
             it.enabled = volumeBoostOn
@@ -6069,7 +6174,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     .setAc3BufferMultiplicationFactor(AC3_BUFFER_FACTOR)
                     .setTargetPcmBufferDurationUs(PCM_BUFFER_US)
                     .build()
-                val sized = OneSpeedTrackBuffer(audioBuffers)
+                val oneSpeed = OneSpeedTrackBuffer(audioBuffers)
+                val sized = if (com.tmplayer.data.LowEndProbe.isLowEnd(context)) LowEndPcmCap(oneSpeed) else oneSpeed
                 val output = AudioTrackAudioOutputProvider.Builder(context)
                     .setAudioTrackBufferSizeProvider(if (fireTv) PassthroughBufferCap(sized) else sized)
                     .build()
@@ -6195,12 +6301,13 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // can dynamically choose 100 ms, 250 ms or 400 ms per item via resetForNewItem() on reuse.
         val floorInitialMs = minOf(initialPlaybackMs, AheadFirstLoadControl.INITIAL_LOCAL_OR_WARMED_MS)
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(BUFFER_MIN_MS, BUFFER_MAX_MS, floorInitialMs, BUFFER_REBUFFER_MS)
+            .setBufferDurationsMs(BUFFER_MIN_MS, BUFFER_MAX_MS, floorInitialMs, RebufferTarget.LEAST_MS.toInt())
             .setBufferDurationsMsForLocalPlayback(
                 BUFFER_MIN_MS,
                 BUFFER_MAX_MS,
                 floorInitialMs,
-                BUFFER_REBUFFER_MS,
+                // [AheadFirstLoadControl] decides the wait after a stall: this must not hide a shorter one.
+                RebufferTarget.LEAST_MS.toInt(),
             )
             .setTargetBufferBytes(bufferBytes)
             .setPrioritizeTimeOverSizeThresholds(false)
@@ -6330,7 +6437,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val detail = listOfNotNull(
             episode?.label,
             chatTitle.takeIf { it.isNotBlank() },
-        ).joinToString("  ·  ")
+        ).joinToString(DOT_SEPARATOR)
         return MediaMetadata.Builder()
             .setTitle(name)
             .setDisplayTitle(name)
@@ -6349,7 +6456,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val parsed = SeriesShelf.episodeOf(here)
         val episode = _episodes.value.current ?: EpisodeNeighbours.tagOf(here)
         val name = (episode?.show ?: parsed.title).ifBlank { parsed.title }.ifBlank { mediaTitle }
-        return listOfNotNull(name, episode?.label).filter { it.isNotBlank() }.joinToString("  ·  ")
+        return listOfNotNull(name, episode?.label).filter { it.isNotBlank() }.joinToString(DOT_SEPARATOR)
     }
 
     /** The thumbnail as JPEG bytes, for [sessionMetadata]; null until one has been read. */
@@ -6590,7 +6697,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun continueUnseen(next: MediaItem) {
         if (handingOver) return
         // The one ending: its place, the Watched list and the home screen row, as on the way out.
-        saveResumePosition(leaving = true)
+        saveResumePosition(leaving = true, movingOn = isNextEpisode(next))
         // The service keeps the foreground while the new player opens.
         PlaybackService.setPlayWhenReady(true)
         holdFile(0)
@@ -6665,13 +6772,14 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         undoChip?.hide()
         markedWatchedHere = false
         watchedHere = false
+        finishedHere.clear()
         onWatchedList = false
         videoWidth = 0
         videoHeight = 0
         copies = emptyList()
         controls?.setCopy(null)
         bookmarkList.value = emptyList()
-        _episodes.value = EpisodeSteps()
+        _episodes.value = EpisodeSteps(unread = true)
         sessionArtwork = null
         loaderHost?.thumbnail = null
         loaderHost?.describe(mediaFileName, mediaCaption.ifBlank { null }, mediaTitle, durationSec)
@@ -6752,6 +6860,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             restoreRememberedSubtitle(tracks)
             rememberTracks(tracks)
             subtitleFiles.onTracksChanged(tracks)
+            loadGate?.stallGate?.tracksChanged(SystemClock.elapsedRealtime())
         }
 
         override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
@@ -6793,6 +6902,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             if (videoHiddenUnseen && (size.width <= 0 || size.height <= 0)) return
             videoWidth = size.width
             videoHeight = size.height
+            notePicture(size)
             // The size libVLC reports is the one it has; ExoPlayer's input format said it already.
             if (sideEngine != null) crashNote.format("", size.width, size.height)
             // After PlayerView's own listener has set the frame to the video's aspect: a fixed
@@ -6806,6 +6916,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (!playWhenReady) loadGate?.stallGate?.clear()
+            if (!playWhenReady) passedOverSaid?.let { feedback?.dismissOffer(it) }
             // Heard here before Media3's notification hears it: a pause lets the service out of
             // the foreground at once, so the paused notification can be swiped away.
             if (inBackgroundAudio) PlaybackService.setPlayWhenReady(playWhenReady)
@@ -6819,6 +6931,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             remedies.playingChanged(isPlaying && sideEngine == null && !castUp())
             // A pause and play inside one sample interval would read as a slow clock (HX37).
             if (!isPlaying) watch.interrupted()
+            if (isPlaying) loadGate?.stallGate?.playing()
             if (isPlaying) startWatch()
             if (isPlaying) startStats()
             if (isPlaying) startLagWatch() else loopHandler.removeCallbacks(lagTick)
@@ -6844,10 +6957,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         override fun onPlaybackStateChanged(state: Int) {
             // Waiting for the stream between two samples is not slow decoding (HX37).
             if (state == Player.STATE_BUFFERING) watch.interrupted()
+            if (state == Player.STATE_IDLE) loadGate?.stallGate?.clear()
             com.tmplayer.data.PerfTag.count("buffering", if (state == Player.STATE_BUFFERING) 1L else 0L)
             when (state) {
                 // Only the very first wait earns the full screen; later stalls get the chip.
                 Player.STATE_BUFFERING -> {
+                    setRebufferTarget()
                     if (!failurePinned) {
                         if (openingFilm) showStatus(L.commonLoading) else showRebuffering()
                         controls?.setBuffering(!openingFilm)
@@ -6889,6 +7004,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     // opened and where the controls live, and the row folds away on its own.
                     if (!controlsShownOnStart) {
                         controlsShownOnStart = true
+                        // Nobody asked for this row, so on a television Back does not spend a press on it.
+                        rowCameByItself = FormFactor.isTv(this@PlayerActivity)
                         controls?.show()
                         // The picture is up, so the loader's art is done with: on a tight device
                         // Home's posters go too (up to an eighth of the heap in bitmaps that
@@ -6912,6 +7029,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     passedOver?.let { heavy ->
                         passedOver = null
                         sayPassedOver(heavy)
+                    }
+                    // Why the chosen external player was not used, gone with the next key.
+                    ExternalPlayRouter.takeNote(chatId, messageId)?.let {
+                        softwareNoteUp = true
+                        feedback?.message(it, holdMs = SOFTWARE_NOTE_MS)
                     }
                     startWatch()
                 }
@@ -7212,7 +7334,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         tracks = updated
         val key = seriesKey
         val store = settings
-        App.backgroundScope.launch { val _ = runCatching { store.setTrackChoice(key, updated) } }
+        App.backgroundScope.launch { val _ = runCatchingCancellable { store.setTrackChoice(key, updated) }.logFailure("PlayerActivity", "setTrackChoice") }
     }
 
     /**
@@ -7295,7 +7417,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         itemScope.launch {
             // Part way through a video the picture stays up under the spinner, not the opening sheet.
             if (firstFrameReady) showRebuffering() else showStatus(L.playerAskingAgain)
-            val fresh = runCatching { Td.refreshMedia(chatId, messageId) }.getOrNull()
+            val fresh = runCatchingCancellable { Td.refreshMedia(chatId, messageId) }.getOrNull()
             if (fresh == null || fresh.fileId == fileId) {
                 // Nothing new to try: the id in hand is the id Telegram gives, so the failure is
                 // about the video rather than about the name this app was calling it by.
@@ -7308,7 +7430,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // Low storage mode and "Save mobile data" were granted to the old id, which nothing
             // reads any more: decided again for the new one, or its stream would ask TDLib for the
             // whole video.
-            val _ = runCatching { boundTheStream(Td.localFileAvailability(fileId)) }
+            val _ = runCatchingCancellable { boundTheStream(Td.localFileAvailability(fileId)) }.logFailure("PlayerActivity", "boundTheStream")
             // The old id is baked into the media source, so the player goes rather than re-prepares.
             releasePlayerAndSurface()
             retryPlayback()
@@ -7590,7 +7712,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             findChatOrder(here)
             return
         }
-        _episodes.value = EpisodeSteps(current = EpisodeNeighbours.tagOf(here))
+        _episodes.value = EpisodeSteps(current = EpisodeNeighbours.tagOf(here), unread = chatId != 0L)
 
         itemScope.launch {
             if (chatId == 0L) return@launch
@@ -7603,13 +7725,15 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 ?: com.tmplayer.data.runCatchingCancellable { repository.topicOf(chatId, messageId) }.getOrDefault(0)
             // A page at a time until both neighbours are found: an episode posted a page away
             // from this one is still the next one.
+            val reads = com.tmplayer.data.EpisodeReads()
             val steps = EpisodeNeighbours.lookUp(here, show) { query, cursors ->
-                com.tmplayer.data.runCatchingCancellable { repository.mediaPage(chatId, cursors, query = query, topicId = topic) }.getOrNull()
+                reads.read({ it.partial }) { repository.mediaPage(chatId, cursors, query = query, topicId = topic) }
             }
             // Nothing next to this one in the chat, or the chat could not be asked (offline, a
             // failed search): the other episodes of the show kept in Downloads stand in, so Next
             // and autoplay work for a downloaded season without a connection.
-            val found = if (steps.previous == null && steps.next == null) keptSteps(here, show) ?: steps else steps
+            val found = (if (steps.previous == null && steps.next == null) keptSteps(here, show) ?: steps else steps)
+                .copy(unread = reads.unread)
             // A name that reads as a show but has no other episode in the chat is still a video
             // that is not an episode: the chat's order takes over.
             if (found.previous == null && found.next == null && playsChatOrder()) {
@@ -7627,7 +7751,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
     }
 
-    private suspend fun playsChatOrder(): Boolean = runCatching { settings.playChatOrderNow() }.getOrDefault(false)
+    private suspend fun playsChatOrder(): Boolean = runCatchingCancellable { settings.playChatOrderNow() }.getOrDefault(false)
 
     /**
      * What follows [here] for Play all or Shuffle: a list's queue is read from memory, a chat's order
@@ -7654,20 +7778,27 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * video above them, and another copy of the same file is not played again.
      */
     private fun findChatOrder(here: MediaItem, force: Boolean = false) {
-        if (chatId == 0L) return
+        if (chatId == 0L) {
+            // No chat to read: there is nothing to step to.
+            _episodes.value = _episodes.value.copy(unread = false)
+            return
+        }
         itemScope.launch {
-            if (!force && !playsChatOrder()) return@launch
+            if (!force && !playsChatOrder()) {
+                _episodes.value = _episodes.value.copy(unread = false)
+                return@launch
+            }
             afterOpening()
             val session = Td.awaitAuthorizedSession()
             val repository = ChatRepository(session.client)
             val sort = runCatching { settings.videoSort(chatId).first() }.getOrDefault(com.tmplayer.data.VideoSort.DEFAULT)
-            val min = runCatching { settings.minSizeBytes.first() }.getOrDefault(com.tmplayer.data.SizeFilter.DEFAULT_MIN)
-            val max = runCatching { settings.maxSizeBytes.first() }.getOrDefault(com.tmplayer.data.SizeFilter.DEFAULT_MAX)
+            val min = runCatchingCancellable { settings.minSizeBytes.first() }.getOrDefault(com.tmplayer.data.SizeFilter.DEFAULT_MIN)
+            val max = runCatchingCancellable { settings.maxSizeBytes.first() }.getOrDefault(com.tmplayer.data.SizeFilter.DEFAULT_MAX)
             val topic = here.topicId.takeIf { it != 0 }
                 ?: com.tmplayer.data.runCatchingCancellable { repository.topicOf(chatId, messageId) }.getOrDefault(0)
             // "Play all skips watched videos" (WP-32): the way forward of a Play all or Shuffle run goes past what
             // was watched. The ticks are read once for this step; Previous still goes back to what was played.
-            val seen = if (force && runCatching { settings.playAllSkipWatchedNow() }.getOrDefault(false)) {
+            val seen = if (force && runCatchingCancellable { settings.playAllSkipWatchedNow() }.getOrDefault(false)) {
                 runCatching { watchedStore.watched.first().keys }.getOrDefault(emptySet())
             } else {
                 emptySet()
@@ -7676,8 +7807,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             val fits = { item: MediaItem -> com.tmplayer.data.SizeFilter.matches(item.sizeBytes, min, max) && unseen(item) }
             // Locals only in the reader: the activity's chatId field would tie this screen to it.
             val chat = chatId
+            val reads = com.tmplayer.data.EpisodeReads()
             val fetch: suspend (Long, Boolean) -> com.tmplayer.data.ChatOrder.Window? = { anchor, newer ->
-                com.tmplayer.data.runCatchingCancellable { repository.videoWindow(chat, anchor, newer, topic) }.getOrNull()
+                reads.read { repository.videoWindow(chat, anchor, newer, topic) }
             }
             val steps = if (playAllMode == com.tmplayer.data.PlayAll.Mode.ChatShuffle) {
                 // One pool for the whole run: the pages read for one video are still there for the next.
@@ -7693,8 +7825,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     fetch = fetch,
                 )
             }
-            if (steps.previous == null && steps.next == null) return@launch
-            _episodes.value = steps
+            if (steps.previous == null && steps.next == null) {
+                _episodes.value = _episodes.value.copy(unread = reads.unread)
+                return@launch
+            }
+            _episodes.value = steps.copy(unread = reads.unread)
             refreshSessionMetadata()
         }
     }
@@ -7727,7 +7862,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             availability == LocalFileAvailability.Partial &&
             !RoomOnDisk.hasRoomWithoutEviction(com.tmplayer.data.DiskSpace.read(applicationContext).freeBytes, item.sizeBytes)
         ) {
-            runCatching { Td.localDownloadedBytes(fileId) }.getOrDefault(0L)
+            runCatchingCancellable { Td.localDownloadedBytes(fileId) }.getOrDefault(0L)
         } else {
             0L
         }
@@ -7745,11 +7880,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 // Asked every time a video only fits in Low storage mode, never just mentioned:
                 // "Switch and play" turns the mode on and plans again, "Not now" is today's refusal.
                 if (plan.fitsInLowStorage && askToSwitchToLowStorage()) {
-                    val _ = runCatching { settings.setLowStorageMode(true) }
+                    val _ = runCatchingCancellable { settings.setLowStorageMode(true) }.logFailure("PlayerActivity", "setLowStorageMode")
                     return makeRoomForThisVideo(availability)
                 }
                 // A stream with the mode off names it: the one answer that deletes nothing.
-                val lowStorageOff = !runCatching { settings.lowStorageModeNow() }.getOrDefault(true) &&
+                val lowStorageOff = !runCatchingCancellable { settings.lowStorageModeNow() }.getOrDefault(true) &&
                     !runCatching { settings.isKeptDownload(chatId, messageId) }.getOrDefault(true)
                 val short = Translator.messages.formatter.bytes(plan.shortfallBytes)
                 showError(
@@ -7796,7 +7931,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // Whatever an earlier player of this file decided does not carry over.
         LowStorageStreams.revoke(fileId)
         if (availability == LocalFileAvailability.Complete || !hasMessage()) return false
-        if (!runCatching { settings.lowStorageModeNow() }.getOrDefault(false)) return false
+        if (!runCatchingCancellable { settings.lowStorageModeNow() }.getOrDefault(false)) return false
         if (runCatching { settings.isKeptDownload(chatId, messageId) }.getOrDefault(true)) return false
         if (OfflineDownloads.isDownloading(fileId)) return false
         val free = runCatching { DiskSpace.read(applicationContext).freeBytes }.getOrDefault(0L)
@@ -7854,7 +7989,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // Whatever an earlier player of this file decided does not carry over.
         SaveDataStreams.revoke(fileId)
         if (availability == LocalFileAvailability.Complete || !hasMessage()) return
-        val stored = runCatching { settings.saveMobileDataNow() }.getOrDefault(false)
+        val stored = runCatchingCancellable { settings.saveMobileDataNow() }.getOrDefault(false)
         if (!MeteredPolicy.saveMobileDataInForce(stored, FormFactor.isTv(this))) return
         if (runCatching { settings.isKeptDownload(chatId, messageId) }.getOrDefault(true)) return
         if (OfflineDownloads.isDownloading(fileId)) return
@@ -7939,10 +8074,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // missing is looked for in the chat before it is said to be missing.
         val given = pieces
         val whole = !fresh && given.size > 1 && com.tmplayer.data.SplitPieces.report(given).complete
-        if (!whole && (given.isNotEmpty() || com.tmplayer.data.SplitPieces.pieceOf(mediaFileName) != null)) {
+        if (!whole && (given.isNotEmpty() || com.tmplayer.data.SplitPieces.pieceOf(mediaFileName) != null ||
+                com.tmplayer.data.SplitPieces.bareNumber(mediaFileName) == 1 || com.tmplayer.data.SplitPieces.maybeCutRar(mediaFileName))
+        ) {
             val repository = ChatRepository(client)
             val found = com.tmplayer.data.runCatchingCancellable {
-                com.tmplayer.data.SplitPieces.lookUp(currentItem(), known = given, beyondLast = fresh) { query, cursors ->
+                com.tmplayer.data.SplitPieces.lookUp(currentItem(), known = given, beyondLast = fresh, head = repository::headOf) { query, cursors ->
                     com.tmplayer.data.runCatchingCancellable { repository.mediaPage(chatId, cursors, query = query, topicId = mediaTopicId) }.getOrNull()
                 }
             }.getOrNull().orEmpty()
@@ -7974,7 +8111,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // (CP76); a video found whole is forgotten.
         val store = settings
         val chat = chatTitle
-        if (!loneZip) com.tmplayer.App.backgroundScope.launch { val _ = runCatching { com.tmplayer.data.PieceAlerts.notePlayed(store, all, chat) } }
+        if (!loneZip) com.tmplayer.App.backgroundScope.launch { val _ = runCatchingCancellable { com.tmplayer.data.PieceAlerts.notePlayed(store, all, chat) }.logFailure("PlayerActivity", "notePlayed") }
         if (playable.isEmpty()) {
             showError(notice ?: L.playerNothingToPlay, retryable = false)
             return false
@@ -7993,7 +8130,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 sources += video.uri() to length
                 continue
             }
-            val id = runCatching { Td.currentFileId(piece.chatId, piece.messageId, piece.fileId) }.getOrDefault(piece.fileId)
+            val id = runCatchingCancellable { Td.currentFileId(piece.chatId, piece.messageId, piece.fileId) }.getOrDefault(piece.fileId)
             val td = client.getFile(id).valueOrNull
             val size = td?.let { if (it.size > 0) it.size else it.expectedSize }?.takeIf { it > 0 } ?: piece.sizeBytes
             if (size <= 0) {
@@ -8016,7 +8153,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             val title = chatTitle
             val context = applicationContext
             val claimed = streamed.map { it.copy(title = mediaTitle, chatId = chatId) }
-            App.backgroundScope.launch { val _ = runCatching { WatchCache.claimAll(context, claimed, title) } }
+            App.backgroundScope.launch { val _ = runCatchingCancellable { WatchCache.claimAll(context, claimed, title) }.logFailure("PlayerActivity", "claimAll") }
         }
         boundPieces(streamed)
         // The first bytes win over the name: a video head plays joined whatever the name says (MKV pieces
@@ -8142,9 +8279,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (streamed.isEmpty()) return
         val kept = runCatching { settings.isKeptDownload(chatId, messageId) }.getOrDefault(true)
         if (kept) return
-        val lowStorage = runCatching { settings.lowStorageModeNow() }.getOrDefault(false)
+        val lowStorage = runCatchingCancellable { settings.lowStorageModeNow() }.getOrDefault(false)
         val saveData = MeteredPolicy.saveMobileDataInForce(
-            runCatching { settings.saveMobileDataNow() }.getOrDefault(false),
+            runCatchingCancellable { settings.saveMobileDataNow() }.getOrDefault(false),
             FormFactor.isTv(this),
         )
         val window = if (lowStorage) {
@@ -8179,11 +8316,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun stopPieceDownloads() {
         val ids = heldPieceIds.ifEmpty { pieceBounds.map { it.first } }
         for (id in ids) {
-            if (OfflineDownloads.isDownloading(id)) continue
             App.backgroundScope.launch {
                 if (WatchCache.isPlaying(id)) return@launch
                 if (Td.localFileAvailability(id) == LocalFileAvailability.Complete) return@launch
-                val _ = runCatching { Td.cancelDownload(id) }
+                cancelUnlessFetching(id) { Td.cancelDownload(id) }
             }
         }
     }
@@ -8198,8 +8334,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (OfflineDownloads.isDownloading(id)) return
         App.backgroundScope.launch {
             if (Td.localFileAvailability(id) == LocalFileAvailability.Complete) return@launch
-            val _ = runCatching { Td.cancelDownload(id) }
-            if (LowStorageStreams.isRolling(id)) { val _ = runCatching { Td.deleteFile(id) } }
+            val _ = runCatchingCancellable { Td.cancelDownload(id) }.logFailure("PlayerActivity", "cancelDownload")
+            if (LowStorageStreams.isRolling(id)) { val _ = runCatchingCancellable { Td.deleteFile(id, "Low storage mode, playback left this piece") }.logFailure("PlayerActivity", "deleteFile") }
         }
     }
 
@@ -8225,7 +8361,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             if (player == null || isFinishing || isDestroyed) return@launch
             if (Td.localFileAvailability(id) == LocalFileAvailability.Complete) return@launch
             val started = android.os.SystemClock.elapsedRealtime()
-            val result = runCatching {
+            val result = runCatchingCancellable {
                 Td.awaitConnectedSession().client.downloadFile(id, SEAM_PRIORITY, offset, lead, false)
             }
             val failed = result.exceptionOrNull() ?: result.getOrNull()?.errorMessage
@@ -8307,7 +8443,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // player to WarmPlayerPool (or releasing immediately on <= 1 GB devices) before the next
         // activity creates its player hands over the warm instance and frees active decoders now.
         if (player != null) {
-            saveResumePosition(leaving = true)
+            saveResumePosition(leaving = true, movingOn = isNextEpisode(item))
             // A stopped player has no tracks to report, so the later saves on the way out would
             // write the place without them: this one is the last.
             savedForHandOver = true
@@ -8415,10 +8551,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
         recordFinished()
         lifecycleScope.launch {
-            settings.clearResumePosition(chatId, messageId, currentItem())
+            settings.clearResumePosition(chatId, messageId, currentItem(), owner = accountOwner, copies = copies)
             val next = _episodes.value.next
             // Play all and Shuffle play on whatever the Autoplay next setting says (PB2-07).
-            val autoplay = com.tmplayer.data.PlayAll.playsOn(playAllMode, runCatching { settings.autoplayNextNow() }.getOrDefault(true))
+            val autoplay = com.tmplayer.data.PlayAll.playsOn(playAllMode, runCatchingCancellable { settings.autoplayNextNow() }.getOrDefault(true))
             hideNextUp()
             val unseen = inBackgroundAudio
             val end = BackgroundPlayback.atTheEnd(
@@ -8426,7 +8562,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 autoplay = autoplay,
                 nextUpDismissed = nextUpDismissed,
                 sleepAtTheEnd = sleepAtTheEnd,
-                askBeforeAutoplay = StillWatching.askBeforeAutoplay(autoplayedInARow),
+                askBeforeAutoplay = asksBeforeAutoplay(),
                 nextUpShown = nextUpShown,
                 unseen = unseen,
             )
@@ -8442,7 +8578,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     return@launch
                 }
                 BackgroundPlayback.AtTheEnd.AskFirst -> {
-                    askStillWatching(L.playerStillWatchingAutoplay(StillWatching.AUTOPLAY_LIMIT), next)
+                    val why = if (autoplayedInARow >= StillWatching.AUTOPLAY_LIMIT) {
+                        L.playerStillWatchingAutoplay(StillWatching.AUTOPLAY_LIMIT)
+                    } else {
+                        L.playerStillWatchingIdle
+                    }
+                    askStillWatching(why, next)
                     return@launch
                 }
                 is BackgroundPlayback.AtTheEnd.Next -> Unit
@@ -8482,7 +8623,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         autoplay = com.tmplayer.data.PlayAll.playsOn(playAllMode, autoplayNext),
         nextUpDismissed = nextUpDismissed,
         sleepAtTheEnd = sleepAtTheEnd,
-        askBeforeAutoplay = StillWatching.askBeforeAutoplay(autoplayedInARow),
+        askBeforeAutoplay = asksBeforeAutoplay(),
         nextUpShown = nextUpShown,
         unseen = true,
     ) is BackgroundPlayback.AtTheEnd.Next
@@ -8617,7 +8758,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** The offsets now in force, for the track picker's timing lines. */
     override fun syncDelaysNow(): SyncDelays =
         // What is in force: a track inside the file no earlier than its buffer reaches (PB2-11). VLC keeps its own.
-        if (sideEngine != null) syncDelays else syncDelays.copy(subtitleMs = SyncDelays.subtitleApplied(syncDelays.subtitleMs, textSideLoaded))
+        syncDelays.copy(
+            audioMs = heardAudioMs,
+            subtitleMs = if (sideEngine != null) syncDelays.subtitleMs else SyncDelays.subtitleApplied(syncDelays.subtitleMs, textSideLoaded),
+        )
 
     /**
      * Moves subtitles ([C.TRACK_TYPE_TEXT]) or sound one step later ([direction] 1) or earlier
@@ -8636,16 +8780,41 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 }.let { if (sideEngine != null) it else SyncDelays.subtitleApplied(it, textSideLoaded) },
             )
         } else {
-            syncDelays.copy(audioMs = if (way == 0) 0 else SyncDelays.stepAudio(syncDelays.audioMs, way, long))
+            syncDelays.withAudio(if (way == 0) 0 else SyncDelays.stepAudio(heardAudioMs, way, long))
         }
+        applyDelays()
+        saveFileDelays()
+    }
+
+    private fun applyDelays() {
         applySubtitleDelay()
-        audioOffset?.offsetUs = syncDelays.audioMs * 1000
+        audioOffset?.offsetUs = heardAudioMs * 1000
         // VLC keeps its own offsets (a Bluetooth delay, subtitles late or early).
-        sideEngine?.setDelays(syncDelays.audioMs, syncDelays.subtitleMs)
-        if (hasMessage()) {
-            val (chat, message, delays) = Triple(chatId, messageId, syncDelays)
-            lifecycleScope.launch { val _ = runCatching { settings.setSyncDelays(chat, message, delays) } }
+        sideEngine?.setDelays(heardAudioMs, syncDelays.subtitleMs)
+    }
+
+    private fun saveFileDelays() {
+        if (!hasMessage()) return
+        val (chat, message, delays) = Triple(chatId, messageId, syncDelays)
+        lifecycleScope.launch { val _ = runCatchingCancellable { settings.setSyncDelays(chat, message, delays) }.logFailure("PlayerActivity", "setSyncDelays") }
+    }
+
+    /** Not offered with no delay to share, nor while casting, where the television plays the sound. */
+    override val soundEverywhere: Boolean?
+        get() = if (heardAudioMs == 0L || castUp()) null else syncDelays.usedEverywhere(deviceAudioMs)
+
+    override fun setSoundEverywhere(on: Boolean) {
+        if (on) {
+            deviceAudioMs = heardAudioMs
+        } else {
+            // The sound of the video playing does not move as the switch goes off.
+            syncDelays = syncDelays.keepingAudio(deviceAudioMs)
+            deviceAudioMs = 0
+            saveFileDelays()
         }
+        val delay = deviceAudioMs
+        lifecycleScope.launch { val _ = runCatchingCancellable { settings.setDeviceAudioDelay(delay) }.logFailure("PlayerActivity", "setDeviceAudioDelay") }
+        applyDelays()
     }
 
     override fun subtitleStyleNow(): SubtitleStyle = subtitleStyle
@@ -8659,7 +8828,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (styleThisVideo && hasMessage()) {
             // "This video only" (WP-29): the shared look stays as it was.
             val (chat, message) = chatId to messageId
-            lifecycleScope.launch { val _ = runCatching { settings.setVideoSubtitleStyle(chat, message, style) } }
+            lifecycleScope.launch { val _ = runCatchingCancellable { settings.setVideoSubtitleStyle(chat, message, style) }.logFailure("PlayerActivity", "setVideoSubtitleStyle") }
         } else {
             lifecycleScope.launch { val _ = runCatching { settings.setSubtitleStyle(style) } }
         }
@@ -8677,10 +8846,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val (chat, message) = chatId to messageId
         if (on) {
             val own = subtitleStyle
-            lifecycleScope.launch { val _ = runCatching { settings.setVideoSubtitleStyle(chat, message, own) } }
+            lifecycleScope.launch { val _ = runCatchingCancellable { settings.setVideoSubtitleStyle(chat, message, own) }.logFailure("PlayerActivity", "setVideoSubtitleStyle") }
         } else {
             lifecycleScope.launch {
-                val _ = runCatching { settings.setVideoSubtitleStyle(chat, message, null) }
+                val _ = runCatchingCancellable { settings.setVideoSubtitleStyle(chat, message, null) }.logFailure("PlayerActivity", "setVideoSubtitleStyle")
                 val shared = runCatching { settings.subtitleStyleNow() }.getOrNull() ?: return@launch
                 // The viewer may have turned it on again while the shared look was read.
                 if (styleThisVideo) return@launch
@@ -8759,7 +8928,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val id = fileId
         val size = fileSizeBytes
         val hash = withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 when {
                     // The hash is of the whole file's two ends, which for a joined video are two pieces.
                     joinedSource != null -> null
@@ -8779,13 +8948,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val ids = withTimeoutOrNull(3_000) {
             withContext(Dispatchers.IO) { OnlineMetadata.current?.idsFor(currentItem()) }
         } ?: com.tmplayer.online.VideoIds()
-        return SubtitleTarget(
-            fileName = mediaTitle,
-            sizeBytes = size,
+        return onlineSubtitleTarget(mediaFileName, mediaTitle, mediaCaption, size).copy(
             hash = hash,
             languages = OnlineSubtitles.languagesFor(tracks.textLanguage, trackPrefsNow.subtitleLanguages),
             imdb = ids.imdb,
             tmdb = ids.tmdb,
+            show = ids.show,
             durationMs = player?.duration?.takeIf { it > 0 && it != C.TIME_UNSET },
         )
     }
@@ -8902,6 +9070,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         // The first key on a failure sheet is the viewer's: no late answer moves the remote after it (WP-21).
         if (event.action == KeyEvent.ACTION_DOWN && statusOverlay.visibility == View.VISIBLE) sheetKeyed = true
+        // Any key but Back makes the row that came by itself the viewer's own.
+        rowCameByItself = PlayerRemoteKeys.stillCameByItself(rowCameByItself, event.keyCode, event.action)
         // Locked means locked: Back, the media keys, the D-pad and a keyboard all offer the way
         // out rather than doing what they usually do. See [LockedKeys].
         if (locked) return lockedKey(event)
@@ -9236,7 +9406,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_CHANNEL_DOWN,
             -> {
                 val forward = PlayerRemoteKeys.episodeStep(event.keyCode) ?: return super.dispatchKeyEvent(event)
-                if (event.repeatCount == 0 && !stepEpisode(forward)) {
+                if (event.repeatCount == 0 && !stepEpisode(forward) && !_episodes.value.unread) {
                     showGestureFeedback(if (forward) L.playerNoNextEpisode else L.playerNoPreviousEpisode)
                 }
                 return true
@@ -9397,8 +9567,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * nothing happened and took the button away with it (a webOS tester, 2026-11-07). A sheet opened
      * from the row still gets its press first.
      */
-    private fun backPeelsTheRow(): Boolean =
-        FormFactor.isTv(this) || menuOpen || detailsOpen || pickerOpen || episodesOpen || morePanel?.isOpen == true
+    private fun backPeelsTheRow(): Boolean = PlayerRemoteKeys.backTakesRow(
+        tv = FormFactor.isTv(this),
+        panelOpen = menuOpen || detailsOpen || pickerOpen || episodesOpen || morePanel?.isOpen == true,
+        cameByItself = rowCameByItself,
+    )
 
     /** The number row and the numpad, as one digit; null for every other key. */
     private fun digitOf(keyCode: Int): Int? = when (keyCode) {
@@ -9487,6 +9660,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      */
     private fun toggleCaptions() {
         val exo = playing ?: return
+        AudioButtonAnswer.unknown(exo.currentTracks)?.let { return showGestureFeedback(it) }
         val text = tracksOfType(exo.currentTracks, C.TRACK_TYPE_TEXT)
         val selected = text.indexOfFirst { (group, index) -> group.isTrackSelected(index) }.takeIf { it >= 0 }
         val byLanguage = tracks.textLanguage?.let { want ->
@@ -9609,7 +9783,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 if (chapters.isNotEmpty()) stepChapter(action.flag) else jumpFromRemote(action.flag, fixedStepMs = PlayerRemoteKeys.PAGE_JUMP_MS)
             }
             // With no episode to go to the key says so, as the remote's Next and Previous do.
-            PlayerKeyMap.Kind.Episode -> if (once && !stepEpisode(action.flag)) {
+            PlayerKeyMap.Kind.Episode -> if (once && !stepEpisode(action.flag) && !_episodes.value.unread) {
                 showGestureFeedback(if (action.flag) L.playerNoNextEpisode else L.playerNoPreviousEpisode)
             }
             PlayerKeyMap.Kind.Speed -> if (once) setSpeed(PlaybackSpeed.fine(playbackSpeed, up = action.flag))
@@ -9675,7 +9849,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      */
     private fun startTrickplay() {
         lifecycleScope.launch {
-            val on = Trickplay.ANDROID_PICTURES_SHOWN && runCatching { settings.trickplayNow() }.getOrDefault(true)
+            val on = Trickplay.ANDROID_PICTURES_SHOWN && runCatchingCancellable { settings.trickplayNow() }.getOrDefault(true)
             controls?.previewsOff = !on
             if (!on) stopTrickplaySpans()
         }
@@ -9684,7 +9858,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             return
         }
         lifecycleScope.launch {
-            if (!runCatching { settings.trickplayNow() }.getOrDefault(true)) return@launch
+            if (!runCatchingCancellable { settings.trickplayNow() }.getOrDefault(true)) return@launch
             val frames = TrickplayFrames(
                 scope = lifecycleScope,
                 // Not for a video joined from pieces: one piece's file is not the video's.
@@ -9775,7 +9949,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val board = fresh.storyboard ?: return
         if (storyboardFrames != null) return
         lifecycleScope.launch {
-            if (!runCatching { settings.trickplayNow() }.getOrDefault(true)) return@launch
+            if (!runCatchingCancellable { settings.trickplayNow() }.getOrDefault(true)) return@launch
             // Read twice at once, or the video changed while the setting was read.
             if (storyboardFrames != null || postItem !== fresh) return@launch
             storyboardFrames = StoryboardThumbnails(
@@ -9909,7 +10083,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 L.playerDownloadedPercent(percent),
                 rate,
                 left,
-            ).filter { it.isNotBlank() }.joinToString("  ·  ")
+            ).filter { it.isNotBlank() }.joinToString(DOT_SEPARATOR)
             return
         }
 
@@ -9930,7 +10104,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             showLoadingProgress(fraction)
             // The loader's own line is [tickLoader]'s, which follows every stage of the wait.
             renderLoaderStatus()
-            statusDetail.text = listOf(rate, left).filter { it.isNotBlank() }.joinToString("  ·  ")
+            statusDetail.text = listOf(rate, left).filter { it.isNotBlank() }.joinToString(DOT_SEPARATOR)
         } else {
             rebufferText.text = L.playerLoadingRate(rate)
         }
@@ -9979,7 +10153,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun enterPictureInPictureNow() {
         if (!hasPictureInPicture()) return
         val entered = runCatching { enterPictureInPictureMode(pictureInPictureParams()) }.getOrDefault(false)
-        // Where the reason is known (iOS: a file of mpv's has no corner window) it is said, not dropped.
+        // Where the reason is known (switched off for the app; iOS: a file of mpv's) it is said, not dropped.
         if (!entered) pictureInPictureRefusal()?.let { showGestureFeedback(it) }
     }
 
@@ -10050,6 +10224,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // At thumbnail size there is room for the picture and nothing else. The system draws its
         // own play and pause over the window, fed by the media session (Android 8 to 10: [PipActions]).
         if (isInPictureInPictureMode) {
+            pull.reset()
             cancelHolds()
             morePanel?.closeNow()
             controls?.hideNow()
@@ -10631,7 +10806,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 if (attempt > 0) delay(CHAPTER_RETRY_MS)
                 val local = downloadedVideo
                 val found = withContext(Dispatchers.IO) {
-                    runCatching {
+                    runCatchingCancellable {
                         if (local != null) {
                             FileChapters.read(language) { offset, length -> local.readAt(offset, length) }
                         } else {
@@ -10690,6 +10865,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             val store = bookmarkStore
             track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) { val _ = runCatching { store.delete(mark.chatId, mark.messageId, mark.id) } })
             showGestureFeedback(L.playerBookmarkDeleted)
+        },
+        restore = { mark ->
+            val store = bookmarkStore
+            track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) { val _ = runCatching { store.restore(listOf(mark)) } })
         },
         jump = { mark ->
             playing?.seekTo(mark.positionMs)
@@ -10799,7 +10978,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val line = when {
             !AudioPolicy.boostReaches(soundBitstream) -> L.playerBoostNotApplied
             volumeBoostOn -> L.playerVolumeBoostOn
-            else -> L.playerNightModeChip
+            else -> L.playerQuietLoudScenes
         }
         showGestureFeedback(line)
     }
@@ -11020,7 +11199,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     /** Written only while "Remember brightness" is on (the store checks); the system level forgets it. */
     private fun saveBrightness(percent: Int) {
-        lifecycleScope.launch { val _ = runCatching { settings.setPlayerBrightness(percent) } }
+        lifecycleScope.launch { val _ = runCatchingCancellable { settings.setPlayerBrightness(percent) }.logFailure("PlayerActivity", "setPlayerBrightness") }
     }
 
     /**
@@ -11032,7 +11211,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         evenVolumeOn = on
         volumeBoost?.level = on
         showGestureFeedback(if (on) L.playerEvenVolumeOn else L.playerEvenVolumeOff)
-        lifecycleScope.launch { val _ = runCatching { settings.setEvenVolume(on) } }
+        lifecycleScope.launch { val _ = runCatchingCancellable { settings.setEvenVolume(on) }.logFailure("PlayerActivity", "setEvenVolume") }
     }
 
     /** What the menu says about a running sleep timer, or null when there is none. */
@@ -11102,12 +11281,23 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 if (sleepAt in 1..now) {
                     sleepAt = 0L
                     askStillWatching(L.playerStillWatchingSleep, next = null)
-                } else if (exo.isPlaying && StillWatching.askAfterIdle(now - lastInputAt)) {
+                } else if (exo.isPlaying && asksInTheMiddle(exo, now - lastInputAt)) {
                     askStillWatching(L.playerStillWatchingIdle, next = null)
                 }
             }
         }
     }
+
+    /** "Still watching?" before another episode: after a run of them, or after hours without a press. */
+    private fun asksBeforeAutoplay(): Boolean =
+        StillWatching.askBeforeAutoplay(autoplayedInARow, SystemClock.elapsedRealtime() - lastInputAt)
+
+    /** [StillWatching.askAfterIdle] for what [exo] plays now. */
+    private fun asksInTheMiddle(exo: Player, idleMs: Long): Boolean = StillWatching.askAfterIdle(
+        idleMs,
+        leftMs = if (exo.isCurrentMediaItemLive) 0L else StillWatching.leftMs(exo.duration, exo.currentPosition),
+        repeats = repeatsAtTheEnd() || abLoop?.complete == true,
+    )
 
     /** Any key or touch is somebody watching. */
     override fun onUserInteraction() {
@@ -11137,8 +11327,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
         // Not [stopDownload], which leaves alone a file this player is still holding, as it is here.
         val id = fileId
-        if (!downloadComplete && id > 0 && !OfflineDownloads.isDownloading(id)) {
-            App.backgroundScope.launch { val _ = runCatching { Td.cancelDownload(id) } }
+        // Whatever its row says: the queue is held just below, and its stop leaves a file this
+        // player holds alone, so this is the only cancel it gets.
+        if (!downloadComplete && id > 0) {
+            App.backgroundScope.launch { val _ = runCatchingCancellable { Td.cancelDownload(id) }.logFailure("PlayerActivity", "cancelDownload") }
         }
         downloadsHeldForTheCard = OfflineDownloads.active.value.values.filter { it.busy }.map { it.fileId }
         if (downloadsHeldForTheCard.isNotEmpty()) OfflineDownloads.pauseAll(this)
@@ -11255,7 +11447,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // For the series, the course, the chat or the topic, not only this file: 1x forgets it.
         val scopes = speedScopes
         val store = settings
-        App.backgroundScope.launch { val _ = runCatching { store.rememberSpeed(scopes, value) } }
+        App.backgroundScope.launch { val _ = runCatchingCancellable { store.rememberSpeed(scopes, value) }.logFailure("PlayerActivity", "rememberSpeed") }
     }
 
     /** Puts the "Resuming from" line up for [atMs] and offers the phone's way back to the start. */
@@ -11300,9 +11492,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (firstRunHintShown || !firstFrameReady) return
         firstRunHintShown = true
         lifecycleScope.launch {
-            val seen = runCatching { settings.playerHintSeenNow() }.getOrDefault(true)
+            val seen = runCatchingCancellable { settings.playerHintSeenNow() }.getOrDefault(true)
             if (seen) return@launch
-            val _ = runCatching { settings.markPlayerHintSeen() }
+            val _ = runCatchingCancellable { settings.markPlayerHintSeen() }.logFailure("PlayerActivity", "markPlayerHintSeen")
             if (FormFactor.isTv(this@PlayerActivity)) {
                 // Said once through the hint registry (HintIds.PLAYER); Remote keys always sits in More, Help (WP-20).
                 feedback?.message(L.playerRemoteHint + "\n" + L.playerRemoteKeysHint, holdMs = HINT_MS)
@@ -11318,6 +11510,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val exo = playing ?: return
         // A short watch from here leaves a saved place alone, so starting over forgets it.
         lifecycleScope.launch { settings.clearResumePosition(chatId, messageId, currentItem()) }
+        finishedHere.spend()
         exo.seekTo(0)
         exo.playWhenReady = true
         showGestureFeedback(L.playerFromTheStart)
@@ -11330,10 +11523,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      */
     private fun hintInfoHold() {
         lifecycleScope.launch {
-            val state = runCatching { settings.hintState.first() }.getOrNull()
+            val state = runCatchingCancellable { settings.hintState.first() }.getOrNull()
             val playingNow = playing?.isPlaying == true
             if (!com.tmplayer.ui.components.hintAllowed(state, com.tmplayer.data.HintIds.INFO_HOLD, inPlayback = playingNow)) return@launch
-            val _ = runCatching { settings.bumpHint(com.tmplayer.data.HintIds.INFO_HOLD) }
+            val _ = runCatchingCancellable { settings.bumpHint(com.tmplayer.data.HintIds.INFO_HOLD) }.logFailure("PlayerActivity", "bumpHint")
             feedback?.message(L.playerInfoHoldHint, holdMs = HINT_MS)
         }
     }
@@ -11529,7 +11722,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             bar.progress = from
             bar.tag = android.animation.ObjectAnimator.ofInt(bar, "progress", from, bar.max).apply {
                 duration = left
-                interpolator = android.view.animation.LinearInterpolator()
+                linear()
                 start()
             }
         }
@@ -11630,7 +11823,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun watchForTheEnd() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                autoplayNext = runCatching { settings.autoplayNextNow() }.getOrDefault(true)
+                autoplayNext = runCatchingCancellable { settings.autoplayNextNow() }.getOrDefault(true)
                 while (true) {
                     if (playing?.isPlaying == true) delay(500) else endWatchWake.receive()
                     // Whichever engine is on screen: with VLC playing, ExoPlayer is gone, and
@@ -11653,7 +11846,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     if (duration <= 0 || nextUpDismissed || repeatsAtTheEnd() || locked || inPictureInPicture) continue
                     // Autoplay is going to stop and ask, or the sleep timer to stop: nothing
                     // is starting in thirty seconds, so nothing says it is.
-                    if (sleepAtTheEnd || StillWatching.askBeforeAutoplay(autoplayedInARow)) continue
+                    if (sleepAtTheEnd || asksBeforeAutoplay()) continue
                     val position = exo.currentPosition
                     val left = duration - position
                     val credits = SkipSegments.creditsStart(skipCtl.segments(duration), duration)
@@ -11868,7 +12061,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         episodesOpen = true
         holdControls()
         lifecycleScope.launch {
-            autoplayNext = runCatching { settings.autoplayNextNow() }.getOrDefault(true)
+            autoplayNext = runCatchingCancellable { settings.autoplayNextNow() }.getOrDefault(true)
             val state = episodesState()
             if (state == null || !episodesOpen) {
                 episodesOpen = false
@@ -11899,7 +12092,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val store = watchedStore
         val title = chatTitle
         track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) {
-            val _ = runCatching {
+            val _ = runCatchingCancellable {
                 val versions = CopyHandoff.copiesOf(item)
                 if (store.isWatched(item.chatId, item.messageId)) {
                     store.markUnwatched(item.chatId, item.messageId, copies = versions)
@@ -11907,7 +12100,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     store.markWatched(WatchedRecord.of(item, title, System.currentTimeMillis(), manual = true), copies = versions)
                     settings.clearResumePosition(item.chatId, item.messageId, item)
                 }
-            }
+            }.logFailure("PlayerActivity", "clearResumePosition")
         })
     }
 
@@ -11917,12 +12110,13 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // The end watch reads the live copy: a paused video's loop sleeps, so it is told.
         endWatchWake.trySend(Unit)
         refreshEpisodes()
-        lifecycleScope.launch { val _ = runCatching { settings.setAutoplayNext(on) } }
+        lifecycleScope.launch { val _ = runCatchingCancellable { settings.setAutoplayNext(on) }.logFailure("PlayerActivity", "setAutoplayNext") }
     }
 
     /** The transport row coming or going; the chips and the system bars ride with it. */
     fun onControlsVisibilityChanged(visible: Boolean) {
         controlsUp = visible
+        if (!visible) rowCameByItself = false
         gestures?.controlsVisible = visible
         // The system bars ride with the transport row, as they do in every video app on the
         // platform.
@@ -11956,79 +12150,59 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // After the next layout, so an offer that has only just been shown has a height.
             offer.doOnPreDraw {
                 val lift = NextUpCard.liftOverRow(root, cluster, offer, controlsUp)
-                offer.animate()
-                    .translationY(-lift.toFloat())
-                    .setDuration(SUBTITLE_LIFT_MS)
-                    .start()
+                offer.riseTo(-lift.toFloat(), com.tmplayer.ui.theme.Motion.Role.Part, entering = lift > 0)
             }
         }
     }
 
     /**
-     * A television's subtitles climb just clear of the raised row and settle back once it goes
-     * ([SubtitleLift]), never into the centre disc. A phone's do not move: they stay at the bottom
-     * of the picture and the row covers them for the moment (HX103). Posted so the first raise
-     * measures a laid-out cluster rather than the zero height it had while gone.
+     * Subtitles climb just clear of the raised row and settle back once it goes ([SubtitleLift]),
+     * by the same rule playing or paused; a television's never go into the centre disc. Posted so
+     * the first raise measures a laid-out cluster rather than the zero height it had while gone.
      */
     private fun liftSubtitles() {
         val cluster = findViewById<View>(R.id.controls_cluster)
         cluster.post {
             val tv = FormFactor.isTv(this)
+            val root = findViewById<View>(R.id.player_root)
+            val density = resources.displayMetrics.density
+            // A phone clears the seek bar alone, a television the whole row.
+            val bar = if (tv) null else {
+                SubtitleLift.barTop(root, findViewById(R.id.controls_timebar), cluster, (SubtitleLift.BAR_REACH_DP * density).toInt())
+            }
+            val centre = findViewById<View>(R.id.controls_center)
             val place = SubtitleLift.place(
                 controlsUp = controlsUp,
                 pickerOpen = pickerOpen,
                 textBottom = subtitleTextBottom(),
-                rowTop = rowTop(cluster),
+                rowTop = bar ?: SubtitleLift.rowTop(root, cluster),
                 room = if (tv) roomUnderCentre(lines = 1) else null,
-                gap = (8 * resources.displayMetrics.density).toInt(),
+                gap = ((if (bar != null) SubtitleLift.BAR_GAP_DP else 8) * density).toInt(),
                 tv = tv,
+                linesHeight = if (tv || subtitleView.visibility != View.VISIBLE) {
+                    0
+                } else {
+                    SubtitleLift.linesHeight(shownCues, subtitleView.width, subtitleTextFraction() * subtitleView.height, subtitleScriptFace)
+                },
+                centreFoot = if (tv) null else SubtitleLift.centreFoot(root, centre, CENTRE_DISCS.map { findViewById(it) }),
+                maxCentreLift = (SubtitleLift.CENTRE_LIFT_DP * density).toInt(),
             )
+            // While the row is up the buttons only ever go higher, so they do not bob with each line.
+            val before = if (controlsUp && centreRaisedIn == root.height) centreRaised else 0
+            centreRaised = maxOf(before, place.centreLift)
+            centreRaisedIn = root.height
+            centre.riseTo(-centreRaised.toFloat(), com.tmplayer.ui.theme.Motion.Role.Part, entering = centreRaised > 0)
             for (view in listOfNotNull(subtitleView, subtitleTwin)) {
-                view.animate()
+                view.riseTo(-place.lift.toFloat(), com.tmplayer.ui.theme.Motion.Role.Part, entering = place.lift > 0)
+                view.moveTo(com.tmplayer.ui.theme.Motion.Role.Part, entering = place.lift > 0)
                     .alpha(if (place.hidden) 0f else 1f)
-                    .translationY(-place.lift.toFloat())
-                    .setDuration(SUBTITLE_LIFT_MS)
                     .start()
             }
         }
     }
 
-    /**
-     * The top line of the raised row in the player's root, in pixels: the highest of the cluster's
-     * showing children, less any slide they are part way through. Null when none is showing.
-     */
-    private fun rowTop(cluster: View): Int? {
-        val group = cluster as? android.view.ViewGroup ?: return null
-        if (cluster.visibility != View.VISIBLE) return null
-        val root = findViewById<View>(R.id.player_root)
-        val origin = IntArray(2)
-        val at = IntArray(2)
-        root.getLocationInWindow(origin)
-        var top: Int? = null
-        for (i in 0 until group.childCount) {
-            val child = group.getChildAt(i)
-            if (child.visibility != View.VISIBLE || child.height == 0) continue
-            child.getLocationInWindow(at)
-            val y = at[1] - origin[1] - child.translationY.toInt() - cluster.translationY.toInt()
-            top = minOf(top ?: y, y)
-        }
-        return top
-    }
-
-    /**
-     * Where the subtitles' lowest line draws at rest, in the player's root: the view's top, less
-     * its climb, plus its height less the bottom padding fraction.
-     */
-    private fun subtitleTextBottom(): Int {
-        val root = findViewById<View>(R.id.player_root)
-        val origin = IntArray(2)
-        val at = IntArray(2)
-        root.getLocationInWindow(origin)
-        subtitleView.getLocationInWindow(at)
-        val height = subtitleView.height.takeIf { it > 0 } ?: subtitleView.layoutParams?.height?.coerceAtLeast(0) ?: 0
-        val viewTop = at[1] - origin[1] - subtitleView.translationY.toInt()
-        return (viewTop + height * (1f - subtitleBottomFraction())).toInt()
-    }
+    private fun subtitleTextBottom(): Int =
+        SubtitleLift.textBottom(findViewById(R.id.player_root), subtitleView, subtitleBottomFraction())
 
     /**
      * How far subtitles can climb before [lines] lines of them would reach the centre cluster, in
@@ -12209,18 +12383,18 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             art.alpha = 0f
             art.visibility = View.VISIBLE
             statusScrim?.visibility = View.VISIBLE
-            art.animate().alpha(ART_ALPHA).setDuration(ART_FADE_MS).start()
+            art.moveTo(com.tmplayer.ui.theme.Motion.Role.FadeLarge, entering = true).alpha(ART_ALPHA).start()
         }
         if (poster != null && poster.visibility != View.VISIBLE) {
             poster.alpha = 0f
-            poster.translationY = POSTER_RISE_PX * resources.displayMetrics.density
+            poster.translationY = poster.travel(POSTER_RISE_PX * resources.displayMetrics.density)
             poster.visibility = View.VISIBLE
             poster.clipToOutline = true
-            poster.animate().alpha(1f).translationY(0f).setDuration(ART_FADE_MS).start()
+            poster.moveTo(com.tmplayer.ui.theme.Motion.Role.FadeLarge, entering = true).alpha(1f).translationY(0f).start()
         }
         // Under the loader nobody sees the old sheet's drift; it would only cost frames. A
         // television and a weak GPU never run it: a full-screen zoom is invisible at three metres.
-        if (artDrift == null && loaderHost?.shown != true && !FormFactor.isTv(this) && !com.tmplayer.ui.theme.Motion.lowEnd) {
+        if (artDrift == null && loaderHost?.shown != true && !FormFactor.isTv(this) && !com.tmplayer.ui.theme.Motion.lowEnd && art.fullMotion()) {
             artDrift = android.animation.ObjectAnimator.ofPropertyValuesHolder(
                 art,
                 android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, ART_DRIFT_SCALE),
@@ -12310,7 +12484,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      */
     private fun renderStatusText() {
         statusText.text = listOfNotNull(statusMessage.takeIf { it.isNotBlank() }, resumeNotice)
-            .joinToString("  ·  ")
+            .joinToString(DOT_SEPARATOR)
         renderLoaderStatus()
     }
 
@@ -12422,6 +12596,23 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // The offline notice already says it.
             StartVerdict.State.Offline -> null
         }
+    }
+
+    /** For a stall, not the opening or a seek: how much to buffer before playing on ([RebufferTarget]). */
+    private fun setRebufferTarget() {
+        val gate = loadGate ?: return
+        if (openingFilm || seekStartedAt != 0L || sideEngine != null) return
+        val rate = playing?.playbackParameters?.speed ?: 1f
+        // A file complete on the disk waits as it always has: no line is involved. So does a wait
+        // that is no stall ([RebufferTarget.StallGate]).
+        val now = SystemClock.elapsedRealtime()
+        if (!gate.stallGate.isStall(now) || downloadComplete) {
+            gate.rebufferTarget((BUFFER_REBUFFER_MS * 1000L * maxOf(1f, rate)).toLong())
+            return
+        }
+        val video = (StreamStats.bytesPerMs(fileSizeBytes, durationSec) * 1000).toLong()
+        val ms = gate.onStall(now, speed.bytesPerSec, video, rate)
+        traceRecorder.noteFacts(mapOf("t.rebufferWait" to "$ms ms"))
     }
 
     /** A stall after playback has begun: a small chip, so the video stays on screen. */
@@ -12748,7 +12939,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             }
             if (retryable) {
                 statusReload?.apply {
-                    text = L.commonReload
+                    text = L.commonTryAgain
                     visibility = View.VISIBLE
                     markPrimaryAction(this)
                     focusLate(this)
@@ -12805,11 +12996,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     }
 
     /** Which of the two reloads this video gets, read off the two things that veto the destructive one. */
-    private suspend fun reloadPlan(): Reload.Plan = Reload.plan(
-        fileId = fileId,
+    private suspend fun reloadPlan(target: Int): Reload.Plan = Reload.plan(
+        fileId = target,
         keptForOffline = runCatching { settings.isKeptDownload(chatId, messageId) }
             .getOrDefault(true),
-        queuedForOffline = OfflineDownloads.isDownloading(fileId),
+        queuedForOffline = OfflineDownloads.isDownloading(target),
     )
 
     /**
@@ -12824,6 +13015,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * [Reload.plan]. The player's own fetch is cancelled first, so TDLib is not writing into the
      * file as it is removed, and the entry comes off the downloads list as well as off the disk so
      * nothing resumes into the hole.
+     *
+     * Which file goes is the message's answer ([reloadTarget]), never the id the intent carried.
      */
     private fun reloadFromScratch() {
         if (reloading) return
@@ -12831,18 +13024,26 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         hideFailureActions()
         statusRetry?.visibility = View.GONE
         lifecycleScope.launch {
-            val plan = runCatching { reloadPlan() }.getOrDefault(Reload.Plan.PlainRetry)
+            val (plan, target) = runCatchingCancellable {
+                reloadTarget(chatId, messageId, fileId, fileSizeBytes, ::reloadPlan)
+            }.getOrDefault(Reload.Plan.PlainRetry to fileId)
             failurePinned = false
             showStatus(Reload.status(plan))
             if (plan == Reload.Plan.StartOver) {
                 val session = Td.awaitAuthorizedSession()
-                val _ = runCatching {
-                    Td.cancelDownload(fileId)
+                val _ = runCatchingCancellable {
+                    Td.cancelDownload(target)
                     // Off the downloads list as well as off the disk: an entry left behind is a
                     // TDLib record of a file it no longer has, which Downloads draws as an empty
                     // row.
-                    session.client.removeFileFromDownloads(fileId, deleteFromCache = true)
-                    Td.deleteFile(fileId)
+                    session.client.removeFileFromDownloads(target, deleteFromCache = true)
+                    Td.deleteFile(target, "the viewer started the video over")
+                }.logFailure("PlayerActivity", "cancelDownload")
+                // The id in hand was another run's: the stream opens on the video's own file.
+                if (target != fileId) {
+                    fileId = target
+                    holdFile(fileId)
+                    val _ = runCatchingCancellable { boundTheStream(Td.localFileAvailability(fileId)) }.logFailure("PlayerActivity", "boundTheStream")
                 }
             }
             reloading = false
@@ -12872,7 +13073,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         saveResumePosition()
         lifecycleScope.launch {
             val local = downloadedVideo
-            val outcome = runCatching {
+            val outcome = runCatchingCancellable {
                 if (local != null) {
                     ExternalPlayer.handOverFile(this@PlayerActivity, local.file?.absolutePath ?: local.uri().toString(), mediaTitle)
                 } else {
@@ -13082,7 +13283,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         showStatus(L.playerTryingAgain)
         val exo = player
         if (exo == null) {
-            App.backgroundScope.launch { val _ = runCatching { Td.retryConnecting() } }
+            App.backgroundScope.launch { val _ = runCatchingCancellable { Td.retryConnecting() }.logFailure("PlayerActivity", "retryConnecting") }
             retryPlayback()
             return
         }
@@ -13092,8 +13293,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // and again until another video was watched).
         lifecycleScope.launch {
             withContext(Dispatchers.IO) {
-                val _ = runCatching { Td.retryConnecting() }
-                runCatching { Td.dropStalledDownload(fileId) }
+                val _ = runCatchingCancellable { Td.retryConnecting() }.logFailure("PlayerActivity", "retryConnecting")
+                runCatchingCancellable { Td.dropStalledDownload(fileId) }
             }
             val current = player ?: return@launch
             current.stop()
@@ -13162,6 +13363,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      */
     override fun onStart() {
         super.onStart()
+        // Nothing of the sync is read while a video is up (ResumeSync).
+        com.tmplayer.data.ResumeSync.playerOpened()
         // Back after more than a minute away, or restored into a process that never had the PIN
         // (HX88): a PIN profile's video does not show again until its PIN is given. The player
         // closes, its place kept, and the shell behind it asks for the PIN.
@@ -13204,7 +13407,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
         if (com.tmplayer.data.AppLockSession.unlocked.value) return
         lifecycleScope.launch {
-            val askOnOpen = runCatching { settings.appLock.first().onOpen }.getOrDefault(false)
+            val askOnOpen = runCatchingCancellable { settings.appLock.first().onOpen }.getOrDefault(false)
             if (askOnOpen && !com.tmplayer.data.AppLockSession.unlocked.value && !isFinishing) {
                 playing?.pause()
                 finish()
@@ -13244,6 +13447,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         stoppedAtMs = System.currentTimeMillis()
         steadyRate()
         controls?.cancelLiveScrub()
+        // A pull left half way by a screen going off or a call over it: back in place.
+        pull.reset()
         // The pause timers never run in the background (WP-21), and a scan that was not let go
         // lands nowhere: nothing was sought, so there is nothing to save (WP-79).
         controls?.stopPauseDim()
@@ -13259,6 +13464,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         saveResumePosition(leaving = !inPictureInPicture)
         // This place out to the other devices, once the saves have settled (ResumeSync).
         com.tmplayer.data.ResumeSync.leavingPlayer(settings)
+        com.tmplayer.data.ResumeSync.playerClosed()
         // On a TV the video carries on with the phone put away; nothing here to pause.
         if (cast?.casting == true) return
         // In picture in picture the activity is stopped while the video is still on screen and
@@ -13339,15 +13545,13 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (downloadComplete) return
         val id = fileId
         if (id <= 0) return
-        // Not this one: a download the viewer asked to keep is being fetched by the service, and
-        // closing a player that happened to be watching the same file is not a reason to abandon
-        // it. Only the bytes this screen pulled in for itself are the player's to cancel.
-        if (OfflineDownloads.isDownloading(id)) return
         App.backgroundScope.launch {
             // Opened again straight away: the new player's download is the same file, and a late
             // cancel would stop it.
             if (WatchCache.isPlaying(id)) return@launch
-            val _ = runCatching { Td.cancelDownload(id) }
+            // Not one the service is fetching this moment: closing a player that happened to watch
+            // it is no reason to abandon it.
+            cancelUnlessFetching(id) { Td.cancelDownload(id) }
         }
     }
 
@@ -13383,7 +13587,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      */
     private fun trimCache() {
         App.backgroundScope.launch {
-            val _ = runCatching { Td.trimStorage() }
+            val _ = runCatchingCancellable { Td.trimStorage() }.logFailure("PlayerActivity", "trimStorage")
             // And the videos with no owner, which the ceiling trim deliberately leaves alone.
             val _ = runCatching { WatchCache.sweep(applicationContext) }
         }
@@ -13439,16 +13643,22 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private fun neutralArtwork(): ByteArray? = neutralIcon
 
     /** Writes the place; returns the write, for a caller that must wait for it ([saveBeforeInstall]). */
-    private fun saveResumePosition(leaving: Boolean = false, heartbeat: Boolean = false): Job? {
+    private fun saveResumePosition(leaving: Boolean = false, heartbeat: Boolean = false, movingOn: Boolean = false): Job? {
         if (savedForHandOver) return null
         val exo = playing ?: return null
         // While the video is on a TV, the TV's place is the one to keep.
         val castAt = cast?.positionMs
         val position = castAt ?: exo.currentPosition
-        val duration = if (castAt != null) cast?.durationMs ?: exo.duration else exo.duration
+        val duration = if (castAt != null) cast?.durationMs?.takeIf { it > 0 } ?: exo.duration else exo.duration
         // Watched from 90 %, and the position then forgotten; see [ResumeRules]. Never for a video
         // whose pieces stop at a gap: the end of what is here is not the end of the video.
         val watched = ResumeRules.watched(position, duration) && !piecesIncomplete
+        // On the way out the credits, the next episode and the message's own length count too.
+        val done = leaving && !piecesIncomplete && run {
+            val length = duration.takeIf { it > 0 } ?: (durationSec * 1_000L)
+            val credits = SkipSegments.creditsStart(skipCtl.segments(length), length)
+            ResumeRules.finished(position, length, credits, castAt == null && exo.playbackState == Player.STATE_ENDED, movingOn)
+        }
         val store = settings
         val chat = chatId
         val message = messageId
@@ -13469,22 +13679,26 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             fileName = mediaFileName,
             caption = mediaCaption,
         )
-        if (watched && leaving && !watchedHere) {
+        if (done && !watchedHere) {
             watchedHere = true
             recordFinished()
         }
-        val forget = watched || markedWatchedHere
+        if (done) finishedHere.note(position)
+        val forget = finishedHere.holds(position) || watched || markedWatchedHere
         // Taken here, in the order the saves were asked for: a tick still on its way when the
         // player closes is older than the close's save and is dropped ([SettingsStore.heartbeatResumePosition]).
         val at = System.currentTimeMillis()
+        val session = finishedHere.sessionFor(forget)
+        // Forgotten once already: a repeat must not date the removal anew over a rewatch elsewhere.
+        val repeatOf = if (forget) finishedHere.forgetAgain() else null
         val write = App.backgroundScope.launch {
-            val _ = runCatching {
+            val _ = runCatchingCancellable {
                 when {
-                    forget -> store.clearResumePosition(chat, message, here, owner = accountOwner, copies = copies)
-                    heartbeat && !leaving -> store.heartbeatResumePosition(chat, message, position, duration, description, owner = accountOwner, nowMs = at)
-                    else -> store.saveResumePosition(chat, message, position, duration, description, owner = accountOwner, nowMs = at)
+                    forget -> store.clearResumePosition(chat, message, here, owner = accountOwner, copies = copies, repeatOf = repeatOf)
+                    heartbeat && !leaving -> store.heartbeatResumePosition(chat, message, position, duration, description, owner = accountOwner, nowMs = at, sessionAt = session)
+                    else -> store.saveResumePosition(chat, message, position, duration, description, owner = accountOwner, nowMs = at, sessionAt = session)
                 }
-            }
+            }.logFailure("PlayerActivity", "clearResumePosition")
         }
         if (leaving) publishWatchNext(if (markedWatchedHere && duration > 0) duration else position, duration)
         return write
@@ -13505,7 +13719,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val store = settings
         val context = applicationContext
         App.backgroundScope.launch {
-            val _ = runCatching {
+            val _ = runCatchingCancellable {
                 val changes = WatchNext.changesFor(
                     video = video,
                     positionMs = position,
@@ -13518,7 +13732,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 )
                 // Its profile's turn, and only while that profile may show outside the app.
                 WatchNextPublisher.apply(context, changes, stamp = accountOwner)
-            }
+            }.logFailure("PlayerActivity", "watchNextNow")
         }
     }
 
@@ -13531,7 +13745,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             ?: playing?.duration?.takeIf { it > 0 }?.let { (it / 1_000).toInt() }
             ?: 0
         return WatchedRecord.of(
-            item = mediaItemForCache().copy(durationSec = known),
+            item = currentItem().copy(durationSec = known),
             chatTitle = chatTitle,
             watchedAt = System.currentTimeMillis(),
             manual = manual,
@@ -13544,6 +13758,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * Back straight away.
      */
     private fun recordFinished() {
+        finishedHere.note(cast?.positionMs ?: playing?.currentPosition ?: 0L)
+        finishedHere.spend()
         if (!hasMessage()) return
         onWatchedList = true
         val record = watchedRecord(manual = false)
@@ -13552,7 +13768,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val versions = copies
         // As the profile this player opened under (HX88): a late mark never lands in the next
         // profile's list, and a switch waits for it ([stopBeforeSwitch]).
-        track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) { val _ = runCatching { store.markWatched(record, copies = versions) } })
+        track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) { val _ = runCatchingCancellable { store.markWatched(record, copies = versions) }.logFailure("PlayerActivity", "markWatched") })
     }
 
     /** The watched writes of this player still under way, which a switch waits for. */
@@ -13572,26 +13788,31 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (onWatchedList) {
             onWatchedList = false
             markedWatchedHere = false
+            finishedHere.clear()
             val versions = copies
-            track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) { val _ = runCatching { store.markUnwatched(chat, message, copies = versions) } })
+            track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) { val _ = runCatchingCancellable { store.markUnwatched(chat, message, copies = versions) }.logFailure("PlayerActivity", "markUnwatched") })
             showGestureFeedback(L.playerMarkedUnwatched)
         } else {
             onWatchedList = true
             markedWatchedHere = true
+            finishedHere.forgetAgain() // Noted by this mark, so the ticks after it are repeats.
             val record = watchedRecord(manual = true)
             val item = currentItem()
             val versions = copies
             track(App.backgroundScope.launch(com.tmplayer.data.AccountOwner(accountOwner)) {
-                val _ = runCatching {
+                val _ = runCatchingCancellable {
                     store.markWatched(record, copies = versions)
                     settings.clearResumePosition(chat, message, item, copies = versions)
-                }
+                }.logFailure("PlayerActivity", "clearResumePosition")
             })
             showGestureFeedback(L.playerMarkedWatched)
         }
     }
 
     companion object {
+        /** Pause and the two 10 s buttons, whose foot the raised subtitles stay under. */
+        private val CENTRE_DISCS = listOf(R.id.center_play_pause, R.id.center_seek_back_frame, R.id.center_seek_forward_frame)
+
         private const val CAST_RECHECK_MS = 60_000L
         private const val EXTRA_FILE_ID = "file_id"
 
@@ -13799,8 +14020,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         /** The phone's gesture hint, up to four lines: long enough to read, "Got it" ends it sooner. */
         private const val PHONE_HINT_MS = 12_000L
 
-        /** The captions' climb out from under the raised transport row, and back. */
-        private const val SUBTITLE_LIFT_MS = 200L
 
         /** The highest the bottom padding goes, so a short picture never pushes the lines off its top. */
         private const val MAX_SUBTITLE_BOTTOM = 0.4f
@@ -13828,11 +14047,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         /** Twice a second: faster than the eye needs and slower than TDLib talks. */
         private const val PROGRESS_RENDER_MS = 500L
 
-        /** The artwork's way in: long enough to read as a fade, short enough not to be a wait. */
-        private const val ART_FADE_MS = 320L
 
-        /** The player's views fading through over the art on the way in (T3.36), Material's short fade. */
-        private const val OPEN_FADE_MS = 150L
 
         /**
          * How strongly the backdrop is drawn.
@@ -13981,7 +14196,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     listOf(
                         Translator.messages.formatter.duration(item.durationSec.toLong()),
                         Translator.messages.formatter.size(item.sizeBytes),
-                    ).filter { it.isNotEmpty() }.joinToString("  ·  "),
+                    ).filter { it.isNotEmpty() }.joinToString(DOT_SEPARATOR),
                 )
             }
 

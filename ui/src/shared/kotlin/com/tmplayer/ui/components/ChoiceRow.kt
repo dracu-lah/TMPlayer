@@ -22,7 +22,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -83,7 +82,7 @@ fun ChoiceRow(
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusVisibleAsState()
     val target = if (selected != null) {
-        Modifier.selectable(
+        Modifier.tvPressScale(interactions).selectable(
             selected = selected,
             interactionSource = interactions,
             indication = LocalIndication.current,
@@ -92,7 +91,7 @@ fun ChoiceRow(
             onClick = { if (!selected) tick(); onClick() },
         )
     } else {
-        Modifier.clickable(interactionSource = interactions, indication = LocalIndication.current, enabled = enabled, role = Role.Button, onClick = onClick)
+        Modifier.tvPressScale(interactions).clickable(interactionSource = interactions, indication = LocalIndication.current, enabled = enabled, role = Role.Button, onClick = onClick)
     }
     Row(
         modifier
@@ -105,7 +104,7 @@ fun ChoiceRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         when {
-            selected != null -> RadioButton(selected = selected, onClick = null, enabled = enabled)
+            selected != null -> TmRadioButton(selected = selected, onClick = null, enabled = enabled)
             // The radio's own 24 dp, so an action's words line up with the choices' above it.
             else -> Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
                 if (service != null) {

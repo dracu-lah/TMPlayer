@@ -192,6 +192,19 @@ class GarbageInputTest {
         "http://169.254.1.1/d.xml", "http://100.64.1.1:8080/d.xml", "HTTP://10.0.0.5/D.XML",
     )
 
+    /** The stored folder icons, and folder names and icons as Telegram may send them. */
+    @Test
+    fun folderMarksNeverThrow() {
+        for (text in texts) {
+            survive("FolderMarks.parse", text) { check(FolderMarks.parse(text).size <= 200) }
+            survive("FolderMarks.of", text) {
+                val folder = ChatFolderSummary(text.length, text, icon = text.take(12), color = text.length)
+                check(FolderMarks.of(listOf(folder), FolderMarks.parse(text)).size == 1)
+            }
+        }
+        assertNoFailures()
+    }
+
     /** The work status line reads a failed call's error text for a flood wait (WorkStatus, WP-91). */
     @Test
     fun workStatusNeverThrows() {
@@ -228,6 +241,16 @@ class GarbageInputTest {
     }
 
     /** The sign in failure's sentence reads TDLib's and the native loader's error text (StartFailures). */
+    @Test
+    fun flatCatalogsNeverThrow() {
+        for (text in texts) {
+            survive("FlatCatalog", text) {
+                com.tmplayer.i18n.FlatCatalog.read(text)
+                com.tmplayer.i18n.FlatCatalog.read("tmflat1\t1\n$text\n")
+            }
+        }
+    }
+
     @Test
     fun startFailuresNeverThrow() {
         for (text in texts) {
@@ -363,7 +386,17 @@ class GarbageInputTest {
                 style.withSizePercent((n ?: 0L).toInt()).withPositionPercent((n ?: 0L).toInt()).boxArgb
                 style.fraction
                 style.mpvScale
-                com.tmplayer.player.SyncDelays.decode(text)
+                com.tmplayer.player.SyncDelays.decode(text).encode()
+                com.tmplayer.player.SyncDelays.audio(text.toLongOrNull())
+                com.tmplayer.player.VideosOpen.from(text)
+            }
+            // A subtitle file's line: right to left marks (EG-A).
+            survive("CueDirection.mark", text) {
+                com.tmplayer.player.CueDirection.mark(text)
+                com.tmplayer.player.CueDirection.mark(text, markup = true)
+                com.tmplayer.player.CueDirection.embeddings(text)
+                com.tmplayer.player.SubtitleDirection.embed(text)
+                com.tmplayer.player.SubtitleDirection.embed("00:00:01,000 --> 00:00:02,000\n$text")
             }
             // One video's own look (WP-29 "This video only"): any text reads as a look or as nothing.
             survive("SubtitleStyle.decode", text) {
@@ -447,6 +480,35 @@ class GarbageInputTest {
                 check(HomeThumbs.find(text) == null)
                 HomeThumbs.forget(text)
             }
+        }
+        assertNoFailures()
+    }
+
+    @Test
+    fun copyReadersNeverThrow() {
+        repeat(300) {
+            val name = randomText()
+            val caption = randomText()
+            val here = MediaItem(
+                chatId = 1, messageId = it.toLong() + 1, fileId = 1, title = name, sizeBytes = Long.MAX_VALUE / 2,
+                durationSec = 0, mimeType = "", thumbnailFileId = 0, miniThumbnail = null, date = 0,
+                fileName = name, caption = caption, width = Int.MAX_VALUE, height = -1,
+            )
+            survive("versionsAmong", name) { VideoCopies.versionsAmong(here, listOf(here, here.copy(messageId = 0))) }
+            survive("looksLikeVideo", name) {
+                MediaText.looksLikeVideo(name, caption, Long.MAX_VALUE)
+                MediaText.looksLikeVideo(name, "", Long.MAX_VALUE)
+            }
+            survive("fullName", caption) {
+                MediaText.fullName("$name.mkv", caption)
+                MediaText.fullName("x".repeat(60) + name, "x".repeat(60) + caption)
+            }
+            survive("archiveName", caption) {
+                MediaText.looksLikeVideoArchive(MediaText.archiveName("$name.zip", caption), Long.MAX_VALUE)
+            }
+            survive("qualityLabel", name) { VideoCopies.qualityLabel(here); QualityRead.of(here); MediaFacts.of(here) }
+            survive("ofDecoded", name) { QualityRead.ofDecoded(Int.MAX_VALUE, Int.MIN_VALUE, Float.NaN) }
+            survive("sizeKeep", name) { SizeFilter.keep(listOf(here, here), Long.MIN_VALUE, Long.MAX_VALUE) }
         }
         assertNoFailures()
     }
@@ -553,6 +615,10 @@ class GarbageInputTest {
             }
             survive("EngineChoice.from", text) { com.tmplayer.player.EngineChoice.from(text) }
             survive("PlayerChoice.parse", text) { com.tmplayer.player.PlayerChoice.parse(text) }
+            survive("ExternalPlay.outcome", text) {
+                com.tmplayer.player.ExternalPlay.outcome(mapOf("position" to text, "duration" to Long.MAX_VALUE, "end_by" to text), -1)
+                com.tmplayer.player.ExternalPlay.outcome(mapOf("extra_position" to Long.MIN_VALUE, "extra_duration" to text), Long.MAX_VALUE)
+            }
             survive("TunneledMode.from", text) { com.tmplayer.player.TunneledMode.from(text) }
             // HX114: the stored picture choices, and what an engine says about a video's colour.
             survive("ToneMapChoice.from", text) { com.tmplayer.player.ToneMapChoice.from(text) }
@@ -631,6 +697,10 @@ class GarbageInputTest {
                 StorageNudge.sizeDue(5L, 1L, read, 1L)
             }
             survive("ChatGridDisk.decode", text) { ChatGridDisk.decode(text) }
+            survive("LibraryCodec.decode", text) {
+                LibraryCodec.decode(text)
+                LibraryCodec.decode("TMLI\t1\t1\t0\n" + text + "\nend\n")
+            }
             survive("ChatSnapshot.decode", text) { ChatSnapshot.decode(text) }
             // HX88: the profile list, whole, as one profile entry, and with a PIN line that is garbage.
             survive("AccountCodec.decode", text) {
@@ -638,6 +708,10 @@ class GarbageInputTest {
                 AccountCodec.decode("{\"v\":1,\"active\":\"main\",\"profiles\":[{\"id\":\"main\",\"folder\":null,\"name\":" + org.json.JSONObject.quote(text) + "},$text]}")
                 AccountCodec.decode("{\"v\":1,\"profiles\":[{\"id\":\"p1\",\"folder\":\"p1\",\"pin\":" + org.json.JSONObject.quote(text) + "}]}")
                     ?.profiles?.firstOrNull()?.let { ProfilePin.check(it, "1234", 0L) }
+                // A stored pin of any text is never "no PIN".
+                val locked = AccountCodec.decode("{\"v\":1,\"profiles\":[{\"id\":\"p1\",\"folder\":\"p1\",\"pinReset\":$text,\"pin\":" + org.json.JSONObject.quote(text) + "}]}")
+                    ?: AccountCodec.decode("{\"v\":1,\"profiles\":[{\"id\":\"p1\",\"folder\":\"p1\",\"pin\":" + org.json.JSONObject.quote(text) + "}]}")
+                org.junit.Assert.assertNotNull(locked?.profiles?.firstOrNull()?.pin)
             }
             survive("ResumeSyncDoc.decode", text) { ResumeSyncDoc.decode(text) }
             // HX87: the stored reason a sync channel is not used, and Telegram's words for a refused post.
@@ -704,6 +778,7 @@ class GarbageInputTest {
                 RemedyMemory.decode("$text=$text|$text|$text|$text|$text|20400|$text~$text~$text", 20_400).encode()
             }
             survive("DownloadRequest.decodeAll", text) { DownloadRequest.decodeAll(text) }
+            survive("DownloadBusy.decode", text) { DownloadBusy.decode(text) }
             survive("RecentSearches.decode", text) { RecentSearches.decode(text) }
             survive("AddedChats.hiddenIds", text) {
                 val hidden = AddedChats.hiddenIds(text)
@@ -722,6 +797,7 @@ class GarbageInputTest {
                 MediaText.overviewOf(text, text, text)
                 MediaText.overviewOf("a.".repeat(1000) + text, "Show.S01E01.mkv", "Show")
             }
+            survive("FolderNames.split", text) { FolderNames.split(text) }
             survive("HomeOrder.parse", text) {
                 val order = HomeOrder.parse(text)
                 HomeOrder.arrange(listOf("continue", "recent", "chat-1"), order)
@@ -1724,6 +1800,9 @@ class GarbageInputTest {
             }
         }
         for (body in bytes) survive("ArchiveSniff", body.decodeToString()) { ArchiveSniff.kind(body); ArchiveSniff.videoHead(body); ArchiveSniff.archiveOrRaw(true, body) }
+        val rar5 = byteArrayOf(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00)
+        val rar4 = byteArrayOf(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00)
+        for (body in bytes + bytes.map { rar5 + it } + bytes.map { rar4 + it }) survive("RarArchive.volumeNumber", body.size) { RarArchive.volumeNumber(body) }
         assertNoFailures()
     }
 

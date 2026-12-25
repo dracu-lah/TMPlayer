@@ -277,6 +277,17 @@ jobs:
         if: steps.prebuilt.outputs.found != 'true'
         run: scripts/check-16kb.sh app/build/outputs/apk/release/app-universal-release.apk
 
+      # No method of ours too large for Android to compile, or past the registers that once made
+      # R8 write code Android refused to load at start. Reads R8's output, needs no device.
+      - name: Check method sizes
+        if: steps.prebuilt.outputs.found != 'true'
+        run: python3 -I scripts/perf/check-method-size.py app/build/outputs/apk/release/app-universal-release.apk app/build/outputs/mapping/release/mapping.txt
+
+      # The profile still names what a start runs, and names nothing that is gone.
+      - name: Check the baseline profile
+        if: steps.prebuilt.outputs.found != 'true'
+        run: python3 -I scripts/perf/check-profile.py app/build/outputs/apk/release/app-universal-release.apk app/build/outputs/mapping/release/mapping.txt app/src/main/baseline-prof.txt
+
       # Anything holding the signing key is deleted before the job can reach a step that
       # uploads output. Workflow files are cleaned up by the runner anyway; this is belt
       # and braces against a future step accidentally archiving the workspace.

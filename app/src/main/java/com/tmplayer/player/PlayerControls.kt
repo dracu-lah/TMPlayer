@@ -1,5 +1,6 @@
 package com.tmplayer.player
 
+import com.tmplayer.ui.theme.DOT_SEPARATOR
 import android.graphics.Color
 import android.os.SystemClock
 import android.text.TextUtils
@@ -21,12 +22,15 @@ import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.ui.DefaultTimeBar
 import androidx.media3.ui.TimeBar
 import com.tmplayer.R
+import com.tmplayer.data.Effects
+import com.tmplayer.data.FormFactor
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.recommendedControlsTimeout
 import com.tmplayer.i18n.L
 import com.tmplayer.i18n.Translator
 import com.tmplayer.ui.components.Haptic
 import com.tmplayer.ui.components.haptic
+import com.tmplayer.ui.theme.Motion
 
 /**
  * The transport overlay in player_controls.xml, given its behaviour.
@@ -149,6 +153,13 @@ class PlayerControls(
         root.findViewById<View>(R.id.control_rotate) to root.findViewById(R.id.label_rotate),
         root.findViewById<View>(R.id.control_lock) to root.findViewById(R.id.label_lock),
     )
+
+    private var scrubAtEnd = false
+
+    private fun atBarEnd(position: Long): Boolean {
+        val length = player()?.duration ?: return false
+        return length > 0 && (position <= 0L || position >= length)
+    }
 
     /** The viewer's haptics setting (Settings, Playback gestures); the activity sets it with the other touch settings. */
     var haptics = true
@@ -412,7 +423,10 @@ class PlayerControls(
             if (isTv || onQuickSpeed?.invoke() != true) onPickSpeed()
         }
         if (!isTv) {
+            // The view's own long press buzz is dropped on some phones, so the app's one plays instead.
+            speedButton.isHapticFeedbackEnabled = false
             speedButton.setOnLongClickListener {
+                onGesture(container, Haptic.LongPress)
                 onPickSpeed()
                 poke()
                 true
@@ -427,7 +441,9 @@ class PlayerControls(
         wire(topShapeButton) { onCycleShape() }
         if (!isTv) {
             for (button in listOf(shapeButton, topShapeButton)) {
+                button.isHapticFeedbackEnabled = false
                 button.setOnLongClickListener {
+                    onGesture(container, Haptic.LongPress)
                     onShapes()
                     poke()
                     true
@@ -493,6 +509,7 @@ class PlayerControls(
                 scrubStartPositionMs = player()?.currentPosition ?: C.TIME_UNSET
                 liveScrubUsed = false
                 if (!isTv) onGesture(timeBar, Haptic.GestureStart)
+                scrubAtEnd = atBarEnd(position)
                 container.removeCallbacks(hide)
                 renderClock(position)
                 preview(position)
@@ -500,6 +517,10 @@ class PlayerControls(
             }
 
             override fun onScrubMove(bar: TimeBar, position: Long) {
+                // One tick as the finger meets either end of the bar.
+                val atEnd = atBarEnd(position)
+                if (!isTv && atEnd && !scrubAtEnd) onGesture(timeBar, Haptic.Tick)
+                scrubAtEnd = atEnd
                 renderClock(position)
                 preview(position)
                 updateLiveScrub(position)
@@ -541,7 +562,7 @@ class PlayerControls(
     var previewsOff = !com.tmplayer.data.Trickplay.ANDROID_PICTURES_SHOWN
 
     private val scrubCard = ScrubPreviewCard(root as android.view.ViewGroup, isTv, { Translator.messages.formatter.clock(it) }) {
-        com.tmplayer.ui.theme.Motion.reduced || !com.tmplayer.ui.theme.systemAnimatorsEnabled(container.context)
+        !container.fullMotion()
     }
 
     /** The card over the bar, for the screenshot fixture and its test. */
@@ -658,7 +679,7 @@ class PlayerControls(
         setPadding(0, (6 * density).toInt(), 0, (6 * density).toInt())
         bareShadow()
         setTextColor(Color.WHITE)
-        textSize = 13f
+        textSize = playerSp(FormFactor.isTv(context), 13f)
         maxLines = 1
         visibility = View.GONE
         accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
@@ -671,8 +692,8 @@ class PlayerControls(
         )
     }
 
-    private fun hintMoves(): Boolean =
-        !com.tmplayer.ui.theme.Motion.reduced && com.tmplayer.ui.theme.systemAnimatorsEnabled(container.context)
+    /** Whether the scrub hint and the focus tip fade: only Off snaps them; only Full grows the hint. */
+    private fun hintFades(): Boolean = container.shownMotion() != Effects.Off
 
     /** [rate] the finger is scrubbing at, or null once it lifts. */
     fun showScrubRate(rate: Float?) {
@@ -680,11 +701,11 @@ class PlayerControls(
         hint.animate().cancel()
         if (rate == null) {
             if (hint.visibility != View.VISIBLE) return
-            if (!hintMoves()) {
+            if (!hintFades()) {
                 hint.visibility = View.GONE
                 return
             }
-            hint.animate().alpha(0f).setDuration(HINT_FADE_MS).withEndAction { hint.visibility = View.GONE }.start()
+            hint.moveTo(Motion.Role.Small, entering = false).alpha(0f).withEndAction { hint.visibility = View.GONE }.start()
             return
         }
         val slowed = FineScrub.hint(rate)
@@ -693,16 +714,16 @@ class PlayerControls(
         val wasShown = hint.visibility == View.VISIBLE
         hint.visibility = View.VISIBLE
         placeScrubHint()
-        if (!hintMoves()) {
+        if (!hintFades()) {
             hint.alpha = 1f
             hint.scaleX = 1f
             hint.scaleY = 1f
             return
         }
         if (!wasShown) hint.alpha = 0f
-        hint.scaleX = if (wasShown) 0.9f else 1f
+        hint.scaleX = if (wasShown) hint.growFrom(0.9f) else 1f
         hint.scaleY = hint.scaleX
-        hint.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(HINT_FADE_MS).start()
+        hint.moveTo(Motion.Role.Small, entering = true).alpha(1f).scaleX(1f).scaleY(1f).start()
         // Its width is known after the next layout, for the centring.
         hint.post { placeScrubHint() }
     }
@@ -752,12 +773,12 @@ class PlayerControls(
         placeTip(anchor)
         // Its width is known after the next layout, for the centring.
         tip.post { if (tipFor === anchor) placeTip(anchor) }
-        if (!hintMoves()) {
+        if (!hintFades()) {
             tip.alpha = 1f
             return
         }
         if (!wasShown) tip.alpha = 0f
-        tip.animate().alpha(1f).setDuration(HINT_FADE_MS).start()
+        tip.moveTo(Motion.Role.Small, entering = true).alpha(1f).start()
     }
 
     private fun hideTip() {
@@ -765,14 +786,17 @@ class PlayerControls(
         tipFor = null
         tip.animate().cancel()
         if (tip.visibility != View.VISIBLE) return
-        if (!hintMoves()) {
+        if (!hintFades()) {
             tip.visibility = View.GONE
             return
         }
-        tip.animate().alpha(0f).setDuration(HINT_FADE_MS).withEndAction { if (tipFor == null) tip.visibility = View.GONE }.start()
+        tip.moveTo(Motion.Role.Small, entering = false).alpha(0f).withEndAction { if (tipFor == null) tip.visibility = View.GONE }.start()
     }
 
-    /** Centred over [anchor], kept inside the frame. */
+    /**
+     * Centred over [anchor], kept inside the frame. For a button of the bottom block it stands over
+     * the whole block: right over the button it covered the start of the time bar.
+     */
     private fun placeTip(anchor: View) {
         val tip = focusTip ?: return
         val at = IntArray(2)
@@ -782,11 +806,19 @@ class PlayerControls(
         val gap = 10 * container.resources.displayMetrics.density
         val maxX = (container.width - tip.width).toFloat().coerceAtLeast(0f)
         tip.translationX = (at[0] - origin[0] + (anchor.width - tip.width) / 2f).coerceIn(0f, maxX)
-        tip.translationY = (at[1] - origin[1] - tip.height - gap).coerceAtLeast(0f)
+        var top = at[1]
+        if (generateSequence(anchor.parent) { it.parent }.any { it === cluster }) {
+            val block = IntArray(2)
+            cluster.getLocationInWindow(block)
+            top = block[1]
+        }
+        tip.translationY = (top - origin[1] - tip.height - gap).coerceAtLeast(0f)
     }
 
     /** A press does its thing and buys the row more time on screen; so does focus landing. */
     private fun wire(button: View, action: () -> Unit) {
+        // The running time is words, which do not sink.
+        if (button !== timeText) button.pressSinks()
         button.setOnClickListener {
             if (!isTv) onTick(button)
             action()
@@ -810,6 +842,9 @@ class PlayerControls(
         wire(root.findViewById(R.id.control_back)) { onBack() }
         val more = root.findViewById<View>(R.id.control_more)
         wire(more) { onMore(more) }
+        // Not through [wire]: setEpisodes gives these their clicks, again and again.
+        centerPrevious.pressSinks()
+        centerNext.pressSinks()
         timesDuration.setOnClickListener {
             showRemaining = !showRemaining
             onRemainingToggled(showRemaining)
@@ -1053,7 +1088,7 @@ class PlayerControls(
         wire(centerPlay) { onTogglePlay(); renderPlayPause(animate = true) }
         centerPlay.nextFocusDownId = R.id.controls_timebar
         timeBar.nextFocusUpId = R.id.center_play_pause
-        // Down from the bar lands on the first button the row has.
+        // Down from the bar lands on Subtitles, past the episode buttons that stand left of it.
         timeBar.nextFocusDownId = R.id.control_subtitles
         val more = root.findViewById<View>(R.id.control_tv_more)
         more.visibility = View.VISIBLE
@@ -1257,7 +1292,9 @@ class PlayerControls(
      * the start over the bar, the second line over the name; on a phone in the top bar beside back,
      * the second line under the name ([titleOnTop]).
      */
-    fun setTitle(name: String, detail: String) {
+    fun setTitle(name: String, detail: String, keepEnd: Boolean = false) {
+        // A name too long for the line is cut in its middle when it ends in the year, which stays.
+        title.ellipsize = if (keepEnd) android.text.TextUtils.TruncateAt.MIDDLE else android.text.TextUtils.TruncateAt.END
         title.text = name
         title.visibility = if (name.isBlank()) View.GONE else View.VISIBLE
         showDetail(detail)
@@ -1395,8 +1432,7 @@ class PlayerControls(
      * The picture shape button carries the shape in force: its glyph (the video inside the
      * screen, cropped, pulled to the edges) and its name ("Picture shape: Crop"). [animate] is a
      * press: the glyph gives a small pop as it changes, so the button answers even before the
-     * shape's name shows over the picture. Reduce motion and the system's animations off keep the
-     * plain swap.
+     * shape's name shows over the picture. Below Full it is the plain swap.
      */
     fun setShape(scale: VideoScale, animate: Boolean = false) {
         val glyph = shapeGlyph(scale)
@@ -1405,15 +1441,12 @@ class PlayerControls(
         shapeButton.setImageResource(glyph)
         describe(shapeButton, L.playerPictureShapeNow(scale.label))
         labelViews[shapeButton]?.text = scale.label
-        if (!animate || !visible || com.tmplayer.ui.theme.Motion.reduced ||
-            !com.tmplayer.ui.theme.systemAnimatorsEnabled(container.context)
-        ) return
+        if (!animate || !visible || !container.fullMotion()) return
         for (button in listOf(shapeButton, topShapeButton)) {
             button.animate().cancel()
             button.scaleX = SHAPE_POP
             button.scaleY = SHAPE_POP
-            button.animate().scaleX(1f).scaleY(1f).setDuration(SHAPE_POP_MS)
-                .setInterpolator(android.view.animation.OvershootInterpolator(2f)).start()
+            button.moveTo(Motion.Role.Small, entering = true).scaleX(1f).scaleY(1f).start()
         }
     }
 
@@ -1441,10 +1474,11 @@ class PlayerControls(
             lastRowButton = null
             // Cancels a fade out still running, and the GONE at its end with it.
             container.animate().cancel()
+            val gone = container.visibility != View.VISIBLE
             container.visibility = View.VISIBLE
-            container.animate().alpha(1f).setDuration(FADE_IN_MS).start()
+            container.moveTo(Motion.Role.Part, entering = true).alpha(1f).start()
             glass.start()
-            slideEdges(showing = true)
+            slideEdges(showing = true, fromRest = gone)
             onVisibility(true)
             renderPlayPause()
             renderProgress()
@@ -1615,7 +1649,7 @@ class PlayerControls(
         // A row put away (by Back) with the reader on one of its parts may send no focus cleared
         // from a gone view: without this every later show would stay up for good (PB-11).
         readerFocusInRow = false
-        container.animate().alpha(0f).setDuration(FADE_MS)
+        container.moveTo(Motion.Role.Part, entering = false).alpha(0f)
             .withEndAction { if (!shown) container.visibility = View.GONE }
             .start()
         slideEdges(showing = false)
@@ -1630,12 +1664,9 @@ class PlayerControls(
      * less their own translation. A television (the remote is already on the bar), Reduce motion
      * and the system's animations off keep the plain fade.
      */
-    private fun slideEdges(showing: Boolean) {
-        if (isTv || com.tmplayer.ui.theme.Motion.reduced || !com.tmplayer.ui.theme.systemAnimatorsEnabled(container.context)) return
+    private fun slideEdges(showing: Boolean, fromRest: Boolean = false) {
+        if (isTv || !container.fullMotion()) return
         val travel = SLIDE_DP * container.resources.displayMetrics.density
-        // Motion.Standard's curve, as the Compose screens ease.
-        val ease = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
-        val duration = if (showing) FADE_IN_MS else FADE_MS
         val edges = buildList {
             add(topBar to -travel)
             val row = cluster as? android.view.ViewGroup
@@ -1643,8 +1674,9 @@ class PlayerControls(
         }
         for ((view, from) in edges) {
             view.animate().cancel()
-            if (showing) view.translationY = from
-            view.animate().translationY(if (showing) 0f else from).setDuration(duration).setInterpolator(ease).start()
+            // Turned round halfway, the edge goes on from where it is.
+            if (showing && fromRest) view.translationY = from
+            view.moveTo(Motion.Role.Part, entering = showing).translationY(if (showing) 0f else from).start()
         }
     }
 
@@ -1925,7 +1957,7 @@ class PlayerControls(
     /** The repeat's mark after the time, with the separator the player's other readouts use. */
     private fun loopBadge(): String {
         val marked = loop ?: return ""
-        return "  ·  " + if (marked.complete) L.playerLoopBadge else L.playerLoopBadgeStart
+        return DOT_SEPARATOR + if (marked.complete) L.playerLoopBadge else L.playerLoopBadgeStart
     }
 
     /**
@@ -1967,11 +1999,7 @@ class PlayerControls(
         /** When, after a press that stays on the row, the remote is checked to still be on its button. */
         val HOLD_FOCUS_CHECKS_MS = longArrayOf(0L, 150L, 400L, 900L)
 
-        /** Nuvio's figure, and Netflix's: long enough to read as calm, short enough to feel live. */
-        const val FADE_MS = 200L
 
-        /** The row arrives a touch slower than it leaves, so it settles in rather than pops. */
-        const val FADE_IN_MS = 250L
 
         /** How far the top bar and the row at the foot travel as they fade in and out, in dp. */
         const val SLIDE_DP = 10f
@@ -1988,7 +2016,6 @@ class PlayerControls(
         /** How long after a resume the player's own answers to it still count as the resume. */
         const val RESUME_ECHO_MS = 500L
 
-        private const val HINT_FADE_MS = 160L
 
         /** Twice a second: faster than the eye needs on a scrub bar this size. */
         const val TICK_MS = 500L
@@ -2045,7 +2072,6 @@ class PlayerControls(
 
         /** Where the picture shape glyph starts its pop from, and how long the pop takes. */
         const val SHAPE_POP = 0.82f
-        const val SHAPE_POP_MS = 220L
 
         /** About as much of a chapter's name as fits beside the times on a phone held upright. */
         const val CHAPTER_CHARS = 34

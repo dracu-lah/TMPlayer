@@ -1,8 +1,6 @@
 package com.tmplayer.ui.sponsor
 
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -56,6 +54,7 @@ import com.tmplayer.ui.components.PhoneSheet
 import com.tmplayer.ui.components.rememberActionToast
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.nav.BackHandler
+import com.tmplayer.ui.openWeb
 import com.tmplayer.ui.settings.findActivity
 import com.tmplayer.ui.update.openLink
 
@@ -213,7 +212,7 @@ internal fun SponsorLayer(host: SponsorHost, tv: Boolean = false) {
             )
         } else {
             // A swipe or a tap outside puts the ask off; the Back button first walks a step back.
-            PhoneSheet(onDismissRequest = host::putOff) {
+            PhoneSheet(onDismissRequest = host::putOff, closeButton = false) {
                 BackHandler(enabled = ask.step != SponsorStep.Intro) { host.back() }
                 SponsorSheet(
                     way = way,
@@ -260,7 +259,7 @@ internal fun SponsorLayer(host: SponsorHost, tv: Boolean = false) {
                 form = DeviceForm.Tv,
             )
         } else {
-            PhoneSheet(onDismissRequest = done) {
+            PhoneSheet(onDismissRequest = done, closeButton = false) {
                 SponsorThanks(
                     start = thanks,
                     onSupported = host::supported,
@@ -292,10 +291,7 @@ internal fun sponsor(context: Context, host: SponsorHost, place: SponsorPlace, n
         return
     }
     host.tapped(place)
-    val opened = runCatching {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }.isSuccess
-    if (opened) {
+    if (openWeb(context, link)) {
         host.linkedOut()
     } else {
         host.dismiss()

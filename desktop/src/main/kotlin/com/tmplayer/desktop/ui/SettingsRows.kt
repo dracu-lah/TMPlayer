@@ -1,5 +1,8 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.ui.components.glideSegmentColors
+import com.tmplayer.ui.components.glideSegments
+import com.tmplayer.ui.components.glideSlot
 import com.tmplayer.ui.settings.seekable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,7 +31,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -73,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.tmplayer.ui.components.SettingIconChip
 import com.tmplayer.ui.components.SettingTile
+import com.tmplayer.ui.components.TmSwitch
 import com.tmplayer.ui.components.PressOutlinedButton
 import com.tmplayer.ui.components.PressIconButton
 import com.tmplayer.ui.i18n.LocalStrings
@@ -178,6 +181,8 @@ internal fun Setting(
     /** The service the row is about: its badge takes the icon chip's place (HX93). */
     service: com.tmplayer.ui.components.Service? = null,
     selected: Boolean = false,
+    /** The selected fill is drawn by the list's gliding mark ([com.tmplayer.ui.components.glideMark]), not the row. */
+    marked: Boolean = false,
     detailMaxLines: Int = Int.MAX_VALUE,
     control: @Composable () -> Unit,
 ) {
@@ -185,6 +190,7 @@ internal fun Setting(
     val shape = RoundedCornerShape(Corner.Medium)
     val target = when {
         onClick == null -> Modifier
+        // no-press: desktop row: hover and ripple are the recipe
         toggled != null -> Modifier.toggleable(
             value = toggled,
             interactionSource = interactions,
@@ -192,6 +198,7 @@ internal fun Setting(
             role = Role.Switch,
             onValueChange = { onClick() },
         )
+        // no-press: desktop row: hover and ripple are the recipe
         else -> Modifier.clickable(interactionSource = interactions, indication = null, role = Role.Button, onClick = onClick)
     }
     Box(
@@ -202,7 +209,7 @@ internal fun Setting(
             .fillMaxWidth()
             .padding(ROW_GAP)
             .clip(shape)
-            .then(if (onClick != null || selected) Modifier.rowStates(interactions, shape, selected) else Modifier)
+            .then(if (onClick != null || selected) Modifier.rowStates(interactions, shape, selected, marked) else Modifier)
             .then(target)
             .then(if (selected) Modifier.semantics { this.selected = true } else Modifier)
             .heightIn(min = 48.dp)
@@ -231,11 +238,13 @@ internal fun Setting(
 
 /** Hover, press, the open page and the keyboard's ring, on a row's own rounded shape. */
 @Composable
-internal fun Modifier.rowStates(interactions: MutableInteractionSource, shape: Shape, selected: Boolean): Modifier {
+internal fun Modifier.rowStates(interactions: MutableInteractionSource, shape: Shape, selected: Boolean, marked: Boolean = false): Modifier {
     val hovered by interactions.collectIsHoveredAsState()
     val pressed by interactions.collectIsPressedAsState()
     val ring = keyboardFocused(interactions)
     val fill = when {
+        // The resting fill is the mark's; only hover and press add to it here.
+        selected && marked -> Tone.accent.copy(alpha = if (pressed) 0.09f else if (hovered) 0.05f else 0f)
         selected -> Tone.accent.copy(alpha = if (pressed) 0.20f else if (hovered) 0.16f else 0.12f)
         pressed -> Tone.text.copy(alpha = 0.10f)
         hovered || ring -> Tone.text.copy(alpha = 0.06f)
@@ -371,14 +380,15 @@ internal fun Toggle(
     onChange: (Boolean) -> Unit,
 ) {
     Setting(title, detail, modifier = modifier, icon = icon, service = service, onClick = { if (enabled) onChange(!checked) }, toggled = checked) {
-        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+        TmSwitch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
 
 /** A few short choices side by side, as the theme row has them; each segment takes the ring. */
 @Composable
 internal fun <T> Segments(choices: List<T>, selected: T, label: @Composable (T) -> String, onPick: (T) -> Unit) {
-    SingleChoiceSegmentedButtonRow {
+    val mark = remember { com.tmplayer.ui.components.GlideMark() }
+    SingleChoiceSegmentedButtonRow(Modifier.glideSegments(mark)) {
         choices.forEachIndexed { index, choice ->
             val interactions = remember { MutableInteractionSource() }
             val shape = SegmentedButtonDefaults.itemShape(index, choices.size)
@@ -387,7 +397,8 @@ internal fun <T> Segments(choices: List<T>, selected: T, label: @Composable (T) 
                 onClick = { onPick(choice) },
                 shape = shape,
                 interactionSource = interactions,
-                modifier = Modifier.keyboardRing(interactions, shape),
+                modifier = Modifier.glideSlot(mark, selected == choice).keyboardRing(interactions, shape),
+                colors = glideSegmentColors(),
             ) { Text(label(choice), maxLines = 1) }
         }
     }
@@ -458,7 +469,7 @@ internal enum class SettingsPart {
 internal val SETTING_INSET = 16.dp
 
 /** The room round a row's own rounded shape inside the card, where the hover fill stops. */
-private val ROW_GAP = 4.dp
+internal val ROW_GAP = 4.dp
 
 /** The keyboard's ring. */
 private val RING = 2.dp
@@ -481,6 +492,8 @@ private const val CLICK_FOCUS_NANOS = 300_000_000L
 internal fun SettingsColumn(
     modifier: Modifier = Modifier,
     dividerStart: Dp = 0.dp,
+    /** Drawn over the cards and under the rows: a gliding mark. */
+    marks: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     val cards = remember { mutableStateOf(emptyList<SettingsCard>()) }
@@ -515,7 +528,7 @@ internal fun SettingsColumn(
                     )
                 }
             }
-        },
+        }.then(marks),
     ) { measurables, constraints ->
         val width = constraints.maxWidth
         val placeables = measurables.map {

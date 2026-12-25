@@ -9,6 +9,7 @@ import { test } from 'node:test'
 import {
     MAX_READ_BYTES,
     apply,
+    clamped,
     decode,
     emptyDoc,
     encode,
@@ -105,7 +106,7 @@ test('a hundred seeded pairs: the merge and what it changes are the apps\' (core
         const theirs = await read(b64(c.merged), file.account)
         const mine = merge(a, b, file.now)
         assert.deepEqual(toJson(mine), toJson(theirs), `case ${i} merged`)
-        assert.deepEqual(summary(apply(a, mine)), c.apply, `case ${i} apply`)
+        assert.deepEqual(summary(apply(clamped(a, file.now), mine)), c.apply, `case ${i} apply`)
         // The algebra the apps test: the order the files are read in does not matter, nor reading one twice.
         assert.deepEqual(toJson(merge(b, a, file.now)), toJson(mine), `case ${i} commutative`)
         assert.deepEqual(toJson(merge(mine, mine, file.now)), toJson(mine), `case ${i} idempotent`)
@@ -275,4 +276,34 @@ test('random shapes never throw in reading, merging or applying', async () => {
         assert.doesNotThrow(() => apply(r.doc, merge(r.doc, emptyDoc(ACCOUNT), 1_800_000_000_000)))
         await encode(r.doc)
     }
+})
+
+// ---- gone means gone (core's GoneMeansGoneTest) ------------------------------------------------
+
+function placed(updatedAt: number) {
+    const d = emptyDoc(777)
+    d.resume.push({ chat: -100, msg: 5, file: 1, title: 'V', chatTitle: '', size: 0, durationSec: 2700, positionMs: 2_376_000, durationMs: 2_700_000, updatedAt })
+    return d
+}
+
+test('a removal holds against a clock 2 h and 48 h ahead, both ways round and twice', () => {
+    const now = 1_800_000_000_000
+    for (const hours of [2, 48]) {
+        const ahead = now + hours * 3_600_000
+        const mine = emptyDoc(777)
+        mine.removed.push({ list: 'resume', key: '-100_5', at: Math.min(ahead + 1, now + 24 * 3_600_000) })
+        const once = merge(placed(ahead), mine, now)
+        assert.deepEqual(once.resume, [], `${hours} h`)
+        assert.deepEqual(merge(mine, placed(ahead), now), once)
+        assert.deepEqual(merge(once, placed(ahead), now).resume, [])
+    }
+})
+
+test('a place under a newer mark is not taken in, and leaves the device that holds it', () => {
+    const now = 1_800_000_000_000
+    const marked = emptyDoc(777)
+    marked.watched.push({ chat: -100, msg: 5, file: 1, title: 'V', chatTitle: '', size: 0, durationSec: 2700, watchedAt: now - 500, manual: true })
+    const merged = merge(placed(now - 1000), marked, now)
+    assert.equal(apply(placed(now - 1000), merged).resumeOut.size, 1)
+    assert.equal(apply(marked, merged).resumeIn.length, 0)
 })

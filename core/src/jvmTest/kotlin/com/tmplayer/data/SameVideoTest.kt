@@ -39,6 +39,22 @@ class SameVideoTest {
         caption = caption,
     )
 
+    @Test
+    fun `two hundred files under one name group by part, each name read once`() {
+        // The part is in the caption: in the file name it would make the files the pieces of one video.
+        val files = (0 until 200).map { video("Night.Lantern.2022.mkv", duration = 3_600, caption = "${it % 4 + 1} of 4") }
+        val before = SameVideo.partReads
+
+        val videos = SameVideo.group(files, emptyMap())
+
+        val reads = SameVideo.partReads - before
+        assertTrue("$reads reads for ${files.size} files", reads in 1..files.size)
+        assertEquals(
+            (1..4).map { part -> files.filter { it.caption == "$part of 4" }.map { it.id }.toSet() }.toSet(),
+            videos.map { members -> members.map { it.id }.toSet() }.toSet(),
+        )
+    }
+
     private fun tiles(items: List<MediaItem>, corrections: Map<String, VideoCorrection> = emptyMap()) =
         SeriesShelf.arrange(items, corrections).map { entry ->
             when (entry) {

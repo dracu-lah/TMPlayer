@@ -40,7 +40,12 @@ data class MediaFacts(
     enum class Track { DualAudio, MultiAudio, Subtitles }
 
     companion object {
-        fun of(item: MediaItem): MediaFacts = read(item.fileName, item.width, item.height)
+        fun of(item: MediaItem): MediaFacts {
+            val facts = read(item.fileName, item.width, item.height)
+            // Where the decoded picture or the words overrule the stated size, its figures go with it.
+            val picture = QualityRead.pictureOf(item) ?: return facts
+            return if (picture == resolutionOf(item.width, item.height)) facts else facts.copy(resolution = picture, pixels = null)
+        }
 
         fun read(fileName: String, width: Int = 0, height: Int = 0): MediaFacts {
             val name = fileName.lowercase()

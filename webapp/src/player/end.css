@@ -16,7 +16,7 @@
   color: #fff; font: inherit; font-size: 0.9375rem; font-weight: 500; cursor: pointer;
 }
 .pc-end-actions button.primary { background: #2aabee; border-color: transparent; color: #0b1a24; }
-.pc-end-actions button:hover { filter: brightness(1.12); }
+@media (hover: hover) { .pc-end-actions button:hover { filter: brightness(1.12); } }
 .pc-end-actions button:focus-visible, .pc-end .card:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .pc-end-row h3 { margin: 0 0 8px; font-size: 1.125rem; line-height: 1.5rem; font-weight: 600; }
 .pc-end .card-name { color: #fff; }

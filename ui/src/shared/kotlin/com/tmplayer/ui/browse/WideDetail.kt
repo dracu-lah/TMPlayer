@@ -1,5 +1,7 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -66,6 +68,7 @@ import com.tmplayer.online.OnlineMetadata
 import com.tmplayer.ui.components.BackdropSource
 import com.tmplayer.data.DeviceForm
 import com.tmplayer.ui.components.deviceForm
+import com.tmplayer.ui.components.fadingFill
 import com.tmplayer.ui.components.IconTip
 import com.tmplayer.ui.components.SwapIcon
 import com.tmplayer.ui.components.TipSide
@@ -151,7 +154,7 @@ fun WideDetailPanel(
     // The picture the viewer chose for this video ("Fix this video"), over any online poster.
     val ownPoster = rememberOwnPosterUrl(item)
     val source = remember(item.id, art, cover, meta?.wideUrl, meta?.posterUrl, ownPoster) {
-        BackdropSource(art.miniThumbnail, art.thumbnailFileId, cover, meta?.wideUrl, ownPoster ?: meta?.posterUrl, gated = art)
+        BackdropSource(art.miniThumbnail, art.thumbnailFileId, cover, meta?.wideUrl, ownPoster ?: meta?.posterUrl, gated = art, largeFileId = art.largeCoverFileId)
     }
     val facts = remember(item) { MediaFacts.of(item) }
     val online = OnlineMetadata.current
@@ -190,7 +193,7 @@ fun WideDetailPanel(
             null
         }
     }
-    val bar = actionBarModel(rows, episodesRow, trailerRow, unmatched)
+    val bar = actionBarModel(rows, episodesRow, trailerRow?.takeIf { !it.placeholder || extrasComing }, unmatched)
     // Why there is no poster, in one line with the action that fixes it (TS); it replaced the "turn on" button.
     val posterWhy = rememberPosterWhy(item, matched = meta != null, settled = metaState.settled)
 
@@ -241,7 +244,7 @@ fun WideDetailPanel(
                     )
                 } else {
                     listOfNotNull(
-                        (parsed.year ?: matchYear.takeIf { yearInFacts })?.let { Fact(it.toString()) },
+                        (item.titleYear ?: parsed.year ?: matchYear.takeIf { yearInFacts })?.let { Fact(it.toString()) },
                         item.durationSec.takeIf { it > 0 }?.let { Fact(s.formatter.duration(it.toLong())) },
                         item.sizeBytes.takeIf { it > 0 && item.versions.size <= 1 }?.let { Fact(com.tmplayer.data.SplitPieces.sizeFact(item, s.formatter.size(it))) },
                         chatTitle.takeIf { it.isNotBlank() }?.let { Fact(it) },
@@ -275,40 +278,47 @@ fun WideDetailPanel(
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                 )
             }
-            Row(
-                Modifier.padding(top = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                primary?.let {
+            var moreOpen by remember { mutableStateOf(false) }
+            val moreFocus = remember { FocusRequester() }
+            // Not state: it is only read as the sheet opens.
+            val dropped = remember { arrayListOf<DetailRow>() }
+            primary?.let { play ->
+                MoreFocusReturn(moreOpen, moreFocus)
+                val playLabel = detailPrimaryLabel(play, watched, finished, s)
+                OneActionRow(
+                    playLabel = playLabel,
+                    playShort = if (play.action == DetailAction.Resume) s.commonResume else s.commonPlay,
+                    download = bar.download,
+                    cancel = bar.cancel,
+                    trailer = bar.trailer,
+                    watchLater = bar.watchLater,
+                    watched = bar.watched,
+                    moreAlways = bar.hasMore,
+                    moreFocus = moreFocus,
+                    onDropped = { gone -> dropped.clear(); dropped.addAll(gone) },
+                    onMore = { moreOpen = true },
+                    spread = false,
+                    height = HERO_LARGE_HEIGHT,
+                    modifier = Modifier.padding(top = 10.dp).playRowEdge(),
+                ) { playModifier, label ->
                     HeroPill(
-                        detailPrimaryLabel(it, watched, finished, s),
-                        it.icon,
-                        it.onSelect,
+                        label,
+                        play.icon,
+                        play.onSelect,
+                        modifier = playModifier.then(if (label.isEmpty()) Modifier.semantics { contentDescription = playLabel } else Modifier),
                         focusRequester = firstAction,
                         large = true,
                     )
                 }
-                bar.download?.let { dl ->
-                    SecondaryRoundIconButton(
-                        label = dl.label,
-                        icon = dl.roundIcon,
-                        onClick = dl.onSelect,
-                        detail = dl.detail,
-                        progress = dl.progress,
-                        enabled = dl.enabled,
-                        on = dl.on,
-                    )
-                }
             }
-            DetailActionBar(
-                model = bar,
-                title = headingOf(item, meta),
-                extrasWaiting = extrasComing,
-                modifier = Modifier.widthIn(max = WIDE_BAR_MAX),
-                align = Alignment.Start,
-                fileDetails = { DetailFacts(item, facts, s, overview = null, showSynopsis = false, noBadges = true) },
-            )
+            if (moreOpen) {
+                DetailMoreSheet(
+                    title = headingOf(item, meta),
+                    rows = dropped + bar.more,
+                    onDismiss = { moreOpen = false },
+                    fileDetails = { DetailFacts(item, facts, s, overview = null, showSynopsis = false, noBadges = true) },
+                )
+            }
             trailers.unopened?.let { TrailerQr(it, Modifier.padding(vertical = 4.dp)) }
         }
         val overviewBlock: @Composable () -> Unit = {
@@ -329,8 +339,9 @@ fun WideDetailPanel(
                 }
             }
         }
+        val versioned = rememberChatVersions(item)
         val copiesBlock: @Composable () -> Unit = {
-            Versions(item, onPickCopy, chatTitle, copyStarted)
+            Versions(versioned, onPickCopy, chatTitle, copyStarted)
             TelegramQualityLine(item)
             DetailBookmarks(bookmarks, onOpenBookmark)
         }
@@ -512,16 +523,12 @@ internal fun WideIconAction(
         return
     }
     val rest = if (on) Tone.selectedFill else Tone.surfaceHigh
-    val fill by androidx.compose.animation.animateColorAsState(
-        when {
+    val fill = when {
             focused && destructive -> Danger
             focused -> com.tmplayer.ui.theme.focusFillOver(rest)
             hovered && enabled -> Tone.hoverOverlay.compositeOver(rest)
             else -> rest
-        },
-        com.tmplayer.ui.theme.Motion.standard(com.tmplayer.ui.theme.Motion.Fast),
-        label = "wideActionFill",
-    )
+        }
     val ink = when {
         focused -> Tone.onFocusFill
         !enabled -> Tone.muted
@@ -545,7 +552,7 @@ internal fun WideIconAction(
                     .size(WIDE_ACTION)
                     .downloadRing(progress)
                     .clip(CircleShape)
-                    .background(fill)
+                    .fadingFill(fill, CircleShape)
                     .border(1.dp, if (focused || on) Color.Transparent else Tone.buttonEdge, CircleShape)
                     .clickable(interactionSource = interactions, indication = if (enabled) LocalIndication.current else null, onClick = if (enabled) onClick else ({}))
                     .semantics {

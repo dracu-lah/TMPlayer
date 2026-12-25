@@ -6,16 +6,23 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
@@ -38,9 +45,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * WP-14: every hold-only video action is one OK away on the television's details page: the round
- * Download beside Play, the bar under it (Watch later, Watched, Trailer or Share, More) and the
- * rest in the More dialog. The check is that the remote reaches each and that OK runs its action.
+ * DR-1: the television's details page keeps Play, Download, Trailer, Watch later, Watched and More
+ * on one row; the rest is in the More dialog. The check is that the remote walks it, stays put
+ * through a change of state and that OK runs each action.
  */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -55,10 +62,26 @@ class TvDetailRowTest {
     @get:Rule
     val drain = DrainMainLooperRule()
 
+    @get:Rule
+    val dir = org.junit.rules.TemporaryFolder()
+
+    private var metadata: com.tmplayer.online.OnlineMetadata? = null
+
+    /**
+     * No lookups unless a test brings its own: with a TMDB key in local.properties the app's real one
+     * holds a trailer's place in the row while it waits on the network.
+     */
+    @org.junit.Before
+    fun noLookups() {
+        metadata = com.tmplayer.online.OnlineMetadata.current
+        com.tmplayer.online.OnlineMetadata.current = null
+    }
+
     @After
     fun tearDown() {
         FormFactor.override(false)
         Motion.reduced = false
+        com.tmplayer.online.OnlineMetadata.current = metadata
     }
 
     private val clip = MediaItem(
@@ -127,65 +150,238 @@ class TvDetailRowTest {
         rule.waitForIdle()
     }
 
+    private fun rows(download: String = "Download", on: Boolean = false) = listOf(
+        row(DetailAction.Play, "Play"),
+        DetailRow(DetailAction.MarkWatched, "Watched", com.tmplayer.ui.icons.TmIcons.Check, onSelect = { ran += DetailAction.MarkWatched },
+            stateIcon = com.tmplayer.ui.icons.TmIcons.Check.takeIf { on }),
+        row(DetailAction.AddWatchLater, "Later"),
+        row(DetailAction.AddToList, "List"),
+        row(DetailAction.Download, download),
+    )
+
+    private val order = listOf("Download", "AddWatchLater", "MarkWatched", "more-overflow")
+        .map { name ->
+            PRIORITY_ACTION_TAG_PREFIX + when (name) {
+                "Download" -> DetailAction.Download.toString()
+                "AddWatchLater" -> DetailAction.AddWatchLater.toString()
+                "MarkWatched" -> DetailAction.MarkWatched.toString()
+                else -> name
+            }
+        }
+
+    private fun bounds(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+
     @Test
-    fun `Right from Play reaches Download, Down reaches the bar, and More reaches Add to a list, OK running each`() {
+    fun `the whole row is walked with Left and Right, stops at its ends and OK runs each`() {
         FormFactor.override(true)
         Motion.reduced = true
-        val rows = listOf(
-            row(DetailAction.Play, "Play"),
-            row(DetailAction.MarkWatched, "Watched"),
-            row(DetailAction.AddToList, "List"),
-            row(DetailAction.Download, "Download"),
-        )
+        var shown by mutableStateOf(rows())
         rule.setContent {
             TMPlayerTheme {
                 CompositionLocalProvider(LocalSeriesWatch provides SeriesWatch.None) {
                     Box(Modifier.fillMaxSize().background(Tone.background)) {
-                        MediaDetailScreen(clip, "Clips", null, false, rows, onClose = {})
+                        MediaDetailScreen(clip, "Clips", null, false, shown, onClose = {})
                     }
                 }
             }
         }
-        val viewRoot = rule.activity.window.decorView.parent
-        org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(
-            viewRoot, "ensureTouchMode",
-            org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, false),
-        )
-        org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any>(
-            viewRoot, "windowFocusChanged",
-            org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, true),
-        )
-        rule.waitForIdle()
-        // The page holds its first frame up to 200 ms for the caches (rememberFirstPaint): past it the actions are there.
+        enterRemoteMode()
         rule.mainClock.advanceTimeBy(500)
         rule.waitForIdle()
 
-        rule.onNode(named("Play")).requestFocus()
-        rule.onNode(named("Play")).assertIsFocused()
-        // Right from Play reaches the round Download beside it (and stays in the row, never the top bar).
+        // One row: Play and every button on one top and one height, evenly spaced, inside the margins.
+        val all = listOf(bounds(PLAY_PILL_TAG)) + order.map(::bounds)
+        all.forEach {
+            assertEquals(all[0].top, it.top, 1f)
+            assertEquals(all[0].height, it.height, 1f)
+        }
+        all.zipWithNext { a, b -> assertEquals(all[1].left - all[0].right, b.left - a.right, 1f) }
+        val density = rule.activity.resources.displayMetrics.density
+        assertTrue(all.last().right <= (960 - 48) * density + 1f)
+        assertEquals(48f * density, all[0].height, 1f)
+
+        rule.onNodeWithTag(PLAY_PILL_TAG).assertIsFocused()
+        press(Key.DirectionLeft)
+        rule.onNodeWithTag(PLAY_PILL_TAG).assertIsFocused()
+        order.forEach { tag ->
+            press(Key.DirectionRight)
+            assertEquals(tag, focusedTag())
+        }
         press(Key.DirectionRight)
-        assertEquals("Download", focusedDescription())
+        assertEquals(order.last(), focusedTag())
+        order.reversed().drop(1).forEach { tag ->
+            press(Key.DirectionLeft)
+            assertEquals(tag, focusedTag())
+        }
+        // Download: OK runs it, and a change of its state keeps the remote on it.
         press(Key.DirectionCenter)
         assertEquals(DetailAction.Download, ran.last())
-        press(Key.DirectionLeft)
-        rule.onNode(named("Play")).assertIsFocused()
-        // Down reaches the bar under Play: Watched in the middle, More at its end.
-        press(Key.DirectionDown)
-        // Which of the two the search picks first depends on the label widths (a runner's fonts
-        // differ), so Down must land in the bar and Left from More must reach Watched.
-        assertTrue(focusedTag().orEmpty().startsWith(PRIORITY_ACTION_TAG_PREFIX))
-        if (focusedTag() == PRIORITY_ACTION_TAG_PREFIX + "more-overflow") press(Key.DirectionLeft)
-        assertEquals(PRIORITY_ACTION_TAG_PREFIX + "MarkWatched", focusedTag())
-        press(Key.DirectionCenter)
-        assertEquals(DetailAction.MarkWatched, ran.last())
+        shown = rows(download = "Cancel", on = true)
+        rule.waitForIdle()
+        assertEquals(order[0], focusedTag())
+        // Up and Down leave the row, and coming back lands on the button left.
         press(Key.DirectionRight)
-        assertEquals(PRIORITY_ACTION_TAG_PREFIX + "more-overflow", focusedTag())
-        // OK opens More on its first line (Add to list), and OK there runs it.
-        press(Key.DirectionCenter)
+        press(Key.DirectionUp)
+        press(Key.DirectionDown)
+        assertEquals(order[1], focusedTag())
+        // OK held: the key's repeats press nothing under the sheet More opens.
+        press(Key.DirectionRight)
+        press(Key.DirectionRight)
+        assertEquals(order.last(), focusedTag())
+        ran.clear()
+        rule.onAllNodes(isRoot())[0].performKeyInput {
+            keyDown(Key.DirectionCenter)
+            advanceEventTime(2_000)
+            keyUp(Key.DirectionCenter)
+        }
+        rule.waitForIdle()
         remoteMode()
+        assertEquals(emptyList<DetailAction>(), ran)
+        // More opens on its first line, which OK runs; the remote comes back to More.
         pressInNewestWindow(android.view.KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(DetailAction.AddToList, ran.last())
-        assertEquals(listOf(DetailAction.Download, DetailAction.MarkWatched, DetailAction.AddToList), ran.toList())
+        remoteMode()
+        rule.mainClock.advanceTimeBy(500)
+        rule.waitForIdle()
+        assertEquals(order.last(), focusedTag())
+    }
+
+    @Test
+    fun `downloading, downloaded offline, protected and Malayalam all keep one row inside the margins`() {
+        FormFactor.override(true)
+        Motion.reduced = true
+        var state by mutableStateOf<Pair<DetailAction?, String>>(DetailAction.CancelDownload to "en")
+        rule.setContent {
+            TMPlayerTheme {
+                val s = com.tmplayer.i18n.Translator.load(state.second)
+                CompositionLocalProvider(LocalSeriesWatch provides SeriesWatch.None, com.tmplayer.ui.i18n.LocalStrings provides s) {
+                    Box(Modifier.fillMaxSize().background(Tone.background)) {
+                        val rows = listOf(
+                            row(DetailAction.Play, s.commonPlay),
+                            row(DetailAction.MarkWatched, s.gridMarkWatched),
+                            row(DetailAction.AddWatchLater, s.detailWatchLaterAdd),
+                            row(DetailAction.AddToList, s.listsAddTo),
+                        ) + listOfNotNull(state.first?.let { tvDownloadRow(it, s) })
+                        MediaDetailScreen(clip.copy(canBeSaved = state.first != null), "Clips", null, false, rows, onClose = {})
+                    }
+                }
+            }
+        }
+        enterRemoteMode()
+        val density = rule.activity.resources.displayMetrics.density
+        listOf(
+            DetailAction.CancelDownload to "en",
+            DetailAction.InDownloads to "en",
+            null to "en",
+            DetailAction.Download to "ml",
+        ).forEach { next ->
+            state = next
+            rule.mainClock.advanceTimeBy(500)
+            rule.waitForIdle()
+            val tags = if (next.first == null) order.drop(1) else order
+            val all = listOf(bounds(PLAY_PILL_TAG)) + tags.map(::bounds)
+            all.forEach {
+                assertEquals("$next", all[0].top, it.top, 1f)
+                assertEquals("$next", 48f * density, it.height, 1f)
+            }
+            assertTrue("$next", all.last().right <= (960 - 48) * density + 1f)
+            if (next.first == null) rule.onNodeWithTag(order[0]).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun `a watched video keeps Watched a pill like its neighbours, Play again and Trailer beside it`() {
+        FormFactor.override(true)
+        Motion.reduced = true
+        val before = com.tmplayer.online.OnlineMetadata.current
+        try {
+            com.tmplayer.online.OnlineMetadata.current = com.tmplayer.online.OnlineMetadata(
+                buildKey = "test-key",
+                store = com.tmplayer.online.MetadataStore(dir.newFile()),
+                cache = com.tmplayer.online.MetadataCache(dir.newFolder()),
+                appVersion = "test",
+                http = tvDetailTmdb(trailerKnown = true),
+            )
+            val item = clip.copy(title = "Meadow.Morning.2008.1080p.mkv", fileName = "Meadow.Morning.2008.1080p.mkv", durationSec = 5_400)
+            val watched = listOf(
+                row(DetailAction.Play, L.commonPlay),
+                DetailRow(DetailAction.MarkUnwatched, L.gridMarkUnwatched, com.tmplayer.ui.icons.TmIcons.Close, onSelect = {},
+                    stateIcon = com.tmplayer.ui.icons.TmIcons.Check),
+                row(DetailAction.AddWatchLater, L.detailWatchLaterAdd),
+                row(DetailAction.AddToList, L.listsAddTo),
+                row(DetailAction.InDownloads, L.detailRoundDownloaded),
+            )
+            rule.setContent {
+                TMPlayerTheme {
+                    // A little over the default size stands for the Mi TV's wider letters, where the row overflowed.
+                    val density = androidx.compose.ui.platform.LocalDensity.current
+                    CompositionLocalProvider(
+                        LocalSeriesWatch provides SeriesWatch.None,
+                        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, 1.1f),
+                    ) {
+                        Box(Modifier.fillMaxSize().background(Tone.background)) {
+                            MediaDetailScreen(item, "Clips", null, true, watched, onClose = {})
+                        }
+                    }
+                }
+            }
+            enterRemoteMode()
+            val trailer = PRIORITY_ACTION_TAG_PREFIX + "trailer"
+            rule.waitUntil(20_000) { rule.onAllNodesWithTag(trailer).fetchSemanticsNodes().isNotEmpty() }
+            rule.mainClock.advanceTimeBy(2_000)
+            rule.waitForIdle()
+            val density = rule.activity.resources.displayMetrics.density
+            listOf(order[0], trailer, order[1], order[2], order[3]).forEach { tag ->
+                val button = bounds(tag)
+                assertEquals(tag, 48f * density, button.height, 1f)
+                assertTrue("$tag is round: $button", button.width > button.height * 1.3f)
+            }
+            assertTrue(bounds(order[3]).right <= (960 - 48) * density + 1f)
+            val file = java.io.File("../build/device-test/review/detail-row", "tv-watched.png").absoluteFile
+            file.parentFile?.mkdirs()
+            val bitmap = rule.onAllNodes(isRoot())[0].captureToImage().asAndroidBitmap()
+            file.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        } finally {
+            com.tmplayer.online.OnlineMetadata.current = before
+        }
+    }
+
+    @Test
+    fun `the actions and the versions stand where the design puts them`() {
+        FormFactor.override(true)
+        Motion.reduced = true
+        val before = com.tmplayer.online.OnlineMetadata.current
+        try {
+            com.tmplayer.online.OnlineMetadata.current = com.tmplayer.online.OnlineMetadata(
+                buildKey = "test-key",
+                store = com.tmplayer.online.MetadataStore(dir.newFile()),
+                cache = com.tmplayer.online.MetadataCache(dir.newFolder()),
+                appVersion = "test",
+                http = tvDetailTmdb(trailerKnown = true),
+            )
+            val item = clip.copy(title = "Meadow.Morning.2008.1080p.mkv", fileName = "Meadow.Morning.2008.1080p.mkv", durationSec = 5_400)
+            val copies = listOf(item, item.copy(messageId = 501, fileId = 501, height = 720, width = 1280, sizeBytes = 40L * 1024 * 1024, fileName = "Meadow.Morning.2008.720p.mkv", title = "Meadow.Morning.2008.720p.mkv"))
+            rule.setContent {
+                TMPlayerTheme {
+                    CompositionLocalProvider(LocalSeriesWatch provides SeriesWatch.None) {
+                        Box(Modifier.fillMaxSize().background(Tone.background)) {
+                            MediaDetailScreen(item.copy(versions = copies), "Clips", null, false, rows(), onClose = {}, onPickCopy = {})
+                        }
+                    }
+                }
+            }
+            enterRemoteMode()
+            val trailer = PRIORITY_ACTION_TAG_PREFIX + "trailer"
+            rule.waitUntil(20_000) { rule.onAllNodesWithTag(trailer).fetchSemanticsNodes().isNotEmpty() }
+            rule.mainClock.advanceTimeBy(2_000)
+            rule.waitForIdle()
+            val density = rule.activity.resources.displayMetrics.density
+            val actions = bounds(PLAY_PILL_TAG)
+            assertEquals("actions", 198f, actions.top / density, 6f)
+            assertEquals("versions", 262f, bounds(DETAIL_VERSIONS_ROW_TAG).top / density, 8f)
+        } finally {
+            com.tmplayer.online.OnlineMetadata.current = before
+        }
     }
 
     private fun enterRemoteMode() {
@@ -199,35 +395,6 @@ class TvDetailRowTest {
             org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, true),
         )
         rule.waitForIdle()
-    }
-
-    @Test
-    fun `Right from the round Download stays on it and never jumps down to the bar`() {
-        FormFactor.override(true)
-        Motion.reduced = true
-        val rows = listOf(
-            row(DetailAction.Play, "Play"),
-            row(DetailAction.MarkWatched, "Watched"),
-            row(DetailAction.AddToList, "List"),
-            row(DetailAction.Download, "Download"),
-        )
-        rule.setContent {
-            TMPlayerTheme {
-                CompositionLocalProvider(LocalSeriesWatch provides SeriesWatch.None) {
-                    Box(Modifier.fillMaxSize().background(Tone.background)) {
-                        MediaDetailScreen(clip, "Clips", null, false, rows, onClose = {})
-                    }
-                }
-            }
-        }
-        enterRemoteMode()
-        rule.mainClock.advanceTimeBy(500)
-        rule.waitForIdle()
-        rule.onNode(named("Play")).requestFocus()
-        press(Key.DirectionRight)
-        assertEquals("Download", focusedDescription())
-        press(Key.DirectionRight)
-        assertEquals("Download", focusedDescription())
     }
 
     @Test
@@ -257,4 +424,30 @@ class TvDetailRowTest {
         rule.onNode(hasText("Ann Lee") and hasClickAction()).assertIsFocused()
     }
 
+    @Test
+    fun `The cast row opens at its first face where rows glide`() {
+        FormFactor.override(true)
+        val television = Motion.television
+        val level = Motion.level
+        Motion.television = true
+        Motion.level = com.tmplayer.data.Effects.Full
+        try {
+            val cast = List(12) { com.tmplayer.online.MetaPerson("Face $it", "Role") }
+            rule.setContent {
+                TMPlayerTheme {
+                    Box(Modifier.fillMaxSize().background(Tone.background)) {
+                        com.tmplayer.ui.online.MetaCastRow(cast)
+                    }
+                }
+            }
+            rule.waitForIdle()
+            val first = rule.onNode(hasText("Face 0") and hasClickAction()).fetchSemanticsNode()
+            val density = rule.activity.resources.displayMetrics.density
+            // Six dp in from the row's edge, the space a focused face grows into.
+            assertEquals(6f, first.positionInRoot.x / density, 1f)
+        } finally {
+            Motion.television = television
+            Motion.level = level
+        }
+    }
 }

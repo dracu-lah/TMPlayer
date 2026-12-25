@@ -76,7 +76,7 @@ class SettingsMapScreenTest {
                 }
             }
         }
-        val needs = SettingsNeeds(vlc = false, pictureInPicture = false, logInbox = false, playNext = false, channels = false)
+        val needs = SettingsNeeds(vlc = false, pictureInPicture = false, logInbox = false, playNext = false, channels = false, rotation = form != DeviceForm.Tv)
         val problems = mutableListOf<String>()
         // The pages this form has: a television lists no Notifications.
         for (shown in SettingsPage.entries.filter { SettingsMap.on(form, it.group).isNotEmpty() }) {
@@ -85,8 +85,8 @@ class SettingsMapScreenTest {
             rule.waitForIdle()
             val rows = SettingsMap.on(form, shown.group)
             // Drawn without anything switched on or a build's extra: no need, or one this
-            // Robolectric device meets. Advanced is folded until asked for.
-            val expected = rows.filter { it.need != SettingsNeed.Advanced && needs.met(it) }
+            // Robolectric device meets. Advanced and the gestures are folded until asked for.
+            val expected = rows.filter { it.need != SettingsNeed.Advanced && it.need != SettingsNeed.Gestures && needs.met(it) }
                 .map { L.messages.text(it.titleOn(form)) }
             // The "Moved to" hint's lines (WP-08) are on the old page for one release; their titles are the moved rows'.
             val moved = movedAliases(shown, form, needs, L).map { it.title }

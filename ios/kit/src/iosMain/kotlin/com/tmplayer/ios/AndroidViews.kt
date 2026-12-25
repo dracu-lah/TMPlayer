@@ -5,6 +5,7 @@ import android.view.LayoutInflater
 import com.tmplayer.R
 import com.tmplayer.player.FineTimeBar
 import com.tmplayer.player.PlayPauseIcon
+import com.tmplayer.player.PlayerTopBar
 import com.tmplayer.player.SheetActions
 import com.tmplayer.player.StatusSheet
 
@@ -21,6 +22,7 @@ internal object AndroidViews {
         // here (every <com.tmplayer...> tag in app/src/main/res/layout).
         LayoutInflater.register("com.tmplayer.player.PlayPauseIcon") { context, attrs -> PlayPauseIcon(context, attrs) }
         LayoutInflater.register("com.tmplayer.player.FineTimeBar") { context, attrs -> FineTimeBar(context, attrs) }
+        LayoutInflater.register("com.tmplayer.player.PlayerTopBar") { context, attrs -> PlayerTopBar(context, attrs) }
         LayoutInflater.register("com.tmplayer.player.StatusSheet") { context, attrs -> StatusSheet(context, attrs) }
         LayoutInflater.register("com.tmplayer.player.SheetActions") { context, attrs -> SheetActions(context, attrs) }
         // Media3's, named in activity_player.xml.

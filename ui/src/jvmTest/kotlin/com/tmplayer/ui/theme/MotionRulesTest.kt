@@ -1,5 +1,6 @@
 package com.tmplayer.ui.theme
 
+import com.tmplayer.data.Effects
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.SpringSpec
@@ -18,6 +19,21 @@ import org.junit.Test
 
 /** The motion rules of docs/agents/motion.md, held by [Motion] (UX1, 2026-12-06). */
 class MotionRulesTest {
+
+    @Test
+    fun `a low-end device at Subtle keeps motion`() {
+        val before = Motion.lowEnd
+        try {
+            Motion.lowEnd = true
+            Motion.level = Effects.Subtle
+            assertEquals(false, Motion.reduced)
+            assertEquals(Motion.Fast, Motion.duration(Motion.Fast))
+            assertTrue(Motion.allowed(appReduced = Motion.reduced, systemReduced = false))
+        } finally {
+            Motion.lowEnd = before
+            Motion.level = Effects.Full
+        }
+    }
 
     @get:Rule
     val compose = createComposeRule()
@@ -87,12 +103,11 @@ class MotionRulesTest {
 
     @Test
     fun pageAndHeroTokensAreSpringsWithNoOvershootAndTweensStayUnderTheCeiling() {
-        for (spring in listOf(Motion.PageEnter, Motion.HeroTurn, Motion.PillSlide)) {
+        for (spring in listOf(Motion.PageEnter, Motion.HeroTurn)) {
             assertTrue(spring.dampingRatio >= 0.9f)
         }
         assertEquals(Motion.Springs.SlowSpatialStiffness, Motion.PageEnter.stiffness, 0f)
-        assertEquals(Motion.Springs.SlowSpatialStiffness, Motion.HeroTurn.stiffness, 0f)
-        assertEquals(Motion.Springs.FastSpatialStiffness, Motion.PillSlide.stiffness, 0f)
+        assertEquals(Motion.stiffness(Motion.Long), Motion.HeroTurn.stiffness, 0f)
         assertTrue(Motion.PageExit.durationMillis <= Motion.MaxMs)
         assertEquals(0.4f, Motion.Parallax, 0f)
         assertEquals(50, Motion.ArtLeadMs)
@@ -161,16 +176,18 @@ class MotionRulesTest {
         compose.waitForIdle()
         Motion.reduced = false
         Motion.lowEnd = true
+        Motion.level = Effects.Subtle
         phase.value = 2
         compose.waitForIdle()
         Motion.lowEnd = false
+        Motion.level = Effects.Full
         Motion.television = true
         phase.value = 3
         compose.waitForIdle()
         assertTrue(moving.first())
         assertFalse(moving[1])
-        // A weak GPU and a television still move: the sweep, and the television's flat pulse.
-        assertTrue(moving[2])
+        // A weak device at Subtle stands still (a heavy effect); a television that is not one pulses.
+        assertFalse(moving[2])
         assertTrue(moving.last())
         assertEquals(1_600, SHIMMER_SWEEP_MS)
         assertEquals(1_200, SHIMMER_PULSE_MS)

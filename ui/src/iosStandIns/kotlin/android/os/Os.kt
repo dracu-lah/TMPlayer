@@ -116,6 +116,7 @@ class Bundle {
     fun putFloat(key: String, value: Float) { values[key] = value }
     fun remove(key: String) { values.remove(key) }
     fun putStringArray(key: String, value: Array<String>?) { values[key] = value }
+    fun putBinder(key: String, value: IBinder?) { values[key] = value }
     fun getString(key: String): String? = values[key] as? String
     fun getString(key: String, fallback: String): String = values[key] as? String ?: fallback
     fun getInt(key: String, fallback: Int = 0): Int = values[key] as? Int ?: fallback
@@ -124,6 +125,7 @@ class Bundle {
     fun getBoolean(key: String, fallback: Boolean = false): Boolean = values[key] as? Boolean ?: fallback
     fun containsKey(key: String): Boolean = key in values
     fun keySet(): Set<String> = values.keys
+    internal fun rawValue(key: String): Any? = values[key]
 }
 
 /** The main thread's looper: work posted to a Handler on it runs on the main queue. */

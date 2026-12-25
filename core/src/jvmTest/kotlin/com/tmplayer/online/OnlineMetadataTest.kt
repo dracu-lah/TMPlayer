@@ -403,6 +403,58 @@ class OnlineMetadataTest {
     }
 
     @Test
+    fun aThrottledLogoIsNotSettledAndTheSecondAskFindsIt() = runBlocking {
+        val show = MetaInfo(MetaProvider.Tmdb, "31", MetaKind.Show, "Late Logo", 2024)
+        var busy = true
+        http.rules += { r: HttpRequest -> "tv/31/images" in r.url } to { _: HttpRequest ->
+            if (busy) {
+                HttpResponse(429, mapOf("Retry-After" to "2"), "{}".toByteArray())
+            } else {
+                HttpResponse(200, body = """{"logos":[{"file_path":"/late.png","iso_639_1":"en","width":500,"height":200,"aspect_ratio":2.5,"vote_average":7.0,"vote_count":4}]}""".toByteArray())
+            }
+        }
+        val online = metadata()
+        assertNull(online.logoAnswer(show))
+        busy = false
+        clock += 600_000
+        assertEquals("https://image.tmdb.org/t/p/w500/late.png", online.logoAnswer(show)?.url)
+    }
+
+    @Test
+    fun aLogoAskedOfflineIsNotSettled() = runBlocking {
+        val show = MetaInfo(MetaProvider.Tmdb, "32", MetaKind.Show, "Offline", 2024)
+        http.rules += { _: HttpRequest -> true } to { _: HttpRequest -> throw java.io.IOException("offline") }
+        assertNull(metadata().logoAnswer(show))
+    }
+
+    @Test
+    fun aMissForThisYearsTitleIsAskedAgainAfterADayAndAnOldOnesAfterAWeek() = runBlocking {
+        http.on("/images") { """{"logos":[]}""" }
+        http.on("tv/") { """{"id":1,"name":"N","seasons":[]}""" }
+        val new = MetaInfo(MetaProvider.Tmdb, "33", MetaKind.Show, "New", 2027)
+        val old = MetaInfo(MetaProvider.Tmdb, "34", MetaKind.Show, "Old", 2009)
+        metadata().let { it.logo(new); it.logo(old) }
+        clock += 2 * MetaKeep.DAY_MS
+        metadata().let { it.logo(new); it.logo(old) }
+        assertEquals(4, http.count("tv/33/images"))
+        assertEquals(2, http.count("tv/34/images"))
+        clock += 6 * MetaKeep.DAY_MS
+        metadata().logo(old)
+        assertEquals(4, http.count("tv/34/images"))
+    }
+
+    @Test
+    fun aLogoMissIsNotStoredBeforeTheExtrasAnswer() = runBlocking {
+        val show = MetaInfo(MetaProvider.Tmdb, "35", MetaKind.Show, "No Extras", 2009)
+        http.on("tv/35/images") { """{"logos":[]}""" }
+        // A server error is no answer: the title may yet have the ids a second source needs.
+        http.on("tv/35", code = 500) { "{}" }
+        metadata().logo(show)
+        metadata().logo(show)
+        assertEquals(4, http.count("tv/35/images"))
+    }
+
+    @Test
     fun garbageInputsToTheNewTitleParsersAreSafe() {
         for (g in listOf("", "A: ", ": B", ":", "::::::::", "a:b:c:d:e:f:g:h", "x".repeat(10_000), "Harbour Notes: ".repeat(2_000), "Harbour Notes - ".repeat(2_000))) {
             val head = MetaMatch.titleBeforeSubtitle(g)
@@ -1050,7 +1102,7 @@ class OnlineMetadataTest {
     }
 
     @Test
-    fun unconfiguredFanartDoesNotPersistNullLogoToDiskCache() = runBlocking {
+    fun unconfiguredFanartKeepsTheMissForADayOnly() = runBlocking {
         var fanartConfigured = false
         val routeHeaders = mapOf(TmdbRoute.ROUTE_HEADER to "1")
         http.on("movie/10378/images") { """{"logos":[]}""" }
@@ -1076,16 +1128,15 @@ class OnlineMetadataTest {
         )
 
         assertNull(online.logo(film))
-        assertNull("unconfigured fanart must not poison disk miss cache", disk.logo("logo4|Tmdb|Film|10378|en-US"))
-        assertNull("unconfigured fanart must not poison memory cache", online.peekLogo(film))
+        assertEquals(LogoAnswer(null, recent = true), disk.logo("logo5|Tmdb|Film|10378|en-US"))
 
-        // Once FANART_API_KEY is configured on the server, a fresh restart sharing disk cache resolves immediately,
-        // and the live instance resolves after its 15-minute unconfigured pause passes.
+        // The next run within the day asks nobody; a day later the key, set by then, is found.
         fanartConfigured = true
-        val restarted = metadata(cache = disk, metaProxy = "https://proxy.example/tmdb")
-        assertEquals("https://assets.fanart.tv/fanart/movies/10378/hdmovielogo/bbb.png", restarted.logo(film))
-        clock += 16 * 60_000L
-        assertEquals("https://assets.fanart.tv/fanart/movies/10378/hdmovielogo/bbb.png", online.logo(film))
+        clock += 23L * 60 * 60_000L
+        assertNull(metadata(cache = disk, metaProxy = "https://proxy.example/tmdb").logo(film))
+        clock += 2L * 60 * 60_000L
+        val later = metadata(cache = disk, metaProxy = "https://proxy.example/tmdb")
+        assertEquals("https://assets.fanart.tv/fanart/movies/10378/hdmovielogo/bbb.png", later.logo(film))
 
         // Conversely, when fanart IS configured and definitively answers null, the miss is persisted to disk.
         http.rules.clear()
@@ -1093,7 +1144,7 @@ class OnlineMetadataTest {
         http.on("/tmdb/fanart", headers = routeHeaders) { """{"url":null,"configured":true}""" }
         val noLogoFilm = film.copy(id = "10379")
         assertNull(online.logo(noLogoFilm))
-        assertEquals(LogoAnswer(null), disk.logo("logo4|Tmdb|Film|10379|en-US"))
+        assertEquals(LogoAnswer(null), disk.logo("logo5|Tmdb|Film|10379|en-US"))
     }
 
     @Test

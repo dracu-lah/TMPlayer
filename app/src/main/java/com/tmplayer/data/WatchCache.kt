@@ -1,6 +1,7 @@
 package com.tmplayer.data
 
 import android.content.Context
+import android.util.Log
 
 /**
  * The videos playing left behind, on Android: [WatchCacheRules] with the one video rule, over
@@ -16,12 +17,13 @@ import android.content.Context
  * directly and never passes a browse screen.
  */
 object WatchCache {
+    private const val TAG = "WatchCache"
 
     /**
      * The one set of rules for the process, built on first use.
      *
      * One instance, because the claim lock and the claims in flight have to be shared by every
-     * caller to mean anything. The phone and the TV keep one cached video ([CacheRule.OneVideo]),
+     * caller to mean anything. What is kept is [ruleHere]'s to say,
      * and eviction does not look at [playing]: it never has here, and the claim of the video now
      * playing is what spares it.
      */
@@ -41,14 +43,38 @@ object WatchCache {
                 // A sweep's folder from its own profile, never the one a switch points at first.
                 rootFor = { owner -> rootOf(Td.platformPaths ?: AndroidPaths(app), owner) },
                 playing = ::playingNow,
-                rule = { CacheRule.OneVideo },
+                rule = { ruleHere(app) },
                 sparePlaying = false,
             )
         }.also { rules = it }
     }
 
+    /** A TV, and Low storage mode, keep the last video played; a phone the last few while it has room. */
+    internal suspend fun ruleHere(app: Context): CacheRule {
+        val (rule, whyOne) = decide(app)
+        // So that a log says why the video played before is gone.
+        if (whyOne != null) Log.i(TAG, "One played video is kept: $whyOne")
+        return rule
+    }
+
+    /** The rule, and for [CacheRule.OneVideo] the reason. */
+    private suspend fun decide(app: Context): Pair<CacheRule, String?> {
+        if (FormFactor.isTv(app)) return CacheRule.OneVideo to "this is a TV"
+        if (SettingsStore(app).lowStorageModeNow()) return CacheRule.OneVideo to "Stream mode is on"
+        val disk = runCatching { DiskSpace.read(app) }.getOrNull()
+            ?: return CacheRule.OneVideo to "the free space could not be read"
+        return CacheRule.WhileRoom(disk.freeBytes, disk.totalBytes) to null
+    }
+
+    /** Whether playing keeps only the last video here now, with [heldBytes] taken by those kept. */
+    internal suspend fun keepsOne(app: Context, heldBytes: Long): Boolean = when (val rule = decide(app).first) {
+        CacheRule.OneVideo -> true
+        is CacheRule.WhileRoom -> CacheShelf.recentCap(rule.totalBytes, rule.freeBytes, heldBytes) <= 0
+        is CacheRule.UnderCap -> false
+    }
+
     /**
-     * Marks a video as the one the cache is holding, and gives up the ones it was holding before.
+     * Marks a video as one the cache is holding, and gives up what [ruleHere] has no place for.
      *
      * Called at the top of every playback. Idempotent: opening the same video twice claims it
      * twice and deletes nothing. Three kinds of file survive it: the video being played, anything

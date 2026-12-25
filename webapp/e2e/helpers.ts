@@ -124,3 +124,24 @@ export async function openTvSettingsPage(page: Page, id: 'account' | 'playback' 
     await expect(item).toHaveAttribute('aria-current', 'page')
     await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('.tv-pane'))).toBe(true)
 }
+
+/**
+ * Native Clip left part way, so Home has a Continue watching row. The mark names a video the fake
+ * account holds: one for a chat or message it lacks is dropped as gone, and no row is drawn.
+ * The page must be on the app's origin already (noSizeFloor leaves it there).
+ */
+export async function leftPartWay(page: Page) {
+    await page.evaluate(
+        () =>
+            new Promise<void>((resolve, reject) => {
+                const open = indexedDB.open('tmplayer-app')
+                open.onupgradeneeded = () => open.result.createObjectStore('kv')
+                open.onerror = () => reject(open.error)
+                open.onsuccess = () => {
+                    const tx = open.result.transaction('kv', 'readwrite')
+                    tx.objectStore('kv').put({ chatId: -1001, messageId: 1, position: 20, length: 60, time: Date.now() }, 'resume:-1001:1')
+                    tx.oncomplete = () => (open.result.close(), resolve())
+                }
+            }),
+    )
+}

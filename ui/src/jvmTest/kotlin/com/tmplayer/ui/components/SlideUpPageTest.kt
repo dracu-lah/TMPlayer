@@ -2,6 +2,7 @@ package com.tmplayer.ui.components
 
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,8 +20,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -28,6 +39,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
@@ -51,6 +65,7 @@ import org.junit.Test
  * motion, Reduce motion, television, inner vertical and horizontal lists, predictive back, TalkBack
  * dismiss, and both LTR and RTL layouts.
  */
+@OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
 class SlideUpPageTest {
 
     @get:Rule
@@ -64,13 +79,66 @@ class SlideUpPageTest {
     }
 
     @Test
+    fun aPageGoingIntoItsCardStaysWholeUntilItIsAsGoodAsTheCard() {
+        assertEquals(1f, Deeper.alpha(0.2f, windowed = true, leaving = true))
+        assertEquals(1f, Deeper.alpha(0.08f, windowed = true, leaving = true))
+        assertEquals(0f, Deeper.alpha(0f, windowed = true, leaving = true))
+        assertEquals(0.2f, Deeper.alpha(0.2f, windowed = false, leaving = true))
+        assertTrue(Deeper.alpha(0.2f, windowed = true) < 1f)
+    }
+
+    @Test
+    fun theCollapsedBarsGroundLetsNothingUnderItThrough() {
+        var ground = Color.Unspecified
+        compose.setContent {
+            TmMaterialTheme(dark = true) {
+                ground = com.tmplayer.ui.theme.Tone.surface
+                Box(Modifier.size(200.dp, 80.dp).background(Color.Magenta).testTag("under")) {
+                    CollapsingTopBar(title = "", visible = true, applyStatusInsets = false)
+                }
+            }
+        }
+        compose.waitForIdle()
+        val pixels = compose.onNodeWithTag("under").captureToImage().toPixelMap()
+        assertEquals(ground.toArgb(), pixels[pixels.width / 2, 8].toArgb())
+    }
+
+    @Test
     fun topClearanceMatchesFloatingPageButtonGeometry() {
         assertEquals(66.dp, FloatingChrome.TopClearance)
         assertEquals(10.dp + FloatingChrome.PageButton + FloatingChrome.Gap, FloatingChrome.TopClearance)
     }
 
     @Test
-    fun frameOneAfterOpenHasSheetInMotionAndSettlesAtZeroWithTrailingArtLead() {
+    fun aTouchPageStartsBelowAndLeavesDownwardsEvenWithACardPressed() {
+        val stage = stage()
+        stage.openFromCard()
+        val state = checkNotNull(stage.state)
+        val height = state.sheetHeightPx.toFloat()
+        assertEquals("no window on a touch screen", null, state.windowCard())
+        assertEquals("the card is not kept for the next page or menu", null, Origin.take())
+        assertTrue("starts below (${pageTop()} of $height)", pageTop() > height * 0.5f)
+        advanceUntil("rises") { state.openProgress >= 0.999f }
+        compose.mainClock.advanceTimeBy(500L)
+        assertEquals(0f, pageTop(), 0.5f)
+
+        compose.runOnIdle { state.requestClose() }
+        var last = 0f
+        repeat(6) {
+            compose.mainClock.advanceTimeByFrame()
+            val top = state.currentTranslationY()
+            assertTrue("goes on down ($last to $top)", top >= last)
+            assertEquals("whole, not faded", 1f, state.currentSheetAlpha(0f), 0.001f)
+            last = top
+        }
+        assertTrue("on its way down ($last)", last > 0f)
+        advanceUntil("dismisses") { stage.dismissed == 1 }
+        assertEquals(height, state.currentTranslationY(), 0.5f)
+    }
+
+    @Test
+    fun frameOneHasTheTelevisionPageLaidOutWholeAndGrowingFromTheCard() {
+        Motion.television = true
         var open by mutableStateOf(false)
         var capturedState: SlideUpPageState? = null
         compose.setContent {
@@ -106,35 +174,203 @@ class SlideUpPageTest {
         compose.waitForIdle()
 
         compose.mainClock.autoAdvance = false
+        leaveCard()
         open = true
         compose.mainClock.advanceTimeByFrame()
 
         val state = checkNotNull(capturedState)
-        val sheetHeight = state.sheetHeightPx.toFloat()
-        assertTrue("measured sheet height > 0, got $sheetHeight", sheetHeight > 0f)
-
-        val frame1Top = compose.onNodeWithTag(SLIDE_UP_PAGE_TAG).fetchSemanticsNode().boundsInRoot.top
-        assertTrue("frame 1 offset ($frame1Top) must be > 0", frame1Top > 0f)
-        assertTrue("frame 1 offset ($frame1Top) must be < height ($sheetHeight)", frame1Top < sheetHeight)
-        assertEquals(state.currentTranslationY(), frame1Top, 0.5f)
-
-        // Advance one more frame into entrance: art leads trailing content during the ArtLeadMs window.
-        compose.mainClock.advanceTimeByFrame()
-        compose.mainClock.advanceTimeByFrame()
-        val earlyTop = compose.onNodeWithTag(SLIDE_UP_PAGE_TAG).fetchSemanticsNode().boundsInRoot.top
-        assertTrue("sheet moving upward ($earlyTop < $frame1Top)", earlyTop < frame1Top)
-        assertTrue(
-            "trailing content lags behind art during entrance",
-            state.currentTrailingOffsetPx() > 0f,
-        )
+        val height = state.sheetHeightPx.toFloat()
+        assertTrue("measured sheet height > 0, got $height", height > 0f)
+        assertEquals("laid out at its place at once", 0f, pageTop(), 0.5f)
+        assertEquals(0f, state.currentTranslationY(), 0.5f)
+        assertTrue("already on its way (${state.openProgress})", state.openProgress > 0f && state.openProgress < 1f)
+        assertEquals(CARD, state.windowCard())
+        assertEquals("words wait for half way", 0f, state.trailingProgress, 0.001f)
 
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
 
-        val settledTop = compose.onNodeWithTag(SLIDE_UP_PAGE_TAG).fetchSemanticsNode().boundsInRoot.top
-        assertEquals(0f, settledTop, 0.5f)
-        assertEquals(0f, state.currentTranslationY(), 0.5f)
-        assertEquals(0f, state.currentTrailingOffsetPx(), 0.5f)
+        assertEquals(1f, state.openProgress, 0.001f)
+        assertEquals(1f, state.trailingProgress, 0.001f)
+        assertEquals(0f, pageTop(), 0.5f)
+    }
+
+    private fun pageTop(): Float = compose.onNodeWithTag(SLIDE_UP_PAGE_TAG).fetchSemanticsNode().boundsInRoot.top
+
+    private fun leaveCard(card: Rect = CARD, now: () -> Rect? = { card }) = Origin.leave(Origin(card, read = now))
+
+    /** A page with a button of its own, opened from [leaveCard]'s card with the clock held. */
+    private class Stage {
+        var open by mutableStateOf(false)
+        var generation by mutableStateOf(0)
+        var dismissed = 0
+        var clicks = 0
+        var keys = 0
+        var state: SlideUpPageState? = null
+    }
+
+    private fun stage(direction: LayoutDirection = LayoutDirection.Ltr): Stage {
+        val stage = Stage()
+        compose.setContent {
+            TmMaterialTheme(dark = true) {
+                CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                    Box(Modifier.size(400.dp, 600.dp)) {
+                        if (stage.open) {
+                            androidx.compose.runtime.key(stage.generation) {
+                                val state = rememberSlideUpPageState(onDismiss = { stage.dismissed++ })
+                                stage.state = state
+                                val focus = androidx.compose.runtime.remember { FocusRequester() }
+                                SlideUpPage(onDismiss = { stage.dismissed++ }, state = state) {
+                                    Box(Modifier.fillMaxSize().background(Color.DarkGray)) {
+                                        Box(
+                                            Modifier
+                                                .size(120.dp)
+                                                .align(Alignment.Center)
+                                                .testTag("button")
+                                                .focusRequester(focus)
+                                                .onKeyEvent {
+                                                    if (it.type == KeyEventType.KeyDown) stage.keys++
+                                                    false
+                                                }
+                                                .clickable { stage.clicks++ },
+                                        )
+                                    }
+                                }
+                                androidx.compose.runtime.LaunchedEffect(Unit) { focus.requestFocus() }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        return stage
+    }
+
+    private fun Stage.openFromCard() {
+        leaveCard()
+        open = true
+        compose.mainClock.advanceTimeByFrame()
+    }
+
+    private fun advanceUntil(limit: String, done: () -> Boolean) {
+        var frames = 0
+        while (!done()) {
+            compose.mainClock.advanceTimeByFrame()
+            assertTrue(limit, ++frames < 120)
+        }
+    }
+
+    @Test
+    fun aKeyOnTheFirstFrameReachesThePageAndAClosingPageTakesNoClick() {
+        val stage = stage()
+        stage.openFromCard()
+        compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithTag("button").performKeyInput { pressKey(Key.DirectionDown) }
+        assertEquals("focus is final while the page still rises", 1, stage.keys)
+        // The sheet has to bring the button up past the bottom edge before a finger can reach it.
+        advanceUntil("the button is on screen") { checkNotNull(stage.state).openProgress >= 0.7f }
+        assertTrue(checkNotNull(stage.state).openProgress < 1f)
+        // A tap of no length: a mouse click takes frames of its own, and the button rises out from under it.
+        compose.onNodeWithTag("button").performTouchInput { down(center); up() }
+        compose.mainClock.advanceTimeByFrame()
+        assertEquals("no click is lost while it rises", 1, stage.clicks)
+
+        compose.runOnIdle { checkNotNull(stage.state).requestClose() }
+        compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithTag("button").performTouchInput { down(center); up() }
+        compose.mainClock.advanceTimeByFrame()
+        assertEquals("what is leaving takes no click", 1, stage.clicks)
+    }
+
+    @Test
+    fun aClosingPageIsCaughtAtThirtyAndSeventyPercentAndTurnedRound() {
+        val stage = stage()
+        for ((turn, share) in listOf(0.7f, 0.3f).withIndex()) {
+            val dismissedBefore = stage.dismissed
+            stage.generation++
+            stage.openFromCard()
+            val state = checkNotNull(stage.state)
+            advanceUntil("opens") { state.openProgress >= 0.999f }
+            compose.runOnIdle { state.requestClose() }
+            advanceUntil("closes to $share") { state.openProgress <= share }
+
+            // Caught: it stands still under the finger. Touched near the page's top edge, which is
+            // still on the screen with the sheet most of the way down.
+            compose.onNodeWithTag(SLIDE_UP_PAGE_TAG).performTouchInput { down(Offset(200f, 20f)) }
+            compose.mainClock.advanceTimeByFrame()
+            val held = state.openProgress
+            compose.mainClock.advanceTimeBy(100L)
+            assertFalse(state.isClosing)
+            assertEquals("held at $share", held, state.openProgress, 0.001f)
+
+            // Pushed back up: it opens again from where it was, with no jump.
+            compose.onNodeWithTag(SLIDE_UP_PAGE_TAG).performTouchInput {
+                moveTo(Offset(200f, -100f), delayMillis = 100L)
+                up()
+            }
+            compose.mainClock.advanceTimeByFrame()
+            assertTrue("goes on from $held (${state.openProgress})", state.openProgress >= held - 0.01f)
+            advanceUntil("opens again, turn $turn") { state.openProgress >= 0.999f && state.dragOffsetPx == 0f }
+            assertEquals(dismissedBefore, stage.dismissed)
+
+            // Touched and let go without a push: it goes on closing.
+            compose.runOnIdle { state.requestClose() }
+            advanceUntil("closes to $share") { state.openProgress <= share }
+            compose.onNodeWithTag(SLIDE_UP_PAGE_TAG).performTouchInput { down(Offset(200f, 20f)); up() }
+            advanceUntil("dismisses") { stage.dismissed == dismissedBefore + 1 }
+        }
+    }
+
+    @Test
+    fun closingHalfwayThroughTheOpeningStartsFromWhereItIs() {
+        val stage = stage()
+        for (share in listOf(0.3f, 0.7f)) {
+            stage.generation++
+            stage.openFromCard()
+            val state = checkNotNull(stage.state)
+            advanceUntil("opens to $share") { state.openProgress >= share }
+            val from = state.openProgress
+            compose.runOnIdle { state.requestClose() }
+            compose.mainClock.advanceTimeByFrame()
+            assertTrue("no jump from $from (${state.openProgress})", kotlin.math.abs(state.openProgress - from) < 0.25f)
+            advanceUntil("closes") { state.openProgress <= 0.001f }
+        }
+    }
+
+    @Test
+    fun withTheCardGoneThePageOnlyFades() {
+        Motion.television = true
+        var there = true
+        val stage = stage()
+        leaveCard { CARD.takeIf { there } }
+        stage.open = true
+        compose.mainClock.advanceTimeByFrame()
+        val state = checkNotNull(stage.state)
+        advanceUntil("opens") { state.openProgress >= 0.999f }
+        there = false
+        compose.runOnIdle { state.requestClose() }
+        compose.mainClock.advanceTimeByFrame()
+        compose.mainClock.advanceTimeByFrame()
+        assertEquals(null, state.windowCard())
+        assertEquals("its alpha is the share", state.openProgress, state.currentSheetAlpha(0f), 0.001f)
+        advanceUntil("dismisses") { stage.dismissed == 1 }
+    }
+
+    @Test
+    fun rightToLeftTheWindowStillGrowsFromWhereTheCardIs() {
+        Motion.television = true
+        val stage = stage(LayoutDirection.Rtl)
+        val right = Rect(230f, 40f, 390f, 130f)
+        leaveCard(right)
+        stage.open = true
+        compose.mainClock.advanceTimeByFrame()
+        assertEquals("the card's own place, not its mirror", right, checkNotNull(stage.state).windowCard())
+    }
+
+    private companion object {
+        val CARD = Rect(20f, 400f, 180f, 490f)
     }
 
     @Test
@@ -171,13 +407,13 @@ class SlideUpPageTest {
         val reducedTop = compose.onNodeWithTag(SLIDE_UP_PAGE_TAG).fetchSemanticsNode().boundsInRoot.top
         assertEquals(0f, reducedTop, 0.5f)
         assertEquals(0f, reducedState.currentTranslationY(), 0.5f)
-        assertEquals(0f, reducedState.currentTrailingOffsetPx(), 0.5f)
+        assertEquals(1f, reducedState.trailingProgress, 0.001f)
 
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
 
-        // Television with motion allowed also stays at 0 vertical offset from frame 1.
-        Motion.reduced = false
+        // A television: at Subtle and on a weak one it only fades; at Full the window grows from the card.
+        Motion.level = com.tmplayer.data.Effects.Subtle
         var tvOpen by mutableStateOf(false)
         var tvState: SlideUpPageState? = null
         compose.setContent {
@@ -198,13 +434,33 @@ class SlideUpPageTest {
         compose.waitForIdle()
 
         compose.mainClock.autoAdvance = false
+        leaveCard()
         tvOpen = true
         compose.mainClock.advanceTimeByFrame()
-        val tvTop = compose.onNodeWithTag(SLIDE_UP_PAGE_TAG).fetchSemanticsNode().boundsInRoot.top
-        assertEquals(0f, tvTop, 0.5f)
-        assertEquals(0f, checkNotNull(tvState).currentTranslationY(), 0.5f)
+        assertEquals(0f, pageTop(), 0.5f)
+        assertEquals(null, checkNotNull(tvState).windowCard())
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
+
+        for ((level, weak) in listOf(com.tmplayer.data.Effects.Full to false, com.tmplayer.data.Effects.Full to true)) {
+            Motion.level = level
+            Motion.lowEnd = weak
+            Motion.television = true
+            compose.mainClock.autoAdvance = false
+            tvOpen = false
+            compose.mainClock.advanceTimeByFrame()
+            compose.mainClock.advanceTimeByFrame()
+            leaveCard()
+            tvOpen = true
+            compose.mainClock.advanceTimeByFrame()
+            compose.mainClock.advanceTimeByFrame()
+            val state = checkNotNull(tvState)
+            assertEquals(0f, pageTop(), 0.5f)
+            assertEquals(if (weak) null else CARD, state.windowCard())
+            compose.mainClock.advanceTimeBy(200)
+            assertEquals("done in the television's 160 ms", 1f, state.openProgress, 0.001f)
+            compose.mainClock.autoAdvance = true
+        }
     }
 
     @Test
@@ -336,7 +592,7 @@ class SlideUpPageTest {
         assertEquals(0f, sheetState.dragFraction, 0.001f)
 
         // 5. Drag down >= 30% of height (>= 180 px net on 600 px sheet) slowly and pause before release:
-        // closes on PageExit and invokes onDismiss.
+        // closes and invokes onDismiss.
         compose.onNodeWithTag("list").performTouchInput {
             down(Offset(200f, 100f))
             moveTo(Offset(200f, 130f), delayMillis = 100L)

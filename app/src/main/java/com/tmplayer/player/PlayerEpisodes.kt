@@ -3,7 +3,6 @@ package com.tmplayer.player
 import android.view.ViewGroup
 import androidx.compose.foundation.background
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.BoxWithConstraintsScope
@@ -17,12 +16,15 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.LayoutDirection
+import com.tmplayer.data.Effects
+import com.tmplayer.ui.components.CloseButton
 import com.tmplayer.ui.components.PhoneSheet
 import com.tmplayer.ui.components.keepScrollInSheet
-import com.tmplayer.ui.components.rememberLessMotion
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Motion
+import com.tmplayer.ui.theme.rememberMotion
 import com.tmplayer.ui.theme.floatingBorder
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -62,6 +64,8 @@ import com.tmplayer.ui.theme.TMPlayerTheme
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.Tv
 import kotlinx.coroutines.flow.Flow
+
+internal const val EPISODES_SIDE_PANEL = "episodesSidePanel"
 
 /**
  * The player's episode list (CP40) over the dimmed video: the shared [EpisodesPanel] in a bottom
@@ -127,7 +131,7 @@ class PlayerEpisodes(
         if (phone && upright) {
             // A phone held upright: the bottom sheet, as the player's More panel is. The video stays
             // playing behind it; swiping it down, the scrim and Back all close it.
-            PhoneSheet(onDismissRequest = ::close) {
+            PhoneSheet(onDismissRequest = ::close, closeButton = false) {
                 EpisodesPanel(
                     state = state,
                     watch = watch,
@@ -137,12 +141,12 @@ class PlayerEpisodes(
                         .height((screen.screenHeightDp * SHEET_HEIGHT).dp)
                         .keepScrollInSheet(),
                     contentPadding = 16.dp,
-                    trailing = { CloseButton() },
+                    trailing = { CloseButton(::close) },
                 )
             }
         } else {
             // A television, a tablet and a phone on its side: a panel at the end, about a third of the
-            // width, over the dimmed video. It slides in on 200 ms (none under reduced motion), Back
+            // width, over the dimmed video. It slides in (fades at Subtle), Back
             // closes it, and the remote stays inside it.
             FloatingWindow(onDismiss = ::close, immersive = phone) {
                 SidePanel(state, watch, touch, phone)
@@ -152,11 +156,12 @@ class PlayerEpisodes(
 
     @Composable
     private fun BoxWithConstraintsScope.SidePanel(state: EpisodesState, watch: SeriesWatch, touch: Boolean, phone: Boolean) {
-        val still = rememberLessMotion()
+        val level = rememberMotion()
         val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-        val slide = remember { Animatable(if (still) 0f else 1f) }
+        // 1 is away, 0 in place: travel at Full, only alpha at Subtle, there at once at Off.
+        val slide = remember { Animatable(if (level == Effects.Off) 0f else 1f) }
         LaunchedEffect(Unit) {
-            if (slide.value > 0f) slide.animateTo(0f, tween(SLIDE_MS, easing = Motion.Standard))
+            if (slide.value > 0f) slide.animateTo(0f, Motion.enter(Motion.Role.Part, level))
         }
         val width = (maxWidth * PANEL_SHARE).coerceIn(PANEL_MIN, PANEL_MAX).coerceAtMost(maxWidth * 0.92f)
         val shape = RoundedCornerShape(topStart = Corner.ExtraLarge, bottomStart = Corner.ExtraLarge)
@@ -170,9 +175,17 @@ class PlayerEpisodes(
         Box(
             Modifier
                 .align(Alignment.CenterEnd)
-                .graphicsLayer { translationX = slide.value * size.width * (if (rtl) -1f else 1f) }
+                .graphicsLayer {
+                    if (level == Effects.Full) {
+                        translationX = slide.value * size.width * (if (rtl) -1f else 1f)
+                    } else {
+                        alpha = 1f - slide.value
+                    }
+                }
                 .width(width + endInset)
                 .fillMaxHeight()
+                // Pushed off its edge by a finger; a television has no finger.
+                .then(if (touch) Modifier.testTag(EPISODES_SIDE_PANEL).pushAway(shown.value != null, ::close) else Modifier)
                 .then(if (tvSafe) Modifier.padding(end = Tv.SafeH, top = Tv.SafeV, bottom = Tv.SafeV) else Modifier),
         ) {
             Box(
@@ -192,22 +205,18 @@ class PlayerEpisodes(
                     )
                     .padding(start = 20.dp, end = if (touch) 8.dp else 16.dp, top = 12.dp),
             ) {
-                EpisodesPanel(
-                    state = state,
-                    watch = watch,
-                    actions = actions,
-                    // A tablet and a phone keep their close button; a remote has Back.
-                    trailing = { if (touch) CloseButton() },
-                )
-            }
-        }
-    }
-
-    @Composable
-    private fun CloseButton() {
-        com.tmplayer.ui.components.IconTip(LocalStrings.current.commonClose, side = com.tmplayer.ui.components.TipSide.Below) {
-            PressIconButton(onClick = ::close) {
-                Icon(TmIcons.Close, contentDescription = LocalStrings.current.commonClose, tint = Tone.text)
+                Column {
+                    EpisodesPanel(
+                        state = state,
+                        watch = watch,
+                        actions = actions,
+                        modifier = Modifier.weight(1f),
+                        // A tablet and a phone have Close in the header; a television has it at the foot.
+                        trailing = { if (touch) CloseButton(::close) },
+                    )
+                    // A television's way out, last in the remote's walk; Back closes too.
+                    if (!touch) com.tmplayer.ui.components.CloseButton(::close, Modifier.align(Alignment.End).padding(vertical = 8.dp))
+                }
             }
         }
     }
@@ -220,7 +229,6 @@ class PlayerEpisodes(
         const val PANEL_SHARE = 0.32f
         val PANEL_MIN = 340.dp
         val PANEL_MAX = 480.dp
-        const val SLIDE_MS = 200
 
         /** The phone sheet's height, as a share of the screen. */
         const val SHEET_HEIGHT = 0.82f

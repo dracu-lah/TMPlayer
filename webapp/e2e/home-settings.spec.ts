@@ -17,6 +17,8 @@ test('every row off leaves Home saying so, with the way to Home settings', async
         await row.click()
         await expect(row).toHaveAttribute('aria-checked', 'false')
     }
+    // My channels has no switch of its own: it is hidden in the list of rows.
+    await page.getByRole('button', { name: 'Hide: My channels' }).click()
     await page.goto('/')
     await expect(page.getByRole('heading', { name: 'Home is empty' })).toBeVisible()
     await expect(page.locator('.home-row')).toHaveCount(0)

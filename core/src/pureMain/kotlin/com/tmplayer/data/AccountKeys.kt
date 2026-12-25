@@ -14,15 +14,16 @@ object AccountKeys {
 
     /** Chats, favourites, sync, the cold start snapshots and the alerts' bookkeeping: this account's. */
     val ACCOUNT: Set<String> = setOf(
-        "favorite_chats", "hidden_chats", "added_chats", "added_chats_mode",
+        "favorite_chats", "hidden_chats", "added_chats", "added_chats_mode", "added_chats_at", "added_folders",
         "resume_sync", "resume_sync_message", "resume_sync_keys", "resume_sync_file", "resume_sync_favourites",
         "resume_sync_at", "resume_sync_account", "resume_sync_sent_at", "resume_sync_status",
         "sync_channel", "sync_channel_title", "sync_channel_account", "sync_channel_block",
         "sync_file_chat", "sync_sent_chat", "sync_old_copy", "resume_sync_conflict", "sync_conflict_answer",
-        "keep_place_card_seen", "keep_place_wrote_at", "up_next_dismissed",
-        "last_chat", "kids_chats", "chat_snapshot", "account_snapshot", "recent_searches", "keep_next_shows",
-        "new_video_seen", "new_video_offered", "episode_alert_seen", "episode_alert_told", "piece_gaps",
-        "cached_video_ids", "cached_video", "download_queue", "download_queue_db", "downloads_migrated", "signed_in", "show_sensitive",
+        "keep_place_card_seen", "keep_place_wrote_at", "up_next_dismissed", "finished_places_tidied",
+        "keep_place_card_visits", "keep_place_looked", "keep_place_offer",
+        "last_chat", "kids_chats", "chat_upgrades", "chat_snapshot", "account_snapshot", "recent_searches", "keep_next_shows",
+        "new_video_seen", "new_video_offered", "new_video_waiting", "episode_alert_waiting", "episode_alert_seen", "episode_alert_told", "piece_gaps",
+        "cached_video_ids", "cached_video", "download_queue", "download_queue_db", "download_queue_busy", "downloads_migrated", "signed_in", "show_sensitive",
     )
 
     /**
@@ -46,9 +47,12 @@ object AccountKeys {
         "player_volume", "skip_silence", "background_audio", "pip_on_leave", "mini_player", "rewind_on_resume_ms",
         "wifi_only_downloads", "pause_downloads_while_playing", "save_mobile_data", "mobile_data",
         "remove_after_watching", "low_storage_mode", "download_root", "download_root_pending", "lighter_pictures",
-        "reduce_motion", "device_light", "blur", "high_contrast_focus", "device_card_dismissed", "device_hint_shown", "trickplay",
+        "reduce_motion", "heavy_effects", "effects", "device_light", "blur", "high_contrast_focus", "device_card_dismissed", "device_hint_shown", "trickplay",
         "watch_next", "tv_channels", "home_carousel", "home_continue", "home_recent", "home_starred_rows", "home_hide_watched",
-        "home_order", "crash_reports", "detailed_logs", "crash_ask_done", "min_size_bytes", "max_size_bytes",
+        "card_shape_landscape",
+        "home_order", "home_off", "home_added", "home_channels_order", "home_channels_off", "home_channels_name", "chat_upgrade_rows", "home_folders", "home_row_names", "folders_hidden", "open_on",
+        "folder_marks",
+        "crash_reports", "detailed_logs", "crash_ask_done", "min_size_bytes", "max_size_bytes",
         "chat_filter", "chat_sort", "hide_default_groups", "quality_habit", "decode_memory", "title_ledger",
         "feedback_draft", "heavy_ask_skip", "app_pin", "app_pin_failures", "app_pin_wait_left_ms",
         "app_pin_wait_stamp", "app_lock_on_open", "app_lock_biometric", "kids_lock", "setup", "tour", "intro_seen", "onboarding_steps", "engine_step_seen", "storage_nudge", "history_tab", "history_sort",
@@ -69,7 +73,7 @@ object AccountKeys {
         "subtitle_position_percent", "subtitle_colour_rgb", "subtitle_edge", "subtitle_box_percent", "subtitle_edge_percent",
         "subtitle_face", "subtitle_bold", "video_decoder", "default_player", "external_hint_seen", "player_engine",
         "engine_switch_on_error", "suggest_vlc", "engine_history", "remedy_memory", "engine_picks", "engine_device_pick", "lag_quiet", "frame_rate_matching",
-        "tunneled_playback", "picture_tone_mapping", "picture_range", "audio_passthrough", "playback_stats", "play_chat_order", "play_all_skip_watched", "keep_repeat",
+        "tunneled_playback", "picture_tone_mapping", "picture_range", "audio_passthrough", "playback_stats", "videos_open", "device_audio_delay_ms", "play_chat_order", "play_all_skip_watched", "keep_repeat",
         "preferred_audio_language", "preferred_subtitle_language", "subtitle_mode", "developer_options",
         "audio_", "text_", "subs_", "series_name_",
         // One video's own subtitle look (WP-29, "This video only"): per video, this device.

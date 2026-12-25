@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -79,6 +80,10 @@ fun <T> TabSwitch(
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val outer = RoundedCornerShape(Corner.Medium)
     val inner = RoundedCornerShape(Corner.Small)
+    // The chosen answer's fill is the one mark that glides to the answer picked.
+    val mark = remember { GlideMark() }
+    val accent = Tone.accent
+    val corner = Corner.Small
     Row(
         modifier
             .fillMaxWidth()
@@ -108,7 +113,10 @@ fun <T> TabSwitch(
                 true
             }
             .focusable(interactionSource = interactions)
-            .padding(4.dp),
+            .padding(4.dp)
+            .glideMark(mark) { rect, alpha ->
+                drawRoundRect(accent, rect.topLeft, rect.size, CornerRadius(corner.toPx()), alpha = alpha)
+            },
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         for (choice in choices) {
@@ -121,7 +129,8 @@ fun <T> TabSwitch(
                     .clip(inner)
                     // The chosen answer keeps the accent; under the remote the others take the row's own
                     // focus fill, at full strength (a 35 % wash was 2.6:1 at the edge).
-                    .background(if (on) Tone.accent else if (focused) Tone.focusFill else Color.Transparent)
+                    .background(if (!on && focused) Tone.focusFill else Color.Transparent)
+                    .glideSlot(mark, on)
                     .semantics {
                         role = Role.RadioButton
                         this.selected = on

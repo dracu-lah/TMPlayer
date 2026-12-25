@@ -11,19 +11,20 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
+    <!-- The transport controls, one design for both devices. See player_controls.xml. -->
+    <include layout="@layout/player_controls" />
+
     <!--
       Sits above the video but below any dialog. The bottom margin is overscan clearance: 48dp
       keeps descenders off a TV's crop boundary, and the overscan inset alone is 20dp. While the
-      transport row is up the activity lifts this view clear of it.
+      transport row is up the activity lifts this view clear of it. Drawn over the controls, whose
+      shades dimmed the lines; it takes no touch and no focus, so the buttons under it still do.
     -->
     <androidx.media3.ui.SubtitleView
         android:id="@+id/subtitles"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:layout_marginBottom="@dimen/player_subtitle_bottom" />
-
-    <!-- The transport controls, one design for both devices. See player_controls.xml. -->
-    <include layout="@layout/player_controls" />
 
     <!--
       Full-screen while the video opens.
@@ -265,7 +266,7 @@
             <!--
               The buttons: a column on a television, one axis of the D-pad for all of them; a row
               that wraps on a phone, where a column of pills ran off the bottom of a sideways
-              screen ([SheetActions]). Go back comes last in either shape: it is the way out once
+              screen ([SheetActions]). Back comes last in either shape: it is the way out once
               the attempts have been offered.
             -->
             <com.tmplayer.player.SheetActions
@@ -384,7 +385,7 @@
                     style="@style/PlayerSheetButton"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Go back"
+                    android:text="Back"
                     android:visibility="gone" />
             </com.tmplayer.player.SheetActions>
             </LinearLayout>

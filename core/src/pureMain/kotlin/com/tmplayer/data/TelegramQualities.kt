@@ -94,6 +94,61 @@ object TelegramQualities {
     fun fileFor(fresh: MediaItem, height: Int): Int =
         if (height == 0) fresh.fileId else fresh.qualities.firstOrNull { it.height == height }?.fileId ?: fresh.fileId
 
+    /**
+     * Which file of [fresh], a message just read, a stored row of [storedFileId] and [sizeBytes] is
+     * of. The size is asked first, since an old id can be another copy's number now: the upload or
+     * the copy of that size, the stored id if it is among them. With no copy of that size (or the
+     * size unknown) the stored id if the message has it, else the upload.
+     *
+     * Null is "not proven", and it comes only of a copy the message gives no size for: such a copy
+     * may have been recorded with the upload's size ([withQuality]), so neither a size nor an id
+     * can tell it from the upload. That is when the stored id is not listed, or is that copy's
+     * now, or the size fits nothing listed.
+     *
+     * [ofUpload] says the record is known not to be of a copy (a stored download that kept the
+     * video's own type, [DownloadRequest.mimeType]: one saved from the player keeps none). Then the
+     * upload answers where it alone has the stored size.
+     */
+    fun storedFileOf(fresh: MediaItem, storedFileId: Int, sizeBytes: Long, ofUpload: Boolean = false): Int? {
+        val held = listOf(fresh.fileId to fresh.sizeBytes) + fresh.qualities.map { it.fileId to it.sizeBytes }
+        val ofSize = held.filter { sizeBytes > 0 && it.second == sizeBytes }
+        val unsized = fresh.qualities.filter { it.sizeBytes <= 0 }
+        if (unsized.isNotEmpty() && (
+                held.none { it.first == storedFileId } ||
+                    unsized.any { it.fileId == storedFileId } ||
+                    (sizeBytes > 0 && ofSize.isEmpty())
+                )
+        ) {
+            return fresh.fileId.takeIf { ofUpload && ofSize.singleOrNull()?.first == it }
+        }
+        return (ofSize.ifEmpty { held }.firstOrNull { it.first == storedFileId } ?: ofSize.firstOrNull())?.first
+            ?: fresh.fileId
+    }
+
+    /**
+     * Whether [fresh], a message just read, proves a row of [fileId] and [sizeBytes] is of the
+     * upload: its file number and its size both. A copy recorded with the upload's size
+     * ([withQuality]) has another number.
+     */
+    fun isUpload(fresh: MediaItem, fileId: Int, sizeBytes: Long): Boolean =
+        fileId > 0 && fileId == fresh.fileId && sizeBytes > 0 && sizeBytes == fresh.sizeBytes
+
+    /**
+     * [row] moved onto the file of [fresh], a message just read, it is of ([storedFileOf]), with
+     * the upload mark where this proves it; the same file number when it has not moved. Null when
+     * not proven: the row stays as it is.
+     */
+    fun resumed(row: DownloadRequest, fresh: MediaItem): DownloadRequest? {
+        val id = storedFileOf(fresh, row.fileId, row.sizeBytes, row.ofUpload) ?: return null
+        if (id <= 0) return null
+        val size = if (id == row.fileId) row.sizeBytes else sizeOf(fresh, id).takeIf { it > 0 } ?: row.sizeBytes
+        return row.copy(fileId = id, sizeBytes = size, ofUpload = row.ofUpload || isUpload(fresh, id, size))
+    }
+
+    /** The size of the upload or copy [fileId] of [fresh], 0 when the message does not say. */
+    fun sizeOf(fresh: MediaItem, fileId: Int): Long =
+        if (fileId == fresh.fileId) fresh.sizeBytes else fresh.qualities.firstOrNull { it.fileId == fileId }?.sizeBytes ?: 0
+
     /** Bytes a second the video needs to play as it arrives, from its size and length; 0 unknown. */
     fun rate(sizeBytes: Long, durationSec: Int): Long =
         if (sizeBytes <= 0 || durationSec <= 0) 0 else sizeBytes / durationSec

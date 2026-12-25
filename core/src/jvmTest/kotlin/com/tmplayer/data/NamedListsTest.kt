@@ -354,7 +354,7 @@ class NamedListsTest {
         val row = rows.first() as HomeRow.Listed
         assertEquals("Weekend", row.name)
         val editor = HomeOrder.editorRows(emptyList(), emptyList(), s.lists.filter { it.home })
-        assertEquals(listOf("continue", "recent", key), editor.map { it.key })
+        assertEquals(listOf("carousel", "continue", "recent", "my-channels", "unwatched", "watch-later", "new-episodes", key, "hints"), editor.map { it.key })
     }
 
     @Test

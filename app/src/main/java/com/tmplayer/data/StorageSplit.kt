@@ -65,17 +65,16 @@ data class StorageSplit(
          * Measures the disk. Slow enough to want a background thread: a TDLib round trip per
          * record, plus a walk of the files directory.
          */
-        suspend fun measure(context: Context): StorageSplit = withContext(Dispatchers.IO) {
-            val settings = SettingsStore(context)
-            val history = runCatching { settings.downloadHistory.first() }.getOrDefault(emptyList())
+        suspend fun measure(context: Context, settings: SettingsStore = SettingsStore(context)): StorageSplit = withContext(Dispatchers.IO) {
+            val history = runCatchingCancellable { settings.downloadHistory.first() }.getOrNull()
             val indexedBytes = LocalDownloads.indexedBytes(settings)
-            val kept = history.filter { it.localPath == null }.distinctBy { it.fileId }
-            val keptIds = kept.map { it.fileId }.toSet()
+            // Every record, not one per stored id: two can carry one number from different runs.
+            val kept = history.orEmpty().filter { it.localPath == null }
             // Matched on the message as well as the file. TDLib does not promise the same file id
             // for the same video twice: watching it and then downloading it can produce two ids
             // for one file on disk, so matching only on the id counts the download a second time
             // as cache. Eviction matches on the message, so this must too.
-            val keptMessages = history.map { it.chatId to it.messageId }.toSet()
+            val keptMessages = history.orEmpty().map { it.chatId to it.messageId }.toSet()
 
             // A video can be both, if it was watched and then downloaded. It belongs to the viewer
             // then, and counting it in both halves would have the figures overrun the total.
@@ -84,23 +83,37 @@ data class StorageSplit(
             val unfinished = OfflineDownloads.active.value.values
                 .filter { it.stage != OfflineDownloads.Stage.Moving && it.downloadedBytes > 0 }
             val unfinishedIds = unfinished.map { it.fileId }.toSet()
-            val cachedRecords = runCatching { settings.cachedVideosNow() }.getOrDefault(emptyList())
-                .filter { it.fileId !in keptIds && (it.chatId to it.messageId) !in keptMessages }
+            val cachedRead = runCatchingCancellable { settings.cachedVideosNow() }.getOrNull()
+            val cachedRecords = cachedRead.orEmpty()
+                .filter { (it.chatId to it.messageId) !in keptMessages }
 
-            // Every stored id resolved against this session before anything is measured from it,
-            // and all of them at once rather than one after another.
+            // Every stored id proven in this session before anything is measured from it, and all
+            // of them at once rather than one after another. Unproven is 0, which answers nothing.
+            suspend fun proven(chatId: Long, messageId: Long, fileId: Int, sizeBytes: Long): Int =
+                runCatchingCancellable { Td.provenFileId(chatId, messageId, fileId, sizeBytes) }.getOrNull() ?: 0
             val keptNow = kept
-                .map { r -> async { r to Td.currentFileId(r.chatId, r.messageId, r.fileId) } }
+                .map { r -> async { r to proven(r.chatId, r.messageId, r.fileId, r.sizeBytes) } }
                 .awaitAll()
+                .distinctBy { it.second }
+            val keptIds = keptNow.map { it.second }.toSet()
             val cachedNow = cachedRecords
-                .map { r -> async { r to Td.currentFileId(r.chatId, r.messageId, r.fileId) } }
+                .map { r -> async { r to proven(r.chatId, r.messageId, r.fileId, r.sizeBytes) } }
                 .awaitAll()
+                .filter { it.second !in keptIds }
+            // A paused row's part file has no record yet, so the stored queue is proven too.
+            val queued = runCatchingCancellable { settings.downloadQueueNow() }.getOrNull()
+            val queuedNow = queued.orEmpty()
+                .map { r -> async { proven(r.chatId, r.messageId, r.fileId, r.sizeBytes) } }
+                .awaitAll()
+            // With one file unproven, or a list unread, any file on the disk may be one of them.
+            val allProven = history != null && cachedRead != null && queued != null && 0 !in queuedNow &&
+                keptNow.none { it.second == 0 } && cachedNow.none { it.second == 0 }
 
             val keptBytes = keptNow.map { (_, id) ->
-                async { runCatching { Td.localDownloadedBytes(id) }.getOrDefault(0L) }
+                async { runCatchingCancellable { Td.localDownloadedBytes(id) }.getOrDefault(0L) }
             }
             val cachedBytesEach = cachedNow.map { (_, id) ->
-                async { runCatching { Td.localDownloadedBytes(id) }.getOrDefault(0L) }
+                async { runCatchingCancellable { Td.localDownloadedBytes(id) }.getOrDefault(0L) }
             }
             val legacyDownloads = StorageLedger.oncePerFile(keptNow.map { it.second }.zip(keptBytes.awaitAll()), { it.first }, { it.second })
                 .sumOf { it.second }
@@ -124,10 +137,10 @@ data class StorageSplit(
             // is filed under "cached videos" and Clear offers to free the download being waited on.
             val knownIds = (
                 cachedNow.map { it.second } + keptNow.map { it.second } +
-                    OfflineDownloads.active.value.keys
+                    queuedNow + OfflineDownloads.active.value.keys
                 ).distinct()
             val accounted = knownIds
-                .map { id -> async { runCatching { Td.localPathAnyway(id) }.getOrNull() } }
+                .map { id -> async { runCatchingCancellable { Td.localPathAnyway(id) }.getOrNull() } }
                 .awaitAll()
                 .filterNotNull()
             // An id TDLib will not resolve looks exactly like a video nobody owns. Skipping the
@@ -137,7 +150,7 @@ data class StorageSplit(
             // left out, so the viewer's own download is never offered for clearing.
             val unanswered = if (accounted.size == knownIds.size) emptySet() else
                 (cachedRecords + kept).map { it.sizeBytes }.filter { it > 0 }.toSet()
-            val strays = runCatching { WatchCache.strays(context, accounted.toSet()) }
+            val strays = runCatching { if (allProven) WatchCache.strays(context, accounted.toSet()) else emptyList() }
                 .getOrDefault(emptyList())
                 .filterNot { stray -> unanswered.any { size -> sameSize(stray.length, size) } }
             cached += strays.sumOf { it.bytes }

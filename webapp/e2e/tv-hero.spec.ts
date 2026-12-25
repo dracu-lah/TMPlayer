@@ -1,7 +1,7 @@
 // WB7 (HX15 on the TV): Home's carousel on a TV draws the title's logo (a logo shaped placeholder
-// while it comes, the name where there is none), the apps' facts line and the score with its mark,
+// while it comes, the name where there is none), the apps' facts line and one rating (a star),
 // at both TV sizes, walked with the remote only. Also: the name at once with posters off or no TMDB
-// key, a near black logo lifted off the dark page, very wide and tall logos kept in their box, the
+// key, a near black logo drawn in the page's ink, very wide and tall logos kept in their box, the
 // placeholder still once the carousel is out of sight, the pages not turning there, and the page
 // quiet when idle. Pictures go to $TMPLAYER_SHOTS when it is set.
 import { readFileSync } from 'node:fs'
@@ -136,7 +136,7 @@ for (const size of [
             await fakeCase(context, 'big')
         })
 
-        test('a logo shaped placeholder, then the logo read out as the name, the facts line and the score with its mark; the remote is on Play throughout', async ({ page }) => {
+        test('a logo shaped placeholder, then the logo read out as the name, the facts line and one rating; the remote is on Play throughout', async ({ page }) => {
             let release!: () => void
             await mockTmdb(page, { hold: new Promise<void>((go) => (release = go)) })
             await tv(page)
@@ -168,10 +168,10 @@ for (const size of [
             expect(await title(page).getAttribute('aria-label')).toBeTruthy()
             await expect(logo).toHaveAttribute('alt', '')
             await expect(title(page).locator('.title-logo-skeleton')).toHaveCount(0)
-            // The logo keeps to its box (340 by 56 dp).
+            // The logo keeps to its box (340 by 64 dp).
             const box = (await logo.boundingBox())!
             expect(box.width).toBeLessThanOrEqual(340 * dp(size) + 1)
-            expect(box.height).toBeLessThanOrEqual(56 * dp(size) + 1)
+            expect(box.height).toBeLessThanOrEqual(64 * dp(size) + 1)
             // The apps' facts line: the kind, the year, two genres, a show's seasons.
             const facts = page.locator('.tv-hero-facts')
             // Nothing above the score moved when it came: the facts and the logo's foot stand where they stood.
@@ -179,10 +179,10 @@ for (const size of [
             expect(Math.abs((await within('.tv-hero-facts')).top - factsAt.top)).toBeLessThan(1)
             expect(Math.abs((await within('.tv-hero h2.tv-hero-title')).bottom - titleAt.bottom)).toBeLessThan(1)
             await expect(facts).toHaveText('Series  ·  2019  ·  Drama, Mystery  ·  2 seasons')
-            const score = page.locator('.tv-hero-score')
-            await expect(score).toHaveAttribute('aria-label', 'TMDB 7.4 out of 10')
-            await expect(score.locator('svg.tmdb-mark')).toBeVisible()
-            await expect(score).toContainText('7.4')
+            // A star and the figure, no site's name or mark (RT-1); the screen reader hears both.
+            const score = page.locator('.tv-hero-score').getByRole('img', { name: 'TMDB 7.4 out of 10' })
+            await expect(score.locator('svg')).toBeVisible()
+            await expect(score).toHaveText('7.4')
             // The words stay clear of the bar, and Play stays where it was.
             const bar = (await page.locator('.tv-bar-row').boundingBox())!
             const words = (await page.locator('.tv-hero-text').boundingBox())!
@@ -261,7 +261,7 @@ for (const size of [
             })
         }
 
-        test('a near black logo is lifted off the dark page; very wide and very tall ones keep to the box', async ({ page }) => {
+        test('a near black logo is drawn in the dark page\'s ink; very wide and very tall ones keep to the box', async ({ page }) => {
             let body = png(400, 120, [16, 20, 40])
             await mockTmdb(page)
             // Registered last, so it answers first: the logo's file, whichever is set below.
@@ -270,7 +270,7 @@ for (const size of [
             await page.goto('/')
             const logo = title(page).locator('img.title-logo')
             await expect(logo).toHaveClass(/\bdark\b/)
-            expect(await logo.evaluate((el) => getComputedStyle(el).filter)).toContain('drop-shadow')
+            expect(await logo.evaluate((el) => getComputedStyle(el).filter)).toBe('brightness(0) invert(1)')
             await page.waitForTimeout(300)
             await shot(page, 'darklogo', size)
             // The light theme draws it as it is.
@@ -295,7 +295,7 @@ for (const size of [
                 expect(natural, `${w} x ${h}`).toBeLessThan(w)
                 const box = (await img.boundingBox())!
                 expect(box.width, `${w} x ${h}`).toBeLessThanOrEqual(340 * dp(size) + 1)
-                expect(box.height, `${w} x ${h}`).toBeLessThanOrEqual(56 * dp(size) + 1)
+                expect(box.height, `${w} x ${h}`).toBeLessThanOrEqual(64 * dp(size) + 1)
             }
         })
 

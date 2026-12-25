@@ -5,23 +5,28 @@
 // Off by default, and while it is off nothing is read from or written to Saved Messages. Turning
 // it on is the viewer's own act: the switch in Settings, Privacy and lock, or "Yes, keep it" on
 // the card Home shows once.
+import { setSyncedFix } from '../store/copies'
 import { createRoot, createSignal } from 'solid-js'
 import { api, errorText } from '../tg/rpc'
 import { me } from '../session'
 import { names, writesOpen } from '../accounts'
 import { language, t } from '../i18n'
-import { MAX_BYTES, REMOVAL_DAYS, decode, encode, type SyncDoc } from './format'
-import { freshState, parseState, runSync, type Deps, type Outcome, type RunOptions, type State } from './run'
+import { MAX_BYTES, REMOVAL_DAYS, decode, encode, type SyncChats, type SyncDoc } from './format'
+import { freshState, lookForFile, parseState, peekChats, runSync, type Deps, type Outcome, type RunOptions, type State } from './run'
+import { MIN_GAP_MS, stretches, writePace } from './schedule.ts'
 import { after, failing, holdUntil, readTiming, scrub, type Timing } from './retry'
 import { log } from '../logs'
 import type { Choice, Conflict } from './conflict'
 import { oneAtATime } from './queue'
 import type { Lists, Writer } from './local'
+import { ADDED_AT } from '../store/chats'
 import type { VideoItem } from '../tg/types'
 import {
     kvRead,
     kvRemove,
     kvWrite,
+    addedIds,
+    addedMode,
     laterList,
     namedListsDoc,
     onListsChanged,
@@ -49,6 +54,12 @@ import {
 const STATE_KEY = 'sync:state'
 const STATUS_KEY = 'sync:status'
 const CARD_KEY = 'sync:card'
+const VISITS_KEY = 'sync:card:visits'
+const LOOKED_KEY = 'sync:card:looked'
+/** The chats that one look found chosen on the other device. */
+const OFFER_KEY = 'sync:card:offer'
+/** The visits to Home the question is shown on before it is left to Settings. */
+const MAX_VISITS = 3
 /** The copy of both sides' main lists taken before a destructive answer (SyncAnswerBackup), in IndexedDB. */
 const BACKUP_KEY = 'sync:before'
 /** How long that copy is kept. */
@@ -58,7 +69,7 @@ export const BACKUP_KEEP_MS = 30 * 24 * 60 * 60 * 1000
 export const START_DELAY_MS = 8_000
 export const SETTLE_MS = 20_000
 export const LEAVE_SETTLE_MS = 2_000
-export const MIN_GAP_MS = 3 * 60 * 1000
+export { MIN_GAP_MS }
 export const LEAVE_GAP_MS = 30 * 1000
 
 /** What the last run came to, for the Settings row (SyncStatus), and when it tries again by itself (T11). */
@@ -79,6 +90,10 @@ const [status, setStatus] = createRoot(() => createSignal<Status | null>(null))
 const [running, setRunning] = createRoot(() => createSignal(false))
 const [cardSeen, setCardSeen] = createRoot(() => createSignal(true))
 const [loaded, setLoaded] = createRoot(() => createSignal(false))
+const [visits, setVisits] = createRoot(() => createSignal(0))
+const [found, setFound] = createRoot(() => createSignal(false))
+const [foundChats, setFoundChats] = createRoot(() => createSignal<SyncChats | null>(null))
+let visitCounted = false
 
 /** The switch: on only once the viewer turned it on. */
 export const syncOn = () => state().on
@@ -99,6 +114,11 @@ export async function loadSync(): Promise<void> {
         if (kept.kind !== 'done') logStatus('stored', kept)
     }
     setCardSeen((await kvRead<boolean>(CARD_KEY)) === true)
+    const seen = await kvRead<number>(VISITS_KEY)
+    setVisits(typeof seen === 'number' && seen > 0 ? seen : 0)
+    setFound((await kvRead<string>(LOOKED_KEY)) === 'found')
+    const offer = await kvRead<SyncChats>(OFFER_KEY)
+    setFoundChats(offer && Array.isArray(offer.ids) && Array.isArray(offer.folders) ? offer : null)
     setLoaded(true)
 }
 
@@ -152,6 +172,7 @@ async function lists(): Promise<Lists> {
         later: later.filter((l) => !l.show).map((l) => ({ chatId: l.item.chatId, messageId: l.item.messageId, time: l.time, title: l.item.title, size: l.item.size, duration: l.item.duration })),
         stars: stars.map((s) => ({ chatId: s.chatId, time: s.time })),
         named: namedListsDoc(),
+        ...(addedMode() === 'unanswered' ? {} : { chosen: { all: addedMode() === 'all', ids: [...(addedIds() ?? [])], at: (await kvRead<number>(ADDED_AT)) ?? 0 } }),
         picks: picks.map((p) => ({ chatId: p.chatId, messageId: p.messageId, text: p.text, at: p.at })),
         titles,
         tombs,
@@ -171,6 +192,7 @@ const writer: Writer = {
     dropStar: (c) => syncDropStar(c),
     putPick: (c, m, pick, at) => syncPutPick(c, m, pick, at),
     putTitle: (c, m, title, at) => syncPutTitle(c, m, title, at),
+    putFix: (c, m, lines) => setSyncedFix(c, m, lines),
     mergeLists: (raw) => syncMergeLists(raw, (c, m) => api.video(c, m)),
 }
 
@@ -221,7 +243,7 @@ function deps(): Deps {
         caption: t('settings.resume_sync_caption'),
         state: { get: async () => currentState(), set: patch },
         transport: {
-            files: (known) => api.syncFiles(known),
+            files: (known, strict = false) => api.syncFiles(known, strict),
             write: (target, bytes, caption) => api.syncWrite(target, bytes, caption),
             remove: (ids) => api.syncDelete(ids),
         },
@@ -253,6 +275,7 @@ const statusOf = (o: Outcome, at: number): Status | null => {
 }
 
 let lastRunAt = 0
+const pace = writePace()
 
 // ---- the question when this browser and the file disagree (HX96, SyncConflicts) -------------------
 
@@ -312,6 +335,7 @@ const runs = oneAtATime<SyncOptions, Outcome>(
             } else if (outcome.kind !== 'off') setConflict(null)
             if (outcome.kind === 'done' && outcome.received > 0) syncWrote()
             lastRunAt = Date.now()
+            if (stretches(outcome)) pace.wrote(lastRunAt)
             const fresh = statusOf(outcome, lastRunAt)
             if (fresh) {
                 const before = status()
@@ -329,9 +353,16 @@ const runs = oneAtATime<SyncOptions, Outcome>(
     (o) => !!(o.choice || o.restore || o.replace || o.manual),
 )
 
+/** For an Undo (`undoTimes`): waits out a run under way, then when the last one that wrote began; 0 with sync off. */
+export async function syncedAt(): Promise<number> {
+    await runs.busy()?.catch(() => null)
+    return syncOn() ? currentState().base.at : 0
+}
+
 // ---- the schedule (SyncScheduler) ---------------------------------------------------------------
 
-type Why = 'turnedOn' | 'start' | 'settled' | 'left' | 'retry'
+/** 'place': the player's own saves, which keep the full gap so nothing extra goes out during playback. */
+type Why = 'turnedOn' | 'start' | 'settled' | 'place' | 'left' | 'retry'
 let timer = 0
 let due = 0
 
@@ -346,7 +377,7 @@ function logStatus(source: string, s: Status) {
 function ask(why: Why) {
     if (!state().on || !me()) return
     const delay = why === 'turnedOn' ? 0 : why === 'start' ? START_DELAY_MS : why === 'left' ? LEAVE_SETTLE_MS : why === 'retry' ? 0 : SETTLE_MS
-    const gap = why === 'turnedOn' ? 0 : why === 'left' ? LEAVE_GAP_MS : MIN_GAP_MS
+    const gap = why === 'turnedOn' ? 0 : why === 'left' ? LEAVE_GAP_MS : why === 'place' || why === 'retry' ? MIN_GAP_MS : pace.gap(Date.now())
     // After a failure: the back off, and a flood wait; a start or the line back waits only for the flood wait (T11).
     const hold = why === 'turnedOn' ? 0 : holdUntil(status(), why === 'start')
     const at = Math.max(Date.now() + delay, lastRunAt + gap, hold)
@@ -372,9 +403,9 @@ let hooked = false
 export function startSync() {
     if (!hooked) {
         hooked = true
-        onListsChanged(() => {
+        onListsChanged((place) => {
             // What a sync writes itself is not a reason for another.
-            if (!running()) ask('settled')
+            if (!running()) ask(place ? 'place' : 'settled')
         })
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'hidden') ask('left')
@@ -396,6 +427,9 @@ export function startSync() {
 export function openSync() {
     void loadSync().then(startSync, () => {})
 }
+
+/** Another device's choice of chats, or null: read for the chat question only, nothing written. */
+export const offeredChats = () => peekChats(deps())
 
 /** The switch. Turning on is the viewer's act and syncs at once; turning off leaves the file where it is (Delete takes it away). */
 export async function setSyncOn(on: boolean): Promise<void> {
@@ -434,6 +468,7 @@ export function stopSync() {
     timer = 0
     due = 0
     lastRunAt = 0
+    pace.reset()
     try {
         localStorage.removeItem(SHARED_KEY)
     } catch {}
@@ -446,13 +481,46 @@ export function stopSync() {
 // ---- Home's question ---------------------------------------------------------------------------
 
 /** Whether Home asks now: never asked and sync not already on (a switch turned on in Settings, or by an earlier visit, never shows it). */
-export const keepPlacePending = () => loaded() && !cardSeen() && !state().on
+export const keepPlacePending = () => loaded() && !cardSeen() && !state().on && visits() < MAX_VISITS
+/** Another device already syncs: the card asks to use it here. */
+export const keepPlaceFound = found
 
-/** Counted as shown, for good: one showing, then never again. */
+/** Seen on this visit: one count however often Home is drawn again. */
 export function keepPlaceShown() {
-    if (cardSeen()) return
+    if (visitCounted || cardSeen()) return
+    visitCounted = true
+    const next = visits() + 1
+    // Only what is kept: the signal stays, so the card does not leave under the viewer.
+    kvWrite(VISITS_KEY, next)
+}
+
+/** "Not now": counted as answered, for good. */
+export function keepPlaceNotNow() {
     setCardSeen(true)
     kvWrite(CARD_KEY, true)
+}
+
+/** The chats another device chose, offered on the card; null when there is nothing to change. */
+export const keepPlaceOffer = () => {
+    const o = foundChats()
+    return !o || (o.all && addedMode() === 'all') ? null : o
+}
+
+/**
+ * The one look for another device's sync file: once per device, never on mobile data, reading only.
+ * False when there was no answer (offline, mobile data, a failed read): it is to be looked again.
+ */
+export async function lookForSync(): Promise<boolean> {
+    const line = (navigator as { connection?: { type?: string } }).connection?.type
+    if (await kvRead<string>(LOOKED_KEY)) return true
+    if (line === 'cellular' || !navigator.onLine) return false
+    const answer = await lookForFile(deps())
+    if (!answer) return false
+    kvWrite(LOOKED_KEY, answer.found ? 'found' : 'none')
+    if (answer.chats) kvWrite(OFFER_KEY, answer.chats)
+    setFound(answer.found)
+    setFoundChats(answer.chats)
+    return true
 }
 
 /** "Yes, keep it": the switch on and a first sync at once. */

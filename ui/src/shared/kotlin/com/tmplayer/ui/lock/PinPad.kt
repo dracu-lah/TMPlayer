@@ -1,5 +1,9 @@
 package com.tmplayer.ui.lock
 
+import com.tmplayer.ui.components.wrongShake
+import androidx.compose.runtime.mutableIntStateOf
+import com.tmplayer.data.runCatchingCancellable
+import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -43,6 +47,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -55,6 +61,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -140,14 +148,12 @@ interface PinChecker {
     /** How many more wrong PINs are free before a wait, after [attempts]. */
     fun freeLeft(attempts: PinAttempts): Int
 
-    /** The line on the only way back from a forgotten PIN, or null for the app lock's own. */
-    val forgot: String? get() = null
 }
 
 /** The app lock's PIN in [SettingsStore], with its back-off. */
 class SettingsPinChecker(private val settings: SettingsStore) : PinChecker {
     override suspend fun waitUntil(): Long {
-        val attempts = runCatching { settings.pinAttemptsNow() }.getOrDefault(PinAttempts())
+        val attempts = runCatchingCancellable { settings.pinAttemptsNow() }.getOrDefault(PinAttempts())
         return if (attempts.waitMs(PinClock.now()) > 0) attempts.waitUntil else 0L
     }
 
@@ -170,7 +176,11 @@ fun PinPad(
     modifier: Modifier = Modifier,
     showForgot: Boolean = purpose == PinPurpose.Check,
     brand: Boolean = false,
-) = PinPadBody(checker, purpose, title, onDone, onCancel, modifier, showForgot, brand, biometric = null, onBiometric = null)
+    /** A profile's "Forgot the PIN?", a button in place of the line. Never takes the first focus. */
+    onForgot: (() -> Unit)? = null,
+    /** A line under the heading of the first step of choosing. */
+    note: String? = null,
+) = PinPadBody(checker, purpose, title, onDone, onCancel, modifier, showForgot, brand, biometric = null, onBiometric = null, onForgot, note)
 
 /** The pad itself; [biometric] is only ever given by the app lock's own overload above. */
 @Composable
@@ -185,6 +195,8 @@ private fun PinPadBody(
     brand: Boolean,
     biometric: BiometricUnlock?,
     onBiometric: (() -> Unit)?,
+    onForgot: (() -> Unit)? = null,
+    note: String? = null,
 ) {
     val s = LocalStrings.current
     val scope = rememberCoroutineScope()
@@ -193,6 +205,8 @@ private fun PinPadBody(
     var first by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    // Wrong PINs since the pad opened: each one shakes the dots once.
+    var wrongs by remember { mutableIntStateOf(0) }
     var waitUntil by remember { mutableLongStateOf(0L) }
     var now by remember { mutableLongStateOf(PinClock.now()) }
     val waiting = waitUntil > now
@@ -214,7 +228,7 @@ private fun PinPadBody(
             waitRead = true
             return@LaunchedEffect
         }
-        val until = runCatching { checker.waitUntil() }.getOrDefault(0L)
+        val until = runCatchingCancellable { checker.waitUntil() }.getOrDefault(0L)
         if (until > PinClock.now()) waitUntil = until
         waitRead = true
     }
@@ -275,6 +289,7 @@ private fun PinPadBody(
                     }
                     else -> {
                         haptic(com.tmplayer.ui.components.Haptic.Reject)
+                        wrongs++
                         first = null
                         message = s.lockPinsDiffer
                     }
@@ -286,7 +301,7 @@ private fun PinPadBody(
                     // The hash is deliberately slow; off the thread drawing the keys.
                     val verdict = withContext(Dispatchers.Default) {
                         // No checker where a PIN is asked: refused (fail closed), never let through.
-                        runCatching { (checker ?: RefusingChecker).check(pin) }.getOrElse { PinCheck.Wrong(PinAttempts()) }
+                        runCatchingCancellable { (checker ?: RefusingChecker).check(pin) }.getOrElse { PinCheck.Wrong(PinAttempts()) }
                     }
                     busy = false
                     entered = ""
@@ -297,6 +312,7 @@ private fun PinPadBody(
                         }
                         is PinCheck.Wrong -> {
                             haptic(com.tmplayer.ui.components.Haptic.Reject)
+                            wrongs++
                             val wait = verdict.attempts.waitMs(PinClock.now())
                             if (wait > 0) {
                                 waitUntil = verdict.attempts.waitUntil
@@ -337,6 +353,8 @@ private fun PinPadBody(
     val tv = form == DeviceForm.Tv
     val keyFocus = remember { FocusRequester() }
     val padFocus = remember { FocusRequester() }
+    val zeroFocus = remember { FocusRequester() }
+    val forgotFocus = remember { FocusRequester() }
     // A remote needs a key under it to move from; a keyboard needs the pad to have focus for its
     // digits to arrive. A phone needs neither, and a focus ring there would only be noise.
     LaunchedEffect(Unit) {
@@ -400,8 +418,17 @@ private fun PinPadBody(
                 color = Tone.text,
                 textAlign = TextAlign.Center,
             )
+            if (note != null && purpose == PinPurpose.Choose && first == null) {
+                Text(
+                    note,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Tone.muted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
             Spacer(Modifier.height(20.dp))
-            Dots(entered.length)
+            Dots(entered.length, Modifier.wrongShake(wrongs.takeIf { it > 0 }))
             Text(
                 shown.orEmpty(),
                 style = MaterialTheme.typography.bodyMedium,
@@ -433,17 +460,20 @@ private fun PinPadBody(
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    // Down from the bottom row reaches "Forgot the PIN?", beside the keys on a TV too.
+                    val down = if (onForgot != null) Modifier.focusProperties { down = forgotFocus } else Modifier
                     if (onCancel != null) {
-                        PadKey(size = key, label = s.commonCancel, small = true, onClick = onCancel)
+                        PadKey(size = key, label = s.commonCancel, small = true, modifier = down, onClick = onCancel)
                     } else {
                         Spacer(Modifier.size(key))
                     }
-                    PadKey(size = key, label = "0", enabled = enabled, onClick = { press('0') })
+                    PadKey(size = key, label = "0", enabled = enabled, modifier = down.focusRequester(zeroFocus), onClick = { press('0') })
                     PadKey(
                         size = key,
                         label = s.lockDeleteDigit,
                         icon = TmIcons.Backspace,
                         enabled = enabled,
+                        modifier = down,
                         onClick = { delete() },
                     )
                 }
@@ -458,9 +488,24 @@ private fun PinPadBody(
             }
         }
         val forgot: @Composable () -> Unit = {
-            if (showForgot) {
+            if (onForgot != null) {
+                TextButton(
+                    // Pressable while the pad waits out wrong tries, which is when it is wanted.
+                    onClick = onForgot,
+                    modifier = Modifier
+                        .padding(top = 12.dp)
+                        .focusRequester(forgotFocus)
+                        .focusProperties {
+                            up = zeroFocus
+                            right = zeroFocus
+                        }
+                        .testTag(PIN_FORGOT_TAG),
+                ) {
+                    Text(s.profilesPinForgotAsk)
+                }
+            } else if (showForgot) {
                 Text(
-                    checker?.forgot ?: s.lockForgot,
+                    s.lockForgot,
                     style = MaterialTheme.typography.bodySmall,
                     color = Tone.muted,
                     textAlign = TextAlign.Center,
@@ -508,12 +553,15 @@ private fun PinPadBody(
     }
 }
 
+/** "Forgot the PIN?" on a profile's pad. */
+const val PIN_FORGOT_TAG = "pin-forgot"
+
 /** The four places of a PIN, filled as digits go in. The digits themselves are never drawn. */
 @Composable
-private fun Dots(filled: Int) {
+private fun Dots(filled: Int, modifier: Modifier = Modifier) {
     val description = "$filled / ${PinHash.LENGTH}"
     Row(
-        Modifier.semantics { contentDescription = description },
+        modifier.semantics { contentDescription = description },
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         repeat(PinHash.LENGTH) { at ->
@@ -557,6 +605,15 @@ private fun PadKey(
         !enabled -> Tone.muted
         else -> Tone.text
     }
+    // A television never steps a word under 14 sp: where "Abbrechen" does not fit at that, the key is
+    // the cross, named for TalkBack and in its tooltip.
+    val measurer = rememberTextMeasurer()
+    val wordStyle = MaterialTheme.typography.labelLarge.copy(fontSize = TV_WORD_FLOOR)
+    val room = with(LocalDensity.current) { (size - WORD_PADDING * 2).roundToPx() }
+    val cross = small && tv && icon == null &&
+        remember(label, wordStyle, room) { measurer.measure(label, wordStyle, maxLines = 1, softWrap = false).size.width > room }
+    @Suppress("NAME_SHADOWING")
+    val icon = if (cross) TmIcons.Close else icon
     // A key drawn as a glyph (the backspace) has its name in a tooltip; a digit or a word says
     // what it is already.
     if (icon != null) {
@@ -587,6 +644,7 @@ private fun PadKeyBody(
         modifier
             .size(size)
             .heightIn(min = size)
+            .pressScale(interactions)
             .background(if (focused && tv) Tone.focusFill else Tone.surface, shape)
             .focusRing(focused, shape)
             .clickable(interactionSource = interactions, indication = null, role = Role.Button) {
@@ -605,8 +663,8 @@ private fun PadKeyBody(
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Clip,
-                autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = MaterialTheme.typography.labelLarge.fontSize),
-                modifier = Modifier.padding(horizontal = 6.dp),
+                autoSize = TextAutoSize.StepBased(minFontSize = if (tv) TV_WORD_FLOOR else 9.sp, maxFontSize = MaterialTheme.typography.labelLarge.fontSize),
+                modifier = Modifier.padding(horizontal = WORD_PADDING),
             )
             else -> Text(
                 label,
@@ -618,6 +676,11 @@ private fun PadKeyBody(
         }
     }
 }
+
+/** Ten feet away, no word of the pad is smaller. */
+private val TV_WORD_FLOOR = 14.sp
+
+private val WORD_PADDING = 6.dp
 
 /** The digit a key stands for: the top row, the number pad, and a remote's number keys. */
 internal fun digitOf(key: Key): Char? = when (key) {

@@ -42,6 +42,7 @@ internal fun ListsPage(
 ) {
     val s = LocalStrings.current
     BackHandler(enabled = true) { onBack() }
+    val undoToast = com.tmplayer.ui.components.rememberActionToast()
     val lists by remember { state.watched.lists.visible }.collectAsState(initial = null)
     val side = pageMargin()
     ListPageScaffold(
@@ -78,7 +79,7 @@ internal fun ListsPage(
                 Box {
                     LaterCell(
                         state, card.tile, art, onLaterArtWanted, onOpenShow = onOpenSeries,
-                        onRemove = { actions.remove(list, card.tile.title, card.records.mapTo(HashSet()) { it.id }) },
+                        onRemove = { actions.remove(list, card.tile.title, card.records.mapTo(HashSet()) { it.id }, undoToast) },
                     )
                 }
             }

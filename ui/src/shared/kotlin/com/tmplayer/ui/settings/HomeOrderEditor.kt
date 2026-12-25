@@ -1,5 +1,6 @@
 package com.tmplayer.ui.settings
 
+import com.tmplayer.ui.components.tvPressScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,6 +10,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,7 +67,15 @@ import com.tmplayer.ui.components.PressIconButton
  * One row of Home as Settings lists it: [key] is the [HomeOrder] key, [title] what the row is
  * called, [subtitle] a line under it (that the row is switched off, for one).
  */
-data class HomeOrderRow(val key: String, val title: String, val subtitle: String? = null)
+data class HomeOrderRow(
+    val key: String,
+    val title: String,
+    val subtitle: String? = null,
+    /** Whether the row is switched on; the editor's Show or Hide button where it takes a toggle. */
+    val on: Boolean = true,
+    /** False for a row that stays where it is, at the foot of the list: shown or hidden only. */
+    val movable: Boolean = true,
+)
 
 /**
  * Settings, Home: the rows of Home in the order they are drawn, to rearrange (EG-F7, EG-F23,
@@ -84,6 +95,10 @@ fun HomeOrderEditor(
     onOrder: (List<String>) -> Unit,
     remote: Boolean,
     modifier: Modifier = Modifier,
+    /** A row switched on or off; null leaves the buttons out. */
+    onToggle: ((String, Boolean) -> Unit)? = null,
+    /** On each row, for a host that draws them one by one. */
+    rowModifier: Modifier = Modifier,
 ) {
     val s = LocalStrings.current
     val density = LocalDensity.current
@@ -101,6 +116,8 @@ fun HomeOrderEditor(
     var dragging by remember(rows) { mutableStateOf<String?>(null) }
     var dragY by remember(rows) { mutableStateOf(0f) }
     val total = order.size
+    // The last place a row can be moved to: the pinned rows under it stay put.
+    val lastMovable = order.indexOfLast { byKey[it]?.movable != false }
 
     fun put(next: List<String>) {
         if (next == stored) {
@@ -128,9 +145,16 @@ fun HomeOrderEditor(
                     Modifier
                         .fillMaxWidth()
                         .height(rowHeight)
+                        .then(rowModifier)
                         .bringIntoViewRequester(bringIntoView)
                         .zIndex(if (isDragged) 1f else 0f)
-                        .graphicsLayer { translationY = if (isDragged) dragY else 0f }
+                        .graphicsLayer { translationY = if (isDragged) dragY else 0f },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                Row(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
                         .then(if (isDragged) Modifier.shadow(6.dp, shape) else Modifier)
                         .clip(shape)
                         .background(
@@ -157,7 +181,8 @@ fun HomeOrderEditor(
                                         val down = event.type == KeyEventType.KeyDown
                                         when (event.key) {
                                             Key.DirectionUp, Key.DirectionDown -> {
-                                                if (down) working = HomeOrder.move(order, rowKey, if (event.key == Key.DirectionUp) -1 else 1)
+                                                val by = if (event.key == Key.DirectionUp) -1 else 1
+                                                if (down && order.indexOf(rowKey) + by <= lastMovable) working = HomeOrder.move(order, rowKey, by)
                                                 true
                                             }
                                             // Held on the row: nothing else may take the remote while it is in hand.
@@ -179,11 +204,12 @@ fun HomeOrderEditor(
                                             else -> false
                                         }
                                     }
+                                    .tvPressScale(interactions)
                                     .clickable(
                                         interactionSource = interactions,
                                         indication = null,
                                         role = Role.Button,
-                                        onClick = { if (picked == null) picked = rowKey },
+                                        onClick = { if (picked == null && row.movable) picked = rowKey },
                                     )
                             } else {
                                 Modifier
@@ -193,7 +219,8 @@ fun HomeOrderEditor(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val onFill = isPicked || (remote && focused)
-                    if (!remote) {
+                    if (!remote && !row.movable) Spacer(Modifier.width(40.dp))
+                    if (!remote && row.movable) {
                         val handleLabel = s.settingsHomeOrderHandle
                         Box(
                             Modifier
@@ -212,7 +239,7 @@ fun HomeOrderEditor(
                                             val now = working ?: order
                                             val at = now.indexOf(rowKey)
                                             // Past half a row, it takes the next place and the row it passed takes its old one.
-                                            if (dragY > step / 2 && at < now.lastIndex) {
+                                            if (dragY > step / 2 && at < lastMovable) {
                                                 working = HomeOrder.moveTo(now, at, at + 1)
                                                 dragY -= step
                                             } else if (dragY < -step / 2 && at > 0) {
@@ -240,14 +267,15 @@ fun HomeOrderEditor(
                     }
                     Spacer(Modifier.width(if (remote) 4.dp else 0.dp))
                     Column(Modifier.weight(1f).padding(horizontal = 8.dp), verticalArrangement = Arrangement.Center) {
+                        val line = if (isPicked) s.settingsHomeOrderMoving else row.subtitle
                         Text(
                             row.title,
                             style = MaterialTheme.typography.titleMedium,
                             color = if (onFill) Tone.onFocusFill else Tone.text,
-                            maxLines = 1,
+                            // Two lines where the arrows and Show or Hide leave a narrow phone little room.
+                            maxLines = if (line == null) 2 else 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        val line = if (isPicked) s.settingsHomeOrderMoving else row.subtitle
                         if (line != null) {
                             Text(
                                 line,
@@ -265,9 +293,11 @@ fun HomeOrderEditor(
                             color = if (onFill) Tone.onFocusFill.copy(alpha = 0.85f) else Tone.muted,
                             maxLines = 1,
                         )
+                    } else if (!row.movable) {
+                        Spacer(Modifier.width(96.dp))
                     } else {
                         val first = index == 0
-                        val last = index == order.lastIndex
+                        val last = index >= lastMovable
                         com.tmplayer.ui.components.IconTip(s.settingsHomeOrderUp) {
                             PressIconButton(
                                 onClick = { put(HomeOrder.move(order, rowKey, -1)) },
@@ -287,6 +317,17 @@ fun HomeOrderEditor(
                             }
                         }
                     }
+                }
+                if (onToggle != null) {
+                    val label = if (row.on) s.homeRowHide else s.homeRowShow
+                    val spoken = Modifier.padding(start = 4.dp).semantics { contentDescription = "$label: ${row.title}" }
+                    if (remote) {
+                        // The pill's fill shows where the remote is; a text button barely does.
+                        com.tmplayer.ui.browse.HeroPill(label, { onToggle(rowKey, !row.on) }, spoken, icon = null, calm = true, compact = true)
+                    } else {
+                        TextButton(onClick = { onToggle(rowKey, !row.on) }, modifier = spoken) { Text(label, maxLines = 1) }
+                    }
+                }
                 }
             }
         }
@@ -308,18 +349,21 @@ fun HomeOrderSection(
     onReset: () -> Unit,
     remote: Boolean,
     modifier: Modifier = Modifier,
+    onToggle: ((String, Boolean) -> Unit)? = null,
+    /** On each row, the hint and "Default order", for a host that draws them one by one. */
+    rowModifier: Modifier = Modifier,
 ) {
     val s = LocalStrings.current
     Column(modifier.fillMaxWidth()) {
-        HomeOrderEditor(rows, onOrder, remote)
+        HomeOrderEditor(rows, onOrder, remote, onToggle = onToggle, rowModifier = rowModifier)
         Text(
             if (remote) s.settingsHomeOrderHintTv else s.settingsHomeOrderHint,
             style = MaterialTheme.typography.bodySmall,
             color = Tone.muted,
-            modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp),
+            modifier = rowModifier.padding(start = 4.dp, end = 4.dp, top = 8.dp),
         )
         if (hasOrder) {
-            TextButton(onClick = onReset, modifier = Modifier.padding(top = 2.dp)) {
+            TextButton(onClick = onReset, modifier = rowModifier.padding(top = 2.dp)) {
                 Text(s.settingsHomeOrderReset)
             }
         }
@@ -334,17 +378,30 @@ fun HomeOrderSection(
 @Composable
 fun rememberHomeOrderRows(layout: HomeLayout, starred: List<ChatSummary>, lists: List<com.tmplayer.data.ListInfo> = emptyList()): List<HomeOrderRow> {
     val s = LocalStrings.current
-    val continueTitle = s.settingsHomeContinue
-    val recentTitle = s.settingsHomeRecent
     val off = s.commonOff
-    return remember(layout, starred, lists, continueTitle, recentTitle, off) {
-        HomeOrder.editorRows(starred, layout.order, lists).map { entry ->
-            when {
-                entry.key == HomeOrder.CONTINUE -> HomeOrderRow(entry.key, continueTitle, off.takeIf { !layout.continueWatching })
-                entry.key == HomeOrder.RECENT -> HomeOrderRow(entry.key, recentTitle, off.takeIf { !layout.recentlyAdded })
-                entry.listName != null -> HomeOrderRow(entry.key, entry.listName.orEmpty())
-                else -> HomeOrderRow(entry.key, entry.chatTitle?.ifBlank { null } ?: entry.key, off.takeIf { !layout.starredRows })
+    val telegramFolders by com.tmplayer.data.Td.folders.collectAsState()
+    val chips = remember(telegramFolders, layout.hidden) { com.tmplayer.ui.browse.chipFolders(telegramFolders, layout.hidden) }
+    val folders = chips.size >= com.tmplayer.data.HomeRows.FOLDERS_MIN
+    val empty = com.tmplayer.ui.browse.HomeEmptyFolders.ids
+    val none = s.foldersNoVideos
+    return remember(layout, starred, lists, s, folders, chips, empty) {
+        val added = layout.folders.mapNotNull { id -> chips.firstOrNull { it.id == id } }
+        HomeOrder.editorRows(starred, layout.order, lists, folders = folders, added = added).map { entry ->
+            val title = when (entry.key) {
+                HomeOrder.CAROUSEL -> s.settingsHomeCarousel
+                HomeOrder.CONTINUE -> s.settingsHomeContinue
+                HomeOrder.RECENT -> s.settingsHomeRecent
+                HomeOrder.MY_CHANNELS -> layout.channelsName ?: s.homeRowMyChannels
+                HomeOrder.HINTS -> s.homeRowHints
+                HomeOrder.UNWATCHED -> s.homeRowUnwatched
+                HomeOrder.WATCH_LATER -> s.homeRowWatchLater
+                HomeOrder.NEW_EPISODES -> s.homeRowNewEpisodes
+                HomeOrder.FOLDERS -> s.homeRowFolders
+                else -> entry.folderName?.let { layout.rowNames[entry.key] ?: it } ?: entry.listName ?: entry.chatTitle?.ifBlank { null } ?: entry.key
             }
+            val on = layout.isOn(entry.key)
+            val noVideos = none.takeIf { HomeOrder.folderOf(entry.key) in empty }
+            HomeOrderRow(entry.key, title, off.takeIf { !on } ?: noVideos, on = on, movable = entry.key != HomeOrder.HINTS)
         }
     }
 }

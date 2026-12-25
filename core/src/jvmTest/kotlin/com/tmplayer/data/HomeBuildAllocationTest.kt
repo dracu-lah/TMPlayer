@@ -104,6 +104,10 @@ class HomeBuildAllocationTest {
         is HomeRow.NewEpisodes -> row.episodes.map { it.item.id }
         is HomeRow.Chat -> row.entries.map { it.key }
         is HomeRow.Recent -> row.entries.map { it.key }
+        is HomeRow.MyChannels -> row.channels.map { it.id.toString() }
+        is HomeRow.Folders -> row.folders.map { it.id.toString() }
+        is HomeRow.FolderVideos -> row.entries.map { it.key }
+        is HomeRow.Unwatched -> row.entries.map { it.key }
     }
 
     /** New instances of the same videos, nothing cached on them, as Telegram's mapper hands them over. */

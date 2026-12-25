@@ -58,7 +58,7 @@ CHAT_SORTS = [S("grid.sort_newest", "Newest"), S("grid.sort_oldest", "Oldest"), 
               S("grid.sort_size", "Size"), S("grid.sort_year", "Year"), S("grid.sort_unwatched", "Unwatched first")]
 BACK_TO_TOP = S("common.back_to_top", "Back to top")
 ALL_CHIP = S("browse.filter_all", "All")
-OLD_SETUP_STEP = S("setup.library_folders", "Only my folders")
+OLD_SETUP_STEP = "Only my folders"  # the key is gone from the catalogs
 OFFLINE = S("search.offline", "Offline. Showing the videos")
 
 

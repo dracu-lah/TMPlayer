@@ -1,7 +1,7 @@
 package com.tmplayer.ui.components
 
+import com.tmplayer.data.Effects
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -264,7 +264,7 @@ private fun HeroPhoto(account: Account, size: Dp) {
     val shown = photo
     val alpha by animateFloatAsState(
         targetValue = if (shown != null) 1f else 0f,
-        animationSpec = tween(if (motion) Motion.Normal else 0, easing = Motion.Standard),
+        animationSpec = Motion.enter(Motion.Role.FadeLarge, if (motion) Effects.Full else Effects.Off),
         label = "heroPhoto",
     )
     val hasPhoto = id > 0 || account.photoFileId > 0 || account.miniThumbnail?.isNotEmpty() == true

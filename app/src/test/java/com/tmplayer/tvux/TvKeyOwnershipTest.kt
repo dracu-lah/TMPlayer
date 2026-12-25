@@ -322,7 +322,7 @@ class TvKeyOwnershipTest {
         val step = playerDispatch().substringAfter("KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS,").substringBefore("KeyEvent.KEYCODE_MEDIA_STOP")
         assertTrue("KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_CHANNEL_DOWN" in step)
         assertTrue("PlayerRemoteKeys.episodeStep(event.keyCode)" in step)
-        assertTrue("if (event.repeatCount == 0 && !stepEpisode(forward))" in step)
+        assertTrue("if (event.repeatCount == 0 && !stepEpisode(forward) && !_episodes.value.unread)" in step)
     }
 
     @Test

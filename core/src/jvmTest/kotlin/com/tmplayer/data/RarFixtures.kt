@@ -60,14 +60,14 @@ object RarFixtures {
         return out.toByteArray()
     }
 
-    fun rar5(vararg entries: Entry, headersLocked: Boolean = false, end: Boolean = true): ByteArray {
+    fun rar5(vararg entries: Entry, headersLocked: Boolean = false, end: Boolean = true, volume: Long? = null): ByteArray {
         val out = ByteArrayOutputStream()
         out.write(byteArrayOf(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00))
         if (headersLocked) {
             out.write(block5(4, 0, ByteArray(0), vint(0) + ByteArray(16)))
             return out.toByteArray()
         }
-        out.write(block5(1, 0, ByteArray(0), vint(0)))
+        out.write(block5(1, 0, ByteArray(0), if (volume == null) vint(0) else vint(3) + vint(volume)))
         for (e in entries) {
             var flags = 0x2L // a data area
             if (e.encrypted) flags = flags or 0x1L // an extra area

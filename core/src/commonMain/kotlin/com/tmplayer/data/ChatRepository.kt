@@ -3,6 +3,8 @@ package com.tmplayer.data
 import com.tmplayer.i18n.L
 import dev.g000sha256.tdl.TdlClient
 import dev.g000sha256.tdl.TdlResult
+import dev.g000sha256.tdl.dto.ChatType
+import dev.g000sha256.tdl.dto.ChatMemberStatusCreator
 import dev.g000sha256.tdl.dto.Chat
 import dev.g000sha256.tdl.dto.ChatListArchive
 import dev.g000sha256.tdl.dto.ChatListFolder
@@ -24,6 +26,15 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 
+private class ChannelTraits(val owned: Boolean, val sensitive: Boolean, val at: Long)
+
+private const val FACTS_TTL_MS = 10 * 60_000L
+private val NOT_A_CHANNEL = ChannelTraits(owned = false, sensitive = false, at = 0)
+
+/** By supergroup id, for the account whose client is [factsOwner]; both under `synchronized(facts)`. */
+private val facts = HashMap<Long, ChannelTraits>()
+private var factsOwner: TdlClient? = null
+
 class ChatRepository(private val td: TdlClient) {
 
     /**
@@ -40,7 +51,8 @@ class ChatRepository(private val td: TdlClient) {
     suspend fun syncChats(
         limit: Int = CHAT_LIMIT,
         known: List<ChatSummary> = emptyList(),
-    ): ChatSync = withContext(Dispatchers.IO) { ChatListLoad.sync(listCalls, limit, known, ARCHIVE_LIMIT) }
+        only: Set<Long>? = null,
+    ): ChatSync = withContext(Dispatchers.IO) { ChatListLoad.sync(listCalls, limit, known, ARCHIVE_LIMIT, only) }
 
     /**
      * Reads the chat list already in TDLib's database without requiring a network connection
@@ -50,11 +62,14 @@ class ChatRepository(private val td: TdlClient) {
         limit: Int = CHAT_LIMIT,
         known: List<ChatSummary> = emptyList(),
         archiveLimit: Int = ARCHIVE_FIRST,
-    ): ChatSync = withContext(Dispatchers.IO) { ChatListLoad.cached(listCalls, limit, known, archiveLimit) }
+        only: Set<Long>? = null,
+    ): ChatSync = withContext(Dispatchers.IO) {
+        ChatListLoad.cached(listCalls, limit, known, archiveLimit, only = only)
+    }
 
     /** Which chats are in which folder ([ChatListLoad.membership]): read behind the list, never ahead of it. */
-    suspend fun folderMembership(): FolderMembership =
-        withContext(Dispatchers.IO) { ChatListLoad.membership(listCalls, FOLDER_LIMIT) }
+    suspend fun folderMembership(only: Set<Int>? = null): FolderMembership =
+        withContext(Dispatchers.IO) { ChatListLoad.membership(listCalls, FOLDER_LIMIT, only) }
 
     /** The TDLib calls [ChatListLoad] reads the list with. */
     private val listCalls = object : ChatListCalls {
@@ -71,6 +86,10 @@ class ChatRepository(private val td: TdlClient) {
             return if (isAllLoaded(result.code, result.message)) ChatLoad.AllLoaded else ChatLoad.Failed(result.message)
         }
 
+        override suspend fun ruled(id: Int): Boolean = td.getChatFolder(id).value().let {
+            it.includeContacts || it.includeNonContacts || it.includeBots || it.includeGroups || it.includeChannels
+        }
+
         override suspend fun chatIds(list: ChatListRef, limit: Int): List<Long> =
             td.getChats(list.td(), limit).value().chatIds.toList()
 
@@ -82,7 +101,7 @@ class ChatRepository(private val td: TdlClient) {
         override fun folders(): List<Int> = Td.folders.value.map { it.id }
     }
 
-    private fun summarise(chat: Chat, myId: Long): ChatSummary {
+    private suspend fun summarise(chat: Chat, myId: Long): ChatSummary {
         val saved = myId != 0L && chat.id == myId
         // Whichever list this chat is actually in. A chat has at most one of the two, and asking
         // about the wrong one is how a pinned archived chat loses its pin on the way here.
@@ -90,11 +109,13 @@ class ChatRepository(private val td: TdlClient) {
             it.list is ChatListMain || it.list is ChatListArchive
         }
         if (!saved) com.tmplayer.online.ChatLanguageHints.note(chat.id, chat.title)
+        val channel = channelTraits(chat.type)
         return ChatSummary(
             id = chat.id,
             title = if (saved) L.chatsSavedMessages else chat.title.ifBlank { L.chatsUntitled(chat.id.toString()) },
             miniThumbnail = chat.photo?.minithumbnail?.data,
             photoFileId = chat.photo?.small?.id ?: 0,
+            bigPhotoFileId = chat.photo?.big?.id ?: 0,
             kind = if (saved) ChatKind.Saved else kindOf(chat.type),
             isPinned = position?.isPinned == true,
             isArchived = chat.positions.any { it.list is ChatListArchive },
@@ -105,8 +126,37 @@ class ChatRepository(private val td: TdlClient) {
             isMuted = chat.notificationSettings?.let {
                 !it.useDefaultMuteFor && it.muteFor > 0
             } == true,
+            isOwned = channel.owned,
+            isSensitive = channel.sensitive,
             // Folders are filled in by the caller, from Telegram's own per folder answer.
         )
+    }
+
+    /**
+     * Whether this account created the channel and whether Telegram marks it 18+. Asked once per
+     * supergroup and kept for [FACTS_TTL_MS], so a sync of a long list does not ask again. A read
+     * that fails counts as 18+ and is not kept, as [ChatSensitivity] fails closed.
+     */
+    private suspend fun channelTraits(type: ChatType): ChannelTraits {
+        if (type !is ChatTypeSupergroup || !type.isChannel) return NOT_A_CHANNEL
+        val id = type.supergroupId
+        val now = System.currentTimeMillis()
+        synchronized(facts) {
+            // Another account's client: nothing kept is about this one.
+            if (factsOwner !== td) {
+                facts.clear()
+                factsOwner = td
+            }
+            facts[id]?.takeIf { now - it.at < FACTS_TTL_MS }?.let { return it }
+        }
+        val group = td.getSupergroup(id).valueOrNull ?: return ChannelTraits(owned = false, sensitive = true, at = 0)
+        val answer = ChannelTraits(
+            owned = group.status is ChatMemberStatusCreator,
+            sensitive = group.restrictionInfo?.hasSensitiveContent ?: false,
+            at = now,
+        )
+        synchronized(facts) { if (factsOwner === td) facts[id] = answer }
+        return answer
     }
 
     /**
@@ -145,6 +195,8 @@ class ChatRepository(private val td: TdlClient) {
         // inside a loop that may do it eight times: nearly two thousand syscalls, none of which
         // belong on the thread drawing the grid.
         withContext(Dispatchers.IO) {
+        // A page that answers after a profile switch is not the new profile's ([LibraryIndex]).
+        val stamp = Accounts.stamp
         coroutineScope {
             // TDLib answers getChat from memory for any chat it has listed, so this is no round trip.
             val chatProtected = td.getChat(chatId).valueOrNull?.hasProtectedContent ?: false
@@ -216,10 +268,54 @@ class ChatRepository(private val td: TdlClient) {
             )
             val hidden = results.withIndex().sumOf { (i, result) -> if (result == null || settled.again[i]) 0 else result.selfDestructing }
             // "More like this" offers only titles the viewer has; this is how it knows them.
-            com.tmplayer.online.KnownMedia.note(items)
-            MediaPage(items, next, next.allDone, hidden, documentResult?.archives.orEmpty())
+            com.tmplayer.online.KnownMedia.note(items, stamp)
+            MediaPage(items, next, next.allDone, hidden, documentResult?.archives.orEmpty(), partial = asked.any { it.isFailure })
         }
         }
+
+    /**
+     * [mediaPage] for a chat's own screen, where an upgraded group and the one it was upgraded from
+     * are one list ([ChatTimeline]). Home, folders, alerts and the player read one chat with
+     * [mediaPage]: the old group is an entry of its own there already.
+     */
+    suspend fun chatPage(
+        chatId: Long,
+        cursors: MediaCursors = MediaCursors(),
+        query: String = "",
+        pageSize: Int = PAGE_SIZE,
+        topicId: Int = 0,
+    ): MediaPage = withContext(Dispatchers.IO) {
+        ChatTimeline.page(chatId, cursors, topicId, olderGroupCalls) { chat, from ->
+            mediaPage(chat, from, query, pageSize, topicId)
+        }
+    }
+
+    /** [historyPage] of the old group a chat was upgraded from, empty when it may not show. */
+    suspend fun olderHistoryPage(chatId: Long, fromMessageId: Long, limit: Int, onlyLocal: Boolean): ChatHistoryPage =
+        withContext(Dispatchers.IO) {
+            if (!olderGroupCalls.allowed(chatId)) return@withContext ChatHistoryPage(emptyList(), 0, 0L)
+            olderGroupCalls.open(-chatId)
+            historyPage(chatId, fromMessageId, limit, onlyLocal)
+        }
+
+    private val olderGroupCalls = object : ChatTimeline.OlderGroupCalls {
+        // getChat is answered from memory, so only a group that is no channel costs a request.
+        override suspend fun supergroupOf(chatId: Long): Long {
+            val type = td.getChat(chatId).valueOrNull?.type as? ChatTypeSupergroup
+            return if (type == null || type.isChannel) 0 else type.supergroupId
+        }
+
+        override suspend fun upgradedFrom(supergroupId: Long): Long =
+            td.getSupergroupFullInfo(supergroupId).value().upgradedFromBasicGroupId
+
+        override suspend fun open(basicGroupId: Long) {
+            // Answered from memory when TDLib knows the chat.
+            if (td.getChat(-basicGroupId).valueOrNull != null) return
+            val _ = td.createBasicGroupChat(basicGroupId, false).value()
+        }
+
+        override suspend fun allowed(chatId: Long): Boolean = KidsLock.allows(ChatGate.awaitBrowsing(), chatId)
+    }
 
     /** Where a post link leads, through Telegram's read-only link lookup ([TelegramLinkActions.openPost]): nothing is joined or written. */
     suspend fun openPost(link: TgLink.Post): PostOpen = TelegramLinkActions(td).openPost(link)
@@ -474,6 +570,22 @@ class ChatRepository(private val td: TdlClient) {
         found.orEmpty()
     }
 
+    /**
+     * The first bytes of [item]'s file, fetched alone; null where Telegram does not answer. For a
+     * set whose part numbers only each file's header states ([SplitPieces.lookUp]).
+     */
+    suspend fun headOf(item: MediaItem): ByteArray? = withContext(Dispatchers.IO) {
+        if (item.fileId <= 0) return@withContext null
+        kotlinx.coroutines.withTimeoutOrNull(HEAD_TIMEOUT_MS) {
+            HeadRead.read(
+                onDisk = { td.readFilePart(item.fileId, 0, HEAD_BYTES).valueOrNull?.data },
+                // Unknown counts as running: no download is started that might change one.
+                downloading = { td.getFile(item.fileId).valueOrNull?.local?.isDownloadingActive ?: true },
+                fetch = { td.downloadFile(item.fileId, HEAD_PRIORITY, 0, HEAD_BYTES, true) },
+            )
+        }
+    }
+
     /** The forum topic [messageId] was posted in, or 0, for a player handed only the two ids. */
     suspend fun topicOf(chatId: Long, messageId: Long): Int = withContext(Dispatchers.IO) {
         val message = td.getMessage(chatId, messageId).valueOrNull ?: return@withContext 0
@@ -494,18 +606,37 @@ class ChatRepository(private val td: TdlClient) {
      * draws chosen chats from. Without it the row that picks Home's own chats keeps every message
      * either search found, which is all it needs to see which chats are busy.
      */
-    suspend fun recentMedia(limit: Int = RECENT_LIMIT, settled: Boolean = false): List<MediaItem> = withContext(Dispatchers.IO) {
+    suspend fun recentMedia(limit: Int = RECENT_LIMIT, settled: Boolean = false): List<MediaItem> =
+        recentWindow(settled) {
+            coroutineScope {
+                listOf(SearchMessagesFilterVideo(), SearchMessagesFilterDocument()).map { filter ->
+                    async { td.searchMessages(ChatListMain(), "", "", limit, filter, null, 0, 0).valueOrNull }
+                }.map { it.await() }
+            }
+        }.videos
+
+    /**
+     * The search across the account shared by every folder's row ([FolderFeed.Window]). It covers the
+     * archive too, since a folder holds archived chats, and throws when either search fails: half an
+     * answer would read as "there is nothing newer" and hide videos.
+     */
+    suspend fun folderWindow(): FolderFeed.Window = recentWindow(settled = true) {
+        folderSearches { list, filter -> td.searchMessages(list, "", "", FOLDER_WINDOW, filter, null, 0, 0).value() }
+    }
+
+    private suspend fun recentWindow(
+        settled: Boolean,
+        searches: suspend () -> List<dev.g000sha256.tdl.dto.FoundMessages?>,
+    ): FolderFeed.Window = withContext(Dispatchers.IO) {
+        val stamp = Accounts.stamp
         coroutineScope {
-            val filters = listOf(SearchMessagesFilterVideo(), SearchMessagesFilterDocument())
-            val answers = filters.map { filter ->
-                async { td.searchMessages(ChatListMain(), "", "", limit, filter, null, 0, 0).valueOrNull }
-            }.map { it.await() }
+            val answers = searches()
             val lists = answers.map { it?.messages?.toList().orEmpty() }
             // The two answers reach back unevenly (forty videos of a busy account are the last hour,
             // forty documents last week): with [settled] only what both were read back past is listed
             // ([RecentHorizon]), so a chat's old documents never stand above its newer videos.
             val horizon = if (settled) {
-                RecentHorizon.horizon(answers.mapIndexed { i, answer -> RecentHorizon.Answer(lists[i].map { it.date }, answer?.nextOffset?.isNotEmpty() == true) })
+                FolderFeed.horizon(answers.mapIndexed { i, answer -> RecentHorizon.Answer(lists[i].map { it.date }, answer?.nextOffset?.isNotEmpty() == true) })
             } else {
                 null
             }
@@ -515,13 +646,16 @@ class ChatRepository(private val td: TdlClient) {
             // getChat. Beware that this is a post-filter over ONE global search: a viewer with few
             // added chats can get nothing back, which is why Home reads its Recently added row
             // per added chat ([HomeLayout.chosenChats]) once a choice has been made, not from here.
-            val allowed = ChatGate.awaitBrowsing()
-            found.filter { KidsLock.allows(allowed, it.chatId) }.groupBy { it.chatId }.flatMap { (chatId, messages) ->
+            // Never a timed out gate here: Home would keep the empty row it made. Its own time limit
+            // fails the row instead, which is then asked again.
+            val allowed = ChatGate.browsingWhenRead()
+            val videos = found.filter { KidsLock.allows(allowed, it.chatId) }.groupBy { it.chatId }.flatMap { (chatId, messages) ->
                 val chatProtected = td.getChat(chatId).valueOrNull?.hasProtectedContent ?: false
                 MediaMapper.screen(messages, chatProtected, ChatSensitivity.of(td, chatId)).items
             }.distinctBy { it.id }
                 .sortedWith(compareByDescending<MediaItem> { it.date }.thenByDescending { it.messageId })
-                .also { com.tmplayer.online.KnownMedia.note(it) }
+                .also { com.tmplayer.online.KnownMedia.note(it, stamp) }
+            FolderFeed.Window(videos, horizon)
         }
     }
 
@@ -633,7 +767,7 @@ class ChatRepository(private val td: TdlClient) {
         limit: Int = AllChatsSearch.PAGE_SIZE,
         filters: SearchFilters = SearchFilters(),
     ): AllChatsPage = withContext(Dispatchers.IO) {
-        val kids = ChatGate.allowed.value
+        val kids = ChatGate.awaitReady()
         val order = added.filter { KidsLock.allows(kids, it) }
         val window = order.drop(cursor.chatsSearched).take(AllChatsSearch.CHATS_PER_PAGE)
         val reached = (cursor.chatsSearched + window.size).coerceAtMost(order.size)
@@ -670,7 +804,7 @@ class ChatRepository(private val td: TdlClient) {
         filters: SearchFilters = SearchFilters(),
         waitFloods: Boolean = false,
     ): AllChatsPage? = withContext(Dispatchers.IO) {
-        if (!KidsLock.allows(ChatGate.allowed.value, chatId)) return@withContext null
+        if (!KidsLock.allows(ChatGate.awaitReady(), chatId)) return@withContext null
         val chat = td.getChat(chatId).valueOrNull ?: return@withContext null
         val summary = summarise(chat, Td.myId())
         if (!filters.includeArchived && summary.isArchived) return@withContext null
@@ -821,6 +955,11 @@ class ChatRepository(private val td: TdlClient) {
         summarise(chat, Td.myId())
     }
 
+    /** [summary], but a refusal is thrown with TDLib's message, so a flood wait can be waited out. */
+    suspend fun summaryOrThrow(chatId: Long): ChatSummary = withContext(Dispatchers.IO) {
+        summarise(td.getChat(chatId).value(), Td.myId())
+    }
+
     /**
      * A supergroup is Telegram's one type for both broadcast channels and large groups; only the
      * `isChannel` flag separates them, and getting it wrong puts a video channel under "Groups".
@@ -903,7 +1042,22 @@ class ChatRepository(private val td: TdlClient) {
     }
 
     companion object {
+        private const val HEAD_BYTES = 64L
+        private const val HEAD_PRIORITY = 32
+        private const val HEAD_TIMEOUT_MS = 10_000L
         const val PAGE_SIZE = 40
+
+        /**
+         * The two searches of [folderWindow], side by side: over no one chat list, which is every chat,
+         * archived ones included. Either failing fails both.
+         */
+        internal suspend fun <T> folderSearches(
+            ask: suspend (dev.g000sha256.tdl.dto.ChatList?, dev.g000sha256.tdl.dto.SearchMessagesFilter) -> T,
+        ): List<T> = coroutineScope {
+            listOf(SearchMessagesFilterVideo(), SearchMessagesFilterDocument())
+                .map { filter -> async { ask(null, filter) } }
+                .map { it.await() }
+        }
 
         internal suspend fun chatOrder(
             main: suspend () -> List<Long>?,
@@ -930,6 +1084,9 @@ class ChatRepository(private val td: TdlClient) {
 
         /** Per filter, for [recentMedia]: enough to fill a row of ten after screening and dedupe. */
         const val RECENT_LIMIT = 40
+
+        /** Messages a search of [folderWindow] asks for. */
+        const val FOLDER_WINDOW = 100
         const val CHAT_LIMIT = 300
 
         /**
@@ -984,6 +1141,6 @@ class ChatRepository(private val td: TdlClient) {
  * straight into the chat. Null when there is no session yet or TDLib has not answered within
  * [timeoutMs], and the caller then shows the list it showed before.
  */
-suspend fun savedMessagesNow(timeoutMs: Long = 5_000): ChatSummary? = runCatching {
+suspend fun savedMessagesNow(timeoutMs: Long = 5_000): ChatSummary? = runCatchingCancellable {
     kotlinx.coroutines.withTimeoutOrNull(timeoutMs) { ChatRepository(Td.awaitAuthorizedSession().client).savedMessages() }
 }.getOrNull()

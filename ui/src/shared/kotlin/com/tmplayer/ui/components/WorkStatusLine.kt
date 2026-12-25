@@ -1,7 +1,8 @@
 package com.tmplayer.ui.components
 
+import com.tmplayer.ui.theme.rememberMotion
+import com.tmplayer.ui.theme.Motion
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -373,7 +374,7 @@ fun WorkStatusLine(
         }
         if (retryShown && onRetry != null) {
             SetupButton(
-                if (failed) s.commonTryAgain else s.commonRetry,
+                s.commonTryAgain,
                 primary = true,
                 modifier = Modifier
                     .focusRequester(retryFocus)
@@ -446,7 +447,7 @@ fun WorkStatusPill(
     val visible = live.visible && live.labelled &&
         (!live.status.needsAction() || (askedFailure && !failureOver))
     // A fade, never a slide; none at all under less motion.
-    val fade = if (reduced) 0 else PILL_FADE_MS
+    val motion = rememberMotion()
     // Kept for the fade out, after the status itself has gone.
     val kept = remember { arrayOf(shown) }
     if (visible) kept[0] = shown
@@ -454,8 +455,8 @@ fun WorkStatusPill(
     AnimatedVisibility(
         visible = visible,
         modifier = modifier.focusProperties { canFocus = false },
-        enter = fadeIn(tween(fade)),
-        exit = fadeOut(tween(fade)),
+        enter = fadeIn(Motion.enter(Motion.Role.Fade, motion)),
+        exit = fadeOut(Motion.leave(Motion.Role.Fade, motion)),
     ) {
         val status = last.status
         val failure = status as? WorkStatus.Failed
@@ -499,7 +500,6 @@ private val WORDS_SHAPE = RoundedCornerShape(8.dp)
 private const val STILL_ARC = 0.75f
 private const val TICK_MS = 1_000L
 private const val COUNT_SPOKEN_EVERY_MS = 10_000L
-private const val PILL_FADE_MS = 150
 
 /** How long a failure the viewer asked to see stays in the pill. */
 const val FAILED_PILL_MS = 6_000L

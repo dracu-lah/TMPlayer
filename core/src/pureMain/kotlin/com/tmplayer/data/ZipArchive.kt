@@ -72,6 +72,8 @@ data class ZipVerdict(
     val missingPart: Int = 0,
     /** For [Kind.EndMissing]: how many pieces of the set are in hand. */
     val pieces: Int = 0,
+    /** For [Kind.Playable]: how many videos the archive names, [entry] included. */
+    val videos: Int = 1,
 ) {
     enum class Kind {
         /** A stored video: it plays straight out of the archive. */
@@ -114,9 +116,14 @@ data class ZipVerdict(
             }
         }
 
-    /** What the player says over a video that plays only up to a volume not in hand, or null. */
+    /** What the player says over a video that plays: a volume not in hand, or other videos beside it. Or null. */
     val notice: String?
-        get() = if (kind == Kind.Playable && missingPart > 1) com.tmplayer.i18n.L.playerRarPartMissing(missingPart) else null
+        get() = when {
+            kind != Kind.Playable -> null
+            missingPart > 1 -> com.tmplayer.i18n.L.playerRarPartMissing(missingPart)
+            videos > 1 -> com.tmplayer.i18n.L.playerArchiveVideos(videos)
+            else -> null
+        }
 
     /** Whether trying again could change the answer: only a directory that could not be read. */
     val retryable: Boolean get() = kind == Kind.Unreadable || kind == Kind.EndMissing
@@ -192,7 +199,7 @@ object ZipArchive {
         } else {
             rarOrUnreadable(source)
         }
-        bestVideo(entries)?.let { return ZipVerdict(ZipVerdict.Kind.Playable, it) }
+        bestVideo(entries)?.let { return ZipVerdict(ZipVerdict.Kind.Playable, it, videos = videoCount(entries)) }
         val blocked = blockedVideo(entries)
         return when (blocked?.blocker) {
             ZipBlocker.Encrypted -> ZipVerdict(ZipVerdict.Kind.Encrypted, blocked)
@@ -343,6 +350,15 @@ object ZipArchive {
         val blocked = blockedVideo(entries) ?: return stored
         return stored.takeIf { blocked.uncompressedSize / SAMPLE_SHARE <= stored.uncompressedSize }
     }
+
+    /** The videos an archive names; samples and a Mac's "._" shadow files are none. */
+    fun videoCount(entries: List<ZipEntry>): Int = entries.count {
+        val leaf = it.name.substringAfterLast('/')
+        isVideoName(it.name) && !it.name.startsWith("__MACOSX/") && !leaf.startsWith("._") &&
+            !SAMPLE_NAME.containsMatchIn(leaf.substringBeforeLast('.'))
+    }
+
+    private val SAMPLE_NAME = Regex("""(^|[^a-z])sample([^a-z]|$)""", RegexOption.IGNORE_CASE)
 
     /** A stored video under this share of a compressed one beside it is that one's sample. */
     const val SAMPLE_SHARE = 4L

@@ -43,6 +43,19 @@ class VideoCopiesTest {
     private val uhd = video(2, 50, "Night Train (2019) 2160p HEVC.mkv", size = 6_000L shl 20)
     private val other = video(1, 12, "Low.Tide.2022.1080p.mkv")
 
+    @Test
+    fun `two copies of one quality are told apart by codec, then by size, else not at all`() {
+        val heavy = video(1, 20, "Night.Train.2019.1080p.x265.mkv", size = 3_000L shl 20)
+        val light = video(1, 21, "Night.Train.2019.1080p.x264.mkv", size = 2_000L shl 20)
+        assertEquals("1080p H.264" to "1080p HEVC", copyNamesApart(light, heavy))
+        assertEquals("1080p" to "4K", copyNamesApart(light, uhd))
+        val small = video(1, 22, "Night.Train.2019.1080p.mkv", size = 900L shl 20)
+        val big = video(1, 23, "Night.Train.2019.1080p.mkv", size = 3_000L shl 20)
+        assertEquals(MediaText.formatSize(small.sizeBytes) to MediaText.formatSize(big.sizeBytes), copyNamesApart(small, big))
+        assertEquals("1080p H.264" to "1080p HEVC 10-bit", copyNamesApart(small, big, "H.264", "HEVC 10-bit"))
+        assertNull(copyNamesApart(small, video(1, 24, small.fileName, size = small.sizeBytes)))
+    }
+
     // ---- the same file posted twice ----------------------------------------------------------
 
     @Test

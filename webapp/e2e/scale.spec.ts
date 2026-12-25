@@ -140,11 +140,17 @@ for (const form of FORMS) {
             const found = Date.now()
             await expect(page.locator('.chat-link', { hasText: 'Scale Chat 2999' })).toHaveCount(1, { timeout: FIRST_CONTENT_MS })
             note({ type: 'find a chat', description: `${Date.now() - found} ms` })
-            // Typing a name asks Telegram for nothing: the list is on the device.
+            // The chats are found on the device. Under them the videos that match come from Telegram's search across
+            // chats: that and nothing else is asked (no chat list, no chat read), a few pages of it for one name.
+            expect(await idleCalls(page, IDLE_MS)).toEqual([])
             const before = (await workerCalls(page)).length
             await typeInto(page, form, field, 'Scale Chat 1500')
             await expect(page.locator('.chat-link', { hasText: 'Scale Chat 1500' })).toHaveCount(1)
-            expect((await workerCalls(page)).length).toBe(before)
+            await settle(page)
+            const asked = (await workerCalls(page)).slice(before)
+            note({ type: 'calls for a name', description: summary(asked) })
+            expect(asked.filter((c) => !c.startsWith('searchGlobal'))).toEqual([])
+            expect(asked.length).toBeLessThanOrEqual(24)
             const idle = await idleCalls(page, IDLE_MS)
             expect(idle, `asked while idle: ${idle.join(', ')}`).toEqual([])
         })

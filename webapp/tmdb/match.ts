@@ -13,6 +13,10 @@ export interface Candidate {
     poster: string | null
     /** TMDB's `original_language`, ISO 639-1. */
     originalLanguage: string
+    /** TMDB's genre ids, for the app's Genre chip; absent in answers kept before them. */
+    genreIds?: number[]
+    /** AniList's genre names, for the same. */
+    genres?: string[]
     /** The overview in English (MetaInfo.overview); empty when TMDB has none. */
     overview?: string
     /** The wide picture's file (MetaInfo.backdropUrl), or null. */

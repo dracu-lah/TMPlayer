@@ -33,9 +33,13 @@ Dolby, DTS and HDR names appear only as words describing what a file declares.
 
 ## Full description
 
-The F-Droid file `fastlane/metadata/android/en-US/full_description.txt` is the master (3,916
+The F-Droid file `fastlane/metadata/android/en-US/full_description.txt` is the master (3,967
 characters of 4,000). Play does not take it: it has its own file below. Microsoft Store takes it too: it asks for a line per
 feature, so use the bullets below.
+
+Order, in both files (2026-12-22): Easy to start, then "Keep my place on all my devices" (start on
+the phone, finish on the TV), then "A real player", then the device blocks. What is free is said
+plainly in the money paragraph: every feature, no account of ours, no trial.
 
 ## What's new (500 characters, one per release, the release job copies the tag's list)
 
@@ -57,15 +61,16 @@ two lines are enough.
 
 ## Feature lines (Microsoft Store, Amazon bullets, any "highlights" box)
 
-- Starts playing within seconds, keeping only the part you watch
+- Start on the phone, finish on the TV: your place kept in your own Saved Messages
 - One question after sign in: which chats hold your videos
+- Starts playing within seconds, keeping only the part you watch
+- MKV and more without converting, several audio tracks, subtitles you can restyle and delay
 - Stream or Download while playing, and a Downloads tab with Free up space
 - Home that works offline, with what is on your phone first
 - Pages for a run of videos with every season, plus skip intro, recap and credits
 - Badges for 4K, 1080p, HDR, Dolby Vision, Atmos and 5.1
 - Another decoder or player tried by itself when the picture freezes
-- Sync across my devices through your own Saved Messages
-- Free and open source, no ads of its own, no analytics
+- Free: every feature, no account of ours, no trial, no ads of its own, no analytics
 - Never sends, forwards, joins or marks anything read in your Telegram
 
 ## Money line

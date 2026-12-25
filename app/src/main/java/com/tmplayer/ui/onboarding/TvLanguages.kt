@@ -1,5 +1,13 @@
 package com.tmplayer.ui.onboarding
 
+import com.tmplayer.ui.components.StepList
+import androidx.compose.ui.graphics.takeOrElse
+import com.tmplayer.ui.components.LocalChoiceGround
+import com.tmplayer.ui.theme.Tone
+import com.tmplayer.ui.theme.FloatingTone
+import com.tmplayer.ui.components.moreBelow
+import com.tmplayer.ui.components.MoreBelow
+import com.tmplayer.ui.components.EdgeStep
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
@@ -47,22 +55,28 @@ internal fun TvLanguages(
         // Two rows above the chosen one show, so the list reads as a list with the choice inside it (WP-15).
         initialFirstVisibleItemIndex = (chosenAt - 2).coerceAtLeast(0),
     )
-    LazyColumn(
-        modifier,
-        state = list,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        contentPadding = PaddingValues(vertical = Tv.FocusClearance),
-    ) {
-        itemsIndexed(choices, key = { _, it -> it.tag }) { at, choice ->
-            val selected = saved.equals(choice.tag, ignoreCase = true)
-            TvChoiceRow(
-                title = choice.name ?: s.onboardingLanguageSystem,
-                trailing = if (choice.name == null) system else null,
-                selected = selected,
-                modifier = if (at == chosenAt && focusSelected != null) Modifier.focusRequester(focusSelected) else Modifier,
+    // The focused language stands above the fade that says more follow.
+    val ground = LocalChoiceGround.current.takeOrElse { FloatingTone.dialog }
+    EdgeStep(start = Tv.FocusClearance, end = MoreBelow.Fade) {
+        StepList(list) {
+            LazyColumn(
+                modifier.moreBelow(list, ground, Tone.muted),
+                state = list,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                contentPadding = PaddingValues(vertical = Tv.FocusClearance),
             ) {
-                scope.launch { settings.setLanguage(choice.tag) }
-                onPicked()
+                itemsIndexed(choices, key = { _, it -> it.tag }) { at, choice ->
+                    val selected = saved.equals(choice.tag, ignoreCase = true)
+                    TvChoiceRow(
+                        title = choice.name ?: s.onboardingLanguageSystem,
+                        trailing = if (choice.name == null) system else null,
+                        selected = selected,
+                        modifier = if (at == chosenAt && focusSelected != null) Modifier.focusRequester(focusSelected) else Modifier,
+                    ) {
+                        scope.launch { settings.setLanguage(choice.tag) }
+                        onPicked()
+                    }
+                }
             }
         }
     }

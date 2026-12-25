@@ -2,30 +2,35 @@
 // main thread. The page talks to it through `api` below by message (./rpc.ts), and never loads
 // mtcute itself.
 import { BaseTelegramClient, SentCode as MtSentCode, TelegramClient, User, type Message, type tl } from '@mtcute/web'
+import { computeSrpParams } from '@mtcute/web/utils.js'
 import { rules, type Rules, type Video } from '../rules'
 import { holdTouches } from './touchCache'
 import { cryptoProvider } from './crypto'
 import { findChatSubtitles, forgetChatSubtitles } from './chatsubs'
+import { provePassword, twoStepOn, type Proof, type TwoStepClient } from './twoStep'
 import { homePage, rowShown } from './home'
-import { chatPage, forgetAll, joinedFor, listTiles, searchAll, setCopyContext, videoCounts, watchInfo } from './library'
-import { archivedList, chatList, rankChats, topicSources } from './dialogs'
+import { browse, chatPage, forgetAll, forgetVideos, joinedFor, libraryItems, listTiles, noteGenres, playerTitle, searchAll, setCopyContext, videoCounts, watchInfo } from './library'
+import { archivedList, chatList, folderChats, folderList, onUpgrades, rankChats, topicSources } from './dialogs'
 import { recentPage } from './recent'
+import { folderChatRow, folderPage } from './folderPage'
+import { followed, type FollowAsk } from './follow'
 import { messageLink, telegramLook, type LinkAnswer } from './links'
 import { findTopics, keepWhole, keptTopics, telegramTopics, topicWords } from './topics'
 import { clickSponsored, reportSponsored, viewSponsored } from './sponsored'
 import { deleteEverything, deleteMessages, readFiles, writeFile, type FoundFile } from './syncfile'
 import { chatProtects, files, itemOf, rawOf, thumbnails, toItem } from './media'
 import { storageOfWorker } from '../ui/accountBook'
-import type { ChatInfo, ChatItem, ChatPage, ChatSubtitle, ChatsEvent, ChatView, Country, Found, HomePage, HomeView, ListView, Me, RecentPage, QrEvent, RpcError, SentCode, SponsoredReport, Tile, TopicsFound, VideoItem, WatchInfo } from './types'
+import type { Browsed, ChatInfo, ChatItem, ChatPage, ChatSubtitle, ChatsEvent, ChatView, Country, Found, GenreRow, HomePage, HomeView, ListView, Me, RecentPage, QrEvent, RpcError, SentCode, SponsoredReport, Tile, TopicsFound, VideoItem, WatchInfo } from './types'
 
 // `VITE_TG_TEST=1 pnpm dev` signs in on Telegram's test servers (numbers 99966XYYYY, the code
 // is X five times), with its own storage, to try the sign in steps without a real account.
 const testMode = import.meta.env.DEV && import.meta.env.VITE_TG_TEST === '1'
 
+const tgCrypto = cryptoProvider()
 const base = new BaseTelegramClient({
     apiId: __TG_API_ID__,
     apiHash: __TG_API_HASH__,
-    crypto: cryptoProvider(),
+    crypto: tgCrypto,
     // The profile's own session (HX88), from the name the page gave this worker: the adopted profile's is `tmplayer` as always.
     storage: storageOfWorker(self.name, testMode),
     testMode,
@@ -49,6 +54,7 @@ const base = new BaseTelegramClient({
 const tg = new TelegramClient({ client: base })
 // The line to Telegram as mtcute reports it, for the page's "Can't reach Telegram" banner (net.ts).
 base.onConnectionState.add((link) => postMessage({ link }))
+onUpgrades((upgrades) => postMessage({ upgrades }))
 
 /** How long a sign out waits for Telegram before forgetting the account on this device anyway. */
 const LOG_OUT_WAIT_MS = 5_000
@@ -305,6 +311,16 @@ export const api = {
         return me(await tg.checkPassword(password))
     },
 
+    /** Whether two-step verification is on, for "Forgot the PIN?" (./twoStep.ts). */
+    async twoStepOn(_: Ctx): Promise<{ id: number; on: boolean } | null> {
+        return twoStepOn(tg as unknown as TwoStepClient)
+    },
+
+    /** Proves the two-step password of account `expectedId`; nothing is signed in, changed or kept. */
+    async provePassword(_: Ctx, password: string, expectedId: number): Promise<Proof> {
+        return provePassword(tg as unknown as TwoStepClient, (request: tl.account.RawPassword, text) => computeSrpParams(tgCrypto, request, text), password, expectedId)
+    },
+
     /** True when Telegram confirmed the logout; false when it did not answer in time or refused (this device forgets the account anyway). */
     async logOut(_: Ctx): Promise<boolean> {
         // A session Telegram ended answers auth.logOut with a 401, or over a line that will not
@@ -332,6 +348,25 @@ export const api = {
         return archivedList(tg, (chats) => ctx.emit({ chats } satisfies ChatsEvent))
     },
 
+    async folders(_: Ctx) {
+        return folderList(tg)
+    },
+    /** Folders added whole, settled against what Telegram lists now (core's followFolders). */
+    async followFolders(_: Ctx, ask: FollowAsk) {
+        return followed(tg, ask)
+    },
+    /** One folder's chats, for the Chats page narrowed to it. */
+    async folderChats(_: Ctx, id: number) {
+        return folderChats(tg, id)
+    },
+    /** A chat's row on a folder's "By chat". */
+    async folderChatRow(_: Ctx, chatId: number, view: ListView, unwatched: boolean) {
+        return folderChatRow(tg, chatId, view, unwatched)
+    },
+    /** A folder's own page (folderPage.ts). */
+    async folderPage(ctx: Ctx, id: number, view: ListView, mode: 'open' | 'more' | 'view', unwatched: boolean) {
+        return folderPage(tg, id, view, mode, unwatched, ctx.signal)
+    },
     /** Ids of the chats whose names answer `query`, best first. */
     async rankChats(_: Ctx, query: string): Promise<number[]> {
         return rankChats(query)
@@ -460,9 +495,9 @@ export const api = {
     },
 
     /** A chat's stored filter line as the Sort menu's chips read it (U6): each part the rules cannot read is that filter off. */
-    async facets(_: Ctx, line: string): Promise<{ length: string; picture: string; hdr: boolean; subtitles: boolean; language: string | null; added: string; count: number }> {
+    async facets(_: Ctx, line: string): Promise<{ length: string; picture: string; hdr: boolean; subtitles: boolean; language: string | null; added: string; year: number | null; genre: number | null; count: number }> {
         const f = (await rules()).facetsRead(line.slice(0, 200))
-        return { length: f.length, picture: f.picture, hdr: f.hdr, subtitles: f.subtitles, language: f.language ?? null, added: f.added, count: f.count }
+        return { length: f.length, picture: f.picture, hdr: f.hdr, subtitles: f.subtitles, language: f.language ?? null, added: f.added, year: f.year ?? null, genre: f.genre ?? null, count: f.count }
     },
 
     /** `line` with one filter changed, as the line the page stores ("clear" drops them all). */
@@ -553,6 +588,21 @@ export const api = {
     },
 
     /** A named list's cards (HX43), grouped as a chat's grid, from the videos the page keeps. */
+    async browse(_: Ctx, view: ListView, unwatched: boolean, facets: string): Promise<Browsed> {
+        return browse(tg, view, unwatched, facets)
+    },
+
+    async libraryItems(_: Ctx, view: Pick<ListView, 'added'>, chatId: number | null): Promise<VideoItem[]> {
+        return libraryItems(view, chatId)
+    },
+
+    async forgetVideos(_: Ctx, refs: { chatId: number; messageId: number }[]): Promise<void> {
+        forgetVideos(refs)
+    },
+    async noteGenres(_: Ctx, rows: GenreRow[] | null): Promise<boolean> {
+        return noteGenres(rows)
+    },
+
     async listTiles(_: Ctx, lines: { item: VideoItem; show?: string }[]): Promise<Tile[]> {
         return listTiles(lines)
     },
@@ -561,8 +611,8 @@ export const api = {
      * Resume across devices (src/sync): every sync file in the viewer's own Saved Messages, read.
      * Asked for only once the viewer turned the sync on. `known` is the message the last sync used.
      */
-    async syncFiles(_: Ctx, known: number): Promise<FoundFile[]> {
-        return readFiles(tg, known)
+    async syncFiles(_: Ctx, known: number, strict: boolean): Promise<FoundFile[]> {
+        return readFiles(tg, known, strict)
     },
 
     /** The sync file written: `target` edited in place, else sent once and pinned. `gone`: the message was deleted meanwhile. */
@@ -610,6 +660,11 @@ export const api = {
         return watchInfo(tg, chatId, messageId, view)
     },
 
+    /** The title line of the player's controls; null when the message is gone. */
+    async playerTitle(_: Ctx, chatId: number, messageId: number, showName: string | null, renamed: string | null, matchTitle: string | null, matchYear: number | null): Promise<string | null> {
+        return playerTitle(tg, chatId, messageId, showName, renamed, matchTitle, matchYear)
+    },
+
     /** Where a video saved at `savedMs` opens, and what to keep when it is left at `positionMs` (the app's ResumeRewind). */
     /** The subtitle files posted next to a video, best first (the apps' ChatSubtitles), from one search of its chat. */
     async chatSubtitles(_: Ctx, chatId: number, messageId: number, fileName: string, caption: string, preferred: string[]): Promise<ChatSubtitle[]> {
@@ -647,6 +702,11 @@ export const api = {
     /** A listed file that is no longer there: the next lookup of this video asks again. */
     async chatSubtitlesForget(_: Ctx, chatId: number, messageId: number): Promise<void> {
         forgetChatSubtitles(chatId, messageId)
+    },
+
+    async noteDecoded(_: Ctx, chatId: number, messageId: number, width: number, height: number): Promise<void> {
+        const r = await rules()
+        r.noteDecoded(String(chatId), String(messageId), width, height)
     },
 
     async resumeStart(_: Ctx, savedMs: number, rewindMs: number | null): Promise<number> {

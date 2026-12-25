@@ -95,7 +95,6 @@ fun TvSearchField(
     var editing by remember { mutableStateOf(false) }
     // Raised by every press on the box, so OK reopens the keyboard even when editing is already on.
     var openCount by remember { mutableStateOf(0) }
-    var everFocused by remember { mutableStateOf(false) }
     // Set around the deliberate clear-and-reclaim focus dance below (HX49), so the field's own
     // onFocusChanged does not read that blip as the viewer leaving and close editing.
     var reclaimingFocus by remember { mutableStateOf(false) }
@@ -128,6 +127,7 @@ fun TvSearchField(
         modifier
             .focusRequester(box)
             .height(56.dp)
+            .pressScale(interactions, Micro.PillPressScale)
             .clip(CircleShape)
             // Focus has to be as loud here as everywhere else on this screen, where a focused
             // control either fills with Accent or draws a 3dp border.
@@ -150,6 +150,9 @@ fun TvSearchField(
         Spacer(Modifier.width(14.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (editing) {
+                // Each edit starts fresh: a flag left from the last one closed the new field on the
+                // "not focused" it reports as it is composed, before its focus request landed.
+                var everFocused by remember { mutableStateOf(false) }
                 // The field keeps its own text and caret. The owner (a view model flow, a
                 // debounce) answers a moment later, and that late echo of an earlier keystroke
                 // must not rewind the field or read as a text from elsewhere (issue 4, 2026-12-21:

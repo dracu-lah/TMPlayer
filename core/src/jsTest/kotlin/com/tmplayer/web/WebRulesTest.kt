@@ -478,6 +478,14 @@ class WebRulesTest {
         assertTrue(mine[1].id in shown(true, watched))
         val garbage = arrayOf("", "x", "1:", ":2", "a:b", "1:2:3", "\u0000", "9e99:1")
         assertEquals(ids.toSet(), shown(true, garbage).toSet())
+        // A starred chat's row follows the switch, and another copy of the film goes with it.
+        val harbour = chat(2.0, "Harbour")
+        val copies = videosIn(2.0, 20 to "Quiet.Coast.2021.720p.mkv", 21 to "Harbour.Notes.2019.mkv")
+        val rows = home(
+            emptyArray(), arrayOf(harbour, saved), arrayOf(2.0), arrayOf(chatVideos(1.0, mine), chatVideos(2.0, copies)), emptyArray(), false,
+            layout(hideWatched = true), null, false, watched,
+        )
+        assertContentEquals(listOf(copies[1].id), rows.first { it.kind == "chat" }.tiles.mapNotNull { it.video?.id })
         assertTrue(webWatchedKeys(garbage).isEmpty())
     }
 
@@ -807,6 +815,27 @@ class WebRulesTest {
         assertEquals(0, facetsRead(null).count)
         assertContentEquals(arrayOf("All", "Unwatched", "InProgress", "Watched", "OnDevice", "Shows", "Singles", "HighDefinition"), videoFilters())
         assertEquals("Newest", videoSorts()[0])
+    }
+
+    @Test
+    fun `the library's genres, years and limits are the apps' own`() {
+        assertEquals(20, libraryMinKnown())
+        val comedy = genreMaskOfTmdb(arrayOf(35, -1))
+        assertEquals(comedy, genreMaskOfNames(arrayOf(" Comedy ", "")))
+        assertTrue(genreHas(comedy, genreKeys().indexOf("comedy")))
+        assertTrue(!genreHas(comedy, 64))
+        val videos = screen((1..20).map { raw(it, "Clip.$it.2019.mkv") }.toTypedArray()).videos
+        val ids = videos.map { it.id }.toTypedArray()
+        val masks = Array(20) { comedy }
+        val line = facetsWith(facetsWith(null, "genre", genreKeys().indexOf("comedy").toString()), "year", "2019")
+        assertEquals(2019, facetsRead(line).year)
+        assertEquals(null, facetsRead(facetsWith(null, "genre", "99")).genre)
+        val none = emptyArray<String>()
+        val view = shelfView(videos, "Newest", "All", line, 0.0, 1e12, none, none, none, emptyArray(), 1_700_100_000.0, ids, masks)
+        assertContentEquals(arrayOf(2019), view.years)
+        assertContentEquals(arrayOf(genreKeys().indexOf("comedy")), view.genres)
+        assertEquals(0, view.hiddenByFilter)
+        assertContentEquals(arrayOf("unwatched", "watch-later", "new-episodes"), libraryOptionalRows())
     }
 
     @Test

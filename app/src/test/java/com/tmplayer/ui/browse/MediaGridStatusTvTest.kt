@@ -82,18 +82,20 @@ class MediaGridStatusTvTest {
 
     private fun nameOf(index: Int) = SeriesShelf.tileTitle(videos[index])
 
-    private fun show() {
+    private fun show(backLabel: String? = null, title: String = "Lantern") {
         FormFactor.override(true)
         Motion.reduced = true
         PageQueries.cache.put(QueryKey.ChatMedia(chatId), ChatGrid(items = videos, cursors = MediaCursors(), endReached = true))
         rule.setContent {
             TMPlayerTheme {
+                androidx.compose.runtime.CompositionLocalProvider(LocalChatBackLabel provides backLabel) {
                 Box(Modifier.fillMaxSize().background(Tone.background)) {
                     MediaGridScreen(
-                        chatId = chatId, chatTitle = "Lantern", chatPhotoFileId = 0, chatMiniThumbnail = null, isFavorite = false,
+                        chatId = chatId, chatTitle = title, chatPhotoFileId = 0, chatMiniThumbnail = null, isFavorite = false,
                         minSizeBytes = 0L, maxSizeBytes = Long.MAX_VALUE, watchProgress = emptyMap(), onToggleFavorite = {}, onPlay = {},
                         telegramConnected = true, offline = false, onOfflineAction = {}, connectionNotice = ConnectionNotice.Hidden,
                     )
+                }
                 }
             }
         }
@@ -108,6 +110,23 @@ class MediaGridStatusTvTest {
         )
         rule.waitUntil(30_000) { rule.onAllNodesWithText(nameOf(0)).fetchSemanticsNodes().isNotEmpty() }
         rule.waitForIdle()
+    }
+
+    @Test
+    fun `the header's Back names the page it goes to`() {
+        val home = chatBackLabel(com.tmplayer.i18n.Translator.load("en"), null)
+        show(home)
+        rule.onNodeWithContentDescription(home).assertExists()
+        assertTrue("not the chats", rule.onAllNodesWithContentDescription(L.gridBackToChats).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun `a long chat name leaves the info button its width`() {
+        show(title = "Lantern evenings by the river, the whole archive of every year we met and talked until late at night")
+        val info = rule.onNodeWithContentDescription(L.chatsInfoAbout).fetchSemanticsNode()
+        val back = rule.onNodeWithContentDescription(L.gridBackToChats).fetchSemanticsNode()
+        assertTrue("the info button is as wide as Back, not squeezed: ${info.size}", info.size.width >= back.size.width)
+        assertTrue("and on screen", info.boundsInRoot.right <= rule.onAllNodes(isRoot()).fetchSemanticsNodes().first().size.width)
     }
 
     @Test

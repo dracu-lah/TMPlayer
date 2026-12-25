@@ -46,6 +46,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -187,6 +188,9 @@ object Td {
      */
     private val foreground = MutableStateFlow(true)
 
+    /** Whether the app is on screen, for a log line. */
+    val inView: Boolean get() = foreground.value
+
     /** Bumped each time the app comes back into view, so the [unreachable] count starts afresh. */
     private val foregroundEpoch = MutableStateFlow(0)
 
@@ -263,6 +267,13 @@ object Td {
      */
     private val _folders = MutableStateFlow<List<ChatFolderSummary>>(emptyList())
     val folders: StateFlow<List<ChatFolderSummary>> = _folders.asStateFlow()
+
+    /** Ids of folders that left a received list and whose icon choice is still to be forgotten. */
+    val foldersGone = MutableStateFlow<Set<Int>>(emptySet())
+    private val _foldersRead = MutableStateFlow(false)
+
+    /** True once Telegram has said which folders there are: until then [folders] is empty, not an answer. */
+    val foldersRead: StateFlow<Boolean> = _foldersRead.asStateFlow()
 
     /**
      * Where Telegram puts "All chats" among [folders]: 0 is first, which is where it is unless
@@ -742,6 +753,9 @@ object Td {
             val folders = launch {
                 td.chatFoldersUpdates.collect { update ->
                     _mainListPosition.value = update.mainChatListPosition
+                    val kept = update.chatFolders.mapTo(HashSet()) { it.id }
+                    val gone = _folders.value.map { it.id }.filterNot { it in kept }
+                    if (gone.isNotEmpty()) foldersGone.value += gone
                     _folders.value = update.chatFolders.map { folder ->
                         // The name is formatted text because Telegram lets a folder carry custom
                         // emoji. Only the plain characters are kept: the rail draws its own icon,
@@ -751,8 +765,16 @@ object Td {
                             id = folder.id,
                             title = folder.name.text.text.trim().ifBlank { L.chatsUntitledFolder(folder.id.toString()) },
                             icon = folder.icon.name,
+                            color = folder.colorId,
                         )
                     }
+                    _foldersRead.value = true
+                }
+            }
+            // A group upgraded to a supergroup: TDLib's own link between the two, cached offline too.
+            val upgrades = launch {
+                td.basicGroupUpdates.collect { update ->
+                    ChatUpgrades.learn(update.basicGroup.id, update.basicGroup.upgradedToSupergroupId)
                 }
             }
             val posted = launch {
@@ -845,6 +867,7 @@ object Td {
             updates.cancel()
             posted.cancel()
             edited.cancel()
+            upgrades.cancel()
             deleted.cancel()
             synchronized(watched) { watched.clear() }
             connection.cancel()
@@ -854,7 +877,10 @@ object Td {
             _sensitiveOption.value = AccountSensitive.BLURRED
             speedLimitedAt = 0L
             folders.cancel()
+            // First: an empty list that still reads as an answer would forget the folder rows on Home.
+            _foldersRead.value = false
             _folders.value = emptyList()
+            foldersGone.value = emptySet()
             _mainListPosition.value = 0
             cachedMyId = 0L
             // Cancelled with the rest of the generation: a client closed while the primer is
@@ -1002,7 +1028,7 @@ object Td {
         delay(LOG_OUT_NUDGE_MS)
         if (td !== current || !_endingSession.value) return
         Logger.i(TAG, "logging out is slow; reopening connections")
-        val _ = runCatching { tellNetworkType(td, force = true) }
+        val _ = runCatchingCancellable { tellNetworkType(td, force = true) }.logFailure("Td", "tellNetworkType")
         delay(LOG_OUT_GIVE_UP_MS)
         if (td !== current || !_endingSession.value) return
         Logger.i(TAG, "logging out did not finish; starting a new client")
@@ -1124,7 +1150,7 @@ object Td {
             is TdlResult.Failure -> {
                 _auth.value = AuthState.Phone(wrong = true)
                 if (result.message.contains("PHONE_NUMBER_INVALID")) {
-                    L.errorsPhoneCheck
+                    L.errorsPhoneCheck("\u2066$phoneNumber\u2069")
                 } else {
                     Failures.humanise(result.message)
                 }
@@ -1505,7 +1531,7 @@ object Td {
             replay()
             return
         }
-        val _ = runCatching { current?.logOut() }
+        val _ = runCatchingCancellable { current?.logOut() }.logFailure("Td", "logOut")
     }
 
     /**
@@ -1558,7 +1584,7 @@ object Td {
         scope.launch {
             // What TDLib says of the file first, so the log tells a dead download from a slow line.
             if (fileId > 0) {
-                runCatching { current?.getFile(fileId) }.getOrNull()?.valueOrNull?.let { f ->
+                runCatchingCancellable { current?.getFile(fileId) }.getOrNull()?.valueOrNull?.let { f ->
                     Logger.i(
                         TAG,
                         OpeningStall.downloadStateLine(
@@ -1574,10 +1600,10 @@ object Td {
                 }
             }
             // Then whether its bytes still come, however slowly: such a download is kept (HX111).
-            val arriving = if (fileId > 0) runCatching { sampleArriving(fileId) }.getOrDefault(false) else false
-            val _ = runCatching { retryConnecting() }
+            val arriving = if (fileId > 0) runCatchingCancellable { sampleArriving(fileId) }.getOrDefault(false) else false
+            val _ = runCatchingCancellable { retryConnecting() }.logFailure("Td", "retryConnecting")
             if (dropDownload && !arriving) {
-                val _ = runCatching { dropStalledDownload(fileId) }
+                val _ = runCatchingCancellable { dropStalledDownload(fileId) }.logFailure("Td", "dropStalledDownload")
             }
         }
     }
@@ -1669,6 +1695,12 @@ object Td {
         scope.launch { tellNetworkType(td) }
     }
 
+    /** The system lets the app use its network again: with no line, the connections are reopened at once. */
+    fun onNetworkUnblocked() {
+        if (_link.value.isUp) return
+        reopenConnections("the network is let through again")
+    }
+
     /**
      * The app came into view ([visible]) or left it. Coming back with no line, TDLib is told the
      * network again, which reopens its connections at once rather than after the backoff it built
@@ -1696,11 +1728,23 @@ object Td {
      * wait out its 60 s ([com.tmplayer.player.DownloadWindow.wakeNeedsReconnect]).
      */
     fun onWake(awayMs: Long, nowMs: Long = System.currentTimeMillis()) {
-        if (!com.tmplayer.player.DownloadWindow.wakeNeedsReconnect(awayMs, nowMs - lastWakeAtMs)) return
+        val flowing = StreamPulse.flowing(nowMs, Accounts.stamp)
+        if (!com.tmplayer.player.DownloadWindow.wakeNeedsReconnect(awayMs, nowMs - lastWakeAtMs, flowing)) return
         val td = current ?: return
         if (_auth.value !is AuthState.Ready) return
         lastWakeAtMs = nowMs
         Logger.i(TAG, "woke after ${awayMs / 1000} s; asking TDLib to reconnect")
+        scope.launch { tellNetworkType(td, force = true) }
+    }
+
+    /**
+     * Every connection dropped and opened again, for a download whose bytes stopped (BG-1b). The
+     * network type told again and nothing else: [retryConnecting] also clears the banners.
+     */
+    fun reopenConnections(reason: String) {
+        val td = current ?: return
+        if (_auth.value !is AuthState.Ready) return
+        Logger.i(TAG, "reopening connections: $reason")
         scope.launch { tellNetworkType(td, force = true) }
     }
 
@@ -1809,7 +1853,7 @@ object Td {
     suspend fun awaitAuthorizedSession(): TdSession =
         combine(_auth, _session) { auth, session ->
             session?.takeIf { auth is AuthState.Ready }
-        }.first { it != null }!!
+        }.filterNotNull().first()
 
     /** Remote-only work waits without a timeout until this exact session has a connection. */
     suspend fun awaitConnectedSession(): TdSession {
@@ -1840,6 +1884,9 @@ object Td {
         OwnedSessions.await(owner, mayAct = { OwnedSessions.mayAct(owner) }, ownerOf = { it.owner }, timeoutMs = timeoutMs) {
             awaitConnectedSession()
         }
+
+    /** [owner]'s account id, asked on its own session ([sessionFor]); 0 while that profile cannot answer. */
+    suspend fun ownerId(owner: AccountStamp): Long = sessionFor(owner)?.client?.getMe()?.valueOrNull?.id ?: 0L
 
     /**
      * When Telegram's flood wait expires, as a wall-clock stamp, or zero when nothing is waiting.
@@ -1889,7 +1936,8 @@ object Td {
      */
     suspend fun refreshMedia(chatId: Long, messageId: Long): MediaItem? {
         val td = current ?: return null
-        return (ChatRepository(td).lookupMedia(chatId, messageId) as? MessageLookup.Found)?.item
+        return (ChatRepository(td).lookupMedia(chatId, messageId).also { noteAnswer(td, chatId, messageId, it) }
+            as? MessageLookup.Found)?.item
     }
 
     /**
@@ -1901,7 +1949,10 @@ object Td {
     suspend fun lookupMedia(chatId: Long, messageId: Long, timeoutMs: Long = LOOKUP_TIMEOUT_MS): MessageLookup {
         val td = current ?: return MessageLookup.Unreachable
         return try {
-            withTimeoutOrNull(timeoutMs) { ChatRepository(td).lookupMedia(chatId, messageId) } ?: MessageLookup.Unreachable
+            val answer = withTimeoutOrNull(timeoutMs) { ChatRepository(td).lookupMedia(chatId, messageId) }
+                ?: MessageLookup.Unreachable
+            noteAnswer(td, chatId, messageId, answer)
+            answer
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
@@ -1939,7 +1990,7 @@ object Td {
      */
     suspend fun mayKeepDownload(chatId: Long, messageId: Long): Boolean {
         if (chatId == 0L || messageId == 0L) return true
-        return runCatching { refreshMedia(chatId, messageId) }.getOrNull()?.canBeSaved ?: true
+        return runCatchingCancellable { refreshMedia(chatId, messageId) }.getOrNull()?.canBeSaved ?: true
     }
 
     /** Verifies both TDLib's flag and the actual file before promising offline playback. */
@@ -1992,6 +2043,72 @@ object Td {
         return size == sizeBytes
     }
 
+    /**
+     * What each message held when Telegram last answered, for one client alone: the file ids it
+     * named are that run's and that account's, so they need no second question.
+     */
+    private val answers = MutableStateFlow<Pair<TdlClient, Map<Pair<Long, Long>, MediaItem>>?>(null)
+
+    private fun noteAnswer(td: TdlClient, chatId: Long, messageId: Long, answer: MessageLookup) {
+        if (answer == MessageLookup.Unreachable) return
+        val item = (answer as? MessageLookup.Found)?.item
+        answers.update { held ->
+            val before = held?.takeIf { it.first === td }?.second.orEmpty()
+            td to if (item != null) before + ((chatId to messageId) to item) else before - (chatId to messageId)
+        }
+    }
+
+    private fun answered(chatId: Long, messageId: Long): MediaItem? =
+        answers.value?.takeIf { it.first === current }?.second?.get(chatId to messageId)
+
+    /**
+     * The file of a stored row in this session, or null while that cannot be shown. A delete, a
+     * move or "this file is accounted for" decided from a stored id needs this, since the same
+     * number can name a thumbnail or another video after a restart. A size is no proof: the pieces
+     * of a cut video are all one size. So the message says which file it holds, asked once in a
+     * run of TDLib. Null when the message is gone or does not answer in time, and when the size is
+     * unknown and the message holds several copies, or a copy of unknown size leaves it open
+     * ([TelegramQualities.storedFileOf]).
+     */
+    suspend fun provenFileId(chatId: Long, messageId: Long, storedFileId: Int, sizeBytes: Long): Int? {
+        val fresh = answered(chatId, messageId)
+            ?: (lookupMedia(chatId, messageId) as? MessageLookup.Found)?.item
+            ?: return null
+        if (sizeBytes <= 0L && fresh.qualities.isNotEmpty()) return null
+        // A copy the message gave no size for, whose size TDLib has learned since and which is
+        // the recorded one. Never the upload's size: a record from before carries that for a copy.
+        val copies = fresh.qualities.map { copy ->
+            val learned = copy.sizeBytes <= 0 && sizeBytes > 0 && sizeBytes != fresh.sizeBytes &&
+                knownSize(copy.fileId) == sizeBytes
+            if (learned) copy.copy(sizeBytes = sizeBytes) else copy
+        }
+        return TelegramQualities.storedFileOf(fresh.copy(qualities = copies), storedFileId, sizeBytes)
+    }
+
+    /**
+     * Whether [item] is whole on the disk, for a badge or a card drawn from a list kept from an
+     * earlier run: a stored file id can name a thumbnail or another video now, and a finished one
+     * of those is not this video. The size rules out most without asking; a match is still proven
+     * by the message ([mayFetchAs]), since the pieces of a cut video are all one size. A cut video
+     * needs every piece. An unknown size proves nothing.
+     */
+    suspend fun wholeOnDevice(item: MediaItem): Boolean = item.pieces.ifEmpty { listOf(item) }.all { piece ->
+        piece.sizeBytes > 0 &&
+            fileIdFits(piece.fileId, piece.sizeBytes) &&
+            localFileAvailability(piece.fileId) == LocalFileAvailability.Complete &&
+            mayFetchAs(piece.chatId, piece.messageId, piece.fileId, piece.sizeBytes)
+    }
+
+    /** The size TDLib has for a file, 0 while it does not know. */
+    suspend fun knownSize(fileId: Int): Long {
+        val file = current?.getFile(fileId)?.valueOrNull ?: return 0L
+        return MediaMapper.fileSize(file.size, file.expectedSize)
+    }
+
+    /** Whether a queued row's file may be fetched and moved into Downloads under its stored id. */
+    suspend fun mayFetchAs(chatId: Long, messageId: Long, fileId: Int, sizeBytes: Long): Boolean =
+        provenFileId(chatId, messageId, fileId, sizeBytes) == fileId
+
     /** How much of a file is already on disk, whether or not the download ever finished. */
     suspend fun localDownloadedBytes(fileId: Int): Long {
         val td = current ?: return 0L
@@ -2015,10 +2132,15 @@ object Td {
      * This is what the Downloads screen removes a row with. `deleteFile` only touches the copy on
      * disk: the message it came from is untouched, so the video can be downloaded again by playing
      * it.
+     *
+     * @param why the reason, for the log, where a video that vanished is looked up first. Null when
+     *   the caller writes its own line.
      */
-    suspend fun deleteFile(fileId: Int) {
+    suspend fun deleteFile(fileId: Int, why: String?) {
         val td = current ?: return
-        val _ = runCatching { td.deleteFile(fileId) }
+        val held = if (why != null) localDownloadedBytes(fileId) else 0L
+        val _ = runCatchingCancellable { td.deleteFile(fileId) }.logFailure("Td", "deleteFile")
+        if (held > 0) Logger.i(TAG, "Deleted file $fileId, ${held / 1_000_000} MB: $why")
     }
 
     /**
@@ -2080,7 +2202,7 @@ object Td {
      */
     suspend fun clearPicturesAndPreviews() {
         val td = current ?: return
-        val _ = runCatching {
+        val _ = runCatchingCancellable {
             td.optimizeStorage(
                 size = 0,
                 ttl = Int.MAX_VALUE,
@@ -2092,7 +2214,7 @@ object Td {
                 returnDeletedFileStatistics = false,
                 chatLimit = 0,
             )
-        }
+        }.logFailure("Td", "optimizeStorage")
     }
 
     /**
@@ -2123,7 +2245,7 @@ object Td {
         fileTypes: Array<FileType>,
     ): Boolean {
         val td = current ?: return false
-        return runCatching {
+        return runCatchingCancellable {
             td.optimizeStorage(
                 size = sizeBytes,
                 ttl = ttlSeconds,
@@ -2152,7 +2274,7 @@ object Td {
      */
     suspend fun trimStorage(maxBytes: Long = cacheCeilingBytes()) {
         val td = current ?: return
-        val _ = runCatching {
+        val _ = runCatchingCancellable {
             td.optimizeStorage(
                 size = maxBytes,
                 ttl = CACHE_TTL_SECONDS,
@@ -2164,7 +2286,7 @@ object Td {
                 returnDeletedFileStatistics = false,
                 chatLimit = 0,
             )
-        }
+        }.logFailure("Td", "optimizeStorage")
     }
 
     /**
@@ -2175,7 +2297,7 @@ object Td {
      */
     suspend fun cancelDownload(fileId: Int) {
         val td = current ?: return
-        val _ = runCatching { td.cancelDownloadFile(fileId, onlyIfPending = false) }
+        val _ = runCatchingCancellable { td.cancelDownloadFile(fileId, onlyIfPending = false) }.logFailure("Td", "cancelDownloadFile")
     }
 
     /**

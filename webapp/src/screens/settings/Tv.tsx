@@ -1,6 +1,6 @@
 import { createSignal, For, Match, onCleanup, Show, Switch } from 'solid-js'
 import { A, useLocation } from '@solidjs/router'
-import { Clock01Icon, StarIcon } from '@hugeicons/core-free-icons'
+import { Clock01Icon, StarIcon, UserAdd01Icon } from '@hugeicons/core-free-icons'
 import { settings, setSetting } from '../../store'
 import { me } from '../../session'
 import { t } from '../../i18n'
@@ -22,6 +22,7 @@ import { VersionFooter } from '../../ui/VersionFooter'
 import { ProfileMenuButton, RemoveAllButton } from '../../ui/Profiles'
 import { Install, StorageBlock } from './Storage'
 import { chosenDetail, LayoutChoices, LICENCES, ThemeChoices } from './shared'
+import { Icon } from '../../ui/Icon'
 
 /** The pages of the TV's Settings, in the apps' order (ui/settingsMap.ts PAGE_IDS): the ones the web has rows for. */
 const RAIL: { id: PageId; title: () => string }[] = [
@@ -180,7 +181,7 @@ export function TvSettings() {
                     <Match when={page() === 'home'}>
                         <TvPanel title={t('picker.row_title')} id="add-chats-label" anchor={rowDomId('chosen_chats')}>
                             <p class="muted small">{chosenDetail()}</p>
-                            <A class="outline-button" style={{ 'align-self': 'start' }} href="/added-chats">{t('picker.choose_chats')}</A>
+                            <A class="outline-button" style={{ 'align-self': 'start' }} href="/added-chats"><Icon icon={UserAdd01Icon} size={18} />{t('picker.choose_chats')}</A>
                         </TvPanel>
                         <For each={HOME_SWITCHES}>
                             {(s) => <TvSwitch id={s.id} row={s.row} title={t(s.title)} on={settings()[s.key]} onText={t(s.on)} offText={t(s.off)} onPick={(on) => setSetting(s.key, on)} />}

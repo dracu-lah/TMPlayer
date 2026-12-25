@@ -9,6 +9,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.foundation.focusable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -32,6 +33,7 @@ import androidx.compose.ui.test.moveTo
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.pressKey
@@ -343,16 +345,18 @@ class PlayerMouseTest {
         open()
         onNodeWithTag("video").performMouseInput { rightClick(onPicture) }
         waitForIdle()
-        onNodeWithText("Playback options").assertExists()
+        onNodeWithText("Playback").assertExists()
         onNodeWithText("Subtitle style and timing").assertExists()
+        // The group's header and its last line.
+        onNodeWithText("Something wrong?").assertExists()
         onNodeWithText("Help").assertExists()
         onNodeWithText("Copy link").assertExists()
         onNodeWithText("Open in another app").assertExists()
-        onNodeWithText("Save to Downloads").performClick()
+        onNodeWithText("Save to Downloads").performScrollTo().performClick()
         waitForIdle()
         assertEquals(1, media.downloads)
         onNodeWithTag("video").performMouseInput { rightClick(onPicture) }
-        onNodeWithText("Copy link").performClick()
+        onNodeWithText("Copy link").performScrollTo().performClick()
         waitUntil(timeoutMillis = 2_000) { media.linkAsked }
     }
 
@@ -421,36 +425,60 @@ class PlayerMouseTest {
     fun `the menu switches volume boost on and off, kept as the setting`() = runComposeUiTest {
         open()
         onNodeWithTag("video").performMouseInput { rightClick(onPicture) }
-        onNodeWithText("Playback options").performClick()
-        onNodeWithText("Volume boost").performClick()
+        onNodeWithText("Volume boost").performScrollTo().performClick()
         waitForIdle()
         assertEquals(1, engine.count("boost:true"))
         waitUntil(timeoutMillis = 2_000) { runBlocking { settings.volumeBoostNow() } }
         onNodeWithTag("video").performMouseInput { rightClick(onPicture) }
-        onNodeWithText("Playback options").performClick()
-        onNodeWithText("Volume boost").performClick()
+        onNodeWithText("Volume boost").performScrollTo().performClick()
         waitForIdle()
         assertEquals(1, engine.count("boost:false"))
         waitUntil(timeoutMillis = 2_000) { runBlocking { !settings.volumeBoostNow() } }
     }
 
     @Test
+    fun `a right click on the controls and on the seek bar opens the menu and does not seek`() = runComposeUiTest {
+        open()
+        val before = engine.state.value.positionMs
+        onNodeWithTag("timebar").performMouseInput { rightClick(Offset(width * 0.8f, height / 2f)) }
+        waitForIdle()
+        onNodeWithTag("menu-panel").assertExists()
+        assertEquals(before, engine.state.value.positionMs)
+    }
+
+    @Test
+    fun `the context menu key opens the menu`() = runComposeUiTest {
+        open()
+        press(Key.Menu)
+        waitForIdle()
+        onNodeWithTag("menu-panel").assertExists()
+    }
+
+    @Test
     fun `the sleep timer is a page of the menu and reads what is left`() = runComposeUiTest {
         open()
         onNodeWithTag("video").performMouseInput { rightClick(onPicture) }
-        onNodeWithText("Playback options").performClick()
         onNodeWithText("Sleep timer").performClick()
         waitForIdle()
         onNodeWithText("End of this video").assertExists()
         onNodeWithText("30 minutes").performClick()
         waitForIdle()
         onNodeWithTag("video").performMouseInput { rightClick(onPicture) }
-        onNodeWithText("Playback options").performClick()
         onNodeWithText("30 minutes left").assertExists()
     }
 
     @Test
-    fun `still watching stops playback after the idle time, and keep watching opens it again`() = runComposeUiTest {
+    fun `still watching leaves a video of known length playing after the idle time`() = runComposeUiTest {
+        open(idleLimitMs = 10_000L)
+        mainClock.autoAdvance = false
+        mainClock.advanceTimeBy(16_000)
+        onNodeWithText("Still watching?").assertDoesNotExist()
+        assertEquals(0, engine.count("stop"))
+    }
+
+    @Test
+    fun `still watching stops playback of unknown length, and keep watching opens it again`() = runComposeUiTest {
+        engine.durationMs = 0L
         open(idleLimitMs = 10_000L)
         mainClock.autoAdvance = false
         mainClock.advanceTimeBy(16_000)
@@ -758,7 +786,6 @@ class PlayerMouseTest {
     fun `watch again after the sleep timer stopped the video at its end opens it again`() = runComposeUiTest {
         open()
         onNodeWithTag("video").performMouseInput { rightClick(onPicture) }
-        onNodeWithText("Playback options").performClick()
         onNodeWithText("Sleep timer").performClick()
         onNodeWithText("End of this video").performClick()
         waitForIdle()
@@ -825,7 +852,8 @@ class PlayerMouseTest {
         selected = selected, isDefault = false, external = false,
     )
 
-    private class FakeEngine : PlaybackEngine {
+    internal class FakeEngine : PlaybackEngine {
+        var durationMs = 600_000L
         val calls = mutableListOf<String>()
         fun count(call: String) = calls.count { it == call }
         private val _state = MutableStateFlow(PlaybackStatus())
@@ -839,7 +867,7 @@ class PlayerMouseTest {
             calls += "open"
             lastPrefs = prefs
             _state.value = PlaybackStatus(
-                opened = true, playing = true, durationMs = 600_000, positionMs = startAtMs,
+                opened = true, playing = true, durationMs = durationMs, positionMs = startAtMs,
                 volume = prefs.volume, muted = prefs.muted, downmix = prefs.downmix, volumeBoost = prefs.volumeBoost,
                 speed = prefs.speed, chapters = chapters,
             )
@@ -876,7 +904,7 @@ class PlayerMouseTest {
         override fun close() = Unit
     }
 
-    private class FakeMedia : PlayerMedia {
+    internal class FakeMedia : PlayerMedia {
         var downloads = 0
         @Volatile var linkAsked = false
         override val item = MediaItem(
@@ -888,6 +916,8 @@ class PlayerMouseTest {
         override suspend fun open(): MediaData = UriMediaData("night-train.mkv")
         /** What the chat answers for the episodes either side; none unless a test sets them. */
         var steps = Episodes()
+        var timed = emptyList<com.tmplayer.online.SkipSegment>()
+        override suspend fun skipTimes() = timed
         val switchedTo = mutableListOf<MediaItem>()
         override suspend fun episodes() = steps
         override fun episode(other: MediaItem): PlayerMedia {

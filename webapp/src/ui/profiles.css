@@ -26,7 +26,7 @@ dialog.profiles:not([open]) { display: none; }
 .profile-avatar {
   position: relative; display: grid; place-items: center; width: 112px; height: 112px; border-radius: 50%;
   border: 2px solid var(--line); background: var(--surface); overflow: visible;
-  transition: transform var(--fast) var(--ease), border-color var(--fast) var(--ease);
+  transition: transform var(--focus-in) var(--settle), border-color var(--focus-in) var(--settle);
 }
 .profile-avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
 .profile-avatar .profile-initial { width: 100%; height: 100%; border-radius: 50%; display: grid; place-items: center; font-size: 2.75rem; font-weight: 500; }
@@ -43,7 +43,7 @@ dialog.profiles:not([open]) { display: none; }
 .profile-add .profile-avatar { color: var(--muted); border-style: dashed; }
 .profile-tile:focus-visible { outline: none; }
 .profile-tile:focus-visible .profile-avatar { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent); transform: scale(1.04); }
-.profile-tile:active .profile-avatar { transform: scale(.96); }
+.profile-tile:active .profile-avatar { scale: var(--sink); }
 .profiles-manage { margin-top: 8px; }
 
 /* Its options, the name and the PIN: the shared question's look. */
@@ -63,8 +63,17 @@ dialog.profiles:not([open]) { display: none; }
   height: 52px; border-radius: var(--r-m); border: 1px solid var(--line); background: var(--surface); color: var(--fg);
   font: inherit; font-size: 1.25rem; display: grid; place-items: center; cursor: pointer;
 }
-.pin-pad .keypad .key:active { transform: scale(.94); }
+.pin-pad .keypad .key:active { scale: var(--sink-icon); }
 .pin-pad.held { opacity: .5; pointer-events: none; }
+/* "Forgot the PIN?": the pad's way to it, and the password it asks. */
+.pin-forgot { min-height: 44px; }
+/* The TV sets links at the start of a column: this one stays in the middle, under the pad, or a short label (a
+   narrower font or language) stands too far aside and the remote walks past it to Cancel. */
+html[data-form=tv] .pin-dialog button.pin-forgot { align-self: center; margin-inline-start: 0; }
+.pin-reset-form { display: flex; flex-direction: column; gap: 8px; }
+.pin-reset-form .error { min-height: 20px; margin: 0; }
+.pin-reset .loader { margin-inline: auto; }
+.pin-reset-form input { width: 100%; min-height: 44px; }
 /* The settings' profile menu under the account. */
 .set-profiles { margin: 4px 16px 0; align-self: flex-start; }
 

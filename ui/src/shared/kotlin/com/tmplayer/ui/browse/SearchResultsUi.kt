@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,12 +32,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,6 +53,7 @@ import com.tmplayer.data.SearchQuality
 import com.tmplayer.data.SearchSort
 import com.tmplayer.data.SeriesShelf
 import com.tmplayer.i18n.L
+import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.components.MediaArt
 import com.tmplayer.ui.components.DrawnLetter
 import com.tmplayer.ui.components.NameArt
@@ -83,33 +81,37 @@ import com.tmplayer.ui.theme.focusRing
 // stacked as avatars, the words for its states. The phone and the desktop use the card as it is;
 // the television its poster. Taps, focus and keys are the caller's.
 
-/**
- * [CircleShape] as a canvas clip on the television: `clip` is a graphics layer there, a View-backed
- * one on Android 9, and a Home or picker row held on Down drew one per avatar every frame (HX76).
- * A clip path inside the draw pass costs no layer and Skia anti-aliases it. Elsewhere the layer is
- * cheap and also clips what the pointer can hit, so `clip` stays.
- */
-private fun Modifier.circleCrop(): Modifier =
-    if (!Motion.television) clip(CircleShape)
-    else drawWithCache {
-        val circle = Path().apply { addOval(Rect(Offset.Zero, Offset(size.width, size.height))) }
-        onDrawWithContent { clipPath(circle) { this@onDrawWithContent.drawContent() } }
-    }
-
-/** A chat's picture in a circle, its first letter where it has none. */
+/** A chat's picture in a circle, or in [shape], its first letter where it has none. */
 @Composable
-fun ChatAvatar(chat: ChatBrief?, size: Dp, modifier: Modifier = Modifier) {
+fun ChatAvatar(
+    chat: ChatBrief?,
+    size: Dp,
+    modifier: Modifier = Modifier,
+    shape: androidx.compose.ui.graphics.Shape? = null,
+    sharper: androidx.compose.ui.graphics.ImageBitmap? = null,
+) {
+    // On the television the circle is painted, never clipped: a clip is a layer per avatar there
+    // (HX76) and a canvas path clip has jagged edges. Elsewhere the layer is cheap, and it also
+    // cuts what the pointer can hit.
+    val paint = if (shape == null && Motion.television) CircleShape else RectangleShape
     MediaArt(
         miniThumbnail = chat?.miniThumbnail,
         thumbnailFileId = chat?.photoFileId ?: 0,
-        modifier = modifier.size(size).circleCrop(),
+        modifier = modifier.size(size).let { if (paint == CircleShape) it else it.clip(shape ?: CircleShape) },
+        paintShape = paint,
+        sharper = sharper,
     ) {
         // No photo: the chat's own colour with its letter on it, never a grey disc (HX30 a).
         // One glyph only (NameInitial.of never returns two), so the circle can take a letter
         // close to its own height: scaled off the circle's size rather than a fixed style, or an
         // 80dp avatar (the search chat-matches row) was left with the same small letter as a
         // 20dp one (user, 2026-11-01).
-        NameArtTile(chat?.title) {
+        NameArtTile(chat?.title, shape = paint) {
+            if (NameInitial.of(chat?.title).isNullOrEmpty()) {
+                // No name to take a letter from: a video glyph, never an empty disc.
+                Icon(TmIcons.Video, contentDescription = null, tint = NameArt.onLetter, modifier = Modifier.size(size * 0.5f).testTag(AVATAR_GLYPH_TAG))
+                return@NameArtTile
+            }
             val letter = NameInitial.of(chat?.title).orEmpty()
             val style = MaterialTheme.typography.titleMedium.copy(fontSize = (size.value * 0.4f).coerceIn(11f, 40f).sp)
             // Drawn on the television, where a held Down composes a row of these per jump (HX76).
@@ -128,6 +130,8 @@ fun ChatAvatar(chat: ChatBrief?, size: Dp, modifier: Modifier = Modifier) {
         }
     }
 }
+
+const val AVATAR_GLYPH_TAG = "avatar-glyph"
 
 /**
  * Up to three of [chatIds]' avatars, overlapping, then "and 4 more": where a video was posted,
@@ -180,7 +184,7 @@ fun AvatarStack(
  */
 fun resultFacts(group: ResultGroup): String {
     val title = GlobalSearch.titleOf(group)
-    val year = if (group.isShow) null else SeriesShelf.episodeOf(group.lead).year?.toString()?.takeIf { it !in title }
+    val year = if (group.isShow) null else (group.lead.titleYear ?: SeriesShelf.episodeOf(group.lead).year)?.toString()?.takeIf { it !in title }
     val episodes = if (group.isShow) L.searchEpisodes(group.episodeCount) else null
     val duration = group.lead.durationSec.takeIf { it > 0 && !group.isShow }?.let(MediaMapper::formatDuration)
     val size = group.sizeRange?.let { range -> L.messages.formatter.sizeSpan(range.first, range.last).ifEmpty { null } }
@@ -207,6 +211,8 @@ fun TopResultCard(
     modifier: Modifier = Modifier,
     sideBySide: Boolean = false,
     artModifier: Modifier = Modifier,
+    /** A touch hold on the picture; a remote's keys are the caller's, on [modifier]. */
+    onHold: (() -> Unit)? = null,
 ) {
     val s = LocalStrings.current
     val item = remember(group) { group.asItem() }
@@ -226,12 +232,11 @@ fun TopResultCard(
         WideTitleCard(
             title = title,
             onClick = onClick,
+            onLongClick = onHold,
             modifier = size.then(artModifier),
             cover = rememberCover(item),
             backdropUrl = own ?: meta?.backdropUrl ?: meta?.posterUrl,
-            miniThumbnail = item.miniThumbnail,
-            thumbnailFileId = item.thumbnailFileId,
-            thumbnailKey = item.id,
+            video = item,
             meta = meta,
             kindChip = kindChip,
             progress = fraction,
@@ -299,7 +304,8 @@ private fun TopResultPlay(resume: Boolean, onPlay: () -> Unit) {
             containerColor = if (focused) focusFillOver(rest) else rest,
             contentColor = if (focused && !fillsAsFocus(rest)) Tone.onFocusFill else Tone.onPrimaryAction,
         ),
-        modifier = Modifier.testTag("search-top-play").focusRing(focused, shape, rest = rest),
+        // The television's 48 dp target; Material's own button is 40.
+        modifier = Modifier.testTag("search-top-play").heightIn(min = if (isTouch()) 0.dp else 48.dp).focusRing(focused, shape, rest = rest),
         shape = shape,
         interactionSource = source,
     ) {
@@ -413,7 +419,7 @@ fun CopiesChip(count: Int, modifier: Modifier = Modifier, onArt: Boolean = false
             .background(if (onArt) Tone.scrim else Tone.surfaceHigh)
             .padding(horizontal = 8.dp, vertical = 2.dp),
     ) {
-        Text(s.searchCopies(count), style = MaterialTheme.typography.labelSmall, color = if (onArt) Tone.onArt else Tone.text, maxLines = 1)
+        Text(s.detailVersions(count), style = MaterialTheme.typography.labelSmall, color = if (onArt) Tone.onArt else Tone.text, maxLines = 1)
     }
 }
 

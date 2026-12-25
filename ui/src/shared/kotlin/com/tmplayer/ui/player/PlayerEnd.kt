@@ -1,5 +1,8 @@
 package com.tmplayer.ui.player
 
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.pressScale
+import com.tmplayer.ui.components.StepList
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -262,7 +265,7 @@ private fun EndedCard(
                 Modifier.weight(1f).focusRequester(replay).onFocusChanged { onReplayFocus(it.isFocused) }.downTo(entry.takeIf { state.next == null }).testTag(PLAYER_END_REPLAY_TAG),
             )
             EndButton(
-                if (state.episode) s.playerEndBackSeries else s.playerEndBack, actions.onBack, primary = false,
+                if (state.episode) s.playerEndBackSeries else s.commonBack, actions.onBack, primary = false,
                 Modifier.weight(1f).downTo(entry.takeIf { state.next == null }).testTag(PLAYER_END_BACK_TAG),
             )
         }
@@ -301,6 +304,7 @@ private fun EndButton(label: String, onClick: () -> Unit, primary: Boolean, modi
     Box(
         modifier
             .heightIn(min = 48.dp)
+            .pressScale(interactions, Micro.PillPressScale)
             .clip(shape)
             .background(fill)
             .focusRingOnTv(focused, shape)
@@ -348,12 +352,15 @@ private fun EndRow(
         val tileWidth = if (isTouch()) 168.dp else 232.dp
         // One tile per id: a repeat in the list would crash the keyed row.
         val tiles = remember(items) { items.distinctBy { it.id } }
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = side, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            itemsIndexed(tiles, key = { _, item -> item.id }) { index, item ->
-                EndTile(item, tileWidth, caption?.invoke(item), if (index == 0) entry else null, onClick = { onPlay(item) })
+        StepList { stepState ->
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = side, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                state = stepState,
+            ) {
+                itemsIndexed(tiles, key = { _, item -> item.id }) { index, item ->
+                    EndTile(item, tileWidth, caption?.invoke(item), if (index == 0) entry else null, onClick = { onPlay(item) })
+                }
             }
         }
     }
@@ -378,6 +385,7 @@ private fun EndTile(
     Column(
         Modifier
             .width(width)
+            .pressScale(interactions, Micro.PillPressScale)
             .then(if (entry != null) Modifier.focusRequester(entry) else Modifier)
             .testTag(playerEndTileTag(item))
             .clip(shape)

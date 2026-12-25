@@ -11,7 +11,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import okio.Path.Companion.toPath
 import java.io.File
@@ -53,9 +52,11 @@ class WatchedStore(private val store: DataStore<Preferences>) {
      * out ([ChatGate]). The ticks in [watched] are not screened: a grid only ever shows a chat the
      * lock already let through.
      */
-    val history: Flow<List<WatchedRecord>> = read { prefs ->
-        decodeAll(prefs).sortedByDescending { it.watchedAt }
-    }.combine(ChatGate.allowed) { records, allowed -> KidsLock.filter(records, allowed) { it.chatId } }
+    val history: Flow<List<WatchedRecord>> = ChatGate.gated(
+        read { prefs ->
+            decodeAll(prefs).sortedByDescending { it.watchedAt }
+        },
+    ) { records, allowed -> KidsLock.filter(records, allowed) { it.chatId } }
 
     suspend fun isWatched(chatId: Long, messageId: Long): Boolean =
         store.data.first()[keyOf(chatId, messageId)] != null
@@ -176,7 +177,7 @@ class WatchedStore(private val store: DataStore<Preferences>) {
 
     /** The copies read as the same video as [record], with [record]'s own post among them: what [EpisodeVersions.markedAlong] needs. */
     private fun versionsOf(record: WatchedRecord, byKey: Map<String?, List<MediaItem>>): List<MediaItem> {
-        val key = VideoCopies.keyOf(record.toMediaItem()) ?: return emptyList()
+        val key = VideoCopies.keyOf(VideoCopies.whole(record.toMediaItem())) ?: return emptyList()
         val same = byKey[key] ?: return emptyList()
         return same + record.toMediaItem()
     }
@@ -226,6 +227,12 @@ class WatchedStore(private val store: DataStore<Preferences>) {
         return taken
     }
 
+    /** Drops the removal notes of [keys]: marks made and undone before any sync wrote them. */
+    suspend fun forgetWatchedRemovals(keys: Collection<String>) {
+        if (keys.isEmpty()) return
+        store.edit { prefs -> for (key in keys) SyncRemovals.forgetWatched(prefs, key) }
+    }
+
     /** Undo for [takeMarks]: each mark back as it was, unless the video was marked again since. */
     suspend fun putBackMarks(records: List<WatchedRecord>) {
         if (records.isEmpty()) return
@@ -238,6 +245,9 @@ class WatchedStore(private val store: DataStore<Preferences>) {
             evictOldest(prefs)
         }
     }
+
+    /** Fires on every write (marks, Watch later, lists), for [SyncWatch]. */
+    val changes: Flow<Any> get() = store.data
 
     /** Every stored mark under its stored name, for [Backups]. */
     suspend fun rawEntries(): Map<String, Any> = store.data.first().asMap().mapKeys { it.key.name }

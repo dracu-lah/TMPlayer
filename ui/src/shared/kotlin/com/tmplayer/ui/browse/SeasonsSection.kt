@@ -1,5 +1,11 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.tvPressScale
+import com.tmplayer.ui.components.pressScale
+import com.tmplayer.ui.components.overhang
+import com.tmplayer.ui.components.glideJumps
+import com.tmplayer.ui.components.rememberGlideRoom
 import com.tmplayer.data.PlayPolicy
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import androidx.compose.foundation.background
@@ -118,7 +124,8 @@ fun SeasonsSection(
     }
     // The show as the pages read so far hold it, then made whole from its chat ([rememberWhole]):
     // until that is done, nothing is called missing, since the rest may be a page away.
-    val wholeRead = known1?.let { rememberWhole(it) }
+    var attempt by remember(item.id) { mutableIntStateOf(0) }
+    val wholeRead = known1?.let { rememberWhole(it, attempt = attempt) }
     val series = wholeRead?.series ?: known1
     val complete = wholeRead?.complete ?: true
     val today = remember { LocalDate.now().toString() }
@@ -154,8 +161,9 @@ fun SeasonsSection(
 
         // 18 listed seasons are wider than the screen: under the remote a chip is brought in at
         // once and just far enough, as the show page's tabs are ([SeasonTabs]).
-        EdgeStep(start = 24.dp, end = 24.dp, enabled = tv) {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val room = rememberGlideRoom()
+        EdgeStep(start = 24.dp + room, end = 24.dp + room, enabled = tv) {
+            Row(Modifier.glideJumps(horizontal = true).overhang(room).horizontalScroll(rememberScrollState()).padding(horizontal = room), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 seasons.forEach { season ->
                     SeasonChip(season, chosen = season.number == selected, tv = tv) { selected = season.number }
                 }
@@ -166,7 +174,7 @@ fun SeasonsSection(
         val missing = episodes.count { it.state == EpisodeGuide.State.Missing }
         // The Play build never asks anyone to post the missing episodes, and says nothing of them.
         if (!complete) {
-            Text(s.detailLookingForMore, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
+            MoreEpisodesLine(wholeRead, onCheckAgain = { attempt++ })
         } else if (showsMissingAsk(missing)) {
             Row(
                 Modifier
@@ -237,6 +245,7 @@ private fun SeasonChip(season: EpisodeGuide.Season, chosen: Boolean, tv: Boolean
     Column(
         Modifier
             .alpha(if (usable) 1f else 0.5f)
+            .pressScale(interactions, Micro.PillPressScale)
             .clip(shape)
             .background(fill)
             .border(if (chosen && !focused) 1.5.dp else 0.dp, if (chosen && !focused) Tone.accent else Color.Transparent, shape)
@@ -312,7 +321,7 @@ private fun GuideRow(
             .focusRing(focused, shape)
             .then(
                 if (onOpen != null) {
-                    Modifier.clickable(
+                    Modifier.tvPressScale(interactions).clickable(
                         interactionSource = interactions,
                         indication = if (tv) null else androidx.compose.foundation.LocalIndication.current,
                         role = Role.Button,
@@ -402,3 +411,26 @@ private fun StateBadge(label: String, tint: Color) {
 
 /** The caution line that asks the chat's admin to post missing episodes: every build but Google Play, which says nothing of them. */
 internal fun showsMissingAsk(missing: Int): Boolean = missing > 0 && !PlayPolicy.storeBuild
+
+/**
+ * Over a show not yet known whole: looking while the search runs, and where the chat could not be
+ * searched that, with Try again. A search stopped at its page budget says nothing. [whole] null is
+ * a page that only knows the show is not whole yet.
+ */
+@Composable
+internal fun MoreEpisodesLine(whole: WholeSeries.Whole?, onCheckAgain: () -> Unit) {
+    val s = LocalStrings.current
+    if (whole?.failed == true) {
+        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(s.detailMoreUnknown, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
+            com.tmplayer.ui.components.PressOutlinedButton(onClick = onCheckAgain) { Text(s.commonTryAgain) }
+        }
+    } else if (whole == null || whole.reading) {
+        Text(s.detailLookingForMore, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
+    }
+}

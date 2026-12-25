@@ -140,6 +140,7 @@ object Backups {
         "accent_custom" to Kind.LONG,
         "app_typeface" to Kind.TEXT,
         "autoplay_next" to Kind.BOOL,
+        "videos_open" to Kind.TEXT,
         "play_chat_order" to Kind.BOOL,
         "play_all_skip_watched" to Kind.BOOL,
         "keep_next_shows" to Kind.TEXT,
@@ -172,6 +173,9 @@ object Backups {
         // restored on a device that never asked is treated as the answer it carries.
         "added_chats" to Kind.TEXT,
         "added_chats_mode" to Kind.TEXT,
+        // The folders added whole ([AddedFolders]), beside the picks above. An older build ignores the
+        // name and shows the picks alone.
+        "added_folders" to Kind.TEXT,
         "history_sort" to Kind.TEXT,
         "downloads_sort" to Kind.TEXT,
         "hold_speed" to Kind.FLOAT,
@@ -180,9 +184,20 @@ object Backups {
         "home_recent" to Kind.BOOL,
         "home_starred_rows" to Kind.BOOL,
         "home_hide_watched" to Kind.BOOL,
+        "card_shape_landscape" to Kind.BOOL,
         // The order of Home's rows (HomeOrder): row keys, comma separated. A key this version
         // does not know is ignored, so a backup from a newer build restores cleanly.
         "home_order" to Kind.TEXT,
+        "home_off" to Kind.TEXT,
+        "home_added" to Kind.TEXT,
+        "home_channels_order" to Kind.TEXT,
+        "folder_marks" to Kind.TEXT,
+        "home_channels_off" to Kind.TEXT,
+        "home_channels_name" to Kind.TEXT,
+        "home_folders" to Kind.TEXT,
+        "folders_hidden" to Kind.TEXT,
+        "open_on" to Kind.LONG,
+        "home_row_names" to Kind.TEXT,
         "language" to Kind.TEXT,
         "lighter_pictures" to Kind.BOOL,
         "low_storage_mode" to Kind.BOOL,
@@ -207,6 +222,8 @@ object Backups {
         "quality_habit" to Kind.TEXT,
         "reduce_motion" to Kind.BOOL,
         "blur" to Kind.BOOL,
+        "heavy_effects" to Kind.BOOL,
+        "effects" to Kind.TEXT,
         "show_sensitive" to Kind.BOOL,
         "remember_brightness" to Kind.BOOL,
         "remember_searches" to Kind.BOOL,
@@ -310,7 +327,7 @@ object Backups {
         createdAt = createdAt,
         appVersion = appVersion,
         settings = settings.filter { (name, value) -> SETTINGS[name]?.let { fits(value, it) } == true },
-        metadata = mapOf("enabled" to metadata.enabled, "skip_times" to metadata.skipTimes, "trailers_in_app" to metadata.trailersInApp, "search_only_mine" to metadata.searchOnlyMine),
+        metadata = mapOf("enabled" to metadata.enabled, "skip_times" to metadata.skipTimes, "trailers_in_app" to metadata.trailersInApp, "search_only_mine" to metadata.searchOnlyMine, "search_only_mine_chosen" to true),
         favourites = favouritesOf(settings),
         recentSearches = RecentSearches.decode(settings[RECENT_SEARCHES] as? String),
         memory = settings.filter { (name, value) -> memoryKind(name)?.let { fits(value, it) } == true },
@@ -444,6 +461,27 @@ object Backups {
     // ---- reading ----------------------------------------------------------------------------
 
     /**
+     * The newer of two backups' texts by the date inside them; one that is no backup loses to one
+     * that is, and with only one there it is that one, whatever it holds.
+     */
+    fun newer(first: String?, second: String?): String? {
+        if (first == null) return second
+        if (second == null) return first
+        val other = createdAtOf(second) ?: return first
+        val mine = createdAtOf(first) ?: return second
+        return if (other > mine) second else first
+    }
+
+    private fun createdAtOf(text: String): Long? {
+        val root = try {
+            JSONObject(text)
+        } catch (_: JSONException) {
+            return null
+        }
+        return if (root.optString("format") == FORMAT) root.optLong("createdAt", 0L) else null
+    }
+
+    /**
      * Reads a file. Anything malformed inside a well formed backup (an entry missing its ids, a
      * setting of the wrong kind) is skipped on its own; the rest of the file still restores.
      */
@@ -460,9 +498,11 @@ object Backups {
         val settings = valuesOf(root.optJSONObject("settings")) { name -> SETTINGS[name] }
         val metaJson = root.optJSONObject("metadata")
         val metadata = buildMap {
-            for (name in listOf("enabled", "skip_times", "trailers_in_app", "search_only_mine")) {
+            for (name in listOf("enabled", "skip_times", "trailers_in_app", "search_only_mine", "search_only_mine_chosen")) {
                 (metaJson?.opt(name) as? Boolean)?.let { put(name, it) }
             }
+            // An older backup wrote "false" for everybody, so without the mark it is no choice.
+            if (get("search_only_mine_chosen") != true && get("search_only_mine") == false) remove("search_only_mine")
         }
         return BackupRead.Ok(
             Backup(

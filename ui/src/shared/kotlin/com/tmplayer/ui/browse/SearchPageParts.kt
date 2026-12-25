@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -35,6 +33,10 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.tmplayer.data.ChatFolderSummary
+import com.tmplayer.ui.components.FolderMarkTile
+import com.tmplayer.ui.components.of
+import com.tmplayer.ui.components.rememberFolderMarks
 import com.tmplayer.data.GlobalSearch
 import com.tmplayer.data.SearchChatType
 import com.tmplayer.data.SearchFilters
@@ -42,6 +44,7 @@ import com.tmplayer.data.SearchKind
 import com.tmplayer.data.SearchQuality
 import com.tmplayer.data.SearchSort
 import com.tmplayer.ui.components.TmDropdownMenu
+import com.tmplayer.ui.components.TmFilterChip
 import com.tmplayer.ui.components.rememberToggleTick
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
@@ -69,15 +72,16 @@ fun SearchFilterChips(
     contentPadding: PaddingValues = PaddingValues(horizontal = Space.X4),
     /** Opened from the Chats page (T2.4): Clear filters resets it. */
     chatsFirst: Boolean = false,
+    /** The folder searched in, the ones on offer, and the choice of another or (null) none. */
+    folder: ChatFolderSummary? = null,
+    folders: List<ChatFolderSummary> = emptyList(),
+    onFolder: (Int?) -> Unit = {},
+    /** The Unread or Archived chip the search was opened from, and its cross. */
+    chip: ChatFilter? = null,
+    onClearChip: () -> Unit = {},
 ) {
     val s = LocalStrings.current
     val tick = rememberToggleTick()
-    val chipColors = FilterChipDefaults.filterChipColors(
-        selectedContainerColor = Tone.selectedFill,
-        selectedLabelColor = Tone.onSelected,
-        selectedLeadingIconColor = Tone.onSelected,
-        selectedTrailingIconColor = Tone.onSelected,
-    )
     val sheetCount = filters.sheetCount(sort)
     var sheetOpen by remember { mutableStateOf(false) }
 
@@ -87,7 +91,7 @@ fun SearchFilterChips(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (!filters.isDefault || sort != SearchSort.BestMatch || chatsFirst) {
-            FilterChip(
+            TmFilterChip(
                 selected = false,
                 onClick = {
                     tick(false)
@@ -99,26 +103,36 @@ fun SearchFilterChips(
                 modifier = Modifier.testTag("search-clear-filters"),
             )
         }
+        chip?.let {
+            TmFilterChip(
+                selected = true,
+                onClick = { tick(false); onClearChip() },
+                label = { Text(it.label) },
+                trailingIcon = { Icon(TmIcons.Close, contentDescription = null, modifier = Modifier.size(IconSize.Small)) },
+                selectedFill = Tone.selectedFill,
+                modifier = Modifier.testTag("search-chip-${it.name}"),
+            )
+        }
         SearchKind.entries.forEach { kind ->
-            FilterChip(
+            TmFilterChip(
                 selected = filters.kind == kind,
                 onClick = {
                     if (filters.kind != kind) tick(true)
                     onFilters(filters.copy(kind = kind))
                 },
                 label = { Text(kind.label) },
-                colors = chipColors,
+                selectedFill = Tone.selectedFill,
                 modifier = Modifier.testTag("search-kind-${kind.name}"),
             )
         }
         Box {
-            FilterChip(
+            TmFilterChip(
                 selected = sheetCount > 0 || chatsFirst,
                 onClick = { sheetOpen = true },
                 label = { Text(if (sheetCount > 0) s.searchFiltersCount(sheetCount) else s.searchFilters, maxLines = 1) },
                 leadingIcon = { Icon(TmIcons.FilterHorizontal, contentDescription = null, modifier = Modifier.size(IconSize.Small)) },
                 trailingIcon = { Icon(TmIcons.ChevronDown, contentDescription = null, modifier = Modifier.size(IconSize.Small)) },
-                colors = chipColors,
+                selectedFill = Tone.selectedFill,
                 modifier = Modifier.testTag("search-filters-button"),
             )
             TmDropdownMenu(expanded = sheetOpen, onDismissRequest = { sheetOpen = false }) {
@@ -164,6 +178,42 @@ fun SearchFilterChips(
                         modifier = Modifier.semantics { if (chosen) this.selected = true },
                     )
                 }
+            }
+        }
+        if (folder != null || folders.isNotEmpty()) SearchFolderChip(folder, folders, onFolder)
+    }
+}
+
+/** "Folder" after Filters: a menu of folders; with one chosen, its mark, name and a cross that lets it go. */
+@Composable
+private fun SearchFolderChip(folder: ChatFolderSummary?, folders: List<ChatFolderSummary>, onFolder: (Int?) -> Unit) {
+    val s = LocalStrings.current
+    var open by remember { mutableStateOf(false) }
+    // The marks of the whole list, so a folder looks the same here as on Home.
+    val marks = rememberFolderMarks(folders, emptyMap())
+    Box {
+        TmFilterChip(
+            selected = folder != null,
+            onClick = { if (folder != null) onFolder(null) else open = true },
+            label = { Text(folder?.title ?: s.searchFolder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            leadingIcon = if (folder == null) {
+                null
+            } else {
+                { FolderMarkTile(marks.of(folder, emptyMap()), 20.dp) }
+            },
+            trailingIcon = {
+                Icon(if (folder == null) TmIcons.ChevronDown else TmIcons.Close, contentDescription = null, modifier = Modifier.size(IconSize.Small))
+            },
+            selectedFill = Tone.selectedFill,
+            modifier = Modifier.testTag("search-folder"),
+        )
+        TmDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            folders.forEach { choice ->
+                DropdownMenuItem(
+                    text = { Text(choice.title) },
+                    leadingIcon = { FolderMarkTile(marks.of(choice, emptyMap()), 20.dp) },
+                    onClick = { open = false; onFolder(choice.id) },
+                )
             }
         }
     }

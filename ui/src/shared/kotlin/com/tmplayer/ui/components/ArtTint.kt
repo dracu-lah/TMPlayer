@@ -1,8 +1,7 @@
 package com.tmplayer.ui.components
 
+import com.tmplayer.data.Effects
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,7 +31,7 @@ import kotlinx.coroutines.withContext
  * - Saturated colours are clamped to [ART_TINT_MAX_CHROMA] and mode-appropriate lightness bounds
  *   (deep in dark themes, toward light in light themes).
  * - Off in Pure black (`black` stays pure black).
- * - Animates over [Motion.Normal], snapping when motion is off, and computed at most once per
+ * - Animates over [Motion.Role.FadeLarge], snapping when motion is off, and computed at most once per
  *   page on a television so low-end sticks never run per-frame work.
  */
 const val ART_TINT_BLEND = 0.08f
@@ -121,13 +120,20 @@ fun averageArtPixels(pixels: IntArray, count: Int = pixels.size): Color? {
     return Color(rOut.coerceIn(0f, 1f), gOut.coerceIn(0f, 1f), bOut.coerceIn(0f, 1f), 1f)
 }
 
+/** Each picture's average, read once and kept as long as the picture itself lives, never the picture. */
+private val artAverages = java.util.Collections.synchronizedMap(java.util.WeakHashMap<ImageBitmap, Color>())
+
 /**
  * Averages [bitmap] safely: reads the whole buffer when it is small (such as [ArtBackdrop]'s 32 px
  * field) and samples a 16x16 grid row-by-row for larger bitmaps so memory stays bounded. Returns
  * null on decode/read failure or empty dimensions.
+ *
+ * Read once per picture: a hardware picture has to be copied whole into software to be read, which
+ * a page opened again, or a card scrolled back into view, must not pay for a second time.
  */
 fun averageArtBitmap(bitmap: ImageBitmap?): Color? {
     if (bitmap == null || bitmap.width <= 0 || bitmap.height <= 0) return null
+    artAverages[bitmap]?.let { return it }
     return runCatching {
         val readable = bitmap.asSoftware()
         val w = readable.width
@@ -153,12 +159,12 @@ fun averageArtBitmap(bitmap: ImageBitmap?): Color? {
             }
             averageArtPixels(samples, out)
         }
-    }.getOrNull()
+    }.getOrNull()?.also { artAverages[bitmap] = it }
 }
 
 /**
  * Composable page tint for [art] (preferring [BackdropArt.field], the 32 px field [ArtBackdrop]
- * already decoded, then [BackdropArt.picture]), animated over [Motion.Normal] and snapping when
+ * already decoded, then [BackdropArt.picture]), animated over [Motion.Role.FadeLarge] and snapping when
  * motion is off. On TV, computed once per [pageKey] and never updated again on that page.
  */
 @Composable
@@ -191,7 +197,7 @@ fun rememberArtTint(
     val target = remember(sampled, background, dark, pureBlack) {
         artTint(sampled, background, dark = dark, pureBlack = pureBlack)
     }
-    val spec = if (motionAllowed && !tv) tween<Color>(Motion.Normal, easing = Motion.Standard) else snap()
+    val spec = Motion.enter<Color>(Motion.Role.FadeLarge, if (motionAllowed && !tv) Effects.Full else Effects.Off)
     val animated by animateColorAsState(targetValue = target, animationSpec = spec, label = "artTint")
     return animated
 }

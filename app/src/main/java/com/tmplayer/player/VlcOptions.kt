@@ -25,6 +25,14 @@ data class VlcOptions(
      * the library (Mi TV, 2026-12-06: "failed to create audio output", video 28 s late).
      */
     val audioOutput: VlcAudioOutput = VlcAudioOutput.Auto,
+    /**
+     * Every text subtitle laid out right to left, for a track inside the video in a right to left
+     * language ([opensRightToLeft]): libVLC lays a line out by itself, so one that opens with a Latin
+     * word came out left to right, and its track cannot be read out to be marked as a file's lines are
+     * ([SubtitleDirection]) without reading the whole video. It holds for the whole library instance,
+     * another track picked later included. Picture and SubStation tracks are drawn by others.
+     */
+    val rightToLeft: Boolean = false,
 ) {
     fun arguments(): ArrayList<String> = arrayListOf(
         // Speed changes keep the pitch, as ExoPlayer's do.
@@ -39,9 +47,20 @@ data class VlcOptions(
         audioOutput.argument?.let(it::add)
         // The size the app's own subtitles start at (16 lines of text per height at Medium), the look on top, and the system's fonts for any script.
         it.addAll(styleArguments(subtitleStyle))
+        if (rightToLeft) it.add("--freetype-text-direction=1")
     }
 
     companion object {
+        private val RIGHT_TO_LEFT = listOf("ar", "he", "fa", "ur")
+
+        /**
+         * Whether the subtitle track selected as VLC opens is in a right to left language: the one
+         * [carry] brings from the engine before. A fresh start selects its track inside libVLC, once
+         * open, so nothing is forced there.
+         */
+        fun opensRightToLeft(carry: EngineCarry?): Boolean =
+            carry != null && !carry.subtitlesOff && RIGHT_TO_LEFT.any { EngineCarry.sameLanguage(it, carry.subtitleLanguage) }
+
         /**
          * [style] as libVLC 3's freetype options (each of which that version has had for years): the size
          * as lines of text per picture height (a larger figure is smaller text), the colour as a decimal

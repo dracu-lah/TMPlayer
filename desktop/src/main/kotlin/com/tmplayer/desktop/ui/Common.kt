@@ -1,5 +1,7 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.ui.components.ButtonGlyph
+import com.tmplayer.ui.components.LocalFromSkeleton
 import androidx.compose.foundation.layout.Arrangement
 import com.tmplayer.data.NameInitial
 import com.tmplayer.ui.theme.trackedFor
@@ -15,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import com.tmplayer.ui.components.TmAlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -98,14 +99,19 @@ fun <T> StateBox(
     content: @Composable (T) -> Unit,
 ) {
     val s = LocalStrings.current
+    val waited = remember { booleanArrayOf(false) }
+    if (state is UiState.Loading) waited[0] = true
     when (state) {
-        is UiState.Content -> content(state.value)
-        is UiState.Loading -> if (skeleton != null) {
+        is UiState.Content -> CompositionLocalProvider(LocalFromSkeleton provides waited) { content(state.value) }
+        // A caller with no shape of its own gets the grid of cards (Home, before its chats are read).
+        is UiState.Loading -> {
             // From a second on, one line says what loads, a third of the way down (below the first
             // row); the skeleton itself says it to a screen reader (LocalSkeletonLabel).
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val labelTop = maxHeight / 3
-                CompositionLocalProvider(LocalSkeletonLabel provides state.label) { skeleton() }
+                CompositionLocalProvider(LocalSkeletonLabel provides state.label) {
+                    if (skeleton != null) skeleton() else VideoGridSkeleton(HOME_CARD, posters = true)
+                }
                 if (rememberSkeletonLabelDue(UiState.Loading::class)) {
                     Surface(
                         shape = MaterialTheme.shapes.medium,
@@ -137,11 +143,6 @@ fun <T> StateBox(
                     if (onRetry != null) SlowAnswerLine(UiState.Loading::class, onRetry, slowAfterMs)
                 }
             }
-        } else Centred {
-            CircularProgressIndicator()
-            Text(state.label, color = Tone.muted)
-            state.tip?.let { Text(it, color = Tone.muted, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center) }
-            if (onRetry != null) SlowAnswerLine(UiState.Loading::class, onRetry, slowAfterMs)
         }
         is UiState.Empty -> Centred {
             EmptyArt(state.picture, modifier = Modifier.padding(bottom = 4.dp))
@@ -158,7 +159,10 @@ fun <T> StateBox(
         is UiState.Error -> Centred {
             EmptyArt(TmIcons.Warning, tone = Tone.danger, modifier = Modifier.padding(bottom = 4.dp))
             Text(state.message, textAlign = TextAlign.Center)
-            if (onRetry != null) PressOutlinedButton(onClick = onRetry) { Text(s.commonTryAgain) }
+            if (onRetry != null) PressOutlinedButton(onClick = onRetry) {
+                ButtonGlyph(TmIcons.Refresh)
+                Text(s.commonTryAgain)
+            }
             // The logs, for when trying again is not enough: saved and shown, never sent.
             SendLogsActions()
         }
@@ -187,7 +191,10 @@ internal fun SlowAnswerLine(key: Any, onRetry: () -> Unit, afterMs: Long = SlowA
     if (!slow) return
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(SlowAnswer.MESSAGE)
-        PressOutlinedButton(onClick = onRetry) { Text(SlowAnswer.RETRY) }
+        PressOutlinedButton(onClick = onRetry) {
+            ButtonGlyph(TmIcons.Refresh)
+            Text(SlowAnswer.RETRY)
+        }
     }
 }
 
@@ -229,11 +236,14 @@ fun EmptyNote(
     /** The one way on, drawn as a button under the line, as [StateBox] draws an empty state's action. */
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
+    secondLabel: String? = null,
+    onSecondAction: (() -> Unit)? = null,
 ) {
     Centred {
         EmptyArt(icon, modifier = Modifier.padding(bottom = 4.dp))
         Text(text, color = Tone.muted, textAlign = TextAlign.Center)
         if (actionLabel != null && onAction != null) PressOutlinedButton(onClick = onAction) { Text(actionLabel) }
+        if (secondLabel != null && onSecondAction != null) PressOutlinedButton(onClick = onSecondAction) { Text(secondLabel) }
     }
 }
 
@@ -486,3 +496,6 @@ fun ChatAvatar(miniThumbnail: ByteArray?, photoFileId: Int, title: String, size:
         }
     }
 }
+
+/** A poster card's least width, for the wait that has no shape of its own. */
+private val HOME_CARD = 150.dp

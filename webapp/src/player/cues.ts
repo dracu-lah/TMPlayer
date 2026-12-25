@@ -2,6 +2,7 @@
 // and the look (the app's size, colour, edge, box and position), shared by the player, which
 // applies them to the video, and the sheet that changes them.
 import { createSignal } from 'solid-js'
+import { markCue } from './cueDirection'
 import { DEFAULT_LOOK } from './keep'
 import { bottomFraction, boxColour, COLOUR_HEX, edgeShadow, sizeFraction, type SubtitleLook } from './look'
 
@@ -38,6 +39,9 @@ export function placeCues(video: HTMLVideoElement, controlsUp: boolean, l = look
         if (tt.kind !== 'subtitles' && tt.kind !== 'captions') continue
         for (const cue of Array.from(tt.cues ?? [])) {
             if (!(cue instanceof VTTCue)) continue
+            // A right to left line opening with a Latin word would put its full stop on the wrong side.
+            const marked = markCue(cue.text)
+            if (marked !== cue.text) cue.text = marked
             cue.snapToLines = false
             cue.lineAlign = 'end'
             cue.line = Math.round((1 - bottom) * 1000) / 10

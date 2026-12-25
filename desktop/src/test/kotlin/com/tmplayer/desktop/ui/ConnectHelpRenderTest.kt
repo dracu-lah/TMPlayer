@@ -65,7 +65,7 @@ class ConnectHelpRenderTest {
 
     @Composable
     private fun Loader(stalled: Boolean, hint: ConnectHint = ConnectHint.MaybeBlocked) {
-        BrandLoader(label = L.signinConnecting, sweepAt = 0.5f) {
+        BrandLoader(label = L.signinConnecting, at = 0.5f) {
             ConnectingHelpView(
                 status = connectStepLabel(ConnectStep.Connecting, s),
                 stalled = stalled,

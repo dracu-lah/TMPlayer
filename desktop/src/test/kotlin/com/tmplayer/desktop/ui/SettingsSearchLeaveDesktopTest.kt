@@ -109,12 +109,12 @@ class SettingsSearchLeaveDesktopTest {
         settle()
         onNode(hasText("Downmix to stereo") and hasClickAction()).performClick()
         settle()
-        assertTrue(onAllNodesWithText("Even out volume").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(onAllNodesWithText("Preferred audio language").fetchSemanticsNodes().isNotEmpty())
         shown = "elsewhere"
         settle()
         shown = "settings"
         settle()
         // Back where it was: the page is still open and its words are kept for the way back.
-        assertTrue(onAllNodesWithText("Even out volume").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(onAllNodesWithText("Preferred audio language").fetchSemanticsNodes().isNotEmpty())
     }
 }

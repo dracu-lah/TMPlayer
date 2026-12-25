@@ -1,6 +1,13 @@
 package com.tmplayer.data
 
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import com.tmplayer.online.MatchBasis
+import com.tmplayer.online.MetaInfo
 import com.tmplayer.online.MetaKind
+import com.tmplayer.online.MetaMatch
 import com.tmplayer.online.MetaQuery
 import com.tmplayer.online.MetaResult
 import com.tmplayer.online.OnlineMetadata
@@ -90,17 +97,153 @@ object SameTitle {
     }
 
     /**
-     * The film or show [item] was matched to online, "tmdb:film:123" or "tmdb:show:456", when that
-     * answer is already in memory; null when it is not, or nothing matched. An episode gives its
-     * show's, so it is only read for a show's tile or a file that is no episode.
+     * The film or show [item] was matched to online, "tmdb:film:123" or "tmdb:show:456", as a key
+     * two cards may fold by: when that answer is already in memory and the tile trusts it. Null for
+     * a video the viewer set apart, took out of a card or called a wrong match, and for an extra; a
+     * numbered part keeps its number. A film's file name has to be that title (in English, where
+     * the provider's is not translated). An episode gives its show's, so it is only read for a
+     * show's tile or a file that is no episode.
      */
     fun onlineKey(item: MediaItem): String? {
-        val online = OnlineMetadata.current ?: return null
+        val corrections = VideoCorrections.current
+        val correction = if (corrections.isEmpty()) null else corrections[item.id]
+        if (item.extra != null || correction != null && (correction.separate || correction.unmerged || correction.wrongMatch)) return null
+        val online = lookups() ?: return null
+        val info = found(item) ?: return null
+        val name = SeriesShelf.episodeOf(item)
+        if (name.extra != null) return null
+        val basis = online.peekMatched(item, name, info)?.basis ?: return null
+        val film = info.kind != MetaKind.Show
+        if (film && basis != MatchBasis.Chosen && english(online) && !isTitle(name, info)) return null
+        val part = if (!film || item.parts.size > 1) null else name.part
+        return matchKey(info) + if (part != null) "|part$part" else ""
+    }
+
+    /** The title [item] was matched to, for telling which title a card is: a part is still its film. */
+    fun matchedTitle(item: MediaItem): String? {
+        if (VideoCorrections.current[item.id]?.wrongMatch == true) return null
+        return found(item)?.let(::matchKey)
+    }
+
+    private fun matchKey(info: MetaInfo): String =
+        "${info.provider.name.lowercase()}:${if (info.kind == MetaKind.Show) "show" else "film"}:${info.id}"
+
+    /** [item]'s film match and its year, when already in memory: what [TitleMerge] weighs. */
+    fun matchOf(item: MediaItem): TitleMatch? {
+        if (VideoCorrections.current[item.id]?.wrongMatch == true) return null
+        val info = found(item)?.takeIf { it.kind != MetaKind.Show } ?: return null
+        return TitleMatch("${info.provider.name}:${info.id}", info.year)
+    }
+
+    /**
+     * [item]'s film match where it may join two spellings: trusted by the tile, not turned down,
+     * and either picked by the viewer or for a name that is that very title.
+     */
+    fun sureFilmOf(item: MediaItem): SureFilm? {
+        if (VideoCorrections.current[item.id]?.wrongMatch == true) return null
+        val online = lookups() ?: return null
+        val info = found(item)?.takeIf { it.kind != MetaKind.Show } ?: return null
+        val name = SeriesShelf.episodeOf(item)
+        val basis = online.peekMatched(item, name, info)?.basis ?: return null
+        val english = english(online)
+        val named = basis == MatchBasis.Chosen || english && isTitle(name, info)
+        return SureFilm("${info.provider.name}:${info.id}", name.title, named, byNames = !english)
+    }
+
+    /**
+     * What late matches change in a listing of [items]: a hash of the keys the matches move, 0 for
+     * none. The same number, the same grouping, so nothing is arranged again. Reads every name: off
+     * the main thread. [acrossChats] also counts the cards one match joins in a folder.
+     */
+    fun joinStamp(items: List<MediaItem>, acrossChats: Boolean = false): Int {
+        val corrections = VideoCorrections.current
+        val claims = items.filter { it.extra == null }.map { item ->
+            val name = SeriesShelf.episodeOf(item, corrections)
+            val key = SeriesShelf.candidateKey(item, corrections, name, spelling = true)
+            TitleMerge.Claim(item, key, SeriesShelf.foldAccents(name.titleKey))
+        }
+        val moves = TitleMerge.merge(claims, corrections).keys.mapTo(ArrayList()) { "${it.key}>${it.value}" }
+        if (acrossChats) {
+            items.mapNotNull { item -> onlineKey(item)?.let { it to item.id } }
+                .groupBy({ it.first }, { it.second })
+                .forEach { (key, ids) -> if (ids.size > 1) moves += "$key=${ids.sorted()}" }
+        }
+        if (moves.isEmpty()) return 0
+        moves.sort()
+        return moves.hashCode().let { if (it == 0) 1 else it }
+    }
+
+    /**
+     * Brings the answers already kept on disk for the films of [items] into memory: no request.
+     * [KEPT_AT_ONCE] reads at a time on [context], [KEPT_READS] in all over the life of [asked], and
+     * none while [playing].
+     */
+    suspend fun readKept(
+        items: List<MediaItem>,
+        asked: MutableSet<MetaQuery>,
+        context: CoroutineContext,
+        playing: () -> Boolean = { false },
+    ) {
+        val online = OnlineMetadata.current?.takeIf { it.settings.value.enabled } ?: return
+        val wanted = withContext(context) {
+            items.asSequence()
+                .filter { it.extra == null && !it.parsedName.isSeries }
+                .mapNotNull { VideoCorrections.queryOf(it) }
+                .filter { it !in asked && online.peek(it) == null }
+                .distinct()
+                .take((KEPT_READS - asked.size).coerceAtLeast(0))
+                .toList()
+        }
+        for (some in wanted.chunked(KEPT_AT_ONCE)) {
+            if (playing()) return
+            asked += some
+            coroutineScope { some.forEach { launch(context) { val _ = online.cachedAnswer(it) } } }
+        }
+    }
+
+    internal const val KEPT_READS = 200
+    private const val KEPT_AT_ONCE = 2
+
+    private fun english(online: OnlineMetadata): Boolean = online.tmdbLanguage().startsWith("en")
+
+    private fun isTitle(name: ParsedName, info: MetaInfo): Boolean {
+        val year = name.year
+        val of = info.year
+        val agrees = year != null && of != null && kotlin.math.abs(year - of) <= 1
+        return sameTitleName(name.title, info.title, agrees) || info.aliases.any { sameTitleName(name.title, it, agrees) }
+    }
+
+    /**
+     * Whether the file's [name] is really [title]: the same words, the same initials or letters, or
+     * all but alike as written or as spoken. Only a [provided] title (the provider's, or its alias)
+     * may be shortened to its head before the subtitle, never the file's name to the title:
+     * "Harbour - Title Song" is not "Harbour". Never the looser "most of the words".
+     */
+    internal fun sameTitleName(name: String, title: String, yearAgrees: Boolean, provided: Boolean = true): Boolean {
+        val own = MetaMatch.normalise(name)
+        if (own.isEmpty()) return false
+        val other = MetaMatch.normalise(title)
+        if (own == other) return true
+        // Words after the whole title name something else: its song, its sequel.
+        if (own.startsWith("$other ") || MediaName.spellingKey(name).startsWith("${MediaName.spellingKey(title)} ")) return false
+        return alike(name, title, yearAgrees) ||
+            provided && MetaMatch.subtitleHeads(title).any { alike(name, it, yearAgrees) }
+    }
+
+    private fun alike(a: String, b: String, yearAgrees: Boolean): Boolean =
+        MetaMatch.normalise(a) == MetaMatch.normalise(b) ||
+            MetaMatch.sameInitials(a, b, true) ||
+            MetaMatch.sameSquashed(a, b, yearAgrees) ||
+            MetaMatch.sorensenDice(a, b) >= MetaMatch.DICE_THRESHOLD ||
+            MetaMatch.sorensenDice(MediaName.spellingKey(a), MediaName.spellingKey(b)) >= MetaMatch.DICE_THRESHOLD
+
+    /** The lookups, where they are on and hold any answer at all: without one nothing is worth asking. */
+    private fun lookups(): OnlineMetadata? = OnlineMetadata.current?.takeIf { it.mayKnow() }
+
+    private fun found(item: MediaItem): MetaInfo? {
+        val online = lookups() ?: return null
         val query = VideoCorrections.queryOf(item) ?: return null
-        val found = runCatching { online.peek(query) }.getOrNull() as? MetaResult.Found ?: return null
-        val info = found.info
-        val kind = if (info.kind == MetaKind.Show) "show" else "film"
-        return "${info.provider.name.lowercase()}:$kind:${info.id}"
+        return (runCatching { online.peek(query) }.getOrNull() as? MetaResult.Found)?.info
     }
 
     /** Every key [entry] is known by: its online match, its film name and year, its show's name. */
@@ -136,18 +279,20 @@ object SameTitle {
      */
     fun dedupe(entries: List<ShelfEntry>, online: (MediaItem) -> String? = ::onlineKey): List<ShelfEntry> {
         if (entries.size < 2) return entries
+        // One year apart is one film here too ([TitleMerge]), as on a chat's own page.
+        val files = entries.mapNotNull { (it as? ShelfEntry.File)?.item?.takeIf { item -> item.extra == null } }
+        val merged = TitleMerge.merge(files.map { TitleMerge.Claim(it, filmKey(it)) })
         val out = ArrayList<ShelfEntry?>(entries.size)
         val at = HashMap<String, Int>()
         for (entry in entries) {
-            val keys = keysOf(entry, online)
-            // A spelling twin ("film~") is a film in another spelling: it folds only into a file of about the same length.
+            val own = (entry as? ShelfEntry.File)?.item
+            val keys = keysOf(entry, online) + listOfNotNull(own?.let { merged.keys[it.id] })
             val index = keys.firstNotNullOfOrNull { key ->
-                at[key]?.takeIf { held ->
-                    !key.startsWith("film~") || ((out[held] as? ShelfEntry.File)?.item?.let { a -> (entry as? ShelfEntry.File)?.item?.let { b -> sameLength(a, b) } } == true)
-                }
+                at[key]?.takeIf { held -> mayFold(key, (out[held] as? ShelfEntry.File)?.item, own, merged) }
             }
             if (index == null) {
-                keys.forEach { at[it] = out.size }
+                // A key already held stays where it was: a song of another length must not take a film's.
+                keys.forEach { val _ = at.getOrPut(it) { out.size } }
                 out += entry
                 continue
             }
@@ -160,7 +305,17 @@ object SameTitle {
             }
             keys.forEach { val _ = at.getOrPut(it) { index } }
         }
-        return out.filterNotNull()
+        return out.filterNotNull().map { if (it is ShelfEntry.File) ShelfEntry.File(merged.dated(it.item)) else it }
+    }
+
+    /**
+     * Whether an entry may fold into the one holding [key]. A spelling twin ("film~") folds only into
+     * a file of about its length, and so do two files joined by an online match.
+     */
+    private fun mayFold(key: String, held: MediaItem?, own: MediaItem?, merged: TitleMerge.Merged): Boolean {
+        if (held == null || own == null) return !key.startsWith("film~")
+        val byMatch = key.startsWith("online:") || key in merged.joined && filmKey(held) != filmKey(own)
+        return !byMatch && !key.startsWith("film~") || sameLength(held, own)
     }
 
     /** Two tiles of one film as one: every copy, the best leading ([GlobalSearch.copyOrder]). */

@@ -94,10 +94,10 @@ object DownloadTree {
      * has no download in it, so the system's limit on grants is never used up by folders given up.
      */
     suspend fun releaseUnused(context: Context, settings: SettingsStore) {
-        val keep = runCatching { settings.downloadRootNow() }.getOrDefault("")
+        val keep = runCatchingCancellable { settings.downloadRootNow() }.getOrDefault("")
         // Every profile's downloads (HX88): the grant is the device's, one profile's change never
         // lets go of a folder another profile's downloads are still in.
-        val paths = runCatching { settings.downloadPathsOfEveryProfileNow() }.getOrDefault(emptyList())
+        val paths = runCatchingCancellable { settings.downloadPathsOfEveryProfileNow() }.getOrDefault(emptyList())
         val held = runCatching { context.contentResolver.persistedUriPermissions.toList() }.getOrDefault(emptyList())
         for (grant in held) {
             val tree = grant.uri.toString()

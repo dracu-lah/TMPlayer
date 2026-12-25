@@ -44,15 +44,38 @@ interface ChatListCalls {
 
     /** The ids of the account's folders. */
     fun folders(): List<Int>
+
+    /** Whether Telegram fills folder [id] by rules rather than holding only chats put in by hand. */
+    suspend fun ruled(id: Int): Boolean = false
 }
 
 /**
  * Which chats are in which folder, and which folders could not be read (HX32).
  *
  * A folder that failed is in [failed], never an empty folder: the screen says it could not be
- * read and offers Try again, instead of "Nothing in this folder yet".
+ * read and offers Try again, instead of "Nothing in this folder yet". [members] holds each folder
+ * that was read, with its chats in the folder's own order, its pins first, as TDLib lists them.
  */
-data class FolderMembership(val byChat: Map<Long, List<Int>> = emptyMap(), val failed: Set<Int> = emptySet())
+data class FolderMembership(
+    val byChat: Map<Long, List<Int>> = emptyMap(),
+    val failed: Set<Int> = emptySet(),
+    val members: Map<Int, List<Long>> = emptyMap(),
+    /** The folders of [members] that Telegram fills by rules ([ChatListCalls.ruled]). */
+    val rules: Set<Int> = emptySet(),
+) {
+    /** These folders read again: [newer]'s answers replace theirs, a failed re-read keeps what was known. */
+    fun replacedBy(newer: FolderMembership): FolderMembership =
+        of(members + newer.members, failed - newer.members.keys, rules - newer.members.keys + newer.rules)
+
+    companion object {
+        /** The membership that [members] (folder to its ordered chats) says, chat by chat. */
+        fun of(members: Map<Int, List<Long>>, failed: Set<Int> = emptySet(), rules: Set<Int> = emptySet()): FolderMembership {
+            val byChat = HashMap<Long, MutableList<Int>>()
+            members.forEach { (folder, chats) -> chats.forEach { byChat.getOrPut(it) { mutableListOf() }.add(folder) } }
+            return FolderMembership(byChat, failed, members, rules)
+        }
+    }
+}
 
 /**
  * Reading the chat list: what [ChatRepository.syncChats] and [ChatRepository.cachedChats] do,
@@ -65,6 +88,9 @@ object ChatListLoad {
 
     /** How many chats are read from TDLib at once (see [cached]). */
     const val CHUNK = 32
+
+    /** Archived chats read whatever was asked for: pins sit at the top, and Telegram allows 100. */
+    private const val ARCHIVE_PINS = 100
 
     /**
      * The longest wait for a retry in [cached], which sits on the first frame's path: a flood wait
@@ -92,6 +118,7 @@ object ChatListLoad {
         limit: Int,
         known: List<ChatSummary>,
         archiveLimit: Int,
+        only: Set<Long>? = null,
     ): ChatSync {
         var loaded = 0
         var failure: String? = null
@@ -112,8 +139,8 @@ object ChatListLoad {
         // and the archive, so loading one reads both to their end, every chat of the account, page
         // by page and through Telegram's flood waits. The folders' members come from [membership],
         // apart, once the list is on screen.
-        val read = cached(calls, limit, known, archiveLimit, SYNC_WAIT_CAP_MS)
-        return ChatSync(read.chats, failure, archiveFailure ?: read.archiveFailure, read.dropped)
+        val read = cached(calls, limit, known, archiveLimit, SYNC_WAIT_CAP_MS, only)
+        return read.copy(failure = failure, archiveFailure = archiveFailure ?: read.archiveFailure)
     }
 
     /**
@@ -176,6 +203,10 @@ object ChatListLoad {
      * is retried once, after the flood wait it names if that is within [waitCapMs], and then
      * returned in [ChatSync.archiveFailure], with the archived rows of [known] kept. Chats TDLib
      * listed but would not describe are counted in [ChatSync.dropped] and logged.
+     *
+     * [only] narrows which chats are read (W2): those ids, Saved Messages, the first
+     * [ChatSnapshot.MAX_ENTRIES] of the list (what the cold-start snapshot keeps) and the archive's
+     * pins. Null reads every chat listed. [ChatSync.listed] names them all either way.
      */
     suspend fun cached(
         calls: ChatListCalls,
@@ -183,6 +214,7 @@ object ChatListLoad {
         known: List<ChatSummary>,
         archiveLimit: Int,
         waitCapMs: Long = FIRST_WAIT_CAP_MS,
+        only: Set<Long>? = null,
     ): ChatSync {
         val main = calls.chatIds(ChatListRef.Main, limit)
         var archiveFailure: String? = null
@@ -204,21 +236,25 @@ object ChatListLoad {
         val myId = calls.myId()
         var dropped = 0
         val summaries = coroutineScope {
-            val byId = known.associateBy { it.id }
-            val fresh = ids.filterNot { it in byId }
+            // A row without its 18+ mark ([ChatSummary.sensitiveKnown]) is read again, once: the
+            // new row has it. It stays as it was where that read is left out or fails.
+            val byId = known.filter { it.sensitiveKnown }.associateBy { it.id }
+            val head = only?.let { (ids.take(ChatSnapshot.MAX_ENTRIES) + archived.orEmpty().take(ARCHIVE_PINS)).toHashSet() }
+            val fresh = ids.filter { it !in byId && (only == null || it in only || it == myId || head?.contains(it) == true) }
             val fetched = fresh.chunked(CHUNK).flatMap { chunk ->
                 val got = chunk.map { id -> async { tryRead { calls.summary(id, myId) }.getOrNull() } }.awaitAll()
                 dropped += got.count { it == null }
                 got.filterNotNull()
             }
             val wanted = ids.toHashSet()
-            val all = known.filter { it.id in wanted } + fetched
+            val reread = fetched.mapTo(HashSet()) { it.id }
+            val all = known.filter { it.id in wanted && it.id !in reread } + fetched
             // Back into the order TDLib gave, which the reuse above does not preserve on its own.
             val order = ids.withIndex().associate { (at, id) -> id to at }
             all.sortedBy { order[it.id] ?: Int.MAX_VALUE }
         }
         if (dropped > 0) Logger.w(TAG, "$dropped chats could not be read from TDLib and are left out of the list")
-        return ChatSync(arrangeChats(summaries), null, archiveFailure, dropped)
+        return ChatSync(arrangeChats(summaries), null, archiveFailure, dropped, ids, main.size)
     }
 
     /**
@@ -237,12 +273,13 @@ object ChatListLoad {
      * rather than off each chat, whose own list of folders is only filled in once TDLib has
      * loaded the folder. On a database TDLib has not filled yet this reads the whole account, so
      * it runs behind the list, never ahead of it. A folder whose read fails is in
-     * [FolderMembership.failed], not an empty folder (HX32).
+     * [FolderMembership.failed], not an empty folder (HX32). [only] narrows the folders read, for
+     * the ones a live update named; folders that no longer exist are never asked about.
      */
-    suspend fun membership(calls: ChatListCalls, limit: Int): FolderMembership = coroutineScope {
-        val folders = calls.folders()
+    suspend fun membership(calls: ChatListCalls, limit: Int, only: Set<Int>? = null): FolderMembership = coroutineScope {
+        val folders = calls.folders().filter { only == null || it in only }
         if (folders.isEmpty()) return@coroutineScope FolderMembership()
-        val byChat = mutableMapOf<Long, MutableList<Int>>()
+        val members = LinkedHashMap<Int, List<Long>>()
         val failed = linkedSetOf<Int>()
         folders
             .map { id -> async { id to tryRead<List<Long>> { calls.chatIds(ChatListRef.Folder(id), limit) } } }
@@ -253,9 +290,11 @@ object ChatListLoad {
                     failed += folderId
                     Logger.w(TAG, "Folder $folderId could not be read", read.exceptionOrNull())
                 } else {
-                    chatIds.forEach { byChat.getOrPut(it) { mutableListOf() }.add(folderId) }
+                    members[folderId] = chatIds
                 }
             }
-        FolderMembership(byChat, failed)
+        // Not known counts as hand made: nothing is then held that the folder no longer has.
+        val rules = members.keys.map { id -> async { id.takeIf { tryRead { calls.ruled(id) }.getOrDefault(false) } } }.awaitAll()
+        FolderMembership.of(members, failed, rules.filterNotNullTo(HashSet()))
     }
 }

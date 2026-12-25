@@ -1,10 +1,10 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.ui.unit.DpSize
+import com.tmplayer.ui.components.RowSkeletons
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,8 +25,8 @@ import com.tmplayer.ui.components.ChoiceLine
 import com.tmplayer.ui.components.ChoiceList
 import com.tmplayer.ui.components.ChoiceSheet
 import com.tmplayer.ui.components.FocusOnOpen
-import com.tmplayer.ui.components.Spinner
 import com.tmplayer.ui.components.TmButton
+import com.tmplayer.ui.components.TmButtonGlyph
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Tone
@@ -77,11 +77,7 @@ internal fun PosterPickerSheet(
                 ChoiceLine(s.posterOthers(others.size), selected = alsoOthers) { alsoOthers = !alsoOthers }
             }
             when (load) {
-                PickerLoad.Loading -> Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Spinner(size = 18.dp, strokeWidth = 2.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Text(s.commonLoading, color = Tone.muted)
-                }
+                PickerLoad.Loading -> RowSkeletons(3, Modifier.padding(16.dp), leading = DpSize(40.dp, 60.dp), label = s.commonLoading)
                 // A flow: Try again wraps under the words at a large font rather than squeezing them.
                 is PickerLoad.Message -> @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
                 androidx.compose.foundation.layout.FlowRow(
@@ -92,7 +88,10 @@ internal fun PosterPickerSheet(
                 ) {
                     Text(load.text, color = Tone.muted)
                     if (load.canRetry) {
-                        TmButton(onClick = { attempt++ }, modifier = Modifier.focusRequester(first)) { Text(s.commonTryAgain) }
+                        TmButton(onClick = { attempt++ }, modifier = Modifier.focusRequester(first)) {
+                            TmButtonGlyph(TmIcons.Refresh)
+                            Text(s.commonTryAgain)
+                        }
                     }
                 }
                 is PickerLoad.Ready -> {

@@ -110,7 +110,8 @@ class TwoDeviceSyncSimulationTest {
             val r = Random(seed)
             val saved = SavedMessages()
             val devices = listOf(Device("phone$seed"), Device("tv$seed"))
-            var clock = 1_780_000_000_000L
+            // The real clock: removals are dated by it, and the run stays within the sync's clock skew.
+            var clock = System.currentTimeMillis()
             // Each video's newest place over both devices, every place saved, and the videos ever removed.
             val newest = HashMap<String, Pair<Long, Long>>()
             val positions = HashMap<String, MutableSet<Long>>()
@@ -131,11 +132,17 @@ class TwoDeviceSyncSimulationTest {
                         }
                         5, 6 -> if (device.settings.resumeRecord(chat, m) != null) {
                             device.settings.clearResumePosition(chat, m)
+                            // Dated on the sim's clock, as the plays are.
+                            device.settings.noteResumeRemovals(listOf(key(m)), clock)
                             removed += key(m)
                         }
-                        7 -> device.watched.markWatched(
-                            WatchedRecord(chatId = chat, messageId = m, fileId = 3, title = "Video $m", chatTitle = "", sizeBytes = 1, durationSec = 1, watchedAt = clock, manual = true),
-                        )
+                        7 -> {
+                            device.watched.markWatched(
+                                WatchedRecord(chatId = chat, messageId = m, fileId = 3, title = "Video $m", chatTitle = "", sizeBytes = 1, durationSec = 1, watchedAt = clock, manual = true),
+                            )
+                            // A mark ends the places saved before it, so it counts as a removal here.
+                            removed += key(m)
+                        }
                         8 -> device.settings.toggleFavorite(m)
                         else -> Unit
                     }

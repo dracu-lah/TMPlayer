@@ -1,8 +1,10 @@
+import { effectsOf, reducing } from '../../ui/effects'
+import { SparklesIcon } from '@hugeicons/core-free-icons'
 import { addedIds, addedMode, settings, setSetting, type Theme } from '../../store'
 import { rowDomId } from '../SettingsFind'
 import { t } from '../../i18n'
 import { clearLayout, layout, savedLayout, setLayout, tabletClass, type Layout } from '../../form'
-import { Choices } from '../../ui/SettingsParts'
+import { Choices, ToggleRow } from '../../ui/SettingsParts'
 
 const THEMES: Theme[] = ['system', 'dark', 'light', 'black']
 const LAYOUTS: Layout[] = ['desktop', 'tv']
@@ -50,19 +52,17 @@ const words = (): { value: Word; label: string }[] => [
 ]
 
 /**
- * Reduce motion and High contrast (WP-60): Automatic follows what the system asks for (the browser's
- * prefers-reduced-motion and prefers-contrast), On and Off are the viewer's own word and win over it.
+ * "Reduce animations" (one switch; the system's animations off wins, and the line says so)
+ * and High contrast (Automatic follows the system's prefers-contrast, On and Off win over it).
  */
 export function LookChoices() {
-    const systemReduces = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
-    const reduced = () => (settings().reduceMotion === 'on' ? true : settings().reduceMotion === 'off' ? false : systemReduces())
+    const systemStill = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+    const level = () => effectsOf(settings())
+    const detail = () =>
+        systemStill() ? t('settings.effects_system') : level() === 'full' ? t('settings.effects_full_detail') : level() === 'subtle' ? t('settings.effects_subtle_detail') : t('settings.effects_off_detail')
     return (
         <>
-            <div class="set-block" id={rowDomId('reduce_motion')}>
-                <h3 class="set-block-title" id="motion-label">{t('settings.reduce_motion')}</h3>
-                <p class="muted small">{reduced() ? t('settings.reduce_motion_on') : t('settings.reduce_motion_off')}</p>
-                <Choices label="motion-label" name="motion" options={words()} value={settings().reduceMotion} onPick={(v) => setSetting('reduceMotion', v)} />
-            </div>
+            <ToggleRow id="effects" icon={SparklesIcon} title={t('settings.effects')} subtitle={detail()} on={level() !== 'full'} onChange={(on) => setSetting('effects', reducing(on))} />
             <div class="set-block" id={rowDomId('high_contrast')}>
                 <h3 class="set-block-title" id="contrast-label">{t('settings.high_contrast')}</h3>
                 <p class="muted small">{t('settings.high_contrast_detail')}</p>

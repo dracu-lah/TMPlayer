@@ -2,6 +2,7 @@ package com.tmplayer.ui.browse
 
 import android.os.Looper
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
@@ -17,7 +18,10 @@ import com.tmplayer.data.ListsStore
 import com.tmplayer.data.WatchLaterRecord
 import com.tmplayer.data.WatchedStore
 import com.tmplayer.ui.DrainMainLooperRule
+import com.tmplayer.ui.components.FocusPause
+import com.tmplayer.ui.components.LocalFocusPause
 import com.tmplayer.ui.theme.TmMaterialTheme
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -129,6 +133,36 @@ class ListsTvFocusTest {
         rule.onNode(hasText("New list")).assertIsFocused()
         // OK there turns the card into the name dialog, whose field takes the remote (its blinking
         // cursor keeps Robolectric's clock from ever going idle, so that step is the desktop test's).
+    }
+
+    /** The page asks for its first focus after a pause: an arrow pressed before that answer must hold. */
+    @Test
+    fun `a late first focus does not take the remote back from where Down put it`() {
+        val (id, lists) = runBlocking {
+            val info = store.create("Weekend")!!
+            store.add(info.id, video(1))
+            info.id to store.visible.first()
+        }
+        val pause = CompletableDeferred<Unit>()
+        FormFactor.override(true)
+        rule.setContent {
+            TmMaterialTheme(dark = true) {
+                CompositionLocalProvider(LocalFocusPause provides FocusPause { pause.await() }) {
+                    ListPage(
+                        initial = id, lists = lists, store = store, art = emptyMap(), onArtWanted = {},
+                        onOpen = {}, onDetails = {}, onMessage = {}, onDismiss = {},
+                    )
+                }
+            }
+        }
+        waitFor("Clip 1")
+        windowTakesKeys()
+        waitFocused(hasText("Weekend"))
+        press(Key.DirectionDown)
+        rule.onNode(hasText("Rename list")).assertIsFocused()
+        pause.complete(Unit)
+        idle()
+        rule.onNode(hasText("Rename list")).assertIsFocused()
     }
 
     @Test

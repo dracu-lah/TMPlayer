@@ -30,7 +30,7 @@
 /* The phone's bar is the brand blue (R.color.accent); the desktop's is the theme's primary. */
 .player[data-variant="phone"] { --bar-played: #2aabee; }
 .player:fullscreen { width: 100vw; height: 100vh; max-height: none; border-radius: 0; aspect-ratio: auto; }
-.player video { width: 100%; height: 100%; display: block; object-fit: contain; transition: filter var(--dur-fast) linear; }
+.player video { width: 100%; height: 100%; display: block; object-fit: contain; transition: filter var(--fade-in) linear; }
 /* movi's picture (player/movi.ts) over the element it stands in for; the element keeps its box. */
 .player .movi-canvas { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; display: block; pointer-events: none; }
 .player video.movi-active { opacity: 0; }
@@ -38,7 +38,7 @@
 .player canvas.sw-canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none; }
 .player video.sw-active { opacity: 0; }
 .player .movi-cues { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; pointer-events: none; box-sizing: border-box; padding-inline: 5%; }
-.player .movi-cue { font-family: var(--font), 'TM Subtitle'; font-size: var(--cue-size, clamp(16px, 4.2cqw, 40px)); color: var(--cue-colour, #fff); background: var(--cue-box, transparent); text-shadow: var(--cue-edge, 0 0 3px #000, 0 0 3px #000, 1px 1px 2px #000); text-align: center; white-space: pre-line; line-height: 1.25; }
+.player .movi-cue { font-family: var(--font), 'TM Subtitle'; font-size: var(--cue-size, clamp(16px, 4.2cqw, 40px)); color: var(--cue-colour, #fff); background: var(--cue-box, transparent); text-shadow: var(--cue-edge, 0 0 3px #000, 0 0 3px #000, 1px 1px 2px #000); text-align: center; white-space: pre-line; line-height: 1.25; unicode-bidi: plaintext; }
 /* Subtitles as the app's default draws them (medium, white, a black outline, no box); Player.tsx sets the look's custom properties. */
 .player video::cue { font-family: var(--font), 'TM Subtitle'; font-size: var(--cue-size, clamp(16px, 4.2cqw, 40px)); color: var(--cue-colour, #fff); background: var(--cue-box, transparent); text-shadow: var(--cue-edge, 0 0 3px #000, 0 0 3px #000, 1px 1px 2px #000); }
 
@@ -47,14 +47,18 @@
 .pc:not(.shown) .pc-picture { cursor: none; }
 .pc[data-variant="phone"] .pc-picture { cursor: default; }
 
-/* The furniture: fades in over 250 ms, out over 200 ms; the edges slide 10 px on a phone. */
-.pc-layer { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 200ms var(--ease); }
-.pc.shown .pc-layer { opacity: 1; transition-duration: 250ms; }
+/* What only loops (Motion.Loops' kind): time and work, not a change. */
+.player { --loop-spin: 800ms; --loop-chevron: 700ms; --loop-chevron-step: 250ms; --loop-wait: 1.2s; --loop-drift: 12s; --tip-delay: 500ms; }
+
+/* The furniture is a Part: it fades, and off the television its edges travel 10 px (not at Subtle, where --travel is 0). Shown
+   again on the way out, it turns round from where it is. */
+.pc-layer { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity var(--part-out) var(--settle); }
+.pc.shown .pc-layer { opacity: 1; transition-duration: var(--part-in); }
 .pc.shown .pc-top, .pc.shown .pc-center, .pc.shown .pc-bottom { pointer-events: auto; }
 .pc-top, .pc-center, .pc-bottom { pointer-events: none; }
-.pc[data-variant="phone"] .pc-top { transform: translateY(-10px); transition: transform 200ms var(--ease); }
-.pc[data-variant="phone"] .pc-bottom > * { transform: translateY(10px); transition: transform 200ms var(--ease); }
-.pc[data-variant="phone"].shown .pc-top, .pc[data-variant="phone"].shown .pc-bottom > * { transform: none; transition-duration: 250ms; }
+.pc:not([data-variant="tv"]) .pc-top { transform: translateY(calc(-10px * var(--travel))); transition: transform var(--part-out) var(--settle); }
+.pc:not([data-variant="tv"]) .pc-bottom > * { transform: translateY(calc(10px * var(--travel))); transition: transform var(--part-out) var(--settle); }
+.pc:not([data-variant="tv"]).shown .pc-top, .pc:not([data-variant="tv"]).shown .pc-bottom > * { transform: none; transition-duration: var(--part-in); }
 .pc-tint { position: absolute; inset: 0; background: rgba(0, 0, 0, .25); }
 .pc[data-variant="desktop"] .pc-tint { background: rgba(0, 0, 0, .30); }
 /* ControlsScrim: five stops on an eased curve, 160 px from the top and 260 px from the foot. */
@@ -66,27 +70,27 @@
 .pc-btn {
   width: 48px; height: 48px; flex: none; display: grid; place-items: center; padding: 0; margin: 0;
   border: 0; border-radius: 50%; background: transparent; color: #fff; cursor: pointer; position: relative;
-  transition: background-color 150ms var(--ease), transform 150ms var(--ease); -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--fade-in) var(--settle), scale var(--press-out) var(--settle); -webkit-tap-highlight-color: transparent;
 }
 .pc[data-variant="desktop"] .pc-btn { width: 40px; height: 40px; }
-.pc-btn:hover { background-color: color-mix(in srgb, #fff var(--hover-pct), transparent); }
-.pc[data-variant="phone"] .pc-btn:hover { background-color: transparent; }
-.pc-btn:active { transform: scale(.92); background-color: color-mix(in srgb, #fff var(--press-pct), transparent); }
+@media (hover: hover) { .pc-btn:hover { background-color: color-mix(in srgb, #fff var(--hover-pct), transparent); } }
+@media (hover: hover) { .pc[data-variant="phone"] .pc-btn:hover { background-color: transparent; } }
+.pc-btn:active { scale: var(--sink-icon); background-color: color-mix(in srgb, #fff var(--press-pct), transparent); transition-duration: var(--press-in); }
 .pc-btn:focus-visible, .pc-chip-button:focus-visible, .pc-total:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
 /* button.tonal (styles.css) is a text pill with side padding: out of a round icon button it pushes the glyph off centre. */
 .pc-btn.tonal { background-color: var(--tonal-button); padding: 0; min-height: 0; }
-.pc-btn.tonal:hover { background-color: rgba(60, 60, 66, .75); }
+@media (hover: hover) { .pc-btn.tonal:hover { background-color: rgba(60, 60, 66, .75); } }
 .pc[data-variant="desktop"] .pc-btn.step { width: 56px; height: 56px; }
 
 /* Tooltips under a pointer, after half a second (OverlayButton's Tip). */
 .pc [data-tip]::after {
   content: attr(data-tip); position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%);
   white-space: nowrap; padding: 4px 8px; border-radius: 6px; background: rgba(32, 32, 34, .90); color: #fff;
-  font-size: 0.75rem; line-height: 1rem; font-weight: 400; pointer-events: none; opacity: 0; transition: opacity var(--dur-fast) var(--ease); z-index: 3;
+  font-size: 0.75rem; line-height: 1rem; font-weight: 400; pointer-events: none; opacity: 0; transition: opacity var(--small-out) var(--settle); z-index: 3;
 }
 .pc [data-tip][data-tip-below]::after { bottom: auto; top: calc(100% + 8px); }
 @media (hover: hover) and (pointer: fine) {
-  .pc [data-tip]:hover::after { opacity: 1; transition-delay: 500ms; }
+  .pc [data-tip]:hover::after { opacity: 1; transition-duration: var(--small-in); transition-delay: var(--tip-delay); }
 }
 .pc-top .pc-btn:first-child[data-tip]::after { left: 0; transform: none; }
 .pc-top .pc-btn:last-child[data-tip]::after { left: auto; right: 0; transform: none; }
@@ -97,6 +101,12 @@
   padding: max(0px, env(safe-area-inset-top)) max(4px, env(safe-area-inset-right)) 0 max(4px, env(safe-area-inset-left));
 }
 .pc-titles { flex: 1; min-width: 0; margin-left: 8px; }
+/* A long name is cut and its year stays (usePlayerTitle). */
+.pc-title, .pc-cluster-title { display: flex; min-width: 0; }
+.pc-title-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.pc-title-year { flex: none; white-space: pre; }
+/* A right to left name reads from the right, its year after it, and the line stays where it was. */
+.pc-title:dir(rtl), .pc-cluster-title:dir(rtl) { justify-content: flex-end; }
 .pc-title, .pc-subtitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pc-title { font-size: 1.125rem; line-height: 1.5rem; font-weight: 500; }
 .pc-subtitle { font-size: 0.875rem; line-height: 1.25rem; color: var(--on-art-muted); }
@@ -119,9 +129,10 @@
 .pc-caption:empty { visibility: hidden; }
 .pc-play { width: 72px !important; height: 72px !important; margin: 0 16px; }
 .pc[data-variant="desktop"] .pc-play { margin: 0; }
-.pc-play-glyph { display: grid; animation: glyph-in var(--dur-normal) var(--ease); }
-@keyframes glyph-in { from { transform: scale(.6); opacity: 0; } }
-.pc-spinner { width: 40px; height: 40px; border-radius: 50%; border: 3px solid rgba(255,255,255,.25); border-top-color: #fff; animation: spin 800ms linear infinite; }
+/* An icon swaps in place (Small). */
+.pc-play-glyph { display: grid; transition: scale var(--small-in) var(--settle), opacity var(--small-in) var(--settle);
+  @starting-style { scale: calc(1 - .4 * var(--travel)); opacity: 0; } }
+.pc-spinner { width: 40px; height: 40px; border-radius: 50%; border: 3px solid rgba(255,255,255,.25); border-top-color: #fff; animation: spin var(--loop-spin) linear infinite; }
 .pc[data-variant="phone"] .pc-spinner { width: 60px; height: 60px; border-width: 4px; }
 
 /* The foot: the times, the bar and the row, 24 px in from the sides. */
@@ -136,17 +147,17 @@
 /* Under a finger the time reads 18 px tall: the press area grows upward to 44 px, clear of the seek bar below. */
 .pc[data-variant="phone"] .pc-total { position: relative; }
 .pc[data-variant="phone"] .pc-total::after { content: ""; position: absolute; inset: -26px -8px 0 -8px; }
-.pc[data-variant="desktop"] .pc-total:hover { background: color-mix(in srgb, #fff var(--hover-pct), transparent); }
+@media (hover: hover) { .pc[data-variant="desktop"] .pc-total:hover { background: color-mix(in srgb, #fff var(--hover-pct), transparent); } }
 
 /* The bar: 4 px, the played run and the thumb in the accent; 48 px to touch on a phone, 28 on the desktop. */
 .pc-bar { position: relative; height: 48px; display: flex; align-items: center; cursor: pointer; touch-action: none; outline: none; direction: ltr; }
 .pc[data-variant="desktop"] .pc-bar { height: 28px; }
-.pc-track { position: absolute; left: 0; right: 0; height: 4px; border-radius: 999px; background: var(--bar-rest); overflow: hidden; transition: height 150ms var(--ease); }
+.pc-track { position: absolute; left: 0; right: 0; height: 4px; border-radius: 999px; background: var(--bar-rest); overflow: hidden; transition: height var(--focus-in) var(--settle); }
 .pc[data-variant="desktop"] .pc-bar.thick .pc-track { height: 8px; }
 .pc-buffered, .pc-played { position: absolute; left: 0; top: 0; bottom: 0; border-radius: inherit; }
 .pc-buffered { background: color-mix(in srgb, var(--bar-played) 35%, transparent); }
 .pc-played { background: var(--bar-played); }
-.pc-thumb { position: absolute; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--bar-played); transition: width var(--dur-fast) var(--ease), height var(--dur-fast) var(--ease), margin var(--dur-fast) var(--ease); pointer-events: none; }
+.pc-thumb { position: absolute; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--bar-played); transition: width var(--focus-in) var(--settle), height var(--focus-in) var(--settle), margin var(--focus-in) var(--settle); pointer-events: none; }
 .pc[data-variant="phone"] .pc-bar.thick .pc-thumb { width: 18px; height: 18px; margin-left: -9px; }
 .pc[data-variant="desktop"] .pc-bar.thick .pc-thumb { width: 16px; height: 16px; margin-left: -8px; }
 /* No ring round the bar on focus: a square outline over a round bar read as a glitch. The TV marks focus on the thumb (player-tv.css). */
@@ -161,16 +172,15 @@
 .pc-card { position: relative; flex: none; display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 8px; background: #000; }
 .pc[data-variant="phone"] .pc-card { border-radius: 10px; }
 .pc-card::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .28); pointer-events: none; }
-.pc-card-tile { flex: none; background-repeat: no-repeat; animation: pc-card-in 150ms var(--ease-decelerate); }
-.pc-card-pic { width: 100%; height: 100%; object-fit: contain; animation: pc-card-in 150ms var(--ease-decelerate); }
-.pc-card-wait { position: absolute; inset: 0; background: var(--surface-high, #2a2d33); animation: waiting 1.2s var(--ease) infinite alternate; }
+.pc-card-tile { flex: none; background-repeat: no-repeat; transition: opacity var(--fade-in) var(--settle); @starting-style { opacity: 0; } }
+.pc-card-pic { width: 100%; height: 100%; object-fit: contain; transition: opacity var(--fade-in) var(--settle); @starting-style { opacity: 0; } }
+.pc-card-wait { position: absolute; inset: 0; background: var(--surface-high, #2a2d33); animation: waiting var(--loop-wait) var(--settle) infinite alternate; }
 .pc-card .pc-chip { position: absolute; bottom: 6px; left: 50%; transform: translateX(-50%); }
 .pc[data-variant="phone"] .pc-card .pc-chip { bottom: 4px; padding: 2px 10px; font-size: 0.8125rem; line-height: 1.125rem; }
 /* A frame of another moment (the nearest real one, TP2): dimmed over the black, its own time in a hint at the top start, as the apps' card. */
 /* Half the light over the card's black is what the apps' 50 % alpha shows; a filter, so the fade in (opacity) is not cut short. */
 .pc-card.near .pc-card-tile, .pc-card.near .pc-card-pic { filter: brightness(.5); }
 .pc-near { position: absolute; top: 6px; inset-inline-start: 6px; padding: 1px 6px; border-radius: 6px; background: rgba(0, 0, 0, .6); color: rgba(255, 255, 255, .9); font-size: 0.6875rem; line-height: 1rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
-@keyframes pc-card-in { from { opacity: 0; } to { opacity: 1; } }
 .pc-chip { padding: 6px 12px; border-radius: 999px; background: var(--tonal); color: rgba(255,255,255,.95); font-size: 0.75rem; line-height: 1rem; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pc[data-variant="phone"] .pc-chip { padding: 4px 12px; background: var(--chip); font-size: 0.875rem; line-height: 1.25rem; font-weight: 400; }
 
@@ -188,19 +198,21 @@
   border: 0; border-radius: 999px; background: rgba(0, 0, 0, .50); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16);
   color: #fff; font: inherit; font-size: 0.9375rem; line-height: 1.25rem; font-weight: 500; cursor: pointer; white-space: nowrap;
 }
-.pc-chip-button:active { transform: scale(.96); }
+.pc-chip-button { transition: scale var(--press-out) var(--settle); }
+.pc-chip-button:active { scale: var(--sink); transition-duration: var(--press-in); }
 .pc[data-variant="desktop"] .pc-chip-button { height: 44px; font-size: 0.875rem; }
-.pc[data-variant="desktop"] .pc-chip-button:hover { background: rgba(40, 40, 44, .70); }
+@media (hover: hover) { .pc[data-variant="desktop"] .pc-chip-button:hover { background: rgba(40, 40, 44, .70); } }
 .pc-speed-text { width: auto !important; min-width: 48px; height: 40px; padding: 0 10px; border-radius: 999px; font: inherit; font-size: 0.875rem; font-weight: 500; }
-.pc-btn.shape .icon { transition: transform var(--dur-normal) var(--ease); }
+.pc-btn.shape .icon { transition: transform var(--small-in) var(--settle); }
 
 /* The desktop's volume: the slider slides out beside the speaker on hover. */
 .pc-volume { display: flex; align-items: center; }
 .pc-volume input {
-  width: 0; opacity: 0; margin: 0; transition: width 150ms var(--ease), opacity 150ms var(--ease), margin 150ms var(--ease);
+  width: 0; opacity: 0; margin: 0; transition: width var(--small-in) var(--settle), opacity var(--small-in) var(--settle), margin var(--small-in) var(--settle);
   -webkit-appearance: none; appearance: none; background: transparent; height: 40px; cursor: pointer;
 }
-.pc-volume:hover input, .pc-volume:focus-within input { width: 110px; opacity: 1; margin: 0 4px 0 12px; }
+.pc-volume:focus-within input { width: 110px; opacity: 1; margin: 0 4px 0 12px; }
+@media (hover: hover) { .pc-volume:hover input { width: 110px; opacity: 1; margin: 0 4px 0 12px; } }
 .pc-volume input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, #fff var(--v), rgba(255,255,255,.33) var(--v)); }
 .pc-volume input::-moz-range-track { height: 4px; border-radius: 2px; background: rgba(255,255,255,.33); }
 .pc-volume input::-moz-range-progress { height: 4px; border-radius: 2px; background: #fff; }
@@ -211,29 +223,21 @@
 .pc-note {
   position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 2; pointer-events: none;
   padding: 10px 20px; border-radius: 22px; background: var(--chip); color: #fff; font-size: 0.9375rem; line-height: 1.25rem; font-weight: 700;
-  white-space: nowrap; animation: note-in var(--dur-fast) var(--ease-decelerate);
+  white-space: nowrap;
 }
 .pc-note.left { left: 40px; transform: translateY(-50%); }
 .pc-note.right { left: auto; right: 40px; transform: translateY(-50%); }
 .pc-note.hold { top: 84px; transform: translateX(-50%); }
 /* Yellow exactly above 100 per cent, crossfaded over 150 ms; none under Reduce motion. */
-.pc-above, .pc-entry-trail.pc-above, .pc-entry-text.pc-above { color: var(--vol-yellow); transition: color 150ms var(--ease); }
-@media (prefers-reduced-motion: reduce) {
-  html:not([data-motion="full"]) .pc-above, html:not([data-motion="full"]) .pc-entry-trail.pc-above, html:not([data-motion="full"]) .pc-entry-text.pc-above { transition: none; }
-}
-html[data-motion="reduce"] .pc-above, html[data-motion="reduce"] .pc-entry-trail.pc-above, html[data-motion="reduce"] .pc-entry-text.pc-above { transition: none; }
+.pc-above, .pc-entry-trail.pc-above, .pc-entry-text.pc-above { color: var(--vol-yellow); transition: color var(--fade-in) var(--settle); }
 /* The warning line above 100 per cent: under the centre note (it never meets the zoom chip at the top or the cues at the foot), wraps at 1.3 text, RTL-safe (logical inset). */
 .pc-volwarn {
   position: absolute; z-index: 2; top: calc(50% + 40px); inset-inline: 16px; margin-inline: auto; width: fit-content; max-width: min(360px, calc(100% - 32px));
   display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 22px; background: var(--chip); color: #fff;
-  font-size: 0.875rem; line-height: 1.25rem; font-weight: 700; pointer-events: none; animation: note-in var(--dur-fast) var(--ease-decelerate);
+  font-size: 0.875rem; line-height: 1.25rem; font-weight: 700; pointer-events: none;
 }
 .pc-volwarn[hidden] { display: none; }
 .pc-volwarn svg { flex: none; color: var(--vol-yellow); }
-@media (prefers-reduced-motion: reduce) {
-  html:not([data-motion="full"]) .pc-volwarn { animation: none; }
-}
-html[data-motion="reduce"] .pc-volwarn { animation: none; }
 /* The held finger's speed rail at the right (PlayerFeedback's rail, HX105): the lit step bold, the others dim. */
 .pc-rail {
   position: absolute; top: 50%; right: 40px; transform: translateY(-50%); z-index: 2; pointer-events: none;
@@ -241,25 +245,24 @@ html[data-motion="reduce"] .pc-volwarn { animation: none; }
 }
 .pc-rail span { min-width: 52px; height: 40px; display: grid; place-items: center; color: #fff; opacity: 0.45; font-size: 0.9375rem; }
 .pc-rail span.on { opacity: 1; font-weight: 700; }
-@keyframes note-in { from { opacity: 0; } }
 .pc-ripple { position: absolute; top: 0; bottom: 0; width: 35%; overflow: hidden; pointer-events: none; z-index: 2; }
 .pc-ripple.left { left: 0; }
 .pc-ripple.right { right: 0; }
 .pc-moon { position: absolute; top: -30%; height: 160%; width: 170%; border-radius: 50%; background: rgba(255, 255, 255, .10); }
 .pc-ripple.left .pc-moon { right: 0; }
 .pc-ripple.right .pc-moon { left: 0; }
-.pc-wave { position: absolute; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; background: rgba(255, 255, 255, .20); animation: wave 600ms var(--ease-decelerate) forwards; }
+.pc-wave { position: absolute; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; background: rgba(255, 255, 255, .20); animation: wave var(--deeper-in) var(--settle) forwards; }
 @keyframes wave { to { transform: scale(18); opacity: 0; } }
 .pc-plate {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 10px;
   padding: 14px 16px 10px; border-radius: 24px; background: rgba(0, 0, 0, .40); font-size: 0.875rem; line-height: 1.125rem; white-space: nowrap;
 }
 .pc-chevrons { display: flex; gap: 5px; }
-.pc-chevrons i { width: 0; height: 0; border-top: 5px solid transparent; border-bottom: 5px solid transparent; border-left: 9px solid #fff; opacity: .33; animation: chevron 700ms linear infinite; }
+.pc-chevrons i { width: 0; height: 0; border-top: 5px solid transparent; border-bottom: 5px solid transparent; border-left: 9px solid #fff; opacity: .33; animation: chevron var(--loop-chevron) linear infinite; }
 .pc-ripple.left .pc-chevrons { flex-direction: row-reverse; }
 .pc-ripple.left .pc-chevrons i { border-left: 0; border-right: 9px solid #fff; }
-.pc-chevrons i:nth-child(2) { animation-delay: 250ms; }
-.pc-chevrons i:nth-child(3) { animation-delay: 500ms; }
+.pc-chevrons i:nth-child(2) { animation-delay: var(--loop-chevron-step); }
+.pc-chevrons i:nth-child(3) { animation-delay: calc(2 * var(--loop-chevron-step)); }
 @keyframes chevron { 0%, 100% { opacity: .33; } 20% { opacity: 1; } 55% { opacity: .33; } }
 .pc-level {
   position: absolute; top: 50%; transform: translateY(-50%); width: 36px; height: 196px; z-index: 2; pointer-events: none;
@@ -288,7 +291,7 @@ html[data-motion="reduce"] .pc-volwarn { animation: none; }
 .pc-offer button, .pc-next button {
   min-height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: none; color: #2aabee; font: inherit; font-size: 0.9375rem; font-weight: 500; cursor: pointer;
 }
-.pc-offer button:hover, .pc-next button:hover { background: rgba(255,255,255,.08); }
+@media (hover: hover) { .pc-offer button:hover, .pc-next button:hover { background: rgba(255,255,255,.08); } }
 .pc-next {
   position: absolute; right: max(24px, env(safe-area-inset-right)); bottom: calc(110px + env(safe-area-inset-bottom)); z-index: 2;
   padding: 14px 12px 12px 18px; border-radius: 22px; background: var(--chip); max-width: 300px;
@@ -307,15 +310,16 @@ html[data-motion="reduce"] .pc-volwarn { animation: none; }
 .pc-menu {
   position: absolute; z-index: 4; min-width: 240px; max-width: min(420px, calc(100% - 16px)); max-height: calc(100% - 24px); overflow-y: auto;
   padding: 8px 0; border-radius: 4px; background: var(--menu); border: 1px solid var(--line); box-shadow: 0 6px 20px rgba(0,0,0,.45);
-  animation: menu-in 150ms var(--ease);
+  transition: scale var(--small-in) var(--settle), opacity var(--small-in) var(--settle);
+  @starting-style { scale: calc(1 - .1 * var(--travel)); opacity: 0; }
 }
-@keyframes menu-in { from { opacity: 0; transform: scale(.96); } }
 .pc-menu hr { border: 0; border-top: 1px solid var(--line); margin: 8px 0; }
 .pc-entry {
   width: 100%; min-height: 48px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border: 0; background: none;
   color: var(--fg); font: inherit; font-size: 0.875rem; line-height: 1.25rem; font-weight: 500; text-align: start; cursor: pointer;
 }
-.pc-entry:hover, .pc-entry:focus-visible { background: rgba(255,255,255,.08); outline: none; }
+.pc-entry:focus-visible { background: rgba(255,255,255,.08); outline: none; }
+@media (hover: hover) { .pc-entry:hover { background: rgba(255,255,255,.08); outline: none; } }
 .pc-entry:disabled { opacity: .38; cursor: default; }
 .pc-entry-lead { width: 18px; height: 18px; flex: none; display: grid; place-items: center; }
 .pc-entry-text { flex: 1; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
@@ -329,13 +333,10 @@ html[data-motion="reduce"] .pc-volwarn { animation: none; }
   box-shadow: 0 0 24px rgba(0,0,0,.4); --panel-from: 100%;
 }
 .pc-panel:dir(rtl) { --panel-from: -100%; }
-.pc-panel.opening { animation: panel-in 150ms var(--ease); }
-@keyframes panel-in { from { transform: translateX(var(--panel-from)); } }
-@media (prefers-reduced-motion: reduce) {
-  html:not([data-motion="full"]) .pc-panel.opening { animation: none; }
-}
-/* The same, when Reduce motion is On in Settings (WP-60). */
-html[data-motion="reduce"] .pc-panel.opening { animation: none; }
+/* From its edge; at Subtle (--travel 0) it fades where it is. A page that replaces one does not come in again. A finger pushes
+   it out (swipeAway.ts), so its own vertical scroll is the browser's. */
+.pc-panel { touch-action: pan-y; transition: translate var(--part-in) var(--settle), opacity var(--part-in) var(--settle); }
+.pc-panel.opening { @starting-style { translate: calc(var(--panel-from) * var(--travel)) 0; opacity: var(--travel); } }
 /* The keyboard's place in a menu line is a white ring, not only the faint wash the pointer's hover gives (the wash alone is 8% white: too weak to find). */
 .pc-entry:focus-visible, .pc-choice:focus-visible, .pc-panel-back:focus-visible, .pc-bookmark:focus-visible, .pc-msone-pick:focus-visible, .pc-loader-back:focus-visible { box-shadow: inset 0 0 0 2px #fff; }
 .pc-panel-head { display: flex; align-items: center; gap: 4px; min-height: 56px; padding: 0 4px 0 16px; border-bottom: 1px solid var(--line); flex: none; }
@@ -344,38 +345,45 @@ html[data-motion="reduce"] .pc-panel.opening { animation: none; }
   flex: 1; min-width: 0; min-height: 48px; display: flex; align-items: center; gap: 12px; margin-inline-start: -8px; padding: 0 8px;
   border: 0; border-radius: 8px; background: none; color: var(--fg); font: inherit; text-align: start; cursor: pointer;
 }
-.pc-panel-back:hover, .pc-panel-back:focus-visible { background: rgba(255,255,255,.08); outline: none; }
+.pc-panel-back:focus-visible { background: rgba(255,255,255,.08); outline: none; }
+@media (hover: hover) { .pc-panel-back:hover { background: rgba(255,255,255,.08); outline: none; } }
 .pc-panel-back svg { flex: none; }
 .pc-panel-back:dir(rtl) svg { transform: scaleX(-1); }
 .pc-panel-body { flex: 1; overflow-y: auto; padding: 4px 0 12px; overscroll-behavior: contain; }
 .pc-panel-body hr { border: 0; border-top: 1px solid var(--line); margin: 8px 0; }
 
 /* The phone's pickers (ChoiceSheet): the whole screen under 600 px, a 28 px dialog in the middle above it. */
-.pc-sheet-scrim { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; background: rgba(0,0,0,.6); animation: note-in 150ms var(--ease-decelerate); }
+.pc-sheet-scrim { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; background: rgba(0,0,0,.6); transition: background-color var(--part-in) var(--settle), opacity var(--part-in) var(--settle);
+  @starting-style { background-color: transparent; } }
+/* A dialog comes from 0.96 in the middle; the dimming fades behind it. `.pc .pc-sheet` wins over styles.css' rise. */
+.pc .pc-sheet, .pc .pc-still { animation: none; transition: translate var(--part-in) var(--settle), scale var(--part-in) var(--settle), opacity var(--part-in) var(--settle);
+  @starting-style { scale: calc(1 - .04 * var(--travel)); opacity: 0; } }
 .pc-sheet {
   display: flex; flex-direction: column; width: min(560px, calc(100% - 32px)); max-height: calc(100% - 48px);
   background: var(--dialog); color: var(--fg); border-radius: 28px; overflow: hidden;
 }
 @media (max-width: 599px), (max-height: 599px) {
-  .pc-sheet-scrim { place-items: stretch; background: var(--dialog); }
-  .pc-sheet { width: 100%; max-height: none; height: 100%; border-radius: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  /* The whole screen, up from the foot: the sheet brings its own ground. */
+  .pc-sheet-scrim { place-items: stretch; background: transparent; }
+  .pc-sheet { width: 100%; max-height: none; height: 100%; border-radius: 0; background: var(--dialog); padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  .pc .pc-sheet { @starting-style { translate: 0 calc(100% * var(--travel)); scale: 1; opacity: var(--travel); } }
 }
-.pc-sheet-head { display: flex; align-items: center; gap: 8px; min-height: 64px; padding: 0 8px 0 24px; border-bottom: 1px solid var(--line); flex: none; }
+.pc-sheet-head { touch-action: none; display: flex; align-items: center; gap: 8px; min-height: 64px; padding: 0 8px 0 24px; border-bottom: 1px solid var(--line); flex: none; }
 .pc-sheet-head > div { flex: 1; min-width: 0; padding: 8px 0; }
 .pc-sheet-head h2 { margin: 0; font-size: 1.5rem; line-height: 2rem; font-weight: 400; }
 .pc-sheet-head p { margin: 0; font-size: 0.875rem; line-height: 1.25rem; color: var(--muted); }
 .pc-sheet-close { width: 48px; height: 48px; border: 0; border-radius: 50%; background: none; color: var(--fg); display: grid; place-items: center; cursor: pointer; flex: none; }
-.pc-sheet-close:hover { background: rgba(255,255,255,.08); }
+@media (hover: hover) { .pc-sheet-close:hover { background: rgba(255,255,255,.08); } }
 .pc-sheet-body { flex: 1; overflow-y: auto; padding: 8px 0 16px; overscroll-behavior: contain; }
 .pc-choice {
   width: 100%; min-height: 56px; display: flex; align-items: center; gap: 16px; padding: 2px 24px; border: 0; background: none;
   color: var(--fg); font: inherit; font-size: 1rem; line-height: 1.5rem; text-align: start; cursor: pointer; border-radius: 12px;
 }
-.pc-choice:hover, .pc-choice:focus-visible { background: rgba(255,255,255,.08); outline: none; }
+.pc-choice:focus-visible { background: rgba(255,255,255,.08); outline: none; }
+@media (hover: hover) { .pc-choice:hover { background: rgba(255,255,255,.08); outline: none; } }
 .pc-choice:disabled { opacity: .5; cursor: default; }
 .pc-radio { width: 20px; height: 20px; margin: 2px; flex: none; border-radius: 50%; border: 2px solid var(--muted); display: grid; place-items: center; }
 .pc-choice[aria-checked="true"] .pc-radio { border-color: var(--accent); }
-.pc-choice[aria-checked="true"] .pc-radio::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
 .pc-choice-icon { width: 24px; height: 24px; display: grid; place-items: center; color: var(--muted); flex: none; }
 /* A menu line or a picker row with a quieter line under its words (MSone's row in the subtitle menu). */
 .pc-entry-two { display: flex; flex-direction: column; -webkit-line-clamp: unset; padding: 6px 0; }
@@ -387,10 +395,10 @@ html[data-motion="reduce"] .pc-panel.opening { animation: none; }
 .pc-tiles.wide { grid-template-columns: repeat(7, 1fr); }
 .pc-tile {
   min-height: 110px; border: 0; border-radius: 12px; background: #2e3235; color: var(--fg); font: inherit; font-size: 1.375rem; line-height: 1.75rem; cursor: pointer;
-  transition: background-color 150ms var(--ease), transform 150ms var(--ease);
+  transition: background-color var(--fade-in) var(--settle), scale var(--press-out) var(--settle);
 }
 .pc-tiles.wide .pc-tile { min-height: 72px; }
-.pc-tile:active { transform: scale(.96); }
+.pc-tile:active { scale: var(--sink); transition-duration: var(--press-in); }
 .pc-tile[aria-checked="true"] { background: var(--accent-container); color: var(--on-accent-container); }
 .pc-fine { padding: 0 24px 8px; display: flex; flex-direction: column; align-items: center; }
 .pc-fine-head { align-self: stretch; color: var(--accent); font-size: 0.875rem; line-height: 1.25rem; font-weight: 500; padding: 0 24px; }
@@ -399,21 +407,18 @@ html[data-motion="reduce"] .pc-panel.opening { animation: none; }
 .pc-fine-value { min-width: 96px; text-align: center; font-size: 1.375rem; line-height: 1.75rem; font-variant-numeric: tabular-nums; }
 .pc-round { width: 56px; height: 56px; border: 0; border-radius: 50%; background: #3a4a52; color: var(--fg); display: grid; place-items: center; cursor: pointer; }
 .pc-round:disabled { opacity: .38; cursor: default; }
-.pc-round:active:not(:disabled) { transform: scale(.92); }
+.pc-round:active:not(:disabled) { scale: var(--sink-icon); }
 
 /* The episode list (EpisodesPanel): a panel at the end about a third of the width (the phone upright: a bottom sheet of 82 percent), 16:9 pictures, short words. */
 .pc-sheet-scrim.episodes { place-items: stretch end; background: rgba(0,0,0,.6); }
-.pc-sheet.pc-episodes { width: clamp(340px, 32%, 520px); height: 100%; max-height: none; border-radius: 28px 0 0 28px; animation: episodes-in 200ms var(--ease); }
-@keyframes episodes-in { from { transform: translateX(100%); } }
+.pc-sheet.pc-episodes { width: clamp(340px, 32%, 520px); height: 100%; max-height: none; border-radius: 28px 0 0 28px; touch-action: pan-y; }
+.pc .pc-sheet.pc-episodes { --panel-from: 100%; @starting-style { translate: calc(var(--panel-from) * var(--travel)) 0; scale: 1; opacity: var(--travel); } }
+.pc .pc-sheet.pc-episodes:dir(rtl) { --panel-from: -100%; }
 .pc-sheet.pc-episodes:dir(rtl) { border-radius: 0 28px 28px 0; }
-@media (prefers-reduced-motion: reduce) {
-  html:not([data-motion="full"]) .pc-sheet.pc-episodes { animation: none; }
-}
-html[data-motion="reduce"] .pc-sheet.pc-episodes { animation: none; }
 @media (max-width: 599px) {
   .pc-sheet-scrim.episodes { place-items: end stretch; }
-  .pc-sheet.pc-episodes { width: 100%; height: 82%; border-radius: 28px 28px 0 0; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); animation-name: episodes-up; }
-  @keyframes episodes-up { from { transform: translateY(100%); } }
+  .pc-sheet.pc-episodes { width: 100%; height: 82%; border-radius: 28px 28px 0 0; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  .pc .pc-sheet.pc-episodes { @starting-style { translate: 0 calc(100% * var(--travel)); scale: 1; opacity: var(--travel); } }
 }
 .pc-episodes-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 12px 16px 16px; }
 .pc-episodes-side { flex: none; display: flex; flex-direction: row; flex-wrap: wrap; gap: 8px; }
@@ -422,7 +427,7 @@ html[data-motion="reduce"] .pc-sheet.pc-episodes { animation: none; }
   display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px;
   background: rgba(255,255,255,.03); color: var(--fg); font: inherit; font-size: 0.875rem; font-weight: 500; text-align: start; cursor: pointer;
 }
-.pc-step-line:hover { background: rgba(255,255,255,.08); }
+@media (hover: hover) { .pc-step-line:hover { background: rgba(255,255,255,.08); } }
 .pc-seasons { display: flex; gap: 8px; overflow-x: auto; flex: none; scrollbar-width: none; }
 .pc-season {
   display: flex; flex-direction: column; align-items: flex-start; padding: 8px 14px; border: 1px solid transparent; border-radius: 12px;
@@ -436,7 +441,7 @@ html[data-motion="reduce"] .pc-sheet.pc-episodes { animation: none; }
   width: 100%; display: flex; align-items: center; gap: 12px; padding: 8px; border: 2px solid transparent;
   border-radius: 12px; background: rgba(255,255,255,.05); color: var(--fg); font: inherit; text-align: start; cursor: pointer;
 }
-.pc-episode:hover { background: rgba(255,255,255,.08); }
+@media (hover: hover) { .pc-episode:hover { background: rgba(255,255,255,.08); } }
 .pc-episode.playing { border-color: var(--accent); background: var(--accent-container); cursor: default; }
 .pc-episode .episode-still { width: 40%; max-width: 200px; min-width: 104px; }
 .pc-episode-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
@@ -453,7 +458,7 @@ html[data-motion="reduce"] .pc-sheet.pc-episodes { animation: none; }
 .pc-details p { margin: 4px 8px 0 0; color: rgba(255,255,255,.85); overflow-wrap: anywhere; }
 .pc-details-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 8px 0 0; }
 .pc-details-btn { min-height: 40px; padding: 0 16px; border: 1px solid rgba(255,255,255,.28); border-radius: 999px; background: transparent; color: #fff; font: inherit; cursor: pointer; }
-.pc-details-btn:hover { background: rgba(255,255,255,.08); }
+@media (hover: hover) { .pc-details-btn:hover { background: rgba(255,255,255,.08); } }
 .pc-details-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .pc-details .pc-details-hint { color: var(--muted); font-size: 0.75rem; line-height: 1rem; }
 .pc-details .pc-details-note:empty { display: none; }
@@ -464,9 +469,9 @@ html[data-motion="reduce"] .pc-sheet.pc-episodes { animation: none; }
 .pc-unlock {
   position: absolute; left: 50%; bottom: calc(72px + env(safe-area-inset-bottom)); transform: translateX(-50%);
   display: inline-flex; align-items: center; gap: 8px; padding: 16px 24px; border: 0; border-radius: 22px; background: var(--chip);
-  color: #fff; font: inherit; font-size: 0.9375rem; line-height: 1.25rem; cursor: pointer; opacity: 0; transition: opacity 300ms var(--ease); white-space: nowrap;
+  color: #fff; font: inherit; font-size: 0.9375rem; line-height: 1.25rem; cursor: pointer; opacity: 0; transition: opacity var(--part-out) var(--settle); white-space: nowrap;
 }
-.pc-unlock.shown { opacity: 1; transition-duration: var(--dur-fast); }
+.pc-unlock.shown { opacity: 1; transition-duration: var(--fade-in); }
 
 /* The status sheet: what went wrong, on black, with the ways on. */
 .pc-status { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; background: #0c0e10; overflow-y: auto; padding: 24px max(16px, env(safe-area-inset-right)) 24px max(16px, env(safe-area-inset-left)); }
@@ -485,7 +490,7 @@ html[data-motion="reduce"] .pc-sheet.pc-episodes { animation: none; }
   border: 1px solid rgba(255,255,255,.24); background: #000; color: #fff; font: inherit; font-size: 1rem; line-height: 1.25rem; font-weight: 500; text-decoration: none;
 }
 .pc-sheet-button.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
-.pc-sheet-button:active { transform: scale(.96); }
+.pc-sheet-button:active { scale: var(--sink); }
 @media (max-height: 499px) and (orientation: landscape) {
   .pc-status-inner.pictured { flex-direction: row; text-align: start; align-items: center; max-width: 760px; gap: 24px; }
   .pc-status-inner.pictured .pc-status-text { align-items: flex-start; }
@@ -513,10 +518,10 @@ html[data-motion="reduce"] .pc-sheet.pc-episodes { animation: none; }
 .pc-chipline.loop b { font-weight: 600; color: var(--accent); }
 .pc-corner {
   position: absolute; z-index: 2; bottom: calc(110px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; min-height: 44px; padding: 10px 22px;
-  border: 0; border-radius: 22px; background: var(--chip); color: #fff; font: inherit; font-size: 0.9375rem; line-height: 1.25rem; cursor: pointer; animation: note-in 150ms var(--ease-decelerate);
+  border: 0; border-radius: 22px; background: var(--chip); color: #fff; font: inherit; font-size: 0.9375rem; line-height: 1.25rem; cursor: pointer;
 }
 .pc-corner small { font-size: 0.8125rem; line-height: 1rem; color: var(--accent); }
-.pc-corner:active { transform: scale(.96); }
+.pc-corner:active { scale: var(--sink); }
 .pc-corner.back { left: max(24px, env(safe-area-inset-left)); }
 .pc-corner.skip { right: max(24px, env(safe-area-inset-right)); }
 .pc-count { margin: 0 6px 6px 0; font-size: 0.8125rem; line-height: 1rem; color: var(--accent); }
@@ -534,11 +539,12 @@ html[data-motion="reduce"] .pc-sheet.pc-episodes { animation: none; }
 .pc-bookmarks { list-style: none; margin: 0; padding: 0; }
 .pc-bookmarks li { display: flex; align-items: center; gap: 4px; padding: 0 12px 0 0; }
 .pc-bookmark { flex: 1; min-width: 0; min-height: 56px; display: flex; align-items: baseline; gap: 16px; padding: 8px 24px; border: 0; background: none; color: var(--fg); font: inherit; font-size: 1rem; line-height: 1.5rem; text-align: start; cursor: pointer; border-radius: 12px; }
-.pc-bookmark:hover, .pc-bookmark:focus-visible { background: rgba(255,255,255,.08); outline: none; }
+.pc-bookmark:focus-visible { background: rgba(255,255,255,.08); outline: none; }
+@media (hover: hover) { .pc-bookmark:hover { background: rgba(255,255,255,.08); outline: none; } }
 .pc-bookmark strong { font-variant-numeric: tabular-nums; color: var(--accent); font-weight: 500; }
 .pc-bookmark span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .pc-round.small { width: 44px; height: 44px; background: none; flex: none; }
-.pc-round.small:hover { background: rgba(255,255,255,.08); }
+@media (hover: hover) { .pc-round.small:hover { background: rgba(255,255,255,.08); } }
 .pc-note-edit { flex: 1; display: flex; flex-direction: column; gap: 8px; padding: 8px 12px 8px 24px; }
 .pc-note-edit label { display: flex; flex-direction: column; gap: 4px; font-size: 0.8125rem; color: var(--muted); }
 .pc-note-edit input { min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,.05); color: var(--fg); font: inherit; font-size: 1rem; }
@@ -557,23 +563,56 @@ html[data-motion="reduce"] .pc-sheet.pc-episodes { animation: none; }
 .pc-key-row { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; font-size: 0.875rem; line-height: 1.25rem; }
 .pc-key-row kbd { font: inherit; color: rgba(255,255,255,.7); text-align: end; }
 .pc-switch { justify-content: flex-start; }
-.pc-sw { width: 34px; height: 20px; flex: none; border-radius: 10px; background: #3a4a52; position: relative; transition: background-color 150ms var(--ease); }
-.pc-sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform 150ms var(--ease); }
+.pc-sw { width: 34px; height: 20px; flex: none; border-radius: 10px; background: #3a4a52; position: relative; transition: background-color var(--small-in) var(--settle); }
+.pc-sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform var(--small-in) var(--settle); }
 .pc-switch[aria-checked="true"] .pc-sw { background: var(--accent); }
 .pc-switch[aria-checked="true"] .pc-sw::after { transform: translateX(14px); background: var(--on-accent); }
 
-@media (prefers-reduced-motion: reduce) {
-  html:not([data-motion="full"]) .pc-card-wait, html:not([data-motion="full"]) .pc-card-tile, html:not([data-motion="full"]) .pc-card-pic, html:not([data-motion="full"]) .pc-layer, html:not([data-motion="full"]) .pc-top, html:not([data-motion="full"]) .pc-bottom > *, html:not([data-motion="full"]) .pc-play-glyph, html:not([data-motion="full"]) .pc-menu, html:not([data-motion="full"]) .pc-note, html:not([data-motion="full"]) .pc-wave, html:not([data-motion="full"]) .pc-chevrons i, html:not([data-motion="full"]) .pc-sheet-scrim { animation: none !important; transition: none !important; }
-  html:not([data-motion="full"]) .pc[data-variant="phone"] .pc-top, html:not([data-motion="full"]) .pc[data-variant="phone"] .pc-bottom > * { transform: none; }
+/* A small thing comes from 0.9 and fades; it leaves faster (Leaving keeps it on screen for that). At Off every length is 0. */
+.pc-note, .pc-offer, .pc-next, .pc-corner, .pc-chipline.loop, .pc-zoom-chip, .pc-details, .pc-level, .pc-scrub, .pc-rail {
+  transition: scale var(--small-in) var(--settle), opacity var(--small-in) var(--settle);
+  @starting-style { scale: calc(1 - .1 * var(--travel)); opacity: 0; }
 }
-/* The same, when Reduce motion is On in Settings (WP-60). */
-html[data-motion="reduce"] .pc-card-wait, html[data-motion="reduce"] .pc-card-tile, html[data-motion="reduce"] .pc-card-pic, html[data-motion="reduce"] .pc-layer, html[data-motion="reduce"] .pc-top, html[data-motion="reduce"] .pc-bottom > *, html[data-motion="reduce"] .pc-play-glyph, html[data-motion="reduce"] .pc-menu, html[data-motion="reduce"] .pc-note, html[data-motion="reduce"] .pc-wave, html[data-motion="reduce"] .pc-chevrons i, html[data-motion="reduce"] .pc-sheet-scrim { animation: none !important; transition: none !important; }
-html[data-motion="reduce"] .pc[data-variant="phone"] .pc-top, html[data-motion="reduce"] .pc[data-variant="phone"] .pc-bottom > * { transform: none; }
+.pc-corner:active { transition-duration: var(--press-in); }
+
+/* Leaving: the same way back, a length shorter, and it takes no input (inert). */
+.pc-up { display: contents; }
+.pc-up.leaving :is(.pc-menu, .pc-note, .pc-offer, .pc-next, .pc-corner, .pc-chipline, .pc-zoom-chip, .pc-details, .pc-level, .pc-scrub, .pc-rail) { scale: calc(1 - .1 * var(--travel)); opacity: 0; transition-duration: var(--small-out); }
+.pc-up.leaving .pc-dismiss { display: none; }
+.pc-up.leaving .pc-panel { translate: calc(var(--panel-from) * var(--travel)) 0; opacity: var(--travel); transition-duration: var(--part-out); }
+.pc-up.leaving .pc-sheet-scrim { background-color: transparent; transition-duration: var(--part-out); }
+.pc-up.leaving .pc-sheet-scrim.still { opacity: 0; }
+.pc .pc-up.leaving :is(.pc-sheet, .pc-still) { scale: calc(1 - .04 * var(--travel)); opacity: 0; transition-duration: var(--part-out); }
+.pc .pc-up.leaving .pc-sheet.pc-episodes { scale: 1; translate: calc(var(--panel-from) * var(--travel)) 0; opacity: var(--travel); }
+@media (max-width: 599px), (max-height: 599px) {
+  .pc .pc-up.leaving .pc-sheet:not(.pc-episodes) { scale: 1; translate: 0 calc(100% * var(--travel)); opacity: var(--travel); }
+}
+@media (max-width: 599px) {
+  .pc .pc-up.leaving .pc-sheet.pc-episodes { translate: 0 calc(100% * var(--travel)); }
+}
+
+/* The press answers on the way down (lines and cards: a wash, no sink). */
+.pc-entry:active, .pc-choice:active, .pc-panel-back:active, .pc-bookmark:active, .pc-step-line:active, .pc-season:active:not([aria-selected="true"]), .pc-episode:active:not(.playing), .pc-sheet-close:active { background-color: var(--press-layer); }
+
+/* Loops stand still where motion is reduced; the shimmer stands at Subtle too. */
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) :is(.pc-card-wait, .pc-wave, .pc-chevrons i) { animation: none; }
+}
+html[data-motion="reduce"] :is(.pc-card-wait, .pc-wave, .pc-chevrons i) { animation: none; }
+html[data-motion="subtle"] :is(.pc-card-wait, .pc-wave) { animation: none; }
+html[data-motion="subtle"] .pc-wave { opacity: 0; }
 
 /* MSone's sheet: a wait, a state or failure with its ways on, or the releases found. */
 .pc-msone { padding: 0 0 8px; }
 .pc-msone-wait { display: flex; align-items: center; gap: 12px; margin: 16px 24px; color: var(--muted); font-size: 0.9375rem; line-height: 1.25rem; }
-.pc-msone-spin { width: 18px; height: 18px; flex: none; border-radius: 50%; border: 2px solid rgba(255,255,255,.25); border-top-color: var(--accent); animation: spin 800ms linear infinite; }
+.pc-msone-spin { width: 18px; height: 18px; flex: none; border-radius: 50%; border: 2px solid rgba(255,255,255,.25); border-top-color: var(--accent); animation: spin var(--loop-spin) linear infinite; }
+.pc-msone-skeleton li { display: grid; gap: 8px; padding: 14px 24px; }
+.pc-msone-skeleton i { display: block; width: 70%; height: 14px; border-radius: 6px; background: rgba(255,255,255,.14); animation: waiting var(--loop-wait) var(--settle) infinite alternate; }
+.pc-msone-skeleton i + i { width: 40%; height: 10px; }
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) .pc-msone-skeleton i { animation: none; }
+}
+html[data-motion="reduce"] .pc-msone-skeleton i { animation: none; }
 .pc-msone-state { margin: 12px 24px; display: flex; flex-direction: column; gap: 8px; }
 .pc-msone-state p { margin: 0; font-size: 0.9375rem; line-height: 1.25rem; }
 .pc-msone-state .pc-msone-message { color: var(--muted); font-size: 0.875rem; overflow-wrap: anywhere; white-space: pre-line; }
@@ -586,20 +625,21 @@ html[data-motion="reduce"] .pc[data-variant="phone"] .pc-top, html[data-motion="
   width: 100%; min-height: 56px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; padding: 8px 24px;
   border: 0; border-radius: 12px; background: none; color: var(--fg); font: inherit; text-align: start; cursor: pointer;
 }
-.pc-msone-pick:hover, .pc-msone-pick:focus-visible { background: rgba(255,255,255,.08); outline: none; }
-.pc-msone-pick:active { transform: scale(.99); }
+.pc-msone-pick:focus-visible { background: rgba(255,255,255,.08); outline: none; }
+@media (hover: hover) { .pc-msone-pick:hover { background: rgba(255,255,255,.08); outline: none; } }
+.pc-msone-pick:active { scale: var(--sink); }
 .pc-msone-name { font-size: 1rem; line-height: 1.5rem; overflow-wrap: anywhere; }
 .pc-msone-facts { font-size: 0.8125rem; line-height: 1.125rem; color: var(--accent); }
 .pc-msone-loading { display: flex; align-items: center; gap: 8px; font-size: 0.8125rem; line-height: 1.125rem; color: var(--muted); }
 .pc-msone-links { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 0 24px; font-size: 0.8125rem; line-height: 1.125rem; color: var(--muted); }
 .pc-msone-links a { color: var(--accent); text-decoration: none; border-radius: 4px; }
-.pc-msone-links a:hover, .pc-msone-links a:focus-visible { text-decoration: underline; outline: none; }
+.pc-msone-links a:focus-visible { text-decoration: underline; outline: none; }
+@media (hover: hover) { .pc-msone-links a:hover { text-decoration: underline; outline: none; } }
 
 /* The opening loader (loader.tsx), the apps' PlayerLoader: picture, scrims, words at the foot. */
-.pc-loader { position: absolute; inset: 0; z-index: 5; overflow: hidden; color: #fff; background: linear-gradient(135deg, #23272a, #0c0e10 55%, #08090a); animation: pc-card-in 300ms var(--ease-decelerate); }
+.pc-loader { position: absolute; inset: 0; z-index: 5; overflow: hidden; color: #fff; background: linear-gradient(135deg, #23272a, #0c0e10 55%, #08090a); transition: opacity var(--fade-large-in) var(--settle); @starting-style { opacity: 0; } }
 .pc-loader:not(.pictured)::before { content: ''; position: absolute; inset: 0; background: radial-gradient(circle at 0 0, rgba(121, 208, 245, .1), transparent 70%); }
-.pc-loader-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform-origin: 65% 40%; animation: pc-loader-fade 600ms var(--ease-decelerate), pc-loader-drift 12s linear forwards; }
-@keyframes pc-loader-fade { from { opacity: 0; } }
+.pc-loader-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform-origin: 65% 40%; transition: opacity var(--fade-large-in) var(--settle); animation: pc-loader-drift var(--loop-drift) linear forwards; @starting-style { opacity: 0; } }
 @keyframes pc-loader-drift { from { transform: scale(1); } to { transform: scale(1.06); } }
 .pc-loader-scrim { position: absolute; inset: 0; pointer-events: none; }
 .pc-loader.pictured .pc-loader-scrim {
@@ -611,31 +651,32 @@ html[data-motion="reduce"] .pc[data-variant="phone"] .pc-top, html[data-motion="
 .pc-loader-back {
   position: absolute; z-index: 1; top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left));
   width: 48px; height: 48px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: #fff; cursor: pointer;
-  -webkit-tap-highlight-color: transparent; transition: background-color 150ms var(--ease), transform 150ms var(--ease);
+  -webkit-tap-highlight-color: transparent; transition: background-color var(--fade-in) var(--settle), scale var(--press-out) var(--settle);
 }
-.pc-loader-back:hover, .pc-loader-back:focus-visible { background: color-mix(in srgb, #fff var(--hover-pct), transparent); outline: none; }
-.pc-loader-back:active { transform: scale(.92); }
+.pc-loader-back:focus-visible { background: color-mix(in srgb, #fff var(--hover-pct), transparent); outline: none; }
+@media (hover: hover) { .pc-loader-back:hover { background: color-mix(in srgb, #fff var(--hover-pct), transparent); outline: none; } }
+.pc-loader-back:active { scale: var(--sink-icon); transition-duration: var(--press-in); }
 .pc-loader-words {
   position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: flex-start; font-size: clamp(14px, 3.2vh, 24px);
   padding: 0 max(clamp(16px, 3vw, 32px), env(safe-area-inset-right)) max(clamp(16px, 3vw, 32px), env(safe-area-inset-bottom)) max(clamp(16px, 3vw, 32px), env(safe-area-inset-left));
 }
 .pc-loader-block { display: flex; align-items: flex-end; gap: clamp(16px, 3vw, 32px); max-width: 100%; }
-.pc-loader-poster { flex: none; height: min(34vh, 300px); aspect-ratio: 2 / 3; object-fit: cover; border-radius: 12px; animation: pc-loader-fade 600ms var(--ease-decelerate); }
+.pc-loader-poster { flex: none; height: min(34vh, 300px); aspect-ratio: 2 / 3; object-fit: cover; border-radius: 12px; transition: opacity var(--fade-large-in) var(--settle); @starting-style { opacity: 0; } }
 .pc-loader-text { min-width: 0; width: min(60vw, 34em); font-size: clamp(14px, 3.2vh, 24px); }
 .pc-loader-title {
   margin: 0; font-size: clamp(24px, 6.8vh, 72px); line-height: 1.18; font-weight: 600;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
 }
 .pc-loader-title.logo { display: block; }
-.pc-loader-logo { display: block; max-width: 80%; max-height: 2.4lh; object-fit: contain; object-position: left bottom; animation: pc-loader-fade 600ms var(--ease-decelerate); }
+.pc-loader-logo { display: block; max-width: 80%; max-height: 2.4lh; object-fit: contain; object-position: left bottom; transition: opacity var(--fade-large-in) var(--settle); @starting-style { opacity: 0; } }
 .pc-loader-scores { margin: .5em 0 0; display: flex; align-items: center; gap: 6px; font-size: max(12px, .9em); line-height: 1.4; font-weight: 600; }
 .pc-loader-line { margin: .5em 0 0; font-size: 1.12em; line-height: 1.35; color: rgba(255,255,255,.72); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pc-loader-overview {
   margin: .8em 0 0; line-height: 1.45; color: rgba(255,255,255,.72);
-  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; animation: pc-loader-fade 600ms var(--ease-decelerate);
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; transition: opacity var(--fade-large-in) var(--settle); @starting-style { opacity: 0; }
 }
 .pc-loader-progress { position: relative; align-self: stretch; max-width: min(100%, calc(min(34vh, 300px) * 2 / 3 + clamp(16px, 3vw, 32px) + min(60vw, 34em))); height: 4px; margin-top: 1.6em; border-radius: 2px; background: rgba(255,255,255,.16); overflow: hidden; }
-.pc-loader-progress span { position: absolute; inset: 0; border-radius: inherit; background: var(--accent, #79d0f5); transform-origin: left; transition: transform 400ms var(--ease); }
+.pc-loader-progress span { position: absolute; inset: 0; border-radius: inherit; background: var(--accent, #79d0f5); transform-origin: left; transition: transform var(--part-in) var(--settle); }
 .pc-loader-status { margin: 10px 0 0; font-size: max(12px, .9em); line-height: 1.4; font-weight: 500; color: rgba(255,255,255,.72); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Upright: the picture takes the top, the words stack under the poster, full width. */
 @media (orientation: portrait) {
@@ -652,11 +693,11 @@ html[data-motion="reduce"] .pc[data-variant="phone"] .pc-top, html[data-motion="
 }
 .player[data-variant="tv"] .pc-loader-words { padding: 0 48px 27px; }
 .player[data-variant="tv"] .pc-loader-back { display: none; }
+/* The drift is Full only. */
 @media (prefers-reduced-motion: reduce) {
-  html:not([data-motion="full"]) .pc-loader-art { animation: pc-loader-fade 600ms var(--ease-decelerate); }
+  html:not([data-motion="full"]) .pc-loader-art { animation: none; }
 }
-/* The same, when Reduce motion is On in Settings (WP-60). */
-html[data-motion="reduce"] .pc-loader-art { animation: pc-loader-fade 600ms var(--ease-decelerate); }
+html[data-motion="reduce"] .pc-loader-art, html[data-motion="subtle"] .pc-loader-art { animation: none; }
 
 /* SubMaker: the line over the picture while a translation runs, and the notes in its picker. It sits under the notice's place and stays out of the seek bar's way. */
 .pc-submaker-job {

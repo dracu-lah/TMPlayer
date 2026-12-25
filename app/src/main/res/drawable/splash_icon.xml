@@ -1,11 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  The launch splash's mark (Theme.TMPlayer.Starting): the launcher icon's gray card (#1E1E28) with the mark, 128 dp across on
-  a 288 dp canvas, the same card and place as ic_launcher_foreground, on the graphite ground (#3A3A46). It
-  sits well inside the circle Android 12 and later cut a splash icon to, so both paths show the
-  whole card. The mark's
-  paths are the foreground layer's (ic_launcher_foreground, kept in step by SplashResourcesTest),
-  scaled by the viewport: 108 units on the launcher's layer, 288 dp here. Still, no animation.
+  The launch splash's still mark: exactly the launcher logo (ic_launcher_foreground, kept in step by
+  ManifestCrashGuardsTest), 128 dp across on a 288 dp canvas, well inside the circle Android 12 and
+  later cut a splash icon to. Shown on Android 11 and older, on a television, and on Android 12 and
+  later while motion is reduced; otherwise splash_icon_motion moves and ends as this picture.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="288dp"

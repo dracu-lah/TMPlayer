@@ -23,7 +23,7 @@ const USUAL: Record<string, string> = {
 
 // The zero of each script's digits a phone keyboard may type: Arabic-Indic, Persian, Devanagari,
 // Bengali, the other Indian scripts, Thai, Lao, Tibetan, Myanmar, Khmer, Mongolian, full width.
-const ZEROS = [0x30, 0x660, 0x6f0, 0x966, 0x9e6, 0xa66, 0xae6, 0xb66, 0xbe6, 0xc66, 0xce6, 0xd66, 0xe50, 0xed0, 0xf20, 0x1040, 0x17e0, 0x1810, 0xff10]
+const ZEROS = [0x30, 0x660, 0x6f0, 0x7c0, 0x966, 0x9e6, 0xa66, 0xae6, 0xb66, 0xbe6, 0xc66, 0xce6, 0xd66, 0xe50, 0xed0, 0xf20, 0x1040, 0x17e0, 0x1810, 0xff10]
 
 /** The digits of `raw` as 0 to 9, whatever script they were typed in; everything else dropped. */
 export function digits(raw: string): string {
@@ -45,10 +45,69 @@ export function matches(c: Country, query: string): boolean {
     return c.name.toLowerCase().includes(q) || c.iso.toLowerCase() === q || dialCodes(c).some((d) => d.startsWith(q))
 }
 
-/** National digits for `dial`: the trunk 0 dropped where it is one, capped at E.164's length. */
+/**
+ * National digits for `dial`: the trunk 0 dropped where it is one, capped at E.164's length.
+ * Digits that begin with the code itself keep room for both, until `sentNational` decides.
+ */
 export function national(raw: string, dial: string): string {
     const trimmed = KEEPS_ZERO.has(dial) ? raw : raw.replace(/^0+/, '')
-    return trimmed.slice(0, Math.max(0, MAX_DIGITS - dial.length))
+    return trimmed.slice(0, trimmed.startsWith(dial) ? MAX_DIGITS : Math.max(0, MAX_DIGITS - dial.length))
+}
+
+/**
+ * What a whole national number looks like, for the codes where one typed twice can be told apart
+ * from a real number (PhoneRules.WHOLE). Italy and Germany are absent on purpose.
+ */
+const WHOLE: Record<string, RegExp> = {
+    '1': /^[2-9]\d{9}$/, '7': /^[3-9]\d{9}$/, '20': /^1\d{9}$/, '44': /^[1-9]\d{9}$/,
+    '55': /^[1-9]{2}\d{8,9}$/, '91': /^[1-9]\d{9}$/, '92': /^3\d{9}$/, '98': /^9\d{9}$/,
+    '380': /^[1-9]\d{8}$/, '880': /^1\d{9}$/, '966': /^5\d{8}$/, '971': /^5\d{8}$/,
+}
+
+/** How long a whole national number usually is, where that is steady (PhoneRules.LENGTHS). */
+const LENGTHS: Record<string, [number, number]> = {
+    '1': [10, 10], '7': [10, 10], '20': [8, 10], '33': [9, 9], '34': [9, 9], '44': [9, 10],
+    '48': [9, 9], '55': [10, 11], '61': [9, 9], '86': [10, 11], '90': [10, 10], '91': [10, 10],
+    '92': [9, 10], '98': [10, 10], '380': [9, 9], '880': [10, 10], '966': [9, 9], '971': [8, 9],
+}
+
+/**
+ * A hint only, never a block: -1 when `nat` (as sent) looks too short for `dial`, 1 when too long,
+ * 0 when it fits or nothing is known. Short is only said once the number can be sent.
+ */
+export function lengthHint(dial: string, nat: string): -1 | 0 | 1 {
+    const usual = LENGTHS[dial]
+    if (!usual) return 0
+    if (nat.length > usual[1]) return 1
+    return nat.length < usual[0] && (dial + nat).length >= MIN_DIGITS ? -1 : 0
+}
+
+/** How long the number stays unchanged before "too short" is said (SHORT_HINT_MS). */
+export const SHORT_HINT_MS = 1500
+
+/** Runs `settled` once nothing has changed for [SHORT_HINT_MS]; the returned call starts over. */
+export function afterQuiet(settled: () => void): () => void {
+    const id = setTimeout(settled, SHORT_HINT_MS)
+    return () => clearTimeout(id)
+}
+
+/** The hint to draw: too long at once, too short only once the number has settled. */
+export function shownHint(hint: -1 | 0 | 1, settled: boolean): -1 | 0 | 1 {
+    return hint < 0 && !settled ? 0 : hint
+}
+
+/**
+ * The national digits to send for `dial`: the calling code typed or autofilled again without its
+ * "+" dropped when a whole number follows it, the trunk prefix (0, and Russia's 8) dropped.
+ */
+export function sentNational(nat: string, dial: string): string {
+    let rest = national(nat, dial)
+    if (dial && rest.startsWith(dial)) {
+        const after = national(rest.slice(dial.length), dial)
+        if (WHOLE[dial]?.test(after)) rest = after
+    }
+    if (dial === '7' && /^8[3-9]\d{9}$/.test(rest)) rest = rest.slice(1)
+    return rest.slice(0, Math.max(0, MAX_DIGITS - dial.length))
 }
 
 /**
@@ -57,11 +116,11 @@ export function national(raw: string, dial: string): string {
  * written as one, so the digits stay where they were typed.
  */
 export function splitInternational(raw: string, countries: Country[]): [string, string] | null {
-    const start = raw.search(/[+\p{Nd}]/u)
+    const start = raw.search(/[+\uff0b\p{Nd}]/u)
     if (start < 0) return null
     const lead = raw.slice(start)
     const all = digits(lead)
-    const plus = lead.startsWith('+')
+    const plus = lead[0] === '+' || lead[0] === '\uff0b'
     if (!plus && !(all.startsWith('00') && all.length > 6)) return null
     const body = plus ? all : all.slice(2)
     const codes = new Set(countries.flatMap(dialCodes))

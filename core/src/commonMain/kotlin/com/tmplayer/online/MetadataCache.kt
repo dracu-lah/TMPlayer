@@ -2,6 +2,9 @@ package com.tmplayer.online
 
 import com.tmplayer.json.JSONObject
 import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 
 /**
@@ -49,21 +52,27 @@ class MetadataCache(
     /** The pictures' bytes on the disk, counted once and then kept up to date, or -1 before the count. */
     private var imageTotal = -1L
 
+    private fun logoKeep(url: String?, recent: Boolean): Long = when {
+        url != null -> foundTtlMs
+        recent -> minOf(missTtlMs, MetaKeep.LOGO_MISS_NEW_TTL_MS)
+        else -> missTtlMs
+    }
+
     /** A title's logo as learnt within [foundTtlMs] (or [missTtlMs] for a title with none), or null to ask. */
-    @Synchronized
     override fun logo(key: String): LogoAnswer? {
         val file = File(logos, name(key) + ".json")
         if (!file.isFile) return null
+        val seen = file.lastModified()
         val json = runCatching { JSONObject(file.readText()) }.getOrNull() ?: return null
         val url = json.optString("url").ifBlank { null }
-        if (now() - json.optLong("saved") > if (url != null) foundTtlMs else missTtlMs) {
-            file.delete()
+        val recent = json.optBoolean("recent")
+        if (now() - json.optLong("saved") > logoKeep(url, recent)) {
+            drop(file, seen)
             return null
         }
-        return LogoAnswer(url)
+        return LogoAnswer(url, recent)
     }
 
-    @Synchronized
     override fun logos(limit: Int): List<Pair<String, LogoAnswer>> {
         val files = logos.listFiles { file -> file.isFile && file.name.endsWith(".json") } ?: return emptyList()
         val at = now()
@@ -75,8 +84,9 @@ class MetadataCache(
                 val key = json.optString("key").ifBlank { null } ?: return@mapNotNull null
                 val url = json.optString("url").ifBlank { null }
                 // A stale one is left for [logo] to drop when it is asked for.
-                if (at - json.optLong("saved") > if (url != null) foundTtlMs else missTtlMs) return@mapNotNull null
-                key to LogoAnswer(url)
+                val recent = json.optBoolean("recent")
+                if (at - json.optLong("saved") > logoKeep(url, recent)) return@mapNotNull null
+                key to LogoAnswer(url, recent)
             }
             .take(limit)
             .toList()
@@ -85,7 +95,7 @@ class MetadataCache(
     @Synchronized
     override fun putLogo(key: String, answer: LogoAnswer) {
         logos.mkdirs()
-        val json = JSONObject().put("key", key).put("saved", now()).put("url", answer.url.orEmpty())
+        val json = JSONObject().put("key", key).put("saved", now()).put("url", answer.url.orEmpty()).put("recent", answer.recent)
         write(File(logos, name(key) + ".json"), json.toString().toByteArray())
     }
 
@@ -94,15 +104,15 @@ class MetadataCache(
      * had timed, asked again after [SKIP_MISS_TTL_MS]: the databases are community-run and grow.
      * Null when it has to be asked.
      */
-    @Synchronized
     override fun skipTimes(key: String): List<SkipSegment>? {
         val file = File(skips, name(key) + ".json")
         if (!file.isFile) return null
+        val seen = file.lastModified()
         val json = runCatching { JSONObject(file.readText()) }.getOrNull() ?: return null
         val list = SkipSegment.listFromJson(json.optJSONArray("segments"))
         val ttl = if (list.isEmpty()) SKIP_MISS_TTL_MS else SKIP_FOUND_TTL_MS
         if (now() - json.optLong("saved") > ttl) {
-            file.delete()
+            drop(file, seen)
             return null
         }
         return list
@@ -116,10 +126,10 @@ class MetadataCache(
     }
 
     /** What was learnt the last time, if it is still fresh: a result, or null to ask again. */
-    @Synchronized
     override fun answer(key: String): MetaResult? {
         val file = File(answers, name(key) + ".json")
         if (!file.isFile) return null
+        val seen = file.lastModified()
         val json = runCatching { JSONObject(file.readText()) }.getOrNull() ?: return null
         val info = json.optJSONObject("info")?.let { MetaInfo.fromJson(it) }
         val age = now() - json.optLong("saved")
@@ -131,7 +141,7 @@ class MetadataCache(
         if (age > ttl) {
             // Keep stale incomplete answers on disk (within foundTtlMs) so offline fallback can show them.
             if (info == null || !info.incomplete || age > foundTtlMs) {
-                file.delete()
+                drop(file, seen)
             }
             return null
         }
@@ -141,14 +151,14 @@ class MetadataCache(
     }
 
     /** An expired incomplete answer still within [foundTtlMs], kept for offline fallback (T1.27). */
-    @Synchronized
     override fun staleAnswer(key: String): MetaResult? {
         val file = File(answers, name(key) + ".json")
         if (!file.isFile) return null
+        val seen = file.lastModified()
         val json = runCatching { JSONObject(file.readText()) }.getOrNull() ?: return null
         val info = json.optJSONObject("info")?.let { MetaInfo.fromJson(it) } ?: return null
         if (now() - json.optLong("saved") > foundTtlMs) {
-            file.delete()
+            drop(file, seen)
             return null
         }
         return MetaResult.Found(info)
@@ -168,13 +178,13 @@ class MetadataCache(
     }
 
     /** A detail page's extras learnt within [foundTtlMs], by [OnlineMetadata]'s extras key. */
-    @Synchronized
     override fun extras(key: String): MetaExtras? {
         val file = File(extras, name(key) + ".json")
         if (!file.isFile) return null
+        val seen = file.lastModified()
         val json = runCatching { JSONObject(file.readText()) }.getOrNull() ?: return null
         if (now() - json.optLong("saved") > foundTtlMs) {
-            file.delete()
+            drop(file, seen)
             return null
         }
         return json.optJSONObject("extras")?.let { MetaExtras.fromJson(it) }
@@ -191,13 +201,13 @@ class MetadataCache(
      * A season's episode list learnt within [SEASON_TTL_MS]: a day, since a running show gains an
      * episode a week and the page should say so without waiting months.
      */
-    @Synchronized
     override fun season(key: String): List<MetaEpisode>? {
         val file = File(seasons, name(key) + ".json")
         if (!file.isFile) return null
+        val seen = file.lastModified()
         val json = runCatching { JSONObject(file.readText()) }.getOrNull() ?: return null
         if (now() - json.optLong("saved") > SEASON_TTL_MS) {
-            file.delete()
+            drop(file, seen)
             return null
         }
         val list = json.optJSONArray("episodes") ?: return null
@@ -213,12 +223,12 @@ class MetadataCache(
     }
 
     /** A picture fetched within [imageTtlMs], by its address. */
-    @Synchronized
     override fun image(url: String): File? {
         val file = File(images, name(url))
         if (!file.isFile) return null
-        if (now() - file.lastModified() > imageTtlMs) {
-            file.delete()
+        val seen = file.lastModified()
+        if (now() - seen > imageTtlMs) {
+            drop(file, seen)
             return null
         }
         return file
@@ -306,18 +316,40 @@ class MetadataCache(
     }
 
     /**
+     * Deletes an expired entry, unless a writer put a new one there since it was read ([seen]).
+     * Reads take no lock: every write lands by a rename, so a reader sees a whole file or none,
+     * and Home's threads no longer queue behind each other's parsing or a picture being written.
+     */
+    @Synchronized
+    private fun drop(file: File, seen: Long) {
+        if (file.lastModified() == seen) file.delete()
+    }
+
+    /** How [write] puts the temporary file in place. Only a test changes it. */
+    internal var move: (File, File) -> Unit = { from, to ->
+        Files.move(from.toPath(), to.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+    }
+
+    /**
      * Writes through a temporary file. A full disk or a folder that went away means "not cached"
      * (HX10), never an exception out of a lookup that a tile or a page is waiting on; false then.
+     * Windows refuses to replace a file a reader has open, so the move is tried a few times.
      */
     private fun write(file: File, bytes: ByteArray): Boolean {
         val temp = File(file.parentFile, file.name + ".tmp")
         return runCatching {
             temp.writeBytes(bytes)
-            if (!temp.renameTo(file)) {
-                file.delete()
-                temp.renameTo(file)
+            var attempt = 1
+            while (true) {
+                try {
+                    move(temp, file)
+                    break
+                } catch (e: IOException) {
+                    if (attempt++ >= MOVE_ATTEMPTS) throw e
+                    Thread.sleep(MOVE_RETRY_MS)
+                }
             }
-            file.isFile
+            true
         }.getOrElse {
             com.tmplayer.platform.Logger.w("MetadataCache", "not cached: ${it.message}")
             temp.delete()
@@ -329,6 +361,9 @@ class MetadataCache(
         MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }
 
     companion object {
+        private const val MOVE_ATTEMPTS = 5
+        private const val MOVE_RETRY_MS = 20L
+
         /** How long a season's episode list is trusted: see [season]. */
         const val SEASON_TTL_MS = MetaKeep.SEASON_TTL_MS
 

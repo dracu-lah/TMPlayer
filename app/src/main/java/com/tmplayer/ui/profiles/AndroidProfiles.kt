@@ -12,12 +12,14 @@ import com.tmplayer.data.Profile
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.WatchCache
 import com.tmplayer.data.WatchedStore
+import com.tmplayer.data.logFailure
 import com.tmplayer.data.pauseAll
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.lock.ProfileFlow
 import com.tmplayer.ui.lock.ProfilePlatform
 import com.tmplayer.ui.settings.forgetProfile
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -67,12 +69,15 @@ internal class AndroidProfilePlatform(private val app: Context) : ProfilePlatfor
         val now = OfflineDownloads.active.value.values.filter { it.busy }
             .map { com.tmplayer.data.SwitchPause.Paused(it.fileId, it.request.chatId, it.request.messageId) }
         held = com.tmplayer.data.SwitchPause.hold(held, stamp, rows, now)
-        if (downloading()) withContext(Dispatchers.Main) { runCatching { OfflineDownloads.pauseAll(app) } }
+        if (downloading()) withContext(Dispatchers.Main) { runCatching { OfflineDownloads.pauseAll(app) }.logFailure("AndroidProfiles", "OfflineDownloads.pauseAll") }
         val pausing = downloading()
         BeforeSwitch.runAll(onWaiting = { what -> onWaiting(if (pausing && downloading()) what + com.tmplayer.i18n.L.profilesWaitingDownloads else what) })
         withTimeoutOrNull(PAUSE_WAIT_MS) {
-            while (downloading()) delay(50)
+            OfflineDownloads.active.first { rows -> rows.values.none { it.busy } }
         }
+        // The rows stopped, but the service's write of that may still be to come, and after the
+        // switch it is dropped: written here, while the old profile's store is the open one.
+        OfflineDownloads.persistQueue(SettingsStore(app))
     }
 
     override suspend fun switchCancelled() {
@@ -88,7 +93,7 @@ internal class AndroidProfilePlatform(private val app: Context) : ProfilePlatfor
     private suspend fun resume(ids: List<Int>) {
         if (ids.isEmpty()) return
         val runner = com.tmplayer.data.AndroidDownloadRunner(app)
-        withContext(Dispatchers.Main) { for (id in ids) { val _ = runCatching { OfflineDownloads.resume(runner, id) } } }
+        withContext(Dispatchers.Main) { for (id in ids) { val _ = runCatchingCancellable { OfflineDownloads.resume(runner, id) }.logFailure("AndroidProfiles", "OfflineDownloads.resume") } }
     }
 
     override suspend fun wipe(profile: Profile, last: Boolean, deleteDownloads: Boolean) {

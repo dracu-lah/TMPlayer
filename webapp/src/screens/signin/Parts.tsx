@@ -1,8 +1,9 @@
-import { Show, type JSX } from 'solid-js'
+import { createEffect, on, Show, type JSX } from 'solid-js'
 import { ViewIcon, ViewOffSlashIcon } from '@hugeicons/core-free-icons'
 import { iosBrowser } from '../../install'
 import { t } from '../../i18n'
 import { Icon } from '../../ui/Icon'
+import { shake } from '../../ui/motion'
 import { HomeScreenSteps } from '../../ui/HomeScreenSteps'
 
 // The parts the steps of sign in share.
@@ -17,11 +18,14 @@ export function StepHead(props: { title: string; blurb: string }) {
     )
 }
 
-/** The last thing that went wrong, under the form it belongs to. */
-export function Problem(props: { error: string | null }) {
+/** The last thing that went wrong, under the form it belongs to; `typed` shakes that form once, for a wrong code or password. */
+export function Problem(props: { error: string | null; typed?: boolean }) {
+    let line: HTMLParagraphElement | undefined
+    // Only an answer that arrives: one already standing when the step opens does not shake.
+    createEffect(on(() => props.error, (error) => error && props.typed && queueMicrotask(() => line?.previousElementSibling && shake(line.previousElementSibling)), { defer: true }))
     return (
         <Show when={props.error}>
-            <p class="error" role="alert">{props.error}</p>
+            <p class="error" role="alert" ref={line}>{props.error}</p>
         </Show>
     )
 }
@@ -37,14 +41,16 @@ export function StepLinks(props: { onChangeNumber: () => void; onStartOver: () =
 }
 
 /** The two-step password with its eye button; whether it is shown is kept by the caller, so it survives Start over. */
-export function PasswordField(props: { value: string; onInput: (value: string) => void; shown: boolean; onToggle: () => void }) {
+export function PasswordField(props: { value: string; onInput: (value: string) => void; shown: boolean; onToggle: () => void; autocomplete?: 'current-password' | 'new-password'; held?: boolean; ref?: (el: HTMLInputElement) => void }) {
     return (
         <div class="password-field">
             <input
                 type={props.shown ? 'text' : 'password'}
                 aria-label={t('login.password')}
                 placeholder={t('login.password')}
-                autocomplete="current-password"
+                autocomplete={props.autocomplete ?? 'current-password'}
+                ref={(el) => props.ref?.(el)}
+                disabled={props.held}
                 value={props.value}
                 onInput={(e) => props.onInput(e.currentTarget.value)}
                 autofocus

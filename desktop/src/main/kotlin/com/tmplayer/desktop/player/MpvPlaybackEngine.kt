@@ -1,5 +1,6 @@
 package com.tmplayer.desktop.player
 
+import com.tmplayer.data.logFailure
 import com.tmplayer.data.FormatFacts
 import com.tmplayer.data.FormatProbes
 import com.tmplayer.data.ResumeState
@@ -11,6 +12,7 @@ import com.tmplayer.player.AssMargins
 import com.tmplayer.player.PictureColour
 import com.tmplayer.player.RangeChoice
 import com.tmplayer.player.Stereo3d
+import com.tmplayer.player.SubtitleDirection
 import com.tmplayer.player.SubtitlePick
 import com.tmplayer.player.SubtitlePlan
 import com.tmplayer.player.SubtitleStyle
@@ -20,6 +22,8 @@ import com.tmplayer.player.ToneMapChoice
 import com.tmplayer.player.TrackLanguages
 import com.tmplayer.player.TrackRules
 import com.tmplayer.player.VideoScale
+import java.io.File
+import java.nio.file.Files
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -93,7 +97,7 @@ object MpvNatives {
                     Logger.w("MpvNatives", "libmpv could not be loaded during background warm-up", e)
                     unavailable = VideoEngineUnavailable(VideoEngineFailure.describe(e), e)
                 }
-            }
+            }.logFailure("MpvNatives", "warm up")
         }
     }
 
@@ -299,6 +303,9 @@ class MpvPlaybackEngine internal constructor(
     /** Native handle calls from the UI thread's callers run here, in order, off the EDT. */
     private val mpvQueue = MpvCommandQueue(onFailure = { Logger.w("MpvPlaybackEngine", "mpv command failed", it) })
 
+    /** What the open video did, logged once when it closes. */
+    private val meter = PlaybackMeter()
+
     val player: MpvMediampPlayer
 
     private val handle: MPVHandle get() = player.impl as MPVHandle
@@ -439,8 +446,46 @@ class MpvPlaybackEngine internal constructor(
                 delay(POLL_MS)
                 if (closed || !_state.value.opened) continue
                 val _ = runCatching { poll(tick++) }
+                val _ = runCatching { measure() }
             }
         }
+        watchStalls()
+    }
+
+    /** Whether the video of generation [gen] is still open: a late sample must not follow [logPlayback]. */
+    private fun stillOpen(gen: Long): Boolean = !closed && openGen == gen && _state.value.opened
+
+    private fun measure() {
+        val gen = openGen
+        val seen = PlaybackMeter.Screen(
+            renderer = com.tmplayer.desktop.os.RenderCheck.api,
+            surface = if (meter.wantsSurface()) RenderInfo.surface(player) else null,
+            card = com.tmplayer.desktop.os.RenderCheck.card,
+            displayHz = com.tmplayer.desktop.os.RenderCheck.displayHz(),
+        )
+        meter.sample(MpvProps(handle), _state.value.playing, handle.bool("paused-for-cache") == true, seen) { stillOpen(gen) }
+    }
+
+    /** While a video plays, how long the event thread, which shows each frame, takes to answer a ping. */
+    private fun watchStalls() {
+        scope.launch {
+            val waiting = AtomicBoolean(false)
+            while (isActive) {
+                delay(STALL_PING_MS)
+                if (closed || !_state.value.opened || !_state.value.playing) continue
+                if (!waiting.compareAndSet(false, true)) continue
+                val posted = System.nanoTime()
+                val gen = openGen
+                java.awt.EventQueue.invokeLater {
+                    meter.stall((System.nanoTime() - posted) / 1_000_000) { stillOpen(gen) }
+                    waiting.set(false)
+                }
+            }
+        }
+    }
+
+    private fun logPlayback() {
+        val _ = runCatching { meter.take()?.let { Logger.i(TAG, it) } }
     }
 
     private fun poll(tick: Int) {
@@ -679,6 +724,8 @@ class MpvPlaybackEngine internal constructor(
             buffering = true,
             stereo = stereo,
         )
+        // After the state says nothing is open, so the poll cannot feed the old video back in.
+        logPlayback()
         _tracks.value = emptyList()
         // Track ids start again with each file, so the last file's ASS margins are settled again.
         assMarginsTrack = ASS_UNSETTLED
@@ -816,6 +863,7 @@ class MpvPlaybackEngine internal constructor(
         // mediamp puts its position back to zero on the way out; the state keeps where it was.
         seekTarget = null
         _state.update { it.copy(playing = false, opened = false, buffering = false, seekPending = false) }
+        logPlayback()
         onEdtAfterQueue { player.stopPlayback() }
     }
 
@@ -1043,7 +1091,13 @@ class MpvPlaybackEngine internal constructor(
     }
 
     override fun stutterFacts(appVersion: String): com.tmplayer.data.StutterReport.Facts? =
-        if (!_state.value.opened) null else runCatching { DesktopStutter.facts(MpvProps(handle), appVersion) }.getOrNull()
+        if (!_state.value.opened) {
+            null
+        } else {
+            // Report stutter's log carries the same numbers as the line at the close.
+            meter.line()?.let { Logger.i(TAG, "Report stutter: $it") }
+            runCatching { DesktopStutter.facts(MpvProps(handle), appVersion) }.getOrNull()
+        }
 
     override fun setDownmix(stereo: Boolean) {
         val _ = runCatching { handle.setPropertyString("audio-channels", if (stereo) "stereo" else "auto-safe") }
@@ -1227,27 +1281,52 @@ class MpvPlaybackEngine internal constructor(
         _state.update { it.copy(audioDelayMs = ms) }
     }
 
+    /** Where the marked copies of right to left subtitle files go; made when one is first needed. */
+    private var subtitleCopies: File? = null
+
+    /** [path], or the copy of it with its right to left lines embedded ([SubtitleDirection]). */
+    private fun rightToLeftMarked(path: String): String = SubtitleDirection.forPlayer(File(path)) {
+        subtitleCopies ?: Files.createTempDirectory("tmplayer-subtitles").toFile().also { subtitleCopies = it }
+    }.path
+
+    private fun dropSubtitleCopies() {
+        val _ = runCatching { subtitleCopies?.deleteRecursively() }
+        subtitleCopies = null
+    }
+
     override fun addSubtitle(path: String): Boolean {
         if (!_state.value.opened) return false
+        return load(rightToLeftMarked(path))
+    }
+
+    private fun load(path: String): Boolean {
         val ok = runCatching { handle.command("sub-add", path, "select") }.getOrDefault(false)
         tracksDirty = true
         return ok
     }
 
-    /** The growing file loaded last and the track id mpv gave it, so the same file reloads that track only. */
+    /** The growing file loaded last (what mpv reads: it, or its marked copy) and the track id mpv gave it. */
     private var growing: Pair<String, Int>? = null
 
     override fun replaceSubtitle(path: String): Boolean {
         if (!_state.value.opened) return false
-        val known = growing?.takeIf { it.first == path }
+        // Marked again on every call, so a reload reads what the file holds now.
+        val read = rightToLeftMarked(path)
+        val before = growing
+        // A file that gained right to left lines is now read from its copy: the old track goes.
+        if (before != null && before.first == path && read != path) {
+            val _ = runCatching { handle.command("sub-remove", before.second.toString()) }
+            growing = null
+        }
+        val known = growing?.takeIf { it.first == read }
         if (known != null) {
             // `sub-reload <id>` re-reads the file under that track and leaves the selection alone.
             val ok = runCatching { handle.command("sub-reload", known.second.toString()) }.getOrDefault(false)
             if (ok) return true
         }
-        val ok = addSubtitle(path)
+        val ok = load(read)
         // The track just added is the one selected.
-        growing = if (ok) handle.int("sid")?.let { path to it } else null
+        growing = if (ok) handle.int("sid")?.let { read to it } else null
         return ok
     }
 
@@ -1384,6 +1463,7 @@ class MpvPlaybackEngine internal constructor(
         probeId = null
         probedTracks = null
         growing = null
+        dropSubtitleCopies()
         assMarginsTrack = ASS_UNSETTLED
         assOverrides = ""
         picture = ToneMapChoice.Auto to RangeChoice.Auto
@@ -1398,6 +1478,7 @@ class MpvPlaybackEngine internal constructor(
         aspect.scale(VideoScale.Fit)
         _tracks.value = emptyList()
         _state.value = PlaybackStatus()
+        logPlayback()
         val h = handle
         resetNativeForReuse(
             object : MpvResetOps {
@@ -1426,6 +1507,7 @@ class MpvPlaybackEngine internal constructor(
         if (!destroyed.compareAndSet(false, true)) return
         inUse.set(false)
         closed = true
+        logPlayback()
         scope.cancel()
         val shader = stereoShaderFile
         stereoShaderFile = null
@@ -1433,6 +1515,7 @@ class MpvPlaybackEngine internal constructor(
         mpvQueue.closeThen {
             val _ = runCatching { player.close() }
             val _ = runCatching { shader?.delete() }
+            dropSubtitleCopies()
         }
     }
 
@@ -1578,6 +1661,7 @@ class MpvPlaybackEngine internal constructor(
 
         const val TAG = "MpvPlaybackEngine"
         const val POLL_MS = 250L
+        const val STALL_PING_MS = 100L
         const val TRACK_POLL_EVERY = 8
 
         /** [assMarginsTrack] before the tracks of a new file are settled. */

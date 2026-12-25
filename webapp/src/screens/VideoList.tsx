@@ -1,7 +1,7 @@
 import { trackCardParallax } from '../ui/cardParallax'
 import { createEffect, createMemo, createResource, createSignal, For, onCleanup, Show, untrack, useContext } from 'solid-js'
 import { A, useNavigate } from '@solidjs/router'
-import { PlayCircleIcon, PlayIcon, StarIcon } from '@hugeicons/core-free-icons'
+import { MoreVerticalIcon, PlayCircleIcon, PlayIcon, StarIcon } from '@hugeicons/core-free-icons'
 import { Icon } from '../ui/Icon'
 import { resumes, settings, watchedTick } from '../store'
 import { hasOwnPoster, ownPosterUrl } from '../store/ownPoster'
@@ -10,7 +10,7 @@ import { coverBackground } from './cover'
 import { isPromoCover, useObservedCovers } from './promo'
 import { askOf, keptDetails, keptRating, loadBackdrop, loadPoster, peekBackdrop, peekPoster, posterKey, posterSizeFor, type KeptDetails } from './posters'
 import { peekThumb } from './thumbs'
-import { TmdbMark } from '../ui/TmdbMark'
+import { Rating } from '../ui/Rating'
 import { warmDataCentres, warmFile } from '../stream/reader'
 import { formatNumber, t } from '../i18n'
 import { form } from '../form'
@@ -26,7 +26,8 @@ import { placeSponsored, SponsoredCard } from './Sponsored'
 import type { SponsoredItem, Storyboard, Tile, VideoItem } from '../tg/types'
 import { TilePreview } from './TilePreview'
 import type { PosterAsk } from '../rules'
-import { dot } from '../ui/dot'
+import { dot, factsLine } from '../ui/dot'
+import { fitFacts } from '../ui/fitFacts'
 import { continueWords } from './continueWords'
 
 export function size(bytes: number): string {
@@ -84,7 +85,10 @@ export function CardArt(props: { own?: { chatId: number; messageId: number; sens
     const initThumb = isPromoCover(props.cover) ? null : peekThumb(props.thumb)
     const [src, setSrc] = createSignal<string | null>(initThumb)
     const [thumbCached, setThumbCached] = createSignal(!!initThumb)
-    const initPoster = settings().posters ? (peekPoster(props.poster) ?? null) : null
+    // Card shape set to Landscape: a row's or a grid's card takes the wide picture, asked once it is on screen.
+    const initPoster = settings().posters && !settings().cardsLandscape ? (peekPoster(props.poster) ?? null) : null
+    // A poster standing in on a wide card is shown whole, never cropped or stretched.
+    const [fitted, setFitted] = createSignal(false)
     const [picture, setPicture] = createSignal<string | null>(initPoster)
     const [posterCached, setPosterCached] = createSignal(!!initPoster)
     const thumbKey = createMemo(() => props.thumb)
@@ -102,18 +106,22 @@ export function CardArt(props: { own?: { chatId: number; messageId: number; sens
             setSrc(url)
         },
     })
+    // The ask a wide card has had TMDB's answer to (see the score below).
+    const [answered, setAnswered] = createSignal<string | null>(null)
     const ownKey = createMemo(() => (props.own && hasOwnPoster(props.own.chatId, props.own.messageId) ? `${props.own.chatId}:${props.own.messageId}` : ''))
     const askKey = createMemo(() => posterKey(props.poster))
     let lastIdentity = ownKey() || askKey()
     createEffect(() => {
         const own = ownKey()
         const key = askKey()
-        const identity = own || key
+        const wide = settings().cardsLandscape && !!el.closest('.cards, .strip')
+        const identity = (own || key) + (wide ? ':wide' : '')
         const on = seen()
         const enabled = settings().posters
         // The picture the viewer chose for this video ("Fix this video"), kept in this browser: over TMDB's, and shown with posters off too.
         if (own) {
             if (!on) return
+            setFitted(wide)
             lastIdentity = identity
             const target = untrack(() => props.own!)
             let live = true
@@ -126,6 +134,7 @@ export function CardArt(props: { own?: { chatId: number; messageId: number; sens
         }
         if (!enabled) {
             lastIdentity = identity
+            setAnswered(null)
             setPicture(null)
             return
         }
@@ -141,13 +150,27 @@ export function CardArt(props: { own?: { chatId: number; messageId: number; sens
         if (!ask) return
         // The size the card is drawn at, so a phone's small cards take the lighter file.
         const size = posterSizeFor(el.clientWidth)
-        const cached = peekPoster(ask, size)
+        const wideSize = el.clientWidth * Math.min(2, globalThis.devicePixelRatio || 1) <= 320 ? 'w300' : 'w780'
+        const hasThumb = !!props.thumb && !untrack(skipThumb)
+        // The wide picture; with none, the video's own frame stays, and only a card with no frame takes the poster.
+        const load = () =>
+            !wide
+                ? loadPoster(ask, size)
+                : loadBackdrop(ask, wideSize).then((url) => {
+                      setFitted(!url)
+                      return url || hasThumb ? url : loadPoster(ask, size)
+                  })
+        const kept = wide ? peekBackdrop(ask, wideSize) : peekPoster(ask, size)
+        // A kept "no wide picture" on a card with no frame still has the poster to ask for.
+        const cached = wide && kept === null && !hasThumb ? undefined : kept
+        if (wide && cached) setFitted(false)
         if (cached !== undefined) {
             lastIdentity = identity
             if (cached !== picture()) {
                 setPosterCached(true)
                 setPicture(cached)
             }
+            if (wide) setAnswered(key)
             if (cached) untrack(() => props.onLooked?.())
             return
         }
@@ -157,7 +180,7 @@ export function CardArt(props: { own?: { chatId: number; messageId: number; sens
         }
         let live = true
         againOnce(
-            () => loadPoster(ask, size),
+            load,
             (url) => {
                 if (!live) return
                 if (url !== picture()) {
@@ -165,17 +188,19 @@ export function CardArt(props: { own?: { chatId: number; messageId: number; sens
                     setPicture(url)
                 }
                 // The answer is kept by now: a detail row beside the art reads its story from it.
+                if (wide) setAnswered(key)
                 props.onLooked?.()
             },
             () => !live,
         )
         onCleanup(() => (live = false))
     })
-    // The title's one score, only once its poster is up and only from what this browser keeps.
+    // The title's one score, once TMDB has answered for the card and only from what this browser keeps.
     const [score, setScore] = createSignal<number | null>(null)
     createEffect(() => {
         const key = askKey()
-        if (!picture() || !key) return void setScore(null)
+        // A wide card with no backdrop keeps its frame and has no picture, yet TMDB did answer.
+        if (!key || (!picture() && answered() !== key)) return void setScore(null)
         const ask = untrack(() => props.poster)
         if (!ask) return void setScore(null)
         let live = true
@@ -194,7 +219,7 @@ export function CardArt(props: { own?: { chatId: number; messageId: number; sens
                 <img class="card-thumb" classList={{ cached: thumbCached() }} src={src()!} alt="" decoding="async" width="320" height="180" />
             </Show>
             <Show when={picture()}>
-                <img class="card-poster" classList={{ cached: posterCached() }} src={picture()!} alt="" decoding="async" width="300" height="450" />
+                <img class="card-poster" classList={{ cached: posterCached(), fitted: fitted() }} src={picture()!} alt="" decoding="async" width="300" height="450" />
             </Show>
             {/* Telegram's storyboard stepped through on a card pointed at or focused a moment (TP3), under the card's marks. */}
             <TilePreview storyboard={blurred() ? null : props.storyboard} art={() => el} />
@@ -208,10 +233,7 @@ export function CardArt(props: { own?: { chatId: number; messageId: number; sens
                 <span class="card-part">{props.badge}</span>
             </Show>
             <Show when={score() && !props.bare}>
-                <span class="card-score" classList={{ lifted: !!props.progress }} role="img" aria-label={t('metadata.score_out_of_ten', { site: 'TMDB', score: score()! })}>
-                    <TmdbMark height={9} />
-                    {score()!.toFixed(1)}
-                </span>
+                <Rating class={props.progress ? 'card-score lifted' : 'card-score'} value={score()!} site="TMDB" size={11} />
             </Show>
             <Show when={props.progress}>
                 <div class="card-progress">
@@ -221,6 +243,9 @@ export function CardArt(props: { own?: { chatId: number; messageId: number; sens
             <Show when={props.onPlay}>
                 {/* Shown by the stylesheet only on a desktop's hover; a span, since the card is a link already. */}
                 <span class="card-hover" aria-hidden="true">
+                    <span class="card-more" title={t('common.more_options')} onClick={(e) => (e.preventDefault(), e.stopPropagation(), e.currentTarget.closest('a')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })))}>
+                        <Icon icon={MoreVerticalIcon} size={20} />
+                    </span>
                     <span class="card-play" title={t('common.play')} onClick={(e) => props.onPlay!(e)}>
                         <Icon icon={PlayIcon} size={24} />
                     </span>
@@ -260,6 +285,12 @@ export interface CardData {
     show?: boolean
 }
 
+
+/**
+ * The facts a card gives up first where its line does not fit (the apps' order: size, then length). The count of
+ * versions is never one of them: a card that folds copies gives up its chat's name instead.
+ */
+const leastFirst = (v: VideoItem, versions = 1) => [size(v.size), length(v.duration), versions > 1 ? v.chat : ''].filter(Boolean)
 
 /** A video on its own: its chat (where cards come from several), size and length. */
 export function videoCard(v: VideoItem, showChat = true): CardData {
@@ -343,7 +374,7 @@ export function Card(props: { card: CardData; progress?: number; replace?: boole
             <CardArt own={props.card.item} storyboard={props.card.item.storyboard} thumb={props.card.item.thumb} cover={props.card.item.cover} title={props.card.title} poster={askOf(props.card.item)} tile={props.card.item.tile} badge={props.card.badge} progress={props.progress} onPlay={play} />
             {/* Under the card, as the apps write it (two lines kept, so the facts line up along a row). */}
             <div class="card-name">{props.card.title}</div>
-            <div class="card-facts">{props.card.facts}</div>
+            <div class="card-facts" ref={(el) => fitFacts(el, () => props.card.facts, () => leastFirst(props.card.item, props.card.versions))} />
             {/* A row's length, on the foot of its small picture (the compact list, CSS .compact-list). */}
             <Show when={props.row && props.card.item.duration > 0}>
                 <span class="row-duration">{clock(props.card.item.duration)}</span>
@@ -428,7 +459,7 @@ export function DetailCard(props: { card: CardData; progress?: number; replace?:
                                 </span>
                             </Show>
                             <Show when={info()}>
-                                <span class="drow-line">{info()}</span>
+                                <span class="drow-line">{factsLine(info())}</span>
                             </Show>
                         </div>
                     </Show>
@@ -543,7 +574,7 @@ export function ContinueCard(props: { item: VideoItem; left?: Left }) {
     const facts = () => [words().line, props.item.chat, size(props.item.size)].filter(Boolean).join(dot)
     return (
         <A class="card continue-card" {...cardLink(props.item, true, false, form() !== 'tv', undefined, props.item.name.includes(dot) ? null : props.item.name)}>
-            <div class="continue-art" ref={(art) => ((el = art), trackCardParallax(art))} style={skipThumb() ? { background: coverBackground(props.item.title) } : undefined}>
+            <div class="continue-art" classList={{ blurred: blurredNow(props.item) }} ref={(art) => ((el = art), trackCardParallax(art))} style={skipThumb() ? { background: coverBackground(props.item.title) } : undefined}>
                 <Show when={src() && !skipThumb()}>
                     <img class="continue-img" classList={{ cached: thumbCached() }} src={src()!} alt="" decoding="async" />
                 </Show>
@@ -559,9 +590,10 @@ export function ContinueCard(props: { item: VideoItem; left?: Left }) {
                         <div style={{ width: `${Math.max(props.left!.fraction * 100, 3)}%` }} />
                     </div>
                 </Show>
+                <SensitiveVeil item={props.item} />
             </div>
             <div class="continue-name">{words().title}</div>
-            <div class="card-facts">{facts()}</div>
+            <div class="card-facts" ref={(el) => fitFacts(el, facts, () => leastFirst(props.item))} />
         </A>
     )
 }

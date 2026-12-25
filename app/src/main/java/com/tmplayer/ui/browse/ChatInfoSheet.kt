@@ -1,5 +1,8 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.TmButtonGlyph
+import com.tmplayer.ui.openWeb
+import com.tmplayer.ui.theme.DOT_SEPARATOR
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -121,13 +124,12 @@ private fun JoinChatButton(info: ChatInfo?) {
 }
 
 /**
- * Opens [link] in whatever handles it (Telegram, or a browser). A phone with neither, or one that
- * refuses, says so instead of crashing the app on the press. True when something opened.
+ * Opens [link], which came from a chat or a message, in whatever handles it (Telegram, or a
+ * browser), never in a tab over the app. A phone with neither, or one that refuses, says so
+ * instead of crashing the app on the press. True when something opened.
  */
 internal fun openLink(context: Context, link: String): Boolean =
-    runCatching {
-        context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }.onFailure { showMessage(context, L.gridNoAppOpens, ToastKind.Error, byPress = true) }.isSuccess
+    openWeb(context, link, outside = true).also { if (!it) showMessage(context, L.gridNoAppOpens, ToastKind.Error, byPress = true) }
 
 /** The rest could not be loaded: said, with Try again, so a failure does not pass for a wait. */
 @Composable
@@ -135,7 +137,10 @@ private fun ChatInfoFailed(load: ChatInfoLoad) {
     if (!load.failed) return
     val s = LocalStrings.current
     Text(s.chatsInfoFailed, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, textAlign = TextAlign.Center)
-    com.tmplayer.ui.components.TmButton(onClick = load.retry) { Text(s.commonTryAgain) }
+    com.tmplayer.ui.components.TmButton(onClick = load.retry) {
+        TmButtonGlyph(TmIcons.Refresh)
+        Text(s.commonTryAgain)
+    }
 }
 
 @Composable
@@ -161,6 +166,7 @@ internal fun ChatInfoBody(info: ChatInfo?, title: String, photoFileId: Int, mini
             Modifier
                 .clip(RoundedCornerShape(12.dp))
                 // A thumb's 48 dp, though the words are shorter than that.
+                // no-press: a text link on a phone
                 .then(if (touch) Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = s.chatsInfoCopyUsername) { copy(context, "@$username", L.chatsInfoUsernameCopied) } else Modifier)
                 .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -200,7 +206,7 @@ internal fun ChatInfoBody(info: ChatInfo?, title: String, photoFileId: Int, mini
 private fun facts(info: ChatInfo): String? {
     val kind = info.summary.kind
     val count = info.memberCount?.let { if (kind == ChatKind.Channel) L.chatsInfoSubscribers(it) else L.chatsInfoMembers(it) }
-    return listOfNotNull(kind.label.takeIf { kind != ChatKind.Saved }, count).joinToString("  ·  ").ifBlank { null }
+    return listOfNotNull(kind.label.takeIf { kind != ChatKind.Saved }, count).joinToString(DOT_SEPARATOR).ifBlank { null }
 }
 
 private fun copy(context: Context, text: String, said: String) {

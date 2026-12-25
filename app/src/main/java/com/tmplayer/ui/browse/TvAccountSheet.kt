@@ -1,13 +1,16 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.theme.DOT_SEPARATOR
+import androidx.compose.animation.ExitTransition
+import com.tmplayer.ui.components.tvPressScale
+import com.tmplayer.data.Effects
+import com.tmplayer.ui.components.EdgeStep
+import com.tmplayer.ui.theme.rememberMotion
 import android.view.WindowManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -15,6 +18,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -36,7 +40,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,9 +82,6 @@ import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.Tv
 import com.tmplayer.ui.theme.focusRingOnTv
-import com.tmplayer.ui.theme.rememberReducedMotion
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /** Test tags of the television's account sheet, its rows (`tv-account-row-<id>`) and its version. */
 internal const val TV_ACCOUNT_SHEET_TAG = "tv-account-sheet"
@@ -95,9 +95,9 @@ internal val TV_SHEET_PAD_START = 24.dp
 private val ROW_PAD = 20.dp
 private val ICON_COLUMN = 28.dp
 private val ICON_GAP = 16.dp
+/** The version pill's own side padding on a television ([com.tmplayer.ui.components.VersionMark]). */
+private val VERSION_PAD = 18.dp
 private val HEADER_PICTURE = 56.dp
-private const val SHEET_IN_MS = 200
-private const val SHEET_OUT_MS = 150
 private const val SCRIM_ALPHA = 0.6f
 
 /** The sheet's width: 440 dp on a 960 dp screen, growing with it, never under 400 nor over 520. */
@@ -105,18 +105,20 @@ internal fun tvSheetWidth(screen: Dp): Dp = (screen * 0.4583f).coerceIn(400.dp, 
 
 /**
  * The account menu on a television (user, 2026-11-25): a sheet down the right edge, in place of the
- * centred modal. A dim over the rest of the screen, the sheet sliding in from the right in 200 ms and
- * out in 150 ms (at once with reduced motion), inside the safe area on top, bottom and right. It is a
- * window of its own, so nothing behind it takes the remote.
+ * centred modal. A dim over the rest of the screen, the sheet sliding in from the right
+ * ([Motion.Role.Part]; it fades below Full and on a weak television), inside the safe area on top,
+ * bottom and right. It goes by the system's fade of its window, so the remote is back on the picture
+ * on the first frame. It is a window of its own, so nothing behind it takes the remote.
  *
  * One column the remote walks with Up and Down, stopping at its two ends (no wrap): the header (the
  * picture, the name, the @username; not a stop), then Favourites, History and Watch later, then
  * Settings, Switch or add account (Add account with one profile), Refresh where the page has one and
- * the update when there is one, then the version, the app's tile and "v1.28.7", which opens About.
+ * the update when there is one, then, at the foot, the version alone (the app's tile and "v1.28.7", which opens About).
  * The viewing counts ride on the rows they belong to. Sign out is in Settings, Account, behind the
  * Settings PIN. The first row has the focus on open; Back or Menu close it and the caller puts the
- * remote back on the picture. The focus look is the shared one ([focusRingOnTv] and the focus fill);
- * a long column (a large display size) scrolls under the focus with a fade at the cut edge.
+ * remote back on the picture. There is no Close (user, 2026-12-24): a plain menu, unlike the player's
+ * panels and the phone's sheets, which keep theirs. The focus look is the shared one ([focusRingOnTv] and the focus fill);
+ * rows that do not all fit scroll under the focus with a fade at the cut edge, above a foot that stays.
  */
 @Composable
 internal fun TvAccountSheet(
@@ -141,25 +143,17 @@ internal fun TvAccountSheet(
     /** The standing sync status as a sentence, a row after Settings that opens the sync switch; null for none. */
     syncNote: String? = null,
     onSyncNote: (() -> Unit)? = null,
+    /** "Your lists" (M10), a row after Settings; null leaves it out. */
+    onLists: (() -> Unit)? = null,
 ) {
     val s = LocalStrings.current
-    val reduced = rememberReducedMotion() || Motion.reduced
-    val scope = rememberCoroutineScope()
+    val motion = rememberMotion()
+    val weak = Motion.cheap(Motion.Role.Part)
     var shown by remember { mutableStateOf(false) }
     var closing by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { shown = true }
-    // Out first, then gone: the sheet leaves in 150 ms and the caller's state follows.
-    val close: () -> Unit = {
-        if (!closing) {
-            closing = true
-            shown = false
-            scope.launch {
-                if (!reduced) delay(SHEET_OUT_MS.toLong())
-                onDismiss()
-            }
-        }
-    }
-    // A row ends the sheet at once: what it opens is the caller's, and the sheet need not play out.
+    // Gone at once, so the caller and the remote are back on the first frame; the window fades behind them.
+    val close: () -> Unit = { if (!closing) { closing = true; onDismiss() } }
     val go: (() -> Unit) -> () -> Unit = { action -> { if (!closing) { closing = true; onDismiss(); action() } } }
 
     Dialog(
@@ -169,23 +163,24 @@ internal fun TvAccountSheet(
         val view = LocalView.current
         val window = (view.parent as? DialogWindowProvider)?.window
         // The scrim is the sheet's own, so it fades with it; the window's dim is off.
-        SideEffect { window?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND) }
+        SideEffect {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            window?.setWindowAnimations(if (motion == Effects.Off || weak) 0 else com.tmplayer.R.style.TmWindowOut)
+        }
         CompositionLocalProvider(LocalOnFloating provides true) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val width = tvSheetWidth(maxWidth)
                 val first = remember { FocusRequester() }
-                AnimatedVisibility(
-                    visible = shown,
-                    enter = if (reduced) fadeIn(tween(0)) else fadeIn(tween(SHEET_IN_MS)),
-                    exit = if (reduced) fadeOut(tween(0)) else fadeOut(tween(SHEET_OUT_MS)),
-                ) {
+                val slides = motion == Effects.Full && !weak
+                val fades = fadeIn(Motion.enter(if (weak) Motion.Role.Fade else Motion.Role.Part, motion))
+                AnimatedVisibility(visible = shown, enter = fades, exit = ExitTransition.None) {
                     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = SCRIM_ALPHA)))
                 }
                 AnimatedVisibility(
                     visible = shown,
                     modifier = Modifier.align(Alignment.CenterEnd),
-                    enter = if (reduced) fadeIn(tween(0)) else slideInHorizontally(tween(SHEET_IN_MS)) { it },
-                    exit = if (reduced) fadeOut(tween(0)) else slideOutHorizontally(tween(SHEET_OUT_MS)) { it },
+                    enter = if (slides) slideInHorizontally(Motion.enter(Motion.Role.Part, motion)) { it } else fades,
+                    exit = ExitTransition.None,
                 ) {
                     SheetPanel(
                         width = width,
@@ -204,6 +199,7 @@ internal fun TvAccountSheet(
                         onWatchLater = go(onWatchLater),
                         onSettings = go(onSettings),
                         onSwitchOrAdd = onSwitchOrAdd?.let(go),
+                        onLists = onLists?.let(go),
                         onRefresh = onRefresh?.let(go),
                         onUpdate = go(onUpdate),
                         onAbout = go(onAbout),
@@ -244,6 +240,7 @@ internal fun SheetPanel(
     title: String,
     syncNote: String? = null,
     onSyncNote: (() -> Unit)? = null,
+    onLists: (() -> Unit)? = null,
 ) {
     val s = LocalStrings.current
     val scroll = rememberScrollState()
@@ -252,7 +249,7 @@ internal fun SheetPanel(
     val historyNotes = listOfNotNull(
         watchingCount.takeIf { it > 0 }?.let { s.navTileWatching(formatter.number(it)) },
         watchedCount.takeIf { it > 0 }?.let { s.navTileWatched(formatter.number(it)) },
-    ).joinToString("  ·  ").takeIf { it.isNotEmpty() }
+    ).joinToString(DOT_SEPARATOR).takeIf { it.isNotEmpty() }
     Box(
         Modifier
             .width(width)
@@ -294,62 +291,71 @@ internal fun SheetPanel(
                 }
             }
             Spacer(Modifier.height(8.dp))
+            // The rows alone scroll, under the fades; the foot below them is always in view.
             Box(Modifier.weight(1f, fill = false)) {
-                Column(
-                    Modifier
-                        .verticalScroll(scroll)
-                        .padding(vertical = Tv.FocusClearance),
-                    verticalArrangement = Arrangement.spacedBy(TV_SHEET_ROW_GAP),
-                ) {
-                    SheetRow("favourites", TmIcons.StarOutline, s.browseTabFavourites, favouriteCount.takeIf { it > 0 }?.let { s.navTileStarred(formatter.number(it)) }, onFavourites, Modifier.focusRequester(first), isFirst = true)
-                    SheetRow("history", TmIcons.History, s.browseTabHistory, historyNotes, onHistory)
-                    SheetRow("watch-later", TmIcons.Clock, s.browseTabWatchLater, null, onWatchLater)
-                    Divider()
-                    SheetRow("settings", TmIcons.Settings, s.navSettings, null, onSettings)
-                    // The sync that stands (stopped, needs you): once its pill has left the bar, this row is where it lives.
-                    if (syncNote != null && onSyncNote != null) {
-                        SheetRow("sync", TmIcons.Warning, syncNote, null, onSyncNote, ink = Tone.caution, labelLines = 2)
-                    }
-                    if (onSwitchOrAdd != null) {
-                        SheetRow("switch", TmIcons.Person, if (several) s.profilesSwitchOrAdd else s.profilesAdd, null, onSwitchOrAdd)
-                    }
-                    if (onRefresh != null) SheetRow("refresh", TmIcons.Refresh, s.commonRefresh, null, onRefresh)
-                    if (updateVersion != null) {
-                        // The one row that is news, in amber: the update window is a press away, as on the phone's version row.
-                        SheetRow("update", TmIcons.Refresh, s.navUpdate, updateVersion, onUpdate, ink = Tone.caution)
-                    }
-                    Divider()
-                    // The version: the app's tile and "v1.28.7"; OK opens About. The last stop, which Down stops at.
-                    Box(
+                EdgeStep(start = FADE, end = FADE, column = scroll) {
+                    Column(
                         Modifier
-                            .fillMaxWidth()
-                            .onPreviewKeyEvent { event ->
-                                if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) true else false
-                            }
-                            .testTag(TV_ACCOUNT_VERSION_TAG),
+                            .verticalScroll(scroll)
+                            .padding(vertical = Tv.FocusClearance),
+                        verticalArrangement = Arrangement.spacedBy(TV_SHEET_ROW_GAP),
                     ) {
-                        com.tmplayer.ui.components.VersionMark(
-                            info = com.tmplayer.ui.components.rememberVersionInfo(),
-                            tv = true,
-                            onClick = onAbout,
-                            onClickLabel = s.settingsAbout,
-                        )
+                        SheetRow("favourites", TmIcons.StarOutline, s.browseTabFavourites, favouriteCount.takeIf { it > 0 }?.let { s.navTileStarred(formatter.number(it)) }, onFavourites, Modifier.focusRequester(first), isFirst = true)
+                        SheetRow("history", TmIcons.History, s.browseTabHistory, historyNotes, onHistory)
+                        SheetRow("watch-later", TmIcons.Clock, s.browseTabWatchLater, null, onWatchLater)
+                        Divider()
+                        SheetRow("settings", TmIcons.Settings, s.navSettings, null, onSettings)
+                        // The sync that stands (stopped, needs you): once its pill has left the bar, this row is where it lives.
+                        if (syncNote != null && onSyncNote != null) {
+                            SheetRow("sync", TmIcons.Warning, syncNote, null, onSyncNote, ink = Tone.caution, labelLines = 2)
+                        }
+                        // After Settings, which stays three presses from the entry (the checklist's reach rule).
+                        if (onLists != null) SheetRow("lists", TmIcons.List, s.listsOpen, null, onLists)
+                        if (onSwitchOrAdd != null) {
+                            SheetRow("switch", if (several) TmIcons.Person else TmIcons.PersonAdd, if (several) s.profilesSwitchOrAdd else s.profilesAdd, null, onSwitchOrAdd)
+                        }
+                        if (onRefresh != null) SheetRow("refresh", TmIcons.Refresh, s.commonRefresh, null, onRefresh)
+                        if (updateVersion != null) {
+                            // The one row that is news, in amber: the update window is a press away, as on the phone's version row.
+                            SheetRow("update", TmIcons.Refresh, s.navUpdate, updateVersion, onUpdate, ink = Tone.caution)
+                        }
                     }
                 }
                 // A fade where a long column is cut, top and bottom, only while there is more that way.
                 if (scroll.canScrollBackward) Fade(Modifier.align(Alignment.TopCenter), fill, down = true)
                 if (scroll.canScrollForward) Fade(Modifier.align(Alignment.BottomCenter), fill, down = false)
             }
+            Divider()
+            // The foot is the version alone (opens About), at the start, its icon in line with the rows'
+            // icons; the last stop, which Down stops at. No Close here: Back and Menu close the sheet.
+            Box(
+                Modifier
+                    .padding(start = ROW_PAD - VERSION_PAD)
+                    // As wide as the mark itself, which would otherwise centre in the whole line.
+                    .width(IntrinsicSize.Max)
+                    .onPreviewKeyEvent { it.type == KeyEventType.KeyDown && it.key == Key.DirectionDown }
+                    .testTag(TV_ACCOUNT_VERSION_TAG),
+            ) {
+                com.tmplayer.ui.components.VersionMark(
+                    info = com.tmplayer.ui.components.rememberVersionInfo(),
+                    tv = true,
+                    onClick = onAbout,
+                    onClickLabel = s.settingsAbout,
+                )
+            }
         }
     }
 }
+
+/** How deep the rows fade where they are cut; a focused row is stepped clear of it. */
+private val FADE = 24.dp
 
 @Composable
 private fun Fade(modifier: Modifier, ground: Color, down: Boolean) {
     Box(
         modifier
             .fillMaxWidth()
-            .height(24.dp)
+            .height(FADE)
             .background(
                 Brush.verticalGradient(
                     if (down) listOf(ground, ground.copy(alpha = 0f)) else listOf(ground.copy(alpha = 0f), ground),
@@ -393,7 +399,7 @@ private fun SheetRow(
     }
     val focused by interactions.collectIsFocusedAsState()
     val shape = RoundedCornerShape(Corner.Medium)
-    val background by animateColorAsState(if (focused) Tone.focusFill else Color.Transparent, Motion.standard(Motion.Fast), label = "tvAccountRow")
+    val background by animateColorAsState(if (focused) Tone.focusFill else Color.Transparent, Motion.enter(Motion.Role.Focus, rememberMotion()), label = "tvAccountRow")
     val foreground = if (focused) Tone.onFocusFill else ink
     val muted = if (focused) Tone.onFocusFill else Tone.muted
     Row(
@@ -401,6 +407,7 @@ private fun SheetRow(
             .fillMaxWidth()
             .height(TV_SHEET_ROW)
             .focusRequester(own)
+            .tvPressScale(interactions)
             .clip(shape)
             .background(background)
             .focusRingOnTv(focused, shape)
@@ -418,9 +425,9 @@ private fun SheetRow(
             Icon(icon, contentDescription = null, tint = foreground, modifier = Modifier.size(ICON_COLUMN))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-            Text(label, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp, lineHeight = if (labelLines > 1) 22.sp else 24.sp), color = foreground, maxLines = labelLines, overflow = TextOverflow.Ellipsis)
+            Text(label, style = MaterialTheme.typography.titleMedium.copy(lineHeight = if (labelLines > 1) 22.sp else 24.sp), color = foreground, maxLines = labelLines, overflow = TextOverflow.Ellipsis) // size-ok: two lines fit the row's height
             if (sub != null) {
-                Text(sub, style = MaterialTheme.typography.bodySmall.copy(fontSize = 14.sp, lineHeight = 18.sp), color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(sub, style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

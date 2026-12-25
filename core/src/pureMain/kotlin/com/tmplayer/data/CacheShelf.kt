@@ -10,10 +10,11 @@ import com.tmplayer.player.LowStorageWindow
  * A video the viewer ticked and asked for by name is a download. It is theirs, it stays until they
  * delete it, and nothing here ever takes one away.
  *
- * A video that landed only because somebody pressed Play is the cache. There is one of it. Playing
- * something else replaces it, on a television and on a phone alike, because a copy of last night's
- * video that nobody asked to keep is a gigabyte of somebody's device spent on nothing. It is not a
- * number the viewer can raise: every value above one is a way to fill your own disk by accident.
+ * A video that landed only because somebody pressed Play is the cache. On a television there is one
+ * of it: playing something else replaces it, because a copy of last night's video that nobody asked
+ * to keep is a gigabyte of a small disk spent on nothing. A phone with room to spare keeps the last
+ * few ([recentCap]), so a video left half way is still there after another; a full one keeps one.
+ * It is not a number the viewer can raise.
  *
  * Two things can force a deletion: the cache holding a different video, and the disk being full.
  * Both are answered before a single byte is fetched, so the viewer is told the video will not fit
@@ -45,6 +46,17 @@ object CacheShelf {
         val leavingRoom = totalBytes - RESERVED_FOR_THE_DEVICE
         return minOf(MAX_CEILING_BYTES, share, leavingRoom).coerceAtLeast(MIN_CEILING_BYTES)
     }
+
+    /**
+     * What the recently played videos may take on a phone: half of [ceiling], and only while
+     * [RECENT_LEAVES_FREE] stays free beside them. 0 or less: no room to spare, one video is kept.
+     * [heldBytes] is what they take now, which is room as well.
+     */
+    fun recentCap(totalBytes: Long, freeBytes: Long, heldBytes: Long): Long =
+        minOf(ceiling(totalBytes) / 2, freeBytes + heldBytes - RECENT_LEAVES_FREE)
+
+    /** Free space the recently played videos never eat into. */
+    const val RECENT_LEAVES_FREE = 5L * 1024 * 1024 * 1024
 
     /** What the app keeps at most, on a device with room to spare: a couple of videos. */
     const val MAX_CEILING_BYTES = 4L * 1024 * 1024 * 1024

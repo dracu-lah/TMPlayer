@@ -1,5 +1,11 @@
 package com.tmplayer.ui.settings
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import com.tmplayer.data.DeviceForm
+import com.tmplayer.ui.components.SkeletonBox
+import com.tmplayer.ui.components.skeletonSemantics
+import com.tmplayer.ui.components.rememberShimmer
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -39,7 +45,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.ChannelOption
 import com.tmplayer.data.ChooseResult
-import com.tmplayer.data.DeviceForm
 import com.tmplayer.data.ResumeSync
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.SyncChannelBlock
@@ -292,10 +297,13 @@ fun SyncChannelContent(state: SyncChannelUiState, actions: SyncChannelActions, m
                 }
             }
 
+            // The choices are buttons: their shapes stand where they will, under the title.
             if (state.loadingOptions) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    IndeterminateSpinner(Modifier.size(20.dp), strokeWidth = 2.dp, color = Tone.accent)
-                    Text(s.syncchannelChooseLoading, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
+                val shimmer = rememberShimmer()
+                val height = if (deviceForm() == DeviceForm.Phone) 48.dp else 40.dp
+                Column(Modifier.skeletonSemantics(s.syncchannelChooseLoading), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(s.syncchannelChooseTitle, style = MaterialTheme.typography.titleMedium, color = Tone.text)
+                    repeat(3) { SkeletonBox(shimmer, Modifier.width(220.dp).height(height), CircleShape) }
                 }
             }
             state.options?.let { options ->

@@ -55,7 +55,7 @@ class BackgroundChecks : JobService() {
 
     override fun onStartJob(params: JobParameters): Boolean {
         running = scope.launch {
-            runCatching {
+            runCatchingCancellable {
                 when (params.jobId) {
                     JOB_NEW_VIDEOS -> checkChats(applicationContext)
                     JOB_SPONSOR -> {
@@ -209,7 +209,8 @@ class BackgroundChecks : JobService() {
                 if (ProfileUnlock.hiddenNow() && Accounts.active.pin != null) return@withContext
                 // The kids lock and the chats the viewer added (HX27): no alert comes from a chat
                 // they never added.
-                val allowed = ChatGate.awaitBrowsing()
+                // Unread in time: no pass at all, or the alerts would forget what they had seen.
+                val allowed = (ChatGate.readBrowsing() ?: return@withContext).chats
                 if (newVideos) {
                     val alert = NewVideoAlerts.check(session.client, settings, allowed)
                     // With the app on screen the lists already show what came in.
@@ -243,7 +244,7 @@ class BackgroundChecks : JobService() {
          */
         suspend fun checkUpdate(context: Context) {
             if (App.inFront) return
-            if (runCatching { AutoUpdater.runIfDue(context) }.getOrDefault(false)) return
+            if (runCatchingCancellable { AutoUpdater.runIfDue(context) }.getOrDefault(false)) return
             if (!AppNotices.allowed(context, Notice.UpdateReady)) return
             val release = UpdateAlerts.check(SettingsStore(context)) { App.inFront } ?: return
             AppNotices.postUpdate(context, release)

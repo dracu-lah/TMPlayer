@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.tvPressScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -107,7 +108,7 @@ internal object SeriesGuideRows {
 
     /** Whether [full] lists anything the chats lack: a season, or episodes of a season held in part. */
     fun hasGaps(full: List<EpisodeGuide.Season>?): Boolean =
-        full != null && full.any { it.state != EpisodeGuide.State.InChat || (it.total != null && it.inChat < it.total!!) }
+        full != null && full.any { it.state != EpisodeGuide.State.InChat || it.total?.let { total -> it.inChat < total } == true }
 
     /** The season to show: [wanted] when the picker lists it, else the first the chats hold. */
     fun shownNumber(wanted: Int, series: Series, stops: List<EpisodeGuide.Season>): Int =
@@ -204,7 +205,7 @@ fun GapRow(
             }
             .then(
                 if (onClick != null) {
-                    Modifier.clickable(
+                    Modifier.tvPressScale(interactions).clickable(
                         interactionSource = interactions,
                         indication = if (tv) null else androidx.compose.foundation.LocalIndication.current,
                         onClick = onClick,
@@ -315,6 +316,7 @@ internal fun PackRow(
         modifier
             .fillMaxWidth()
             .heightIn(min = if (tv || large) 72.dp else 64.dp)
+            .tvPressScale(interactions)
             .clip(shape)
             .background(if (focused) Tone.focusFill else Tone.surface)
             .border(1.dp, if (focused) Color.Transparent else Tone.buttonEdge, shape)

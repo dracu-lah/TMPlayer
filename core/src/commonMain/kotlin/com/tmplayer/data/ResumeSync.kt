@@ -5,6 +5,8 @@ import com.tmplayer.platform.Background
 import com.tmplayer.platform.Logger
 import dev.g000sha256.tdl.TdlClient
 import dev.g000sha256.tdl.TdlResult
+import dev.g000sha256.tdl.dto.ChatListArchive
+import dev.g000sha256.tdl.dto.ChatListMain
 import dev.g000sha256.tdl.dto.FormattedText
 import dev.g000sha256.tdl.dto.InputDocument
 import dev.g000sha256.tdl.dto.InputFileLocal
@@ -12,19 +14,28 @@ import dev.g000sha256.tdl.dto.InputMessageDocument
 import dev.g000sha256.tdl.dto.InputMessageText
 import dev.g000sha256.tdl.dto.LinkPreviewOptions
 import dev.g000sha256.tdl.dto.Message
+import dev.g000sha256.tdl.dto.MessageContent
 import dev.g000sha256.tdl.dto.MessageDocument
 import dev.g000sha256.tdl.dto.MessageSendOptions
 import dev.g000sha256.tdl.dto.MessageText
 import dev.g000sha256.tdl.dto.SearchMessagesFilterDocument
+import kotlin.io.encoding.ExperimentalEncodingApi
+import kotlin.io.encoding.Base64
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -47,8 +58,9 @@ import kotlin.random.Random
  * TMPlayer wrote, is left alone and this device's lists are kept.
  *
  * It runs at start ([syncSoon]), when a video opens ([pullFor], briefly, never holding playback)
- * and a little after the player saves a place ([pushSoon]), at most once in [MIN_INTERVAL_MS] on
- * its own, and with Save mobile data on not over a metered line unless the viewer asks ("Sync
+ * and soon after anything the file holds changed ([SyncWatch], [pushSoon]; how far apart is
+ * [SyncScheduler]'s), also when the app is back in front or Telegram says another device wrote the file
+ * ([SyncEars]), and with Save mobile data on not over a metered line unless the viewer asks ("Sync
  * now"). Every call that meets a FLOOD_WAIT waits it out itself, up to [MAX_FLOOD_WAIT_S], a few
  * times, then gives up for this run. A run that did not go through is tried again by itself
  * ([SyncRetry], T11): after a growing wait with jitter, never before a flood wait ends, and at once
@@ -63,6 +75,9 @@ import kotlin.random.Random
 object ResumeSync {
 
     private val lock = Mutex()
+
+    /** Runs [block] while no sync does, so what it reads of the last one is settled ([HistoryEdits.undo]). */
+    internal suspend fun <T> betweenRuns(block: suspend () -> T): T = lock.withLock { block() }
     /** When each profile's sync last ran in this process (HX88): one profile's run never makes another wait. */
     private val lastAutoAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
@@ -165,8 +180,8 @@ object ResumeSync {
 
     /**
      * A sync in the background, soon: after sign in, at start, and when a list changed. [afterMs]
-     * 0 is the viewer's own "turn on": at once. The rest is [SyncScheduler]'s: at most once in
-     * [MIN_INTERVAL_MS], and nothing in the background on a low end device.
+     * 0 is the viewer's own "turn on": at once. The rest is [SyncScheduler]'s: the gap between
+     * writes, and nothing in the background on a low end device.
      */
     fun syncSoon(settings: SettingsStore, afterMs: Long = START_DELAY_MS) =
         scheduler(settings).ask(if (afterMs <= 0) SyncScheduler.Why.TurnedOn else SyncScheduler.Why.Start)
@@ -181,6 +196,98 @@ object ResumeSync {
     fun setForeground(visible: Boolean) {
         foreground = visible
         if (visible) scheduler?.foregrounded()
+    }
+
+    /** A player opened: nothing heard or asked on return is read while one is up. */
+    fun playerOpened() {
+        players.incrementAndGet()
+    }
+
+    /** A player closed. */
+    fun playerClosed() {
+        if (players.updateAndGet { (it - 1).coerceAtLeast(0) } == 0) scheduler?.playbackEnded()
+    }
+
+    private val players = java.util.concurrent.atomic.AtomicInteger()
+
+    @Volatile private var ears: SyncEars? = null
+
+    /** The file as last read or written, and the profile it was: what [SyncWatch] compares with. */
+    @Volatile private var lastFile: Pair<String, SyncDocument>? = null
+
+    /** Until when a change noticed is taken for one that another device's file brought. */
+    @Volatile private var echoUntil = 0L
+
+    /**
+     * While sync is on, the open session's edits and new posts go to [SyncEars], which picks out the
+     * sync chat's. Nothing is read or asked of Telegram here; updates arrive by themselves.
+     */
+    private fun listen(settings: SettingsStore, scheduler: SyncScheduler) {
+        val heard = SyncEars(
+            clock = System::currentTimeMillis,
+            syncChat = { settings.syncFileChatNow().takeIf { it != 0L } ?: Td.myId() },
+            fileMessage = { settings.resumeSyncFileNow() },
+            afterRun = { lock.withLock { } },
+            ask = scheduler::hear,
+        )
+        ears = heard
+        Background.scope.launch {
+            combine(Td.sessions, settings.resumeSync) { session, on -> session.takeIf { on } }
+                .distinctUntilChanged()
+                .collectLatest { session ->
+                    val td = session?.client ?: return@collectLatest
+                    // A scope of its own, so both collectors end with the session or the switch.
+                    coroutineScope {
+                        launch { watch(settings, scheduler) }
+                        // Each on its own: one waiting for a run under way holds no other update up.
+                        fun note(chatId: Long, messageId: Long, content: MessageContent) {
+                            launch { val _ = runCatching { heard.heard(chatId, messageId, content) } }
+                        }
+                        launch { td.messageContentUpdates.collect { note(it.chatId, it.messageId, it.newContent) } }
+                        launch {
+                            td.newMessageUpdates.collect {
+                                val message = it.message
+                                // This device's own send is still pending; a forwarded copy is not the file.
+                                if (message.sendingState == null && message.forwardInfo == null && SyncEars.isSyncFile(message.content)) {
+                                    note(message.chatId, message.id, message.content)
+                                }
+                            }
+                        }
+                    }
+                }
+        }
+    }
+
+    private suspend fun watch(settings: SettingsStore, scheduler: SyncScheduler) {
+        val watched = watchedStore ?: return
+        val bookmarks = bookmarkStore
+
+        // As a run collects it; [file] dates what the file already has.
+        suspend fun collect(base: SyncBase, file: SyncDocument?, now: Long) = SyncDocuments.collect(
+            settings = settings.rawEntries(),
+            watched = watched.rawEntries(),
+            base = base,
+            remoteFavourites = file?.favourites.orEmpty(),
+            account = file?.account ?: 0L,
+            now = now,
+            appVersion = appVersion,
+            bookmarks = bookmarks?.rawEntries().orEmpty(),
+            remoteResume = file?.resume.orEmpty(),
+            deviceName = deviceName,
+        )
+        SyncWatch(
+            playing = { players.get() > 0 },
+            local = { collect(SyncBase(), null, FIXED_NOW) },
+            covered = {
+                lock.withLock { }
+                val file = lastFile?.takeIf { it.first == Accounts.stamp.folder.orEmpty() }?.second
+                val now = System.currentTimeMillis()
+                file != null && sameLists(file, SyncDocuments.merge(file, collect(settings.resumeSyncBaseNow(), file, now), now))
+            },
+            ask = {
+                scheduler.ask(if (System.currentTimeMillis() < echoUntil) SyncScheduler.Why.Followed else SyncScheduler.Why.Settled)
+            },
+        ).watch(merge(settings.changes, watched.changes, bookmarks?.changes ?: emptyFlow()))
     }
 
     /** How long a sync waits for Telegram's line before it says "waiting for a connection"; a test shortens it. */
@@ -199,16 +306,30 @@ object ResumeSync {
             lastRunAt = { lastAutoAtNow() },
             // After a failure (T11): the back off, and a flood wait Telegram asked for, before any run nobody pressed for.
             holdUntil = { why -> SyncRetry.holdUntil(storedStatus(settings), forStart = why == SyncScheduler.Why.Start) },
+            playing = { players.get() > 0 },
             // As the profile open when the run starts (HX88): when it ran is that profile's, kept
             // here and in its store, or nowhere once another profile is open.
             job = { why ->
                 val owner = Accounts.stamp
                 withContext(AccountOwner(owner)) {
-                    val ran = sync(settings, manual = why == SyncScheduler.Why.Manual) != Outcome.Off
-                    if (ran) {
+                    val echo = why == SyncScheduler.Why.Heard
+                    // Both answer another device's write, so both keep to the echo's budget.
+                    val answering = echo || why == SyncScheduler.Why.Followed
+                    val push = !answering || ears?.mayWrite() != false
+                    val outcome = sync(settings, push = push, manual = why == SyncScheduler.Why.Manual)
+                    if (answering) echoUntil = System.currentTimeMillis() + ECHO_NOTICE_MS
+                    if (answering && (outcome as? Outcome.Done)?.wrote == true) ears?.echoWrote()
+                    if (stretchesGap(outcome)) scheduler?.wrote()
+                    // The viewer's own change may be what was noticed: held back here, it still goes out at the next gap.
+                    if (why == SyncScheduler.Why.Followed && !push && outcome is Outcome.Done && ears?.owePush() == true) {
+                        scheduler?.ask(SyncScheduler.Why.Settled)
+                    }
+                    val ran = outcome != Outcome.Off
+                    // A heard read leaves the write schedule where it was (EG2-1).
+                    if (ran && !echo) {
                         val now = System.currentTimeMillis()
                         lastAutoAt[owner.folder.orEmpty()] = now
-                        val _ = runCatching { settings.setResumeSyncWroteAt(now) }
+                        val _ = runCatchingCancellable { settings.setResumeSyncWroteAt(now) }.logFailure("ResumeSync", "setResumeSyncWroteAt")
                     }
                     ran
                 }
@@ -220,7 +341,7 @@ object ResumeSync {
             fun load() {
                 val owner = Accounts.stamp
                 Background.scope.launch(AccountOwner(owner)) {
-                    val stored = runCatching { settings.resumeSyncWroteAtNow() }.getOrDefault(0L)
+                    val stored = runCatchingCancellable { settings.resumeSyncWroteAtNow() }.getOrDefault(0L)
                     val key = owner.folder.orEmpty()
                     lastAutoAt[key] = maxOf(lastAutoAt[key] ?: 0L, stored)
                     // How the last run ended, in the log of this run too: a report sent days later still says why.
@@ -229,6 +350,7 @@ object ResumeSync {
             }
             load()
             Accounts.onSwitch { load() }
+            listen(settings, it)
         }
     }
 
@@ -238,14 +360,14 @@ object ResumeSync {
      * never blocks playback.
      */
     suspend fun pullFor(settings: SettingsStore) {
-        if (!runCatching { settings.resumeSyncNow() }.getOrDefault(false)) return
+        if (!runCatchingCancellable { settings.resumeSyncNow() }.getOrDefault(false)) return
         val now = System.currentTimeMillis()
         // Waiting out a failure or a flood wait: the player does not knock on Telegram meanwhile.
         if (SyncRetry.holdUntil(storedStatus(settings), forStart = false) > now) return
         if (now - lastPullAt < MIN_PULL_INTERVAL_MS) return
         lastPullAt = now
         // runCatching goes outside the timeout: inside it would swallow the timeout's own cancellation.
-        val _ = runCatching { withTimeoutOrNull(PULL_TIMEOUT_MS) { sync(settings, push = false) } }
+        val _ = runCatchingCancellable { withTimeoutOrNull(PULL_TIMEOUT_MS) { sync(settings, push = false) } }.logFailure("ResumeSync", "withTimeoutOrNull")
     }
 
     /**
@@ -288,7 +410,7 @@ object ResumeSync {
                     val raw = if (ran is Outcome.Failed && ran.floodWaitS <= 0 && floodSeen > 0) ran.copy(floodWaitS = floodSeen) else ran
                     val outcome = settle(raw, lineDown.get() || !Td.connected.value)
                     if (outcome != Outcome.Off) {
-                        val _ = runCatching {
+                        val _ = runCatchingCancellable {
                             val before = storedStatus(settings)
                             val status = SyncRetry.after(before, statusOf(outcome), floodWaitS = (outcome as? Outcome.Failed)?.floodWaitS ?: 0, random = Random.nextDouble())
                             // Only while sync is on (HX96), but "another account" is that run's own word that it turned sync off.
@@ -296,7 +418,7 @@ object ResumeSync {
                             if (status.kind != SyncStatus.Kind.Done || before?.kind != SyncStatus.Kind.Done) logStatus(if (manual) "manual" else "run", status)
                             // Sync now or Try again that failed is tried again by itself too (the scheduler's own runs already are).
                             if (status.retryAt > 0L) scheduler(settings).retryLater()
-                        }
+                        }.logFailure("ResumeSync", "setResumeSyncStatusIfOn")
                         if (OwnedSessions.mayAct(owner)) _tried.value = true
                     }
                     outcome
@@ -310,7 +432,7 @@ object ResumeSync {
 
     /** The status the last run stored, null before any or when it cannot be read. */
     private suspend fun storedStatus(settings: SettingsStore): SyncStatus? =
-        runCatching { settings.resumeSyncStatus.first() }.getOrNull()
+        runCatchingCancellable { settings.resumeSyncStatus.first() }.getOrNull()
 
     /**
      * One line per run that did not go through (and the first that did after one), so a report
@@ -354,6 +476,7 @@ object ResumeSync {
         lastSendAt = 0L
         lastSendChat = 0L
         healTried.clear()
+        ears?.reset()
         scheduler?.reset()
     }
 
@@ -386,8 +509,8 @@ object ResumeSync {
         Background.scope.launch(AccountOwner(owner)) {
             // Kept until a sync applies it (HX96 review): this one failing does not lose it, and the
             // question is not asked again while the file is the one it answered.
-            val asked = runCatching { settings.syncConflictNow() }.getOrNull()
-            runCatching { settings.setSyncConflictAnswer(SyncAnswer(choice, asked?.at ?: 0L, System.currentTimeMillis())) }
+            val asked = runCatchingCancellable { settings.syncConflictNow() }.getOrNull()
+            runCatchingCancellable { settings.setSyncConflictAnswer(SyncAnswer(choice, asked?.at ?: 0L, System.currentTimeMillis())) }
             conflictDeferred.remove(owner.folder.orEmpty())
             runCatching { sync(settings, manual = true, choice = choice) }
         }
@@ -417,7 +540,7 @@ object ResumeSync {
         // reads "Choose which lists to keep" and asks again at once ([SyncWords.action]).
         val owner = Accounts.stamp
         conflictDeferred += owner.folder.orEmpty()
-        Background.scope.launch(AccountOwner(owner)) { runCatching { settings.setSyncConflict(null) } }
+        Background.scope.launch(AccountOwner(owner)) { runCatchingCancellable { settings.setSyncConflict(null) } }
     }
 
     /**
@@ -434,10 +557,10 @@ object ResumeSync {
         withContext(Dispatchers.IO + AccountOwner(owner)) {
           current = currentCoroutineContext()[Job]
           try {
-            val known = runCatching { settings.resumeSyncFileNow() }.getOrDefault(0L)
-            val knownFileChat = runCatching { settings.syncFileChatNow() }.getOrDefault(0L)
-            val knownLegacy = runCatching { settings.resumeSyncMessageNow() }.getOrDefault(0L)
-            val choice = runCatching { settings.syncChannelNow() }.getOrNull()
+            val known = runCatchingCancellable { settings.resumeSyncFileNow() }.getOrDefault(0L)
+            val knownFileChat = runCatchingCancellable { settings.syncFileChatNow() }.getOrDefault(0L)
+            val knownLegacy = runCatchingCancellable { settings.resumeSyncMessageNow() }.getOrDefault(0L)
+            val choice = runCatchingCancellable { settings.syncChannelNow() }.getOrNull()
             settings.setResumeSync(false)
             settings.setSyncOldCopy("")
             val session = Td.sessionFor(owner) ?: return@withContext false
@@ -543,6 +666,7 @@ object ResumeSync {
             }
             if (newest > 0) return Outcome.TooNew(newest)
             if (unreadable && !replace) return Outcome.Unreadable
+            lastFile = runOwner.folder.orEmpty() to remote
             // The file as read, for telling whether the write below changes it.
             val read = remote
             // "Restore my lists from before" (HX96 review): the copy taken before a destructive answer
@@ -562,6 +686,7 @@ object ResumeSync {
                 appVersion = appVersion,
                 bookmarks = bookmarks?.rawEntries().orEmpty(),
                 remoteResume = remote.resume,
+                deviceName = deviceName,
             )
             // This device and the file disagree on the main things (HX96): nothing is taken in or
             // written until the viewer says which to keep. A question put off is asked again at the
@@ -575,7 +700,12 @@ object ResumeSync {
                 for (record in apply.resumeIn.sortedByDescending { it.updatedAt }) {
                     if (!budget.take()) break
                     val found = repository.lookupMedia(record.chatId, record.messageId) as? MessageLookup.Found ?: continue
-                    if (settings.importSyncedResume(record, found.item.fileId, found.item.title, chatTitle(record.chatId))) {
+                    val took = settings.importSyncedResume(
+                        record, found.item.fileId, found.item.title, chatTitle(record.chatId),
+                        fileName = found.item.fileName,
+                        caption = found.item.caption.lineSequence().firstOrNull().orEmpty(),
+                    )
+                    if (took) {
                         imported += ProgressKeys.of(record.chatId, record.messageId)
                     }
                 }
@@ -595,7 +725,7 @@ object ResumeSync {
             suspend fun pullWhileAsked() {
                 val (localSide, remoteSide) = SyncConflicts.pullOnly(local, remote)
                 val merged = SyncDocuments.merge(remoteSide, localSide, now)
-                takeIn(merged, SyncDocuments.apply(local, merged), withLists = false)
+                takeIn(merged, SyncDocuments.apply(SyncDocuments.clamped(local, now), merged), withLists = false)
             }
 
             // An answer kept from a try that did not go through stands while the file is the one it
@@ -636,8 +766,11 @@ object ResumeSync {
                 }
             }
             val (localSide, remoteSide) = SyncConflicts.resolve(answer ?: SyncChoice.Merge, local, remote, now)
+            // Taking the file's lists takes its places too, the ones removed here included.
+            if (answer == SyncChoice.TakeThere) settings.forgetResumeRemovals(remote.resume.map { ProgressKeys.of(it.chatId, it.messageId) })
             val (merged, cappedOut) = SyncDocuments.mergeCounting(remoteSide, localSide, now)
-            val apply = SyncDocuments.apply(local, merged)
+            // The local times compared are the clamped ones, as in the merge.
+            val apply = SyncDocuments.apply(SyncDocuments.clamped(local, now), merged)
             val imported = takeIn(merged, apply, withLists = true)
 
             // What changed here because of the file, and nothing else, until the push below goes
@@ -671,6 +804,7 @@ object ResumeSync {
                         )
                     }
                 }
+                lastFile = runOwner.folder.orEmpty() to encoded.doc
                 // Every other copy is in the file now: gone, so one message stays.
                 val extra = files.drop(1).map { it.id }
                 if (extra.isNotEmpty()) waited { td.deleteMessages(chat, extra.toLongArray(), true) }
@@ -703,6 +837,160 @@ object ResumeSync {
                 transient = e is java.io.IOException || transientError(e.message),
             )
         }
+    }
+
+    /** What one look found: whether there is a file to sync with, and the chats another device chose in it. */
+    class SyncPeek(val found: Boolean, val chats: SyncChats?) {
+        /** The answer as kept beside the card: the file's own format holding the chats alone; null with no file. */
+        @OptIn(ExperimentalEncodingApi::class)
+        fun encoded(): String? =
+            if (!found) null else Base64.encode(SyncDocuments.encode(SyncDocument(account = KEPT_ACCOUNT, chats = chats)).bytes)
+
+        companion object {
+            private const val KEPT_ACCOUNT = 1L
+
+            @OptIn(ExperimentalEncodingApi::class)
+            fun chatsOf(encoded: String): SyncChats? {
+                val bytes = runCatching { Base64.decode(encoded) }.getOrNull() ?: return null
+                return (SyncDocuments.decode(bytes, KEPT_ACCOUNT) as? SyncRead.Ok)?.doc?.chats?.takeIf { it.offers }
+            }
+        }
+    }
+
+    /** The choice of chats another device put in the file, for the offer at the chat question of a new one. */
+    suspend fun offeredChats(): SyncChats? = peek()?.chats
+
+    /** What [takeChats] did with the offer: took it whole, kept the present choice for want of some chats, or wrote nothing. */
+    enum class Took { All, SomeMissing, Nothing }
+
+    /**
+     * Takes another device's choice of chats, from Home's card: "All chats" as it is there, else its
+     * chats and folders beside whatever was picked here. A part of the offer is never taken in
+     * silence: when a chat cannot be loaded, even after the chat lists were, the present choice
+     * stays. Nothing is written while the kids lock holds.
+     */
+    suspend fun takeChats(settings: SettingsStore, offer: SyncChats): Took {
+        val owner = Accounts.stamp
+        return withContext(Dispatchers.IO + AccountOwner(owner)) {
+            if (settings.kidsLockedNow()) return@withContext Took.Nothing
+            val current = settings.addedChats.first()
+            val next = if (offer.all) {
+                current.copy(mode = AddedMode.All)
+            } else {
+                val td = Td.sessionFor(owner, connectWaitMs)?.client ?: return@withContext Took.SomeMissing
+                val theirs = resolveAll(
+                    offer.ids,
+                    chat = { id -> td.getChat(id).valueOrNull?.let { AddedChat(id, it.title) } },
+                    // True while this list has more to give: TDLib says "Not Found" at its end.
+                    loadMore = { archive -> td.loadChats(if (archive) ChatListArchive() else ChatListMain(), ChatListLoad.PAGE) is TdlResult.Success },
+                ) ?: return@withContext Took.SomeMissing
+                val follows = followAll(offer.folders, FolderBooks.book.value) ?: return@withContext Took.SomeMissing
+                if (theirs.isEmpty() && follows.isEmpty()) return@withContext Took.Nothing
+                val picked = current.mode == AddedMode.Picked
+                val ids = follows.mapTo(HashSet()) { it.id }
+                AddedChoice(
+                    mode = AddedMode.Picked,
+                    chats = ((if (picked) current.chats else emptyList()) + theirs).distinctBy { it.id },
+                    folders = current.folders.filter { it.id !in ids } + follows,
+                )
+            }
+            if (Accounts.stamp != owner) return@withContext Took.Nothing
+            settings.setAddedChoice(next)
+            Took.All
+        }
+    }
+
+    /** Every offered folder as this account can follow it; null when one cannot be (not read yet, renamed). */
+    internal fun followAll(offered: List<SyncFolder>, book: FolderBook): List<AddedFolder>? =
+        SyncDocuments.followable(offered, book).takeIf { follows -> offered.all { wanted -> follows.any { it.id == wanted.id } } }
+
+    /**
+     * Whether a run stretches the gap before the next, as a write does: the outcomes that stay until
+     * the viewer acts would else search and download again at every change.
+     */
+    internal fun stretchesGap(outcome: Outcome): Boolean = when (outcome) {
+        is Outcome.Done -> outcome.wrote
+        is Outcome.TooNew, Outcome.Choose, Outcome.Unreadable, Outcome.OtherAccount -> true
+        else -> false
+    }
+
+    /** The pages of one chat list asked for at most: past every account Telegram allows. */
+    private const val MAX_LOAD_PAGES = 100
+
+    /**
+     * Every one of [ids], loading the main list and then the archive while one is missing; null when
+     * some still cannot be read.
+     */
+    internal suspend fun resolveAll(ids: List<Long>, chat: suspend (Long) -> AddedChat?, loadMore: suspend (archive: Boolean) -> Boolean): List<AddedChat>? {
+        val got = HashMap<Long, AddedChat>()
+        suspend fun read() = ids.forEach { id -> if (id !in got) chat(id)?.let { got[id] = it } }
+        read()
+        for (archive in listOf(false, true)) {
+            var pages = 0
+            while (got.size < ids.distinct().size && pages++ < MAX_LOAD_PAGES) {
+                val more = loadMore(archive)
+                read()
+                if (!more) break
+            }
+        }
+        return ids.distinct().map { got[it] ?: return null }
+    }
+
+    /** True while the line is one the viewer pays for. */
+    fun onMeteredLine(): Boolean = connectivity?.metered?.value == true
+
+    /**
+     * Looks for the account's sync file, for the offers a new device makes before sync is on. Reads only: nothing is written, sync is not turned on, and the run lock is not held.
+     * Saved Messages only, since a new device does not know of a chosen channel. Null on anything
+     * that goes wrong before an answer; a newer or another account's file reads as no file. Nothing
+     * of it is logged.
+     */
+    suspend fun peek(): SyncPeek? {
+        val owner = Accounts.stamp
+        return withContext(Dispatchers.IO + AccountOwner(owner)) {
+            try {
+                val td = Td.sessionFor(owner, connectWaitMs)?.client ?: return@withContext null
+                val myId = td.getMe().valueOrNull?.id ?: return@withContext null
+                val saved = td.createPrivateChat(myId, false).valueOrNull?.id ?: myId
+                val now = System.currentTimeMillis()
+                var searchFailed = false
+                val files = findFiles(td, saved, 0L, onFailure = { searchFailed = true })
+                val answer = readPeek(myId, now, files.takeUnless { searchFailed }) { message ->
+                    when (val read = download(td, message)) {
+                        is Download.Bytes -> read.bytes
+                        // Past the limit is read, and is no file of ours.
+                        Download.TooLarge -> ByteArray(0)
+                        is Download.Failed -> null
+                    }
+                }
+                // An empty answer over a dropped line is no answer: it is asked again later.
+                if (Accounts.stamp != owner || answer == null || (!answer.found && !Td.connected.value)) null else answer
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logger.w(TAG, "Looking for the chats of another device failed: ${e::class.simpleName}")
+                null
+            }
+        }
+    }
+
+    /**
+     * The look's answer from the files found ([files] null: the search failed) and their bytes
+     * ([download] null: failed). Null when any read failed, so that "no file" is never kept for it.
+     */
+    internal suspend fun <M> readPeek(myId: Long, now: Long, files: List<M>?, download: suspend (M) -> ByteArray?): SyncPeek? {
+        var remote = SyncDocument(account = myId)
+        var found = false
+        for (file in files ?: return null) {
+            val ok = SyncDocuments.decode(download(file) ?: return null, myId)
+            // A newer format: nothing of this account's files is offered.
+            if (ok is SyncRead.TooNew) return SyncPeek(found = false, chats = null)
+            if (ok is SyncRead.Ok) {
+                found = true
+                remote = SyncDocuments.merge(remote, ok.doc, now)
+            }
+        }
+        return SyncPeek(found, remote.chats?.takeIf { it.offers })
     }
 
     /** Save mobile data on (where it applies) and the line metered: automatic syncs wait. */
@@ -746,28 +1034,27 @@ object ResumeSync {
     }
 
     /** Every sync file in Saved Messages: the one remembered, by its caption, pinned, or recent. Newest first. */
-    private suspend fun findFiles(td: TdlClient, chatId: Long, known: Long): List<Message> {
+    private suspend fun findFiles(td: TdlClient, chatId: Long, known: Long, onFailure: () -> Unit = {}): List<Message> {
         val found = LinkedHashMap<Long, Message>()
         fun keep(message: Message?) {
             // A forwarded copy is the viewer's own message (HX96): never merged into one and deleted.
             if (message != null && isFile(message) && message.sendingState == null && message.forwardInfo == null) found[message.id] = message
         }
         if (known != 0L) keep(waited { td.getMessage(chatId, known) }.valueOrNull)
-        waited { td.searchChatMessages(chatId, null, FILE_TAG, null, 0, 0, SEARCH_LIMIT, SearchMessagesFilterDocument()) }
-            .valueOrNull?.messages?.forEach { keep(it) }
+        val hits = waited { td.searchChatMessages(chatId, null, FILE_TAG, null, 0, 0, SEARCH_LIMIT, SearchMessagesFilterDocument()) }
+        if (hits !is TdlResult.Success) onFailure()
+        hits.valueOrNull?.messages?.forEach { keep(it) }
         keep(td.getChatPinnedMessage(chatId).valueOrNull)
         if (found.isEmpty()) {
             // Not indexed yet, or search not answering: the newest messages, from TDLib's own copy.
-            td.getChatHistory(chatId, 0, 0, HISTORY_LIMIT, false).valueOrNull?.messages?.forEach { keep(it) }
+            val history = td.getChatHistory(chatId, 0, 0, HISTORY_LIMIT, false)
+            if (history !is TdlResult.Success) onFailure()
+            history.valueOrNull?.messages?.forEach { keep(it) }
         }
         return found.values.sortedWith(compareByDescending<Message> { it.date }.thenByDescending { it.id })
     }
 
-    private fun isFile(message: Message): Boolean {
-        val content = message.content as? MessageDocument ?: return false
-        return content.caption?.text?.trimStart()?.startsWith(FILE_TAG) == true &&
-            content.document?.fileName.orEmpty().startsWith(FILE_STEM)
-    }
+    private fun isFile(message: Message): Boolean = SyncEars.isSyncFile(message.content)
 
     private sealed interface Download {
         class Bytes(val bytes: ByteArray) : Download
@@ -844,6 +1131,7 @@ object ResumeSync {
         if (target != null) {
             val edited = waited { td.editMessageMedia(chatId, target.id, null, content) }
             if (edited is TdlResult.Success) {
+                ears?.wrote(SyncEars.stampOf(edited.result.content))
                 settings.setResumeSyncFile(edited.result.id)
                 settings.setSyncFileChat(chatId)
                 return WriteResult.Written
@@ -900,6 +1188,7 @@ object ResumeSync {
                 m != null && isFile(m) && m.sendingState == null && m.date * 1000L >= now - 120_000L
             }
             if (confirmed != null) {
+                ears?.wrote(SyncEars.stampOf(confirmed.content))
                 settings.setResumeSyncFile(confirmed.id)
                 // A pin in a channel adds a line to it; the file is found by its caption there.
                 if (pin) {
@@ -1040,14 +1329,17 @@ object ResumeSync {
 
     /** The caption the file is found by; a hashtag, so Telegram's search finds it at once. */
     const val FILE_TAG = "#TMPlayerSyncFile"
-    private const val FILE_STEM = "tmplayer-sync"
+    internal const val FILE_STEM = "tmplayer-sync"
     private const val TAG = "ResumeSync"
     private const val START_DELAY_MS = SyncScheduler.START_DELAY_MS
     private const val PULL_TIMEOUT_MS = 2_500L
     private const val MIN_PULL_INTERVAL_MS = 60_000L
 
-    /** Automatic syncs, at most this often. */
-    const val MIN_INTERVAL_MS = SyncScheduler.MIN_GAP_MS
+    /** Far ahead and fixed: the same stores collect to the same document. */
+    private const val FIXED_NOW = Long.MAX_VALUE / 4
+
+    /** A change noticed this soon after a run that answered another device is that run's. */
+    private const val ECHO_NOTICE_MS = 2 * SyncWatch.NOTICE_MS + 1_000L
     /** Each try of the file's download; a few KB, so this is Telegram not answering, not a slow line. */
     private const val DOWNLOAD_TIMEOUT_MS = 45_000L
 

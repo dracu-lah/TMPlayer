@@ -53,14 +53,31 @@ class SubtitleLiftTest {
     }
 
     @Test
-    fun `a phone's lines stay at the bottom when the row comes up (HX103)`() {
-        val place = SubtitleLift.place(true, false, textBottom = 1000, rowTop = 880, room = 400, gap = 16, tv = false)
-        assertEquals(SubtitleLift.Place(0, hidden = false), place)
+    fun `a phone's lines climb clear of the row and come back`() {
+        val up = SubtitleLift.place(true, false, textBottom = 1000, rowTop = 880, room = null, gap = 16, tv = false)
+        assertEquals(SubtitleLift.Place(136, hidden = false), up)
+        assertEquals(SubtitleLift.Place(0, hidden = false), SubtitleLift.place(false, false, 1000, 880, null, gap = 16, tv = false))
     }
 
     @Test
-    fun `a phone's lines never fade or climb, even with no room under the centre buttons`() {
-        assertEquals(SubtitleLift.Place(0, hidden = false), SubtitleLift.place(true, false, 1000, 880, room = 0, gap = 16, tv = false))
-        assertEquals(SubtitleLift.Place(0, hidden = false), SubtitleLift.place(true, false, 1000, 880, room = null, gap = 16, tv = false))
+    fun `a phone's lines already clear of the row do not move, and never fade`() {
+        assertEquals(SubtitleLift.Place(0, hidden = false), SubtitleLift.place(true, false, 700, 880, room = null, gap = 16, tv = false))
+        assertEquals(SubtitleLift.Place(136, hidden = false), SubtitleLift.place(true, false, 1000, 880, room = 0, gap = 16, tv = false))
+        assertEquals(SubtitleLift.Place(0, hidden = false), SubtitleLift.place(true, false, 1000, null, room = null, gap = 16, tv = false))
+    }
+
+    private fun centreLift(linesHeight: Int, tv: Boolean = false) = SubtitleLift.place(
+        true, false, textBottom = 1000, rowTop = 880, room = null, gap = 8, tv = tv,
+        linesHeight = linesHeight, centreFoot = 700, maxCentreLift = 56,
+    ).centreLift
+
+    @Test
+    fun `a phone's centre buttons move up by what the lines miss, and only so far`() {
+        // The lines end at 872 once lifted: 164 high leaves them exactly clear of a foot at 700.
+        assertEquals(0, centreLift(164))
+        assertEquals(40, centreLift(204))
+        assertEquals(56, centreLift(400))
+        assertEquals(0, centreLift(0))
+        assertEquals(0, centreLift(204, tv = true))
     }
 }

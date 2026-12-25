@@ -1,8 +1,9 @@
 // The app's icons: Hugeicons' free Stroke Rounded set, the same glyphs TmIcons draws in Compose.
 // A place that is chosen (the nav bar's) fills its glyph in the way the app's SelectableIcon does:
 // the outline's shapes filled, the inner detail (a door, a speech bubble's lines) cut out of it.
-import { createUniqueId, For, Match, Show, Switch } from 'solid-js'
+import { createEffect, createUniqueId, For, Match, on, Show, Switch } from 'solid-js'
 import { Home03Icon, Message01Icon, Search01Icon, Settings01Icon, StarIcon } from '@hugeicons/core-free-icons'
+import { arrive } from './motion'
 
 type Part = readonly [string, Readonly<Record<string, string | number>>]
 export type IconData = readonly Part[]
@@ -53,8 +54,12 @@ function Shape(props: { part: Part }) {
 export function Icon(props: { icon: IconData; size?: number; selected?: boolean; class?: string }) {
     const mask = createUniqueId()
     const fill = () => FILLS.get(props.icon)
+    let svg!: SVGSVGElement
+    // A glyph that changes in place (Watch later, Watched, play and pause) fades into the new one; the first draw does not.
+    createEffect(on(() => props.icon, () => arrive(svg, { scale: '.6' }, 'small-in'), { defer: true }))
     return (
         <svg
+            ref={svg}
             class={props.class ? `icon ${props.class}` : 'icon'}
             classList={{ chosen: !!props.selected, fills: !!fill() }}
             width={props.size ?? 24}

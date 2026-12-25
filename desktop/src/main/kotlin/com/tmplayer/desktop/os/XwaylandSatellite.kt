@@ -31,6 +31,7 @@ object XwaylandSatellite {
     const val OPT_OUT = "TMPLAYER_XWAYLAND"
     const val BIN_OVERRIDE = "TMPLAYER_SATELLITE_BIN"
     private const val READY_TIMEOUT_MS = 3_000L
+    private const val EXIT_CHECK_MS = 20L
     private val DISPLAYS = 32..99
 
     /** Compositors that stretch XWayland and cannot be told not to (Hyprland is decided by its option). */
@@ -172,11 +173,9 @@ object XwaylandSatellite {
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
         while (System.nanoTime() < deadline) {
             if (!child.process.isAlive) return false
-            while (true) {
-                val line = child.lines.poll() ?: break
-                if (isReadyLine(line, display)) return true
-            }
-            Thread.sleep(20)
+            // Wakes on the line itself; the limit is only so a child that died silently is noticed.
+            val line = child.lines.poll(EXIT_CHECK_MS, TimeUnit.MILLISECONDS) ?: continue
+            if (isReadyLine(line, display)) return true
         }
         return false
     }

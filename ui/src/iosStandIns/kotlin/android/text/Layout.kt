@@ -13,6 +13,9 @@ import android.text.style.UnderlineSpan
 import kotlin.math.ceil
 import kotlin.math.max
 
+/** Android's paint for text, which the stand-in's [Paint] already is. */
+typealias TextPaint = Paint
+
 /** Android's laid out text: lines, their measures, drawing. */
 abstract class Layout internal constructor(val text: CharSequence, val width: Int, val alignment: Alignment) {
     enum class Alignment { ALIGN_NORMAL, ALIGN_OPPOSITE, ALIGN_CENTER }
@@ -251,6 +254,16 @@ class StaticLayout(
             runPaint.textSize = size
             runPaint.textAlign = Paint.Align.LEFT
             Run(a, b, runPaint, foreground, background, underline, strike)
+        }
+    }
+
+    /** Android's builder, with its defaults: start aligned, single spacing, the font padding in. */
+    class Builder private constructor(private val source: CharSequence, private val paint: Paint, private val width: Int) {
+        fun build(): StaticLayout = StaticLayout(source, paint, width, Alignment.ALIGN_NORMAL, 1f, 0f, true)
+
+        companion object {
+            fun obtain(source: CharSequence, start: Int, end: Int, paint: Paint, width: Int): Builder =
+                Builder(source.subSequence(start, end), paint, width)
         }
     }
 

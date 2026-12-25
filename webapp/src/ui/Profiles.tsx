@@ -7,12 +7,13 @@
 // out); Manage profiles does the same for a touch screen that has no long press. A PIN profile asks
 // its PIN every time it is opened here, and before its options; 'lock' (a minute hidden) cannot be
 // closed without choosing.
-import { createEffect, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
+import { createEffect, createSignal, For, onCleanup, onMount, Show, on } from 'solid-js'
+import { shake } from './motion'
 import { render } from 'solid-js/web'
 import { Add01Icon, Cancel01Icon, LockKeyholeIcon, Logout05Icon, UserGroupIcon, UserSwitchIcon } from '@hugeicons/core-free-icons'
 import * as B from './accountBook'
 import { activeId, book, closePicker, closeTopLayer, many, openPicker, photoOf, photosVersion, picker } from '../accounts'
-import { addAccount, changePin, forgetVerified, pinOpened, pinsWork, pinVerified, removeAll, removeAllNeeds, removeProfile, renameProfile, signInAgain, signOutProfile, switchingId, switchTo, tryPin } from '../accountFlows'
+import { addAccount, askPinReset, cancelPinReset, changePin, dropPass, forgetVerified, forgotPin, pinOpened, pinsWork, pinVerified, proveForPinReset, removeAll, removeAllNeeds, removeProfile, renameProfile, resetPin, signInAgain, signOutProfile, switchingId, switchTo, tryPin, type ResetNo } from '../accountFlows'
 import { me } from '../session'
 import { t } from '../i18n'
 import { form } from '../form'
@@ -23,6 +24,7 @@ import { showToast } from './Toast'
 import { Icon } from './Icon'
 import { Initial } from './PageBar'
 import Keypad from '../tv/Keypad'
+import { PasswordField } from '../screens/signin/Parts'
 import './profiles.css'
 
 /** The name a profile shows: its own, Telegram's for the one in use, else "Profile 2". */
@@ -124,7 +126,7 @@ export function Profiles() {
                     <Icon icon={Cancel01Icon} size={22} />
                 </button>
             </Show>
-            <img class="boot-mark profiles-mark" src="/icon.svg" alt="" width="48" height="48" />
+            <img class="boot-mark profiles-mark" src="/mark.svg" alt="" width="48" height="48" />
             <h1 id="profiles-title">{t('accounts.title')}</h1>
             <p class="visually-hidden" role="status" aria-live="polite">
                 <Show when={switchingId()}>{(id) => { const target = profileOf(id()); return target ? t('profiles.switching', { name: nameOf(target) }) : '' }}</Show>
@@ -167,6 +169,10 @@ export function Profiles() {
                             <PinDialog
                                 title={t('accounts.pin_enter', { name: nameOf(p) })}
                                 entering
+                                onForgot={() => {
+                                    close()
+                                    void forgotPin(p.id)
+                                }}
                                 onPin={async (pin) => {
                                     const answer = await tryPin(p.id, pin)
                                     if ('locked' in answer) return { locked: answer.locked }
@@ -306,6 +312,9 @@ function OptionsDialog(props: { profile: B.Profile; name: string; onClose: () =>
             <Show when={p.state === 'attention'}>
                 <p class="muted">{t('accounts.needs_attention_detail')}</p>
             </Show>
+            <Show when={p.state === 'ok' && pinsWork()}>
+                <p class="muted small">{t('accounts.reset_note')}</p>
+            </Show>
             <div class="profile-actions">
                 <Show when={p.state === 'attention'}>
                     <button class="primary" type="button" ref={first} onClick={then(() => void signInAgain(p.id))}>
@@ -402,7 +411,9 @@ function RenameDialog(props: { name: string; onClose: () => void; onSave: (name:
 type PinReply = { error: string } | { locked: number } | null
 
 /** Four digits by the pad, the keyboard or the remote's number keys; the dots say how many, never which. */
-function PinDialog(props: { title: string; onPin: (pin: string) => Promise<PinReply>; lockedUntil: number; onClose: () => void; note?: string; entering?: boolean }) {
+function PinDialog(props: { title: string; onPin: (pin: string) => Promise<PinReply>; lockedUntil: number; onClose: () => void; note?: string; entering?: boolean; hint?: string; onForgot?: () => void; wrong?: boolean }) {
+    let dots: HTMLDivElement | undefined
+    onMount(() => props.wrong && dots && shake(dots))
     const d = useDialog(props.onClose)
     const [digits, setDigits] = createSignal('')
     const [error, setError] = createSignal<string | null>(null)
@@ -429,6 +440,7 @@ function PinDialog(props: { title: string; onPin: (pin: string) => Promise<PinRe
             const reply = await props.onPin(pin)
             if (reply && 'locked' in reply) setUntil(reply.locked)
             if (reply && 'error' in reply) setError(reply.error)
+            if (reply && dots) shake(dots)
         } finally {
             setBusy(false)
             setDigits('')
@@ -446,7 +458,7 @@ function PinDialog(props: { title: string; onPin: (pin: string) => Promise<PinRe
     return (
         <dialog class="confirm confirm-ask pin-dialog" ref={d.ref} aria-labelledby="pin-title" aria-describedby="pin-honest" onClose={d.close} onKeyDown={onKey}>
             <h2 id="pin-title">{props.title}</h2>
-            <div class="pin-dots" role="img" aria-label={t('accounts.pin_typed', { count: digits().length })}>
+            <div class="pin-dots" ref={dots} role="img" aria-label={t('accounts.pin_typed', { count: digits().length })}>
                 <For each={[0, 1, 2, 3]}>{(i) => <span classList={{ filled: digits().length > i }} />}</For>
             </div>
             <p class="pin-line" classList={{ error: !!line() }} role="status" aria-live="polite">
@@ -459,8 +471,14 @@ function PinDialog(props: { title: string; onPin: (pin: string) => Promise<PinRe
             <Show when={!props.entering}>
                 <p class="muted small pin-relock">{t('accounts.pin_relock')}</p>
             </Show>
-            <Show when={props.entering}>
-                <p class="muted small pin-forgot">{t('accounts.pin_forgot')}</p>
+            <Show when={props.hint}>
+                <p class="muted small pin-hint">{props.hint}</p>
+            </Show>
+            {/* After the pad in the page's order, so it never takes the first focus; it works while the pad waits. */}
+            <Show when={props.onForgot}>
+                <button class="link pin-forgot" type="button" onClick={() => props.onForgot!()}>
+                    {t('accounts.pin_forgot_ask')}
+                </button>
             </Show>
             <div class="confirm-buttons">
                 <button class="link" type="button" onClick={() => d.close()}>
@@ -480,6 +498,8 @@ function NewPinDialog(props: { name: string; onPin: (pin: string) => void; onClo
                 <PinDialog
                     title={phase === 'one' ? t('accounts.pin_new', { name: props.name }) : t('accounts.pin_repeat')}
                     note={phase === 'one' ? note() : undefined}
+                    wrong={phase === 'one' && !!note()}
+                    hint={phase === 'one' ? t('accounts.reset_note') : undefined}
                     lockedUntil={0}
                     onClose={props.onClose}
                     onPin={async (pin) => {
@@ -499,6 +519,153 @@ function NewPinDialog(props: { name: string; onPin: (pin: string) => void; onClo
                 />
             )}
         </Show>
+    )
+}
+
+type ResetStep = 'asking' | 'ask' | 'checking' | 'offline' | 'off' | 'ended' | 'new'
+
+/**
+ * "Forgot the PIN?" in the profile's own page, over nothing of it: the account's Telegram password
+ * (never kept: the field is emptied after each try and when the tab is left), then a new PIN.
+ * Leaving the tab or taking too long ends it (accountFlows.ts).
+ */
+export function PinReset() {
+    const profile = B.find(book(), activeId)
+    const name = profile ? nameOf(profile) : ''
+    const [step, setStep] = createSignal<ResetStep>('asking')
+    const [password, setPassword] = createSignal('')
+    const [shown, setShown] = createSignal(false)
+    const [error, setError] = createSignal<string | null>(null)
+    // An answer for a step that was left is dropped.
+    let run = 0
+
+    const refused = (no: ResetNo) => {
+        if (typeof no === 'string') return setStep(no)
+        setError(no.problem)
+        setStep('ask')
+    }
+    const ask = async () => {
+        const mine = ++run
+        setError(null)
+        setStep('asking')
+        const answer = await askPinReset()
+        if (mine !== run) return
+        if (answer === 'ask') setStep('ask')
+        else refused(answer)
+    }
+    const check = async () => {
+        // One request at a time, however often it is pressed.
+        if (step() !== 'ask' || !password()) return
+        const mine = ++run
+        setError(null)
+        setStep('checking')
+        const answer = await proveForPinReset(password())
+        if (mine !== run) return dropPass()
+        setPassword('')
+        setShown(false)
+        if (answer === 'right') return setStep('new')
+        if (answer === 'wrong') {
+            setError(t('errors.wrong_password'))
+            return setStep('ask')
+        }
+        refused(answer)
+    }
+
+    // A hidden tab leaves the reset (accountFlows.ts): the typed text goes at once, and no answer lands.
+    const onVisibility = () => {
+        if (document.visibilityState !== 'hidden') return
+        run++
+        setPassword('')
+        setShown(false)
+    }
+    onMount(() => {
+        document.addEventListener('visibilitychange', onVisibility)
+        void ask()
+    })
+    onCleanup(() => {
+        document.removeEventListener('visibilitychange', onVisibility)
+        run++
+    })
+
+    return (
+        <Show
+            when={step() !== 'new'}
+            fallback={<NewPinDialog name={name} onClose={cancelPinReset} onPin={(pin) => void resetPin(pin).then((done) => !done && setStep('ask'))} />}
+        >
+            <ResetDialog title={t('accounts.reset_title', { name })} step={step()} password={password()} shown={shown()} error={error()} onInput={(v) => (setPassword(v), setError(null))} onToggle={() => setShown(!shown())} onCheck={() => void check()} onRetry={() => void ask()} onClose={cancelPinReset} />
+        </Show>
+    )
+}
+
+function ResetDialog(props: {
+    title: string
+    step: ResetStep
+    password: string
+    shown: boolean
+    error: string | null
+    onInput: (value: string) => void
+    onToggle: () => void
+    onCheck: () => void
+    onRetry: () => void
+    onClose: () => void
+}) {
+    const d = useDialog(props.onClose)
+    let field: HTMLInputElement | undefined
+    let main: HTMLButtonElement | undefined
+    let cancel: HTMLButtonElement | undefined
+    const form = () => props.step === 'ask' || props.step === 'checking'
+    const dead = () => props.step === 'off' || props.step === 'ended'
+    // Each step takes the focus to what it asks for.
+    createEffect(() => {
+        const step = props.step
+        queueMicrotask(() => (step === 'ask' ? field : step === 'asking' || step === 'checking' ? cancel : main)?.focus())
+    })
+    return (
+        <dialog class="confirm confirm-ask pin-reset" data-while-locked ref={d.ref} aria-labelledby="pin-reset-title" onClose={d.close}>
+            <h2 id="pin-reset-title">{props.title}</h2>
+            <Show when={props.step === 'asking'}>
+                <div class="loader" aria-hidden="true" />
+                <p role="status">{t('accounts.reset_asking')}</p>
+            </Show>
+            <Show when={props.step === 'offline' || dead()}>
+                <p role="status">{t(props.step === 'offline' ? 'accounts.reset_offline' : props.step === 'off' ? 'accounts.reset_off' : 'accounts.reset_ended')}</p>
+            </Show>
+            <form
+                class="pin-reset-form"
+                onSubmit={(e) => {
+                    e.preventDefault()
+                    props.onCheck()
+                }}
+            >
+                <Show when={form()}>
+                    <p class="muted" id="pin-reset-body">{t('accounts.reset_body')}</p>
+                    <PasswordField value={props.password} onInput={props.onInput} shown={props.shown} onToggle={props.onToggle} held={props.step === 'checking'} autocomplete="new-password" ref={(el) => (field = el)} />
+                    <p class="error" role="alert" ref={(p) => createEffect(on(() => props.error, (error) => error && queueMicrotask(() => p.previousElementSibling && shake(p.previousElementSibling)), { defer: true }))}>{props.error}</p>
+                </Show>
+                <div class="confirm-buttons">
+                    <Show when={!dead()}>
+                        <button class="link" type="button" ref={cancel} onClick={() => d.close()}>
+                            {t('common.cancel')}
+                        </button>
+                    </Show>
+                    <Show when={form()}>
+                        <button class="primary" type="submit" disabled={props.step !== 'ask' || !props.password}>
+                            {t('accounts.reset_check')}
+                        </button>
+                    </Show>
+                    <Show when={props.step === 'offline'}>
+                        <button class="primary" type="button" ref={(el) => (main = el)} onClick={props.onRetry}>
+                            {t('common.try_again')}
+                        </button>
+                    </Show>
+                    <Show when={dead()}>
+                        <button class="primary" type="button" ref={(el) => (main = el)} onClick={() => d.close()}>
+                            {t('common.ok')}
+                        </button>
+                    </Show>
+                </div>
+            </form>
+        </dialog>
     )
 }
 
@@ -533,6 +700,10 @@ function askPin(p: B.Profile, name: string): Promise<boolean> {
                     entering
                     lockedUntil={B.lockLeft(p, Date.now()) > 0 ? Date.now() + B.lockLeft(p, Date.now()) : 0}
                     onClose={() => done(false)}
+                    onForgot={() => {
+                        done(false)
+                        void forgotPin(p.id)
+                    }}
                     onPin={async (pin) => {
                         const answer = await tryPin(p.id, pin)
                         if ('locked' in answer) return { locked: answer.locked }

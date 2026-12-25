@@ -8,7 +8,7 @@
 // alone and this device's lists are kept. More than one copy (two devices started at once) is read
 // and merged in, but only the apps put it right: they merge what the web does not read (the named
 // lists) before one message is left.
-import { MAX_READ_BYTES, apply, decode, droppedTotal, emptyDoc, encode, merge, mergeCounting, sameLists, type SyncDoc } from './format.ts'
+import { MAX_READ_BYTES, apply, clamped, decode, droppedTotal, emptyDoc, encode, merge, mergeCounting, sameLists, offers, type SyncChats, type SyncDoc } from './format.ts'
 import { applyLocal, collect, earlyBase, nextBase, noBase, type Base, type Lists, type Writer } from './local.ts'
 import { floodSeconds, scrub } from './retry.ts'
 import { check, pullOnly, resolve, restored, snapshot, type Answer, type Choice, type Conflict } from './conflict.ts'
@@ -51,7 +51,8 @@ export interface SyncFile {
 }
 
 export interface Transport {
-    files(known: number): Promise<SyncFile[]>
+    /** `strict`: a search that fails throws rather than reading as no file. */
+    files(known: number, strict?: boolean): Promise<SyncFile[]>
     write(target: number | null, bytes: Uint8Array, caption: string): Promise<{ id: number } | { gone: true }>
     remove(ids: number[]): Promise<void>
 }
@@ -131,13 +132,13 @@ export async function runSync(d: Deps, o: RunOptions = {}): Promise<Outcome> {
         if (putBack) remote = merge(remote, restored(putBack, now), now)
 
         const lists = await d.lists()
-        const local = collect(lists, state.base, remote, d.account, now, d.appVersion)
+        const local = collect(lists, state.base, remote, d.account, now, d.appVersion, d.device)
         // While a question waits, what loses nothing still comes in: the newest of the entries both
         // sides hold and the marks; no removal, no write, the base as it was (HX96 review).
         const pullWhileAsked = async (): Promise<number> => {
             const sides = pullOnly(local, remote)
             const joined = merge(sides.remote, sides.local, now)
-            return (await applyLocal(apply(local, joined), d.writer)).changes
+            return (await applyLocal(apply(clamped(local, now), joined), d.writer)).changes
         }
         // An answer kept from a try that did not go through stands while the file is the one it
         // answered; once another device has written it since, the question is asked again.
@@ -164,7 +165,8 @@ export async function runSync(d: Deps, o: RunOptions = {}): Promise<Outcome> {
         }
         const sides = resolve(answer ?? 'merge', local, remote, now)
         const { doc: merged, dropped } = mergeCounting(sides.remote, sides.local, now)
-        const change = apply(local, merged)
+        // The local times compared are the clamped ones, as in the merge and in the apps.
+        const change = apply(clamped(local, now), merged)
         const applied = await applyLocal(change, d.writer)
         // The named lists the file holds (the apps' and other tabs'), joined into this device's.
         if (merged.lists !== undefined && d.writer.mergeLists) applied.changes += await d.writer.mergeLists(merged.lists)
@@ -248,4 +250,49 @@ export function parseAnswer(v: unknown): Answer | null {
     const time = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && n >= 0
     if (!time(a.fileAt) || !time(a.answeredAt)) return null
     return { choice: a.choice, fileAt: a.fileAt as number, answeredAt: a.answeredAt as number }
+}
+
+/**
+ * Home's one look for another device's sync file (UX-C): whether there is one, and the chats chosen
+ * in it. Reads only. Null when any read failed: nothing is kept, and it is looked for again.
+ */
+export async function lookForFile(d: Pick<Deps, 'account' | 'now' | 'transport'>): Promise<{ found: boolean; chats: SyncChats | null } | null> {
+    try {
+        const files = await d.transport.files(0, true)
+        if (files.some((f) => f.failed === 'download')) return null
+        let remote: SyncDoc = emptyDoc(d.account)
+        let found = false
+        for (const file of files) {
+            if (!file.bytes || file.failed || file.bytes.byteLength > MAX_READ_BYTES) continue
+            const read = await decode(new Uint8Array(file.bytes), d.account)
+            // A newer format: nothing of this account's files is offered.
+            if (read.kind === 'tooNew') return { found: false, chats: null }
+            if (read.kind === 'ok') {
+                found = true
+                remote = merge(remote, read.doc, d.now())
+            }
+        }
+        return { found, chats: remote.chats && offers(remote.chats) ? remote.chats : null }
+    } catch {
+        return null
+    }
+}
+
+/**
+ * The choice of chats another device put in the file, for the offer at the chat question
+ * (ResumeSync.offeredChats). Reads only, sync on or off. Null on anything that goes wrong.
+ */
+export async function peekChats(d: Pick<Deps, 'account' | 'now' | 'transport'>): Promise<SyncChats | null> {
+    try {
+        let remote: SyncDoc = emptyDoc(d.account)
+        for (const file of await d.transport.files(0)) {
+            if (!file.bytes || file.failed || file.bytes.byteLength > MAX_READ_BYTES) continue
+            const read = await decode(new Uint8Array(file.bytes), d.account)
+            if (read.kind === 'tooNew') return null
+            if (read.kind === 'ok') remote = merge(remote, read.doc, d.now())
+        }
+        return remote.chats && offers(remote.chats) ? remote.chats : null
+    } catch {
+        return null
+    }
 }

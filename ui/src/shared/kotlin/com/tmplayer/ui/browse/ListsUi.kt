@@ -23,6 +23,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import com.tmplayer.data.ListAdd
 import com.tmplayer.data.ListsStore
 import com.tmplayer.data.NamedListRules
@@ -30,13 +31,14 @@ import com.tmplayer.data.VisibleList
 import com.tmplayer.data.WatchLaterRecord
 import com.tmplayer.i18n.Messages
 import com.tmplayer.platform.Background
+import com.tmplayer.ui.components.LocalFocusPause
 import com.tmplayer.ui.components.TmAlertDialog
 import com.tmplayer.ui.components.dpadLeavesFieldOnTv
+import com.tmplayer.ui.components.requestFocusWhenReady
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -232,17 +234,15 @@ fun ListNameDialog(title: String, initial: String, confirm: String, onSave: (Str
     val s = LocalStrings.current
     var text by remember { mutableStateOf(initial) }
     val focus = remember { FocusRequester() }
+    val pause = LocalFocusPause.current
     LaunchedEffect(Unit) {
-        repeat(10) {
-            if (runCatching { focus.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
-            delay(50)
-        }
+        val _ = requestFocusWhenReady(focus, pause, attempts = 10, pauseMs = 50)
     }
     val clean = NamedListRules.cleanName(text)
     val save = { clean?.let(onSave) ?: Unit }
     TmAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title, maxLines = 2) },
+        title = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {
             Column {
                 ListNameField(text, onChange = { text = it }, onDone = { save() }, modifier = Modifier.focusRequester(focus))
@@ -276,7 +276,7 @@ fun ListDeleteDialog(list: VisibleList, onDelete: () -> Unit, onDismiss: () -> U
     val s = LocalStrings.current
     TmAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(s.listsDeleteTitle(list.info.name), maxLines = 2) },
+        title = { Text(s.listsDeleteTitle(list.info.name), maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = { Text(s.listsDeleteMessage(list.records.size)) },
         confirmButton = { TextButton(onClick = { onDismiss(); onDelete() }) { Text(s.commonDelete) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(s.commonCancel) } },
@@ -291,8 +291,21 @@ class ListPageActions(private val lists: ListsStore, private val s: Messages, pr
     fun rename(id: String, name: String) = listWrite(say, s) { lists.rename(id, name); "" }
     fun setHome(id: String, on: Boolean) = listWrite(say, s) { lists.setHome(id, on); "" }
     fun delete(list: VisibleList) = listWrite(say, s) { lists.delete(list.info.id); s.listsDeleted(list.info.name) }
-    fun remove(list: VisibleList, title: String, ids: Set<String>) =
-        listWrite(say, s) { lists.remove(list.info.id, ids); s.listsRemoved(title, list.info.name) }
+    /** [undo] says the line with Undo, which puts the lines taken out back in; null says it plain. */
+    fun remove(list: VisibleList, title: String, ids: Set<String>, undo: ((String, String, () -> Unit) -> Unit)? = null) {
+        val taken = list.records.filter { it.id in ids }
+        val back = { listWrite(say, s) { taken.forEach { lists.add(list.info.id, it) }; "" } }
+        listWrite(say, s) {
+            lists.remove(list.info.id, ids)
+            val line = s.listsRemoved(title, list.info.name)
+            if (undo == null || taken.isEmpty()) {
+                line
+            } else {
+                withContext(Dispatchers.Main) { undo(line, s.searchUndo, back) }
+                ""
+            }
+        }
+    }
 }
 
 @Composable

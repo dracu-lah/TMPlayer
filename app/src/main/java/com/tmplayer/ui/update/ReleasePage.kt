@@ -1,8 +1,6 @@
 package com.tmplayer.ui.update
 
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -41,6 +39,7 @@ import com.tmplayer.ui.components.FloatingWindow
 import com.tmplayer.ui.components.PhonePad
 import com.tmplayer.ui.components.TmButton
 import com.tmplayer.ui.i18n.LocalStrings
+import com.tmplayer.ui.openWeb
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.floatingSurface
@@ -60,15 +59,13 @@ internal fun readableUrl(url: String): String = url.removePrefix("https://").rem
 /**
  * Opens a link (the release page, an About link), and says whether that worked.
  *
- * A phone hands it to the browser. A television mostly has none, and the ones that do have a
+ * A phone hands it to [openWeb]. A television mostly has none, and the ones that do have a
  * browser nobody wants to type into with a remote, so a TV answers false and the caller shows
  * [ReleasePageQrDialog] instead. So does a phone with no browser installed.
  */
 internal fun openLink(context: Context, url: String): Boolean {
     if (FormFactor.isTv(context)) return false
-    return runCatching {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }.isSuccess
+    return openWeb(context, url)
 }
 
 /** The release page as a QR code, for a television without a browser. */

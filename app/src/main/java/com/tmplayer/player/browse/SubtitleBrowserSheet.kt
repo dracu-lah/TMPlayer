@@ -1,5 +1,6 @@
 package com.tmplayer.player.browse
 
+import com.tmplayer.ui.theme.DOT_SEPARATOR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,6 +28,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.tmplayer.data.runCatchingInterruptible
 import com.tmplayer.i18n.L
 import com.tmplayer.i18n.Translator
 import com.tmplayer.ui.components.ChoiceLazyList
@@ -296,7 +298,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.FolderList(
                         }
                         ChoiceLine(
                             title = isolate(file.name),
-                            detail = listOfNotNull(sizes.size(file.size), note).joinToString("  ·  "),
+                            detail = listOfNotNull(sizes.size(file.size), note).joinToString(DOT_SEPARATOR),
                             icon = TmIcons.Subtitles,
                             enabled = file.note == SubtitleBrowser.Note.None,
                             modifier = Modifier.pageTile(tiles, entry.key).then(focus),
@@ -325,7 +327,7 @@ private fun FocusLanding(state: LazyListState, index: Int, rowFocus: FocusReques
             return@LaunchedEffect
         }
         // One line above, so the line before it shows too; then a frame for the item to be placed.
-        val _ = runCatching { state.scrollToItem((index - 1).coerceAtLeast(0)) }
+        val _ = runCatchingInterruptible { state.scrollToItem((index - 1).coerceAtLeast(0)) }
         withFrameNanos { }
         val landed = runCatching { rowFocus.requestFocus() }.getOrDefault(false)
         if (!landed) { val _ = runCatching { closeFocus.requestFocus() } }

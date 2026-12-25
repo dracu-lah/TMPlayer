@@ -50,6 +50,8 @@ export function routeCrashes(to: () => void): () => void {
 export function showCrashCard() {
     if (sink) return sink()
     if (card?.isConnected) return
+    // Never under the start's loader: that only goes once the app has drawn something.
+    document.getElementById('boot')?.remove()
     const box = document.createElement('div')
     box.className = 'crash-card'
     box.setAttribute('role', 'alertdialog')

@@ -3,8 +3,6 @@ package com.tmplayer.ui.settings
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
@@ -23,12 +21,15 @@ import androidx.compose.ui.unit.dp
 import com.tmplayer.data.DeviceCountry
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.SupportReminder
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.about.About
 import com.tmplayer.ui.about.BmcBrand
 import com.tmplayer.ui.about.BmcCupMark
 import com.tmplayer.ui.about.SupportActions
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
+import com.tmplayer.ui.openWeb
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.update.openLink
 import com.tmplayer.ui.update.readableUrl
@@ -56,16 +57,12 @@ private fun rememberSupportActions(): SupportActions {
             openUpiApp = if (com.tmplayer.data.FormFactor.isTv(context)) {
                 null
             } else {
-                {
-                    runCatching {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(About.UPI_LINK)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    }.isSuccess
-                }
+                { openWeb(context, About.UPI_LINK) }
             },
             onStarred = {
                 // A star given is never asked for again (CP76).
                 val store = SettingsStore(context.applicationContext)
-                com.tmplayer.App.backgroundScope.launch { val _ = runCatching { store.markSupportStarred() } }
+                com.tmplayer.App.backgroundScope.launch { val _ = runCatchingCancellable { store.markSupportStarred() }.logFailure("Support", "store.markSupportStarred") }
             },
         )
     }

@@ -66,6 +66,12 @@ class SettingsMapDesktopTest {
         },
     )
 
+    /** The computer's FFmpeg has no filter for it and its player never reads the choice, so it is not offered. */
+    @Test
+    fun `no switch for Even out volume, which the computer's player cannot do`() {
+        assertTrue(SettingsCategory.entries.none { L.playerEvenVolume in drawn(it) })
+    }
+
     @After
     fun tearDown() {
         SettingsSeek.drawn = null
@@ -120,7 +126,7 @@ class SettingsMapDesktopTest {
         }
         // No page of its own for the mouse, and Home's rows sit with the library's.
         assertEquals(
-            listOf("Accounts", "Playback", "Subtitles", "Storage", "Appearance", "Library", "Privacy", "Notifications", "Help", "Troubleshooting", "SetupChoices", "About"),
+            listOf("Accounts", "Playback", "Subtitles", "Storage", "Appearance", "Library", "Privacy", "Notifications", "Help", "Troubleshooting", "SetupChoices", "OwnKeys", "About"),
             SettingsCategory.entries.map { it.name },
         )
         val library = drawn(SettingsCategory.Library) - pageTitles
@@ -143,7 +149,6 @@ class SettingsMapDesktopTest {
         // Setup choices' "Also in" goes where the shared links say.
         assertEquals(SettingsCategory.Library, SettingsCategory.holding(SetupStep.Posters))
         assertEquals(SettingsCategory.Storage, SettingsCategory.holding(SetupStep.Storage))
-        assertEquals(null, SettingsCategory.holding(SetupStep.Performance))
         assertEquals(null, SettingsCategory.holding(SetupStep.MobileData))
         // The page enum carries the shared names in the shared order.
         assertEquals(SettingsGroup.entries.map { it.name }.filter { n -> SettingsCategory.entries.any { it.name == n } }, SettingsCategory.entries.map { it.name })
@@ -166,7 +171,6 @@ class SettingsMapDesktopTest {
         mainClock.advanceTimeBy(500)
         waitForIdle()
         // The page is open on it: the moved row and its page's neighbours are there.
-        assertTrue(onAllNodesWithText("Even out volume").fetchSemanticsNodes().isNotEmpty())
         assertTrue(onAllNodesWithText("Preferred audio language").fetchSemanticsNodes().isNotEmpty())
 
         onNode(hasSetTextAction()).performTextInput("zzqx")

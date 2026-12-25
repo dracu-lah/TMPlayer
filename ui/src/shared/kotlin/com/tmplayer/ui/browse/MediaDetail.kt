@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.tvPressScale
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import androidx.compose.foundation.background
 import com.tmplayer.ui.theme.trackedFor
@@ -133,7 +134,7 @@ data class DetailRow(
 fun downloadStatusLine(progress: com.tmplayer.data.OfflineDownloads.Progress, s: Messages): String {
     val stage = when (progress.stage) {
         com.tmplayer.data.OfflineDownloads.Stage.Running, com.tmplayer.data.OfflineDownloads.Stage.Moving -> s.gridStageDownloading
-        com.tmplayer.data.OfflineDownloads.Stage.Paused -> s.gridStagePausedLong
+        com.tmplayer.data.OfflineDownloads.Stage.Paused -> if (progress.interrupted) s.downloadsContinuesByItself else s.gridStagePausedLong
         com.tmplayer.data.OfflineDownloads.Stage.Queued -> s.gridStageQueued
         com.tmplayer.data.OfflineDownloads.Stage.Offline, com.tmplayer.data.OfflineDownloads.Stage.Yielding -> s.gridStageWaiting
         com.tmplayer.data.OfflineDownloads.Stage.NoWifi -> s.gridStageNoWifi
@@ -187,10 +188,11 @@ fun detailRow(
             DetailRow(action, s.gridSaveToDownloads, TmIcons.Download, withFree(s.gridSaveToDownloadsDetail), onSelect = onSelect)
         DetailAction.InDownloads -> DetailRow(action, s.gridInDownloads, TmIcons.Download, s.gridInDownloadsDetail, onSelect = onSelect)
         DetailAction.RemoveDownload -> DetailRow(action, s.gridRemoveDownload, TmIcons.Delete, destructive = true, onSelect = onSelect)
+        DetailAction.ResumeDownload -> DetailRow(action, s.commonResume, TmIcons.Download, onSelect = onSelect)
         DetailAction.CancelDownload -> DetailRow(action, s.gridCancelRunning, TmIcons.Close, onSelect = onSelect)
         DetailAction.SelectVideos -> DetailRow(action, s.gridSelectVideos, TmIcons.Checklist, s.gridSelectVideosDetail, onSelect = onSelect)
         DetailAction.Share -> DetailRow(action, s.commonShare, TmIcons.Share, onSelect = onSelect)
-        DetailAction.OpenElsewhere -> DetailRow(action, s.gridOpenInOtherPlayer, TmIcons.OpenExternal, onSelect = onSelect)
+        DetailAction.OpenElsewhere -> DetailRow(action, s.commonOpenElsewhere, TmIcons.OpenExternal, onSelect = onSelect)
         DetailAction.CopyLink -> DetailRow(action, s.gridCopyLink, TmIcons.Share, s.gridCopyLinkDetail, onSelect = onSelect)
         DetailAction.OpenChat -> DetailRow(
             action,
@@ -201,6 +203,7 @@ fun detailRow(
         )
         DetailAction.SplitCopy -> DetailRow(action, s.gridNotSameVideo, TmIcons.Remove, s.gridNotSameVideoDetail, onSelect = onSelect)
         DetailAction.JoinCopies -> DetailRow(action, s.gridSameVideoAgain, TmIcons.Add, onSelect = onSelect)
+        DetailAction.SameVideoAs -> DetailRow(action, s.gridSameVideoAs, TmIcons.Add, s.gridSameVideoAsDetail, onSelect = onSelect)
         DetailAction.FixVideo -> DetailRow(action, s.fixTitle, TmIcons.Edit, s.fixDetail, onSelect = onSelect)
         DetailAction.CommentVideos -> DetailRow(action, s.detailCommentsVideos, TmIcons.Chats, onSelect = onSelect)
         DetailAction.ExportCopy -> DetailRow(action, s.keepExportGallery, TmIcons.Image, s.keepExportGalleryDetail, onSelect = onSelect)
@@ -283,7 +286,7 @@ fun MediaDetailPanel(
     val ownPoster = rememberOwnPosterUrl(item)
     val wideUrl = remember(meta, ownPoster) { com.tmplayer.online.BackdropChain.primaryUrl(meta, ownPoster) }
     val posterUrl = remember(meta, ownPoster) { com.tmplayer.online.BackdropChain.fallbackPosterUrl(meta, ownPoster) }
-    val source = remember(item.id, art, cover, wideUrl, posterUrl) { BackdropSource(art.miniThumbnail, art.thumbnailFileId, cover, wideUrl, posterUrl, gated = art) }
+    val source = remember(item.id, art, cover, wideUrl, posterUrl) { BackdropSource(art.miniThumbnail, art.thumbnailFileId, cover, wideUrl, posterUrl, gated = art, largeFileId = art.largeCoverFileId) }
     val facts = remember(item) { MediaFacts.of(item) }
     val online = OnlineMetadata.current
     // Collected once here: read behind the conditions below, a collector started and stopped as
@@ -369,7 +372,7 @@ fun MediaDetailPanel(
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             FactLine(
                 listOfNotNull(
-                    (parsed.year ?: meta?.year)?.let { Fact(it.toString()) },
+                    (item.titleYear ?: parsed.year ?: meta?.year)?.let { Fact(it.toString()) },
                     item.durationSec.takeIf { it > 0 }?.let { Fact(s.formatter.duration(it.toLong())) },
                     item.sizeBytes.takeIf { it > 0 }?.let { Fact(com.tmplayer.data.SplitPieces.sizeFact(item, s.formatter.size(it))) },
                     chatTitle.takeIf { it.isNotBlank() }?.let { Fact(it) },
@@ -631,6 +634,7 @@ fun DetailActionRow(row: DetailRow, modifier: Modifier = Modifier) {
     Row(
         modifier
             .fillMaxWidth()
+            .tvPressScale(interactions)
             .clip(shape)
             .background(background)
             .focusRing(focused, shape)

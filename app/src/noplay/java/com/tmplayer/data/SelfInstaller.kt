@@ -42,10 +42,13 @@ class SelfInstallReceiver : BroadcastReceiver() {
 /**
  * Installs a downloaded TMPlayer APK on Android 6 through 16+.
  *
- * On Android 6 to 11 (API 23 to 30), verified APKs are handed off to the system installer through
- * `FileProvider`. On Android 12 and later (API 31+), installation uses Android's
- * `PackageInstaller` session API with optional baseline-profile dex metadata (`base.dm`),
- * explicit `ComponentName` status callbacks, and clean fallback from silent mode or dead sessions.
+ * On Android 12 and later (API 31+), installation uses Android's `PackageInstaller` session API
+ * with optional baseline-profile dex metadata (`base.dm`), explicit `ComponentName` status
+ * callbacks, and clean fallback from silent mode or dead sessions. Android 9 uses a session too
+ * when the APK carries a profile for it, always with Android's question, and hands the APK to the
+ * system installer as soon as the session fails or says nothing. Everything else on Android 6 to
+ * 11 (API 23 to 30) goes to the system installer through `FileProvider`
+ * ([SilentUpdateRule.usesSession]).
  */
 object SelfInstaller {
 
@@ -54,6 +57,8 @@ object SelfInstaller {
     private const val BASE_APK_SESSION_NAME = "base.apk"
     private const val BEFORE_INSTALL_TIMEOUT_MS = 10_000L
     private const val SESSION_TIMEOUT_MS = 20L * 60_000L
+    /** Below Android 12: how long a committed session may say nothing before it is given up. */
+    private const val NO_ANSWER_TIMEOUT_MS = 60_000L
     private const val MAX_SESSION_ATTEMPTS = 4
     private const val STREAM_BUFFER_BYTES = 64 * 1024
 
@@ -98,7 +103,7 @@ object SelfInstaller {
         val app = context.applicationContext
         if (!hasSilentUpdatePermission(app)) return false
         val installed = withContext(Dispatchers.IO) { readInstalledFacts(app) } ?: return false
-        val refusedOn = runCatching { SettingsStore(app).updateSilentRefusedNow() }.getOrDefault(0L)
+        val refusedOn = runCatchingCancellable { SettingsStore(app).updateSilentRefusedNow() }.getOrDefault(0L)
         return SilentUpdateRule.allows(
             sdk = sdk,
             selfPackage = app.packageName,
@@ -142,15 +147,20 @@ object SelfInstaller {
         }
         val verifiedCandidate = candidate!!
 
-        return if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-            if (!foreground) {
-                deleteQuietly(file)
-                Result.NeedsViewer
-            } else {
-                handoffToSystemInstaller(app, file, release, foreground)
-            }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && !foreground) {
+            deleteQuietly(file)
+            return Result.NeedsViewer
+        }
+        val profile = withContext(Dispatchers.IO) { UpdateDexMetadata.of(file) }
+        // Below Android 12, with installs from TMPlayer not allowed, a session's question can be
+        // left without any answer ever arriving: the system's screen asks for the permission itself.
+        val answerable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S || Updates.canInstall(app)
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && answerable &&
+            SilentUpdateRule.usesSession(Build.VERSION.SDK_INT, profile != null)
+        ) {
+            installWithSession(app, file, release, verifiedCandidate, profile, foreground)
         } else {
-            installWithSession(app, file, release, verifiedCandidate, foreground)
+            handoffToSystemInstaller(app, file, release, foreground)
         }
     }
 
@@ -207,17 +217,18 @@ object SelfInstaller {
         }
     }
 
-    @RequiresApi(Build.VERSION_CODES.S)
+    @RequiresApi(Build.VERSION_CODES.P)
     private suspend fun installWithSession(
         app: Context,
         file: File,
         release: Release,
         candidate: ApkFacts,
+        dexMetadata: ByteArray?,
         foreground: Boolean,
     ): Result {
         val settings = SettingsStore(app)
         val sdk = Build.VERSION.SDK_INT
-        val refusedOn = runCatching { settings.updateSilentRefusedNow() }.getOrDefault(0L)
+        val refusedOn = runCatchingCancellable { settings.updateSilentRefusedNow() }.getOrDefault(0L)
         var silent = hasSilentUpdatePermission(app) && SilentUpdateRule.allows(
             sdk = sdk,
             selfPackage = app.packageName,
@@ -233,7 +244,7 @@ object SelfInstaller {
         }
 
         val apkSize = file.length()
-        var profile = withContext(Dispatchers.IO) { UpdateDexMetadata.of(file) }
+        var profile = dexMetadata
         runBeforeInstallHooks()
         ignoreSuspendErrors {
             settings.setUpdateInstalling(
@@ -255,13 +266,16 @@ object SelfInstaller {
             }
 
             val nextProfile = UpdateDexMetadata.next(profile, outcome.step, outcome.message)
-            if (profile != null && nextProfile == null) {
+            // Below Android 12 a refused profile goes straight to the system's screen instead.
+            if (sdk >= Build.VERSION_CODES.S && profile != null && nextProfile == null) {
                 Logger.i(TAG, "Retrying install session without dex metadata profile")
                 profile = null
                 continue
             }
 
-            when (SessionSteps.next(outcome.step, foreground)) {
+            // A question left on the screen for the whole wait is not answered by a second one.
+            val next = if (outcome.ignored) SessionSteps.Next.Finish else SessionSteps.next(outcome.step, foreground, sdk)
+            when (next) {
                 SessionSteps.Next.AskInstead -> {
                     silent = false
                     continue
@@ -285,9 +299,11 @@ object SelfInstaller {
         val step: SessionSteps.Step,
         val message: String? = null,
         val timedOut: Boolean = false,
+        /** Timed out with Android's question shown. */
+        val ignored: Boolean = false,
     )
 
-    @RequiresApi(Build.VERSION_CODES.S)
+    @RequiresApi(Build.VERSION_CODES.P)
     private suspend fun runSingleSession(
         app: Context,
         file: File,
@@ -300,13 +316,15 @@ object SelfInstaller {
             setAppPackageName(app.packageName)
             setSize(file.length() + (profile?.size?.toLong() ?: 0L))
             setInstallReason(PackageManager.INSTALL_REASON_USER)
-            setRequireUserAction(
-                if (silent) {
-                    PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED
-                } else {
-                    PackageInstaller.SessionParams.USER_ACTION_REQUIRED
-                },
-            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                setRequireUserAction(
+                    if (silent) {
+                        PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED
+                    } else {
+                        PackageInstaller.SessionParams.USER_ACTION_REQUIRED
+                    },
+                )
+            }
         }
 
         val sessionId = try {
@@ -364,11 +382,14 @@ object SelfInstaller {
             }
 
             val callbackIntent = statusCallbackIntent(app, sessionId)
+            // The installer adds the status to the intent. Before Android 12 a PendingIntent is
+            // mutable without saying so, and the flag does not exist.
+            val mutable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
             val pendingIntent = PendingIntent.getBroadcast(
                 app,
                 sessionId,
                 callbackIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+                PendingIntent.FLAG_UPDATE_CURRENT or mutable,
             )
 
             withContext(Dispatchers.IO) {
@@ -388,9 +409,10 @@ object SelfInstaller {
                 }
             }
 
-            withTimeoutOrNull(SESSION_TIMEOUT_MS) { outcome.await() } ?: run {
+            awaitAnswer(outcome, promptShown) ?: run {
+                activeSessions.remove(sessionId)
                 abandonQuietly(installer, sessionId)
-                SessionOutcome(SessionSteps.Step.Failed, L.updateTooLong, timedOut = true)
+                SessionOutcome(SessionSteps.Step.Failed, L.updateTooLong, timedOut = true, ignored = promptShown.get())
             }
         } catch (e: CancellationException) {
             abandonQuietly(installer, sessionId)
@@ -409,6 +431,23 @@ object SelfInstaller {
                 abandonQuietly(installer, sessionId)
             }
         }
+    }
+
+    /**
+     * The session's outcome, or null when it took too long: 20 minutes, the viewer's time to
+     * answer included. Below Android 12 a session that has neither asked nor answered within a
+     * minute is not going to, and the system's screen is still there to fall back on.
+     */
+    private suspend fun awaitAnswer(
+        outcome: CompletableDeferred<SessionOutcome>,
+        promptShown: AtomicBoolean,
+    ): SessionOutcome? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            return withTimeoutOrNull(SESSION_TIMEOUT_MS) { outcome.await() }
+        }
+        withTimeoutOrNull(NO_ANSWER_TIMEOUT_MS) { outcome.await() }?.let { return it }
+        if (!promptShown.get()) return null
+        return withTimeoutOrNull(SESSION_TIMEOUT_MS - NO_ANSWER_TIMEOUT_MS) { outcome.await() }
     }
 
     private suspend fun finishSession(

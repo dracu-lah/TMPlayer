@@ -2,7 +2,8 @@
 // menu or a video's or a show's page (ListPicker), and the lists' page at /lists[/id]: a chip per
 // list, Rename, Show on Home, Delete (asked first), and the list's cards grouped as a chat's grid
 // (a show is one card), in the order added, each with Remove from list under it.
-import { createEffect, createMemo, createResource, createSignal, For, on, onCleanup, Show } from 'solid-js'
+import { linger } from '../ui/linger'
+import { createComputed, createEffect, createMemo, createResource, createSignal, For, on, onCleanup, Show } from 'solid-js'
 import { A, useNavigate, useParams } from '@solidjs/router'
 import { Add01Icon, CheckmarkCircle02Icon, Delete02Icon, LeftToRightListBulletIcon, MoreVerticalIcon, PlayIcon, ShuffleIcon } from '@hugeicons/core-free-icons'
 import { api, call, errorText } from '../tg/rpc'
@@ -52,14 +53,20 @@ export function ListPicker() {
     let dialog!: HTMLDialogElement
     const [naming, setNaming] = createSignal(false)
     const [name, setName] = createSignal('')
+    // The closed sheet keeps what it showed while it fades: the lists as they were, and the step it was on.
+    const view = linger(picking)
+    const lists = createMemo((was: ReturnType<typeof namedLists>) => (picking() ? namedLists() : was), namedLists())
+    createComputed(() => {
+        if (!picking()) return
+        setNaming(false)
+        setName('')
+    })
     createEffect(() => {
         if (picking() && !dialog.open) dialog.showModal()
         else if (!picking() && dialog.open) dialog.close()
     })
     const close = () => {
         setPicking(null)
-        setNaming(false)
-        setName('')
     }
     const title = (p: Picking) => p.show ?? p.item.name ?? p.item.title
     const keyOf = (p: Picking) => lineKey({ item: p.item, show: p.show?.trim().toLowerCase() })
@@ -85,7 +92,7 @@ export function ListPicker() {
     }
     return (
         <dialog class="confirm card-menu" ref={dialog} aria-label={t('lists.add_to')} onClose={close} onClick={(e) => e.target === dialog && close()}>
-            <Show when={picking()}>
+            <Show when={view()}>
                 {(p) => (
                     <Show
                         when={!naming()}
@@ -106,10 +113,10 @@ export function ListPicker() {
                     >
                         <h2>{t('lists.add_to')}</h2>
                         <p class="muted">{title(p())}</p>
-                        <Show when={!namedLists().length}>
+                        <Show when={!lists().length}>
                             <p class="muted">{t('lists.none')}</p>
                         </Show>
-                        <For each={namedLists()}>
+                        <For each={lists()}>
                             {(list) => {
                                 const inIt = () => list.lines.some((l) => lineKey(l) === keyOf(p()))
                                 return (
@@ -123,7 +130,7 @@ export function ListPicker() {
                                 )
                             }}
                         </For>
-                        <Show when={namedLists().length < MAX_LISTS}>
+                        <Show when={lists().length < MAX_LISTS}>
                             <button class="menu-row" type="button" onClick={() => setNaming(true)}>
                                 <Icon icon={Add01Icon} size={22} />
                                 <span>

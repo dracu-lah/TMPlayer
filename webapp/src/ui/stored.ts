@@ -31,8 +31,10 @@ const SETTINGS = {
     sort: z.enum(['Newest', 'Oldest', 'Name', 'Year', 'Size', 'Longest', 'LastPlayed', 'Unwatched']),
     posters: z.boolean(),
     trailersInApp: z.boolean(),
-    // The apps' search_only_mine: search reads the viewer's own chats alone (off by default).
+    // The apps' search_only_mine: search reads the viewer's own chats alone (on by default), and the
+    // mark that says the saved value is the viewer's own.
     searchOnlyMine: z.boolean(),
+    searchOnlyMineChosen: z.boolean(),
     // Milliseconds taken off a saved position when a video resumes; null is the app's default.
     rewindMs: z.nullable(z.number().check(z.gte(0), z.lte(600_000))),
     carousel: z.boolean(),
@@ -40,10 +42,13 @@ const SETTINGS = {
     homeRecent: z.boolean(),
     homeStarred: z.boolean(),
     homeHideWatched: z.boolean(),
+    cardsLandscape: z.boolean(),
     // The apps' remember_searches: recent searches are kept to pick again (on by default).
     rememberSearches: z.boolean(),
-    // Reduce motion and High contrast: Automatic follows the system, On and Off are the viewer's word.
+    // "Animations and effects" (ui/effects.ts); '' until chosen. reduceMotion is its older form, read only.
+    effects: z.enum(['', 'full', 'subtle', 'off']),
     reduceMotion: z.enum(['auto', 'on', 'off']),
+    // High contrast: Automatic follows the system, On and Off are the viewer's word.
     contrast: z.enum(['auto', 'on', 'off']),
     // The apps' group_episode_versions: one row per episode with a versions chip (on by default).
     groupVersions: z.boolean(),
@@ -51,6 +56,13 @@ const SETTINGS = {
     videoLayout: z.enum(['posters', 'details']),
     // The order of Home's rows (HomeOrder.kt) is text; anything else, or an absurd length, is no order.
     homeOrder: z.string().check(z.maxLength(100_000)),
+    homeOff: z.string().check(z.maxLength(100_000)),
+    homeAdded: z.string().check(z.maxLength(100_000)),
+    homeChannelOrder: z.string().check(z.maxLength(100_000)),
+    homeChannelsOff: z.string().check(z.maxLength(100_000)),
+    homeChannelsName: z.string().check(z.maxLength(200)),
+    // The apps' folder_marks: the folder marks the viewer chose (ui/folderMark.ts).
+    folderMarks: z.string().check(z.maxLength(16_000)),
     // Preview pictures over the seek bar and on tiles (the apps' Trickplay switch, on by default).
     previewPictures: z.boolean(),
     // The apps' show_sensitive: 18+ pictures shown unblurred (off by default).
@@ -68,6 +80,8 @@ export function cleanSettings(saved: unknown): Partial<SettingsFields> {
         const ok = z.safeParse(schema, v)
         if (ok.success) out[key] = ok.data
     }
+    // Every save before wrote false, chosen or not: without the mark it is no choice.
+    if (out.searchOnlyMine === false && out.searchOnlyMineChosen !== true) delete out.searchOnlyMine
     return out as Partial<SettingsFields>
 }
 

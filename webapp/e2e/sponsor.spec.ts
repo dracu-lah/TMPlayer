@@ -4,7 +4,7 @@
 // The state is seeded in localStorage where the page keeps it (tmplayer-support); `?sup-region=in|world`
 // forces the region in a dev build. With SPONSOR_SHOTS=<dir> each state is also saved as a picture.
 import { expect, test, type Page } from '@playwright/test'
-import { fakeCase, noSizeFloor } from './helpers'
+import { fakeCase, leftPartWay, noSizeFloor } from './helpers'
 
 const DAY = 86_400_000
 const KEY = 'tmplayer-support'
@@ -69,6 +69,8 @@ test('Home shows the card only after 3 days of use, and never in the first days'
 test('the sync question goes first: Home never asks both in one visit', async ({ page }) => {
     await page.goto('/__e2e/sizes')
     await page.evaluate(() => new Promise<void>((resolve) => { const o = indexedDB.open('tmplayer-app'); o.onsuccess = () => { const tx = o.result.transaction('kv', 'readwrite'); tx.objectStore('kv').delete('sync:card'); tx.oncomplete = () => (o.result.close(), resolve()) } }))
+    // The question stands under Continue watching, so there has to be one.
+    await leftPartWay(page)
     await seed(page, usedFor(4))
     await page.goto('/')
     await expect(page.locator('.keep-place')).toBeVisible()

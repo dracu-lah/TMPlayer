@@ -21,6 +21,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -44,6 +45,7 @@ import com.tmplayer.ui.components.FormatBadge
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
+import com.tmplayer.ui.online.StarRating
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.Dispatchers
@@ -132,7 +134,11 @@ fun DetailListRow(
                     .clip(RoundedCornerShape(Corner.Small))
                     // The picture's own colour behind it, so the frame holds its shape while it loads.
                     .background(Tone.surfaceHigh),
-            ) { art(Modifier.fillMaxSize()) }
+            ) {
+                // The row's frame is 2:3 whatever Card shape says: a landscape card drawn into it was
+                // a cropped wide picture with the name over it.
+                CompositionLocalProvider(com.tmplayer.ui.components.LocalLandscapeCards provides false) { art(Modifier.fillMaxSize()) }
+            }
             DetailRowText(facts, large, storyLines, bigFont, Modifier.weight(1f))
         }
         if (onPlay != null) {
@@ -168,17 +174,8 @@ private fun DetailRowText(facts: DetailRowFacts, large: Boolean, storyLines: Int
         if (facts.score != null || info.isNotEmpty()) {
             @Composable
             fun score() {
-                facts.score?.let { score ->
-                    Row(
-                        // The score is in the row's spoken label already.
-                        Modifier.clearAndSetSemantics { },
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(TmIcons.Star, contentDescription = null, tint = Tone.accent, modifier = Modifier.size(14.dp))
-                        Text(score, style = MaterialTheme.typography.labelLarge, color = Tone.text, maxLines = 1)
-                    }
-                }
+                // The score is in the row's spoken label already.
+                facts.score?.let { StarRating(it, Modifier.clearAndSetSemantics { }) }
             }
 
             @Composable

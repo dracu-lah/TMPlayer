@@ -1,22 +1,31 @@
 import { createEffect, createMemo, createResource, createRoot, createSignal, For, Index, lazy, Match, on, onCleanup, onMount, Show, Switch } from 'solid-js'
-import { A } from '@solidjs/router'
-import { ArrowLeft01Icon, ArrowRight01Icon, UserAdd01Icon } from '@hugeicons/core-free-icons'
+import { A, useNavigate } from '@solidjs/router'
+import { ArrowRight01Icon, UserAdd01Icon } from '@hugeicons/core-free-icons'
 import { api, call, errorText, onWorkerRestart } from '../tg/rpc'
 import { online, onBackOnline } from '../net'
 import { t } from '../i18n'
-import { addedIds, addedMode, addedView, kvRead, kvWrite, namedLists, progress, rememberHomeChats, resumes, settings, starredIds, watchedTick } from '../store'
+import { laterIds, laterList } from '../store/later'
+import { addedIds, addedMode, addedView, follows, kvRead, kvWrite, namedLists, progress, rememberHomeChats, resumes, settings, starredIds, watchedTick } from '../store'
 import { me } from '../session'
+import { EffectsCard } from './EffectsCard'
 import { pageOf, SNAPSHOT_KEY, snapshotOf } from './homeSnapshot'
 import { copiesTick } from '../copies'
 import { lastHome, setLastHome } from '../store/homeSeen'
-import { arrangeOrder, parseOrder } from '../ui/homeOrder'
+import { arrangeOrder, CAROUSEL, FOLDERS, FOLDERS_MIN, HINTS, MY_CHANNELS, parseOrder, WATCH_LATER } from '../ui/homeOrder'
+import { channelsTitle, HomeRowMenu, isRowOn, openRowMenu } from './HomeEditing'
+import { holdMenu } from '../ui/CardMenu'
 import { forgetGone } from '../goneVideos'
-import { scrollBehavior } from '../ui/motion'
 import { Icon } from '../ui/Icon'
 import { PullToRefresh, RefreshButton, useAskedRefresh } from '../ui/RefreshControls'
 import { WorkStatusLine } from '../ui/WorkStatusLine'
 import { keptFailure, rowsFailure } from '../ui/loadStates'
 import { idle, mergeStatus, type WorkStatus } from '../ui/workStatus'
+import { FolderArt, FolderIconDialog, marksOf } from '../ui/FolderArt'
+import { ChannelsRow, FoldersRow, shownChannels, useChannels, useFolders } from './FoldersRow'
+import { useStripArrows } from './StripArrows'
+import type { ChatFolder } from '../tg/folders'
+import { FolderMenu, openFolderMenu } from './FolderMenu'
+import { folderRowTitle, folderView, homeFolderIds, onHome, shownFolders, setEmptyFolders } from './folderActions'
 import { KeepPlaceCard } from './KeepPlaceCard'
 import { SponsorHomeCard } from './SponsorCards'
 import { SafariClearsCard } from './SafariClearsCard'
@@ -27,6 +36,7 @@ import { Card, ContinueCard, tileCard, useLeft, useProgress, useWarmDataCentres,
 import { mergePendingRows, sameKeys } from './stableCards'
 import { form } from '../form'
 import type { HomePage, HomeRow, HomeView, Tile } from '../tg/types'
+import { folderIsEmpty } from '../ui/finalWords'
 
 /** The TV layout's carousel, in the TV chunk (plan 8.5). */
 const TvHero = lazy(() => import('../tv').then((m) => ({ default: m.TvHero })))
@@ -37,14 +47,11 @@ const Hero = lazy(() => import('./Hero').then((m) => ({ default: m.Hero })))
 // Shared with the player's end screen, which offers its Recently added row (HX107).
 const last = lastHome
 const setLast = setLastHome
-/** The rows on screen are the last visit's, read from this browser's storage, until Telegram answers (UX2 stale while revalidate). */
-const [fromDisk, setFromDisk] = createSignal(false)
 // Signed out: the rows in memory are the account's, so none stays for the next one (the stored copy goes with clearAll).
 createRoot(() =>
     createEffect(() => {
         if (me() === null) {
             setLast(null)
-            setFromDisk(false)
         }
     }),
 )
@@ -79,13 +86,11 @@ export function Home() {
                 const kept = pageOf(raw, { minBytes: settings().sizeMin, maxBytes: settings().sizeMax })
                 if (!kept) return
                 setLast(kept)
-                setFromDisk(true)
             })
             .catch(() => {})
     })
     const apply = (page: HomePage) => {
         const merged = mergePendingRows(last(), page)
-        if (page.settled || merged === page) setFromDisk(false)
         if (merged.settled && merged.rows.length) keepSnapshot(merged)
         setLast(merged)
         setKeptAt(Date.now())
@@ -104,7 +109,8 @@ export function Home() {
         setBusy(true)
         try {
             const [left, seen] = await Promise.all([resumes(), progress()])
-            const view = { minBytes: settings().sizeMin, maxBytes: settings().sizeMax, ...seen, resumes: left, starred: [...starredIds()], added: addedView(), layout: homeLayout() }
+            setAnyWatched(seen.watched.length > 0)
+            const view = { minBytes: settings().sizeMin, maxBytes: settings().sizeMax, ...seen, resumes: left, starred: [...starredIds()], off: parseOrder(settings().homeOff), added: addedView(), layout: homeLayout() }
             apply(await call('home', [view], { signal: mine.signal, onEvent: (p) => void apply(p as HomePage) }))
         } catch (e) {
             if (!mine.signal.aborted) setError(e)
@@ -115,11 +121,11 @@ export function Home() {
     // Refresh (WP-40): the button, a pull on a phone and coming back after 5 minutes hidden are one asked reload, quiet unless it
     // runs long or fails; the rows on screen stay (the page is not unmounted), so the scroll stays.
     const refresh = useAskedRefresh(async () => {
-        await load()
+        await Promise.all([load(), folders.load(), mine.load()])
         if (error()) throw error()
     })
     // Asked again when the size limits, the stars, the added chats or Settings > Home change, as every list is.
-    createEffect(on(() => [settings().sizeMin, settings().sizeMax, [...starredIds()].join(), watchedTick(), copiesTick(), addedMode(), [...(addedIds() ?? [])].join(), JSON.stringify(homeLayout())], load))
+    createEffect(on(() => [settings().sizeMin, settings().sizeMax, [...starredIds()].join(), watchedTick(), copiesTick(), addedMode(), [...(addedIds() ?? [])].join(), follows().through.join(), JSON.stringify(homeLayout()), settings().homeOff], load))
     // Lost on the way: asked again once the connection is back.
     onBackOnline(() => (error() || !last()?.settled) && load())
     // The Telegram worker was replaced: it knows no row is on screen and its Home call is gone. Rows on screen say so again, and Home is asked for again.
@@ -130,6 +136,15 @@ export function Home() {
         }),
     )
 
+    const folders = useFolders()
+    // Each channel's newest video known from the rows on screen: what My channels is first ordered by.
+    const newest = createMemo(() => {
+        const out = new Map<number, number>()
+        for (const row of last()?.rows ?? []) for (const { item } of row.tiles) out.set(item.chatId, Math.max(out.get(item.chatId) ?? 0, item.date))
+        return out
+    })
+    const mine = useChannels(newest)
+    const channels = createMemo(() => shownChannels(mine.channels()))
     const page = () => last()
     // One status line under the heading (WP-99): a load that failed with rows on screen keeps them and says since when (LS-25),
     // beside the asked refresh's own words, and the first read says what it is doing under the placeholders.
@@ -144,45 +159,77 @@ export function Home() {
         if (!p?.settled) return idle
         return rowsFailure(p.failed ?? 0, p.rows.filter((r) => r.loaded).length, (count) => t('home.rows_failed', { count }))
     }
-    // Every row off in Settings > Home: Home says so and leads there, rather than standing blank.
-    const allOff = () => {
-        const l = homeLayout()
-        return !l.carousel && !l.continueWatching && !l.recentlyAdded && !l.starredRows
-    }
+    // Hide watched left nothing: an account full of watched videos is no first run.
+    const [anyWatched, setAnyWatched] = createSignal(false)
+    const allWatched = () => settings().homeHideWatched && anyWatched()
     const [listRows, listsLoading] = useListRows()
+    const laterRow = useLaterRow()
+    const visible = createMemo(() => shownFolders(folders.folders()))
+    const folderRows = useFolderRows(visible)
+    // "Open TMPlayer here": once a start, pushed, so Back comes to Home.
+    const navigate = useNavigate()
+    createEffect(() => {
+        if (openedOn || !visible().length) return
+        openedOn = true
+        if (settings().openOn === -1) navigate('/chats')
+        else if (visible().some((f) => f.id === settings().openOn)) navigate(`/folder/${settings().openOn}`)
+    })
     // Home's rows and the named lists' rows (HX43) in the viewer's order (Settings > Home): a list's row moves like any other.
     const rows = createMemo(() => {
         const all = [...(page()?.rows ?? []), ...listRows()]
+        // The apps' places (HomeRows): My channels under Recently added, else under Continue watching, else first; Folders under it.
+        const put = (row: HomeRow, ...above: HomeRow['kind'][]) => {
+            const after = all.reduce((last, r, i) => (above.includes(r.kind) ? i : last), -1)
+            all.splice(after + 1, 0, row)
+        }
+        if (page() && channels().length) put(CHANNELS_ROW, 'recent', 'continue')
+        if (page() && visible().length >= FOLDERS_MIN) put(FOLDERS_ROW, 'channels', 'recent', 'continue')
+        for (const row of folderRows()) put(row, 'folder', 'folders', 'channels', 'recent', 'continue')
+        const later = laterRow()
+        if (page() && later) put(later, 'unwatched', 'folder', 'folders', 'channels', 'recent', 'continue')
+        all.unshift(CAROUSEL_ROW)
         const byKey = new Map(all.map((r) => [r.key, r]))
-        return arrangeOrder(all.map((r) => r.key), parseOrder(settings().homeOrder)).flatMap((k) => byKey.get(k) ?? [])
+        // Continue watching and Recently added have switches the worker reads; a chat's row follows the starred rows' too.
+        return arrangeOrder(all.map((r) => r.key), parseOrder(settings().homeOrder))
+            .flatMap((k) => byKey.get(k) ?? [])
+            .filter((r) => r.kind === 'recent' || r.kind === 'continue' || isRowOn(r.key))
     })
+    // The carousel where it has always been is drawn above the first card; moved, it stands among the rows.
+    const heroFirst = () => rows()[0]?.key === CAROUSEL
+    const content = createMemo(() => rows().filter((r) => r.kind !== 'carousel'))
+    // Every row off in Edit Home: Home says so and leads there, rather than standing blank.
+    const allOff = () => {
+        const l = homeLayout()
+        return !l.carousel && !l.continueWatching && !l.recentlyAdded && !l.starredRows && !l.added && !content().length && (mine.read() || !isRowOn(MY_CHANNELS))
+    }
     // Row keys and rows apart: the list of keys is the same while the rows' answers change under them.
     const rowKeys = createMemo(() => rows().map((r) => r.key), [] as string[], { equals: sameKeys })
     const rowByKey = createMemo(() => new Map(rows().map((r) => [r.key, r])))
-    const firstRun = () => !allOff() && page()?.settled && !page()!.rows.length && !listRows().length && !listsLoading()
+    // A Home with a channel to show is no first run.
+    const firstRun = () => !allOff() && page()?.settled && !page()!.rows.length && !listRows().length && !listsLoading() && !laterRow() && !content().some((r) => r.kind === 'channels')
+    const Carousel = () => (
+        <Show when={form() === 'tv'} fallback={<Hero rows={page()?.rows} />}>
+            <TvHero rows={page()?.rows} />
+        </Show>
+    )
     return (
         <>
             {/* The app's Home opens on its mark and name, not on a heading (the page is still called Home). */}
             <div class="home-head">
                 <h1 class="page-title home-title">
-                    <img class="home-mark" src="/icon.svg" alt="" width="28" height="28" />
+                    <img class="home-mark" src="/mark.svg" alt="" width="28" height="28" />
                     <span class="home-brand" aria-hidden="true">TMPlayer</span>
                     <span class="visually-hidden">{t('browse.tab_home')}</span>
                 </h1>
                 <RefreshButton busy={refresh.busy()} onRefresh={refresh.ask} />
             </div>
             <WorkStatusLine status={headStatus()} onRetry={refresh.ask} />
-            {/* The rows are the last visit's: a thin line says they are being updated (no spinner, no words drawn; a reader hears it). */}
-            <Show when={fromDisk() && busy() && !error()}>
-                <div class="home-updating" role="status">
-                    <span class="visually-hidden">{t('home.updating')}</span>
-                </div>
-            </Show>
             <PullToRefresh onRefresh={refresh.ask} />
-            <Show when={settings().carousel}>
-                <Show when={form() === 'tv'} fallback={<Hero rows={page()?.rows} />}>
-                    <TvHero rows={page()?.rows} />
-                </Show>
+            <Show when={heroFirst()}>
+                <Carousel />
+            </Show>
+            <Show when={isRowOn(HINTS)}>
+                <EffectsCard />
             </Show>
             {/* Offline with nothing to show: the Reload card says so (R4), instead of a row of cards that cannot load. */}
             <Show when={!online() && !page()?.rows.length}>
@@ -201,7 +248,14 @@ export function Home() {
                 <Placeholder />
                 <Placeholder />
             </Show>
-            <Show when={firstRun()}>
+            <Show when={firstRun() && allWatched()}>
+                <div class="first-run">
+                    <h2>{t('series.all_watched')}</h2>
+                    <p>{t('settings.home_hide_watched_on')}</p>
+                    <A class="primary-link" href="/settings/home">{t('home.open_settings')}</A>
+                </div>
+            </Show>
+            <Show when={firstRun() && !allWatched()}>
                 <div class="first-run">
                     <h2>{t('home.first_title')}</h2>
                     <p>{t('home.first_body')}</p>
@@ -220,11 +274,24 @@ export function Home() {
             </Show>
             {/* Keyed by the row's key: a page of answers makes new row objects, and a row drawn again would lose its cards, strip position and place in line. */}
             <For each={rowKeys()}>
-                {(key, index) => {
+                {(key) => {
                     let last: HomeRow
                     const row = () => (last = rowByKey().get(key) ?? last)
+                    // Its place among the rows, the carousel not counted.
+                    const index = () => content().findIndex((r) => r.key === key)
                     return (
                         <Switch>
+                            <Match when={row().kind === 'carousel'}>
+                                <Show when={!heroFirst()}>
+                                    <Carousel />
+                                </Show>
+                            </Match>
+                            <Match when={row().kind === 'channels'}>
+                                <ChannelsRow channels={channels()} title={channelsTitle()} menu={() => openRowMenu(MY_CHANNELS, channelsTitle())} />
+                            </Match>
+                            <Match when={row().kind === 'folders'}>
+                                <FoldersRow folders={visible()} menu={(folder) => (folder ? openFolderMenu(folder, folders.folders()) : openRowMenu(FOLDERS, t('home.row_folders')))} />
+                            </Match>
                             {/* Recently added kept for the carousel alone: its row is off. */}
                             <Match when={row().kind === 'recent' && !row().asRow}>{null}</Match>
                             <Match when={row().kind === 'recent' && row().noneChosen}>
@@ -241,8 +308,15 @@ export function Home() {
                                     </div>
                                 </section>
                             </Match>
+                            <Match when={row().kind === 'folder'}>
+                                <Row row={row()} index={index()} selfId={null} folders={folders.folders()} />
+                            </Match>
                             <Match when={true}>
                                 <Row row={row()} index={index()} selfId={page()?.selfId ?? null} />
+                                {/* The one question about keeping the place on every device: right under Continue watching, only when that row is there. */}
+                                <Show when={row().kind === 'continue' && isRowOn(HINTS)}>
+                                    <KeepPlaceCard eligible={!!page()?.settled && !firstRun() && !allOff()} />
+                                </Show>
                                 {/* Sponsor card (2026-12-07): under the first row, once the page has settled; the shared clock decides. */}
                                 <Show when={index() === 0}>
                                     <SponsorHomeCard eligible={!!page()?.settled && !firstRun() && !allOff()} />
@@ -252,19 +326,64 @@ export function Home() {
                     )
                 }}
             </For>
+            {/* With no Continue watching row, the question comes only once another device is known to sync, at the foot so nothing above moves. */}
+            <Show when={isRowOn(HINTS) && !content().some((r) => r.kind === 'continue')}>
+                <KeepPlaceCard foot eligible={!!page()?.settled && !firstRun() && !allOff()} />
+            </Show>
+            {/* The way to Edit Home, at the foot as on the apps. */}
+            <Show when={page()?.settled && content().length}>
+                <A class="outline-button home-edit" href="/settings/home">{t('home.edit')}</A>
+            </Show>
+            <HomeRowMenu channels={mine.channels()} folders={folders.folders()} />
+            <FolderIconDialog />
+            <FolderMenu />
             <WorkStatusLine status={footStatus()} onRetry={refresh.ask} />
-            {/* The one question about keeping the place on every device: after a Home that has rows, never over a first run or an empty page. */}
             {/* Safari clears a tab's storage after 7 days unused: said once to a signed in iPhone tab (WP-56). */}
             <SafariClearsCard />
-            <KeepPlaceCard eligible={!!page()?.settled && rows().length > 0 && !firstRun() && !allOff()} />
         </>
     )
 }
 
+/** The places of the rows the page fills itself: the carousel, My channels and Folders. */
+const pageRow = (key: string, kind: HomeRow['kind']): HomeRow => ({ key, kind, chatId: null, title: null, loaded: true, starredOnly: false, tiles: [], hasMore: false, asRow: true, noneChosen: false })
+const CAROUSEL_ROW = pageRow(CAROUSEL, 'carousel')
+const CHANNELS_ROW = pageRow(MY_CHANNELS, 'channels')
+const FOLDERS_ROW = pageRow(FOLDERS, 'folders')
+
 /** Settings > Home as the worker reads it (HomeView.layout). */
 function homeLayout(): HomeView['layout'] {
     const s = settings()
-    return { carousel: s.carousel, continueWatching: s.homeContinue, recentlyAdded: s.homeRecent, starredRows: s.homeStarred, hideWatched: s.homeHideWatched, order: s.homeOrder }
+    return { carousel: s.carousel, continueWatching: s.homeContinue, recentlyAdded: s.homeRecent, starredRows: s.homeStarred, hideWatched: s.homeHideWatched, order: s.homeOrder, added: s.homeAdded }
+}
+
+let openedOn = false
+
+/** A row for each folder added to Home, its first cards as its own page reads them; a folder with none has no row. */
+function useFolderRows(folders: () => ChatFolder[]) {
+    const wanted = () => homeFolderIds().filter(onHome).flatMap((id) => folders().find((f) => f.id === id) ?? [])
+    const [rows] = createResource(
+        () => ({ list: wanted(), sizes: `${settings().sizeMin}:${settings().sizeMax}`, seen: watchedTick() }),
+        async ({ list }) => {
+            const view = list.length ? await folderView() : null
+            // Folders whose page was read whole and holds nothing: only these are said to have no videos (Home's editor).
+            const empty = new Set<number>()
+            const read = await Promise.all(
+                list.map(async (f): Promise<HomeRow> => {
+                    const page = await call('folderPage', [f.id, view!, 'open', false]).catch(() => null)
+                    if (folderIsEmpty(page)) empty.add(f.id)
+                    return { ...pageRow(`folder-${f.id}`, 'folder'), folderId: f.id, title: folderRowTitle(f), tiles: page?.tiles.slice(0, ROW_CARDS) ?? [], hasMore: true }
+                }),
+            )
+            setEmptyFolders(empty)
+            return read
+        },
+    )
+    // Heading and grey tiles keep the place until the first answer.
+    return createMemo(() => wanted().flatMap((f) => {
+        const row = rows.latest?.find((r) => r.folderId === f.id)
+        if (!row) return [{ ...pageRow(`folder-${f.id}`, 'folder'), folderId: f.id, title: folderRowTitle(f), loaded: false }]
+        return row.tiles.length ? [{ ...row, title: folderRowTitle(f) }] : []
+    }))
 }
 
 /** Lines read for a list's row: its first cards are among them however its shows fold. */
@@ -296,9 +415,27 @@ function useListRows() {
     return [rowsOf, () => rows.latest === undefined && !rows.error] as const
 }
 
+/** The Watch later row, built from what this browser keeps, newest saved first; read only while it is on. */
+function useLaterRow() {
+    const [row] = createResource(
+        () => isRowOn(WATCH_LATER) && [...laterIds()].join(),
+        async (): Promise<HomeRow | null> => {
+            const lines = (await laterList()).slice(0, LIST_ROW_LINES)
+            const tiles = await call('listTiles', [lines.map((l) => ({ item: l.item, show: l.show }))]).catch(() => [])
+            return tiles.length
+                ? { key: WATCH_LATER, kind: 'later', chatId: null, title: null, loaded: true, starredOnly: false, tiles: tiles.slice(0, ROW_CARDS), hasMore: true, asRow: true, noneChosen: false }
+                : null
+        },
+    )
+    // Switched off, the row read before is not drawn: a row is drawn only while it is on (Home's own filter).
+    return () => row.latest || null
+}
+
 function rowTitle(row: HomeRow, selfId: number | null): string {
     if (row.kind === 'continue') return t('home.row_continue')
-    if (row.kind === 'list') return row.title ?? ''
+    if (row.kind === 'unwatched') return t('home.row_unwatched')
+    if (row.kind === 'later') return t('home.row_watch_later')
+    if (row.kind === 'list' || row.kind === 'folder') return row.title ?? ''
     if (row.kind === 'recent') return row.starredOnly ? t('home.row_recent') : t('home.row_recent_all')
     return row.chatId === selfId ? t('chats.saved_messages') : (row.title ?? '')
 }
@@ -308,14 +445,16 @@ function seeAllOf(row: HomeRow): string | null {
     // Always for a list: its page is where it is renamed, taken off Home or deleted.
     if (row.kind === 'list' && row.listId) return `/lists/${row.listId}`
     if (!row.hasMore) return null
+    if (row.kind === 'folder') return `/folder/${row.folderId}`
     if (row.kind === 'chat' && row.chatId != null) return `/chat/${row.chatId}`
     if (row.kind === 'recent') return '/recent'
+    if (row.kind === 'later') return '/history/later'
     return null
 }
 
 /** A row's cards, the same objects for a tile that did not change, so a page of answers does not draw every card again. */
 function useRowCards(row: () => HomeRow): () => CardData[] {
-    const make = stableCards((tile: Tile) => (row().kind === 'continue' ? videoCard(tile.item) : tileCard(tile, row().kind === 'recent' || row().kind === 'list')))
+    const make = stableCards((tile: Tile) => (row().kind === 'continue' ? videoCard(tile.item) : tileCard(tile, row().kind !== 'chat')))
     return createMemo(() => make(row().tiles))
 }
 
@@ -338,8 +477,9 @@ function tellWorker(key: string, on: boolean) {
 const rowDwell = createDwell({ ms: ROW_DWELL_MS, grace: 600, confirm: (k) => tellWorker(k, true), release: (k) => tellWorker(k, false) })
 
 /** One row: its heading (a starred chat's opens the chat), and its cards in a strip that scrolls sideways. */
-function Row(props: { row: HomeRow; index: number; selfId: number | null }) {
-    let strip: HTMLUListElement | undefined
+function Row(props: { row: HomeRow; index: number; selfId: number | null; folders?: ChatFolder[] }) {
+    const folder = () => props.folders?.find((f) => f.id === props.row.folderId)
+    const mark = () => folder() && marksOf(props.folders!).get(folder()!.id)
     let section!: HTMLElement
     // A row asks for its content only after it has stayed on screen (HX54). Its cards ask for their
     // pictures once it has; the first rows, and the rows that are not a chat's, need no such wait.
@@ -376,8 +516,7 @@ function Row(props: { row: HomeRow; index: number; selfId: number | null }) {
         onCleanup(() => io.disconnect())
     })
     onCleanup(() => rowDwell.leave(dwellKey))
-    const [atStart, setAtStart] = createSignal(true)
-    const [atEnd, setAtEnd] = createSignal(false)
+    const arrows = useStripArrows()
     const progressOf = useProgress()
     const leftOf = useLeft()
     const cards = useRowCards(() => props.row)
@@ -385,36 +524,22 @@ function Row(props: { row: HomeRow; index: number; selfId: number | null }) {
     const cardByKey = createMemo(() => new Map(cards().map((c) => [c.key, c])))
     useWarmDataCentres(() => cards().map((c) => c.item))
     useObservedCovers(() => cards().map((c) => c.item))
-    const edges = () => {
-        if (!strip) return
-        setAtStart(strip.scrollLeft <= 1)
-        setAtEnd(strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 1)
-    }
-    createEffect(on(cards, () => queueMicrotask(edges)))
-    const scroll = (dir: 1 | -1) => strip?.scrollBy({ left: dir * strip.clientWidth * 0.9, behavior: scrollBehavior() })
+    createEffect(on(cards, () => queueMicrotask(arrows.edges)))
     const id = `row-${props.row.key}`
     const seeAll = () => seeAllOf(props.row)
     // Recently added's page says "in starred chats" as the row does, from its first frame.
     const seeAllState = () => (props.row.kind === 'recent' ? { starredOnly: props.row.starredOnly } : undefined)
     return (
         // Focus counts as on screen: the TV's remote moves it row to row, and a browser without an observer asks on it.
-        <section class="home-row" aria-labelledby={id} ref={section} onFocusIn={enter} onFocusOut={focusLeft} onPointerEnter={() => noObserver && enter()}>
-            <div class="row-head">
+        <section class="home-row" aria-labelledby={id} data-row={props.row.key} data-row-title={rowTitle(props.row, props.selfId)} ref={section} onFocusIn={enter} onFocusOut={focusLeft} onPointerEnter={() => noObserver && enter()}>
+            <div class="row-head" {...holdMenu((head) => openRowMenu(props.row.key, rowTitle(props.row, props.selfId), head))}>
+                <Show when={mark()}>{(m) => <FolderArt mark={m()} class="folder-chip-mark" size={16} />}</Show>
                 <h2 class="row-title" id={id}>
                     <Show when={props.row.kind === 'chat' && props.row.chatId != null} fallback={rowTitle(props.row, props.selfId)}>
                         <A class="row-link" href={`/chat/${props.row.chatId}`}>{rowTitle(props.row, props.selfId)}</A>
                     </Show>
                 </h2>
-                <Show when={props.row.loaded}>
-                    <div class="row-arrows">
-                        <button class="round-button small" type="button" disabled={atStart()} aria-label={t('home.row_scroll_back')} title={t('home.row_scroll_back')} onClick={() => scroll(-1)}>
-                            <Icon icon={ArrowLeft01Icon} size={20} />
-                        </button>
-                        <button class="round-button small" type="button" disabled={atEnd()} aria-label={t('home.row_scroll_on')} title={t('home.row_scroll_on')} onClick={() => scroll(1)}>
-                            <Icon icon={ArrowRight01Icon} size={20} />
-                        </button>
-                    </div>
-                </Show>
+                <arrows.Arrows when={props.row.loaded} />
                 {/* On a TV See all is the strip's last card instead (SeeAllCard), where Right past the last video lands. */}
                 <Show when={form() !== 'tv' && seeAll()}>
                     <A class="link see-all" href={seeAll()!} state={seeAllState()}>{t('home.see_all')}</A>
@@ -422,7 +547,7 @@ function Row(props: { row: HomeRow; index: number; selfId: number | null }) {
             </div>
             <AskGate.Provider value={asks}>
                 <Show when={props.row.loaded} fallback={<Strip continues={props.row.kind === 'continue' && form() !== 'tv'} />}>
-                    <ul class="strip" classList={{ continues: props.row.kind === 'continue' && form() !== 'tv' }} ref={strip} onScroll={edges}>
+                    <ul class="strip" classList={{ continues: props.row.kind === 'continue' && form() !== 'tv' }} ref={arrows.ref} onScroll={arrows.edges}>
                         <For each={cardKeys()}>
                             {(key) => {
                                 let kept: CardData

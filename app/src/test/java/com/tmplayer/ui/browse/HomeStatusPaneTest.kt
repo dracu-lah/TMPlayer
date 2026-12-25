@@ -161,7 +161,7 @@ class HomeStatusPaneTest {
             }
         }
         // Placeholder rows only, at every step of a 30 s wait: no first-run or nothing-picked card.
-        // After 3 s the words turn into "Still loading" with Retry (docs/agents/motion.md, UX2), never an endless shimmer.
+        // After 3 s the words turn into "Still loading" with Retry (docs/agents/layout.md, UX2), never an endless shimmer.
         repeat(6) {
             rule.mainClock.advanceTimeBy(5_000)
             rule.waitForIdle()
@@ -216,7 +216,7 @@ class HomeStatusPaneTest {
             rule.onAllNodesWithText(L.commonStillLoading, useUnmergedTree = true).assertCountEquals(1)
         }
         // Retry is there for the remote, and asks Home again.
-        val retry = rule.onNode(hasText(L.commonRetry) and hasClickAction())
+        val retry = rule.onNode(hasText(L.commonTryAgain) and hasClickAction())
         retry.requestFocus()
         rule.waitForIdle()
         retry.assertIsFocused()
@@ -265,7 +265,7 @@ class HomeStatusPaneTest {
             rule.mainClock.advanceTimeBy(2_000)
             rule.waitForIdle()
             rule.onAllNodesWithText(L.commonStillLoading, useUnmergedTree = true).assertCountEquals(0)
-            rule.onAllNodesWithText(L.commonRetry, useUnmergedTree = true).assertCountEquals(0)
+            rule.onAllNodesWithText(L.commonTryAgain, useUnmergedTree = true).assertCountEquals(0)
             rule.onAllNodesWithText(L.homeFirstTitle, useUnmergedTree = true).assertCountEquals(0)
         }
         rule.onAllNodesWithText(L.homeLoadingRows, useUnmergedTree = true).assertCountEquals(1)
@@ -345,7 +345,7 @@ class HomeStatusPaneTest {
         show(touch = false, shown = rows)
         rule.waitForIdle()
         rule.onAllNodesWithText(L.commonSlowAnswer, useUnmergedTree = true).assertCountEquals(1)
-        rule.onNode(hasText(L.commonRetry) and hasClickAction()).performClick()
+        rule.onNode(hasText(L.commonTryAgain) and hasClickAction()).performClick()
         rule.waitForIdle()
         assertEquals(1, refreshed)
         stalled = false

@@ -1,11 +1,12 @@
 package com.tmplayer.ui.connect
 
+import com.tmplayer.ui.theme.rememberMotion
+import com.tmplayer.ui.theme.Motion
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -176,7 +177,8 @@ fun ConnectingHelpView(
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         LiveStatus(status)
-        AnimatedVisibility(stalled, enter = fadeIn(tween(FADE_MS)), exit = fadeOut(tween(FADE_MS))) {
+        val motion = rememberMotion()
+        AnimatedVisibility(stalled, enter = fadeIn(Motion.enter(Motion.Role.FadeLarge, motion)), exit = fadeOut(Motion.leave(Motion.Role.FadeLarge, motion))) {
             HelpBody(hint, network, proxyOn, onRetry, onOpenProxies, sendLogs, onSignOutHere)
         }
     }
@@ -223,7 +225,8 @@ private fun HelpBody(
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { buttons() }
         }
-        AnimatedVisibility(more, enter = fadeIn(tween(FADE_MS)), exit = fadeOut(tween(FADE_MS))) {
+        val motion = rememberMotion()
+        AnimatedVisibility(more, enter = fadeIn(Motion.enter(Motion.Role.FadeLarge, motion)), exit = fadeOut(Motion.leave(Motion.Role.FadeLarge, motion))) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (network != null) {
                     Text(network, style = MaterialTheme.typography.labelMedium, color = Tone.muted.copy(alpha = 0.8f), textAlign = TextAlign.Center)
@@ -332,7 +335,7 @@ fun OfflineBannerView(retrying: Boolean, onRetry: () -> Unit, onOpenDownloads: (
             Text(if (retrying) s.connectRetrying else s.stateOffline, style = MaterialTheme.typography.bodyMedium, color = Tone.text)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            QuietButton(s.commonRetry, onClick = onRetry)
+            QuietButton(s.commonTryAgain, onClick = onRetry)
             if (onOpenDownloads != null) QuietButton(s.downloadsTitle, onClick = onOpenDownloads)
         }
     }
@@ -377,5 +380,4 @@ fun signInBannerShown(): Boolean {
 }
 
 private const val PULSE_MS = 900
-private const val FADE_MS = 300
 private const val RETRY_SHOWN_MS = 2_500L

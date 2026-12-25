@@ -89,7 +89,9 @@ fun Strings.tourCopy(page: TourPage, form: DeviceForm): TourCopy {
     return when (page) {
         TourPage.Videos -> TourCopy(
             tourVideosTitle,
-            listOf(tourVideosSaved, tourVideosChats, tourVideosSearch(formKey)),
+            // Links and backup files are in no picture, so their line comes last, without a badge. A
+            // television is handed neither: nothing to share from and nothing to drop.
+            listOfNotNull(tourVideosSaved, tourVideosChats, tourVideosSearch(formKey), tourVideosLinks(formKey).takeUnless { tv }),
         )
         TourPage.Home -> TourCopy(
             tourHomeTitle,

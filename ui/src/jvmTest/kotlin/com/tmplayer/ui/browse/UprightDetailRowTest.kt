@@ -94,13 +94,12 @@ class UprightDetailRowTest {
                 CompositionLocalProvider(
                     LocalDensity provides Density(1f, case.scale),
                     LocalFloatingChromeOverride provides true,
-                    LocalStrings provides s,
                     LocalUprightRowOverride provides true,
                 ) {
                     TmMaterialTheme(dark = true) {
-                        // Inside the theme, which sets the direction of the app's own language.
+                        // Inside the theme, which sets the app's own language and direction.
                         val direction = if (case.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
-                        CompositionLocalProvider(LocalLayoutDirection provides direction) { Box(Modifier.size(case.width.dp, 800.dp)) {
+                        CompositionLocalProvider(LocalStrings provides s, LocalLayoutDirection provides direction) { Box(Modifier.size(case.width.dp, 800.dp)) {
                             if (series) {
                                 SeriesPanel(
                                     series = show,
@@ -127,6 +126,14 @@ class UprightDetailRowTest {
         }
     }
 
+    @Test
+    fun `the phone's row keeps round buttons without words, as before the television got its own`() {
+        show()
+        compose.waitForIdle()
+        val play = bounds(PLAY_PILL_TAG)!!
+        roundKeys.mapNotNull { bounds(tag(it)) }.forEach { assertEquals(play.height, it.width, 1f) }
+    }
+
     private fun bounds(tag: String): Rect? = compose.onAllNodes(androidx.compose.ui.test.hasTestTag(tag)).fetchSemanticsNodes().singleOrNull()?.boundsInRoot
 
     /** Holds the row to its rules and returns which round buttons stand in it. */
@@ -145,7 +152,12 @@ class UprightDetailRowTest {
         }
         assertEquals("$what left margin", 16f, all.first().left, 1f)
         assertEquals("$what right margin", case.width - 16f, all.last().right, 1f)
-        all.zipWithNext().forEach { (a, b) -> assertEquals("$what gap", 8f, b.left - a.right, 1f) }
+        // 8 dp, closing to 4 before anything leaves the row (DR-1).
+        val gaps = all.zipWithNext().map { (a, b) -> b.left - a.right }
+        gaps.forEach {
+            assertEquals("$what equal gaps $gaps", gaps.first(), it, 1f)
+            assertTrue("$what gap $gaps", it in 3f..9f)
+        }
         val layouts = mutableListOf<TextLayoutResult>()
         val words = compose.onAllNodes(
             androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag(PLAY_PILL_TAG)) and

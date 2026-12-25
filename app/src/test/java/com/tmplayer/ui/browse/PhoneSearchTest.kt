@@ -238,13 +238,28 @@ class PhoneSearchTest {
     fun `a pasted post link shows Open this post and no empty Nothing found beside it`() {
         open("https://t.me/c/2055810877/67302")
         rule.onNodeWithText("Open this post").assertIsDisplayed()
-        rule.onNode(androidx.compose.ui.test.hasText("Nothing found for", substring = true)).assertDoesNotExist()
+        rule.onNode(androidx.compose.ui.test.hasText("No video in your chats matches", substring = true)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `opened from Chats the field says it searches chats and videos, and the videos stand by themselves`() {
+        val groups = listOf(ResultGroup("g", listOf(video(1, "Night.Train.2019.mkv"))))
+        open("", found = GlobalSearchState(chatsFirst = true, endReached = true, groups = groups))
+        rule.onNodeWithText(com.tmplayer.i18n.L.searchAllChats).assertExists()
+        shot("phone-chats-search-field.png")
+    }
+
+    @Test
+    fun `opened from Chats with words, the videos are there with no chat found`() {
+        val groups = listOf(ResultGroup("g", listOf(video(1, "Night.Train.2019.mkv"))))
+        open("night train", found = GlobalSearchState(chatsFirst = true, endReached = true, groups = groups))
+        shot("phone-chats-search.png")
     }
 
     @Test
     fun `words that find nothing still say so`() {
         open("zebra")
-        rule.onNodeWithText("Nothing found for “zebra”").assertIsDisplayed()
+        rule.onNodeWithText("No video in your chats matches “zebra”").assertIsDisplayed()
     }
 
     /** Moved from SearchUxShots (a picture generator now behind -Pshots=true): the parts of the results page. */
@@ -308,7 +323,7 @@ class PhoneSearchTest {
         )
         return GlobalSearchState(
             query = GlobalSearch.parse("night train"), groups = groups, titles = listOf(nightTrain, harbour),
-            titleLookup = TitleLookup.Found, addedOnly = true, watching = watching,
+            titleLookup = TitleLookup.Found, addedOnly = true, endReached = true, watching = watching,
         )
     }
 
@@ -371,7 +386,7 @@ class PhoneSearchTest {
         searchTitlesPhoneOpen()
         rule.onNodeWithText(L.searchTitlesHeading, substring = true).assertIsDisplayed()
         rule.onNodeWithText(L.searchTitleCopies(2, 2)).assertIsDisplayed()
-        rule.onNodeWithText(L.searchNotInChats).assertIsDisplayed()
+        rule.onNodeWithText(L.searchNotInAddedChats).assertIsDisplayed()
         shot("phone-search-titles.png")
         rule.onNodeWithTag("title-tmdb:film:7").performClick()
         rule.waitForIdle()

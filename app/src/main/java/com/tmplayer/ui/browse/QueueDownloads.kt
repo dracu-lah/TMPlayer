@@ -1,5 +1,10 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.data.AccountStamp
+import com.tmplayer.data.Accounts
+import com.tmplayer.data.OwnedSessions
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.ToastKind
 import android.app.Activity
 import android.content.Context
@@ -13,6 +18,9 @@ import com.tmplayer.data.KeepNextRunner
 import com.tmplayer.data.KeepNextShow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.debounce
@@ -24,6 +32,7 @@ import com.tmplayer.data.LocalDownloads
 import com.tmplayer.data.LowStorageOffers
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.OfflineDownloads
+import com.tmplayer.data.RoomOnDisk
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.Td
 import com.tmplayer.data.start
@@ -70,32 +79,34 @@ internal suspend fun queueDownloads(
     if (chosen.isEmpty()) return null
     var handedOver = false
     try {
-        return planAndQueue(context, settings, chosen, byPress, chatTitle).also { handedOver = true }
+        return planAndQueue(context, settings, chosen, byPress, chatTitle)?.also { handedOver = true }
     } finally {
         if (!handedOver) QueueingDownloads.release(claimed)
     }
 }
 
-/** [queueDownloads] once the videos are its own to plan. */
+/** [queueDownloads] once the videos are its own to plan. Null: the profile that asked is gone. */
 private suspend fun planAndQueue(
     context: Context,
     settings: SettingsStore,
     chosen: List<MediaItem>,
     byPress: Boolean,
     chatTitle: (MediaItem) -> String,
-): String {
+): String? {
+    val owner = Accounts.stamp
     // Off the main thread for the whole of the decision: it walks every download record with a
     // TDLib round trip each, a statvfs() for the free space and a stat() per ticked video, which on
     // the drawing thread would freeze the listing for its whole length.
-    val (taken, message) = withContext(Dispatchers.Default) {
+    val planned = withContext(Dispatchers.Default) {
         // Already in Downloads: nothing to do. Whole in the cache: straight to the queue, which
         // moves it into Downloads without fetching a byte, so the disk has no say.
         val inDownloads = LocalDownloads.presentIds(settings)
         val coming = OfflineDownloads.active.value
         val (wholeHere, toPlan) = chosen
             .filter { it.id !in inDownloads && !coming.containsKey(it.fileId) }
-            .partition { runCatching { Td.isFileCached(it.fileId) }.getOrDefault(false) }
-        val (planTaken, planMessage) = planDownloads(context, settings, toPlan, chatTitle)
+            .partition { runCatchingCancellable { Td.isFileCached(it.fileId) }.getOrDefault(false) }
+        val (planTaken, planMessage) = planDownloads(context, settings, toPlan, owner, chatTitle)
+            ?: return@withContext null
         val all = wholeHere + planTaken
         all to when {
             all.isEmpty() && toPlan.isEmpty() && chosen.size == 1 -> L.gridAlreadyDownloadedOne
@@ -104,7 +115,8 @@ private suspend fun planAndQueue(
             toPlan.isEmpty() -> L.gridSavingMany(all.size)
             else -> planMessage
         }
-    }
+    } ?: return null
+    val (taken, message) = planned
     // Android 13 counts a download's progress notification as one the viewer has to have agreed
     // to. Asked once, here, at the first download that starts (or at the first finished video, if
     // that came first), with one line on why: this is the one moment the question explains itself.
@@ -192,37 +204,46 @@ private suspend fun planDownloads(
     context: Context,
     settings: SettingsStore,
     chosen: List<MediaItem>,
+    owner: AccountStamp,
     chatTitle: (MediaItem) -> String,
-): Pair<List<MediaItem>, String> {
+): Pair<List<MediaItem>, String>? {
     if (chosen.isEmpty()) return emptyList<MediaItem>() to ""
     return run {
         // Only the watch cache is on offer here. A video left behind by a press of Play
         // should not be the reason a video somebody ticked is refused; the videos they
         // downloaded on purpose are not touched either way.
-        val cachedRecords = runCatching { settings.cachedVideosNow() }
+        val cachedRecords = runCatchingCancellable { settings.cachedVideosNow() }
             .getOrDefault(emptyList())
-        // Measured and later deleted through the id the message answers with now, not the
-        // one saved with the record: a saved id from an earlier session measures as zero
-        // and deletes nothing. See [WatchCache.evictAllBut].
-        val owned = cachedRecords.mapNotNull { record ->
-            val fileId = runCatching {
-                Td.currentFileId(record.chatId, record.messageId, record.fileId)
-            }.getOrDefault(record.fileId)
-            val bytes = runCatching { Td.localDownloadedBytes(fileId) }
-                .getOrDefault(0L)
-            if (bytes <= 0) null else CacheShelf.Held(fileId, bytes, record.updatedAt) to record
+        // Measured and later deleted through the proven file alone: a saved id from an earlier
+        // session can name another video's file. See [WatchCache.evictAllBut]. All asked at once:
+        // offline each question runs to its time limit, and one after another adds them up.
+        val owned = coroutineScope {
+            cachedRecords.map { record ->
+                async {
+                    val fileId = runCatchingCancellable {
+                        Td.provenFileId(record.chatId, record.messageId, record.fileId, record.sizeBytes)
+                    }.getOrNull() ?: return@async null
+                    val bytes = runCatchingCancellable { Td.localDownloadedBytes(fileId) }
+                        .getOrDefault(0L)
+                    if (bytes <= 0) null else CacheShelf.Held(fileId, bytes, record.updatedAt) to record
+                }
+            }.awaitAll().filterNotNull()
         }
-        val cached = owned.map { it.first }
-        val owners = owned.associate { it.first.fileId to it.second }
+        // The wait can outlast the profile: its videos are neither deleted nor queued for another.
+        if (!OwnedSessions.mayAct(owner)) return null
+        // A paused or queued download's part file is never room.
+        val offered = RoomOnDisk.notQueued(settings, owned)
+        val cached = offered.map { it.first }
+        val owners = offered.associate { it.first.fileId to it.second }
         val coming = OfflineDownloads.active.value
         val candidates = chosen.map { item ->
             CacheShelf.Candidate(
                 fileId = item.fileId,
                 sizeBytes = item.sizeBytes,
-                partialBytes = runCatching { Td.localDownloadedBytes(item.fileId) }
+                partialBytes = runCatchingCancellable { Td.localDownloadedBytes(item.fileId) }
                     .getOrDefault(0L),
                 alreadyHere = coming.containsKey(item.fileId) ||
-                    runCatching { Td.isFileCached(item.fileId) }.getOrDefault(false),
+                    runCatchingCancellable { Td.isFileCached(item.fileId) }.getOrDefault(false),
             )
         }
         // The disk decides here, and nothing else. Ticking three videos is a viewer asking
@@ -237,11 +258,11 @@ private suspend fun planDownloads(
         // actually there by the time the queue starts.
         if (batch.reclaimFileIds.isNotEmpty()) {
             for (fileId in batch.reclaimFileIds) {
-                val _ = runCatching { Td.deleteFile(fileId) }
+                val _ = runCatchingCancellable { Td.deleteFile(fileId, "room for the videos put on the download queue") }.logFailure("QueueDownloads", "deleteFile")
                 val record = owners[fileId] ?: continue
-                val left = runCatching { Td.localDownloadedBytes(fileId) }.getOrDefault(0L)
+                val left = runCatchingCancellable { Td.localDownloadedBytes(fileId) }.getOrDefault(0L)
                 if (left <= 0) {
-                    val _ = runCatching { settings.forgetCachedVideo(record.chatId, record.messageId) }
+                    val _ = runCatchingCancellable { settings.forgetCachedVideo(record.chatId, record.messageId) }.logFailure("QueueDownloads", "settings.forgetCachedVideo")
                 }
             }
         }
@@ -264,7 +285,7 @@ private suspend fun offerLowStorage(
     batch: CacheShelf.Batch,
     chatTitle: (MediaItem) -> String,
 ) {
-    if (runCatching { settings.lowStorageModeNow() }.getOrDefault(true)) return
+    if (runCatchingCancellable { settings.lowStorageModeNow() }.getOrDefault(true)) return
     val refused = candidates.indices.firstOrNull { it !in batch.fits && it !in batch.alreadyHere } ?: return
     val candidate = candidates[refused]
     // Measured again: the cache the batch gave up is gone by now, so this is the room there is.
@@ -363,7 +384,9 @@ internal suspend fun shareVideo(context: Context, item: MediaItem, send: Boolean
         com.tmplayer.ui.components.showMessage(context, L.detailProtected, ToastKind.Warning, byPress = true)
         return
     }
-    val path = LocalDownloads.shareablePath(SettingsStore(context), item.chatId, item.messageId, item.fileId)
+    val path = LocalDownloads.shareablePath(
+        SettingsStore(context), item.chatId, item.messageId, item.fileId, item.sizeBytes,
+    )
     if (path.isNullOrBlank()) {
         // Not a state the menu should be able to reach, since these two entries only appear for a
         // file already on the phone. Said out loud anyway: silence here is indistinguishable from
@@ -489,7 +512,7 @@ internal object KeepNextDownloads {
 
         override suspend fun episodes(show: KeepNextShow): KeepNextRunner.Listed? = withContext(Dispatchers.Default) {
             val series = keptSeries(show) ?: return@withContext null
-            val finished = runCatching { watched.watched.first() }.getOrDefault(emptyMap())
+            val finished = runCatchingCancellable { watched.watched.first() }.getOrDefault(emptyMap())
             val inDownloads = LocalDownloads.presentIds(settings)
             val coming = OfflineDownloads.active.value
             val episodes = KeepNextPlanner.episodesOf(

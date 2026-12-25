@@ -1,5 +1,7 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.RowSkeletons
+import com.tmplayer.ui.components.StepList
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,7 +37,6 @@ import com.tmplayer.data.TitleHit
 import com.tmplayer.i18n.L
 import com.tmplayer.online.PosterChoice
 import com.tmplayer.online.WhereToWatch
-import com.tmplayer.ui.components.IndeterminateSpinner
 import com.tmplayer.ui.components.TmAlertDialog
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
@@ -46,12 +47,24 @@ import com.tmplayer.ui.theme.Tone
 // the viewer has, or "Not in your chats", and the Where to watch sheet. Taps, focus and keys are
 // the caller's, as for the result cards (SearchResultsUi.kt).
 
-/** What a title says of the viewer's copies: "3 copies in 2 chats", "Might be one of your videos", "Not in your chats". */
-fun titleHitStatus(hit: TitleHit): String = when {
+/**
+ * What a title says of the viewer's copies: "3 copies in 2 chats", "Might be one of your videos",
+ * and with none, only as much as the search has found out ([TitleCheck]).
+ */
+fun titleHitStatus(hit: TitleHit, check: TitleCheck): String = when {
     hit.inChats -> L.searchTitleCopies(hit.fileCount, hit.chatCount)
     !hit.notInChats -> L.searchTitleMaybe
-    else -> L.searchNotInChats
+    else -> when (check) {
+        TitleCheck.Looking -> L.searchLookingInChats
+        TitleCheck.Unfinished -> L.searchNotFoundYet
+        TitleCheck.AddedChats -> L.searchNotInAddedChats
+        TitleCheck.AllChats -> L.searchNotInChats
+    }
 }
+
+/** The "not there" icon: only when the search finished and found nothing. */
+fun titleMissing(hit: TitleHit, check: TitleCheck): Boolean =
+    hit.notInChats && (check == TitleCheck.AllChats || check == TitleCheck.AddedChats)
 
 /** "Night Train, 2019": a title as a button or a sheet names it. */
 fun titleName(title: PosterChoice): String = listOfNotNull(title.title, title.year?.toString()).joinToString(", ")
@@ -65,12 +78,13 @@ fun titleName(title: PosterChoice): String = listOfNotNull(title.title, title.ye
 fun SearchTitleCard(
     hit: TitleHit,
     chats: Map<Long, ChatBrief>,
+    check: TitleCheck,
     modifier: Modifier = Modifier,
     highlighted: Boolean = false,
     posterWidth: Dp = 48.dp,
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    val status = remember(hit) { titleHitStatus(hit) }
+    val status = remember(hit, check) { titleHitStatus(hit, check) }
     val chatIds = remember(hit) { hit.groups.flatMap { it.chatIds }.distinct() }
     Row(
         modifier
@@ -90,12 +104,13 @@ fun SearchTitleCard(
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (chatIds.isNotEmpty()) AvatarStack(chatIds, chats, Modifier.weight(1f, fill = false))
-                if (hit.notInChats) Icon(TmIcons.SearchRemove, contentDescription = null, tint = Tone.muted, modifier = Modifier.size(14.dp))
+                if (titleMissing(hit, check)) Icon(TmIcons.SearchRemove, contentDescription = null, tint = Tone.muted, modifier = Modifier.size(14.dp))
                 Text(
                     status,
                     style = MaterialTheme.typography.labelMedium,
                     color = if (hit.inChats) Tone.text else Tone.muted,
-                    maxLines = 1,
+                    // Two lines: the longer languages and large fonts wrap rather than lose the point.
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("title-status"),
                 )
@@ -113,30 +128,36 @@ fun SearchTitleCard(
 fun SearchTitlesRow(
     hits: List<TitleHit>,
     chats: Map<Long, ChatBrief>,
+    check: (TitleHit) -> TitleCheck,
     onPick: (TitleHit) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp),
 ) {
     if (hits.isEmpty()) return
     val whereToWatch = LocalStrings.current.searchWhereToWatch
-    LazyRow(
-        modifier = modifier.fillMaxWidth().testTag("search-titles-row"),
-        contentPadding = contentPadding,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        items(hits, key = { "title-${it.title.onlineKey}" }) { hit ->
-            SearchTitleCard(
-                hit = hit,
-                chats = chats,
-                posterWidth = 44.dp,
-                modifier = Modifier
-                    .width(260.dp)
-                    .clip(RoundedCornerShape(Corner.Medium))
-                    .background(Tone.surface)
-                    // A title with no copy opens Where to watch, and says so to a screen reader.
-                    .clickable(onClickLabel = whereToWatch.takeIf { hit.best == null }) { onPick(hit) }
-                    .testTag("title-${hit.title.onlineKey}"),
-            )
+    StepList { stepState ->
+        LazyRow(
+            modifier = modifier.fillMaxWidth().testTag("search-titles-row"),
+            contentPadding = contentPadding,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            state = stepState,
+        ) {
+            items(hits, key = { "title-${it.title.onlineKey}" }) { hit ->
+                SearchTitleCard(
+                    hit = hit,
+                    chats = chats,
+                    check = check(hit),
+                    posterWidth = 44.dp,
+                    modifier = Modifier
+                        .width(260.dp)
+                        .clip(RoundedCornerShape(Corner.Medium))
+                        .background(Tone.surface)
+                        // A title with no copy opens Where to watch, and says so to a screen reader.
+                        // no-press: touch row: the ripple is the recipe
+                        .clickable(onClickLabel = whereToWatch.takeIf { hit.best == null }) { onPick(hit) }
+                        .testTag("title-${hit.title.onlineKey}"),
+                )
+            }
         }
     }
 }
@@ -159,10 +180,7 @@ fun WhereToWatchLines(answer: WhereToWatch?, modifier: Modifier = Modifier, text
     val s = LocalStrings.current
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         when (answer) {
-            null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                IndeterminateSpinner(Modifier.size(18.dp), strokeWidth = 2.dp)
-                Text(s.searchWatchLooking, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
-            }
+            null -> RowSkeletons(2, label = s.searchWatchLooking)
             is WhereToWatch.Found -> {
                 val offers = answer.offers
                 listOf(s.searchWatchStream to offers.stream, s.searchWatchFree to offers.free, s.searchWatchRent to offers.rent, s.searchWatchBuy to offers.buy)
@@ -195,6 +213,7 @@ fun WhereToWatchLines(answer: WhereToWatch?, modifier: Modifier = Modifier, text
 fun WhereToWatchDialog(
     title: PosterChoice,
     answer: WhereToWatch?,
+    looking: Boolean,
     canSearchOthers: Boolean,
     onSearchOthers: () -> Unit,
     onRetry: () -> Unit,
@@ -207,6 +226,7 @@ fun WhereToWatchDialog(
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(titleName(title), style = MaterialTheme.typography.titleMedium, color = Tone.text)
+                if (looking) Text(s.searchLookingInChats, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
                 WhereToWatchLines(answer, Modifier.testTag("where-to-watch"))
             }
         },
