@@ -68,9 +68,10 @@ class OlderGroupModelTest {
         pages: GridPages? = null,
         source: ChatSearchSource? = null,
         changes: MutableSharedFlow<VideoChange> = MutableSharedFlow(),
+        edited: (suspend (Long, Long) -> MediaItem?)? = null,
     ) = MediaListViewModel(
         chat, minSizeBytes = 0, maxSizeBytes = Long.MAX_VALUE, pages = pages,
-        searchSource = source?.let { { _: Long, _: Int -> it } }, knownVideos = { emptyList() }, videoChanges = changes,
+        searchSource = source?.let { { _: Long, _: Int -> it } }, knownVideos = { emptyList() }, videoChanges = changes, editedItem = edited,
     ).also { opened += it }
 
     @Test
@@ -94,6 +95,52 @@ class OlderGroupModelTest {
         ChatGate.set(setOf(chat))
         runCurrent()
         assertEquals(listOf(chat to 5L), model.ids())
+    }
+
+    @Test
+    fun `an edit in a hidden old group is neither read nor listed`() = runTest(dispatcher) {
+        val changes = MutableSharedFlow<VideoChange>(extraBufferCapacity = 8)
+        var reads = 0
+        val model = model(changes = changes, edited = { chatId, id -> reads++; video(chatId, id) })
+        runCurrent()
+        ChatGate.set(setOf(chat))
+        runCurrent()
+        changes.tryEmit(VideoChange.Edited(older, 4L))
+        advanceTimeBy(3_000)
+        runCurrent()
+        assertEquals(0, reads)
+        assertEquals(listOf(chat to 5L), model.ids())
+    }
+
+    @Test
+    fun `an old group hidden while its edit is read stays hidden`() = runTest(dispatcher) {
+        val changes = MutableSharedFlow<VideoChange>(extraBufferCapacity = 8)
+        var reads = 0
+        val model = model(changes = changes, edited = { chatId, id ->
+            reads++
+            ChatGate.set(setOf(chat))
+            kotlinx.coroutines.delay(500)
+            video(chatId, id)
+        })
+        runCurrent()
+        changes.tryEmit(VideoChange.Edited(older, 4L))
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertEquals("the edit was being read when the lock closed", 1, reads)
+        assertEquals(listOf(chat to 5L), model.ids())
+    }
+
+    @Test
+    fun `an edit changes a listed old video and brings in no other`() = runTest(dispatcher) {
+        val changes = MutableSharedFlow<VideoChange>(extraBufferCapacity = 8)
+        val model = model(changes = changes, edited = { chatId, id -> video(chatId, id).copy(title = "Edited $id") })
+        runCurrent()
+        changes.tryEmit(VideoChange.Edited(older, 4L))
+        changes.tryEmit(VideoChange.Edited(older, 2L))
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertEquals(listOf(chat to 5L, older to 5L, older to 4L), model.ids())
+        assertEquals("Edited 4", (model.state.value as UiState.Content).value.items.last().title)
     }
 
     @Test

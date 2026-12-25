@@ -1477,6 +1477,8 @@ class MediaListViewModel(
     private val pages: GridPages? = null,
     /** The videos posted, edited and deleted in Telegram, unless a test passes its own. */
     private val videoChanges: kotlinx.coroutines.flow.Flow<com.tmplayer.data.VideoChange>? = null,
+    /** Reads an edited message again: from Telegram unless a test passes its own. */
+    private val editedItem: (suspend (chatId: Long, messageId: Long) -> MediaItem?)? = null,
 ) : ViewModel(com.tmplayer.platform.JobFailures.viewModelScope("MediaList")) {
 
     /** Where [MediaListViewModel] keeps the topic picked in each group. */
@@ -1812,6 +1814,7 @@ class MediaListViewModel(
     }
 
     private suspend fun applyChanges(batch: VideoBatch) {
+        if (!mayShow(batch.chatId)) return
         // A search lists what matched, ranked: a new post is not part of it, a deleted one still goes.
         val searching = query.isNotBlank()
         // A topic's listing takes only the posts made in that topic.
@@ -1819,16 +1822,19 @@ class MediaListViewModel(
         val added = if (searching || batch.chatId != chatId) emptyList() else marked(keepLive(batch.added.filter { topicId == 0 || it.topicId == topicId }))
         val listed = (_state.value as? UiState.Content)?.value?.items.orEmpty()
             .filter { it.chatId == batch.chatId }.mapTo(HashSet()) { it.messageId }
-        val changed = batch.edited.filter { !searching || it in listed }
+        // Nor does an edit bring in a video of the old group that the pages have not reached.
+        val changed = batch.edited.filter { (!searching && batch.chatId == chatId) || it in listed }
         // Only an edit has to be read again, so only that needs Telegram.
         var edits = emptyMap<Long, MediaItem?>()
         if (changed.isNotEmpty()) {
-            val session = runCatchingCancellable { Td.awaitAuthorizedSession() }.getOrNull() ?: return
-            val repository = ChatRepository(session.client)
+            val session = if (editedItem != null) null else runCatchingCancellable { Td.awaitAuthorizedSession() }.getOrNull() ?: return
+            val read = editedItem ?: ChatRepository(checkNotNull(session).client).let { repository -> { chat: Long, id: Long -> repository.mediaItem(chat, id) } }
             edits = changed.associateWith { id ->
-                runCatchingCancellable { repository.mediaItem(batch.chatId, id) }.getOrNull()?.let { marked(keepLive(listOf(it))).firstOrNull() }
+                runCatchingCancellable { read(batch.chatId, id) }.getOrNull()?.let { marked(keepLive(listOf(it))).firstOrNull() }
             }
-            if (!session.isCurrent()) return
+            if (session?.isCurrent() == false) return
+            // The lock may have closed over the old group while its videos were read.
+            if (!mayShow(batch.chatId)) return
         }
         when (val current = _state.value) {
             is UiState.Content -> {
@@ -1846,6 +1852,9 @@ class MediaListViewModel(
             else -> Unit
         }
     }
+
+    /** Whether the lock and the added chats let [other]'s videos stand here; the open chat's own always do. */
+    private fun mayShow(other: Long): Boolean = other == chatId || ChatGate.browsingNow()?.contains(other) != false
 
     /** Whether the listing holds videos of [other], the old group this chat was upgraded from. */
     private fun listsOlder(other: Long): Boolean =
