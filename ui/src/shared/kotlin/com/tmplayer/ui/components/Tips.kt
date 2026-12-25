@@ -111,8 +111,9 @@ fun FocusTip(visible: Boolean, label: String, badge: String? = null, side: TipSi
     if (!shown.currentState && !shown.targetState && shown.isIdle) return
     val gap = with(LocalDensity.current) { (if (side == TipSide.End) FOCUS_TIP_SIDE_GAP else FOCUS_TIP_GAP).roundToPx() }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val safe = with(LocalDensity.current) { FOCUS_TIP_SAFE.roundToPx() }
     Popup(
-        popupPositionProvider = remember(gap, rtl, side) { FocusTipPosition(side, gap, rtl) },
+        popupPositionProvider = remember(gap, safe, rtl, side) { FocusTipPosition(side, gap, safe, rtl) },
         properties = PopupProperties(focusable = false),
     ) {
         val motion = rememberMotion()
@@ -168,14 +169,15 @@ fun FocusTipBox(
  * Centred over or under the anchor and kept inside the window, flipped to the other side when
  * there is no room; or level with it past its end edge.
  */
-private class FocusTipPosition(private val side: TipSide, private val gap: Int, private val rtl: Boolean) : PopupPositionProvider {
+private class FocusTipPosition(private val side: TipSide, private val gap: Int, private val safe: Int, private val rtl: Boolean) : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
         if (side == TipSide.End) {
             val x = if (rtl) anchorBounds.left - gap - popupContentSize.width else anchorBounds.right + gap
             return IntOffset(x, anchorBounds.top + (anchorBounds.height - popupContentSize.height) / 2)
         }
-        val maxX = (windowSize.width - popupContentSize.width).coerceAtLeast(0)
-        val x = (anchorBounds.left + (anchorBounds.width - popupContentSize.width) / 2).coerceIn(0, maxX)
+        // Inside the screen's safe margins: the name under the last button of a line ran into the overscan.
+        val maxX = (windowSize.width - safe - popupContentSize.width).coerceAtLeast(0)
+        val x = (anchorBounds.left + (anchorBounds.width - popupContentSize.width) / 2).coerceIn(safe.coerceAtMost(maxX), maxX)
         val below = anchorBounds.bottom + gap
         val above = anchorBounds.top - gap - popupContentSize.height
         val y = when (side) {
@@ -187,4 +189,6 @@ private class FocusTipPosition(private val side: TipSide, private val gap: Int, 
 }
 
 private val FOCUS_TIP_GAP = 10.dp
+// A television's side safe margin (Tv.SafeH).
+private val FOCUS_TIP_SAFE = 48.dp
 private val FOCUS_TIP_SIDE_GAP = 20.dp

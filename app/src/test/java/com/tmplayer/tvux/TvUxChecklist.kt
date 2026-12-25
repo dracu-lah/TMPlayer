@@ -25,6 +25,7 @@ import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.TextUnitType
 import com.tmplayer.i18n.L
+import com.tmplayer.ui.browse.LIST_ROW_PAD
 import com.tmplayer.ui.theme.FocusContrast
 import com.tmplayer.ui.theme.FocusStyle
 import com.tmplayer.ui.theme.contrastRatio
@@ -427,7 +428,7 @@ class TvUxChecklist(
             if (b.width >= w - 2f && b.height >= hgt - 2f) continue
             if (b.left < inside.left || b.top < inside.top || b.right > inside.right || b.bottom > inside.bottom) {
                 val name = nameOf(n)
-                if (avatarRing(name, b, inside) || nextRow(n, b, inside)) continue
+                if (avatarRing(name, b, inside) || nextRow(n, b, inside) || rowGround(n, b, inside)) continue
                 if (seen.add(name)) add("safeArea", name, "at ${rectDp(b)} dp, outside the ${h.toInt()} x ${v.toInt()} dp safe area")
             }
         }
@@ -439,6 +440,22 @@ class TvUxChecklist(
      */
     private fun avatarRing(name: String, b: Rect, inside: Rect): Boolean =
         name == L.navAccount && b.left >= inside.left - dp(4f) && b.top >= inside.top && b.right <= inside.right && b.bottom <= inside.bottom
+
+    /**
+     * A list row's ground bleeds [LIST_ROW_PAD] into the margins so that its picture stands on the 48 dp line
+     * (U1, 2026-12-24: History, lists): only the fill and the ring are out there, so every word of the row
+     * still has to be inside.
+     */
+    private fun rowGround(n: SemanticsNode, b: Rect, inside: Rect): Boolean {
+        val bleed = dp(LIST_ROW_PAD.value)
+        if (b.width < activity.window.decorView.width / 2f) return false
+        if (b.left < inside.left - bleed || b.right > inside.right + bleed || b.top < inside.top) return false
+        // Past the foot only as any list's next row is ([nextRow]), judged on the part inside the sides.
+        val content = Rect(maxOf(b.left, inside.left), b.top, minOf(b.right, inside.right), b.bottom)
+        if (b.bottom > inside.bottom && !nextRow(n, content, inside)) return false
+        val words = nodes(merged = false).filter { it.config.contains(SemanticsProperties.Text) && b.contains(it.boundsInRoot.center) }
+        return words.isNotEmpty() && words.all { it.boundsInRoot.left >= inside.left && it.boundsInRoot.right <= inside.right }
+    }
 
     /**
      * The next tile or row of a list that goes on, crossing the far edge only while the remote is elsewhere
@@ -583,7 +600,8 @@ class TvUxChecklist(
             if (!focus(restNode)) { skipped += "${nameOf(restNode)}: refused the focus back"; return }
             val after = focusables().associate { it.id to layoutRect(it) }
             val focusedNode = current(node) ?: return
-            val focusedFrame = frame()
+            // Without tips, as at rest: a tip is a window of its own that names the node, not the node drawn larger or cut.
+            val focusedFrame = frame(tips = false)
             val name = nameOf(focusedNode)
             val otherBefore = before[other.id]; val otherAfter = after[other.id]
             if (otherBefore == null || otherAfter == null) { skipped += "$name: its neighbour left the tree"; return }
@@ -594,7 +612,9 @@ class TvUxChecklist(
                 return
             }
 
-            val restRect = layoutRect(restNode); val nowRect = layoutRect(focusedNode)
+            // Where it stood with the remote elsewhere: a node's bounds are read live, so [restNode] would say where
+            // it stands now, and a list that scrolled to take the remote (Search's results, from its keys) went unseen.
+            val restRect = before[node.id] ?: layoutRect(restNode); val nowRect = layoutRect(focusedNode)
             // The node's own list scrolled while the remote was elsewhere (Search keeps a row of posters
             // whole while the remote is on the keys): the same frames-of-different-places as above.
             if (!sameList && (restRect.center - nowRect.center).getDistance() > 1.5f) {
@@ -714,7 +734,11 @@ class TvUxChecklist(
         }
         val safe = Rect(dp(48f), dp(27f), screenW - dp(48f), screenH - dp(27f)).inflate(1f)
         val layoutInside = layout.left >= safe.left && layout.top >= safe.top && layout.right <= safe.right && layout.bottom <= safe.bottom
-        val drawnInside = drawn.left >= safe.left && drawn.top >= safe.top && drawn.right <= safe.right && drawn.bottom <= safe.bottom
+        // A tile standing on the margin's line grows its design scale into the margin (U1: both margins at 48 dp;
+        // AN-1: subtle growth), half on each side; anything beyond that is still a finding.
+        val gx = layout.width * (FocusStyle.TvScale - 1f) / 2 + dp(0.5f)
+        val gy = layout.height * (FocusStyle.TvScale - 1f) / 2 + dp(0.5f)
+        val drawnInside = drawn.left >= safe.left - gx && drawn.top >= safe.top - gy && drawn.right <= safe.right + gx && drawn.bottom <= safe.bottom + gy
         if (layoutInside && !drawnInside) add("drawnInsideClip", name, "drawn ${rectDp(drawn)} dp leaves the safe area its layout is in")
     }
 

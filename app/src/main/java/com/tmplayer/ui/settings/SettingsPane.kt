@@ -4,6 +4,9 @@ import com.tmplayer.data.logFailure
 import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.data.runCatchingInterruptible
 import com.tmplayer.ui.components.tvPressScale
+import androidx.compose.ui.node.GlobalPositionAwareModifierNode
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
@@ -582,7 +585,11 @@ internal class SettingsBreadcrumb {
     var section: String? by mutableStateOf(null)
 
     /** The remote is in an item too tall to stand above the pane's fade; read in the draw phase. */
-    var inTallBlock: Boolean by mutableStateOf(false)
+    var tallBlock: Int by mutableStateOf(0)
+
+    /** The rows inside such a block ([headUnit]), and where the list's head stands; both read in the draw phase only. */
+    val blockRows = mutableSetOf<LayoutCoordinates>()
+    var listTop = 0f
 
     /** The focused item, when it stands whole above the fade; read after a scroll, never state. */
     var focusedItem: LayoutCoordinates? = null
@@ -817,12 +824,12 @@ private class WholeItemNode(var crumb: SettingsBreadcrumb) :
                     crumb.focusedItem = requireLayoutCoordinates()
                     bringIntoView()
                 } else {
-                    crumb.inTallBlock = true
+                    crumb.tallBlock = requireLayoutCoordinates().size.height
                 }
             }
         }
         if (!now && held) {
-            crumb.inTallBlock = false
+            crumb.tallBlock = 0
             crumb.focusedItem = null
         }
         held = now
@@ -837,6 +844,38 @@ private class WholeItemNode(var crumb: SettingsBreadcrumb) :
                 if (!childCoordinates.isAttached) null else boundsProvider()?.translate(own.localPositionOf(childCoordinates, Offset.Zero))
             }
         }
+    }
+}
+
+/**
+ * One row inside a block too tall for the pane (Edit Home): while the remote is in the block, a row the
+ * list's head cuts through is left out, as a whole item is ([wholeItemsAtHead]).
+ */
+@Composable
+internal fun Modifier.headUnit(): Modifier {
+    val crumb = LocalSettingsBreadcrumb.current ?: return this
+    return this then HeadUnitElement(crumb)
+}
+
+private data class HeadUnitElement(val crumb: SettingsBreadcrumb) : ModifierNodeElement<HeadUnitNode>() {
+    override fun create() = HeadUnitNode(crumb)
+
+    override fun update(node: HeadUnitNode) {
+        node.crumb = crumb
+    }
+}
+
+private class HeadUnitNode(var crumb: SettingsBreadcrumb) : Modifier.Node(), GlobalPositionAwareModifierNode {
+    private var at: LayoutCoordinates? = null
+
+    override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
+        at = coordinates
+        crumb.blockRows += coordinates
+    }
+
+    override fun onDetach() {
+        at?.let { crumb.blockRows -= it }
+        at = null
     }
 }
 
@@ -857,12 +896,23 @@ internal fun OutsidePaneSpec(content: @Composable () -> Unit) {
  * in. The foot is the opposite: the next row shows there, under the fade, so the page plainly goes on
  * (user, 2026-12-23). Read in the draw phase, so scrolling redraws and composes nothing.
  */
-internal fun Modifier.wholeItemsAtHead(state: LazyListState, crumb: SettingsBreadcrumb?): Modifier = drawWithContent {
-    // A block of rows too tall to stand above the fade (Edit Home's order) is drawn as it is while the
-    // remote is in it: its top is over the header by then, and the focused row has to show.
-    if (crumb?.inTallBlock == true) return@drawWithContent drawContent()
+internal fun Modifier.wholeItemsAtHead(state: LazyListState, crumb: SettingsBreadcrumb?): Modifier = onGloballyPositioned {
+    crumb?.listTop = it.positionInWindow().y
+}.drawWithContent {
     val info = state.layoutInfo
-    val top = headCut(info.visibleItemsInfo, info.viewportStartOffset, info.viewportEndOffset)
+    // A block of rows too tall to stand above the fade (Edit Home's order) is not left out whole: the
+    // focused row has to show. A row above the block that the header cuts, while the block stands below,
+    // is left out as ever.
+    // Each row of such a block, from the list's head: in it or past it, a row the head cuts is left out.
+    val rows = crumb?.blockRows.orEmpty().filter { it.isAttached }.map {
+        val from = it.positionInWindow().y - (crumb?.listTop ?: 0f)
+        from to from + it.size.height
+    }
+    val cutRow = rows.filter { it.first < 0f && it.second > 0f }.maxOfOrNull { it.second.toInt() } ?: 0
+    // The whole block stays drawn while the remote is in it and its top is over the header.
+    val ownBlock = (crumb?.tallBlock ?: 0) > 0 && rows.any { it.first < 0f }
+    val cutItem = if (ownBlock) 0 else headCut(info.visibleItemsInfo, info.viewportStartOffset, info.viewportEndOffset)
+    val top = maxOf(cutRow, cutItem)
     if (top <= 0) {
         drawContent()
     } else {

@@ -823,6 +823,7 @@ internal fun HomePane(
                                 watch = watch,
                                 chatTitle = chatTitle,
                                 active = active(),
+                                inView = carouselOnScreen,
                                 onPlay = onPlayNow,
                                 onDetails = { pick ->
                                     val series = com.tmplayer.data.HomeFeatured.showOf(pick, rows)

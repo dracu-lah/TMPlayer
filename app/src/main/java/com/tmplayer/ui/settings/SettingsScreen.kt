@@ -1390,11 +1390,12 @@ fun SettingsScreen(
                             onReset = { scope.launch { settings.setHomeOrder(emptyList()) } },
                             remote = !isTouch(),
                             modifier = Modifier.padding(horizontal = 16.dp).seekable(s.settingsHomeOrder),
+                            rowModifier = Modifier.headUnit(),
                         )
                         com.tmplayer.ui.components.TvHomeNameField {
-                            com.tmplayer.ui.browse.HomeChannelsSetting(settings, chats, homeLayout, remote = !isTouch(), modifier = Modifier.padding(horizontal = 16.dp))
-                            com.tmplayer.ui.browse.HomeFoldersSetting(settings, homeLayout, remote = !isTouch(), modifier = Modifier.padding(horizontal = 16.dp))
-                            com.tmplayer.ui.browse.OpenOnSetting(settings, homeLayout, remote = !isTouch(), modifier = Modifier.padding(horizontal = 16.dp))
+                            com.tmplayer.ui.browse.HomeChannelsSetting(settings, chats, homeLayout, remote = !isTouch(), modifier = Modifier.padding(horizontal = 16.dp).headUnit())
+                            com.tmplayer.ui.browse.HomeFoldersSetting(settings, homeLayout, remote = !isTouch(), modifier = Modifier.padding(horizontal = 16.dp).headUnit())
+                            com.tmplayer.ui.browse.OpenOnSetting(settings, homeLayout, remote = !isTouch(), modifier = Modifier.padding(horizontal = 16.dp).headUnit())
                         }
                         }
                     }

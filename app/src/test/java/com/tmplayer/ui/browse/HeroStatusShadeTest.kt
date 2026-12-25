@@ -39,6 +39,15 @@ class HeroStatusShadeTest {
         val density = rule.activity.resources.displayMetrics.density
         fun red(dp: Int) = android.graphics.Color.red(bitmap.getPixel(bitmap.width / 2, (dp * density).toInt()))
         assertTrue("behind the clock: ${red(12)}", red(12) < 170)
-        assertTrue("under the shade: ${red(60)}", red(60) == 255)
+        assertTrue("just below the status bar: ${red(34)}", red(34) == 255)
+        assertTrue("further down: ${red(60)}", red(60) == 255)
+    }
+
+    @Test
+    fun `with no status bar over the picture there is no shade`() {
+        rule.setContent {
+            Box(Modifier.size(100.dp, 100.dp).background(Color.White)) { HeroStatusShade(0.dp) }
+        }
+        rule.onNodeWithTag(HERO_STATUS_SHADE_TAG).assertDoesNotExist()
     }
 }
