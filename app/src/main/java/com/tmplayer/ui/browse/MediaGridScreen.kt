@@ -1,5 +1,8 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.sp
 import com.tmplayer.ui.theme.DOT_SEPARATOR
 import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.origin
@@ -3154,7 +3157,8 @@ internal fun VideoListRow(
 /**
  * The line under a list row's title, "Chat  ·  21:49  ·  1h left". Where it is too long the chat's
  * name takes the dots and the place and time left stay whole: a phone upright showed "21:49  · ..."
- * (phone round of build 17).
+ * (phone round of build 17). On a phone with no room left for a readable name they take two lines
+ * instead: the name was down to "B..." (phone round of build 18).
  */
 @Composable
 internal fun VideoRowFacts(chatTitle: String, detail: String, color: Color) {
@@ -3166,10 +3170,52 @@ internal fun VideoRowFacts(chatTitle: String, detail: String, color: Color) {
         if (one.isNotEmpty()) Text(one, style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
         return
     }
+    if (isTouch()) {
+        RoomyRowFacts(chat, rest, style, color)
+        return
+    }
     // One thing to a screen reader, as it was one line.
     Row(Modifier.semantics(mergeDescendants = true) {}) {
         Text(chat, Modifier.weight(1f, fill = false), style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text("  ·  $rest", style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** The least of a chat's name a phone's row shows beside the place and time left. */
+private val CHAT_NAME_LEAST = 96.sp
+
+/** [VideoRowFacts] on a phone: one line while the name keeps [CHAT_NAME_LEAST], else the name over the rest. */
+@Composable
+private fun RoomyRowFacts(chat: String, rest: String, style: TextStyle, color: Color) {
+    Layout(
+        modifier = Modifier.semantics(mergeDescendants = true) {},
+        content = {
+            Text(chat, style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("  ·  ", style = style, color = color, maxLines = 1)
+            Text(rest, style = style, color = color, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        },
+    ) { (name, dot, facts), constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val dotWide = dot.maxIntrinsicWidth(constraints.maxHeight)
+        val factsWide = facts.maxIntrinsicWidth(constraints.maxHeight)
+        val least = minOf(name.maxIntrinsicWidth(constraints.maxHeight), CHAT_NAME_LEAST.roundToPx())
+        if (least.toLong() + dotWide + factsWide <= constraints.maxWidth) {
+            val after = facts.measure(loose)
+            val between = dot.measure(loose)
+            val before = name.measure(loose.copy(maxWidth = constraints.maxWidth - between.width - after.width))
+            layout(before.width + between.width + after.width, maxOf(before.height, after.height)) {
+                before.placeRelative(0, 0)
+                between.placeRelative(before.width, 0)
+                after.placeRelative(before.width + between.width, 0)
+            }
+        } else {
+            val over = name.measure(loose)
+            val under = facts.measure(loose)
+            layout(maxOf(over.width, under.width), over.height + under.height) {
+                over.placeRelative(0, 0)
+                under.placeRelative(0, over.height)
+            }
+        }
     }
 }
 
