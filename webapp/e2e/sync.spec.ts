@@ -4,7 +4,7 @@
 import { expect, test, type BrowserContext, type Page, type TestInfo } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
-import { fakeCase, noSizeFloor } from './helpers'
+import { fakeCase, leftPartWay, noSizeFloor } from './helpers'
 import { emptyDoc, encode, tdlibMessageId } from '../src/sync/format'
 import { shotsDir } from './shots'
 
@@ -36,23 +36,6 @@ async function shot(page: Page, info: TestInfo, name: string) {
 }
 
 const card = (page: Page) => page.locator('.keep-place')
-/** A video left part way, so Home has a Continue watching row for the question to stand under. */
-async function leftPartWay(page: Page) {
-    await page.goto('/')
-    await homeReady(page)
-    await page.evaluate(
-        () =>
-            new Promise<void>((resolve, reject) => {
-                const open = indexedDB.open('tmplayer-app')
-                open.onerror = () => reject(open.error)
-                open.onsuccess = () => {
-                    const tx = open.result.transaction('kv', 'readwrite')
-                    tx.objectStore('kv').put({ chatId: -1009999999, messageId: 3 * 1048576, position: 20, length: 60, time: Date.now() }, `resume:${-1009999999}:${3 * 1048576}`)
-                    tx.oncomplete = () => (open.result.close(), resolve())
-                }
-            }),
-    )
-}
 const homeReady = (page: Page) => expect(page.locator('.home-row .card, .home-row .continue-card').first()).toBeVisible()
 
 test('the question stands under Continue watching, and "Not now" touches nothing in Saved Messages', async ({ context, page }, info) => {
@@ -161,10 +144,14 @@ test('another device\'s place is taken in: a video left part way on the phone is
     doc.resume.push({ chat: -1001, msg: tdlibMessageId(1), file: 7, title: 'Native Clip', chatTitle: '', size: 0, durationSec: 4, positionMs: 2_000, durationMs: 4_000, updatedAt: Date.now() - 60_000 })
     const { bytes } = await encode(doc)
     await page.request.post(`/__e2e/cloud?key=${key}&op=put`, { data: { date: Date.now(), text: '#TMPlayerSyncFile\nthe file', fileName: 'tmplayer-sync.json.gz', bytes: Buffer.from(bytes).toString('base64') } })
-    // Not on yet: nothing is read, so nothing comes in.
+    // Not on yet: nothing is read, so nothing comes in. With no Continue watching row the question
+    // waits at the foot for the one look, half a minute after Home is up, to find the phone's file.
+    await page.clock.install()
     await page.goto('/')
     await homeReady(page)
     await expect(page.locator('.continue-card')).toHaveCount(0)
+    await expect(card(page)).toHaveCount(0)
+    await page.clock.runFor(31_000)
     await card(page).getByRole('button', { name: 'Yes, sync it' }).click()
     await expect(page.locator('.continue-card').filter({ hasText: 'Native Clip' })).toBeVisible({ timeout: 20_000 })
     // The file the phone wrote is still the one message, with its place and the web's account.

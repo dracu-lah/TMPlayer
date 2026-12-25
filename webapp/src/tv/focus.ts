@@ -169,10 +169,11 @@ function nearest(from: DOMRect, dir: Dir, list: HTMLElement[], self?: Element): 
         if (!ahead) continue
         // Left and Right stay on the line they are on.
         if ((dir === 'left' || dir === 'right') && side > Math.min(from.height, r.height) * 0.5) continue
-        // From something wide (a search field) onto a row of small items, the row's start wins, as a TV's lists begin there.
+        // From something wide (a search field) onto a row of small items, the row's start wins, as a TV's lists begin there:
+        // an item starting left of the wide one counts as level with its start (a field's text begins inside its box).
         const centre =
             dir === 'up' || dir === 'down'
-                ? from.width > r.width * 1.5 ? Math.abs(r.left - from.left) : Math.abs((r.left + r.right) / 2 - fx)
+                ? from.width > r.width * 1.5 ? Math.max(0, r.left - from.left) : Math.abs((r.left + r.right) / 2 - fx)
                 : from.height > r.height * 1.5 ? Math.abs(r.top - from.top) : Math.abs((r.top + r.bottom) / 2 - fy)
         const score = primary + side * 3 + centre * 0.01
         if (score < bestScore) {
