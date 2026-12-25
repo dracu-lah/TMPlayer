@@ -1,27 +1,34 @@
 package com.tmplayer.desktop.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.tmplayer.data.DownloadRequest
+import com.tmplayer.data.DownloadRunner
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.WatchedStore
-import com.tmplayer.data.DownloadRequest
-import com.tmplayer.data.DownloadRunner
+import com.tmplayer.ui.components.Origin
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.TmMaterialTheme
 import com.tmplayer.ui.theme.Tone
@@ -78,6 +85,35 @@ class DetailPaneSlideTest {
         Motion.reduced = false
         dir.deleteRecursively()
     }
+
+    @Test
+    fun `on the desktop the sheet still grows out of the poster pressed`() =
+        runDesktopComposeUiTest(1280, 800) {
+            mainClock.autoAdvance = false
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                    TmMaterialTheme(dark = true) {
+                        Box(Modifier.size(1280.dp, 800.dp).background(Color.Magenta)) {
+                            DetailPaneHost(shell)
+                        }
+                    }
+                }
+            }
+            mainClock.advanceTimeByFrame()
+            val poster = Rect(40f, 560f, 200f, 700f)
+            runOnUiThread {
+                Origin.leave(Origin(poster) { poster })
+                shell.openDetail(DetailRequest(sample, "Cinema Club", outsideChat = true))
+            }
+            mainClock.advanceTimeByFrame()
+            mainClock.advanceTimeBy(80L)
+
+            val share = onNodeWithTag(DETAIL_PANE_SHEET_TAG).fetchSemanticsNode().config[DetailPaneShareKey]
+            assertTrue("opaque and still on its way ($share)", share > 0.35f && share < 0.95f)
+            // Far from the poster the window has not arrived: the page behind shows, dimmed.
+            val corner = onRoot().captureToImage().toPixelMap()[1270, 10]
+            assertTrue("clipped to the growing window ($corner)", corner.red > 0.3f && corner.blue > 0.3f && corner.green < 0.05f)
+        }
 
     @Test
     fun `the sheet is already opening on the first frame and Escape closes it`() =
