@@ -1,0 +1,82 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Splash motion</title>
+<style>
+  body { margin: 0; padding: 24px 16px; font: 14px/1.5 system-ui, sans-serif; background: #d9dae0; color: #17171c; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 28px 0 8px; }
+  p { max-width: 68ch; margin: 4px 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; }
+  figure { margin: 0; }
+  figcaption { font-variant-numeric: tabular-nums; }
+  .screen { width: 180px; height: 260px; border-radius: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; }
+  .screen.light { background: #3A3A46; }
+  .screen.dark { background: #0C0E10; }
+  .screen > svg.mark { width: 270px; height: 270px; max-width: none; }
+  .screen { overflow: hidden; }
+  .brand { position: absolute; bottom: 8px; width: 100px; height: 40px; }
+  .play .screen { width: 260px; height: 320px; }
+  button { font: inherit; padding: 6px 14px; margin-top: 10px; }
+</style>
+<h1>Splash motion (SM-1)</h1>
+<p>Android 12 and later, phones and tablets. Play grows 0 to 220 ms, the slider runs 60 to 420 ms and ends as the launcher logo. Drawn from <code>drawable-v31/splash_icon_motion.xml</code> (make it again with <code>make.py</code>).</p>
+<p><b>Device check:</b> start by tapping the launcher icon (<code>adb shell am start</code> may show the splash without its icon), record the screen, and measure cold start against the build before. Also: once with "Reduce animations" on (second start), once with the system's animator scale at 0.</p>
+<h2>Frames, light theme</h2><div class="row" id="light"></div>
+<h2>Frames, dark theme</h2><div class="row" id="dark"></div>
+<h2>Motion: real speed, quarter speed</h2>
+<div class="row play"><figure><div class="screen light" id="real"></div><figcaption>1x</figcaption></figure>
+<figure><div class="screen dark" id="slow"></div><figcaption>0.25x</figcaption></figure></div>
+<button id="again">Play again</button>
+<script>
+const MARK = __MARK__, RUNS = __RUNS__, BRAND = __BRAND__;
+function bezier([x1, y1, x2, y2], x) {
+  const at = (t, a, b) => 3 * (1 - t) * (1 - t) * t * a + 3 * (1 - t) * t * t * b + t * t * t;
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (at(m, x1, x2) < x) lo = m; else hi = m; }
+  return at(lo, y1, y2);
+}
+function values(ms) {
+  const out = {};
+  for (const r of RUNS) {
+    const key = r.target + "." + r.property;
+    if (key in out && ms < r.start) continue;
+    const x = Math.min(1, Math.max(0, (ms - r.start) / r.length));
+    out[key] = r.a + (r.b - r.a) * (x === 0 || x === 1 ? x : bezier(r.curve, x));
+  }
+  return out;
+}
+function draw(svg, ms) {
+  const v = values(ms);
+  for (const g of svg.querySelectorAll("g[data-name]")) {
+    const d = g.dataset, name = d.name;
+    const tx = v[name + ".translateX"] ?? +d.tx, s = v[name + ".scaleX"] ?? +d.s;
+    g.setAttribute("transform", `translate(${tx + +d.px} ${+d.ty + +d.py}) scale(${s}) translate(${-d.px} ${-d.py})`);
+  }
+  const bar = svg.querySelector('[data-name="played"]'), end = v["played.trimPathEnd"];
+  bar.style.strokeDasharray = `${end} 2`;
+  bar.style.visibility = end > 0 ? "visible" : "hidden";
+}
+function screen(el) {
+  el.innerHTML = `<svg class="mark" viewBox="0 0 108 108">${MARK}</svg>${BRAND}`;
+  return el.querySelector("svg.mark");
+}
+for (const theme of ["light", "dark"]) for (const ms of [0, 60, 120, 180, 220, 300, 420]) {
+  const f = document.createElement("figure");
+  f.innerHTML = `<div class="screen ${theme}"></div><figcaption>${ms} ms</figcaption>`;
+  document.getElementById(theme).append(f);
+  draw(screen(f.firstChild), ms);
+}
+const real = screen(document.getElementById("real")), slow = screen(document.getElementById("slow"));
+let t0;
+function tick(now) {
+  t0 ??= now;
+  const ms = now - t0 - 300;
+  draw(real, Math.max(0, ms));
+  draw(slow, Math.max(0, ms / 4));
+  if (ms < 1900) requestAnimationFrame(tick);
+}
+function play() { t0 = undefined; requestAnimationFrame(tick); }
+document.getElementById("again").onclick = play;
+play();
+</script>
