@@ -444,7 +444,7 @@ internal fun BrowseScreen(
                 ) as T
         },
     )
-    val searchState by search.state.collectAsState()
+    val searchStateHolder = search.state.collectAsState()
     // Back online: a search that could only list this device's videos asks Telegram again, as
     // the desktop's does, rather than saying "offline" until the viewer types something new.
     val searchConnected by com.tmplayer.data.Td.connected.collectAsState()
@@ -543,7 +543,8 @@ internal fun BrowseScreen(
     // chip) must not pull focus down to its first row: the viewer is still choosing.
     var chipsFocused by remember { mutableStateOf(false) }
     // Nor while the remote is on the television's top bar: picking a page there keeps it there.
-    var tvBarHasFocus by remember { mutableStateOf(false) }
+    val tvBarFocused = remember { mutableStateOf(false) }
+    var tvBarHasFocus by tvBarFocused
     // Home's carousel Play: Down from the TV top bar lands there at once, with nothing scrolled,
     // while the carousel is on screen.
     val tvPlayFocus = remember { FocusRequester() }
@@ -1214,215 +1215,39 @@ internal fun BrowseScreen(
             onDownloadSeason = downloadFromSearch,
         )
     } else if (tvNav != null) {
-        // The search across every chat: the bar's Search, and the remote's search key.
-        var tvSearchOpen by rememberSaveable { mutableStateOf(false) }
-        // Away for more than two minutes, or restored into a new process: the search page is shut.
-        SearchFreshness {
-            tvSearchOpen = false
-            search.setFilters(com.tmplayer.data.SearchFilters())
-            search.setSort(com.tmplayer.data.SearchSort.BestMatch)
-            search.type("")
-        }
-        // Opened from a folder's page the search keeps to that folder, until it is shut.
-        LaunchedEffect(tvSearchOpen) {
-            if (tvSearchOpen) FolderSearchAsk.take()?.let(search::setFolder) else search.setFolder(null)
-        }
-        val barFocus = remember { FocusRequester() }
-        val pageFocus = remember { FocusRequester() }
-        // The account's picture, which Back from Settings returns the remote to.
-        val profileFocus = remember { FocusRequester() }
-        // The Choose chats button, which Back from that screen returns the remote to.
-        val chooseChatsFocus = remember { FocusRequester() }
-        var barRefocus by remember { mutableIntStateOf(0) }
-        LaunchedEffect(barRefocus) {
-            if (barRefocus == 0) return@LaunchedEffect
-            withFrameNanos { }
-            val _ = runCatching { barFocus.requestFocus() }
-        }
-        val homeShown = !tvSearchOpen && tab.isHome
-        // Back anywhere in a page goes up to the bar first, on the page's own item, and Home
-        // goes back to its top as it does; only Back on Home's bar asks to leave the app.
-        BackHandler(enabled = !tvBarHasFocus) {
-            if (homeShown) TvBarSignals.homeToTop.tryEmit(Unit)
-            val _ = runCatching { barFocus.requestFocus() }
-        }
-        // Back on the bar of any other page: Home, the remote still on the bar.
-        BackHandler(enabled = tvBarHasFocus && !homeShown) {
-            tvSearchOpen = false
-            onPickTab(BrowseSection.of(BrowseTab.Home))
-            query = ""
-            barRefocus++
-        }
-        // Chats on a folder opened from Home: one Back, to that folder's tile.
-        BackHandler(enabled = fromHomeFolder && !tvSearchOpen) { backToFolderTile() }
-        // "Search all chats" from a chat or the list's filter: the search page, on those words.
-        val asked by SearchRequest.pending.collectAsState()
-        LaunchedEffect(asked) {
-            val text = SearchRequest.take() ?: return@LaunchedEffect
-            search.submit(text)
-            tvSearchOpen = true
-        }
-        // Search picked on the bar over Downloads.
-        val barAsked by TvBarSignals.searchAsked.collectAsState()
-        LaunchedEffect(barAsked) {
-            if (!barAsked) return@LaunchedEffect
-            tvSearchOpen = true
-            TvBarSignals.searchAsked.value = false
-        }
-        // Back from Settings (to the account picture, whose menu opened it) or Downloads, or a tab
-        // picked on Downloads' bar: the remote stays on the bar, held there against the page
-        // taking focus as it loads, until a key is pressed.
-        val pressedSinceArrival = remember { booleanArrayOf(false) }
-        LaunchedEffect(returnToRail) {
-            if (returnToRail == null) return@LaunchedEffect
-            val landing = when (returnToRail) {
-                RailReturn.Profile -> profileFocus
-                RailReturn.ChooseChats -> chooseChatsFocus
-                else -> barFocus
-            }
-            repeat(RETURN_HOLD_FRAMES) {
-                if (pressedSinceArrival[0]) return@repeat
-                withFrameNanos { }
-                if (!pressedSinceArrival[0]) { val _ = runCatching { landing.requestFocus() } }
-            }
-            onReturnedToRail()
-        }
-        Box(
-            Modifier.fillMaxSize().onPreviewKeyEvent { event ->
-                if (event.type == KeyEventType.KeyDown) pressedSinceArrival[0] = true
-                if (event.type == KeyEventType.KeyDown && event.key == Key.Search) {
-                    tvSearchOpen = true
-                    true
-                } else {
-                    false
-                }
-            },
-        ) {
-            // Home runs up under the bar, its carousel's picture with it; every other page, and
-            // Home while it loads, starts below the bar.
-            val underBar = homeShown && (state is UiState.Content || savedHomeDrawn)
-            // The asked refresh's status (WP-40, LS-03): Updating after the menu's Refresh, or after 3 s of an automatic
-            // one, then Up to date for 2 s after a pressed one (WP-93); a failure the viewer asked to see is said as words
-            // for 6 s (F-02), and Try again is the page foot's line. It is drawn by the top bar in its one status slot
-            // (TvStatusRules.pick: one at a time, by priority), never at the foot over the cards (Mi TV, 2026-11-25).
-            val pillWork = System.currentTimeMillis().let { now ->
-                when {
-                    tvSearchOpen -> PageWork(WorkStatus.Idle, false)
-                    tab.isHome -> pageWork(homeAsk.status, homeStatus, now)
-                    tab.onChatsPage -> pageWork(chatsAsk.status, chatsStatus, now)
-                    else -> PageWork(WorkStatus.Idle, false)
-                }
-            }
-            androidx.compose.runtime.SideEffect { TvBarSignals.statusWork.value = pillWork }
-            androidx.compose.runtime.DisposableEffect(Unit) {
-                onDispose { TvBarSignals.statusWork.value = PageWork(WorkStatus.Idle, false) }
-            }
-            val homeScrolled by TvBarSignals.homeScrolled.collectAsState()
-            // The ground comes in at once when the rows run up under the bar (a fade let the first row's
-            // title and cards show through the bar's words on a busy TV, Mi TV 2026-12-15) and fades out on return.
-            val barGroundFade by androidx.compose.animation.core.animateFloatAsState(
-                if (underBar && homeScrolled) 1f else 0f,
-                com.tmplayer.ui.theme.Motion.standard(com.tmplayer.ui.theme.Motion.Fast),
-                label = "barGround",
-            )
-            val barGround = if (underBar && homeScrolled) 1f else barGroundFade
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .padding(top = if (underBar) 0.dp else TV_BAR_HEIGHT, end = when {
-                        homeShown -> 0.dp
-                        tvSearchOpen -> Tv.SafeH
-                        // With a list's own room for focus, its controls end at the safe area.
-                        else -> Tv.SafeH - Tv.FocusClearance
-                    })
-                    // Every page below the bar is clipped at the bar's foot, never drawn up under it.
-                    .then(if (underBar) Modifier else Modifier.clipToBounds())
-                    // The bar is read first, then this page as one group (WP-90).
-                    .semantics { isTraversalGroup = true; traversalIndex = 0f }
-                    // A held arrow from a header pill or a row would run down the whole page otherwise.
-                    .dropStaleArrowRepeats()
-                    // Up from Home's top row to the bar brings Home back to its top, the carousel whole.
-                    .underTvBar(pageFocus, barFocus, onUpToBar = { if (homeShown) TvBarSignals.homeToTop.tryEmit(Unit) }),
-            ) {
-                if (tvSearchOpen) {
-                    com.tmplayer.PerfPage("search")
-                    TvSearchPage(
-                        search = search,
-                        state = searchState,
-                        chats = (state as? UiState.Content)?.value?.chats.orEmpty(),
-                        favourites = favorites,
-                        homeRows = homeRows,
-                        watch = homeWatch,
-                        onOpenChat = onOpenChat,
-                        onOpenMedia = openMedia,
-                        onPlayMedia = onPlayMedia,
-                        onMessage = onMessage,
-                        onDownloadSeason = downloadFromSearch,
-                        pageOpen = details.top != null,
-                        account = (state as? UiState.Content)?.value?.account ?: account,
-                    )
-                } else if (!tab.isHome) {
-                    pane(tab)
-                }
-                // Home stays behind the other tabs, so coming back to it builds nothing.
-                val keptFor = ((state as? UiState.Content)?.value?.account ?: account)?.let { it.username to it.name }
-                val keptContext = LocalContext.current
-                val kids by remember(keptContext) { SettingsStore(keptContext.applicationContext).appLock.map { it.kids } }
-                    .collectAsState(initial = false)
-                com.tmplayer.ui.browse.KeptPane(shown = homeShown, dropKey = keptFor to kids) { pane(BrowseSection.of(BrowseTab.Home)) }
-            }
-            TvTopBar(
-                nav = tvNav,
-                current = when {
-                    tab.isHome -> TvBarTab.Home
-                    tab.onChatsPage -> TvBarTab.Chats
-                    else -> null
-                },
-                inProfile = !tab.isHome && !tab.onChatsPage,
-                searchOpen = tvSearchOpen,
-                onHome = {
-                    tvSearchOpen = false
-                    onPickTab(BrowseSection.of(BrowseTab.Home))
-                    query = ""
-                },
-                onChats = {
-                    tvSearchOpen = false
-                    query = ""
-                    tvNav.onChats()
-                },
-                onSearch = { tvSearchOpen = true },
-                beforeProfile = {
-                    tvSearchOpen = false
-                    query = ""
-                },
-                onRefresh = when {
-                    // The chat list keeps itself live on its own (HX44): titles, photos, order,
-                    // unread counts, mutes and a newly appeared chat all arrive through TDLib's
-                    // own updates, so the menu's Refresh is only Home's own (its rows, not the
-                    // chat list); the chats, favourites and history tabs offer none any more.
-                    // A remote has no pull and no F5, so the menu's Refresh is how a TV asks (WP-40):
-                    // Home's rows and the chat list, with the pill below to say it runs.
-                    //
-                    // The account sheet always has the row (user, 2026-11-25: the TV had none on Favourites, History or
-                    // the search, where a remote has no pull): on a page with no fetch of its own it asks Home's rows,
-                    // the lists those pages are built from.
-                    tvSearchOpen -> askHome
-                    tab.isHome -> askHome
-                    tab.onChatsPage -> askChats
-                    else -> askHome
-                },
-                currentFocus = barFocus,
-                contentFocus = pageFocus,
-                overArt = homeShown,
-                modifier = Modifier.onFocusChanged { tvBarHasFocus = it.hasFocus },
-                solid = { barGround },
-                onDown = { homeShown && runCatching { tvPlayFocus.requestFocus(FocusDirection.Enter) }.getOrDefault(false) },
-                profileFocus = profileFocus,
-                // Only on Chats (and in Settings): Home and the other pages do not carry it.
-                onChooseChats = if (tab.onChatsPage && !com.tmplayer.data.DataSandbox.active) ({ AddChatsRequest.ask() }) else null,
-                chooseChatsFocus = chooseChatsFocus,
-            )
-        }
+        BrowseTv(
+            tvNav = tvNav,
+            tab = tab,
+            state = state,
+            account = account,
+            search = search,
+            searchState = searchStateHolder,
+            tvBarFocus = tvBarFocused,
+            tvPlayFocus = tvPlayFocus,
+            savedHomeDrawn = savedHomeDrawn,
+            homeRows = homeRows,
+            homeWatch = homeWatch,
+            favorites = favorites,
+            homeAsk = homeAsk,
+            chatsAsk = chatsAsk,
+            homeStatus = homeStatus,
+            chatsStatus = chatsStatus,
+            askHome = askHome,
+            askChats = askChats,
+            pane = pane,
+            details = details,
+            fromHomeFolder = fromHomeFolder,
+            backToFolderTile = backToFolderTile,
+            returnToRail = returnToRail,
+            onReturnedToRail = onReturnedToRail,
+            onPickTab = onPickTab,
+            onClearQuery = { query = "" },
+            onOpenChat = onOpenChat,
+            onOpenMedia = openMedia,
+            onPlayMedia = onPlayMedia,
+            onMessage = onMessage,
+            onDownloadSeason = downloadFromSearch,
+        )
     }
 
     val panels = BrowsePanels(
@@ -1456,6 +1281,256 @@ internal fun BrowseScreen(
     )
     LaterHeldMenu(menus, history, panels, openLater, onOpenWatchLater)
     MediaHeldMenu(menus, history, panels, touchHere, onRestartMedia, onResumeMedia, onMarkMediaWatched)
+}
+
+/**
+ * The television's side of [BrowseScreen]: the top bar, the search page and the pages under them.
+ * A function of its own for the method size check (scripts/perf/check-method-size.py).
+ */
+@Composable
+private fun BrowseTv(
+    tvNav: TouchNav,
+    tab: BrowseSection,
+    state: UiState<BrowseData>,
+    account: Account?,
+    search: GlobalSearchViewModel,
+    searchState: androidx.compose.runtime.State<com.tmplayer.ui.browse.GlobalSearchState>,
+    tvBarFocus: androidx.compose.runtime.MutableState<Boolean>,
+    tvPlayFocus: FocusRequester,
+    savedHomeDrawn: Boolean,
+    homeRows: List<HomeRow>,
+    homeWatch: SeriesWatch,
+    favorites: Set<Long>,
+    homeAsk: com.tmplayer.ui.components.AskedRefresh,
+    chatsAsk: com.tmplayer.ui.components.AskedRefresh,
+    homeStatus: WorkStatus,
+    chatsStatus: WorkStatus,
+    askHome: () -> Unit,
+    askChats: () -> Unit,
+    pane: @Composable (BrowseSection) -> Unit,
+    details: DetailBackStack<Pair<MediaItem, String>>,
+    fromHomeFolder: Boolean,
+    backToFolderTile: () -> Unit,
+    returnToRail: RailReturn?,
+    onReturnedToRail: () -> Unit,
+    onPickTab: (BrowseSection) -> Unit,
+    onClearQuery: () -> Unit,
+    onOpenChat: (ChatSummary) -> Unit,
+    onOpenMedia: (MediaItem, String) -> Unit,
+    onPlayMedia: (MediaItem, String) -> Unit,
+    onMessage: (String) -> Unit,
+    onDownloadSeason: ((SeasonDownloadRequest) -> Unit)?,
+) {
+    var tvBarHasFocus by tvBarFocus
+    // The search across every chat: the bar's Search, and the remote's search key.
+    var tvSearchOpen by rememberSaveable { mutableStateOf(false) }
+    // Away for more than two minutes, or restored into a new process: the search page is shut.
+    SearchFreshness {
+        tvSearchOpen = false
+        search.setFilters(com.tmplayer.data.SearchFilters())
+        search.setSort(com.tmplayer.data.SearchSort.BestMatch)
+        search.type("")
+    }
+    // Opened from a folder's page the search keeps to that folder, until it is shut.
+    LaunchedEffect(tvSearchOpen) {
+        if (tvSearchOpen) FolderSearchAsk.take()?.let(search::setFolder) else search.setFolder(null)
+    }
+    val barFocus = remember { FocusRequester() }
+    val pageFocus = remember { FocusRequester() }
+    // The account's picture, which Back from Settings returns the remote to.
+    val profileFocus = remember { FocusRequester() }
+    // The Choose chats button, which Back from that screen returns the remote to.
+    val chooseChatsFocus = remember { FocusRequester() }
+    var barRefocus by remember { mutableIntStateOf(0) }
+    LaunchedEffect(barRefocus) {
+        if (barRefocus == 0) return@LaunchedEffect
+        withFrameNanos { }
+        val _ = runCatching { barFocus.requestFocus() }
+    }
+    val homeShown = !tvSearchOpen && tab.isHome
+    // Back anywhere in a page goes up to the bar first, on the page's own item, and Home
+    // goes back to its top as it does; only Back on Home's bar asks to leave the app.
+    BackHandler(enabled = !tvBarHasFocus) {
+        if (homeShown) TvBarSignals.homeToTop.tryEmit(Unit)
+        val _ = runCatching { barFocus.requestFocus() }
+    }
+    // Back on the bar of any other page: Home, the remote still on the bar.
+    BackHandler(enabled = tvBarHasFocus && !homeShown) {
+        tvSearchOpen = false
+        onPickTab(BrowseSection.of(BrowseTab.Home))
+        onClearQuery()
+        barRefocus++
+    }
+    // Chats on a folder opened from Home: one Back, to that folder's tile.
+    BackHandler(enabled = fromHomeFolder && !tvSearchOpen) { backToFolderTile() }
+    // "Search all chats" from a chat or the list's filter: the search page, on those words.
+    val asked by SearchRequest.pending.collectAsState()
+    LaunchedEffect(asked) {
+        val text = SearchRequest.take() ?: return@LaunchedEffect
+        search.submit(text)
+        tvSearchOpen = true
+    }
+    // Search picked on the bar over Downloads.
+    val barAsked by TvBarSignals.searchAsked.collectAsState()
+    LaunchedEffect(barAsked) {
+        if (!barAsked) return@LaunchedEffect
+        tvSearchOpen = true
+        TvBarSignals.searchAsked.value = false
+    }
+    // Back from Settings (to the account picture, whose menu opened it) or Downloads, or a tab
+    // picked on Downloads' bar: the remote stays on the bar, held there against the page
+    // taking focus as it loads, until a key is pressed.
+    val pressedSinceArrival = remember { booleanArrayOf(false) }
+    LaunchedEffect(returnToRail) {
+        if (returnToRail == null) return@LaunchedEffect
+        val landing = when (returnToRail) {
+            RailReturn.Profile -> profileFocus
+            RailReturn.ChooseChats -> chooseChatsFocus
+            else -> barFocus
+        }
+        repeat(RETURN_HOLD_FRAMES) {
+            if (pressedSinceArrival[0]) return@repeat
+            withFrameNanos { }
+            if (!pressedSinceArrival[0]) { val _ = runCatching { landing.requestFocus() } }
+        }
+        onReturnedToRail()
+    }
+    Box(
+        Modifier.fillMaxSize().onPreviewKeyEvent { event ->
+            if (event.type == KeyEventType.KeyDown) pressedSinceArrival[0] = true
+            if (event.type == KeyEventType.KeyDown && event.key == Key.Search) {
+                tvSearchOpen = true
+                true
+            } else {
+                false
+            }
+        },
+    ) {
+        // Home runs up under the bar, its carousel's picture with it; every other page, and
+        // Home while it loads, starts below the bar.
+        val underBar = homeShown && (state is UiState.Content || savedHomeDrawn)
+        // The asked refresh's status (WP-40, LS-03): Updating after the menu's Refresh, or after 3 s of an automatic
+        // one, then Up to date for 2 s after a pressed one (WP-93); a failure the viewer asked to see is said as words
+        // for 6 s (F-02), and Try again is the page foot's line. It is drawn by the top bar in its one status slot
+        // (TvStatusRules.pick: one at a time, by priority), never at the foot over the cards (Mi TV, 2026-11-25).
+        val pillWork = System.currentTimeMillis().let { now ->
+            when {
+                tvSearchOpen -> PageWork(WorkStatus.Idle, false)
+                tab.isHome -> pageWork(homeAsk.status, homeStatus, now)
+                tab.onChatsPage -> pageWork(chatsAsk.status, chatsStatus, now)
+                else -> PageWork(WorkStatus.Idle, false)
+            }
+        }
+        androidx.compose.runtime.SideEffect { TvBarSignals.statusWork.value = pillWork }
+        androidx.compose.runtime.DisposableEffect(Unit) {
+            onDispose { TvBarSignals.statusWork.value = PageWork(WorkStatus.Idle, false) }
+        }
+        val homeScrolled by TvBarSignals.homeScrolled.collectAsState()
+        // The ground comes in at once when the rows run up under the bar (a fade let the first row's
+        // title and cards show through the bar's words on a busy TV, Mi TV 2026-12-15) and fades out on return.
+        val barGroundFade by androidx.compose.animation.core.animateFloatAsState(
+            if (underBar && homeScrolled) 1f else 0f,
+            com.tmplayer.ui.theme.Motion.standard(com.tmplayer.ui.theme.Motion.Fast),
+            label = "barGround",
+        )
+        val barGround = if (underBar && homeScrolled) 1f else barGroundFade
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(top = if (underBar) 0.dp else TV_BAR_HEIGHT, end = when {
+                    homeShown -> 0.dp
+                    tvSearchOpen -> Tv.SafeH
+                    // With a list's own room for focus, its controls end at the safe area.
+                    else -> Tv.SafeH - Tv.FocusClearance
+                })
+                // Every page below the bar is clipped at the bar's foot, never drawn up under it.
+                .then(if (underBar) Modifier else Modifier.clipToBounds())
+                // The bar is read first, then this page as one group (WP-90).
+                .semantics { isTraversalGroup = true; traversalIndex = 0f }
+                // A held arrow from a header pill or a row would run down the whole page otherwise.
+                .dropStaleArrowRepeats()
+                // Up from Home's top row to the bar brings Home back to its top, the carousel whole.
+                .underTvBar(pageFocus, barFocus, onUpToBar = { if (homeShown) TvBarSignals.homeToTop.tryEmit(Unit) }),
+        ) {
+            if (tvSearchOpen) {
+                com.tmplayer.PerfPage("search")
+                TvSearchPage(
+                    search = search,
+                    state = searchState.value,
+                    chats = (state as? UiState.Content)?.value?.chats.orEmpty(),
+                    favourites = favorites,
+                    homeRows = homeRows,
+                    watch = homeWatch,
+                    onOpenChat = onOpenChat,
+                    onOpenMedia = onOpenMedia,
+                    onPlayMedia = onPlayMedia,
+                    onMessage = onMessage,
+                    onDownloadSeason = onDownloadSeason,
+                    pageOpen = details.top != null,
+                    account = (state as? UiState.Content)?.value?.account ?: account,
+                )
+            } else if (!tab.isHome) {
+                pane(tab)
+            }
+            // Home stays behind the other tabs, so coming back to it builds nothing.
+            val keptFor = ((state as? UiState.Content)?.value?.account ?: account)?.let { it.username to it.name }
+            val keptContext = LocalContext.current
+            val kids by remember(keptContext) { SettingsStore(keptContext.applicationContext).appLock.map { it.kids } }
+                .collectAsState(initial = false)
+            com.tmplayer.ui.browse.KeptPane(shown = homeShown, dropKey = keptFor to kids) { pane(BrowseSection.of(BrowseTab.Home)) }
+        }
+        TvTopBar(
+            nav = tvNav,
+            current = when {
+                tab.isHome -> TvBarTab.Home
+                tab.onChatsPage -> TvBarTab.Chats
+                else -> null
+            },
+            inProfile = !tab.isHome && !tab.onChatsPage,
+            searchOpen = tvSearchOpen,
+            onHome = {
+                tvSearchOpen = false
+                onPickTab(BrowseSection.of(BrowseTab.Home))
+                onClearQuery()
+            },
+            onChats = {
+                tvSearchOpen = false
+                onClearQuery()
+                tvNav.onChats()
+            },
+            onSearch = { tvSearchOpen = true },
+            beforeProfile = {
+                tvSearchOpen = false
+                onClearQuery()
+            },
+            onRefresh = when {
+                // The chat list keeps itself live on its own (HX44): titles, photos, order,
+                // unread counts, mutes and a newly appeared chat all arrive through TDLib's
+                // own updates, so the menu's Refresh is only Home's own (its rows, not the
+                // chat list); the chats, favourites and history tabs offer none any more.
+                // A remote has no pull and no F5, so the menu's Refresh is how a TV asks (WP-40):
+                // Home's rows and the chat list, with the pill below to say it runs.
+                //
+                // The account sheet always has the row (user, 2026-11-25: the TV had none on Favourites, History or
+                // the search, where a remote has no pull): on a page with no fetch of its own it asks Home's rows,
+                // the lists those pages are built from.
+                tvSearchOpen -> askHome
+                tab.isHome -> askHome
+                tab.onChatsPage -> askChats
+                else -> askHome
+            },
+            currentFocus = barFocus,
+            contentFocus = pageFocus,
+            overArt = homeShown,
+            modifier = Modifier.onFocusChanged { tvBarHasFocus = it.hasFocus },
+            solid = { barGround },
+            onDown = { homeShown && runCatching { tvPlayFocus.requestFocus(FocusDirection.Enter) }.getOrDefault(false) },
+            profileFocus = profileFocus,
+            // Only on Chats (and in Settings): Home and the other pages do not carry it.
+            onChooseChats = if (tab.onChatsPage && !com.tmplayer.data.DataSandbox.active) ({ AddChatsRequest.ask() }) else null,
+            chooseChatsFocus = chooseChatsFocus,
+        )
+    }
 }
 
 /** What [BrowseScreen] holds open over its pages: the hold menus, the questions, the held shows. */
