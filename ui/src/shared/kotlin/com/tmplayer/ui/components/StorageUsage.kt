@@ -35,18 +35,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tmplayer.data.DeviceForm
@@ -152,7 +158,8 @@ fun StorageUsage(
 
 /**
  * Downloads' top line, on the phone and the desktop: what TMPlayer uses, what is free, and Free up
- * space. One line, so the videos start on the first screen; the chart is in the review it opens.
+ * space, with a thin bar of TMPlayer's parts under them. Short, so the videos start on the first
+ * screen; the chart is in the review it opens.
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
@@ -175,29 +182,87 @@ fun StorageLine(
             percent = if (share.tiny) s.storageUsageShareUnderOne else storageSharePercent(share.fraction, f),
         )
     }
-    // The button drops to its own line when the words need the whole width (large text).
-    androidx.compose.foundation.layout.FlowRow(
-        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween,
-    ) {
-        Column(Modifier.align(Alignment.CenterVertically).padding(vertical = 4.dp)) {
-            Text(used, style = MaterialTheme.typography.titleSmall, color = Tone.text)
-            val under = when {
-                busy -> s.downloadsReviewFreeing
-                result != null -> result
-                measured && figures.deviceTotal > 0 -> s.downloadsStorageFree(free = f.bytes(figures.deviceFree), total = f.bytes(figures.deviceTotal))
-                else -> null
-            }
-            if (under != null) Text(under, style = MaterialTheme.typography.bodySmall, color = Tone.muted, modifier = Modifier.liveMessage())
-        }
-        TextButton(
-            onClick = onFreeUp,
-            enabled = !busy,
-            modifier = Modifier.align(Alignment.CenterVertically).heightIn(min = 48.dp).testTag("storage-free-up"),
-            colors = ButtonDefaults.textButtonColors(contentColor = Tone.accent, disabledContentColor = Tone.muted),
+    Column(modifier.fillMaxWidth()) {
+        // The button drops to its own line when the words need the whole width (large text).
+        androidx.compose.foundation.layout.FlowRow(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween,
         ) {
-            Text(s.downloadsFreeUpSpace, style = MaterialTheme.typography.labelLarge)
+            Column(Modifier.align(Alignment.CenterVertically).padding(vertical = 4.dp)) {
+                Text(used, style = MaterialTheme.typography.titleSmall, color = Tone.text)
+                val under = when {
+                    busy -> s.downloadsReviewFreeing
+                    result != null -> result
+                    measured && figures.deviceTotal > 0 -> s.downloadsStorageFree(free = f.bytes(figures.deviceFree), total = f.bytes(figures.deviceTotal))
+                    else -> null
+                }
+                if (under != null) Text(under, style = MaterialTheme.typography.bodySmall, color = Tone.muted, modifier = Modifier.liveMessage())
+            }
+            TextButton(
+                onClick = onFreeUp,
+                enabled = !busy,
+                modifier = Modifier.align(Alignment.CenterVertically).heightIn(min = 48.dp).testTag("storage-free-up"),
+                colors = ButtonDefaults.textButtonColors(contentColor = Tone.accent, disabledContentColor = Tone.muted),
+            ) {
+                Text(s.downloadsFreeUpSpace, style = MaterialTheme.typography.labelLarge)
+            }
         }
+        StorageBar(figures, measured, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp))
+    }
+}
+
+/**
+ * The round chart, straightened: TMPlayer's own parts across the card, in the ring's order, colours
+ * and minimum slice ([StorageChart.appSlices]). A bare track until [measured] and when nothing is
+ * stored, so the card never changes height. The words above say it all, so a screen reader skips it.
+ */
+@Composable
+private fun StorageBar(figures: StorageChart.Figures, measured: Boolean, modifier: Modifier = Modifier) {
+    val slices = remember(figures, measured) { if (measured) StorageChart.appSlices(figures) else emptyList() }
+    val colours = StorageChart.Part.entries.associateWith { storagePartColor(it) }
+    val track = Tone.surfaceHigh
+    Spacer(
+        modifier
+            .fillMaxWidth()
+            .height(PART_BAR_HEIGHT)
+            .clearAndSetSemantics { testTag = "storage-bar" }
+            .drawBehind {
+                val end = CornerRadius(size.height / 2f)
+                if (slices.isEmpty()) {
+                    drawRoundRect(track, cornerRadius = end)
+                    return@drawBehind
+                }
+                val inner = CornerRadius(2.dp.toPx())
+                val rtl = layoutDirection == LayoutDirection.Rtl
+                val spans = storageBarSpans(slices, size.width, gap = 2.dp.toPx(), least = 2.dp.toPx())
+                spans.forEachIndexed { i, span ->
+                    val x = if (rtl) size.width - span.start - span.width else span.start
+                    val first = if (i == 0) end else inner
+                    val last = if (i == spans.lastIndex) end else inner
+                    val left = if (rtl) last else first
+                    val right = if (rtl) first else last
+                    val shape = RoundRect(x, 0f, x + span.width, size.height, left, right, right, left)
+                    drawPath(Path().apply { addRoundRect(shape) }, colours.getValue(slices[i].part))
+                }
+            },
+    )
+}
+
+/** Where one part of the bar starts, from the reading edge, and how wide it is, in pixels. */
+internal data class BarSpan(val start: Float, val width: Float)
+
+/**
+ * [slices] laid across [width] with [gap] between them: each takes its sweep / 360 of what the
+ * gaps leave. Too narrow for [least] per part beside the gaps, the gaps go, so nothing overflows.
+ */
+internal fun storageBarSpans(slices: List<StorageChart.Slice>, width: Float, gap: Float, least: Float): List<BarSpan> {
+    val between = if (width - gap * (slices.size - 1) < least * slices.size) 0f else gap
+    val room = (width - between * (slices.size - 1)).coerceAtLeast(0f)
+    var at = 0f
+    return slices.map { slice ->
+        val span = BarSpan(at, room * slice.sweepDeg / 360f)
+        at += span.width + between
+        span
     }
 }
 
@@ -587,5 +652,6 @@ private const val MAX_CENTRE_FONT_SCALE = 1.3f
 private const val MIN_CENTRE_SP = 14f
 private val BAR_WIDTH = 200.dp
 private val BAR_HEIGHT = 4.dp
+private val PART_BAR_HEIGHT = 8.dp
 private val ROW_HEIGHT = 56.dp
 private val CLEAR_HEIGHT = 52.dp
