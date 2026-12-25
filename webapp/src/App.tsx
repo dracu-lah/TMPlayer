@@ -1,4 +1,5 @@
 import { finish, step } from './ui/startLoader'
+import { RefreshIcon } from '@hugeicons/core-free-icons'
 import { onGlobal } from './ui/globalInput'
 import { enterPage } from './ui/pageEnter'
 import { createEffect, createMemo, createSignal, ErrorBoundary, lazy, Match, on, onCleanup, onMount, Show, Switch, type Component, type ParentProps } from 'solid-js'
@@ -35,6 +36,7 @@ import { t } from './i18n'
 import { saveData } from './ui/saveData'
 import { focusTarget, pageName, pageTitle } from './ui/pageTitle'
 import { PAGE_TITLES, pageFor } from './ui/settingsMap'
+import { Icon } from './ui/Icon'
 
 // Home comes with the first load. Sign in (with its QR code), the watch page (with the player and
 // its remuxer) and the other pages load when needed; once signed in they are fetched while idle.
@@ -100,6 +102,7 @@ function LockCover() {
                 <p role="alert">{t('accounts.cover_failed')}</p>
                 {/* A reload starts on the picker again: nothing unlocked rides along. */}
                 <button class="primary" type="button" ref={(el) => queueMicrotask(() => el.focus())} onClick={() => location.reload()}>
+                    <Icon icon={RefreshIcon} size={18} />
                     {t('common.try_again')}
                 </button>
             </Show>
@@ -298,7 +301,7 @@ function Shell(props: ParentProps) {
                 <Match when={error()}>
                     <div class="boot">
                         <p class="error" role="alert">{error()}</p>
-                        <button class="primary" onClick={() => window.location.reload()}>{t('common.try_again')}</button>
+                        <button class="primary" onClick={() => window.location.reload()}><Icon icon={RefreshIcon} size={18} />{t('common.try_again')}</button>
                     </div>
                 </Match>
                 <Match when={me() === null && location.pathname === '/signin'}>
@@ -316,7 +319,7 @@ function Shell(props: ParentProps) {
                             fallback={(e, reset) => (
                                 <div class="boot">
                                     <p class="error" role="alert">{errorText(e)}</p>
-                                    <button class="primary" onClick={reset}>{t('common.try_again')}</button>
+                                    <button class="primary" onClick={reset}><Icon icon={RefreshIcon} size={18} />{t('common.try_again')}</button>
                                 </div>
                             )}
                         >
