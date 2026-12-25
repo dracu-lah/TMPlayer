@@ -779,6 +779,7 @@
     "cancel_confirm_stop": "Detener descarga",
     "cancel_confirm_title": "¿Detener esta descarga?",
     "cancelled": "Descarga cancelada",
+    "cannot_resume": "No se puede reanudar esta descarga. Cancélala y vuelve a descargar el video.",
     "chart_app": "TMPlayer",
     "chart_centre_description": "TMPlayer usa {size} de {total}",
     "chart_legend_line": "{label}: {size}, {percent}",

@@ -779,6 +779,7 @@
     "cancel_confirm_stop": "Arrêter le téléchargement",
     "cancel_confirm_title": "Arrêter ce téléchargement ?",
     "cancelled": "Téléchargement annulé",
+    "cannot_resume": "Ce téléchargement ne peut pas reprendre. Annulez-le, puis téléchargez de nouveau la vidéo.",
     "chart_app": "TMPlayer",
     "chart_centre_description": "TMPlayer utilise {size} sur {total}",
     "chart_legend_line": "{label} : {size}, {percent}",

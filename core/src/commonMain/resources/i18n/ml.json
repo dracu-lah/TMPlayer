@@ -779,6 +779,7 @@
     "cancel_confirm_stop": "ഡൗൺലോഡ് നിർത്തുക",
     "cancel_confirm_title": "ഈ ഡൗൺലോഡ് നിർത്തണോ?",
     "cancelled": "ഡൗൺലോഡ് റദ്ദാക്കി",
+    "cannot_resume": "ഈ ഡൗൺലോഡ് തുടരാനാകില്ല. ഇത് റദ്ദാക്കി വീഡിയോ വീണ്ടും ഡൗൺലോഡ് ചെയ്യുക.",
     "chart_app": "TMPlayer",
     "chart_centre_description": "TMPlayer {total}-ൽ {size} ഉപയോഗിക്കുന്നു",
     "chart_legend_line": "{label}: {size}, {percent}",

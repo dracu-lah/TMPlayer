@@ -779,6 +779,7 @@
     "cancel_confirm_stop": "Zastavit stahování",
     "cancel_confirm_title": "Zastavit toto stahování?",
     "cancelled": "Stahování zrušeno",
+    "cannot_resume": "Toto stahování nelze obnovit. Zrušte ho a stáhněte video znovu.",
     "chart_app": "TMPlayer",
     "chart_centre_description": "TMPlayer využívá {size} z {total}",
     "chart_legend_line": "{label}: {size}, {percent}",

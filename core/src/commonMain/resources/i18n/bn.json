@@ -779,6 +779,7 @@
     "cancel_confirm_stop": "ডাউনলোড থামান",
     "cancel_confirm_title": "এই ডাউনলোড থামাবেন?",
     "cancelled": "ডাউনলোড বাতিল হয়েছে",
+    "cannot_resume": "এই ডাউনলোড আবার শুরু করা যাচ্ছে না। এটি বাতিল করে ভিডিওটি আবার ডাউনলোড করুন।",
     "chart_app": "TMPlayer",
     "chart_centre_description": "TMPlayer {total}-এর মধ্যে {size} ব্যবহার করে",
     "chart_legend_line": "{label}: {size}, {percent}",

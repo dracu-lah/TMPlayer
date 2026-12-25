@@ -337,7 +337,7 @@ private class PlayerUi(
     val userSeeked = booleanArrayOf(false)
     // The Telegram stream opened last, for Try again while a read of it waits (HX111).
     val openedStream = arrayOfNulls<TdMediaData>(1)
-    var episodes by mutableStateOf(Episodes())
+    var episodes by mutableStateOf(Episodes(unread = true))
     // The media handed on to a Telegram copy before it ever opened, whose leaving saves nothing.
     val neverOpened = arrayOfNulls<PlayerMedia>(1)
     var resumedFrom by mutableStateOf<Long?>(null)
@@ -1538,11 +1538,11 @@ private class PlayerSession(
             PlayerAction.SpeedUp -> setSpeed(SeekMath.fineSpeed(status.speed, up = true))
             PlayerAction.SpeedDown -> setSpeed(SeekMath.fineSpeed(status.speed, up = false))
             PlayerAction.SpeedReset -> setSpeed(1f)
-            PlayerAction.NextEpisode -> episodes.next?.let(::switchTo) ?: showFlash(Flash.Kind.Text, L.playerNoNextEpisode)
+            PlayerAction.NextEpisode -> episodes.next?.let(::switchTo) ?: if (episodes.unread) Unit else showFlash(Flash.Kind.Text, L.playerNoNextEpisode)
             PlayerAction.SkipSegment -> skipSegment()
             PlayerAction.MarkIntro -> markIntro()
             PlayerAction.PreviousEpisode -> episodes.previous?.let(::switchTo)
-                ?: showFlash(Flash.Kind.Text, L.playerNoPreviousEpisode)
+                ?: if (episodes.unread) Unit else showFlash(Flash.Kind.Text, L.playerNoPreviousEpisode)
             PlayerAction.AlwaysOnTop -> onToggleAlwaysOnTop?.invoke()
                 ?: showFlash(Flash.Kind.Text, L.playerNoAlwaysOnTop)
             PlayerAction.MiniPlayer -> onMiniPlayer?.invoke()
@@ -2896,7 +2896,7 @@ private fun PlayerSession.Opening() {
         launch {
             // What the file says of itself straight away, for the title; the chat's answer, then
             // the providers' episode names where lookups are on.
-            episodes = Episodes(current = EpisodeNeighbours.tagOf(item))
+            episodes = Episodes(current = EpisodeNeighbours.tagOf(item), unread = true)
             val found = runCatching { current.episodes() }.getOrDefault(episodes)
             episodes = found
             val named = runCatchingCancellable {

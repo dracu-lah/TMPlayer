@@ -779,6 +779,7 @@
     "cancel_confirm_stop": "Zatrzymaj pobieranie",
     "cancel_confirm_title": "Zatrzymać to pobieranie?",
     "cancelled": "Anulowano pobieranie",
+    "cannot_resume": "Tego pobierania nie da się wznowić. Anuluj je i pobierz film ponownie.",
     "chart_app": "TMPlayer",
     "chart_centre_description": "TMPlayer zajmuje {size} z {total}",
     "chart_legend_line": "{label}: {size}, {percent}",

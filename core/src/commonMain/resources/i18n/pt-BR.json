@@ -779,6 +779,7 @@
     "cancel_confirm_stop": "Parar download",
     "cancel_confirm_title": "Parar este download?",
     "cancelled": "Download cancelado",
+    "cannot_resume": "Não é possível retomar este download. Cancele e baixe o vídeo de novo.",
     "chart_app": "TMPlayer",
     "chart_centre_description": "O TMPlayer usa {size} de {total}",
     "chart_legend_line": "{label}: {size}, {percent}",
