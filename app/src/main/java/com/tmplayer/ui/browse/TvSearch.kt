@@ -664,8 +664,8 @@ internal fun TvSearchScreen(
                                                 val key = hit.title.onlineKey
                                                 val focus = titleFocus.getOrPut(key) { FocusRequester() }
                                                 TvPill(
-                                                    "${titleName(hit.title)}, ${titleHitStatus(hit)}",
-                                                    if (hit.notInChats) TmIcons.SearchRemove else TmIcons.Play,
+                                                    "${titleName(hit.title)}, ${titleHitStatus(hit, state.titleCheck)}",
+                                                    if (titleMissing(hit, state.titleCheck)) TmIcons.SearchRemove else if (hit.notInChats) TmIcons.Search else TmIcons.Play,
                                                     plain = hit.notInChats,
                                                     modifier = Modifier.focusRequester(focus).testTag("title-$key"),
                                                 ) {
@@ -904,7 +904,10 @@ internal fun TvSearchScreen(
             cancelLabel = s.commonClose,
             destructive = false,
             icon = TmIcons.Info,
-            extra = { WhereToWatchLines(answer) },
+            extra = {
+                if (state.lookingFor(title)) Text(s.searchLookingInChats, style = MaterialTheme.typography.bodyLarge, color = Tone.muted)
+                WhereToWatchLines(answer)
+            },
         )
     }
 }
