@@ -1,7 +1,12 @@
 package com.tmplayer.ui.theme
 
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalUriHandler
+import com.tmplayer.ui.AppUriHandler
+import com.tmplayer.ui.LinkGround
 import com.tmplayer.ui.components.LocalTvDialogButton
 import com.tmplayer.ui.components.TmButton
 import com.tmplayer.ui.components.TmButtonGlyph
@@ -339,6 +344,12 @@ fun TMPlayerTheme(content: @Composable () -> Unit) {
             .highContrast(highContrast),
     )
 
+    // For what is drawn outside composition: the colour of a browser tab's bar over the app.
+    SideEffect {
+        LinkGround.argb = scheme.background.toArgb()
+        LinkGround.dark = dark
+    }
+
     // Both themes, always, and the form factor decides only the type scale. Two theme systems are
     // live because the two devices need different controls, and a shared screen reads one theme
     // for its text and the other for its buttons, so neither may be missing.
@@ -361,6 +372,8 @@ fun TMPlayerTheme(content: @Composable () -> Unit) {
             typography = (if (touch) phoneTypography else TvTypeScale.tvTypography()).withTvDisplay(display).withTvFamily(family),
         ) {
             CompositionLocalProvider(
+                // The shared screens' links go the same way as the app's own.
+                LocalUriHandler provides remember(context) { AppUriHandler(context) },
                 // Without this the root content colour is undefined and every unstyled Text
                 // inherits Compose's fallback, so a light theme would draw dark theme grey.
                 LocalContentColor provides scheme.onSurface,

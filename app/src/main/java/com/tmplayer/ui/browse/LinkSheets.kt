@@ -4,8 +4,6 @@ import androidx.compose.ui.unit.DpSize
 import com.tmplayer.ui.components.RowSkeletons
 import com.tmplayer.ui.components.TmButtonGlyph
 import com.tmplayer.ui.theme.DOT_SEPARATOR
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -69,7 +67,7 @@ internal fun TelegramLinkHost(onPlay: (MediaItem, String) -> Unit, onOpenChat: (
             },
             onOpenChat = onOpenChat,
             say = toast,
-            onOpenExternal = { url -> context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+            onOpenExternal = { url -> openLink(context, url) },
         )
     }
     val asked by LinkRequests.asked.collectAsState()

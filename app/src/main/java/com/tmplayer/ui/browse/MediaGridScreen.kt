@@ -6,6 +6,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
 import com.tmplayer.data.heldIds
 import com.tmplayer.ui.components.TmButtonGlyph
+import com.tmplayer.ui.openWeb
 import com.tmplayer.ui.theme.DOT_SEPARATOR
 import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.origin
@@ -36,11 +37,8 @@ import com.tmplayer.ui.components.tvPillSlot
 import androidx.compose.ui.zIndex
 import android.Manifest
 import android.app.Activity
-import android.content.Context
 import android.content.ContextWrapper
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.util.Log
 import android.widget.Toast
@@ -660,9 +658,7 @@ fun MediaGridScreen(
             media = media,
             onSuccess = {
                 if (item.sponsorUrl.isNotBlank()) {
-                    runCatching {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.sponsorUrl)))
-                    }.onFailure { onOfflineAction(s.gridSponsoredNoApp) }
+                    if (!openWeb(context, item.sponsorUrl, outside = true)) onOfflineAction(s.gridSponsoredNoApp)
                 }
             },
             onFailure = onOfflineAction,
