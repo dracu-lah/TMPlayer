@@ -53,7 +53,7 @@ internal fun openWeb(context: Context, url: String, outside: Boolean = false): B
             intent.putExtra(EXTRA_TOOLBAR_COLOR, LinkGround.argb)
             intent.putExtra(EXTRA_COLOR_SCHEME, if (LinkGround.dark) SCHEME_DARK else SCHEME_LIGHT)
         }
-        (activity ?: context).startActivity(intent)
+        context.startActivity(intent)
         if (tab) {
             lastTab = url
             lastTabAt = now
