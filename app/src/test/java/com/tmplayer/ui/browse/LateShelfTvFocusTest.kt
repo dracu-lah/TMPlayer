@@ -18,9 +18,12 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
+import com.tmplayer.data.FormFactor
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.ShelfEntry
 import com.tmplayer.ui.DrainMainLooperRule
+import org.junit.After
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -40,6 +43,13 @@ class LateShelfTvFocusTest {
 
     @get:Rule
     val drain = DrainMainLooperRule()
+
+    /** The qualifiers alone do not make [FormFactor] say TV, and [returnTile] does nothing on touch. */
+    @Before
+    fun tv() = FormFactor.override(true)
+
+    @After
+    fun tearDown() = FormFactor.override(false)
 
     private fun video(id: Long) = MediaItem(
         chatId = 1, messageId = id, fileId = id.toInt(), title = "Lantern $id", sizeBytes = 900L * 1024 * 1024,
