@@ -15,6 +15,7 @@
    years instead, [from, to] for each; a year not listed shows nothing. scripts load in order, only
    while their event runs. ?event=<name> shows any of them on any day. */
 var tmEvents = [
+  { name: 'newyear', from: [12, 31], to: [1, 2], scripts: ['/newyear.js'] },
   { name: 'valentine', from: [2, 14], to: [2, 14], scripts: ['/seasonal/stage.js', '/seasonal/valentine.js'] },
   { name: 'lunar', scripts: ['/seasonal/stage.js', '/seasonal/lunar.js'], years: {
     2027: [[2, 5], [2, 7]], 2028: [[1, 25], [1, 27]], 2029: [[2, 12], [2, 14]], 2030: [[2, 2], [2, 4]] } },
