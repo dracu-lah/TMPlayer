@@ -1475,6 +1475,8 @@ class MediaListViewModel(
     private val knownVideos: () -> List<MediaItem> = { com.tmplayer.online.KnownMedia.all() },
     /** Where the pages of a listing come from: Telegram's through the signed in session unless a test passes its own. */
     private val pages: GridPages? = null,
+    /** The videos posted, edited and deleted in Telegram, unless a test passes its own. */
+    private val videoChanges: kotlinx.coroutines.flow.Flow<com.tmplayer.data.VideoChange>? = null,
 ) : ViewModel(com.tmplayer.platform.JobFailures.viewModelScope("MediaList")) {
 
     /** Where [MediaListViewModel] keeps the topic picked in each group. */
@@ -1621,7 +1623,7 @@ class MediaListViewModel(
         pages?.let { source -> return PageRun({ true }) { cursors, text, topic -> source.page(cursors, text, topic) } }
         val session = Td.awaitAuthorizedSession()
         val repository = ChatRepository(session.client)
-        return PageRun(session::isCurrent) { cursors, text, topic -> repository.mediaPage(chatId, cursors, text, topicId = topic) }
+        return PageRun(session::isCurrent) { cursors, text, topic -> repository.chatPage(chatId, cursors, text, topicId = topic) }
     }
 
     /** [status] says Syncing, for [ChatListStatus.SYNC_BOX_MS] at most, so nothing spins for ever. */
@@ -1700,6 +1702,7 @@ class MediaListViewModel(
         }
         loadTopics()
         followChanges()
+        viewModelScope.launch { ChatGate.readings.collect { hideOlderGroup() } }
         watchSiblings()
         // Nothing but the videos is listed over a chat's grid any more (user, 2026-10-22: TMPlayer
         // plays videos): its audio, its round video messages and its pinned post (CP81) are not
@@ -1801,25 +1804,32 @@ class MediaListViewModel(
             if (watching == null) watching = handle else handle.close()
         }
         viewModelScope.launch {
-            Td.videoChanges
-                .filter { it.chatId == chatId }
+            (videoChanges ?: Td.videoChanges)
+                .filter { it.chatId == chatId || (it !is com.tmplayer.data.VideoChange.Added && listsOlder(it.chatId)) }
                 .batched(LIVE_WINDOW_MS)
                 .collect { batches -> batches.forEach { applyChanges(it) } }
         }
     }
 
     private suspend fun applyChanges(batch: VideoBatch) {
-        val session = runCatchingCancellable { Td.awaitAuthorizedSession() }.getOrNull() ?: return
-        val repository = ChatRepository(session.client)
         // A search lists what matched, ranked: a new post is not part of it, a deleted one still goes.
         val searching = query.isNotBlank()
         // A topic's listing takes only the posts made in that topic.
-        val added = if (searching) emptyList() else marked(keepLive(batch.added.filter { topicId == 0 || it.topicId == topicId }))
-        val listed = (_state.value as? UiState.Content)?.value?.items.orEmpty().mapTo(HashSet()) { it.messageId }
-        val edits = batch.edited.filter { !searching || it in listed }.associateWith { id ->
-            runCatchingCancellable { repository.mediaItem(chatId, id) }.getOrNull()?.let { marked(keepLive(listOf(it))).firstOrNull() }
+        // New posts only from the open chat, never from the old group it was upgraded from.
+        val added = if (searching || batch.chatId != chatId) emptyList() else marked(keepLive(batch.added.filter { topicId == 0 || it.topicId == topicId }))
+        val listed = (_state.value as? UiState.Content)?.value?.items.orEmpty()
+            .filter { it.chatId == batch.chatId }.mapTo(HashSet()) { it.messageId }
+        val changed = batch.edited.filter { !searching || it in listed }
+        // Only an edit has to be read again, so only that needs Telegram.
+        var edits = emptyMap<Long, MediaItem?>()
+        if (changed.isNotEmpty()) {
+            val session = runCatchingCancellable { Td.awaitAuthorizedSession() }.getOrNull() ?: return
+            val repository = ChatRepository(session.client)
+            edits = changed.associateWith { id ->
+                runCatchingCancellable { repository.mediaItem(batch.chatId, id) }.getOrNull()?.let { marked(keepLive(listOf(it))).firstOrNull() }
+            }
+            if (!session.isCurrent()) return
         }
-        if (!session.isCurrent()) return
         when (val current = _state.value) {
             is UiState.Content -> {
                 val items = VideoChanges.merge(current.value.items, batch, added, edits)
@@ -1835,6 +1845,21 @@ class MediaListViewModel(
             }
             else -> Unit
         }
+    }
+
+    /** Whether the listing holds videos of [other], the old group this chat was upgraded from. */
+    private fun listsOlder(other: Long): Boolean =
+        other == cursors.older || (_state.value as? UiState.Content)?.value?.items?.any { it.chatId == other } == true
+
+    /** An old group hidden while its videos are on screen takes them with it; the open chat stays. */
+    private fun hideOlderGroup() {
+        val allowed = ChatGate.browsingNow() ?: return
+        val current = (_state.value as? UiState.Content)?.value ?: return
+        val items = current.items.filter { it.chatId == chatId || it.chatId in allowed }
+        val files = current.archives.filter { it.chatId == chatId || it.chatId in allowed }
+        if (items.size == current.items.size && files.size == current.archives.size) return
+        archives = archives.filter { it.chatId == chatId || it.chatId in allowed }
+        _state.value = UiState.Content(current.copy(items = items, archives = files))
     }
 
     /** The size limits for a live post, as [keep] applies them to a page, without the search ranking. */
@@ -2205,6 +2230,13 @@ class MediaListViewModel(
         return listed + shown + known
     }
 
+    /** The old group this chat's kept listing has reached, when it may still show; 0 for none. */
+    private fun listedOlder(): Long {
+        if (topicId != 0) return 0
+        val older = cache.data<ChatGrid>(QueryKey.ChatMedia(chatId, 0, ""))?.cursors?.older ?: 0L
+        return if (older != 0L && ChatGate.browsingNow()?.contains(older) != false) older else 0L
+    }
+
     /**
      * Searches the chat for [query]: what is loaded answers at once, then Telegram's answer is
      * added under it (never reordering what is listed), or, when Telegram finds nothing or cannot
@@ -2219,7 +2251,7 @@ class MediaListViewModel(
         archives = emptyList()
         cursors = MediaCursors()
         loadSponsored()
-        val run = com.tmplayer.data.ChatSearchRun(searchSourceFor(), query, loadedForSearch(), chatId, topicId)
+        val run = com.tmplayer.data.ChatSearchRun(searchSourceFor(), query, loadedForSearch(), chatId, topicId, older = listedOlder())
         searchRun = run
         val local = run.local()
         when {
@@ -2277,9 +2309,11 @@ class MediaListViewModel(
             else -> null
         }
         val failed = answer.failed
+        val gate = ChatGate.browsingNow()
+        val screened = if (gate == null) answer.items else answer.items.filter { it.chatId == chatId || it.chatId in gate }
         _state.value = when {
-            answer.items.isEmpty() && failed != null -> UiState.Error(Failures.humanise(failed))
-            answer.items.isEmpty() && !still -> {
+            screened.isEmpty() && failed != null -> UiState.Error(Failures.humanise(failed))
+            screened.isEmpty() && !still -> {
                 val topic = _topics.value?.nameOf(topicId)
                 val said = when {
                     // A pasted post link says what became of it rather than "nothing matches" a link.
@@ -2292,10 +2326,10 @@ class MediaListViewModel(
                 else if (note != null) UiState.Empty("$said\n\n$note", StateAction.SearchAllChats, icon = TmIcons.SearchRemove)
                 else UiState.Empty(said, StateAction.SearchAllChats, icon = TmIcons.SearchRemove)
             }
-            answer.items.isEmpty() -> UiState.Loading(L.browseSearching)
+            screened.isEmpty() -> UiState.Loading(L.browseSearching)
             else -> UiState.Content(
                 MediaListState(
-                    items = answer.items,
+                    items = screened,
                     sponsored = sponsored,
                     // Not the end while Telegram is still to answer: the foot stays open.
                     endReached = !still && answer.endReached,
@@ -2314,7 +2348,10 @@ class MediaListViewModel(
      * asked about one word, so it will happily return everything in the chat that carries it, and
      * without this the viewer would see a listing that has very little to do with their query.
      */
-    private fun keep(items: List<MediaItem>): List<MediaItem> {
+    private fun keep(listed: List<MediaItem>): List<MediaItem> {
+        // An old group's videos show only while that group is allowed itself, a kept page's too.
+        val allowed = ChatGate.browsingNow()
+        val items = if (allowed == null) listed else listed.filter { it.chatId == chatId || it.chatId in allowed }
         // A search names the video the viewer is after, so the size limits stand aside for it: an
         // episode a little smaller than its neighbours is exactly the one a viewer goes looking for.
         if (query.isNotBlank()) return com.tmplayer.data.ChatSearch.rank(items, query)
@@ -2708,10 +2745,13 @@ private class TdChatSearch(private val chatId: Long, private val topicId: Int) :
     private suspend fun repository() = ChatRepository(Td.awaitAuthorizedSession().client)
 
     override suspend fun search(query: String, cursors: MediaCursors, limit: Int): MediaPage =
-        repository().mediaPage(chatId, cursors, query, pageSize = limit, topicId = topicId)
+        repository().chatPage(chatId, cursors, query, pageSize = limit, topicId = topicId)
 
     override suspend fun history(fromMessageId: Long, limit: Int, onlyLocal: Boolean): com.tmplayer.data.ChatHistoryPage =
         repository().historyPage(chatId, fromMessageId, limit, onlyLocal)
+
+    override suspend fun olderHistory(chatId: Long, fromMessageId: Long, limit: Int, onlyLocal: Boolean): com.tmplayer.data.ChatHistoryPage =
+        repository().olderHistoryPage(chatId, fromMessageId, limit, onlyLocal)
 
     override suspend fun online(): Boolean = Td.awaitConnectedSessionOrNull(ONLINE_CHECK_MS) != null
 

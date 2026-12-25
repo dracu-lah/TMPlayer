@@ -90,9 +90,15 @@ object PageQueries {
         // Signed out meanwhile: they are nobody's now.
         val auth = Td.auth.value
         if (auth != AuthState.Ready && auth != AuthState.Connecting && auth !is AuthState.Failed) return
+        restore(saved, epoch)
+    }
+
+    /** [saved] laid into the cache as of [epoch], an old group that may not show left out. */
+    internal fun restore(saved: List<SavedGrid>, epoch: Long = cache.epoch()) {
         saved.forEach { kept ->
             val key = QueryKey.ChatMedia(kept.chatId, kept.topicId)
-            if (cache.data<ChatGrid>(key) == null) cache.putIf(epoch, key, kept.grid, at = kept.savedAt)
+            val grid = if (gateRead()) kept.grid.shownTo(kept.chatId, ChatGate.browsingNow()) else kept.grid
+            if (cache.data<ChatGrid>(key) == null) cache.putIf(epoch, key, grid, at = kept.savedAt)
         }
     }
 
@@ -136,14 +142,29 @@ object PageQueries {
      */
     suspend fun refreshGrid(key: QueryKey.ChatMedia): ChatGrid {
         val session = Td.awaitAuthorizedSession()
-        val page = ChatRepository(session.client).mediaPage(key.chatId, MediaCursors(), key.query, topicId = key.topicId)
+        val page = ChatRepository(session.client).chatPage(key.chatId, MediaCursors(), key.query, topicId = key.topicId)
         // An answer for an account that has since gone is nobody's to keep.
         if (!session.isCurrent()) throw CancellationException("signed out")
         val old = cache.data<ChatGrid>(key)
         return if (old == null) ChatGrid.of(page, key.query) else ChatGrid.refreshed(old, page)
     }
 
+    private fun gateRead(): Boolean = ChatGate.readNow() && AddedChats.readNow()
+
+    /**
+     * An old group hidden since its videos were listed under the chat it became leaves the kept
+     * listings. A gate not read yet says nothing: its reading comes through here too.
+     */
+    internal fun hideOlderGroups() {
+        if (!gateRead()) return
+        val allowed = ChatGate.browsingNow() ?: return
+        cache.keys().filterIsInstance<QueryKey.ChatMedia>().forEach { key ->
+            cache.update<ChatGrid>(key) { it?.shownTo(key.chatId, allowed) }
+        }
+    }
+
     private fun followUpdates() {
+        Background.scope.launch { ChatGate.readings.collect { hideOlderGroups() } }
         // A video posted, edited or deleted in a chat: its kept listings are patched in place, so
         // the next visit shows it without asking. An edit has to be read again, so it marks them
         // stale instead, and the next visit asks behind the kept copy.
@@ -170,21 +191,27 @@ object PageQueries {
         }
     }
 
-    private fun apply(batch: VideoBatch) {
-        val keys = cache.keys().filter { it.chatId == batch.chatId }
-        for (key in keys) {
+    internal fun apply(batch: VideoBatch) {
+        for (key in cache.keys()) {
+            // A listing of an upgraded group holds the old group's videos too: their edits and
+            // deletions count there, a new post only in its own chat.
+            val own = key.chatId == batch.chatId
+            if (!own && (key !is QueryKey.ChatMedia || cache.data<ChatGrid>(key)?.items?.any { it.chatId == batch.chatId } != true)) continue
             when (key) {
                 is QueryKey.ChatMedia -> cache.update<ChatGrid>(key) { grid ->
                     if (grid == null) return@update null
                     // A search lists what matched: a new post is not part of it, a deleted one goes.
-                    val added = if (key.query.isNotEmpty()) emptyList() else batch.added.filter { key.topicId == 0 || it.topicId == key.topicId }
+                    val added = if (!own || key.query.isNotEmpty()) emptyList() else batch.added.filter { key.topicId == 0 || it.topicId == key.topicId }
                     val items = VideoChanges.merge(grid.items, batch, added)
                     if (items === grid.items) grid else grid.copy(items = items)
                 }
                 else -> Unit
             }
         }
-        if (batch.edited.isNotEmpty()) cache.invalidate { it is QueryKey.ChatMedia && it.chatId == batch.chatId }
+        if (batch.edited.isNotEmpty()) cache.invalidate { key ->
+            key is QueryKey.ChatMedia &&
+                (key.chatId == batch.chatId || cache.data<ChatGrid>(key)?.cursors?.older == batch.chatId)
+        }
         // A new post may be the pinned one, a deleted one may have been: counted again on the next visit.
         cache.invalidate { it is QueryKey.ChatExtras && it.chatId == batch.chatId }
     }

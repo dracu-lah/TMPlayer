@@ -67,6 +67,7 @@ object PageHorizon {
                 again[i] = true
             }
         }
+        // One chat's answers only: its message ids are its order.
         return Settled(items.distinctBy { it.messageId }.sortedByDescending { it.messageId }, settled, again)
     }
 
@@ -77,12 +78,12 @@ object PageHorizon {
      */
     fun append(listed: List<MediaItem>, more: List<MediaItem>): List<MediaItem> {
         if (more.isEmpty()) return listed
-        val merged = (listed + more).distinctBy { it.messageId }
-        return if (isNewestFirst(merged)) merged else merged.sortedByDescending { it.messageId }
+        val merged = (listed + more).distinctBy { it.id }
+        return if (isNewestFirst(merged)) merged else merged.sortedWith(ChatTimeline.NEWEST_FIRST)
     }
 
     private fun isNewestFirst(items: List<MediaItem>): Boolean {
-        for (i in 1 until items.size) if (items[i].messageId > items[i - 1].messageId) return false
+        for (i in 1 until items.size) if (ChatTimeline.NEWEST_FIRST.compare(items[i - 1], items[i]) > 0) return false
         return true
     }
 }

@@ -1330,15 +1330,17 @@ fun MediaGridScreen(
 
                 heldMenuOf?.let { item ->
                     val key = SettingsStore.progressKey(item.chatId, item.messageId)
+                    // A listed video is this chat's, an old group's from before the upgrade too.
+                    val listed = listedItems.any { it.id == item.id }
                     MediaDetailOpened(
                         item = item,
-                        chatTitle = if (item.chatId == chatId) chatTitle else "",
+                        chatTitle = if (item.chatId == chatId || listed) chatTitle else "",
                         watched = watchProgress[key],
                         finished = key in watchedVideos,
                         onSetWatched = { onSetWatched(item, it) },
                         onPlay = { onPlay(item) },
                         // Only a tile of this grid can be ticked: not an episode of a show's page.
-                        onSelectVideos = if (selecting || item.chatId != chatId || listedItems.none { it.id == item.id }) null else ({ startSelecting(item) }),
+                        onSelectVideos = if (selecting || !listed) null else ({ startSelecting(item) }),
                         onDownload = { downloadThese(listOf(item)) },
                         onRemoved = viewModel::refreshLocalAvailability,
                         onDismiss = { heldMenuOf = null },
@@ -1354,7 +1356,7 @@ fun MediaGridScreen(
                         MediaDetailOpened(
                             item = item,
                             // A video from "More like this" may be from another chat, whose name this grid does not know.
-                            chatTitle = if (item.chatId == chatId) chatTitle else "",
+                            chatTitle = if (item.chatId == chatId || listedItems.any { it.id == item.id }) chatTitle else "",
                             watched = watchProgress[
                                 SettingsStore.progressKey(item.chatId, item.messageId),
                             ],

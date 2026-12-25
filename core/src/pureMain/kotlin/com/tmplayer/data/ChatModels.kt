@@ -219,6 +219,8 @@ data class MediaCursors(
      */
     val photo: Long = 0,
     val photoDone: Boolean = false,
+    /** The old group being read once the chat itself has ended ([ChatTimeline]), 0 while it is the chat. */
+    val older: Long = 0,
 ) {
     val allDone: Boolean get() = videoDone && documentDone && animationDone
 }

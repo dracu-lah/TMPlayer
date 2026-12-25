@@ -355,21 +355,47 @@ data class ChatGrid(
     fun trimmedTo(max: Int): ChatGrid {
         if (items.size <= max) return this
         val kept = items.take(max.coerceAtLeast(1))
-        val oldest = kept.minOf { it.messageId }
+        // It carries on in the chat of the last video kept: the old group's only once the cut is in it.
+        val lastChat = kept.last().chatId
+        val older = cursors.older
+        val inOlder = older != 0L && lastChat == older
+        val oldest = kept.filter { it.chatId == lastChat }.minOf { it.messageId }
         return copy(
             items = kept,
-            cursors = MediaCursors(video = oldest, document = oldest, animation = oldest),
+            cursors = MediaCursors(video = oldest, document = oldest, animation = oldest, older = if (inOlder) older else 0),
             endReached = false,
-            archives = archives.filter { it.messageId >= oldest },
+            archives = archives.filter {
+                if (older != 0L && it.chatId == older) inOlder && it.messageId >= oldest
+                else inOlder || it.messageId >= oldest
+            },
             scrollIndex = 0,
             scrollOffset = 0,
+        )
+    }
+
+    /**
+     * The listing of [chatId] as [allowed] lets it show (null: everything): an old group that is
+     * hidden leaves with its videos, though the chat it became stays.
+     */
+    fun shownTo(chatId: Long, allowed: Set<Long>?): ChatGrid {
+        if (allowed == null) return this
+        fun shows(chat: Long) = chat == chatId || chat in allowed
+        val older = cursors.older
+        val hidden = older != 0L && !shows(older)
+        if (!hidden && items.all { shows(it.chatId) } && archives.all { shows(it.chatId) }) return this
+        return copy(
+            items = items.filter { shows(it.chatId) },
+            archives = archives.filter { shows(it.chatId) },
+            // Every search of the chat had ended; the next page only looks for the old group again.
+            cursors = if (hidden) MediaCursors(videoDone = true, documentDone = true, animationDone = true) else cursors,
+            endReached = endReached && !hidden,
         )
     }
 
     companion object {
         /** A listing of one page. */
         fun of(page: MediaPage, serverQuery: String = ""): ChatGrid = ChatGrid(
-            items = page.items.distinctBy { it.messageId },
+            items = page.items.distinctBy { it.id },
             cursors = page.cursors,
             endReached = page.endReached,
             archives = page.archives,
@@ -388,21 +414,34 @@ data class ChatGrid(
          */
         fun refreshed(old: ChatGrid, fresh: MediaPage): ChatGrid {
             val c = fresh.cursors
+            // The old group old's pages had reached, 0 while they were all the chat's own.
+            val older = old.cursors.older
+            // The fresh page ended the chat (or could not ask for the old group): it is all of the
+            // chat, and what was read of the old group stays under it with its cursors.
+            if (older != 0L && (c.older == older || (fresh.partial && c.allDone))) {
+                return old.copy(
+                    items = PageHorizon.append(fresh.items.distinctBy { it.id }, old.items.filter { it.chatId == older }),
+                    archives = Archives.merge(fresh.archives, old.archives.filter { it.chatId == older }),
+                )
+            }
+            if (c.older != 0L) return of(fresh, old.serverQuery).copy(scrollIndex = old.scrollIndex, scrollOffset = old.scrollOffset)
             val reached = listOfNotNull(
                 c.video.takeIf { !c.videoDone },
                 c.document.takeIf { !c.documentDone },
                 c.animation.takeIf { !c.animationDone },
             ).maxOrNull() ?: 0L
-            val freshIds = fresh.items.mapTo(HashSet()) { it.messageId }
-            val tail = if (reached <= 0L) emptyList() else old.items.filter { it.messageId < reached && it.messageId !in freshIds }
+            val freshIds = fresh.items.mapTo(HashSet()) { it.id }
+            val tail = if (reached <= 0L) emptyList() else old.items.filter {
+                (it.chatId == older || it.messageId < reached) && it.id !in freshIds
+            }
             // The two meet only when [old] reaches up into the first page: otherwise what was posted
             // between [old]'s newest and the first page's oldest is in neither, a gap in the listing.
-            val meets = old.items.any { it.messageId >= reached }
+            val meets = old.items.any { it.chatId != older && it.messageId >= reached }
             if (tail.isEmpty() || !meets) {
                 return of(fresh, old.serverQuery).copy(scrollIndex = old.scrollIndex, scrollOffset = old.scrollOffset)
             }
             return old.copy(
-                items = PageHorizon.append(fresh.items.distinctBy { it.messageId }, tail),
+                items = PageHorizon.append(fresh.items.distinctBy { it.id }, tail),
                 archives = Archives.merge(fresh.archives, old.archives),
             )
         }
