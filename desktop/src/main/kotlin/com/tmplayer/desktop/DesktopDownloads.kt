@@ -375,21 +375,24 @@ class DesktopDownloadRunner(
 
     private fun pump() {
         while (true) {
-            val next = synchronized(lock) {
+            synchronized(lock) {
                 if (running.size >= MAX_PARALLEL) return
                 val id = waiting.removeFirstOrNull() ?: return
                 // An id with no request behind it would otherwise sit reading "Queued" for ever.
                 val request = requests[id] ?: run {
                     OfflineDownloads.forget(id)
-                    return@synchronized null
+                    return@synchronized
                 }
                 // Asked under another profile or database than the open one: its file id means
                 // nothing here, so it never starts. It is that profile's paused row again there.
                 if (!stamps.startable(id)) {
                     requests.remove(id)
                     stamps.forget(id)
-                    return@synchronized null
+                    return@synchronized
                 }
+                // Said before the job exists: a fetch that is refused at once writes its failure only
+                // over a Running row, and a Pause pressed from here on must not be written over.
+                OfflineDownloads.stage(id, OfflineDownloads.Stage.Running)
                 // As the work of the profile it was asked under (HX88): its writes never land in another.
                 val job = scope.launch(ownerOf(id)) { fetch(request) }
                 running[id] = job
@@ -397,9 +400,7 @@ class DesktopDownloadRunner(
                     synchronized(lock) { running.remove(id) }
                     pump()
                 }
-                id
-            } ?: continue
-            OfflineDownloads.stage(next, OfflineDownloads.Stage.Running)
+            }
         }
     }
 
