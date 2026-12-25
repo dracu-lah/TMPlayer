@@ -298,6 +298,10 @@ class TrackPickerFragment : Fragment() {
             }
         }.let(::numberNamesakes)
         return buildList {
+            AudioButtonAnswer.unknown(player.currentTracks)?.let {
+                add(Line("none", it) { close() })
+                return@buildList
+            }
             val none = options.isEmpty() || (trackType == C.TRACK_TYPE_TEXT && options.size == 1)
             if (none && unsupported.isNotEmpty()) {
                 // Only tracks this device cannot play: they are named, not hidden, and online

@@ -9638,6 +9638,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      */
     private fun toggleCaptions() {
         val exo = playing ?: return
+        AudioButtonAnswer.unknown(exo.currentTracks)?.let { return showGestureFeedback(it) }
         val text = tracksOfType(exo.currentTracks, C.TRACK_TYPE_TEXT)
         val selected = text.indexOfFirst { (group, index) -> group.isTrackSelected(index) }.takeIf { it >= 0 }
         val byLanguage = tracks.textLanguage?.let { want ->
