@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import androidx.lifecycle.viewModelScope
 import com.tmplayer.data.ChatGrid
 import com.tmplayer.data.MediaCursors
 import com.tmplayer.data.MediaItem
@@ -9,6 +10,7 @@ import com.tmplayer.data.QueryKey
 import com.tmplayer.ui.components.UiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -26,6 +28,9 @@ import org.junit.Test
 /** "Read all videos in this chat": to the start, through a flood wait, and stopped where asked. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class WholeChatReadTest {
+
+    /** Closed at the end: an open screen goes on listening for the lock into the next class. */
+    private val opened = mutableListOf<MediaListViewModel>()
 
     private val chatId = 4343L
     private val dispatcher = StandardTestDispatcher()
@@ -45,6 +50,7 @@ class WholeChatReadTest {
 
     @After fun tearDown() {
         PageQueries.cache.remove { it.chatId == chatId }
+        opened.forEach { it.viewModelScope.cancel() }
         Dispatchers.resetMain()
     }
 
@@ -64,7 +70,7 @@ class WholeChatReadTest {
                 else -> page(10, end = true)
             }
         },
-    )
+    ).also { opened += it }
 
     private fun page(id: Long, end: Boolean) =
         MediaPage(listOf(video(id)), MediaCursors(video = id, document = id, animation = id), endReached = end)

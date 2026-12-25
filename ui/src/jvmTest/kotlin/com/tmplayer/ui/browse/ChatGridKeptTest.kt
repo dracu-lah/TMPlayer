@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import androidx.lifecycle.viewModelScope
 import com.tmplayer.data.ChatGrid
 import com.tmplayer.data.MediaCursors
 import com.tmplayer.data.MediaItem
@@ -9,6 +10,7 @@ import com.tmplayer.data.SizeFilter
 import com.tmplayer.ui.components.UiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -25,6 +27,9 @@ import org.junit.Test
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatGridKeptTest {
+
+    /** Closed at the end: an open screen goes on listening for the lock into the next class. */
+    private val opened = mutableListOf<MediaListViewModel>()
 
     private val chatId = 4242L
 
@@ -48,13 +53,14 @@ class ChatGridKeptTest {
 
     @After fun tearDown() {
         PageQueries.cache.remove { it.chatId == chatId }
+        opened.forEach { it.viewModelScope.cancel() }
         Dispatchers.resetMain()
     }
 
     @Test
     fun `a kept listing is drawn from the constructor, through the size limits as they are now`() {
         val started = System.nanoTime()
-        val model = MediaListViewModel(chatId, minSizeBytes = 100, maxSizeBytes = Long.MAX_VALUE)
+        val model = MediaListViewModel(chatId, minSizeBytes = 100, maxSizeBytes = Long.MAX_VALUE).also { opened += it }
         val shown = model.state.value
         val tookMs = (System.nanoTime() - started) / 1_000_000.0
         println("[page-cache] second visit of a 300 video chat: Content in %.2f ms".format(tookMs))
@@ -66,7 +72,7 @@ class ChatGridKeptTest {
         model.rememberScroll(140, 12)
         // Once the classes are loaded (the first construction above), as on any visit after the first.
         val again = System.nanoTime()
-        val warm = MediaListViewModel(chatId, 0, Long.MAX_VALUE)
+        val warm = MediaListViewModel(chatId, 0, Long.MAX_VALUE).also { opened += it }
         println("[page-cache] warm second visit: Content in %.2f ms".format((System.nanoTime() - again) / 1_000_000.0))
         assertTrue(warm.state.value is UiState.Content)
         assertEquals(140 to 12, warm.restoredScroll)
@@ -74,7 +80,7 @@ class ChatGridKeptTest {
 
     @Test
     fun `Any size lists every video and counts nothing as hidden`() {
-        val model = MediaListViewModel(chatId, minSizeBytes = SizeFilter.FLOOR, maxSizeBytes = SizeFilter.DEFAULT_MAX)
+        val model = MediaListViewModel(chatId, minSizeBytes = SizeFilter.FLOOR, maxSizeBytes = SizeFilter.DEFAULT_MAX).also { opened += it }
         assertEquals(300, (model.state.value as UiState.Content).value.items.size)
         assertEquals(0, model.sizeHidden.value)
     }
@@ -82,7 +88,7 @@ class ChatGridKeptTest {
     @Test
     fun `the default smallest size of 50 MB leaves out basic clips and counts them`() {
         // The kept listing's videos are a few bytes long, so every one is under the default floor.
-        val model = MediaListViewModel(chatId, minSizeBytes = SizeFilter.DEFAULT_MIN, maxSizeBytes = SizeFilter.DEFAULT_MAX)
+        val model = MediaListViewModel(chatId, minSizeBytes = SizeFilter.DEFAULT_MIN, maxSizeBytes = SizeFilter.DEFAULT_MAX).also { opened += it }
         assertEquals(SizeFilter.CLIP_MIN, SizeFilter.DEFAULT_MIN)
         assertEquals(300, model.sizeHidden.value)
     }
@@ -97,7 +103,7 @@ class ChatGridKeptTest {
                 endReached = true,
             ),
         )
-        val model = MediaListViewModel(chatId, minSizeBytes = SizeFilter.CLIP_MIN, maxSizeBytes = SizeFilter.DEFAULT_MAX)
+        val model = MediaListViewModel(chatId, minSizeBytes = SizeFilter.CLIP_MIN, maxSizeBytes = SizeFilter.DEFAULT_MAX).also { opened += it }
         val shown = model.state.value as UiState.Content
         assertEquals(200, shown.value.items.size)
         assertTrue(shown.value.endReached)
@@ -115,7 +121,7 @@ class ChatGridKeptTest {
             ),
         )
         val started = System.nanoTime()
-        val model = MediaListViewModel(chatId, minSizeBytes = SizeFilter.CLIP_MIN, maxSizeBytes = SizeFilter.DEFAULT_MAX)
+        val model = MediaListViewModel(chatId, minSizeBytes = SizeFilter.CLIP_MIN, maxSizeBytes = SizeFilter.DEFAULT_MAX).also { opened += it }
         val tookMs = (System.nanoTime() - started) / 1_000_000
         assertEquals(75_000, (model.state.value as UiState.Content).value.items.size)
         assertEquals(25_000, model.sizeHidden.value)
@@ -132,7 +138,7 @@ class ChatGridKeptTest {
                 endReached = true,
             ),
         )
-        val model = MediaListViewModel(chatId, minSizeBytes = SizeFilter.CLIP_MIN, maxSizeBytes = SizeFilter.DEFAULT_MAX)
+        val model = MediaListViewModel(chatId, minSizeBytes = SizeFilter.CLIP_MIN, maxSizeBytes = SizeFilter.DEFAULT_MAX).also { opened += it }
         val empty = model.state.value as UiState.Empty
         assertEquals(com.tmplayer.ui.components.StateAction.ShowSmall, empty.action)
         assertTrue(empty.message, "5 small videos are hidden" in empty.message)

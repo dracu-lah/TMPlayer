@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import androidx.lifecycle.viewModelScope
 import com.tmplayer.data.ChatGate
 import com.tmplayer.data.ChatGrid
 import com.tmplayer.data.ChatHistoryPage
@@ -14,6 +15,7 @@ import com.tmplayer.data.VideoChange
 import com.tmplayer.ui.components.UiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -33,6 +35,9 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class OlderGroupModelTest {
 
+    /** Closed at the end: an open screen goes on listening for the lock into the next class. */
+    private val opened = mutableListOf<MediaListViewModel>()
+
     private val chat = -1_000_000_000_055L
     private val older = -77L
     private val dispatcher = StandardTestDispatcher()
@@ -51,6 +56,7 @@ class OlderGroupModelTest {
     @After fun tearDown() {
         ChatGate.set(null)
         PageQueries.cache.remove { it.chatId == chat }
+        opened.forEach { it.viewModelScope.cancel() }
         Dispatchers.resetMain()
     }
 
@@ -65,7 +71,7 @@ class OlderGroupModelTest {
     ) = MediaListViewModel(
         chat, minSizeBytes = 0, maxSizeBytes = Long.MAX_VALUE, pages = pages,
         searchSource = source?.let { { _: Long, _: Int -> it } }, knownVideos = { emptyList() }, videoChanges = changes,
-    )
+    ).also { opened += it }
 
     @Test
     fun `the old group's deletions reach the screen and its posts do not`() = runTest(dispatcher) {
