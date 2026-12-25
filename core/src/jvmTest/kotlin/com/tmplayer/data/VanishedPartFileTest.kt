@@ -374,9 +374,13 @@ class VanishedPartFileTest {
         settings.noteDownload(item(11, 1L), "Chat")
         settings.saveDownloadQueue(listOf(DownloadRequest.from(item(11, 1L), "Chat")), database = "db")
         OfflineDownloads.restore(settings, database = "db")
+        // The figure comes from the message's answer, off the restore itself: piece 1's own 1000
+        // bytes on disk, never the whole piece the stored id names now.
+        val end = System.currentTimeMillis() + 10_000
+        while (OfflineDownloads.active.value[11]?.downloadedBytes == 0L && System.currentTimeMillis() < end) Thread.sleep(20)
         val row = OfflineDownloads.active.value[11]
         assertEquals(OfflineDownloads.Stage.Paused, row?.stage)
-        assertEquals(0L, row?.downloadedBytes)
+        assertEquals(1_000L, row?.downloadedBytes)
     }
 
     @Test
