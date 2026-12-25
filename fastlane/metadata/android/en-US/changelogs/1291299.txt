@@ -1,10 +1,9 @@
-- Continue watching: finished and removed videos stay away
-- Hide watched videos holds on every Home row
-- New My channels row; Edit Home adds, removes and reorders rows
-- Search shows videos from your own chats; online titles are off by default
+- Home rows and Telegram folders you can arrange
+- Search your own chats by name or year
 - 18+ pictures are covered in Search
-- Your external player choice is kept
-- Soft animations on every device, with a switch to reduce them
-- Android TV: new Home carousel, compact Downloads
-- Clear double cards of a video now join
-- Chats load much faster
+- Copies and parts of a video show as one
+- Sturdier downloads
+- Phone: hold to select several videos
+- One switch: Reduce animations
+- New Android TV Home
+- Reset a profile PIN with your two-step password (after one correct PIN entry in this version)
