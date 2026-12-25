@@ -216,7 +216,7 @@ export function Home() {
             {/* The app's Home opens on its mark and name, not on a heading (the page is still called Home). */}
             <div class="home-head">
                 <h1 class="page-title home-title">
-                    <img class="home-mark" src="/icon.svg" alt="" width="28" height="28" />
+                    <img class="home-mark" src="/mark.svg" alt="" width="28" height="28" />
                     <span class="home-brand" aria-hidden="true">TMPlayer</span>
                     <span class="visually-hidden">{t('browse.tab_home')}</span>
                 </h1>

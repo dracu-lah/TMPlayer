@@ -406,7 +406,7 @@ function NotFound() {
 function OtherTab() {
     return (
         <div class="other-tab" role="alertdialog" aria-labelledby="other-tab-title">
-            <img class="boot-mark" src="/icon.svg" alt="" width="64" height="64" />
+            <img class="boot-mark" src="/mark.svg" alt="" width="64" height="64" />
             <h1 id="other-tab-title">{t('web.other_tab_title')}</h1>
             <p class="muted">{t('web.other_tab_body')}</p>
             {/* An alert dialog takes the keyboard: Enter on its one button works at once. */}

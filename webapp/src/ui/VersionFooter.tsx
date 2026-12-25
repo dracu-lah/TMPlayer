@@ -21,7 +21,7 @@ export const compact = (): string => compactVersion(typeof __APP_RELEASE__ === '
 
 /** The TMPlayer icon beside the compact version (decorative: the row's own name carries the words). */
 export function VersionMark() {
-    return <img class="version-mark" src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width="16" height="16" aria-hidden="true" draggable={false} />
+    return <img class="version-mark" src={`${import.meta.env.BASE_URL}mark.svg`} alt="" width="16" height="16" aria-hidden="true" draggable={false} />
 }
 
 /** The state beside the version, from the service worker's own news. */

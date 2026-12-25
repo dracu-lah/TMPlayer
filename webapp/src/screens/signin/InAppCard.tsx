@@ -45,7 +45,7 @@ export function InAppCard(props: { onContinue: () => void }) {
     }
     return (
         <section class="in-app-card" aria-labelledby="in-app-title">
-            <img class="boot-mark" src="/icon.svg" alt="" width="64" height="64" />
+            <img class="boot-mark" src="/mark.svg" alt="" width="64" height="64" />
             <h1 id="in-app-title">{t('web.open_in_safari_title')}</h1>
             <p>{t('web.open_in_safari_body')}</p>
             <p class="muted small">{t('web.open_in_safari_steps')}</p>
