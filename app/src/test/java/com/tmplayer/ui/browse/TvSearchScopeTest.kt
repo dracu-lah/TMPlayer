@@ -10,6 +10,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
@@ -133,6 +134,10 @@ class TvSearchScopeTest {
         pill.performKeyInput { pressKey(Key.DirectionCenter) }
         rule.waitForIdle()
         assertEquals(1, asked)
+        // The remote left the pill as it was picked (it goes in the app); here it stays, so go back to it.
+        pill.assertIsNotFocused()
+        pill.requestFocus()
+        rule.waitForIdle()
         // Down from it is the first result: the top card's art on a strong title match (T3.49).
         pill.performKeyInput { pressKey(Key.DirectionDown) }
         rule.waitForIdle()
@@ -162,6 +167,9 @@ class TvSearchScopeTest {
         others.performKeyInput { pressKey(Key.DirectionCenter) }
         rule.waitForIdle()
         assertEquals(1, asked)
+        others.assertIsNotFocused()
+        others.requestFocus()
+        rule.waitForIdle()
         others.performKeyInput { pressKey(Key.DirectionDown) }
         rule.waitForIdle()
         rule.mainClock.advanceTimeBy(500)
