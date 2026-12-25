@@ -50,7 +50,8 @@ internal class TileReturn(restoredKey: String? = null, restoredIndex: Int = -1) 
         private set
 
     /** The tile the remote is on, by key, or null when it is outside the list. */
-    private var focused: Any? = null
+    internal var focused: Any? = null
+        private set
 
     /** Set while a page is up, so its closing is told from a list that never had one. */
     private var waiting = restoredKey != null

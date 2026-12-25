@@ -1,5 +1,8 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.ui.browse.rememberLateShelf
+import com.tmplayer.ui.browse.CalmPage
+import androidx.compose.runtime.SideEffect
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -260,21 +263,37 @@ internal fun FolderView(
     val grid = com.tmplayer.ui.components.rememberAheadGridState()
     // The chat grid's arrangement, off the UI thread; the last one stays up meanwhile. Searching, every file stands alone.
     val corrections by com.tmplayer.data.VideoCorrections.state.collectAsState()
-    val arranged by produceState<FolderShelf?>(null, page.found, page.unwatched, query, watch, corrections) {
-        val found = page.found
-        val unwatched = page.unwatched
-        val asked = query
-        value = withContext(Dispatchers.Default) {
-            val matched = if (asked.isBlank()) found else found.filter { ChatSearch.matches(it, asked) }
-            val entries = FolderFeed.shelf(matched, asked.isBlank(), corrections, unwatched) { watch.finished(it) }
-            FolderShelf(found, unwatched, asked, entries)
-        }
+    val calm = remember(page.folder?.id) { CalmPage() }
+    SideEffect {
+        calm.grid = grid
     }
+    // By chat, each chat is its own list on screen, and a search ranks its own: those join at the next arranging.
+    val arranged = rememberLateShelf<FolderShelf>(
+        page = calm,
+        inputs = listOf(page.found, page.unwatched, query, corrections),
+        items = page.found,
+        cards = { it.entries },
+        arrange = {
+            val found = page.found
+            val unwatched = page.unwatched
+            val asked = query
+            withContext(Dispatchers.Default) {
+                val matched = if (asked.isBlank()) found else found.filter { ChatSearch.matches(it, asked) }
+                val entries = FolderFeed.shelf(matched, asked.isBlank(), corrections, unwatched) { watch.finished(it) }
+                FolderShelf(found, unwatched, asked, entries)
+            }
+        },
+        also = watch,
+        late = page.order != FolderOrder.ByChat && query.isBlank(),
+        acrossChats = true,
+        playing = { state.nowPlaying != null },
+    )
     // False while the list on screen is of an older read: it is neither "nothing left" nor a reason to read on.
     val current = arranged?.let { it.found == page.found && it.unwatched == page.unwatched && it.query == query } == true
     val shelf = arranged?.entries.orEmpty()
     val waiting = page.loading || (shelf.isEmpty() && !current && page.found.isNotEmpty())
     var openSeries by remember(page.folder?.id) { mutableStateOf<Series?>(null) }
+    SideEffect { calm.covered = openSeries != null }
     // Posters or detail rows, the device's Layout setting, as on a chat's page.
     val layout by remember(state) { state.settings.videoLayout }.collectAsState(initial = VideoLayout.DEFAULT)
     val rows = layout == VideoLayout.Details
@@ -413,7 +432,7 @@ internal fun FolderView(
             LazyVerticalGrid(
                 columns = GridCells.Fixed(columns),
                 state = grid,
-                modifier = Modifier.fillMaxSize().navKeys(nav) { cellCount }.remembersRemoteItem(),
+                modifier = Modifier.fillMaxSize().then(calm.watch).navKeys(nav) { cellCount }.remembersRemoteItem(),
                 contentPadding = PaddingValues(
                     start = margin,
                     end = margin,

@@ -354,16 +354,8 @@ internal fun FolderScreen(
     // The chat grid's own arrangement, worked out off the main thread; the last one stays up meanwhile.
     val corrections by com.tmplayer.data.VideoCorrections.state.collectAsState()
     val memoKey = Long.MIN_VALUE + (page.folder?.id ?: 0)
-    val before = remember(memoKey) {
-        ShelfMemo.match(memoKey, listOf(page.found, page.unwatched, corrections))?.let { FolderShelf(page.found, page.unwatched, it) }
-    }
-    val arranged by produceState(before, page.found, page.unwatched, watch, corrections) {
-        val found = page.found
-        val unwatched = page.unwatched
-        val shelved = withContext(Dispatchers.Default) { folderShelf(found, watch, unwatched, corrections) }
-        ShelfMemo.keep(memoKey, listOf(found, unwatched, corrections), shelved, found.size)
-        value = FolderShelf(found, unwatched, shelved)
-    }
+    val calm = remember(memoKey) { CalmPage() }
+    val arranged = rememberFolderShelf(memoKey, calm, tileReturn, page, watch, corrections)
     // False while the list on screen is of an older read: it is neither "nothing left" nor a reason to read on.
     val current = arranged?.let { it.found == page.found && it.unwatched == page.unwatched } == true
     val shelf = arranged?.shelved?.shelf.orEmpty()
@@ -399,6 +391,7 @@ internal fun FolderScreen(
         }
     }
     ReturnToTile(tileReturn, pageOpen = covered || openSeries.series != null || heldSeries != null, ready = shelf.isNotEmpty()) { false }
+    KeepCalm(calm, grid, covered = covered || openSeries.series != null || heldSeries != null)
     if (!byChat) {
         com.tmplayer.ui.components.LoadMoreAhead(grid, enabled = current && page.more && !page.loading && !page.loadingMore) { onMore() }
     }
@@ -589,7 +582,7 @@ internal fun FolderScreen(
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(columns),
                         state = grid,
-                        modifier = Modifier.fillMaxSize().dropStaleArrowRepeats(),
+                        modifier = Modifier.fillMaxSize().then(calm.watch).dropStaleArrowRepeats(),
                         contentPadding = PaddingValues(
                             start = side,
                             end = side,
@@ -719,6 +712,40 @@ private fun Note(text: String) = Text(text, style = MaterialTheme.typography.bod
 
 /** [shelved] and the read and filter it was arranged from. */
 private class FolderShelf(val found: List<MediaItem>, val unwatched: Boolean, val shelved: Shelved)
+
+/**
+ * The folder's shelf, the last one up meanwhile, joined again for a late match only where nothing
+ * moves. By chat, each chat is its own list on screen: those join at the next arranging only.
+ */
+@Composable
+private fun rememberFolderShelf(
+    memoKey: Long,
+    calm: CalmPage,
+    tileReturn: TileReturn,
+    page: FolderPage,
+    watch: SeriesWatch,
+    corrections: Map<String, com.tmplayer.data.VideoCorrection>,
+): FolderShelf? {
+    val found = page.found
+    val unwatched = page.unwatched
+    return rememberLateShelf(
+        page = calm,
+        inputs = listOf(found, unwatched, corrections),
+        items = found,
+        cards = { it.shelved.shelf },
+        arrange = { FolderShelf(found, unwatched, withContext(Dispatchers.Default) { folderShelf(found, watch, unwatched, corrections) }) },
+        also = watch,
+        initialStamp = remember(memoKey) { ShelfMemo.stamp(memoKey) },
+        initial = { keyed -> ShelfMemo.match(memoKey, keyed)?.let { FolderShelf(found, unwatched, it) } },
+        keep = { keyed, shelf -> ShelfMemo.keep(memoKey, keyed, shelf.shelved, found.size) },
+        late = page.order != FolderOrder.ByChat,
+        acrossChats = true,
+        tv = !isTouch(),
+        focused = { tileReturn.focused },
+        request = tileReturn::request,
+        playing = { com.tmplayer.data.WatchCache.anyPlaying() },
+    )
+}
 
 /** A chat grid's arrangement over a folder's videos; off the main thread, as it reads every name. */
 private fun folderShelf(

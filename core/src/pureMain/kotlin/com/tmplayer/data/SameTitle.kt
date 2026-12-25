@@ -1,5 +1,9 @@
 package com.tmplayer.data
 
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.tmplayer.online.MatchBasis
 import com.tmplayer.online.MetaInfo
 import com.tmplayer.online.MetaKind
@@ -145,6 +149,60 @@ object SameTitle {
         val named = basis == MatchBasis.Chosen || english && isTitle(name, info)
         return SureFilm("${info.provider.name}:${info.id}", name.title, named, byNames = !english)
     }
+
+    /**
+     * What late matches change in a listing of [items]: a hash of the keys the matches move, 0 for
+     * none. The same number, the same grouping, so nothing is arranged again. Reads every name: off
+     * the main thread. [acrossChats] also counts the cards one match joins in a folder.
+     */
+    fun joinStamp(items: List<MediaItem>, acrossChats: Boolean = false): Int {
+        val corrections = VideoCorrections.current
+        val claims = items.filter { it.extra == null }.map { item ->
+            val name = SeriesShelf.episodeOf(item, corrections)
+            val key = SeriesShelf.candidateKey(item, corrections, name, spelling = true)
+            TitleMerge.Claim(item, key, SeriesShelf.foldAccents(name.titleKey))
+        }
+        val moves = TitleMerge.merge(claims, corrections).keys.mapTo(ArrayList()) { "${it.key}>${it.value}" }
+        if (acrossChats) {
+            items.mapNotNull { item -> onlineKey(item)?.let { it to item.id } }
+                .groupBy({ it.first }, { it.second })
+                .forEach { (key, ids) -> if (ids.size > 1) moves += "$key=${ids.sorted()}" }
+        }
+        if (moves.isEmpty()) return 0
+        moves.sort()
+        return moves.hashCode().let { if (it == 0) 1 else it }
+    }
+
+    /**
+     * Brings the answers already kept on disk for the films of [items] into memory: no request.
+     * [KEPT_AT_ONCE] reads at a time on [context], [KEPT_READS] in all over the life of [asked], and
+     * none while [playing].
+     */
+    suspend fun readKept(
+        items: List<MediaItem>,
+        asked: MutableSet<MetaQuery>,
+        context: CoroutineContext,
+        playing: () -> Boolean = { false },
+    ) {
+        val online = OnlineMetadata.current?.takeIf { it.settings.value.enabled } ?: return
+        val wanted = withContext(context) {
+            items.asSequence()
+                .filter { it.extra == null && !it.parsedName.isSeries }
+                .mapNotNull { VideoCorrections.queryOf(it) }
+                .filter { it !in asked && online.peek(it) == null }
+                .distinct()
+                .take((KEPT_READS - asked.size).coerceAtLeast(0))
+                .toList()
+        }
+        for (some in wanted.chunked(KEPT_AT_ONCE)) {
+            if (playing()) return
+            asked += some
+            coroutineScope { some.forEach { launch(context) { val _ = online.cachedAnswer(it) } } }
+        }
+    }
+
+    internal const val KEPT_READS = 200
+    private const val KEPT_AT_ONCE = 2
 
     private fun english(online: OnlineMetadata): Boolean = online.tmdbLanguage().startsWith("en")
 

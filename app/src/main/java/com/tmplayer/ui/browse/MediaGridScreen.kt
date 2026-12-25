@@ -1,8 +1,10 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
+import com.tmplayer.data.heldIds
 import com.tmplayer.ui.components.TmButtonGlyph
 import com.tmplayer.ui.theme.DOT_SEPARATOR
 import com.tmplayer.data.runCatchingCancellable
@@ -298,6 +300,9 @@ internal object ShelfMemo {
 
     fun match(chatId: Long, inputs: List<Any?>): Shelved? = kept[chatId]?.takeIf { it.first == inputs }?.second
 
+    /** The late matches' stamp the kept shelf was laid out with, the last of its inputs; 0 for none. */
+    fun stamp(chatId: Long): Int = kept[chatId]?.first?.lastOrNull() as? Int ?: 0
+
     /** [items] is how many videos the shelf was laid out from: a long one on a small heap is not kept. */
     fun keep(chatId: Long, inputs: List<Any?>, shelf: Shelved, items: Int) {
         val next = LinkedHashMap(kept)
@@ -310,6 +315,49 @@ internal object ShelfMemo {
     /** Lets every kept shelf go: memory is short ([com.tmplayer.App.onTrimMemory]). */
     fun clear() {
         kept = LinkedHashMap()
+    }
+}
+
+/** The chat's shelf, arranged again for a late match only where nothing on screen moves. */
+@Composable
+private fun rememberChatShelf(
+    chatId: Long,
+    calm: CalmPage,
+    tileReturn: TileReturn,
+    inputs: List<Any?>,
+    items: List<MediaItem>,
+    arrange: () -> Shelved,
+): Shelved? = rememberLateShelf(
+    page = calm,
+    inputs = inputs,
+    items = items,
+    cards = { it.shelf },
+    arrange = { withContext(Dispatchers.Default) { arrange() } },
+    initialStamp = remember(chatId) { ShelfMemo.stamp(chatId) },
+    initial = { ShelfMemo.match(chatId, it) },
+    keep = { keyed, shelf -> ShelfMemo.keep(chatId, keyed, shelf, items.size) },
+    tv = !isTouch(),
+    focused = { tileReturn.focused },
+    request = tileReturn::request,
+    playing = { com.tmplayer.data.WatchCache.anyPlaying() },
+)
+
+/** Whether [card] holds a ticked file, itself or a copy folded into it. */
+internal fun Map<String, MediaItem>.ticks(card: MediaItem): Boolean = card.heldIds().any { it in this }
+
+/**
+ * [card] ticked, or unticked with every ticked copy, piece and part inside it. What is ticked stays the very files
+ * ticked: a video that later folds into another card is still itself here.
+ */
+internal fun Map<String, MediaItem>.toggled(card: MediaItem): Map<String, MediaItem> =
+    if (ticks(card)) this - card.heldIds() else this + (card.id to card)
+
+/** Tells [calm] where the listing is scrolled and whether something is over it. */
+@Composable
+internal fun KeepCalm(calm: CalmPage, grid: androidx.compose.foundation.lazy.grid.LazyGridState, covered: Boolean) {
+    SideEffect {
+        calm.grid = grid
+        calm.covered = covered
     }
 }
 
@@ -709,7 +757,7 @@ fun MediaGridScreen(
     }
 
     fun toggle(item: MediaItem) {
-        selected = if (selected.containsKey(item.id)) selected - item.id else selected + (item.id to item)
+        selected = selected.toggled(item)
     }
 
     fun startSelecting(item: MediaItem) {
@@ -815,14 +863,12 @@ fun MediaGridScreen(
             val noPosterStamp = com.tmplayer.ui.browse.DebugGridTools.stamp
             val played = if (order == com.tmplayer.data.VideoSort.LastPlayed) touchTimes else emptyMap()
             val inputs = shelfInputs(list.items, watchProgress, grouping, order, corrections, watchedVideos, shownFilter, shownFacets, played, noPosterStamp, chatGenres)
-            val shelfBefore = remember(chatId) { ShelfMemo.match(chatId, inputs) }
-            val arrangedShelf by produceState(shelfBefore, *inputs.toTypedArray()) {
-                value = withContext(Dispatchers.Default) {
-                    // Each tile's online question read here, off the main thread, where the tiles
-                    // would otherwise each read it as they scroll in ([MediaItem.metaQuery]).
-                    if (com.tmplayer.online.OnlineMetadata.current != null) list.items.forEach { it.metaQuery }
-                    arrangeShelf(list.items, watchProgress, grouping, order, watchedVideos.keys, corrections, shownFilter, shownFacets, genres = chatGenres.bits, touchTimes = played, extraScreen = com.tmplayer.ui.browse.DebugGridTools.screener())
-                }.also { ShelfMemo.keep(chatId, inputs, it, list.items.size) }
+            val calm = remember(chatId) { CalmPage() }
+            val arrangedShelf = rememberChatShelf(chatId, calm, tileReturn, inputs, list.items) {
+                // Each tile's online question read here, off the main thread, where the tiles
+                // would otherwise each read it as they scroll in ([MediaItem.metaQuery]).
+                if (com.tmplayer.online.OnlineMetadata.current != null) list.items.forEach { it.metaQuery }
+                arrangeShelf(list.items, watchProgress, grouping, order, watchedVideos.keys, corrections, shownFilter, shownFacets, genres = chatGenres.bits, touchTimes = played, extraScreen = com.tmplayer.ui.browse.DebugGridTools.screener())
             }
             val (shelf, repeatedCaptions, posterKeys) = arrangedShelf ?: run {
                 MediaGridSkeleton()
@@ -943,6 +989,7 @@ fun MediaGridScreen(
             DisposableEffect(viewModel) {
                 onDispose { viewModel.rememberScroll(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset) }
             }
+            KeepCalm(calm, gridState, covered = details.top != null || heldMenuOf != null || openSeries.series != null || heldSeries != null || selecting)
             val firstItem = remember { FocusRequester() }
             // The tile a video's page (or a show's, or the hold menu) was opened from, which the
             // remote goes back to when it closes rather than to the first tile.
@@ -1046,7 +1093,7 @@ fun MediaGridScreen(
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(columns),
                         state = gridState,
-                        modifier = Modifier.fillMaxSize().fromSkeleton().glideJumps(horizontal = false).keepTopInSight(gridState, enabled = !touch).dropStaleArrowRepeats().pageKeys(gridState, pageTiles),
+                        modifier = Modifier.fillMaxSize().then(calm.watch).fromSkeleton().glideJumps(horizontal = false).keepTopInSight(gridState, enabled = !touch).dropStaleArrowRepeats().pageKeys(gridState, pageTiles),
                         contentPadding = padding,
                         horizontalArrangement = Arrangement.spacedBy(gap),
                         verticalArrangement = Arrangement.spacedBy(gap),
@@ -1108,7 +1155,7 @@ fun MediaGridScreen(
                                                 item = item,
                                                 watched = watchProgress[SettingsStore.progressKey(item.chatId, item.messageId)],
                                                 finished = SettingsStore.progressKey(item.watchedBy.chatId, item.watchedBy.messageId) in watchedVideos,
-                                                selected = if (selecting) selected.containsKey(item.id) else null,
+                                                selected = if (selecting) selected.ticks(item) else null,
                                                 onClick = {
                                                     tileReturn.open(shelved.key, feedIndexOfTile(feed, shelved.key))
                                                     if (selecting) toggle(item) else if (detailFirst) details.open(item) else onPlay(item)
@@ -1162,7 +1209,7 @@ fun MediaGridScreen(
                                             finished = SettingsStore.progressKey(item.watchedBy.chatId, item.watchedBy.messageId) in watchedVideos,
                                             dense = dense,
                                             poster = shelved.key in posterKeys,
-                                            selected = if (selecting) selected.containsKey(item.id) else null,
+                                            selected = if (selecting) selected.ticks(item) else null,
                                             onClick = {
                                                 tileReturn.open(shelved.key, feedIndexOfTile(feed, shelved.key))
                                                 if (selecting) toggle(item) else if (detailFirst) details.open(item) else onPlay(item)

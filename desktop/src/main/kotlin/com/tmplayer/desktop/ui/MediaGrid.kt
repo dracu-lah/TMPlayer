@@ -1,5 +1,9 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.ui.browse.rememberLateShelf
+import com.tmplayer.ui.browse.CalmPage
+import com.tmplayer.data.heldIds
+import androidx.compose.runtime.SideEffect
 import com.tmplayer.data.logFailure
 import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.ButtonGlyph
@@ -187,6 +191,16 @@ import androidx.compose.foundation.rememberScrollState
  */
 /** A grid's videos laid out and sorted, and the [items] they were made from. */
 private class DesktopShelf(val items: List<com.tmplayer.data.MediaItem>, val entries: List<com.tmplayer.data.ShelfEntry>)
+
+/** The grid's order: films and shows first, then every other video. */
+private fun postersFirst(entries: List<com.tmplayer.data.ShelfEntry>): List<com.tmplayer.data.ShelfEntry> =
+    entries.partition(com.tmplayer.data.SeriesShelf::isPoster).let { it.first + it.second }
+
+/** The grid's key for [entry]'s card ([VideoGrid]). */
+private fun cardKey(entry: com.tmplayer.data.ShelfEntry): Any = "media-" + when (entry) {
+    is com.tmplayer.data.ShelfEntry.Show -> entry.series.cover.id
+    is com.tmplayer.data.ShelfEntry.File -> entry.item.id
+}
 
 @Composable
 fun MediaGridPage(state: ShellState, chat: ChatSummary) {
@@ -392,16 +406,27 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
             val startedKeys = progress.keys
             val watchedKeys = watchedList.keys
             val playedTimes = if (shownSort == com.tmplayer.data.VideoSort.LastPlayed) touchTimes else emptyMap()
-            val shelf by produceState<DesktopShelf?>(null, content.items, grouping, corrections, shownSort, startedKeys, watchedKeys, playedTimes) {
-                value = withContext(Dispatchers.Default) {
+            val calm = remember(chat.id) { CalmPage() }
+            SideEffect {
+                calm.grid = grid
+                calm.covered = openSeries != null
+            }
+            val shelf = rememberLateShelf<DesktopShelf>(
+                page = calm,
+                inputs = listOf(content.items, grouping, corrections, shownSort, startedKeys, watchedKeys, playedTimes),
+                items = content.items,
+                cards = { postersFirst(it.entries) },
+                keyOf = ::cardKey,
+                playing = { state.nowPlaying != null },
+                arrange = { withContext(Dispatchers.Default) {
                     val entries = if (grouping) {
                         com.tmplayer.data.SeriesShelf.arrange(content.items, corrections)
                     } else {
                         com.tmplayer.data.SeriesShelf.foldFilmCopies(content.items, corrections).map { com.tmplayer.data.ShelfEntry.File(it) }
                     }
                     DesktopShelf(content.items, com.tmplayer.data.VideoSorting.sort(entries, shownSort, progressOf, lastPlayed = { playedTimes[SettingsStore.progressKey(it.chatId, it.messageId)] }))
-                }
-            }
+                } },
+            )
             val laidOut = shelf ?: run {
                 skeleton()
                 return@StateBox
@@ -520,6 +545,7 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
                 layout = layout,
                 chatTitle = chat.title,
                 grid = grid,
+                page = calm,
                 onNav = { gridNav = it },
                 // Online metadata is on by default, so the first grid says once where posters come
                 // from; not while searching, when the listing is what was searched for.
@@ -772,6 +798,8 @@ internal fun VideoGrid(
     scrollLabel: ((Any) -> String?)? = null,
     /** The chat's archives under the cells, which a selection says it cannot pick ([com.tmplayer.data.SelectionMix]). */
     archives: List<com.tmplayer.data.ArchiveFile> = emptyList(),
+    /** The page as the viewer has it, told of presses, keys and ticks, for late matches. */
+    page: CalmPage? = null,
 ) {
     val watch = if (series.isEmpty()) null else rememberSeriesWatch(state)
     // Every file on its own, episodes included: a chat lists what was posted, one by one.
@@ -781,7 +809,8 @@ internal fun VideoGrid(
     LaunchedEffect(nav) { onNav(nav) }
     val history by state.settings.downloadHistory.collectAsState(initial = emptyList())
     val index = remember(history) { history.associateBy { "${it.chatId}:${it.messageId}" } }
-    val selection = remember(grid) { GridSelection { cells.getOrNull(it)?.id } }
+    val selection = remember(grid) { GridSelection(copiesAt = { cells.getOrNull(it)?.heldIds().orEmpty().toList() }) { cells.getOrNull(it)?.id } }
+    SideEffect { page?.selecting = { selection.active } }
     BackHandler(enabled = selection.active) { selection.clear() }
     // Ctrl+A picks every video the chat lets anyone keep, as Select all in the bar does.
     val pickable = { cells.filter { it.canBeSaved }.map { it.id } }
@@ -806,7 +835,7 @@ internal fun VideoGrid(
             ),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
-            modifier = Modifier.fillMaxSize().fromSkeleton().navKeys(nav) { cells.size }.remembersRemoteItem(),
+            modifier = Modifier.fillMaxSize().then(page?.watch ?: Modifier).fromSkeleton().navKeys(nav) { cells.size }.remembersRemoteItem(),
         ) {
             if (header != null) {
                 item(key = "sponsored", span = { GridItemSpan(maxLineSpan) }) { header() }
@@ -846,7 +875,7 @@ internal fun VideoGrid(
             )
         }
         if (selection.active) {
-            SelectionBar(state, selection, items, chatTitle, index, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp), archives = archives)
+            SelectionBar(state, selection, items, chatTitle, index, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp), archives = archives, shows = series.values)
         } else if (bottomBar != null) {
             Box(Modifier.align(Alignment.BottomCenter)) { bottomBar() }
         }
@@ -1127,7 +1156,7 @@ internal fun MediaTile(
                     item = item,
                     chatTitle = chatTitle,
                     outsideChat = outsideChat,
-                    selectThis = selection?.let { picking -> { if (!picking.isSelected(item.id)) picking.toggle(index) } },
+                    selectThis = selection?.let { picking -> { if (!picking.isTicked(item)) picking.toggle(index) } },
                     onClosed = refocus,
                 ),
             )
@@ -1283,7 +1312,7 @@ internal fun Poster(
     val downloadNow by remember(item.fileId) { androidx.compose.runtime.derivedStateOf { downloads.value[item.fileId] } }
     val download = downloadNow
     val record = LocalDownloadIndex.current[item.id]
-    val selected = selection?.isSelected(item.id) == true
+    val selected = selection?.isTicked(item) == true
     val details: (() -> Unit)? = onDetails?.let { open -> { open { val _ = runCatching { requester.requestFocus() } } } }
     // A click's and Enter's: the detail pane first, by Settings; a page that keeps the menu for
     // its own lines (Continue watching, Watched) still opens the pane here.
