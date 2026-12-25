@@ -597,6 +597,11 @@ class SettingsPaneTvFocusTest {
         val list = paneList()
         val focused = rule.onNode(isFocused()).fetchSemanticsNode().boundsInRoot
         assertTrue("the paragraph is whole in the pane ($focused in $list)", focused.top >= list.top - 1f && focused.bottom <= list.bottom + 1f)
+        // It is small print under the card: clear of the last row, and clear of the pane's foot.
+        val gap = with(rule.density) { 8.dp.toPx() }
+        val about = row(com.tmplayer.i18n.L.settingsAbout).fetchSemanticsNode().boundsInRoot
+        assertTrue("the paragraph is under the card ($focused, About $about)", focused.top >= about.bottom + gap - 1f)
+        assertTrue("there is room under the paragraph ($focused in $list)", focused.bottom <= list.bottom - gap + 1f)
         // Down from the last thing on the page stays on it; Up goes back to the row above.
         rule.onNode(isFocused()).press(Key.DirectionDown)
         settle()
