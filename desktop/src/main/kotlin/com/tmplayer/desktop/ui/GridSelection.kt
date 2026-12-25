@@ -38,6 +38,7 @@ import com.tmplayer.data.MediaItem
 import com.tmplayer.data.OfflineDownloads
 import com.tmplayer.data.OwnedSessions
 import com.tmplayer.data.ResumeRecord
+import com.tmplayer.data.Series
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.Td
 import com.tmplayer.data.logFailure
@@ -67,6 +68,8 @@ class GridSelection(
      * anyone keep), each tile shows its tick box on hover, and the mode can be on with none ticked.
      */
     val history: Boolean = false,
+    /** The copies folded into the card at an index: a tick on one of them is a tick on the card. */
+    private val copiesAt: (Int) -> List<String> = { emptyList() },
     private val idAt: (Int) -> String?,
 ) {
     var ids by mutableStateOf<Set<String>>(emptySet())
@@ -85,10 +88,17 @@ class GridSelection(
 
     fun isSelected(id: String) = id in ids
 
+    /** Whether [card] holds a ticked file, itself or a copy folded into it. */
+    fun isTicked(card: MediaItem) = card.id in ids || card.versions.any { it.id in ids }
+
+    /** The ticked files on the card at [index]. */
+    private fun heldAt(index: Int, id: String): Set<String> = (copiesAt(index) + id).filterTo(HashSet()) { it in ids }
+
     /** Ctrl+click: one poster in or out. */
     fun toggle(index: Int) {
         val id = idAt(index) ?: return
-        ids = if (id in ids) ids - id else ids + id
+        val held = heldAt(index, id)
+        ids = if (held.isEmpty()) ids + id else ids - held
         anchor = index
     }
 
@@ -105,18 +115,9 @@ class GridSelection(
     fun pick(index: Int, on: Boolean) {
         if (index < 0) return
         val id = idAt(index) ?: return
-        ids = if (on) ids + id else ids - id
+        val held = heldAt(index, id)
+        ids = if (!on) ids - held else if (held.isEmpty()) ids + id else ids
         anchor = index
-    }
-
-    /** A ticked video folded into another card as a copy: the tick moves to that card. */
-    fun follow(cards: List<MediaItem>) {
-        if (ids.isEmpty()) return
-        val shown = cards.mapTo(HashSet()) { it.id }
-        if (ids.all { it in shown }) return
-        val leads = HashMap<String, String>()
-        cards.forEach { card -> card.versions.forEach { leads[it.id] = card.id } }
-        ids = ids.mapTo(HashSet()) { if (it in shown) it else leads[it] ?: it }
     }
 
     /** Takes [gone] out of the selection: rows deleted or moved while work ran. */
@@ -139,6 +140,17 @@ class GridSelection(
         if (ids.any { it !in present }) ids = ids.filterTo(HashSet()) { it in present }
     }
 }
+
+/**
+ * The ticked files among [cards], each as itself, never another copy of it: a video a new page
+ * folded into a card, or into a show, keeps its own id, size and rights.
+ */
+internal fun tickedItems(cards: List<MediaItem>, ids: Set<String>, shows: Collection<Series> = emptyList()): List<MediaItem> =
+    (cards.asSequence() + shows.asSequence().flatMap { it.episodes }.map { it.item })
+        .flatMap { sequenceOf(it) + it.versions }
+        .filter { it.id in ids }
+        .distinctBy { it.id }
+        .toList()
 
 /** Ctrl+A, or Cmd+A on a Mac: the chord every list answers with "pick everything". */
 internal fun isSelectAllChord(event: KeyEvent): Boolean =
@@ -190,6 +202,8 @@ internal fun SelectionBar(
     modifier: Modifier = Modifier,
     /** The chat's archives, which cannot be picked: said with the cut videos that are picked whole. */
     archives: List<com.tmplayer.data.ArchiveFile> = emptyList(),
+    /** The shows behind the cards, where a ticked episode may have gone ([tickedItems]). */
+    shows: Collection<Series> = emptyList(),
 ) {
     val s = LocalStrings.current
     val scope = rememberCoroutineScope()
@@ -199,7 +213,7 @@ internal fun SelectionBar(
     var markAsk by remember { mutableStateOf<Boolean?>(null) }
     val mixNote = remember(items, archives) { com.tmplayer.data.SelectionMix.of(items, archives).note }
     markAsk?.let { watched ->
-        val chosen = items.filter { selection.isSelected(it.id) }
+        val chosen = tickedItems(items, selection.ids, shows)
         if (chosen.isEmpty()) markAsk = null else ConfirmDialog(
             title = if (watched) s.gridMarkManyWatchedTitle(chosen.size) else s.gridMarkManyUnwatchedTitle(chosen.size),
             message = if (watched) s.gridMarkManyWatchedMessage else s.gridMarkManyUnwatchedMessage,
@@ -230,14 +244,14 @@ internal fun SelectionBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            val count = selection.ids.size
+            val count = tickedItems(items, selection.ids, shows).size
             Text(s.browseSelectedCount(count), style = MaterialTheme.typography.titleSmall)
             TextButton(onClick = { selection.selectAll(items.filter { it.canBeSaved }.map { it.id }) }) { Text(s.browseSelectAll) }
             TextButton(onClick = { selection.clear() }) { Text(s.commonClear) }
             TextButton(onClick = { markAsk = true }, enabled = count > 0) { Text(s.gridMarkWatched) }
             TextButton(onClick = { markAsk = false }, enabled = count > 0) { Text(s.gridMarkUnwatched) }
             PressButton(onClick = {
-                val chosen = items.filter { selection.isSelected(it.id) }
+                val chosen = tickedItems(items, selection.ids, shows)
                 selection.clear()
                 scope.launch {
                     val title = chatTitle.ifBlank { chosen.firstOrNull()?.let { state.chatTitleOf(it.chatId) }.orEmpty() }

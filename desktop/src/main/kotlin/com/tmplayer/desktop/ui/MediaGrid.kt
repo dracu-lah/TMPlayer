@@ -808,9 +808,8 @@ internal fun VideoGrid(
     LaunchedEffect(nav) { onNav(nav) }
     val history by state.settings.downloadHistory.collectAsState(initial = emptyList())
     val index = remember(history) { history.associateBy { "${it.chatId}:${it.messageId}" } }
-    val selection = remember(grid) { GridSelection { cells.getOrNull(it)?.id } }
+    val selection = remember(grid) { GridSelection(copiesAt = { cells.getOrNull(it)?.versions.orEmpty().map { copy -> copy.id } }) { cells.getOrNull(it)?.id } }
     SideEffect { page?.selecting = { selection.active } }
-    LaunchedEffect(selection, items) { selection.follow(items) }
     BackHandler(enabled = selection.active) { selection.clear() }
     // Ctrl+A picks every video the chat lets anyone keep, as Select all in the bar does.
     val pickable = { cells.filter { it.canBeSaved }.map { it.id } }
@@ -875,7 +874,7 @@ internal fun VideoGrid(
             )
         }
         if (selection.active) {
-            SelectionBar(state, selection, items, chatTitle, index, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp), archives = archives)
+            SelectionBar(state, selection, items, chatTitle, index, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp), archives = archives, shows = series.values)
         } else if (bottomBar != null) {
             Box(Modifier.align(Alignment.BottomCenter)) { bottomBar() }
         }
@@ -1156,7 +1155,7 @@ internal fun MediaTile(
                     item = item,
                     chatTitle = chatTitle,
                     outsideChat = outsideChat,
-                    selectThis = selection?.let { picking -> { if (!picking.isSelected(item.id)) picking.toggle(index) } },
+                    selectThis = selection?.let { picking -> { if (!picking.isTicked(item)) picking.toggle(index) } },
                     onClosed = refocus,
                 ),
             )
@@ -1312,7 +1311,7 @@ internal fun Poster(
     val downloadNow by remember(item.fileId) { androidx.compose.runtime.derivedStateOf { downloads.value[item.fileId] } }
     val download = downloadNow
     val record = LocalDownloadIndex.current[item.id]
-    val selected = selection?.isSelected(item.id) == true
+    val selected = selection?.isTicked(item) == true
     val details: (() -> Unit)? = onDetails?.let { open -> { open { val _ = runCatching { requester.requestFocus() } } } }
     // A click's and Enter's: the detail pane first, by Settings; a page that keeps the menu for
     // its own lines (Continue watching, Watched) still opens the pane here.

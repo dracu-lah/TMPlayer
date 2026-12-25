@@ -341,6 +341,16 @@ private fun rememberChatShelf(
     playing = { com.tmplayer.data.WatchCache.anyPlaying() },
 )
 
+/** Whether [card] holds a ticked file, itself or a copy folded into it. */
+internal fun Map<String, MediaItem>.ticks(card: MediaItem): Boolean = card.id in this || card.versions.any { it.id in this }
+
+/**
+ * [card] ticked, or unticked with every ticked copy inside it. What is ticked stays the very files
+ * ticked: a video that later folds into another card is still itself here.
+ */
+internal fun Map<String, MediaItem>.toggled(card: MediaItem): Map<String, MediaItem> =
+    if (ticks(card)) this - (card.versions.map { it.id } + card.id).toSet() else this + (card.id to card)
+
 /** Tells [calm] where the listing is scrolled and whether something is over it. */
 @Composable
 internal fun KeepCalm(calm: CalmPage, grid: androidx.compose.foundation.lazy.grid.LazyGridState, covered: Boolean) {
@@ -746,7 +756,7 @@ fun MediaGridScreen(
     }
 
     fun toggle(item: MediaItem) {
-        selected = if (selected.containsKey(item.id)) selected - item.id else selected + (item.id to item)
+        selected = selected.toggled(item)
     }
 
     fun startSelecting(item: MediaItem) {
@@ -1144,7 +1154,7 @@ fun MediaGridScreen(
                                                 item = item,
                                                 watched = watchProgress[SettingsStore.progressKey(item.chatId, item.messageId)],
                                                 finished = SettingsStore.progressKey(item.watchedBy.chatId, item.watchedBy.messageId) in watchedVideos,
-                                                selected = if (selecting) selected.containsKey(item.id) else null,
+                                                selected = if (selecting) selected.ticks(item) else null,
                                                 onClick = {
                                                     tileReturn.open(shelved.key, feedIndexOfTile(feed, shelved.key))
                                                     if (selecting) toggle(item) else if (detailFirst) details.open(item) else onPlay(item)
@@ -1198,7 +1208,7 @@ fun MediaGridScreen(
                                             finished = SettingsStore.progressKey(item.watchedBy.chatId, item.watchedBy.messageId) in watchedVideos,
                                             dense = dense,
                                             poster = shelved.key in posterKeys,
-                                            selected = if (selecting) selected.containsKey(item.id) else null,
+                                            selected = if (selecting) selected.ticks(item) else null,
                                             onClick = {
                                                 tileReturn.open(shelved.key, feedIndexOfTile(feed, shelved.key))
                                                 if (selecting) toggle(item) else if (detailFirst) details.open(item) else onPlay(item)
