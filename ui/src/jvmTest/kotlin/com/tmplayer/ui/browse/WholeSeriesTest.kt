@@ -80,9 +80,12 @@ class WholeSeriesTest {
     @Test
     fun `a search that stops or goes offline is not complete`() = runBlocking {
         WholeSeries.floor = 0
-        val stopped = WholeSeries.read(show(all.take(5)), fetcher(all, offlineAt = 3))
+        // Chats of their own: a show another test read whole is kept, and answers without searching.
+        val first = all.map { it.copy(chatId = chat + 1) }
+        val stopped = WholeSeries.read(show(first.take(5)), fetcher(first, offlineAt = 3))
         assertFalse(stopped.complete)
-        val partial = WholeSeries.read(show(all.take(6)), fetcher(all, offlineAt = 4))
+        val second = all.map { it.copy(chatId = chat + 2) }
+        val partial = WholeSeries.read(show(second.take(6)), fetcher(second, offlineAt = 4))
         assertFalse(partial.complete)
     }
 
