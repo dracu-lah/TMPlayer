@@ -2582,10 +2582,19 @@ internal object HomeLiveMerge {
         if (prevHero.isEmpty()) return nextEntries
         val nextKeys = nextEntries.mapTo(HashSet()) { it.key }
         val nextFeaturedKeys = com.tmplayer.data.HomeFeatured.pick(nextEntries, candidateCap).mapTo(HashSet()) { it.key }
-        val displaced = prevHero.filter { it.key !in nextKeys && it.key !in nextFeaturedKeys }.take(2).map { it.entry }
+        // A video that folded into another card under another spelling is still there: never twice.
+        val folded = HashSet<String>()
+        for (entry in nextEntries) (entry as? com.tmplayer.data.ShelfEntry.File)?.item?.versions?.forEach { folded += it.id }
+        val displaced = prevHero.filter { it.key !in nextKeys && it.key !in nextFeaturedKeys && !heldAsCopy(it.entry, folded) }
+            .take(2).map { it.entry }
         if (displaced.isEmpty()) return nextEntries
         val room = (HomeRows.LIMIT - displaced.size).coerceAtLeast(1)
         return nextEntries.take(room) + displaced
+    }
+
+    private fun heldAsCopy(entry: com.tmplayer.data.ShelfEntry, folded: Set<String>): Boolean {
+        val item = (entry as? com.tmplayer.data.ShelfEntry.File)?.item ?: return false
+        return item.id in folded || item.versions.any { it.id in folded }
     }
 
     fun merge(
