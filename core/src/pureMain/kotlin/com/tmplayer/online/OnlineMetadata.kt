@@ -1,5 +1,7 @@
 package com.tmplayer.online
 
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.MutableStateFlow
 import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.data.MediaItem
 import com.tmplayer.i18n.Translator
@@ -157,6 +159,15 @@ class OnlineMetadata(
 
     val settings: StateFlow<MetaSettings> get() = store.settings
 
+    private val brought = MutableStateFlow(0)
+
+    /** Moves each time a lookup brings a film's answer into memory: a listing may join its cards. */
+    val filmsBrought: StateFlow<Int> get() = brought
+
+    private fun counted(result: MetaResult): MetaResult = result.also {
+        if (it is MetaResult.Found && it.info.kind != MetaKind.Show) brought.update { n -> n + 1 }
+    }
+
     /** Whether this build carries a TMDB key of its own. */
     val buildHasKey: Boolean get() = buildKey.isNotBlank()
 
@@ -291,20 +302,22 @@ class OnlineMetadata(
         if (!store.now.enabled) return MetaResult.Off
         val lang = tmdbLanguage()
         val key = query.cacheKey(lang)
-        remembered(key)?.let { return it }
+        memory[key]?.let { return it }
+        remembered(key)?.let { return counted(it) }
         return lockFor(key).withLock {
             remembered(key)?.let { return@withLock it }
             val (result, keep) = resolve(query, lang)
             if (result is MetaResult.Unavailable) {
                 cache.staleAnswer(key)?.let { stale ->
                     memory[key] = stale
-                    return@withLock stale
+                    return@withLock counted(stale)
                 }
             }
             if (keep) {
                 transientMissUntil.remove(key)
                 cache.putAnswer(key, result)
                 memory[key] = result
+                val _ = counted(result)
             }
             result
         }
