@@ -1335,6 +1335,7 @@ export async function watchInfo(tg: TelegramClient, chatId: number, messageId: n
         next: item(steps.next) ?? around?.next ?? null,
         nextCode: steps.nextLabel?.code ?? null,
         seasons,
+        partial: !done(s),
         packs,
         more,
         fileName: current.fileName,
