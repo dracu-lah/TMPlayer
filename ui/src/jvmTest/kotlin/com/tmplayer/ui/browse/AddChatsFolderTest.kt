@@ -17,15 +17,16 @@ import com.tmplayer.data.SyncChats
 import com.tmplayer.data.SyncFolder
 import com.tmplayer.i18n.L
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import java.nio.file.Files
+import java.util.concurrent.Executors
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -36,9 +37,17 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class AddChatsFolderTest {
 
+    /**
+     * One thread for the model and the test's presses, as on a screen: with an unconfined Main the
+     * store's answers land on its own thread, halfway between two of the model's lines.
+     */
+    private val screen = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+
+    private fun onScreen(test: suspend () -> Unit) = runBlocking(screen) { test() }
+
     @Before
     fun main() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        Dispatchers.setMain(screen)
         AddedChats.set(AddedChoice())
     }
 
@@ -46,6 +55,7 @@ class AddChatsFolderTest {
     fun reset() {
         AddedChats.set(AddedChoice())
         Dispatchers.resetMain()
+        screen.close()
         dir.deleteRecursively()
     }
 
@@ -55,19 +65,20 @@ class AddChatsFolderTest {
     private val dir = Files.createTempDirectory("add-folder").toFile()
     private val store by lazy { SettingsStore(SettingsStore.openDataStore(dir.resolve(SettingsStore.FILE_NAME))) }
 
-    private fun picker(me: Long = 7): AddChatsViewModel = AddChatsViewModel(store, null, myId = { me }).also { model ->
+    private suspend fun picker(me: Long = 7): AddChatsViewModel = AddChatsViewModel(store, null, myId = { me }).also { model ->
         model.open()
         model.knowMembers(chats)
         eventually { model.state.value.added.isNotEmpty() }
     }
 
-    private fun eventually(what: () -> Boolean) = runBlocking {
+    /** Waits without holding the thread, so what is waited for can run on it. */
+    private suspend fun eventually(what: () -> Boolean) {
         withTimeout(10_000) { while (!what()) delay(10) }
     }
 
     private fun stored() = runBlocking { store.addedChats.first() }
 
-    private fun done(model: AddChatsViewModel) {
+    private suspend fun done(model: AddChatsViewModel) {
         model.done(chats)
         eventually { model.state.value.saved }
     }
@@ -77,7 +88,7 @@ class AddChatsFolderTest {
     }
 
     @Test
-    fun `a whole folder is followed with what was unticked left out, and is no pick`() {
+    fun `a whole folder is followed with what was unticked left out, and is no pick`() = onScreen {
         start(9)
         val model = picker()
         model.followFolder(folder, setOf(1, 2, 3))
@@ -89,7 +100,7 @@ class AddChatsFolderTest {
     }
 
     @Test
-    fun `switched on and off again the picks are exactly as before`() {
+    fun `switched on and off again the picks are exactly as before`() = onScreen {
         start(1, 2, 3)
         val model = picker()
         model.followFolder(folder, setOf(1, 2, 3))
@@ -102,7 +113,7 @@ class AddChatsFolderTest {
     }
 
     @Test
-    fun `opened on a followed folder, its chats show ticked and Done changes nothing`() {
+    fun `opened on a followed folder, its chats show ticked and Done changes nothing`() = onScreen {
         start(9, followed = AddedFolder(5, "Woodwork", setOf(2L), account = 7))
         val before = stored()
         val model = picker()
@@ -115,7 +126,7 @@ class AddChatsFolderTest {
     }
 
     @Test
-    fun `a folder's chat unticked is left out, and ticked again it is a pick`() {
+    fun `a folder's chat unticked is left out, and ticked again it is a pick`() = onScreen {
         start(9, followed = AddedFolder(5, "Woodwork"))
         val model = picker()
         model.toggle(1)
@@ -128,7 +139,7 @@ class AddChatsFolderTest {
     }
 
     @Test
-    fun `a rename settled while the picker is open is not undone by Done`() {
+    fun `a rename settled while the picker is open is not undone by Done`() = onScreen {
         start(9, followed = AddedFolder(5, "Woodwork", account = 7))
         val model = picker()
         runBlocking { store.settleFolders { list -> list.map { it.copy(name = "Carving") } } }
@@ -138,7 +149,7 @@ class AddChatsFolderTest {
     }
 
     @Test
-    fun `a rename settled while the picker is open leaves the switch on and the left out chats`() {
+    fun `a rename settled while the picker is open leaves the switch on and the left out chats`() = onScreen {
         start(9, followed = AddedFolder(5, "Woodwork", setOf(2L), account = 7))
         val model = picker()
         FolderBooks.update(Accounts.stamp) {
@@ -153,7 +164,7 @@ class AddChatsFolderTest {
     }
 
     @Test
-    fun `a folder dropped while the picker is open is not brought back by Done`() {
+    fun `a folder dropped while the picker is open is not brought back by Done`() = onScreen {
         start(9, followed = AddedFolder(5, "Woodwork", account = 7))
         val model = picker()
         runBlocking { store.settleFolders { emptyList() } }
@@ -163,7 +174,7 @@ class AddChatsFolderTest {
     }
 
     @Test
-    fun `with no account id a follow is never stored, and Done says it failed`() {
+    fun `with no account id a follow is never stored, and Done says it failed`() = onScreen {
         start(9)
         val model = picker(me = 0)
         model.followFolder(folder, setOf(1, 2, 3))
@@ -180,7 +191,7 @@ class AddChatsFolderTest {
     }
 
     @Test
-    fun `an empty folder page offers the folder only when its chats are known, none added and no lock`() {
+    fun `an empty folder page offers the folder only when its chats are known, none added and no lock`() = onScreen {
         assertEquals(listOf(1L, 2L), noneAdded(listOf(1, 2), added = setOf(9), kids = null))
         assertNull(noneAdded(null, added = setOf(9), kids = null))
         assertNull(noneAdded(emptyList(), added = setOf(9), kids = null))
@@ -193,7 +204,7 @@ class AddChatsFolderTest {
     }
 
     @Test
-    fun `taking another device's choice follows its folders, never a stranger, and keeps chats out`() {
+    fun `taking another device's choice follows its folders, never a stranger, and keeps chats out`() = onScreen {
         FolderBooks.update(Accounts.stamp) {
             FolderBook(
                 listOf(
@@ -225,7 +236,7 @@ class AddChatsFolderTest {
     }
 
     @Test
-    fun `a short list keeps the offer, so a retry can add the rest`() {
+    fun `a short list keeps the offer, so a retry can add the rest`() = onScreen {
         val model = AddChatsViewModel(
             store, null, myId = { 7 },
             peek = { SyncChats(false, listOf(1L, 2L), at = 5) },

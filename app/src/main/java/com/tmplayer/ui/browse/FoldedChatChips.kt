@@ -1,6 +1,8 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -40,6 +42,7 @@ import com.tmplayer.ui.components.MenuAction
 import com.tmplayer.ui.components.PhoneSheet
 import com.tmplayer.ui.components.TvMenu
 import com.tmplayer.ui.components.rememberFolderMarks
+import com.tmplayer.ui.components.tvPressScale
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Tone
@@ -156,10 +159,12 @@ internal fun FoldedChatChips(
 @Composable
 private fun VideosInLine(name: String, mark: FolderMark?, insets: BrowseInsets, onClick: () -> Unit) {
     val s = LocalStrings.current
+    val press = remember { MutableInteractionSource() }
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onClick)
+            .tvPressScale(press)
+            .clickable(interactionSource = press, indication = LocalIndication.current, role = Role.Button, onClick = onClick)
             .heightIn(min = 64.dp)
             .padding(start = insets.start, end = insets.end),
         verticalAlignment = Alignment.CenterVertically,
@@ -215,11 +220,13 @@ private fun FolderListSheet(
 
 @Composable
 private fun FolderListRow(name: String, mark: FolderMark?, chosen: Boolean, onClick: () -> Unit) {
+    val press = remember { MutableInteractionSource() }
     Row(
         Modifier
             .fillMaxWidth()
             .semantics { selected = chosen }
-            .clickable(role = Role.Button, onClick = onClick)
+            .tvPressScale(press)
+            .clickable(interactionSource = press, indication = LocalIndication.current, role = Role.Button, onClick = onClick)
             .heightIn(min = 56.dp)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
