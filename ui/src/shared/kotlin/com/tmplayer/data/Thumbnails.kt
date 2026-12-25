@@ -258,16 +258,19 @@ object Thumbnails {
      * TDLib's big profile photo [fileId] decoded [px] wide and no wider, for the Settings header: the
      * picture is drawn at the size it is decoded at, so it is sharp, and not shrunk by the Lighter
      * pictures setting (one photo of this size is a few hundred KiB). Kept under the profile and
-     * client like every thumbnail; null when there is none or it did not arrive.
+     * client like every thumbnail; null when there is none or it did not arrive. A list's tile is
+     * not [urgent]: it queues with the thumbnails, behind nothing the hero is waiting for.
      */
-    suspend fun profileBig(fileId: Int, px: Int): ImageBitmap? {
+    suspend fun profileBig(fileId: Int, px: Int, urgent: Boolean = true): ImageBitmap? {
         if (fileId <= 0 || px <= 0) return null
         val stamp = Accounts.stamp
         cache.get(bigKey(fileId, px, stamp = stamp))?.let { return it }
         val session = Td.awaitAuthorizedSession()
         val key = bigKey(fileId, px, session.generation, stamp)
         cache.get(key)?.let { return it }
-        val path = withContext(Dispatchers.IO) { runCatchingCancellable { downloadThumbnail(fileId, session, HERO_PRIORITY, heroGate) }.getOrNull() } ?: return null
+        val path = withContext(Dispatchers.IO) {
+            runCatchingCancellable { downloadThumbnail(fileId, session, if (urgent) HERO_PRIORITY else THUMBNAIL_PRIORITY, if (urgent) heroGate else downloads) }.getOrNull()
+        } ?: return null
         return withContext(decoding) {
             runCatching { decodeImageFile(path, px) }.getOrNull()?.also { cache.put(key, it) }
         }

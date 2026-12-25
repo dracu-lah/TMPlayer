@@ -83,7 +83,13 @@ import com.tmplayer.ui.theme.focusRing
 
 /** A chat's picture in a circle, or in [shape], its first letter where it has none. */
 @Composable
-fun ChatAvatar(chat: ChatBrief?, size: Dp, modifier: Modifier = Modifier, shape: androidx.compose.ui.graphics.Shape? = null) {
+fun ChatAvatar(
+    chat: ChatBrief?,
+    size: Dp,
+    modifier: Modifier = Modifier,
+    shape: androidx.compose.ui.graphics.Shape? = null,
+    sharper: androidx.compose.ui.graphics.ImageBitmap? = null,
+) {
     // On the television the circle is painted, never clipped: a clip is a layer per avatar there
     // (HX76) and a canvas path clip has jagged edges. Elsewhere the layer is cheap, and it also
     // cuts what the pointer can hit.
@@ -93,6 +99,7 @@ fun ChatAvatar(chat: ChatBrief?, size: Dp, modifier: Modifier = Modifier, shape:
         thumbnailFileId = chat?.photoFileId ?: 0,
         modifier = modifier.size(size).let { if (paint == CircleShape) it else it.clip(shape ?: CircleShape) },
         paintShape = paint,
+        sharper = sharper,
     ) {
         // No photo: the chat's own colour with its letter on it, never a grey disc (HX30 a).
         // One glyph only (NameInitial.of never returns two), so the circle can take a letter

@@ -274,7 +274,8 @@ class ChatListViewModel(
                         }
                         launch {
                             session.photos.collect { (chatId, thumbnail, fileId) ->
-                                edit(chatId) { it.copy(miniThumbnail = thumbnail, photoFileId = fileId) }
+                                // The old big photo is the old picture: the small one stands until the list is read again.
+                                edit(chatId) { it.copy(miniThumbnail = thumbnail, photoFileId = fileId, bigPhotoFileId = 0) }
                             }
                         }
                         // The list's order has moved and has not been read back yet.

@@ -68,6 +68,11 @@ data class ChatSummary(
      * Telegram has been asked about it again: My channels leaves it out meanwhile.
      */
     val sensitiveKnown: Boolean = true,
+    /**
+     * Telegram's 640 px photo, for a tile drawn well over the 160 px of [photoFileId]; 0 with
+     * none. Never stored: a remembered row has the small one until the live list arrives.
+     */
+    val bigPhotoFileId: Int = 0,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -75,6 +80,7 @@ data class ChatSummary(
         return id == other.id &&
             title == other.title &&
             photoFileId == other.photoFileId &&
+            bigPhotoFileId == other.bigPhotoFileId &&
             kind == other.kind &&
             isPinned == other.isPinned &&
             isArchived == other.isArchived &&
@@ -91,6 +97,7 @@ data class ChatSummary(
         var result = id.hashCode()
         result = 31 * result + title.hashCode()
         result = 31 * result + photoFileId
+        result = 31 * result + bigPhotoFileId
         result = 31 * result + kind.hashCode()
         result = 31 * result + isPinned.hashCode()
         result = 31 * result + isArchived.hashCode()

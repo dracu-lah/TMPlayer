@@ -1071,6 +1071,7 @@ internal fun HomePane(
                                             width = if (touch) CHANNEL_TILE_TOUCH else CHANNEL_TILE_TV,
                                             focused = focused.takeUnless { touch },
                                             press = com.tmplayer.ui.components.rememberPressSink(interactions, com.tmplayer.ui.components.Micro.PillPressScale),
+                                            quietFor = SINCE_LAST_INPUT,
                                             modifier = Modifier
                                                 .then(if (isFirst && chat === row.channels.firstOrNull()) Modifier.focusRequester(first) else Modifier)
                                                 .then(if (chat.id == landingChat) Modifier.focusRequester(landingFocus) else Modifier)
@@ -2266,6 +2267,9 @@ private const val FEATURED_KEY = "featured"
 /** A My channels tile: the picture and two lines of name. */
 private val CHANNEL_TILE_TOUCH = 96.dp
 private val CHANNEL_TILE_TV = 128.dp
+
+/** How long ago a key or a touch was last heard: a held key repeats, so it stays near nothing. */
+private val SINCE_LAST_INPUT: () -> Long = { android.os.SystemClock.elapsedRealtime() - com.tmplayer.MainActivity.lastInputAt }
 
 private const val EFFECTS_KEY = "effects-card"
 
