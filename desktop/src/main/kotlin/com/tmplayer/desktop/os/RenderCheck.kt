@@ -33,7 +33,7 @@ internal object RenderCheck {
         log("Window renderer: ${now ?: "unknown"}, software=$software, ${card?.replace('\n', ' ')?.trim().orEmpty()}")
     }
 
-    private fun skiaLayer(component: Component): SkiaLayer? = when (component) {
+    internal fun skiaLayer(component: Component): SkiaLayer? = when (component) {
         is SkiaLayer -> component
         is Container -> component.components.firstNotNullOfOrNull(::skiaLayer)
         else -> null

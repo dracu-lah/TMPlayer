@@ -72,3 +72,8 @@
 # Optional dependencies that the libraries mention and the app never loads.
 -dontwarn **
 -ignorewarnings
+
+# os/LinuxDisplayRate reaches Skiko's Linux frame limiter by reflection.
+-keep class org.jetbrains.skiko.SkiaLayer { *** getRedrawer$skiko(); }
+-keep class org.jetbrains.skiko.redrawer.LinuxOpenGLRedrawer { *** frameLimiter; *** frameLimit; }
+-keep class org.jetbrains.skiko.FrameLimiter { *** frameMillis; }

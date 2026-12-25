@@ -427,6 +427,8 @@ fun main(args: Array<String>) {
                     check()
                     window.onRenderApiChanged { check() }
                 }
+                // Linux: Skiko's frame limiter at the real rate of the window's display (LinuxDisplayRate).
+                DisposableEffect(window) { onDispose(com.tmplayer.desktop.os.LinuxDisplayRate.follow(window)) }
                 // Minimised or hidden for more than a minute, the open profile asks its PIN again
                 // when the window is back (HX88); a window that only lost the focus is still shown.
                 DisposableEffect(window) { onDispose(com.tmplayer.desktop.profiles.WindowPresence.live.follow(window)) }
