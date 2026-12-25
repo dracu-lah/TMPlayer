@@ -2258,9 +2258,11 @@ private fun <T : Any> ContinueSection(
     // The same start inset the chat list uses, so the cards line up under their heading instead of
     // butting against the rail.
     val bleed = if (isTouch()) 0.dp else LIST_ROW_PAD
+    // Beside a rail History's pill (lists, Select, Clear) stands over the rows' end corner.
+    val pillRoom = if (LocalTouchRail.current && ticked == null) railActionsRoom(buttons = 3) else 0.dp
     val padding = PaddingValues(
         start = (insets.start - bleed).coerceAtLeast(0.dp),
-        end = (insets.end - bleed).coerceAtLeast(0.dp),
+        end = maxOf(insets.end - bleed, pillRoom, 0.dp),
         // Room above the first row for a focused tile to grow into; nothing on a phone.
         top = if (isTouch()) 0.dp else Tv.FocusClearance,
         bottom = insets.bottom,
