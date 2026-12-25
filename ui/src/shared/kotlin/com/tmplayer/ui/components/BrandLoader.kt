@@ -145,9 +145,12 @@ private fun StartCover(
         withFrameNanos { }
         PerfLog.sinceStart("first frame")
     }
+    // Never behind where the system splash left the slider.
+    val splash = LocalStartArt.current?.sliderFrom ?: 0f
+    val slider = { maxOf(StartLoader.value, splash) }
     if (label != null) {
         StartLoader.alpha = 1f
-        Chase(steps, { StartLoader.value }, { StartLoader.value = it })
+        Chase(steps, slider, { StartLoader.value = it })
     } else {
         LaunchedEffect(Unit) {
             // Effects off is a cut, as everywhere.
@@ -158,7 +161,7 @@ private fun StartCover(
             // The clock starts after the content's own first frame, the heavy one, is drawn.
             withFrameNanos { }
             val start = withFrameNanos { it }
-            val from = StartLoader.value
+            val from = slider()
             var now = start
             while (true) {
                 val ms = (now - start) / 1_000_000f
@@ -174,7 +177,7 @@ private fun StartCover(
     LoaderPage(
         label,
         modifier,
-        progress = { StartLoader.value },
+        progress = slider,
         alpha = { StartLoader.alpha },
         markShown = true,
         below = if (label != null) below else ({}),
