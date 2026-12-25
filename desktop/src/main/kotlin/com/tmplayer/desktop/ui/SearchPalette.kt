@@ -820,7 +820,7 @@ private fun PaletteLine(
         is PaletteRow.Title -> com.tmplayer.ui.browse.SearchTitleCard(
             hit = row.hit,
             chats = ui.chats,
-            check = ui.titleCheck,
+            check = ui.checkOf(row.hit),
             highlighted = selected,
             modifier = pickable,
             posterWidth = 40.dp,

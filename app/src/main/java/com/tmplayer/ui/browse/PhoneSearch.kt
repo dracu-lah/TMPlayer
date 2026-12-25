@@ -1073,7 +1073,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.titleResults(
             SearchTitlesRow(
                 hits = hits,
                 chats = briefs,
-                check = state.titleCheck,
+                check = state::checkOf,
                 onPick = { hit ->
                     val best = hit.best
                     if (best != null) onOpenGroup(best) else onWhereToWatch(hit.title)

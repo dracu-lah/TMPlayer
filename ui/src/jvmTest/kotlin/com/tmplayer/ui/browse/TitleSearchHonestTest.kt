@@ -167,4 +167,53 @@ class TitleSearchHonestTest {
         assertEquals(before, calls)
         assertTrue(search.state.value.titleHits.isEmpty())
     }
+
+    @Test
+    fun `opening a title not found yet searches for it once and changes its card`() = runTest(dispatcher) {
+        val asked = mutableListOf<String>()
+        val search = model { query, _, _ ->
+            asked += query
+            if (query == "night train") {
+                AllChatsPage(listOf(video("Night.Train.2019.mkv").copy(messageId = 99, fileId = 99)), done)
+            } else {
+                AllChatsPage((1L..60L).map { video("Night.Ride.$it.mkv").copy(messageId = it, fileId = it.toInt()) }, AllChatsCursor())
+            }
+        }
+        search.type("night")
+        advanceUntilIdle()
+        val listed = search.state.value.groups.size
+        val before = asked.size
+        search.openWhereToWatch(train)
+        assertTrue(search.state.value.lookingFor(train))
+        assertEquals(listOf(L.searchNotFoundYet, L.searchLookingInChats), search.statuses())
+        advanceUntilIdle()
+        assertTrue(search.state.value.titleHits[1].inChats)
+        assertEquals(listed, search.state.value.groups.size)
+        search.closeWhereToWatch()
+        search.openWhereToWatch(train)
+        advanceUntilIdle()
+        assertEquals(before + 1, asked.size)
+    }
+
+    @Test
+    fun `closing the card stops the search for its title`() = runTest(dispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        val search = model { query, _, _ ->
+            if (query == "night train") {
+                gate.await()
+                AllChatsPage(listOf(video("Night.Train.2019.mkv").copy(messageId = 99, fileId = 99)), done)
+            } else {
+                AllChatsPage((1L..60L).map { video("Night.Ride.$it.mkv").copy(messageId = it, fileId = it.toInt()) }, AllChatsCursor())
+            }
+        }
+        search.type("night")
+        advanceUntilIdle()
+        search.openWhereToWatch(train)
+        advanceUntilIdle()
+        search.closeWhereToWatch()
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertNull(search.state.value.titleChecking)
+        assertFalse(search.state.value.titleHits.any { it.inChats })
+    }
 }
