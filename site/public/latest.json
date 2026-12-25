@@ -1,36 +1,59 @@
 {
   "schema": 1,
-  "version": "1.29.11",
-  "versionCode": 1291199,
-  "published": "2026-12-21T10:46:49Z",
-  "releaseUrl": "https://github.com/dracu-lah/TMPlayer/releases/tag/v1.29.11",
-  "notes": "Fixes and improvements. The release page lists everything that changed.",
-  "changes": [],
+  "version": "1.29.12",
+  "versionCode": 1291299,
+  "published": "2026-12-25T16:55:28Z",
+  "releaseUrl": "https://github.com/dracu-lah/TMPlayer/releases/tag/v1.29.12",
+  "notes": "Home has new rows you can add: My channels, your Telegram folders, Watch later, Unwatched videos and New episodes. Edit Home adds, removes, renames and reorders them. Telegram folders open as their own page, with search and a choice of icon, and you can add a whole folder so new chats in it come too. Browse your own videos by year and genre before typing, or let Pick one for me choose. Search shows videos from your own chats; online titles are now off by default, and 18+ pictures are covered in Search. A new Home on Android TV, with a simpler Downloads page and easier use of the remote. One video in several copies gets one card, also when its title is spelled in two ways and the online match is sure; you can join or split cards, and videos split into parts play as one. More video files and names are recognised, Read all videos in a chat reaches the older ones, and search finds names in every script. Videos you played stay on the phone while there is room; Stream mode keeps only the last one, and jumping ahead no longer deletes the video you are playing. Downloads hold up better: pause, resume and lost connections keep what was already loaded, and a coloured bar on phone and desktop shows what takes the space. Phone: hold a video to select several, swipe down to shrink the player, and choose whether videos open upright or sideways. One switch, Reduce animations, on phone, TV, desktop and web; movement is calmer and more alike everywhere, and the Home carousel turns by itself. Card shape setting: landscape or portrait, and the player shows the title with its year. Subtitles: online search finds the right episode more often, right to left lines read correctly, and the web player shows subtitles inside MKV files. One sound delay for every video, and your choice of external player is kept. Sync is quicker, a new device can take your chats from the other one in one press, and finished or removed videos stay away. A Telegram group that was upgraded keeps its place in your choices and favourites and lists its older videos too, and the kids lock and profile switching hold up better. Forgot a profile PIN? Reset it with your Telegram two-step password. This works only after the right PIN was entered once in this version with two-step verification on. Clearer words: a page says it is empty, or that a video is not in your chats, only once it has really looked, and offers Try again when loading failed. The logo moves briefly as the app opens on Android 12 and later, and chat pictures on Android TV have smooth round edges. Settings has a page of its own for your keys and services, and on phones the pages TMPlayer links to open in a tab, so Back returns to the app. Sign in tells you when a phone number looks too short or too long, and a wrong PIN, code or password gives a light shake. Android TV: a row nudges at its end, and holding OK shows its progress; on phones, Downloads says when Android holds the app back.",
+  "changes": [
+    "Home has new rows you can add: My channels, your Telegram folders, Watch later, Unwatched videos and New episodes. Edit Home adds, removes, renames and reorders them",
+    "Telegram folders open as their own page, with search and a choice of icon, and you can add a whole folder so new chats in it come too",
+    "Browse your own videos by year and genre before typing, or let Pick one for me choose",
+    "Search shows videos from your own chats; online titles are now off by default, and 18+ pictures are covered in Search",
+    "A new Home on Android TV, with a simpler Downloads page and easier use of the remote",
+    "One video in several copies gets one card, also when its title is spelled in two ways and the online match is sure; you can join or split cards, and videos split into parts play as one",
+    "More video files and names are recognised, Read all videos in a chat reaches the older ones, and search finds names in every script",
+    "Videos you played stay on the phone while there is room; Stream mode keeps only the last one, and jumping ahead no longer deletes the video you are playing",
+    "Downloads hold up better: pause, resume and lost connections keep what was already loaded, and a coloured bar on phone and desktop shows what takes the space",
+    "Phone: hold a video to select several, swipe down to shrink the player, and choose whether videos open upright or sideways",
+    "One switch, Reduce animations, on phone, TV, desktop and web; movement is calmer and more alike everywhere, and the Home carousel turns by itself",
+    "Card shape setting: landscape or portrait, and the player shows the title with its year",
+    "Subtitles: online search finds the right episode more often, right to left lines read correctly, and the web player shows subtitles inside MKV files",
+    "One sound delay for every video, and your choice of external player is kept",
+    "Sync is quicker, a new device can take your chats from the other one in one press, and finished or removed videos stay away",
+    "A Telegram group that was upgraded keeps its place in your choices and favourites and lists its older videos too, and the kids lock and profile switching hold up better",
+    "Forgot a profile PIN? Reset it with your Telegram two-step password. This works only after the right PIN was entered once in this version with two-step verification on",
+    "Clearer words: a page says it is empty, or that a video is not in your chats, only once it has really looked, and offers Try again when loading failed",
+    "The logo moves briefly as the app opens on Android 12 and later, and chat pictures on Android TV have smooth round edges",
+    "Settings has a page of its own for your keys and services, and on phones the pages TMPlayer links to open in a tab, so Back returns to the app",
+    "Sign in tells you when a phone number looks too short or too long, and a wrong PIN, code or password gives a light shake",
+    "Android TV: a row nudges at its end, and holding OK shows its progress; on phones, Downloads says when Android holds the app back"
+  ],
   "assets": {
     "android-universal": {
-      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.11/TMPlayer-1.29.11-universal.apk",
-      "sha256": "bc11ae21fd70d7cce4c323e30edaeaa20321d6d82dbcdae6577778aeef21bc44",
-      "size": 38869845
+      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.12/TMPlayer-1.29.12-universal.apk",
+      "sha256": "a0d1027e6a7720861bb81e767a58576746a3b399a73fa8f6143571a00130c851",
+      "size": 39820273
     },
     "windows-x64-msi-v2": {
-      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.11/TMPlayer-1.29.11-windows-x64.msi",
-      "sha256": "929692b54175beaf9fa9b59e4ca9bbfb27f046561b3d2bacf9b79c641bf15a75",
-      "size": 120932251
+      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.12/TMPlayer-1.29.12-windows-x64.msi",
+      "sha256": "ac517fb4e9fb0f6d3b5f4223e89c5bec74914f275d8ace95b33f57296674e4d9",
+      "size": 125556636
     },
     "macos-arm64-dmg": {
-      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.11/TMPlayer-1.29.11-macos-arm64.dmg",
-      "sha256": "c4b98b9fa0e2fe80024aac29c99eb689bbc7fc3f65a812b5f2c6145cf5b2623b",
-      "size": 132928512
+      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.12/TMPlayer-1.29.12-macos-arm64.dmg",
+      "sha256": "ccae6f2f87b8eaff4649a522a214892b513e84ca5a6afbdab56bd6a7f94802e6",
+      "size": 138379776
     },
     "linux-x64-appimage": {
-      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.11/TMPlayer-1.29.11-x86_64.AppImage",
-      "sha256": "0828c03b34655876accd980c6d921662d86dbf7c0664199b6f2f514a7899abd7",
-      "size": 115194360
+      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.12/TMPlayer-1.29.12-x86_64.AppImage",
+      "sha256": "e2c20217b36d79403fa823b81047c6fe7541c6125722e65d6254d93083267e69",
+      "size": 118422008
     },
     "linux-x64-tarball": {
-      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.11/TMPlayer-1.29.11-linux-x64.tar.xz",
-      "sha256": "8c680e8605342c0f95af3fd573e5fb3c809f07891a776f316c896ebe86cee9b8",
-      "size": 83145240
+      "url": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.12/TMPlayer-1.29.12-linux-x64.tar.xz",
+      "sha256": "99ecde72ba904bdf7efee9ecc332f1eb28843747286bce0a29c7dd7d9c9edd91",
+      "size": 85225748
     }
   }
 }

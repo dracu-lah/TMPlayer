@@ -279,12 +279,12 @@
   "redirects": [
     {
       "source": "/apk",
-      "destination": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.11/TMPlayer-1.29.11-universal.apk",
+      "destination": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.12/TMPlayer-1.29.12-universal.apk",
       "permanent": false
     },
     {
       "source": "/apk/",
-      "destination": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.11/TMPlayer-1.29.11-universal.apk",
+      "destination": "https://tmplayer-download-mirror.dracu.workers.dev/download/v1.29.12/TMPlayer-1.29.12-universal.apk",
       "permanent": false
     },
     {
