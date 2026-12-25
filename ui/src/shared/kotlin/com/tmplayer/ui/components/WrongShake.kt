@@ -1,5 +1,7 @@
 package com.tmplayer.ui.components
 
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.getValue
 import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -15,16 +17,21 @@ import kotlin.math.sin
 
 /**
  * One light shake for a wrong PIN, code or password: each new value of [wrong] shakes once, null is
- * nothing wrong. Only the layer moves, so nothing is laid out, and only at [Effects.Full]. The
+ * nothing wrong. A value already there at the first composition is old news and does not shake, and
+ * the same words twice shake twice only with a null between them. Only the layer moves, so nothing is laid out, and only at [Effects.Full]. The
  * words that say what was wrong stay the answer; this only points at them.
  */
 @Composable
 fun Modifier.wrongShake(wrong: Any?): Modifier {
-    val full = rememberMotion() == Effects.Full
+    // Read when a shake starts, so a change of setting never replays a standing error.
+    val full by rememberUpdatedState(rememberMotion() == Effects.Full)
     val share = remember { Animatable(0f) }
-    LaunchedEffect(wrong, full) {
+    val first = remember { booleanArrayOf(true) }
+    LaunchedEffect(wrong) {
+        val standing = first[0]
+        first[0] = false
         share.snapTo(0f)
-        if (wrong == null || !full) return@LaunchedEffect
+        if (standing || wrong == null || !full) return@LaunchedEffect
         share.animateTo(1f, Motion.Loops.own(Motion.Long))
         share.snapTo(0f)
     }

@@ -7,7 +7,7 @@
 // out); Manage profiles does the same for a touch screen that has no long press. A PIN profile asks
 // its PIN every time it is opened here, and before its options; 'lock' (a minute hidden) cannot be
 // closed without choosing.
-import { createEffect, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
+import { createEffect, createSignal, For, onCleanup, onMount, Show, on } from 'solid-js'
 import { shake } from './motion'
 import { render } from 'solid-js/web'
 import { Add01Icon, Cancel01Icon, LockKeyholeIcon, Logout05Icon, UserGroupIcon, UserSwitchIcon } from '@hugeicons/core-free-icons'
@@ -640,7 +640,7 @@ function ResetDialog(props: {
                 <Show when={form()}>
                     <p class="muted" id="pin-reset-body">{t('accounts.reset_body')}</p>
                     <PasswordField value={props.password} onInput={props.onInput} shown={props.shown} onToggle={props.onToggle} held={props.step === 'checking'} autocomplete="new-password" ref={(el) => (field = el)} />
-                    <p class="error" role="alert" ref={(p) => createEffect(() => props.error && queueMicrotask(() => p.previousElementSibling && shake(p.previousElementSibling)))}>{props.error}</p>
+                    <p class="error" role="alert" ref={(p) => createEffect(on(() => props.error, (error) => error && queueMicrotask(() => p.previousElementSibling && shake(p.previousElementSibling)), { defer: true }))}>{props.error}</p>
                 </Show>
                 <div class="confirm-buttons">
                     <Show when={!dead()}>

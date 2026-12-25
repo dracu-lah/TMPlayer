@@ -1,4 +1,4 @@
-import { Show, type JSX } from 'solid-js'
+import { createEffect, on, Show, type JSX } from 'solid-js'
 import { ViewIcon, ViewOffSlashIcon } from '@hugeicons/core-free-icons'
 import { iosBrowser } from '../../install'
 import { t } from '../../i18n'
@@ -20,9 +20,12 @@ export function StepHead(props: { title: string; blurb: string }) {
 
 /** The last thing that went wrong, under the form it belongs to; `typed` shakes that form once, for a wrong code or password. */
 export function Problem(props: { error: string | null; typed?: boolean }) {
+    let line: HTMLParagraphElement | undefined
+    // Only an answer that arrives: one already standing when the step opens does not shake.
+    createEffect(on(() => props.error, (error) => error && props.typed && queueMicrotask(() => line?.previousElementSibling && shake(line.previousElementSibling)), { defer: true }))
     return (
         <Show when={props.error}>
-            <p class="error" role="alert" ref={(p) => props.typed && queueMicrotask(() => p.previousElementSibling && shake(p.previousElementSibling))}>{props.error}</p>
+            <p class="error" role="alert" ref={line}>{props.error}</p>
         </Show>
     )
 }

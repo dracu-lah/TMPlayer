@@ -520,7 +520,7 @@ private fun CodePane(state: AuthState.Code, onChangeNumber: () -> Unit) {
         supportingText = { (request.error ?: resend.error)?.let { Text(it) } },
         keyboardOptions = KeyboardOptions(keyboardType = if (digits) KeyboardType.Number else KeyboardType.Text, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { submit() }),
-        modifier = Modifier.fillMaxWidth().wrongShake(request.error ?: "wrong".takeIf { state.wrong }).focusRequester(focus),
+        modifier = Modifier.fillMaxWidth().wrongShake(request.error).focusRequester(focus),
     )
     PressButton(onClick = { submit() }, enabled = !request.busy && code.isNotBlank() && code != submitted, modifier = Modifier.fillMaxWidth()) {
         Text(if (request.busy) s.signinChecking else s.signinSignIn)
@@ -559,6 +559,8 @@ private fun PasswordField(
     error: String?,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
+    /** What shakes the field: an answer just given, not a `wrong` that outlives it. */
+    shake: String? = error,
 ) {
     val s = LocalStrings.current
     var shown by remember { mutableStateOf(false) }
@@ -581,7 +583,7 @@ private fun PasswordField(
         },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { onDone() }),
-        modifier = modifier.fillMaxWidth().wrongShake(error),
+        modifier = modifier.fillMaxWidth().wrongShake(shake),
     )
 }
 
@@ -616,6 +618,7 @@ private fun PasswordPane(state: AuthState.Password) {
         onValueChange = { password = it; request.error = null },
         label = s.signinPasswordLabel,
         error = request.error ?: asking.error ?: if (state.wrong) s.errorsWrongPassword else null,
+        shake = request.error ?: asking.error,
         onDone = { submit() },
         modifier = Modifier.focusRequester(focus),
     )
@@ -660,7 +663,7 @@ private fun PasswordRecoveryPane(state: AuthState.PasswordRecovery) {
             supportingText = { request.error?.let { Text(it) } },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { submit() }),
-            modifier = Modifier.fillMaxWidth().wrongShake(request.error ?: "wrong".takeIf { state.wrong }).focusRequester(focus),
+            modifier = Modifier.fillMaxWidth().wrongShake(request.error).focusRequester(focus),
         )
         PressButton(onClick = { submit() }, enabled = !request.busy && code.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
             Text(if (request.busy) s.signinChecking else s.signinSignIn)
@@ -766,7 +769,7 @@ private fun EmailCodePane(state: AuthState.EmailCode) {
         supportingText = { (request.error ?: asking.error)?.let { Text(it) } },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { submit() }),
-        modifier = Modifier.fillMaxWidth().wrongShake(request.error ?: "wrong".takeIf { state.wrong }).focusRequester(focus),
+        modifier = Modifier.fillMaxWidth().wrongShake(request.error).focusRequester(focus),
     )
     PressButton(onClick = { submit() }, enabled = !request.busy && code.isNotBlank() && code != submitted, modifier = Modifier.fillMaxWidth()) {
         Text(if (request.busy) s.signinChecking else s.signinSignIn)
