@@ -197,13 +197,18 @@ class ManifestCrashGuardsTest {
 
     @Test
     @Config(sdk = [34])
-    fun `the moving splash mark is over by 420 ms and the theme says so`() {
+    fun `the moving splash mark waits out the fade in, is over by 500 ms and the theme says so`() {
         val runs = runs()
-        assertEquals(220, runs.filter { it.target == "play" }.maxOf { it.start + it.length })
-        assertEquals(420, runs.maxOf { it.start + it.length })
+        // The system's fade in covers about the first 100 ms (seen on the phone): nothing moves in it.
+        val play = runs.filter { it.target == "play" }
+        assertEquals(100, play.minOf { it.start })
+        assertEquals(320, play.maxOf { it.start + it.length })
+        val slider = runs.filter { it.target != "play" }
+        assertEquals(listOf(140), slider.map { it.start }.distinct())
+        assertEquals(480, runs.maxOf { it.start + it.length })
         val theme = splashTheme(R.style.Theme_TMPlayer_Starting)
         assertEquals(R.drawable.splash_icon_motion, theme(android.R.attr.windowSplashScreenAnimatedIcon).resourceId)
-        assertEquals(420, theme(android.R.attr.windowSplashScreenAnimationDuration).data)
+        assertEquals(480, theme(android.R.attr.windowSplashScreenAnimationDuration).data)
         assertNotNull(context.getDrawable(R.drawable.splash_icon_motion) as android.graphics.drawable.AnimatedVectorDrawable)
     }
 
@@ -221,6 +226,26 @@ class ManifestCrashGuardsTest {
         assertEquals(R.drawable.splash_brand, theme(android.R.attr.windowSplashScreenBrandingImage).resourceId)
     }
 
+    private fun iconAsked(style: Int): Int? {
+        val theme = context.resources.newTheme().apply { applyStyle(style, true) }
+        val value = TypedValue()
+        return if (theme.resolveAttribute(android.R.attr.windowSplashScreenBehavior, value, true)) value.data else null
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "notnight")
+    fun `both splash themes ask for the icon from any launcher, in light`() = bothThemesAskForTheIcon()
+
+    @Test
+    @Config(sdk = [34], qualifiers = "night")
+    fun `both splash themes ask for the icon from any launcher, in dark`() = bothThemesAskForTheIcon()
+
+    private fun bothThemesAskForTheIcon() {
+        // 1 is icon_preferred.
+        assertEquals(1, iconAsked(R.style.Theme_TMPlayer_Starting))
+        assertEquals(1, iconAsked(R.style.Theme_TMPlayer_Starting_Still))
+    }
+
     @Test
     fun `reduced motion or animations off ask for the still splash and full motion clears it`() {
         val still = R.style.Theme_TMPlayer_Starting_Still
@@ -233,6 +258,8 @@ class ManifestCrashGuardsTest {
     @Test
     @Config(sdk = [34], qualifiers = "television")
     fun `a television keeps the still splash on Android 12 and later`() {
+        assertNull(iconAsked(R.style.Theme_TMPlayer_Starting))
+        assertNull(iconAsked(R.style.Theme_TMPlayer_Starting_Still))
         val theme = splashTheme(R.style.Theme_TMPlayer_Starting)
         assertEquals(R.drawable.splash_icon, theme(android.R.attr.windowSplashScreenAnimatedIcon).resourceId)
         assertEquals(R.drawable.splash_brand, theme(android.R.attr.windowSplashScreenBrandingImage).resourceId)

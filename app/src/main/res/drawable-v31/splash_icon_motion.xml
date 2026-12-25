@@ -2,8 +2,9 @@
 <!--
   The launch splash's moving mark, Android 12 and later (never a television): the system runs it
   while the process starts, with no exit listener and no hold, so any frame can be the last one.
-  The play triangle grows from 86 % around its optical centre with a small overshoot (0 to 220 ms);
-  the slider's blue fill and knob run together to the launcher logo's own place (60 to 420 ms).
+  The system fades the splash in over about the first 100 ms, so nothing moves before that. The play
+  triangle grows from 86 % around its optical centre with a small overshoot (100 to 320 ms); the
+  slider's blue fill and knob run together to the launcher logo's own place (140 to 480 ms).
   The last frame is splash_icon, the launcher logo. Card, screen and ground do not move.
 -->
 <animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
@@ -48,7 +49,8 @@
         <aapt:attr name="android:animation">
             <set android:ordering="sequentially">
                 <objectAnimator
-                    android:duration="150">
+                    android:duration="150"
+                    android:startOffset="100">
                     <propertyValuesHolder
                         android:propertyName="scaleX"
                         android:valueFrom="0.86"
@@ -82,8 +84,8 @@
     <target android:name="played">
         <aapt:attr name="android:animation">
             <objectAnimator
-                android:duration="360"
-                android:startOffset="60">
+                android:duration="340"
+                android:startOffset="140">
                 <propertyValuesHolder
                     android:propertyName="trimPathEnd"
                     android:valueFrom="0"
@@ -98,8 +100,8 @@
     <target android:name="knob">
         <aapt:attr name="android:animation">
             <objectAnimator
-                android:duration="360"
-                android:startOffset="60">
+                android:duration="340"
+                android:startOffset="140">
                 <propertyValuesHolder
                     android:propertyName="translateX"
                     android:valueFrom="-512"
