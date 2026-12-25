@@ -137,6 +137,8 @@ fun main(args: Array<String>) {
             crashLoop.clean()
         }, "crash-loop-clean").apply { isDaemon = true }.start()
     }
+    // Windows 11 dynamic refresh, before the first window; off unless switched on (WindowsRefresh).
+    val _ = runCatching { com.tmplayer.desktop.os.WindowsRefresh.optOut() }
     // Until the window is up, an error ends the launch out loud instead of leaving a process with
     // no window that holds the single instance lock (see StartupFailure).
     StartupFailure.install()
@@ -427,6 +429,8 @@ fun main(args: Array<String>) {
                     check()
                     window.onRenderApiChanged { check() }
                 }
+                // Linux: Skiko's frame limiter at the real rate of the window's display (LinuxDisplayRate).
+                DisposableEffect(window) { onDispose(com.tmplayer.desktop.os.LinuxDisplayRate.follow(window)) }
                 // Minimised or hidden for more than a minute, the open profile asks its PIN again
                 // when the window is back (HX88); a window that only lost the focus is still shown.
                 DisposableEffect(window) { onDispose(com.tmplayer.desktop.profiles.WindowPresence.live.follow(window)) }
@@ -440,6 +444,7 @@ fun main(args: Array<String>) {
                         com.tmplayer.desktop.player.PlayerKeyRoute.textInput = { false }
                     }
                 }
+                DisposableEffect(window) { onDispose(com.tmplayer.desktop.os.WindowsRefresh.follow(window)) }
                 val chrome = remember(window) {
                     if (!chromeMode.inApp) {
                         null
