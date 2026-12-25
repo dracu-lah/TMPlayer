@@ -1960,10 +1960,7 @@ fun rememberHomeRows(
     val folderReads by model.folderFeed.reads.collectAsState()
     // What Edit Home calls empty: no chat to show, or chats read and found with no video.
     SideEffect {
-        HomeEmptyFolders.ids = addedFolders.filterTo(HashSet()) { id ->
-            val read = folderReads[id]
-            (book.members(id) != null && folderChats[id].orEmpty().isEmpty()) || (read?.loaded == true && read.videos.isEmpty())
-        }
+        HomeEmptyFolders.ids = HomeEmptyFolders.of(addedFolders, chats.isNotEmpty(), book::members, { folderChats[it].orEmpty() }, folderReads::get)
     }
     // A television is weak: it reads fewer chats for its folder rows.
     val weak = !com.tmplayer.ui.components.isTouch()

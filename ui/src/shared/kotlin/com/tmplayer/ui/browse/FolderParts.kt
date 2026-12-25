@@ -147,6 +147,23 @@ fun FolderHidden(settings: SettingsStore, folderId: Int, title: String, toast: A
 /** The added folders Home has found no video in, for Edit Home, which reads none itself. */
 object HomeEmptyFolders {
     var ids by mutableStateOf(emptySet<Int>())
+
+    /**
+     * The folders of [added] that are known empty: chats read and none to show, or all of them read
+     * to the end with no video. [chatsRead] false is a start before the chat list is in, and a read
+     * the limits cut short found nothing yet: neither is "No videos yet".
+     */
+    fun of(
+        added: Collection<Int>,
+        chatsRead: Boolean,
+        members: (Int) -> List<Long>?,
+        shown: (Int) -> List<Long>,
+        read: (Int) -> com.tmplayer.data.HomeRows.FolderRead?,
+    ): Set<Int> = added.filterTo(HashSet()) { id ->
+        val videos = read(id)
+        (chatsRead && members(id) != null && shown(id).isEmpty()) ||
+            (videos?.loaded == true && videos.complete && videos.videos.isEmpty())
+    }
 }
 
 /** The mark beside a folder row's heading on Home; nothing for a folder Telegram does not list. */
