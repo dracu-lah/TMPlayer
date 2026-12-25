@@ -40,8 +40,16 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** What a report is about: a chat, or the [messageIds] (its videos) in it. */
-class ReportTarget(val chatId: Long, val messageIds: LongArray = LongArray(0))
+/**
+ * What a report is about: a chat, or the [messageIds] (its videos) in it. Equal by what it names, so
+ * a caller that builds it again while the sheet is open neither restarts the report nor says it twice.
+ */
+class ReportTarget(val chatId: Long, val messageIds: LongArray = LongArray(0)) {
+    override fun equals(other: Any?): Boolean =
+        other is ReportTarget && other.chatId == chatId && other.messageIds.contentEquals(messageIds)
+
+    override fun hashCode(): Int = 31 * chatId.hashCode() + messageIds.contentHashCode()
+}
 
 /** The step of a report the sheet shows. */
 sealed interface ReportStep {

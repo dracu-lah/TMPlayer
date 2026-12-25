@@ -290,8 +290,8 @@ class VersionFooterTvMenuTest {
         open()
         val footer = rule.onNodeWithTag(VERSION_MARK_TAG, useUnmergedTree = true)
         footer.assertExists()
-        // The sheet opens on its first row: Favourites, History, Watch later, Settings, the account row, then the version.
-        for (id in listOf("favourites", "history", "watch-later", "settings", "switch")) {
+        // The sheet opens on its first row: Favourites, History, Watch later, Settings, Your lists, the account row, then the version.
+        for (id in listOf("favourites", "history", "watch-later", "settings", "lists", "switch")) {
             rule.onNodeWithTag("tv-account-row-$id").performKeyInput { pressKey(Key.DirectionDown) }
             rule.waitForIdle()
         }

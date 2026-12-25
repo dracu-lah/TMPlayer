@@ -348,9 +348,12 @@ class TvRowFocusTest {
     private fun boundsDp(v: View): Rect {
         val at = IntArray(2).also { v.getLocationInWindow(it) }
         val d = v.resources.displayMetrics.density
+        // Media3's time bar draws its track half a dragged dot in from each end of the view, and the
+        // television's view is that much wider so the track begins on the title's margin.
+        val end = if (v is androidx.media3.ui.TimeBar) v.resources.getDimensionPixelSize(R.dimen.player_scrubber_dragged) / 2 else 0
         return Rect(
-            (at[0] / d).toInt(), (at[1] / d).toInt(),
-            Math.ceil(((at[0] + v.width) / d).toDouble()).toInt(), Math.ceil(((at[1] + v.height) / d).toDouble()).toInt(),
+            ((at[0] + end) / d).toInt(), (at[1] / d).toInt(),
+            Math.ceil(((at[0] + v.width - end) / d).toDouble()).toInt(), Math.ceil(((at[1] + v.height) / d).toDouble()).toInt(),
         )
     }
 
