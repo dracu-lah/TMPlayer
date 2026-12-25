@@ -137,6 +137,8 @@ fun main(args: Array<String>) {
             crashLoop.clean()
         }, "crash-loop-clean").apply { isDaemon = true }.start()
     }
+    // Windows 11 dynamic refresh, before the first window; off unless switched on (WindowsRefresh).
+    val _ = runCatching { com.tmplayer.desktop.os.WindowsRefresh.optOut() }
     // Until the window is up, an error ends the launch out loud instead of leaving a process with
     // no window that holds the single instance lock (see StartupFailure).
     StartupFailure.install()
@@ -442,6 +444,7 @@ fun main(args: Array<String>) {
                         com.tmplayer.desktop.player.PlayerKeyRoute.textInput = { false }
                     }
                 }
+                DisposableEffect(window) { onDispose(com.tmplayer.desktop.os.WindowsRefresh.follow(window)) }
                 val chrome = remember(window) {
                     if (!chromeMode.inApp) {
                         null
