@@ -294,12 +294,31 @@ object SplitPieces {
     /**
      * Whether [a] and [b] carry one cut name and are not surely one file: two parts of a set, or
      * two episodes whose numbers were cut off. They are never numbered by their place in the chat,
-     * and never folded as copies: a full part's size or two unlike sizes say they may differ.
+     * and never folded as copies.
+     *
+     * One cut name is also the usual shape of two releases of one video ("... 720p x264" and
+     * "... 720p x265" cut alike), so the name and the sizes are not enough: something has to say
+     * parts or episodes. The sizes of a raw cut ([rawCutSizes]), an archive's extension, a name
+     * that reads as a show or one with no year. Past [CLIPPED_NAME] characters of stem only the
+     * sizes count: Telegram cannot have cut that name, it came whole from the caption.
      */
-    fun cutTwins(a: MediaItem, b: MediaItem): Boolean =
-        a.sizeBytes > 0 && b.sizeBytes > 0 && (a.durationSec <= 0 || b.durationSec <= 0) &&
-            (a.sizeBytes != b.sizeBytes || BARE_LIMITS.any { a.sizeBytes in it }) &&
-            MediaText.looksCut(a.fileName) && a.fileName.equals(b.fileName, ignoreCase = true)
+    fun cutTwins(a: MediaItem, b: MediaItem): Boolean {
+        if (a.sizeBytes <= 0 || b.sizeBytes <= 0 || (a.durationSec > 0 && b.durationSec > 0)) return false
+        if (a.sizeBytes == b.sizeBytes && BARE_LIMITS.none { a.sizeBytes in it }) return false
+        if (!MediaText.looksCut(a.fileName) || !a.fileName.equals(b.fileName, ignoreCase = true)) return false
+        if (rawCutSizes(a, b)) return true
+        val name = a.fileName.trim()
+        if (name.lastIndexOf('.') > CLIPPED_NAME) return false
+        return name.substringAfterLast('.').lowercase() !in MediaText.VIDEO_EXTENSIONS ||
+            listOf(a, b).any { it.parsedName.isSeries || it.parsedName.year == null }
+    }
+
+    /** The older file is a full part of an upload limit and the newer one is no larger. */
+    private fun rawCutSizes(a: MediaItem, b: MediaItem): Boolean {
+        val older = if (a.messageId <= b.messageId) a else b
+        val newer = if (older === a) b else a
+        return newer.sizeBytes <= older.sizeBytes && BARE_LIMITS.any { older.sizeBytes in it }
+    }
 
     /** [lookUpCut] gives up, joining nothing, after this long. */
     private const val CUT_LOOKUP_MS = 30_000L
