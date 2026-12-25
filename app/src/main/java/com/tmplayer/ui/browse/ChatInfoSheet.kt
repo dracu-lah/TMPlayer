@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.TmButtonGlyph
 import com.tmplayer.ui.theme.DOT_SEPARATOR
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -136,7 +137,10 @@ private fun ChatInfoFailed(load: ChatInfoLoad) {
     if (!load.failed) return
     val s = LocalStrings.current
     Text(s.chatsInfoFailed, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, textAlign = TextAlign.Center)
-    com.tmplayer.ui.components.TmButton(onClick = load.retry) { Text(s.commonTryAgain) }
+    com.tmplayer.ui.components.TmButton(onClick = load.retry) {
+        TmButtonGlyph(TmIcons.Refresh)
+        Text(s.commonTryAgain)
+    }
 }
 
 @Composable

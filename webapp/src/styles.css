@@ -341,6 +341,7 @@ button.primary, a.button.primary {
   transition: transform var(--fade-in) var(--settle), opacity var(--fade-in) var(--settle);
 }
 a.button.primary { display: inline-flex; align-items: center; text-decoration: none; }
+button.primary:has(> svg) { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 button.primary:disabled { opacity: .5; cursor: default; }
 button.link { background: none; border: 0; color: var(--accent); padding: 8px 0; }
 a.link { color: var(--accent); text-decoration: none; display: inline-block; padding: 8px 0; }

@@ -28,9 +28,11 @@ import com.tmplayer.data.LibraryResult
 import com.tmplayer.data.MediaItem
 import com.tmplayer.online.KnownMedia
 import com.tmplayer.online.OnlineMetadata
+import com.tmplayer.ui.components.ButtonGlyph
 import com.tmplayer.ui.components.PressOutlinedButton
 import com.tmplayer.ui.components.WideTitleCard
 import com.tmplayer.ui.i18n.LocalStrings
+import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Space
 import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.launch
@@ -163,6 +165,7 @@ fun LazyListScope.libraryChipsItem(view: LibraryView, firstChip: FocusRequester?
             Row(Modifier.fillMaxWidth().padding(horizontal = Space.X4), verticalAlignment = Alignment.CenterVertically) {
                 Text(s.libraryHeading, style = MaterialTheme.typography.titleSmall, color = Tone.text, modifier = Modifier.weight(1f))
                 PressOutlinedButton(onClick = { scope.launch { browse.pickOne(view.seen, false) } }, modifier = Modifier.testTag("library-pick")) {
+                    ButtonGlyph(TmIcons.Dice)
                     Text(s.libraryPick)
                 }
             }
@@ -181,7 +184,10 @@ fun LazyListScope.libraryResultItems(view: LibraryView, columns: Int, onOpen: (M
             val s = LocalStrings.current
             androidx.compose.foundation.layout.Column(Modifier.padding(Space.X4), verticalArrangement = Arrangement.spacedBy(Space.X2)) {
                 Text(s.libraryNone, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
-                PressOutlinedButton(onClick = { browse.back() }) { Text(s.searchClearFilters) }
+                PressOutlinedButton(onClick = { browse.back() }) {
+                    ButtonGlyph(TmIcons.Close)
+                    Text(s.searchClearFilters)
+                }
             }
         }
     }

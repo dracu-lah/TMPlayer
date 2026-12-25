@@ -2,6 +2,8 @@ package com.tmplayer.desktop.ui
 
 import com.tmplayer.ui.browse.HistoryTab
 import com.tmplayer.ui.browse.rememberRecordItem
+import com.tmplayer.ui.components.ButtonGlyph
+import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.online.OnlineArt
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.layout.Arrangement
@@ -136,10 +138,19 @@ fun WatchedPage(state: ShellState, tabs: @Composable () -> Unit = {}) {
             HistoryTab.Watched.blurb,
             actions = {
                 // The named lists (HX43), beside History's own lists.
-                PressOutlinedButton(onClick = { state.openLists() }) { Text(s.listsOpen) }
+                PressOutlinedButton(onClick = { state.openLists() }) {
+                    ButtonGlyph(TmIcons.List)
+                    Text(s.listsOpen)
+                }
                 if (!records.isNullOrEmpty()) {
-                    if (!selection.active) PressOutlinedButton(onClick = { selection.start() }) { Text(s.browseSelect) }
-                    PressOutlinedButton(onClick = clearAll) { Text(s.browseClearHistory) }
+                    if (!selection.active) PressOutlinedButton(onClick = { selection.start() }) {
+                        ButtonGlyph(TmIcons.Checklist)
+                        Text(s.browseSelect)
+                    }
+                    PressOutlinedButton(onClick = clearAll) {
+                        ButtonGlyph(TmIcons.Delete)
+                        Text(s.browseClearHistory)
+                    }
                 }
             },
         )
@@ -287,10 +298,19 @@ fun WatchLaterPage(state: ShellState, tabs: @Composable () -> Unit = {}) {
             HistoryTab.WatchLater.blurb,
             actions = {
                 // The named lists (HX43), beside History's own lists.
-                PressOutlinedButton(onClick = { state.openLists() }) { Text(s.listsOpen) }
+                PressOutlinedButton(onClick = { state.openLists() }) {
+                    ButtonGlyph(TmIcons.List)
+                    Text(s.listsOpen)
+                }
                 if (!records.isNullOrEmpty()) {
-                    if (!selection.active) PressOutlinedButton(onClick = { selection.start() }) { Text(s.browseSelect) }
-                    PressOutlinedButton(onClick = clearAll) { Text(s.browseClearWatchLater) }
+                    if (!selection.active) PressOutlinedButton(onClick = { selection.start() }) {
+                        ButtonGlyph(TmIcons.Checklist)
+                        Text(s.browseSelect)
+                    }
+                    PressOutlinedButton(onClick = clearAll) {
+                        ButtonGlyph(TmIcons.Delete)
+                        Text(s.browseClearWatchLater)
+                    }
                 }
             },
         )

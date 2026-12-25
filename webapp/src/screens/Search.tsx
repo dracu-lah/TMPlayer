@@ -2,7 +2,7 @@ import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Sh
 import { A, useNavigate, useSearchParams } from '@solidjs/router'
 import { errorText } from '../tg/rpc'
 import { onBackOnline } from '../net'
-import { Cancel01Icon, Search01Icon } from '@hugeicons/core-free-icons'
+import { Cancel01Icon, Search01Icon, UserAdd01Icon } from '@hugeicons/core-free-icons'
 import { t } from '../i18n'
 import { clearSearches, forgetSearch, noteSearch, recentSearches } from '../store'
 import { locked } from '../accounts'
@@ -158,7 +158,7 @@ export function Search() {
                 <Show when={noMatch()}>
                     <EmptyState icon={Search01Icon} title={t(offerOthers() ? 'search.none_in_added' : 'search.none_in_chats', { query: params.q!.trim() })} detail={offerOthers() ? [t('search.none_detail'), t('search.none_added')] : t('search.none_detail')}>
                         <button class="primary" type="button" onClick={clear}>{t('browse.clear_search')}</button>
-                        <A class="outline-button" href="/added-chats">{t('picker.add_more')}</A>
+                        <A class="outline-button" href="/added-chats"><Icon icon={UserAdd01Icon} size={18} />{t('picker.add_more')}</A>
                         {/* "or search your other chats this once" only while that is still on offer, never after it ran. */}
                         <Show when={offerOthers()}>
                             <button class="outline-button" type="button" onClick={() => setEveryChatFor(params.q!.trim())}>{t('search.other_chats')}</button>

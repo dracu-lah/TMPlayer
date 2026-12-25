@@ -30,9 +30,11 @@ import com.tmplayer.data.ChatRepository
 import com.tmplayer.data.ChatSummary
 import com.tmplayer.desktop.os.OpenExternal
 import com.tmplayer.i18n.L
+import com.tmplayer.ui.components.ButtonGlyph
 import com.tmplayer.ui.components.rememberToast
 import com.tmplayer.ui.components.PressOutlinedButton
 import com.tmplayer.ui.i18n.LocalStrings
+import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Tone
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
@@ -72,7 +74,10 @@ internal fun ChatInfoPanel(chat: ChatSummary, onDismiss: () -> Unit) {
             // Could not be loaded: said, with Try again, so a failure does not pass for a wait.
             if (load.failed) {
                 Text(s.chatsInfoFailed, style = MaterialTheme.typography.bodyMedium, color = Tone.muted, textAlign = TextAlign.Center)
-                PressOutlinedButton(onClick = load.retry) { Text(s.commonTryAgain) }
+                PressOutlinedButton(onClick = load.retry) {
+                    ButtonGlyph(TmIcons.Refresh)
+                    Text(s.commonTryAgain)
+                }
             }
             shown?.username?.let { username ->
                 Text(
