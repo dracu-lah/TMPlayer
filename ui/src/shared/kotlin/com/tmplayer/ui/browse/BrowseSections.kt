@@ -470,3 +470,28 @@ fun emptyTabNext(
     tab.isChats && filter == ChatFilter.All -> EmptyTabNext.None
     else -> EmptyTabNext.GoToChats
 }
+
+/** Why an empty chat tab cannot be believed yet: the next chats are being read, or some did not load. */
+enum class EmptyTabUnsure { Loading, Short }
+
+/**
+ * Null where the tab's own empty words are an answer. Only the tabs that fill from the chats ask: a
+ * search, History and a folder say their own.
+ */
+fun emptyTabUnsure(
+    tab: BrowseSection,
+    query: String,
+    filter: ChatFilter,
+    history: HistoryTab?,
+    folderRead: FolderRead?,
+    paging: ChatPaging,
+): EmptyTabUnsure? {
+    val fromChats = (tab.isChats && filter != ChatFilter.All) ||
+        tab == BrowseSection.of(BrowseTab.Favorites) || tab == BrowseSection.of(BrowseTab.Saved)
+    return when {
+        !fromChats || query.isNotBlank() || history != null || folderRead != null -> null
+        paging.loading -> EmptyTabUnsure.Loading
+        paging.partial || paging.failure != null -> EmptyTabUnsure.Short
+        else -> null
+    }
+}
