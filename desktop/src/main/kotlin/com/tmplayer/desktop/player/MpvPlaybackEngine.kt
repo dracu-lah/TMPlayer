@@ -303,6 +303,9 @@ class MpvPlaybackEngine internal constructor(
     /** Native handle calls from the UI thread's callers run here, in order, off the EDT. */
     private val mpvQueue = MpvCommandQueue(onFailure = { Logger.w("MpvPlaybackEngine", "mpv command failed", it) })
 
+    /** What the open video did, logged once when it closes. */
+    private val meter = PlaybackMeter()
+
     val player: MpvMediampPlayer
 
     private val handle: MPVHandle get() = player.impl as MPVHandle
@@ -443,8 +446,41 @@ class MpvPlaybackEngine internal constructor(
                 delay(POLL_MS)
                 if (closed || !_state.value.opened) continue
                 val _ = runCatching { poll(tick++) }
+                val _ = runCatching { measure() }
             }
         }
+        watchStalls()
+    }
+
+    private fun measure() {
+        val seen = PlaybackMeter.Screen(
+            renderer = com.tmplayer.desktop.os.RenderCheck.api,
+            surface = if (meter.wantsSurface()) RenderInfo.surface(player) else null,
+            card = com.tmplayer.desktop.os.RenderCheck.card,
+            displayHz = com.tmplayer.desktop.os.RenderCheck.displayHz(),
+        )
+        meter.sample(MpvProps(handle), _state.value.playing, handle.bool("paused-for-cache") == true, seen)
+    }
+
+    /** While a video plays, how long the event thread, which shows each frame, takes to answer a ping. */
+    private fun watchStalls() {
+        scope.launch {
+            val waiting = AtomicBoolean(false)
+            while (isActive) {
+                delay(STALL_PING_MS)
+                if (closed || !_state.value.opened || !_state.value.playing) continue
+                if (!waiting.compareAndSet(false, true)) continue
+                val posted = System.nanoTime()
+                java.awt.EventQueue.invokeLater {
+                    meter.stall((System.nanoTime() - posted) / 1_000_000)
+                    waiting.set(false)
+                }
+            }
+        }
+    }
+
+    private fun logPlayback() {
+        val _ = runCatching { meter.take()?.let { Logger.i(TAG, it) } }
     }
 
     private fun poll(tick: Int) {
@@ -683,6 +719,8 @@ class MpvPlaybackEngine internal constructor(
             buffering = true,
             stereo = stereo,
         )
+        // After the state says nothing is open, so the poll cannot feed the old video back in.
+        logPlayback()
         _tracks.value = emptyList()
         // Track ids start again with each file, so the last file's ASS margins are settled again.
         assMarginsTrack = ASS_UNSETTLED
@@ -820,6 +858,7 @@ class MpvPlaybackEngine internal constructor(
         // mediamp puts its position back to zero on the way out; the state keeps where it was.
         seekTarget = null
         _state.update { it.copy(playing = false, opened = false, buffering = false, seekPending = false) }
+        logPlayback()
         onEdtAfterQueue { player.stopPlayback() }
     }
 
@@ -1047,7 +1086,13 @@ class MpvPlaybackEngine internal constructor(
     }
 
     override fun stutterFacts(appVersion: String): com.tmplayer.data.StutterReport.Facts? =
-        if (!_state.value.opened) null else runCatching { DesktopStutter.facts(MpvProps(handle), appVersion) }.getOrNull()
+        if (!_state.value.opened) {
+            null
+        } else {
+            // Report stutter's log carries the same numbers as the line at the close.
+            meter.line()?.let { Logger.i(TAG, "Report stutter: $it") }
+            runCatching { DesktopStutter.facts(MpvProps(handle), appVersion) }.getOrNull()
+        }
 
     override fun setDownmix(stereo: Boolean) {
         val _ = runCatching { handle.setPropertyString("audio-channels", if (stereo) "stereo" else "auto-safe") }
@@ -1428,6 +1473,7 @@ class MpvPlaybackEngine internal constructor(
         aspect.scale(VideoScale.Fit)
         _tracks.value = emptyList()
         _state.value = PlaybackStatus()
+        logPlayback()
         val h = handle
         resetNativeForReuse(
             object : MpvResetOps {
@@ -1456,6 +1502,7 @@ class MpvPlaybackEngine internal constructor(
         if (!destroyed.compareAndSet(false, true)) return
         inUse.set(false)
         closed = true
+        logPlayback()
         scope.cancel()
         val shader = stereoShaderFile
         stereoShaderFile = null
@@ -1609,6 +1656,7 @@ class MpvPlaybackEngine internal constructor(
 
         const val TAG = "MpvPlaybackEngine"
         const val POLL_MS = 250L
+        const val STALL_PING_MS = 100L
         const val TRACK_POLL_EVERY = 8
 
         /** [assMarginsTrack] before the tracks of a new file are settled. */
