@@ -9,12 +9,38 @@
    always works, and this script swaps in the file itself once it has read the
    release list. */
 
-/* The Christmas hat on the logo, Dec 1 to Jan 6. The hat is its own file (/seasonal/xmas-hat.svg) laid over the
-   normal mark by CSS (.xmas-hat), so the logo files never change and nothing is regenerated each year. */
-(function () {
+/* What the site wears, by the reader's own date. The first entry whose days hold today wins, so a
+   short event inside a longer one goes above it, and none, which has no days, is what is left. from
+   and to are [month, day], both included, and may cross the year's end. script is loaded only while
+   its event runs. ?event=<name> shows any of them on any day. */
+var tmEvents = [
+  { name: 'christmas', from: [12, 1], to: [1, 6], hat: '/seasonal/xmas-hat.svg', script: '/snow.js' },
+  { name: 'none' }
+];
+var tmEvent = (function () {
   var now = new Date();
-  var month = now.getMonth() + 1;
-  if (!(month === 12 || (month === 1 && now.getDate() <= 6))) { return; }
+  var today = (now.getMonth() + 1) * 100 + now.getDate();
+  var asked = (/[?&]event=(\w+)/.exec(location.search) || [])[1];
+  function runs(event) {
+    if (!event.from) { return true; }
+    var from = event.from[0] * 100 + event.from[1];
+    var to = event.to[0] * 100 + event.to[1];
+    return from <= to ? today >= from && today <= to : today >= from || today <= to;
+  }
+  return tmEvents.filter(function (event) { return event.name === asked; })[0] || tmEvents.filter(runs)[0];
+})();
+if (tmEvent.script) {
+  (function () {
+    var script = document.createElement('script');
+    script.src = tmEvent.script;
+    document.body.appendChild(script);
+  })();
+}
+
+/* The event's hat on the logo. The hat is its own file laid over the normal mark by CSS (.xmas-hat),
+   so the logo files never change and nothing is regenerated each year. */
+(function () {
+  if (!tmEvent.hat) { return; }
   function wear() {
     Array.prototype.forEach.call(document.querySelectorAll('.brand-mark, .footer-brand svg'), function (mark) {
       if (mark.parentNode.classList.contains('mark-wrap')) { return; }
@@ -24,7 +50,7 @@
       wrap.appendChild(mark);
       var hat = document.createElement('img');
       hat.className = 'xmas-hat';
-      hat.src = '/seasonal/xmas-hat.svg';
+      hat.src = tmEvent.hat;
       hat.alt = '';
       hat.setAttribute('aria-hidden', 'true');
       wrap.appendChild(hat);
