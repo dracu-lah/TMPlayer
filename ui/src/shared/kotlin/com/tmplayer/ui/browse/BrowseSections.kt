@@ -471,8 +471,11 @@ fun emptyTabNext(
     else -> EmptyTabNext.GoToChats
 }
 
-/** Why an empty chat tab cannot be believed yet: the next chats are being read, or some did not load. */
-enum class EmptyTabUnsure { Loading, Short }
+/**
+ * Why an empty chat tab cannot be believed yet: the next chats are being read, some did not load,
+ * or under Unread and Archived the older chats were never read.
+ */
+enum class EmptyTabUnsure { Loading, Short, Older }
 
 /**
  * Null where the tab's own empty words are an answer. Only the tabs that fill from the chats ask: a
@@ -492,6 +495,7 @@ fun emptyTabUnsure(
         !fromChats || query.isNotBlank() || history != null || folderRead != null -> null
         paging.loading -> EmptyTabUnsure.Loading
         paging.partial || paging.failure != null -> EmptyTabUnsure.Short
+        paging.more && tab.isChats && (filter == ChatFilter.Unread || filter == ChatFilter.Archived) -> EmptyTabUnsure.Older
         else -> null
     }
 }

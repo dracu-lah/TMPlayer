@@ -65,4 +65,14 @@ class EmptyTabNextTest {
         assertEquals(null, emptyTabUnsure(tab(BrowseTab.Favorites), "zebra", ChatFilter.All, null, null, short))
         assertEquals(null, emptyTabUnsure(tab(BrowseTab.History), "", ChatFilter.All, HistoryTab.Watched, null, short))
     }
+
+    @Test
+    fun `unread and archived say nothing final while older chats were never read`() {
+        val older = ChatPaging(more = true)
+        fun unsure(filter: ChatFilter) = emptyTabUnsure(tab(BrowseTab.Chats), "", filter, null, null, older)
+        assertEquals(EmptyTabUnsure.Older, unsure(ChatFilter.Unread))
+        assertEquals(EmptyTabUnsure.Older, unsure(ChatFilter.Archived))
+        assertEquals(null, unsure(ChatFilter.Channels))
+        assertEquals(null, emptyTabUnsure(tab(BrowseTab.Favorites), "", ChatFilter.All, null, null, older))
+    }
 }

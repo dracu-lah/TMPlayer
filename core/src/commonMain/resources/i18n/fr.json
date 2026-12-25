@@ -253,6 +253,7 @@
     "empty_favourites_touch": "Aucun favori pour l'instant. Appuyez longuement sur une discussion pour l'ajouter ici.",
     "empty_folder": "Rien dans ce dossier pour l'instant. Les dossiers se modifient dans Telegram, sur votre téléphone.",
     "empty_no_match": "Rien ne correspond à « {query} ».",
+    "empty_older": "Rien dans les discussions lues jusqu'ici. Les discussions plus anciennes n'ont pas encore été lues.",
     "empty_other": "Rien ici pour l'instant.",
     "empty_saved": "Les Messages enregistrés sont vides. Transférez une vidéo à vous-même dans Telegram et elle apparaîtra ici.",
     "empty_unread": "Rien de non lu. Vous êtes à jour.",

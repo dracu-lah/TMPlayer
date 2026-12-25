@@ -253,6 +253,7 @@
     "empty_favourites_touch": "Aún no hay favoritos. Mantén presionado un chat para agregarlo aquí.",
     "empty_folder": "Esta carpeta está vacía. Las carpetas se editan en Telegram, en tu teléfono.",
     "empty_no_match": "Nada coincide con “{query}”.",
+    "empty_older": "Nada en los chats leídos hasta ahora. Los chats más antiguos aún no se han leído.",
     "empty_other": "Aún no hay nada aquí.",
     "empty_saved": "Mensajes guardados está vacío. Reenvíate un video en Telegram y aparecerá aquí.",
     "empty_unread": "No hay nada sin leer. Estás al día.",

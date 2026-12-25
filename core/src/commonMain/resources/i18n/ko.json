@@ -253,6 +253,7 @@
     "empty_favourites_touch": "아직 즐겨찾기가 없어요. 채팅을 길게 누르면 여기에 추가돼요.",
     "empty_folder": "이 폴더는 아직 비어 있어요. 폴더는 휴대폰의 Telegram에서 편집해요.",
     "empty_no_match": "“{query}”와 일치하는 항목이 없어요.",
+    "empty_older": "지금까지 읽은 채팅에는 없습니다. 이전 채팅은 아직 읽지 않았습니다.",
     "empty_other": "아직 아무것도 없어요.",
     "empty_saved": "저장한 메시지가 비어 있어요. Telegram에서 영상을 나에게 전달하면 여기에 나타나요.",
     "empty_unread": "읽지 않은 항목이 없어요. 모두 확인했어요.",

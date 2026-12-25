@@ -253,6 +253,7 @@
     "empty_favourites_touch": "Henüz favori yok. Buraya eklemek için herhangi bir sohbete basılı tut.",
     "empty_folder": "Bu klasörde henüz bir şey yok. Klasörler Telegram'da, telefonundan düzenlenir.",
     "empty_no_match": "“{query}” ile eşleşen bir şey yok.",
+    "empty_older": "Şimdiye kadar okunan sohbetlerde yok. Daha eski sohbetler henüz okunmadı.",
     "empty_other": "Burada henüz bir şey yok.",
     "empty_saved": "Kayıtlı Mesajlar boş. Telegram'da bir videoyu kendine ilet, burada görünsün.",
     "empty_unread": "Okunmamış bir şey yok. Her şey güncel.",

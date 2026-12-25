@@ -3935,6 +3935,8 @@ private fun EmptyTab(
             return BigEmpty(s.browseLoadingChats, icon = emptyTabIcon(tab, query, filter, history), takeFocus = false)
         com.tmplayer.ui.browse.EmptyTabUnsure.Short ->
             return BigEmpty(s.chatsSomeNotLoaded, icon = emptyTabIcon(tab, query, filter, history), takeFocus = takeFocus, actionLabel = s.commonTryAgain, onAction = onMoreChats)
+        com.tmplayer.ui.browse.EmptyTabUnsure.Older ->
+            return BigEmpty(s.browseEmptyOlder, icon = emptyTabIcon(tab, query, filter, history), takeFocus = takeFocus, actionLabel = s.browseMoreChats, onAction = onMoreChats)
         null -> Unit
     }
     // Each empty tab says what to do about it, in its own words.

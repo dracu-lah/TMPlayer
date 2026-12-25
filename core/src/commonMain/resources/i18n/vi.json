@@ -253,6 +253,7 @@
     "empty_favourites_touch": "Chưa có mục yêu thích. Nhấn giữ một cuộc trò chuyện bất kỳ để thêm vào đây.",
     "empty_folder": "Thư mục này chưa có gì. Thư mục được chỉnh sửa trong Telegram, trên điện thoại của bạn.",
     "empty_no_match": "Không có kết quả cho “{query}”.",
+    "empty_older": "Chưa có trong các cuộc trò chuyện đã đọc. Các cuộc trò chuyện cũ hơn chưa được đọc.",
     "empty_other": "Chưa có gì ở đây.",
     "empty_saved": "Tin nhắn đã lưu đang trống. Hãy chuyển tiếp một video cho chính bạn trong Telegram và nó sẽ hiện ở đây.",
     "empty_unread": "Không có gì chưa đọc. Bạn đã xem hết rồi.",

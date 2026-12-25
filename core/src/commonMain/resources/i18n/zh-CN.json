@@ -253,6 +253,7 @@
     "empty_favourites_touch": "还没有收藏。长按任意聊天即可添加到这里。",
     "empty_folder": "此文件夹里还没有内容。文件夹请在手机上的 Telegram 中编辑。",
     "empty_no_match": "没有与“{query}”匹配的内容。",
+    "empty_older": "目前读取到的聊天中没有。更早的聊天尚未读取。",
     "empty_other": "这里还没有内容。",
     "empty_saved": "“已保存的消息”是空的。在 Telegram 中把视频转发给自己，它就会出现在这里。",
     "empty_unread": "没有未读内容。你已全部看完。",
