@@ -36,7 +36,9 @@ import kotlinx.coroutines.launch
 class GlideMark {
     private var row: LayoutCoordinates? = null
     private var item: LayoutCoordinates? = null
-    private var owner: Any? = null
+    /** Which item reports [target]. */
+    internal var owner: Any? = null
+        private set
 
     /** The chosen item's bounds within the row, or null while none is chosen. */
     var target by mutableStateOf<Rect?>(null)
@@ -80,17 +82,22 @@ fun Modifier.glideSlot(mark: GlideMark?, selected: Boolean): Modifier {
 
 /**
  * On the row the choices stand in (inside whatever scrolls, so the mark scrolls with them): draws
- * [mark] with [draw], behind the row, or over it with [over].
+ * [mark] with [draw], behind the row, or over it with [over]. [followScroll] is for a list that
+ * scrolls under the row's own node: the chosen item moving is then a scroll, and the mark keeps up
+ * with it instead of gliding after it.
  */
 @Composable
-fun Modifier.glideMark(mark: GlideMark, over: Boolean = false, draw: DrawScope.(rect: Rect, alpha: Float) -> Unit): Modifier {
+fun Modifier.glideMark(mark: GlideMark, over: Boolean = false, followScroll: Boolean = false, draw: DrawScope.(rect: Rect, alpha: Float) -> Unit): Modifier {
     val motion = rememberMotion()
     val x = remember { Animatable(0f) }
     val width = remember { Animatable(0f) }
+    // A list's choices stand one under another: down as well as across.
+    val y = remember { Animatable(0f) }
+    val height = remember { Animatable(0f) }
     val shown = remember { Animatable(0f) }
-    var at by remember { mutableStateOf(Rect.Zero) }
     LaunchedEffect(mark, motion) {
         var placed = false
+        var last: Any? = null
         val fade = Motion.enter<Float>(Motion.Role.Fade, motion)
         snapshotFlow { mark.target }.collectLatest { rect ->
             if (rect == null) {
@@ -101,18 +108,23 @@ fun Modifier.glideMark(mark: GlideMark, over: Boolean = false, draw: DrawScope.(
                 shown.animateTo(0f, fade)
                 return@collectLatest
             }
-            at = rect
-            if (!placed || motion != Effects.Full) {
+            val scrolled = followScroll && last === mark.owner
+            last = mark.owner
+            if (!placed || scrolled || motion != Effects.Full) {
                 // The first choice (or any, with less motion): the mark is simply there.
                 placed = true
                 if (motion == Effects.Subtle) shown.snapTo(0f)
                 x.snapTo(rect.left)
                 width.snapTo(rect.width)
+                y.snapTo(rect.top)
+                height.snapTo(rect.height)
                 shown.animateTo(1f, fade)
             } else {
                 coroutineScope {
                     launch { x.animateTo(rect.left, Motion.highlight(motion)) }
                     launch { width.animateTo(rect.width, Motion.highlight(motion)) }
+                    launch { y.animateTo(rect.top, Motion.highlight(motion)) }
+                    launch { height.animateTo(rect.height, Motion.highlight(motion)) }
                     launch { shown.animateTo(1f, fade) }
                 }
             }
@@ -122,7 +134,7 @@ fun Modifier.glideMark(mark: GlideMark, over: Boolean = false, draw: DrawScope.(
         .drawWithContent {
             if (over) drawContent()
             val alpha = shown.value
-            if (alpha > 0f && width.value > 0f) draw(Rect(x.value, at.top, x.value + width.value, at.bottom), alpha)
+            if (alpha > 0f && width.value > 0f) draw(Rect(x.value, y.value, x.value + width.value, y.value + height.value), alpha)
             if (!over) drawContent()
         }
 }

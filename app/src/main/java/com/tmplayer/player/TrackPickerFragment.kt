@@ -1,5 +1,8 @@
 package com.tmplayer.player
 
+import com.tmplayer.ui.components.glideSegmentColors
+import com.tmplayer.ui.components.glideSegments
+import com.tmplayer.ui.components.glideSlot
 import com.tmplayer.ui.theme.DOT_SEPARATOR
 import com.tmplayer.ui.components.tvPressScale
 import com.tmplayer.ui.components.pressScale
@@ -1219,13 +1222,16 @@ class TrackPickerFragment : Fragment() {
     private fun Segments(labels: List<String>, selected: Int, onPick: (Int) -> Unit) {
         val segmentTick = com.tmplayer.ui.components.rememberStepTick()
         // Equal height (T5): one label that wrapped made its own box taller than its neighbours'.
+        val mark = remember { com.tmplayer.ui.components.GlideMark() }
         SingleChoiceSegmentedButtonRow(
             Modifier.fillMaxWidth().padding(horizontal = ADJUST_PAD).padding(bottom = 12.dp)
-                .height(androidx.compose.foundation.layout.IntrinsicSize.Min),
+                .height(androidx.compose.foundation.layout.IntrinsicSize.Min)
+                .glideSegments(mark),
         ) {
             labels.forEachIndexed { index, label ->
                 SegmentedButton(
-                    modifier = Modifier.fillMaxHeight(),
+                    modifier = Modifier.fillMaxHeight().glideSlot(mark, index == selected),
+                    colors = glideSegmentColors(),
                     selected = index == selected,
                     onClick = { if (index != selected) segmentTick(); onPick(index) },
                     shape = SegmentedButtonDefaults.itemShape(index, labels.size),
