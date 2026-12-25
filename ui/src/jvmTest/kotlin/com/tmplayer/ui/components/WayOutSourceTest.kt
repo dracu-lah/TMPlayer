@@ -31,8 +31,8 @@ class WayOutSourceTest {
         "TvAccountSheet.kt" to "onDismissRequest = close",
         "QrEnlarged.kt" to "contentDescription = s.commonClose",
         // Pages: a finger gets the round Back or Close, a remote has Back.
-        // Close is a PressOutlinedButton, which the list of buttons above does not name.
-        "PickCard.kt" to "Text(s.commonClose)",
+        // Close is a PickButton, which the list of buttons above does not name.
+        "PickCard.kt" to "PickButton(s.commonClose, null, onClose",
         "ListPage.kt" to "FloatingBackButton(",
         "MediaDetailSheet.kt" to "onClose = back",
         "SeriesScreens.kt" to "onBack = motion.close",

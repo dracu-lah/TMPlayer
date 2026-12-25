@@ -361,8 +361,8 @@ val androidScreensForIos = tasks.register<Sync>("androidScreensForIos") {
         exclude("com/tmplayer/ui/settings/FeedbackShotKit.kt")
         // Android's biometric prompt (androidx.biometric); iOS has a no-op of the same name in src/iosMain (WP-41).
         exclude("com/tmplayer/ui/lock/BiometricPrompter.kt")
-        // Android's system splash (SL-1); iOS has a stand-in of the same name in src/iosStandIns.
-        exclude("com/tmplayer/ui/start/StartArt.kt")
+        // Android's system splash (SL-1) and its motion (SM-1); iOS has stand-ins of the same names in src/iosStandIns.
+        exclude("com/tmplayer/ui/start/StartArt.kt", "com/tmplayer/ui/start/SplashMotion.kt")
         // Android 14's back preview (PredictiveBackHandler); iOS has a plain Back of the same name in src/iosMain (WP-44).
         exclude("com/tmplayer/ui/components/PredictivePageBack.kt")
         // Android's trailer player is a WebView (android.webkit); iOS's is a WKWebView in the Swift
