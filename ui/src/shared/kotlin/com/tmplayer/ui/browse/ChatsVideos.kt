@@ -67,7 +67,7 @@ fun FollowChatsSearch(search: GlobalSearchViewModel, query: String, filter: Chat
 }
 
 /** How many cards of the whole answer are read in search of one from the chip's chats. */
-private const val NARROWED_LOOK = 150
+const val NARROWED_LOOK = 150
 
 private fun videosPending(query: String, state: GlobalSearchState): Boolean =
     state.query != GlobalSearch.parse(query) || state.settling || state.searching || state.stillSearching

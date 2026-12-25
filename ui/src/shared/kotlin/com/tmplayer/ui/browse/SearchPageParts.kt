@@ -76,6 +76,9 @@ fun SearchFilterChips(
     folder: ChatFolderSummary? = null,
     folders: List<ChatFolderSummary> = emptyList(),
     onFolder: (Int?) -> Unit = {},
+    /** The Unread or Archived chip the search was opened from, and its cross. */
+    chip: ChatFilter? = null,
+    onClearChip: () -> Unit = {},
 ) {
     val s = LocalStrings.current
     val tick = rememberToggleTick()
@@ -98,6 +101,16 @@ fun SearchFilterChips(
                 label = { Text(s.searchClearFilters) },
                 leadingIcon = { Icon(TmIcons.Close, contentDescription = null, modifier = Modifier.size(IconSize.Small)) },
                 modifier = Modifier.testTag("search-clear-filters"),
+            )
+        }
+        chip?.let {
+            TmFilterChip(
+                selected = true,
+                onClick = { tick(false); onClearChip() },
+                label = { Text(it.label) },
+                trailingIcon = { Icon(TmIcons.Close, contentDescription = null, modifier = Modifier.size(IconSize.Small)) },
+                selectedFill = Tone.selectedFill,
+                modifier = Modifier.testTag("search-chip-${it.name}"),
             )
         }
         SearchKind.entries.forEach { kind ->

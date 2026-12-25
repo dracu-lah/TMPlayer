@@ -393,6 +393,8 @@ data class GlobalSearchState(
     val folder: ChatFolderSummary? = null,
     /** The chats the answer is kept to ([GlobalSearchViewModel.setOnlyChats]); null: all of them. */
     val onlyChats: Set<Long>? = null,
+    /** The Unread or Archived chip the search was opened from, which [onlyChats] follows; null for none. */
+    val chip: ChatFilter? = null,
     /** The title ([PosterChoice.onlineKey]) searched for by name as its card was opened; null when none is. */
     val titleChecking: String? = null,
     /** What those searches found that [groups] does not hold: it counts for the title cards alone, the list stays. */
@@ -628,6 +630,16 @@ class GlobalSearchViewModel(
         findTopics(GlobalSearch.clean(text), settle = 0, force = true)
     }
 
+    /** The Unread or Archived chip's cross: every chat's videos again. */
+    fun clearChip() {
+        if (_state.value.chip == null) return
+        if (archivedWasOff) {
+            archivedWasOff = false
+            applyFilters(_state.value.filters.copy(includeArchived = false))
+        }
+        _state.update { it.copy(chip = null, onlyChats = null) }
+    }
+
     /** Screens the answer down to [ids]' videos, asking Telegram nothing; null lifts it. */
     fun setOnlyChats(ids: Set<Long>?) {
         _state.update { if (it.onlyChats == ids) it else it.copy(onlyChats = ids) }
@@ -747,9 +759,16 @@ class GlobalSearchViewModel(
      */
     private var priorChatType: SearchChatType? = null
 
+    /** The viewer had archived chats left out before the Archived chip put them back in. */
+    private var archivedWasOff = false
+
     /** The viewer's persisted filters, without any temporary [setChatsFirst] chat-type override. */
     val persistedFilters: SearchFilters
-        get() = priorChatType?.let { _state.value.filters.copy(chatType = it) } ?: _state.value.filters
+        get() {
+            val now = _state.value.filters
+            val own = priorChatType?.let { now.copy(chatType = it) } ?: now
+            return if (archivedWasOff) own.copy(includeArchived = false) else own
+        }
 
     private var suggestJob: Job? = null
 
@@ -1139,8 +1158,11 @@ class GlobalSearchViewModel(
     }
 
     fun setFilters(filters: SearchFilters) {
+        // "Clear filters" lets the chip go too.
+        if (filters == SearchFilters()) clearChip()
         val beforePersisted = persistedFilters
         val before = _state.value
+        if (filters.includeArchived != before.filters.includeArchived) archivedWasOff = false
         if (filters.isDefault || filters.chatType != before.filters.chatType) {
             priorChatType = null
         }
@@ -1176,9 +1198,10 @@ class GlobalSearchViewModel(
      * and restores the viewer's prior [SearchFilters.chatType] without writing the temporary scope
      * to disk.
      */
-    fun setChatsFirst(chatsFirst: Boolean, chatType: SearchChatType? = null) {
+    fun setChatsFirst(chatsFirst: Boolean, chatType: SearchChatType? = null, chatFilter: ChatFilter? = null) {
         val before = _state.value
-        val nextFilters = if (chatsFirst) {
+        val chip = chatFilter?.takeIf { chatsFirst && (it == ChatFilter.Unread || it == ChatFilter.Archived) }
+        val scoped = if (chatsFirst) {
             if (priorChatType == null) priorChatType = before.filters.chatType
             if (chatType != null) before.filters.copy(chatType = chatType) else before.filters
         } else {
@@ -1186,8 +1209,16 @@ class GlobalSearchViewModel(
             priorChatType = null
             if (restored != null) before.filters.copy(chatType = restored) else before.filters
         }
-        if (before.chatsFirst == chatsFirst && nextFilters == before.filters) return
-        _state.update { it.copy(chatsFirst = chatsFirst, filters = nextFilters) }
+        // The Archived chip's chats are archived ones: a kept filter leaving them out would empty it.
+        val wasOff = archivedWasOff
+        archivedWasOff = chip == ChatFilter.Archived && (wasOff || !scoped.includeArchived)
+        val nextFilters = when {
+            archivedWasOff -> scoped.copy(includeArchived = true)
+            wasOff -> scoped.copy(includeArchived = false)
+            else -> scoped
+        }
+        if (before.chatsFirst == chatsFirst && nextFilters == before.filters && before.chip == chip) return
+        _state.update { it.copy(chatsFirst = chatsFirst, filters = nextFilters, chip = chip, onlyChats = if (chip == null) null else it.onlyChats) }
         if (nextFilters.serverSide != before.filters.serverSide && !_state.value.query.isEmpty) {
             start(_state.value.query.text, settle = 0, force = true)
         }
@@ -1519,6 +1550,7 @@ class GlobalSearchViewModel(
                 folder = folderInfo(),
                 folders = folderChoices(),
                 onlyChats = now.onlyChats,
+                chip = now.chip,
             )
             return
         }
@@ -1551,6 +1583,7 @@ class GlobalSearchViewModel(
             watching = now.watching,
             chatsFirst = now.chatsFirst,
             onlyChats = now.onlyChats,
+            chip = now.chip,
         )
         val key = keyOf(query, now.filters)
         val kept = if (folderId != null) null else cache?.peek<Answer>(key, PageQueries.SEARCH_STALE_MS)
