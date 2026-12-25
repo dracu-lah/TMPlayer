@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
@@ -12,6 +11,7 @@ import androidx.compose.ui.unit.dp
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.SeriesShelf
 import com.tmplayer.data.ShelfEntry
+import com.tmplayer.ui.browse.WholeSeries
 import com.tmplayer.ui.theme.TmMaterialTheme
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -46,19 +46,23 @@ class SeriesPageCheckAgainTest {
             WatchedStore(WatchedStore.openDataStore(dir.resolve(WatchedStore.FILE_NAME))),
             services = { error("not used by this page") },
         )
-        // Stepped by hand: the page's loader never rests, and a clock left running draws it for ever.
-        mainClock.autoAdvance = false
-        setContent {
-            TmMaterialTheme(dark = true) {
-                Box(Modifier.size(1200.dp, 1600.dp)) { SeriesPage(shell, show, rememberSeriesWatch(shell), onClose = {}) }
+        var searches = 0
+        val telegram = WholeSeries.search
+        // No answer, as when the chat cannot be searched.
+        WholeSeries.search = { _, _, _, _ -> searches++; null }
+        try {
+            setContent {
+                TmMaterialTheme(dark = true) {
+                    Box(Modifier.size(1200.dp, 900.dp)) { SeriesPage(shell, show, rememberSeriesWatch(shell), onClose = {}) }
+                }
             }
+            waitForIdle()
+            val before = searches
+            onNodeWithText("Try again").performClick()
+            waitForIdle()
+            assertEquals(before + 1, searches)
+        } finally {
+            WholeSeries.search = telegram
         }
-        mainClock.advanceTimeByFrame()
-        // No Telegram here: the search gives up once its wait for a connection has passed.
-        mainClock.advanceTimeBy(40_000, ignoreFrameDuration = true)
-        repeat(3) { mainClock.advanceTimeByFrame() }
-        onNodeWithText("Try again").performClick()
-        repeat(3) { mainClock.advanceTimeByFrame() }
-        assertEquals(1, onAllNodesWithText("Looking for more episodes", substring = true).fetchSemanticsNodes().size)
     }
 }
