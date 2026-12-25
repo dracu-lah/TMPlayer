@@ -228,6 +228,7 @@ open class Application : ContextWrapper(null) {
 class ActivityManager internal constructor() {
     val memoryClass: Int get() = (platform.Foundation.NSProcessInfo.processInfo.physicalMemory / (16uL * 1024uL * 1024uL)).toInt().coerceIn(128, 512)
     val largeMemoryClass: Int get() = memoryClass * 2
+    val isBackgroundRestricted: Boolean get() = false
     val isLowRamDevice: Boolean get() = platform.Foundation.NSProcessInfo.processInfo.physicalMemory < 3uL * 1024uL * 1024uL * 1024uL
 
     /** What memory the device has, Android's: iOS tells the device's total. */
