@@ -272,7 +272,8 @@ class SlideUpPageTest {
         // The sheet has to bring the button up past the bottom edge before a finger can reach it.
         advanceUntil("the button is on screen") { checkNotNull(stage.state).openProgress >= 0.7f }
         assertTrue(checkNotNull(stage.state).openProgress < 1f)
-        compose.onNodeWithTag("button").performClick()
+        // A tap of no length: a mouse click takes frames of its own, and the button rises out from under it.
+        compose.onNodeWithTag("button").performTouchInput { down(center); up() }
         compose.mainClock.advanceTimeByFrame()
         assertEquals("no click is lost while it rises", 1, stage.clicks)
 
@@ -295,8 +296,9 @@ class SlideUpPageTest {
             compose.runOnIdle { state.requestClose() }
             advanceUntil("closes to $share") { state.openProgress <= share }
 
-            // Caught: it stands still under the finger.
-            compose.onNodeWithTag(SLIDE_UP_PAGE_TAG).performTouchInput { down(Offset(200f, 100f)) }
+            // Caught: it stands still under the finger. Touched near the page's top edge, which is
+            // still on the screen with the sheet most of the way down.
+            compose.onNodeWithTag(SLIDE_UP_PAGE_TAG).performTouchInput { down(Offset(200f, 20f)) }
             compose.mainClock.advanceTimeByFrame()
             val held = state.openProgress
             compose.mainClock.advanceTimeBy(100L)
@@ -305,7 +307,7 @@ class SlideUpPageTest {
 
             // Pushed back up: it opens again from where it was, with no jump.
             compose.onNodeWithTag(SLIDE_UP_PAGE_TAG).performTouchInput {
-                moveTo(Offset(200f, -20f), delayMillis = 100L)
+                moveTo(Offset(200f, -100f), delayMillis = 100L)
                 up()
             }
             compose.mainClock.advanceTimeByFrame()
@@ -316,7 +318,7 @@ class SlideUpPageTest {
             // Touched and let go without a push: it goes on closing.
             compose.runOnIdle { state.requestClose() }
             advanceUntil("closes to $share") { state.openProgress <= share }
-            compose.onNodeWithTag(SLIDE_UP_PAGE_TAG).performTouchInput { down(Offset(200f, 100f)); up() }
+            compose.onNodeWithTag(SLIDE_UP_PAGE_TAG).performTouchInput { down(Offset(200f, 20f)); up() }
             advanceUntil("dismisses") { stage.dismissed == dismissedBefore + 1 }
         }
     }
