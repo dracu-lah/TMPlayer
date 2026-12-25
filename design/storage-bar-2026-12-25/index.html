@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Downloads storage bar</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:24px 16px 64px;background:#24272a;color:#f2f4f5;font:15px/1.45 Roboto,"Google Sans",system-ui,sans-serif}
+main{max-width:880px;margin:0 auto}
+h1{font-size:24px;margin:0 0 4px} h2{font-size:17px;margin:32px 0 4px} p{margin:0 0 12px;color:#c3cacf}
+.controls{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+.controls button{font:inherit;color:#f2f4f5;background:#33373a;border:0;border-radius:20px;padding:9px 16px;cursor:pointer}
+.controls button[aria-pressed=true]{background:#f2f4f5;color:#171c1f}
+.controls button:focus-visible{outline:2px solid #79d0f5;outline-offset:2px}
+.pair{display:flex;flex-wrap:wrap;gap:16px}
+.phone{width:393px;max-width:100%;padding:12px 16px;border-radius:20px;background:var(--bg);color:var(--text)}
+.dark{--bg:#000;--card:#15181b;--track:#23272a;--text:#f2f4f5;--muted:#aeb5bb;--accent:#79d0f5;--other:#4a5054;--free:#2d3134}
+.light{--bg:#f6fafd;--card:#eaeef2;--track:#dee3e7;--text:#171c1f;--muted:#40484c;--accent:#00677f;--other:#a9b2b8;--free:#d3dade}
+.card{background:var(--card);border-radius:16px;padding:4px 16px}
+.line{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.used{font-size:14px;line-height:20px;font-weight:500}.under{font-size:12px;line-height:16px;color:var(--muted)}
+.words{padding:4px 0}
+.free{min-height:48px;display:flex;align-items:center;color:var(--accent);font-weight:500;font-size:14px;white-space:nowrap;padding:0 12px}
+.bar{display:flex;gap:2px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:2px;min-width:4px;transition:flex-grow .3s}
+.bar.thin{height:8px;border-radius:4px;margin:4px 0 12px}
+.bar.thick{height:16px;border-radius:8px;margin:4px 0 12px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;padding-bottom:12px;font-size:12px;line-height:16px;color:var(--muted)}
+.legend b{display:inline-block;width:8px;height:8px;border-radius:50%;margin-inline-end:6px}
+.size{font-size:13px;color:#aeb5bb;margin-top:8px}
+</style>
+</head>
+<body><main>
+<h1>Storage bar on the Downloads card</h1>
+<p>Same words, colours and card as the app. The numbers are samples. Drawn at phone width, dark and light.</p>
+<div class="controls" id="data" role="group" aria-label="Sample"></div>
+<div id="out"></div>
+</main>
+<script>
+// Colours of the round chart in the app (SettingsHues.Storage).
+const P=[["Downloads","#9550EC"],["Unfinished downloads","#A26A1B"],["Recently played","#1A72E8"],["Leftover video files","#D33490"],["Pictures and posters","#1E847A"]];
+const S={"A few videos":{v:[1.2,.3,.9,0,.4],free:16},"Many downloads":{v:[14,1.6,2.4,.5,.6],free:6},"Only pictures":{v:[0,0,0,0,.2],free:18},"Nothing stored":{v:[0,0,0,0,0],free:18}};
+const total=64; let now="A few videos";
+const gb=n=>n<1&&n>0?Math.round(n*1000)+" MB":(+n.toFixed(1))+" GB";
+function bar(kind,d){
+  const app=d.v.reduce((a,b)=>a+b,0);
+  let seg=d.v.map((n,i)=>[n,P[i][1]]).filter(x=>x[0]>0);
+  if(kind==="thick") seg=seg.concat([[total-d.free-app,"var(--other)"],[d.free,"var(--free)"]]);
+  if(!seg.length) seg=[[1,"var(--track)"]];
+  return `<div class="bar ${kind}" aria-hidden="true">${seg.map(([n,c])=>`<i style="flex:${n} 0 0;background:${c}"></i>`).join("")}</div>`;
+}
+function legend(d){
+  const l=d.v.map((n,i)=>[n,...P[i]]).filter(x=>x[0]>0).sort((a,b)=>b[0]-a[0]);
+  return l.length?`<div class="legend">${l.map(([n,t,c])=>`<span><b style="background:${c}"></b>${t} ${gb(n)}</span>`).join("")}</div>`:"";
+}
+function card(d,extra){
+  const app=d.v.reduce((a,b)=>a+b,0),pc=app/total*100;
+  const used=app?`${gb(app)} used, ${pc<10?pc.toFixed(1):Math.round(pc)}% of storage`:"0 B";
+  return `<div class="card"><div class="line"><div class="words"><div class="used">${used}</div><div class="under">${gb(d.free)} free of ${total} GB</div></div><div class="free">Free up space</div></div>${extra}</div>`;
+}
+const V=[
+ ["Today","No bar.",()=>""],
+ ["A. The round chart, straightened (my pick)","Only what TMPlayer holds, so every colour stays readable even when that is a small part of the phone.",d=>bar("thin",d)],
+ ["B. The whole phone, like Android's Storage page","TMPlayer's parts in colour, then other apps in gray, then free space. Shows how full the phone is, but with few videos the colours are very thin.",d=>bar("thick",d)],
+ ["C. A with the names under it","Says what each colour is without opening Free up space, and is the tallest.",d=>bar("thin",d)+legend(d)],
+];
+function draw(){
+  document.getElementById("data").innerHTML=Object.keys(S).map(k=>`<button aria-pressed="${k===now}" data-k="${k}">${k}</button>`).join("");
+  const d=S[now];
+  document.getElementById("out").innerHTML=V.map(([t,p,f])=>`<section><h2>${t}</h2><p>${p}</p><div class="pair">${["dark","light"].map(m=>`<div class="phone ${m}">${card(d,f(d))}</div>`).join("")}</div><div class="size"></div></section>`).join("");
+  document.querySelectorAll("section").forEach(s=>{s.querySelector(".size").textContent=`Card height: ${Math.round(s.querySelector(".card").offsetHeight)} dp`});
+}
+document.getElementById("data").onclick=e=>{const k=e.target.dataset.k;if(k){now=k;draw();document.querySelector(`[data-k="${k}"]`).focus()}};
+draw();
+</script></body></html>
