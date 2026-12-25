@@ -174,6 +174,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -420,33 +421,10 @@ internal fun BrowseScreen(
         com.tmplayer.PerfReady("browse." + ((tab as? BrowseSection.Tab)?.tab?.name ?: "other"), state is UiState.Content)
     }
     var query by remember { mutableStateOf("") }
-    // What the viewer held OK on. Only ever one at a time, so two nullable slots cover both lists.
-    var chatMenu by remember { mutableStateOf<ChatSummary?>(null) }
-    // The chat being reported to Telegram from its menu (CP35 DM14).
-    var reportingChat by remember { mutableStateOf<ReportTarget?>(null) }
-    // The chat just starred from its menu, whose row's star pops in rather than simply appearing.
-    var justStarred by remember { mutableStateOf<Long?>(null) }
+    // What is held open over the pages: the hold menus and the questions ([BrowseMenus]).
+    val menus = remember { BrowseMenus() }
     // Home's "Choose favourites" (phone): the chat list answers a tap with a star until Done.
     var starMode by rememberSaveable { mutableStateOf(false) }
-    var mediaMenu by remember { mutableStateOf<ResumeRecord?>(null) }
-    var watchedMenu by remember { mutableStateOf<WatchedRecord?>(null) }
-    var laterMenu by remember { mutableStateOf<WatchLaterRecord?>(null) }
-    // A show opened from Watch later, with its chat's name (HX20).
-    var laterShow by remember { mutableStateOf<Pair<com.tmplayer.data.Series, String>?>(null) }
-    // A show card held on Home: its menu, with its chat's name (HX20).
-    var heldShow by remember { mutableStateOf<Pair<com.tmplayer.data.Series, String>?>(null) }
-    // Remove from history on a Continue card, asked first under a remote only: a touch screen
-    // gets Undo instead, which a remote cannot reach.
-    var confirmForget by remember { mutableStateOf<ResumeRecord?>(null) }
-    // History's select mode: the cards ticked, by card key, on the tab it was started on.
-    var selecting by remember { mutableStateOf(false) }
-    var ticked by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var confirmRemoveTicked by remember { mutableStateOf(false) }
-    // Leaving select mode under a remote puts it back on the list's first card: the bar it stood
-    // on goes with the mode.
-    var listRefocus by remember { mutableStateOf(0) }
-    val historyRemoval = rememberHistoryRemoval()
-    var confirmClearFavorites by remember { mutableStateOf(false) }
     // The video whose detail panel is open, with its chat's name, from Home or the search, over
     // the pages "More like this" was taken from, so Back walks back through them.
     val details = rememberDetailBackStack<Pair<MediaItem, String>>(itemOf = { it.first }, labelOf = { it.second }, rebuild = { item, chat -> item to chat })
@@ -481,8 +459,7 @@ internal fun BrowseScreen(
     // "Keep my place on all my devices?", asked once at the end of Home (FQ12).
     val keepPlaceCard = rememberKeepPlaceCardState(remember(panelContext) { SettingsStore(panelContext) }, eligible = homeRowsReady, say = onMessage)
     // A hold, the info key or a right click: the quick menu, which leads to the page by Details.
-    var held by remember { mutableStateOf<Pair<MediaItem, String>?>(null) }
-    val holdMedia: (MediaItem, String) -> Unit = { item, title -> held = item to title }
+    val holdMedia: (MediaItem, String) -> Unit = { item, title -> menus.held = item to title }
     val showDetail: (MediaItem, String) -> Unit = { item, title -> details.open(item to title) }
     // A tap or OK on a video opens its page first, as a streaming app's title does, unless
     // Settings says to play at once; the page is then still a hold and Details away.
@@ -506,7 +483,7 @@ internal fun BrowseScreen(
     // longer reads as an episode falls back to that video.
     val openLater: (WatchLaterRecord) -> Unit = { record ->
         val stub = record.stubSeries()
-        if (stub != null) laterShow = stub to record.chatTitle else openLaterVideo(record)
+        if (stub != null) menus.laterShow = stub to record.chatTitle else openLaterVideo(record)
     }
     // The Watched list opens the page (a watched video has no place to resume from); Continue
     // watching plays at once since PL-2 (2026-11-15), reversing the 2026-10-23 rule that the two
@@ -541,119 +518,10 @@ internal fun BrowseScreen(
     val pickFilter: (ChatFilter) -> Unit = { pickChatChip(ChatPageChoice(it)) }
     val pickSort: (ChatSort) -> Unit = { panelScope.launch { browseSettings.setChatSort(it.name) } }
     val pickHistory: (HistoryTab) -> Unit = { panelScope.launch { browseSettings.setHistoryTab(it.name) } }
-    // History's order, one for its three lists: most recent first, or by title (ChatSort's two).
-    val historySort by remember(browseSettings) { browseSettings.historySort.map(ChatSort::decode) }
-        .collectAsState(initial = ChatSort.Recent)
+    // History's lists, their ticks and their clears.
+    val history = rememberHistoryPage(historyTab, tab, continueWatching, watchLater, watchedHistory, browseSettings, panelScope)
     val pickHistorySort: (ChatSort) -> Unit = { panelScope.launch { browseSettings.setHistorySort(it.name) } }
-    val showsContinue = tab.listsVideos && historyTab == HistoryTab.Continue
-    // History's Continue tab, with the copies of one film or episode as one card, as on Home.
-    // Built again when the viewer says two of them are not the same video.
-    val corrections by com.tmplayer.data.VideoCorrections.state.collectAsState()
-    val continuing = remember(continueWatching, corrections, historySort) {
-        HomeRows.foldCopies(continueWatching).let { list ->
-            if (historySort == ChatSort.Name) com.tmplayer.data.VideoSorting.byName(list, { SeriesShelf.tileTitle(it.toMediaItem()) }) else list
-        }
-    }
-    val laterShown = remember(watchLater, historySort) {
-        if (historySort == ChatSort.Name) com.tmplayer.data.VideoSorting.byName(watchLater, { SeriesShelf.tileTitle(it.toMediaItem()) }) else watchLater
-    }
-    val watchedShown = remember(watchedHistory, historySort) {
-        if (historySort == ChatSort.Name) com.tmplayer.data.VideoSorting.byName(watchedHistory, { SeriesShelf.tileTitle(it.toMediaItem()) }) else watchedHistory
-    }
-    val showsWatched = tab.listsVideos && historyTab == HistoryTab.Watched
-    val showsWatchLater = tab.listsVideos && historyTab == HistoryTab.WatchLater
     val touchHere = !FormFactor.isTv(LocalContext.current)
-
-    // The cards of the History tab on screen, by the key each card is ticked by.
-    val shownKeys: Set<String> = remember(historyTab, continuing, watchedShown, laterShown) {
-        when (historyTab) {
-            HistoryTab.Continue -> continuing.mapTo(LinkedHashSet()) { SettingsStore.progressKey(it.chatId, it.messageId) }
-            HistoryTab.Watched -> watchedShown.mapTo(LinkedHashSet()) { it.key }
-            HistoryTab.WatchLater -> laterShown.mapTo(LinkedHashSet()) { it.id }
-        }
-    }
-    // A card that left the list while ticked (finished on another device, removed from its page)
-    // is no longer counted or removed.
-    val tickedShown = ticked intersect shownKeys
-    val leaveSelecting: () -> Unit = {
-        if (selecting && !touchHere) listRefocus++
-        selecting = false
-        ticked = emptySet()
-    }
-    // A new tab, or another page, is a new start: nothing ticked is carried over.
-    LaunchedEffect(historyTab, tab.listsVideos) { selecting = false; ticked = emptySet() }
-    // An emptied list has nothing left to pick.
-    LaunchedEffect(shownKeys.isEmpty()) { if (shownKeys.isEmpty()) { selecting = false; ticked = emptySet() } }
-    val startSelecting: (String?) -> Unit = { key ->
-        selecting = true
-        ticked = setOfNotNull(key)
-    }
-    val tick: (String) -> Unit = { key -> ticked = if (key in ticked) ticked - key else ticked + key }
-    val historyHas = shownKeys.isNotEmpty()
-    // Remove from history for the ticked cards, or Remove from Watch later on that tab.
-    val removeTicked: () -> Unit = {
-        val keys = tickedShown
-        when (historyTab) {
-            HistoryTab.Continue -> {
-                val cards = continuing.filter { SettingsStore.progressKey(it.chatId, it.messageId) in keys }
-                historyRemoval.run({ s.browseRemovedFromHistory(it) }) { st, w -> com.tmplayer.data.HistoryEdits.removeContinueCards(st, w, cards) }
-            }
-            HistoryTab.Watched -> {
-                val cards = watchedShown.filter { it.key in keys }
-                historyRemoval.run({ s.browseRemovedFromHistory(it) }) { st, w -> com.tmplayer.data.HistoryEdits.removeWatchedCards(st, w, cards) }
-            }
-            HistoryTab.WatchLater -> {
-                val cards = laterShown.filter { it.id in keys }
-                historyRemoval.run({ s.browseRemovedFromWatchLater(it) }) { _, w -> com.tmplayer.data.HistoryEdits.removeLater(w, cards.map { it.id }, cards.size) }
-            }
-        }
-        leaveSelecting()
-    }
-    // Clear history (Continue watching and Watched together), or Clear Watch later on its tab.
-    val clearShown: () -> Unit = {
-        if (historyTab == HistoryTab.WatchLater) {
-            historyRemoval.run({ s.browseWatchLaterCleared }) { _, w -> com.tmplayer.data.HistoryEdits.clearLater(w) }
-        } else {
-            historyRemoval.run({ s.browseHistoryCleared }) { st, w -> com.tmplayer.data.HistoryEdits.clear(st, w) }
-        }
-        leaveSelecting()
-    }
-    // Clear history and Clear Watch later are asked first on a phone too (HX59): a wrong press on
-    // a clear-all must not be the only guard. Undo still follows the answer.
-    val historyCards = com.tmplayer.data.ClearAllConfirm.historyCards(continuing, watchedHistory)
-    val askClearHistory = com.tmplayer.ui.components.rememberClearAllConfirm(
-        // The cards both lists show, copies of one video folded into one.
-        count = historyCards,
-        title = s.browseClearHistoryTitle,
-        message = s.browseClearHistoryMessage(historyCards),
-        detail = s.browseClearHistoryDetail,
-        onClear = clearShown,
-    )
-    val askClearLater = com.tmplayer.ui.components.rememberClearAllConfirm(
-        count = watchLater.size,
-        title = s.browseClearWatchLaterTitle,
-        message = s.browseClearWatchLaterMessage(watchLater.size),
-        detail = s.browseClearWatchLaterDetail,
-        onClear = clearShown,
-    )
-    val askClear: () -> Unit = {
-        if (historyTab == HistoryTab.WatchLater) askClearLater() else askClearHistory()
-    }
-    val askRemoveTicked: () -> Unit = {
-        if (tickedShown.isNotEmpty()) {
-            if (touchHere) removeTicked() else confirmRemoveTicked = true
-        }
-    }
-    val removeContinue: (ResumeRecord) -> Unit = { record ->
-        historyRemoval.run({ s.browseRemovedFromHistory(it) }) { st, w -> com.tmplayer.data.HistoryEdits.removeContinueCards(st, w, listOf(record)) }
-    }
-    val removeWatched: (WatchedRecord) -> Unit = { record ->
-        historyRemoval.run({ s.browseRemovedFromHistory(it) }) { st, w -> com.tmplayer.data.HistoryEdits.removeWatchedCards(st, w, listOf(record)) }
-    }
-    val removeLater: (WatchLaterRecord) -> Unit = { record ->
-        historyRemoval.run({ s.browseRemovedFromWatchLater(it) }) { _, w -> com.tmplayer.data.HistoryEdits.removeLater(w, listOf(record.id), 1) }
-    }
-
     // One question decides the whole shape of this screen: a permanent rail beside the listing on
     // a television, a drawer behind a hamburger on a phone. Everything below the chrome is the
     // same composition either way, told only how much room it has and how far in it may start.
@@ -745,11 +613,11 @@ internal fun BrowseScreen(
                 add(
                     ChipSpec(
                         key = SORT_CHIP,
-                        label = historySort.label,
-                        icon = historySort.icon,
+                        label = history.sort.label,
+                        icon = history.sort.icon,
                         selected = false,
-                        description = s.browseSortBy(historySort.label),
-                    ) { pickHistorySort(historySort.toggled) },
+                        description = s.browseSortBy(history.sort.label),
+                    ) { pickHistorySort(history.sort.toggled) },
                 )
                 HistoryTab.entries.forEach { entry ->
                     add(ChipSpec(entry.name, entry.label, entry.icon, selected = entry == historyTab) { pickHistory(entry) })
@@ -761,20 +629,20 @@ internal fun BrowseScreen(
     // The bar that stands in for History's chips while cards are being ticked.
     val historySelectionBar: @Composable () -> Unit = {
         HistorySelectionBar(
-            count = tickedShown.size,
-            all = tickedShown.size == shownKeys.size,
+            count = history.tickedShown.size,
+            all = history.tickedShown.size == history.shownKeys.size,
             insets = insets,
-            removeLabel = s.browseRemoveCount(tickedShown.size),
-            onSelectAll = { ticked = shownKeys },
-            onSelectNone = { ticked = emptySet() },
-            onRemove = askRemoveTicked,
-            onDone = leaveSelecting,
-            onMore = tickedShown.singleOrNull()?.takeIf { touchHere }?.let { key ->
+            removeLabel = s.browseRemoveCount(history.tickedShown.size),
+            onSelectAll = { history.marks.ticked = history.shownKeys },
+            onSelectNone = { history.marks.ticked = emptySet() },
+            onRemove = history.askRemoveTicked,
+            onDone = history.leaveSelecting,
+            onMore = history.tickedShown.singleOrNull()?.takeIf { touchHere }?.let { key ->
                 {
                     when (historyTab) {
-                        HistoryTab.Continue -> mediaMenu = continuing.firstOrNull { SettingsStore.progressKey(it.chatId, it.messageId) == key }
-                        HistoryTab.Watched -> watchedMenu = watchedShown.firstOrNull { it.key == key }
-                        HistoryTab.WatchLater -> laterMenu = laterShown.firstOrNull { it.id == key }
+                        HistoryTab.Continue -> menus.mediaMenu = history.continuing.firstOrNull { SettingsStore.progressKey(it.chatId, it.messageId) == key }
+                        HistoryTab.Watched -> menus.watchedMenu = history.watchedShown.firstOrNull { it.key == key }
+                        HistoryTab.WatchLater -> menus.laterMenu = history.laterShown.firstOrNull { it.id == key }
                     }
                 }
             },
@@ -835,7 +703,7 @@ internal fun BrowseScreen(
         val homeComing = tab.isHome && (state is UiState.Loading || state is UiState.Content)
         LaunchedEffect(homeComing) { if (!homeComing) HomeFirstPaint.markReady() }
         val paneState = if (tab.isHome && savedHomeDrawn) UiState.Content(BrowseData(emptyList(), account)) else state
-        androidx.compose.runtime.CompositionLocalProvider(LocalJustStarred provides justStarred) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalJustStarred provides menus.justStarred) {
         StateScaffold(
             paneState,
             onRetry = onRetry,
@@ -854,7 +722,7 @@ internal fun BrowseScreen(
                         // A show card held on Home opens its menu (HX20), drawn below with the other menus.
                         // Home's thumbnails are kept on the disk for the next cold start (HomeThumbs, SP1).
                         androidx.compose.runtime.CompositionLocalProvider(
-                            LocalSeriesHold provides { show -> heldShow = show to titles[show.cover.chatId].orEmpty() },
+                            LocalSeriesHold provides { show -> menus.heldShow = show to titles[show.cover.chatId].orEmpty() },
                             com.tmplayer.ui.components.LocalKeepThumbnails provides true,
                         ) {
                         Box(Modifier.fillMaxSize()) {
@@ -965,20 +833,20 @@ internal fun BrowseScreen(
                                 if (listsStore != null) HeaderAction(label = s.listsOpen, icon = TmIcons.List, onClick = { openList = "" })
                                 // No Refresh here: History is read off this device and cannot be
                                 // behind, so the button would be one that visibly does nothing.
-                                if (historyHas) {
+                                if (history.shownKeys.isNotEmpty()) {
                                     // Icons alone (named under them in focus), so no chip gives way to them.
-                                    HeaderAction(label = s.browseSelect, icon = TmIcons.Checklist, onClick = { startSelecting(null) }, showLabel = false)
+                                    HeaderAction(label = s.browseSelect, icon = TmIcons.Checklist, onClick = { history.startSelecting(null) }, showLabel = false)
                                     HeaderAction(
                                         label = if (showsWatchLater) s.browseClearWatchLater else s.browseClearHistory,
                                         icon = TmIcons.Delete,
-                                        onClick = askClear,
+                                        onClick = history.askClear,
                                         showLabel = false,
                                     )
                                 }
                             }
                             // No heading under the top bar, which already names the page: the chips
                             // lead, and the page's own buttons close their line.
-                            if (selecting) historySelectionBar() else Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (history.marks.selecting) historySelectionBar() else Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.weight(1f)) { historyChips() }
                                 Row(
                                     Modifier.padding(start = 12.dp, end = insets.end),
@@ -986,19 +854,19 @@ internal fun BrowseScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) { historyActions() }
                             }
-                        } else if (selecting) {
+                        } else if (history.marks.selecting) {
                             historySelectionBar()
                         } else {
                             historyChips()
                         }
-                        val tickedOrNull = if (selecting) tickedShown else null
+                        val tickedOrNull = if (history.marks.selecting) history.tickedShown else null
                         if (showsContinue) {
-                            if (continuing.isEmpty()) {
+                            if (history.continuing.isEmpty()) {
                                 EmptyTab(tab, query = "", history = HistoryTab.Continue, onGoToChats = goToChats)
                             } else {
                                 ContinueSection(
-                                    records = continuing,
-                                    byName = historySort == ChatSort.Name,
+                                    records = history.continuing,
+                                    byName = history.sort == ChatSort.Name,
                                     insets = insets,
                                     autoFocus = !touch,
                                     mayTakeFocus = listMayTakeFocus,
@@ -1006,11 +874,11 @@ internal fun BrowseScreen(
                                     text = { it.cardText() },
                                     onResume = openResume,
                                     // On a phone a hold ticks and the bar's dots open the menu (UX-A).
-                                    onHold = { if (touchHere) startSelecting(SettingsStore.progressKey(it.chatId, it.messageId)) else mediaMenu = it },
+                                    onHold = { if (touchHere) history.startSelecting(SettingsStore.progressKey(it.chatId, it.messageId)) else menus.mediaMenu = it },
                                     dayOf = { it.updatedAt },
                                     ticked = tickedOrNull,
-                                    onTick = { tick(SettingsStore.progressKey(it.chatId, it.messageId)) },
-                                    refocusSignal = listRefocus,
+                                    onTick = { history.tick(SettingsStore.progressKey(it.chatId, it.messageId)) },
+                                    refocusSignal = history.marks.listRefocus,
                                 )
                             }
                         } else if (showsWatchLater) {
@@ -1018,18 +886,18 @@ internal fun BrowseScreen(
                                 EmptyTab(tab, query = "", history = HistoryTab.WatchLater, onGoToChats = goToChats)
                             } else {
                                 ContinueSection(
-                                    records = laterShown,
-                                    byName = historySort == ChatSort.Name,
+                                    records = history.laterShown,
+                                    byName = history.sort == ChatSort.Name,
                                     text = { it.cardText() },
                                     insets = insets,
                                     autoFocus = !touch,
                                     mayTakeFocus = listMayTakeFocus,
                                     pageOpen = details.top != null,
                                     onResume = openLater,
-                                    onHold = { if (touchHere) startSelecting(it.id) else laterMenu = it },
+                                    onHold = { if (touchHere) history.startSelecting(it.id) else menus.laterMenu = it },
                                     ticked = tickedOrNull,
-                                    onTick = { tick(it.id) },
-                                    refocusSignal = listRefocus,
+                                    onTick = { history.tick(it.id) },
+                                    refocusSignal = history.marks.listRefocus,
                                 )
                             }
                         } else {
@@ -1041,20 +909,20 @@ internal fun BrowseScreen(
                                 // recompose every card each minute for it.
                                 val now = remember(watchedHistory) { System.currentTimeMillis() }
                                 ContinueSection(
-                                    records = watchedShown,
-                                    byName = historySort == ChatSort.Name,
+                                    records = history.watchedShown,
+                                    byName = history.sort == ChatSort.Name,
                                     text = { it.cardText(now) },
                                     insets = insets,
                                     autoFocus = !touch,
                                     mayTakeFocus = listMayTakeFocus,
                                     pageOpen = details.top != null,
                                     onResume = openWatched,
-                                    onHold = { if (touchHere) startSelecting(it.key) else watchedMenu = it },
+                                    onHold = { if (touchHere) history.startSelecting(it.key) else menus.watchedMenu = it },
                                     dayOf = { it.watchedAt },
                                     dayText = { record, day -> record.cardText(now, day) },
                                     ticked = tickedOrNull,
-                                    onTick = { tick(it.key) },
-                                    refocusSignal = listRefocus,
+                                    onTick = { history.tick(it.key) },
+                                    refocusSignal = history.marks.listRefocus,
                                 )
                             }
                         }
@@ -1125,7 +993,7 @@ internal fun BrowseScreen(
                                             HeaderAction(
                                                 label = s.browseClearFavourites,
                                                 icon = TmIcons.Close,
-                                                onClick = { confirmClearFavorites = true },
+                                                onClick = { menus.confirmClearFavorites = true },
                                             )
                                         }
                                     }
@@ -1148,7 +1016,7 @@ internal fun BrowseScreen(
                                         onSearched = onSearched,
                                         chats = data.chats,
                                         watch = homeWatch,
-                                        pageOpen = details.top != null || held != null,
+                                        pageOpen = details.top != null || menus.held != null,
                                         onOpenMedia = openMedia,
                                         onPlayMedia = onPlayMedia,
                                         onOpenChat = onOpenChat,
@@ -1214,13 +1082,13 @@ internal fun BrowseScreen(
                                         mayTakeFocus = listMayTakeFocus,
                                         query = query,
                                         onOpenChat = onOpenChat,
-                                        onHold = { chatMenu = it },
+                                        onHold = { menus.chatMenu = it },
                                         launchChatId = launchChatId,
                                         paging = chatPaging,
                                         onMoreChats = onMoreChats,
                                         starMode = starMode,
                                         onStar = { chat ->
-                                            justStarred = if (chat.id in favorites) null else chat.id
+                                            menus.justStarred = if (chat.id in favorites) null else chat.id
                                             onToggleFavorite(chat)
                                         },
                                         onStarDone = { starMode = false },
@@ -1232,60 +1100,6 @@ internal fun BrowseScreen(
                 }
         }
     }
-    }
-
-    val chatsNow = (state as? UiState.Content)?.value?.chats.orEmpty()
-    val openDetail: @Composable () -> Unit = {
-        held?.let { (item, title) ->
-            MediaDetailOpened(
-                item = item,
-                chatTitle = title,
-                watched = homeWatch.point(item),
-                finished = homeWatch.finished(item),
-                onPlay = { onPlayMedia(item, title) },
-                onSetWatched = { onSetMediaWatched(item, title, it) },
-                onDownload = {
-                    if (onDownloadMedia != null) {
-                        onDownloadMedia(item, title)
-                    } else {
-                        panelScope.launch {
-                            queueDownloads(panelContext, SettingsStore(panelContext), listOf(item), byPress = true) { title }?.let(onMessage)
-                        }
-                    }
-                },
-                onOpenChat = chatsNow.firstOrNull { it.id == item.chatId }?.let { chat -> { onOpenChat(chat) } },
-                onDismiss = { held = null },
-                asMenu = true,
-                onOpenDetails = { details.open(item to title) },
-            )
-        }
-        details.top?.let { entry ->
-            val (item, title) = entry.page
-            fun titled(other: MediaItem) = other to (chatsNow.firstOrNull { it.id == other.chatId }?.title ?: "")
-            MediaDetailOpened(
-                item = item,
-                chatTitle = title,
-                watched = homeWatch.point(item),
-                finished = homeWatch.finished(item),
-                onPlay = { onPlayMedia(item, title) },
-                onSetWatched = { onSetMediaWatched(item, title, it) },
-                onDownload = {
-                    if (onDownloadMedia != null) {
-                        onDownloadMedia(item, title)
-                    } else {
-                        panelScope.launch {
-                            queueDownloads(panelContext, SettingsStore(panelContext), listOf(item), byPress = true) { title }?.let(onMessage)
-                        }
-                    }
-                },
-                onOpenChat = chatsNow.firstOrNull { it.id == item.chatId }?.let { chat -> { onOpenChat(chat) } },
-                onDismiss = { details.clear() },
-                onOpenItem = { other -> details.push(titled(other)) },
-                onTurnTo = { other -> details.turn(titled(other)) },
-                onBack = if (details.canGoBack) ({ details.back() }) else null,
-                returnTo = entry.returnTo,
-            )
-        }
     }
 
     // A phone's Home runs up under the status bar for its carousel (see LocalUnderStatusBar); while
@@ -1343,7 +1157,7 @@ internal fun BrowseScreen(
                 when {
                     section.isHome -> 0
                     section.listsVideos -> when (historyTab) {
-                        HistoryTab.Continue -> continuing.size
+                        HistoryTab.Continue -> history.continuing.size
                         HistoryTab.Watched -> watchedHistory.size
                         HistoryTab.WatchLater -> watchLater.size
                     }
@@ -1357,20 +1171,20 @@ internal fun BrowseScreen(
                 // History's Select and Clear sit in the bar, one press each: a clear here is said
                 // with Undo, so a mis-tap costs nothing. Favourites' clear has no Undo and stays
                 // behind the overflow, asked first.
-                if (tab.listsVideos && !selecting && listsStore != null) {
+                if (tab.listsVideos && !history.marks.selecting && listsStore != null) {
                     BarIcon(label = s.listsOpen, icon = TmIcons.List, onClick = { openList = "" })
                 }
-                if (tab.listsVideos && historyHas && !selecting) {
-                    BarIcon(label = s.browseSelect, icon = TmIcons.Checklist, onClick = { startSelecting(null) })
+                if (tab.listsVideos && history.shownKeys.isNotEmpty() && !history.marks.selecting) {
+                    BarIcon(label = s.browseSelect, icon = TmIcons.Checklist, onClick = { history.startSelecting(null) })
                     BarIcon(
-                        label = if (showsWatchLater) s.browseClearWatchLater else s.browseClearHistory,
+                        label = if (historyTab == HistoryTab.WatchLater) s.browseClearWatchLater else s.browseClearHistory,
                         icon = TmIcons.Delete,
-                        onClick = askClear,
+                        onClick = history.askClear,
                     )
                 }
                 val clearFavorites = tab == BrowseSection.of(BrowseTab.Favorites) && favorites.isNotEmpty()
                 if (clearFavorites) {
-                    BarOverflow(items = listOf(s.browseClearFavourites to { confirmClearFavorites = true }))
+                    BarOverflow(items = listOf(s.browseClearFavourites to { menus.confirmClearFavorites = true }))
                 }
             },
             sections = sections,
@@ -1386,7 +1200,7 @@ internal fun BrowseScreen(
             onUpdate = onUpdate,
             search = search,
             chats = (state as? UiState.Content)?.value?.chats.orEmpty(),
-            continueWatching = continuing,
+            continueWatching = history.continuing,
             watchLater = watchLater,
             homeArt = homeArt,
             watch = homeWatch,
@@ -1609,18 +1423,157 @@ internal fun BrowseScreen(
         }
     }
 
-    openDetail()
+    val panels = BrowsePanels(
+        watch = homeWatch,
+        chats = (state as? UiState.Content)?.value?.chats.orEmpty(),
+        details = details,
+        scope = panelScope,
+        context = panelContext,
+        onPlayMedia = onPlayMedia,
+        onSetMediaWatched = onSetMediaWatched,
+        onDownloadMedia = onDownloadMedia,
+        onOpenChat = onOpenChat,
+        onMessage = onMessage,
+    )
+    BrowseDetailPanels(panels, menus)
+    BrowseChatMenus(menus, favorites, onOpenChat, onToggleFavorite, onRemoveChat, onTurnOffAllChats, onClearFavorites)
+    HistoryQuestions(menus, history, historyTab)
+    WatchedHeldMenu(menus, history, panels, onOpenWatched)
+    ShowPanels(menus, panels)
+    BrowseListPage(
+        open = openList,
+        onDismiss = { openList = null },
+        panels = panels,
+        lists = namedLists,
+        store = listsStore,
+        art = homeArt,
+        onArtWanted = onHomeLaterArtWanted,
+        onOpen = openLater,
+        showDetail = showDetail,
+        onOpenWatchLater = onOpenWatchLater,
+    )
+    LaterHeldMenu(menus, history, panels, openLater, onOpenWatchLater)
+    MediaHeldMenu(menus, history, panels, touchHere, onRestartMedia, onResumeMedia, onMarkMediaWatched)
+}
 
-    chatMenu?.let { chat ->
+/** What [BrowseScreen] holds open over its pages: the hold menus, the questions, the held shows. */
+private class BrowseMenus {
+    // What the viewer held OK on. Only ever one at a time, so two nullable slots cover both lists.
+    var chatMenu by mutableStateOf<ChatSummary?>(null)
+
+    /** The chat being reported to Telegram from its menu (CP35 DM14). */
+    var reportingChat by mutableStateOf<ReportTarget?>(null)
+
+    /** The chat just starred from its menu, whose row's star pops in rather than simply appearing. */
+    var justStarred by mutableStateOf<Long?>(null)
+    var mediaMenu by mutableStateOf<ResumeRecord?>(null)
+    var watchedMenu by mutableStateOf<WatchedRecord?>(null)
+    var laterMenu by mutableStateOf<WatchLaterRecord?>(null)
+
+    /** A show opened from Watch later, with its chat's name (HX20). */
+    var laterShow by mutableStateOf<Pair<com.tmplayer.data.Series, String>?>(null)
+
+    /** A show card held on Home: its menu, with its chat's name (HX20). */
+    var heldShow by mutableStateOf<Pair<com.tmplayer.data.Series, String>?>(null)
+
+    /**
+     * Remove from history on a Continue card, asked first under a remote only: a touch screen
+     * gets Undo instead, which a remote cannot reach.
+     */
+    var confirmForget by mutableStateOf<ResumeRecord?>(null)
+    var confirmClearFavorites by mutableStateOf(false)
+
+    /** A hold, the info key or a right click: the quick menu, which leads to the page by Details. */
+    var held by mutableStateOf<Pair<MediaItem, String>?>(null)
+}
+
+/** What a video's menu and page need wherever [BrowseScreen] opens one. */
+private class BrowsePanels(
+    val watch: SeriesWatch,
+    val chats: List<ChatSummary>,
+    val details: DetailBackStack<Pair<MediaItem, String>>,
+    val scope: CoroutineScope,
+    val context: android.content.Context,
+    val onPlayMedia: (MediaItem, String) -> Unit,
+    val onSetMediaWatched: (MediaItem, String, Boolean) -> Unit,
+    val onDownloadMedia: ((MediaItem, String) -> Unit)?,
+    val onOpenChat: (ChatSummary) -> Unit,
+    val onMessage: (String) -> Unit,
+) {
+    fun download(item: MediaItem, title: String) {
+        val own = onDownloadMedia
+        if (own != null) {
+            own(item, title)
+        } else {
+            scope.launch { queueDownloads(context, SettingsStore(context), listOf(item), byPress = true) { title }?.let(onMessage) }
+        }
+    }
+
+    /** Opens the chat a video is in, when the list has it. */
+    fun openChat(id: Long): (() -> Unit)? = chats.firstOrNull { it.id == id }?.let { chat -> { onOpenChat(chat) } }
+}
+
+/** The quick menu of a held video, and the video's page. */
+@Composable
+private fun BrowseDetailPanels(panels: BrowsePanels, menus: BrowseMenus) {
+    menus.held?.let { (item, title) ->
+        MediaDetailOpened(
+            item = item,
+            chatTitle = title,
+            watched = panels.watch.point(item),
+            finished = panels.watch.finished(item),
+            onPlay = { panels.onPlayMedia(item, title) },
+            onSetWatched = { panels.onSetMediaWatched(item, title, it) },
+            onDownload = { panels.download(item, title) },
+            onOpenChat = panels.openChat(item.chatId),
+            onDismiss = { menus.held = null },
+            asMenu = true,
+            onOpenDetails = { panels.details.open(item to title) },
+        )
+    }
+    panels.details.top?.let { entry ->
+        val (item, title) = entry.page
+        fun titled(other: MediaItem) = other to (panels.chats.firstOrNull { it.id == other.chatId }?.title ?: "")
+        MediaDetailOpened(
+            item = item,
+            chatTitle = title,
+            watched = panels.watch.point(item),
+            finished = panels.watch.finished(item),
+            onPlay = { panels.onPlayMedia(item, title) },
+            onSetWatched = { panels.onSetMediaWatched(item, title, it) },
+            onDownload = { panels.download(item, title) },
+            onOpenChat = panels.openChat(item.chatId),
+            onDismiss = { panels.details.clear() },
+            onOpenItem = { other -> panels.details.push(titled(other)) },
+            onTurnTo = { other -> panels.details.turn(titled(other)) },
+            onBack = if (panels.details.canGoBack) ({ panels.details.back() }) else null,
+            returnTo = entry.returnTo,
+        )
+    }
+}
+
+/** A chat's menu, its report, and the question before every favourite is cleared. */
+@Composable
+private fun BrowseChatMenus(
+    menus: BrowseMenus,
+    favorites: Set<Long>,
+    onOpenChat: (ChatSummary) -> Unit,
+    onToggleFavorite: (ChatSummary) -> Unit,
+    onRemoveChat: (ChatSummary) -> Unit,
+    onTurnOffAllChats: () -> Unit,
+    onClearFavorites: () -> Unit,
+) {
+    val s = LocalStrings.current
+    menus.chatMenu?.let { chat ->
         val favorite = chat.id in favorites
         TvMenu(
             title = chat.title,
             subtitle = chatCaption(chat),
-            onDismiss = { chatMenu = null },
+            onDismiss = { menus.chatMenu = null },
             actions = buildList {
                 add(
                     MenuAction(s.navOpen, TmIcons.Play) {
-                        chatMenu = null
+                        menus.chatMenu = null
                         onOpenChat(chat)
                     },
                 )
@@ -1634,8 +1587,8 @@ internal fun BrowseScreen(
                             s.browseAddFavouriteDetail
                         },
                     ) {
-                        chatMenu = null
-                        justStarred = if (favorite) null else chat.id
+                        menus.chatMenu = null
+                        menus.justStarred = if (favorite) null else chat.id
                         onToggleFavorite(chat)
                     },
                 )
@@ -1649,11 +1602,11 @@ internal fun BrowseScreen(
                         s,
                         com.tmplayer.data.AddedChats.choice.value,
                         onRemove = {
-                            chatMenu = null
+                            menus.chatMenu = null
                             onRemoveChat(chat)
                         },
                         onTurnOffAllChats = {
-                            chatMenu = null
+                            menus.chatMenu = null
                             onTurnOffAllChats()
                         },
                     ),
@@ -1663,46 +1616,51 @@ internal fun BrowseScreen(
                 if (chat.kind != ChatKind.Saved) {
                     add(
                         MenuAction(s.reportLabel, TmIcons.Warning, s.reportChatDetail) {
-                            chatMenu = null
-                            reportingChat = ReportTarget(chat.id)
+                            menus.chatMenu = null
+                            menus.reportingChat = ReportTarget(chat.id)
                         },
                     )
                 }
             },
         )
     }
-    reportingChat?.let { target -> ReportFlow(target) { reportingChat = null } }
+    menus.reportingChat?.let { target -> ReportFlow(target) { menus.reportingChat = null } }
 
-    if (confirmClearFavorites) {
+    if (menus.confirmClearFavorites) {
         TvConfirm(
             title = s.browseClearFavouritesTitle,
             message = s.browseClearFavouritesMessage(favorites.size),
             detail = s.browseClearFavouritesDetail,
             confirmLabel = s.commonClear,
             onConfirm = {
-                confirmClearFavorites = false
+                menus.confirmClearFavorites = false
                 onClearFavorites()
             },
-            onDismiss = { confirmClearFavorites = false },
+            onDismiss = { menus.confirmClearFavorites = false },
         )
     }
+}
 
-    if (confirmRemoveTicked) {
-        val count = tickedShown.size
+/** What History asks before a remove, and Back out of its select mode. */
+@Composable
+private fun HistoryQuestions(menus: BrowseMenus, history: HistoryPage, historyTab: HistoryTab) {
+    val s = LocalStrings.current
+    if (history.marks.confirmRemoveTicked) {
+        val count = history.tickedShown.size
         TvConfirm(
             title = s.browseRemoveSelectedTitle(count),
             message = if (historyTab == HistoryTab.WatchLater) s.browseRemoveSelectedLaterMessage(count) else s.browseRemoveSelectedMessage(count),
             detail = s.browseRemoveSelectedDetail,
             confirmLabel = s.commonRemove,
             onConfirm = {
-                confirmRemoveTicked = false
-                removeTicked()
+                history.marks.confirmRemoveTicked = false
+                history.removeTicked()
             },
-            onDismiss = { confirmRemoveTicked = false },
+            onDismiss = { history.marks.confirmRemoveTicked = false },
         )
     }
 
-    confirmForget?.let { record ->
+    menus.confirmForget?.let { record ->
         TvConfirm(
             title = s.browseRemoveFromHistoryTitle,
             message = s.browseRemoveFromHistoryMessage(SeriesShelf.tileTitle(record.toMediaItem())),
@@ -1711,100 +1669,129 @@ internal fun BrowseScreen(
 // Undone by watching again, so a second OK does it rather than cancelling unseen.
 focusConfirm = true,
             onConfirm = {
-                confirmForget = null
+                menus.confirmForget = null
                 // The card leaving is the answer, and the remote moves to the one beside it.
-                removeContinue(record)
+                history.removeContinue(record)
             },
-            onDismiss = { confirmForget = null },
+            onDismiss = { menus.confirmForget = null },
         )
     }
 
     // Back leaves select mode before it leaves the page.
-    BackHandler(enabled = selecting) { leaveSelecting() }
+    BackHandler(enabled = history.marks.selecting) { history.leaveSelecting() }
+}
 
-    // History's held menus are the video's own, the same as everywhere (UX-B), with the list's Remove.
-    val recordMenu: @Composable (MediaItem, String, String, PageLines, () -> Unit, (Boolean) -> Unit, () -> Unit) -> Unit =
-        { item, title, key, lines, onPlay, onSetWatched, close ->
-            MediaDetailOpened(
-                item = item,
-                chatTitle = title,
-                watched = homeWatch.point(item),
-                finished = homeWatch.finished(item),
-                onPlay = onPlay,
-                onSetWatched = onSetWatched,
-                onDownload = {
-                    if (onDownloadMedia != null) {
-                        onDownloadMedia(item, title)
-                    } else {
-                        panelScope.launch { queueDownloads(panelContext, SettingsStore(panelContext), listOf(item), byPress = true) { title }?.let(onMessage) }
-                    }
-                },
-                onSelectVideos = if (selecting) null else ({ startSelecting(key) }),
-                onOpenChat = chatsNow.firstOrNull { it.id == item.chatId }?.let { chat -> { onOpenChat(chat) } },
-                onDismiss = close,
-                asMenu = true,
-                onOpenDetails = { details.open(item to title) },
-                pageLines = lines,
-            )
-        }
-    watchedMenu?.let { record ->
+/** History's held menus are the video's own, the same as everywhere (UX-B), with the list's Remove. */
+@Composable
+private fun HeldVideoMenu(
+    history: HistoryPage,
+    panels: BrowsePanels,
+    item: MediaItem,
+    title: String,
+    key: String,
+    lines: PageLines,
+    onPlay: () -> Unit,
+    onSetWatched: (Boolean) -> Unit,
+    close: () -> Unit,
+) {
+    MediaDetailOpened(
+        item = item,
+        chatTitle = title,
+        watched = panels.watch.point(item),
+        finished = panels.watch.finished(item),
+        onPlay = onPlay,
+        onSetWatched = onSetWatched,
+        onDownload = { panels.download(item, title) },
+        onSelectVideos = if (history.marks.selecting) null else ({ history.startSelecting(key) }),
+        onOpenChat = panels.openChat(item.chatId),
+        onDismiss = close,
+        asMenu = true,
+        onOpenDetails = { panels.details.open(item to title) },
+        pageLines = lines,
+    )
+}
+
+@Composable
+private fun WatchedHeldMenu(menus: BrowseMenus, history: HistoryPage, panels: BrowsePanels, onOpenWatched: (WatchedRecord) -> Unit) {
+    val s = LocalStrings.current
+    menus.watchedMenu?.let { record ->
         // On the Watched list taking the tick off is taking it out of History, so it is called that:
         // one action with one name.
-        recordMenu(
+        HeldVideoMenu(
+            history, panels,
             record.toMediaItem(), record.chatTitle, record.key,
             PageLines(
-                remove = MenuAction(s.browseRemoveFromHistory, TmIcons.History, s.browseWatchedRemoveDetail, destructive = true) { removeWatched(record) },
+                remove = MenuAction(s.browseRemoveFromHistory, TmIcons.History, s.browseWatchedRemoveDetail, destructive = true) { history.removeWatched(record) },
                 drop = setOf(DetailAction.RemoveFromHistory, DetailAction.MarkUnwatched),
                 onStartOver = null,
             ),
             { onOpenWatched(record) },
-            { onSetMediaWatched(record.toMediaItem(), record.chatTitle, it) },
-            { watchedMenu = null },
+            { panels.onSetMediaWatched(record.toMediaItem(), record.chatTitle, it) },
+            { menus.watchedMenu = null },
         )
     }
+}
 
-    laterShow?.let { (series, title) ->
+/** A show opened from Watch later, and the menu of a show held on Home. */
+@Composable
+private fun ShowPanels(menus: BrowseMenus, panels: BrowsePanels) {
+    menus.laterShow?.let { (series, title) ->
         SeriesOpened(
             series = series,
-            watch = homeWatch,
-            onPlay = { onPlayMedia(it, title) },
-            onDismiss = { laterShow = null },
-            onLongClick = { held = it to title },
-            onDownload = if (onDownloadMedia != null) null else { request ->
-                panelScope.launch { queueSeason(panelContext, SettingsStore(panelContext), request, byPress = true) { title }?.let(onMessage) }
+            watch = panels.watch,
+            onPlay = { panels.onPlayMedia(it, title) },
+            onDismiss = { menus.laterShow = null },
+            onLongClick = { menus.held = it to title },
+            onDownload = if (panels.onDownloadMedia != null) null else { request ->
+                panels.scope.launch { queueSeason(panels.context, SettingsStore(panels.context), request, byPress = true) { title }?.let(panels.onMessage) }
             },
             chatTitle = title,
-            onOpenChat = chatsNow.firstOrNull { it.id == series.cover.chatId }?.let { chat -> { laterShow = null; onOpenChat(chat) } },
+            onOpenChat = panels.openChat(series.cover.chatId)?.let { open -> { menus.laterShow = null; open() } },
         )
     }
-    heldShow?.let { (series, title) ->
+    menus.heldShow?.let { (series, title) ->
         SeriesMenuOpened(
             series = series,
-            watch = homeWatch,
+            watch = panels.watch,
             chatTitle = title,
-            onOpen = { laterShow = series to title },
-            onDismiss = { heldShow = null },
-            onOpenChat = chatsNow.firstOrNull { it.id == series.cover.chatId }?.let { chat -> { onOpenChat(chat) } },
+            onOpen = { menus.laterShow = series to title },
+            onDismiss = { menus.heldShow = null },
+            onOpenChat = panels.openChat(series.cover.chatId),
         )
     }
+}
 
+/** The named lists' page (HX43). */
+@Composable
+private fun BrowseListPage(
+    open: String?,
+    onDismiss: () -> Unit,
+    panels: BrowsePanels,
+    lists: List<com.tmplayer.data.VisibleList>?,
+    store: com.tmplayer.data.ListsStore?,
+    art: Map<String, MediaItem>,
+    onArtWanted: (WatchLaterRecord) -> Unit,
+    onOpen: (WatchLaterRecord) -> Unit,
+    showDetail: (MediaItem, String) -> Unit,
+    onOpenWatchLater: (WatchLaterRecord) -> Unit,
+) {
     // Home's carousel does not turn under the page.
-    CoversHome(openList != null && listsStore != null)
-    if (openList != null && listsStore != null) {
+    CoversHome(open != null && store != null)
+    if (open != null && store != null) {
         ListPage(
-            initial = openList,
-            lists = namedLists,
-            store = listsStore,
-            art = homeArt,
-            onArtWanted = onHomeLaterArtWanted,
-            onOpen = openLater,
+            initial = open,
+            lists = lists,
+            store = store,
+            art = art,
+            onArtWanted = onArtWanted,
+            onOpen = onOpen,
             onDetails = { record -> showDetail(record.toMediaItem(), record.chatTitle) },
-            onMessage = onMessage,
-            onDismiss = { openList = null },
-            watch = homeWatch,
-            onSetWatched = onSetMediaWatched,
+            onMessage = panels.onMessage,
+            onDismiss = onDismiss,
+            watch = panels.watch,
+            onSetWatched = panels.onSetMediaWatched,
             onPlayVideo = onOpenWatchLater,
-            onStartDownload = onDownloadMedia,
+            onStartDownload = panels.onDownloadMedia,
             // Play all and Shuffle (WP-32): the list's own order, or a seeded one, the first video opened at once
             // (not through its page, whatever "Open the video's page first" says: the press asked to play).
             onPlay = { list, shuffle ->
@@ -1817,54 +1804,256 @@ focusConfirm = true,
             },
         )
     }
+}
 
-    laterMenu?.let { record ->
-        val remove = MenuAction(s.detailWatchLaterRemove, TmIcons.Close, destructive = true) { removeLater(record) }
+@Composable
+private fun LaterHeldMenu(
+    menus: BrowseMenus,
+    history: HistoryPage,
+    panels: BrowsePanels,
+    openLater: (WatchLaterRecord) -> Unit,
+    onOpenWatchLater: (WatchLaterRecord) -> Unit,
+) {
+    val s = LocalStrings.current
+    menus.laterMenu?.let { record ->
+        val remove = MenuAction(s.detailWatchLaterRemove, TmIcons.Close, destructive = true) { history.removeLater(record) }
         if (record.isShow) {
             // A show saved whole opens its page, where Play carries on from the episode up next.
             TvMenu(
                 title = record.title,
                 subtitle = record.chatTitle.ifBlank { null },
-                onDismiss = { laterMenu = null },
+                onDismiss = { menus.laterMenu = null },
                 actions = listOf(
                     MenuAction(s.detailOpenDetails, TmIcons.Info) {
-                        laterMenu = null
+                        menus.laterMenu = null
                         openLater(record)
                     },
                     MenuAction(s.browseSelect, TmIcons.Checklist) {
-                        laterMenu = null
-                        startSelecting(record.id)
+                        menus.laterMenu = null
+                        history.startSelecting(record.id)
                     },
-                    remove.copy(onSelect = { laterMenu = null; remove.onSelect() }),
+                    remove.copy(onSelect = { menus.laterMenu = null; remove.onSelect() }),
                 ),
             )
         } else {
-            recordMenu(
+            HeldVideoMenu(
+                history, panels,
                 record.toMediaItem(), record.chatTitle, record.id,
                 PageLines(remove, drop = setOf(DetailAction.RemoveWatchLater, DetailAction.RemoveFromHistory)),
                 { onOpenWatchLater(record) },
-                { onSetMediaWatched(record.toMediaItem(), record.chatTitle, it) },
-                { laterMenu = null },
+                { panels.onSetMediaWatched(record.toMediaItem(), record.chatTitle, it) },
+                { menus.laterMenu = null },
             )
         }
     }
+}
 
-    mediaMenu?.let { record ->
-        recordMenu(
+@Composable
+private fun MediaHeldMenu(
+    menus: BrowseMenus,
+    history: HistoryPage,
+    panels: BrowsePanels,
+    touchHere: Boolean,
+    onRestartMedia: (ResumeRecord) -> Unit,
+    onResumeMedia: (ResumeRecord) -> Unit,
+    onMarkMediaWatched: (ResumeRecord) -> Unit,
+) {
+    val s = LocalStrings.current
+    menus.mediaMenu?.let { record ->
+        HeldVideoMenu(
+            history, panels,
             record.toMediaItem(), record.chatTitle, SettingsStore.progressKey(record.chatId, record.messageId),
             PageLines(
                 remove = MenuAction(s.browseRemoveFromHistory, TmIcons.History, s.browseRemoveFromHistoryDetail, destructive = true) {
-                    if (touchHere) removeContinue(record) else confirmForget = record
+                    if (touchHere) history.removeContinue(record) else menus.confirmForget = record
                 },
                 drop = setOf(DetailAction.RemoveFromHistory),
                 onStartOver = { onRestartMedia(record) },
             ),
             { onResumeMedia(record) },
-            { watched -> if (watched) onMarkMediaWatched(record) else onSetMediaWatched(record.toMediaItem(), record.chatTitle, false) },
-            { mediaMenu = null },
+            { watched -> if (watched) onMarkMediaWatched(record) else panels.onSetMediaWatched(record.toMediaItem(), record.chatTitle, false) },
+            { menus.mediaMenu = null },
         )
     }
 }
+
+/**
+ * History's three lists as they are shown, the cards ticked and what can be done with them. Apart
+ * from [BrowseScreen], whose one method had more registers than the check allows
+ * (scripts/perf/check-method-size.py).
+ */
+@Composable
+private fun rememberHistoryPage(
+    historyTab: HistoryTab,
+    tab: BrowseSection,
+    continueWatching: List<ResumeRecord>,
+    watchLater: List<WatchLaterRecord>,
+    watchedHistory: List<WatchedRecord>,
+    browseSettings: SettingsStore,
+    panelScope: CoroutineScope,
+): HistoryPage {
+    val s = LocalStrings.current
+    // History's select mode: the cards ticked, by card key, on the tab it was started on.
+    val marks = remember { HistoryMarks() }
+    val historyRemoval = rememberHistoryRemoval()
+    // History's order, one for its three lists: most recent first, or by title (ChatSort's two).
+    val historySort by remember(browseSettings) { browseSettings.historySort.map(ChatSort::decode) }
+        .collectAsState(initial = ChatSort.Recent)
+    // History's Continue tab, with the copies of one film or episode as one card, as on Home.
+    // Built again when the viewer says two of them are not the same video.
+    val corrections by com.tmplayer.data.VideoCorrections.state.collectAsState()
+    val continuing = remember(continueWatching, corrections, historySort) {
+        HomeRows.foldCopies(continueWatching).let { list ->
+            if (historySort == ChatSort.Name) com.tmplayer.data.VideoSorting.byName(list, { SeriesShelf.tileTitle(it.toMediaItem()) }) else list
+        }
+    }
+    val laterShown = remember(watchLater, historySort) {
+        if (historySort == ChatSort.Name) com.tmplayer.data.VideoSorting.byName(watchLater, { SeriesShelf.tileTitle(it.toMediaItem()) }) else watchLater
+    }
+    val watchedShown = remember(watchedHistory, historySort) {
+        if (historySort == ChatSort.Name) com.tmplayer.data.VideoSorting.byName(watchedHistory, { SeriesShelf.tileTitle(it.toMediaItem()) }) else watchedHistory
+    }
+    val touchHere = !FormFactor.isTv(LocalContext.current)
+
+    // The cards of the History tab on screen, by the key each card is ticked by.
+    val shownKeys: Set<String> = remember(historyTab, continuing, watchedShown, laterShown) {
+        when (historyTab) {
+            HistoryTab.Continue -> continuing.mapTo(LinkedHashSet()) { SettingsStore.progressKey(it.chatId, it.messageId) }
+            HistoryTab.Watched -> watchedShown.mapTo(LinkedHashSet()) { it.key }
+            HistoryTab.WatchLater -> laterShown.mapTo(LinkedHashSet()) { it.id }
+        }
+    }
+    // A card that left the list while ticked (finished on another device, removed from its page)
+    // is no longer counted or removed.
+    val tickedShown = marks.ticked intersect shownKeys
+    val leaveSelecting: () -> Unit = {
+        if (marks.selecting && !touchHere) marks.listRefocus++
+        marks.selecting = false
+        marks.ticked = emptySet()
+    }
+    // A new tab, or another page, is a new start: nothing ticked is carried over.
+    LaunchedEffect(historyTab, tab.listsVideos) { marks.selecting = false; marks.ticked = emptySet() }
+    // An emptied list has nothing left to pick.
+    LaunchedEffect(shownKeys.isEmpty()) { if (shownKeys.isEmpty()) { marks.selecting = false; marks.ticked = emptySet() } }
+    val startSelecting: (String?) -> Unit = { key ->
+        marks.selecting = true
+        marks.ticked = setOfNotNull(key)
+    }
+    val tick: (String) -> Unit = { key -> marks.ticked = if (key in marks.ticked) marks.ticked - key else marks.ticked + key }
+    // Remove from history for the ticked cards, or Remove from Watch later on that tab.
+    val removeTicked: () -> Unit = {
+        val keys = tickedShown
+        when (historyTab) {
+            HistoryTab.Continue -> {
+                val cards = continuing.filter { SettingsStore.progressKey(it.chatId, it.messageId) in keys }
+                historyRemoval.run({ s.browseRemovedFromHistory(it) }) { st, w -> com.tmplayer.data.HistoryEdits.removeContinueCards(st, w, cards) }
+            }
+            HistoryTab.Watched -> {
+                val cards = watchedShown.filter { it.key in keys }
+                historyRemoval.run({ s.browseRemovedFromHistory(it) }) { st, w -> com.tmplayer.data.HistoryEdits.removeWatchedCards(st, w, cards) }
+            }
+            HistoryTab.WatchLater -> {
+                val cards = laterShown.filter { it.id in keys }
+                historyRemoval.run({ s.browseRemovedFromWatchLater(it) }) { _, w -> com.tmplayer.data.HistoryEdits.removeLater(w, cards.map { it.id }, cards.size) }
+            }
+        }
+        leaveSelecting()
+    }
+    // Clear history (Continue watching and Watched together), or Clear Watch later on its tab.
+    val clearShown: () -> Unit = {
+        if (historyTab == HistoryTab.WatchLater) {
+            historyRemoval.run({ s.browseWatchLaterCleared }) { _, w -> com.tmplayer.data.HistoryEdits.clearLater(w) }
+        } else {
+            historyRemoval.run({ s.browseHistoryCleared }) { st, w -> com.tmplayer.data.HistoryEdits.clear(st, w) }
+        }
+        leaveSelecting()
+    }
+    // Clear history and Clear Watch later are asked first on a phone too (HX59): a wrong press on
+    // a clear-all must not be the only guard. Undo still follows the answer.
+    val historyCards = com.tmplayer.data.ClearAllConfirm.historyCards(continuing, watchedHistory)
+    val askClearHistory = com.tmplayer.ui.components.rememberClearAllConfirm(
+        // The cards both lists show, copies of one video folded into one.
+        count = historyCards,
+        title = s.browseClearHistoryTitle,
+        message = s.browseClearHistoryMessage(historyCards),
+        detail = s.browseClearHistoryDetail,
+        onClear = clearShown,
+    )
+    val askClearLater = com.tmplayer.ui.components.rememberClearAllConfirm(
+        count = watchLater.size,
+        title = s.browseClearWatchLaterTitle,
+        message = s.browseClearWatchLaterMessage(watchLater.size),
+        detail = s.browseClearWatchLaterDetail,
+        onClear = clearShown,
+    )
+    val askClear: () -> Unit = {
+        if (historyTab == HistoryTab.WatchLater) askClearLater() else askClearHistory()
+    }
+    val askRemoveTicked: () -> Unit = {
+        if (tickedShown.isNotEmpty()) {
+            if (touchHere) removeTicked() else marks.confirmRemoveTicked = true
+        }
+    }
+    val removeContinue: (ResumeRecord) -> Unit = { record ->
+        historyRemoval.run({ s.browseRemovedFromHistory(it) }) { st, w -> com.tmplayer.data.HistoryEdits.removeContinueCards(st, w, listOf(record)) }
+    }
+    val removeWatched: (WatchedRecord) -> Unit = { record ->
+        historyRemoval.run({ s.browseRemovedFromHistory(it) }) { st, w -> com.tmplayer.data.HistoryEdits.removeWatchedCards(st, w, listOf(record)) }
+    }
+    val removeLater: (WatchLaterRecord) -> Unit = { record ->
+        historyRemoval.run({ s.browseRemovedFromWatchLater(it) }) { _, w -> com.tmplayer.data.HistoryEdits.removeLater(w, listOf(record.id), 1) }
+    }
+
+    return HistoryPage(
+        marks = marks,
+        sort = historySort,
+        continuing = continuing,
+        laterShown = laterShown,
+        watchedShown = watchedShown,
+        shownKeys = shownKeys,
+        tickedShown = tickedShown,
+        leaveSelecting = leaveSelecting,
+        startSelecting = startSelecting,
+        tick = tick,
+        removeTicked = removeTicked,
+        askClear = askClear,
+        askRemoveTicked = askRemoveTicked,
+        removeContinue = removeContinue,
+        removeWatched = removeWatched,
+        removeLater = removeLater,
+    )
+}
+
+/** History's select mode and the question it asks, kept as long as the screen. */
+private class HistoryMarks {
+    var selecting by mutableStateOf(false)
+    var ticked by mutableStateOf<Set<String>>(emptySet())
+    var confirmRemoveTicked by mutableStateOf(false)
+
+    /** Counts the times a remote left select mode, to put it back on the list's first card. */
+    var listRefocus by mutableStateOf(0)
+}
+
+/** What [rememberHistoryPage] built this time. Equal when nothing changed, so what captures it keeps still. */
+@androidx.compose.runtime.Immutable
+private data class HistoryPage(
+    val marks: HistoryMarks,
+    val sort: ChatSort,
+    val continuing: List<ResumeRecord>,
+    val laterShown: List<WatchLaterRecord>,
+    val watchedShown: List<WatchedRecord>,
+    val shownKeys: Set<String>,
+    val tickedShown: Set<String>,
+    val leaveSelecting: () -> Unit,
+    val startSelecting: (String?) -> Unit,
+    val tick: (String) -> Unit,
+    val removeTicked: () -> Unit,
+    val askClear: () -> Unit,
+    val askRemoveTicked: () -> Unit,
+    val removeContinue: (ResumeRecord) -> Unit,
+    val removeWatched: (WatchedRecord) -> Unit,
+    val removeLater: (WatchLaterRecord) -> Unit,
+)
 
 /**
  * One button in the pill of a page's own buttons over the floating bar: [FloatingBarIcon], in

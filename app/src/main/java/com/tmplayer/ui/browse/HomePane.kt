@@ -296,65 +296,22 @@ internal fun HomePane(
     }
     val hintsOn = layout.isOn(com.tmplayer.data.HomeOrder.HINTS)
     val sponsorCard = hintsOn && !effectsCard && sponsor != null && sponsor.available && com.tmplayer.data.SponsorPlace.Home in sponsor.cards
-    if (rows.isEmpty() && allOff) {
-        LaunchedEffect(Unit) { HomeFirstPaint.markReady() }
-        val focus = remember { FocusRequester() }
-        Column(Modifier.fillMaxSize().padding(top = under)) {
-            tvHeader?.invoke(false)
-            if (touch) PhoneHomeBrand(Modifier.padding(start = start, top = BRAND_TOP), onArt = false)
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = if (touch) 16.dp else 72.dp, vertical = 24.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                com.tmplayer.ui.browse.HomeOffCard(onSettings = onOpenHomeSettings, focus = focus)
-            }
-        }
-        // The remote lands on the one thing there is to press, unless the top bar holds it.
-        if (!touch) LaunchedEffect(Unit) { if (mayTakeFocus()) { val _ = runCatching { focus.requestFocus() } } }
-        return
-    }
     if (rows.isEmpty()) {
-        LaunchedEffect(Unit) { HomeFirstPaint.markReady() }
-        // Rows still being built: the placeholders, not the first run's card. Telegram slow,
-        // however slow (a TV stick took up to 35 s for its first rows, 2026-12-07), never gives way
-        // to the card; only a device with no network does, after a while, so a first run offline
-        // still says what to do ([HomeWait]).
-        // Offline, the rows are also held till the download index and watch cache have been read.
-        val held = !rowsReady || !LocalOfflineHome.current.settled
-        val givenUp by remember(held, noNetwork) {
-            if (held) HomeWait.givenUp(noNetwork) else kotlinx.coroutines.flow.flowOf(false)
-        }.collectAsState(initial = false)
-        if (held && !givenUp) {
-            // Why the placeholders and not rows, once each time they come up (`adb logcat -s tm-perf`):
-            // no rows handed to Home yet, and whether it waits on an answer or on the offline reads.
-            val offlineSettled = LocalOfflineHome.current.settled
-            LaunchedEffect(Unit) {
-                com.tmplayer.data.PerfLog.note("home placeholders: no rows built yet (rows ready $rowsReady, offline reads done $offlineSettled)")
-            }
-            // Placeholder rows under the heading, and from a second on the words for them (LS-05):
-            // a heading over a blank page for up to ten seconds read as a Home that had broken.
-            Column(Modifier.fillMaxSize().padding(top = under)) {
-                tvHeader?.invoke(false)
-                if (touch) PhoneHomeBrand(Modifier.padding(start = start, top = BRAND_TOP), onArt = false)
-                HomeRowsWaiting(
-                    start = start,
-                    touch = touch,
-                    label = s.homeLoadingRows,
-                    onRetry = onRefresh,
-                    stallAfterMs = if (fromSaved) HomeWait.SAVED_STALL_MS else com.tmplayer.ui.components.SkeletonTimeouts.STILL_LOADING_AFTER_MS,
-                )
-            }
-            return
-        }
-        // Nothing played and nothing starred: a first run, so say how to get a first video in.
-        Column(Modifier.fillMaxSize().padding(top = under)) {
-            tvHeader?.invoke(false)
-            if (touch) PhoneHomeBrand(Modifier.padding(start = start, top = BRAND_TOP), onArt = false)
-            Box(Modifier.fillMaxSize()) { FirstVideoEmpty(onOpenSection, allWatched, onOpenHomeSettings) }
-        }
+        HomeWithoutRows(
+            allOff = allOff,
+            under = under,
+            start = start,
+            touch = touch,
+            tvHeader = tvHeader,
+            rowsReady = rowsReady,
+            fromSaved = fromSaved,
+            allWatched = allWatched,
+            noNetwork = noNetwork,
+            mayTakeFocus = mayTakeFocus,
+            onRefresh = onRefresh,
+            onOpenSection = onOpenSection,
+            onOpenHomeSettings = onOpenHomeSettings,
+        )
         return
     }
     // Recently added is the featured carousel at the top as well as a row, on a phone and a
@@ -1338,30 +1295,7 @@ internal fun HomePane(
             }
           }
         }
-        if (touch && under > 0.dp) {
-            val ground by androidx.compose.animation.core.animateFloatAsState(
-                if (overArt) 0f else 1f,
-                com.tmplayer.ui.theme.Motion.standard(com.tmplayer.ui.theme.Motion.Fast),
-                label = "statusGround",
-            )
-            val background = Tone.background
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(under + 48.dp)
-                    .graphicsLayer { alpha = ground }
-                    .drawWithCache {
-                        // Whole behind the clock and the icons, so no heading reads through them,
-                        // then the soft fade under the bar.
-                        val solid = under.toPx()
-                        val brush = com.tmplayer.ui.theme.Scrims.statusTop(background, size.height - solid)
-                        onDrawBehind {
-                            drawRect(background, size = size.copy(height = solid))
-                            translate(top = solid) { drawRect(brush, size = size.copy(height = size.height - solid)) }
-                        }
-                    },
-            )
-        }
+        if (touch && under > 0.dp) HomeStatusGround(overArt, under)
         ScrollToTop(listState)
         // Home's rows are not in an order a bubble could name, so the handle carries no label.
         FastScroller(listState)
@@ -1539,6 +1473,114 @@ internal fun HomePane(
             onOpenChat = { opened.open(null); onOpenChat(series.cover.chatId) },
         )
     }
+}
+
+/**
+ * Home with no rows to show: every row off, still loading, or a first run. Apart from [HomePane],
+ * whose one method was over the size the check allows (scripts/perf/check-method-size.py).
+ */
+@Composable
+private fun HomeWithoutRows(
+    allOff: Boolean,
+    under: Dp,
+    start: Dp,
+    touch: Boolean,
+    tvHeader: (@Composable (onArt: Boolean) -> Unit)?,
+    rowsReady: Boolean,
+    fromSaved: Boolean,
+    allWatched: Boolean,
+    noNetwork: kotlinx.coroutines.flow.Flow<Boolean>,
+    mayTakeFocus: () -> Boolean,
+    onRefresh: () -> Unit,
+    onOpenSection: (BrowseSection) -> Unit,
+    onOpenHomeSettings: () -> Unit,
+) {
+    val s = LocalStrings.current
+    if (allOff) {
+        LaunchedEffect(Unit) { HomeFirstPaint.markReady() }
+        val focus = remember { FocusRequester() }
+        Column(Modifier.fillMaxSize().padding(top = under)) {
+            tvHeader?.invoke(false)
+            if (touch) PhoneHomeBrand(Modifier.padding(start = start, top = BRAND_TOP), onArt = false)
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = if (touch) 16.dp else 72.dp, vertical = 24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                com.tmplayer.ui.browse.HomeOffCard(onSettings = onOpenHomeSettings, focus = focus)
+            }
+        }
+        // The remote lands on the one thing there is to press, unless the top bar holds it.
+        if (!touch) LaunchedEffect(Unit) { if (mayTakeFocus()) { val _ = runCatching { focus.requestFocus() } } }
+        return
+    }
+    LaunchedEffect(Unit) { HomeFirstPaint.markReady() }
+    // Rows still being built: the placeholders, not the first run's card. Telegram slow,
+    // however slow (a TV stick took up to 35 s for its first rows, 2026-12-07), never gives way
+    // to the card; only a device with no network does, after a while, so a first run offline
+    // still says what to do ([HomeWait]).
+    // Offline, the rows are also held till the download index and watch cache have been read.
+    val held = !rowsReady || !LocalOfflineHome.current.settled
+    val givenUp by remember(held, noNetwork) {
+        if (held) HomeWait.givenUp(noNetwork) else kotlinx.coroutines.flow.flowOf(false)
+    }.collectAsState(initial = false)
+    if (held && !givenUp) {
+        // Why the placeholders and not rows, once each time they come up (`adb logcat -s tm-perf`):
+        // no rows handed to Home yet, and whether it waits on an answer or on the offline reads.
+        val offlineSettled = LocalOfflineHome.current.settled
+        LaunchedEffect(Unit) {
+            com.tmplayer.data.PerfLog.note("home placeholders: no rows built yet (rows ready $rowsReady, offline reads done $offlineSettled)")
+        }
+        // Placeholder rows under the heading, and from a second on the words for them (LS-05):
+        // a heading over a blank page for up to ten seconds read as a Home that had broken.
+        Column(Modifier.fillMaxSize().padding(top = under)) {
+            tvHeader?.invoke(false)
+            if (touch) PhoneHomeBrand(Modifier.padding(start = start, top = BRAND_TOP), onArt = false)
+            HomeRowsWaiting(
+                start = start,
+                touch = touch,
+                label = s.homeLoadingRows,
+                onRetry = onRefresh,
+                stallAfterMs = if (fromSaved) HomeWait.SAVED_STALL_MS else com.tmplayer.ui.components.SkeletonTimeouts.STILL_LOADING_AFTER_MS,
+            )
+        }
+        return
+    }
+    // Nothing played and nothing starred: a first run, so say how to get a first video in.
+    Column(Modifier.fillMaxSize().padding(top = under)) {
+        tvHeader?.invoke(false)
+        if (touch) PhoneHomeBrand(Modifier.padding(start = start, top = BRAND_TOP), onArt = false)
+        Box(Modifier.fillMaxSize()) { FirstVideoEmpty(onOpenSection, allWatched, onOpenHomeSettings) }
+    }
+}
+
+/** The page's ground behind a phone's status bar, once the rows run up under it. */
+@Composable
+private fun HomeStatusGround(overArt: Boolean, under: Dp) {
+    val ground by androidx.compose.animation.core.animateFloatAsState(
+        if (overArt) 0f else 1f,
+        com.tmplayer.ui.theme.Motion.standard(com.tmplayer.ui.theme.Motion.Fast),
+        label = "statusGround",
+    )
+    val background = Tone.background
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(under + 48.dp)
+            .graphicsLayer { alpha = ground }
+            .drawWithCache {
+                // Whole behind the clock and the icons, so no heading reads through them,
+                // then the soft fade under the bar.
+                val solid = under.toPx()
+                val brush = com.tmplayer.ui.theme.Scrims.statusTop(background, size.height - solid)
+                onDrawBehind {
+                    drawRect(background, size = size.copy(height = solid))
+                    translate(top = solid) { drawRect(brush, size = size.copy(height = size.height - solid)) }
+                }
+            },
+    )
 }
 
 /** Whether Home's carousel may turn and fill: in front, in sight and with nothing over it. */
