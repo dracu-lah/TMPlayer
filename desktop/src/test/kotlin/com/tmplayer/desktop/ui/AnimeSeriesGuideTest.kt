@@ -158,11 +158,10 @@ class AnimeSeriesGuideTest {
         install()
         panel(show(3, 5, 6, 480))
         // Past a hundred episodes the season is cut into ranges, whose chips push the first rows below the window.
-        untilText("401-500")
-        onNode(hasScrollToIndexAction()).performScrollToIndex(2)
-        untilText("Not in this chat")
+        untilText("401-500", row = 1)
+        untilText("Not in this chat", row = 2)
         onNode(hasScrollToIndexAction()).performScrollToIndex(70)
-        untilText("S1 E70")
+        untilText("S1 E70", row = 70)
         onNodeWithText("Episode 500").assertDoesNotExist()
         val calls = asked.count { "graphql.anilist.co" in it }
         assertTrue("requests: $asked", calls <= 3)
