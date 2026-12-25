@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -38,6 +40,7 @@ import com.tmplayer.ui.online.TrailerIcon
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.TmMaterialTheme
 import com.tmplayer.ui.theme.Tone
+import com.tmplayer.ui.theme.displayFamily
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
 import org.junit.After
@@ -92,41 +95,43 @@ class OneActionRowTest {
                             LocalStrings provides s,
                             LocalLayoutDirection provides if (c.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
                         ) {
-                            fun row(action: DetailAction, label: String) = DetailRow(action, label, TmIcons.Play, onSelect = {})
-                            val label = listOf(s.commonResume, s.browsePlayAgain, s.commonPlay)[c.state]
-                            val moreFocus = remember { FocusRequester() }
-                            Box(Modifier.background(Tone.background).padding(8.dp).testTag("page")) {
-                                Box(Modifier.width(c.width.dp).testTag("row")) {
-                                    OneActionRow(
-                                        playLabel = label,
-                                        playShort = if (c.state == 0) s.commonResume else s.commonPlay,
-                                        download = if (c.held) {
-                                            DetailRow(DetailAction.ResumeDownload, s.commonResume, TmIcons.Download, onSelect = {})
-                                        } else {
-                                            DetailRow(DetailAction.Download, s.gridDownload, TmIcons.Download, onSelect = {})
-                                        },
-                                        cancel = DetailRow(DetailAction.CancelDownload, s.gridCancelPaused, TmIcons.Close, onSelect = {}).takeIf { c.held },
-                                        trailer = c.trailer?.let { there ->
-                                            DetailRow(DetailAction.Play, s.metadataTrailer, TrailerIcon, onSelect = {}, placeholder = !there)
-                                        },
-                                        watchLater = row(DetailAction.AddWatchLater, s.detailWatchLaterAdd).copy(icon = TmIcons.Bookmark),
-                                        watched = row(DetailAction.MarkWatched, s.gridMarkWatched).copy(icon = TmIcons.Check),
-                                        moreAlways = true,
-                                        moreFocus = moreFocus,
-                                        onDropped = {},
-                                        onMore = {},
-                                        spread = c.spread,
-                                        align = if (c.spread) Alignment.CenterHorizontally else Alignment.Start,
-                                        height = if (c.large) HERO_LARGE_HEIGHT else HERO_COMPACT_HEIGHT,
-                                    ) { modifier, words ->
-                                        HeroPill(
-                                            label = words,
-                                            icon = TmIcons.Play,
-                                            onClick = {},
-                                            modifier = modifier.then(if (words.isEmpty()) Modifier.semantics { contentDescription = label } else Modifier),
-                                            compact = !c.large,
-                                            large = c.large,
-                                        )
+                            OwnFont {
+                                fun row(action: DetailAction, label: String) = DetailRow(action, label, TmIcons.Play, onSelect = {})
+                                val label = listOf(s.commonResume, s.browsePlayAgain, s.commonPlay)[c.state]
+                                val moreFocus = remember { FocusRequester() }
+                                Box(Modifier.background(Tone.background).padding(8.dp).testTag("page")) {
+                                    Box(Modifier.width(c.width.dp).testTag("row")) {
+                                        OneActionRow(
+                                            playLabel = label,
+                                            playShort = if (c.state == 0) s.commonResume else s.commonPlay,
+                                            download = if (c.held) {
+                                                DetailRow(DetailAction.ResumeDownload, s.commonResume, TmIcons.Download, onSelect = {})
+                                            } else {
+                                                DetailRow(DetailAction.Download, s.gridDownload, TmIcons.Download, onSelect = {})
+                                            },
+                                            cancel = DetailRow(DetailAction.CancelDownload, s.gridCancelPaused, TmIcons.Close, onSelect = {}).takeIf { c.held },
+                                            trailer = c.trailer?.let { there ->
+                                                DetailRow(DetailAction.Play, s.metadataTrailer, TrailerIcon, onSelect = {}, placeholder = !there)
+                                            },
+                                            watchLater = row(DetailAction.AddWatchLater, s.detailWatchLaterAdd).copy(icon = TmIcons.Bookmark),
+                                            watched = row(DetailAction.MarkWatched, s.gridMarkWatched).copy(icon = TmIcons.Check),
+                                            moreAlways = true,
+                                            moreFocus = moreFocus,
+                                            onDropped = {},
+                                            onMore = {},
+                                            spread = c.spread,
+                                            align = if (c.spread) Alignment.CenterHorizontally else Alignment.Start,
+                                            height = if (c.large) HERO_LARGE_HEIGHT else HERO_COMPACT_HEIGHT,
+                                        ) { modifier, words ->
+                                            HeroPill(
+                                                label = words,
+                                                icon = TmIcons.Play,
+                                                onClick = {},
+                                                modifier = modifier.then(if (words.isEmpty()) Modifier.semantics { contentDescription = label } else Modifier),
+                                                compact = !c.large,
+                                                large = c.large,
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -135,6 +140,20 @@ class OneActionRowTest {
                 }
             }
         }
+    }
+
+    /** The app's bundled font for every word: the system's own is wider on some machines, and the row then drops a button. */
+    @Composable
+    private fun OwnFont(content: @Composable () -> Unit) {
+        val own = displayFamily()
+        val type = MaterialTheme.typography
+        MaterialTheme(
+            typography = type.copy(
+                titleSmall = type.titleSmall.copy(fontFamily = own),
+                labelLarge = type.labelLarge.copy(fontFamily = own),
+            ),
+            content = content,
+        )
     }
 
     private val keys = listOf<Any>(DetailAction.Download, CANCEL_BESIDE, "trailer", DetailAction.AddWatchLater, DetailAction.MarkWatched, "more-overflow")
