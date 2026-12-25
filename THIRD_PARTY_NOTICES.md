@@ -130,6 +130,17 @@ for sideloaded GitHub builds) followed design patterns from Morphe. Both files h
 from scratch in a clean-room implementation against Android's public `PackageInstaller` SDK APIs,
 and the Google Play build (`-PtmPlay=true`) ships only a disabled stub with no self-installer code.
 
+## Website (tmplayer.org)
+
+### Noto Emoji
+
+- Author: Google
+- Licence: Apache License 2.0
+- Source: <https://github.com/googlefonts/noto-emoji/tree/main/2D/svg>
+
+The seasonal events draw with some of its pictures (`site/public/seasonal/art/`), a few of them
+with parts removed or recoloured.
+
 ## Desktop (Windows, Linux and macOS)
 
 ### mediamp 0.5.2 and its mpv runtime

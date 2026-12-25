@@ -10,32 +10,46 @@
    release list. */
 
 /* What the site wears, by the reader's own date. The first entry whose days hold today wins, so a
-   short event inside a longer one goes above it, and none, which has no days, is what is left. from
-   and to are [month, day], both included, and may cross the year's end. script is loaded only while
-   its event runs. ?event=<name> shows any of them on any day. */
+   short event inside a longer one goes above it, and none is what is left. from
+   and to are [month, day], both included, and may cross the year's end. An event that moves has
+   years instead, [from, to] for each; a year not listed shows nothing. scripts load in order, only
+   while their event runs. ?event=<name> shows any of them on any day. */
 var tmEvents = [
-  { name: 'christmas', from: [12, 1], to: [1, 6], hat: '/seasonal/xmas-hat.svg', script: '/snow.js' },
-  { name: 'none' }
+  { name: 'valentine', from: [2, 14], to: [2, 14], scripts: ['/seasonal/stage.js', '/seasonal/valentine.js'] },
+  { name: 'lunar', scripts: ['/seasonal/stage.js', '/seasonal/lunar.js'], years: {
+    2027: [[2, 5], [2, 7]], 2028: [[1, 25], [1, 27]], 2029: [[2, 12], [2, 14]], 2030: [[2, 2], [2, 4]] } },
+  { name: 'eid', scripts: ['/seasonal/stage.js', '/seasonal/eid.js'], years: {
+    2027: [[3, 9], [3, 11]], 2028: [[2, 26], [2, 28]], 2029: [[2, 14], [2, 16]], 2030: [[2, 4], [2, 6]] } },
+  { name: 'holi', scripts: ['/seasonal/stage.js', '/seasonal/holi.js'], years: {
+    2027: [[3, 22], [3, 23]], 2028: [[3, 10], [3, 11]], 2029: [[2, 28], [3, 1]], 2030: [[3, 19], [3, 20]] } },
+  { name: 'easter', scripts: ['/seasonal/stage.js', '/seasonal/easter.js'], years: {
+    2027: [[3, 27], [3, 28]], 2028: [[4, 15], [4, 16]], 2029: [[3, 31], [4, 1]], 2030: [[4, 20], [4, 21]] } },
+  { name: 'onam', scripts: ['/seasonal/stage.js', '/seasonal/onam.js'], years: { 2027: [[9, 11], [9, 12]], 2029: [[8, 21], [8, 22]] } },
+  { name: 'halloween', from: [10, 30], to: [10, 31], scripts: ['/seasonal/stage.js', '/seasonal/halloween.js'] },
+  { name: 'diwali', scripts: ['/seasonal/stage.js', '/seasonal/diwali.js'], years: {
+    2027: [[10, 28], [10, 30]], 2028: [[10, 16], [10, 18]], 2029: [[11, 4], [11, 6]], 2030: [[10, 25], [10, 26]] } },
+  { name: 'christmas', from: [12, 1], to: [1, 6], hat: '/seasonal/xmas-hat.svg', scripts: ['/snow.js'] },
+  { name: 'none', from: [1, 1], to: [12, 31] }
 ];
 var tmEvent = (function () {
   var now = new Date();
   var today = (now.getMonth() + 1) * 100 + now.getDate();
   var asked = (/[?&]event=(\w+)/.exec(location.search) || [])[1];
   function runs(event) {
-    if (!event.from) { return true; }
-    var from = event.from[0] * 100 + event.from[1];
-    var to = event.to[0] * 100 + event.to[1];
+    var days = event.years ? event.years[now.getFullYear()] : [event.from, event.to];
+    if (!days) { return false; }
+    var from = days[0][0] * 100 + days[0][1];
+    var to = days[1][0] * 100 + days[1][1];
     return from <= to ? today >= from && today <= to : today >= from || today <= to;
   }
   return tmEvents.filter(function (event) { return event.name === asked; })[0] || tmEvents.filter(runs)[0];
 })();
-if (tmEvent.script) {
-  (function () {
-    var script = document.createElement('script');
-    script.src = tmEvent.script;
-    document.body.appendChild(script);
-  })();
-}
+(tmEvent.scripts || []).forEach(function (src) {
+  var script = document.createElement('script');
+  script.src = src;
+  script.async = false;
+  document.body.appendChild(script);
+});
 
 /* The event's hat on the logo. The hat is its own file laid over the normal mark by CSS (.xmas-hat),
    so the logo files never change and nothing is regenerated each year. */
