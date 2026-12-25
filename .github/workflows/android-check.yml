@@ -27,9 +27,63 @@ concurrency:
 
 jobs:
   build:
-    name: Test and build
+    name: Core and ui tests, debug APK
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      # No credentials on this path. The app compiles fine without them and says so at runtime,
+      # which is exactly what a fork or a pull request should get.
+      # :core is the shared half (TDLib, settings, downloads, the streaming window) and :ui the
+      # shared Compose half that the desktop app builds on too. Their tests run on a plain JVM,
+      # the way the desktop runs them. Both are Kotlin Multiplatform libraries on AGP's own
+      # plugin, which has no Android host tests here, so jvmTest is the whole of their suites.
+      - name: Run core and ui tests
+        run: ./gradlew :core:jvmTest :ui:jvmTest
+
+      - name: Build debug APK
+        run: ./gradlew :app:assembleDebug
+
+      - name: Upload debug APKs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tmplayer-debug
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Publish test report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results
+          path: |
+            core/build/reports/tests/
+            ui/build/reports/tests/
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # The app's tests start a fresh process per class, about 90 minutes on one machine, which is where
+  # the old single job hit its limit (2026-12-25). Five parts take about 25 minutes of tests each.
+  app-tests:
+    name: App tests (${{ matrix.shard }} of 5)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5]
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -52,19 +106,10 @@ jobs:
           path: ~/.m2/repository/org/robolectric
           key: robolectric-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
 
-      # No credentials on this path. The app compiles fine without them and says so at runtime,
-      # which is exactly what a fork or a pull request should get.
-      # :core is the shared half (TDLib, settings, downloads, the streaming window) and :ui the
-      # shared Compose half that the desktop app builds on too. Their tests run on a plain JVM,
-      # the way the desktop runs them. Both are Kotlin Multiplatform libraries on AGP's own
-      # plugin, which has no Android host tests here, so jvmTest is the whole of their suites.
-      - name: Run core and ui tests
-        run: ./gradlew :core:jvmTest :ui:jvmTest
-
       # Debug only: the promo and release variants run the same test sources. Since AGP 9 only
       # the tested build type (debug) gets a unit test task at all, so this is every app test.
       - name: Run unit tests
-        run: ./gradlew :app:testDebugUnitTest
+        run: ./gradlew :app:testDebugUnitTest -PtestShard=${{ matrix.shard }}/5
 
       - name: Save Robolectric's Android jars
         if: always() && steps.robolectric.outputs.cache-hit != 'true'
@@ -74,25 +119,11 @@ jobs:
           path: ~/.m2/repository/org/robolectric
           key: robolectric-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
 
-      - name: Build debug APK
-        run: ./gradlew :app:assembleDebug
-
-      - name: Upload debug APKs
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: tmplayer-debug
-          path: app/build/outputs/apk/debug/*.apk
-          retention-days: 14
-          if-no-files-found: error
-
       - name: Publish test report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: test-results
-          path: |
-            core/build/reports/tests/
-            ui/build/reports/tests/
-            app/build/reports/tests/
+          name: test-results-app-${{ matrix.shard }}
+          path: app/build/reports/tests/
           retention-days: 14
           if-no-files-found: ignore

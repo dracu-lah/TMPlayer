@@ -350,6 +350,12 @@ class SettingsRowsTvFocusTest {
 
     private fun cover() = runBlocking { settings.coverSize.first() }
 
+    /** The store holds [size] and the row shows it: a step counts from the value on screen, which follows the store later. */
+    private fun waitCover(size: com.tmplayer.data.CoverSize) {
+        val shown = row("Cover size") and androidx.compose.ui.test.hasStateDescription(size.label)
+        rule.waitUntil(5_000) { rule.waitForIdle(); cover() == size && rule.onAllNodes(shown).fetchSemanticsNodes().isNotEmpty() }
+    }
+
     @Test
     fun `Cover size steps with Right and Left, OK goes round, and it is one focus stop that keeps its height (user, 2026-12-06)`() {
         show(SettingsPage.Appearance)
@@ -361,29 +367,24 @@ class SettingsRowsTvFocusTest {
 
         assertEquals(com.tmplayer.data.CoverSize.Normal, cover())
         press("Cover size", Key.DirectionRight)
-        rule.waitUntil(5_000) { cover() == com.tmplayer.data.CoverSize.Large }
+        waitCover(com.tmplayer.data.CoverSize.Large)
         // Right at the last value changes nothing, and the remote stays on the row.
         press("Cover size", Key.DirectionRight)
         assertEquals(com.tmplayer.data.CoverSize.Large, cover())
         waitFocused("Cover size")
-        // Each step is waited for: the row steps from the value on screen, which follows the store a frame later.
         press("Cover size", Key.DirectionLeft)
-        rule.waitUntil(5_000) { cover() == com.tmplayer.data.CoverSize.Normal }
-        rule.waitForIdle()
+        waitCover(com.tmplayer.data.CoverSize.Normal)
         press("Cover size", Key.DirectionLeft)
-        rule.waitUntil(5_000) { cover() == com.tmplayer.data.CoverSize.Compact }
-        rule.waitForIdle()
+        waitCover(com.tmplayer.data.CoverSize.Compact)
         press("Cover size", Key.DirectionLeft)
         assertEquals(com.tmplayer.data.CoverSize.Compact, cover())
         // OK takes the next value, and from the last goes round to the first.
         press("Cover size", Key.Enter)
-        rule.waitUntil(5_000) { cover() == com.tmplayer.data.CoverSize.Normal }
-        rule.waitForIdle()
+        waitCover(com.tmplayer.data.CoverSize.Normal)
         press("Cover size", Key.Enter)
-        rule.waitUntil(5_000) { cover() == com.tmplayer.data.CoverSize.Large }
-        rule.waitForIdle()
+        waitCover(com.tmplayer.data.CoverSize.Large)
         press("Cover size", Key.Enter)
-        rule.waitUntil(5_000) { cover() == com.tmplayer.data.CoverSize.Compact }
+        waitCover(com.tmplayer.data.CoverSize.Compact)
     }
 
     @Test

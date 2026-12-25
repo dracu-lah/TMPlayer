@@ -100,11 +100,11 @@ Kotlin lines starting `w:` are warnings, not the cause.
 | Apple release: "not permitted to create pull requests" | A repo setting | **User only**: Settings, Actions, General, Workflow permissions, "Allow GitHub Actions to create and approve pull requests", or set the repository variable `APPLE_SOURCE_PUSH=true` |
 | iOS archive failed on `SIZE_MAX` | A Kotlin name that is a C macro | Fixed (renamed) |
 
-Still open: the Android job runs 50 to 60 minutes because `forkEvery = 1` in `app/build.gradle.kts`
-starts a JVM per test class. Sharding it across jobs, or `forkEvery = 25` after the screenshot tests
-were removed, is the lever. `release.yml` skips its tests only when it finds a green
-`android-check.yml` run for the tagged commit on `main`; nothing runs that on a push, so the nightly
-run is the only one that can match.
+The app's tests start a JVM per test class (`forkEvery = 1` in `app/build.gradle.kts`), about 90
+minutes on one runner, so `android-check.yml` splits them over five jobs with `-PtestShard=1/5` to
+`5/5` (2026-12-25). A class's part follows from its name, so a new test needs no list. `release.yml`
+skips its tests only when it finds a green `android-check.yml` run for the tagged commit on `main`;
+nothing runs that on a push, so only the nightly run or one started by hand can match.
 
 ## Web tests
 

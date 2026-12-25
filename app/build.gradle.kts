@@ -486,6 +486,16 @@ android {
                         failOnPassedAfterRetry.set(false)
                     }
                 }
+                // CI splits the suite over several machines: -PtestShard=2/5 runs the second of five
+                // parts. A class's part follows from its name, so every class is in exactly one.
+                providers.gradleProperty("testShard").orNull?.let { shard ->
+                    val (part, parts) = shard.split("/").map(String::toInt)
+                    require(part in 1..parts) { "testShard is part/parts, for example 2/5, not $shard" }
+                    it.exclude { file ->
+                        !file.isDirectory &&
+                            file.path.removeSuffix(".class").substringBefore('$').hashCode().mod(parts) != part - 1
+                    }
+                }
                 // The tv-ux-review checklist as a machine suite (WP-16) walks every TV screen and
                 // takes minutes, so it runs only with -Ptvux=true: once in every batch gate, never in
                 // the pre-push hook. Only its TvUx classes: the rest of com.tmplayer.tvux runs as usual.

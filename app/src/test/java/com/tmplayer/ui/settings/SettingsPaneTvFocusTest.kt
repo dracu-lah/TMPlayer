@@ -918,7 +918,7 @@ class SettingsPaneTvFocusTest {
         row("Clear favourites").press(Key.Enter)
         confirmClear()
         assertPaneRowFocused("Clear history")
-        assertEquals(0, rule.onAllNodes(hasText("Clear favourites")).fetchSemanticsNodes().size)
+        rule.waitUntil(5_000) { rule.waitForIdle(); rule.onAllNodes(hasText("Clear favourites")).fetchSemanticsNodes().isEmpty() }
     }
 
     @Test
