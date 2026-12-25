@@ -382,9 +382,12 @@ private fun PhonePane(
         return
     }
 
+    val split = PhoneCountries.splitInternational(sent, countries)
+    val length = rememberLengthHint(split?.first.orEmpty(), split?.second.orEmpty())
     LoginForm(
         title = s.loginPhoneTitle,
         blurb = s.loginPhoneBlurbTv,
+        fieldModifier = length.field,
         note = country?.let { "${it.flag}  ${it.name}" } ?: s.loginInvalidCountryCode.takeIf { typedCode && countries.isNotEmpty() },
         noteLoading = detecting,
         enabled = !detecting,
@@ -401,15 +404,16 @@ private fun PhonePane(
         // The field is the number as sent, so the line only appears when the two differ.
         below = {
             if (sent != number) NumberSentLine(SignInWords.numberSent(sent, countries, sentPattern))
-            PhoneCountries.splitInternational(sent, countries)?.let { (dial, national) ->
-                SignInWords.lengthLine(dial, national)?.let { NumberHintLine(it) }
-            }
+            length.line?.let { NumberHintLine(it) }
         },
         submitLabel = s.loginSendCode,
         busyLabel = s.loginSendingCode,
         busy = submission.busy,
         canSubmit = country != null && sent.count { it.isDigit() } >= PhoneRules.MIN_DIGITS,
-        onSubmit = { submission.start { onSubmit(sent) } },
+        onSubmit = {
+            length.now()
+            submission.start { onSubmit(sent) }
+        },
         // On a television the other way in is one press away, and it is the quicker one, so the
         // secondary button says where it goes rather than only that it goes back.
         backLabel = if (onBack == null) s.loginUseQr else s.commonBack,
@@ -483,7 +487,11 @@ private fun TouchPhonePane(
     }
 
     val ready = entry.ready(country)
-    val submit = { if (ready) submission.start { onSubmit(entry.full) } }
+    val length = rememberLengthHint(entry.dial, entry.sentNational)
+    val submit = {
+        length.now()
+        if (ready) submission.start { onSubmit(entry.full) }
+    }
 
     Pane {
         // No arrow on the first screen: an arrow that leaves the app is not what a back arrow
@@ -561,6 +569,7 @@ private fun TouchPhonePane(
                     modifier = Modifier
                         .weight(1f)
                         .focusRequester(field)
+                        .then(length.field)
                         // Backspace in an empty number goes back into the code, as in Telegram.
                         .onPreviewKeyEvent { event ->
                             val back = event.type == KeyEventType.KeyDown && event.key == Key.Backspace && entry.national.isEmpty()
@@ -574,7 +583,7 @@ private fun TouchPhonePane(
 
         if (country != null && entry.sentNational.isNotEmpty()) {
             NumberSentLine(SignInWords.numberSent(entry.full, countries, sentPattern))
-            SignInWords.lengthLine(entry.dial, entry.sentNational)?.let { NumberHintLine(it) }
+            length.line?.let { NumberHintLine(it) }
         }
 
         if (error != null) {
@@ -1612,6 +1621,7 @@ internal fun LoginForm(
     transformation: VisualTransformation? = null,
     trailing: (@Composable () -> Unit)? = null,
     below: @Composable () -> Unit = {},
+    fieldModifier: Modifier = Modifier,
     extras: @Composable () -> Unit = {},
     /** False while the field waits on something (the country guess); it opens with the focus in it. */
     enabled: Boolean = true,
@@ -1662,7 +1672,7 @@ internal fun LoginForm(
             trailing = if (touch) trailing else null,
             isError = error != null,
             enabled = enabled,
-            modifier = Modifier.fillMaxWidth().focusRequester(focus),
+            modifier = Modifier.fillMaxWidth().focusRequester(focus).then(fieldModifier),
         )
         below()
 

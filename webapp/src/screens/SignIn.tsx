@@ -1,5 +1,5 @@
 import { onGlobal } from '../ui/globalInput'
-import { batch, createMemo, createSignal, lazy, Match, onCleanup, onMount, Show, Suspense, Switch } from 'solid-js'
+import { batch, createMemo, createSignal, lazy, Match, onCleanup, onMount, Show, Suspense, Switch, createEffect } from 'solid-js'
 import { renderSVG } from 'uqr'
 import { ArrowDown01Icon } from '@hugeicons/core-free-icons'
 import { api, call } from '../tg/rpc'
@@ -167,6 +167,14 @@ export function SignIn() {
     // so is the test servers' 999 (worker.ts, testMode).
     const knownCode = () => !countries().length || !!country() || (import.meta.env.DEV && import.meta.env.VITE_TG_TEST === '1')
     const ready = () => knownCode() && (dial() + sentNat()).length >= phoneRules.MIN_DIGITS
+    // "Too short" waits for a pause, a left field or Continue; drawing only.
+    const [settled, setSettled] = createSignal(false)
+    createEffect(() => {
+        full()
+        setSettled(false)
+        onCleanup(phoneRules.afterQuiet(() => setSettled(true)))
+    })
+    const lengthHint = () => phoneRules.shownHint(phoneRules.lengthHint(dial(), sentNat()), settled())
 
     onMount(() => {
         if (wide) startQr()
@@ -259,6 +267,7 @@ export function SignIn() {
 
     const sendCode = async (e: Event) => {
         e.preventDefault()
+        setSettled(true)
         if (!ready() || busy() || waitLeft()) return
         setBusy(true)
         setError(null)
@@ -499,13 +508,14 @@ export function SignIn() {
                                 readOnly={tv}
                                 tabIndex={tv ? -1 : undefined}
                                 onInput={(e) => onNat(e.currentTarget)}
+                                onBlur={() => setSettled(true)}
                                 autofocus={!tv}
                             />
                         </div>
                         <Show when={dial() && sentNat()}>
                             <p class="phone-sent">{t('errors.phone_sent', { number: `\u2066${sentShown()}\u2069` })}</p>
                         </Show>
-                        <Show when={phoneRules.lengthHint(dial(), sentNat())}>
+                        <Show when={lengthHint()}>
                             {(hint) => <p class="phone-sent">{t(hint() < 0 ? 'login.number_short' : 'login.number_long')}</p>}
                         </Show>
                         <Show when={tv}>

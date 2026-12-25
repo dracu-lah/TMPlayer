@@ -82,6 +82,20 @@ export function lengthHint(dial: string, nat: string): -1 | 0 | 1 {
     return nat.length < usual[0] && (dial + nat).length >= MIN_DIGITS ? -1 : 0
 }
 
+/** How long the number stays unchanged before "too short" is said (SHORT_HINT_MS). */
+export const SHORT_HINT_MS = 1500
+
+/** Runs `settled` once nothing has changed for [SHORT_HINT_MS]; the returned call starts over. */
+export function afterQuiet(settled: () => void): () => void {
+    const id = setTimeout(settled, SHORT_HINT_MS)
+    return () => clearTimeout(id)
+}
+
+/** The hint to draw: too long at once, too short only once the number has settled. */
+export function shownHint(hint: -1 | 0 | 1, settled: boolean): -1 | 0 | 1 {
+    return hint < 0 && !settled ? 0 : hint
+}
+
 /**
  * The national digits to send for `dial`: the calling code typed or autofilled again without its
  * "+" dropped when a whole number follows it, the trunk prefix (0, and Russia's 8) dropped.

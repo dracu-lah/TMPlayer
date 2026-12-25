@@ -84,6 +84,7 @@ import com.tmplayer.ui.auth.PhoneGrouping
 import com.tmplayer.ui.auth.StartCountryPrefetch
 import com.tmplayer.ui.auth.rememberCountryGuess
 import com.tmplayer.ui.auth.rememberEntryCountry
+import com.tmplayer.ui.auth.rememberLengthHint
 import com.tmplayer.ui.auth.rememberPhoneEntry
 import com.tmplayer.ui.auth.rememberPhonePattern
 import com.tmplayer.ui.auth.rememberSignInCountries
@@ -384,7 +385,11 @@ private fun PhonePane(wrong: Boolean, initial: String?, onBack: (() -> Unit)?) {
     }
 
     val ready = entry.ready(country)
-    val submit = { if (ready) scope.send(request) { Td.submitPhoneNumber(entry.full) } }
+    val length = rememberLengthHint(entry.dial, entry.sentNational)
+    val submit = {
+        length.now()
+        if (ready) scope.send(request) { Td.submitPhoneNumber(entry.full) }
+    }
     Heading(s.signinPhoneTitle, s.signinPhoneBody)
     // The country row. A code no country has says so here rather than showing somebody else's flag.
     PressOutlinedButton(
@@ -444,6 +449,7 @@ private fun PhonePane(wrong: Boolean, initial: String?, onBack: (() -> Unit)?) {
                 modifier = Modifier
                     .weight(1f)
                     .focusRequester(focus)
+                    .then(length.field)
                     // Backspace in an empty number goes back into the code, as in Telegram.
                     .onPreviewKeyEvent { event ->
                         val back = event.type == KeyEventType.KeyDown && event.key == Key.Backspace && entry.national.isEmpty()
@@ -456,7 +462,7 @@ private fun PhonePane(wrong: Boolean, initial: String?, onBack: (() -> Unit)?) {
     // The quiet line under the fields: exactly the digits Telegram is about to be sent.
     if (country != null && entry.sentNational.isNotEmpty()) {
         Text(SignInWords.sentLine(SignInWords.numberSent(entry.full, countries, sentPattern)), color = Tone.muted)
-        SignInWords.lengthLine(entry.dial, entry.sentNational)?.let { Text(it, color = Tone.muted) }
+        length.line?.let { Text(it, color = Tone.muted) }
     }
     PressButton(onClick = { submit() }, enabled = !request.busy && ready, modifier = Modifier.fillMaxWidth()) {
         Text(if (request.busy) s.signinSending else s.signinNext)
