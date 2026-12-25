@@ -3868,6 +3868,8 @@
     "page_notifications": "알림",
     "page_notifications_summary": "완료된 다운로드, 새 에피소드, 저장공간 부족, 업데이트",
     "page_notifications_summary_short": "다운로드 완료, 새 에피소드, 새 영상, 업데이트",
+    "page_own_keys": "내 키와 서비스",
+    "page_own_keys_summary": "내 키로 쓰는 TMDB, OMDb, 자막 서비스",
     "page_playback_summary": "자동 재생, 소리, 탐색 중 썸네일, 컨트롤",
     "page_playback_summary_desktop": "자동 재생, 소리, 디코딩, 컨트롤",
     "page_privacy_lock": "개인정보 보호 및 잠금",

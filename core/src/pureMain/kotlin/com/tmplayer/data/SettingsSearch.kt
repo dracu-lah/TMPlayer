@@ -209,7 +209,7 @@ enum class SettingsLink(val from: String, val group: SettingsGroup, val row: Str
     OnlineSignIn("online.notice_sign_in", SettingsGroup.Subtitles, "online_account", setOf(DeviceForm.Phone, DeviceForm.Tv, DeviceForm.Desktop)),
 
     /** "Check it under Settings, Online subtitles" for a SubDL key refused. */
-    SubdlRefused("online.notice_subdl_refused", SettingsGroup.Subtitles, "subdl_key", setOf(DeviceForm.Phone, DeviceForm.Tv, DeviceForm.Desktop)),
+    SubdlRefused("online.notice_subdl_refused", SettingsGroup.OwnKeys, "subdl_key", setOf(DeviceForm.Phone, DeviceForm.Tv, DeviceForm.Desktop)),
 
     /** "Add your SubMaker address under Settings, Online subtitles" when none is set. */
     SubMakerOff("submaker.off", SettingsGroup.Subtitles, "submaker_base", setOf(DeviceForm.Phone, DeviceForm.Tv, DeviceForm.Desktop)),

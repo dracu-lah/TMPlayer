@@ -3868,6 +3868,8 @@
     "page_notifications": "নোটিফিকেশন",
     "page_notifications_summary": "শেষ হওয়া ডাউনলোড, নতুন পর্ব, কম স্টোরেজ ও আপডেট",
     "page_notifications_summary_short": "শেষ হওয়া ডাউনলোড, নতুন পর্ব, নতুন ভিডিও ও আপডেট",
+    "page_own_keys": "নিজের কী ও পরিষেবা",
+    "page_own_keys_summary": "নিজের কী দিয়ে TMDB, OMDb ও সাবটাইটেল পরিষেবা",
     "page_playback_summary": "অটোপ্লে, শব্দ, সিক করার সময় থাম্বনেইল ও কন্ট্রোল",
     "page_playback_summary_desktop": "অটোপ্লে, শব্দ, ডিকোডিং আর কন্ট্রোল",
     "page_privacy_lock": "গোপনীয়তা ও লক",

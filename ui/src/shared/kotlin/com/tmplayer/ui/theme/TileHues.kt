@@ -44,16 +44,19 @@ object SettingsHues {
         SettingsGroup.Help -> TileHue.Cyan
         SettingsGroup.Troubleshooting -> TileHue.Slate
         SettingsGroup.SetupChoices -> TileHue.Sky
+        SettingsGroup.OwnKeys -> TileHue.Violet
         SettingsGroup.About -> TileHue.Slate
     }
 
     /**
      * Rows that open a page of their own take that page's hue, not their group's (U-D3): the two
-     * sub-pages of Help. Every other row opens nothing, or takes its group's hue.
+     * sub-pages of Help and Own keys and services. Every other row opens nothing, or takes its group's hue.
      */
     val pageRows: Map<String, TileHue> = mapOf(
         "setup_choices" to of(SettingsGroup.SetupChoices),
         "troubleshooting" to of(SettingsGroup.Troubleshooting),
+        "own_keys" to of(SettingsGroup.OwnKeys),
+        "own_keys_subtitles" to of(SettingsGroup.OwnKeys),
     )
 
     /** Rows that end something (sign out, remove): a red tile and a red title. */

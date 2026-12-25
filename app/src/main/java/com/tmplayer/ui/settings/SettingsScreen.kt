@@ -275,7 +275,7 @@ class DemoSettings(val onSignIn: () -> Unit, val credits: String) {
  * not in the list; Back returns to Help ([parent]).
  */
 enum class SettingsPage {
-    Accounts, Playback, Subtitles, Storage, Appearance, Library, Privacy, Notifications, Help, Troubleshooting, SetupChoices, About;
+    Accounts, Playback, Subtitles, Storage, Appearance, Library, Privacy, Notifications, Help, Troubleshooting, SetupChoices, OwnKeys, About;
 
     /** The shared group this page is. */
     val group: SettingsGroup get() = SettingsGroup.valueOf(name)
@@ -837,6 +837,8 @@ fun SettingsScreen(
     var jumpTo by remember { mutableStateOf<SetupStep?>(null) }
     var cameFromStep by rememberSaveable { mutableStateOf<SetupStep?>(null) }
     val jumps = remember { SetupStep.entries.associateWith { JumpTarget() } }
+    // Own keys is linked from two pages: Back goes to the one it was opened from, Home and library otherwise.
+    var keysFrom by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     val closePage = {
         val back = cameFromStep
         paneEntry = true
@@ -847,7 +849,8 @@ fun SettingsScreen(
             cameFromStep = null
             returnTo = page
             // A sub-page (Troubleshooting, Redo setup choices) goes back to Help, the rest to the list.
-            val up = page?.parent
+            val up = if (page == SettingsPage.OwnKeys) keysFrom ?: page?.parent else page?.parent
+            keysFrom = null
             page = up
             onPageChange(up)
         }
@@ -864,6 +867,7 @@ fun SettingsScreen(
         SettingsPage.Accounts -> s.settingsGroupAccount
         SettingsPage.Help -> s.settingsHelp
         SettingsPage.Troubleshooting -> s.settingsPageTroubleshooting
+        SettingsPage.OwnKeys -> s.settingsPageOwnKeys
         SettingsPage.About -> s.settingsGroupAbout
     }
 
@@ -985,6 +989,7 @@ fun SettingsScreen(
             if (row.need == SettingsNeed.Gestures) gesturesOpen = true
             seek.aim(row, form, s)
             cameFromStep = null
+            keysFrom = null
             showPage(target)
         }
     }
@@ -1016,7 +1021,7 @@ fun SettingsScreen(
             if (jumpTo != null && open != SettingsPage.SetupChoices) return@LaunchedEffect
             if (seek.titles.isNotEmpty()) return@LaunchedEffect
             // Back from a sub-page lands on the row of this page that opened it.
-            val opener = returnTo?.takeIf { it.parent == open }
+            val opener = returnTo?.takeIf { it.parent == open || (it == SettingsPage.OwnKeys && open == SettingsPage.Subtitles) }
             returnTo = null
             // The pane shows about five rows, so the opener (Troubleshooting, near Help's foot) may
             // not be composed yet: the page is stepped down until it is, a screenful at a time.
@@ -2090,7 +2095,14 @@ fun SettingsScreen(
                     // ---- online subtitles ------------------------------------------------------------------
                     // Only in a build that carries the OpenSubtitles key; a fork or a CI build has none.
                     // Not in the demo: its pages make no request but the sample clips' (privacy page).
-                    if (OnlineSubtitles.available && demo == null) onlineSubtitlesSection(onDialog = { sheets.onlineDialog = it })
+                    if (OnlineSubtitles.available && demo == null) {
+                        onlineSubtitlesSection(onDialog = { sheets.onlineDialog = it }) {
+                            OwnKeysRow(categoryFocus.getValue(SettingsPage.OwnKeys), "own_keys_subtitles") {
+                                keysFrom = SettingsPage.Subtitles
+                                showPage(SettingsPage.OwnKeys)
+                            }
+                        }
+                    }
                 }
 
                 SettingsPage.Library -> {
@@ -2145,7 +2157,8 @@ fun SettingsScreen(
                         val hiding = com.tmplayer.data.SizeFilter.hidesSmallClips(minSizeBytes)
                         ToggleRow(
                             title = s.settingsHideSmallClips,
-                            modifier = Modifier.focusRequester(hideSmallClipsRow),
+                            // Folded, the smallest row is not drawn: a search for it lands on its switch.
+                            modifier = Modifier.focusRequester(hideSmallClipsRow).then(if (hiding) Modifier else Modifier.seekable(s.settingsSmallest)),
                             subtitle = if (hiding) s.settingsHideSmallClipsOn else s.settingsHideSmallClipsOff,
                             icon = TmIcons.FilterHorizontal,
                             checked = hiding,
@@ -2156,7 +2169,9 @@ fun SettingsScreen(
                             },
                         )
                     }
-                    item(key = "size_min") {
+                    // The small-clip limit folds under its switch; the largest works without it, so it stays.
+                    val hidingSmall = com.tmplayer.data.SizeFilter.hidesSmallClips(minSizeBytes)
+                    if (hidingSmall) item(key = "size_min") {
                         val choices = com.tmplayer.data.SizeFilter.minChoices(minSizeBytes)
                         val at = choices.indexOf(minSizeBytes).coerceAtLeast(0)
                         if (touch) {
@@ -2213,7 +2228,7 @@ fun SettingsScreen(
                         )
                     }
                     // The phone's slider above holds both limits; the largest row is the television's.
-                    if (!touch) item(key = "size_max") {
+                    if (!touch || !hidingSmall) item(key = "size_max") {
                         val choices = com.tmplayer.data.SizeFilter.maxChoices(maxSizeBytes)
                         val at = choices.indexOf(maxSizeBytes).coerceAtLeast(0)
                         StepperRow(
@@ -2318,10 +2333,13 @@ fun SettingsScreen(
 
                     // ---- posters and details --------------------------------------------------------------
                     onlineMetadataSection(
-                        onEditKey = { sheets.editingTmdbKey = true },
-                        onEditOmdbKey = { sheets.editingOmdbKey = true },
                         toggleModifier = Modifier.jumpTarget(jumps.getValue(SetupStep.Posters)).focusRequester(postersRow),
-                    )
+                    ) {
+                        OwnKeysRow(categoryFocus.getValue(SettingsPage.OwnKeys), "own_keys") {
+                            keysFrom = null
+                            showPage(SettingsPage.OwnKeys)
+                        }
+                    }
 
                     // ---- the launcher ----------------------------------------------------------------------
 
@@ -2976,6 +2994,14 @@ fun SettingsScreen(
                 }
 
                 // For when something is wrong (WP-08, inside Help): the proxy, the logs and the playback test.
+                SettingsPage.OwnKeys -> {
+                    onlineMetadataKeys(
+                        onEditKey = { sheets.editingTmdbKey = true },
+                        onEditOmdbKey = { sheets.editingOmdbKey = true },
+                    )
+                    if (OnlineSubtitles.available && demo == null) onlineSubtitlesKeys(onDialog = { sheets.onlineDialog = it })
+                }
+
                 SettingsPage.Troubleshooting -> {
                     // A proxy (CP77), for a network where Telegram is blocked; the same screen the
                     // connecting help opens before sign in.
@@ -4074,6 +4100,21 @@ private fun SettingsQuestions(
     }
 }
 
+/** The row that opens Own keys and services, on Home and library and on Subtitles and audio. */
+@Composable
+private fun OwnKeysRow(focus: FocusRequester, id: String, onClick: () -> Unit) {
+    val s = LocalStrings.current
+    ActionRow(
+        title = s.settingsPageOwnKeys,
+        subtitle = s.settingsPageOwnKeysSummary,
+        icon = TmIcons.Lock,
+        hue = SettingsHues.ofRow(id, SettingsGroup.OwnKeys),
+        chevron = true,
+        modifier = Modifier.focusRequester(focus),
+        onClick = onClick,
+    )
+}
+
 /** A category's icon on the television's rail: its row's in the phone's list, Help's own so it is not About's twin. */
 @Composable
 private fun railIcon(page: SettingsPage): ImageVector = when (page) {
@@ -4086,6 +4127,7 @@ private fun railIcon(page: SettingsPage): ImageVector = when (page) {
     SettingsPage.Privacy -> TmIcons.Lock
     SettingsPage.Notifications -> TmIcons.Bell
     SettingsPage.Help, SettingsPage.Troubleshooting, SettingsPage.SetupChoices -> TmIcons.Help
+    SettingsPage.OwnKeys -> TmIcons.Lock
     SettingsPage.About -> TmIcons.Info
 }
 

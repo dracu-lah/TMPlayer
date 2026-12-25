@@ -3868,6 +3868,8 @@
     "page_notifications": "Notificações",
     "page_notifications_summary": "Downloads concluídos, novos episódios, pouco armazenamento e atualizações",
     "page_notifications_summary_short": "Downloads concluídos, episódios novos, vídeos novos e atualizações",
+    "page_own_keys": "Chaves e serviços próprios",
+    "page_own_keys_summary": "TMDB, OMDb e serviços de legendas com sua chave",
     "page_playback_summary": "Reprodução automática, som, miniaturas ao buscar e os controles",
     "page_playback_summary_desktop": "Reprodução automática, som, decodificação e os controles",
     "page_privacy_lock": "Privacidade e bloqueio",

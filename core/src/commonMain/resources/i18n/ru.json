@@ -3868,6 +3868,8 @@
     "page_notifications": "Уведомления",
     "page_notifications_summary": "Завершённые загрузки, новые серии, мало места и обновления",
     "page_notifications_summary_short": "Готовые загрузки, новые серии, новые видео и обновления",
+    "page_own_keys": "Свои ключи и сервисы",
+    "page_own_keys_summary": "TMDB, OMDb и сервисы субтитров с вашим ключом",
     "page_playback_summary": "Автовоспроизведение, звук, миниатюры при перемотке и управление",
     "page_playback_summary_desktop": "Автовоспроизведение, звук, декодирование и управление",
     "page_privacy_lock": "Конфиденциальность и блокировка",

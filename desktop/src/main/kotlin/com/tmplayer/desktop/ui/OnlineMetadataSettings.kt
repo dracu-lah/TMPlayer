@@ -48,7 +48,12 @@ import kotlinx.coroutines.withContext
  * own rows.
  */
 @Composable
-internal fun OnlineMetadataGroup(toggleModifier: Modifier = Modifier) {
+internal fun OnlineMetadataGroup(
+    toggleModifier: Modifier = Modifier,
+    /** Own keys and services draws the two keys alone; Home and library all the rest and [ownKeys]. */
+    keys: Boolean = false,
+    ownKeys: @Composable () -> Unit = {},
+) {
     val s = LocalStrings.current
     val online = OnlineMetadata.current ?: return
     val settings by online.settings.collectAsState()
@@ -62,6 +67,7 @@ internal fun OnlineMetadataGroup(toggleModifier: Modifier = Modifier) {
     var bytes by remember { mutableLongStateOf(0L) }
     LaunchedEffect(Unit) { bytes = withContext(Dispatchers.IO) { online.cacheBytes() } }
 
+    if (!keys) {
     Group(s.metadataTitle)
     Toggle(
         s.metadataToggle,
@@ -101,6 +107,8 @@ internal fun OnlineMetadataGroup(toggleModifier: Modifier = Modifier) {
         settings.searchOnlyMine,
         icon = TmIcons.Search,
     ) { online.setSearchOnlyMine(it) }
+    ownKeys()
+    } else {
     Action(
         s.metadataKey,
         MetaWords.key(state),
@@ -115,7 +123,8 @@ internal fun OnlineMetadataGroup(toggleModifier: Modifier = Modifier) {
         titleColor = if (omdbState == OmdbState.OwnKeyRefused) Tone.caution else Color.Unspecified,
         service = if (omdbState == OmdbState.OwnKeyRefused) null else com.tmplayer.ui.components.Service.Omdb,
     ) { editingOmdbKey = true }
-    Action(
+    }
+    if (!keys) Action(
         s.metadataClearCache,
         if (bytes > 0) s.metadataCacheDetail(Translator.messages.formatter.size(bytes)) else s.metadataCacheEmpty,
         TmIcons.Delete,

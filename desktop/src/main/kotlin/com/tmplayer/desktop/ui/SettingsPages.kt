@@ -1,5 +1,6 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.ui.settings.seekable
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.logFailure
 import com.tmplayer.data.runCatchingCancellable
@@ -408,7 +409,7 @@ private fun com.tmplayer.i18n.Strings.rangeWord(choice: RangeChoice): String = w
  * subtitles.
  */
 @Composable
-internal fun SubtitlesRows(state: ShellState) {
+internal fun SubtitlesRows(state: ShellState, onOpenKeys: () -> Unit = {}) {
     val s = LocalStrings.current
     val settings = state.settings
     val scope = rememberCoroutineScope()
@@ -444,7 +445,7 @@ internal fun SubtitlesRows(state: ShellState) {
     Toggle(s.settingsVolumeWarning, if (volumeWarning) s.settingsVolumeWarningOn else s.settingsVolumeWarningOff, volumeWarning, icon = TmIcons.VolumeUp) { on ->
         scope.launch { settings.setVolumeWarning(on) }
     }
-    OnlineSubtitlesGroup()
+    OnlineSubtitlesGroup { OwnKeysAction("own_keys_subtitles", onOpenKeys) }
 
     if (styling) SubtitleStyleDialog(settings, subtitleStyle, onClose = { styling = false })
 }
@@ -500,7 +501,7 @@ private class Confirm(
  * phone's headings. The backup is on About and help since 2026-11-01 ([AboutRows]).
  */
 @Composable
-internal fun LibraryRows(state: ShellState, chatList: List<com.tmplayer.data.ChatSummary>, jumps: Map<SetupStep, JumpTarget>) {
+internal fun LibraryRows(state: ShellState, chatList: List<com.tmplayer.data.ChatSummary>, jumps: Map<SetupStep, JumpTarget>, onOpenKeys: () -> Unit = {}) {
     val s = LocalStrings.current
     val settings = state.settings
     val scope = rememberCoroutineScope()
@@ -563,9 +564,12 @@ internal fun LibraryRows(state: ShellState, chatList: List<com.tmplayer.data.Cha
         s.settingsHideSmallClips,
         if (hidingSmall) s.settingsHideSmallClipsOn else s.settingsHideSmallClipsOff,
         hidingSmall,
+        // Folded, the smallest row is not drawn: a search for it lands on its switch.
+        modifier = if (hidingSmall) Modifier else Modifier.seekable(s.settingsSmallest),
         icon = TmIcons.FilterHorizontal,
     ) { on -> scope.launch { runCatchingCancellable { settings.setHideSmallClips(on) }.onSuccess(sizeWarn).onFailure { toast(com.tmplayer.data.Failures.humanise(it)) } } }
-    ChoiceSetting(
+    // The small-clip limit folds under its switch; the largest works without it, so it stays.
+    if (hidingSmall) ChoiceSetting(
         s.settingsSmallest,
         s.settingsSizeSmallestDetail,
         TmIcons.FilterHorizontal,
@@ -641,7 +645,7 @@ internal fun LibraryRows(state: ShellState, chatList: List<com.tmplayer.data.Cha
         Action(s.browseClearHistory, s.browseClearHistoryDetail, TmIcons.Close, end = RowEnd.None, onClick = clearHistory)
     }
 
-    OnlineMetadataGroup(Modifier.jumpTarget(jumps.getValue(SetupStep.Posters)))
+    OnlineMetadataGroup(Modifier.jumpTarget(jumps.getValue(SetupStep.Posters))) { OwnKeysAction("own_keys", onOpenKeys) }
 
     confirm?.let { asked ->
         ConfirmDialog(
@@ -1001,6 +1005,20 @@ internal fun BackupRows(state: ShellState, version: String) {
             onDismiss = { restorePlan = null },
         )
     }
+}
+
+/** The row that opens Own keys and services, on Home and library and on Subtitles and audio. */
+@Composable
+private fun OwnKeysAction(id: String, onClick: () -> Unit) {
+    val s = LocalStrings.current
+    Action(s.settingsPageOwnKeys, s.settingsPageOwnKeysSummary, TmIcons.Lock, hue = SettingsHues.ofRow(id, SettingsGroup.OwnKeys), onClick = onClick)
+}
+
+/** The viewer's own keys and subtitle sources. */
+@Composable
+internal fun OwnKeysRows() {
+    OnlineMetadataGroup(keys = true)
+    OnlineSubtitlesGroup(keys = true)
 }
 
 /**

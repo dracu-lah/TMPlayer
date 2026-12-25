@@ -35,6 +35,7 @@ enum class SettingsGroup(val title: String, val summary: String, val parent: Set
     Help("settings.help", "settings.group_help_summary"),
     Troubleshooting("settings.page_troubleshooting", "settings.page_troubleshooting_summary", Help),
     SetupChoices("settings.redo_setup_choices", "setup.choices_summary", Help),
+    OwnKeys("settings.page_own_keys", "settings.page_own_keys_summary", Library),
     About("settings.group_about", "settings.group_about_page_summary"),
     ;
 
@@ -282,9 +283,7 @@ object SettingsMap {
         row("online_account", sub, "online.sign_in", PTD, need = SettingsNeed.OnlineSubtitles, drawnAs = listOf("online.sign_out", "online.title"))
         row("find_subtitles", sub, "online.suggest_toggle", PT, onOff("online.suggest"), SettingsNeed.OnlineSubtitles)
         row("machine_subtitles", sub, "online.machine_toggle", PTD, onOff("online.machine"), SettingsNeed.OnlineSubtitles)
-        row("subdl_key", sub, "online.subdl", PTD, need = SettingsNeed.OnlineSubtitles)
-        row("submaker_base", sub, "submaker.settings_title", PTD, need = SettingsNeed.OnlineSubtitles, details = listOf("submaker.settings_message"))
-        row("msone", sub, "msone.title", PTD, need = SettingsNeed.State)
+        row("own_keys_subtitles", sub, "settings.page_own_keys", PTD, listOf("settings.page_own_keys_summary"), SettingsNeed.OnlineSubtitles)
         row("online_cache", sub, "online.clear_cache", PTD, need = SettingsNeed.OnlineSubtitles)
 
         val st = SettingsGroup.Storage
@@ -399,8 +398,7 @@ object SettingsMap {
         row("skip_times", lib, "metadata.skip_times", PTD, listOf("metadata.skip_times_privacy"), SettingsNeed.OnlineMetadata)
         // Search lists the videos of the viewer's chats alone: no online titles, no Where to watch (issue 44).
         row("search_only_mine", lib, "metadata.search_only_mine", PTD, onOff("metadata.search_only_mine"), SettingsNeed.OnlineMetadata, keywords = true)
-        row("tmdb_key", lib, "metadata.key", PTD, need = SettingsNeed.OnlineMetadata)
-        row("omdb_key", lib, "metadata.omdb_key", PTD, need = SettingsNeed.OnlineMetadata)
+        row("own_keys", lib, "settings.page_own_keys", PTD, listOf("settings.page_own_keys_summary"), SettingsNeed.OnlineMetadata)
         row("details_cache", lib, "metadata.clear_cache", PTD, need = SettingsNeed.OnlineMetadata)
 
         // The television's launcher rows are a section of Home and library (WP-08), after the library.
@@ -424,6 +422,13 @@ object SettingsMap {
         row("setup_choices", help, "settings.redo_setup_choices", PTD, listOf("setup.choices_summary"))
         row("troubleshooting", help, "settings.page_troubleshooting", PTD, listOf("settings.page_troubleshooting_summary"))
 
+        // Own keys and services: a page of its own, opened from Home and library and from Subtitles and audio.
+        val keys = SettingsGroup.OwnKeys
+        row("tmdb_key", keys, "metadata.key", PTD, need = SettingsNeed.OnlineMetadata)
+        row("omdb_key", keys, "metadata.omdb_key", PTD, need = SettingsNeed.OnlineMetadata)
+        row("subdl_key", keys, "online.subdl", PTD, need = SettingsNeed.OnlineSubtitles)
+        row("submaker_base", keys, "submaker.settings_title", PTD, need = SettingsNeed.OnlineSubtitles, details = listOf("submaker.settings_message"))
+        row("msone", keys, "msone.title", PTD, need = SettingsNeed.State)
         val fix = SettingsGroup.Troubleshooting
         row("proxy", fix, "proxy.title", PTD, listOf("proxy.settings_detail_off"), from = was2)
         // Beside the proxy (HX112): the viewer's own API ID, for a network that limits or blocks TMPlayer's.

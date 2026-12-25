@@ -3868,6 +3868,8 @@
     "page_notifications": "Bildirimler",
     "page_notifications_summary": "Tamamlanan indirmeler, yeni bölümler, düşük depolama ve güncellemeler",
     "page_notifications_summary_short": "Biten indirmeler, yeni bölümler, yeni videolar ve güncellemeler",
+    "page_own_keys": "Kendi anahtarlarınız ve hizmetleriniz",
+    "page_own_keys_summary": "Kendi anahtarınızla TMDB, OMDb ve altyazı hizmetleri",
     "page_playback_summary": "Otomatik oynatma, ses, arama sırasında küçük resimler ve kontroller",
     "page_playback_summary_desktop": "Otomatik oynatma, ses, kod çözme ve kontroller",
     "page_privacy_lock": "Gizlilik ve kilit",

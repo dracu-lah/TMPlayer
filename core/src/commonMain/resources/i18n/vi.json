@@ -3868,6 +3868,8 @@
     "page_notifications": "Thông báo",
     "page_notifications_summary": "Lượt tải đã xong, tập mới, sắp hết dung lượng và cập nhật",
     "page_notifications_summary_short": "Tải xong, tập mới, video mới và cập nhật",
+    "page_own_keys": "Khóa và dịch vụ riêng",
+    "page_own_keys_summary": "TMDB, OMDb và dịch vụ phụ đề bằng khóa của bạn",
     "page_playback_summary": "Tự động phát, âm thanh, ảnh thu nhỏ khi tua và các nút điều khiển",
     "page_playback_summary_desktop": "Tự động phát, âm thanh, giải mã và các nút điều khiển",
     "page_privacy_lock": "Quyền riêng tư và khóa",

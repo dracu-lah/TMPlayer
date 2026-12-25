@@ -3868,6 +3868,8 @@
     "page_notifications": "通知",
     "page_notifications_summary": "完了したダウンロード、新しいエピソード、ストレージ不足、アップデート",
     "page_notifications_summary_short": "ダウンロード完了、新しいエピソード、新しい動画、アップデート",
+    "page_own_keys": "自分のキーとサービス",
+    "page_own_keys_summary": "自分のキーで使う TMDB、OMDb、字幕サービス",
     "page_playback_summary": "自動再生、音声、シーク中のサムネイル、コントロール",
     "page_playback_summary_desktop": "自動再生、音声、デコード、コントロール",
     "page_privacy_lock": "プライバシーとロック",

@@ -3868,6 +3868,8 @@
     "page_notifications": "Notifikasi",
     "page_notifications_summary": "Unduhan selesai, episode baru, penyimpanan hampir penuh, dan pembaruan",
     "page_notifications_summary_short": "Unduhan selesai, episode baru, video baru, dan pembaruan",
+    "page_own_keys": "Kunci dan layanan sendiri",
+    "page_own_keys_summary": "TMDB, OMDb, dan layanan subtitel dengan kunci Anda",
     "page_playback_summary": "Putar otomatis, suara, gambar mini saat menggeser, dan kontrol",
     "page_playback_summary_desktop": "Putar otomatis, suara, dekode, dan kontrol",
     "page_privacy_lock": "Privasi dan kunci",

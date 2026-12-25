@@ -3868,6 +3868,8 @@
     "page_notifications": "Oznámení",
     "page_notifications_summary": "Dokončená stahování, nové epizody, nedostatek úložiště a aktualizace",
     "page_notifications_summary_short": "Dokončená stahování, nové epizody, nová videa a aktualizace",
+    "page_own_keys": "Vlastní klíče a služby",
+    "page_own_keys_summary": "TMDB, OMDb a služby titulků s vlastním klíčem",
     "page_playback_summary": "Automatické přehrávání, zvuk, miniatury při přetáčení a ovládání",
     "page_playback_summary_desktop": "Automatické přehrávání, zvuk, dekódování a ovládání",
     "page_privacy_lock": "Soukromí a zámek",

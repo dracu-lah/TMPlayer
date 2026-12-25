@@ -1,5 +1,6 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.ui.theme.Corner
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -123,7 +124,7 @@ import kotlinx.coroutines.withContext
  * are on [Library]; a television's launcher rows are not on a computer.
  */
 enum class SettingsCategory {
-    Accounts, Playback, Subtitles, Storage, Appearance, Library, Privacy, Notifications, Help, Troubleshooting, SetupChoices, About;
+    Accounts, Playback, Subtitles, Storage, Appearance, Library, Privacy, Notifications, Help, Troubleshooting, SetupChoices, OwnKeys, About;
 
     /** The shared group this page is: the same name. */
     val group: SettingsGroup get() = SettingsGroup.of(name) ?: SettingsGroup.Help
@@ -144,6 +145,7 @@ enum class SettingsCategory {
             Privacy -> TmIcons.Lock
             Help -> TmIcons.Help
             Troubleshooting -> TmIcons.Logs
+            OwnKeys -> TmIcons.Lock
             About -> TmIcons.Info
         }
 
@@ -194,6 +196,7 @@ internal fun titleOf(category: SettingsCategory): String {
         SettingsCategory.Privacy -> s.settingsPagePrivacyLock
         SettingsCategory.Help -> s.settingsHelp
         SettingsCategory.Troubleshooting -> s.settingsPageTroubleshooting
+        SettingsCategory.OwnKeys -> s.settingsPageOwnKeys
         SettingsCategory.About -> s.settingsGroupAbout
     }
 }
@@ -285,6 +288,8 @@ fun SettingsPage(
     // to come back to, since Back from that page returns to Setup choices.
     var jumpTo by remember { mutableStateOf<SetupStep?>(null) }
     var cameFromStep by remember { mutableStateOf<SetupStep?>(null) }
+    // Own keys is linked from two pages: Back goes to the one it was opened from, Home and library otherwise.
+    var keysFrom by remember { mutableStateOf<SettingsCategory?>(null) }
     val jumps = remember { SetupStep.entries.associateWith { JumpTarget() } }
     val keyboard = remember { KeyboardFocus() }
     val categoryFocus = remember { SettingsCategory.entries.associateWith { FocusRequester() } }
@@ -306,6 +311,7 @@ fun SettingsPage(
                 playbackAdvancedOpen = true
             }
             seek.aim(row, DeviceForm.Desktop, strings)
+            keysFrom = null
             openName = category.name
         }
     }
@@ -333,6 +339,7 @@ fun SettingsPage(
             aboutView = null
             cameFromStep = null
             jumpTo = null
+            keysFrom = SettingsCategory.Subtitles.takeIf { page == SettingsCategory.OwnKeys && openName == SettingsCategory.Subtitles.name }
             openName = page.name
         },
         onMoved = goToRow,
@@ -387,7 +394,7 @@ fun SettingsPage(
         }
         val closePage: () -> Unit = {
             val back = cameFromStep
-            val up = open?.parent
+            val up = if (open == SettingsCategory.OwnKeys) keysFrom ?: open?.parent else open?.parent
             if (back != null && open != SettingsCategory.SetupChoices) {
                 openName = SettingsCategory.SetupChoices.name
             } else if (up != null) {
@@ -648,6 +655,7 @@ private fun CategoryList(
                 SettingsCategory.Accounts -> s.settingsGroupAccountSummary
                 SettingsCategory.Help -> s.settingsGroupHelpSummary
                 SettingsCategory.Troubleshooting -> s.settingsPageTroubleshootingSummary
+                SettingsCategory.OwnKeys -> s.settingsPageOwnKeysSummary
                 SettingsCategory.SetupChoices -> s.setupChoicesSummary
                 // Plain facts, "Dark · English" (UX review, 2026-10-27).
                 SettingsCategory.Appearance -> s.settingsPageAppearanceSummary(theme = theme.label, language = com.tmplayer.ui.i18n.languageShortName(language))
@@ -736,12 +744,13 @@ internal class SettingsPages(
                 when (category) {
                     SettingsCategory.Appearance -> AppearanceRows(state)
                     SettingsCategory.Playback -> PlaybackRows(state, jumps, playbackAdvancedOpen, onTogglePlaybackAdvanced)
-                    SettingsCategory.Subtitles -> SubtitlesRows(state)
+                    SettingsCategory.Subtitles -> SubtitlesRows(state) { onOpenPage(SettingsCategory.OwnKeys) }
+                    SettingsCategory.OwnKeys -> OwnKeysRows()
                     SettingsCategory.Library -> {
                         // Home's rows, then the library's (Raju pass 2, 11.1: two pages became one).
                         HomeLayoutRows(state, chatList)
                         Group(LocalStrings.current.settingsLibrary)
-                        LibraryRows(state, chatList, jumps)
+                        LibraryRows(state, chatList, jumps) { onOpenPage(SettingsCategory.OwnKeys) }
                     }
                     SettingsCategory.Notifications -> NotificationRows(state)
                     SettingsCategory.Storage -> {

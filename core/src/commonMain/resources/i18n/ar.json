@@ -3868,6 +3868,8 @@
     "page_notifications": "الإشعارات",
     "page_notifications_summary": "التنزيلات المكتملة، والحلقات الجديدة، والمساحة المنخفضة، والتحديثات",
     "page_notifications_summary_short": "التنزيلات المكتملة والحلقات والفيديوهات الجديدة والتحديثات",
+    "page_own_keys": "مفاتيحك وخدماتك",
+    "page_own_keys_summary": "TMDB وOMDb وخدمات الترجمة بمفتاحك الخاص",
     "page_playback_summary": "التشغيل التلقائي والصوت والصور المصغّرة أثناء التقديم وأزرار التحكم",
     "page_playback_summary_desktop": "التشغيل التلقائي والصوت وفك الترميز وأزرار التحكم",
     "page_privacy_lock": "الخصوصية والقفل",

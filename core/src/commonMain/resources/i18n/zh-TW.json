@@ -3868,6 +3868,8 @@
     "page_notifications": "通知",
     "page_notifications_summary": "已完成的下載、新的一集、儲存空間不足和更新",
     "page_notifications_summary_short": "下載完成、新集數、新影片和更新",
+    "page_own_keys": "自己的金鑰和服務",
+    "page_own_keys_summary": "使用自己的金鑰存取 TMDB、OMDb 和字幕服務",
     "page_playback_summary": "自動播放、聲音、快轉時的縮圖和控制列",
     "page_playback_summary_desktop": "自動播放、聲音、解碼和控制列",
     "page_privacy_lock": "隱私權與鎖定",

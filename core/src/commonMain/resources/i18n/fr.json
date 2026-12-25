@@ -3868,6 +3868,8 @@
     "page_notifications": "Notifications",
     "page_notifications_summary": "Téléchargements terminés, nouveaux épisodes, stockage faible et mises à jour",
     "page_notifications_summary_short": "Téléchargements terminés, nouveaux épisodes, nouvelles vidéos et mises à jour",
+    "page_own_keys": "Vos clés et services",
+    "page_own_keys_summary": "TMDB, OMDb et services de sous-titres avec votre clé",
     "page_playback_summary": "Lecture auto, son, miniatures pendant le défilement et commandes",
     "page_playback_summary_desktop": "Lecture auto, son, décodage et commandes",
     "page_privacy_lock": "Confidentialité et verrouillage",

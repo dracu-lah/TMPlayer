@@ -3868,6 +3868,8 @@
     "page_notifications": "सूचनाएँ",
     "page_notifications_summary": "पूरे हुए डाउनलोड, नए एपिसोड, कम स्टोरेज और अपडेट",
     "page_notifications_summary_short": "पूरे हुए डाउनलोड, नए एपिसोड, नए वीडियो और अपडेट",
+    "page_own_keys": "अपनी कुंजियां और सेवाएं",
+    "page_own_keys_summary": "अपनी कुंजी से TMDB, OMDb और सबटाइटल सेवाएं",
     "page_playback_summary": "ऑटोप्ले, आवाज़, सीक करते समय थंबनेल और कंट्रोल",
     "page_playback_summary_desktop": "ऑटोप्ले, आवाज़, डिकोडिंग और कंट्रोल",
     "page_privacy_lock": "गोपनीयता और लॉक",

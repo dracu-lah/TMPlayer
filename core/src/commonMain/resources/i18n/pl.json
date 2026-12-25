@@ -3868,6 +3868,8 @@
     "page_notifications": "Powiadomienia",
     "page_notifications_summary": "Ukończone pobierania, nowe odcinki, mało miejsca i aktualizacje",
     "page_notifications_summary_short": "Ukończone pobieranie, nowe odcinki, nowe wideo i aktualizacje",
+    "page_own_keys": "Własne klucze i usługi",
+    "page_own_keys_summary": "TMDB, OMDb i usługi napisów z własnym kluczem",
     "page_playback_summary": "Autoodtwarzanie, dźwięk, miniatury przy przewijaniu i sterowanie",
     "page_playback_summary_desktop": "Autoodtwarzanie, dźwięk, dekodowanie i sterowanie",
     "page_privacy_lock": "Prywatność i blokada",
