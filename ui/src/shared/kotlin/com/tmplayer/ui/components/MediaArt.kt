@@ -78,6 +78,8 @@ fun MediaArt(
      * paints its own shape. [RectangleShape] for everyone else.
      */
     paintShape: Shape = RectangleShape,
+    /** A better copy of the same picture that has arrived since: it fades in over the thumbnail. */
+    sharper: ImageBitmap? = null,
     fallback: (@Composable () -> Unit)? = null,
 ) {
     // Decoded off the composition thread. One ~40 px JPEG is nothing, but a grid row scrolling into
@@ -133,7 +135,7 @@ fun MediaArt(
     // Where a television or a Lighter picture draws by hand ([DrawnPicture]) the surface under it
     // is left out, which on a television was one more fill of every tile on screen, every frame.
     val drawn = Motion.television || Thumbnails.light || paintShape != RectangleShape
-    val shown: Any? = if (promo) Missing else full ?: mini?.bitmap ?: if (mini == null) null else Missing
+    val shown: Any? = if (promo) Missing else sharper ?: full ?: mini?.bitmap ?: if (mini == null) null else Missing
     Box(
         modifier.then(if (drawn && shown is ImageBitmap) Modifier else Modifier.background(Tone.surface, paintShape)),
         contentAlignment = Alignment.Center,

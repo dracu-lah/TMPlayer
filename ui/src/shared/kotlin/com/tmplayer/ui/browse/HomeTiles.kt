@@ -14,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -36,11 +37,24 @@ import com.tmplayer.ui.theme.rememberMotion
 /** The shape of a tile's picture, the corner every card has. */
 val HomeTileShape = RoundedCornerShape(Corner.Medium)
 
-/** A channel in My channels: its picture over its name. The caller adds the press and the hold. */
+/**
+ * A channel in My channels: its picture over its name. The caller adds the press and the hold.
+ *
+ * @param quietFor how long ago a key or a touch was last heard, in milliseconds: the big photo is
+ *   not asked for while a remote's key is held.
+ */
 @Composable
-fun HomeChannelTile(chat: ChatSummary, width: Dp, modifier: Modifier = Modifier, focused: State<Boolean>? = null, press: State<Float>? = null) {
+fun HomeChannelTile(
+    chat: ChatSummary,
+    width: Dp,
+    modifier: Modifier = Modifier,
+    focused: State<Boolean>? = null,
+    press: State<Float>? = null,
+    quietFor: () -> Long = { Long.MAX_VALUE },
+) {
     HomeSquareTile(chat.title, width, modifier, focused, press) { art, _ ->
-        ChatAvatar(ChatBrief(chat.id, chat.title, chat.kind, chat.photoFileId, chat.miniThumbnail), art, shape = HomeTileShape)
+        val sharper = rememberSharpChatPhoto(chat.bigPhotoFileId, with(LocalDensity.current) { art.roundToPx() }, quietFor)
+        ChatAvatar(ChatBrief(chat.id, chat.title, chat.kind, chat.photoFileId, chat.miniThumbnail), art, shape = HomeTileShape, sharper = sharper)
     }
 }
 
