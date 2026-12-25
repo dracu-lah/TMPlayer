@@ -82,6 +82,7 @@ class FolderScreenTest {
 
     private val shownPage = androidx.compose.runtime.mutableStateOf(FolderPage())
     private val addAsked = ArrayList<Int>()
+    private val opened = ArrayList<Long>()
 
     private fun show(page: FolderPage, tv: Boolean = true, fontScale: Float = 1f, rtl: Boolean = false) {
         shownPage.value = page
@@ -118,7 +119,7 @@ class FolderScreenTest {
                         onUnwatched = {},
                         onChatShown = {},
                         actions = FolderActions(
-                            back = {}, play = { item, _ -> played += item.messageId }, resume = {}, hold = { _, _ -> },
+                            back = {}, play = { item, _ -> played += item.messageId }, open = { item, _ -> opened += item.messageId }, resume = {}, hold = { _, _ -> },
                             openChats = { chatsOpened++ }, chooseChats = {}, changeIcon = {},
                             setOnHome = { onHomeAsked += it }, search = { searched++ }, addFolder = { addAsked += it.id },
                         ),
@@ -196,6 +197,15 @@ class FolderScreenTest {
         rule.onNode(hasText("Add to Home")).performClick()
         assertEquals(1, searched)
         assertEquals(listOf(true), onHomeAsked)
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun aCardPressedObeysOpenTheVideosPageFirst() {
+        show(page(3), tv = false)
+        rule.onAllNodes(hasText("Sample clip", substring = true))[0].performClick()
+        assertEquals(1, opened.size)
+        assertEquals(emptyList<Long>(), played)
     }
 
     @Test

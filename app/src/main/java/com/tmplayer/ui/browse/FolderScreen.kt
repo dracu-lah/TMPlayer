@@ -121,6 +121,11 @@ internal class FolderActions(
     val hide: () -> Unit = {},
     /** "Add folder", offered when none of the folder's chats is added. */
     val addFolder: (FolderNoneAdded) -> Unit = {},
+    /**
+     * A card pressed: the video's page or the player, as "Open a video's page first" says. [play] is
+     * for the presses that ask to play (Play newest, a row's Play button).
+     */
+    val open: (MediaItem, String) -> Unit = play,
 )
 
 /**
@@ -204,6 +209,7 @@ internal fun FolderRoute(
     val chats = (chatsViewModel.state.collectAsState().value as? com.tmplayer.ui.components.UiState.Content)?.value?.chats.orEmpty()
 
     var hiding by remember { mutableStateOf(false) }
+    val detailFirst by settings.detailFirst.collectAsState(initial = true)
     val guard = com.tmplayer.ui.browse.rememberKidsGuard(settings)
     val hideToast = com.tmplayer.ui.components.rememberActionToast().takeIf { com.tmplayer.ui.components.isTouch() }
     if (hiding && folder != null) {
@@ -231,6 +237,7 @@ internal fun FolderRoute(
         actions = FolderActions(
             back = onBack,
             play = onPlay,
+            open = if (detailFirst) ({ item, chat -> details.open(item to chat) }) else onPlay,
             resume = onResume,
             hold = { item, chat -> held = item to chat },
             openChats = { onOpenChats(folderId) },
@@ -494,6 +501,10 @@ internal fun FolderScreen(
             }
         } else if (entry is ShelfEntry.File) {
             val item = entry.item
+            val press = {
+                tileReturn.open(entry.key)
+                actions.open(item, title(item.chatId))
+            }
             val play = {
                 tileReturn.open(entry.key)
                 actions.play(item, title(item.chatId))
@@ -508,7 +519,7 @@ internal fun FolderScreen(
                     watched = watch.point(item),
                     finished = watch.finished(item.watchedBy),
                     selected = null,
-                    onClick = play,
+                    onClick = press,
                     onPlay = { play() },
                     onLongClick = hold,
                     onFocused = {},
@@ -519,7 +530,7 @@ internal fun FolderScreen(
                     item = item,
                     watched = watch.point(item),
                     finished = watch.finished(item.watchedBy),
-                    onClick = play,
+                    onClick = press,
                     onLongClick = hold,
                     dense = touch || largeText,
                     poster = true,
