@@ -659,9 +659,12 @@ class ChatListViewModel(
         val now = _paging.value
         // A list short for another reason than its length (the archive, a chat, a failed first
         // read): Try again reads it all again, as Refresh does, which waits out a flood wait.
-        if (now.partial && now.failure != null) {
-            if (loadJob?.isActive == true || refreshUnlessRateLimited() > 0) return
+        // A failure with nothing more to page on to is read again the same way.
+        if (now.failure != null && (now.partial || !now.more)) {
+            if (loadJob?.isActive == true) return
+            // Said before the load starts: one that ends at once must not be overwritten.
             _paging.value = now.copy(loading = true, failure = null)
+            if (refreshUnlessRateLimited() > 0) _paging.value = now
             return
         }
         if (moreJob?.isActive == true || loadJob?.isActive == true || !now.more) return
