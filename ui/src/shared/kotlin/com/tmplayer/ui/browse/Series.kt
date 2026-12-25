@@ -1195,6 +1195,10 @@ fun SeriesPanel(
      * it has, the page lists what is held and calls nothing missing: the rest may be a page away.
      */
     complete: Boolean = true,
+    /** How that search stands, for the line that says so; null shows it as still looking. */
+    wholeRead: WholeSeries.Whole? = null,
+    /** Searches the chat again after it failed. */
+    onCheckAgain: () -> Unit = {},
 ) {
     val s = LocalStrings.current
     val tv = !isTouch()
@@ -1885,9 +1889,7 @@ fun SeriesPanel(
                                 )
                             }
                         }
-                        if (!complete) {
-                            Text(s.detailLookingForMore, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
-                        }
+                        if (!complete) MoreEpisodesLine(wholeRead, onCheckAgain)
                         if (!reallyTv) {
                             SeriesFilterAndGuideBar(
                                 uiState = uiState,

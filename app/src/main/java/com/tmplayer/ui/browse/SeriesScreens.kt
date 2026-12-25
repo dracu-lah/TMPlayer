@@ -144,7 +144,8 @@ internal fun SeriesOpened(
     onSearchOpened: () -> Unit = {},
 ) {
     // Every episode its chat holds, not only those the screen behind had read.
-    val wholeRead = com.tmplayer.ui.browse.rememberWhole(series)
+    var checkAgain by remember(series.key) { androidx.compose.runtime.mutableIntStateOf(0) }
+    val wholeRead = com.tmplayer.ui.browse.rememberWhole(series, attempt = checkAgain)
     val whole = wholeRead.series
     // Which episodes are in the Downloads folder, for the season's download buttons: read again
     // whenever the index changes (a download finishing, or one deleted while the page is open),
@@ -238,6 +239,8 @@ internal fun SeriesOpened(
         shownSeries, watch, onPlay, startOver, onDismiss, onLongClick.takeIf { isTouch() }, onDownload, chatTitle, downloadedIds, showActions,
         versions = versionChoice,
         complete = wholeRead.complete,
+        wholeRead = wholeRead,
+        onCheckAgain = { checkAgain++ },
         keepNext = keepNext,
         onlyMine = onlyMine,
         onOnlyMine = { on -> scope.launch { settings.setSeriesOnlyMine(on) } },
@@ -276,6 +279,8 @@ private fun SeriesPage(
     onFixMatch: (() -> Unit)? = null,
     versions: EpisodeVersionChoice? = null,
     complete: Boolean = true,
+    wholeRead: com.tmplayer.ui.browse.WholeSeries.Whole? = null,
+    onCheckAgain: () -> Unit = {},
 ) {
     val cancelContext = androidx.compose.ui.platform.LocalContext.current
     val touch = isTouch()
@@ -292,6 +297,8 @@ private fun SeriesPage(
         Box(Modifier.fillMaxSize().background(Tone.background)) {
             SeriesPanel(
                 complete = complete,
+                wholeRead = wholeRead,
+                onCheckAgain = onCheckAgain,
                 series = series,
                 watch = watch,
                 // The page stays open under the player, so Back from an episode lands on the

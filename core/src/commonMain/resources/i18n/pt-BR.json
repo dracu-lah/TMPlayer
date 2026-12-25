@@ -681,6 +681,7 @@
     "matched_as_no_year": "Reconhecido como {title}",
     "missing_badge": "Faltando",
     "missing_count": "{count, plural, one {# episódio desta temporada ainda não está neste chat. Peça a quem administra para postá-lo.} many {# de episódios desta temporada ainda não estão neste chat. Peça a quem administra para postá-los.} other {# episódios desta temporada ainda não estão neste chat. Peça a quem administra para postá-los.}}",
+    "more_unknown": "Não foi possível verificar se há mais episódios",
     "next_episode": "Próximo episódio {code} em {date}",
     "not_in_chat": "Não está neste chat",
     "not_in_chat_hint": "Esmaecido significa que ainda não foi postado neste chat.",

@@ -681,6 +681,7 @@
     "matched_as_no_year": "Dikenali sebagai {title}",
     "missing_badge": "Tidak ada",
     "missing_count": "{count, plural, other {# episode musim ini belum ada di chat ini. Minta pengelolanya untuk mengunggahnya.}}",
+    "more_unknown": "Tidak bisa memeriksa episode lainnya",
     "next_episode": "Episode berikutnya {code} pada {date}",
     "not_in_chat": "Tidak ada di chat ini",
     "not_in_chat_hint": "Yang berwarna abu-abu belum diunggah di chat ini.",

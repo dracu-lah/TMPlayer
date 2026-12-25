@@ -681,6 +681,7 @@
     "matched_as_no_year": "{title}(으)로 인식됨",
     "missing_badge": "없음",
     "missing_count": "{count, plural, other {이 시즌의 에피소드 #개가 아직 이 채팅에 없어요. 채팅을 관리하는 분께 올려 달라고 요청해 보세요.}}",
+    "more_unknown": "추가 에피소드를 확인할 수 없었습니다",
     "next_episode": "다음 에피소드 {code}, {date}",
     "not_in_chat": "이 채팅에 없음",
     "not_in_chat_hint": "회색은 아직 이 채팅에 올라오지 않았다는 뜻이에요.",

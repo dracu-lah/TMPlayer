@@ -681,6 +681,7 @@
     "matched_as_no_year": "Matched as {title}",
     "missing_badge": "Missing",
     "missing_count": "{count, plural, one {# episode of this season is not in this chat yet. Ask whoever runs it to post it.} other {# episodes of this season are not in this chat yet. Ask whoever runs it to post them.}}",
+    "more_unknown": "Could not check for more episodes",
     "next_episode": "Next episode {code} on {date}",
     "not_in_chat": "Not in this chat",
     "not_in_chat_hint": "Greyed out means not posted in this chat yet.",

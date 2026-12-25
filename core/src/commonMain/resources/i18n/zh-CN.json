@@ -681,6 +681,7 @@
     "matched_as_no_year": "识别为 {title}",
     "missing_badge": "缺失",
     "missing_count": "{count, plural, other {本季有 # 集还不在此聊天中。请让聊天的管理者发布。}}",
+    "more_unknown": "无法检查是否还有其他剧集",
     "next_episode": "下一集 {code}，{date}",
     "not_in_chat": "不在此聊天中",
     "not_in_chat_hint": "灰色表示此聊天中还没有发布。",

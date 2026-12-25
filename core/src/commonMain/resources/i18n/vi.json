@@ -681,6 +681,7 @@
     "matched_as_no_year": "Nhận ra là {title}",
     "missing_badge": "Thiếu",
     "missing_count": "{count, plural, other {# tập của mùa này chưa có trong cuộc trò chuyện. Hãy nhờ người quản lý đăng lên.}}",
+    "more_unknown": "Không kiểm tra được còn tập nào nữa",
     "next_episode": "Tập tiếp theo {code} vào {date}",
     "not_in_chat": "Không có trong cuộc trò chuyện này",
     "not_in_chat_hint": "Màu xám nghĩa là chưa được đăng trong cuộc trò chuyện này.",
