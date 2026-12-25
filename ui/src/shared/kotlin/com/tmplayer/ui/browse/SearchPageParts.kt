@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -80,13 +79,6 @@ fun SearchFilterChips(
 ) {
     val s = LocalStrings.current
     val tick = rememberToggleTick()
-    val chipColors = FilterChipDefaults.filterChipColors(
-        containerColor = androidx.compose.ui.graphics.Color.Transparent,
-        selectedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
-        selectedLabelColor = Tone.onSelected,
-        selectedLeadingIconColor = Tone.onSelected,
-        selectedTrailingIconColor = Tone.onSelected,
-    )
     val sheetCount = filters.sheetCount(sort)
     var sheetOpen by remember { mutableStateOf(false) }
 
@@ -117,7 +109,6 @@ fun SearchFilterChips(
                 },
                 label = { Text(kind.label) },
                 selectedFill = Tone.selectedFill,
-                colors = chipColors,
                 modifier = Modifier.testTag("search-kind-${kind.name}"),
             )
         }
@@ -129,7 +120,6 @@ fun SearchFilterChips(
                 leadingIcon = { Icon(TmIcons.FilterHorizontal, contentDescription = null, modifier = Modifier.size(IconSize.Small)) },
                 trailingIcon = { Icon(TmIcons.ChevronDown, contentDescription = null, modifier = Modifier.size(IconSize.Small)) },
                 selectedFill = Tone.selectedFill,
-                colors = chipColors,
                 modifier = Modifier.testTag("search-filters-button"),
             )
             TmDropdownMenu(expanded = sheetOpen, onDismissRequest = { sheetOpen = false }) {
@@ -202,12 +192,6 @@ private fun SearchFolderChip(folder: ChatFolderSummary?, folders: List<ChatFolde
                 Icon(if (folder == null) TmIcons.ChevronDown else TmIcons.Close, contentDescription = null, modifier = Modifier.size(IconSize.Small))
             },
             selectedFill = Tone.selectedFill,
-            colors = FilterChipDefaults.filterChipColors(
-                containerColor = androidx.compose.ui.graphics.Color.Transparent,
-                selectedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
-                selectedLabelColor = Tone.onSelected,
-                selectedTrailingIconColor = Tone.onSelected,
-            ),
             modifier = Modifier.testTag("search-folder"),
         )
         TmDropdownMenu(expanded = open, onDismissRequest = { open = false }) {

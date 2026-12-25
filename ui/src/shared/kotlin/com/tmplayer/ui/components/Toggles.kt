@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.Effects
+import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.rememberMotion
 
@@ -218,10 +219,7 @@ fun TmFilterChip(
     trailingIcon: (@Composable () -> Unit)? = null,
     shape: Shape = FilterChipDefaults.shape,
     selectedFill: Color = MaterialTheme.colorScheme.secondaryContainer,
-    colors: SelectableChipColors = FilterChipDefaults.filterChipColors(
-        containerColor = Color.Transparent,
-        selectedContainerColor = Color.Transparent,
-    ),
+    colors: SelectableChipColors = tmChipColors(selectedFill),
 ) {
     val interactions = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val fill = animateColorAsState(
@@ -252,6 +250,23 @@ fun TmFilterChip(
                     drawContext.transform.translate(0f, -top)
                 }
             },
+    )
+}
+
+/**
+ * [TmFilterChip]'s colours over [selectedFill]. Material writes a chosen chip in the ink of its own
+ * container colour, which is light on the app's near-white [Tone.selectedFill] (white on white,
+ * 2026-12-25): over that fill the words and both glyphs take [Tone.onSelected].
+ */
+@Composable
+fun tmChipColors(selectedFill: Color): SelectableChipColors {
+    val ink = if (selectedFill == Tone.selectedFill) Tone.onSelected else MaterialTheme.colorScheme.onSecondaryContainer
+    return FilterChipDefaults.filterChipColors(
+        containerColor = Color.Transparent,
+        selectedContainerColor = Color.Transparent,
+        selectedLabelColor = ink,
+        selectedLeadingIconColor = ink,
+        selectedTrailingIconColor = ink,
     )
 }
 
