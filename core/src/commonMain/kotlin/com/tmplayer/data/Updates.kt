@@ -32,7 +32,7 @@ sealed interface UpdateState {
 
     /**
      * Downloaded, checked and being installed by Android's package installer in a session TMPlayer
-     * holds (Android 12 and later): the app is about to close, or Android is asking first.
+     * holds (Android 12 and later, and Android 9): the app is about to close, or Android is asking first.
      */
     data class Installing(val release: Release) : UpdateState
 
@@ -69,7 +69,8 @@ val UpdateState.release: Release?
  * installing is the platform's. On Android 6 to 11 that means handing the file to the system, which
  * shows its own confirmation; on Android 12 and later TMPlayer commits a package installer session
  * that Android may let update the app without asking, only ever for TMPlayer's own APK signed with
- * the same key (`SelfInstaller` in :app). The desktop reads the same state and installs through
+ * the same key (`SelfInstaller` in :app, which on Android 9 uses a session too when the APK
+ * carries a profile). The desktop reads the same state and installs through
  * its own `SelfUpdate`.
  *
  * Each app calls [configure] once at startup, before anything reads [installedVersion].
