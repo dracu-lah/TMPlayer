@@ -37,6 +37,11 @@ data class EpisodeSteps(
      * episode list. Null for a film, and until the chat has answered.
      */
     val series: Series? = null,
+    /**
+     * The chat has not answered yet, or could not be read: a missing neighbour is then not known to
+     * be missing, so no player says "No next episode".
+     */
+    val unread: Boolean = false,
 )
 
 /**

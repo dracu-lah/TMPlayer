@@ -1991,7 +1991,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private var playAllQueue: List<MediaItem> = emptyList()
     private var shufflePool: com.tmplayer.data.PlayAll.ShufflePool? = null
 
-    private val _episodes = MutableStateFlow(EpisodeSteps())
+    private val _episodes = MutableStateFlow(EpisodeSteps(unread = true))
     val episodes: StateFlow<EpisodeSteps> = _episodes.asStateFlow()
 
     /**
@@ -6770,7 +6770,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         copies = emptyList()
         controls?.setCopy(null)
         bookmarkList.value = emptyList()
-        _episodes.value = EpisodeSteps()
+        _episodes.value = EpisodeSteps(unread = true)
         sessionArtwork = null
         loaderHost?.thumbnail = null
         loaderHost?.describe(mediaFileName, mediaCaption.ifBlank { null }, mediaTitle, durationSec)
@@ -7703,7 +7703,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             findChatOrder(here)
             return
         }
-        _episodes.value = EpisodeSteps(current = EpisodeNeighbours.tagOf(here))
+        _episodes.value = EpisodeSteps(current = EpisodeNeighbours.tagOf(here), unread = chatId != 0L)
 
         itemScope.launch {
             if (chatId == 0L) return@launch
@@ -7716,13 +7716,15 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 ?: com.tmplayer.data.runCatchingCancellable { repository.topicOf(chatId, messageId) }.getOrDefault(0)
             // A page at a time until both neighbours are found: an episode posted a page away
             // from this one is still the next one.
+            val reads = com.tmplayer.data.EpisodeReads()
             val steps = EpisodeNeighbours.lookUp(here, show) { query, cursors ->
-                com.tmplayer.data.runCatchingCancellable { repository.mediaPage(chatId, cursors, query = query, topicId = topic) }.getOrNull()
+                reads.read({ it.partial }) { repository.mediaPage(chatId, cursors, query = query, topicId = topic) }
             }
             // Nothing next to this one in the chat, or the chat could not be asked (offline, a
             // failed search): the other episodes of the show kept in Downloads stand in, so Next
             // and autoplay work for a downloaded season without a connection.
-            val found = if (steps.previous == null && steps.next == null) keptSteps(here, show) ?: steps else steps
+            val found = (if (steps.previous == null && steps.next == null) keptSteps(here, show) ?: steps else steps)
+                .copy(unread = reads.unread)
             // A name that reads as a show but has no other episode in the chat is still a video
             // that is not an episode: the chat's order takes over.
             if (found.previous == null && found.next == null && playsChatOrder()) {
@@ -7767,9 +7769,16 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * video above them, and another copy of the same file is not played again.
      */
     private fun findChatOrder(here: MediaItem, force: Boolean = false) {
-        if (chatId == 0L) return
+        if (chatId == 0L) {
+            // No chat to read: there is nothing to step to.
+            _episodes.value = _episodes.value.copy(unread = false)
+            return
+        }
         itemScope.launch {
-            if (!force && !playsChatOrder()) return@launch
+            if (!force && !playsChatOrder()) {
+                _episodes.value = _episodes.value.copy(unread = false)
+                return@launch
+            }
             afterOpening()
             val session = Td.awaitAuthorizedSession()
             val repository = ChatRepository(session.client)
@@ -7789,8 +7798,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             val fits = { item: MediaItem -> com.tmplayer.data.SizeFilter.matches(item.sizeBytes, min, max) && unseen(item) }
             // Locals only in the reader: the activity's chatId field would tie this screen to it.
             val chat = chatId
+            val reads = com.tmplayer.data.EpisodeReads()
             val fetch: suspend (Long, Boolean) -> com.tmplayer.data.ChatOrder.Window? = { anchor, newer ->
-                com.tmplayer.data.runCatchingCancellable { repository.videoWindow(chat, anchor, newer, topic) }.getOrNull()
+                reads.read { repository.videoWindow(chat, anchor, newer, topic) }
             }
             val steps = if (playAllMode == com.tmplayer.data.PlayAll.Mode.ChatShuffle) {
                 // One pool for the whole run: the pages read for one video are still there for the next.
@@ -7806,8 +7816,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     fetch = fetch,
                 )
             }
-            if (steps.previous == null && steps.next == null) return@launch
-            _episodes.value = steps
+            if (steps.previous == null && steps.next == null) {
+                _episodes.value = _episodes.value.copy(unread = reads.unread)
+                return@launch
+            }
+            _episodes.value = steps.copy(unread = reads.unread)
             refreshSessionMetadata()
         }
     }
@@ -9384,7 +9397,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_CHANNEL_DOWN,
             -> {
                 val forward = PlayerRemoteKeys.episodeStep(event.keyCode) ?: return super.dispatchKeyEvent(event)
-                if (event.repeatCount == 0 && !stepEpisode(forward)) {
+                if (event.repeatCount == 0 && !stepEpisode(forward) && !_episodes.value.unread) {
                     showGestureFeedback(if (forward) L.playerNoNextEpisode else L.playerNoPreviousEpisode)
                 }
                 return true
@@ -9761,7 +9774,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 if (chapters.isNotEmpty()) stepChapter(action.flag) else jumpFromRemote(action.flag, fixedStepMs = PlayerRemoteKeys.PAGE_JUMP_MS)
             }
             // With no episode to go to the key says so, as the remote's Next and Previous do.
-            PlayerKeyMap.Kind.Episode -> if (once && !stepEpisode(action.flag)) {
+            PlayerKeyMap.Kind.Episode -> if (once && !stepEpisode(action.flag) && !_episodes.value.unread) {
                 showGestureFeedback(if (action.flag) L.playerNoNextEpisode else L.playerNoPreviousEpisode)
             }
             PlayerKeyMap.Kind.Speed -> if (once) setSpeed(PlaybackSpeed.fine(playbackSpeed, up = action.flag))
