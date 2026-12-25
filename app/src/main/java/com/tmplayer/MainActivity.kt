@@ -720,6 +720,7 @@ class MainActivity : FragmentActivity() {
     override fun onStop() {
         super.onStop()
         com.tmplayer.ui.components.PlayPress.end()
+        com.tmplayer.ui.start.SplashMotion.remember(this)
     }
 
     override fun onUserInteraction() {
