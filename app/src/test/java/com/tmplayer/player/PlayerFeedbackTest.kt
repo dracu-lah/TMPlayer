@@ -67,6 +67,18 @@ class PlayerFeedbackTest {
     private fun idle(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
     @Test
+    fun `an offer is withdrawn by its own words only`() {
+        feedback.offer("Playing the 720p copy", "Change") {}
+        idle(100)
+        feedback.dismissOffer("Another line")
+        idle(1_000)
+        assertTrue("Playing the 720p copy" in visibleTexts())
+        feedback.dismissOffer("Playing the 720p copy")
+        idle(1_000)
+        assertTrue(visibleTexts().isEmpty())
+    }
+
+    @Test
     fun `a message shows its text and goes away by itself`() {
         feedback.message("1.5x")
         idle(100)

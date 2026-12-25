@@ -318,6 +318,11 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
     /** Puts the offer away without its action: Back on a remote. */
     fun dismissOffer() = offer.dismiss()
 
+    /** Puts away the offer that says [text], leaving any other that has taken its place. */
+    fun dismissOffer(text: String) {
+        if (offer.says(text)) offer.dismiss()
+    }
+
     // ---- double tap --------------------------------------------------------------------------
 
     /**
@@ -966,6 +971,8 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
 
         /** What held the focus before a focused offer took it, given back when the offer goes. */
         private var focusBefore: View? = null
+
+        fun says(text: String): Boolean = label.text.toString() == text
 
         fun press(): Boolean {
             val action = pending ?: return false

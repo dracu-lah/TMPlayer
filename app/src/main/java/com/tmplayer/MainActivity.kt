@@ -1471,7 +1471,7 @@ private fun Root() {
         // with Change one press away ([com.tmplayer.player.SmootherPick]).
         withContext(Dispatchers.Default) { runCatchingCancellable { settings.copyPassedOver(requested) }.getOrNull() }
             ?.takeIf { it.id != chosen.id }
-            ?.let { heavy -> com.tmplayer.player.SmootherPick.offer(chosen, com.tmplayer.data.VideoCopies.qualityLabel(heavy) ?: heavy.title) }
+            ?.let { heavy -> com.tmplayer.player.SmootherPick.offer(chosen, heavy) }
         // A stored row's file id may name another file in this session ([Td.fileIdFits]): the
         // message is asked for again, which gives the current id. A video in the Downloads
         // folder plays from its own file and never needs the id.

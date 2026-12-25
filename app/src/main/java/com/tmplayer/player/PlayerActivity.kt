@@ -1316,7 +1316,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private var copyHandPicked = false
 
     /** The copy passed over as too heavy here, named as the picture lands ([SmootherPick]). */
-    private var passedOver: String? = null
+    private var passedOver: SmootherPick.Passed? = null
+
+    /** The passed-over note while it may be on screen, for a pause to take away. */
+    private var passedOverSaid: String? = null
 
     /** What the picture is, for the lines that name it ("AV1 10-bit"), once judged. */
     private var heavyLabel: String? = null
@@ -1506,7 +1509,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // before the viewer has seen anything, unless the viewer picked this copy themselves.
         if (!copyHandPicked && !qualityHandPicked && joinedSource == null && !castUp()) {
             smootherCopy()?.let { copy ->
-                SmootherPick.offer(copy, currentItem().copyQuality())
+                SmootherPick.offer(copy, currentItem(), heavyLabel)
                 switchCopy(copy, remember = false)
                 return true
             }
@@ -1705,10 +1708,16 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     }
 
     /** "Playing the 720p copy. The 1080p copy is too heavy for this TV.", with Change to the copies. */
-    private fun sayPassedOver(heavy: String) {
+    private fun sayPassedOver(heavy: SmootherPick.Passed) {
+        // No words over a paused picture, and none that compare a copy with its own name.
+        if (player?.playWhenReady == false) return
         val here = copies.firstOrNull { it.id == currentItem().id } ?: currentItem()
+        val codec = player?.videoFormat?.let { DeviceDecode.pictureOf(it)?.label }
+        val (quality, passed) = com.tmplayer.data.copyNamesApart(here, heavy.item, codec, heavy.codec) ?: return
+        val said = L.playerSmootherCopyPlaying(quality = quality, heavy = passed, device = deviceWord())
+        passedOverSaid = said
         feedback?.offer(
-            L.playerSmootherCopyPlaying(quality = here.copyQuality(), heavy = heavy, device = deviceWord()),
+            said,
             L.commonChange,
             holdMs = PASSED_OVER_MS,
             focus = FormFactor.isTv(this),
@@ -6899,6 +6908,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             if (!playWhenReady) loadGate?.stallGate?.clear()
+            if (!playWhenReady) passedOverSaid?.let { feedback?.dismissOffer(it) }
             // Heard here before Media3's notification hears it: a pause lets the service out of
             // the foreground at once, so the paused notification can be swiped away.
             if (inBackgroundAudio) PlaybackService.setPlayWhenReady(playWhenReady)

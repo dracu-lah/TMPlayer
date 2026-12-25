@@ -523,6 +523,26 @@ data class QualityHabit(val counts: Map<Int, Int> = emptyMap()) {
 fun MediaItem.copyQuality(): String = VideoCopies.qualityLabel(this) ?: MediaText.formatSize(sizeBytes)
 
 /**
+ * What to call [here] and [heavy] in "Playing the {here} copy: the {heavy} copy is too heavy": their
+ * qualities where those differ, else the quality with the codec ("1080p HEVC"), else the two sizes.
+ * Null when nothing the app knows tells them apart, and then there is no comparison to make: the
+ * player said "the 1080p copy: the 1080p copy" (2026-12-25). [hereCodec] and [heavyCodec] are the
+ * decoders' own words where both have been read; the names' words stand in where either is missing.
+ */
+fun copyNamesApart(here: MediaItem, heavy: MediaItem, hereCodec: String? = null, heavyCodec: String? = null): Pair<String, String>? {
+    val a = here.copyQuality()
+    val b = heavy.copyQuality()
+    if (a != b) return a to b
+    val decoded = hereCodec != null && heavyCodec != null
+    val x = if (decoded) hereCodec else MediaFacts.of(here).videoCodec
+    val y = if (decoded) heavyCodec else MediaFacts.of(heavy).videoCodec
+    if (x != null && y != null && x != y) return "$a $x" to "$b $y"
+    val m = MediaText.formatSize(here.sizeBytes)
+    val n = MediaText.formatSize(heavy.sizeBytes)
+    return if (here.sizeBytes > 0 && heavy.sizeBytes > 0 && m != n) m to n else null
+}
+
+/**
  * Distinct version choices built from a video's [MediaItem.versions] (T3.41):
  * - [tiles]: one quality tile per distinct known resolution (highest first), carrying the best
  *   copy at that quality and its [QualityTile.sizeBytes];
