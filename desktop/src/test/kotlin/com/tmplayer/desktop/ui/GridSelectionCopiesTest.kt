@@ -5,6 +5,7 @@ import com.tmplayer.data.Series
 import com.tmplayer.data.SeriesEpisode
 import com.tmplayer.data.SeriesPack
 import com.tmplayer.data.SeriesSeason
+import com.tmplayer.data.heldIds
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -22,7 +23,7 @@ class GridSelectionCopiesTest {
     /** [b]'s card after a new page folded [a] into it. */
     private val folded = b.copy(versions = listOf(b, a))
     private var cards = listOf(a, b)
-    private val selection = GridSelection(copiesAt = { cards.getOrNull(it)?.versions.orEmpty().map { copy -> copy.id } }) { cards.getOrNull(it)?.id }
+    private val selection = GridSelection(copiesAt = { cards.getOrNull(it)?.heldIds().orEmpty().toList() }) { cards.getOrNull(it)?.id }
 
     @Test
     fun `a ticked video folded into another card is acted on as itself`() {
