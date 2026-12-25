@@ -779,6 +779,7 @@
     "cancel_confirm_stop": "Hentikan unduhan",
     "cancel_confirm_title": "Hentikan unduhan ini?",
     "cancelled": "Unduhan dibatalkan",
+    "cannot_resume": "Unduhan ini tidak bisa dilanjutkan. Batalkan, lalu unduh videonya lagi.",
     "chart_app": "TMPlayer",
     "chart_centre_description": "TMPlayer memakai {size} dari {total}",
     "chart_legend_line": "{label}: {size}, {percent}",

@@ -779,6 +779,7 @@
     "cancel_confirm_stop": "停止下載",
     "cancel_confirm_title": "要停止這個下載嗎？",
     "cancelled": "下載已取消",
+    "cannot_resume": "無法繼續這項下載。請取消後重新下載影片。",
     "chart_app": "TMPlayer",
     "chart_centre_description": "TMPlayer 使用了 {total} 中的 {size}",
     "chart_legend_line": "{label}：{size}，{percent}",

@@ -779,6 +779,7 @@
     "cancel_confirm_stop": "إيقاف التنزيل",
     "cancel_confirm_title": "إيقاف هذا التنزيل؟",
     "cancelled": "تم إلغاء التنزيل",
+    "cannot_resume": "لا يمكن استئناف هذا التنزيل. ألغِه ثم نزّل الفيديو مرة أخرى.",
     "chart_app": "TMPlayer",
     "chart_centre_description": "يستخدم TMPlayer {size} من {total}",
     "chart_legend_line": "{label}: {size}، {percent}",

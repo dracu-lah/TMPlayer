@@ -1,6 +1,7 @@
 package com.tmplayer.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -63,5 +64,61 @@ class DownloadRequestTest {
     fun `a repeated file id appears once`() {
         val stored = DownloadRequest.encodeAll(listOf(request, request))
         assertEquals(1, DownloadRequest.decodeAll(stored).size)
+    }
+
+    @Test
+    fun `a row from before the upload mark reads as not known`() {
+        val old = request.encode()
+        assertEquals(9, old.split('\u001F').size)
+        assertFalse(DownloadRequest.decode(old)!!.ofUpload)
+    }
+
+    @Test
+    fun `the upload mark survives the store, and anything else in its place does not count`() {
+        val marked = request.copy(ofUpload = true)
+        assertEquals(marked, DownloadRequest.decode(marked.encode()))
+        // Nine fields still, which is all an older build accepts.
+        assertEquals(9, marked.encode().split('\u001F').size)
+        assertEquals(8340, DownloadRequest.decode(marked.encode())!!.durationSec)
+        assertNull(DownloadRequest.decode(marked.encode() + "\u001Fmore"))
+    }
+
+    @Test
+    fun `only the upload's own number and size prove a row is of the upload`() {
+        val fresh = request.item()
+        assertTrue(TelegramQualities.isUpload(fresh, fresh.fileId, fresh.sizeBytes))
+        assertFalse(TelegramQualities.isUpload(fresh, fresh.fileId + 1, fresh.sizeBytes))
+        assertFalse(TelegramQualities.isUpload(fresh, fresh.fileId, fresh.sizeBytes + 1))
+        assertFalse(TelegramQualities.isUpload(fresh.copy(sizeBytes = 0), fresh.fileId, 0))
+    }
+
+    /** The message after a restart: every file number new, and a copy it gives no size for. */
+    private fun afterRestart() = request.item().copy(
+        fileId = 900,
+        qualities = listOf(TelegramQuality(height = 480, width = 854, fileId = 901, sizeBytes = 0, codec = "h264")),
+    )
+
+    @Test
+    fun `a row marked before a restart resumes on the upload's new number`() {
+        val first = request.item().copy(qualities = afterRestart().qualities)
+        val marked = TelegramQualities.resumed(request, first)!!
+        assertTrue(marked.ofUpload)
+        val stored = DownloadRequest.decodeAll(DownloadRequest.encodeAll(listOf(marked))).single()
+        val resumed = TelegramQualities.resumed(stored, afterRestart())!!
+        assertEquals(900, resumed.fileId)
+        assertEquals(request.sizeBytes, resumed.sizeBytes)
+        assertTrue(resumed.ofUpload)
+    }
+
+    @Test
+    fun `a row from before the mark stays unproven after a restart`() {
+        assertNull(TelegramQualities.resumed(request, afterRestart()))
+    }
+
+    @Test
+    fun `a row moved onto the upload is marked`() {
+        val resumed = TelegramQualities.resumed(request, request.item().copy(fileId = 900))!!
+        assertEquals(900, resumed.fileId)
+        assertTrue(resumed.ofUpload)
     }
 }

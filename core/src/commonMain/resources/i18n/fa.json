@@ -779,6 +779,7 @@
     "cancel_confirm_stop": "توقف دانلود",
     "cancel_confirm_title": "این دانلود متوقف شود؟",
     "cancelled": "دانلود لغو شد",
+    "cannot_resume": "این دانلود قابل ادامه نیست. آن را لغو کنید و ویدیو را دوباره دانلود کنید.",
     "chart_app": "TMPlayer",
     "chart_centre_description": "TMPlayer از {total}، {size} را استفاده می‌کند",
     "chart_legend_line": "{label}: {size}، {percent}",

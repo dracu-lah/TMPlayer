@@ -779,6 +779,7 @@
     "cancel_confirm_stop": "İndirmeyi durdur",
     "cancel_confirm_title": "Bu indirme durdurulsun mu?",
     "cancelled": "İndirme iptal edildi",
+    "cannot_resume": "Bu indirme sürdürülemiyor. İptal edip videoyu yeniden indirin.",
     "chart_app": "TMPlayer",
     "chart_centre_description": "TMPlayer, {total} alanın {size} kadarını kullanıyor",
     "chart_legend_line": "{label}: {size}, {percent}",

@@ -779,6 +779,7 @@
     "cancel_confirm_stop": "डाउनलोड रोकें",
     "cancel_confirm_title": "यह डाउनलोड रोकें?",
     "cancelled": "डाउनलोड रद्द हुआ",
+    "cannot_resume": "यह डाउनलोड फिर शुरू नहीं हो सकता। इसे रद्द करें, फिर वीडियो दोबारा डाउनलोड करें।",
     "chart_app": "TMPlayer",
     "chart_centre_description": "TMPlayer {total} में से {size} इस्तेमाल करता है",
     "chart_legend_line": "{label}: {size}, {percent}",

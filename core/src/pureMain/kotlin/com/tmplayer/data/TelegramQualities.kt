@@ -125,6 +125,26 @@ object TelegramQualities {
             ?: fresh.fileId
     }
 
+    /**
+     * Whether [fresh], a message just read, proves a row of [fileId] and [sizeBytes] is of the
+     * upload: its file number and its size both. A copy recorded with the upload's size
+     * ([withQuality]) has another number.
+     */
+    fun isUpload(fresh: MediaItem, fileId: Int, sizeBytes: Long): Boolean =
+        fileId > 0 && fileId == fresh.fileId && sizeBytes > 0 && sizeBytes == fresh.sizeBytes
+
+    /**
+     * [row] moved onto the file of [fresh], a message just read, it is of ([storedFileOf]), with
+     * the upload mark where this proves it; the same file number when it has not moved. Null when
+     * not proven: the row stays as it is.
+     */
+    fun resumed(row: DownloadRequest, fresh: MediaItem): DownloadRequest? {
+        val id = storedFileOf(fresh, row.fileId, row.sizeBytes, row.ofUpload) ?: return null
+        if (id <= 0) return null
+        val size = if (id == row.fileId) row.sizeBytes else sizeOf(fresh, id).takeIf { it > 0 } ?: row.sizeBytes
+        return row.copy(fileId = id, sizeBytes = size, ofUpload = row.ofUpload || isUpload(fresh, id, size))
+    }
+
     /** The size of the upload or copy [fileId] of [fresh], 0 when the message does not say. */
     fun sizeOf(fresh: MediaItem, fileId: Int): Long =
         if (fileId == fresh.fileId) fresh.sizeBytes else fresh.qualities.firstOrNull { it.fileId == fileId }?.sizeBytes ?: 0

@@ -779,6 +779,7 @@
     "cancel_confirm_stop": "ダウンロードを停止",
     "cancel_confirm_title": "このダウンロードを停止しますか？",
     "cancelled": "ダウンロードをキャンセルしました",
+    "cannot_resume": "このダウンロードは再開できません。キャンセルしてから、動画をもう一度ダウンロードしてください。",
     "chart_app": "TMPlayer",
     "chart_centre_description": "TMPlayerは{total}のうち{size}を使用しています",
     "chart_legend_line": "{label}: {size}、{percent}",

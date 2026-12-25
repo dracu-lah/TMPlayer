@@ -779,6 +779,7 @@
     "cancel_confirm_stop": "Stop download",
     "cancel_confirm_title": "Stop this download?",
     "cancelled": "Download cancelled",
+    "cannot_resume": "This download cannot be resumed. Cancel it, then download the video again.",
     "chart_app": "TMPlayer",
     "chart_centre_description": "TMPlayer uses {size} of {total}",
     "chart_legend_line": "{label}: {size}, {percent}",

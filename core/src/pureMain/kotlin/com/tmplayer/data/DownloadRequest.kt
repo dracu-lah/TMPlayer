@@ -19,6 +19,11 @@ data class DownloadRequest(
     val durationSec: Int,
     val mimeType: String,
     val fileName: String,
+    /**
+     * A message just read listed [fileId] as the upload itself, not one of Telegram's copies
+     * ([TelegramQualities.isUpload]). False is "not known", as for a row stored before the mark.
+     */
+    val ofUpload: Boolean = false,
 ) {
     /** Enough of a [MediaItem] for the Downloads list, which reads five of its fields. */
     fun item(): MediaItem = MediaItem(
@@ -43,7 +48,9 @@ data class DownloadRequest(
         chatId.toString(),
         messageId.toString(),
         chatTitle.clean(),
-        durationSec.toString(),
+        // The mark rides inside the length's field: an older build reads such a row, without its
+        // length, where one more field would make it drop the row.
+        if (ofUpload) durationSec.toString() + UPLOAD_MARK else durationSec.toString(),
         mimeType.clean(),
         fileName.clean(),
     ).joinToString(SEP.toString())
@@ -83,9 +90,10 @@ data class DownloadRequest(
                 chatId = parts[3].toLongOrNull() ?: return null,
                 messageId = parts[4].toLongOrNull() ?: return null,
                 chatTitle = parts[5],
-                durationSec = parts[6].toIntOrNull() ?: 0,
+                durationSec = parts[6].removeSuffix(UPLOAD_MARK).toIntOrNull() ?: 0,
                 mimeType = parts[7],
                 fileName = parts[8],
+                ofUpload = parts[6].endsWith(UPLOAD_MARK),
             )
         }
 
@@ -105,6 +113,9 @@ data class DownloadRequest(
         private const val ROW = ''
 
         private const val FIELDS = 9
+
+        /** Ends the length's field of a row known to be of the upload. */
+        private const val UPLOAD_MARK = "u"
 
         /**
          * Where a download asks TDLib to begin: the second byte, which is in the same first part, so

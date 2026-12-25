@@ -169,6 +169,9 @@ class DesktopDownloadRunner(
 
     /** File ids already asked about again. See [resourceAndRequeue]. */
     private val resourced = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
+
+    /** File ids whose message could not say which of its files the row is of: Try again cannot help. */
+    private val unproven = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
     private var arrivals = 0L
 
     /**
@@ -223,6 +226,7 @@ class DesktopDownloadRunner(
         }
         // The ids asked about again were the last database's: the next one may need its own asked.
         resourced.clear()
+        unproven.clear()
         jobs.forEach { it.cancel() }
         ids.forEach {
             notifier.cancel(it.toLong())
@@ -231,8 +235,14 @@ class DesktopDownloadRunner(
         if (jobs.isNotEmpty()) Logger.i(TAG, "A profile switch: ${jobs.size} download(s) of the last profile stopped")
     }
 
-    override fun download(request: DownloadRequest) {
-        val known = OfflineDownloads.active.value[request.fileId]
+    override fun download(asked: DownloadRequest) {
+        val known = OfflineDownloads.active.value[asked.fileId]
+        // Pressing Download again on a row that knows it is the upload does not forget it.
+        val request = if (known?.request?.let { it.ofUpload && it.chatId == asked.chatId && it.messageId == asked.messageId && it.sizeBytes == asked.sizeBytes } == true) {
+            asked.copy(ofUpload = true)
+        } else {
+            asked
+        }
         // Already coming down or already waiting: pressing download twice is not two downloads.
         if (known != null && known.busy) return
         // Started again by hand: the viewer's decision, which carries on beside a playing video.
@@ -453,7 +463,8 @@ class DesktopDownloadRunner(
                 if (offline()) {
                     hold(request)
                 } else {
-                    fail(request, 0, com.tmplayer.data.GoneVideos.failureText(request.chatId, request.messageId) ?: FAILED_TEXT)
+                    val text = if (request.fileId in unproven) L.downloadsCannotResume else FAILED_TEXT
+                    fail(request, 0, com.tmplayer.data.GoneVideos.failureText(request.chatId, request.messageId) ?: text)
                 }
             }
             return@coroutineScope
@@ -565,14 +576,21 @@ class DesktopDownloadRunner(
         // The file the row was of: a lighter copy stays that copy.
         // Not proven (a copy of unknown size): the row stays on its id, to be refused with any part
         // file kept. After a restart 0 bytes under that id does not say the row had none.
-        // Never ofUpload here: a row with a type can be a copy's. The player's list picker keeps the
-        // copy that plays (its id, type video/mp4), and a list's tile downloads what it kept.
-        val id = TelegramQualities.storedFileOf(fresh, request.fileId, request.sizeBytes)
-            ?: return false
-        if (id <= 0 || id == request.fileId) return false
+        // The upload is known only from the row's own mark, never from its type: the player's list
+        // picker keeps the copy that plays (its id, type video/mp4), and a list's tile downloads
+        // what it kept.
+        val moved = TelegramQualities.resumed(request, fresh)
+        if (moved == null) {
+            unproven.add(request.fileId)
+            return false
+        }
+        val id = moved.fileId
+        if (id == request.fileId) {
+            // Written down while the number is this session's: after a restart it says nothing.
+            if (moved.ofUpload != request.ofUpload) markAsUpload(request)
+            return false
+        }
         Logger.i(TAG, "Re-sourced ${request.title}: file ${request.fileId} is now $id")
-        val size = TelegramQualities.sizeOf(fresh, id).takeIf { it > 0 } ?: request.sizeBytes
-        val moved = request.copy(fileId = id, sizeBytes = size)
         resourced.add(id)
         val old = OfflineDownloads.active.value[request.fileId]
         val rows = kotlinx.coroutines.currentCoroutineContext()[OfflineDownloads.Rows]?.generation
@@ -599,6 +617,18 @@ class DesktopDownloadRunner(
         ) }
         persistNow()
         return true
+    }
+
+    /** Records on the row, and in the stored queue, that its file is the upload itself. */
+    private suspend fun markAsUpload(request: DownloadRequest) {
+        val marked = request.copy(ofUpload = true)
+        val rows = kotlinx.coroutines.currentCoroutineContext()[OfflineDownloads.Rows]?.generation
+        OfflineDownloads.ifRows(rows) {
+            val row = OfflineDownloads.active.value[request.fileId] ?: return@ifRows
+            synchronized(lock) { requests[request.fileId] = marked }
+            OfflineDownloads.note(row.copy(request = marked))
+        }
+        persistNow()
     }
 
     /**

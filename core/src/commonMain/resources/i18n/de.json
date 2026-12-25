@@ -779,6 +779,7 @@
     "cancel_confirm_stop": "Download stoppen",
     "cancel_confirm_title": "Diesen Download stoppen?",
     "cancelled": "Download abgebrochen",
+    "cannot_resume": "Dieser Download kann nicht fortgesetzt werden. Brich ihn ab und lade das Video erneut herunter.",
     "chart_app": "TMPlayer",
     "chart_centre_description": "TMPlayer belegt {size} von {total}",
     "chart_legend_line": "{label}: {size}, {percent}",

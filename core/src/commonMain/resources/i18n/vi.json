@@ -779,6 +779,7 @@
     "cancel_confirm_stop": "Dừng tải xuống",
     "cancel_confirm_title": "Dừng lượt tải này?",
     "cancelled": "Đã hủy tải xuống",
+    "cannot_resume": "Không thể tiếp tục lượt tải này. Hãy hủy rồi tải lại video.",
     "chart_app": "TMPlayer",
     "chart_centre_description": "TMPlayer dùng {size} trên {total}",
     "chart_legend_line": "{label}: {size}, {percent}",

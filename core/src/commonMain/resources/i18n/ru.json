@@ -779,6 +779,7 @@
     "cancel_confirm_stop": "Остановить загрузку",
     "cancel_confirm_title": "Остановить эту загрузку?",
     "cancelled": "Загрузка отменена",
+    "cannot_resume": "Эту загрузку нельзя продолжить. Отмените её и скачайте видео заново.",
     "chart_app": "TMPlayer",
     "chart_centre_description": "TMPlayer использует {size} из {total}",
     "chart_legend_line": "{label}: {size}, {percent}",

@@ -779,6 +779,7 @@
     "cancel_confirm_stop": "다운로드 중지",
     "cancel_confirm_title": "이 다운로드를 중지할까요?",
     "cancelled": "다운로드를 취소했어요",
+    "cannot_resume": "이 다운로드는 이어받을 수 없어요. 취소한 다음 동영상을 다시 다운로드해 주세요.",
     "chart_app": "TMPlayer",
     "chart_centre_description": "TMPlayer가 {total} 중 {size} 사용 중",
     "chart_legend_line": "{label}: {size}, {percent}",
