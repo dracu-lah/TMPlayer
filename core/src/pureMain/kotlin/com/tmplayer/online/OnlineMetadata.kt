@@ -266,6 +266,9 @@ class OnlineMetadata(
 
     // ---- lookups ------------------------------------------------------------------------------
 
+    /** Whether [peek] could answer anything: lookups on, and an answer in memory. */
+    fun mayKnow(): Boolean = store.now.enabled && memory.size > 0
+
     /** What is already known for [query] in memory, for the first frame. Never touches the disk or the network. */
     fun peek(query: MetaQuery): MetaResult? {
         if (!store.now.enabled) return MetaResult.Off

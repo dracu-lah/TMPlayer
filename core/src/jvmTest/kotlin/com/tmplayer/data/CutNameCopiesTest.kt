@@ -28,7 +28,7 @@ class CutNameCopiesTest {
     /** [files] as one card, each one listed among the others' versions. */
     private fun assertCopies(files: List<MediaItem>) {
         val card = SameVideo.group(files).single()
-        assertEquals(files.map { it.id }.toSet(), card.versions.map { it.id }.toSet())
+        assertEquals(files.map { it.id }.toSet(), card.map { it.id }.toSet())
         assertEquals(files.size - 1, VideoCopies.versionsAmong(files[0], files).count { it.id != files[0].id })
         assertEquals(files.size, files.map { it.progressKey }.toSet().size)
     }

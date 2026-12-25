@@ -522,7 +522,8 @@ object GlobalSearch {
             }
             if (!extra) {
                 val owner = showFor(item)
-                    ?: identity.onlineKey(item)?.let { byOnline[it] }
+                    // Another cut or a song under one match is no copy.
+                    ?: identity.onlineKey(item)?.let { byOnline[it] }?.takeIf { group -> group.show != null || group.copies.any { SameTitle.sameLength(it, item) } }
                     ?: filmOf(item)?.let { byFilm[it] }?.takeIf { group -> group.copies.any { SameTitle.sameLength(it, item) } }
                 if (owner != null) {
                     owner.copies += item
@@ -926,7 +927,7 @@ object GlobalSearch {
         choices: List<PosterChoice>,
         groups: List<ResultGroup>,
         query: SearchQuery,
-        online: (MediaItem) -> String? = SameTitle::onlineKey,
+        online: (MediaItem) -> String? = SameTitle::matchedTitle,
         chatLanguages: (Long) -> List<String> = ChatLanguageHints::of,
         limit: Int = TITLES_SHOWN,
     ): List<TitleHit> {
