@@ -3,9 +3,11 @@ package com.tmplayer.data
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -54,6 +56,15 @@ class LiveResumeHeartbeatTest {
         override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences = mutex.withLock {
             transform(state.value).toPreferences().also { state.value = it }
         }
+    }
+
+    /** A store whose readers hear of no write: [data] gives what is there when asked, once. */
+    private class DeafDataStore(private val delegate: DataStore<Preferences>) : DataStore<Preferences> {
+        override val data: Flow<Preferences> = flow {
+            emit(delegate.data.first())
+            awaitCancellation()
+        }
+        override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences = delegate.updateData(transform)
     }
 
     private fun sampleItem(chatId: Long = -100L, messageId: Long = 42L, title: String = "Episode 1") = MediaItem(
@@ -214,6 +225,17 @@ class LiveResumeHeartbeatTest {
         // A tick taken after the save still counts.
         store.heartbeatResumePosition(ep.chatId, ep.messageId, 560_000L, 1_800_000L, describe(ep), nowMs = 35_000L)
         assertEquals(560_000L, LiveResumeHeartbeat.decodeRecord(crashFile.readBytes())?.positionMs)
+    }
+
+    @Test
+    fun theFoldedPlaceIsReadEvenBeforeTheStoreHasToldItsReaders() = runBlocking {
+        val crashFile = File(dir, LiveResumeHeartbeat.FILE_NAME)
+        assertTrue(LiveResumeHeartbeat.writeCrashFile(crashFile, null, LiveResumeHeartbeat.Record(-500L, 88L, 540_000L)))
+        val prefs = DeafDataStore(InMemorySandboxStore())
+        val store = SettingsStore(prefs)
+        LiveResumeHeartbeat.bindCrashFile(prefs, crashFile)
+        assertEquals(540_000L, store.playerLaunchPrefs().resumePosition(-500L, 88L))
+        assertEquals(540_000L, store.resumePosition(-500L, 88L))
     }
 
     @Test
