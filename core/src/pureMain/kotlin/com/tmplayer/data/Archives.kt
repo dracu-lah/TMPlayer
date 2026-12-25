@@ -251,7 +251,8 @@ object Archives {
 
     /** Newest first and each message once, as a listing gathers pages of them. */
     fun merge(listed: List<ArchiveFile>, more: List<ArchiveFile>): List<ArchiveFile> =
-        if (more.isEmpty()) listed else (listed + more).distinctBy { it.messageId }.sortedByDescending { it.messageId }
+        if (more.isEmpty()) listed
+        else (listed + more).distinctBy { it.chatId to it.messageId }.sortedWith(ChatTimeline.ARCHIVES_NEWEST_FIRST)
 
     /** The archive's own suffixes, volumes included, taken off to read the name of what is inside. */
     private val SUFFIX = Regex(

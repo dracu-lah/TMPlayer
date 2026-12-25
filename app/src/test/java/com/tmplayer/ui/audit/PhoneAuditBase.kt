@@ -117,7 +117,9 @@ internal abstract class PhoneAuditBase(private val window: String) {
             CompositionLocalProvider(LocalDensity provides Density(base.density, scale)) {
                 TMPlayerTheme {
                     Box(Modifier.fillMaxSize().background(Tone.background)) {
-                        key(index) { screens[index].content() }
+                        // Each font afresh, as on a phone, where a new font size recreates the activity: kept
+                        // across the change, a row's badge now and then reported the last font's size.
+                        key(index, scale) { screens[index].content() }
                     }
                 }
             }

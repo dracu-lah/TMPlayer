@@ -68,7 +68,7 @@ internal fun LazyGridScope.archiveItems(
     if (archives.isEmpty()) return
     item(key = "archives-heading", span = { GridItemSpan(maxLineSpan) }) { ArchivesHeading(archives.size, noVideos) }
     archives.forEachIndexed { index, file ->
-        item(key = "archive-${file.messageId}", span = { GridItemSpan(maxLineSpan) }) {
+        item(key = "archive-${file.chatId}-${file.messageId}", span = { GridItemSpan(maxLineSpan) }) {
             ArchiveRow(file, onExplain, if (index == 0 && first != null) Modifier.focusRequester(first) else Modifier)
         }
     }
@@ -84,7 +84,7 @@ internal fun LazyListScope.archiveItems(
     if (archives.isEmpty()) return
     item(key = "archives-heading") { ArchivesHeading(archives.size, noVideos) }
     archives.forEachIndexed { index, file ->
-        item(key = "archive-${file.messageId}") {
+        item(key = "archive-${file.chatId}-${file.messageId}") {
             ArchiveRow(file, onExplain, if (index == 0 && first != null) Modifier.focusRequester(first) else Modifier)
         }
     }

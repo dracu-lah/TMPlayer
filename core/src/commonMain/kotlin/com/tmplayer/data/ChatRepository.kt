@@ -273,6 +273,50 @@ class ChatRepository(private val td: TdlClient) {
         }
         }
 
+    /**
+     * [mediaPage] for a chat's own screen, where an upgraded group and the one it was upgraded from
+     * are one list ([ChatTimeline]). Home, folders, alerts and the player read one chat with
+     * [mediaPage]: the old group is an entry of its own there already.
+     */
+    suspend fun chatPage(
+        chatId: Long,
+        cursors: MediaCursors = MediaCursors(),
+        query: String = "",
+        pageSize: Int = PAGE_SIZE,
+        topicId: Int = 0,
+    ): MediaPage = withContext(Dispatchers.IO) {
+        ChatTimeline.page(chatId, cursors, topicId, olderGroupCalls) { chat, from ->
+            mediaPage(chat, from, query, pageSize, topicId)
+        }
+    }
+
+    /** [historyPage] of the old group a chat was upgraded from, empty when it may not show. */
+    suspend fun olderHistoryPage(chatId: Long, fromMessageId: Long, limit: Int, onlyLocal: Boolean): ChatHistoryPage =
+        withContext(Dispatchers.IO) {
+            if (!olderGroupCalls.allowed(chatId)) return@withContext ChatHistoryPage(emptyList(), 0, 0L)
+            olderGroupCalls.open(-chatId)
+            historyPage(chatId, fromMessageId, limit, onlyLocal)
+        }
+
+    private val olderGroupCalls = object : ChatTimeline.OlderGroupCalls {
+        // getChat is answered from memory, so only a group that is no channel costs a request.
+        override suspend fun supergroupOf(chatId: Long): Long {
+            val type = td.getChat(chatId).valueOrNull?.type as? ChatTypeSupergroup
+            return if (type == null || type.isChannel) 0 else type.supergroupId
+        }
+
+        override suspend fun upgradedFrom(supergroupId: Long): Long =
+            td.getSupergroupFullInfo(supergroupId).value().upgradedFromBasicGroupId
+
+        override suspend fun open(basicGroupId: Long) {
+            // Answered from memory when TDLib knows the chat.
+            if (td.getChat(-basicGroupId).valueOrNull != null) return
+            val _ = td.createBasicGroupChat(basicGroupId, false).value()
+        }
+
+        override suspend fun allowed(chatId: Long): Boolean = KidsLock.allows(ChatGate.awaitBrowsing(), chatId)
+    }
+
     /** Where a post link leads, through Telegram's read-only link lookup ([TelegramLinkActions.openPost]): nothing is joined or written. */
     suspend fun openPost(link: TgLink.Post): PostOpen = TelegramLinkActions(td).openPost(link)
 

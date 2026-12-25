@@ -88,6 +88,7 @@ class ChatGridDisk(private val base: File) : GridStore {
                     .put("so", grid.scrollOffset)
                     .put("cur", JSONArray(listOf(c.video, c.document, c.animation)))
                     .put("done", JSONArray(listOf(c.videoDone, c.documentDone, c.animationDone)))
+                    .apply { if (c.older != 0L) put("older", c.older) }
                     .put("items", JSONArray(grid.items.map { HomeCache.itemJson(it) }))
                     .put("arch", JSONArray(grid.archives.map { a ->
                         JSONObject()
@@ -116,6 +117,7 @@ class ChatGridDisk(private val base: File) : GridStore {
                             videoDone = done.getBoolean(0),
                             documentDone = done.getBoolean(1),
                             animationDone = done.getBoolean(2),
+                            older = g.optLong("older").takeIf(ChatTimeline::isBasicGroup) ?: 0,
                         ),
                         endReached = g.optBoolean("end"),
                         archives = objects(g.optJSONArray("arch")).mapNotNull { a ->

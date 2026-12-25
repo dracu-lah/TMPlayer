@@ -71,6 +71,8 @@ import com.tmplayer.ui.theme.Motion
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Tags tests find [SlideUpPage] and its scrim by. */
@@ -188,16 +190,19 @@ interface SlideUpScope {
     /** Page openness in `0f..1f` (`1f` when fully open). */
     val progress: () -> Float
 
-    /** The alpha of the words, which follow the window at half way. */
+    /** How far the words have followed: their own lag behind a rising sheet, else their alpha. */
     val trailingProgress: () -> Float
 
     /** Downward pull fraction (`dragOffsetPx / heightPx`, in `0f..1f`); read inside `graphicsLayer`. */
     val dragFraction: () -> Float
 
-    /** Closes the page into its card, invoking `onDismiss` once complete. */
+    /** Closes the page the way it came, invoking `onDismiss` once complete. */
     val requestClose: () -> Unit
 
-    /** Fades this layer in after the window is half way open. */
+    /**
+     * The words follow the page: on a touch screen at Full they trail the art up the screen by
+     * [Motion.ArtLeadMs], elsewhere they fade in after the window is half way open.
+     */
     fun Modifier.slideUpTrailing(): Modifier
 }
 
@@ -256,14 +261,22 @@ class SlideUpPageState internal constructor(
     private val openAnim: Animatable<Float, AnimationVector1D>
     private var entranceVelocity = 0f
 
+    /** The words' own lag behind the art while a sheet rises; `1f` anywhere else. */
+    private val trailingAnim: Animatable<Float, AnimationVector1D>
+
+    /** The corners a pulled sheet keeps on its way out. */
+    private var frozenCorner: Float? = null
+
     init {
         if (shown == Effects.Off) {
             openAnim = Animatable(1f)
         } else {
-            val (value, velocity) = Deeper.firstFrame(Motion.caught(Motion.Role.Deeper, shown, entering = true, tv = tv))
+            val spec = if (slides) Motion.PageEnter else Motion.caught(Motion.Role.Deeper, shown, entering = true, tv = tv)
+            val (value, velocity) = Deeper.firstFrame(spec)
             openAnim = Animatable(value)
             entranceVelocity = velocity
         }
+        trailingAnim = Animatable(if (slides) 0f else 1f)
     }
 
     private var dragPx by mutableFloatStateOf(0f)
@@ -294,9 +307,9 @@ class SlideUpPageState internal constructor(
     val openProgress: Float
         get() = openAnim.value.coerceIn(0f, 1f)
 
-    /** Current alpha of the trailing words. */
+    /** Current progress of the trailing words: see [SlideUpScope.trailingProgress]. */
     val trailingProgress: Float
-        get() = Deeper.words(openProgress, windowCard() != null)
+        get() = if (slides) trailingAnim.value.coerceIn(0f, 1f) else Deeper.words(openProgress, windowCard() != null)
 
     /** Current drag offset in px. */
     val dragOffsetPx: Float
@@ -316,13 +329,13 @@ class SlideUpPageState internal constructor(
             internalBack = sanitizeProgress(value)
         }
 
-    /** Whether the page moves down with a predictive back: a touch screen at Full. */
-    private val slides: Boolean
+    /** Whether the page is a sheet, up from the bottom edge and back down it: a touch screen at Full. */
+    internal val slides: Boolean
         get() = shown == Effects.Full && !tv
 
-    /** The card the window grows from, in the page's own pixels, or null where it only fades. */
+    /** The card the window grows from, in the page's own pixels, or null where it slides or only fades. */
     internal fun windowCard(): Rect? {
-        if (shown != Effects.Full || Motion.cheap(Motion.Role.Deeper, tv)) return null
+        if (!tv || shown != Effects.Full || Motion.cheap(Motion.Role.Deeper, tv)) return null
         return card?.translate(-pagePlace.x, -pagePlace.y)
     }
 
@@ -331,7 +344,10 @@ class SlideUpPageState internal constructor(
         if (shown == this.shown) return
         this.shown = shown
         if (!closingState && shown == Effects.Off) {
-            scope.launch { openAnim.snapTo(1f) }
+            scope.launch {
+                openAnim.snapTo(1f)
+                trailingAnim.snapTo(1f)
+            }
         }
     }
 
@@ -364,8 +380,9 @@ class SlideUpPageState internal constructor(
         externalBack: Float = lastExternalBack,
     ): Float {
         if (heightPx <= 0f) return dragPx
-        val back = if (slides) effectiveBack(externalBack) else 0f
-        return (heightPx * back + dragPx).coerceIn(-heightPx, heightPx)
+        if (!slides) return dragPx.coerceIn(-heightPx, heightPx)
+        val openness = (openAnim.value * (1f - effectiveBack(externalBack))).coerceIn(0f, 1f)
+        return (heightPx * (1f - openness) + dragPx).coerceIn(0f, heightPx)
     }
 
     private fun backAlpha(externalBack: Float): Float =
@@ -373,13 +390,16 @@ class SlideUpPageState internal constructor(
 
     internal fun currentScrimAlpha(heightPx: Float, externalBack: Float): Float {
         val down = if (heightPx > 0f) (currentTranslationY(heightPx, externalBack) / heightPx).coerceIn(0f, 1f) else 0f
-        return SlideUpDefaults.ScrimAlpha * openProgress * (1f - down) * backAlpha(externalBack)
+        // A sheet's place says how open it is; a window's share does.
+        val open = if (slides) 1f else openProgress
+        return SlideUpDefaults.ScrimAlpha * open * (1f - down) * backAlpha(externalBack)
     }
 
     internal fun currentSheetAlpha(externalBack: Float): Float =
-        Deeper.alpha(openAnim.value, windowCard() != null, leaving) * backAlpha(externalBack)
+        if (slides) 1f else Deeper.alpha(openAnim.value, windowCard() != null, leaving) * backAlpha(externalBack)
 
     internal fun currentCornerFraction(heightPx: Float, externalBack: Float): Float {
+        frozenCorner?.let { return it }
         val pull = maxOf(
             if (heightPx > 0f) (dragPx / heightPx).coerceIn(0f, 1f) else 0f,
             if (slides) effectiveBack(externalBack) else 0f,
@@ -388,13 +408,31 @@ class SlideUpPageState internal constructor(
         return (pull / SlideUpDefaults.FullCornerAtFraction).coerceIn(0f, 1f)
     }
 
+    /** How far below its place the words of a rising sheet are. */
+    internal fun trailingOffsetPx(): Float {
+        if (!slides || closingState) return 0f
+        return sheetHeightPx * (openAnim.value - trailingAnim.value).coerceAtLeast(0f)
+    }
+
     internal suspend fun runEntrance() {
         if (closingState) return
         if (shown == Effects.Off) {
             openAnim.snapTo(1f)
+            trailingAnim.snapTo(1f)
             return
         }
-        openAnim.animateTo(1f, Motion.caught(Motion.Role.Deeper, shown, entering = true, tv = tv), initialVelocity = entranceVelocity)
+        if (!slides) {
+            trailingAnim.snapTo(1f)
+            openAnim.animateTo(1f, Motion.caught(Motion.Role.Deeper, shown, entering = true, tv = tv), initialVelocity = entranceVelocity)
+            return
+        }
+        coroutineScope {
+            launch { openAnim.animateTo(1f, Motion.PageEnter, initialVelocity = entranceVelocity) }
+            launch {
+                delay((Motion.ArtLeadMs - ONE_FRAME_NANOS / 1_000_000L).coerceAtLeast(0L))
+                if (!closingState) trailingAnim.animateTo(1f, Motion.PageEnter)
+            }
+        }
     }
 
     /** Consumes downward or upward sheet drag delta in px, returning how many px the sheet took. */
@@ -408,21 +446,21 @@ class SlideUpPageState internal constructor(
         return updated - previous
     }
 
-    /** A pull let go: the end is where the throw is heading, not where the finger left. */
+    /** A pull let go: far enough or thrown down it closes, thrown up or short of that it springs back. */
     internal fun settleDrag(velocityPxPerSec: Float, closeFlingVelocityPx: Float) {
         if (closingState) return
         val current = dragPx
         if (current <= 0f) return
         val h = sheetHeightPx.toFloat()
         val vel = if (velocityPxPerSec.isFinite()) velocityPxPerSec else 0f
-        val heading = current + vel * THROW_S
-        if (vel > -closeFlingVelocityPx && h > 0f && heading >= h * SlideUpDefaults.CloseDragFraction) {
+        val pastDistance = h > 0f && current >= h * SlideUpDefaults.CloseDragFraction
+        if (vel > -closeFlingVelocityPx && (pastDistance || vel >= closeFlingVelocityPx)) {
             requestClose(vel)
         } else if (shown == Effects.Off) {
             dragPx = 0f
         } else {
             moveJob?.cancel()
-            val spec = Motion.caught(Motion.Role.LetGo, shown, entering = true, tv = tv)
+            val spec = if (slides) Motion.PageEnter else Motion.caught(Motion.Role.LetGo, shown, entering = true, tv = tv)
             moveJob = scope.launch {
                 Animatable(1f).animateTo(0f, spec, initialVelocity = vel / current) {
                     dragPx = (current * value).coerceAtLeast(0f)
@@ -457,9 +495,10 @@ class SlideUpPageState internal constructor(
         }
         card = origin?.now()
         backFade = 0f
+        frozenCorner = null
         val from = dragPx
         val start = openProgress
-        val spec = Motion.caught(Motion.Role.Deeper, shown, entering = true, tv = tv)
+        val spec = if (slides) Motion.PageEnter else Motion.caught(Motion.Role.Deeper, shown, entering = true, tv = tv)
         moveJob = scope.launch {
             if (start < 1f) {
                 openAnim.animateTo(1f, spec) { dragPx = from * ((1f - value) / (1f - start)).coerceIn(0f, 1f) }
@@ -472,8 +511,9 @@ class SlideUpPageState internal constructor(
     }
 
     /**
-     * Closes the page into the card as it stands now, or fades it where there is none (or dismisses
-     * at once when motion is off). [velocityPxPerSec] is the speed of the finger that threw it.
+     * Closes the page the way it came: a sheet down the bottom edge, a television's window into the
+     * card as it stands now, else a fade (and at once when motion is off). [velocityPxPerSec] is the
+     * speed of the finger that threw it.
      */
     fun requestClose(velocityPxPerSec: Float = 0f) {
         if (closingState) return
@@ -489,10 +529,14 @@ class SlideUpPageState internal constructor(
             onDismissState.value.invoke()
             return
         }
+        if (slides) {
+            closeSheet()
+            return
+        }
         val h = sheetHeightPx.toFloat()
         // Whatever a predictive back had moved or faded is where the close starts from.
         val back = effectiveBack(lastExternalBack)
-        if (slides) dragPx += h * back else backFade = 1f - (1f - backFade) * (1f - back)
+        backFade = 1f - (1f - backFade) * (1f - back)
         ignoreExternalBack = true
         internalBack = 0f
         val from = dragPx
@@ -506,8 +550,7 @@ class SlideUpPageState internal constructor(
         val thrown = velocityPxPerSec > 0f && h > 0f
         val role = if (thrown) Motion.Role.LetGo else Motion.Role.Deeper
         val spec = Motion.caught(role, shown, entering = false, tv = tv)
-        val clock = scope.coroutineContext[MonotonicFrameClock]?.let(::SteadyFrames) ?: EmptyCoroutineContext
-        moveJob = scope.launch(clock) {
+        moveJob = scope.launch(steadyClock()) {
             if (start > 0f) {
                 openAnim.animateTo(0f, spec, initialVelocity = if (thrown) -velocityPxPerSec / h else openAnim.velocity) {
                     dragPx = to + (from - to) * (value / start).coerceAtLeast(0f)
@@ -516,14 +559,37 @@ class SlideUpPageState internal constructor(
             onDismissState.value.invoke()
         }
     }
+
+    /** From wherever a finger or a predictive back left it, down and out on [Motion.PageExit]. */
+    private fun closeSheet() {
+        val h = sheetHeightPx.toFloat()
+        val corner = currentCornerFraction(h, lastExternalBack)
+        if (corner > 0f) frozenCorner = corner
+        val start = if (h > 0f) {
+            (1f - currentTranslationY(h, lastExternalBack) / h).coerceIn(0f, 1f)
+        } else {
+            (openProgress * (1f - effectiveBack(lastExternalBack))).coerceIn(0f, 1f)
+        }
+        ignoreExternalBack = true
+        internalBack = 0f
+        dragPx = 0f
+        moveJob = scope.launch(steadyClock()) {
+            trailingAnim.snapTo(1f)
+            openAnim.snapTo(start)
+            if (start > 0f) openAnim.animateTo(0f, Motion.PageExit)
+            onDismissState.value.invoke()
+        }
+    }
+
+    private fun steadyClock() = scope.coroutineContext[MonotonicFrameClock]?.let(::SteadyFrames) ?: EmptyCoroutineContext
 }
 
 private fun sanitizeProgress(value: Float): Float =
     if (value.isFinite()) value.coerceIn(0f, 1f) else 0f
 
 /**
- * Remembers a [SlideUpPageState] bound to [onDismiss] and the current motion and device rules. The
- * page grows from the part pressed just before it ([Origin]).
+ * Remembers a [SlideUpPageState] bound to [onDismiss] and the current motion and device rules. On a
+ * television the page grows from the part pressed just before it ([Origin]).
  */
 @Composable
 fun rememberSlideUpPageState(onDismiss: () -> Unit): SlideUpPageState {
@@ -535,7 +601,8 @@ fun rememberSlideUpPageState(onDismiss: () -> Unit): SlideUpPageState {
         SlideUpPageState(
             shown = shown,
             tv = tv,
-            origin = Origin.take(),
+            // Taken on a touch screen too, so it is not left for the next page or menu.
+            origin = Origin.take().takeIf { tv },
             scope = scope,
             onDismissState = dismissState,
         )
@@ -545,16 +612,20 @@ fun rememberSlideUpPageState(onDismiss: () -> Unit): SlideUpPageState {
 }
 
 /**
- * A full page over the one it was opened from, "Deeper" (docs/agents/motion.md): laid out whole on
- * the first frame, so focus is final at once, and seen through a window that grows from the pressed
- * card, dimming what is behind up to [SlideUpDefaults.ScrimAlpha]; the words follow at half way.
- * Back goes into the card as it stands now; with no card it only fades. A page on its way out can be
- * caught by a finger.
+ * A full page over the one it was opened from, laid out whole on the first frame so focus is final
+ * at once, dimming what is behind up to [SlideUpDefaults.ScrimAlpha].
+ *
+ * On a touch screen it is a sheet: up from the bottom edge on [Motion.PageEnter], the words trailing
+ * the art by [Motion.ArtLeadMs], and back down on [Motion.PageExit]. On a television it is "Deeper"
+ * (docs/agents/motion.md): seen through a window that grows from the pressed card, the words
+ * following at half way, and Back goes into the card as it stands now; with no card, on a weak
+ * television and at Subtle everywhere it only fades. A page on its way out can be caught by a
+ * finger.
  *
  * When [dragEnabled] is true on a touch screen, pulling down once the inner list is [atTop] drags
  * the page 1:1 with the finger, rounds the top corners up to [Corner.ExtraLarge], and on letting go
- * closes or settles back by where the throw is heading ([SlideUpDefaults.CloseDragFraction]). A
- * weak television and Subtle only fade; televisions never drag to close.
+ * closes past [SlideUpDefaults.CloseDragFraction] (or a downward fling) or springs back.
+ * Televisions never drag to close.
  */
 @Composable
 fun SlideUpPage(
@@ -822,6 +893,6 @@ private class SlideUpScopeImpl(
 
     override fun Modifier.slideUpTrailing(): Modifier =
         graphicsLayer {
-            alpha = state.trailingProgress
+            if (state.slides) translationY = state.trailingOffsetPx() else alpha = state.trailingProgress
         }
 }

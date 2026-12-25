@@ -105,7 +105,7 @@ object AutoInstall {
 
 /**
  * What the app says after an update has replaced it (HX5): "Updated to 1.29.0" once, on the first
- * launch of the new version, and on Android 12 and later a notification to open it again, since
+ * launch of the new version, and after a session install a notification to open it again, since
  * the install closed it. The install writes a [Pending] before Android takes the APK; the launch
  * reads it with [onLaunch].
  */
@@ -115,9 +115,9 @@ object UpdateRestart {
     const val STALE_MS = 2L * 24 * 60 * 60_000L
 
     /**
-     * An install handed to Android: [version] at [at]. [session] is Android 12's installer session
-     * (which closes the app and has no "Open" button of its own), false for the system installer's
-     * screen on Android 6 to 11. [foreground] is an install the viewer started from the popup.
+     * An install handed to Android: [version] at [at]. [session] is an installer session (Android 12
+     * and later, and Android 9), which closes the app and has no "Open" button of its own, false
+     * for the system installer's screen. [foreground] is an install the viewer started from the popup.
      */
     data class Pending(val version: String, val at: Long, val session: Boolean, val foreground: Boolean) {
         fun encode(): String = listOf(version, at.toString(), flag(session), flag(foreground)).joinToString("|")
@@ -155,8 +155,7 @@ object UpdateRestart {
 
     /**
      * Whether the broadcast Android sends the new version once it has replaced the old one should
-     * bring the app back with a notification: only after an installer session (Android 12 and
-     * later), whose install closed the app with no "Open" button, and only for the version that
+     * bring the app back with a notification: only after an installer session, whose install closed the app with no "Open" button, and only for the version that
      * record was about.
      */
     fun notifyAfterReplace(stored: String, installed: String): Boolean {

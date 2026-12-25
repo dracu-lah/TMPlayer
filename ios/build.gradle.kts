@@ -530,6 +530,8 @@ val androidPlayerForIos = tasks.register<Sync>("androidPlayerForIos") {
             "BareText",
             // The controls' title line and its one lookup (PY-1).
             "PlayerTitleHost",
+            // The top bar that gives the name its own line on a narrow upright phone, named in player_controls.xml.
+            "PlayerTopBar",
             // What a closing player cancels, and a low memory TV's smaller sound buffer.
             "PlayerExitFetch", "LowEndPcmCap", "OnlineNames",
             "browse/SubtitleBrowser", "browse/SubtitleBrowserSheet", "browse/StorageRoots",

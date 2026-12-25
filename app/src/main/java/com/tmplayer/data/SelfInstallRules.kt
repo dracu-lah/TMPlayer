@@ -11,6 +11,17 @@ object SilentUpdateRule {
     const val ANDROID_12: Int = 31
     private const val ANDROID_14: Int = 34
 
+    private const val ANDROID_9: Int = 28
+
+    /**
+     * Whether an update goes through a `PackageInstaller` session rather than the system's
+     * installer screen: on Android 12 and later always; on Android 9 when the APK carries a
+     * profile for it ([hasProfile]), which only a session can pass on. Android 6 to 8 have no
+     * use for one; 10 and 11 are not tried yet, and do not let the app come back by itself.
+     */
+    fun usesSession(sdk: Int, hasProfile: Boolean): Boolean =
+        sdk >= ANDROID_12 || (sdk == ANDROID_9 && hasProfile)
+
     /**
      * Minimum `targetSdkVersion` required by Android for silent updates on [sdk],
      * or `null` on Android releases that do not support silent updates (below API 31).
@@ -137,9 +148,16 @@ object SessionSteps {
         return "session dead" in text || "abandoned" in text
     }
 
-    fun next(step: Step, foreground: Boolean): Next = when (step) {
+    /**
+     * What follows [step] on a device running [sdk]. Below Android 12 the system's installer
+     * screen installed updates before the session did, so any failure of the session's own goes
+     * there, once. Not a "no" from the viewer, and not a conflict, which that screen hits too.
+     */
+    fun next(step: Step, foreground: Boolean, sdk: Int): Next = when (step) {
         Step.SilentRefused -> if (foreground) Next.AskInstead else Next.Finish
         Step.Dead -> if (foreground) Next.SystemInstaller else Next.Finish
+        Step.Failed, Step.Storage, Step.Incompatible ->
+            if (sdk < SilentUpdateRule.ANDROID_12 && foreground) Next.SystemInstaller else Next.Finish
         else -> Next.Finish
     }
 
