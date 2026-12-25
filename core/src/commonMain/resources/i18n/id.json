@@ -2626,7 +2626,6 @@
     "engine_blocked_exo_only": "Tidak untuk video ini: hanya ExoPlayer yang memutarnya",
     "engine_blocked_stream": "Tidak saat video ini sedang diunduh: unduh dulu",
     "engine_both_failed": "ExoPlayer maupun VLC tidak bisa memutar video ini di perangkat ini. Coba lagi, atau buka di aplikasi lain.",
-    "engine_chip": "Mesin pemutar: {engine}. Ganti",
     "engine_crash_offer": "TMPlayer menutup {count} kali saat VLC memutar. ExoPlayer mungkin lebih andal. Pilihanmu di Pengaturan tidak berubah.",
     "engine_crash_title": "VLC berhenti tiba-tiba",
     "engine_crashed_here": "Berhenti tiba-tiba di perangkat ini sebelumnya. Sementara itu ExoPlayer memutar pilihanmu",

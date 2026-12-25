@@ -2626,7 +2626,6 @@
     "engine_blocked_exo_only": "Ne pro toto video: přehraje ho jen ExoPlayer",
     "engine_blocked_stream": "Ne při stahování tohoto videa: nejdřív ho stáhněte",
     "engine_both_failed": "ExoPlayer ani VLC nedokázaly toto video v tomto zařízení přehrát. Zkuste to znovu, nebo ho otevřete v jiné aplikaci.",
-    "engine_chip": "Přehrávací modul: {engine}. Změnit",
     "engine_crash_offer": "TMPlayer se při přehrávání ve VLC zavřel {count}krát. ExoPlayer může být spolehlivější. Vaše volba v Nastavení zůstává.",
     "engine_crash_title": "VLC se neočekávaně zastavil",
     "engine_crashed_here": "V tomto zařízení se dříve neočekávaně zastavil. Vaše volby mezitím přehrává ExoPlayer",

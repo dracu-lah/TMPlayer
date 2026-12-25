@@ -2626,7 +2626,6 @@
     "engine_blocked_exo_only": "不適用於這部影片：只有 ExoPlayer 能播放它",
     "engine_blocked_stream": "這部影片下載期間無法使用：請先下載它",
     "engine_both_failed": "ExoPlayer 和 VLC 都無法在這部裝置上播放這部影片。請再試一次，或用其他應用程式開啟。",
-    "engine_chip": "播放引擎：{engine}。變更",
     "engine_crash_offer": "VLC 播放時，TMPlayer 已關閉 {count} 次。ExoPlayer 可能更穩定。你在「設定」中的選擇維持不變。",
     "engine_crash_title": "VLC 意外停止",
     "engine_crashed_here": "之前曾在這台裝置上意外停止。暫時由 ExoPlayer 播放你的選擇",

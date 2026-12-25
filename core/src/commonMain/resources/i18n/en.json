@@ -2626,7 +2626,6 @@
     "engine_blocked_exo_only": "Not for this video: only ExoPlayer plays it",
     "engine_blocked_stream": "Not while this video is downloading: download it first",
     "engine_both_failed": "Neither ExoPlayer nor VLC could play this video on this device. Try again, or open it in another app.",
-    "engine_chip": "Player engine: {engine}. Change",
     "engine_crash_offer": "TMPlayer closed {count} times while VLC played. ExoPlayer may be more reliable. Your Settings choice stays.",
     "engine_crash_title": "VLC stopped unexpectedly",
     "engine_crashed_here": "Stopped unexpectedly on this device before. ExoPlayer plays your picks meanwhile",

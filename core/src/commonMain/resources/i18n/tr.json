@@ -2626,7 +2626,6 @@
     "engine_blocked_exo_only": "Bu video için değil: yalnızca ExoPlayer oynatır",
     "engine_blocked_stream": "Bu video indirilirken olmaz: önce indir",
     "engine_both_failed": "Ne ExoPlayer ne de VLC bu videoyu bu cihazda oynatamadı. Tekrar dene ya da başka bir uygulamada aç.",
-    "engine_chip": "Oynatıcı motoru: {engine}. Değiştir",
     "engine_crash_offer": "VLC oynatırken TMPlayer {count} kez kapandı. ExoPlayer daha güvenilir olabilir. Ayarlar'daki seçimin kalır.",
     "engine_crash_title": "VLC beklenmedik şekilde durdu",
     "engine_crashed_here": "Bu cihazda daha önce beklenmedik biçimde durdu. Bu arada seçimlerini ExoPlayer oynatır",

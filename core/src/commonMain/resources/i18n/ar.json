@@ -2626,7 +2626,6 @@
     "engine_blocked_exo_only": "غير متاح لهذا الفيديو: يشغّله ExoPlayer وحده",
     "engine_blocked_stream": "غير متاح أثناء تنزيل هذا الفيديو: نزّله أولًا",
     "engine_both_failed": "لم يستطع ExoPlayer ولا VLC تشغيل هذا الفيديو على هذا الجهاز. حاول مجددًا، أو افتحه في تطبيق آخر.",
-    "engine_chip": "محرّك المشغّل: {engine}. تغيير",
     "engine_crash_offer": "أُغلق TMPlayer {count} مرات أثناء تشغيل VLC. قد يكون ExoPlayer أكثر موثوقية. يبقى اختيارك في الإعدادات.",
     "engine_crash_title": "توقف VLC بشكل غير متوقع",
     "engine_crashed_here": "توقف بشكل غير متوقع على هذا الجهاز من قبل. يشغّل ExoPlayer اختياراتك في هذه الأثناء",

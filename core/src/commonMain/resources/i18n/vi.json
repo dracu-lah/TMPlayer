@@ -2626,7 +2626,6 @@
     "engine_blocked_exo_only": "Không dành cho video này: chỉ ExoPlayer phát được",
     "engine_blocked_stream": "Không dùng được khi video này đang tải: hãy tải xuống trước",
     "engine_both_failed": "Cả ExoPlayer lẫn VLC đều không phát được video này trên thiết bị này. Hãy thử lại, hoặc mở bằng ứng dụng khác.",
-    "engine_chip": "Công cụ phát: {engine}. Đổi",
     "engine_crash_offer": "TMPlayer đã đóng {count} lần khi VLC đang phát. ExoPlayer có thể ổn định hơn. Lựa chọn trong Cài đặt của bạn vẫn giữ.",
     "engine_crash_title": "VLC đã dừng đột ngột",
     "engine_crashed_here": "Trước đây đã dừng đột ngột trên thiết bị này. Trong lúc đó ExoPlayer phát các video bạn chọn",

@@ -2626,7 +2626,6 @@
     "engine_blocked_exo_only": "এই ভিডিওর জন্য নয়: শুধু ExoPlayer এটি চালায়",
     "engine_blocked_stream": "এই ভিডিও ডাউনলোড হওয়ার সময় নয়: আগে ডাউনলোড করুন",
     "engine_both_failed": "এই ডিভাইসে ExoPlayer বা VLC, কোনোটিই এই ভিডিও চালাতে পারেনি। আবার চেষ্টা করুন, অথবা অন্য অ্যাপে খুলুন।",
-    "engine_chip": "প্লেয়ার ইঞ্জিন: {engine}। বদলান",
     "engine_crash_offer": "VLC চলার সময় TMPlayer {count} বার বন্ধ হয়েছে। ExoPlayer বেশি নির্ভরযোগ্য হতে পারে। সেটিংসের বাছাই যেমন আছে থাকবে।",
     "engine_crash_title": "VLC হঠাৎ বন্ধ হয়ে গেছে",
     "engine_crashed_here": "এই ডিভাইসে আগে হঠাৎ বন্ধ হয়ে গিয়েছিল। এর মধ্যে ExoPlayer আপনার বাছাই চালায়",

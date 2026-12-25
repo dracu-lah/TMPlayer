@@ -2626,7 +2626,6 @@
     "engine_blocked_exo_only": "Non per questo video: lo riproduce solo ExoPlayer",
     "engine_blocked_stream": "Non mentre questo video si sta scaricando: scaricalo prima",
     "engine_both_failed": "Né ExoPlayer né VLC sono riusciti a riprodurre questo video su questo dispositivo. Riprova, oppure aprilo in un'altra app.",
-    "engine_chip": "Motore del lettore: {engine}. Cambia",
     "engine_crash_offer": "TMPlayer si è chiuso {count} volte mentre VLC riproduceva. ExoPlayer potrebbe essere più affidabile. La tua scelta in Impostazioni resta.",
     "engine_crash_title": "VLC si è fermato all'improvviso",
     "engine_crashed_here": "Si è fermato all'improvviso su questo dispositivo in passato. Intanto ExoPlayer riproduce le tue scelte",

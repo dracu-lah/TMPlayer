@@ -2626,7 +2626,6 @@
     "engine_blocked_exo_only": "이 영상에는 사용할 수 없어요. ExoPlayer만 재생해요",
     "engine_blocked_stream": "이 영상을 다운로드하는 동안에는 사용할 수 없어요. 먼저 다운로드하세요",
     "engine_both_failed": "이 기기에서는 ExoPlayer도 VLC도 이 영상을 재생하지 못했어요. 다시 시도하거나 다른 앱에서 여세요.",
-    "engine_chip": "플레이어 엔진: {engine}. 변경",
     "engine_crash_offer": "VLC로 재생하는 동안 TMPlayer가 {count}번 종료됐어요. ExoPlayer가 더 안정적일 수 있어요. 설정에서 고른 선택은 그대로예요.",
     "engine_crash_title": "VLC가 예기치 않게 중지됐어요",
     "engine_crashed_here": "전에 이 기기에서 예기치 않게 멈췄어요. 그동안은 ExoPlayer가 선택한 영상을 재생해요",
