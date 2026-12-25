@@ -32,12 +32,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -85,33 +81,25 @@ import com.tmplayer.ui.theme.focusRing
 // stacked as avatars, the words for its states. The phone and the desktop use the card as it is;
 // the television its poster. Taps, focus and keys are the caller's.
 
-/**
- * [CircleShape] as a canvas clip on the television: `clip` is a graphics layer there, a View-backed
- * one on Android 9, and a Home or picker row held on Down drew one per avatar every frame (HX76).
- * A clip path inside the draw pass costs no layer and Skia anti-aliases it. Elsewhere the layer is
- * cheap and also clips what the pointer can hit, so `clip` stays.
- */
-private fun Modifier.circleCrop(): Modifier =
-    if (!Motion.television) clip(CircleShape)
-    else drawWithCache {
-        val circle = Path().apply { addOval(Rect(Offset.Zero, Offset(size.width, size.height))) }
-        onDrawWithContent { clipPath(circle) { this@onDrawWithContent.drawContent() } }
-    }
-
 /** A chat's picture in a circle, or in [shape], its first letter where it has none. */
 @Composable
 fun ChatAvatar(chat: ChatBrief?, size: Dp, modifier: Modifier = Modifier, shape: androidx.compose.ui.graphics.Shape? = null) {
+    // On the television the circle is painted, never clipped: a clip is a layer per avatar there
+    // (HX76) and a canvas path clip has jagged edges. Elsewhere the layer is cheap, and it also
+    // cuts what the pointer can hit.
+    val paint = if (shape == null && Motion.television) CircleShape else RectangleShape
     MediaArt(
         miniThumbnail = chat?.miniThumbnail,
         thumbnailFileId = chat?.photoFileId ?: 0,
-        modifier = modifier.size(size).let { if (shape == null) it.circleCrop() else it.clip(shape) },
+        modifier = modifier.size(size).let { if (paint == CircleShape) it else it.clip(shape ?: CircleShape) },
+        paintShape = paint,
     ) {
         // No photo: the chat's own colour with its letter on it, never a grey disc (HX30 a).
         // One glyph only (NameInitial.of never returns two), so the circle can take a letter
         // close to its own height: scaled off the circle's size rather than a fixed style, or an
         // 80dp avatar (the search chat-matches row) was left with the same small letter as a
         // 20dp one (user, 2026-11-01).
-        NameArtTile(chat?.title) {
+        NameArtTile(chat?.title, shape = paint) {
             if (NameInitial.of(chat?.title).isNullOrEmpty()) {
                 // No name to take a letter from: a video glyph, never an empty disc.
                 Icon(TmIcons.Video, contentDescription = null, tint = NameArt.onLetter, modifier = Modifier.size(size * 0.5f).testTag(AVATAR_GLYPH_TAG))

@@ -14,6 +14,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -66,6 +72,12 @@ fun MediaArt(
     showCoverTitle: Boolean = true,
     /** Telegram's stable id of the picture ([com.tmplayer.data.MediaItem.thumbnailKey]), or empty: see [Thumbnails.full]. */
     thumbnailKey: String = "",
+    /**
+     * A round shape the picture and what stands behind it are painted in ([drawRoundedImage]):
+     * for a caller that may not clip, which on a television is a layer per tile. A [fallback]
+     * paints its own shape. [RectangleShape] for everyone else.
+     */
+    paintShape: Shape = RectangleShape,
     fallback: (@Composable () -> Unit)? = null,
 ) {
     // Decoded off the composition thread. One ~40 px JPEG is nothing, but a grid row scrolling into
@@ -120,10 +132,10 @@ fun MediaArt(
     // in the app, so it has to be the scheme's own step above the surface and not a fixed grey.
     // Where a television or a Lighter picture draws by hand ([DrawnPicture]) the surface under it
     // is left out, which on a television was one more fill of every tile on screen, every frame.
-    val drawn = Motion.television || Thumbnails.light
+    val drawn = Motion.television || Thumbnails.light || paintShape != RectangleShape
     val shown: Any? = if (promo) Missing else full ?: mini?.bitmap ?: if (mini == null) null else Missing
     Box(
-        modifier.then(if (drawn && shown is ImageBitmap) Modifier else Modifier.background(Tone.surface)),
+        modifier.then(if (drawn && shown is ImageBitmap) Modifier else Modifier.background(Tone.surface, paintShape)),
         contentAlignment = Alignment.Center,
     ) {
         // Nothing at all until the preview is decoded, and then no fade for the first picture: the
@@ -132,7 +144,7 @@ fun MediaArt(
         // A preview fading up from the surface under every tile of a scrolling grid is a flicker.
         if (shown != null) FadeOver(shown, Modifier.fillMaxSize()) { step ->
             when (step) {
-                is ImageBitmap -> if (drawn) DrawnPicture(step) else Picture(step)
+                is ImageBitmap -> if (drawn) DrawnPicture(step, paintShape) else Picture(step)
                 Missing -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     when {
                         fallback != null -> fallback()
@@ -164,23 +176,31 @@ private fun Picture(bitmap: ImageBitmap) {
  * lay out.
  */
 @Composable
-private fun DrawnPicture(bitmap: ImageBitmap) {
+private fun DrawnPicture(bitmap: ImageBitmap, shape: Shape) {
     val filter = Thumbnails.drawFilter
     Spacer(
         Modifier.fillMaxSize().drawWithCache {
+            val outline = if (shape == RectangleShape) null else shape.createOutline(size, layoutDirection, this)
+            val radius = (outline as? Outline.Rounded)?.roundRect?.topLeftCornerRadius?.x ?: 0f
+            val brush = if (radius > 0f) imageBrush(bitmap) else null
             onDrawBehind {
-                drawCropped(bitmap, filter)
+                drawCropped(bitmap, filter, brush, radius)
             }
         },
     )
 }
 
 /** [image] scaled to fill the frame and centred, the overflow cut off: [ContentScale.Crop]. */
-private fun DrawScope.drawCropped(image: ImageBitmap, filter: FilterQuality) {
+private fun DrawScope.drawCropped(image: ImageBitmap, filter: FilterQuality, round: ShaderBrush?, radius: Float) {
     if (image.width <= 0 || image.height <= 0 || size.width <= 0f || size.height <= 0f) return
     val scale = maxOf(size.width / image.width, size.height / image.height)
     val srcW = (size.width / scale).roundToInt().coerceIn(1, image.width)
     val srcH = (size.height / scale).roundToInt().coerceIn(1, image.height)
+    if (round != null) {
+        val from = Offset(((image.width - srcW) / 2).toFloat(), ((image.height - srcH) / 2).toFloat())
+        drawRoundedImage(round, from, Size(srcW.toFloat(), srcH.toFloat()), Offset.Zero, size, radius)
+        return
+    }
     drawImage(
         image,
         srcOffset = IntOffset((image.width - srcW) / 2, (image.height - srcH) / 2),

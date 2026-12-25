@@ -11,6 +11,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
@@ -41,12 +44,12 @@ import com.tmplayer.ui.theme.Tone
  * and the desktop with Material 3's; its colour is [NameArt.onLetter].
  */
 @Composable
-fun NameArtTile(name: String?, modifier: Modifier = Modifier, letter: @Composable () -> Unit) {
+fun NameArtTile(name: String?, modifier: Modifier = Modifier, shape: Shape = RectangleShape, letter: @Composable () -> Unit) {
     val brush = NameArt.brushFor(name)
     Box(
         modifier
             .fillMaxSize()
-            .background(brush)
+            .background(brush, shape)
             // A light falling from the top start corner: the colour has depth rather than reading
             // as a flat swatch, the same light the generated covers carry. Built once per size
             // rather than per frame, since a list of avatars on a stick draws it on every one.
@@ -56,7 +59,8 @@ fun NameArtTile(name: String?, modifier: Modifier = Modifier, letter: @Composabl
                     center = Offset(size.width * 0.15f, size.height * 0.1f),
                     radius = maxOf(size.width, size.height) * 0.85f,
                 )
-                onDrawBehind { drawRect(glow) }
+                val outline = shape.createOutline(size, layoutDirection, this)
+                onDrawBehind { drawOutline(outline, glow) }
             },
         contentAlignment = Alignment.Center,
         content = { letter() },

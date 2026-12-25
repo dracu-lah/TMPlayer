@@ -156,6 +156,7 @@ import com.tmplayer.ui.nav.BackHandler
 import com.tmplayer.ui.onboarding.QuietButton
 import com.tmplayer.ui.onboarding.SetupButton
 import com.tmplayer.ui.settings.Confirm
+import com.tmplayer.ui.theme.Space
 import com.tmplayer.ui.theme.Tone
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -1385,7 +1386,9 @@ private class PickScreen(
                         allOn,
                         tv = true,
                         onToggle = flipAll,
+                        // Its own card, apart from the chats under it (Saved Messages stood against it).
                         modifier = Modifier
+                            .padding(bottom = Space.X3)
                             .focusRequester(ui.switchFocus)
                             .onFocusChanged { ui.onSwitch = it.hasFocus }
                             .onPreviewKeyEvent { event ->

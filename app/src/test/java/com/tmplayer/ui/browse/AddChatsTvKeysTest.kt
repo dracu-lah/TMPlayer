@@ -202,6 +202,18 @@ class AddChatsTvKeysTest {
     }
 
     @Test
+    fun `the All chats card stands apart from the Saved Messages card under it`() {
+        val model = AddChatsViewModel(counts = null, write = {})
+        val activity = open(model, chats = CHATS)
+        val cards = nodes(activity).filter { it.config.getOrNull(SemanticsActions.OnClick) != null }
+        val all = cards.first { words(it).contains("All chats") }.boundsInRoot
+        val saved = cards.first { words(it).contains("Saved Messages") }.boundsInRoot
+        val gap = (saved.top - all.bottom) / activity.resources.displayMetrics.density
+        assertTrue("the two cards are ${gap}dp apart", gap >= 12f)
+        model.stop()
+    }
+
+    @Test
     fun `a held Down speeds up`() {
         val model = AddChatsViewModel(counts = Counts, write = {}, countsRest = false)
         val activity = open(model, chats = CHATS)
