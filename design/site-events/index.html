@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Site events</title>
+<style>
+:root{color-scheme:dark}body{margin:0;background:#0d0e0f;color:#f2f4f5;font:15px/1.45 system-ui;display:flex;flex-direction:column;height:100vh}
+header{padding:10px 14px;border-bottom:1px solid #2a2f33}nav{display:flex;flex-wrap:wrap;gap:6px}
+button{font:inherit;color:inherit;background:#1b1f22;border:1px solid #2f353a;border-radius:8px;padding:6px 12px;cursor:pointer}
+button[aria-pressed=true]{background:#7ad0f7;color:#04202c;border-color:#7ad0f7}
+dl{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:10px 0 0}dt{color:#9aa5ad}dd{margin:0}
+main{flex:1;min-height:0;display:flex;justify-content:center;background:#000}iframe{border:0;width:100%;height:100%;background:#0d0e0f}iframe.phone{width:360px}
+</style></head><body><header><nav id="n"></nav><dl><dt>Days</dt><dd id="d"></dd><dt>Play</dt><dd id="p"></dd><dt>Finish</dt><dd id="f"></dd><dt>Surprise</dt><dd id="s"></dd></dl></header><main><iframe id="v" title="Preview"></iframe></main>
+<script>
+var E=[
+['newyear','New Year','Dec 31 to Jan 2','Pass over a rocket to light it, or pull it back and let go to aim','Light them all: sparks write the year','Two rockets that meet burst in both colours'],
+['valentine',"Valentine's",'Feb 14','Sweep the hearts; two that touch join','Five joined: a paper plane flies off','Pull two hearts apart'],
+['lunar','Lunar New Year','2027: Feb 5 to 7','Touch lanterns to swing and light them','All lit: the dragon crosses and follows the pointer','Let one lantern go; open the red envelope'],
+['eid','Eid','2027: Mar 9 to 11','Pass by to light each lantern','All lit: stars join into a pattern','Find the crescent behind the clouds'],
+['holi','Holi','2027: Mar 22 and 23','Sweep the powder; press and throw a handful','Four mixed colours: a rainbow stripe','Throw the water balloon'],
+['easter','Easter','2027: Mar 27 and 28','Roll, pick up and throw the eggs','All off: the rabbit brings new ones','Crack the golden egg'],
+['onam','Onam','2027: Sep 11 and 12','Sweep or throw petals into the pookalam','Full: it turns, a snake boat rows past','Another pattern each visit'],
+['diwali','Diwali','2027: Oct 28 to 30','Pass over the lamps to light them','All lit: sparklers, then a rangoli of light','Press and hold a flame to carry it'],
+['halloween','Halloween','Oct 30 and 31','Light, throw and roll the pumpkins; click one for bats','All lit: bats cross the moon','Draw a circle round the ghost'],
+['christmas','Christmas','Dec 1 to Jan 6','Roll, throw and stack the snow','A snowman that stands a minute gets a hat and scarf','Hit his hat with a snowball'],
+['none','None','Every other day','','','']],now=0,phone=false,$=function(i){return document.getElementById(i)};
+function b(t,on,f){var x=document.createElement('button');x.textContent=t;x.setAttribute('aria-pressed',on);x.onclick=f;$('n').appendChild(x)}
+function draw(load){$('n').textContent='';E.forEach(function(e,i){b(e[1],i===now,function(){now=i;draw(true)})});b('Phone width',phone,function(){phone=!phone;draw(true)});b('Restart',false,function(){draw(true)});
+$('d').textContent=E[now][2];$('p').textContent=E[now][3];$('f').textContent=E[now][4];$('s').textContent=E[now][5];$('v').className=phone?'phone':'';if(load)$('v').src='/?event='+E[now][0]+'&t='+Date.now()}
+draw(true)</script></body></html>
