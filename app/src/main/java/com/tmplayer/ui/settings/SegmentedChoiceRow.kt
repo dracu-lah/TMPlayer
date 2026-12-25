@@ -16,6 +16,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -26,7 +27,11 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.tmplayer.ui.components.GlideMark
 import com.tmplayer.ui.components.SettingIconChip
+import com.tmplayer.ui.components.glideSegmentColors
+import com.tmplayer.ui.components.glideSegments
+import com.tmplayer.ui.components.glideSlot
 import com.tmplayer.ui.components.TabSwitch
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.theme.Corner
@@ -107,13 +112,15 @@ internal fun <T> SegmentedChoiceRow(
         if (touch) {
             // Equal cells: the chosen answer wrapping to two lines made its cell taller than the others, which stood
             // short and centred inside it (phone audit, 2026-11-25), so the row takes the tallest and every cell fills it.
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
+            val mark = remember { GlideMark() }
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).glideSegments(mark)) {
                 choices.forEachIndexed { index, choice ->
                     SegmentedButton(
                         selected = choice == selected,
                         onClick = { if (choice != selected) onPick(choice) },
                         shape = SegmentedButtonDefaults.itemShape(index = index, count = choices.size),
-                        modifier = Modifier.fillMaxHeight().testTag(tag(choice)),
+                        modifier = Modifier.fillMaxHeight().glideSlot(mark, choice == selected).testTag(tag(choice)),
+                        colors = glideSegmentColors(),
                         // Two lines rather than "Keep vid...": at twice the font size on a narrow phone each
                         // word takes its own line, and a cut label names no choice.
                         label = { SegmentLabel(label(choice)) },

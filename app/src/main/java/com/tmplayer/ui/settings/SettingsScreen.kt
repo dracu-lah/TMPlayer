@@ -1,5 +1,11 @@
 package com.tmplayer.ui.settings
 
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.CornerRadius
+import com.tmplayer.ui.components.glideMark
+import com.tmplayer.ui.components.glideSegmentColors
+import com.tmplayer.ui.components.glideSegments
+import com.tmplayer.ui.components.glideSlot
 import com.tmplayer.ui.lock.ProfileFlow
 import com.tmplayer.ui.components.Toaster
 import kotlinx.coroutines.CoroutineScope
@@ -1102,6 +1108,7 @@ fun SettingsScreen(
     }
 
     // The page the right hand pane shows: the one open, or Playback before a category is chosen.
+    val railMark = remember { com.tmplayer.ui.components.GlideMark() }
     val paneOpen = (page ?: SettingsPage.Playback).railItem
     // [page] the page to draw (null: the category list), [paneWidth] the room it has when it shares the screen.
     val list: @Composable (page: SettingsPage?, paneWidth: Dp?) -> Unit = { page, paneWidth -> androidx.compose.runtime.CompositionLocalProvider(LocalSettingsSeek provides seek) { PaneBringIntoView(enabled = !touch) {
@@ -3298,7 +3305,7 @@ fun SettingsScreen(
                                 hue = SettingsHues.of(SettingsPage.Accounts.group),
                                 chevron = true,
                                 subtitleMaxLines = rootSubtitleLines,
-                                modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Accounts)).selectedInPane(twoPane && paneOpen == SettingsPage.Accounts),
+                                modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Accounts)).selectedInPane(railMark, twoPane && paneOpen == SettingsPage.Accounts),
                                 onClick = { showPage(SettingsPage.Accounts) },
                             )
                         }
@@ -3311,7 +3318,7 @@ fun SettingsScreen(
                                 hue = SettingsHues.of(SettingsPage.Playback.group),
                                 chevron = true,
                                 subtitleMaxLines = rootSubtitleLines,
-                                modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Playback)).selectedInPane(twoPane && paneOpen == SettingsPage.Playback),
+                                modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Playback)).selectedInPane(railMark, twoPane && paneOpen == SettingsPage.Playback),
                                 onClick = { showPage(SettingsPage.Playback) },
                             )
                         }
@@ -3329,7 +3336,7 @@ fun SettingsScreen(
                                 hue = SettingsHues.of(SettingsPage.Subtitles.group),
                                 chevron = true,
                                 subtitleMaxLines = rootSubtitleLines,
-                                modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Subtitles)).selectedInPane(twoPane && paneOpen == SettingsPage.Subtitles),
+                                modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Subtitles)).selectedInPane(railMark, twoPane && paneOpen == SettingsPage.Subtitles),
                                 onClick = { showPage(SettingsPage.Subtitles) },
                             )
                         }
@@ -3348,7 +3355,7 @@ fun SettingsScreen(
                                 hue = SettingsHues.of(SettingsPage.Storage.group),
                                 chevron = true,
                                 subtitleMaxLines = rootSubtitleLines,
-                                modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Storage)).selectedInPane(twoPane && paneOpen == SettingsPage.Storage),
+                                modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Storage)).selectedInPane(railMark, twoPane && paneOpen == SettingsPage.Storage),
                                 onClick = { showPage(SettingsPage.Storage) },
                             )
                         }
@@ -3365,7 +3372,7 @@ fun SettingsScreen(
                                 hue = SettingsHues.of(SettingsPage.Appearance.group),
                                 chevron = true,
                                 subtitleMaxLines = rootSubtitleLines,
-                                modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Appearance)).selectedInPane(twoPane && paneOpen == SettingsPage.Appearance),
+                                modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Appearance)).selectedInPane(railMark, twoPane && paneOpen == SettingsPage.Appearance),
                                 onClick = { showPage(SettingsPage.Appearance) },
                             )
                         }
@@ -3377,7 +3384,7 @@ fun SettingsScreen(
                                 hue = SettingsHues.of(SettingsPage.Library.group),
                                 chevron = true,
                                 subtitleMaxLines = rootSubtitleLines,
-                                modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Library)).selectedInPane(twoPane && paneOpen == SettingsPage.Library),
+                                modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Library)).selectedInPane(railMark, twoPane && paneOpen == SettingsPage.Library),
                                 onClick = { showPage(SettingsPage.Library) },
                             )
                         }
@@ -3391,7 +3398,7 @@ fun SettingsScreen(
                                 hue = SettingsHues.of(SettingsPage.Privacy.group),
                                 chevron = true,
                                 subtitleMaxLines = rootSubtitleLines,
-                                modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Privacy)).selectedInPane(twoPane && paneOpen == SettingsPage.Privacy),
+                                modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Privacy)).selectedInPane(railMark, twoPane && paneOpen == SettingsPage.Privacy),
                                 onClick = { showPage(SettingsPage.Privacy) },
                             )
                         }
@@ -3405,7 +3412,7 @@ fun SettingsScreen(
                                     hue = SettingsHues.of(SettingsPage.Notifications.group),
                                     chevron = true,
                                     subtitleMaxLines = rootSubtitleLines,
-                                    modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Notifications)).selectedInPane(twoPane && paneOpen == SettingsPage.Notifications),
+                                    modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Notifications)).selectedInPane(railMark, twoPane && paneOpen == SettingsPage.Notifications),
                                     onClick = { showPage(SettingsPage.Notifications) },
                                 )
                             }
@@ -3418,7 +3425,7 @@ fun SettingsScreen(
                                 hue = SettingsHues.of(SettingsPage.Help.group),
                                 chevron = true,
                                 subtitleMaxLines = rootSubtitleLines,
-                                modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Help)).selectedInPane(twoPane && paneOpen == SettingsPage.Help),
+                                modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.Help)).selectedInPane(railMark, twoPane && paneOpen == SettingsPage.Help),
                                 onClick = { showPage(SettingsPage.Help) },
                             )
                         }
@@ -3437,7 +3444,7 @@ fun SettingsScreen(
                                 hue = SettingsHues.of(SettingsPage.About.group),
                                 chevron = true,
                                 subtitleMaxLines = rootSubtitleLines,
-                                modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.About)).selectedInPane(twoPane && paneOpen == SettingsPage.About),
+                                modifier = Modifier.focusRequester(categoryFocus.getValue(SettingsPage.About)).selectedInPane(railMark, twoPane && paneOpen == SettingsPage.About),
                                 onClick = { showPage(SettingsPage.About) },
                             )
                         }
@@ -3540,10 +3547,16 @@ fun SettingsScreen(
                 topBar = { PageHeader({ SettingsTitle(s.settingsTitle) }, TmIcons.ArrowBack, s.commonBack, onBack, scrolled = listMoved || pageMoved) },
             ) { padding ->
                 Row(Modifier.fillMaxSize().padding(padding)) {
+                    val paneFill = Tone.accent.copy(alpha = 0.14f)
                     BoxWithConstraints(
                         Modifier
                             .settingsListWidth()
                             .fillMaxHeight()
+                            // The open page's fill glides from category to category.
+                            .clipToBounds()
+                            .glideMark(railMark, followScroll = true) { rect, alpha ->
+                                drawRoundRect(paneFill, rect.topLeft, rect.size, CornerRadius(Corner.Large.toPx()), alpha = alpha)
+                            }
                             .testTag(SETTINGS_TWO_PANE_LIST_TAG)
                             .semantics { isTraversalGroup = true; traversalIndex = 0f },
                     ) {
@@ -4163,14 +4176,16 @@ private fun ThemePicker(current: ThemeChoice, onPick: (ThemeChoice) -> Unit) {
     val options = ThemeChoice.entries
     // No title on a phone (the segments say it), but the search still finds it as Theme.
     Column(Modifier.seekable(LocalStrings.current.settingsTheme).fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
+        val mark = remember { com.tmplayer.ui.components.GlideMark() }
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).glideSegments(mark)) {
             options.forEachIndexed { index, choice ->
                 SegmentedButton(
                     selected = choice == current,
                     onClick = { onPick(choice) },
                     shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
                     // The word alone is ambiguous read aloud, so the spoken label is the sentence.
-                    modifier = Modifier.fillMaxHeight().semantics { contentDescription = choice.description },
+                    modifier = Modifier.fillMaxHeight().glideSlot(mark, choice == current).semantics { contentDescription = choice.description },
+                    colors = glideSegmentColors(),
                     label = { SegmentLabel(choice.label) },
                     icon = { if (segmentCheckFits()) SegmentedButtonDefaults.Icon(active = choice == current) },
                 )
@@ -5313,14 +5328,8 @@ private fun NoticeToggleRow(
  * and the selected state for a screen reader. Nothing in any other layout.
  */
 @Composable
-private fun Modifier.selectedInPane(selected: Boolean): Modifier =
-    if (!selected) {
-        this
-    } else {
-        this
-            .background(Tone.accent.copy(alpha = 0.14f), RoundedCornerShape(Corner.Large))
-            .semantics { this.selected = true }
-    }
+private fun Modifier.selectedInPane(mark: com.tmplayer.ui.components.GlideMark, selected: Boolean): Modifier =
+    glideSlot(mark, selected).then(if (selected) Modifier.semantics { this.selected = true } else Modifier)
 
 /** The window width, in dp, from which a tablet's Settings shows the list and the page side by side. */
 internal const val TWO_PANE_MIN_DP = 840
