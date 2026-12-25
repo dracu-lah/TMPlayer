@@ -766,13 +766,13 @@ internal fun touchShellClearance(withActions: Boolean, rail: Boolean = false): D
 }
 
 /**
- * How much a list beside a rail keeps clear at its end while the page's own pill, one button wide,
- * stands over its foot: without it the pill covered the end of a card's Cancel.
+ * How much a list beside a rail keeps clear at its end while the page's own pill, [buttons] wide,
+ * stands over its foot: without it the pill covered the end of a card's Cancel and of History's rows.
  */
 @Composable
-internal fun railActionsRoom(): Dp {
+internal fun railActionsRoom(buttons: Int = 1): Dp {
     val end = WindowInsets.safeDrawing.asPaddingValues().calculateEndPadding(LocalLayoutDirection.current)
-    return end + ACTIONS_END + ACTIONS_HEIGHT + ACTIONS_PAD * 2
+    return end + ACTIONS_END + ACTIONS_HEIGHT * buttons + ACTIONS_PAD * 2
 }
 
 /**
