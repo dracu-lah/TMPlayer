@@ -67,6 +67,9 @@ dialog.profiles:not([open]) { display: none; }
 .pin-pad.held { opacity: .5; pointer-events: none; }
 /* "Forgot the PIN?": the pad's way to it, and the password it asks. */
 .pin-forgot { min-height: 44px; }
+/* The TV sets links at the start of a column: this one stays in the middle, under the pad, or a short label (a
+   narrower font or language) stands too far aside and the remote walks past it to Cancel. */
+html[data-form=tv] .pin-dialog button.pin-forgot { align-self: center; margin-inline-start: 0; }
 .pin-reset-form { display: flex; flex-direction: column; gap: 8px; }
 .pin-reset-form .error { min-height: 20px; margin: 0; }
 .pin-reset .loader { margin-inline: auto; }

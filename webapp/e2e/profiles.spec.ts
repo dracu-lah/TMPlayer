@@ -3,7 +3,7 @@
 // signs a second in beside it; the picker switches, asks a PIN, signs one out; Remove all leaves the
 // normal sign in; two tabs never run one profile; a lost session is "Needs attention".
 import { mkdirSync } from 'node:fs'
-import { expect, test, type BrowserContext, type Page, type TestInfo } from '@playwright/test'
+import { expect, test, type BrowserContext, type Page, type TestInfo, type Locator } from '@playwright/test'
 import { fakeCase, isPhoneProject, openCard, openClips, playsPast } from './helpers'
 import { makePin, type Pin } from '../src/ui/accountBook'
 import { shotsDir } from './shots'
@@ -973,6 +973,9 @@ test('forgot the PIN on a TV: the remote reaches it from the pad and works the p
     await expect(pad).toBeVisible()
     const way = pad.getByRole('button', { name: 'Forgot the PIN?' })
     await expect(way).not.toBeFocused()
+    // In the middle, under the pad: off to the side, a narrower font sends the remote past it to Cancel.
+    const middle = async (l: Locator) => l.boundingBox().then((b) => b!.x + b!.width / 2)
+    expect(Math.abs((await middle(way)) - (await middle(pad)))).toBeLessThan(2)
     for (let i = 0; i < 6 && !(await way.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('ArrowDown')
     await expect(way).toBeFocused()
     await reloads(page, () => page.keyboard.press('Enter'))
