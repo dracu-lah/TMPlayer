@@ -27,7 +27,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** A listing arranged again under the remote: the focus stays on the card, or on the one that took it in. */
+/**
+ * A listing arranged again under the remote: the focus stays on the card, or on the one that took it
+ * in. The late match's own rule is CalmPageTest's.
+ */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
 class LateShelfTvFocusTest {

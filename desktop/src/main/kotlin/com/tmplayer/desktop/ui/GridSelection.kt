@@ -109,6 +109,16 @@ class GridSelection(
         anchor = index
     }
 
+    /** A ticked video folded into another card as a copy: the tick moves to that card. */
+    fun follow(cards: List<MediaItem>) {
+        if (ids.isEmpty()) return
+        val shown = cards.mapTo(HashSet()) { it.id }
+        if (ids.all { it in shown }) return
+        val leads = HashMap<String, String>()
+        cards.forEach { card -> card.versions.forEach { leads[it.id] = card.id } }
+        ids = ids.mapTo(HashSet()) { if (it in shown) it else leads[it] ?: it }
+    }
+
     /** Takes [gone] out of the selection: rows deleted or moved while work ran. */
     fun remove(gone: Set<String>) {
         if (ids.any { it in gone }) ids = ids - gone

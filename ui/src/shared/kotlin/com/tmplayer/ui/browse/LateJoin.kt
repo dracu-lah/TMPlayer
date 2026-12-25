@@ -43,6 +43,9 @@ class CalmPage {
     /** A page, a menu or a selection is over the listing. */
     var covered = false
 
+    /** Videos are ticked: a join would take one from under its tick. Asked when a shelf is ready. */
+    var selecting: () -> Boolean = { false }
+
     private var touched = false
     private var pressed = false
     private var basis: List<Any?>? = null
@@ -90,7 +93,7 @@ class CalmPage {
         return CalmJoin.Guard(
             tv = tv,
             touched = touched || state?.canScrollBackward == true,
-            moving = covered || pressed || state?.isScrollInProgress == true,
+            moving = covered || selecting() || pressed || state?.isScrollInProgress == true,
             focused = focused?.let { places[it] } ?: -1,
             lastVisible = state?.layoutInfo?.visibleItemsInfo?.maxOfOrNull { places[it.key] ?: -1 } ?: -1,
         )
@@ -121,13 +124,18 @@ fun rememberJoinStamp(
         stamp = withContext(Dispatchers.Default) { SameTitle.joinStamp(items, acrossChats) }
         online.filmsBrought.collectLatest { count ->
             if (count == seen) return@collectLatest
-            delay(ANSWERS_SETTLE_MS)
-            if (playing()) return@collectLatest
-            stamp = withContext(Dispatchers.Default) { SameTitle.joinStamp(items, acrossChats) }
+            onceSettled(playing) { stamp = withContext(Dispatchers.Default) { SameTitle.joinStamp(items, acrossChats) } }
             seen = count
         }
     }
     return stamp
+}
+
+/** [look], once, after the answers settle and no video plays. Cancelled by the next answer. */
+internal suspend fun onceSettled(playing: () -> Boolean, look: suspend () -> Unit) {
+    delay(ANSWERS_SETTLE_MS)
+    while (playing()) delay(ANSWERS_SETTLE_MS)
+    look()
 }
 
 /** The card under the remote and the key that now holds its videos, when its own key is gone. */

@@ -544,7 +544,7 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
                 layout = layout,
                 chatTitle = chat.title,
                 grid = grid,
-                pageWatch = calm.watch,
+                page = calm,
                 onNav = { gridNav = it },
                 // Online metadata is on by default, so the first grid says once where posters come
                 // from; not while searching, when the listing is what was searched for.
@@ -797,8 +797,8 @@ internal fun VideoGrid(
     scrollLabel: ((Any) -> String?)? = null,
     /** The chat's archives under the cells, which a selection says it cannot pick ([com.tmplayer.data.SelectionMix]). */
     archives: List<com.tmplayer.data.ArchiveFile> = emptyList(),
-    /** Sees the viewer's presses and keys on the grid ([com.tmplayer.ui.browse.CalmPage]). */
-    pageWatch: Modifier = Modifier,
+    /** The page as the viewer has it, told of presses, keys and ticks, for late matches. */
+    page: CalmPage? = null,
 ) {
     val watch = if (series.isEmpty()) null else rememberSeriesWatch(state)
     // Every file on its own, episodes included: a chat lists what was posted, one by one.
@@ -809,6 +809,8 @@ internal fun VideoGrid(
     val history by state.settings.downloadHistory.collectAsState(initial = emptyList())
     val index = remember(history) { history.associateBy { "${it.chatId}:${it.messageId}" } }
     val selection = remember(grid) { GridSelection { cells.getOrNull(it)?.id } }
+    SideEffect { page?.selecting = { selection.active } }
+    LaunchedEffect(selection, items) { selection.follow(items) }
     BackHandler(enabled = selection.active) { selection.clear() }
     // Ctrl+A picks every video the chat lets anyone keep, as Select all in the bar does.
     val pickable = { cells.filter { it.canBeSaved }.map { it.id } }
@@ -833,7 +835,7 @@ internal fun VideoGrid(
             ),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
-            modifier = Modifier.fillMaxSize().then(pageWatch).fromSkeleton().navKeys(nav) { cells.size }.remembersRemoteItem(),
+            modifier = Modifier.fillMaxSize().then(page?.watch ?: Modifier).fromSkeleton().navKeys(nav) { cells.size }.remembersRemoteItem(),
         ) {
             if (header != null) {
                 item(key = "sponsored", span = { GridItemSpan(maxLineSpan) }) { header() }
