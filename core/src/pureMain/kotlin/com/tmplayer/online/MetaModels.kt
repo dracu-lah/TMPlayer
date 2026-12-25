@@ -5,6 +5,7 @@ import com.tmplayer.data.MediaName
 import com.tmplayer.data.MediaText
 import com.tmplayer.json.JSONObject
 import kotlin.math.abs
+import kotlin.concurrent.Volatile
 
 /** Where a poster and an overview came from. Each one is credited where its words appear. */
 enum class MetaProvider(val label: String) {

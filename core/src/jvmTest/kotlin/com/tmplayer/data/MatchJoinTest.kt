@@ -140,9 +140,8 @@ class MatchJoinTest {
 
     private fun cards(items: List<MediaItem>, ids: Map<String, String>): Int {
         val claims = items.map { TitleMerge.Claim(it, SeriesShelf.candidateKey(it)) }
-        val merged = TitleMerge.merge(claims, VideoCorrections.current, match = { null }) { item ->
-            ids[item.id]?.let { SureFilm(it, item.parsedName.title, named = true) }
-        }
+        val sure = { item: MediaItem -> ids[item.id]?.let { SureFilm(it, item.parsedName.title, named = true) } }
+        val merged = TitleMerge.merge(claims, VideoCorrections.current, sure = sure, match = { null })
         return claims.map { merged.key(it) ?: it.item.id }.toSet().size
     }
 

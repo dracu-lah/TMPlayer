@@ -70,8 +70,8 @@ internal object TitleMerge {
         corrections: Map<String, VideoCorrection> = VideoCorrections.current,
         /** For saved records: without a match, only equal known lengths merge. */
         records: Boolean = false,
-        match: (MediaItem) -> TitleMatch? = SameTitle::matchOf,
         sure: (MediaItem) -> SureFilm? = SameTitle::sureFilmOf,
+        match: (MediaItem) -> TitleMatch? = SameTitle::matchOf,
     ): Merged {
         val keys = HashMap<String, String>()
         val years = HashMap<String, Int>()
