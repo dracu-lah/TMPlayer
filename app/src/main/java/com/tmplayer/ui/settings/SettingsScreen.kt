@@ -427,6 +427,28 @@ internal const val SETTINGS_TITLE_TAG = "settings-title"
 /** The tag of the app's tile in that title. */
 internal const val SETTINGS_ICON_TAG = "settings-title-icon"
 
+/** What [SettingsScreen] has open over its pages. */
+private class SettingsSheets {
+    var pickingVideosOpen by mutableStateOf(false)
+    var pickingKidsChats by mutableStateOf(false)
+    var showUpdate by mutableStateOf(false)
+    // A link a TV cannot open, shown as a QR code instead: the address and what it is.
+    var qrLink by mutableStateOf<Pair<String, String>?>(null)
+    var supporting by mutableStateOf(false)
+    // The language picker and the "What's new" sheet, each over the list.
+    var pickingLanguage by mutableStateOf(false)
+    var pickingLayout by mutableStateOf(false)
+    var stylingSubtitles by mutableStateOf(false)
+    var showingLearnt by mutableStateOf(false)
+    var askForgetAllLearnt by mutableStateOf(false)
+    var trackPicker by mutableStateOf<TrackLanguagePicker?>(null)
+    var pickingDecoder by mutableStateOf(false)
+    var whatsNew by mutableStateOf(false)
+    var onlineDialog by mutableStateOf<OnlineDialog?>(null)
+    var editingTmdbKey by mutableStateOf(false)
+    var editingOmdbKey by mutableStateOf(false)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
@@ -487,7 +509,6 @@ fun SettingsScreen(
     val removeAfterWatching by settings.removeAfterWatching.collectAsStateWithLifecycle(initialValue = false)
     val autoplayNext by settings.autoplayNext.collectAsStateWithLifecycle(initialValue = true)
     val videosOpen by settings.videosOpen.collectAsStateWithLifecycle(initialValue = VideosOpen.Sideways)
-    var pickingVideosOpen by remember { mutableStateOf(false) }
     val deviceAudioDelay by settings.deviceAudioDelay.collectAsStateWithLifecycle(initialValue = 0L)
     val playChatOrder by settings.playChatOrder.collectAsStateWithLifecycle(initialValue = false)
     val playAllSkipWatched by settings.playAllSkipWatched.collectAsStateWithLifecycle(initialValue = false)
@@ -568,7 +589,8 @@ fun SettingsScreen(
     val uiScale by rememberUiScale(settings)
     val coverSize by settings.coverSize.collectAsStateWithLifecycle(initialValue = com.tmplayer.data.CoverSize.DEFAULT)
     // An interface size being tried (WP-10): when the question was asked (0: none), kept over a rotation.
-    var sizeTrialStart by rememberSaveable { mutableStateOf(0L) }
+    val sizeTrialState = rememberSaveable { mutableStateOf(0L) }
+    var sizeTrialStart by sizeTrialState
     val effects by settings.effects.collectAsStateWithLifecycle(initialValue = com.tmplayer.data.Effects.Full)
     val highContrastFocus by settings.highContrastFocus.collectAsStateWithLifecycle(initialValue = false)
     val crashReports by settings.crashReports.collectAsStateWithLifecycle(initialValue = false)
@@ -580,9 +602,10 @@ fun SettingsScreen(
     // The app lock and the kids lock (CP57).
     val appLock by settings.appLock.collectAsStateWithLifecycle(initialValue = AppLockSettings())
     var pinFlow by remember { mutableStateOf<PinFlow?>(null) }
-    var pickingKidsChats by remember { mutableStateOf(false) }
 
     val toast = rememberToast()
+    // Which dialogs and sheets are up over the pages; [SettingsDialogs] draws most of them.
+    val sheets = remember { SettingsSheets() }
     // Library's rows that remove themselves (Forget last chat, Clear favourites, Clear history) and
     // the rows around them, where the remote goes when one is gone (WP-06, TV only).
     val remoteHere = !isTouch()
@@ -601,35 +624,20 @@ fun SettingsScreen(
     val updateNotify by settings.updateNotify.collectAsStateWithLifecycle(initialValue = true)
     val updateTestVersions by settings.updateTestVersions.collectAsStateWithLifecycle(initialValue = false)
     val updateAutoInstall by settings.updateAutoInstall.collectAsStateWithLifecycle(initialValue = false)
-    var showUpdate by remember { mutableStateOf(false) }
-    // A link a TV cannot open, shown as a QR code instead: the address and what it is.
-    var qrLink by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var supporting by remember { mutableStateOf(false) }
     // The sponsor sheet (S3a, a dialog on a television since S4c); null where the shell is not drawn.
     val sponsor = com.tmplayer.ui.sponsor.LocalSponsor.current
     // The Support row, which the remote goes back to when its dialog closes (WP-15).
     val supportRow = remember { FocusRequester() }
     val supportCounters by settings.supportCounters.collectAsState(initial = SupportReminder.Counters())
-    // The language picker, the "What's new" sheet and "Report a problem", each over the list.
-    var pickingLanguage by remember { mutableStateOf(false) }
-    var pickingLayout by remember { mutableStateOf(false) }
-    var stylingSubtitles by remember { mutableStateOf(false) }
     // "Add a TV by its address" (Playback, phone only): the Cast picker's own dialog, reachable without starting a cast.
     val addTv = com.tmplayer.cast.rememberAddTvEntry()
-    var showingLearnt by remember { mutableStateOf(false) }
-    var askForgetAllLearnt by remember { mutableStateOf(false) }
-    var trackPicker by remember { mutableStateOf<TrackLanguagePicker?>(null) }
-    var pickingDecoder by remember { mutableStateOf(false) }
     // Playback's Advanced group, collapsed until asked for (PR5).
     var playbackAdvancedOpen by rememberSaveable { mutableStateOf(false) }
     var gesturesOpen by rememberSaveable { mutableStateOf(false) }
-    var whatsNew by remember { mutableStateOf(false) }
-    var reporting by rememberSaveable { mutableStateOf<com.tmplayer.data.FeedbackReport.Kind?>(null) }
-    var onlineDialog by remember { mutableStateOf<OnlineDialog?>(null) }
-    var editingTmdbKey by remember { mutableStateOf(false) }
-    var editingOmdbKey by remember { mutableStateOf(false) }
+    val reportingState = rememberSaveable { mutableStateOf<com.tmplayer.data.FeedbackReport.Kind?>(null) }
+    var reporting by reportingState
     val language by settings.language.collectAsStateWithLifecycle(initialValue = "")
-    val openPage = { url: String, what: String -> if (!openLink(context, url)) qrLink = url to what }
+    val openPage = { url: String, what: String -> if (!openLink(context, url)) sheets.qrLink = url to what }
     // What TMPlayer is holding, split into downloads, cache and everything else. Worked out by
     // [StorageSplit], which is also what the Downloads screen reads, so the two panels cannot
     // quote different numbers for the same disk.
@@ -1440,7 +1448,7 @@ fun SettingsScreen(
                             subtitle = s.languageRowDetail(language),
                             icon = TmIcons.Language,
                             modifier = Modifier.focusRequester(landing),
-                            onClick = { pickingLanguage = true },
+                            onClick = { sheets.pickingLanguage = true },
                         )
                     }
                     // The choices below, live: a card drawn in the theme, colour, typeface and contrast as they stand.
@@ -1556,7 +1564,7 @@ fun SettingsScreen(
                                 remember { com.tmplayer.data.FormFactor.autoIsTv(context) },
                             ),
                             icon = if (touch) TmIcons.Phone else TmIcons.Tv,
-                            onClick = { pickingLayout = true },
+                            onClick = { sheets.pickingLayout = true },
                         )
                     }
 
@@ -1708,7 +1716,7 @@ fun SettingsScreen(
                             onToggle = { scope.launch { settings.setAutoplayNext(!autoplayNext) } },
                         )
                     }
-                    if (rotationHonoured) item { VideosOpenRow(videosOpen) { pickingVideosOpen = true } }
+                    if (rotationHonoured) item { VideosOpenRow(videosOpen) { sheets.pickingVideosOpen = true } }
                     // The default player (which absorbs "Open videos in another app"), the engine and
                     // its two switches, and the collapsed Advanced group (PR4, PR5).
                     playerRows(
@@ -1762,7 +1770,7 @@ fun SettingsScreen(
                                     title = s.settingsDecoder,
                                     subtitle = videoDecoder.label,
                                     icon = TmIcons.Chip,
-                                    onClick = { pickingDecoder = true },
+                                    onClick = { sheets.pickingDecoder = true },
                                 )
                             }
                         },
@@ -1950,7 +1958,7 @@ fun SettingsScreen(
                             modifier = Modifier.focusRequester(landing),
                             subtitle = subtitleStyle.summary(),
                             icon = ImageVector.vectorResource(R.drawable.ic_subtitles),
-                            onClick = { stylingSubtitles = true },
+                            onClick = { sheets.stylingSubtitles = true },
                         )
                     }
                     // Which subtitles a video opens with, when neither the file nor its series says.
@@ -1959,7 +1967,7 @@ fun SettingsScreen(
                             title = s.settingsSubtitleMode,
                             subtitle = trackPrefs.mode.label,
                             icon = ImageVector.vectorResource(R.drawable.ic_subtitles),
-                            onClick = { trackPicker = TrackLanguagePicker.Mode },
+                            onClick = { sheets.trackPicker = TrackLanguagePicker.Mode },
                         )
                     }
                     item {
@@ -1967,7 +1975,7 @@ fun SettingsScreen(
                             title = s.settingsSubtitleLanguage,
                             subtitle = trackPrefs.subtitleSummary,
                             icon = TmIcons.Language,
-                            onClick = { trackPicker = TrackLanguagePicker.Subtitle },
+                            onClick = { sheets.trackPicker = TrackLanguagePicker.Subtitle },
                         )
                     }
                     // The soundtrack a video opens in when neither the file nor its series has one saved.
@@ -1976,7 +1984,7 @@ fun SettingsScreen(
                             title = s.settingsAudioLanguage,
                             subtitle = trackPrefs.audioSummary,
                             icon = ImageVector.vectorResource(R.drawable.ic_audio_language),
-                            onClick = { trackPicker = TrackLanguagePicker.Audio },
+                            onClick = { sheets.trackPicker = TrackLanguagePicker.Audio },
                         )
                     }
                     // What each series learnt from the player, and Forget: the per series memory
@@ -1990,7 +1998,7 @@ fun SettingsScreen(
                                 s.settingsLearntLanguagesCount(learntLanguages.size)
                             },
                             icon = TmIcons.History,
-                            onClick = { showingLearnt = true },
+                            onClick = { sheets.showingLearnt = true },
                         )
                     }
                     // The sound (moved from Playback by U20), under the soundtrack's language.
@@ -2075,7 +2083,7 @@ fun SettingsScreen(
                     // ---- online subtitles ------------------------------------------------------------------
                     // Only in a build that carries the OpenSubtitles key; a fork or a CI build has none.
                     // Not in the demo: its pages make no request but the sample clips' (privacy page).
-                    if (OnlineSubtitles.available && demo == null) onlineSubtitlesSection(onDialog = { onlineDialog = it })
+                    if (OnlineSubtitles.available && demo == null) onlineSubtitlesSection(onDialog = { sheets.onlineDialog = it })
                 }
 
                 SettingsPage.Library -> {
@@ -2303,8 +2311,8 @@ fun SettingsScreen(
 
                     // ---- posters and details --------------------------------------------------------------
                     onlineMetadataSection(
-                        onEditKey = { editingTmdbKey = true },
-                        onEditOmdbKey = { editingOmdbKey = true },
+                        onEditKey = { sheets.editingTmdbKey = true },
+                        onEditOmdbKey = { sheets.editingOmdbKey = true },
                         toggleModifier = Modifier.jumpTarget(jumps.getValue(SetupStep.Posters)).focusRequester(postersRow),
                     )
 
@@ -2612,7 +2620,7 @@ fun SettingsScreen(
                                         appLock.kids -> scope.launch { settings.setKidsLock(false) }
                                         else -> {
                                             scope.launch { settings.setKidsLock(true) }
-                                            if (appLock.kidsChats.isEmpty()) pickingKidsChats = true
+                                            if (appLock.kidsChats.isEmpty()) sheets.pickingKidsChats = true
                                         }
                                     }
                                 },
@@ -2623,7 +2631,7 @@ fun SettingsScreen(
                                 title = s.lockAllowedChats,
                                 subtitle = s.lockAllowedChatsDetail(count = appLock.kidsChats.size),
                                 icon = TmIcons.List,
-                                onClick = { pickingKidsChats = true },
+                                onClick = { sheets.pickingKidsChats = true },
                             )
                         }
                         // 18+ videos stay blurred unless this is on AND Telegram's own account allows it (LG7); the
@@ -2902,7 +2910,7 @@ fun SettingsScreen(
                             title = s.settingsWhatsNew,
                             subtitle = s.settingsWhatsNewDetail(WhatsNew.VERSION),
                             icon = TmIcons.StarOutline,
-                            onClick = { whatsNew = true },
+                            onClick = { sheets.whatsNew = true },
                         )
                     }
                     item {
@@ -3063,7 +3071,7 @@ fun SettingsScreen(
                                     },
                                     icon = TmIcons.Refresh,
                                     tint = Tone.caution,
-                                    onClick = { showUpdate = true },
+                                    onClick = { sheets.showUpdate = true },
                                 )
                             }
                         }
@@ -3078,7 +3086,7 @@ fun SettingsScreen(
                                 },
                                 icon = TmIcons.Refresh,
                                 onClick = {
-                                    showUpdate = true
+                                    sheets.showUpdate = true
                                     // Past the six hour wait and the skipped version: the viewer asked.
                                     scope.launch { com.tmplayer.data.checkUpdatesNow(context) }
                                 },
@@ -3183,7 +3191,7 @@ fun SettingsScreen(
                                 hue = TileHue.Pink,
                                 chevron = true,
                                 modifier = Modifier.focusRequester(supportRow),
-                                onClick = { supporting = true },
+                                onClick = { sheets.supporting = true },
                             )
                         }
                         // The occasional support notification's switch lives on the Notifications
@@ -3444,7 +3452,7 @@ fun SettingsScreen(
                                 modifier = Modifier.padding(top = 8.dp),
                                 onClick = if (touch) ({ showPage(SettingsPage.About) }) else null,
                                 onClickLabel = s.settingsAbout,
-                                onUpdate = { showUpdate = true },
+                                onUpdate = { sheets.showUpdate = true },
                             )
                         }
                     }
@@ -3483,7 +3491,7 @@ fun SettingsScreen(
                             settings.setPin(pin)
                             if (flow == PinFlow.SetForKids) {
                                 settings.setKidsLock(true)
-                                if (appLock.kidsChats.isEmpty()) pickingKidsChats = true
+                                if (appLock.kidsChats.isEmpty()) sheets.pickingKidsChats = true
                             }
                             toast(s.lockPinSetToast, ToastKind.Success, byPress = true)
                         }
@@ -3715,106 +3723,25 @@ fun SettingsScreen(
         )
     }
 
-    qrLink?.let { (url, what) -> LinkQrDialog(url = url, what = what, onClose = { qrLink = null }) }
-    if (supporting) SupportDialog(onClose = { supporting = false; if (!touch) scope.launch { supportRow.settle() } })
-    if (pickingLanguage) LanguageDialog(settings, onClose = { pickingLanguage = false; if (!touch) scope.launch { landing.settle() } })
-    if (pickingLayout) LayoutSheet(onClose = { pickingLayout = false })
-    if (sizeTrialStart != 0L) {
-        KeepChangePrompt(
-            startedAt = sizeTrialStart,
-            title = s.settingsKeepChangeTitle,
-            body = s::settingsKeepChangeBody,
-            keepLabel = s.settingsKeepChangeKeep,
-            undoLabel = s.settingsAppearanceUndo,
-            onKeep = {
-                sizeTrialStart = 0L
-                scope.launch { settings.keepUiScale() }
-            },
-            onUndo = {
-                sizeTrialStart = 0L
-                scope.launch { settings.revertUiScale() }
-            },
-        )
-    }
-    if (showingLearnt) {
-        LearntLanguagesSheet(
-            learnt = learntLanguages,
-            onForget = { series -> scope.launch { settings.forgetLearntLanguages(series.key) } },
-            onForgetAll = { askForgetAllLearnt = true },
-            onClose = { showingLearnt = false },
-        )
-    }
-    if (askForgetAllLearnt) {
-        // Over the sheet: one press there would otherwise drop every series' languages at once.
-        TvConfirm(
-            title = s.settingsLearntLanguagesForgetAllTitle,
-            message = s.settingsLearntLanguagesForgetAllMessage,
-            confirmLabel = s.settingsLearntLanguagesForgetAll,
-            onConfirm = {
-                askForgetAllLearnt = false
-                scope.launch {
-                    settings.forgetAllLearntLanguages()
-                    toast(s.settingsLearntLanguagesForgetAllDone, ToastKind.Success, byPress = true)
-                }
-            },
-            onDismiss = { askForgetAllLearnt = false },
-        )
-    }
-    if (stylingSubtitles) {
-        SubtitleStyleDialog(
-            style = subtitleStyle,
-            onChange = { next -> scope.launch { settings.setSubtitleStyle(next) } },
-            onClose = { stylingSubtitles = false },
-        )
-    }
-    if (pickingVideosOpen) {
-        VideosOpenSheet(
-            current = videosOpen,
-            onPick = { next -> scope.launch { settings.setVideosOpen(next) } },
-            onClose = { pickingVideosOpen = false },
-        )
-    }
-    if (pickingDecoder) {
-        DecoderSheet(
-            current = videoDecoder,
-            onPick = { next -> scope.launch { settings.setVideoDecoder(next) } },
-            onClose = { pickingDecoder = false },
-        )
-    }
-    trackPicker?.let { picker ->
-        TrackLanguageSheet(
-            picker = picker,
-            prefs = trackPrefs,
-            onChange = { next -> scope.launch { settings.setTrackPreferences(next) } },
-            onClose = { trackPicker = null },
-        )
-    }
-    if (whatsNew) {
-        WhatsNewDialog(
-            onClose = { whatsNew = false },
-            onChangelog = {
-                whatsNew = false
-                openPage(WhatsNew.CHANGELOG, s.settingsQrChangelogPage)
-            },
-        )
-    }
-    reporting?.let { kind -> FeedbackDialog(onClose = { reporting = null }, kind = kind) }
-    onlineDialog?.let { OnlineSubtitlesDialog(it, onClose = { onlineDialog = null }) }
-    if (editingTmdbKey) MetadataKeyDialog(onClose = { editingTmdbKey = false })
-    if (editingOmdbKey) OmdbKeyDialog(onClose = { editingOmdbKey = false })
-
-    if (pickingKidsChats) {
-        KidsChatsSheet(
-            chats = chats,
-            chosen = appLock.kidsChats,
-            onToggle = { id ->
-                val next = if (id in appLock.kidsChats) appLock.kidsChats - id else appLock.kidsChats + id
-                scope.launch { settings.setKidsChats(next) }
-            },
-            onAllow = { ids -> scope.launch { settings.setKidsChats(appLock.kidsChats + ids) } },
-            onClose = { pickingKidsChats = false },
-        )
-    }
+    SettingsDialogs(
+        sheets = sheets,
+        reportingState = reportingState,
+        sizeTrialState = sizeTrialState,
+        settings = settings,
+        scope = scope,
+        toast = toast,
+        touch = touch,
+        supportRow = supportRow,
+        landing = landing,
+        learntLanguages = learntLanguages,
+        subtitleStyle = subtitleStyle,
+        videosOpen = videosOpen,
+        videoDecoder = videoDecoder,
+        trackPrefs = trackPrefs,
+        openPage = openPage,
+        chats = chats,
+        kidsChats = appLock.kidsChats,
+    )
 
     SettingsQuestions(
         confirmingClear = confirmingClear,
@@ -3840,8 +3767,138 @@ fun SettingsScreen(
         onLoggedOut = onLoggedOut,
     )
 
-    if (showUpdate) {
-        UpdateDialog(onDismiss = { showUpdate = false; Updates.dismiss() })
+    if (sheets.showUpdate) {
+        UpdateDialog(onDismiss = { sheets.showUpdate = false; Updates.dismiss() })
+    }
+}
+
+
+/**
+ * The dialogs and sheets over Settings: apart from the screen for the method size check
+ * (scripts/perf/check-method-size.py).
+ */
+@Composable
+private fun SettingsDialogs(
+    sheets: SettingsSheets,
+    reportingState: androidx.compose.runtime.MutableState<com.tmplayer.data.FeedbackReport.Kind?>,
+    sizeTrialState: androidx.compose.runtime.MutableState<Long>,
+    settings: SettingsStore,
+    scope: kotlinx.coroutines.CoroutineScope,
+    toast: com.tmplayer.ui.components.Toaster,
+    touch: Boolean,
+    supportRow: FocusRequester,
+    landing: FocusRequester,
+    learntLanguages: List<com.tmplayer.data.LearntSeries>,
+    subtitleStyle: SubtitleStyle,
+    videosOpen: VideosOpen,
+    videoDecoder: com.tmplayer.data.VideoDecoder,
+    trackPrefs: TrackPreferences,
+    openPage: (String, String) -> Unit,
+    chats: List<ChatSummary>,
+    kidsChats: Set<Long>,
+) {
+    val s = LocalStrings.current
+    var reporting by reportingState
+    var sizeTrialStart by sizeTrialState
+    sheets.qrLink?.let { (url, what) -> LinkQrDialog(url = url, what = what, onClose = { sheets.qrLink = null }) }
+    if (sheets.supporting) SupportDialog(onClose = { sheets.supporting = false; if (!touch) scope.launch { supportRow.settle() } })
+    if (sheets.pickingLanguage) LanguageDialog(settings, onClose = { sheets.pickingLanguage = false; if (!touch) scope.launch { landing.settle() } })
+    if (sheets.pickingLayout) LayoutSheet(onClose = { sheets.pickingLayout = false })
+    if (sizeTrialStart != 0L) {
+        KeepChangePrompt(
+            startedAt = sizeTrialStart,
+            title = s.settingsKeepChangeTitle,
+            body = s::settingsKeepChangeBody,
+            keepLabel = s.settingsKeepChangeKeep,
+            undoLabel = s.settingsAppearanceUndo,
+            onKeep = {
+                sizeTrialStart = 0L
+                scope.launch { settings.keepUiScale() }
+            },
+            onUndo = {
+                sizeTrialStart = 0L
+                scope.launch { settings.revertUiScale() }
+            },
+        )
+    }
+    if (sheets.showingLearnt) {
+        LearntLanguagesSheet(
+            learnt = learntLanguages,
+            onForget = { series -> scope.launch { settings.forgetLearntLanguages(series.key) } },
+            onForgetAll = { sheets.askForgetAllLearnt = true },
+            onClose = { sheets.showingLearnt = false },
+        )
+    }
+    if (sheets.askForgetAllLearnt) {
+        // Over the sheet: one press there would otherwise drop every series' languages at once.
+        TvConfirm(
+            title = s.settingsLearntLanguagesForgetAllTitle,
+            message = s.settingsLearntLanguagesForgetAllMessage,
+            confirmLabel = s.settingsLearntLanguagesForgetAll,
+            onConfirm = {
+                sheets.askForgetAllLearnt = false
+                scope.launch {
+                    settings.forgetAllLearntLanguages()
+                    toast(s.settingsLearntLanguagesForgetAllDone, ToastKind.Success, byPress = true)
+                }
+            },
+            onDismiss = { sheets.askForgetAllLearnt = false },
+        )
+    }
+    if (sheets.stylingSubtitles) {
+        SubtitleStyleDialog(
+            style = subtitleStyle,
+            onChange = { next -> scope.launch { settings.setSubtitleStyle(next) } },
+            onClose = { sheets.stylingSubtitles = false },
+        )
+    }
+    if (sheets.pickingVideosOpen) {
+        VideosOpenSheet(
+            current = videosOpen,
+            onPick = { next -> scope.launch { settings.setVideosOpen(next) } },
+            onClose = { sheets.pickingVideosOpen = false },
+        )
+    }
+    if (sheets.pickingDecoder) {
+        DecoderSheet(
+            current = videoDecoder,
+            onPick = { next -> scope.launch { settings.setVideoDecoder(next) } },
+            onClose = { sheets.pickingDecoder = false },
+        )
+    }
+    sheets.trackPicker?.let { picker ->
+        TrackLanguageSheet(
+            picker = picker,
+            prefs = trackPrefs,
+            onChange = { next -> scope.launch { settings.setTrackPreferences(next) } },
+            onClose = { sheets.trackPicker = null },
+        )
+    }
+    if (sheets.whatsNew) {
+        WhatsNewDialog(
+            onClose = { sheets.whatsNew = false },
+            onChangelog = {
+                sheets.whatsNew = false
+                openPage(WhatsNew.CHANGELOG, s.settingsQrChangelogPage)
+            },
+        )
+    }
+    reporting?.let { kind -> FeedbackDialog(onClose = { reporting = null }, kind = kind) }
+    sheets.onlineDialog?.let { OnlineSubtitlesDialog(it, onClose = { sheets.onlineDialog = null }) }
+    if (sheets.editingTmdbKey) MetadataKeyDialog(onClose = { sheets.editingTmdbKey = false })
+    if (sheets.editingOmdbKey) OmdbKeyDialog(onClose = { sheets.editingOmdbKey = false })
+
+    if (sheets.pickingKidsChats) {
+        KidsChatsSheet(
+            chats = chats,
+            chosen = kidsChats,
+            onToggle = { id ->
+                val next = if (id in kidsChats) kidsChats - id else kidsChats + id
+                scope.launch { settings.setKidsChats(next) }
+            },
+            onAllow = { ids -> scope.launch { settings.setKidsChats(kidsChats + ids) } },
+            onClose = { sheets.pickingKidsChats = false },
+        )
     }
 }
 
