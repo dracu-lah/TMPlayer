@@ -149,6 +149,31 @@ object PhoneRules {
     private val TRUNK_EIGHT = Regex("8[3-9][0-9]{9}")
 
     /**
+     * How long a whole national number usually is, for the codes where that is steady enough to
+     * say so. Only ever a hint (SI-1): nothing is blocked or changed by it, and a code that is
+     * not here gets no line.
+     */
+    private val LENGTHS: Map<String, IntRange> = mapOf(
+        "1" to 10..10, "7" to 10..10, "20" to 8..10, "33" to 9..9, "34" to 9..9, "44" to 9..10,
+        "48" to 9..9, "55" to 10..11, "61" to 9..9, "86" to 10..11, "90" to 10..10, "91" to 10..10,
+        "92" to 9..10, "98" to 10..10, "380" to 9..9, "880" to 10..10, "966" to 9..9, "971" to 8..9,
+    )
+
+    /**
+     * Below zero when [national] (as sent) looks too short for [dial], above zero when too long,
+     * zero when it fits or nothing is known. Short is only said once the number can be sent, so
+     * it does not nag from the first digit.
+     */
+    fun lengthHint(dial: String, national: String): Int {
+        val usual = LENGTHS[dial] ?: return 0
+        return when {
+            national.length > usual.last -> 1
+            national.length < usual.first && (dial + national).length >= MIN_DIGITS -> -1
+            else -> 0
+        }
+    }
+
+    /**
      * The national digits to send for [dial]: the calling code typed or autofilled again without
      * its "+" dropped when a whole number follows it, the trunk prefix dropped, capped at E.164's
      * length. The field keeps what was typed, and the form shows this beside it.

@@ -1787,29 +1787,18 @@ private class PlayerSession(
                 prefs.update { it.copy(downmix = on) }
                 showFlash(Flash.Kind.Text, if (on) s.playerDownmixOn else s.playerDownmixOff)
             }
-            MenuAction.EngineChip -> {
-                // This video only (T9): mpv's hwdec in place, the pick remembered for it on this
-                // computer; the device's default stays Settings' and the panel's software decoding.
+            MenuAction.ToggleSoftwareDecoding -> {
+                // This video only: mpv's hwdec in place, the pick remembered for it on this computer;
+                // the device's default stays Settings'.
                 val on = !status.softwareDecoding
                 engine.setSoftwareDecoding(on)
+                // Kept and said only when the engine took it (PB2-20).
                 if (engine.state.value.softwareDecoding == on) {
                     val video = item
                     if (hasMessage(video)) {
                         val pick = DesktopEngine.pickFor(on, prefs.now.softwareDecoding)
                         playerScope.launch { val _ = runCatchingCancellable { settings.setVideoEnginePick(video.chatId, video.messageId, pick) }.logFailure("PlayerScreen", "settings.setVideoEnginePick") }
                     }
-                    showFlash(Flash.Kind.Text, s.playerEngineNow(if (on) s.playerEngineSw else s.playerEngineHw))
-                } else {
-                    showFlash(Flash.Kind.Text, s.playerDecoderSwitchFailed)
-                }
-            }
-            MenuAction.ToggleSoftwareDecoding -> {
-                // mpv applies hwdec in place; kept as the setting, as the downmix is.
-                val on = !status.softwareDecoding
-                engine.setSoftwareDecoding(on)
-                // Kept and said only when the engine took it (PB2-20).
-                if (engine.state.value.softwareDecoding == on) {
-                    prefs.update { it.copy(softwareDecoding = on) }
                     showFlash(Flash.Kind.Text, if (on) s.playerDecoderSoftwareNow else s.playerDecoderHardwareNow)
                 } else {
                     showFlash(Flash.Kind.Text, s.playerDecoderSwitchFailed)
@@ -2986,7 +2975,7 @@ private fun PlayerSession.Opening() {
             muted = prefs.now.muted,
             volumeBoost = runCatchingCancellable { settings.volumeBoostNow() }.getOrDefault(false),
             nightMode = runCatchingCancellable { settings.nightModeNow() }.getOrDefault(false),
-            // This video's engine chip pick (T9) over the device's setting.
+            // A pick stored for this video (T9) over the device's setting.
             hwdec = OpenPrefs.hwdecFor(
                 DesktopEngine.softwareFor(
                     if (hasMessage(item)) runCatchingCancellable { settings.enginePickNow(item.chatId, item.messageId) }.getOrNull() else null,

@@ -89,7 +89,8 @@ class DecoderMenuTest {
         val screen = java.io.File(root, "src/main/kotlin/com/tmplayer/desktop/player/PlayerScreen.kt").readText()
             .substringAfter("MenuAction.ToggleSoftwareDecoding -> {").substringBefore("MenuAction.ReportStutter ->")
         val check = screen.indexOf("if (engine.state.value.softwareDecoding == on) {")
-        assertTrue("the setting is written only after the check", check in 1 until screen.indexOf("prefs.update"))
+        assertTrue("the pick is written only after the check", check in 1 until screen.indexOf("setVideoEnginePick"))
+        assertTrue("this video only, never the setting", "prefs.update" !in screen)
         assertTrue("s.playerDecoderSwitchFailed" in screen)
         assertTrue(L.playerDecoderSwitchFailed.isNotBlank())
     }

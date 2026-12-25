@@ -1,5 +1,7 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.ui.auth.SHORT_HINT_MS
+import com.tmplayer.i18n.L
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
@@ -88,6 +90,38 @@ class SignInPhoneRenderTest {
                 waitForIdle()
                 onNodeWithText(SignInWords.sentLine("+880 1700000000")).assertExists()
                 save("signin-sent-desktop.png")
+            }
+        } finally {
+            state.value = PrefetchedCountry()
+        }
+    }
+
+    /** SI-1: "too short" waits for a pause in the typing, "too long" does not. Made up numbers. */
+    @Test
+    fun `the short line waits for the number to settle`() {
+        val bd = Country("BD", "Bangladesh", listOf("880"))
+        val prefetcher = CountryPrefetch::class.java.getDeclaredField("prefetcher").apply { isAccessible = true }.get(CountryPrefetch)
+        @Suppress("UNCHECKED_CAST")
+        val state = prefetcher.javaClass.getDeclaredField("_state").apply { isAccessible = true }.get(prefetcher) as MutableStateFlow<PrefetchedCountry>
+        state.value = PrefetchedCountry(listOf(bd), bd, PrefetchedCountry.Source.Telegram)
+        try {
+            runComposeUiTest {
+                setContent {
+                    TmMaterialTheme(dark = true) {
+                        Surface(Modifier.fillMaxSize(), color = Tone.background) { SignInScreen(AuthState.Phone()) }
+                    }
+                }
+                waitForIdle()
+                mainClock.autoAdvance = false
+                val fields = onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText))
+                fields[1].performTextReplacement("170000000")
+                mainClock.advanceTimeBy(SHORT_HINT_MS - 200)
+                onNodeWithText(L.loginNumberShort).assertDoesNotExist()
+                mainClock.advanceTimeBy(400)
+                onNodeWithText(L.loginNumberShort).assertExists()
+                fields[1].performTextReplacement("17000000000")
+                mainClock.advanceTimeBy(100)
+                onNodeWithText(L.loginNumberLong).assertExists()
             }
         } finally {
             state.value = PrefetchedCountry()

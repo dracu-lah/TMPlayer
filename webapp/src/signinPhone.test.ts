@@ -34,3 +34,23 @@ test('garbage gives digits or nothing', () => {
         for (const dial of ['', '880', '7']) assert.match(phone.sentNational(phone.national(phone.digits(junk), dial), dial), /^\d{0,15}$/)
     }
 })
+
+test('a length hint only where the usual length is known', () => {
+    assert.equal(phone.lengthHint('880', '170000000'), -1)
+    assert.equal(phone.lengthHint('880', '1700000000'), 0)
+    assert.equal(phone.lengthHint('880', '17000000000'), 1)
+    assert.equal(phone.lengthHint('91', '90'), 0)
+    assert.equal(phone.lengthHint('49', '170000000000'), 0)
+})
+
+test('too short waits for a quiet number, too long does not', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    let settled = false
+    phone.afterQuiet(() => (settled = true))
+    assert.equal(phone.shownHint(-1, settled), 0)
+    assert.equal(phone.shownHint(1, settled), 1)
+    t.mock.timers.tick(phone.SHORT_HINT_MS - 1)
+    assert.equal(phone.shownHint(-1, settled), 0)
+    t.mock.timers.tick(1)
+    assert.equal(phone.shownHint(-1, settled), -1)
+})
