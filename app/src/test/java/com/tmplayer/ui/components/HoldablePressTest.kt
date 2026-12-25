@@ -18,6 +18,7 @@ import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.TMPlayerTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -113,5 +114,22 @@ class HoldablePressTest {
         advance(100)
         assertEquals(1, holds)
         assertEquals(0, clicks)
+    }
+
+    @Test
+    fun theFocusedTileAnswersARowsEndAndKeepsTheRemote() {
+        show()
+        rule.runOnUiThread { assertNotNull("the focused tile listens", RowEnd.target) }
+        rule.runOnUiThread {
+            RowEnd.onUnhandled(KeyEvent.KEYCODE_DPAD_RIGHT, 0)
+            RowEnd.onUnhandled(KeyEvent.KEYCODE_DPAD_LEFT, 3)
+        }
+        advance(500)
+        assertEquals(0, clicks)
+        assertEquals(0, holds)
+        ok(KeyEvent.ACTION_DOWN)
+        ok(KeyEvent.ACTION_UP)
+        advance(100)
+        assertEquals("still the tile the remote is on", 1, clicks)
     }
 }

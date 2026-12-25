@@ -1,5 +1,24 @@
 package com.tmplayer.ui.components
 
+import kotlin.math.sin
+import kotlin.math.PI
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
+import com.tmplayer.ui.theme.rememberMotion
+import com.tmplayer.ui.theme.Tone
+import com.tmplayer.ui.theme.Motion
+import com.tmplayer.data.Effects
+import android.view.ViewConfiguration
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -29,6 +48,27 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+
+/**
+ * The focused [holdable] on a television: the activity tells it when an arrow was pressed and nothing
+ * took it, which is the end of a row. It never sees the key itself, so focus and keys are untouched.
+ */
+object RowEnd {
+    internal var target: ((Int) -> Unit)? = null
+
+    /** An arrow nothing took: [keyCode] left or right, on its first press only. */
+    fun onUnhandled(keyCode: Int, repeat: Int) {
+        if (repeat != 0) return
+        when (keyCode) {
+            android.view.KeyEvent.KEYCODE_DPAD_LEFT -> target?.invoke(-1)
+            android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> target?.invoke(1)
+        }
+    }
+}
+
+private val NUDGE = 6.dp
+private val HOLD_BAR = 3.dp
+private const val HOLD_SHOWS_AFTER_MS = 120
 
 /**
  * OK opens the thing; holding OK opens its menu.
@@ -70,12 +110,72 @@ fun Modifier.holdable(
     // whose only job is to remember, until the key comes back up, that this press was a hold.
     val held = remember { booleanArrayOf(false) }
     val pressed = remember { arrayOfNulls<PressInteraction.Press>(1) }
+    // Both drawn only (IX-1), so no frame composes or lays out: how much of the hold has passed, and
+    // the small push when the remote presses past the last thing that way.
+    val full = rememberMotion() == Effects.Full
+    val scope = rememberCoroutineScope()
+    val filled = remember { Animatable(0f) }
+    val pushed = remember { Animatable(0f) }
+    val filling = remember { arrayOfNulls<Job>(1) }
+    val way = remember { floatArrayOf(0f) }
+    val nudge = remember(full) {
+        { direction: Int ->
+            if (full) {
+                way[0] = direction.toFloat()
+                scope.launch {
+                    pushed.snapTo(0f)
+                    pushed.animateTo(1f, Motion.Loops.own(Motion.Medium))
+                    pushed.snapTo(0f)
+                }
+            }
+        }
+    }
+    val focused = remember { booleanArrayOf(false) }
+    DisposableEffect(nudge) {
+        if (focused[0]) RowEnd.target = nudge
+        onDispose { if (RowEnd.target === nudge) RowEnd.target = null }
+    }
+    fun fill(on: Boolean) {
+        filling[0]?.cancel()
+        filling[0] = scope.launch {
+            filled.snapTo(0f)
+            if (!on) return@launch
+            // A plain press is over before this, so it never flashes.
+            val wait = ViewConfiguration.getLongPressTimeout() - HOLD_SHOWS_AFTER_MS
+            filled.animateTo(1f, Motion.Loops.own(wait.coerceAtLeast(1), delayMs = HOLD_SHOWS_AFTER_MS))
+            // The key up can be taken by another window: the bar never stays.
+            delay(HOLD_SHOWS_AFTER_MS.toLong())
+            filled.snapTo(0f)
+        }
+    }
+    val bar = Tone.accent
     fun letGo() {
+        if (filling[0] != null) fill(false)
         pressed[0]?.let { interactionSource.tryEmit(PressInteraction.Release(it)) }
         pressed[0] = null
     }
 
     return this
+        .onFocusChanged {
+            focused[0] = it.isFocused
+            if (it.isFocused) {
+                RowEnd.target = nudge
+            } else {
+                if (RowEnd.target === nudge) RowEnd.target = null
+                if (filling[0] != null) fill(false)
+            }
+        }
+        .drawWithContent {
+            val push = sin(pushed.value * PI).toFloat() * way[0] * NUDGE.toPx()
+            translate(left = push) { this@drawWithContent.drawContent() }
+            val share = filled.value
+            if (share > 0f) {
+                // From the reading side: the right in a right to left language.
+                val width = size.width * share
+                val x = if (layoutDirection == LayoutDirection.Rtl) size.width - width else 0f
+                drawRect(bar, topLeft = Offset(x + push, 0f), size = Size(width, HOLD_BAR.toPx()))
+            }
+        }
         // Merged (WP-90): a screen reader names the tile by what is in it (title, facts, progress),
         // not as an empty button.
         .semantics(mergeDescendants = true) {
@@ -101,6 +201,7 @@ fun Modifier.holdable(
                         held[0] = false
                         letGo()
                         pressed[0] = PressInteraction.Press(Offset.Zero).also { interactionSource.tryEmit(it) }
+                        if (onHold != null && full) fill(true)
                     }
                     if (onHold != null && !held[0] && event.nativeKeyEvent.repeatCount > 0) {
                         held[0] = true
