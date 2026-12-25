@@ -1040,7 +1040,7 @@ private fun QrPane(link: String, scanned: Boolean, onUsePhone: () -> Unit, onRef
             Spacer(Modifier.height(8.dp))
             // On a remote these are the only focusable things on the pane, so they are also what
             // gives the D-pad somewhere to be. Without them the screen takes no input at all.
-            // One height for all three (a pill's 40 dp, as every TV button): the refresh pill was 44.
+            // One height for all three: every TV button is 48 dp, so the refresh pill is fixed to it too.
             // Wraps to a second row at a large font instead of squeezing.
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1048,7 +1048,7 @@ private fun QrPane(link: String, scanned: Boolean, onUsePhone: () -> Unit, onRef
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 TmSecondaryButton(onClick = onUsePhone, modifier = Modifier.focusRequester(first)) { Text(s.loginUsePhone) }
-                QrRefreshButton(onRefresh, Modifier.height(40.dp))
+                QrRefreshButton(onRefresh, Modifier.height(48.dp))
                 TvSignInMore()
             }
         }
