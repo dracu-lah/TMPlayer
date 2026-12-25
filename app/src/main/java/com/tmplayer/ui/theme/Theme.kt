@@ -1,8 +1,10 @@
 package com.tmplayer.ui.theme
 
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.tmplayer.ui.components.LocalTvDialogButton
 import com.tmplayer.ui.components.TmButton
+import com.tmplayer.ui.components.TmButtonGlyph
 import com.tmplayer.ui.theme.FocusStyle
 import com.tmplayer.ui.theme.LocalFocusStyle
 import android.os.Build
@@ -381,8 +383,11 @@ fun TMPlayerTheme(content: @Composable () -> Unit) {
 }
 
 /** The app's own TV button for the dialogs the shared screens draw ([LocalTvDialogButton]). */
-private val tvDialogButton: @Composable (String, () -> Unit, Modifier) -> Unit = { label, onClick, modifier ->
-    TmButton(onClick = onClick, modifier = modifier) { androidx.tv.material3.Text(label) }
+private val tvDialogButton: @Composable (String, ImageVector?, () -> Unit, Modifier) -> Unit = { label, icon, onClick, modifier ->
+    TmButton(onClick = onClick, modifier = modifier) {
+        if (icon != null) TmButtonGlyph(icon)
+        androidx.tv.material3.Text(label)
+    }
 }
 
 /** The tv-material scale with Manrope on display, headline and titleLarge (see [withDisplayFamily]). */

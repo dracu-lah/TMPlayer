@@ -2,6 +2,7 @@ package com.tmplayer.ui.browse
 
 import androidx.compose.ui.unit.DpSize
 import com.tmplayer.ui.components.RowSkeletons
+import com.tmplayer.ui.components.TmButtonGlyph
 import com.tmplayer.ui.theme.DOT_SEPARATOR
 import android.content.Intent
 import android.net.Uri
@@ -244,7 +245,10 @@ internal fun MoreVideosSheet(
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(state.failure.orEmpty(), color = Tone.muted)
-                    com.tmplayer.ui.components.TmButton(onClick = list::loadMore) { Text(s.commonTryAgain) }
+                    com.tmplayer.ui.components.TmButton(onClick = list::loadMore) {
+                        TmButtonGlyph(TmIcons.Refresh)
+                        Text(s.commonTryAgain)
+                    }
                 }
                 state.failure != null -> Text(state.failure.orEmpty(), color = Tone.muted, modifier = Modifier.padding(16.dp))
                 !state.done -> ChoiceLine(

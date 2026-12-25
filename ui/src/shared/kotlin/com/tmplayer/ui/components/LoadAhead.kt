@@ -22,6 +22,7 @@ import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.dp
 import com.tmplayer.ui.i18n.LocalStrings
+import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -150,7 +151,10 @@ fun PageFoot(
                 // Spoken as it appears: a next page that failed is otherwise silent to a screen reader.
                 modifier = Modifier.weight(1f, fill = false).liveMessage(),
             )
-            PressOutlinedButton(onClick = onRetry) { Text(LocalStrings.current.commonTryAgain) }
+            PressOutlinedButton(onClick = onRetry) {
+                ButtonGlyph(TmIcons.Refresh)
+                Text(LocalStrings.current.commonTryAgain)
+            }
         }
         loading -> skeleton()
     }

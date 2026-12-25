@@ -19,17 +19,20 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.tmplayer.data.LibraryHit
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.RandomPick
+import com.tmplayer.ui.components.ButtonGlyph
 import com.tmplayer.ui.components.LocalTvDialogButton
 import com.tmplayer.ui.components.PressButton
 import com.tmplayer.ui.components.PressOutlinedButton
 import com.tmplayer.ui.components.WideTitleCard
 import com.tmplayer.ui.i18n.LocalStrings
+import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.theme.Space
 import com.tmplayer.ui.theme.Tone
 
@@ -87,12 +90,12 @@ fun PickCard(
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.X2), verticalArrangement = Arrangement.spacedBy(Space.X2)) {
                     if (item != null) {
-                        PickButton(s.commonPlay, { onPlay(item) }, Modifier.focusRequester(first).testTag("pick-play"), primary = true)
-                        PickButton(s.libraryPickAnother, onAnother, Modifier.testTag("pick-another"))
+                        PickButton(s.commonPlay, TmIcons.Play, { onPlay(item) }, Modifier.focusRequester(first).testTag("pick-play"), primary = true)
+                        PickButton(s.libraryPickAnother, TmIcons.Dice, onAnother, Modifier.testTag("pick-another"))
                     } else if (onIncludeWatched != null) {
-                        PickButton(s.libraryIncludeWatched, onIncludeWatched, Modifier.focusRequester(first).testTag("pick-include"), primary = true)
+                        PickButton(s.libraryIncludeWatched, null, onIncludeWatched, Modifier.focusRequester(first).testTag("pick-include"), primary = true)
                     }
-                    PickButton(s.commonClose, onClose, Modifier.testTag("pick-close"))
+                    PickButton(s.commonClose, null, onClose, Modifier.testTag("pick-close"))
                 }
             }
         }
@@ -101,11 +104,17 @@ fun PickCard(
 
 /** One button of the pick card: the television's own where there is one, else Material's. */
 @Composable
-private fun PickButton(label: String, onClick: () -> Unit, modifier: Modifier, primary: Boolean = false) {
+private fun PickButton(label: String, icon: ImageVector?, onClick: () -> Unit, modifier: Modifier, primary: Boolean = false) {
     val tv = LocalTvDialogButton.current
     when {
-        tv != null -> tv(label, onClick, modifier)
-        primary -> PressButton(onClick = onClick, modifier = modifier) { Text(label) }
-        else -> PressOutlinedButton(onClick = onClick, modifier = modifier) { Text(label) }
+        tv != null -> tv(label, icon, onClick, modifier)
+        primary -> PressButton(onClick = onClick, modifier = modifier) {
+            if (icon != null) ButtonGlyph(icon)
+            Text(label)
+        }
+        else -> PressOutlinedButton(onClick = onClick, modifier = modifier) {
+            if (icon != null) ButtonGlyph(icon)
+            Text(label)
+        }
     }
 }

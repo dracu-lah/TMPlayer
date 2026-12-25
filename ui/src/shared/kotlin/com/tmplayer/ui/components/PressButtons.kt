@@ -4,21 +4,28 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonElevation
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.tmplayer.ui.theme.Tone
 
@@ -35,11 +42,18 @@ import com.tmplayer.ui.theme.Tone
  */
 
 /**
- * A television's button for a dialog the shared screens draw: its words, what OK does, and the
- * modifier. The app fills it with its own TV button, so focus looks as it does everywhere else.
+ * A television's button for a dialog the shared screens draw: its words, their glyph if any, what OK
+ * does, and the modifier. The app fills it with its own TV button, so focus looks as it does everywhere else.
  * Null on a phone and the desktop, where the buttons below serve.
  */
-val LocalTvDialogButton = staticCompositionLocalOf<(@Composable (String, () -> Unit, Modifier) -> Unit)?> { null }
+val LocalTvDialogButton = staticCompositionLocalOf<(@Composable (String, ImageVector?, () -> Unit, Modifier) -> Unit)?> { null }
+
+/** The glyph before a button's words, at Material's size and gap. Decorative: the words name the button. */
+@Composable
+fun ButtonGlyph(icon: ImageVector, tint: Color = LocalContentColor.current) {
+    Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(ButtonDefaults.IconSize))
+    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+}
 
 /** [Button] that sinks under a press. */
 @Composable

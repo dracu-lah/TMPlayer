@@ -2,6 +2,7 @@ package com.tmplayer.desktop.ui
 
 import com.tmplayer.data.logFailure
 import com.tmplayer.data.runCatchingCancellable
+import com.tmplayer.ui.components.ButtonGlyph
 import com.tmplayer.ui.components.FastScroller
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -926,7 +927,10 @@ private fun LibraryBar(view: com.tmplayer.ui.browse.LibraryView) {
         com.tmplayer.ui.browse.LibraryChips(
             view.result, browse.query, { browse.query = it }, browse.menu,
             trailing = {
-                com.tmplayer.ui.components.PressOutlinedButton(onClick = { scope.launch { browse.pickOne(view.seen, false) } }) { Text(s.libraryPick) }
+                com.tmplayer.ui.components.PressOutlinedButton(onClick = { scope.launch { browse.pickOne(view.seen, false) } }) {
+                    ButtonGlyph(TmIcons.Dice)
+                    Text(s.libraryPick)
+                }
             },
         )
         if (view.narrowed) com.tmplayer.ui.browse.LibraryNotes(view.result, view.postersOn)

@@ -3977,7 +3977,7 @@ private fun EmptyTab(
                 takeFocus = false,
             )
         com.tmplayer.ui.browse.EmptyTabNext.ReadFoldersAgain ->
-            BigEmpty(message, icon = icon, takeFocus = takeFocus, actionLabel = s.commonTryAgain, onAction = onRetryFolders)
+            BigEmpty(message, icon = icon, takeFocus = takeFocus, actionLabel = s.commonTryAgain, onAction = onRetryFolders, actionIcon = TmIcons.Refresh)
         com.tmplayer.ui.browse.EmptyTabNext.GoToChats ->
             BigEmpty(message, icon = icon, takeFocus = takeFocus, actionLabel = onGoToChats?.let { s.browseGoToChats }, onAction = onGoToChats)
         com.tmplayer.ui.browse.EmptyTabNext.None -> BigEmpty(message, icon = icon, takeFocus = takeFocus)

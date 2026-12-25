@@ -1,6 +1,7 @@
 package com.tmplayer.desktop.ui
 
 import androidx.compose.ui.unit.DpSize
+import com.tmplayer.ui.components.ButtonGlyph
 import com.tmplayer.ui.components.RowSkeletons
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -226,7 +227,10 @@ internal fun MoreVideosDialog(
                     shown.loading -> RowSkeletons(2, Modifier.padding(8.dp), leading = DpSize(48.dp, 48.dp), label = s.commonLoading)
                     shown.failure != null && !shown.done -> Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(shown.failure.orEmpty(), color = Tone.muted, modifier = Modifier.weight(1f))
-                        PressOutlinedButton(onClick = list::loadMore) { Text(s.commonTryAgain) }
+                        PressOutlinedButton(onClick = list::loadMore) {
+                            ButtonGlyph(TmIcons.Refresh)
+                            Text(s.commonTryAgain)
+                        }
                     }
                     shown.failure != null -> Text(shown.failure.orEmpty(), color = Tone.muted, modifier = Modifier.padding(vertical = 8.dp))
                     !shown.done -> TextButton(onClick = list::loadMore, modifier = Modifier.loadWhenShown(list::loadMore)) { Text(if (round) s.gridAudioMore else s.detailCommentsMore) }

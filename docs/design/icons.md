@@ -41,6 +41,7 @@ shows through in the background. They are listed under Selected twins below.
 | `Search` | Search01 |  | Material Search | Search. |
 | `SearchRemove` | SearchRemove |  | TmIcons.Search | A search that found nothing. |
 | `FilterHorizontal` | FilterHorizontal |  |  | The search's filters. |
+| `Dice` | Dices |  |  | Pick one for me, and pick another. |
 | `ArrowUpLeft` | ArrowUpLeft01 | yes |  | Put a suggestion into the search field to go on typing. |
 | `Settings` | Settings01 |  | Material Settings | Settings. |
 | `Refresh` | Refresh |  | Material Refresh | Refresh, try again, start over. |

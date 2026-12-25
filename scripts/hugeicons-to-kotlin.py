@@ -76,6 +76,7 @@ ICONS: list[tuple[str, list[Icon]]] = [
         Icon("Search", "Search01", "Search.", "Material Search"),
         Icon("SearchRemove", "SearchRemove", "A search that found nothing.", "TmIcons.Search"),
         Icon("FilterHorizontal", "FilterHorizontal", "The search's filters.", ""),
+        Icon("Dice", "Dices", "Pick one for me, and pick another.", ""),
         Icon("ArrowUpLeft", "ArrowUpLeft01", "Put a suggestion into the search field to go on typing.", "", mirror=True),
         Icon("Settings", "Settings01", "Settings.", "Material Settings"),
         Icon("Refresh", "Refresh", "Refresh, try again, start over.", "Material Refresh"),

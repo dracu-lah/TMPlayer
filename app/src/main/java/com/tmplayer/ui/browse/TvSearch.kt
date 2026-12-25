@@ -1447,7 +1447,7 @@ private fun androidx.compose.foundation.lazy.grid.LazyGridScope.tvLibrary(
                 view.result, browse.query, { browse.query = it }, browse.menu, contentPadding = ROW_PADDING,
                 face = { label, selected, modifier, onClick -> TvPill(label, null, chosen = selected, modifier = modifier, onClick = onClick) },
                 trailing = {
-                    TvPill(s.libraryPick, TmIcons.Shuffle, modifier = Modifier.testTag("library-pick")) { scope.launch { browse.pickOne(view.seen, false) } }
+                    TvPill(s.libraryPick, TmIcons.Dice, modifier = Modifier.testTag("library-pick")) { scope.launch { browse.pickOne(view.seen, false) } }
                 },
             )
             if (view.narrowed) LibraryNotes(view.result, view.postersOn)

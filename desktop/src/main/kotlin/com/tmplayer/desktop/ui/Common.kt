@@ -1,5 +1,6 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.ui.components.ButtonGlyph
 import com.tmplayer.ui.components.LocalFromSkeleton
 import androidx.compose.foundation.layout.Arrangement
 import com.tmplayer.data.NameInitial
@@ -158,7 +159,10 @@ fun <T> StateBox(
         is UiState.Error -> Centred {
             EmptyArt(TmIcons.Warning, tone = Tone.danger, modifier = Modifier.padding(bottom = 4.dp))
             Text(state.message, textAlign = TextAlign.Center)
-            if (onRetry != null) PressOutlinedButton(onClick = onRetry) { Text(s.commonTryAgain) }
+            if (onRetry != null) PressOutlinedButton(onClick = onRetry) {
+                ButtonGlyph(TmIcons.Refresh)
+                Text(s.commonTryAgain)
+            }
             // The logs, for when trying again is not enough: saved and shown, never sent.
             SendLogsActions()
         }
@@ -187,7 +191,10 @@ internal fun SlowAnswerLine(key: Any, onRetry: () -> Unit, afterMs: Long = SlowA
     if (!slow) return
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(SlowAnswer.MESSAGE)
-        PressOutlinedButton(onClick = onRetry) { Text(SlowAnswer.RETRY) }
+        PressOutlinedButton(onClick = onRetry) {
+            ButtonGlyph(TmIcons.Refresh)
+            Text(SlowAnswer.RETRY)
+        }
     }
 }
 

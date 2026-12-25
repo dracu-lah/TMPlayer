@@ -2,6 +2,7 @@ package com.tmplayer.desktop.ui
 
 import com.tmplayer.data.logFailure
 import com.tmplayer.data.runCatchingCancellable
+import com.tmplayer.ui.components.ButtonGlyph
 import com.tmplayer.ui.components.Micro
 import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.fromSkeleton
@@ -584,7 +585,10 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                                     Text(s.gridMoreFailed, color = Tone.muted)
                                     Spacer(Modifier.width(12.dp))
-                                    PressOutlinedButton(onClick = model::retryMore) { Text(s.commonTryAgain) }
+                                    PressOutlinedButton(onClick = model::retryMore) {
+                                        ButtonGlyph(TmIcons.Refresh)
+                                        Text(s.commonTryAgain)
+                                    }
                                 }
                             }
                             // A search that read only the newest part of the chat says so, with Keep looking.
@@ -936,8 +940,14 @@ fun ContinuePage(state: ShellState, tabs: @Composable () -> Unit = {}) {
             HistoryTab.Continue.blurb,
             actions = {
                 if (!records.isNullOrEmpty()) {
-                    if (!selection.active) PressOutlinedButton(onClick = { selection.start() }) { Text(s.browseSelect) }
-                    PressOutlinedButton(onClick = clearAll) { Text(s.browseClearHistory) }
+                    if (!selection.active) PressOutlinedButton(onClick = { selection.start() }) {
+                        ButtonGlyph(TmIcons.Checklist)
+                        Text(s.browseSelect)
+                    }
+                    PressOutlinedButton(onClick = clearAll) {
+                        ButtonGlyph(TmIcons.Delete)
+                        Text(s.browseClearHistory)
+                    }
                 }
             },
         )
