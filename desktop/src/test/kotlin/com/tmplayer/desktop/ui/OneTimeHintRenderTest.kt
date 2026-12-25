@@ -7,24 +7,42 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import com.tmplayer.data.HintIds
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.ui.components.HintStyle
 import com.tmplayer.ui.components.OneTimeHint
 import com.tmplayer.ui.components.ProvideHintSlot
 import com.tmplayer.ui.theme.TmMaterialTheme
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicInteger
 
 /** [OneTimeHint] in a real composition (WP-68): the per screen cap, and counting once per visit. */
 @OptIn(ExperimentalTestApi::class)
 class OneTimeHintRenderTest {
 
-    private fun settings() = SettingsStore(
-        SettingsStore.openDataStore(Files.createTempDirectory("tm-hint-render").resolve(SettingsStore.FILE_NAME).toFile()),
-    )
+    private fun dataStore() = SettingsStore.openDataStore(Files.createTempDirectory("tm-hint-render").resolve(SettingsStore.FILE_NAME).toFile())
+
+    private fun settings() = SettingsStore(dataStore())
+
+    /** A disk slower than the viewer: no write starts until [gate] opens. */
+    private class SlowStore(private val real: DataStore<Preferences>) : DataStore<Preferences> {
+        val gate = CompletableDeferred<Unit>()
+        val asked = AtomicInteger()
+        val written = AtomicInteger()
+        override val data: Flow<Preferences> get() = real.data
+        override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
+            asked.incrementAndGet()
+            gate.await()
+            return real.updateData(transform).also { written.incrementAndGet() }
+        }
+    }
 
     private fun androidx.compose.ui.test.ComposeUiTest.shown(text: String) = onAllNodesWithText(text).fetchSemanticsNodes().size
 
@@ -53,7 +71,8 @@ class OneTimeHintRenderTest {
 
     @Test
     fun `a counted hint is counted once per visit however often focus comes back`() = runComposeUiTest {
-        val store = settings()
+        val disk = SlowStore(dataStore())
+        val store = SettingsStore(disk)
         var focused by mutableStateOf(false)
         setContent {
             TmMaterialTheme(dark = true) {
@@ -66,6 +85,11 @@ class OneTimeHintRenderTest {
             focused = false
             waitUntil(timeoutMillis = 5_000L) { shown("Hold OK") == 0 }
         }
+        // Focus has left every time and nothing is written yet: the count must still arrive.
+        disk.gate.complete(Unit)
+        waitUntil(timeoutMillis = 5_000L) { disk.written.get() >= 1 && runBlocking { store.hintCount("tile_options") } >= 1 }
+        waitForIdle()
+        assertEquals("one count asked for, however many visits", 1, disk.asked.get())
         assertEquals(1, runBlocking { store.hintCount("tile_options") })
     }
 
