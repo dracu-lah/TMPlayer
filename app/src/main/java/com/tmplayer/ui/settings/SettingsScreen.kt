@@ -1394,9 +1394,12 @@ fun SettingsScreen(
                             rowModifier = Modifier.headUnit(),
                         )
                         com.tmplayer.ui.components.TvHomeNameField {
-                            com.tmplayer.ui.browse.HomeChannelsSetting(settings, chats, homeLayout, remote = !isTouch(), modifier = Modifier.padding(horizontal = 16.dp).headUnit())
-                            com.tmplayer.ui.browse.HomeFoldersSetting(settings, homeLayout, remote = !isTouch(), modifier = Modifier.padding(horizontal = 16.dp).headUnit())
-                            com.tmplayer.ui.browse.OpenOnSetting(settings, homeLayout, remote = !isTouch(), modifier = Modifier.padding(horizontal = 16.dp).headUnit())
+                            // The usual space between buttons: under each other they touched.
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                com.tmplayer.ui.browse.HomeChannelsSetting(settings, chats, homeLayout, remote = !isTouch(), modifier = Modifier.padding(horizontal = 16.dp).headUnit())
+                                com.tmplayer.ui.browse.HomeFoldersSetting(settings, homeLayout, remote = !isTouch(), modifier = Modifier.padding(horizontal = 16.dp).headUnit())
+                                com.tmplayer.ui.browse.OpenOnSetting(settings, homeLayout, remote = !isTouch(), modifier = Modifier.padding(horizontal = 16.dp).headUnit())
+                            }
                         }
                         }
                     }
