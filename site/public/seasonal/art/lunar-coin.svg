@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<!-- Noto Emoji coin (Apache 2.0), edited: the old square-holed coin -->
+<circle cx="64" cy="66" r="58" fill="#BC6F00"/>
+<circle cx="64" cy="62" r="58" fill="#FFF176"/>
+<circle cx="64" cy="62" r="47" fill="#F2B81C"/>
+<circle cx="64" cy="62" r="47" fill="none" stroke="#D68F30" stroke-width="4"/>
+<rect x="44" y="42" width="40" height="40" rx="4" fill="#FFF176"/>
+<rect x="51" y="49" width="26" height="26" rx="2" fill="#8A4F00"/>
+</svg>
