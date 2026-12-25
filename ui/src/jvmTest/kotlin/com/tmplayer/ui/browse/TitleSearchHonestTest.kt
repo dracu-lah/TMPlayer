@@ -62,7 +62,7 @@ class TitleSearchHonestTest {
         },
     ).also { it.setOnlyMyChats(false) }
 
-    private fun GlobalSearchViewModel.statuses() = state.value.let { s -> s.titleHits.map { titleHitStatus(it, s.titleCheck) } }
+    private fun GlobalSearchViewModel.statuses() = state.value.let { s -> s.titleHits.map { titleHitStatus(it, s.checkOf(it)) } }
 
     private fun GlobalSearchViewModel.anyMissing() = state.value.let { s -> s.titleHits.any { titleMissing(it, s.titleCheck) } }
 
@@ -173,7 +173,7 @@ class TitleSearchHonestTest {
         val asked = mutableListOf<String>()
         val search = model { query, _, _ ->
             asked += query
-            if (query == "night train") {
+            if (query.equals("night train", ignoreCase = true)) {
                 AllChatsPage(listOf(video("Night.Train.2019.mkv").copy(messageId = 99, fileId = 99)), done)
             } else {
                 AllChatsPage((1L..60L).map { video("Night.Ride.$it.mkv").copy(messageId = it, fileId = it.toInt()) }, AllChatsCursor())
@@ -199,7 +199,7 @@ class TitleSearchHonestTest {
     fun `closing the card stops the search for its title`() = runTest(dispatcher) {
         val gate = CompletableDeferred<Unit>()
         val search = model { query, _, _ ->
-            if (query == "night train") {
+            if (query.equals("night train", ignoreCase = true)) {
                 gate.await()
                 AllChatsPage(listOf(video("Night.Train.2019.mkv").copy(messageId = 99, fileId = 99)), done)
             } else {
