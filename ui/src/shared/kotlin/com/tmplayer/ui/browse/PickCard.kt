@@ -25,6 +25,7 @@ import androidx.compose.ui.window.Dialog
 import com.tmplayer.data.LibraryHit
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.RandomPick
+import com.tmplayer.ui.components.LocalTvDialogButton
 import com.tmplayer.ui.components.PressButton
 import com.tmplayer.ui.components.PressOutlinedButton
 import com.tmplayer.ui.components.WideTitleCard
@@ -86,14 +87,25 @@ fun PickCard(
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.X2), verticalArrangement = Arrangement.spacedBy(Space.X2)) {
                     if (item != null) {
-                        PressButton(onClick = { onPlay(item) }, modifier = Modifier.focusRequester(first).testTag("pick-play")) { Text(s.commonPlay) }
-                        PressOutlinedButton(onClick = onAnother, modifier = Modifier.testTag("pick-another")) { Text(s.libraryPickAnother) }
+                        PickButton(s.commonPlay, { onPlay(item) }, Modifier.focusRequester(first).testTag("pick-play"), primary = true)
+                        PickButton(s.libraryPickAnother, onAnother, Modifier.testTag("pick-another"))
                     } else if (onIncludeWatched != null) {
-                        PressButton(onClick = onIncludeWatched, modifier = Modifier.focusRequester(first).testTag("pick-include")) { Text(s.libraryIncludeWatched) }
+                        PickButton(s.libraryIncludeWatched, onIncludeWatched, Modifier.focusRequester(first).testTag("pick-include"), primary = true)
                     }
-                    PressOutlinedButton(onClick = onClose, modifier = Modifier.testTag("pick-close")) { Text(s.commonClose) }
+                    PickButton(s.commonClose, onClose, Modifier.testTag("pick-close"))
                 }
             }
         }
+    }
+}
+
+/** One button of the pick card: the television's own where there is one, else Material's. */
+@Composable
+private fun PickButton(label: String, onClick: () -> Unit, modifier: Modifier, primary: Boolean = false) {
+    val tv = LocalTvDialogButton.current
+    when {
+        tv != null -> tv(label, onClick, modifier)
+        primary -> PressButton(onClick = onClick, modifier = modifier) { Text(label) }
+        else -> PressOutlinedButton(onClick = onClick, modifier = modifier) { Text(label) }
     }
 }

@@ -1,5 +1,8 @@
 package com.tmplayer.ui.theme
 
+import androidx.compose.ui.Modifier
+import com.tmplayer.ui.components.LocalTvDialogButton
+import com.tmplayer.ui.components.TmButton
 import com.tmplayer.ui.theme.FocusStyle
 import com.tmplayer.ui.theme.LocalFocusStyle
 import android.os.Build
@@ -360,6 +363,7 @@ fun TMPlayerTheme(content: @Composable () -> Unit) {
                 // inherits Compose's fallback, so a light theme would draw dark theme grey.
                 LocalContentColor provides scheme.onSurface,
                 LocalDarkTheme provides dark,
+                LocalTvDialogButton provides if (touch) null else tvDialogButton,
                 LocalPureBlack provides black,
                 LocalCoverSize provides (if (touch) com.tmplayer.data.CoverSize.DEFAULT else cover),
                 // One definition of the focus ring, edge and scale: the phone's as it was, the
@@ -374,6 +378,11 @@ fun TMPlayerTheme(content: @Composable () -> Unit) {
             }
         }
     }
+}
+
+/** The app's own TV button for the dialogs the shared screens draw ([LocalTvDialogButton]). */
+private val tvDialogButton: @Composable (String, () -> Unit, Modifier) -> Unit = { label, onClick, modifier ->
+    TmButton(onClick = onClick, modifier = modifier) { androidx.tv.material3.Text(label) }
 }
 
 /** The tv-material scale with Manrope on display, headline and titleLarge (see [withDisplayFamily]). */
