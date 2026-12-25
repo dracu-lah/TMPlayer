@@ -340,6 +340,11 @@ object Thumbnails {
         }
     }
 
+    /** [file] decoded small in its turn among the pictures, and not kept here: the caller holds it. */
+    internal suspend fun standIn(file: java.io.File, width: Int): ImageBitmap? = withContext(decoding) {
+        runCatching { decodeImageFile(file.path, width, alpha = true) }.getOrNull()
+    }
+
     /**
      * The best already decoded copy of the provider's picture [url] for drawing [pixels] wide: the
      * larger copy [sharp] would fetch, else the one named. For the first frame.

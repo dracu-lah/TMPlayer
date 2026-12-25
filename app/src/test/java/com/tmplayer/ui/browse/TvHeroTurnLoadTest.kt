@@ -350,4 +350,42 @@ class TvHeroTurnLoadTest {
         assertEquals(emptyList<String>(), films.asked.drop(rested))
         remote(KeyEvent.ACTION_UP, 0, downAt)
     }
+
+    private fun heldBoxes() = rule.onAllNodes(androidx.compose.ui.test.hasTestTag(HERO_HELD_TAG)).fetchSemanticsNodes().size
+
+    private fun logoOf(name: String) =
+        rule.onAllNodes(androidx.compose.ui.test.hasTestTag(HERO_LOGO_TAG) and androidx.compose.ui.test.hasContentDescription(name)).fetchSemanticsNodes().size
+
+    /** Right pressed [times], as one `input keyevent` sends them: single presses, close together. */
+    private fun burst(times: Int) = repeat(times) {
+        val downAt = rule.mainClock.currentTime
+        remote(KeyEvent.ACTION_DOWN, 0, downAt)
+        remote(KeyEvent.ACTION_UP, 0, downAt)
+        rule.mainClock.advanceTimeBy(80)
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun `a page landed on by a burst has its logo at once, though its decoded copy was dropped`() {
+        open()
+        pass(5_000)
+        Thumbnails.trim(true)
+        burst(3)
+        // Two frames: less than the key's rest, so nothing has been loaded for the page.
+        rule.mainClock.advanceTimeByFrame()
+        rule.waitForIdle()
+        assertEquals("no empty box", 0, heldBoxes())
+        assertEquals("the logo of the page landed on", 1, logoOf("Damson"))
+    }
+
+    @Test
+    fun `a page passed to before its logo is known shows the name, not an empty box`() {
+        open()
+        pass(1_500)
+        burst(3)
+        assertEquals("no empty box", 0, heldBoxes())
+        rule.onNodeWithText("Damson").assertExists()
+        pass(1_500)
+        assertEquals("then the logo", 1, logoOf("Damson"))
+    }
 }

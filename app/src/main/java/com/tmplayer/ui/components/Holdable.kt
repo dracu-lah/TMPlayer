@@ -43,13 +43,17 @@ import androidx.compose.ui.semantics.semantics
  * A finger sends no key events, and the semantics below describe the gestures without performing
  * them, so touch goes to `combinedClickable`: its long press does work on a real screen, and it
  * brings the press ripple that focus colour alone cannot stand in for.
+ *
+ * With no [onHold] (a card being ticked) OK alone is left. It stays this modifier rather than a
+ * plain clickable: swapping one for the other makes a new focus node, and the remote standing on
+ * the card was thrown to the first card of the list.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun Modifier.holdable(
     interactionSource: MutableInteractionSource,
     onClick: () -> Unit,
-    onHold: () -> Unit,
+    onHold: (() -> Unit)?,
 ): Modifier {
     if (!FormFactor.isTv(LocalContext.current)) {
         // no-press: the shared wrapper: its callers answer the press
@@ -77,12 +81,13 @@ fun Modifier.holdable(
         .semantics(mergeDescendants = true) {
             role = Role.Button
             onClick { onClick(); true }
-            onLongClick { onHold(); true }
+            if (onHold != null) onLongClick { onHold(); true }
         }
         .onKeyEvent { event ->
             // The remote's info key, where it has one, is the same request as a hold: tell me
             // about this. One press, on the way down; the release lands in the window it opened.
             if (event.key in INFO_KEYS) {
+                if (onHold == null) return@onKeyEvent false
                 if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) onHold()
                 return@onKeyEvent true
             }
@@ -97,7 +102,7 @@ fun Modifier.holdable(
                         letGo()
                         pressed[0] = PressInteraction.Press(Offset.Zero).also { interactionSource.tryEmit(it) }
                     }
-                    if (!held[0] && event.nativeKeyEvent.repeatCount > 0) {
+                    if (onHold != null && !held[0] && event.nativeKeyEvent.repeatCount > 0) {
                         held[0] = true
                         letGo()
                         onHold()

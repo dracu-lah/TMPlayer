@@ -16,6 +16,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
@@ -32,6 +33,13 @@ import com.tmplayer.ui.theme.Tone
  * Pass [interactionSource] where the caller reads it too (a keyboard ring); it is made here
  * otherwise.
  */
+
+/**
+ * A television's button for a dialog the shared screens draw: its words, what OK does, and the
+ * modifier. The app fills it with its own TV button, so focus looks as it does everywhere else.
+ * Null on a phone and the desktop, where the buttons below serve.
+ */
+val LocalTvDialogButton = staticCompositionLocalOf<(@Composable (String, () -> Unit, Modifier) -> Unit)?> { null }
 
 /** [Button] that sinks under a press. */
 @Composable
