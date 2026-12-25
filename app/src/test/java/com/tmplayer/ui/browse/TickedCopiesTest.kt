@@ -24,6 +24,13 @@ class TickedCopiesTest {
     }
 
     @Test
+    fun `unticking a joined card unticks every piece ticked on its own`() {
+        val joined = b.copy(pieces = listOf(a, b))
+        val pieces = mapOf(a.id to a, b.id to b)
+        assertEquals(emptyMap<String, MediaItem>(), pieces.toggled(joined))
+    }
+
+    @Test
     fun `unticking the card unticks the copy inside it`() {
         assertEquals(emptyMap<String, MediaItem>(), emptyMap<String, MediaItem>().toggled(a).toggled(folded))
     }

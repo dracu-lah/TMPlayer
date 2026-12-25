@@ -41,6 +41,7 @@ import com.tmplayer.data.ResumeRecord
 import com.tmplayer.data.Series
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.Td
+import com.tmplayer.data.heldIds
 import com.tmplayer.data.logFailure
 import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.desktop.DesktopPaths
@@ -89,7 +90,7 @@ class GridSelection(
     fun isSelected(id: String) = id in ids
 
     /** Whether [card] holds a ticked file, itself or a copy folded into it. */
-    fun isTicked(card: MediaItem) = card.id in ids || card.versions.any { it.id in ids }
+    fun isTicked(card: MediaItem) = card.heldIds().any { it in ids }
 
     /** The ticked files on the card at [index]. */
     private fun heldAt(index: Int, id: String): Set<String> = (copiesAt(index) + id).filterTo(HashSet()) { it in ids }
@@ -142,15 +143,21 @@ class GridSelection(
 }
 
 /**
- * The ticked files among [cards], each as itself, never another copy of it: a video a new page
- * folded into a card, or into a show, keeps its own id, size and rights.
+ * The ticked files among [cards] and [shows], each as itself, never another copy of it; a ticked
+ * piece gives the split video that now holds it. Marking watched then marks all of a file's versions,
+ * as on one card, and a download takes the file given here.
  */
-internal fun tickedItems(cards: List<MediaItem>, ids: Set<String>, shows: Collection<Series> = emptyList()): List<MediaItem> =
-    (cards.asSequence() + shows.asSequence().flatMap { it.episodes }.map { it.item })
+internal fun tickedItems(cards: List<MediaItem>, ids: Set<String>, shows: Collection<Series> = emptyList()): List<MediaItem> {
+    val inShows = shows.asSequence().flatMap { show ->
+        show.episodes.asSequence().flatMap { sequenceOf(it.item) + it.copies } + show.packs.asSequence().map { it.item }
+    }
+    return (cards.asSequence() + inShows)
         .flatMap { sequenceOf(it) + it.versions }
-        .filter { it.id in ids }
+        .flatMap { sequenceOf(it) + it.parts }
+        .filter { file -> file.id in ids || file.pieces.any { it.id in ids } }
         .distinctBy { it.id }
         .toList()
+}
 
 /** Ctrl+A, or Cmd+A on a Mac: the chord every list answers with "pick everything". */
 internal fun isSelectAllChord(event: KeyEvent): Boolean =

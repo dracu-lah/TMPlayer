@@ -4,6 +4,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
+import com.tmplayer.data.heldIds
 import com.tmplayer.ui.components.TmButtonGlyph
 import com.tmplayer.ui.theme.DOT_SEPARATOR
 import com.tmplayer.data.runCatchingCancellable
@@ -342,14 +343,14 @@ private fun rememberChatShelf(
 )
 
 /** Whether [card] holds a ticked file, itself or a copy folded into it. */
-internal fun Map<String, MediaItem>.ticks(card: MediaItem): Boolean = card.id in this || card.versions.any { it.id in this }
+internal fun Map<String, MediaItem>.ticks(card: MediaItem): Boolean = card.heldIds().any { it in this }
 
 /**
- * [card] ticked, or unticked with every ticked copy inside it. What is ticked stays the very files
+ * [card] ticked, or unticked with every ticked copy, piece and part inside it. What is ticked stays the very files
  * ticked: a video that later folds into another card is still itself here.
  */
 internal fun Map<String, MediaItem>.toggled(card: MediaItem): Map<String, MediaItem> =
-    if (ticks(card)) this - (card.versions.map { it.id } + card.id).toSet() else this + (card.id to card)
+    if (ticks(card)) this - card.heldIds() else this + (card.id to card)
 
 /** Tells [calm] where the listing is scrolled and whether something is over it. */
 @Composable

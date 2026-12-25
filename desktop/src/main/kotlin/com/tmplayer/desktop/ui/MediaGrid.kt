@@ -2,6 +2,7 @@ package com.tmplayer.desktop.ui
 
 import com.tmplayer.ui.browse.rememberLateShelf
 import com.tmplayer.ui.browse.CalmPage
+import com.tmplayer.data.heldIds
 import androidx.compose.runtime.SideEffect
 import com.tmplayer.data.logFailure
 import com.tmplayer.data.runCatchingCancellable
@@ -808,7 +809,7 @@ internal fun VideoGrid(
     LaunchedEffect(nav) { onNav(nav) }
     val history by state.settings.downloadHistory.collectAsState(initial = emptyList())
     val index = remember(history) { history.associateBy { "${it.chatId}:${it.messageId}" } }
-    val selection = remember(grid) { GridSelection(copiesAt = { cells.getOrNull(it)?.versions.orEmpty().map { copy -> copy.id } }) { cells.getOrNull(it)?.id } }
+    val selection = remember(grid) { GridSelection(copiesAt = { cells.getOrNull(it)?.heldIds().orEmpty().toList() }) { cells.getOrNull(it)?.id } }
     SideEffect { page?.selecting = { selection.active } }
     BackHandler(enabled = selection.active) { selection.clear() }
     // Ctrl+A picks every video the chat lets anyone keep, as Select all in the bar does.

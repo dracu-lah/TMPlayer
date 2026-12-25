@@ -40,3 +40,11 @@ object CalmJoin {
         is ShelfEntry.Show -> setOf("show:" + entry.series.key)
     }
 }
+
+/**
+ * Every id a tick on this card stands for: its own, its copies', and those of the split pieces and
+ * parts that make any of them up.
+ */
+fun MediaItem.heldIds(): Set<String> = (sequenceOf(this) + versions)
+    .flatMap { sequenceOf(it) + it.pieces + it.parts }
+    .mapTo(HashSet()) { it.id }
