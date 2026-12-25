@@ -1,5 +1,7 @@
 package com.tmplayer.ui.lock
 
+import com.tmplayer.ui.components.wrongShake
+import androidx.compose.runtime.mutableIntStateOf
 import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
@@ -203,6 +205,8 @@ private fun PinPadBody(
     var first by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    // Wrong PINs since the pad opened: each one shakes the dots once.
+    var wrongs by remember { mutableIntStateOf(0) }
     var waitUntil by remember { mutableLongStateOf(0L) }
     var now by remember { mutableLongStateOf(PinClock.now()) }
     val waiting = waitUntil > now
@@ -285,6 +289,7 @@ private fun PinPadBody(
                     }
                     else -> {
                         haptic(com.tmplayer.ui.components.Haptic.Reject)
+                        wrongs++
                         first = null
                         message = s.lockPinsDiffer
                     }
@@ -307,6 +312,7 @@ private fun PinPadBody(
                         }
                         is PinCheck.Wrong -> {
                             haptic(com.tmplayer.ui.components.Haptic.Reject)
+                            wrongs++
                             val wait = verdict.attempts.waitMs(PinClock.now())
                             if (wait > 0) {
                                 waitUntil = verdict.attempts.waitUntil
@@ -422,7 +428,7 @@ private fun PinPadBody(
                 )
             }
             Spacer(Modifier.height(20.dp))
-            Dots(entered.length)
+            Dots(entered.length, Modifier.wrongShake(wrongs.takeIf { it > 0 }))
             Text(
                 shown.orEmpty(),
                 style = MaterialTheme.typography.bodyMedium,
@@ -552,10 +558,10 @@ const val PIN_FORGOT_TAG = "pin-forgot"
 
 /** The four places of a PIN, filled as digits go in. The digits themselves are never drawn. */
 @Composable
-private fun Dots(filled: Int) {
+private fun Dots(filled: Int, modifier: Modifier = Modifier) {
     val description = "$filled / ${PinHash.LENGTH}"
     Row(
-        Modifier.semantics { contentDescription = description },
+        modifier.semantics { contentDescription = description },
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         repeat(PinHash.LENGTH) { at ->

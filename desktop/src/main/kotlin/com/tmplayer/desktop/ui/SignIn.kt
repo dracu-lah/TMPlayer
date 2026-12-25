@@ -1,5 +1,6 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.ui.components.wrongShake
 import com.tmplayer.ui.components.ToastKind
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -519,7 +520,7 @@ private fun CodePane(state: AuthState.Code, onChangeNumber: () -> Unit) {
         supportingText = { (request.error ?: resend.error)?.let { Text(it) } },
         keyboardOptions = KeyboardOptions(keyboardType = if (digits) KeyboardType.Number else KeyboardType.Text, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { submit() }),
-        modifier = Modifier.fillMaxWidth().focusRequester(focus),
+        modifier = Modifier.fillMaxWidth().wrongShake(request.error ?: "wrong".takeIf { state.wrong }).focusRequester(focus),
     )
     PressButton(onClick = { submit() }, enabled = !request.busy && code.isNotBlank() && code != submitted, modifier = Modifier.fillMaxWidth()) {
         Text(if (request.busy) s.signinChecking else s.signinSignIn)
@@ -580,7 +581,7 @@ private fun PasswordField(
         },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { onDone() }),
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().wrongShake(error),
     )
 }
 
@@ -659,7 +660,7 @@ private fun PasswordRecoveryPane(state: AuthState.PasswordRecovery) {
             supportingText = { request.error?.let { Text(it) } },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { submit() }),
-            modifier = Modifier.fillMaxWidth().focusRequester(focus),
+            modifier = Modifier.fillMaxWidth().wrongShake(request.error ?: "wrong".takeIf { state.wrong }).focusRequester(focus),
         )
         PressButton(onClick = { submit() }, enabled = !request.busy && code.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
             Text(if (request.busy) s.signinChecking else s.signinSignIn)
@@ -765,7 +766,7 @@ private fun EmailCodePane(state: AuthState.EmailCode) {
         supportingText = { (request.error ?: asking.error)?.let { Text(it) } },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { submit() }),
-        modifier = Modifier.fillMaxWidth().focusRequester(focus),
+        modifier = Modifier.fillMaxWidth().wrongShake(request.error ?: "wrong".takeIf { state.wrong }).focusRequester(focus),
     )
     PressButton(onClick = { submit() }, enabled = !request.busy && code.isNotBlank() && code != submitted, modifier = Modifier.fillMaxWidth()) {
         Text(if (request.busy) s.signinChecking else s.signinSignIn)
