@@ -101,7 +101,20 @@ object SameVideo {
         val lead: MediaItem get() = members.first()
         val durationSec: Int = members.map(durationOf).let { lengths -> if (lengths.any { it <= 0 }) 0 else lengths.sum() }
         val sizeBytes: Long = members.sumOf { it.sizeBytes.coerceAtLeast(0) }
+
+        /**
+         * The lead's [partMark], read once however many others this is weighed against. A candidate
+         * lives inside one [videosOf] call, on one thread.
+         */
+        val part: Int? by lazy(LazyThreadSafetyMode.NONE) {
+            partReads++
+            partMark(lead)
+        }
     }
+
+    /** How often a candidate has read its [Candidate.part] from a name: for tests. */
+    internal var partReads = 0
+        private set
 
     /** One video once the evidence is weighed: every file in it, and the tile that stands for it. */
     internal class Video(val members: List<MediaItem>, val lead: MediaItem)
@@ -245,8 +258,8 @@ object SameVideo {
         // "Part 2". Their lengths agree and their names otherwise match, so without this the second
         // part was folded under the first as a copy and never shown. A set of pieces is weighed as one.
         if (!a.split && !b.split) {
-            val partA = partMark(a.lead)
-            val partB = partMark(b.lead)
+            val partA = a.part
+            val partB = b.part
             if (partA != null && partB != null && partA != partB) return false
         }
         val x = a.durationSec
