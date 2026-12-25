@@ -681,6 +681,7 @@
     "matched_as_no_year": "{title} として認識",
     "missing_badge": "未投稿",
     "missing_count": "{count, plural, other {このシーズンの#話は、まだこのチャットにありません。運営している方に投稿を頼んでください。}}",
+    "more_unknown": "ほかのエピソードを確認できませんでした",
     "next_episode": "次のエピソード {code}、{date}",
     "not_in_chat": "このチャットにはありません",
     "not_in_chat_hint": "グレー表示は、このチャットにまだ投稿されていないものです。",

@@ -109,4 +109,21 @@ class WholeSeriesTest {
         assertEquals(setOf(0), searched.toSet())
         assertEquals(37, whole.series.episodes.map { it.season }.distinct().count { it > 0 })
     }
+
+    @Test
+    fun `a search that could not run says so, and one still running does not`() = runBlocking {
+        WholeSeries.floor = 0
+        val opened = show(all.take(7))
+        assertTrue(WholeSeries.starting(opened).reading)
+        val folds = ArrayList<WholeSeries.Whole>()
+        val offline = WholeSeries.read(opened, fetcher(all, offlineAt = 3), onFold = { folds += it })
+        assertTrue(offline.failed)
+        assertFalse(offline.reading)
+        assertFalse(offline.complete)
+        // Opened again: searched again, not shown as still failed.
+        val again = WholeSeries.starting(offline.series)
+        assertTrue(again.reading)
+        assertFalse(again.failed)
+        assertFalse(WholeSeries.read(offline.series, fetcher(all)).failed)
+    }
 }

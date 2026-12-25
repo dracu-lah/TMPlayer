@@ -681,6 +681,7 @@
     "matched_as_no_year": "Erkannt als {title}",
     "missing_badge": "Fehlt",
     "missing_count": "{count, plural, one {# Folge dieser Staffel ist noch nicht in diesem Chat. Bitte die Person, die ihn betreut, sie zu posten.} other {# Folgen dieser Staffel sind noch nicht in diesem Chat. Bitte die Person, die ihn betreut, sie zu posten.}}",
+    "more_unknown": "Weitere Folgen konnten nicht geprüft werden",
     "next_episode": "Nächste Folge {code} am {date}",
     "not_in_chat": "Nicht in diesem Chat",
     "not_in_chat_hint": "Ausgegraut heißt: noch nicht in diesem Chat gepostet.",

@@ -15,6 +15,9 @@ object AudioButtonAnswer {
      * (two or more). One track is "Only one audio track"; none (a silent video, or tracks this device
      * cannot play, which are listed apart) is "No audio tracks".
      */
+    /** While the file's [tracks] are not known yet, neither "no subtitles" nor "no audio" is an answer. */
+    fun unknown(tracks: androidx.media3.common.Tracks): String? = if (tracks.isEmpty) L.commonLoading else null
+
     fun line(tracks: Int): String? = when {
         tracks <= 0 -> L.playerNoAudioTracks
         tracks == 1 -> L.playerOnlyOneAudio

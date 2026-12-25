@@ -1046,6 +1046,8 @@ internal fun BrowseScreen(
                                         onRetryFolders = onRetryFolders,
                                         onGoToChats = goToChats,
                                         takeFocus = emptyTakesFocus,
+                                        paging = chatPaging,
+                                        onMoreChats = onMoreChats,
                                     )
                                 } else {
                                     // A first run's chat list says how to get a first video in (CP42).
@@ -3922,9 +3924,19 @@ private fun EmptyTab(
     chats: List<ChatSummary> = emptyList(),
     /** False leaves the remote where it is rather than on the page's button. */
     takeFocus: Boolean = true,
+    /** Where the chat list's reading stands: a list read short cannot say a tab of it is empty. */
+    paging: com.tmplayer.ui.browse.ChatPaging = com.tmplayer.ui.browse.ChatPaging(),
+    onMoreChats: () -> Unit = {},
 ) {
     val s = LocalStrings.current
     val context = LocalContext.current
+    when (com.tmplayer.ui.browse.emptyTabUnsure(tab, query, filter, history, folderRead, paging)) {
+        com.tmplayer.ui.browse.EmptyTabUnsure.Loading ->
+            return BigEmpty(s.browseLoadingChats, icon = emptyTabIcon(tab, query, filter, history), takeFocus = false)
+        com.tmplayer.ui.browse.EmptyTabUnsure.Short ->
+            return BigEmpty(s.chatsSomeNotLoaded, icon = emptyTabIcon(tab, query, filter, history), takeFocus = takeFocus, actionLabel = s.commonTryAgain, onAction = onMoreChats)
+        null -> Unit
+    }
     // Each empty tab says what to do about it, in its own words.
     val message = when {
         query.isNotBlank() -> s.browseEmptyNoMatch(query)

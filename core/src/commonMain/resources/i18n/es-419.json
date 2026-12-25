@@ -681,6 +681,7 @@
     "matched_as_no_year": "Reconocido como {title}",
     "missing_badge": "Falta",
     "missing_count": "{count, plural, one {# episodio de esta temporada aún no está en este chat. Pide a quien lo administra que lo publique.} many {# episodios de esta temporada aún no están en este chat. Pide a quien lo administra que los publique.} other {# episodios de esta temporada aún no están en este chat. Pide a quien lo administra que los publique.}}",
+    "more_unknown": "No se pudo comprobar si hay más episodios",
     "next_episode": "Próximo episodio {code} el {date}",
     "not_in_chat": "No está en este chat",
     "not_in_chat_hint": "Lo que está en gris aún no se publicó en este chat.",

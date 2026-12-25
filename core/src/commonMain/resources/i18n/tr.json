@@ -681,6 +681,7 @@
     "matched_as_no_year": "{title} olarak eşleşti",
     "missing_badge": "Eksik",
     "missing_count": "{count, plural, one {Bu sezonun # bölümü henüz bu sohbette yok. Sohbeti yönetenden paylaşmasını iste.} other {Bu sezonun # bölümü henüz bu sohbette yok. Sohbeti yönetenden paylaşmasını iste.}}",
+    "more_unknown": "Başka bölüm olup olmadığı denetlenemedi",
     "next_episode": "Sonraki bölüm {code}, {date}",
     "not_in_chat": "Bu sohbette yok",
     "not_in_chat_hint": "Soluk görünenler henüz bu sohbette paylaşılmamış.",

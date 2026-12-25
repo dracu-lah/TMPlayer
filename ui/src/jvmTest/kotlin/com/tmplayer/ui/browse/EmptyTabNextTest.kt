@@ -49,4 +49,20 @@ class EmptyTabNextTest {
     fun `a blank query is not a search`() {
         assertEquals(EmptyTabNext.GoToChats, emptyTabNext(tab(BrowseTab.Favorites), "   "))
     }
+
+    @Test
+    fun `a chat tab read short or still reading does not call itself empty`() {
+        fun unsure(t: BrowseTab, paging: ChatPaging, filter: ChatFilter = ChatFilter.All) =
+            emptyTabUnsure(tab(t), "", filter, null, null, paging)
+        val short = ChatPaging(partial = true, failure = "some did not load")
+        assertEquals(EmptyTabUnsure.Short, unsure(BrowseTab.Chats, short, ChatFilter.Unread))
+        assertEquals(EmptyTabUnsure.Short, unsure(BrowseTab.Chats, short, ChatFilter.Archived))
+        assertEquals(EmptyTabUnsure.Short, unsure(BrowseTab.Favorites, short))
+        assertEquals(EmptyTabUnsure.Loading, unsure(BrowseTab.Saved, ChatPaging(loading = true)))
+        // A whole list: the tab's own words are the answer.
+        assertEquals(null, unsure(BrowseTab.Favorites, ChatPaging()))
+        assertEquals(null, unsure(BrowseTab.Chats, short))
+        assertEquals(null, emptyTabUnsure(tab(BrowseTab.Favorites), "zebra", ChatFilter.All, null, null, short))
+        assertEquals(null, emptyTabUnsure(tab(BrowseTab.History), "", ChatFilter.All, HistoryTab.Watched, null, short))
+    }
 }

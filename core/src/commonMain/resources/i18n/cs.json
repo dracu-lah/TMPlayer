@@ -681,6 +681,7 @@
     "matched_as_no_year": "Přiřazeno jako {title}",
     "missing_badge": "Chybí",
     "missing_count": "{count, plural, one {# epizoda této série zatím v tomto chatu není. Požádejte toho, kdo ho spravuje, aby ji přidal.} few {# epizody této série zatím v tomto chatu nejsou. Požádejte toho, kdo ho spravuje, aby je přidal.} many {# epizody této série zatím v tomto chatu není. Požádejte toho, kdo ho spravuje, aby ji přidal.} other {# epizod této série zatím v tomto chatu není. Požádejte toho, kdo ho spravuje, aby je přidal.}}",
+    "more_unknown": "Další epizody se nepodařilo zkontrolovat",
     "next_episode": "Další epizoda {code} dne {date}",
     "not_in_chat": "Není v tomto chatu",
     "not_in_chat_hint": "Zašedlé znamená, že ještě nebylo v tomto chatu zveřejněno.",

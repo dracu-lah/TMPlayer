@@ -681,6 +681,7 @@
     "matched_as_no_year": "Rozpoznano jako {title}",
     "missing_badge": "Brak",
     "missing_count": "{count, plural, one {# odcinek tego sezonu nie ma jeszcze w tym czacie. Poproś osobę, która go prowadzi, o wrzucenie go.} few {# odcinków tego sezonu nie ma jeszcze w tym czacie. Poproś osobę, która go prowadzi, o wrzucenie ich.} many {# odcinków tego sezonu nie ma jeszcze w tym czacie. Poproś osobę, która go prowadzi, o wrzucenie ich.} other {# odcinka tego sezonu nie ma jeszcze w tym czacie. Poproś osobę, która go prowadzi, o wrzucenie ich.}}",
+    "more_unknown": "Nie udało się sprawdzić, czy są kolejne odcinki",
     "next_episode": "Następny odcinek {code}: {date}",
     "not_in_chat": "Nie ma w tym czacie",
     "not_in_chat_hint": "Wyszarzone oznacza, że jeszcze nie wrzucono tego do czatu.",

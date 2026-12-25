@@ -681,6 +681,7 @@
     "matched_as_no_year": "Reconnue comme {title}",
     "missing_badge": "Manquant",
     "missing_count": "{count, plural, one {# épisode de cette saison n'est pas encore dans cette discussion. Demandez à la personne qui la gère de le publier.} many {# d'épisodes de cette saison ne sont pas encore dans cette discussion. Demandez à la personne qui la gère de les publier.} other {# épisodes de cette saison ne sont pas encore dans cette discussion. Demandez à la personne qui la gère de les publier.}}",
+    "more_unknown": "Impossible de vérifier s’il y a d’autres épisodes",
     "next_episode": "Épisode {code} le {date}",
     "not_in_chat": "Pas dans cette discussion",
     "not_in_chat_hint": "Grisé signifie pas encore publié dans cette discussion.",

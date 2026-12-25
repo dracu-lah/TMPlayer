@@ -254,6 +254,7 @@ class PlayerMoreGroupsFocusTest {
     @Test
     @Config(qualifiers = "w411dp-h891dp-port-night-xhdpi")
     fun `the answer by number of tracks`() {
+        assertEquals(L.commonLoading, AudioButtonAnswer.unknown(androidx.media3.common.Tracks.EMPTY))
         assertEquals(L.playerNoAudioTracks, AudioButtonAnswer.line(0))
         assertEquals(L.playerOnlyOneAudio, AudioButtonAnswer.line(1))
         assertNull(AudioButtonAnswer.line(2))

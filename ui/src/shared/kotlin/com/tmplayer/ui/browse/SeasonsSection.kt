@@ -124,7 +124,8 @@ fun SeasonsSection(
     }
     // The show as the pages read so far hold it, then made whole from its chat ([rememberWhole]):
     // until that is done, nothing is called missing, since the rest may be a page away.
-    val wholeRead = known1?.let { rememberWhole(it) }
+    var attempt by remember(item.id) { mutableIntStateOf(0) }
+    val wholeRead = known1?.let { rememberWhole(it, attempt = attempt) }
     val series = wholeRead?.series ?: known1
     val complete = wholeRead?.complete ?: true
     val today = remember { LocalDate.now().toString() }
@@ -173,7 +174,7 @@ fun SeasonsSection(
         val missing = episodes.count { it.state == EpisodeGuide.State.Missing }
         // The Play build never asks anyone to post the missing episodes, and says nothing of them.
         if (!complete) {
-            Text(s.detailLookingForMore, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
+            MoreEpisodesLine(wholeRead, onCheckAgain = { attempt++ })
         } else if (showsMissingAsk(missing)) {
             Row(
                 Modifier
@@ -410,3 +411,26 @@ private fun StateBadge(label: String, tint: Color) {
 
 /** The caution line that asks the chat's admin to post missing episodes: every build but Google Play, which says nothing of them. */
 internal fun showsMissingAsk(missing: Int): Boolean = missing > 0 && !PlayPolicy.storeBuild
+
+/**
+ * Over a show not yet known whole: looking while the search runs, and where the chat could not be
+ * searched that, with Try again. A search stopped at its page budget says nothing. [whole] null is
+ * a page that only knows the show is not whole yet.
+ */
+@Composable
+internal fun MoreEpisodesLine(whole: WholeSeries.Whole?, onCheckAgain: () -> Unit) {
+    val s = LocalStrings.current
+    if (whole?.failed == true) {
+        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(s.detailMoreUnknown, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
+            com.tmplayer.ui.components.PressOutlinedButton(onClick = onCheckAgain) { Text(s.commonTryAgain) }
+        }
+    } else if (whole == null || whole.reading) {
+        Text(s.detailLookingForMore, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
+    }
+}
