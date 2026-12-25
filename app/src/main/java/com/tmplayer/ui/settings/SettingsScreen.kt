@@ -71,6 +71,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -3530,7 +3531,7 @@ fun SettingsScreen(
                 Row(Modifier.fillMaxSize().padding(padding)) {
                     BoxWithConstraints(
                         Modifier
-                            .width(TWO_PANE_RAIL)
+                            .settingsListWidth()
                             .fillMaxHeight()
                             .testTag(SETTINGS_TWO_PANE_LIST_TAG)
                             .semantics { isTraversalGroup = true; traversalIndex = 0f },
@@ -4575,7 +4576,7 @@ internal fun ActionRow(
             null
         },
         headline = {
-            M3Text(markedTitle(title, titleMarks), maxLines = TITLE_LINES, overflow = TextOverflow.Ellipsis, color = if (hue == TileHue.Red) titleColor else Color.Unspecified)
+            com.tmplayer.ui.components.WholeWordsText(markedTitle(title, titleMarks), maxLines = TITLE_LINES, color = if (hue == TileHue.Red) titleColor else Color.Unspecified)
         },
         supporting = {
             M3Text(subtitle, maxLines = subtitleMaxLines, overflow = TextOverflow.Ellipsis, modifier = if (busy != null) Modifier.liveMessage() else Modifier)
@@ -5266,6 +5267,15 @@ internal const val TWO_PANE_MIN_DP = 840
 
 /** The category list's width beside the page (the large pane widths). */
 private val TWO_PANE_RAIL = 280.dp
+
+/**
+ * The two-pane list's width: [TWO_PANE_RAIL] of rows, and beside it whatever a phone on its side
+ * keeps clear at the start (a camera cutout), which the list pads by and which left its words
+ * 105 dp (phone round of build 17).
+ */
+@Composable
+internal fun Modifier.settingsListWidth(): Modifier =
+    width(TWO_PANE_RAIL + WindowInsets.safeDrawing.asPaddingValues().calculateStartPadding(androidx.compose.ui.platform.LocalLayoutDirection.current))
 
 internal const val SETTINGS_TWO_PANE_LIST_TAG = "settings-two-pane-list"
 internal const val SETTINGS_TWO_PANE_PAGE_TAG = "settings-two-pane-page"
