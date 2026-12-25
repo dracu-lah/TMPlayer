@@ -272,7 +272,7 @@ window.tmStage(function (s) {
     g.stroke();
   }
   function drawSpider() {
-    var g = s.box, top = webPoint(-6, 36, 0.7), swing = web.x * 1.6 * Math.min(1, spider.len / 30);
+    var g = s.box, top = webPoint(6, s.surface(6), 0.8), swing = web.x * 1.2 * Math.min(1, spider.len / 30);
     var x = top[0] + swing, y = top[1] + spider.len, busy = Math.min(1, Math.abs(spider.v) / 40);
     g.strokeStyle = dark ? 'rgba(215,224,245,0.6)' : 'rgba(65,72,100,0.6)';
     g.lineWidth = 0.8;
