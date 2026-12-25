@@ -122,15 +122,16 @@ object ChatSearch {
     fun matches(item: MediaItem, raw: String): Boolean = Fuzzy.starts(item.searchFolded, Fuzzy.prepare(raw))
 
     /**
-     * The videos of [chatId] (and [topicId], 0 for all) among [known] that answer [raw], best first,
+     * The videos of [chatId] (and [topicId], 0 for all), and of [older], the group it was upgraded
+     * from (0 for none), among [known] that answer [raw], best first,
      * each once by message id. What is already loaded, so it is shown before Telegram answers.
      */
-    fun local(known: List<MediaItem>, chatId: Long, raw: String, topicId: Int = 0): List<MediaItem> {
+    fun local(known: List<MediaItem>, chatId: Long, raw: String, topicId: Int = 0, older: Long = 0): List<MediaItem> {
         val prepared = Fuzzy.prepare(raw)
         if (prepared.plain.isEmpty()) return emptyList()
         val mine = known.asSequence()
-            .filter { it.chatId == chatId && (topicId == 0 || it.topicId == topicId) }
-            .distinctBy { it.messageId }
+            .filter { (it.chatId == chatId || (older != 0L && it.chatId == older)) && (topicId == 0 || it.topicId == topicId) }
+            .distinctBy { it.id }
             .filter { Fuzzy.starts(it.searchFolded, prepared) }
             .toList()
         return rank(mine, raw)
@@ -145,7 +146,7 @@ object ChatSearch {
      * a release name's dots) never decides where it is listed.
      */
     fun rankTogether(items: List<MediaItem>, raw: String): List<MediaItem> =
-        rank(items.distinctBy { it.messageId }.sortedByDescending { it.messageId }, raw)
+        rank(items.distinctBy { it.id }.sortedWith(ChatTimeline.NEWEST_FIRST), raw)
 
     /**
      * [page] added under [shown]: what is listed stays where it is (no card moves under the
@@ -153,8 +154,8 @@ object ChatSearch {
      */
     fun merge(shown: List<MediaItem>, page: List<MediaItem>): List<MediaItem> {
         if (page.isEmpty()) return shown
-        val seen = shown.mapTo(HashSet()) { it.messageId }
-        val fresh = page.filter { seen.add(it.messageId) }
+        val seen = shown.mapTo(HashSet()) { it.id }
+        val fresh = page.filter { seen.add(it.id) }
         return if (fresh.isEmpty()) shown else shown + fresh
     }
 }
@@ -210,6 +211,10 @@ interface ChatSearchSource {
     /** `getChatHistory` back from [fromMessageId] (0 for the newest), at most [limit] messages; only from disk when [onlyLocal]. */
     suspend fun history(fromMessageId: Long, limit: Int, onlyLocal: Boolean): ChatHistoryPage
 
+    /** [history] of [chatId], the group this chat was upgraded from; nothing where there is none to read. */
+    suspend fun olderHistory(chatId: Long, fromMessageId: Long, limit: Int, onlyLocal: Boolean): ChatHistoryPage =
+        ChatHistoryPage(emptyList(), 0, 0L)
+
     /** False when Telegram cannot be reached now. */
     suspend fun online(): Boolean
 
@@ -252,6 +257,8 @@ class ChatSearchRun(
     private val topicId: Int = 0,
     /** Waits out a flood wait; the tests pass virtual time. */
     private val wait: suspend (Long) -> Unit = { delay(it) },
+    /** The group this chat was upgraded from, when its videos are listed under it; 0 for none. */
+    private val older: Long = 0,
 ) {
     val query: String = ChatSearch.clean(typed)
 
@@ -261,12 +268,13 @@ class ChatSearchRun(
     private var linkFailure: Throwable? = null
 
     private var items: List<MediaItem> =
-        if (link != null) ChatSearch.byLink(known, chatId, link, topicId) else ChatSearch.local(known, chatId, query, topicId)
+        if (link != null) ChatSearch.byLink(known, chatId, link, topicId) else ChatSearch.local(known, chatId, query, topicId, older)
     private var how = ChatSearchHow.Local
     private var spelling = ""
     private var cursors = MediaCursors()
     private var serverDone = false
     private var scanFrom = 0L
+    private var scanningOlder = false
     private var scanned = 0
     private var scanDone = false
     private var floodWaited = false
@@ -433,7 +441,8 @@ class ChatSearchRun(
         // a single message, so a round counts what it read, with a couple of calls to spare.
         while (read < ChatSearch.SCAN_PAGES * ChatSearch.SCAN_PAGE && pages < ChatSearch.SCAN_PAGES + 2 && !scanDone) {
             val page = try {
-                source.history(scanFrom, ChatSearch.SCAN_PAGE, onlyLocal)
+                if (scanningOlder) source.olderHistory(older, scanFrom, ChatSearch.SCAN_PAGE, onlyLocal)
+                else source.history(scanFrom, ChatSearch.SCAN_PAGE, onlyLocal)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -449,10 +458,16 @@ class ChatSearchRun(
             val folded = AlbumPosts.fold(page.items + pendingAlbumVideos, albumPhotos)
             pendingAlbumVideos = folded.filter { it.albumId != 0L && it.albumPhotoFileId == 0 && !it.hasCover }
                 .sortedByDescending { it.messageId }.take(PENDING_ALBUM_VIDEOS)
-            found = ChatSearch.merge(found, ChatSearch.local(folded, chatId, query, topicId))
+            found = ChatSearch.merge(found, ChatSearch.local(folded, chatId, query, topicId, older))
             // An empty page, or one that does not move back, is the chat's start: never asked again.
             if (page.read <= 0 || page.next <= 0L || (scanFrom != 0L && page.next >= scanFrom)) {
-                scanDone = true
+                // The old group is read on from its newest once the chat itself has been.
+                if (!scanningOlder && older != 0L) {
+                    scanningOlder = true
+                    scanFrom = 0L
+                } else {
+                    scanDone = true
+                }
             } else {
                 scanFrom = page.next
             }
