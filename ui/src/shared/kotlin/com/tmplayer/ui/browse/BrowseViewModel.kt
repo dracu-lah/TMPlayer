@@ -676,7 +676,10 @@ class ChatListViewModel(
                 val wanted = limit + ChatRepository.CHAT_LIMIT
                 val only = wanted()
                 val sync = session.sync(wanted, current, only)
-                if (!session.isCurrent()) return@launch
+                if (!session.isCurrent()) {
+                    _paging.value = _paging.value.copy(loading = false)
+                    return@launch
+                }
                 Td.noteFailure(sync.failure)
                 if (sync.chats.size >= current.size) {
                     limit = wanted
@@ -1153,6 +1156,12 @@ class ChatListViewModel(
         job.invokeOnCompletion { cause ->
             if (loadJob !== job) return@invokeOnCompletion
             _refreshing.value = false
+            // A load that left early (no line, a client replaced) still ends the foot's spinner,
+            // and a list still short says why, so Try again stays.
+            val foot = _paging.value
+            if (cause == null && foot.loading) {
+                _paging.value = foot.copy(loading = false, failure = foot.failure ?: Failures.OFFLINE.takeIf { foot.partial })
+            }
             if (cause == null) viewModelScope.launch { readWhole(askedForAll) }
         }
     }
