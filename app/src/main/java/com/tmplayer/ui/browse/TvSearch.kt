@@ -877,7 +877,9 @@ internal fun TvSearchScreen(
         }
     }
     }
-    LibraryOverlays(library, { id -> briefs[id]?.title.orEmpty() }, onPlayVideo)
+    // Windows of their own: this page's column leaves no room for anything drawn after the row above.
+    TvLibraryChipSheet(library)
+    LibraryPick(library, { id -> briefs[id]?.title.orEmpty() }, onPlayVideo)
     // Where to watch (HX41), in the television's own panel: focus starts on Close, and the other
     // button is the honest way on: search the chats not added this once, else choose more chats,
     // or try again when TMDB could not be reached.

@@ -201,10 +201,16 @@ fun LazyListScope.libraryResultItems(view: LibraryView, columns: Int, onOpen: (M
 /** The chips' cards of choices and the pick card. Call it last in a box that fills the screen. */
 @Composable
 fun LibraryOverlays(view: LibraryView, chatName: (Long) -> String, onPlay: (MediaItem) -> Unit) {
+    LibraryChipPopover(view.result, view.browse.query, { view.browse.query = it }, view.browse.menu)
+    LibraryPick(view, chatName, onPlay)
+}
+
+/** The pick card alone, a window of its own: a television draws the chips' choices its own way. */
+@Composable
+fun LibraryPick(view: LibraryView, chatName: (Long) -> String, onPlay: (MediaItem) -> Unit) {
     val s = LocalStrings.current
     val browse = view.browse
     val scope = rememberCoroutineScope()
-    LibraryChipPopover(view.result, browse.query, { browse.query = it }, browse.menu)
     val picked = browse.pick ?: return
     val item = picked.item
     val allowed by ChatGate.allowed.collectAsState()

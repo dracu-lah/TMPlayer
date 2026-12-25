@@ -147,43 +147,79 @@ fun LibraryChips(
     }
 }
 
+/** One chip's choices, as its picker lists them: the popover here, the sheet on a television. */
+class LibraryChipChoices(
+    val title: String,
+    val choices: List<PopoverChoice<String>>,
+    /** The value in force. */
+    val selected: String,
+    /** Applies the value and closes the picker. */
+    val onPick: (String) -> Unit,
+)
+
+/** The open chip's choices, or null while no picker is open. */
+@Composable
+fun openLibraryChipChoices(result: LibraryResult, query: LibraryQuery, onQuery: (LibraryQuery) -> Unit, menu: LibraryChipMenu): LibraryChipChoices? =
+    menu.open?.let { libraryChipChoices(it, result, query, onQuery, menu) }
+
+@Composable
+private fun libraryChipChoices(
+    group: LibraryChipMenu.Group,
+    result: LibraryResult,
+    query: LibraryQuery,
+    onQuery: (LibraryQuery) -> Unit,
+    menu: LibraryChipMenu,
+): LibraryChipChoices {
+    val s = LocalStrings.current
+    // "" stands for "Any": the popover's values are never null.
+    val choices: List<PopoverChoice<String>> = remember(group, result, query, s) {
+        val any = PopoverChoice("", s.gridFilterAny)
+        when (group) {
+            LibraryChipMenu.Group.Length -> VideoFacets.Length.entries.map { PopoverChoice(it.name, videoLengthLabel(it, s)) }
+            LibraryChipMenu.Group.Language -> listOf(any) + result.languages.map { PopoverChoice(it, videoLanguageLabel(it, s)) }
+            LibraryChipMenu.Group.Year -> listOf(any) + result.years.map { PopoverChoice(it.toString(), it.toString()) }
+            LibraryChipMenu.Group.Genre -> listOf(any) + genreChoices(result) { genreName(it, s) }.map { PopoverChoice(it.bit.toString(), genreName(it, s)) }
+        }
+    }
+    return LibraryChipChoices(
+        title = when (group) {
+            LibraryChipMenu.Group.Length -> s.gridFilterLengthLabel
+            LibraryChipMenu.Group.Language -> s.gridFilterLanguageLabel
+            LibraryChipMenu.Group.Year -> s.gridSortYear
+            LibraryChipMenu.Group.Genre -> s.libraryGenre
+        },
+        choices = choices,
+        selected = when (group) {
+            LibraryChipMenu.Group.Length -> query.length.name
+            LibraryChipMenu.Group.Language -> query.language.orEmpty()
+            LibraryChipMenu.Group.Year -> query.year?.toString().orEmpty()
+            LibraryChipMenu.Group.Genre -> query.genre?.toString().orEmpty()
+        },
+        onPick = { picked ->
+            onQuery(
+                when (group) {
+                    LibraryChipMenu.Group.Length -> query.copy(length = VideoFacets.Length.entries.firstOrNull { it.name == picked } ?: VideoFacets.Length.Any)
+                    LibraryChipMenu.Group.Language -> query.copy(language = picked.ifEmpty { null })
+                    LibraryChipMenu.Group.Year -> query.copy(year = picked.toIntOrNull())
+                    LibraryChipMenu.Group.Genre -> query.copy(genre = picked.toIntOrNull())
+                },
+            )
+            menu.close()
+        },
+    )
+}
+
 /** The open chip's card of choices. Call it last in a box that fills the screen. */
 @Composable
 fun LibraryChipPopover(result: LibraryResult, query: LibraryQuery, onQuery: (LibraryQuery) -> Unit, menu: LibraryChipMenu) {
-    val s = LocalStrings.current
     LibraryChipMenu.Group.entries.forEach { group ->
-        val anchor = menu.anchors.getValue(group)
-        // "" stands for "Any": the popover's values are never null.
-        val choices: List<PopoverChoice<String>> = remember(group, result, query, s) {
-            val any = PopoverChoice("", s.gridFilterAny)
-            when (group) {
-                LibraryChipMenu.Group.Length -> VideoFacets.Length.entries.map { PopoverChoice(it.name, videoLengthLabel(it, s)) }
-                LibraryChipMenu.Group.Language -> listOf(any) + result.languages.map { PopoverChoice(it, videoLanguageLabel(it, s)) }
-                LibraryChipMenu.Group.Year -> listOf(any) + result.years.map { PopoverChoice(it.toString(), it.toString()) }
-                LibraryChipMenu.Group.Genre -> listOf(any) + genreChoices(result) { genreName(it, s) }.map { PopoverChoice(it.bit.toString(), genreName(it, s)) }
-            }
-        }
+        val picker = libraryChipChoices(group, result, query, onQuery, menu)
         ChoicePopover(
             open = menu.open == group,
-            anchor = anchor,
-            choices = choices,
-            selected = when (group) {
-                LibraryChipMenu.Group.Length -> query.length.name
-                LibraryChipMenu.Group.Language -> query.language.orEmpty()
-                LibraryChipMenu.Group.Year -> query.year?.toString().orEmpty()
-                LibraryChipMenu.Group.Genre -> query.genre?.toString().orEmpty()
-            },
-            onPick = { picked ->
-                onQuery(
-                    when (group) {
-                        LibraryChipMenu.Group.Length -> query.copy(length = VideoFacets.Length.entries.firstOrNull { it.name == picked } ?: VideoFacets.Length.Any)
-                        LibraryChipMenu.Group.Language -> query.copy(language = picked.ifEmpty { null })
-                        LibraryChipMenu.Group.Year -> query.copy(year = picked.toIntOrNull())
-                        LibraryChipMenu.Group.Genre -> query.copy(genre = picked.toIntOrNull())
-                    },
-                )
-                menu.close()
-            },
+            anchor = menu.anchors.getValue(group),
+            choices = picker.choices,
+            selected = picker.selected,
+            onPick = picker.onPick,
             onDismiss = menu::close,
             focusChosen = true,
         )
