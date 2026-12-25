@@ -122,13 +122,13 @@ class DetailSettleAndFactsTest {
             compose.onNodeWithTag(PLAY_PILL_TAG).fetchSemanticsNode().positionInRoot.y -
                 compose.onNodeWithTag(DETAIL_ART_LAYER_TAG, useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y
         val midDistance = distance()
-        assertTrue("words still unseen early on (${state.trailingProgress})", state.trailingProgress < 0.5f)
+        assertTrue("words still behind early on (${state.trailingProgress})", state.trailingProgress < state.openProgress)
 
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
 
         assertEquals(1f, state.trailingProgress, 0.001f)
-        assertEquals("laid out once", distance(), midDistance, 0.5f)
+        assertTrue("the words trail the art on the way up ($midDistance, ${distance()})", midDistance > distance() + 0.5f)
     }
 
     private fun leaveCard() {

@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.ComponentDialog
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -12,25 +13,30 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import com.tmplayer.data.FormFactor
+import com.tmplayer.data.HomeFeatured
 import com.tmplayer.data.MediaItem
+import com.tmplayer.data.SeriesShelf
 import com.tmplayer.i18n.L
 import com.tmplayer.ui.DrainMainLooperRule
 import com.tmplayer.ui.components.PressButton
 import com.tmplayer.ui.components.SLIDE_UP_PAGE_TAG
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.TMPlayerTheme
-import androidx.compose.material3.Text
-import androidx.compose.ui.unit.dp
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -45,7 +51,7 @@ import org.robolectric.shadows.ShadowDialog
 
 /**
  * Verifies the Android detail host's [SlideUpPage] integration (T3.26, T3.29): motion starts on
- * the first frame after opening on a phone with the page at its place, a closing page leaving the keys
+ * the first frame after opening on a phone with the sheet coming up from below, a closing page leaving the keys
  * to the app, Hold menu "Details" hands over in the same frame,
  * stacked "More like this" Back turns down without closing the window, dragging down at top >= 30%
  * closes while 10% springs back, and television stays at zero vertical slide offset.
@@ -93,7 +99,7 @@ class DetailSlideUpTest {
         )
 
     @Test
-    fun tapOpensDetailSheetAtItsPlaceOnTheFirstFrame() {
+    fun tapOpensDetailSheetRisingFromBelowOnTheFirstFrame() {
         val video = sampleItem()
         var opened by mutableStateOf(false)
         var imeHideCalls = 0
@@ -138,13 +144,80 @@ class DetailSlideUpTest {
         val windowHeight = sheetNode.size.height.toFloat()
         val firstFrameTop = sheetNode.boundsInRoot.top
         assertTrue("sheet height > 0, got $windowHeight", windowHeight > 0f)
-        assertEquals("laid out at its place at once", 0f, firstFrameTop, 1f)
+        assertTrue("first frame offset ($firstFrameTop) > 0", firstFrameTop > 0f)
+        assertTrue("first frame offset ($firstFrameTop) < 100% height ($windowHeight)", firstFrameTop < windowHeight)
 
         rule.mainClock.autoAdvance = true
         rule.waitForIdle()
 
         val settledTop = rule.onNodeWithTag(SLIDE_UP_PAGE_TAG).fetchSemanticsNode().boundsInRoot.top
         assertEquals(0f, settledTop, 1f)
+    }
+
+    @Test
+    fun aPressOnTheCarouselRisesTheSameSheetAndBackSendsItDown() {
+        val video = sampleItem()
+        val picks = HomeFeatured.pick(SeriesShelf.arrange(listOf(video)))
+        var opened by mutableStateOf(false)
+
+        rule.setContent {
+            TMPlayerTheme {
+                Box(Modifier.fillMaxSize()) {
+                    FeaturedCarousel(
+                        picks = picks,
+                        height = 480.dp,
+                        under = 0.dp,
+                        start = 16.dp,
+                        end = 16.dp,
+                        watch = SeriesWatch(point = { null }, finished = { false }),
+                        chatTitle = { "Archive" },
+                        active = false,
+                        onPlay = { _, _ -> },
+                        onDetails = { opened = true },
+                    )
+                    if (opened) {
+                        MediaDetailOpened(
+                            item = video,
+                            chatTitle = "Archive",
+                            watched = null,
+                            finished = false,
+                            onPlay = {},
+                            onSetWatched = {},
+                            onDownload = {},
+                            onDismiss = { opened = false },
+                        )
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+
+        rule.mainClock.autoAdvance = false
+        val body = SemanticsMatcher("the carousel's page") {
+            it.config.getOrNull(SemanticsActions.OnClick)?.label == L.detailOpenDetails
+        }
+        rule.onAllNodes(body).onFirst().performClick()
+        rule.mainClock.advanceTimeByFrame()
+        if (rule.onAllNodesWithTag(SLIDE_UP_PAGE_TAG).fetchSemanticsNodes().isEmpty()) {
+            rule.mainClock.advanceTimeByFrame()
+        }
+        fun sheet() = rule.onNodeWithTag(SLIDE_UP_PAGE_TAG).fetchSemanticsNode()
+        val height = sheet().size.height.toFloat()
+        val first = sheet().boundsInRoot.top
+        assertTrue("comes up from below ($first of $height)", first > 0f && first < height)
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertEquals(0f, sheet().boundsInRoot.top, 1f)
+
+        rule.mainClock.autoAdvance = false
+        val dialog = ShadowDialog.getLatestDialog() as ComponentDialog
+        rule.runOnUiThread { dialog.onBackPressedDispatcher.onBackPressed() }
+        repeat(6) { rule.mainClock.advanceTimeByFrame() }
+        val leaving = sheet().boundsInRoot.top
+        assertTrue("goes down ($leaving of $height)", leaving > 0f)
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertTrue(!opened)
     }
 
     @Test
@@ -336,7 +409,10 @@ class DetailSlideUpTest {
         }
         val handoverNode = rule.onNodeWithTag(SLIDE_UP_PAGE_TAG).fetchSemanticsNode()
         val firstFrameTop = handoverNode.boundsInRoot.top
-        assertEquals("dialog's first frame has the page at its place", 0f, firstFrameTop, 1f)
+        assertTrue(
+            "dialog's first frame already has sheet in motion ($firstFrameTop in 1..<${handoverNode.size.height})",
+            firstFrameTop > 0f && firstFrameTop < handoverNode.size.height.toFloat(),
+        )
 
         rule.mainClock.autoAdvance = true
         rule.waitForIdle()

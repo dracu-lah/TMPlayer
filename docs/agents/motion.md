@@ -17,7 +17,8 @@ no bounce. People notice where they are going, not the animation. Working exampl
    Long 300 ms. Nothing is longer.
 4. **Size picks the length:** a small thing Short, a part of the screen Medium, a whole page Long. Leaving
    takes the next shorter one.
-5. **Deeper grows, beside slides.** What opens grows out of what was pressed and goes back into it. Things
+5. **Deeper grows, beside slides.** What opens grows out of what was pressed and goes back into it (a
+   title page on a touch screen is the exception: a sheet, up from the bottom and back down). Things
    next to each other (tabs, seasons) pass sideways, in reading order, mirrored right to left.
 6. **It leaves the way it came,** the same path backwards.
 7. **One thing leads.** The picture or the window moves; words, dimming and colour follow from the same
@@ -64,7 +65,7 @@ frames.
 | `Small` | menu, tip, toast, chip, icon swap, a hover's buttons | 160 | 100 | same | grows from 0.9 at its owner's edge, and fades; an icon swaps in place from 0.6 |
 | `Part` | sheet, panel, dialog, player controls | 220 | 160 | 160 / 160 | comes from its edge; a dialog from 0.96 in the middle; controls 10 dp and a fade (TV: fade) |
 | `Beside` | tab to tab, season to season, carousel page | 220 | 220 | 160 / 160 | phone: whole width with the bar; elsewhere 24 dp and a fade; TV 48 dp; a carousel page is Long |
-| `Deeper` | card to page and back | 300 | 220 | 160 / 160 | a window opens from the pressed card's bounds; words follow at half way |
+| `Deeper` | card to page and back | 300 | 220 | 160 / 160 | a window opens from the pressed card's bounds; words follow at half way. Phone and tablet title pages: a sheet from the bottom |
 | `Room` | a row or line joins, leaves, moves | 220 | 160 | 160 / 100 | the others move up; it fades. TV: whole lines only, never cards |
 | `Step` | a television list or row steps | none | none | 160 | the jump is done first, the layer glides after (`Glide`) |
 | `LetGo` | after a finger | 220 | 220 | none | the spring, starting at the finger's speed |
@@ -101,6 +102,10 @@ frames.
 CSS names are `--<role>-in`, `--<role>-out`, `--settle`, all in `styles.css`: the television, Subtle and
 reduced motion set the same names. A transition, never `@keyframes`, on what opens and closes. `cubic-bezier(.24, .18, .16, .95)` is the
 spring within 2 per cent, so all three match, and old television browsers know it.
+
+**A title page on a phone or tablet** (user, 2026-12-25) is not a window: it rises its whole height from
+the bottom on `PageEnter`, words 50 ms behind, and leaves downwards on `PageExit` (200 ms). No card is
+used. Subtle fades, Off is at once.
 
 **Deeper, how.** The pressed part leaves its bounds in the window with `Origin` on the press down. The page is
 laid out whole once and clipped to a rounded rectangle that runs from those bounds to the full page; alpha

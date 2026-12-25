@@ -110,7 +110,35 @@ class SlideUpPageTest {
     }
 
     @Test
-    fun frameOneHasThePageLaidOutWholeAndGrowingFromTheCard() {
+    fun aTouchPageStartsBelowAndLeavesDownwardsEvenWithACardPressed() {
+        val stage = stage()
+        stage.openFromCard()
+        val state = checkNotNull(stage.state)
+        val height = state.sheetHeightPx.toFloat()
+        assertEquals("no window on a touch screen", null, state.windowCard())
+        assertEquals("the card is not kept for the next page or menu", null, Origin.take())
+        assertTrue("starts below (${pageTop()} of $height)", pageTop() > height * 0.5f)
+        advanceUntil("rises") { state.openProgress >= 0.999f }
+        compose.mainClock.advanceTimeBy(500L)
+        assertEquals(0f, pageTop(), 0.5f)
+
+        compose.runOnIdle { state.requestClose() }
+        var last = 0f
+        repeat(6) {
+            compose.mainClock.advanceTimeByFrame()
+            val top = state.currentTranslationY()
+            assertTrue("goes on down ($last to $top)", top >= last)
+            assertEquals("whole, not faded", 1f, state.currentSheetAlpha(0f), 0.001f)
+            last = top
+        }
+        assertTrue("on its way down ($last)", last > 0f)
+        advanceUntil("dismisses") { stage.dismissed == 1 }
+        assertEquals(height, state.currentTranslationY(), 0.5f)
+    }
+
+    @Test
+    fun frameOneHasTheTelevisionPageLaidOutWholeAndGrowingFromTheCard() {
+        Motion.television = true
         var open by mutableStateOf(false)
         var capturedState: SlideUpPageState? = null
         compose.setContent {
@@ -240,11 +268,13 @@ class SlideUpPageTest {
         stage.openFromCard()
         compose.mainClock.advanceTimeByFrame()
         compose.onNodeWithTag("button").performKeyInput { pressKey(Key.DirectionDown) }
-        assertEquals("focus is final while the page still grows", 1, stage.keys)
+        assertEquals("focus is final while the page still rises", 1, stage.keys)
+        // The sheet has to bring the button up past the bottom edge before a finger can reach it.
+        advanceUntil("the button is on screen") { checkNotNull(stage.state).openProgress >= 0.7f }
         assertTrue(checkNotNull(stage.state).openProgress < 1f)
         compose.onNodeWithTag("button").performClick()
         compose.mainClock.advanceTimeByFrame()
-        assertEquals("no click is lost while it grows", 1, stage.clicks)
+        assertEquals("no click is lost while it rises", 1, stage.clicks)
 
         compose.runOnIdle { checkNotNull(stage.state).requestClose() }
         compose.mainClock.advanceTimeByFrame()
@@ -266,7 +296,7 @@ class SlideUpPageTest {
             advanceUntil("closes to $share") { state.openProgress <= share }
 
             // Caught: it stands still under the finger.
-            compose.onNodeWithTag(SLIDE_UP_PAGE_TAG).performTouchInput { down(Offset(200f, 400f)) }
+            compose.onNodeWithTag(SLIDE_UP_PAGE_TAG).performTouchInput { down(Offset(200f, 100f)) }
             compose.mainClock.advanceTimeByFrame()
             val held = state.openProgress
             compose.mainClock.advanceTimeBy(100L)
@@ -275,7 +305,7 @@ class SlideUpPageTest {
 
             // Pushed back up: it opens again from where it was, with no jump.
             compose.onNodeWithTag(SLIDE_UP_PAGE_TAG).performTouchInput {
-                moveTo(Offset(200f, 280f), delayMillis = 100L)
+                moveTo(Offset(200f, -20f), delayMillis = 100L)
                 up()
             }
             compose.mainClock.advanceTimeByFrame()
@@ -286,7 +316,7 @@ class SlideUpPageTest {
             // Touched and let go without a push: it goes on closing.
             compose.runOnIdle { state.requestClose() }
             advanceUntil("closes to $share") { state.openProgress <= share }
-            compose.onNodeWithTag(SLIDE_UP_PAGE_TAG).performTouchInput { down(Offset(200f, 400f)); up() }
+            compose.onNodeWithTag(SLIDE_UP_PAGE_TAG).performTouchInput { down(Offset(200f, 100f)); up() }
             advanceUntil("dismisses") { stage.dismissed == dismissedBefore + 1 }
         }
     }
@@ -309,6 +339,7 @@ class SlideUpPageTest {
 
     @Test
     fun withTheCardGoneThePageOnlyFades() {
+        Motion.television = true
         var there = true
         val stage = stage()
         leaveCard { CARD.takeIf { there } }
@@ -327,6 +358,7 @@ class SlideUpPageTest {
 
     @Test
     fun rightToLeftTheWindowStillGrowsFromWhereTheCardIs() {
+        Motion.television = true
         val stage = stage(LayoutDirection.Rtl)
         val right = Rect(230f, 40f, 390f, 130f)
         leaveCard(right)
