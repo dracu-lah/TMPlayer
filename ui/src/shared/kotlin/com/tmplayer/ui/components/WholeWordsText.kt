@@ -61,7 +61,7 @@ internal fun breaksInsideAWord(layout: TextLayoutResult): Boolean {
 private fun spaced(c: Char): Boolean = c.isLetterOrDigit() && c.code < FIRST_UNSPACED
 
 /** The size of text where no theme names one. */
-private val DEFAULT_SIZE = 16.sp
+private val DEFAULT_SIZE = 16.sp // size-ok: the fallback for text no theme gives a size
 
 private const val FIRST_UNSPACED = 0x2E80
 private const val SMALLEST = 0.75f
