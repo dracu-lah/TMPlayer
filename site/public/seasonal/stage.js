@@ -132,6 +132,7 @@ window.tmStage = function (start) {
     played = false;
   }, true);
   window.addEventListener('resize', size, { passive: true });
+  window.addEventListener('scroll', s.wake, { passive: true });
   document.addEventListener('visibilitychange', s.wake);
   mq.addEventListener('change', function () { own.hidden = over.hidden = mq.matches; s.wake(); });
   size();
