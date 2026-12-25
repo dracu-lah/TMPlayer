@@ -15,7 +15,8 @@ import kotlin.math.exp
  * The start's numbers (SL-1): the logo's own slider is the loader. 0 is the knob at the left of the
  * bar, 1 at the right. Real steps of the start take it on, and once there is something to show it
  * fills while the ground fades. Nothing waits for any of it. The web's splash takes it to
- * [SPLASH_TO] in [SPLASH_MS] (startLoader.ts holds the same figures); Android's splash is still.
+ * [SPLASH_TO] in [SPLASH_MS] (startLoader.ts holds the same figures). Android's splash ends on the logo's own slider place
+ * ([StartArt.sliderFrom]), and its loader goes on from there.
  */
 object StartFill {
     const val SPLASH_TO = 0.15f
@@ -114,13 +115,15 @@ object StartLoader {
 
 /**
  * What only the host knows about its splash: the ground it was drawn on, the status bar's icons over
- * that ground, and whether a start with content in its first frame still shows the loader over it.
+ * that ground, where its slider stood (the start's loader never goes back from there), and whether a
+ * start with content in its first frame still shows the loader over it.
  * Null where there is no splash to go on from: the theme's own ground.
  */
 class StartArt(
     val ground: Color,
     val whileUp: @Composable () -> Unit = {},
     val fillOverContent: Boolean = true,
+    val sliderFrom: Float = 0f,
 )
 
 val LocalStartArt = staticCompositionLocalOf<StartArt?> { null }
