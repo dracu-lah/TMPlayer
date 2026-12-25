@@ -1,5 +1,6 @@
 package com.tmplayer.ui.lock
 
+import com.tmplayer.ui.components.wrongShake
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -153,6 +154,7 @@ private fun PasswordPanel(flow: ProfileFlow, id: String, title: String, error: S
                     modifier = Modifier
                         .padding(top = 16.dp)
                         .fillMaxWidth()
+                        .wrongShake(error)
                         .focusRequester(field)
                         .dpadLeavesFieldOnTv()
                         .onPreviewKeyEvent { event ->

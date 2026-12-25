@@ -7,7 +7,8 @@
 // out); Manage profiles does the same for a touch screen that has no long press. A PIN profile asks
 // its PIN every time it is opened here, and before its options; 'lock' (a minute hidden) cannot be
 // closed without choosing.
-import { createEffect, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
+import { createEffect, createSignal, For, onCleanup, onMount, Show, on } from 'solid-js'
+import { shake } from './motion'
 import { render } from 'solid-js/web'
 import { Add01Icon, Cancel01Icon, LockKeyholeIcon, Logout05Icon, UserGroupIcon, UserSwitchIcon } from '@hugeicons/core-free-icons'
 import * as B from './accountBook'
@@ -410,7 +411,9 @@ function RenameDialog(props: { name: string; onClose: () => void; onSave: (name:
 type PinReply = { error: string } | { locked: number } | null
 
 /** Four digits by the pad, the keyboard or the remote's number keys; the dots say how many, never which. */
-function PinDialog(props: { title: string; onPin: (pin: string) => Promise<PinReply>; lockedUntil: number; onClose: () => void; note?: string; entering?: boolean; hint?: string; onForgot?: () => void }) {
+function PinDialog(props: { title: string; onPin: (pin: string) => Promise<PinReply>; lockedUntil: number; onClose: () => void; note?: string; entering?: boolean; hint?: string; onForgot?: () => void; wrong?: boolean }) {
+    let dots: HTMLDivElement | undefined
+    onMount(() => props.wrong && dots && shake(dots))
     const d = useDialog(props.onClose)
     const [digits, setDigits] = createSignal('')
     const [error, setError] = createSignal<string | null>(null)
@@ -437,6 +440,7 @@ function PinDialog(props: { title: string; onPin: (pin: string) => Promise<PinRe
             const reply = await props.onPin(pin)
             if (reply && 'locked' in reply) setUntil(reply.locked)
             if (reply && 'error' in reply) setError(reply.error)
+            if (reply && dots) shake(dots)
         } finally {
             setBusy(false)
             setDigits('')
@@ -454,7 +458,7 @@ function PinDialog(props: { title: string; onPin: (pin: string) => Promise<PinRe
     return (
         <dialog class="confirm confirm-ask pin-dialog" ref={d.ref} aria-labelledby="pin-title" aria-describedby="pin-honest" onClose={d.close} onKeyDown={onKey}>
             <h2 id="pin-title">{props.title}</h2>
-            <div class="pin-dots" role="img" aria-label={t('accounts.pin_typed', { count: digits().length })}>
+            <div class="pin-dots" ref={dots} role="img" aria-label={t('accounts.pin_typed', { count: digits().length })}>
                 <For each={[0, 1, 2, 3]}>{(i) => <span classList={{ filled: digits().length > i }} />}</For>
             </div>
             <p class="pin-line" classList={{ error: !!line() }} role="status" aria-live="polite">
@@ -494,6 +498,7 @@ function NewPinDialog(props: { name: string; onPin: (pin: string) => void; onClo
                 <PinDialog
                     title={phase === 'one' ? t('accounts.pin_new', { name: props.name }) : t('accounts.pin_repeat')}
                     note={phase === 'one' ? note() : undefined}
+                    wrong={phase === 'one' && !!note()}
                     hint={phase === 'one' ? t('accounts.reset_note') : undefined}
                     lockedUntil={0}
                     onClose={props.onClose}
@@ -635,7 +640,7 @@ function ResetDialog(props: {
                 <Show when={form()}>
                     <p class="muted" id="pin-reset-body">{t('accounts.reset_body')}</p>
                     <PasswordField value={props.password} onInput={props.onInput} shown={props.shown} onToggle={props.onToggle} held={props.step === 'checking'} autocomplete="new-password" ref={(el) => (field = el)} />
-                    <p class="error" role="alert">{props.error}</p>
+                    <p class="error" role="alert" ref={(p) => createEffect(on(() => props.error, (error) => error && queueMicrotask(() => p.previousElementSibling && shake(p.previousElementSibling)), { defer: true }))}>{props.error}</p>
                 </Show>
                 <div class="confirm-buttons">
                     <Show when={!dead()}>

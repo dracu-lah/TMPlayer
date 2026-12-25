@@ -1,5 +1,6 @@
 package com.tmplayer.ui.auth
 
+import com.tmplayer.ui.components.wrongShake
 import com.tmplayer.data.runCatchingInterruptible
 import com.tmplayer.i18n.L
 import com.tmplayer.ui.i18n.LocalStrings
@@ -1653,7 +1654,7 @@ internal fun LoginForm(
             trailing = if (touch) trailing else null,
             isError = error != null,
             enabled = enabled,
-            modifier = Modifier.fillMaxWidth().focusRequester(focus),
+            modifier = Modifier.fillMaxWidth().wrongShake(error).focusRequester(focus),
         )
         below()
 

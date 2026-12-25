@@ -37,6 +37,12 @@ export function arrive(el: Element, from: Keyframe, role: string) {
     el.animate([subtleMotion() ? { opacity: 0 } : { opacity: 0, ...from }, { opacity: 1, translate: '0 0', scale: '1' }], { duration: roleMs(role), easing: settle() })
 }
 
+/** One light shake for a wrong PIN, code or password. Nothing at Subtle, Off or under reduced motion. */
+export function shake(el: Element) {
+    if (reducedMotion() || subtleMotion() || typeof el.animate !== 'function') return
+    el.animate([{ translate: '0' }, { translate: '-10px' }, { translate: '7px' }, { translate: '-3px' }, { translate: '0' }], { duration: roleMs('deeper-in'), easing: settle() })
+}
+
 /** `Motion.Role`'s spring: critically damped, stiffness 911 (a 220 ms settle). */
 const OMEGA = Math.sqrt(911)
 

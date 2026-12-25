@@ -539,7 +539,7 @@ export function SignIn() {
                                 </Show>
                                 <button class="primary" disabled={busy() || !codeText().trim() || !!waitLeft()}>{sendWords(t('login.sign_in'), t('login.signing_in'))}</button>
                             </form>
-                            <Problem error={error()} />
+                            <Problem error={error()} typed />
                             <Show
                                 when={canResend(sent())}
                                 fallback={<p class="muted small resend-none" role="status">{t('login.resend_none')}</p>}
@@ -582,7 +582,7 @@ export function SignIn() {
                                 </Show>
                                 <button class="primary" disabled={busy() || !password() || !!waitLeft()}>{sendWords(t('login.sign_in'), t('login.signing_in'))}</button>
                             </form>
-                            <Problem error={error()} />
+                            <Problem error={error()} typed />
                             <button class="link" onClick={startOver}>{t('login.start_over')}</button>
                         </>
                     )}

@@ -781,6 +781,8 @@ class MainActivity : FragmentActivity() {
      */
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
         if (SearchKeyGuard.swallows(keyCode)) return true
+        // An arrow no screen took: the focused card gives way a little (IX-1). Not consumed.
+        com.tmplayer.ui.components.RowEnd.onUnhandled(keyCode, event.repeatCount)
         if (keyCode == android.view.KeyEvent.KEYCODE_ESCAPE && !FormFactor.isTv(this)) {
             event.startTracking()
             return true

@@ -128,6 +128,7 @@ Use the part; a screen writes no motion of its own.
 | `joinMotion`, `Reveal`, `NavGroupHeading`, `animateItem` | `Room` |
 | `StepList`, `glideJumps`, `Glide` | `Step` |
 | sheet and page drags, `pushAway` (player side panels), player swipes, mini player | follow, then `LetGo` |
+| `Modifier.wrongShake`, web `shake()`: a wrong PIN, code or password, once. `holdable` and `RowEnd`: held OK fills a bar, an arrow past a row's end pushes 6 dp. All Full only, drawn only, no key changes | own (`Motion.Loops`) |
 | `fadingFill`, `FadeOver`, `Crossfade` of art, scrims, tint, `fromSkeleton` | `Fade` |
 
 A leaving window (`FloatingWindow`, the television's account sheet) is faded by Android itself
