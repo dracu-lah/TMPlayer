@@ -282,6 +282,8 @@ class ChatSearchRun(
     private var scanned = 0
     private var scanDone = false
     private var floodWaited = false
+    /** Telegram asked for a wait, short or long: nothing extra is asked of it after that. */
+    private var flooded = false
 
     /** The albums' photos met while reading the history, and the albumed videos still waiting for theirs. */
     private val albumPhotos = HashMap<Long, AlbumPhoto>()
@@ -385,6 +387,7 @@ class ChatSearchRun(
             for (other in release) {
                 var from = MediaCursors()
                 for (read in 1..ChatSearch.RELEASE_PAGES) {
+                    if (flooded) break
                     val extra = ask(other, from) ?: break
                     more = ChatSearch.merge(more, extra.items)
                     if (extra.endReached) break
@@ -429,6 +432,7 @@ class ChatSearchRun(
             } catch (e: Exception) {
                 lastFailure = e
                 val seconds = Failures.floodWaitSeconds(e.message)
+                if (seconds != null) flooded = true
                 if (seconds != null && seconds in 1..ChatSearch.MAX_FLOOD_WAIT_S && !floodWaited) {
                     floodWaited = true
                     wait(seconds * 1_000L)
