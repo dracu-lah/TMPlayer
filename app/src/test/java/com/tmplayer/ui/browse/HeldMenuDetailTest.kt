@@ -1,0 +1,87 @@
+package com.tmplayer.ui.browse
+
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import com.tmplayer.data.DetailAction
+import com.tmplayer.data.FormFactor
+import com.tmplayer.data.MediaItem
+import com.tmplayer.i18n.L
+import com.tmplayer.online.OnlineMetadata
+import com.tmplayer.ui.DrainMainLooperRule
+import com.tmplayer.ui.theme.Motion
+import com.tmplayer.ui.theme.TMPlayerTheme
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** A phone's held menu is one line a row; a figure or a state stays. A television's keeps every sentence. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w360dp-h640dp-port-xhdpi")
+class HeldMenuDetailTest {
+
+    @get:Rule(order = 0)
+    val drain = DrainMainLooperRule()
+
+    @get:Rule(order = 1)
+    val rule = createAndroidComposeRule<ComponentActivity>()
+
+    @Before
+    fun phone() {
+        FormFactor.override(false)
+        Motion.reduced = true
+        OnlineMetadata.current = null
+    }
+
+    @After
+    fun tearDown() {
+        Motion.reduced = false
+    }
+
+    @Test
+    fun `on touch only the room left and a download's state stay`() {
+        assertNull(heldDetail(DetailAction.Play, "words", touch = true, free = "4 GB free"))
+        assertNull(heldDetail(DetailAction.StartOver, "words", touch = true, free = null))
+        assertEquals("4 GB free", heldDetail(DetailAction.Download, "words  ·  4 GB free", touch = true, free = "4 GB free"))
+        assertNull(heldDetail(DetailAction.Download, "words", touch = true, free = null))
+        assertEquals("No Wi-Fi", heldDetail(DetailAction.CancelDownload, "No Wi-Fi", touch = true, free = null))
+        assertEquals("words", heldDetail(DetailAction.Play, "words", touch = false, free = null))
+    }
+
+    private fun menu(font: Float) {
+        RuntimeEnvironment.setFontScale(font)
+        val item = MediaItem(
+            chatId = 7, messageId = 1, fileId = 1, title = "Harbour.2024.1080p.mkv", sizeBytes = 8L * 1024 * 1024, durationSec = 3_000,
+            mimeType = "video/mp4", thumbnailFileId = 0, miniThumbnail = null, date = 0,
+        )
+        rule.setContent {
+            TMPlayerTheme {
+                MediaDetailOpened(
+                    item = item, chatTitle = "Travel clips", watched = null, finished = false,
+                    onPlay = {}, onSetWatched = {}, onDownload = {}, onDismiss = {}, onOpenDetails = {}, asMenu = true,
+                )
+            }
+        }
+        rule.waitForIdle()
+        rule.onNodeWithText(L.commonPlay).assertIsDisplayed()
+        rule.onNodeWithText(L.detailOpenDetails).assertExists()
+        rule.onNodeWithText(L.detailOpenDetailsDetail).assertDoesNotExist()
+        rule.onNodeWithText(L.gridMarkWatchedDetail).assertDoesNotExist()
+    }
+
+    @Test
+    fun `the phone menu is short`() = menu(1f)
+
+    @Test
+    fun `the phone menu is short at twice the text size`() = menu(2f)
+}

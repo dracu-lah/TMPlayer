@@ -532,7 +532,7 @@ focusConfirm = true,
     }
 
     if (asMenu) {
-        HoldMenu(item, chatTitle, watched, rows, onDismiss, onOpenDetails, pageLines)
+        HoldMenu(item, chatTitle, watched, rows, onDismiss, onOpenDetails, pageLines, free)
     } else {
         val bookmarkStore = remember(context) { BookmarkStore(context) }
         val bookmarks by remember(item.chatId, item.messageId) { bookmarkStore.bookmarks(item.chatId, item.messageId) }
@@ -561,6 +561,18 @@ internal class PageLines(
 )
 
 /**
+ * The second line of a held menu's row. A remote's menu says what every press does. On a touch
+ * screen the list is one line a row, keeping only a figure or a state: the room left for a
+ * download, and where a queued one stands.
+ */
+internal fun heldDetail(action: DetailAction, detail: String?, touch: Boolean, free: String?): String? = when {
+    !touch -> detail
+    action == DetailAction.Download || action == DetailAction.SaveToDownloads -> free
+    action == DetailAction.CancelDownload -> detail
+    else -> null
+}
+
+/**
  * The hold menu: what the file is in one line under its name (length, size, picture, codec and
  * chat), then the same lines on every page in the order [DetailActions.heldMenu] gives them, with
  * Details right under the way to play and the page's Remove after the download line.
@@ -574,7 +586,9 @@ private fun HoldMenu(
     onDismiss: () -> Unit,
     onOpenDetails: (() -> Unit)?,
     pageLines: PageLines?,
+    free: String?,
 ) {
+    val touch = isTouch()
     val s = LocalStrings.current
     val facts = remember(item.id) { MediaFacts.of(item) }
     val subtitle = listOfNotNull(
@@ -585,14 +599,14 @@ private fun HoldMenu(
         chatTitle.ifBlank { null },
     ).joinToString(DOT_SEPARATOR).ifBlank { null }
     val details = onOpenDetails?.let { open ->
-        MenuAction(s.detailOpenDetails, TmIcons.Info, s.detailOpenDetailsDetail) { open(); onDismiss() }
+        MenuAction(s.detailOpenDetails, TmIcons.Info, s.detailOpenDetailsDetail.takeUnless { touch }) { open(); onDismiss() }
     }
     val shown = rows.filter { pageLines == null || it.action !in pageLines.drop }
     val menu = DetailActions.heldMenu(shown.map { it.action }, own = listOfNotNull(details, pageLines).size)
     fun line(action: DetailAction): MenuAction {
         val row = shown.first { it.action == action }
         val label = if (action == DetailAction.SelectVideos) s.browseSelect else row.label
-        return MenuAction(label, row.icon, row.detail, row.destructive, row.onSelect)
+        return MenuAction(label, row.icon, heldDetail(action, row.detail, touch, free), row.destructive, row.onSelect)
     }
     var more by remember { mutableStateOf(false) }
     val main = menu.main.map(::line).toMutableList()
