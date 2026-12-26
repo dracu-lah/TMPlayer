@@ -192,6 +192,38 @@ fun resultFacts(group: ResultGroup): String {
 }
 
 /**
+ * The idle search's card (a show, a film or a recently added video): the picture the viewer chose
+ * or the match's, as every other title card draws it, else the video's own frame. [showOnly] reads
+ * the show's match rather than one episode's.
+ */
+@Composable
+fun SearchBrowseCard(
+    item: MediaItem,
+    title: String,
+    onClick: () -> Unit,
+    width: Dp,
+    showOnly: Boolean = false,
+    kindChip: String? = null,
+    copies: Int = 1,
+    progress: Float = 0f,
+) {
+    val meta = rememberMetaState(item, showOnly).value
+    val own = rememberOwnPosterUrl(item)
+    WideTitleCard(
+        title = title,
+        onClick = onClick,
+        width = width,
+        cover = rememberCover(item),
+        backdropUrl = own ?: meta?.backdropUrl ?: meta?.posterUrl,
+        video = item,
+        meta = meta,
+        kindChip = kindChip,
+        copies = copies,
+        progress = progress,
+    )
+}
+
+/**
  * 16:9 top result card on a strong title match (T3.49): [WideTitleCard] with kind chip, concise
  * facts, copies line with avatar stack, and a Play button inside; tap opens detail. Unmatched
  * items use their own video frame and [com.tmplayer.ui.components.TitleMark] via [WideTitleCard].
