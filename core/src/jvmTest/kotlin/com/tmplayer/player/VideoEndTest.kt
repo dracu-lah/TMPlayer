@@ -139,4 +139,120 @@ class VideoEndTest {
         assertTrue("file=unknown/" in line && "/unknown/unknown/unknown parts=unknown" in line, line)
         assertTrue("rate=unknown" in line && "@" !in line && "://" !in line, line)
     }
+
+    /** Every video buffers as it opens: that is not a slow line. */
+    @Test
+    fun slowOpeningThenCleanOrDroppingPlayIsNotTheLine() {
+        val clean = run()
+        clean.waitBegan(0, 0)
+        clean.waitEnded(9_000, 8_900)
+        clean.picture(9_100)
+        clean.reading(90_000, 0, 0, 30_000, 0)
+        assertEnd(clean, 100_000, EndOutcome.Played, EndCause.None)
+
+        val dropping = run()
+        dropping.waitBegan(0, 0)
+        dropping.waitEnded(3_000, 2_900)
+        dropping.picture(3_100)
+        dropping.reading(60_000, 400, 0, 30_000, 0)
+        assertEnd(dropping, 70_000, EndOutcome.Played, EndCause.DecoderSlow)
+    }
+
+    @Test
+    fun aPressAndBackIsNothing() {
+        val run = run()
+        run.waitBegan(100, 0)
+        run.waitEnded(1_900, 1_800)
+        assertEnd(run, 2_000, EndOutcome.LeftEarly, EndCause.None)
+    }
+
+    @Test
+    fun framesAndDropsNobodyCountedStayUnknown() {
+        val run = run()
+        run.aheadMs = 12_000
+        run.failed(EndFailure.Stuck, 20_000)
+        assertEnd(run, 20_000, EndOutcome.NeverStarted, EndCause.Unknown)
+
+        val played = run()
+        played.picture(1_000)
+        played.reading(70_000, null, null, 30_000, 0)
+        assertTrue("dropped=unknown" in played.end(80_000)!!)
+
+        val unmeasured = run()
+        unmeasured.picture(1_000)
+        assertEnd(unmeasured, 80_000, EndOutcome.Played, EndCause.Unknown)
+
+        val wait = run()
+        wait.picture(1_000)
+        wait.waitBegan(2_000, 100)
+        assertTrue("drops=unknown" in wait.waitEnded(5_000, 2_900)!!)
+    }
+
+    @Test
+    fun aCastIsNotAVideoThatDidNotStart() {
+        val run = run()
+        run.elsewhere = "cast"
+        assertEnd(run, 600_000, EndOutcome.LeftEarly, EndCause.None)
+        assertTrue("on=cast" in run.end(600_000)!!)
+    }
+
+    @Test
+    fun anUnrecognisedHeadIsNotANonVideoAndTheSoundHasItsOwnCause() {
+        val run = run()
+        run.head = VideoRun.headWord(byteArrayOf(0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0))
+        run.failed(EndFailure.NoExtractor, 1_000)
+        assertEnd(run, 2_000, EndOutcome.NeverStarted, EndCause.Unknown)
+
+        val sound = run()
+        sound.failed(EndFailure.Sound, 1_000)
+        assertEnd(sound, 2_000, EndOutcome.NeverStarted, EndCause.SoundError)
+    }
+
+    @Test
+    fun noPieceOfAFileNameIsWritten() {
+        fun line(name: String, container: String = "mkv") = run().also {
+            it.ending = VideoRun.endingOf(name)
+            it.container = container
+            it.codec = "Paris"
+        }.end(1_000)!!
+        for (name in listOf("Show.S01.Paris", "Apollo.13", "Invented.2019", "a.b.kiran")) {
+            val line = line(name, container = "Paris")
+            assertTrue("ending=other" in line && "file=other/other/" in line, line)
+            assertTrue("aris" !in line && "kiran" !in line && "2019" !in line, line)
+        }
+        for (name in listOf("x.mkv", "x.zip.001", "x.z01", "x.r00")) {
+            assertTrue("ending=other" !in line(name), name)
+        }
+    }
+
+    @Test
+    fun aSeekWithNoWaitDoesNotTakeTheNextStall() {
+        val run = run()
+        run.picture(1_000)
+        run.seeked()
+        run.settled()
+        run.waitBegan(5_000, 0)
+        assertTrue("at=playing" in run.waitEnded(9_000, 3_800)!!)
+    }
+
+    @Test
+    fun aDecoderOrFileSwitchForgetsWhatWasSaidBefore() {
+        val run = run()
+        run.facts(mapOf("fmt.size" to "3840x2160", "dec.name" to "c2.android.hevc.decoder", "cnt.rendered" to "0"))
+        run.newDecoder()
+        assertTrue("/3840x2160/unknown parts=unknown decoder=unknown unknown" in run.soFar(1_000, null)!!)
+        run.newFile()
+        assertTrue("file=unknown/unknown/unknown/unknown/unknown" in run.end(2_000)!!)
+    }
+
+    @Test
+    fun theLineSoFarLeavesTheRunGoingAndCountsTheWaitInHand() {
+        val run = run()
+        run.waitBegan(0, 0)
+        run.shown("playerStalledTitle", 12_000)
+        val soFar = run.soFar(12_000, 11_000)!!
+        assertTrue(soFar.startsWith("Video so far: outcome=never-started cause=line-waiting"), soFar)
+        assertTrue(run.end(20_000)!!.startsWith("Video end:"))
+        assertNull(run.soFar(21_000, null))
+    }
 }

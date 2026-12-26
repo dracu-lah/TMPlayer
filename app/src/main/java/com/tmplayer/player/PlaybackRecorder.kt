@@ -171,6 +171,7 @@ class PlaybackRecorder(
             }
         }
         writer = thread
+        run?.newDecoder()
         val _ = runCatching { thread.execute { file.startSession(started) } }
         val _ = runCatching { exo.addAnalyticsListener(listener) }
         // The device, the screen and how the last run ended: once per session, off the main thread.
@@ -294,13 +295,10 @@ class PlaybackRecorder(
         }
         val from = video.waitingSince ?: return
         describe(video)
+        // A wait in the middle of play is a rebuffer; a seek's or the opening's is not one.
+        if (video.waitAt == WaitAt.Playing) rebuffers++
         val line = video.waitEnded(now, TdReadCounters.waitedWithin(from, now))
         line?.let { Logger.i(VideoRun.LOG_TAG, it) }
-    }
-
-    /** A wait that was a rebuffer is counted into the trace; a seek's or the opening's is not one. */
-    fun rebuffered() {
-        rebuffers++
     }
 
     fun ready() {
@@ -336,7 +334,26 @@ class PlaybackRecorder(
     /** The sheet on screen says [key], a catalog key: logged, so a report says what the person saw. */
     fun shown(key: String) {
         Logger.i(VideoRun.LOG_TAG, "Shown: $key")
-        run?.shown(key, elapsedClock())
+        val video = run ?: return
+        val now = elapsedClock()
+        video.shown(key, now)
+        // Send logs is on the sheet and the end line is only written on leaving, so it is said now too.
+        runCatching {
+            noteCounters()
+            describe(video)
+            val readWait = video.waitingSince?.let { TdReadCounters.waitedWithin(it, now) }
+            video.soFar(now, readWait)?.let { Logger.i(VideoRun.LOG_TAG, it) }
+        }
+    }
+
+    /** It went to another screen or app: `cast` or `external`. */
+    fun elsewhere(where: String) {
+        run?.elsewhere = where
+    }
+
+    /** Another file takes this video's place. */
+    fun newFile() {
+        run?.newFile()
     }
 
     fun finished() {

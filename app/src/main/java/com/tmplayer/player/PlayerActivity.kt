@@ -1950,7 +1950,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             video.sizeBytes = fileSizeBytes
             if (durationSec > 0) video.needBps = fileSizeBytes / durationSec
         }
-        video.parts = if (joinedSource != null) pieces.size.takeIf { it > 0 } else video.parts ?: 1
+        // Before a picture or a list of pieces, how many parts there are is not known.
+        video.parts = pieces.size.takeIf { it > 1 || joinedSource != null && it > 0 } ?: video.parts ?: 1.takeIf { video.pictureSeen }
         video.head = com.tmplayer.player.TdReadCounters.headOf(fileId) ?: video.head
         video.ending = com.tmplayer.player.VideoRun.endingOf(mediaFileName)
     }
@@ -2289,9 +2290,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     /** Playback has been ready once, so the resume offer has a picture to sit over. */
     private var firstFrameReady = false
-
-    /** Waiting now in the middle of play, not for a seek: a rebuffer once it ends. */
-    private var rebufferMarked = false
 
     /** The first video frame of this video is on the screen ([Player.Listener.onRenderedFirstFrame]). */
     private var pictureShown = false
@@ -2865,6 +2863,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             reportWatching()
             steadyRate()
             if (casting) {
+                traceRecorder.elsewhere("cast")
                 hideStatus()
                 controls?.hideNow()
                 // The Cast framework's own session is the one the lock screen, the notification
@@ -3183,6 +3182,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 if (hasMessage() && !runCatchingCancellable { Td.fileIdFits(fileId, fileSizeBytes) }.getOrDefault(true)) {
                     runCatchingCancellable { Td.refreshMedia(chatId, messageId) }.getOrNull()?.let { fresh ->
                         fileId = fresh.fileId
+                        traceRecorder.newFile()
                         fileSizeBytes = fresh.sizeBytes
                     }
                 }
@@ -4208,6 +4208,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             } else {
                 // This player is never ready here, so why the chosen external player was not used is
                 // said now; a system toast, as the cast screen covers the player's own lines.
+                traceRecorder.elsewhere("cast")
                 ExternalPlayRouter.takeNote(chatId, messageId)?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
             }
         }
@@ -4954,6 +4955,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         uploadFileId = fileId
         uploadSizeBytes = fileSizeBytes
         fileId = chosen.fileId
+        traceRecorder.newFile()
         if (chosen.sizeBytes > 0) fileSizeBytes = chosen.sizeBytes
         playingQuality = chosen.height
         refreshCopyChip()
@@ -6986,13 +6988,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
         override fun onPlaybackStateChanged(state: Int) {
             noteWaitingForPicture()
-            val waiting = state == Player.STATE_BUFFERING
-            if (!waiting && firstFrameReady && rebufferMarked) traceRecorder.rebuffered()
-            rebufferMarked = waiting && firstFrameReady && seekStartedAt == 0L
-            traceRecorder.buffering(waiting, player?.let { it.bufferedPosition - it.currentPosition })
+            traceRecorder.buffering(state == Player.STATE_BUFFERING, player?.let { it.bufferedPosition - it.currentPosition })
             if (state == Player.STATE_READY) traceRecorder.ready()
-            // libVLC does not say when its picture is up: ready is as near as it gets.
-            if (state == Player.STATE_READY && sideEngine != null) traceRecorder.frameShown()
             if (state == Player.STATE_ENDED) traceRecorder.finished()
             // Waiting for the stream between two samples is not slow decoding (HX37).
             if (state == Player.STATE_BUFFERING) watch.interrupted()
@@ -7241,6 +7238,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 }
             error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED -> com.tmplayer.player.EndFailure.NoExtractor
             error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED -> com.tmplayer.player.EndFailure.Malformed
+            error.errorCodeName.contains("AUDIO_TRACK") -> com.tmplayer.player.EndFailure.Sound
             error.errorCodeName.contains("DECOD") -> com.tmplayer.player.EndFailure.Decoder
             else -> com.tmplayer.player.EndFailure.Other
         }
@@ -7487,6 +7485,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 return@launch
             }
             fileId = fresh.fileId
+            traceRecorder.newFile()
             holdFile(fileId)
             fileSizeBytes = fresh.sizeBytes
             // Low storage mode and "Save mobile data" were granted to the old id, which nothing
@@ -13167,7 +13166,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 }
             }.getOrElse { ExternalPlayer.Handoff.Refused(L.playerHandoffRefused) }
             when (outcome) {
-                is ExternalPlayer.Handoff.Started -> outcome.caution?.let(::showGestureFeedback)
+                is ExternalPlayer.Handoff.Started -> {
+                    traceRecorder.elsewhere("external")
+                    outcome.caution?.let(::showGestureFeedback)
+                }
                 ExternalPlayer.Handoff.NothingOnDisk ->
                     showGestureFeedback(L.playerHandoffNothingOnDisk)
                 is ExternalPlayer.Handoff.Refused -> showGestureFeedback(outcome.reason)

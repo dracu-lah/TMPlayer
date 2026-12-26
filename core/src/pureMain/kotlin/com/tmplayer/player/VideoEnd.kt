@@ -42,6 +42,7 @@ enum class EndCause(val word: String) {
     NotAVideo("not-a-video"),
     ContainerBroken("container-broken"),
     RenderLate("render-late"),
+    SoundError("sound-error"),
     Memory("memory"),
     None("none"),
     /** Something went wrong and the facts do not say what. */
@@ -51,6 +52,8 @@ enum class EndCause(val word: String) {
 /** What a player said went wrong, before [VideoRun] weighs it against what it counted. */
 enum class EndFailure {
     Decoder,
+    /** The sound output would not open or take the sound. */
+    Sound,
     /** Nothing could read the container: the first bytes ([VideoRun.head]) say why. */
     NoExtractor,
     Malformed,
@@ -151,12 +154,11 @@ class VideoRun(private val startedAtMs: Long) {
     /** The name's ending alone, `mkv` or `001`, never the name. */
     var ending: String? = null
     var finished = false
-    /** False when the player cannot say whether a picture came up. */
-    var countsPicture = true
-
+    /** Where else it went, `cast` or `external`: no picture here then says nothing went wrong. */
+    var elsewhere: String? = null
     private var firstPictureMs: Long? = null
     private var playedMs: Long? = null
-    private var droppedFrames = 0L
+    private var droppedFrames: Long? = null
     private var hops = 0
     private var shown: String? = null
     private var failure: EndFailure? = null
@@ -170,7 +172,7 @@ class VideoRun(private val startedAtMs: Long) {
     private var waitLines = 0
     private val count = IntArray(WaitCause.entries.size)
     private val spent = LongArray(WaitCause.entries.size)
-    /** Data and decoder waits before the first picture, which the totals leave out. */
+    /** Data waits before the first picture, which the totals leave out. */
     private var openingDataMs = 0L
 
     val pictureSeen: Boolean get() = firstPictureMs != null
@@ -202,6 +204,37 @@ class VideoRun(private val startedAtMs: Long) {
 
     val waitingSince: Long? get() = waitStartedAt
 
+    /** What the wait going on (or the last one) began as. */
+    val waitAt: WaitAt get() = waitingAt
+
+    /** Playing or polled without waiting: a seek that needed no wait is over. */
+    fun settled() {
+        seeked = false
+    }
+
+    /** Another player or decoder takes over: what the one before said of itself is gone. */
+    fun newDecoder() {
+        decoder = null
+        hardware = null
+        frames = null
+    }
+
+    /** Another file plays in this video's place (another version, a fresh id). */
+    fun newFile() {
+        newDecoder()
+        container = null
+        codec = null
+        bitDepth = null
+        width = null
+        height = null
+        fps = null
+        sizeBytes = null
+        needBps = null
+        head = null
+        ending = null
+        aheadMs = null
+    }
+
     /** The wait is over; answers its line when it was long enough to write. */
     fun waitEnded(nowMs: Long, readWaitMs: Long?): String? {
         val from = waitStartedAt ?: return null
@@ -212,7 +245,7 @@ class VideoRun(private val startedAtMs: Long) {
         return note(
             Wait(
                 at = waitingAt, forMs = forMs, bufferedMs = waitBuffered, readWaitMs = readWaitMs?.coerceAtMost(forMs),
-                line = line, rateBps = rateBps, needBps = needBps, drops = 0, hardware = hardware, moving = false,
+                line = line, rateBps = rateBps, needBps = needBps, hardware = hardware, moving = false,
             ),
         )
     }
@@ -221,12 +254,13 @@ class VideoRun(private val startedAtMs: Long) {
      * A reading of [intervalMs] of play: frames dropped and underruns in it. A heavy drop with a fed
      * buffer and a quiet reader is a decoder wait, a sound underrun with the clock moving a render one.
      */
-    fun reading(intervalMs: Long, dropped: Int, underruns: Int, bufferedMs: Long?, readWaitMs: Long?): String? {
+    fun reading(intervalMs: Long, dropped: Int?, underruns: Int?, bufferedMs: Long?, readWaitMs: Long?): String? {
         if (intervalMs <= 0) return null
+        settled()
         playedMs = (playedMs ?: 0L) + intervalMs
-        droppedFrames += dropped.coerceAtLeast(0)
+        dropped?.let { droppedFrames = (droppedFrames ?: 0L) + it.coerceAtLeast(0) }
         bufferedMs?.let { aheadMs = it }
-        if (dropped < StutterVerdict.MIN_DROPPED_FRAMES && underruns <= 0) return null
+        if ((dropped ?: 0) < StutterVerdict.MIN_DROPPED_FRAMES && (underruns ?: 0) <= 0) return null
         val wait = Wait(
             at = WaitAt.Playing, forMs = intervalMs, bufferedMs = bufferedMs, readWaitMs = readWaitMs, line = line,
             rateBps = rateBps, needBps = needBps, drops = dropped, underruns = underruns, hardware = hardware, moving = true,
@@ -284,6 +318,8 @@ class VideoRun(private val startedAtMs: Long) {
             }
         }
         facts["dec.name"]?.takeIf { it.isNotBlank() }?.let {
+            // The counters were the decoder's before.
+            if (decoder != null && decoder != it) frames = null
             decoder = it
             hardware = !DecoderNames.isSoftware(it)
         }
@@ -291,14 +327,14 @@ class VideoRun(private val startedAtMs: Long) {
     }
 
     fun outcome(nowMs: Long): EndOutcome {
-        val started = pictureSeen || (!countsPicture && (playedMs ?: 0L) > 0)
-        val failed = failure
-        if (!started) {
+                val failed = failure
+        if (!pictureSeen) {
             return when {
                 failed == EndFailure.PartMissing || failed == EndFailure.ArchivePacked ||
                     failed == EndFailure.NotAVideo || failed == EndFailure.TooLarge -> EndOutcome.Refused
                 failed != null || shown != null -> EndOutcome.NeverStarted
-                after(nowMs) < NEVER_AFTER_MS || !countsPicture -> EndOutcome.LeftEarly
+                elsewhere != null -> EndOutcome.LeftEarly
+                after(nowMs) < NEVER_AFTER_MS -> EndOutcome.LeftEarly
                 else -> EndOutcome.NeverStarted
             }
         }
@@ -309,14 +345,17 @@ class VideoRun(private val startedAtMs: Long) {
         }
     }
 
-    fun cause(nowMs: Long): EndCause {
+    /** [pendingMs] is a wait for data still going on before the first picture. */
+    fun cause(nowMs: Long, pendingMs: Long = 0L): EndCause {
         val fourK = (width ?: 0) >= FOUR_K_WIDTH
         val software = hardware == false
-        val dataMs = spent[WaitCause.Data.ordinal] + openingDataMs
+        // Every video buffers as it opens: that wait is a cause only when it was long and no picture ever came.
+        val openingMs = if (pictureSeen) 0L else (openingDataMs + pendingMs).takeIf { it >= NEVER_AFTER_MS } ?: 0L
+        val dataMs = spent[WaitCause.Data.ordinal] + openingMs
         val decoderMs = spent[WaitCause.Decoder.ordinal]
         val renderMs = spent[WaitCause.Render.ordinal]
         val starvedByWaits = dataMs > 0 && dataMs >= decoderMs
-        val noFrame = !pictureSeen && countsPicture && (frames ?: 0L) == 0L
+        val noFrame = !pictureSeen && frames == 0L
         fun byLine() = when (line) {
             LineState.Down -> EndCause.LineDown
             LineState.Capped -> EndCause.TelegramSlow
@@ -328,13 +367,13 @@ class VideoRun(private val startedAtMs: Long) {
             EndFailure.NotAVideo -> return EndCause.NotAVideo
             EndFailure.TooLarge -> return EndCause.TooLarge
             EndFailure.Memory -> return EndCause.Memory
+            EndFailure.Sound -> return EndCause.SoundError
             EndFailure.LineDown -> return EndCause.LineDown
             EndFailure.TelegramSlow -> return EndCause.TelegramSlow
             EndFailure.Starved -> return byLine()
             EndFailure.Malformed -> return EndCause.ContainerBroken
             EndFailure.NoExtractor -> return when (head) {
                 "zip", "rar", "7z" -> EndCause.ArchivePacked
-                "other" -> EndCause.NotAVideo
                 "video" -> EndCause.ContainerBroken
                 else -> EndCause.Unknown
             }
@@ -348,27 +387,29 @@ class VideoRun(private val startedAtMs: Long) {
             }
             EndFailure.Other, null -> Unit
         }
-        if (!pictureSeen && countsPicture) {
+        if (!pictureSeen) {
             val ahead = aheadMs
             return when {
+                failure == null && shown == null && (elsewhere != null || after(nowMs) < NEVER_AFTER_MS) -> EndCause.None
                 line == LineState.Down -> EndCause.LineDown
                 starvedByWaits -> byLine()
-                after(nowMs) < NEVER_AFTER_MS && failure == null && shown == null -> EndCause.None
                 software && fourK -> EndCause.TooLarge
                 ahead != null && ahead >= StutterVerdict.FED_BUFFER_MS && noFrame -> EndCause.DecoderSilent
                 else -> EndCause.Unknown
             }
         }
         val minutes = (playedMs ?: 0L).coerceAtLeast(StutterVerdict.MIN_WINDOW_MS) / 60_000.0
-        val dropsPerMin = droppedFrames / minutes
-        val dropping = droppedFrames >= StutterVerdict.MIN_DROPPED_FRAMES && dropsPerMin >= StutterVerdict.MIN_DROPS_PER_MIN
+        val drops = droppedFrames ?: 0L
+        val dropsPerMin = drops / minutes
+        val dropping = drops >= StutterVerdict.MIN_DROPPED_FRAMES && dropsPerMin >= StutterVerdict.MIN_DROPS_PER_MIN
         return when {
             starvedByWaits && dataMs >= renderMs -> byLine()
             decoderMs > 0 && decoderMs >= renderMs -> EndCause.DecoderSlow
             dropping && (software || dropsPerMin >= StutterVerdict.DECODER_HEAVY_DROPS_PER_MIN) -> EndCause.DecoderSlow
             renderMs > 0 || dropping -> EndCause.RenderLate
             failure != null || shown != null -> EndCause.Unknown
-            !countsPicture && playedMs == null -> EndCause.Unknown
+            // Never measured: a minute with no reading at all is not a clean play.
+            playedMs == null && after(nowMs) >= PLAYED_MS -> EndCause.Unknown
             else -> EndCause.None
         }
     }
@@ -382,29 +423,42 @@ class VideoRun(private val startedAtMs: Long) {
         // A wait still going on is the one the viewer gave up on.
         val from = waitStartedAt
         if (from != null && !pictureSeen) waitEnded(failedAtMs ?: nowMs, null)
+        return text("Video end:", nowMs, 0L)
+    }
+
+    /**
+     * The line as it stands, for a sheet with Send logs on it, which is sent before the video is
+     * left. The run goes on, and [end] has the last word. [readWaitMs] is of the wait going on.
+     */
+    fun soFar(nowMs: Long, readWaitMs: Long?): String? {
+        if (ended) return null
+        val forMs = waitStartedAt?.let { nowMs - it } ?: 0L
+        val data = waitStartedAt != null && waitingAt == WaitAt.Opening &&
+            Wait(WaitAt.Opening, forMs, waitBuffered, readWaitMs).cause() == WaitCause.Data
+        return text("Video so far:", nowMs, if (data) forMs else 0L)
+    }
+
+    private fun text(label: String, nowMs: Long, pendingMs: Long): String {
         val size = if (width != null && height != null) "${width}x$height" else UNKNOWN
         val file = listOf(
-            container?.let(::word) ?: UNKNOWN,
-            codec?.let(::word) ?: UNKNOWN,
+            container?.let { known(it, CONTAINERS) } ?: UNKNOWN,
+            codec?.let { known(it, CODECS) } ?: UNKNOWN,
             bitDepth?.let { "${it}bit" } ?: UNKNOWN,
             size,
             fps?.let { it.roundToInt().toString() } ?: UNKNOWN,
         ).joinToString("/")
-        val first = when {
-            firstPictureMs != null -> seconds(firstPictureMs!!)
-            countsPicture -> "none"
-            else -> UNKNOWN
-        }
+        val first = firstPictureMs?.let(::seconds) ?: "none"
         val extra = buildString {
             head?.let { append(" head=").append(word(it)) }
             sizeBytes?.takeIf { it > 0 }?.let { append(" size=").append(it / MB).append("MB") }
-            ending?.let { append(" ending=").append(word(it)) }
+            ending?.let { append(" ending=").append(if (PART.matches(it)) it else known(it, ENDINGS)) }
+            elsewhere?.let { append(" on=").append(word(it)) }
         }
         val waits = WaitCause.entries.filter { it == WaitCause.Data || it == WaitCause.Decoder || count[it.ordinal] > 0 }
             .joinToString(" ") { "${it.word}=${count[it.ordinal]}/${seconds(spent[it.ordinal])}" }
-        return "Video end: outcome=${outcome(nowMs).word} cause=${cause(nowMs).word} after=${seconds(after(nowMs))} " +
+        return "$label outcome=${outcome(nowMs).word} cause=${cause(nowMs, pendingMs).word} after=${seconds(after(nowMs))} " +
             "file=$file parts=${parts ?: UNKNOWN} decoder=${decoder?.let(::word) ?: UNKNOWN} ${decoderKind(hardware)} " +
-            "first=$first frames=${frames ?: UNKNOWN} dropped=${if (playedMs == null) UNKNOWN else droppedFrames.toString()} " +
+            "first=$first frames=${frames ?: UNKNOWN} dropped=${droppedFrames ?: UNKNOWN} " +
             "ahead=${aheadMs?.let(::seconds) ?: UNKNOWN} line=${line?.word ?: UNKNOWN} rate=${rate(rateBps)} " +
             "need=${rate(needBps)} hops=$hops seen=${shown ?: "nothing"}$extra waits: $waits"
     }
@@ -436,7 +490,7 @@ class VideoRun(private val startedAtMs: Long) {
             }
         }
 
-        /** The ending of [name] alone, short and plain; null when it has none. */
+        /** The ending of [name] alone; null when it has none. The line prints only the known ones. */
         fun endingOf(name: String?): String? = name?.substringAfterLast('.', "")?.lowercase()
             ?.takeIf { it.length in 1..5 && it.all { c -> c in 'a'..'z' || c in '0'..'9' } }
 
@@ -447,6 +501,8 @@ class VideoRun(private val startedAtMs: Long) {
                 "matroska" -> "mkv"
                 "mp2t" -> "ts"
                 "quicktime" -> "mov"
+                "msvideo" -> "avi"
+                "vnd" -> raw.substringAfterLast('.').lowercase()
                 else -> tail
             }
             return name.takeIf { it.isNotBlank() }
@@ -455,6 +511,28 @@ class VideoRun(private val startedAtMs: Long) {
 }
 
 private const val UNKNOWN = "unknown"
+
+/*
+ * Container, codec and ending come from the file or its name, so only these words are written:
+ * "Show.S01.Paris" has no ending `paris` to put in a log.
+ */
+private val CONTAINERS = setOf(
+    "mkv", "webm", "mp4", "mov", "m4v", "ts", "m2ts", "avi", "flv", "asf", "wmv", "mpeg", "mp2p", "ogg",
+    "3gp", "hls", "dash", "mpegurl", "mpegts", "matroska",
+)
+private val CODECS = setOf(
+    "avc", "avc1", "avc3", "h264", "hevc", "hev1", "hvc1", "h265", "h263", "vp6f", "vp8", "vp9", "vp09", "av1", "av01",
+    "mp4v", "mp4v-es", "mpeg", "mpeg1video", "mpeg2", "mpeg2video", "mpeg4", "msmpeg4v3", "mp43", "wmv1", "wmv2",
+    "wmv3", "vc1", "vc1image", "mjpeg", "theora", "prores", "dvh1", "dvhe", "dolby-vision", "rv40", "flv1",
+)
+private val ENDINGS = setOf(
+    "mkv", "mp4", "m4v", "webm", "mov", "avi", "ts", "m2ts", "mts", "flv", "wmv", "asf", "mpg", "mpeg", "vob",
+    "ogv", "3gp", "rmvb", "rm", "divx", "zip", "rar", "7z",
+)
+/** A split set's part: `001` to `099`, `z01`, `r00`. */
+private val PART = Regex("[0rz]\\d\\d")
+
+private fun known(raw: String, words: Set<String>): String = raw.lowercase().takeIf { it in words } ?: "other"
 private const val MAX_WORD = 48
 
 /** A machine word only: no spaces, no `@`, no slashes, so no name or link fits. */
