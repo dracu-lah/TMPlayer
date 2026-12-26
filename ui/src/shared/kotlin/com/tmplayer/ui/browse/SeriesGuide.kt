@@ -83,7 +83,10 @@ internal object SeriesGuideRows {
         val numbering = EpisodeGuide.numbering(series, extras)
         if (numbering.seasons.isEmpty() && numbering.next == null) return null
         if (!EpisodeGuide.agrees(series, numbering.seasons)) return null
-        return EpisodeGuide.seasons(series, numbering.seasons, numbering.next, today).takeIf { it.isNotEmpty() }
+        val tabs = EpisodeGuide.seasons(series, numbering.seasons, numbering.next, today)
+        // A card that is one named season of the match lists that season alone: the others are not missing, they are other cards.
+        val named = series.titleSeason
+        return (if (named == null) tabs else tabs.filter { it.number == named }).takeIf { it.isNotEmpty() }
     }
 
     /**

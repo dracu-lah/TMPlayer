@@ -69,6 +69,8 @@ data class MetaCandidate(
     val runtimeMin: Int? = null,
     /** [GenreBook] bits, 0 when the provider said nothing. */
     val genreMask: Long = 0,
+    /** A show's season names by number, as its own page lists them ([SeasonNames]); search answers have none. */
+    val seasonNames: Map<Int, String> = emptyMap(),
 )
 
 private fun enc(text: String): String = formEncode(text)
@@ -498,6 +500,9 @@ class TmdbApi(
             runtimeMin = runtime,
             imdbId = it.optJSONObject("external_ids")?.optString("imdb_id")?.takeIf { id -> id.startsWith("tt") },
             genreMask = tmdbGenres(it),
+            seasonNames = objects(it.optJSONArray("seasons")).take(SeasonNames.MAX_SEASON)
+                .associate { season -> season.optInt("season_number", -1) to season.optString("name").take(SeasonNames.MAX_NAME) }
+                .filterKeys { number -> number >= 0 },
         )
     }
 

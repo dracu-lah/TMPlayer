@@ -161,11 +161,11 @@ class OnlineMetadata(
 
     private val brought = MutableStateFlow(0)
 
-    /** Moves each time a lookup brings a film's answer into memory: a listing may join its cards. */
+    /** Moves each time a lookup brings a film's answer, or a show's [MetaInfo.titleSeason], into memory: a listing may join or move its cards. */
     val filmsBrought: StateFlow<Int> get() = brought
 
     private fun counted(result: MetaResult): MetaResult = result.also {
-        if (it is MetaResult.Found && it.info.kind != MetaKind.Show) brought.update { n -> n + 1 }
+        if (it is MetaResult.Found && (it.info.kind != MetaKind.Show || it.info.titleSeason != null)) brought.update { n -> n + 1 }
     }
 
     /** Whether this build carries a TMDB key of its own. */
@@ -283,7 +283,7 @@ class OnlineMetadata(
     /** What is already known for [query] in memory, for the first frame. Never touches the disk or the network. */
     fun peek(query: MetaQuery): MetaResult? {
         if (!store.now.enabled) return MetaResult.Off
-        val key = query.cacheKey(tmdbLanguage())
+        val key = keyOf(query, tmdbLanguage(), memoryOnly = true)
         memory[key]?.let { return it }
         val until = transientMissUntil[key]
         if (until != null) {
@@ -301,7 +301,7 @@ class OnlineMetadata(
     suspend fun lookup(query: MetaQuery): MetaResult {
         if (!store.now.enabled) return MetaResult.Off
         val lang = tmdbLanguage()
-        val key = query.cacheKey(lang)
+        val key = keyOf(query, lang)
         memory[key]?.let { return it }
         remembered(key)?.let { return counted(it) }
         return lockFor(key).withLock {
@@ -314,9 +314,11 @@ class OnlineMetadata(
                 }
             }
             if (keep) {
-                transientMissUntil.remove(key)
-                cache.putAnswer(key, result)
-                memory[key] = result
+                // Read again: the show's answer, just looked up, may have named the season.
+                val under = keyOf(query, lang)
+                transientMissUntil.remove(under)
+                cache.putAnswer(under, result)
+                memory[under] = result
                 val _ = counted(result)
             }
             result
@@ -446,6 +448,19 @@ class OnlineMetadata(
         }
     }
 
+    /**
+     * The key [query]'s answer is read and kept under. An episode asked of the season its title
+     * names ([MetaInfo.titleSeason]) has one of its own, or "Show - 01" and "Show S01E01" of that
+     * title would share one answer. [memoryOnly] for a caller that may not read the disk.
+     */
+    private fun keyOf(query: MetaQuery, lang: String, memoryOnly: Boolean = false): String {
+        val key = query.cacheKey(lang)
+        if (!query.wantsEpisode || query.seasonExplicit) return key
+        val showKey = query.showOnly().cacheKey(lang)
+        val show = if (memoryOnly) memory[showKey] else remembered(showKey)
+        return if ((show as? MetaResult.Found)?.info?.titleSeason == null) key else "$key|titled"
+    }
+
     private fun remembered(key: String): MetaResult? {
         memory[key]?.let { return it }
         val until = transientMissUntil[key]
@@ -485,7 +500,7 @@ class OnlineMetadata(
                                     query.copy(title = baseTitle, season = impliedSeason, seasonExplicit = true),
                                     lang,
                                 )
-                                return MetaResult.Found(baseShow.info.copy(episode = episode?.let { withoutForeignWords(it, query.guests) })) to complete
+                                return MetaResult.Found(baseShow.info.copy(episode = episode?.let { withoutForeignWords(it, query.guests) }, titleSeason = null)) to complete
                             }
                         }
                     }
@@ -1007,7 +1022,8 @@ class OnlineMetadata(
                 overviewLang = ENGLISH
             }
         }
-        return Outcome.Found(info(query, candidate, film, poster, overview, overviewLang, viaLink, incomplete = incomplete))
+        val named = if (film) null else SeasonNames.seasonOf(query.title, candidate.names, candidate.seasonNames)
+        return Outcome.Found(info(query, candidate, film, poster, overview, overviewLang, viaLink, incomplete = incomplete).copy(titleSeason = named))
     }
 
     /**
@@ -1337,8 +1353,13 @@ class OnlineMetadata(
                 val s = store.now
                 if (!tmdbUsable(s)) return null to false
                 val key = activeKey(s)
-                val reply = retrying { tmdb.episode(key, show.id, season, number, lang) }
+                // A title that is a season's own name asks for that season; the answer stays under the file's numbers.
+                val titled = show.titleSeason?.takeIf { !query.seasonExplicit && splitGroupOf(show, lang, memoryOnly = false) == null }
+                val asked = titled ?: season
+                val reply = retrying { tmdb.episode(key, show.id, asked, number, lang) }
                 if (reply is MetaReply.Failed && reply.code == 404) {
+                    // Past that season's end: the file keeps its own name, not one from a later season.
+                    if (titled != null) return null to true
                     // A number no season of a TMDB show reaches is an anime counted straight through
                     // ("Show 123.mkv" with nothing to say so): the same title asked of AniList finds the run.
                     val absolute = if (number > ABSOLUTE_FROM) absoluteFallback(query, season, number) else null
@@ -1350,7 +1371,7 @@ class OnlineMetadata(
                 trouble(MetaProvider.Tmdb, reply, key)?.let { return null to false }
                 var episode = (reply as MetaReply.Ok).value
                 if (episode.overview.isBlank() && lang != ENGLISH) {
-                    val english = retrying { tmdb.episode(key, show.id, season, number, ENGLISH) }
+                    val english = retrying { tmdb.episode(key, show.id, asked, number, ENGLISH) }
                     if (english is MetaReply.Ok) {
                         episode = episode.copy(
                             name = episode.name.ifBlank { english.value.name },
@@ -1358,7 +1379,7 @@ class OnlineMetadata(
                         )
                     }
                 }
-                episode to true
+                episode.copy(season = season) to true
             }
             MetaProvider.TvMaze -> {
                 val reply = retrying { tvmaze.episode(show.id, season, number) }
@@ -2418,7 +2439,7 @@ class OnlineMetadata(
      */
     fun cachedMatch(query: MetaQuery): MetaInfo? {
         if (!store.now.enabled) return null
-        return (remembered(query.cacheKey(tmdbLanguage())) as? MetaResult.Found)?.info
+        return (remembered(keyOf(query, tmdbLanguage())) as? MetaResult.Found)?.info
     }
 
     /**
@@ -2428,7 +2449,7 @@ class OnlineMetadata(
      */
     fun cachedAnswer(query: MetaQuery): MetaResult? {
         if (!store.now.enabled) return MetaResult.Off
-        return remembered(query.cacheKey(tmdbLanguage()))
+        return remembered(keyOf(query, tmdbLanguage()))
     }
 
     /**

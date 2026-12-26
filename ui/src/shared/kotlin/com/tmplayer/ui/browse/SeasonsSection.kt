@@ -141,7 +141,7 @@ fun SeasonsSection(
     // A lone episode with nothing else to say: the page already shows it.
     if (seasons.isEmpty() || (series == null && numbering.seasons.isEmpty())) return
 
-    val start = parsed.season ?: meta?.episode?.season ?: seasons.firstOrNull { it.state == EpisodeGuide.State.InChat }?.number ?: seasons.first().number
+    val start = parsed.season ?: meta?.titleSeason ?: meta?.episode?.season ?: seasons.firstOrNull { it.state == EpisodeGuide.State.InChat }?.number ?: seasons.first().number
     var selected by remember(item.id) { mutableIntStateOf(start) }
     val online = OnlineMetadata.current
     val listed by produceState(meta?.let { online?.peekSeason(it, selected, numbering.split) }, meta, selected, numbering.split) {

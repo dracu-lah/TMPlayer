@@ -1,5 +1,6 @@
 package com.tmplayer.data
 
+import com.tmplayer.online.MetaMatch
 import com.tmplayer.platform.putIfMissing
 import com.tmplayer.platform.sortedByKey
 import com.tmplayer.i18n.L
@@ -68,6 +69,8 @@ data class Series(
     val seasons: List<SeriesSeason>,
     /** Whole-season files of the show ([SeriesPack]), by season then newest first; none for most shows. */
     val packs: List<SeriesPack> = emptyList(),
+    /** The season the show's title is the name of ([SameTitle.titleSeason]), when its files sit there for it. */
+    val titleSeason: Int? = null,
 ) {
     val episodes: List<SeriesEpisode> get() = seasons.flatMap { it.episodes }
     val episodeCount: Int get() = seasons.sumOf { it.episodes.size }
@@ -890,7 +893,8 @@ object SeriesShelf {
         // file that does name a season names the same one. Season 0 is specials only ("S00", "SP",
         // "OVA"): a lone special never makes season 0 the home of the files with no season.
         val named = files.mapNotNull { it.name.season }.filter { it > 0 }.distinct()
-        val defaultSeason = named.singleOrNull() ?: 1
+        val titleSeason = titleSeasonOf(files, packFiles)
+        val defaultSeason = named.singleOrNull() ?: titleSeason ?: 1
         val episodes = files
             // A split episode's halves ("E06a", "E06b") are rows of their own: they are not copies.
             .groupBy { Triple(it.name.season ?: defaultSeason, it.episode, it.name.episodePart ?: 0) }
@@ -928,9 +932,22 @@ object SeriesShelf {
         val packs = packFiles
             .mapNotNull { file -> file.name.packSeason?.let { SeriesPack(file.item, it, file.name.seasonEnd) } }
             .sortedWith(compareBy<SeriesPack> { it.season }.thenByDescending { it.item.date }.thenBy { it.item.messageId })
-        return Series(key = key, title = title, seasons = seasons, packs = packs)
+        return Series(key = key, title = title, seasons = seasons, packs = packs, titleSeason = titleSeason)
     }
 
+
+    /**
+     * The season the show's one title names on its online match, asked for its newest file. Silent
+     * where any file or pack names a season, or where files of different titles were folded into
+     * one show: the newest one's season would be said of them all.
+     */
+    private fun titleSeasonOf(files: List<Found>, packFiles: List<PackFound>): Int? {
+        if (files.any { it.name.season != null } || packFiles.any { it.name.packSeason != null }) return null
+        val newest = files.maxByOrNull { it.item.date } ?: return null
+        val season = SameTitle.titleSeason(newest.item) ?: return null
+        val title = MetaMatch.normalise(newest.name.title)
+        return season.takeIf { files.all { MetaMatch.normalise(it.name.title) == title } }
+    }
 
     /** Each file of several episodes, named as a holder of the later ones it holds. */
     private fun withMultiEpisodeFiles(rows: List<SeriesEpisode>, files: List<Found>, defaultSeason: Int): List<SeriesEpisode> {

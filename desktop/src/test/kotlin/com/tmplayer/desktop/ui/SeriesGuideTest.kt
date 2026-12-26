@@ -283,4 +283,17 @@ class SeriesGuideTest {
         onAllNodesWithText("Not in your chats yet").assertCountEquals(0)
         onNodeWithText("Season 1").assertExists()
     }
+
+    @Test
+    fun `a card that is one named season opens on it and calls no other season missing`() = runComposeUiTest {
+        install(fourSeasons)
+        panel(show("Harbour.Lights.S02E01.mkv", "Harbour.Lights.S02E02.mkv").copy(titleSeason = 2), onFind = {})
+        untilText("Season 2")
+        waitForIdle()
+        Thread.sleep(800)
+        waitForIdle()
+        onAllNodesWithText("Season 1").assertCountEquals(0)
+        onAllNodesWithText("Season 3").assertCountEquals(0)
+        onNodeWithText("Season 2").assertExists()
+    }
 }

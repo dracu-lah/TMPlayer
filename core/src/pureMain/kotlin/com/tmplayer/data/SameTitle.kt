@@ -119,6 +119,28 @@ object SameTitle {
         return matchKey(info) + if (part != null) "|part$part" else ""
     }
 
+    /**
+     * The season [item]'s title is the name of on the show it was matched to ([MetaInfo.titleSeason]),
+     * for a file that names none: from the answer already in memory, under the guards of [onlineKey],
+     * and null for a show whose seasons follow an episode group. Never a request.
+     */
+    fun titleSeason(item: MediaItem): Int? {
+        val corrections = VideoCorrections.current
+        val correction = if (corrections.isEmpty()) null else corrections[item.id]
+        if (item.extra != null || correction != null && (correction.separate || correction.unmerged || correction.wrongMatch)) return null
+        val online = lookups() ?: return null
+        val query = VideoCorrections.queryOf(item) ?: return null
+        // A tile asks for the show alone; a detail page for the episode.
+        val info = (online.peek(query.showOnly()) as? MetaResult.Found)?.info?.takeIf { it.titleSeason != null }
+            ?: found(item)
+        val season = info?.takeIf { it.kind == MetaKind.Show }?.titleSeason ?: return null
+        val name = SeriesShelf.episodeOf(item)
+        if (name.extra != null || name.season != null) return null
+        if (online.peekMatched(item, name, info)?.basis == null) return null
+        if (online.peekExtras(info)?.seasonGroup != null) return null
+        return season
+    }
+
     /** The title [item] was matched to, for telling which title a card is: a part is still its film. */
     fun matchedTitle(item: MediaItem): String? {
         if (VideoCorrections.current[item.id]?.wrongMatch == true) return null
@@ -168,6 +190,11 @@ object SameTitle {
                 .groupBy({ it.first }, { it.second })
                 .forEach { (key, ids) -> if (ids.size > 1) moves += "$key=${ids.sorted()}" }
         }
+        // A show whose answer names its season moves to that season: each title's newest file is asked once.
+        items.filter { it.extra == null && it.parsedName.isSeries && it.parsedName.season == null }
+            .sortedByDescending { it.date }
+            .distinctBy { it.chatId to it.parsedName.titleKey }
+            .forEach { item -> titleSeason(item)?.let { moves += "season:${item.chatId}:${item.parsedName.titleKey}=$it" } }
         if (moves.isEmpty()) return 0
         moves.sort()
         return moves.hashCode().let { if (it == 0) 1 else it }
@@ -288,7 +315,7 @@ object SameTitle {
             val own = (entry as? ShelfEntry.File)?.item
             val keys = keysOf(entry, online) + listOfNotNull(own?.let { merged.keys[it.id] })
             val index = keys.firstNotNullOfOrNull { key ->
-                at[key]?.takeIf { held -> mayFold(key, (out[held] as? ShelfEntry.File)?.item, own, merged) }
+                at[key]?.takeIf { held -> mayFold(key, (out[held] as? ShelfEntry.File)?.item, own, merged) && !otherSeason(key, out[held], entry) }
             }
             if (index == null) {
                 // A key already held stays where it was: a song of another length must not take a film's.
@@ -307,6 +334,11 @@ object SameTitle {
         }
         return out.filterNotNull().map { if (it is ShelfEntry.File) ShelfEntry.File(merged.dated(it.item)) else it }
     }
+
+    /** Two seasons of one show told apart by their names ([Series.titleSeason]) are two cards, though one online match covers both. */
+    private fun otherSeason(key: String, held: ShelfEntry?, entry: ShelfEntry): Boolean =
+        key.startsWith("online:") && held is ShelfEntry.Show && entry is ShelfEntry.Show &&
+            held.series.titleSeason != entry.series.titleSeason
 
     /**
      * Whether an entry may fold into the one holding [key]. A spelling twin ("film~") folds only into
