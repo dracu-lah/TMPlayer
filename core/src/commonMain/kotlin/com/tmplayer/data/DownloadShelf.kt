@@ -78,13 +78,23 @@ object DownloadShelf {
             video.splitPiece?.takeIf { it.certain }?.let { piece -> (video.chatId to piece.key) to (row to piece) }
         }
             .groupBy({ it.first }, { it.second })
+            // Versions cut to one name are a heading each.
+            .flatMap { (set, members) ->
+                val byId = members.associateBy { item(it.first).id }
+                val uploads = SplitPieces.uploads(members.map { item(it.first) })
+                uploads.map { upload ->
+                    val name = if (uploads.size > 1) "${set.first}:${set.second}:${upload.minOf { it.messageId }}" else "${set.first}:${set.second}"
+                    name to upload.mapNotNull { byId[it.id] }
+                }
+            }
+            .toMap()
             .filterValues { it.size > 1 }
         val inSets = pieceSets.values.flatten().mapTo(HashSet()) { key(it.first) }
         val joined = pieceSets.map { (set, members) ->
             val ordered = members.sortedBy { it.second.number }.map { it.first }
             val lead = item(ordered.first())
             Entry.Show(
-                key = "pieces:${set.first}:${set.second}",
+                key = "pieces:$set",
                 title = SeriesShelf.filmTitle(lead),
                 episodes = ordered,
                 newest = ordered.maxOf(at),

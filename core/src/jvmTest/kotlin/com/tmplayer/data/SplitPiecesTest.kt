@@ -285,6 +285,100 @@ class SplitPiecesTest {
         assertEquals(listOf(4_000 * MB, 4_000 * MB), sizes)
     }
 
+    /** Five versions of one video, 12 files, all cut at 2000 MB and each with its own last part. */
+    private fun versions(name: (Int) -> String): List<List<MediaItem>> =
+        listOf(listOf(300L), listOf(400L), listOf(2_000L, 500L), listOf(600L), listOf(2_000L, 700L)).mapIndexed { v, rest ->
+            (listOf(2_000L) + rest).mapIndexed { n, size -> file(name(v) + ".%03d".format(n + 1), size = size * MB, mime = "application/zip") }
+        }
+
+    /** A name a bot cut to 64 characters with ".zip.001" kept: what tells the versions apart is gone. */
+    private fun botCut(version: Int) = "Harbour.Notes.2019.2160p.WEB-DL.HEVC.HDR10.Hindi.English.DDP5.1.Atmos".take(56) + ".zip"
+
+    /** A name Telegram cut, ".001" all that is left of the end. */
+    private fun telegramCut(version: Int) = "Harbour.Notes.2019.2160p.WEB-DL.HEVC.HDR10.Hindi.English.DDP5.1.Atmos".take(60)
+
+    private fun partsOf(videos: List<MediaItem>) = videos.map { video -> video.pieces.sortedBy { it.messageId } }.sortedBy { it.first().messageId }.map { set -> set.map { it.id } }
+
+    @Test
+    fun `versions with one cut name stay apart, each with its own parts`() {
+        for (name in listOf(::botCut, ::telegramCut)) {
+            val posted = versions { name(it) }
+            val joined = SplitPieces.join(posted.flatten().reversed())
+            assertEquals(posted.map { set -> set.map { it.id } }, partsOf(joined))
+            val folded = VideoCopies.distinctFiles(joined, allowed = null)
+            assertEquals(5, folded.size)
+            assertEquals(5, VideoCopies.versionCount(joined.first().copy(versions = joined), allowed = null))
+            assertEquals(joined.map { it.id }.sorted(), GlobalSearch.merge(emptyList(), posted.flatten().reversed(), GlobalSearch.parse("harbour")).flatMap { it.copies }.map { it.id }.sorted())
+        }
+    }
+
+    @Test
+    fun `a window that starts in the middle of a version mixes nothing and looks the set up`() = runBlocking {
+        val posted = versions { botCut(it) }
+        val all = posted.flatten()
+        // Version 3's first part is older than the window: versions 4 and 5 are whole in it.
+        val window = all.drop(5).reversed()
+        val joined = SplitPieces.join(window)
+        val whole = joined.filter { SplitPieces.report(it.pieces).complete }
+        assertEquals(listOf(posted[3], posted[4]).map { set -> set.map { it.id } }, partsOf(whole))
+        val open = SplitPieces.openSets(window)
+        assertEquals(listOf(posted[2][2].id), open.map { it.id })
+        val found = SplitPieces.lookUp(open.single(), known = window.filter { it.id in posted[2].map { p -> p.id } }, fetch = pagesOf(all, 4))
+        assertEquals(posted[2].map { it.id }, found!!.map { it.id })
+    }
+
+    @Test
+    fun `a player opened on one version finds its own parts, from a saved record too`() = runBlocking {
+        val posted = versions { botCut(it) }
+        val all = posted.flatten()
+        val lead = posted[1].first()
+        for (handed in listOf(lead, lead.copy(sizeBytes = 2_400 * MB))) {
+            val found = SplitPieces.lookUp(handed, fetch = pagesOf(all, 7))
+            assertEquals(posted[1].map { it.id }, found!!.map { it.id })
+        }
+        assertEquals(posted[2].map { it.id }, SplitPieces.among(posted[2][1], all).map { it.id })
+    }
+
+    @Test
+    fun `parts of two versions posted by turns are never joined across`() {
+        val a = listOf(2_000L, 300L)
+        val b = listOf(1_500L, 400L)
+        val posted = (0..1).flatMap { n -> listOf(a, b).map { file(botCut(0) + ".%03d".format(n + 1), size = it[n] * MB) } }
+        for (video in SplitPieces.join(posted.reversed())) {
+            val sizes = video.pieces.map { it.sizeBytes / MB }
+            assertTrue("$sizes", sizes == a || sizes == b)
+        }
+    }
+
+    @Test
+    fun `a set whose name was cut inside the extension joins on its own`() {
+        for (end in listOf("z", "zi")) {
+            val set = (1..3).map { file("Night.Train.2019.2160p.$end.%03d".format(it), size = if (it == 3) 100 * MB else 2_000 * MB) }
+            val other = (1..2).map { file("Holiday.2019.2160p.$end.%03d".format(it), size = if (it == 2) 100 * MB else 2_000 * MB) }
+            assertEquals(listOf(set, other).map { s -> s.map { it.id } }, partsOf(SplitPieces.join((set + other).reversed())))
+        }
+    }
+
+    @Test
+    fun `thousands of files of one name, and nonsense among them, join in good time`() {
+        val many = (0 until 2_500).flatMap { v ->
+            listOf(file("Holiday.2019.mkv.001", size = 2_000 * MB), file("Holiday.2019.mkv.002", size = (v + 1) * MB / 4))
+        }
+        val started = System.nanoTime()
+        assertEquals(2_500, SplitPieces.join(many.reversed()).size)
+        SplitPieces.openSets(many)
+        assertTrue(System.nanoTime() - started < 10_000_000_000)
+        val random = kotlin.random.Random(5)
+        repeat(300) {
+            val junk = List(random.nextInt(12)) {
+                file("Holiday.2019.mkv.%03d".format(random.nextInt(4)), size = listOf(-1L, 0L, 1L, Long.MAX_VALUE, 2_000 * MB).random(random))
+                    .copy(messageId = random.nextLong(0, 6))
+            }
+            SplitPieces.join(junk)
+            SplitPieces.openSets(junk)
+        }
+    }
+
     @Test
     fun `a splitter that counts from zero`() {
         val pieces = (0..2).map { file("Holiday.2019.mkv.%02d".format(it), size = if (it == 2) 10 * MB else 50 * MB) }

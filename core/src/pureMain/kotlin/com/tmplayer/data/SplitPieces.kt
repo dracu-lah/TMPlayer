@@ -162,29 +162,109 @@ object SplitPieces {
      */
     fun join(items: List<MediaItem>): List<MediaItem> = joinBare(joinNamed(items))
 
-    private fun inDone(done: List<String?>?, item: MediaItem): Boolean =
-        done != null && inner(item).let { it == null || it in done || done.any { held -> held == null } }
+    /** Whether two readings can be one set by what stands inside their names: "Name.zip.001" is no part of "Name.mkv". */
+    private fun innerAgrees(a: MediaItem, b: MediaItem): Boolean {
+        val mine = inner(a)
+        val theirs = inner(b)
+        return mine == null || theirs == null || mine == theirs
+    }
+
+    private fun postsOf(item: MediaItem): List<MediaItem> = item.pieces.ifEmpty { listOf(item) }
+
+    /** A piece as posted, whichever message: its number and size. */
+    private fun postedAs(item: MediaItem): Pair<Int?, Long> = numberOf(item) to item.sizeBytes
+
+    /**
+     * Whether [a] and [b], each a joined video or a piece, are of one upload: one set by name, and
+     * either a message of one is in the other or every part of one was posted in the other with the
+     * same number and size. Versions of a video cut to one name share the name and full part sizes,
+     * never all of their parts.
+     */
+    fun sameUpload(a: MediaItem, b: MediaItem): Boolean {
+        val first = a.splitPiece ?: return false
+        val second = b.splitPiece ?: return false
+        if (a.chatId != b.chatId || first.key != second.key || !innerAgrees(a, b)) return false
+        val mine = postsOf(a)
+        val theirs = postsOf(b)
+        val ids = theirs.mapTo(HashSet()) { it.id }
+        if (mine.any { it.id in ids }) return true
+        if ((mine + theirs).any { it.sizeBytes <= 0 }) return false
+        val posted = mine.mapTo(HashSet()) { postedAs(it) }
+        val others = theirs.mapTo(HashSet()) { postedAs(it) }
+        return posted.containsAll(others) || others.containsAll(posted)
+    }
+
+    /**
+     * [members], which share one [SplitPiece.key], as the uploads they are. Versions of one video
+     * cut to one name come one after another in the chat, so a number that does not rise starts
+     * the next one. They are taken apart only when every run is a set of its own: from the first
+     * part, two or more, no gap, sizes known and cut alike. Runs of one length are one video posted
+     * again (at this or another part size). A leading run that starts in the middle, before runs
+     * that each have their end, is a version a window of the chat cut: it stays on its own.
+     * In every other case all of [members] are one set, as a part posted again is.
+     */
+    fun uploads(members: List<MediaItem>): List<List<MediaItem>> {
+        if (members.size < 3) return listOf(members)
+        val runs = ArrayList<MutableList<MediaItem>>()
+        var last = 0
+        for (member in members.sortedBy { it.messageId }) {
+            val number = numberOf(member) ?: return listOf(members)
+            if (runs.isEmpty() || number <= last) runs += mutableListOf(member) else runs.last() += member
+            last = number
+        }
+        if (runs.size < 2) return listOf(members)
+        val cut = runs.first().takeIf { head ->
+            (numberOf(head.first()) ?: 0) > 1 && runs.drop(1).all { it.last().sizeBytes < it.first().sizeBytes }
+        }
+        val whole: List<List<MediaItem>> = if (cut == null) runs else runs.drop(1)
+        if (!whole.all { isUpload(it) }) return listOf(members)
+        val sets = whole.groupBy { run -> run.sumOf { it.sizeBytes } }.values.map { it.flatten() }
+        return if (cut == null) sets else listOf<List<MediaItem>>(cut) + sets
+    }
+
+    private fun isUpload(run: List<MediaItem>): Boolean {
+        val numbers = run.map { numberOf(it) ?: return false }
+        return run.size >= 2 && numbers.first() <= 1 && numbers.zipWithNext().all { (a, b) -> b == a + 1 } &&
+            run.all { it.sizeBytes > 0 } && cutAlike(run)
+    }
+
+    /**
+     * Whether one of [videos] already holds [members], by their messages or as the same posts
+     * again (number and size, every one of them).
+     */
+    private fun heldBy(videos: List<MediaItem>, members: List<MediaItem>): Boolean = videos.any { video ->
+        if (members.any { !innerAgrees(video, it) }) return@any false
+        val posted = postsOf(video).filter { it.sizeBytes > 0 }.mapTo(HashSet()) { postedAs(it) }
+        members.all { postedAs(it) in posted }
+    }
 
     private fun joinNamed(items: List<MediaItem>): List<MediaItem> {
         if (items.none { it.splitPiece != null }) return items
         // A list that holds the joined video already holds its pieces in it.
-        val done = items.filter { it.isJoined }.mapNotNull { item -> item.splitPiece?.let { (item.chatId to it.key) to inner(item) } }
+        val done = items.filter { it.isJoined }.mapNotNull { item -> item.splitPiece?.let { (item.chatId to it.key) to item } }
             .groupBy({ it.first }, { it.second })
-        val sets = items.withIndex()
-            .mapNotNull { indexed ->
-                val item = indexed.value
-                val set = item.splitPiece?.let { item.chatId to it.key }
-                if (set == null || item.pieces.isNotEmpty() || inDone(done[set], item)) null else set to indexed
-            }
-            .groupBy({ it.first }, { it.second })
+        val doneIds = done.values.flatten().flatMapTo(HashSet()) { video -> video.pieces.map { it.id } }
+        val replaced = HashMap<String, MediaItem?>()
+        val sets = items.mapNotNull { item ->
+            val set = item.splitPiece?.let { item.chatId to it.key }
+            if (set == null || item.pieces.isNotEmpty()) return@mapNotNull null
+            if (item.id in doneIds) {
+                replaced[item.id] = null
+                null
+            } else set to item
+        }.groupBy({ it.first }, { it.second })
         // An old style set's first volume is a plain "Name.rar", which is no piece by its name alone.
         val firstVolumes = items.withIndex().filter { it.value.splitPiece == null && it.value.fileName.endsWith(".rar", ignoreCase = true) }
             .associateBy { it.value.chatId to it.value.fileName.lowercase() }
-        val replaced = HashMap<String, MediaItem?>()
-        for (members in sets.values.flatMap { same -> byInner(same) { it.value } }) {
-            val oldStyle = members.firstOrNull { OLD_RAR.matches(it.value.fileName.trim()) }?.value
+        for (members in sets.values.flatMap { same -> byInner(same) { it } }.flatMap { uploads(it) }) {
+            val videos = members.first().let { first -> first.splitPiece?.let { done[first.chatId to it.key] } }
+            if (videos != null && heldBy(videos, members)) {
+                members.forEach { replaced[it.id] = null }
+                continue
+            }
+            val oldStyle = members.firstOrNull { OLD_RAR.matches(it.fileName.trim()) }
                 ?.let { first -> first.splitPiece?.let { firstVolumes[first.chatId to it.base.lowercase()] } }
-            val pieces = members.map { it.value } + listOfNotNull(oldStyle?.value)
+            val pieces = members + listOfNotNull(oldStyle?.value)
             val ordered = ordered(pieces)
             val certain = pieces.all { it.splitPiece?.certain != false }
             // "Name.001" naming no video is one only as a set cut alike and as large as a video.
@@ -206,15 +286,9 @@ object SplitPieces {
             pieces.forEach { replaced[it.id] = null }
             replaced[at.id] = joined
         }
-        if (replaced.isEmpty() && done.isEmpty()) return items
-        return items.mapNotNull { item ->
-            val piece = item.splitPiece
-            when {
-                item.id in replaced -> replaced[item.id]
-                piece != null && !item.isJoined && inDone(done[item.chatId to piece.key], item) -> null
-                else -> item
-            }
-        }
+        if (replaced.isEmpty()) return items
+        // A joined video already listed carries its first piece's id and stays.
+        return items.mapNotNull { item -> if (item.pieces.isEmpty() && item.id in replaced) replaced[item.id] else item }
     }
 
     /** A piece named by its number alone ("Name.001"): nothing in the name says it is a video. */
@@ -396,8 +470,10 @@ object SplitPieces {
         else members.groupBy { inner(itemOf(it)) }.values.toList()
 
     /** The set of [items] that holds [lead]. */
-    private fun setWith(lead: MediaItem, items: Collection<MediaItem>): List<MediaItem> =
-        byInner(items.toList()) { it }.firstOrNull { set -> set.any { it.id == lead.id } } ?: items.toList()
+    private fun setWith(lead: MediaItem, items: Collection<MediaItem>): List<MediaItem> {
+        val named = byInner(items.toList()) { it }.firstOrNull { set -> set.any { it.id == lead.id } } ?: items.toList()
+        return uploads(named).firstOrNull { set -> set.any { it.id == lead.id } } ?: named
+    }
 
     /**
      * The file [step] numbers from [current] in a run of bare numbered files that was not joined
@@ -525,7 +601,13 @@ object SplitPieces {
                 } else {
                     // A smaller piece past a gap cannot be told to be this cut's.
                     if (number < highest.getValue(full) || number != next) continue
-                    same.filter { it.sizeBytes < full && it.sizeBytes !in fulls }.maxWithOrNull(NEWEST) ?: continue
+                    // Its own cut's: posted after that cut's part before it and before the next first
+                    // part. None there means the cut has no end; another posting's is never borrowed.
+                    val after = taken.lastOrNull()?.messageId ?: Long.MIN_VALUE
+                    val before = numbered.getValue(first).filter { it.messageId > after }.minOfOrNull { it.messageId }
+                        ?: Long.MAX_VALUE
+                    same.filter { it.sizeBytes < full && it.sizeBytes !in fulls && (taken.isEmpty() || it.messageId in after..<before) }
+                        .maxWithOrNull(NEWEST) ?: continue
                 }
                 if (number != next) gap = true
                 next = number + 1
@@ -678,7 +760,11 @@ object SplitPieces {
         val found = LinkedHashMap<String, MediaItem>()
         found[lead.id] = lead
         known.forEach { found[it.id] = it }
-        fun whole() = !beyondLast && found.size > 1 && report(ordered(setWith(lead, found.values))).complete
+        // Not before the search has reached the lead: newest first, everything posted after it has
+        // then been seen. Until then the set may be filled out with another version's parts.
+        var metLead = false
+        fun whole() = !beyondLast && metLead && found.size > 1 &&
+            ordered(setWith(lead, found.values)).let { set -> set.any { it.id == lead.id } && report(set).complete }
         // Searches run newest first, so once the first piece is met every newer one was passed.
         var metFirst = false
         val searches = if (deep) listOf(query, "") else listOf(query)
@@ -702,6 +788,7 @@ object SplitPieces {
                     else found.putIfMissing(piece.id, piece)
                 }
                 if (same.any { (it.splitPiece?.number ?: 2) <= 1 }) metFirst = true
+                if (same.any { it.id == lead.id }) metLead = true
                 if ((metFirst && whole()) || page.endReached || page.cursors.allDone || page.cursors == cursors) break
                 cursors = page.cursors
             }
@@ -736,13 +823,14 @@ object SplitPieces {
      */
     fun openSets(items: List<MediaItem>): List<MediaItem> {
         if (items.none { it.splitPiece?.certain == true && it.pieces.isEmpty() }) return emptyList()
-        val whole = items.filter { it.isJoined }.mapNotNullTo(HashSet()) { item -> item.splitPiece?.let { item.chatId to it.key } }
+        val whole = items.filter { it.isJoined }.mapNotNull { item -> item.splitPiece?.let { (item.chatId to it.key) to item } }
+            .groupBy({ it.first }, { it.second })
         return items.asSequence()
             .mapNotNull { item -> item.splitPiece?.takeIf { item.pieces.isEmpty() && it.certain }?.let { (item.chatId to it.key) to item } }
             .groupBy({ it.first }, { it.second })
-            .filterKeys { it !in whole }
-            .values
-            .flatMap { same -> byInner(same) { it } }
+            .flatMap { (set, same) ->
+                byInner(same) { it }.flatMap { uploads(it) }.filterNot { members -> whole[set]?.let { heldBy(it, members) } == true }
+            }
             .filter { members -> !report(ordered(members)).complete }
             .map { members -> members.maxWith(compareBy<MediaItem> { it.date }.thenBy { it.messageId }) }
             .sortedWith(compareByDescending<MediaItem> { it.date }.thenByDescending { it.messageId })
@@ -764,7 +852,7 @@ object SplitPieces {
         val extra = ArrayList<MediaItem>()
         for (lead in openSets(items).take(limit)) {
             val key = lead.splitPiece?.key
-            val known = items.filter { it.chatId == lead.chatId && it.splitPiece?.key == key }
+            val known = setWith(lead, items.filter { it.chatId == lead.chatId && it.splitPiece?.key == key })
             val found = try {
                 find(lead, known).orEmpty()
             } catch (cancelled: kotlinx.coroutines.CancellationException) {

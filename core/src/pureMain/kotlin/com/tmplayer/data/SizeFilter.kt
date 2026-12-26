@@ -54,14 +54,16 @@ object SizeFilter {
      * before [SplitPieces.join], a small last piece would else be lost and the video left short.
      */
     fun keep(items: List<MediaItem>, minBytes: Long, maxBytes: Long): List<MediaItem> {
-        val sets = HashMap<Pair<Long, String>, Long>()
-        for (item in items) {
-            val piece = item.splitPiece?.takeIf { it.certain && item.pieces.isEmpty() } ?: continue
-            sets[item.chatId to piece.key] = (sets[item.chatId to piece.key] ?: 0L) + item.sizeBytes.coerceAtLeast(0)
+        // Each piece's own upload's size: versions cut to one name are not added together.
+        val sets = HashMap<String, Long>()
+        val named = items.filter { it.pieces.isEmpty() && it.splitPiece?.certain == true }.groupBy { it.chatId to it.splitPiece?.key }
+        for (upload in named.values.flatMap { SplitPieces.uploads(it) }) {
+            val total = upload.sumOf { it.sizeBytes.coerceAtLeast(0) }
+            upload.forEach { sets[it.id] = total }
         }
         return items.filter { item ->
             matches(item.sizeBytes, minBytes, maxBytes) ||
-                item.sizeBytes < minBytes && item.splitPiece?.let { sets[item.chatId to it.key] }.let { it != null && it >= minBytes }
+                item.sizeBytes < minBytes && sets[item.id].let { it != null && it >= minBytes }
         }
     }
 

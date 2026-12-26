@@ -1598,7 +1598,8 @@ class HomeViewModel(
     private suspend fun piecesBeyond(items: List<MediaItem>): List<MediaItem> {
         val extra = try {
             SplitPieces.missingFrom(items, PIECE_SETS) { lead, known ->
-                val key = "${lead.chatId}:${lead.splitPiece?.key}"
+                // The message too: versions cut to one name are each searched for.
+                val key = "${lead.chatId}:${lead.splitPiece?.key}:${lead.messageId}"
                 val now = System.currentTimeMillis()
                 val earlier = pieceSearches[key]
                 if (earlier != null && now - earlier.first < PIECES_TTL_MS) {
