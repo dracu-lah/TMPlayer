@@ -3404,6 +3404,7 @@
     "episode_range": "فصل {season} قسمت {first} تا قسمت {last}",
     "episode_short": "S{season} E{episode}",
     "episodes_count": "{count, plural, one {# قسمت} other {# قسمت}}",
+    "episodes_so_far": "{count, plural, one {بیش از # قسمت} other {بیش از # قسمت}}",
     "find_elsewhere": "جستجو در گفتگوهای دیگر",
     "gap_missing": "{code} هنوز در گفتگوهای شما نیست.",
     "gap_not_in_chat": "در این چت نیست",

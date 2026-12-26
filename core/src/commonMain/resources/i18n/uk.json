@@ -3404,6 +3404,7 @@
     "episode_range": "С{season} Е{first} до Е{last}",
     "episode_short": "S{season} E{episode}",
     "episodes_count": "{count, plural, one {# серія} few {# серії} many {# серій} other {# серії}}",
+    "episodes_so_far": "{count, plural, one {#+ серія} few {#+ серії} many {#+ серій} other {#+ серії}}",
     "find_elsewhere": "Знайти в інших чатах",
     "gap_missing": "{code} ще немає у ваших чатах.",
     "gap_not_in_chat": "Немає в цьому чаті",

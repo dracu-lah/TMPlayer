@@ -3404,6 +3404,7 @@
     "episode_range": "M{season} T{first} đến T{last}",
     "episode_short": "Mùa {season} Tập {episode}",
     "episodes_count": "{count, plural, other {# tập}}",
+    "episodes_so_far": "{count, plural, other {Hơn # tập}}",
     "find_elsewhere": "Tìm trong các cuộc trò chuyện khác",
     "gap_missing": "{code} chưa có trong các cuộc trò chuyện của bạn.",
     "gap_not_in_chat": "Không có trong cuộc trò chuyện này",

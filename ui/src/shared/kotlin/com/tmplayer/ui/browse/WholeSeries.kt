@@ -2,7 +2,9 @@ package com.tmplayer.ui.browse
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.setValue
 import com.tmplayer.data.ChatRepository
 import com.tmplayer.data.MediaCursors
 import com.tmplayer.data.MediaItem
@@ -51,6 +53,10 @@ object WholeSeries {
     data class Whole(val series: Series, val complete: Boolean, val reading: Boolean = false, val failed: Boolean = false)
 
     private val kept = LruMap<String, Whole>(KEPT)
+
+    /** Goes up each time a show is read whole, so a card drawn before says its exact count. */
+    var readWhole by mutableIntStateOf(0)
+        private set
 
     /**
      * The smallest video the search keeps: the viewer's "Smallest video shown", told by Home each
@@ -117,6 +123,7 @@ object WholeSeries {
         }
         val whole = Whole(SeriesFill.merge(before?.series ?: series, found), complete, failed = failed)
         kept[keyOf(series)] = whole
+        if (complete) readWhole++
         return whole
     }
 

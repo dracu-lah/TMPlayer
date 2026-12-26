@@ -3404,6 +3404,7 @@
     "episode_range": "സീസൺ {season} എപ്പിസോഡ് {first} മുതൽ {last} വരെ",
     "episode_short": "S{season} E{episode}",
     "episodes_count": "{count, plural, one {# എപ്പിസോഡ്} other {# എപ്പിസോഡുകൾ}}",
+    "episodes_so_far": "{count, plural, one {#+ എപ്പിസോഡ്} other {#+ എപ്പിസോഡുകൾ}}",
     "find_elsewhere": "മറ്റു ചാറ്റുകളിൽ കണ്ടെത്തുക",
     "gap_missing": "{code} ഇതുവരെ നിങ്ങളുടെ ചാറ്റുകളിൽ ഇല്ല.",
     "gap_not_in_chat": "ഈ ചാറ്റിൽ ഇല്ല",

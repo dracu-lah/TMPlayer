@@ -536,6 +536,7 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
             VideoGrid(
                 state = state,
                 items = cells,
+                allRead = content.endReached,
                 series = shows,
                 onOpenSeries = {
                     gridReturn = grid.firstVisibleItemIndex to grid.firstVisibleItemScrollOffset
@@ -800,6 +801,8 @@ internal fun VideoGrid(
     archives: List<com.tmplayer.data.ArchiveFile> = emptyList(),
     /** The page as the viewer has it, told of presses, keys and ticks, for late matches. */
     page: CalmPage? = null,
+    /** False while a chat is not read to its start: its show cards then count a floor. */
+    allRead: Boolean = true,
 ) {
     val watch = if (series.isEmpty()) null else rememberSeriesWatch(state)
     // Every file on its own, episodes included: a chat lists what was posted, one by one.
@@ -845,7 +848,7 @@ internal fun VideoGrid(
                 // A new order (a sort, a correction) moves the cards to their places.
                 Box(Modifier.animateItem()) {
                     if (show != null && watch != null) {
-                        SeriesPoster(show, watch, onOpen = { onOpenSeries(show) }, nav = nav, index = index, poster = item.id in posters, state = state, outsideChat = false, rows = rows)
+                        SeriesPoster(show, watch, onOpen = { onOpenSeries(show) }, nav = nav, index = index, poster = item.id in posters, state = state, outsideChat = false, rows = rows, allRead = allRead)
                     } else {
                         MediaTile(state, item, chatTitle, nav, index, badge = badge(item), poster = item.id in posters, rows = rows)
                     }

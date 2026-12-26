@@ -3404,6 +3404,7 @@
     "episode_range": "সিজন {season} পর্ব {first} থেকে {last}",
     "episode_short": "S{season} E{episode}",
     "episodes_count": "{count, plural, one {#টি পর্ব} other {#টি পর্ব}}",
+    "episodes_so_far": "{count, plural, one {#+টি পর্ব} other {#+টি পর্ব}}",
     "find_elsewhere": "অন্য চ্যাটে খুঁজুন",
     "gap_missing": "{code} এখনও আপনার চ্যাটে নেই।",
     "gap_not_in_chat": "এই আড্ডায় নেই",

@@ -19,6 +19,7 @@ import { SensitiveVeil } from '../ui/SensitiveVeil'
 import { cardLayout, rowLayout, VirtualGrid } from '../ui/VirtualGrid'
 import { cleanCertification, cleanGenres, cleanRuntime, cleanStory, cleanYear, progressChip, scoreText } from '../ui/detailRow'
 import './detailRows.css'
+import { showFacts } from './showFacts'
 import { sameKeys, stableCards } from './stableCards'
 export { stableCards }
 import { cardMenu, rememberCard } from '../ui/CardMenu'
@@ -300,11 +301,11 @@ export function videoCard(v: VideoItem, showChat = true): CardData {
 }
 
 /** A tile of a shelf: a show with its seasons and episodes, or a file with its parts; `showChat` where cards come from several chats. */
-export function tileCard(tile: Tile, showChat = false): CardData {
+export function tileCard(tile: Tile, showChat = false, allRead = true): CardData {
     const v = tile.item
     const facts =
         tile.kind === 'show'
-            ? t('series.summary', { seasons: tile.seasons, episodes: tile.episodes })
+            ? showFacts(tile.seasons, tile.episodes, allRead, t)
             : [
                   showChat ? v.chat : '',
                   tile.parts > 1 ? t('grid.parts_count', { count: tile.parts }) : size(v.size),

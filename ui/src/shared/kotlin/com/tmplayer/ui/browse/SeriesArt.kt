@@ -77,8 +77,10 @@ fun SeriesArt(
      * to the same shape was one more layer per tile for nothing.
      */
     clip: Boolean = true,
+    /** False in a chat's grid not yet read to its start: see [seriesCardCounts]. */
+    allRead: Boolean = true,
 ) {
-    val s = LocalStrings.current
+    val counts = rememberSeriesCardCounts(series, allRead)
     val cover = series.cover
     val meta = com.tmplayer.ui.online.rememberSeriesMetaState(series).value
     val generated = remember(cover.chatId, series.title) { CoverArt.of(cover).copy(title = series.title, number = null) }
@@ -116,7 +118,7 @@ fun SeriesArt(
             FootChips(
                 start = {
                     Text(
-                        s.seriesEpisodesCount(series.episodeCount),
+                        counts.pill,
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                         color = Color.White,
                         maxLines = 1,

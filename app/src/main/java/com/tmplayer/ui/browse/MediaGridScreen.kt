@@ -1126,6 +1126,7 @@ fun MediaGridScreen(
                                             val showProgress = remember(shelved.series, watch) { watch.progress(shelved.series) }
                                             SeriesDetailRow(
                                                 series = shelved.series,
+                                                allRead = list.endReached,
                                                 progress = showProgress,
                                                 fresh = remember(shelved.series, watch) { watch.newEpisodes(shelved.series) > 0 },
                                                 onClick = {
@@ -1175,6 +1176,7 @@ fun MediaGridScreen(
                                         } else if (shelved is ShelfEntry.Show) {
                                             SeriesCard(
                                                 series = shelved.series,
+                                                allRead = list.endReached,
                                                 progress = remember(shelved.series, watch) { watch.progress(shelved.series) },
                                                 fresh = remember(shelved.series, watch) { watch.newEpisodes(shelved.series) > 0 },
                                                 onClick = {

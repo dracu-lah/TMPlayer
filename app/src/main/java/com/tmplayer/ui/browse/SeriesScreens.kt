@@ -63,8 +63,10 @@ internal fun SeriesCard(
     fresh: Boolean = false,
     /** A long press or a held OK: the show's menu ([ShowMenu]), as a video's tile opens its panel (HX20). */
     onLongClick: (() -> Unit)? = null,
+    /** False in a chat's grid not yet read to its start: see [com.tmplayer.ui.browse.seriesCardCounts]. */
+    allRead: Boolean = true,
 ) {
-    val summary = listOfNotNull(seriesSummary(series), seriesProgressLine(progress)).joinToString(DOT_SEPARATOR)
+    val summary = listOfNotNull(com.tmplayer.ui.browse.rememberSeriesCardCounts(series, allRead).line, seriesProgressLine(progress)).joinToString(DOT_SEPARATOR)
     VideoTile(
         title = series.title,
         // A show whose newest episode is 18+ reveals first, then opens (LG7).
@@ -88,7 +90,7 @@ internal fun SeriesCard(
         },
     ) {
         // VideoTile already rounds the art's corners.
-        SeriesArt(series, progress, Modifier.fillMaxSize(), compact = dense, badge = badge, poster = poster, fresh = fresh, clip = false)
+        SeriesArt(series, progress, Modifier.fillMaxSize(), compact = dense, badge = badge, poster = poster, fresh = fresh, clip = false, allRead = allRead)
     }
 }
 

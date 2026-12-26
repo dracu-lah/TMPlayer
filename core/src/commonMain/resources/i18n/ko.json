@@ -3404,6 +3404,7 @@
     "episode_range": "시즌 {season} {first}화~{last}화",
     "episode_short": "S{season} E{episode}",
     "episodes_count": "{count, plural, other {에피소드 #개}}",
+    "episodes_so_far": "{count, plural, other {에피소드 #개 이상}}",
     "find_elsewhere": "다른 채팅에서 찾기",
     "gap_missing": "{code}은(는) 아직 내 채팅에 없어요.",
     "gap_not_in_chat": "이 채팅에 없음",

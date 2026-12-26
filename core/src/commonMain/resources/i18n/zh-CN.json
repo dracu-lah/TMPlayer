@@ -3404,6 +3404,7 @@
     "episode_range": "第 {season} 季 第 {first} 集至第 {last} 集",
     "episode_short": "S{season} E{episode}",
     "episodes_count": "{count, plural, other {# 集}}",
+    "episodes_so_far": "{count, plural, other {#+ 集}}",
     "find_elsewhere": "在其他聊天中查找",
     "gap_missing": "你的聊天中还没有 {code}。",
     "gap_not_in_chat": "不在此聊天中",

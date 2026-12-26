@@ -3404,6 +3404,7 @@
     "episode_range": "S{season} E{first} - E{last} arası",
     "episode_short": "S{season} B{episode}",
     "episodes_count": "{count, plural, one {# bölüm} other {# bölüm}}",
+    "episodes_so_far": "{count, plural, one {#+ bölüm} other {#+ bölüm}}",
     "find_elsewhere": "Diğer sohbetlerde bul",
     "gap_missing": "{code} henüz sohbetlerinde yok.",
     "gap_not_in_chat": "Bu sohbette yok",
