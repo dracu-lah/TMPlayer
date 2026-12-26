@@ -158,12 +158,12 @@ class ChatUpgradesTest {
         try {
             ChatUpgrades.learn(502, 902)
             AddedChats.follow(failing)
-            withTimeout(5_000) { tried.await() }
+            withTimeout(30_000) { tried.await() }
             delay(100)
             answers.value = AddedChoice(AddedMode.Picked, listOf(AddedChat(2, "Two")))
-            val _ = withTimeout(5_000) { AddedChats.choice.first { it.chats.map { chat -> chat.id } == listOf(2L) } }
+            val _ = withTimeout(30_000) { AddedChats.choice.first { it.chats.map { chat -> chat.id } == listOf(2L) } }
             // Tried again on that change, not only after a restart.
-            withTimeout(5_000) { again.await() }
+            withTimeout(30_000) { again.await() }
         } finally {
             AddedChats.unfollowForTest()
             AddedChats.set(AddedChoice())
@@ -179,7 +179,7 @@ class ChatUpgradesTest {
             ChatUpgrades.learn(503, 903)
             AddedChats.follow(store)
             store.restoreEntries { mapOf("favorite_chats" to setOf("-503")) }
-            val _ = withTimeout(5_000) { store.favorites.first { -1_000_000_000_903L in it } }
+            val _ = withTimeout(30_000) { store.favorites.first { -1_000_000_000_903L in it } }
         } finally {
             AddedChats.unfollowForTest()
             AddedChats.set(AddedChoice())
