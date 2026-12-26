@@ -2815,7 +2815,7 @@ private fun Pill(
  * half the screen scrolls past instead of ending in an ellipsis.
  */
 @Composable
-private fun FullName(name: String, modifier: Modifier = Modifier) {
+internal fun FullName(name: String, modifier: Modifier = Modifier) {
     Row(
         modifier
             .widthIn(max = STRIP_MAX_WIDTH)
