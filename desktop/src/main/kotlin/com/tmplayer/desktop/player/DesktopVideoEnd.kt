@@ -67,7 +67,8 @@ internal class DesktopVideoEnd(
 
     private fun read(video: VideoRun, p: MpvFormats.Props) {
         p.string("file-format")?.let { video.container = VideoRun.shortType(it.substringBefore(',')) }
-        p.string("video-codec-name")?.let { video.codec = it }
+        // mpv 0.41 has no video-codec-name any more.
+        (p.string("video-codec-name") ?: p.string("video-format"))?.let { video.codec = it }
         p.int("video-params/w")?.takeIf { it > 0 }?.let { video.width = it }
         p.int("video-params/h")?.takeIf { it > 0 }?.let { video.height = it }
         (p.string("video-params/hw-pixelformat") ?: p.string("video-params/pixelformat"))?.let { format ->
