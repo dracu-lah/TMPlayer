@@ -502,7 +502,8 @@ object MediaName {
         val uncut = withoutDuplicateYear(withoutLanguageTail(withoutAkaTail(clean(normalised.substring(0, cut)))), year?.value)
         var headline = if (tagCut == null) uncut else withoutLanguageTail(clean(normalised.substring(0, tagCut)))
         // What a word cut off is kept, and asked online when the short title finds nothing.
-        var other: String? = uncut.takeIf { it != headline }
+        // "X AKA Y": the second name is as good as the first to ask a provider by.
+        var other: String? = akaTail(clean(normalised.substring(0, cut))) ?: uncut.takeIf { it != headline }
         if (episode != null || year != null || markers != null) {
             twoScripts(headline)?.let {
                 headline = it.first
@@ -614,6 +615,13 @@ object MediaName {
         return head
     }
 
+    private fun akaTail(title: String): String? {
+        if (!mayHoldAka(title)) return null
+        val match = AKA_SPLIT.find(title) ?: return null
+        val tail = clean(title.substring(match.range.last + 1))
+        return tail.takeIf { rest -> rest.any { it.isLetter() } && title.substring(0, match.range.first).any { it.isLetter() } }
+    }
+
     /** Zero-allocation check before running [AKA_SPLIT] on every cold-start title. */
     private fun mayHoldAka(text: String): Boolean {
         if (text.length < 5) return false
@@ -645,7 +653,9 @@ object MediaName {
         val inner = title.substring(open + 1, title.length - 1).trim()
         val head = title.substring(0, open).trim { it.isWhitespace() || it in TRIM_CHARS }
         val words = inner.split(' ').filter { it.isNotEmpty() }
-        val wordsOk = words.size >= 2 && words.all { w -> w.any { it.isLetter() } && w.all { it.isLetter() || it == '\'' || it == '.' || it == '-' } }
+        // One word is enough in another script; a vowel sign is part of its letter.
+        val enough = words.size >= 2 || (words.size == 1 && scriptOf(inner) != scriptOf(head))
+        val wordsOk = enough && words.all { w -> w.any { it.isLetter() } && w.all { it.isLetter() || isMark(it) || it == '\'' || it == '.' || it == '-' } }
         if (!wordsOk || head.none { it.isLetter() }) return title to null
         if (LANGUAGE.containsMatchIn(inner) || TAGS.containsMatchIn(inner)) return title to null
         return head to inner
@@ -687,6 +697,10 @@ object MediaName {
         val a = scriptOf(head) ?: return null
         val b = scriptOf(tail) ?: return null
         return if (a == b) null else head to tail
+    }
+
+    private fun isMark(c: Char): Boolean = c.code >= 0x0300 && c.category.let {
+        it == CharCategory.NON_SPACING_MARK || it == CharCategory.COMBINING_SPACING_MARK
     }
 
     private fun scriptOf(text: String): Int? {

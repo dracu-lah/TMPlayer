@@ -454,11 +454,27 @@ class OnlineMetadata(
      * title would share one answer. [memoryOnly] for a caller that may not read the disk.
      */
     private fun keyOf(query: MetaQuery, lang: String, memoryOnly: Boolean = false): String {
-        val key = query.cacheKey(lang)
+        val key = keptKey(query, lang, memoryOnly)
         if (!query.wantsEpisode || query.seasonExplicit) return key
         val showKey = query.showOnly().cacheKey(lang)
         val show = if (memoryOnly) memory[showKey] else remembered(showKey)
         return if ((show as? MetaResult.Found)?.info?.titleSeason == null) key else "$key|titled"
+    }
+
+    /**
+     * [MetaQuery.cacheKey], or the key an answer already stands under from when vowel signs were
+     * dropped. Two titles shared such a key, so its answer is taken only where the title it names
+     * is this one, or is written without such signs and cannot tell them apart.
+     */
+    private fun keptKey(query: MetaQuery, lang: String, memoryOnly: Boolean): String {
+        val key = query.cacheKey(lang)
+        val old = query.keyDroppingMarks(lang) ?: return key
+        fun read(at: String) = if (memoryOnly) memory[at] else remembered(at)
+        if (read(key) != null) return key
+        val info = (read(old) as? MetaResult.Found)?.info ?: return key
+        val wanted = MetaMatch.normalise(query.title)
+        val named = MetaMatch.normalise(info.title)
+        return if (named == wanted || named == MetaMatch.normaliseDroppingMarks(info.title)) old else key
     }
 
     private fun remembered(key: String): MetaResult? {

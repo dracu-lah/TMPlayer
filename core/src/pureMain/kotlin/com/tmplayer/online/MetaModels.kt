@@ -155,9 +155,15 @@ data class MetaQuery(
         return keyFor(language).also { keyRead = language to it }
     }
 
-    private fun keyFor(language: String): String = listOfNotNull(
+    /** The key this question's answer was kept under while every mark was dropped, or null where it is the same. */
+    fun keyDroppingMarks(language: String): String? {
+        val old = MetaMatch.normaliseDroppingMarks(title)
+        return if (old == MetaMatch.normalise(title)) null else keyFor(language, old)
+    }
+
+    private fun keyFor(language: String, name: String = MetaMatch.normalise(title)): String = listOfNotNull(
         kind.name,
-        resolveContext?.takeIf { it.edgeOnly }?.prebuilt?.let { "resolve:${it.sig}" } ?: MetaMatch.normalise(title),
+        resolveContext?.takeIf { it.edgeOnly }?.prebuilt?.let { "resolve:${it.sig}" } ?: name,
         year?.toString().orEmpty(),
         if (wantsEpisode) "${season ?: 1}x$episode" else "",
         if (anime) "anime" else "",
@@ -178,7 +184,7 @@ data class MetaQuery(
         private val FORCED = Regex("""\{tmdb-(\d{1,9})\}""", RegexOption.IGNORE_CASE)
         private val FANSUB_GROUP = Regex("""^\s*\[[^\]]{2,40}\]""")
         private val DASH_EPISODE = Regex("""\s-\s\d{1,4}(?:v\d)?(?:\s|\(|\[|$)""")
-        private val WORDY = Regex("""^\p{L}{2,}""")
+        private val WORDY = Regex("""^\p{L}[\p{L}\p{M}]+""")
         private val TAG_WORDS = setOf("hevc", "web", "webrip", "bluray", "brrip", "hdrip", "dvdrip", "hdr", "remux", "mkv", "mp4", "avi", "x264", "x265", "h264", "h265")
         private val GENERIC_INITIALS = setOf("img", "vid", "dsc", "pxl", "mov", "cam", "rec")
 
@@ -483,7 +489,8 @@ object MetaMatch {
     private const val MIN_DICE_CHARS = 8
 
     private val MARKS = Regex("""\p{M}+""")
-    private val NOT_WORD = Regex("""[^\p{L}\p{N}]+""")
+    private val NOT_WORD = Regex("""[^\p{L}\p{M}\p{N}]+""")
+    private val MARKS_AND_NOT_WORD = Regex("""[^\p{L}\p{N}]+""")
     private val ARTICLE = Regex("""^(the|a|an) """)
 
     private val SUBTITLE = Regex("""^(.+?)(?::\s|\s[-\u2013\u2014]\s)\s*\S.*$""")
@@ -532,13 +539,46 @@ object MetaMatch {
         return head
     }
 
-    /** Lower case, accents and punctuation gone, "&" as "and", a leading article dropped. */
+    /**
+     * Lower case, accents and punctuation gone, "&" as "and", a leading article dropped. A mark is
+     * an accent only on Latin, Greek, Cyrillic, Hebrew and Arabic letters: in the Indian scripts it
+     * is a vowel and in kana it tells one sound from another, so it stays.
+     */
     fun normalise(title: String): String {
         val lower = title.lowercase()
         // Plain ASCII has no marks to strip: skips the platform normaliser and the regex pass.
-        val plain = if (lower.all { it.code < 0x80 }) lower else stripCombiningMarks(lower).replace(MARKS, "")
+        val plain = if (lower.all { it.code < 0x80 }) lower else withoutAccents(lower)
         return plain.replace("&", " and ").replace(NOT_WORD, " ").trim().replace(ARTICLE, "")
     }
+
+    /** [normalise] as it was when it dropped every mark: the key an answer kept before then is under. */
+    fun normaliseDroppingMarks(title: String): String {
+        val lower = title.lowercase()
+        val plain = if (lower.all { it.code < 0x80 }) lower else stripCombiningMarks(lower).replace(MARKS, "")
+        return plain.replace("&", " and ").replace(MARKS_AND_NOT_WORD, " ").trim().replace(ARTICLE, "")
+    }
+
+    private fun withoutAccents(text: String): String {
+        fun accented(c: Char) = c.code < 0x0900 || c.code in 0x1E00..0x1FFF
+        val out = StringBuilder(text.length)
+        var start = 0
+        while (start < text.length) {
+            val strip = accented(text[start])
+            var end = start + 1
+            while (end < text.length && accented(text[end]) == strip) end++
+            val run = text.substring(start, end)
+            if (strip) {
+                out.append(stripCombiningMarks(run).replace(MARKS, ""))
+            } else {
+                // The Indian dot that only makes a letter foreign, and the joiners, are spelling.
+                for (c in run) if (c !in SPELLING_MARKS) out.append(c)
+            }
+            start = end
+        }
+        return out.toString()
+    }
+
+    private val SPELLING_MARKS = setOf('\u093c', '\u09bc', '\u0a3c', '\u0abc', '\u0b3c', '\u0cbc', '\u200c', '\u200d')
 
     /**
      * [normalise] with dotted/asterisked acronyms ("A.R.M.", "S.W.A.T.", "M*A*S*H") and runs of

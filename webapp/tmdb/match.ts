@@ -102,11 +102,14 @@ export function normalise(title: string): string {
     const plain = title
         .toLowerCase()
         .normalize('NFD')
-        .replace(/\p{M}+/gu, '')
+        // An accent only on Latin, Greek, Cyrillic, Hebrew and Arabic letters: elsewhere a mark is a vowel.
+        .replace(/(?<=[\u0000-\u08ff\u1e00-\u1fff])\p{M}+/gu, '')
+        .replace(/[\u093c\u09bc\u0a3c\u0abc\u0b3c\u0cbc\u200c\u200d]/g, '')
+        .normalize('NFC')
         .replace(/[\u0111\u0131\u0142\u00f8\u00df]/g, (c) => LATIN_EXTRA[c] ?? c)
     return plain
         .replaceAll('&', ' and ')
-        .replace(/[^\p{L}\p{N}]+/gu, ' ')
+        .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
         .trim()
         .replace(/^(the|a|an) /, '')
 }

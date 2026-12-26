@@ -1,5 +1,8 @@
 package com.tmplayer.data
 
+import com.tmplayer.online.MetaKind
+import com.tmplayer.online.MetaMatch
+import com.tmplayer.online.MetaQuery
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -68,5 +71,35 @@ class LanguageNamesTest {
                     fixed.joinToString("\n") { "  $it" },
             )
         }
+    }
+}
+
+/** Titles that differ in a vowel sign or a kana mark are two titles, and answers kept before are still found. */
+class VowelSignTest {
+    @Test
+    fun `a vowel sign or a kana mark makes another title`() {
+        for ((a, b) in listOf("राज" to "राजा", "രാമൻ" to "രാമൻമാർ", "バス" to "ハス", "ดา" to "ดู")) {
+            assertTrue(MetaMatch.normalise(a) != MetaMatch.normalise(b), "$a and $b read as one")
+        }
+        assertEquals(MetaMatch.normalise("Amelie"), MetaMatch.normalise("Amélie"))
+        assertEquals(MetaMatch.normalise("ज़मीन"), MetaMatch.normalise("जमीन"))
+    }
+
+    @Test
+    fun `the key kept while marks were dropped is still asked for`() {
+        val hindi = MetaQuery(kind = MetaKind.entries.first(), title = "राजा", year = 2020)
+        val old = hindi.keyDroppingMarks("en")
+        assertTrue(old != null && old != hindi.cacheKey("en") && "|रज|" in old, "old key $old")
+        assertEquals(null, hindi.copy(title = "Harbour Notes").keyDroppingMarks("en"))
+    }
+
+    @Test
+    fun `both names of an AKA and of a double title are kept`() {
+        val aka = MediaName.parse("Harbour AKA Night Port (2016) 720p.mkv")
+        assertEquals("Harbour", aka.title)
+        assertEquals("Night Port", aka.altTitle)
+        val both = MediaName.parse("Harbour Light (बंदरगाह) 2021.mkv")
+        assertEquals("Harbour Light", both.title)
+        assertEquals("बंदरगाह", both.altTitle)
     }
 }
