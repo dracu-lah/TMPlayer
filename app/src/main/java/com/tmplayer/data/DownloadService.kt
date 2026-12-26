@@ -273,12 +273,12 @@ class DownloadService : Service() {
                 waiting.remove(id)
                 running.remove(id)?.let { jobs.add(it) }
                 held.add(id)
+                // In the same step, so the row is never off the lists and still "Running"; and
+                // before the cancel, so a fetch that notices finds a row that is not its to write over.
+                OfflineDownloads.stage(id, OfflineDownloads.Stage.Yielding)
             }
         }
         if (held.isEmpty()) return
-        // The rows first, so a fetch that notices it was cancelled finds a row that is not its to
-        // write over (the same order [hold] keeps).
-        held.forEach { OfflineDownloads.stage(it, OfflineDownloads.Stage.Yielding) }
         jobs.forEach { it.cancel() }
         held.forEach { OfflineDownloads.stopFetch(it) }
         Log.i(TAG, "Holding ${held.size} download(s) while a video plays")
@@ -295,16 +295,18 @@ class DownloadService : Service() {
             // No signal, or mobile data with Wi-Fi only on: still waiting, for that instead.
             val stillWaitingFor = holdReason
             if (stillWaitingFor != null) {
-                OfflineDownloads.stage(progress.fileId, stillWaitingFor)
+                OfflineDownloads.stage(progress.fileId, stillWaitingFor, onlyFrom = OfflineDownloads.Stage.Yielding)
                 return@forEach
             }
             synchronized(lock) {
                 if (running.containsKey(progress.fileId) || waiting.contains(progress.fileId)) return@forEach
+                // Paused or removed since the caller listed it: the viewer's word stands.
+                if (OfflineDownloads.active.value[progress.fileId]?.busy != true) return@forEach
                 requests[progress.fileId] = progress.request
                 stampOf(progress.fileId)
                 waiting.addLast(progress.fileId)
+                OfflineDownloads.stage(progress.fileId, OfflineDownloads.Stage.Queued)
             }
-            OfflineDownloads.stage(progress.fileId, OfflineDownloads.Stage.Queued)
         }
         Log.i(TAG, "Putting back ${back.size} download(s)")
         pump()
@@ -346,10 +348,13 @@ class DownloadService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // A start means this service is wanted again, whatever the last one decided.
-        stopping = false
+        // A start means this service is wanted again, whatever the last one decided. Under the lock,
+        // so [stopWhenIdle] either sees this start or is seen to be overtaken by it.
+        synchronized(lock) {
+            stopping = false
+            lastStartId = startId
+        }
         keepScheduled = false
-        lastStartId = startId
         // Whatever was pressed, what the held downloads said is out of date; said again if it still holds.
         com.tmplayer.data.ProfileNotifications.cancel(this, HELD_ID)
         val inShade = intent?.getBooleanExtra(EXTRA_IN_SHADE, false) == true
@@ -690,7 +695,8 @@ class DownloadService : Service() {
         heldInShade = (held + waitingToGoOn).toSet()
         // The rows first, as in [hold]: a fetch's end stops the service from its own thread, and
         // reads there what is left.
-        held.forEach { OfflineDownloads.stage(it, OfflineDownloads.Stage.Paused) }
+        // Under the lock, so a hold or a requeue on another thread cannot write over the pause.
+        synchronized(lock) { held.forEach { OfflineDownloads.stage(it, OfflineDownloads.Stage.Paused) } }
         held.forEach { id ->
             val job = synchronized(lock) {
                 waiting.remove(id)
@@ -727,16 +733,19 @@ class DownloadService : Service() {
             .map { it.fileId }
         if (moving.isEmpty()) return
         Log.i(TAG, "Holding ${moving.size} download(s): $reason")
+        val held = ArrayList<Int>()
+        // Off the lists and staged in one step, as in [holdForPlayback]; a row the viewer paused
+        // since the list above was read stays paused.
         val fetches = synchronized(lock) {
-            moving.mapNotNull { id ->
+            moving.filter { OfflineDownloads.active.value[it]?.busy == true }.mapNotNull { id ->
+                held.add(id)
                 waiting.remove(id)
+                OfflineDownloads.stage(id, reason)
                 running.remove(id)
             }
         }
-        // The rows first, as in [holdForPlayback]: a fetch's end pumps the queue from its own thread.
-        moving.forEach { OfflineDownloads.stage(it, reason) }
         fetches.forEach { it.cancel() }
-        moving.forEach { OfflineDownloads.stopFetch(it) }
+        held.forEach { OfflineDownloads.stopFetch(it) }
         refresh()
     }
 
@@ -757,11 +766,13 @@ class DownloadService : Service() {
         rows.forEach { progress ->
             synchronized(lock) {
                 if (running.containsKey(progress.fileId) || waiting.contains(progress.fileId)) return@forEach
+                // Paused or removed since the caller listed it: the viewer's word stands.
+                if (OfflineDownloads.active.value[progress.fileId]?.busy != true) return@forEach
                 requests[progress.fileId] = progress.request
                 stampOf(progress.fileId)
                 waiting.addLast(progress.fileId)
+                OfflineDownloads.stage(progress.fileId, OfflineDownloads.Stage.Queued)
             }
-            OfflineDownloads.stage(progress.fileId, OfflineDownloads.Stage.Queued)
         }
         pump()
         refresh()
@@ -1321,11 +1332,16 @@ class DownloadService : Service() {
      * its notification is then telling the truth: this app is waiting on your connection.
      */
     private fun stopWhenIdle() {
-        synchronized(lock) {
+        // The check and the start it answers for are one step: a download asked for after it is a
+        // newer start, which this stop must not take with it.
+        var waitingOnSomething = false
+        val startId = synchronized(lock) {
             if (running.isNotEmpty() || waiting.isNotEmpty()) return
+            waitingOnSomething = hasWork()
+            lastStartId
         }
         // A video waiting for the player to let go is still this service's to move.
-        if (hasWork()) {
+        if (waitingOnSomething) {
             refresh()
             return
         }
@@ -1352,8 +1368,18 @@ class DownloadService : Service() {
         val _ = runCatching { notifier().cancel(SUMMARY_ID) }
         clearVideoNotifications()
         if (pausedInShade && !stoppedBefore) { val _ = runCatching { sayHeld(goesOn = false) } }
-        stopSelf(lastStartId)
+        beforeStopSelf?.invoke()
+        stopSelf(startId)
+        // A newer start came in meanwhile, and Android keeps the service: its notification goes back.
+        if (synchronized(lock) { lastStartId != startId }) {
+            stopping = false
+            if (job == null) goToForeground(ongoing())
+            refresh()
+        }
     }
+
+    /** For tests: runs between the decision to stop and the stop, where a new start can land. */
+    internal var beforeStopSelf: (() -> Unit)? = null
 
     /** Something moving, queued, held for the player, or waiting on the world to change. */
     internal fun hasWork(): Boolean = opening ||
