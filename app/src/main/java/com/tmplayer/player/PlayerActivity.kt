@@ -1989,6 +1989,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private var playAllMode = com.tmplayer.data.PlayAll.Mode.Off
     private var playAllSeed = 0L
     private var playAllQueue: List<MediaItem> = emptyList()
+
+    /** The list this video was opened from, where its order is its own ([com.tmplayer.data.SourceOrder]). */
+    private var sourceOrder: List<MediaItem> = emptyList()
     private var shufflePool: com.tmplayer.data.PlayAll.ShufflePool? = null
 
     private val _episodes = MutableStateFlow(EpisodeSteps(unread = true))
@@ -2866,6 +2869,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * the process a list goes on as any video does, and a chat's order is rebuilt from the chat, the video and the seed.
      */
     private fun readPlayAll(from: Intent) {
+        sourceOrder = com.tmplayer.data.SourceOrder.take(chatId, messageId)
         val pressed = com.tmplayer.data.PlayAll.take(chatId, messageId)
         if (pressed != null) {
             playAllMode = pressed.mode
@@ -2891,6 +2895,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * and the mode and seed go in the intent, so a player rebuilt later knows it too.
      */
     private fun carryPlayAll(intent: Intent, next: MediaItem): Intent {
+        com.tmplayer.data.SourceOrder.arm(next, sourceOrder)
         if (playAllMode == com.tmplayer.data.PlayAll.Mode.Off) return intent
         com.tmplayer.data.PlayAll.arm(
             com.tmplayer.data.PlayAll.Request(next.chatId, next.messageId, playAllMode, playAllSeed, playAllQueue, shufflePool),
@@ -7793,6 +7798,20 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             if (!force && !playsChatOrder()) {
                 _episodes.value = _episodes.value.copy(unread = false)
                 return@launch
+            }
+            // The list it was opened from, in its own order (GitHub 72); a Shuffle keeps the seed's.
+            if (playAllMode != com.tmplayer.data.PlayAll.Mode.ChatShuffle) {
+                val seen = if (force && runCatchingCancellable { settings.playAllSkipWatchedNow() }.getOrDefault(false)) {
+                    runCatching { watchedStore.watched.first().keys }.getOrDefault(emptySet())
+                } else {
+                    emptySet()
+                }
+                val listed = com.tmplayer.data.SourceOrder.steps(sourceOrder, here) { com.tmplayer.data.ProgressKeys.of(it.chatId, it.messageId) !in seen }
+                if (listed != null) {
+                    _episodes.value = listed
+                    refreshSessionMetadata()
+                    return@launch
+                }
             }
             afterOpening()
             val session = Td.awaitAuthorizedSession()

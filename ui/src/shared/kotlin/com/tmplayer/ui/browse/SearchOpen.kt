@@ -23,5 +23,8 @@ suspend fun GlobalSearchViewModel.openResult(lead: MediaItem, title: String, onG
     } finally {
         PlayPress.end(press)
     }
-    if (there) onOpen() else onGone()
+    if (!there) return onGone()
+    // The player steps through the results in the order shown (GitHub 72).
+    com.tmplayer.data.SourceOrder.armResults(lead, state.value.shown)
+    onOpen()
 }

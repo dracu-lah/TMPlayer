@@ -258,6 +258,8 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
         // This chat's own order, from the Sort menu in the header.
         val sort by remember(chat.id) { state.settings.videoSort(chat.id) }.collectAsState(initial = com.tmplayer.data.VideoSort.DEFAULT)
         val sortScope = rememberCoroutineScope()
+        // The videos in the order shown, where it is not the chat's timeline: the player steps through it (GitHub 72).
+        var shownOrder by remember(chat.id) { mutableStateOf(emptyList<com.tmplayer.data.MediaItem>()) }
         // Posters or detail rows, one setting for the device (the menu's Layout group).
         val layout by state.settings.videoLayout.collectAsState(initial = com.tmplayer.data.VideoLayout.DEFAULT)
         // Which of its videos are listed (see VideoFilter), remembered per chat beside the order.
@@ -328,8 +330,10 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
                 onToggleFavourite = { scope.launch { state.settings.toggleFavorite(chat.id) } },
                 onSort = { sorting = true },
                 // Play all again in the chat's bar (M11), one press from the chat.
-                onPlayAll = (ui as? UiState.Content)?.value?.items?.firstOrNull()?.let { first ->
+                onPlayAll = (ui as? UiState.Content)?.value?.items?.firstOrNull()?.let { newest ->
                     {
+                        val first = shownOrder.firstOrNull() ?: newest
+                        com.tmplayer.data.SourceOrder.arm(first, shownOrder)
                         com.tmplayer.data.PlayAll.arm(com.tmplayer.data.PlayAll.Request(first.chatId, first.messageId, com.tmplayer.data.PlayAll.Mode.Chat))
                         state.openPlayer(first, startFromBeginning = false)
                     }
@@ -475,6 +479,12 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
                 (arranged.filter { it.key in posters } + arranged.filter { it.key !in posters })
                     .map { if (it is com.tmplayer.data.ShelfEntry.Show) it.series.cover else (it as com.tmplayer.data.ShelfEntry.File).item }
             }
+            val own = com.tmplayer.data.SourceOrder.ownOrder(shownSort, query, shownFilter != com.tmplayer.data.VideoFilter.All || !shownFacets.isDefault)
+            val order = remember(cells, arranged, own) {
+                val covers = arranged.filterIsInstance<com.tmplayer.data.ShelfEntry.Show>().mapTo(HashSet()) { it.series.cover.id }
+                if (own) cells.filter { it.id !in covers } else emptyList()
+            }
+            SideEffect { shownOrder = order }
             val posterIds = remember(arranged, posters) {
                 arranged.filter { it.key in posters }.mapTo(HashSet()) {
                     if (it is com.tmplayer.data.ShelfEntry.Show) it.series.cover.id else (it as com.tmplayer.data.ShelfEntry.File).item.id
@@ -536,6 +546,7 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
             VideoGrid(
                 state = state,
                 items = cells,
+                order = order,
                 allRead = content.endReached,
                 series = shows,
                 onOpenSeries = {
@@ -685,8 +696,10 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
                 },
                 // Play all (WP-32) and Shuffle (WP-87), as on the phone: the first listed video, then the chat's order
                 // a page at a time, or a seeded order drawn from the loaded videos and extended by pages.
-                onPlayAll = loadedForRandom.firstOrNull()?.let { first ->
+                onPlayAll = loadedForRandom.firstOrNull()?.let { newest ->
                     {
+                        val first = shownOrder.firstOrNull() ?: newest
+                        com.tmplayer.data.SourceOrder.arm(first, shownOrder)
                         sorting = false
                         com.tmplayer.data.PlayAll.arm(com.tmplayer.data.PlayAll.Request(first.chatId, first.messageId, com.tmplayer.data.PlayAll.Mode.Chat))
                         state.openPlayer(first, startFromBeginning = false)
@@ -803,10 +816,13 @@ internal fun VideoGrid(
     page: CalmPage? = null,
     /** False while a chat is not read to its start: its show cards then count a floor. */
     allRead: Boolean = true,
+    /** The list's own order for the player ([armsSourceOrder]); empty where it is the chat's. */
+    order: List<MediaItem> = emptyList(),
 ) {
     val watch = if (series.isEmpty()) null else rememberSeriesWatch(state)
     // Every file on its own, episodes included: a chat lists what was posted, one by one.
     val cells by rememberUpdatedState(items)
+    val currentOrder by rememberUpdatedState(order)
     val headerItems by rememberUpdatedState(if (header != null) 1 else 0)
     val nav = rememberKeyboardNav(remember(grid) { GridSurface(grid, { headerItems }, { cells.size }) })
     LaunchedEffect(nav) { onNav(nav) }
@@ -846,7 +862,7 @@ internal fun VideoGrid(
             itemsIndexed(items, key = { _, it -> "media-${it.id}" }) { index, item ->
                 val show = series[item.id]
                 // A new order (a sort, a correction) moves the cards to their places.
-                Box(Modifier.animateItem()) {
+                Box(Modifier.animateItem().armsSourceOrder(item) { currentOrder }) {
                     if (show != null && watch != null) {
                         SeriesPoster(show, watch, onOpen = { onOpenSeries(show) }, nav = nav, index = index, poster = item.id in posters, state = state, outsideChat = false, rows = rows, allRead = allRead)
                     } else {
