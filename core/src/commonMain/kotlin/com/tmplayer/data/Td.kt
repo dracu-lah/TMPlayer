@@ -1568,8 +1568,8 @@ object Td {
 
     /**
      * A video's bytes stopped coming ([OpeningStall.nudgeDue]): the connections reopened once, as
-     * the stall sheet's Try again does, before the sheet is shown at all. TDLib's download carries
-     * on over the new connections by itself.
+     * the stall sheet's Try again does, before the sheet is shown at all, unless bytes still arrive
+     * somewhere ([OpeningStall.nudge]). TDLib's download carries on over the new connections by itself.
      *
      * Nothing the player is reading is cancelled here: no read, and no download that is still
      * bringing bytes. With [fileId], TDLib's count of the file's bytes is watched for
@@ -1580,7 +1580,7 @@ object Td {
      * passes false and gets the log line alone.
      */
     fun nudgeForStream(fileId: Int = 0, dropDownload: Boolean = true) {
-        Logger.i(TAG, "a video's bytes stopped${if (fileId > 0) " (file $fileId)" else ""}; reopening connections")
+        Logger.i(TAG, "a video's bytes stopped${if (fileId > 0) " (file $fileId)" else ""}")
         scope.launch {
             // What TDLib says of the file first, so the log tells a dead download from a slow line.
             if (fileId > 0) {
@@ -1601,12 +1601,19 @@ object Td {
             }
             // Then whether its bytes still come, however slowly: such a download is kept (HX111).
             val arriving = if (fileId > 0) runCatchingCancellable { sampleArriving(fileId) }.getOrDefault(false) else false
-            val _ = runCatchingCancellable { retryConnecting() }.logFailure("Td", "retryConnecting")
-            if (dropDownload && !arriving) {
-                val _ = runCatchingCancellable { dropStalledDownload(fileId) }.logFailure("Td", "dropStalledDownload")
-            }
+            if (fileId <= 0) delay(OpeningStall.ARRIVING_SAMPLE_MS)
+            OpeningStall.nudge(
+                fileArriving = arriving,
+                othersArriving = { streamsArriving().also { if (it) Logger.i(TAG, "bytes still arrive; the connections are kept") } },
+                reopen = { val _ = runCatchingCancellable { retryConnecting() }.logFailure("Td", "retryConnecting") },
+                drop = { if (dropDownload) { val _ = runCatchingCancellable { dropStalledDownload(fileId) }.logFailure("Td", "dropStalledDownload") } },
+            )
         }
     }
+
+    /** Whether any stream or header read brought bytes during the last sample. */
+    private fun streamsArriving(): Boolean =
+        StreamPulse.flowing(System.currentTimeMillis(), Accounts.stamp, OpeningStall.ARRIVING_SAMPLE_MS)
 
     /**
      * Whether [fileId]'s download brings bytes over [OpeningStall.ARRIVING_SAMPLE_MS], logged with
@@ -1744,6 +1751,10 @@ object Td {
     fun reopenConnections(reason: String) {
         val td = current ?: return
         if (_auth.value !is AuthState.Ready) return
+        if (streamsArriving()) {
+            Logger.i(TAG, "not reopening connections ($reason): a video's bytes still arrive")
+            return
+        }
         Logger.i(TAG, "reopening connections: $reason")
         scope.launch { tellNetworkType(td, force = true) }
     }
