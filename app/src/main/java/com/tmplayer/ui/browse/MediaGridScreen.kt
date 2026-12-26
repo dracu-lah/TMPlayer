@@ -3688,7 +3688,9 @@ private fun MetaLine(
 ) {
     val s = LocalStrings.current
     // Worked out once per change of what it says, not on every composition of the tile.
-    val tiny = tinyCovers()
+    // A landscape card is wide at any cover size, and its caption is all it has under it: a year
+    // alone there read as the card's name.
+    val tiny = tinyCovers() && !(poster && com.tmplayer.ui.components.LocalLandscapeCards.current)
     val facts = remember(item, watched, finished, poster, s, tiny) {
         val copies = com.tmplayer.data.VideoCopies.versionCount(item)
         val year = if (poster) item.titleYear ?: item.parsedName.year else null
