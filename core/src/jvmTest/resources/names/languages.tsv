@@ -1,0 +1,393 @@
+# Invented names in the shapes people post (N1, 2026-12-27). Every title, channel and group is invented, a likeness to a real one is chance.
+# Tab separated. \n in a caption is a line break, \uXXXX a character. An empty cell means none.
+# kind: video, episode, pack (a whole season in one file), part, archive, trailer. note begins with WRONG TODAY where v1.29.12 plus the fixes of
+# 2026-12-27 reads another title, year, season, episode or part (what it reads follows); OK where it reads all five right.
+name	caption	language	expected title	year	season	episode	kind	part	note
+Copper Lantern Road.2023.1080p.WEB-DL.x264.mkv		en	Copper Lantern Road	2023			video		OK: single video
+Copper Lantern Road Season 2 Episode 5 720p.mkv		en	Copper Lantern Road		2	5	episode		OK: season and episode
+Copper Lantern Road - Episode 12.mp4		en	Copper Lantern Road			12	episode		OK: episode alone
+Copper Lantern Road Season 3 Complete 1080p.mkv		en	Copper Lantern Road		3		pack		OK: season pack
+Copper Lantern Road (2021) CD1.avi		en	Copper Lantern Road	2021			part	1	OK: one part of a split video
+Copper Lantern Road S02 720p.zip		en	Copper Lantern Road		2		archive		OK: archive of a season
+Copper Lantern Road English Dubbed 720p.mkv		en	Copper Lantern Road				video		OK: dubbed or subtitled, no year
+Copper Lantern Road (Kupfer Laternen) 2022 1080p.mkv		en	Copper Lantern Road	2022			video		OK: two titles in one name
+VID_20260301_101500.mp4	Copper Lantern Road\nSeason 1 Episode 4	en	Copper Lantern Road		1	4	episode		WRONG TODAY, reads Copper Lantern Road | - | - | - | -: name of a camera, caption tells all
+La Orilla del Faro (2023) Latino 1080p.mkv		es-419	La Orilla del Faro	2023			video		OK: single video
+La Orilla del Faro 2ª Temporada Capítulo 5.mp4		es-419	La Orilla del Faro		2	5	episode		WRONG TODAY, reads La Orilla del Faro 2ª Temporada | - | - | 5 | -: season and episode
+La Orilla del Faro Capítulo 12.mp4		es-419	La Orilla del Faro			12	episode		OK: episode alone
+La Orilla del Faro Temporada 3 Completa Latino.mkv		es-419	La Orilla del Faro		3		pack		OK: season pack
+La Orilla del Faro (2021) Parte 1.mp4		es-419	La Orilla del Faro	2021			part	1	WRONG TODAY, reads La Orilla del Faro | 2021 | - | - | -: one part of a split video
+La Orilla del Faro Temporada 2 Latino.rar		es-419	La Orilla del Faro		2		archive		OK: archive of a season
+La Orilla del Faro Audio Latino 720p.mp4		es-419	La Orilla del Faro				video		WRONG TODAY, reads La Orilla del Faro Audio Latino | - | - | - | -: dubbed or subtitled, no year
+La Orilla del Faro (The Beacon Shore) 2022 Dual Latino.mkv		es-419	La Orilla del Faro	2022			video		OK: two titles in one name
+VID_20260301_101500.mp4	🎬 La Orilla del Faro\n📺 Temporada: 1\n▶️ Capítulo: 4	es-419	La Orilla del Faro		1	4	episode		WRONG TODAY, reads La Orilla del Faro | - | - | - | -: name of a camera, caption tells all
+O Farol da Serra (2023) Dublado 1080p.mkv		pt-BR	O Farol da Serra	2023			video		OK: single video
+O Farol da Serra 2ª Temporada Episódio 5 Dublado.mp4		pt-BR	O Farol da Serra		2	5	episode		WRONG TODAY, reads O Farol da Serra 2ª Temporada | - | - | 5 | -: season and episode
+O Farol da Serra Ep. 12 Legendado.mp4		pt-BR	O Farol da Serra			12	episode		OK: episode alone
+O Farol da Serra 3ª Temporada Completa.mkv		pt-BR	O Farol da Serra		3		pack		WRONG TODAY, reads O Farol da Serra 3ª Temporada Completa | - | - | - | -: season pack
+O Farol da Serra (2021) Parte 1 Dublado.mp4		pt-BR	O Farol da Serra	2021			part	1	WRONG TODAY, reads O Farol da Serra | 2021 | - | - | -: one part of a split video
+O Farol da Serra 2ª Temporada.zip		pt-BR	O Farol da Serra		2		archive		WRONG TODAY, reads O Farol da Serra 2ª Temporada | - | - | - | -: archive of a season
+O Farol da Serra Dublado 720p.mp4		pt-BR	O Farol da Serra				video		WRONG TODAY, reads O Farol da Serra Dublado | - | - | - | -: dubbed or subtitled, no year
+O Farol da Serra (The Ridge Light) 2022 Dual Áudio.mkv		pt-BR	O Farol da Serra	2022			video		OK: two titles in one name
+VID_20260301_101500.mp4	O Farol da Serra\n1ª Temporada - Episódio 4	pt-BR	O Farol da Serra		1	4	episode		WRONG TODAY, reads O Farol da Serra | - | - | - | -: name of a camera, caption tells all
+Le Phare des Dunes (2023) VFF 1080p.mkv		fr	Le Phare des Dunes	2023			video		OK: single video
+Le Phare des Dunes Saison 2 Épisode 5 VOSTFR.mkv		fr	Le Phare des Dunes		2	5	episode		WRONG TODAY, reads Le Phare des Dunes Saison 2 Épisode 5 VOSTFR | - | - | - | -: season and episode
+Le Phare des Dunes Épisode 12 VF.mp4		fr	Le Phare des Dunes			12	episode		WRONG TODAY, reads Le Phare des Dunes Épisode 12 VF | - | - | - | -: episode alone
+Le Phare des Dunes Saison 3 Intégrale VF.mkv		fr	Le Phare des Dunes		3		pack		WRONG TODAY, reads Le Phare des Dunes Saison 3 Intégrale VF | - | - | - | -: season pack
+Le Phare des Dunes (2021) Partie 1.mp4		fr	Le Phare des Dunes	2021			part	1	WRONG TODAY, reads Le Phare des Dunes | 2021 | - | - | -: one part of a split video
+Le Phare des Dunes Saison 2 VOSTFR.zip		fr	Le Phare des Dunes		2		archive		WRONG TODAY, reads Le Phare des Dunes Saison 2 VOSTFR | - | - | - | -: archive of a season
+Le Phare des Dunes TRUEFRENCH 720p.mkv		fr	Le Phare des Dunes				video		WRONG TODAY, reads Le Phare des Dunes TRUEFRENCH | - | - | - | -: dubbed or subtitled, no year
+Le Phare des Dunes (The Dune Light) 2022 MULTi.mkv		fr	Le Phare des Dunes	2022			video		OK: two titles in one name
+VID_20260301_101500.mp4	Le Phare des Dunes\nSaison 1 Épisode 4	fr	Le Phare des Dunes		1	4	episode		WRONG TODAY, reads Le Phare des Dunes | - | - | - | -: name of a camera, caption tells all
+Das Licht am Deich (2023) German DL 1080p.mkv		de	Das Licht am Deich	2023			video		OK: single video
+Das Licht am Deich Staffel 2 Folge 5.mp4		de	Das Licht am Deich		2	5	episode		WRONG TODAY, reads Das Licht am Deich Staffel 2 Folge 5 | - | - | - | -: season and episode
+Das Licht am Deich Folge 12.mp4		de	Das Licht am Deich			12	episode		WRONG TODAY, reads Das Licht am Deich Folge 12 | - | - | - | -: episode alone
+Das Licht am Deich Staffel 3 komplett.mkv		de	Das Licht am Deich		3		pack		WRONG TODAY, reads Das Licht am Deich Staffel 3 komplett | - | - | - | -: season pack
+Das Licht am Deich (2021) Teil 1.mp4		de	Das Licht am Deich	2021			part	1	WRONG TODAY, reads Das Licht am Deich | 2021 | - | - | -: one part of a split video
+Das Licht am Deich 2. Staffel.rar		de	Das Licht am Deich		2		archive		WRONG TODAY, reads Das Licht am Deich 2 Staffel | - | - | - | -: archive of a season
+Das Licht am Deich Deutsch 720p.mkv		de	Das Licht am Deich				video		WRONG TODAY, reads Das Licht am Deich Deutsch | - | - | - | -: dubbed or subtitled, no year
+Das Licht am Deich (The Dyke Light) 2022 1080p.mkv		de	Das Licht am Deich	2022			video		OK: two titles in one name
+VID_20260301_101500.mp4	Das Licht am Deich\nStaffel 1, Folge 4	de	Das Licht am Deich		1	4	episode		WRONG TODAY, reads Das Licht am Deich | - | - | - | -: name of a camera, caption tells all
+La Luce del Molo (2023) iTA 1080p.mkv		it	La Luce del Molo	2023			video		OK: single video
+La Luce del Molo Stagione 2 Episodio 5 ITA.mkv		it	La Luce del Molo		2	5	episode		WRONG TODAY, reads La Luce del Molo Stagione 2 | - | - | 5 | -: season and episode
+La Luce del Molo Puntata 12.mp4		it	La Luce del Molo			12	episode		WRONG TODAY, reads La Luce del Molo Puntata 12 | - | - | - | -: episode alone
+La Luce del Molo Stagione 3 Completa ITA.mkv		it	La Luce del Molo		3		pack		WRONG TODAY, reads La Luce del Molo Stagione 3 Completa ITA | - | - | - | -: season pack
+La Luce del Molo (2021) Parte 1.mp4		it	La Luce del Molo	2021			part	1	WRONG TODAY, reads La Luce del Molo | 2021 | - | - | -: one part of a split video
+La Luce del Molo Stagione 2 ITA.zip		it	La Luce del Molo		2		archive		WRONG TODAY, reads La Luce del Molo Stagione 2 ITA | - | - | - | -: archive of a season
+La Luce del Molo ITA 720p.mkv		it	La Luce del Molo				video		WRONG TODAY, reads La Luce del Molo ITA | - | - | - | -: dubbed or subtitled, no year
+La Luce del Molo (The Pier Light) 2022 ITA ENG.mkv		it	La Luce del Molo	2022			video		OK: two titles in one name
+VID_20260301_101500.mp4	La Luce del Molo\nStagione 1 Episodio 4	it	La Luce del Molo		1	4	episode		WRONG TODAY, reads La Luce del Molo | - | - | - | -: name of a camera, caption tells all
+Światło nad Zatoką (2023) Lektor PL 1080p.mkv		pl	Światło nad Zatoką	2023			video		OK: single video
+Światło nad Zatoką Sezon 2 Odcinek 5.mkv		pl	Światło nad Zatoką		2	5	episode		WRONG TODAY, reads Światło nad Zatoką Sezon 2 Odcinek 5 | - | - | - | -: season and episode
+Światło nad Zatoką odc. 12.mp4		pl	Światło nad Zatoką			12	episode		WRONG TODAY, reads Światło nad Zatoką odc 12 | - | - | - | -: episode alone
+Światło nad Zatoką Sezon 3 cały.mkv		pl	Światło nad Zatoką		3		pack		WRONG TODAY, reads Światło nad Zatoką Sezon 3 cały | - | - | - | -: season pack
+Światło nad Zatoką (2021) Część 1.mp4		pl	Światło nad Zatoką	2021			part	1	WRONG TODAY, reads Światło nad Zatoką | 2021 | - | - | -: one part of a split video
+Światło nad Zatoką Sezon 2 Napisy PL.zip		pl	Światło nad Zatoką		2		archive		WRONG TODAY, reads Światło nad Zatoką Sezon 2 Napisy PL | - | - | - | -: archive of a season
+Światło nad Zatoką Dubbing PL 720p.mkv		pl	Światło nad Zatoką				video		WRONG TODAY, reads Światło nad Zatoką Dubbing PL | - | - | - | -: dubbed or subtitled, no year
+Światło nad Zatoką (The Bay Light) 2022 Lektor PL.mkv		pl	Światło nad Zatoką	2022			video		OK: two titles in one name
+VID_20260301_101500.mp4	Światło nad Zatoką\nSezon 1 Odcinek 4	pl	Światło nad Zatoką		1	4	episode		WRONG TODAY, reads Światło nad Zatoką | - | - | - | -: name of a camera, caption tells all
+Světlo u Přístavu (2023) CZ dabing 1080p.mkv		cs	Světlo u Přístavu	2023			video		OK: single video
+Světlo u Přístavu 2. série 5. díl.mkv		cs	Světlo u Přístavu		2	5	episode		WRONG TODAY, reads Světlo u Přístavu 2 série 5 díl | - | - | - | -: season and episode
+Světlo u Přístavu 12. díl.mp4		cs	Světlo u Přístavu			12	episode		WRONG TODAY, reads Světlo u Přístavu 12 díl | - | - | - | -: episode alone
+Světlo u Přístavu 3. řada komplet.mkv		cs	Světlo u Přístavu		3		pack		WRONG TODAY, reads Světlo u Přístavu 3 řada komplet | - | - | - | -: season pack
+Světlo u Přístavu (2021) 1. část.mp4		cs	Světlo u Přístavu	2021			part	1	WRONG TODAY, reads Světlo u Přístavu | 2021 | - | - | -: one part of a split video
+Světlo u Přístavu 2. série CZ.zip		cs	Světlo u Přístavu		2		archive		WRONG TODAY, reads Světlo u Přístavu 2 série CZ | - | - | - | -: archive of a season
+Světlo u Přístavu CZ dabing 720p.mkv		cs	Světlo u Přístavu				video		WRONG TODAY, reads Světlo u Přístavu CZ dabing | - | - | - | -: dubbed or subtitled, no year
+Světlo u Přístavu (The Harbour Light) 2022 CZ titulky.mkv		cs	Světlo u Přístavu	2022			video		OK: two titles in one name
+VID_20260301_101500.mp4	Světlo u Přístavu\n1. série, 4. díl	cs	Světlo u Přístavu		1	4	episode		WRONG TODAY, reads Světlo u Přístavu | - | - | - | -: name of a camera, caption tells all
+Свет над гаванью (2023) Дубляж 1080p.mkv		ru	Свет над гаванью	2023			video		OK: single video
+Свет над гаванью 2 сезон 5 серия из 12.mkv		ru	Свет над гаванью		2	5	episode		WRONG TODAY, reads Свет над гаванью 2 сезон 5 серия из 12 | - | - | - | -: season and episode
+Свет над гаванью 12-я серия.mp4		ru	Свет над гаванью			12	episode		WRONG TODAY, reads Свет над гаванью 12-я серия | - | - | - | -: episode alone
+Свет над гаванью (3 сезон, все серии).mkv		ru	Свет над гаванью		3		pack		WRONG TODAY, reads Свет над гаванью (3 сезон, все серии) | - | - | - | -: season pack
+Свет над гаванью (2021) Часть 1.mp4		ru	Свет над гаванью	2021			part	1	WRONG TODAY, reads Свет над гаванью | 2021 | - | - | -: one part of a split video
+Свет над гаванью 2 сезон.rar		ru	Свет над гаванью		2		archive		WRONG TODAY, reads Свет над гаванью 2 сезон | - | - | - | -: archive of a season
+Свет над гаванью дубляж 720p.mkv		ru	Свет над гаванью				video		WRONG TODAY, reads Свет над гаванью дубляж | - | - | - | -: dubbed or subtitled, no year
+Свет над гаванью (The Harbour Light) 2022 WEB-DLRip.avi		ru	Свет над гаванью	2022			video		OK: two titles in one name
+VID_20260301_101500.mp4	🎬 Свет над гаванью\n📅 Сезон: 1, серия: 4	ru	Свет над гаванью		1	4	episode		WRONG TODAY, reads Свет над гаванью | - | - | - | -: name of a camera, caption tells all
+Світло над затокою (2023) Укр 1080p.mkv		uk	Світло над затокою	2023			video		OK: single video
+Світло над затокою 2 сезон 5 серія.mkv		uk	Світло над затокою		2	5	episode		WRONG TODAY, reads Світло над затокою 2 сезон 5 серія | - | - | - | -: season and episode
+Світло над затокою 12 серія.mp4		uk	Світло над затокою			12	episode		WRONG TODAY, reads Світло над затокою 12 серія | - | - | - | -: episode alone
+Світло над затокою 3 сезон повністю.mkv		uk	Світло над затокою		3		pack		WRONG TODAY, reads Світло над затокою 3 сезон повністю | - | - | - | -: season pack
+Світло над затокою (2021) Частина 1.mp4		uk	Світло над затокою	2021			part	1	WRONG TODAY, reads Світло над затокою | 2021 | - | - | -: one part of a split video
+Світло над затокою Сезон 2.zip		uk	Світло над затокою		2		archive		WRONG TODAY, reads Світло над затокою Сезон 2 | - | - | - | -: archive of a season
+Світло над затокою українською 720p.mkv		uk	Світло над затокою				video		WRONG TODAY, reads Світло над затокою українською | - | - | - | -: dubbed or subtitled, no year
+Світло над затокою (The Bay Light) 2022 WEB-DL.mkv		uk	Світло над затокою	2022			video		OK: two titles in one name
+VID_20260301_101500.mp4	Світло над затокою\n1 сезон 4 серія	uk	Світло над затокою		1	4	episode		WRONG TODAY, reads Світло над затокою | - | - | - | -: name of a camera, caption tells all
+İskeledeki Işık (2023) Türkçe Dublaj 1080p.mkv		tr	İskeledeki Işık	2023			video		OK: single video
+İskeledeki Işık 2. Sezon 5. Bölüm.mp4		tr	İskeledeki Işık		2	5	episode		WRONG TODAY, reads İskeledeki Işık 2 Sezon 5 Bölüm | - | - | - | -: season and episode
+İskeledeki Işık 12.Bölüm.mp4		tr	İskeledeki Işık			12	episode		WRONG TODAY, reads İskeledeki Işık 12 Bölüm | - | - | - | -: episode alone
+İskeledeki Işık 3. Sezon Tüm Bölümler.mkv		tr	İskeledeki Işık		3		pack		WRONG TODAY, reads İskeledeki Işık 3 Sezon Tüm Bölümler | - | - | - | -: season pack
+İskeledeki Işık (2021) 1. Kısım.mp4		tr	İskeledeki Işık	2021			part	1	WRONG TODAY, reads İskeledeki Işık | 2021 | - | - | -: one part of a split video
+İskeledeki Işık 2. Sezon.zip		tr	İskeledeki Işık		2		archive		WRONG TODAY, reads İskeledeki Işık 2 Sezon | - | - | - | -: archive of a season
+İskeledeki Işık Türkçe Dublaj 720p.mkv		tr	İskeledeki Işık				video		WRONG TODAY, reads İskeledeki Işık Türkçe Dublaj | - | - | - | -: dubbed or subtitled, no year
+İskeledeki Işık (The Pier Light) 2022 Türkçe Altyazılı.mkv		tr	İskeledeki Işık	2022			video		OK: two titles in one name
+VID_20260301_101500.mp4	İskeledeki Işık\n1. Sezon 4. Bölüm	tr	İskeledeki Işık		1	4	episode		WRONG TODAY, reads İskeledeki Işık | - | - | - | -: name of a camera, caption tells all
+Cahaya di Dermaga (2023) Sub Indo 1080p.mkv		id	Cahaya di Dermaga	2023			video		OK: single video
+Cahaya di Dermaga Musim 2 Episode 5 Sub Indo.mp4		id	Cahaya di Dermaga		2	5	episode		WRONG TODAY, reads Cahaya di Dermaga Musim 2 | - | - | 5 | -: season and episode
+Cahaya di Dermaga Eps. 12.mp4		id	Cahaya di Dermaga			12	episode		OK: episode alone
+Cahaya di Dermaga Musim 3 Lengkap.mkv		id	Cahaya di Dermaga		3		pack		WRONG TODAY, reads Cahaya di Dermaga Musim 3 Lengkap | - | - | - | -: season pack
+Cahaya di Dermaga (2021) Bagian 1.mp4		id	Cahaya di Dermaga	2021			part	1	WRONG TODAY, reads Cahaya di Dermaga | 2021 | - | - | -: one part of a split video
+Cahaya di Dermaga Musim 2 Batch.zip		id	Cahaya di Dermaga		2		archive		WRONG TODAY, reads Cahaya di Dermaga Musim 2 Batch | - | - | - | -: archive of a season
+Cahaya di Dermaga Dub Indo 720p.mkv		id	Cahaya di Dermaga				video		WRONG TODAY, reads Cahaya di Dermaga Dub Indo | - | - | - | -: dubbed or subtitled, no year
+Cahaya di Dermaga (The Pier Light) 2022 Sub Indo.mkv		id	Cahaya di Dermaga	2022			video		OK: two titles in one name
+VID_20260301_101500.mp4	Cahaya di Dermaga\nMusim 1 Episode 4	id	Cahaya di Dermaga		1	4	episode		WRONG TODAY, reads Cahaya di Dermaga | - | - | - | -: name of a camera, caption tells all
+Ánh Đèn Bến Cảng (2023) Vietsub 1080p.mkv		vi	Ánh Đèn Bến Cảng	2023			video		OK: single video
+Ánh Đèn Bến Cảng Phần 2 Tập 5 Vietsub.mp4		vi	Ánh Đèn Bến Cảng		2	5	episode		WRONG TODAY, reads Ánh Đèn Bến Cảng Phần 2 Tập 5 Vietsub | - | - | - | -: season and episode
+Ánh Đèn Bến Cảng Tập 12.mp4		vi	Ánh Đèn Bến Cảng			12	episode		WRONG TODAY, reads Ánh Đèn Bến Cảng Tập 12 | - | - | - | -: episode alone
+Ánh Đèn Bến Cảng Mùa 3 Trọn Bộ.mkv		vi	Ánh Đèn Bến Cảng		3		pack		WRONG TODAY, reads Ánh Đèn Bến Cảng Mùa 3 Trọn Bộ | - | - | - | -: season pack
+Ánh Đèn Bến Cảng (2021) Phần 1.mp4		vi	Ánh Đèn Bến Cảng	2021			part	1	WRONG TODAY, reads Ánh Đèn Bến Cảng | 2021 | - | - | -: one part of a split video
+Ánh Đèn Bến Cảng Mùa 2 Vietsub.zip		vi	Ánh Đèn Bến Cảng		2		archive		WRONG TODAY, reads Ánh Đèn Bến Cảng Mùa 2 Vietsub | - | - | - | -: archive of a season
+Ánh Đèn Bến Cảng Lồng Tiếng 720p.mkv		vi	Ánh Đèn Bến Cảng				video		WRONG TODAY, reads Ánh Đèn Bến Cảng Lồng Tiếng | - | - | - | -: dubbed or subtitled, no year
+Ánh Đèn Bến Cảng (The Harbour Light) 2022 Thuyết Minh.mkv		vi	Ánh Đèn Bến Cảng	2022			video		OK: two titles in one name
+VID_20260301_101500.mp4	Ánh Đèn Bến Cảng\nMùa 1 - Tập 4	vi	Ánh Đèn Bến Cảng		1	4	episode		WRONG TODAY, reads Ánh Đèn Bến Cảng | - | - | - | -: name of a camera, caption tells all
+ضوء الميناء (2023) مترجم 1080p.mkv		ar	ضوء الميناء	2023			video		OK: single video
+ضوء الميناء الموسم 2 الحلقة 5 مترجمة.mp4		ar	ضوء الميناء		2	5	episode		WRONG TODAY, reads ضوء الميناء الموسم 2 الحلقة 5 مترجمة | - | - | - | -: season and episode
+ضوء الميناء الحلقة ١٢.mp4		ar	ضوء الميناء			12	episode		WRONG TODAY, reads ضوء الميناء الحلقة ١٢ | - | - | - | -: episode alone
+ضوء الميناء الموسم الثالث كامل.mkv		ar	ضوء الميناء		3		pack		WRONG TODAY, reads ضوء الميناء الموسم الثالث كامل | - | - | - | -: season pack
+ضوء الميناء (2021) الجزء 1.mp4		ar	ضوء الميناء	2021			part	1	WRONG TODAY, reads ضوء الميناء | 2021 | - | - | -: one part of a split video
+ضوء الميناء الموسم 2.zip		ar	ضوء الميناء		2		archive		WRONG TODAY, reads ضوء الميناء الموسم 2 | - | - | - | -: archive of a season
+ضوء الميناء مدبلج 720p.mkv		ar	ضوء الميناء				video		WRONG TODAY, reads ضوء الميناء مدبلج | - | - | - | -: dubbed or subtitled, no year
+ضوء الميناء (The Harbour Light) 2022 مترجم.mkv		ar	ضوء الميناء	2022			video		OK: two titles in one name
+VID_20260301_101500.mp4	ضوء الميناء\nالموسم الأول الحلقة 4	ar	ضوء الميناء		1	4	episode		WRONG TODAY, reads ضوء الميناء | - | - | - | -: name of a camera, caption tells all
+چراغ بندر (2023) دوبله فارسی 1080p.mkv		fa	چراغ بندر	2023			video		OK: single video
+چراغ بندر فصل ۲ قسمت ۵.mkv		fa	چراغ بندر		2	5	episode		WRONG TODAY, reads چراغ بندر فصل ۲ قسمت ۵ | - | - | - | -: season and episode
+چراغ بندر قسمت ۱۲.mp4		fa	چراغ بندر			12	episode		WRONG TODAY, reads چراغ بندر قسمت ۱۲ | - | - | - | -: episode alone
+چراغ بندر فصل ۳ کامل.mkv		fa	چراغ بندر		3		pack		WRONG TODAY, reads چراغ بندر فصل ۳ کامل | - | - | - | -: season pack
+چراغ بندر (2021) بخش ۱.mp4		fa	چراغ بندر	2021			part	1	WRONG TODAY, reads چراغ بندر | 2021 | - | - | -: one part of a split video
+چراغ بندر فصل 2.zip		fa	چراغ بندر		2		archive		WRONG TODAY, reads چراغ بندر فصل 2 | - | - | - | -: archive of a season
+چراغ بندر دوبله فارسی 720p.mkv		fa	چراغ بندر				video		WRONG TODAY, reads چراغ بندر دوبله فارسی | - | - | - | -: dubbed or subtitled, no year
+چراغ بندر (The Harbour Lamp) 2022 زیرنویس چسبیده.mkv		fa	چراغ بندر	2022			video		OK: two titles in one name
+VID_20260301_101500.mp4	چراغ بندر\nفصل ۱ قسمت ۴	fa	چراغ بندر		1	4	episode		WRONG TODAY, reads چراغ بندر | - | - | - | -: name of a camera, caption tells all
+港口的灯光.2023.1080p.国语中字.mkv		zh-CN	港口的灯光	2023			video		OK: single video
+港口的灯光 第二季 第5集.mp4		zh-CN	港口的灯光		2	5	episode		WRONG TODAY, reads 港口的灯光 第二季 第5集 | - | - | - | -: season and episode
+港口的灯光 第12集.mp4		zh-CN	港口的灯光			12	episode		WRONG TODAY, reads 港口的灯光 第12集 | - | - | - | -: episode alone
+港口的灯光 第三季 全集.mkv		zh-CN	港口的灯光		3		pack		WRONG TODAY, reads 港口的灯光 第三季 全集 | - | - | - | -: season pack
+港口的灯光 (2021) 上.mp4		zh-CN	港口的灯光	2021			part	1	WRONG TODAY, reads 港口的灯光 | 2021 | - | - | -: one part of a split video
+港口的灯光 第2季.zip		zh-CN	港口的灯光		2		archive		WRONG TODAY, reads 港口的灯光 第2季 | - | - | - | -: archive of a season
+港口的灯光 国语 720p.mkv		zh-CN	港口的灯光				video		WRONG TODAY, reads 港口的灯光 国语 | - | - | - | -: dubbed or subtitled, no year
+港口的灯光 The Harbour Light 2022 中英双字.mkv		zh-CN	港口的灯光 The Harbour Light	2022			video		OK: two titles in one name
+VID_20260301_101500.mp4	《港口的灯光》\n第一季 第4集	zh-CN	港口的灯光		1	4	episode		WRONG TODAY, reads 《港口的灯光》 | - | - | - | -: name of a camera, caption tells all
+港口的燈光 (2023) 1080p 繁中字幕.mkv		zh-TW	港口的燈光	2023			video		OK: single video
+港口的燈光 第2季第05集.mp4		zh-TW	港口的燈光		2	5	episode		WRONG TODAY, reads 港口的燈光 第2季第05集 | - | - | - | -: season and episode
+港口的燈光 EP12 完.mp4		zh-TW	港口的燈光			12	episode		OK: episode alone
+港口的燈光 第三季 全.mkv		zh-TW	港口的燈光		3		pack		WRONG TODAY, reads 港口的燈光 第三季 全 | - | - | - | -: season pack
+港口的燈光 (2021) 上集.mp4		zh-TW	港口的燈光	2021			part	1	WRONG TODAY, reads 港口的燈光 | 2021 | - | - | -: one part of a split video
+港口的燈光 第2季.rar		zh-TW	港口的燈光		2		archive		WRONG TODAY, reads 港口的燈光 第2季 | - | - | - | -: archive of a season
+港口的燈光 國語 720p.mkv		zh-TW	港口的燈光				video		WRONG TODAY, reads 港口的燈光 國語 | - | - | - | -: dubbed or subtitled, no year
+港口的燈光（The Harbour Light）2022.mkv		zh-TW	港口的燈光	2022			video		WRONG TODAY, reads 港口的燈光（The Harbour Light） | 2022 | - | - | -: two titles in one name
+VID_20260301_101500.mp4	港口的燈光\n第1季 第4集	zh-TW	港口的燈光		1	4	episode		WRONG TODAY, reads 港口的燈光 | - | - | - | -: name of a camera, caption tells all
+港の灯り (2023) 字幕 1080p.mkv		ja	港の灯り	2023			video		OK: single video
+港の灯り 第2期 第5話「帰り道」.mp4		ja	港の灯り		2	5	episode		WRONG TODAY, reads 港の灯り 第2期 第5話「帰り道」 | - | - | - | -: season and episode
+港の灯り #12.mp4		ja	港の灯り			12	episode		WRONG TODAY, reads 港の灯り #12 | - | - | - | -: episode alone
+港の灯り シーズン3 全話.mkv		ja	港の灯り		3		pack		WRONG TODAY, reads 港の灯り シーズン3 全話 | - | - | - | -: season pack
+港の灯り (2021) 前編.mp4		ja	港の灯り	2021			part	1	WRONG TODAY, reads 港の灯り | 2021 | - | - | -: one part of a split video
+港の灯り 第2期.zip		ja	港の灯り		2		archive		WRONG TODAY, reads 港の灯り 第2期 | - | - | - | -: archive of a season
+港の灯り 吹替 720p.mkv		ja	港の灯り				video		WRONG TODAY, reads 港の灯り 吹替 | - | - | - | -: dubbed or subtitled, no year
+港の灯り (Minato no Akari) 2022 1080p.mkv		ja	港の灯り	2022			video		OK: two titles in one name
+VID_20260301_101500.mp4	港の灯り\nシーズン1 第4話	ja	港の灯り		1	4	episode		WRONG TODAY, reads 港の灯り | - | - | - | -: name of a camera, caption tells all
+항구의 불빛 (2023) 한글자막 1080p.mkv		ko	항구의 불빛	2023			video		OK: single video
+항구의 불빛 시즌2 5화.mp4		ko	항구의 불빛		2	5	episode		WRONG TODAY, reads 항구의 불빛 시즌2 5화 | - | - | - | -: season and episode
+항구의 불빛 12회.mp4		ko	항구의 불빛			12	episode		WRONG TODAY, reads 항구의 불빛 12회 | - | - | - | -: episode alone
+항구의 불빛 시즌3 전편.mkv		ko	항구의 불빛		3		pack		WRONG TODAY, reads 항구의 불빛 시즌3 전편 | - | - | - | -: season pack
+항구의 불빛 (2021) 1부.mp4		ko	항구의 불빛	2021			part	1	WRONG TODAY, reads 항구의 불빛 | 2021 | - | - | -: one part of a split video
+항구의 불빛 시즌 2.zip		ko	항구의 불빛		2		archive		WRONG TODAY, reads 항구의 불빛 시즌 2 | - | - | - | -: archive of a season
+항구의 불빛 더빙 720p.mkv		ko	항구의 불빛				video		WRONG TODAY, reads 항구의 불빛 더빙 | - | - | - | -: dubbed or subtitled, no year
+항구의 불빛 (The Harbour Light) 2022 자막.mkv		ko	항구의 불빛	2022			video		OK: two titles in one name
+VID_20260301_101500.mp4	항구의 불빛\n시즌 1 4화	ko	항구의 불빛		1	4	episode		WRONG TODAY, reads 항구의 불빛 | - | - | - | -: name of a camera, caption tells all
+बंदरगाह की रोशनी (2023) हिंदी 1080p.mkv		hi	बंदरगाह की रोशनी	2023			video		OK: single video
+बंदरगाह की रोशनी सीज़न 2 एपिसोड 5.mp4		hi	बंदरगाह की रोशनी		2	5	episode		WRONG TODAY, reads बंदरगाह की रोशनी सीज़न 2 एपिसोड 5 | - | - | - | -: season and episode
+बंदरगाह की रोशनी एपिसोड १२.mp4		hi	बंदरगाह की रोशनी			12	episode		WRONG TODAY, reads बंदरगाह की रोशनी एपिसोड १२ | - | - | - | -: episode alone
+बंदरगाह की रोशनी सीजन 3 सभी एपिसोड.mkv		hi	बंदरगाह की रोशनी		3		pack		WRONG TODAY, reads बंदरगाह की रोशनी सीजन 3 सभी एपिसोड | - | - | - | -: season pack
+बंदरगाह की रोशनी (2021) भाग 1.mp4		hi	बंदरगाह की रोशनी	2021			part	1	WRONG TODAY, reads बंदरगाह की रोशनी | 2021 | - | - | -: one part of a split video
+बंदरगाह की रोशनी सीज़न 2.zip		hi	बंदरगाह की रोशनी		2		archive		WRONG TODAY, reads बंदरगाह की रोशनी सीज़न 2 | - | - | - | -: archive of a season
+बंदरगाह की रोशनी हिंदी डब 720p.mkv		hi	बंदरगाह की रोशनी				video		WRONG TODAY, reads बंदरगाह की रोशनी हिंदी डब | - | - | - | -: dubbed or subtitled, no year
+बंदरगाह की रोशनी (Bandargah Ki Roshni) 2022 Hindi.mkv		hi	बंदरगाह की रोशनी	2022			video		OK: two titles in one name
+VID_20260301_101500.mp4	बंदरगाह की रोशनी\nसीज़न 1 एपिसोड 4	hi	बंदरगाह की रोशनी		1	4	episode		WRONG TODAY, reads बंदरगाह की रोशनी | - | - | - | -: name of a camera, caption tells all
+বন্দরের আলো (2023) বাংলা 1080p.mkv		bn	বন্দরের আলো	2023			video		OK: single video
+বন্দরের আলো সিজন ২ পর্ব ৫.mp4		bn	বন্দরের আলো		2	5	episode		WRONG TODAY, reads বন্দরের আলো সিজন ২ পর্ব ৫ | - | - | - | -: season and episode
+বন্দরের আলো পর্ব ১২.mp4		bn	বন্দরের আলো			12	episode		WRONG TODAY, reads বন্দরের আলো পর্ব ১২ | - | - | - | -: episode alone
+বন্দরের আলো সিজন ৩ সব পর্ব.mkv		bn	বন্দরের আলো		3		pack		WRONG TODAY, reads বন্দরের আলো সিজন ৩ সব পর্ব | - | - | - | -: season pack
+বন্দরের আলো (2021) খণ্ড ১.mp4		bn	বন্দরের আলো	2021			part	1	WRONG TODAY, reads বন্দরের আলো | 2021 | - | - | -: one part of a split video
+বন্দরের আলো সিজন 2.zip		bn	বন্দরের আলো		2		archive		WRONG TODAY, reads বন্দরের আলো সিজন 2 | - | - | - | -: archive of a season
+বন্দরের আলো বাংলা ডাবিং 720p.mkv		bn	বন্দরের আলো				video		WRONG TODAY, reads বন্দরের আলো বাংলা ডাবিং | - | - | - | -: dubbed or subtitled, no year
+বন্দরের আলো (Bandarer Alo) 2022 Bangla.mkv		bn	বন্দরের আলো	2022			video		OK: two titles in one name
+VID_20260301_101500.mp4	বন্দরের আলো\nসিজন ১ পর্ব ৪	bn	বন্দরের আলো		1	4	episode		WRONG TODAY, reads বন্দরের আলো | - | - | - | -: name of a camera, caption tells all
+തുറമുഖത്തെ വെളിച്ചം (2023) മലയാളം 1080p.mkv		ml	തുറമുഖത്തെ വെളിച്ചം	2023			video		OK: single video
+തുറമുഖത്തെ വെളിച്ചം സീസൺ 2 എപ്പിസോഡ് 5.mp4		ml	തുറമുഖത്തെ വെളിച്ചം		2	5	episode		WRONG TODAY, reads തുറമുഖത്തെ വെളിച്ചം സീസൺ 2 എപ്പിസോഡ് 5 | - | - | - | -: season and episode
+തുറമുഖത്തെ വെളിച്ചം എപ്പിസോഡ് 12.mp4		ml	തുറമുഖത്തെ വെളിച്ചം			12	episode		WRONG TODAY, reads തുറമുഖത്തെ വെളിച്ചം എപ്പിസോഡ് 12 | - | - | - | -: episode alone
+തുറമുഖത്തെ വെളിച്ചം സീസൺ 3 മുഴുവൻ.mkv		ml	തുറമുഖത്തെ വെളിച്ചം		3		pack		WRONG TODAY, reads തുറമുഖത്തെ വെളിച്ചം സീസൺ 3 മുഴുവൻ | - | - | - | -: season pack
+തുറമുഖത്തെ വെളിച്ചം (2021) ഭാഗം 1.mp4		ml	തുറമുഖത്തെ വെളിച്ചം	2021			part	1	WRONG TODAY, reads തുറമുഖത്തെ വെളിച്ചം | 2021 | - | - | -: one part of a split video
+തുറമുഖത്തെ വെളിച്ചം സീസൺ 2.zip		ml	തുറമുഖത്തെ വെളിച്ചം		2		archive		WRONG TODAY, reads തുറമുഖത്തെ വെളിച്ചം സീസൺ 2 | - | - | - | -: archive of a season
+തുറമുഖത്തെ വെളിച്ചം മലയാളം ഡബ്ബ് 720p.mkv		ml	തുറമുഖത്തെ വെളിച്ചം				video		WRONG TODAY, reads തുറമുഖത്തെ വെളിച്ചം മലയാളം ഡബ്ബ് | - | - | - | -: dubbed or subtitled, no year
+തുറമുഖത്തെ വെളിച്ചം (Thuramukhathe Velicham) 2022 Malayalam.mkv		ml	തുറമുഖത്തെ വെളിച്ചം	2022			video		OK: two titles in one name
+VID_20260301_101500.mp4	തുറമുഖത്തെ വെളിച്ചം\nസീസൺ 1 എപ്പിസോഡ് 4	ml	തുറമുഖത്തെ വെളിച്ചം		1	4	episode		WRONG TODAY, reads തുറമുഖത്തെ വെളിച്ചം | - | - | - | -: name of a camera, caption tells all
+துறைமுக வெளிச்சம் (2023) தமிழ் 1080p.mkv		ta	துறைமுக வெளிச்சம்	2023			video		OK: single video
+துறைமுக வெளிச்சம் சீசன் 2 எபிசோட் 5.mp4		ta	துறைமுக வெளிச்சம்		2	5	episode		WRONG TODAY, reads துறைமுக வெளிச்சம் சீசன் 2 எபிசோட் 5 | - | - | - | -: season and episode
+துறைமுக வெளிச்சம் எபிசோட் 12.mp4		ta	துறைமுக வெளிச்சம்			12	episode		WRONG TODAY, reads துறைமுக வெளிச்சம் எபிசோட் 12 | - | - | - | -: episode alone
+துறைமுக வெளிச்சம் சீசன் 3 முழுவதும்.mkv		ta	துறைமுக வெளிச்சம்		3		pack		WRONG TODAY, reads துறைமுக வெளிச்சம் சீசன் 3 முழுவதும் | - | - | - | -: season pack
+துறைமுக வெளிச்சம் (2021) பகுதி 1.mp4		ta	துறைமுக வெளிச்சம்	2021			part	1	WRONG TODAY, reads துறைமுக வெளிச்சம் | 2021 | - | - | -: one part of a split video
+துறைமுக வெளிச்சம் சீசன் 2.zip		ta	துறைமுக வெளிச்சம்		2		archive		WRONG TODAY, reads துறைமுக வெளிச்சம் சீசன் 2 | - | - | - | -: archive of a season
+துறைமுக வெளிச்சம் தமிழ் டப்பிங் 720p.mkv		ta	துறைமுக வெளிச்சம்				video		WRONG TODAY, reads துறைமுக வெளிச்சம் தமிழ் டப்பிங் | - | - | - | -: dubbed or subtitled, no year
+துறைமுக வெளிச்சம் (Thuraimuga Velicham) 2022 Tamil.mkv		ta	துறைமுக வெளிச்சம்	2022			video		OK: two titles in one name
+VID_20260301_101500.mp4	துறைமுக வெளிச்சம்\nசீசன் 1 எபிசோட் 4	ta	துறைமுக வெளிச்சம்		1	4	episode		WRONG TODAY, reads துறைமுக வெளிச்சம் | - | - | - | -: name of a camera, caption tells all
+రేవు వెలుగు (2023) తెలుగు 1080p.mkv		te	రేవు వెలుగు	2023			video		OK: single video
+రేవు వెలుగు సీజన్ 2 ఎపిసోడ్ 5.mp4		te	రేవు వెలుగు		2	5	episode		WRONG TODAY, reads రేవు వెలుగు సీజన్ 2 ఎపిసోడ్ 5 | - | - | - | -: season and episode
+రేవు వెలుగు ఎపిసోడ్ 12.mp4		te	రేవు వెలుగు			12	episode		WRONG TODAY, reads రేవు వెలుగు ఎపిసోడ్ 12 | - | - | - | -: episode alone
+రేవు వెలుగు సీజన్ 3 పూర్తి.mkv		te	రేవు వెలుగు		3		pack		WRONG TODAY, reads రేవు వెలుగు సీజన్ 3 పూర్తి | - | - | - | -: season pack
+రేవు వెలుగు (2021) భాగం 1.mp4		te	రేవు వెలుగు	2021			part	1	WRONG TODAY, reads రేవు వెలుగు | 2021 | - | - | -: one part of a split video
+రేవు వెలుగు సీజన్ 2.zip		te	రేవు వెలుగు		2		archive		WRONG TODAY, reads రేవు వెలుగు సీజన్ 2 | - | - | - | -: archive of a season
+రేవు వెలుగు తెలుగు డబ్బింగ్ 720p.mkv		te	రేవు వెలుగు				video		WRONG TODAY, reads రేవు వెలుగు తెలుగు డబ్బింగ్ | - | - | - | -: dubbed or subtitled, no year
+రేవు వెలుగు (Revu Velugu) 2022 Telugu.mkv		te	రేవు వెలుగు	2022			video		OK: two titles in one name
+VID_20260301_101500.mp4	రేవు వెలుగు\nసీజన్ 1 ఎపిసోడ్ 4	te	రేవు వెలుగు		1	4	episode		WRONG TODAY, reads రేవు వెలుగు | - | - | - | -: name of a camera, caption tells all
+ಬಂದರಿನ ಬೆಳಕು (2023) ಕನ್ನಡ 1080p.mkv		kn	ಬಂದರಿನ ಬೆಳಕು	2023			video		OK: single video
+ಬಂದರಿನ ಬೆಳಕು ಸೀಸನ್ 2 ಸಂಚಿಕೆ 5.mp4		kn	ಬಂದರಿನ ಬೆಳಕು		2	5	episode		WRONG TODAY, reads ಬಂದರಿನ ಬೆಳಕು ಸೀಸನ್ 2 ಸಂಚಿಕೆ 5 | - | - | - | -: season and episode
+ಬಂದರಿನ ಬೆಳಕು ಸಂಚಿಕೆ ೧೨.mp4		kn	ಬಂದರಿನ ಬೆಳಕು			12	episode		WRONG TODAY, reads ಬಂದರಿನ ಬೆಳಕು ಸಂಚಿಕೆ ೧೨ | - | - | - | -: episode alone
+ಬಂದರಿನ ಬೆಳಕು ಸೀಸನ್ 3 ಪೂರ್ಣ.mkv		kn	ಬಂದರಿನ ಬೆಳಕು		3		pack		WRONG TODAY, reads ಬಂದರಿನ ಬೆಳಕು ಸೀಸನ್ 3 ಪೂರ್ಣ | - | - | - | -: season pack
+ಬಂದರಿನ ಬೆಳಕು (2021) ಭಾಗ 1.mp4		kn	ಬಂದರಿನ ಬೆಳಕು	2021			part	1	WRONG TODAY, reads ಬಂದರಿನ ಬೆಳಕು | 2021 | - | - | -: one part of a split video
+ಬಂದರಿನ ಬೆಳಕು ಸೀಸನ್ 2.zip		kn	ಬಂದರಿನ ಬೆಳಕು		2		archive		WRONG TODAY, reads ಬಂದರಿನ ಬೆಳಕು ಸೀಸನ್ 2 | - | - | - | -: archive of a season
+ಬಂದರಿನ ಬೆಳಕು ಕನ್ನಡ ಡಬ್ 720p.mkv		kn	ಬಂದರಿನ ಬೆಳಕು				video		WRONG TODAY, reads ಬಂದರಿನ ಬೆಳಕು ಕನ್ನಡ ಡಬ್ | - | - | - | -: dubbed or subtitled, no year
+ಬಂದರಿನ ಬೆಳಕು (Bandarina Belaku) 2022 Kannada.mkv		kn	ಬಂದರಿನ ಬೆಳಕು	2022			video		OK: two titles in one name
+VID_20260301_101500.mp4	ಬಂದರಿನ ಬೆಳಕು\nಸೀಸನ್ 1 ಸಂಚಿಕೆ 4	kn	ಬಂದರಿನ ಬೆಳಕು		1	4	episode		WRONG TODAY, reads ಬಂದರಿನ ಬೆಳಕು | - | - | - | -: name of a camera, caption tells all
+बंदरातील दिवा (2023) मराठी 1080p.mkv		mr	बंदरातील दिवा	2023			video		OK: single video
+बंदरातील दिवा सीझन 2 एपिसोड 5.mp4		mr	बंदरातील दिवा		2	5	episode		WRONG TODAY, reads बंदरातील दिवा सीझन 2 एपिसोड 5 | - | - | - | -: season and episode
+बंदरातील दिवा भाग १२.mp4		mr	बंदरातील दिवा			12	episode		WRONG TODAY, reads बंदरातील दिवा भाग १२ | - | - | - | -: episode alone
+बंदरातील दिवा सीझन 3 संपूर्ण.mkv		mr	बंदरातील दिवा		3		pack		WRONG TODAY, reads बंदरातील दिवा सीझन 3 संपूर्ण | - | - | - | -: season pack
+बंदरातील दिवा (2021) भाग 1.mp4		mr	बंदरातील दिवा	2021			part	1	WRONG TODAY, reads बंदरातील दिवा | 2021 | - | - | -: one part of a split video
+बंदरातील दिवा सीझन 2.zip		mr	बंदरातील दिवा		2		archive		WRONG TODAY, reads बंदरातील दिवा सीझन 2 | - | - | - | -: archive of a season
+बंदरातील दिवा मराठी डब 720p.mkv		mr	बंदरातील दिवा				video		WRONG TODAY, reads बंदरातील दिवा मराठी डब | - | - | - | -: dubbed or subtitled, no year
+बंदरातील दिवा (Bandaratil Diva) 2022 Marathi.mkv		mr	बंदरातील दिवा	2022			video		OK: two titles in one name
+VID_20260301_101500.mp4	बंदरातील दिवा\nसीझन 1 एपिसोड 4	mr	बंदरातील दिवा		1	4	episode		WRONG TODAY, reads बंदरातील दिवा | - | - | - | -: name of a camera, caption tells all
+ਬੰਦਰਗਾਹ ਦੀ ਲੋਅ (2023) ਪੰਜਾਬੀ 1080p.mkv		pa	ਬੰਦਰਗਾਹ ਦੀ ਲੋਅ	2023			video		OK: single video
+ਬੰਦਰਗਾਹ ਦੀ ਲੋਅ ਸੀਜ਼ਨ 2 ਐਪੀਸੋਡ 5.mp4		pa	ਬੰਦਰਗਾਹ ਦੀ ਲੋਅ		2	5	episode		WRONG TODAY, reads ਬੰਦਰਗਾਹ ਦੀ ਲੋਅ ਸੀਜ਼ਨ 2 ਐਪੀਸੋਡ 5 | - | - | - | -: season and episode
+ਬੰਦਰਗਾਹ ਦੀ ਲੋਅ ਐਪੀਸੋਡ ੧੨.mp4		pa	ਬੰਦਰਗਾਹ ਦੀ ਲੋਅ			12	episode		WRONG TODAY, reads ਬੰਦਰਗਾਹ ਦੀ ਲੋਅ ਐਪੀਸੋਡ ੧੨ | - | - | - | -: episode alone
+ਬੰਦਰਗਾਹ ਦੀ ਲੋਅ ਸੀਜ਼ਨ 3 ਪੂਰਾ.mkv		pa	ਬੰਦਰਗਾਹ ਦੀ ਲੋਅ		3		pack		WRONG TODAY, reads ਬੰਦਰਗਾਹ ਦੀ ਲੋਅ ਸੀਜ਼ਨ 3 ਪੂਰਾ | - | - | - | -: season pack
+ਬੰਦਰਗਾਹ ਦੀ ਲੋਅ (2021) ਭਾਗ 1.mp4		pa	ਬੰਦਰਗਾਹ ਦੀ ਲੋਅ	2021			part	1	WRONG TODAY, reads ਬੰਦਰਗਾਹ ਦੀ ਲੋਅ | 2021 | - | - | -: one part of a split video
+ਬੰਦਰਗਾਹ ਦੀ ਲੋਅ ਸੀਜ਼ਨ 2.zip		pa	ਬੰਦਰਗਾਹ ਦੀ ਲੋਅ		2		archive		WRONG TODAY, reads ਬੰਦਰਗਾਹ ਦੀ ਲੋਅ ਸੀਜ਼ਨ 2 | - | - | - | -: archive of a season
+ਬੰਦਰਗਾਹ ਦੀ ਲੋਅ ਪੰਜਾਬੀ ਡੱਬ 720p.mkv		pa	ਬੰਦਰਗਾਹ ਦੀ ਲੋਅ				video		WRONG TODAY, reads ਬੰਦਰਗਾਹ ਦੀ ਲੋਅ ਪੰਜਾਬੀ ਡੱਬ | - | - | - | -: dubbed or subtitled, no year
+ਬੰਦਰਗਾਹ ਦੀ ਲੋਅ (Bandargah Di Lo) 2022 Punjabi.mkv		pa	ਬੰਦਰਗਾਹ ਦੀ ਲੋਅ	2022			video		OK: two titles in one name
+VID_20260301_101500.mp4	ਬੰਦਰਗਾਹ ਦੀ ਲੋਅ\nਸੀਜ਼ਨ 1 ਐਪੀਸੋਡ 4	pa	ਬੰਦਰਗਾਹ ਦੀ ਲੋਅ		1	4	episode		WRONG TODAY, reads ਬੰਦਰਗਾਹ ਦੀ ਲੋਅ | - | - | - | -: name of a camera, caption tells all
+بندرگاہ کی روشنی (2023) اردو 1080p.mkv		ur	بندرگاہ کی روشنی	2023			video		OK: single video
+بندرگاہ کی روشنی سیزن 2 قسط 5.mp4		ur	بندرگاہ کی روشنی		2	5	episode		WRONG TODAY, reads بندرگاہ کی روشنی سیزن 2 قسط 5 | - | - | - | -: season and episode
+بندرگاہ کی روشنی قسط نمبر 12.mp4		ur	بندرگاہ کی روشنی			12	episode		WRONG TODAY, reads بندرگاہ کی روشنی قسط نمبر 12 | - | - | - | -: episode alone
+بندرگاہ کی روشنی سیزن 3 مکمل.mkv		ur	بندرگاہ کی روشنی		3		pack		WRONG TODAY, reads بندرگاہ کی روشنی سیزن 3 مکمل | - | - | - | -: season pack
+بندرگاہ کی روشنی (2021) حصہ 1.mp4		ur	بندرگاہ کی روشنی	2021			part	1	WRONG TODAY, reads بندرگاہ کی روشنی | 2021 | - | - | -: one part of a split video
+بندرگاہ کی روشنی سیزن 2.zip		ur	بندرگاہ کی روشنی		2		archive		WRONG TODAY, reads بندرگاہ کی روشنی سیزن 2 | - | - | - | -: archive of a season
+بندرگاہ کی روشنی اردو ڈبنگ 720p.mkv		ur	بندرگاہ کی روشنی				video		WRONG TODAY, reads بندرگاہ کی روشنی اردو ڈبنگ | - | - | - | -: dubbed or subtitled, no year
+بندرگاہ کی روشنی (Bandargah Ki Roshni) 2022 Urdu.mkv		ur	بندرگاہ کی روشنی	2022			video		OK: two titles in one name
+VID_20260301_101500.mp4	بندرگاہ کی روشنی\nسیزن 1 قسط 4	ur	بندرگاہ کی روشنی		1	4	episode		WRONG TODAY, reads بندرگاہ کی روشنی | - | - | - | -: name of a camera, caption tells all
+แสงไฟที่ท่าเรือ (2023) พากย์ไทย 1080p.mkv		th	แสงไฟที่ท่าเรือ	2023			video		OK: single video
+แสงไฟที่ท่าเรือ ซีซั่น 2 ตอนที่ 5.mp4		th	แสงไฟที่ท่าเรือ		2	5	episode		WRONG TODAY, reads แสงไฟที่ท่าเรือ ซีซั่น 2 ตอนที่ 5 | - | - | - | -: season and episode
+แสงไฟที่ท่าเรือ ตอนที่ ๑๒.mp4		th	แสงไฟที่ท่าเรือ			12	episode		WRONG TODAY, reads แสงไฟที่ท่าเรือ ตอนที่ ๑๒ | - | - | - | -: episode alone
+แสงไฟที่ท่าเรือ ซีซั่น 3 ครบทุกตอน.mkv		th	แสงไฟที่ท่าเรือ		3		pack		WRONG TODAY, reads แสงไฟที่ท่าเรือ ซีซั่น 3 ครบทุกตอน | - | - | - | -: season pack
+แสงไฟที่ท่าเรือ (2021) ภาค 1.mp4		th	แสงไฟที่ท่าเรือ	2021			part	1	WRONG TODAY, reads แสงไฟที่ท่าเรือ | 2021 | - | - | -: one part of a split video
+แสงไฟที่ท่าเรือ ซีซั่น 2.zip		th	แสงไฟที่ท่าเรือ		2		archive		WRONG TODAY, reads แสงไฟที่ท่าเรือ ซีซั่น 2 | - | - | - | -: archive of a season
+แสงไฟที่ท่าเรือ พากย์ไทย 720p.mkv		th	แสงไฟที่ท่าเรือ				video		WRONG TODAY, reads แสงไฟที่ท่าเรือ พากย์ไทย | - | - | - | -: dubbed or subtitled, no year
+แสงไฟที่ท่าเรือ (The Harbour Light) 2022 ซับไทย.mkv		th	แสงไฟที่ท่าเรือ	2022			video		OK: two titles in one name
+VID_20260301_101500.mp4	แสงไฟที่ท่าเรือ\nซีซั่น 1 ตอนที่ 4	th	แสงไฟที่ท่าเรือ		1	4	episode		WRONG TODAY, reads แสงไฟที่ท่าเรือ | - | - | - | -: name of a camera, caption tells all
+Το Φως του Λιμανιού (2023) Ελληνικοί Υπότιτλοι 1080p.mkv		el	Το Φως του Λιμανιού	2023			video		OK: single video
+Το Φως του Λιμανιού Κύκλος 2 Επεισόδιο 5.mp4		el	Το Φως του Λιμανιού		2	5	episode		WRONG TODAY, reads Το Φως του Λιμανιού Κύκλος 2 Επεισόδιο 5 | - | - | - | -: season and episode
+Το Φως του Λιμανιού Επεισόδιο 12.mp4		el	Το Φως του Λιμανιού			12	episode		WRONG TODAY, reads Το Φως του Λιμανιού Επεισόδιο 12 | - | - | - | -: episode alone
+Το Φως του Λιμανιού Σεζόν 3 Πλήρης.mkv		el	Το Φως του Λιμανιού		3		pack		WRONG TODAY, reads Το Φως του Λιμανιού Σεζόν 3 Πλήρης | - | - | - | -: season pack
+Το Φως του Λιμανιού (2021) Μέρος 1.mp4		el	Το Φως του Λιμανιού	2021			part	1	WRONG TODAY, reads Το Φως του Λιμανιού | 2021 | - | - | -: one part of a split video
+Το Φως του Λιμανιού Κύκλος 2.zip		el	Το Φως του Λιμανιού		2		archive		WRONG TODAY, reads Το Φως του Λιμανιού Κύκλος 2 | - | - | - | -: archive of a season
+Το Φως του Λιμανιού Μεταγλωττισμένο 720p.mkv		el	Το Φως του Λιμανιού				video		WRONG TODAY, reads Το Φως του Λιμανιού Μεταγλωττισμένο | - | - | - | -: dubbed or subtitled, no year
+Το Φως του Λιμανιού (The Harbour Light) 2022 Greek Subs.mkv		el	Το Φως του Λιμανιού	2022			video		OK: two titles in one name
+VID_20260301_101500.mp4	Το Φως του Λιμανιού\nΚύκλος 1 Επεισόδιο 4	el	Το Φως του Λιμανιού		1	4	episode		WRONG TODAY, reads Το Φως του Λιμανιού | - | - | - | -: name of a camera, caption tells all
+האור בנמל (2023) תרגום מובנה 1080p.mkv		he	האור בנמל	2023			video		OK: single video
+האור בנמל עונה 2 פרק 5.mp4		he	האור בנמל		2	5	episode		WRONG TODAY, reads האור בנמל עונה 2 פרק 5 | - | - | - | -: season and episode
+האור בנמל פרק 12.mp4		he	האור בנמל			12	episode		WRONG TODAY, reads האור בנמל פרק 12 | - | - | - | -: episode alone
+האור בנמל עונה 3 מלאה.mkv		he	האור בנמל		3		pack		WRONG TODAY, reads האור בנמל עונה 3 מלאה | - | - | - | -: season pack
+האור בנמל (2021) חלק 1.mp4		he	האור בנמל	2021			part	1	WRONG TODAY, reads האור בנמל | 2021 | - | - | -: one part of a split video
+האור בנמל עונה 2.zip		he	האור בנמל		2		archive		WRONG TODAY, reads האור בנמל עונה 2 | - | - | - | -: archive of a season
+האור בנמל מדובב 720p.mkv		he	האור בנמל				video		WRONG TODAY, reads האור בנמל מדובב | - | - | - | -: dubbed or subtitled, no year
+האור בנמל (The Harbour Light) 2022 HebSubs.mkv		he	האור בנמל	2022			video		OK: two titles in one name
+VID_20260301_101500.mp4	האור בנמל\nעונה 1 פרק 4	he	האור בנמל		1	4	episode		WRONG TODAY, reads האור בנמל | - | - | - | -: name of a camera, caption tells all
+Lumina din Port (2023) Subtitrat 1080p.mkv		ro	Lumina din Port	2023			video		OK: single video
+Lumina din Port Sezonul 2 Episodul 5.mp4		ro	Lumina din Port		2	5	episode		WRONG TODAY, reads Lumina din Port Sezonul 2 Episodul 5 | - | - | - | -: season and episode
+Lumina din Port Episodul 12.mp4		ro	Lumina din Port			12	episode		WRONG TODAY, reads Lumina din Port Episodul 12 | - | - | - | -: episode alone
+Lumina din Port Sezonul 3 Complet.mkv		ro	Lumina din Port		3		pack		WRONG TODAY, reads Lumina din Port Sezonul 3 Complet | - | - | - | -: season pack
+Lumina din Port (2021) Partea 1.mp4		ro	Lumina din Port	2021			part	1	WRONG TODAY, reads Lumina din Port | 2021 | - | - | -: one part of a split video
+Lumina din Port Sezonul 2.zip		ro	Lumina din Port		2		archive		WRONG TODAY, reads Lumina din Port Sezonul 2 | - | - | - | -: archive of a season
+Lumina din Port Dublat în Română 720p.mkv		ro	Lumina din Port				video		WRONG TODAY, reads Lumina din Port Dublat în Română | - | - | - | -: dubbed or subtitled, no year
+Lumina din Port (The Harbour Light) 2022 RoSubbed.mkv		ro	Lumina din Port	2022			video		OK: two titles in one name
+VID_20260301_101500.mp4	Lumina din Port\nSezonul 1 Episodul 4	ro	Lumina din Port		1	4	episode		WRONG TODAY, reads Lumina din Port | - | - | - | -: name of a camera, caption tells all
+Fény a Kikötőben (2023) HUNDUB 1080p.mkv		hu	Fény a Kikötőben	2023			video		OK: single video
+Fény a Kikötőben 2. évad 5. rész.mp4		hu	Fény a Kikötőben		2	5	episode		WRONG TODAY, reads Fény a Kikötőben 2 évad 5 rész | - | - | - | -: season and episode
+Fény a Kikötőben 12. rész.mp4		hu	Fény a Kikötőben			12	episode		WRONG TODAY, reads Fény a Kikötőben 12 rész | - | - | - | -: episode alone
+Fény a Kikötőben 3. évad teljes.mkv		hu	Fény a Kikötőben		3		pack		WRONG TODAY, reads Fény a Kikötőben 3 évad teljes | - | - | - | -: season pack
+Fény a Kikötőben (2021) 1. rész.mp4		hu	Fény a Kikötőben	2021			part	1	WRONG TODAY, reads Fény a Kikötőben | 2021 | - | - | -: one part of a split video
+Fény a Kikötőben 2. évad.zip		hu	Fény a Kikötőben		2		archive		WRONG TODAY, reads Fény a Kikötőben 2 évad | - | - | - | -: archive of a season
+Fény a Kikötőben Magyar Szinkron 720p.mkv		hu	Fény a Kikötőben				video		WRONG TODAY, reads Fény a Kikötőben Magyar Szinkron | - | - | - | -: dubbed or subtitled, no year
+Fény a Kikötőben (The Harbour Light) 2022 Magyar Felirat.mkv		hu	Fény a Kikötőben	2022			video		OK: two titles in one name
+VID_20260301_101500.mp4	Fény a Kikötőben\n1. évad 4. rész	hu	Fény a Kikötőben		1	4	episode		WRONG TODAY, reads Fény a Kikötőben | - | - | - | -: name of a camera, caption tells all
+Het Licht aan de Kade (2023) NL Subs 1080p.mkv		nl	Het Licht aan de Kade	2023			video		OK: single video
+Het Licht aan de Kade Seizoen 2 Aflevering 5.mp4		nl	Het Licht aan de Kade		2	5	episode		WRONG TODAY, reads Het Licht aan de Kade Seizoen 2 Aflevering 5 | - | - | - | -: season and episode
+Het Licht aan de Kade Afl. 12.mp4		nl	Het Licht aan de Kade			12	episode		WRONG TODAY, reads Het Licht aan de Kade Afl 12 | - | - | - | -: episode alone
+Het Licht aan de Kade Seizoen 3 Compleet.mkv		nl	Het Licht aan de Kade		3		pack		WRONG TODAY, reads Het Licht aan de Kade Seizoen 3 Compleet | - | - | - | -: season pack
+Het Licht aan de Kade (2021) Deel 1.mp4		nl	Het Licht aan de Kade	2021			part	1	WRONG TODAY, reads Het Licht aan de Kade | 2021 | - | - | -: one part of a split video
+Het Licht aan de Kade Seizoen 2.zip		nl	Het Licht aan de Kade		2		archive		WRONG TODAY, reads Het Licht aan de Kade Seizoen 2 | - | - | - | -: archive of a season
+Het Licht aan de Kade Nederlands Gesproken 720p.mkv		nl	Het Licht aan de Kade				video		WRONG TODAY, reads Het Licht aan de Kade Nederlands Gesproken | - | - | - | -: dubbed or subtitled, no year
+Het Licht aan de Kade (The Quay Light) 2022 NL Subs.mkv		nl	Het Licht aan de Kade	2022			video		OK: two titles in one name
+VID_20260301_101500.mp4	Het Licht aan de Kade\nSeizoen 1 Aflevering 4	nl	Het Licht aan de Kade		1	4	episode		WRONG TODAY, reads Het Licht aan de Kade | - | - | - | -: name of a camera, caption tells all
+Ljuset vid Kajen (2023) SweSub 1080p.mkv		sv	Ljuset vid Kajen	2023			video		OK: single video
+Ljuset vid Kajen Säsong 2 Avsnitt 5.mp4		sv	Ljuset vid Kajen		2	5	episode		WRONG TODAY, reads Ljuset vid Kajen Säsong 2 Avsnitt 5 | - | - | - | -: season and episode
+Ljuset vid Kajen Avsnitt 12.mp4		sv	Ljuset vid Kajen			12	episode		WRONG TODAY, reads Ljuset vid Kajen Avsnitt 12 | - | - | - | -: episode alone
+Ljuset vid Kajen Säsong 3 Komplett.mkv		sv	Ljuset vid Kajen		3		pack		WRONG TODAY, reads Ljuset vid Kajen Säsong 3 Komplett | - | - | - | -: season pack
+Ljuset vid Kajen (2021) Del 1.mp4		sv	Ljuset vid Kajen	2021			part	1	WRONG TODAY, reads Ljuset vid Kajen | 2021 | - | - | -: one part of a split video
+Ljuset vid Kajen Säsong 2.zip		sv	Ljuset vid Kajen		2		archive		WRONG TODAY, reads Ljuset vid Kajen Säsong 2 | - | - | - | -: archive of a season
+Ljuset vid Kajen Svenskt Tal 720p.mkv		sv	Ljuset vid Kajen				video		WRONG TODAY, reads Ljuset vid Kajen Svenskt Tal | - | - | - | -: dubbed or subtitled, no year
+Ljuset vid Kajen (The Quay Light) 2022 SweSub.mkv		sv	Ljuset vid Kajen	2022			video		OK: two titles in one name
+VID_20260301_101500.mp4	Ljuset vid Kajen\nSäsong 1 Avsnitt 4	sv	Ljuset vid Kajen		1	4	episode		WRONG TODAY, reads Ljuset vid Kajen | - | - | - | -: name of a camera, caption tells all
+El Taller del Puerto - Temporada 1 [HDTV 720p][Cap.102][AC3 5.1 Castellano].avi		es-419	El Taller del Puerto		1	2	episode		WRONG TODAY, reads El Taller del Puerto | - | 1 | 102 | -: tracker form, 102 is season 1 episode 2 because it stands in its own bracket
+El Taller del Puerto - Temporada 1 [HDTV][Cap.102_103].avi		es-419	El Taller del Puerto		1	2	episode		WRONG TODAY, reads El Taller del Puerto | - | 1 | 102 | -: tracker form of two episodes in one file
+El Taller del Puerto Capítulo 102.mp4		es-419	El Taller del Puerto			102	episode		OK: a daily serial counts on past 100: the whole word stays 102
+El Taller del Puerto Temporada 1 Capítulo 102.mp4		es-419	El Taller del Puerto		1	102	episode		OK: the whole word stays 102 beside a season too
+El.Taller.del.Puerto.T02E05.Castellano.mkv		es-419	El Taller del Puerto		2	5	episode		OK: T for temporada
+El Taller del Puerto 1x05 Final de Temporada.mp4		es-419	El Taller del Puerto		1	5	episode		OK
+Película El Taller del Puerto Completa en Español.mp4		es-419	El Taller del Puerto				video		WRONG TODAY, reads Película El Taller del Puerto Completa en Español | - | - | - | -: kind word in front, tag words behind
+Farol Latino (2021) 1080p.mkv		es-419	Farol Latino	2021			video		OK: must stay: a tag word inside a real title
+O Homem Dublado (2020).mkv		pt-BR	O Homem Dublado	2020			video		OK: must stay: a tag word before the year with no other tag
+La Saison Tranquille (2019).mkv		fr	La Saison Tranquille	2019			video		OK: must stay: a season word with no number
+Le Phare des Dunes S02E05-E06 FiNAL VOSTFR.mkv		fr	Le Phare des Dunes		2	5	episode		OK
+Folge dem Fluss (2020).mkv		de	Folge dem Fluss	2020			video		OK: must stay: an episode word with no number
+Das Licht am Deich (Staffel 1 - Folge 03).mp4		de	Das Licht am Deich		1	3	episode		WRONG TODAY, reads Das Licht am Deich (Staffel 1 - Folge 03) | - | - | - | -: code in a bracket
+Свет над гаванью / The Harbour Light [S02] (2022) WEB-DL.mkv		ru	Свет над гаванью	2022	2		pack		WRONG TODAY, reads Свет над гаванью / The Harbour Light | 2022 | 2 | - | -: two titles with a slash, season in a bracket
+Свет над гаванью_s01e05_1080p.mp4		ru	Свет над гаванью		1	5	episode		OK
+Свет над гаванью 1-8 серии из 8.mkv		ru	Свет над гаванью			1	episode		WRONG TODAY, reads Свет над гаванью 1-8 серии из 8 | - | - | - | -: a range, last episode 8
+Свет над гаванью (8 серий).mkv		ru	Свет над гаванью				pack		WRONG TODAY, reads Свет над гаванью (8 серий) | - | - | - | -: a count of episodes, not episode 8
+Тихий сезон (1968).mkv		ru	Тихий сезон	1968			video		OK: must stay: a season word with no number
+Сериал Свет над гаванью 5 серия.mp4		ru	Свет над гаванью			5	episode		WRONG TODAY, reads Сериал Свет над гаванью 5 серия | - | - | - | -: kind word in front
+Свет над гаванью трейлер.mp4		ru	Свет над гаванью				trailer		WRONG TODAY, reads Свет над гаванью трейлер | - | - | - | -
+İSKELEDEKİ IŞIK 5. BÖLÜM.mp4		tr	İSKELEDEKİ IŞIK			5	episode		WRONG TODAY, reads İSKELEDEKİ IŞIK 5 BÖLÜM | - | - | - | -: capitals with the Turkish dotted I
+Iskeledeki Isik 5.Blm.mp4		tr	Iskeledeki Isik			5	episode		WRONG TODAY, reads Iskeledeki Isik 5 Blm | - | - | - | -: typed without Turkish letters, the short word
+مسلسل ضوء الميناء الحلقة 5 الخامسة.mp4		ar	ضوء الميناء			5	episode		WRONG TODAY, reads مسلسل ضوء الميناء الحلقة 5 الخامسة | - | - | - | -: kind word in front, the number twice
+ضوء الميناء ح5.mp4		ar	ضوء الميناء			5	episode		WRONG TODAY, reads ضوء الميناء ح5 | - | - | - | -: the one letter short form
+ضوء الميناء S02E05.mp4		ar	ضوء الميناء		2	5	episode		OK
+الفصل الهادئ (2020).mkv		ar	الفصل الهادئ	2020			video		OK: must stay: a season word with no number
+سریال چراغ بندر قسمت 5.mp4		fa	چراغ بندر			5	episode		WRONG TODAY, reads سریال چراغ بندر قسمت 5 | - | - | - | -: kind word in front
+【星河字幕组】港口的灯光 [05][1080p].mp4		zh-CN	港口的灯光			5	episode		WRONG TODAY, reads 【星河字幕组】港口的灯光 [05] | - | - | - | -: fansub form, group in heavy brackets
+港口的灯光.全24集.zip		zh-CN	港口的灯光				archive		WRONG TODAY, reads 港口的灯光 全24集 | - | - | - | -: a count of episodes, not episode 24
+第五元素之城 (2020).mkv		zh-CN	第五元素之城	2020			video		OK: must stay: an ordinal that counts no episode
+第9区的灯 (2020).mkv		ja	第9区的灯	2020			video		OK: must stay: an ordinal that counts no episode
+港の灯り　第５話.mp4		ja	港の灯り			5	episode		WRONG TODAY, reads 港の灯り　第5話 | - | - | - | -: full width digit and space
+[星空字幕] Minato no Akari - 05 [1080p].mkv		ja	Minato no Akari			5	episode		OK
+항구의 불빛.E05.241012.720p-NEXT.mp4		ko	항구의 불빛			5	episode		WRONG TODAY, reads 항구의 불빛 E05 241012 | - | - | - | -: broadcast date after the code
+항구의 불빛 1화~4화 몰아보기.mp4		ko	항구의 불빛			1	episode		WRONG TODAY, reads 항구의 불빛 1화~4화 몰아보기 | - | - | - | -: a range, last episode 4
+Ánh Đèn Bến Cảng - Tập 5/24.mp4		vi	Ánh Đèn Bến Cảng			5	episode		WRONG TODAY, reads Ánh Đèn Bến Cảng - Tập 5/24 | - | - | - | -: episode of a total
+Tap 5 Anh Den Ben Cang.mp4		vi	Anh Den Ben Cang			5	episode		WRONG TODAY, reads Tap 5 Anh Den Ben Cang | - | - | - | -: typed without marks
+Nadhiyil Oru Vilakku நதியில் ஒரு விளக்கு (2022) Tamil HQ HDRip.mkv		ta	Nadhiyil Oru Vilakku நதியில் ஒரு விளக்கு	2022			video		OK: one title in two scripts with nothing between them, shown whole as today
+Kanal Oru Kadhai (2023) Tamil + Telugu + Hindi ORG 1080p.mkv		ta	Kanal Oru Kadhai	2023			video		OK
+Bandargah S01 EP(05-08) Hindi Combined 720p.mkv		hi	Bandargah		1	5	episode		OK: a range, last episode 8
+Bandargah Hindi Dub ORG 720p.mkv		hi	Bandargah				video		WRONG TODAY, reads Bandargah Hindi Dub ORG | - | - | - | -
+Copper Lantern Road.mkv.001		en	Copper Lantern Road				part		OK: a byte piece: the name is the whole video
+Свет над гаванью (2021).part1.rar		ru	Свет над гаванью	2021			archive		OK: a volume of an archive
+VID_20260301_101500.mp4	Título: La Orilla del Faro\nAño: 2021\nGénero: Drama\nIdioma: Latino	es-419	La Orilla del Faro	2021			video		WRONG TODAY, reads Título: La Orilla del Faro | - | - | - | -: caption of label and value
+video.mp4	Название: Свет над гаванью\nГод: 2021	ru	Свет над гаванью	2021			video		WRONG TODAY, reads Название: Свет над гаванью | - | - | - | -: caption of label and value
+video.mp4	اسم الفيلم: ضوء الميناء\nالسنة: 2021	ar	ضوء الميناء	2021			video		WRONG TODAY, reads اسم الفيلم: ضوء الميناء | - | - | - | -: caption of label and value
+video.mp4	片名：港口的灯光\n年份：2021	zh-CN	港口的灯光	2021			video		WRONG TODAY, reads 片名：港口的灯光 | - | - | - | -: caption of label and value, full width colon
+IMG_4410.MOV	#drama #novela\nLa Orilla del Faro\nCapítulo 12	es-419	La Orilla del Faro			12	episode		WRONG TODAY, reads La Orilla del Faro | - | - | - | -: hashtags on the first line
+La\u00a0Luce\u00a0del\u00a0Molo\u00a0S01E03.mkv		it	La Luce del Molo		1	3	episode		OK: no-break spaces between the words
+\u2067האור בנמל\u2069 (2020).mkv		he	האור בנמל	2020			video		WRONG TODAY, reads \u2067האור בנמל\u2069 | 2020 | - | - | -: direction marks around the title
+Une E\u0301toile Saison 2 E\u0301pisode 5.mkv		fr	Une Étoile		2	5	episode		WRONG TODAY, reads Une E\u0301toile Saison 2 E\u0301pisode 5 | - | - | - | -: decomposed accents, as macOS writes them
+1953 (2020) Latino.mkv		es-419	1953	2020			video		OK: a number as the title
+The Silver Lantern Keepers of the Northern Harbour (2024) 10.mkv	The Silver Lantern Keepers of the Northern Harbour (2024) 1080p WEB-DL x265 [Tamil + Hindi].mkv	en	The Silver Lantern Keepers of the Northern Harbour	2024			video		OK: cut at 64, the caption is the whole name
+The Silver Lantern Keepers of the Northern Harbour (2024.mkv	📁 The Silver Lantern Keepers of the Northern Harbour (2024) 1080p WEB-DL x265 [Tamil + Hindi]\n🔊 Tamil, Hindi	en	The Silver Lantern Keepers of the Northern Harbour	2024			video		OK: cut at 60 right after the year, the caption has a sign in front and no extension
+The Silver Lantern Keepers of the Northern Harbour Light.mkv	File name : The Silver Lantern Keepers of the Northern Harbour Lights S02E05 1080p WEB-DL.mkv\nSize : 900 MB	en	The Silver Lantern Keepers of the Northern Harbour Lights		2	5	episode		WRONG TODAY, reads File name : The Silver Lantern Keepers of the Northern Harbour Lights | - | 2 | 5 | -: cut before the code, the caption has a label in front of the whole name
+The Silver Lantern Keepers of the Northern Harbour Light.mkv	The Silver Lantern Keepers of the Northern Harbour Lights S02E05 1080p WEB-DL	en	The Silver Lantern Keepers of the Northern Harbour Lights		2	5	episode		OK: cut before the code, the caption has no extension
+The Silver Lantern Keepers of the Northern Harbour and the L.mkv	The Silver Lantern Keepers of the Northern Harbour and the Long Winter (2024) 720p	en	The Silver Lantern Keepers of the Northern Harbour and the Long Winter	2024			video		WRONG TODAY, reads The Silver Lantern Keepers of the Northern Harbour and the L | 2024 | - | - | -: cut inside the title: the whole title is the caption's
+The Silver Lantern Keepers of the Northern Harbour and the L.mkv		en	The Silver Lantern Keepers of the Northern Harbour and the L				video		OK: cut inside the title and no caption: nothing to mend it with
+The Silver Lantern Keepers of the Northern Harbour (2024.mkv	Join us for more videos	en	The Silver Lantern Keepers of the Northern Harbour	2024			video		OK: cut right after the year, the caption is an advert: the name stands
+Silver.Lantern.Keepers.S01E07.1080p.NF.WEB-DL.DU.mkv.zip.003	Silver.Lantern.Keepers.S01E07.1080p.NF.WEB-DL.DUAL.DDP5.1.H.264-GRP.mkv.zip.003	en	Silver Lantern Keepers		1	7	archive		OK: a cut piece of an archive: the cut is before ".mkv.zip.003", the piece number stays the name's
+Silver Lantern Keepers Season 3 Episode 07 The Quiet Night 1.mkv	🗃 Silver Lantern Keepers Season 3 Episode 07 The Quiet Night 1080p NF WEB-DL x265 [Hindi DDP 5.1 + Tamil AAC 2.0] ESub	en	Silver Lantern Keepers		3	7	episode		OK: cut after the code: title and code are safe, languages and codec are the caption's
+Los Guardianes del Faro de Plata Temporada 2 Capítulo 5 .mkv	Los Guardianes del Faro de Plata Temporada 2 Capítulo 5 Latino 1080p.mkv	es-419	Los Guardianes del Faro de Plata		2	5	episode		OK: cut inside the tags
+Хранители серебряного фонаря северной гавани и долгая зима (.mkv	Хранители серебряного фонаря северной гавани и долгая зима (2024) 1080p	ru	Хранители серебряного фонаря северной гавани и долгая зима	2024			video		OK: cut inside the title, the caption is whole and has no extension
+13.mp4	Harbour Notes! S3 Episode 13	en	Harbour Notes		3	13	episode		WRONG TODAY, reads Harbour Notes! | - | 3 | 13 | -: a bare number, the caption tells all
+13.mp4	Harbour Notes\nSeason 3 Episode 13	en	Harbour Notes		3	13	episode		WRONG TODAY, reads Harbour Notes | - | - | - | -: a bare number, title and code on two lines of the caption
+13.mp4	Harbour Notes\n#drama	en	Harbour Notes			13	episode		WRONG TODAY, reads Harbour Notes | - | - | - | -: a bare number is the episode where the caption gives a title and no number and the chat has its neighbours (12, 14): one name alone cannot tell
+[Grp] 171 - Harbour Notes.mkv	Season 2 Episode 1	en	Harbour Notes		2	1	episode		WRONG TODAY, reads 171 - Harbour Notes | - | 2 | 1 | -: counted through in the name, by season in the caption: the caption's pair wins, 171 is kept as the absolute number
+[Grp] Harbour Notes - 171 [1080p].mkv	Season 2 Episode 1	en	Harbour Notes		2	1	episode		WRONG TODAY, reads Harbour Notes | - | - | 171 | -: the same, the number after the title
+[Grp] Harbour Notes - 171 [1080p].mkv	Harbour Notes S02E01	en	Harbour Notes		2	1	episode		WRONG TODAY, reads Harbour Notes | - | - | 171 | -: the same, the caption repeats the title
+Harbour Notes Episode 171.mkv	Harbour Notes S02E01	en	Harbour Notes		2	1	episode		WRONG TODAY, reads Harbour Notes | - | - | 171 | -: the same with an episode word
+Harbour Notes S02E05.mkv	Harbour Notes Season 2 Episode 6	en	Harbour Notes		2	5	episode		OK: a pair in the name always wins
+[Grp] Harbour Notes - 171 [1080p].mkv	Copper Lantern Road S02E01	en	Harbour Notes			171	episode		OK: the caption names another show: it lends nothing
+[Grp] 171 - Harbour Notes.mkv		en	Harbour Notes			171	episode		WRONG TODAY, reads 171 - Harbour Notes | - | - | - | -: no caption: the number in front is the episode, after a group's bracket only
