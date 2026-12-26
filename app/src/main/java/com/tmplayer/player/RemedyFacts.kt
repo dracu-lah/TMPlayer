@@ -22,12 +22,24 @@ import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.FfmpegLibrary
 @UnstableApi
 object RemedyFacts {
 
-    /** One look at [exo] for the watches; [hidden] when the picture is off on purpose. */
-    fun sample(exo: ExoPlayer, hidden: Boolean, nowMs: Long): RemedyRunner.Sample {
+    /**
+     * One look at [exo] for the watches; [hidden] when the picture is off on purpose, [enoughUs]
+     * the most a start waits for now ([AheadFirstLoadControl.mostWaitedUs]).
+     */
+    fun sample(
+        exo: ExoPlayer,
+        hidden: Boolean,
+        nowMs: Long,
+        enoughUs: Long = AheadFirstLoadControl.REBUFFER_MS * 1000L,
+    ): RemedyRunner.Sample {
         val counters = exo.videoDecoderCounters?.also { it.ensureUpdated() }
         val tracks = exo.currentTracks
         val picture = selected(exo, C.TRACK_TYPE_VIDEO)
         val playing = exo.isPlaying
+        val pictureExpected = picture != null && picture.sampleMimeType?.startsWith("image/") != true
+        val waiting = counters != null && pictureExpected && exo.playbackState == Player.STATE_BUFFERING &&
+            exo.playWhenReady && exo.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE &&
+            enoughBuffered(exo, enoughUs / 1000)
         return RemedyRunner.Sample(
             nowMs = nowMs,
             ready = exo.playbackState == Player.STATE_READY,
@@ -39,11 +51,23 @@ object RemedyFacts {
             dropped = counters?.droppedBufferCount?.toLong() ?: 0L,
             skipped = counters?.skippedOutputBufferCount?.toLong() ?: 0L,
             audioPlaying = playing && tracks.isTypeSelected(C.TRACK_TYPE_AUDIO),
-            pictureExpected = picture != null && picture.sampleMimeType?.startsWith("image/") != true,
+            pictureExpected = pictureExpected,
             hidden = hidden,
             software = DecoderSwitch.softwareVideoChosen(exo),
             framesCounted = counters != null,
+            waitingForPicture = waiting,
+            decoded = counters?.let {
+                it.renderedOutputBufferCount.toLong() + it.droppedBufferCount + it.skippedOutputBufferCount + it.skippedInputBufferCount
+            } ?: 0L,
         )
+    }
+
+    /** [ms] is buffered ahead, or everything up to the end of the video is. */
+    private fun enoughBuffered(exo: ExoPlayer, ms: Long): Boolean {
+        val buffered = exo.bufferedPosition
+        if (buffered - exo.currentPosition >= ms) return true
+        val duration = exo.duration
+        return duration != C.TIME_UNSET && duration > 0 && buffered >= duration - END_SLACK_MS
     }
 
     /**
@@ -136,6 +160,7 @@ object RemedyFacts {
     private fun ffmpegTakes(mime: String): Boolean =
         runCatching { FfmpegLibrary.isAvailable() && FfmpegLibrary.supportsFormat(mime) }.getOrDefault(false)
 
+    private const val END_SLACK_MS = 500L
     private const val DAY_MS = 86_400_000L
     private const val TAG_LENGTH = 12
 }
