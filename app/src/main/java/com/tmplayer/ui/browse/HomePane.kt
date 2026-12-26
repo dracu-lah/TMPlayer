@@ -1,6 +1,7 @@
 package com.tmplayer.ui.browse
 
 import com.tmplayer.ui.theme.DOT_SEPARATOR
+import com.tmplayer.ui.components.TileGrid
 import com.tmplayer.ui.components.origin
 import com.tmplayer.ui.components.StepList
 import com.tmplayer.ui.components.joinMotion
@@ -1730,9 +1731,27 @@ private fun RowSeeAll(
                 modifier = Modifier.padding(start = if (touch) 16.dp else start, end = end, bottom = 4.dp),
             )
         }
+        // On a phone as many across as a chat's grid has (TileGrid), at the same cover size.
+        val window = LocalWindowInfo.current.containerSize
+        val density = LocalDensity.current
+        val cover = com.tmplayer.ui.theme.LocalCoverSize.current
+        val landscapeCards = com.tmplayer.ui.components.LocalLandscapeCards.current
+        val phoneColumns = if (!touch) 0 else {
+            val room = with(density) { window.width.toDp() } - start - end
+            val turned = window.width > window.height
+            if (poster && !landscapeCards) {
+                TileGrid.posterColumns(room, true, turned, density.fontScale, cover)
+            } else {
+                TileGrid.wideColumns(room, true, turned, cover)
+            }
+        }
         StepList(grid) {
             androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
-                columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(if (poster) posterWidth(touch) else wideWidth(touch)),
+                columns = if (touch) {
+                    androidx.compose.foundation.lazy.grid.GridCells.Fixed(phoneColumns)
+                } else {
+                    androidx.compose.foundation.lazy.grid.GridCells.Adaptive(if (poster) posterWidth(touch) else wideWidth(touch))
+                },
                 state = grid,
                 modifier = Modifier.fillMaxSize().dropStaleArrowRepeats(),
                 contentPadding = PaddingValues(
@@ -1765,7 +1784,7 @@ private fun RowSeeAll(
                             var footWidthPx by remember { mutableIntStateOf(0) }
                             val footWidth = if (footWidthPx > 0) with(footDensity) { footWidthPx.toDp() } else fallbackWidth
                             val least = if (poster) posterWidth(touch) else wideWidth(touch)
-                            val across = ((footWidth + gap) / (least + gap)).toInt().coerceAtLeast(1)
+                            val across = if (touch) phoneColumns else ((footWidth + gap) / (least + gap)).toInt().coerceAtLeast(1)
                             val cell = if (footWidth > 0.dp) ((footWidth - gap * (across - 1)) / across).coerceAtLeast(0.dp) else least
                             Row(
                                 Modifier
