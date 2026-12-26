@@ -120,7 +120,7 @@ object RarArchive {
         }
         val walks = ArrayList<List<ZipEntry>>()
         return try {
-            val first = walk(Volume(source, starts[0], known[0]), splitName = "")
+            val first = walk(Volume(source, starts[0], known[0]))
             if (first.huge) return ZipVerdict(ZipVerdict.Kind.TooLarge, rar = true)
             if (first.headersLocked) return ZipVerdict(ZipVerdict.Kind.Encrypted, rar = true)
             val entries = first.entries ?: return ZipVerdict(ZipVerdict.Kind.Unreadable, rar = true)
@@ -231,9 +231,8 @@ object RarArchive {
     private class Walked(val entries: List<ZipEntry>?, val huge: Boolean = false, val headersLocked: Boolean = false, val volume: Long? = null)
 
     /**
-     * [splitName], for a volume of a set, ends the walk at the split video's part: the entry of that
-     * name coming from the volume before, or any entry going on into the next, after which a volume
-     * holds no other file. That spares a second far read of each part.
+     * [splitName], for a later volume of a set, ends the walk at that video's part coming from the
+     * volume before: all the set needs of it, and it spares a second far read of each part.
      */
     private suspend fun walk(source: ZipSource, splitName: String? = null): Walked {
         val total = source.size
@@ -246,7 +245,7 @@ object RarArchive {
     }
 
     private fun ZipEntry.endsWalk(splitName: String?): Boolean =
-        splitName != null && (splitAfter || (splitBefore && name == splitName))
+        splitBefore && name == splitName
 
     // ---- RAR 1.5 to 4.x ---------------------------------------------------------------------
 

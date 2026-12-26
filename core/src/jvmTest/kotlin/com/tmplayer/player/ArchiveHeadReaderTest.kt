@@ -222,7 +222,7 @@ class ArchiveHeadReaderTest {
         assertTrue("$opened", opened is ArchiveWindows.Opened.Plays)
         assertEquals(video.size.toLong(), (opened as ArchiveWindows.Opened.Plays).windows.sumOf { it.length })
         assertTrue("${td.mostAtOnce} at once", td.mostAtOnce in 2..4)
-        // Only the last part's walk goes past its video to the end of the archive.
+        // Only the first part's walk goes past its video to the end of its volume.
         assertTrue("${td.asks.size} asks", td.asks.size <= 27)
         assertTrue(td.asks.all { it.limit > 0 })
         assertTrue(td.running.isEmpty())
