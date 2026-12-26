@@ -315,6 +315,15 @@ class MpvPlaybackEngine internal constructor(
 
     private val handle: MPVHandle get() = player.impl as MPVHandle
 
+    private val frameState by lazy { FrameState(handle) }
+
+    /** The window has just drawn the video: counted for the log line (see [FramePacing]). Draw thread. */
+    fun frameDrawn() {
+        if (closed) return
+        val s = _state.value
+        meter.pacing.drawn(frameState.read(), System.nanoTime(), s.opened && s.playing && !s.buffering && !s.seekPending)
+    }
+
     private val _state = MutableStateFlow(PlaybackStatus())
     override val state: StateFlow<PlaybackStatus> = _state.asStateFlow()
 
@@ -461,6 +470,7 @@ class MpvPlaybackEngine internal constructor(
 
     private fun measure() {
         val gen = openGen
+        if (frameState.wantsSurface()) frameState.surface(RenderInfo.surface(player))
         val seen = PlaybackMeter.Screen(
             renderer = com.tmplayer.desktop.os.RenderCheck.api,
             surface = if (meter.wantsSurface()) RenderInfo.surface(player) else null,
@@ -707,6 +717,9 @@ class MpvPlaybackEngine internal constructor(
     override suspend fun open(data: MediaData, startAtMs: Long, prefs: OpenPrefs) {
         openedData = data
         beginOpenGeneration(startAtMs)
+        meter.pacing.cut()
+        // Read again: a Windows window can change its render path between videos.
+        frameState.surface(null)
         if (RenderInfo.claim()) {
             // The surface attaches a moment after the first open, so the backend is read later.
             scope.launch {
@@ -715,6 +728,7 @@ class MpvPlaybackEngine internal constructor(
             }
         }
         seekTarget = null
+        meter.pacing.speed(prefs.speed)
         _state.value = PlaybackStatus(
             positionMs = startAtMs,
             speed = prefs.speed,
@@ -875,11 +889,13 @@ class MpvPlaybackEngine internal constructor(
 
     override fun play() {
         if (_state.value.ended) seekToExact(0)
+        meter.pacing.cut()
         _state.update { it.copy(playing = true, ended = false) }
         onEdtAfterQueue { player.play() }
     }
 
     override fun pause() {
+        meter.pacing.cut()
         _state.update { it.copy(playing = false) }
         onEdtAfterQueue { player.pause() }
     }
@@ -916,6 +932,7 @@ class MpvPlaybackEngine internal constructor(
 
     private fun seek(positionMs: Long, exact: Boolean, relative: Boolean) {
         if (!_state.value.opened) return
+        meter.pacing.cut()
         val ended = _state.value.ended
         val base = seekTarget ?: _state.value.positionMs
         val target = SeekMath.clampTarget(positionMs, _state.value.durationMs)
@@ -969,12 +986,14 @@ class MpvPlaybackEngine internal constructor(
     private fun seconds(ms: Long): String = String.format(java.util.Locale.ROOT, "%.3f", ms / 1000.0)
 
     override fun frameStep(forward: Boolean) {
+        meter.pacing.cut()
         _state.update { it.copy(playing = false) }
         val _ = mpvQueue.post { runCatching { handle.command(if (forward) "frame-step" else "frame-back-step") } }
     }
 
     override fun setSpeed(speed: Float) {
         val s = speed.coerceIn(SeekMath.MIN_SPEED, SeekMath.MAX_SPEED)
+        meter.pacing.speed(s)
         val _ = mpvQueue.post { runCatching { handle.setPropertyDouble("speed", s.toDouble()) } }
         _state.update { it.copy(speed = s) }
     }

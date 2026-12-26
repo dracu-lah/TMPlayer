@@ -62,6 +62,7 @@ class PlaybackMeterTest {
         assertEquals(
             "Playback: renderer=OPENGL surface=OpenGLSurfaceRingBackend card=Mesa Intel Graphics display=144.0 Hz, " +
                 "hevc 3840x2160 10-bit 24.0 fps, decoder=software, played 1 s, dropped=3 decoder-dropped=1 late=7, " +
+                "shown=unknown skipped=unknown uneven=unknown longest hold=unknown, " +
                 "cache pauses=1 (1 s), longest stall=240 ms, stalls over 100 ms=1",
             meter.take(),
         )
