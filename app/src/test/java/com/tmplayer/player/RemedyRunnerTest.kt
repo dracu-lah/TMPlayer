@@ -65,6 +65,16 @@ class RemedyRunnerTest {
         var frames = true
         var hidden = false
         var reopenWorks = true
+        /** False on iOS's engines: no frame counters at all. */
+        var framesCounted = true
+        /** ExoPlayer BUFFERING: not ready, not playing. */
+        var buffering = false
+        /** Enough is buffered to start, so what holds it is not the line. */
+        var enoughAhead = true
+        /** The decoder takes and gives output while still showing nothing. */
+        var decoding = false
+        var decoded = 0L
+        var casting = false
         var positionMs = 0L
         var rendered = 0L
         var otherDecoder = true
@@ -87,23 +97,24 @@ class RemedyRunnerTest {
         var saved: RemedyMemory? = null
         var lastSample = 0L
 
-        override val sdk = 28
+        override var sdk = 28
         override val appVersion = "1.40.0"
         override fun today() = 20_400
         override fun videoTag() = "v1"
 
         override fun sample(): RemedyRunner.Sample? {
-            if (engine.engine != PlayerEngine.ExoPlayer) return null
+            if (engine.engine != PlayerEngine.ExoPlayer || casting) return null
             val step = if (lastSample == 0L) 0L else clock.nowMs - lastSample
             lastSample = clock.nowMs
             if (playing && ready) {
                 positionMs += step
                 if (frames) rendered += step / 40
             }
+            if (buffering && decoding) decoded += step / 40
             return RemedyRunner.Sample(
                 nowMs = clock.nowMs,
                 ready = ready,
-                buffering = false,
+                buffering = buffering,
                 playing = playing && ready,
                 positionMs = positionMs,
                 speed = 1f,
@@ -114,6 +125,9 @@ class RemedyRunnerTest {
                 pictureExpected = true,
                 hidden = hidden,
                 software = false,
+                framesCounted = framesCounted,
+                waitingForPicture = buffering && playing && framesCounted && enoughAhead,
+                decoded = decoded,
             )
         }
 
@@ -302,6 +316,197 @@ class RemedyRunnerTest {
         clock.advance(FrozenOutputWatch.FROZEN_MS + 2_000)
         assertEquals(2, player.reopened.size)
         assertEquals(listOf(com.tmplayer.i18n.L.playerRemedyPictureStopped), player.sheets)
+    }
+
+    /** iOS: the first frame is reported, no frame is ever counted, and nothing else can be tried. */
+    private fun openUncounted() {
+        player.framesCounted = false
+        player.otherDecoder = false
+        player.softwareTakes = false
+        open()
+        player.frames = false
+    }
+
+    @Test
+    fun aPlayerThatCountsNoFramesIsNeverCalledFrozen() {
+        openUncounted()
+        clock.advance(60_000)
+        assertTrue(player.reopened.isEmpty())
+        assertTrue(player.said.isEmpty())
+        assertTrue(player.sheets.isEmpty())
+    }
+
+    @Test
+    fun aSeekOnAPlayerThatCountsNoFramesStaysQuiet() {
+        openUncounted()
+        clock.advance(20_000)
+        runner.seeked()
+        clock.advance(40_000)
+        assertTrue(player.reopened.isEmpty())
+        assertTrue(player.said.isEmpty())
+        assertTrue(player.sheets.isEmpty())
+    }
+
+    /** What Media3 reports while no frame has been drawn: BUFFERING, asked to play, not playing. */
+    private fun stall() {
+        player.ready = false
+        player.playing = true
+        player.buffering = true
+        runner.waitingChanged(true)
+        runner.playingChanged(false)
+    }
+
+    /** A video opened on a decoder that gives nothing: the player is never READY. */
+    private fun openSilent() {
+        player.frames = false
+        runner.newVideo(KnownRemedies(), active = true)
+        runner.memoryLoaded(RemedyMemory.Empty)
+        runner.policyForBuild()
+        runner.tracksKnown()
+        stall()
+    }
+
+    private val heldUp = FirstFrameWatch.HELD_UP_MS + 1_500
+
+    @Test
+    fun aSilentDecoderThatOnlyBuffersIsLeftOut() {
+        openSilent()
+        clock.advance(heldUp)
+        assertEquals(1, player.reopened.size)
+        assertEquals(setOf("OMX.amlogic.hevc.decoder.awesome2"), player.reopened.single().excluded)
+    }
+
+    @Test
+    fun aSilentSecondPathGetsTheFormatSheetAndNoSecondHop() {
+        openSilent()
+        clock.advance(heldUp)
+        stall()
+        clock.advance(heldUp)
+        assertEquals(1, player.reopened.size)
+        assertEquals(listOf(com.tmplayer.i18n.L.playerErrorFormat), player.sheets)
+        clock.advance(60_000)
+        assertTrue("no tick after the sheet", clock.tasks.isEmpty())
+    }
+
+    @Test
+    fun aSlowLineIsNotJudgedUntilEnoughIsBuffered() {
+        player.enoughAhead = false
+        openSilent()
+        clock.advance(60_000)
+        assertTrue(player.reopened.isEmpty())
+        assertTrue(player.sheets.isEmpty())
+        player.enoughAhead = true
+        clock.advance(heldUp)
+        assertEquals(1, player.reopened.size)
+    }
+
+    @Test
+    fun aDecoderCatchingUpIsGivenTimeButNotForEver() {
+        player.decoding = true
+        openSilent()
+        clock.advance(12_000)
+        assertTrue("still working", player.reopened.isEmpty())
+        clock.advance(FirstFrameWatch.HELD_UP_MAX_MS - 12_000 + 1_500)
+        assertEquals(1, player.reopened.size)
+    }
+
+    @Test
+    fun aSlowStartThatEndsInAFrameIsLeftAlone() {
+        player.decoding = true
+        openSilent()
+        clock.advance(12_000)
+        player.buffering = false
+        player.frames = true
+        runner.waitingChanged(false)
+        play()
+        clock.advance(60_000)
+        assertTrue(player.reopened.isEmpty())
+    }
+
+    @Test
+    fun aPausedPlayerThatBuffersPostsNothing() {
+        openSilent()
+        player.playing = false
+        runner.waitingChanged(false)
+        assertFalse(runner.tickPending)
+        clock.advance(60_000)
+        assertTrue(player.reopened.isEmpty())
+    }
+
+    @Test
+    fun aHiddenPictureOrACastIsNotJudged() {
+        player.hidden = true
+        openSilent()
+        clock.advance(60_000)
+        assertTrue("in the background", player.reopened.isEmpty())
+        assertFalse(runner.tickPending)
+        player.hidden = false
+        player.casting = true
+        stall()
+        clock.advance(60_000)
+        assertTrue("on a cast", player.reopened.isEmpty())
+        assertFalse(runner.tickPending)
+    }
+
+    @Test
+    fun soundAloneIsNeverJudged() {
+        runner.newVideo(KnownRemedies(), active = false)
+        runner.policyForBuild()
+        runner.tracksKnown()
+        stall()
+        clock.advance(60_000)
+        assertFalse(runner.tickPending)
+        assertTrue(player.reopened.isEmpty())
+        assertTrue(player.sheets.isEmpty())
+    }
+
+    @Test
+    fun aPlayerThatCountsNoFramesIsNotJudgedWhileBuffering() {
+        player.framesCounted = false
+        openSilent()
+        clock.advance(60_000)
+        assertTrue(player.reopened.isEmpty())
+        assertTrue(player.sheets.isEmpty())
+    }
+
+    @Test
+    fun aDecoderTheViewerPickedGetsTheSheetAndNoHop() {
+        // Android 12 on: below it the ladder may still flip MediaCodec's queueing, decoder kept.
+        player.sdk = 34
+        openSilent()
+        runner.viewerPickedDecoder(software = false)
+        stall()
+        clock.advance(heldUp)
+        assertTrue(player.reopened.isEmpty())
+        assertEquals(1, player.sheets.size)
+    }
+
+    @Test
+    fun aSeekThatGivesNoFrameTakesOneHop() {
+        open()
+        clock.advance(RemedyLadder.WORKED_MS + 5_000)
+        assertTrue("proven, no tick", clock.tasks.isEmpty())
+        runner.seeked()
+        player.frames = false
+        stall()
+        clock.advance(heldUp + FirstFrameWatch.AFTER_SEEK_MS)
+        assertEquals(1, player.reopened.size)
+    }
+
+    @Test
+    fun aSeekThatShowsItsFrameOrWaitsForTheLineIsLeftAlone() {
+        open()
+        clock.advance(5_000)
+        runner.seeked()
+        player.enoughAhead = false
+        stall()
+        clock.advance(60_000)
+        assertTrue("slow line", player.reopened.isEmpty())
+        player.buffering = false
+        runner.waitingChanged(false)
+        play()
+        clock.advance(60_000)
+        assertTrue(player.reopened.isEmpty())
     }
 
     @Test

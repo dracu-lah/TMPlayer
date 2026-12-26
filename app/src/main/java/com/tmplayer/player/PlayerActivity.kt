@@ -6917,6 +6917,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            noteWaitingForPicture()
             if (!playWhenReady) loadGate?.stallGate?.clear()
             if (!playWhenReady) passedOverSaid?.let { feedback?.dismissOffer(it) }
             // Heard here before Media3's notification hears it: a pause lets the service out of
@@ -6930,6 +6931,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             wakeEndWatch()
             // The remedy watches tick only while it plays: nothing posted while paused or stalled.
             remedies.playingChanged(isPlaying && sideEngine == null && !castUp())
+            noteWaitingForPicture()
             // A pause and play inside one sample interval would read as a slow clock (HX37).
             if (!isPlaying) watch.interrupted()
             if (isPlaying) loadGate?.stallGate?.playing()
@@ -6956,6 +6958,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
 
         override fun onPlaybackStateChanged(state: Int) {
+            noteWaitingForPicture()
             // Waiting for the stream between two samples is not slow decoding (HX37).
             if (state == Player.STATE_BUFFERING) watch.interrupted()
             if (state == Player.STATE_IDLE) loadGate?.stallGate?.clear()
@@ -12754,7 +12757,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         override fun today() = RemedyFacts.today()
         override fun videoTag() = RemedyFacts.videoTag(chatId, messageId, fileId)
         override fun sample() = player?.takeIf { sideEngine == null && !castUp() }
-            ?.let { RemedyFacts.sample(it, hidden = videoHiddenUnseen || inBackgroundAudio, nowMs = SystemClock.elapsedRealtime()) }
+            ?.let {
+                RemedyFacts.sample(
+                    it, hidden = videoHiddenUnseen || inBackgroundAudio, nowMs = SystemClock.elapsedRealtime(),
+                    enoughUs = loadGate?.mostWaitedUs ?: (AheadFirstLoadControl.REBUFFER_MS * 1000L),
+                )
+            }
         override fun facts(excluded: Set<String>) = RemedyFacts.ladder(
             player, watchDecoder, excluded, decoderPicked = videoDecoder != com.tmplayer.data.VideoDecoder.Automatic || pickSoftware != null,
             tunneling = tunnelingActive, tunnelingPicked = tunneledMode != com.tmplayer.player.TunneledMode.Auto,
@@ -12805,6 +12813,17 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             traceRecorder.noteCounters()
         }
         override fun traceFacts(facts: Map<String, String>) = traceRecorder.noteFacts(facts)
+        override fun pictureHeldUp() {
+            val facts = SessionFacts.heldUp(player, watchDecoder)
+            traceFacts(facts)
+            log("Remedy: no first picture while buffering: ${facts.entries.joinToString { "${it.key}=${it.value}" }}")
+        }
+    }
+
+    /** Buffering while asked to play: the remedy watches look for a decoder that gives no frame. */
+    private fun noteWaitingForPicture() {
+        val exo = player ?: return
+        remedies.waitingChanged(exo.playWhenReady && exo.playbackState == Player.STATE_BUFFERING && sideEngine == null && !castUp())
     }
 
     /**
