@@ -47,6 +47,13 @@ class PlaybackMeterTest {
     }
 
     @Test
+    fun theCodecOfAnMpvWithoutCodecNames() {
+        sample(Fake(mapOf("video-format" to "hevc")))
+        val line = meter.line()!!
+        assertTrue(line, "hevc" in line)
+    }
+
+    @Test
     fun aFullLine() {
         val props = Fake(
             mapOf(

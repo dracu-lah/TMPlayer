@@ -67,7 +67,8 @@ internal class PlaybackMeter(private val now: () -> Long = { System.nanoTime() /
             surface = seen.surface ?: screen.surface,
             card = seen.card ?: screen.card,
         )
-        codec = p.string("video-codec-name") ?: codec
+        // mpv 0.41 has no video-codec-name any more.
+        codec = p.string("video-codec-name") ?: p.string("video-format") ?: codec
         width = p.int("video-params/w")?.takeIf { it > 0 } ?: width
         height = p.int("video-params/h")?.takeIf { it > 0 } ?: height
         (p.string("video-params/hw-pixelformat") ?: p.string("video-params/pixelformat"))?.let { format ->
