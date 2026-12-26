@@ -143,6 +143,8 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
         val hidden: Boolean,
         /** The picture went to the app's FFmpeg decoder. */
         val software: Boolean,
+        /** False when the player counts no frames (iOS's engines), so a still count says nothing. */
+        val framesCounted: Boolean = true,
     )
 
     /** The renderer an error came from: its track type ([C.TRACK_TYPE_VIDEO], [C.TRACK_TYPE_AUDIO]) and whether it is FFmpeg's. */
@@ -495,7 +497,7 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
             if (perform(l.onEvidence(RemedyEvidence.NoFirstFrame, facts(l.path.excluded), clock.now()), RemedyEvidence.NoFirstFrame, null)) return
         }
         val steady = s.playing && s.ready && !s.buffering && !s.hidden && s.pictureExpected
-        if (pictureSeen && frozenWatch.sample(now, s.positionMs, steady, s.rendered, s.dropped, s.skipped, s.speed)) {
+        if (pictureSeen && frozenWatch.sample(now, s.positionMs, steady && s.framesCounted, s.rendered, s.dropped, s.skipped, s.speed)) {
             if (perform(l.onEvidence(RemedyEvidence.Frozen, facts(l.path.excluded), clock.now()), RemedyEvidence.Frozen, null)) return
         }
         // A path that changed the sound is not learned while no sound plays (a track it left unsupported).

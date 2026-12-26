@@ -65,6 +65,8 @@ class RemedyRunnerTest {
         var frames = true
         var hidden = false
         var reopenWorks = true
+        /** False on iOS's engines: no frame counters at all. */
+        var framesCounted = true
         var positionMs = 0L
         var rendered = 0L
         var otherDecoder = true
@@ -114,6 +116,7 @@ class RemedyRunnerTest {
                 pictureExpected = true,
                 hidden = hidden,
                 software = false,
+                framesCounted = framesCounted,
             )
         }
 
@@ -302,6 +305,35 @@ class RemedyRunnerTest {
         clock.advance(FrozenOutputWatch.FROZEN_MS + 2_000)
         assertEquals(2, player.reopened.size)
         assertEquals(listOf(com.tmplayer.i18n.L.playerRemedyPictureStopped), player.sheets)
+    }
+
+    /** iOS: the first frame is reported, no frame is ever counted, and nothing else can be tried. */
+    private fun openUncounted() {
+        player.framesCounted = false
+        player.otherDecoder = false
+        player.softwareTakes = false
+        open()
+        player.frames = false
+    }
+
+    @Test
+    fun aPlayerThatCountsNoFramesIsNeverCalledFrozen() {
+        openUncounted()
+        clock.advance(60_000)
+        assertTrue(player.reopened.isEmpty())
+        assertTrue(player.said.isEmpty())
+        assertTrue(player.sheets.isEmpty())
+    }
+
+    @Test
+    fun aSeekOnAPlayerThatCountsNoFramesStaysQuiet() {
+        openUncounted()
+        clock.advance(20_000)
+        runner.seeked()
+        clock.advance(40_000)
+        assertTrue(player.reopened.isEmpty())
+        assertTrue(player.said.isEmpty())
+        assertTrue(player.sheets.isEmpty())
     }
 
     @Test

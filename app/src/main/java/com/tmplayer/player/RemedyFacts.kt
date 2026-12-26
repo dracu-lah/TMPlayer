@@ -42,6 +42,7 @@ object RemedyFacts {
             pictureExpected = picture != null && picture.sampleMimeType?.startsWith("image/") != true,
             hidden = hidden,
             software = DecoderSwitch.softwareVideoChosen(exo),
+            framesCounted = counters != null,
         )
     }
 
