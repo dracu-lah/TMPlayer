@@ -300,6 +300,16 @@ class SplitPiecesTest {
     private fun partsOf(videos: List<MediaItem>) = videos.map { video -> video.pieces.sortedBy { it.messageId } }.sortedBy { it.first().messageId }.map { set -> set.map { it.id } }
 
     @Test
+    fun `parts posted again over a set, but not its end, repair that one set`() {
+        for (name in listOf(::botCut, ::telegramCut)) {
+            val first = listOf(2_000L, 2_000L, 300L).mapIndexed { n, size -> file(name(0) + ".%03d".format(n + 1), size = size * MB, mime = "application/zip") }
+            val again = listOf(2_000L, 2_000L).mapIndexed { n, size -> file(name(0) + ".%03d".format(n + 1), size = size * MB, mime = "application/zip") }
+            val joined = SplitPieces.join((first + again).reversed()).single()
+            assertEquals(listOf(again[0].id, again[1].id, first[2].id), joined.pieces.map { it.id })
+        }
+    }
+
+    @Test
     fun `versions with one cut name stay apart, each with its own parts`() {
         for (name in listOf(::botCut, ::telegramCut)) {
             val posted = versions { name(it) }

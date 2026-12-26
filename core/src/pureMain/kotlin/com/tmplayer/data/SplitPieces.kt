@@ -198,7 +198,8 @@ object SplitPieces {
      * [members], which share one [SplitPiece.key], as the uploads they are. Versions of one video
      * cut to one name come one after another in the chat, so a number that does not rise starts
      * the next one. They are taken apart only when every run is a set of its own: from the first
-     * part, two or more, no gap, sizes known and cut alike. Runs of one length are one video posted
+     * part, two or more, no gap, sizes known and cut alike, and ending in a part smaller than its
+     * first. A run without that end is parts posted again over broken ones. Runs of one length are one video posted
      * again (at this or another part size). A leading run that starts in the middle, before runs
      * that each have their end, is a version a window of the chat cut: it stays on its own.
      * In every other case all of [members] are one set, as a part posted again is.
@@ -214,10 +215,10 @@ object SplitPieces {
         }
         if (runs.size < 2) return listOf(members)
         val cut = runs.first().takeIf { head ->
-            (numberOf(head.first()) ?: 0) > 1 && runs.drop(1).all { it.last().sizeBytes < it.first().sizeBytes }
+            (numberOf(head.first()) ?: 0) > 1
         }
         val whole: List<List<MediaItem>> = if (cut == null) runs else runs.drop(1)
-        if (!whole.all { isUpload(it) }) return listOf(members)
+        if (!whole.all { isUpload(it) && it.last().sizeBytes < it.first().sizeBytes }) return listOf(members)
         val sets = whole.groupBy { run -> run.sumOf { it.sizeBytes } }.values.map { it.flatten() }
         return if (cut == null) sets else listOf<List<MediaItem>>(cut) + sets
     }
