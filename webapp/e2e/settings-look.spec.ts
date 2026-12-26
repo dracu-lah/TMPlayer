@@ -70,6 +70,9 @@ test('Reduce animations reads every saved word, and touching it writes a new one
 
 test('High contrast: Automatic follows prefers-contrast, On forces it, Off beats the system', async ({ page }) => {
     await page.goto('/settings/appearance')
+    // The test account has data and no chosen theme, so it follows the system once its settings are read; before
+    // that the page is dark. Colours read on either side of that change do not compare.
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'system')
     const normal = await root(page, '--muted')
     const hc = await root(page, '--muted-hc')
     expect(normal).not.toBe(hc)

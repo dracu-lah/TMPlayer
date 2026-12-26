@@ -63,16 +63,21 @@ function turned(page: Page, opener: string, panel: string, share: number, openin
             opening ? close() : open()
             // It really turned: closing is the leaving state, opened again is not.
             const leaving = !!q(panel)?.closest('.pc-up.leaving')
-            const after: ReturnType<typeof seen>[] = []
-            for (let i = 0; i < 3; i++) (await frame(), after.push(seen()))
+            await frame()
+            // Read one 60 Hz frame into the new move, whatever this machine took to draw it: headless WebKit draws a
+            // frame in 50 to 250 ms, and a move that goes on from where it was has come a long way by then.
+            const turnedTo = moves()
+            turnedTo.forEach((a) => (a.pause(), (a.currentTime = 1000 / 60)))
+            const after = seen()
+            turnedTo.forEach((a) => a.play())
             const kept = q(panel)?.dataset.seen === '1'
-            const jump = (k: 'x' | 'y' | 'scale' | 'opacity', full: number) => (after[0] ? Math.abs(after[0][k] - before[k]) / full : 1)
+            const jump = (k: 'x' | 'y' | 'scale' | 'opacity', full: number) => (after ? Math.abs(after[k] - before[k]) / full : 1)
             const size = Math.max(el.offsetWidth, el.offsetHeight)
             const worst = Math.max(jump('x', size), jump('y', size), jump('opacity', 1), jump('scale', 0.1))
             // Gone before the next run: closed, and off the page once its way out is over.
             if (!opening) close()
             while (q(panel)) await frame()
-            return { ms, kept, leaving, worst, before, after: after[0] }
+            return { ms, kept, leaving, worst, before, after }
         },
         { opener, panel, share, opening },
     )
@@ -177,7 +182,9 @@ test('a page of the panel replaces the one before where it is; opened again at o
 test.describe('under a finger', () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
 
-    test('the episode sheet follows, comes back from a short pull and goes with a long one', async ({ page }) => {
+    test('the episode sheet follows, comes back from a short pull and goes with a long one', async ({ page, browserName }) => {
+        // The finger is sent through CDP, which gives each touch its own time and which only Chromium has.
+        test.skip(browserName !== 'chromium', 'CDP touch events are Chromium only')
         await play(page, true)
         await page.locator('[data-shot="episodes"]').click()
         const sheet = page.locator('.pc-sheet.pc-episodes')
