@@ -36,8 +36,8 @@ export function cleanGenres(genres: unknown): string[] {
 }
 
 /** A rating out of ten as "7.8", or null for none: zero, negative, beyond ten and not-a-number are no score. */
-export function scoreText(score: unknown): string | null {
-    return typeof score === 'number' && Number.isFinite(score) && score > 0 && score <= 10 ? score.toFixed(1) : null
+export function scoreText(score: unknown, locale = 'en'): string | null {
+    return typeof score === 'number' && Number.isFinite(score) && score > 0 && score <= 10 ? new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(score) : null
 }
 
 /** A certification ("PG-13") as short text, or null. */

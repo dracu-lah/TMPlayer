@@ -3,7 +3,7 @@ import { Round } from './Round'
 import { createEffect, createMemo, createResource, createSignal, For, on, onCleanup, onMount, Show, untrack } from 'solid-js'
 import { A, useNavigate } from '@solidjs/router'
 import { Cancel01Icon, Clock01Icon, FilterHorizontalIcon, LeftToRightListBulletIcon, ListVideoIcon, MoreVerticalIcon, Search01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
-import { t } from '../../i18n'
+import { formatDate, t } from '../../i18n'
 import { chosenCopies, laterIds, setShowLater, settings, setWatchedMany, showLaterId, watchedList, watchedTick } from '../../store'
 import { openListPicker } from '../Lists'
 import { episodeChoices, showChoices, type MarkChoice } from '../showMarks'
@@ -155,7 +155,7 @@ export function Episodes(props: { info: WatchInfo; current: VideoItem; extras: E
     let gapCard!: HTMLDialogElement
     const code = (n: number) => `S${String(shown()).padStart(2, '0')}E${String(n).padStart(2, '0')}`
     const find = (words: string) => navigate(`/search?q=${encodeURIComponent(words)}`)
-    const day = (iso: string) => new Date(iso).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' })
+    const day = (iso: string) => formatDate(new Date(iso), { day: 'numeric', month: 'short', year: 'numeric' })
     const seasonName = (n: number) => (n === 0 ? t('series.specials') : t('series.season', { number: n }))
     const spokenUpcoming = (n: number, airDate: string | null) => t('series.gap_spoken_upcoming', { number: n, date: airDate ? day(airDate) : t('detail.upcoming') })
     const [seen] = createResource(watchedTick, async () => new Set((await watchedList()).map((w) => `${w.chatId}:${w.messageId}`)))

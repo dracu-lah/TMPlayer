@@ -6,7 +6,7 @@
 // (Try again or Check again) and the file picker beside it. While MSone is paused, the releases of
 // the last search whose file is kept on the device are listed under the state, and still load.
 import { createSignal, For, Match, onCleanup, onMount, Show, Switch } from 'solid-js'
-import { t } from '../i18n'
+import { language, t } from '../i18n'
 import { stateLine } from '../msoneFlag'
 import { PhoneSheet, variant } from './sheets'
 import { ServiceBadge } from '../ui/ServiceBadge'
@@ -48,8 +48,8 @@ function failureLine(f: Failure): string | null {
  */
 export function trackLabel(): string {
     try {
-        const language = new Intl.DisplayNames(['en'], { type: 'language' }).of('ml')
-        if (language && language !== 'ml') return t('online.track_label', { language, provider: 'MSone' })
+        const name = new Intl.DisplayNames([language()], { type: 'language' }).of('ml')
+        if (name && name !== 'ml') return t('online.track_label', { language: name, provider: 'MSone' })
     } catch {}
     return t('msone.credit')
 }

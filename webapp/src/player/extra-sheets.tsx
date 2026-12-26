@@ -4,7 +4,7 @@
 import { createSignal, For, Show } from 'solid-js'
 import { Add01Icon, Delete02Icon, MinusSignIcon, PencilEdit02Icon } from '@hugeicons/core-free-icons'
 import { Icon } from '../ui/Icon'
-import { t } from '../i18n'
+import { formatNumber, t } from '../i18n'
 import { PhoneSheet } from './sheets'
 import { DEFAULT_LOOK, MAX_NOTE, type Bookmark, type SubtitleLook } from './keep'
 import { LookPreview, LookSliders } from '../ui/LookControls'
@@ -86,7 +86,7 @@ const POSITIONS: SubtitleLook['position'][] = ['bottom', 'raised', 'high']
 export { SIZES }
 
 /** "+0.3 s", "-1.2 s". */
-export const delayText = (d: number) => `${d > 0 ? '+' : ''}${t('format.seconds_short', { seconds: d.toFixed(1) })}`
+export const delayText = (d: number) => `${d > 0 ? '+' : ''}${t('format.seconds_short', { seconds: formatNumber(d, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) })}`
 
 function Row<T extends string | number>(props: { label: string; values: T[]; current: T; text: (v: T) => string; onPick: (v: T) => void }) {
     return (

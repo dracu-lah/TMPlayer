@@ -5,7 +5,7 @@ import './player.css'
 import './subfonts.css'
 import './rotate.css'
 import { Icon, type IconData } from '../ui/Icon'
-import { t } from '../i18n'
+import { language, t } from '../i18n'
 import { Choice, Entry, Panel, PhoneSheet, Picker, ShortcutsSheet, TimePrompt, variant } from './sheets'
 import { SHAPES } from './shape'
 import { percent, zoomed } from './zoom'
@@ -165,7 +165,7 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
     // ---- the TV: the clock, and where the remote is --------------------------------------
     // The wall clock in the corner (renderWallClock): read when the controls come up and then
     // every 20 s while they are up, so nothing ticks with the picture bare or paused and hidden.
-    const timeOfDay = () => new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+    const timeOfDay = () => new Date().toLocaleTimeString(language(), { hour: 'numeric', minute: '2-digit' })
     const [wall, setWall] = createSignal(timeOfDay())
     createEffect(() => {
         if (!tv() || !visible()) return

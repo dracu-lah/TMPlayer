@@ -12,7 +12,7 @@ import { askOf, keptDetails, keptRating, loadBackdrop, loadPoster, peekBackdrop,
 import { peekThumb } from './thumbs'
 import { Rating } from '../ui/Rating'
 import { warmDataCentres, warmFile } from '../stream/reader'
-import { formatNumber, t } from '../i18n'
+import { formatNumber, language, t } from '../i18n'
 import { form } from '../form'
 import { blurredNow, reveal } from '../ui/sensitive'
 import { SensitiveVeil } from '../ui/SensitiveVeil'
@@ -34,13 +34,6 @@ import { continueWords } from './continueWords'
 export function size(bytes: number): string {
     if (bytes >= 1e9) return t('format.size_gb', { size: formatNumber(bytes / 1e9, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) })
     return t('format.size_mb', { size: formatNumber(Math.max(1, Math.round(bytes / 1e6))) })
-}
-
-export function length(s: number): string {
-    if (!s) return ''
-    const h = Math.floor(s / 3600)
-    const m = Math.round((s % 3600) / 60)
-    return h ? `${h} h ${m} min` : `${Math.max(1, m)} min`
 }
 
 /** SeekMath.clock: 1:05, 1:02:03. */
@@ -293,11 +286,11 @@ export interface CardData {
  * The facts a card gives up first where its line does not fit (the apps' order: size, then length). The count of
  * versions is never one of them: a card that folds copies gives up its chat's name instead.
  */
-const leastFirst = (v: VideoItem, versions = 1) => [size(v.size), length(v.duration), versions > 1 ? v.chat : ''].filter(Boolean)
+const leastFirst = (v: VideoItem, versions = 1) => [size(v.size), shortLength(v.duration), versions > 1 ? v.chat : ''].filter(Boolean)
 
 /** A video on its own: its chat (where cards come from several), size and length. */
 export function videoCard(v: VideoItem, showChat = true): CardData {
-    return { key: v.key, title: v.title, item: v, facts: [showChat ? v.chat : '', size(v.size), length(v.duration)].filter(Boolean).join(dot), ...(showChat && v.chat ? { chat: v.chat } : {}) }
+    return { key: v.key, title: v.title, item: v, facts: [showChat ? v.chat : '', size(v.size), shortLength(v.duration)].filter(Boolean).join(dot), ...(showChat && v.chat ? { chat: v.chat } : {}) }
 }
 
 /** A tile of a shelf: a show with its seasons and episodes, or a file with its parts; `showChat` where cards come from several chats. */
@@ -309,7 +302,7 @@ export function tileCard(tile: Tile, showChat = false, allRead = true): CardData
             : [
                   showChat ? v.chat : '',
                   tile.parts > 1 ? t('grid.parts_count', { count: tile.parts }) : size(v.size),
-                  length(v.duration),
+                  shortLength(v.duration),
                   // One count with the page's list of copies (VideoCopies.versionCount): the same file posted twice counts once.
                   tile.versions > 1 ? t('detail.versions', { count: tile.versions }) : '',
               ]
@@ -413,7 +406,7 @@ export function DetailCard(props: { card: CardData; progress?: number; replace?:
     const item = () => props.card.item
     const title = () => props.card.title.trim() || t('grid.row_untitled')
     const year = () => cleanYear(kept()?.year) ?? cleanYear(item().poster?.year)
-    const score = () => scoreText(kept()?.rating)
+    const score = () => scoreText(kept()?.rating, language())
     const story = () => cleanStory(kept()?.overview)
     const runtime = () => {
         const m = cleanRuntime(kept()?.runtime)

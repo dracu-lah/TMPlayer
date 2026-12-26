@@ -2,7 +2,7 @@
 import { createSignal, For, onMount, Show } from 'solid-js'
 import { useLocation, useNavigate } from '@solidjs/router'
 import { Link04Icon, Tick02Icon, Unlink04Icon } from '@hugeicons/core-free-icons'
-import { t } from '../../i18n'
+import { formatDate, t } from '../../i18n'
 import '../series.css'
 import { Icon } from '../../ui/Icon'
 import { arrowKeys } from '../../ui/arrows'
@@ -48,7 +48,7 @@ export function Versions(props: { item: VideoItem; info: WatchInfo }) {
             c.fit === 'stutter' ? t('detail.copy_may_stutter', { device: device() }) : c.fit === 'smooth' ? t('detail.copy_smooth', { device: device() }) : '',
             c.facts.length ? size(c.item.size) : '',
             shortLength(c.item.duration),
-            datesDiffer() ? t('detail.copy_posted', { date: new Date(c.item.date).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' }) }) : '',
+            datesDiffer() ? t('detail.copy_posted', { date: formatDate(c.item.date, { day: 'numeric', month: 'short', year: 'numeric' }) }) : '',
             c.started ? t('detail.copy_started') : '',
         ]
             .filter(Boolean)

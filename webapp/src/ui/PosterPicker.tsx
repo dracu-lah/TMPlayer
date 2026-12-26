@@ -5,7 +5,7 @@
 // only and the focus goes back to the line that opened it; a failure says so with Try again.
 import { linger } from './linger'
 import { createEffect, createMemo, createResource, createSignal, For, on, onCleanup, Show } from 'solid-js'
-import { t } from '../i18n'
+import { language, t } from '../i18n'
 import { pickOf, setPick, settings } from '../store'
 import { sameTitle, type PickedAsk } from '../pick'
 import { answer, askOf, ChoicesError, loadChoices, loadFile, type Choice } from '../screens/posters'
@@ -65,7 +65,7 @@ function searchAsk(item: VideoItem) {
 function languageName(code: string): string {
     if (!code) return ''
     try {
-        return new Intl.DisplayNames([navigator.language || 'en'], { type: 'language' }).of(code) ?? code.toUpperCase()
+        return new Intl.DisplayNames([language()], { type: 'language' }).of(code) ?? code.toUpperCase()
     } catch {
         return code.toUpperCase()
     }

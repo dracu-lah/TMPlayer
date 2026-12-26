@@ -24,7 +24,7 @@ import { warmRestore } from './subpick-use'
 import { api, clearFlood, floodLeft, link } from '../tg/rpc'
 import { online } from '../net'
 import { StallWatch, stallWhy } from './openStall'
-import { t, waitPhrase } from '../i18n'
+import { language, t, waitPhrase } from '../i18n'
 import { watchStutter, type StutterWatch } from './stutter-watch'
 import { form } from '../form'
 import { Icon } from '../ui/Icon'
@@ -549,7 +549,7 @@ export function Player(props: {
     /** The file's chapter marks, read from its head or tail, which the opening has fetched already. */
     const findChapters = async (f: MediaFile, gen: number) => {
         setChapters([])
-        const list = await readChapters(f, navigator.language)
+        const list = await readChapters(f, language())
         if (gen === generation && list.length) setChapters(list)
     }
 
