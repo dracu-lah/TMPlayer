@@ -1372,7 +1372,7 @@ class TdByteWindow internal constructor(
         @Volatile internal var pollIntervalMs: Long = POLL_INTERVAL_MS
         @Volatile internal var stallTimeoutMs: Long = STALL_TIMEOUT_MS
 
-        private const val PLAYBACK_PRIORITY = 32
+        private const val PLAYBACK_PRIORITY = com.tmplayer.data.Priorities.PLAYBACK
         private const val POLL_INTERVAL_MS = 1_000L
         private const val TAG = "TdDataSource"
         private const val NUDGE_AFTER_MS = 3_000L

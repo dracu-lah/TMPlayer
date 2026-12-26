@@ -1043,7 +1043,7 @@ class ChatRepository(private val td: TdlClient) {
 
     companion object {
         private const val HEAD_BYTES = 64L
-        private const val HEAD_PRIORITY = 32
+        private const val HEAD_PRIORITY = Priorities.ARCHIVE_HEAD
         private const val HEAD_TIMEOUT_MS = 10_000L
         const val PAGE_SIZE = 40
 

@@ -14121,10 +14121,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         private const val RECOVERY_BACKOFF_MAX_SHIFT = 3
 
         /** 1..32; the same top slot the streaming path asks for. */
-        private const val DOWNLOAD_PRIORITY = 32
+        private const val DOWNLOAD_PRIORITY = com.tmplayer.data.Priorities.PLAYBACK
 
         /** The next piece's fetch ahead of a seam: below the playing stream's 32, so it never starves it. */
-        private const val SEAM_PRIORITY = 16
+        private const val SEAM_PRIORITY = com.tmplayer.data.Priorities.SEAM
 
         /** Deep enough for Media3's own wrapping, short enough not to walk a cycle. */
         private const val MAX_CAUSE_HOPS = 6

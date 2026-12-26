@@ -829,10 +829,10 @@ class TelegramPlayerMedia(
         const val TAG = "TelegramPlayerMedia"
 
         /** Android's player asks for the whole film at the same priority. */
-        const val WHOLE_FILE_PRIORITY = 32
+        const val WHOLE_FILE_PRIORITY = com.tmplayer.data.Priorities.PLAYBACK
 
         /** The next piece's fetch ahead of a seam: below the playing stream's 32. */
-        const val SEAM_PRIORITY = 16
+        const val SEAM_PRIORITY = com.tmplayer.data.Priorities.SEAM
 
         fun hasRoomWithoutEviction(freeBytes: Long, sizeBytes: Long): Boolean =
             sizeBytes > 0L && freeBytes >= CacheShelf.HEADROOM_BYTES && freeBytes - CacheShelf.HEADROOM_BYTES >= sizeBytes

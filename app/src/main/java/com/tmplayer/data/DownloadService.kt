@@ -1854,7 +1854,7 @@ class DownloadService : Service() {
         private const val MAX_PARALLEL = 1
 
         /** Above the streaming player's priority: this is what the viewer is waiting on. */
-        private const val DOWNLOAD_PRIORITY = 32
+        private const val DOWNLOAD_PRIORITY = com.tmplayer.data.Priorities.DOWNLOAD
 
         private const val PROGRESS_INTERVAL_MS = 1_000L
         private const val LOG_INTERVAL_MS = 60_000L

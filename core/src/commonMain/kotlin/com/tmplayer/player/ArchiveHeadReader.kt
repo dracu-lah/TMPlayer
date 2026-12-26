@@ -152,7 +152,7 @@ class ArchiveHeadReader internal constructor(
         const val MAX_ASK = 512L * 1024
 
         /** Playback waits for these bytes. */
-        private const val PRIORITY = 32
+        private const val PRIORITY = com.tmplayer.data.Priorities.PLAYBACK
         private const val POLL_MS = 30L
         private const val TAG = "Archive"
     }
