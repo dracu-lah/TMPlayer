@@ -150,6 +150,13 @@ class MetadataCache(
         return if (info != null) MetaResult.Found(info) else MetaResult.NoMatch
     }
 
+    override fun seasonsUnread(key: String): Boolean {
+        val file = File(answers, name(key) + ".json")
+        if (!file.isFile) return false
+        val json = runCatching { JSONObject(file.readText()) }.getOrNull() ?: return false
+        return json.has("info") && !json.optBoolean("seasonsRead")
+    }
+
     /** An expired incomplete answer still within [foundTtlMs], kept for offline fallback (T1.27). */
     override fun staleAnswer(key: String): MetaResult? {
         val file = File(answers, name(key) + ".json")
@@ -173,7 +180,7 @@ class MetadataCache(
         }
         answers.mkdirs()
         val json = JSONObject().put("key", key).put("saved", now())
-        if (info != null) json.put("info", info.toJson()) else json.put("matcher", matcherVersion)
+        if (info != null) json.put("info", info.toJson()).put("seasonsRead", true) else json.put("matcher", matcherVersion)
         write(File(answers, name(key) + ".json"), json.toString().toByteArray())
     }
 

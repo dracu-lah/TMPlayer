@@ -104,6 +104,37 @@ class TitleSeasonTest {
     }
 
     @Test
+    fun `an answer kept before seasons were named is asked again, once`() = runBlocking {
+        val dir = Files.createTempDirectory("tm-season-old").toFile()
+        val answers = java.io.File(dir, "cache/answers")
+        var clock = 1_800_000_000_000L
+        fun launch(): OnlineMetadata {
+            val store = MetadataStore(java.io.File(dir, "metadata.properties"))
+            store.update { it.copy(enabled = true) }
+            return OnlineMetadata("key", store, MetadataCache(java.io.File(dir, "cache"), now = { clock }), "test", Fake(), { clock }, { clock += it }, { "en" })
+                .also { OnlineMetadata.current = it }
+        }
+        val show = VideoCorrections.queryOf(after[0])!!.showOnly()
+        val own = VideoCorrections.queryOf(first[0])!!.showOnly()
+        launch().let { it.lookup(show); it.lookup(own) }
+        // As an earlier build left them.
+        answers.listFiles()!!.forEach { file ->
+            val json = com.tmplayer.json.JSONObject(file.readText())
+            json.remove("seasonsRead")
+            json.getJSONObject("info").remove("titleSeason")
+            file.writeText(json.toString())
+        }
+        asked.clear()
+        val online = launch()
+        online.lookup(own)
+        assertEquals("the show's own name is no season's", emptyList<String>(), asked.toList())
+        assertEquals(2, (online.lookup(show) as MetaResult.Found).info.titleSeason)
+        asked.clear()
+        launch().lookup(show)
+        assertEquals(emptyList<String>(), asked.toList())
+    }
+
+    @Test
     fun `the episodes of the sequel ask season two, and past its end keep their names`() = runBlocking {
         val online = online()
         suspend fun episode(item: MediaItem) = (online.lookup(VideoCorrections.queryOf(item)!!) as MetaResult.Found).info.episode
@@ -146,6 +177,21 @@ class TitleSeasonTest {
         assertEquals(progress(before).next!!.item.id, progress(later).next!!.item.id)
         assertEquals(before.key, later.key)
         assertEquals(before.episodes.map { it.item.progressKey }, later.episodes.map { it.item.progressKey })
+    }
+
+    @Test
+    fun `what was saved of a file stays its own when the title moves it to season two`() {
+        fun keys(item: MediaItem) = listOf(
+            SeriesShelf.sameVideoKey(item), item.progressKey, VideoCorrections.queryOf(item),
+            com.tmplayer.online.UserSkipMarks.seasonKeyOf(item), EpisodeNeighbours.tagOf(item),
+        )
+        val before = after.map(::keys)
+        matched(after)
+        assertEquals(before, after.map(::keys))
+        val seen = after.take(3).map { WatchedRecord(it.chatId, it.messageId, it.fileId, it.title, "c", it.sizeBytes, it.durationSec, 1_800_000_000_000L + it.messageId, false, it.fileName) }
+        val reached = NewEpisodes.inProgress(emptyList(), seen).single()
+        val rows = UpNext.cards(listOf(reached), mapOf(reached.key to after), emptyList(), seen, now = 1_800_000_001_000L)
+        assertEquals(listOf(after[3].messageId), rows.map { it.messageId })
     }
 
     @Test
