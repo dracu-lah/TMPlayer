@@ -31,6 +31,12 @@ internal object MpvFormats {
 
     fun describe(props: Props, softwareNote: String = ""): Failure = runCatching { read(props, softwareNote) }.getOrDefault(Failure.NONE)
 
+    /** The line and block for codecs known only by name, from mpv's log ([MpvLogLines]). */
+    fun ofCodecs(video: String?, audio: String?): Failure {
+        val line = FormatLine.line(FormatLine.Facts(videoMime = video?.let { "video/$it" }, audioMime = audio?.let { "audio/$it" }))
+        return Failure(line, FormatLine.copyBlock(line, emptyList()))
+    }
+
     private fun read(p: Props, softwareNote: String): Failure {
         val count = (p.int("track-list/count") ?: 0).coerceIn(0, MAX_TRACKS)
         var video: Int? = null

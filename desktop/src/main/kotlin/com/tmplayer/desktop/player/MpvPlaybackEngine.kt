@@ -75,6 +75,11 @@ object MpvNatives {
         NativeRefresh.prepare()
         runCatching { MpvMediampPlayer.prepareLibraries(DesktopPaths.nativeDir.absolutePath) }
             .onFailure { Logger.w("MpvNatives", "Falling back to mediamp's temp folder", it) }
+        runCatching {
+            MPVHandle.setLogHandler { m ->
+                MpvLogLines.app.accept(m.level, m.prefix, m.line)?.let { Logger.w("mpv", it) }
+            }
+        }.onFailure { Logger.w("MpvNatives", "mpv's warnings will not be logged", it) }
     }
 
     /** Why libmpv would not load, kept for the session so the next play does not try again (HX36). */
@@ -433,8 +438,7 @@ class MpvPlaybackEngine internal constructor(
                     is PlaybackEvent.MediaEnded -> _state.update { it.copy(ended = true, playing = false) }
                     is PlaybackEvent.ErrorOccurred -> {
                         Logger.w(TAG, "Playback failed: ${e.error.code} ${e.error.message}")
-                        val failed = failedFormat()
-                        _state.update { it.copy(error = MpvErrors.describe(e.error.message, e.error.code.toString()), failedFormat = failed.line, failedDetails = failed.block) }
+                        showFailure(e.error.message, e.error.code.toString(), e.error.message)
                     }
                     else -> Unit
                 }
@@ -492,6 +496,10 @@ class MpvPlaybackEngine internal constructor(
         val gen = openGen
         val h = handle
         val pausedForCache = h.bool("paused-for-cache")
+        // mpv turns a picture it cannot decode off and plays the sound alone.
+        if (!_state.value.noPicture && MpvLogLines.app.videoCodec != null && h.string("current-tracks/video/codec") == null) {
+            _state.update { it.copy(noPicture = true) }
+        }
         val seeking = h.bool("seeking")
         val cacheEnd = h.double("demuxer-cache-time")
         val duration = h.double("duration")
@@ -788,10 +796,27 @@ class MpvPlaybackEngine internal constructor(
             throw e
         } catch (e: Throwable) {
             Logger.w(TAG, "Open failed", e)
-            val error = if (MpvErrors.codeIn(e.message) != null) MpvErrors.describe(e.message, null) else e.message ?: L.playerOpenFailed
-            val failed = failedFormat()
-            _state.update { it.copy(error = error, buffering = false, failedFormat = failed.line, failedDetails = failed.block) }
+            showFailure(e.message, null, e.message ?: L.playerOpenFailed)
+            _state.update { it.copy(buffering = false) }
         }
+    }
+
+    /**
+     * The error sheet's state for mpv's failure [message]; [otherwise] is its text when it carries
+     * no mpv code. mpv's log has its own thread, so for "nothing to play" the line naming the codec
+     * may still be on its way and is waited for a moment.
+     */
+    private suspend fun showFailure(message: String?, kind: String?, otherwise: String?) {
+        val gen = openGen
+        val code = MpvErrors.codeIn(message)
+        val lines = MpvLogLines.app
+        var waits = if (code == MpvErrors.NOTHING_TO_PLAY) LOG_WAITS else 0
+        while (waits-- > 0 && lines.videoCodec == null && lines.audioCodec == null) delay(LOG_WAIT_MS)
+        if (gen != openGen) return
+        val failed = failedFrom(code, lines, failedFormat())
+        val known = lines.videoCodec != null || lines.audioCodec != null
+        val error = if (code != null) MpvErrors.describe(message, kind, known) else otherwise ?: MpvErrors.describe(message, kind)
+        _state.update { it.copy(error = error, failedFormat = failed.line, failedDetails = failed.block) }
     }
 
     /** The format that would not play, from mpv's track list: see [MpvFormats]. Empty before any track was listed. */
@@ -1527,6 +1552,7 @@ class MpvPlaybackEngine internal constructor(
         openGen++
         openStartAtMs = startAtMs
         cacheWaitSteppedUp = false
+        MpvLogLines.app.reset()
     }
 
     @Synchronized
@@ -1663,6 +1689,11 @@ class MpvPlaybackEngine internal constructor(
         }
 
         const val TAG = "MpvPlaybackEngine"
+
+        /** How long, in steps, mpv's log is waited on for the codec behind a "nothing to play". */
+        private const val LOG_WAITS = 10
+        private const val LOG_WAIT_MS = 20L
+
         const val POLL_MS = 250L
         const val STALL_PING_MS = 100L
         const val TRACK_POLL_EVERY = 8
