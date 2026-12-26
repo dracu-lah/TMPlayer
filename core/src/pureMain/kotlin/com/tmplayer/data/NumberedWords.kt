@@ -36,6 +36,44 @@ internal object NumberedWords {
 
     private val FIRST_WORDS: Set<String> = NameWords.ROWS.flatMapTo(HashSet()) { row -> row.words.split('|').map { it.substringBefore(' ') } }
 
+    /** The first three letters of every Latin word that opens a table entry: one bit each. */
+    private val LATIN_STARTS: BooleanArray = BooleanArray(27 * 27 * 27).also { bits ->
+        for (word in FIRST_WORDS) {
+            val bit = startOf(word, 0)
+            if (bit >= 0) bits[bit] = true
+        }
+    }
+
+    /** The letters at [at] as one number, a word of two having no third; -1 where they are not Latin. */
+    private fun startOf(text: String, at: Int): Int {
+        fun letter(i: Int) = if (i >= text.length) -1 else (text[i].code or 32) - 'a'.code
+        val a = letter(at)
+        val b = letter(at + 1)
+        if (a !in 0..25 || b !in 0..25) return -1
+        val c = letter(at + 2)
+        return (a * 27 + b) * 27 + if (c in 0..25) c else 26
+    }
+
+    /**
+     * Whether any word of [text] can be in a table, asked before the text is cut into words: most
+     * names are plain Latin ones with none, and a weak TV stick reads thousands of them. A letter
+     * past ASCII is let through.
+     */
+    private fun mayHoldWord(text: String): Boolean {
+        var inWord = false
+        for (i in text.indices) {
+            val c = text[i]
+            val letter = c in 'a'..'z' || c in 'A'..'Z'
+            if (!letter && c.code >= 0x80 && c.isLetter()) return true
+            if (letter && !inWord) {
+                val bit = startOf(text, i)
+                if (bit >= 0 && LATIN_STARTS[bit]) return true
+            }
+            inWord = letter
+        }
+        return false
+    }
+
     /** A name is asked about more than once while it is read: its words are cut up once. */
     private class Cut(val text: String, val tokens: List<Token>)
 
@@ -152,7 +190,7 @@ internal object NumberedWords {
     fun find(text: String): Found {
         val found = Found()
         if (hasCjk(text)) cjk(text, found)
-        if (text.none { it in '0'..'9' || it in 'ء'..'ي' }) return found
+        if (text.none { it in '0'..'9' || it in 'ء'..'ي' } || !mayHoldWord(text)) return found
         val tokens = tokensOf(text)
         val used = HashSet<Int>()
         var weakAt = -1
@@ -245,6 +283,8 @@ internal object NumberedWords {
 
     private fun longPart(text: String, tokens: List<Token>, found: Found) {
         for (i in tokens.indices) {
+            // "Calle del 57", "Teil 12": a Latin part word is an ordinary word too often.
+            if (!tokens[i].word || tokens[i].text[0].code < 0x0370) continue
             val (length, _) = phrase(tokens, i, PART) ?: continue
             val at = numberAfter(text, tokens, i + length)
             val number = if (at < 0) continue else value(tokens[at]) ?: continue
@@ -277,6 +317,7 @@ internal object NumberedWords {
      * [keep] says the title would be left as no title.
      */
     fun tagCut(text: String, limit: Int, tagged: (Int) -> Boolean, keep: (Int) -> Boolean): Int? {
+        if (!mayHoldWord(text)) return null
         val tokens = tokensOf(text)
         for (i in 1 until tokens.size) {
             val hard = phrase(tokens, i, HARD)
