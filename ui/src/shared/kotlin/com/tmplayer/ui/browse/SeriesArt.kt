@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -111,26 +112,28 @@ fun SeriesArt(
         val fraction = if (progress.total == 0) 0f else progress.watched.toFloat() / progress.total
         val inset = if (compact) 6.dp else 8.dp
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
-            Text(
-                s.seriesEpisodesCount(series.episodeCount),
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = Color.White,
-                maxLines = 1,
-                modifier = Modifier
-                    .padding(start = inset, bottom = if (fraction > 0f) 6.dp else inset)
-                    .heightIn(min = EPISODES_PILL)
-                    // A rounded fill, not a clip layer per tile; see TileBadge.
-                    .background(TileBadgeFill, CircleShape)
-                    .padding(horizontal = 8.dp, vertical = 3.dp), // size-ok: the badge pill, tighter than the grid
+            val foot = if (fraction > 0f) 6.dp else inset
+            FootChips(
+                start = {
+                    Text(
+                        s.seriesEpisodesCount(series.episodeCount),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color.White,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .padding(start = inset, bottom = foot)
+                            .heightIn(min = EPISODES_PILL)
+                            // A rounded fill, not a clip layer per tile; see TileBadge.
+                            .background(TileBadgeFill, CircleShape)
+                            .padding(horizontal = 8.dp, vertical = 3.dp), // size-ok: the badge pill, tighter than the grid
+                    )
+                },
+                // The show's one score at the bottom end, only when it is already on the device.
+                // Not on a small card, where the episodes pill takes the foot.
+                end = { if (!compact) com.tmplayer.ui.online.CardScore(meta, Modifier.padding(end = inset, bottom = foot)) },
             )
             if (fraction > 0f) ProgressLine(fraction, inset = inset)
         }
-        // The show's one score at the bottom end, only when it is already on the device.
-        // Not on a small card, where the episodes pill takes the foot.
-        if (!compact) com.tmplayer.ui.online.CardScore(
-            meta,
-            Modifier.align(Alignment.BottomEnd).padding(end = inset, bottom = if (fraction > 0f) 8.dp else inset),
-        )
         if (progress.finished) {
             WatchedBadge(Modifier.align(Alignment.TopStart).padding(TileBadgeInset))
         }
@@ -159,6 +162,28 @@ fun NewBadge(compact: Boolean, modifier: Modifier = Modifier) {
             .background(Tone.accent, CircleShape)
             .padding(horizontal = 8.dp, vertical = 2.dp),
     )
+}
+
+/**
+ * The two marks along a card's foot, [start] and [end], bottom aligned. On a card too narrow for both
+ * side by side, [end] stands above [start] instead of over it.
+ */
+@Composable
+internal fun FootChips(start: @Composable () -> Unit, end: @Composable () -> Unit, modifier: Modifier = Modifier) {
+    Layout(contents = listOf(start, end), modifier = modifier.fillMaxWidth()) { (starts, ends), constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val first = starts.firstOrNull()?.measure(loose)
+        val last = ends.firstOrNull()?.measure(loose)
+        val width = constraints.maxWidth
+        val firstHeight = first?.height ?: 0
+        val lastHeight = last?.height ?: 0
+        val stacked = last != null && (first?.width ?: 0) + last.width > width
+        val height = if (stacked) firstHeight + lastHeight else maxOf(firstHeight, lastHeight)
+        layout(width, height) {
+            first?.placeRelative(0, height - firstHeight)
+            last?.placeRelative(width - last.width, if (stacked) 0 else height - lastHeight)
+        }
+    }
 }
 
 /** The episode count's pill: a little taller than a corner badge, as the one fact a show tile adds. */

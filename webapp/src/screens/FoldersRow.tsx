@@ -6,7 +6,7 @@ import { api, call } from '../tg/rpc'
 import { onBackOnline } from '../net'
 import { t } from '../i18n'
 import { me } from '../session'
-import { addedShows, settings } from '../store'
+import { addedShows, settings, starredIds } from '../store'
 import { Icon } from '../ui/Icon'
 import { splitName } from '../ui/folderMark'
 import { FolderArt, marksOf } from '../ui/FolderArt'
@@ -59,7 +59,7 @@ export function useChannels(newest: () => ReadonlyMap<number, number> = () => ne
     void load()
     onBackOnline(load)
     const channels = createMemo(() => {
-        const listed = myChannels(chats(), addedShows, showAll(settings().showSensitive, accountContent()), newest())
+        const listed = myChannels(chats(), addedShows, showAll(settings().showSensitive, accountContent()), newest(), (id) => starredIds().has(id))
         const steady = steadyChannels(listed, firstDrawn)
         firstDrawn = steady.map((c) => c.id)
         return steady

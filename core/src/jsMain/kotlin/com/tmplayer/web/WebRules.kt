@@ -787,6 +787,7 @@ private fun tile(entry: ShelfEntry): ShelfTile = when (entry) {
             "piecesPlayable" to (report?.playable ?: 0),
             "extra" to item.extra?.name,
             "badge" to Archives.badge(item),
+            "posterBadge" to Archives.tileBadge(item, poster = true),
             "seasons" to emptyArray<WebSeason>(),
             "packs" to emptyArray<WebPack>(),
         )
@@ -807,6 +808,7 @@ private fun show(key: String, series: Series): ShelfTile = plain(
     "piecesPlayable" to 0,
     "extra" to null,
     "badge" to null,
+    "posterBadge" to null,
     "seasons" to series.seasons.map { season ->
         plain<WebSeason>(
             "number" to season.number,

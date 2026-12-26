@@ -3519,10 +3519,10 @@ internal fun MediaArt(
         // where a video's carries it in its line of facts.
         val quality = remember(item.width, item.height, item.fileName, item.title) { com.tmplayer.data.FormatFacts.tileTag(item) }
         // A video cut into parts says how many, a lone ZIP or RAR its kind (Archives.badge): the same
-        // words as the archive rows, the desktop and the web. A television's poster leaves a whole
+        // words as the archive rows, the desktop and the web. A poster leaves a whole
         // video's part count out and wears its quality (Archives.tileBadge).
-        val television = poster && !thumb && !isTouch()
-        val partMark = remember(item.fileName, item.pieces, item.parts, television) { com.tmplayer.data.Archives.tileBadge(item, television) }
+        val posterCard = poster && !thumb
+        val partMark = remember(item.fileName, item.pieces, item.parts, posterCard) { com.tmplayer.data.Archives.tileBadge(item, posterCard) }
         when {
             badge != null -> Box(Modifier.align(Alignment.TopEnd).padding(inset)) { badge() }
             partMark != null -> TileBadge(partMark, Modifier.align(Alignment.TopEnd).padding(inset))

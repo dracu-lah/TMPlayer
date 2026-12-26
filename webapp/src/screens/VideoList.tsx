@@ -279,6 +279,8 @@ export interface CardData {
     versions?: number
     /** The mark over the picture's top start corner for a video cut into parts or kept in an archive. */
     badge?: string | null
+    /** The same as a picture card wears it: a whole video's part count left out, as the apps' posters. */
+    posterBadge?: string | null
     /** The chat the video is in, where cards come from several (a detail row names it). */
     chat?: string
     /** A show's tile: its menu has no Rename (a title belongs to one video, renamed from its own page). */
@@ -312,7 +314,7 @@ export function tileCard(tile: Tile, showChat = false): CardData {
               ]
                   .filter(Boolean)
                   .join(dot)
-    return { key: tile.key, title: tile.title, item: v, facts, ...(showChat && v.chat ? { chat: v.chat } : {}), versions: tile.kind === 'file' ? tile.versions : 1, badge: tile.badge ?? null, ...(tile.kind === 'show' ? { show: true } : {}) }
+    return { key: tile.key, title: tile.title, item: v, facts, ...(showChat && v.chat ? { chat: v.chat } : {}), versions: tile.kind === 'file' ? tile.versions : 1, badge: tile.badge ?? null, posterBadge: tile.posterBadge ?? null, ...(tile.kind === 'show' ? { show: true } : {}) }
 }
 
 /** Where each video was left, for the line on its card. */
@@ -371,7 +373,7 @@ export function Card(props: { card: CardData; progress?: number; replace?: boole
     }
     return (
         <A class="card" {...cardLink(props.card.item, props.direct, props.replace, props.history, props.card.versions, props.card.show ? null : props.card.title)}>
-            <CardArt own={props.card.item} storyboard={props.card.item.storyboard} thumb={props.card.item.thumb} cover={props.card.item.cover} title={props.card.title} poster={askOf(props.card.item)} tile={props.card.item.tile} badge={props.card.badge} progress={props.progress} onPlay={play} />
+            <CardArt own={props.card.item} storyboard={props.card.item.storyboard} thumb={props.card.item.thumb} cover={props.card.item.cover} title={props.card.title} poster={askOf(props.card.item)} tile={props.card.item.tile} badge={props.card.posterBadge} progress={props.progress} onPlay={play} />
             {/* Under the card, as the apps write it (two lines kept, so the facts line up along a row). */}
             <div class="card-name">{props.card.title}</div>
             <div class="card-facts" ref={(el) => fitFacts(el, () => props.card.facts, () => leastFirst(props.card.item, props.card.versions))} />

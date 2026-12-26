@@ -98,3 +98,8 @@ test('Edit Home offers Unwatched videos and Watch later, after the folders and b
     const listed = editorRows([{ chatId: 1, title: 'One' }], []).map((e) => e.key)
     assert.deepEqual(listed, ['carousel', 'continue', 'recent', 'my-channels', 'unwatched', 'watch-later', 'chat-1', 'hints'])
 })
+
+test('a starred group is listed with the channels, an unstarred one is not', () => {
+    const chats = [{ id: -1, kind: 'channel' }, { id: -2, kind: 'group' }, { id: -3, kind: 'group' }]
+    assert.deepEqual(myChannels(chats, () => true, false, new Map(), (id) => id === -2).map((c) => c.id), [-1, -2])
+})

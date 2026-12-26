@@ -196,6 +196,8 @@ export interface Tile {
     extra: string | null
     /** The card's mark from the app's rules (Archives.badge): "5 parts", "4 of 5 parts", "ZIP"; null for an ordinary video. */
     badge?: string | null
+    /** The mark a picture card wears (Archives.tileBadge): [badge] without a whole video's part count. */
+    posterBadge?: string | null
 }
 
 /** A compressed file the chat posted: its name, the app's mark for it ("RAR") and why it is not played. */
