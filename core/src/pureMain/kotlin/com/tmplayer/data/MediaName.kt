@@ -140,6 +140,8 @@ object MediaName {
         // What the other lines say of this video: a line that names another title says nothing of it.
         for (other in facts.rest) {
             if (said.year != null && said.season != null && said.episode != null) break
+            // Every number asked for has a digit beside it, and a line of it is short: a sentence is not read.
+            if (other.length > MAX_FACT_LINE || other.none { it.isDigit() }) continue
             val more = read(bounded(other), maxYear).parsed
             if (more.title.isNotEmpty() && !sameTitle(said.title, more.title)) continue
             said = said.copy(
@@ -1077,6 +1079,7 @@ object MediaName {
     }
 
     private const val MIN_SAME_TITLE = 4
+    private const val MAX_FACT_LINE = 160
     private const val MAX_GUESTS = 8
     private const val MAX_GUEST_CHARS = 60
     private val GUESTS_FROM = Regex("""\b(?:ft|feat|featuring)\.?\s+""", RegexOption.IGNORE_CASE)

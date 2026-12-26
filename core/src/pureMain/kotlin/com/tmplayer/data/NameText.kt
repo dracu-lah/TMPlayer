@@ -17,7 +17,7 @@ internal object NameText {
                 // A letter and its accent written apart.
                 c.code in 0x0300..0x036F && out.isNotEmpty() -> {
                     val one = composed(out.last(), c)
-                    if (one != null) out.setCharAt(out.length - 1, one) else out.append(c)
+                    if (one != null) out.deleteAt(out.length - 1).append(one) else out.append(c)
                 }
                 c.code in 0x2066..0x2069 || c.code == 0x061C || c.code == 0x200E || c.code == 0x200F || c.code in 0x202A..0x202E -> Unit
                 c.code == 0x00A0 || c.code == 0x3000 || c.code == 0x202F || c.code in 0x2000..0x200A -> out.append(' ')

@@ -246,13 +246,16 @@ object MediaText {
                 // A file that names no piece keeps the line's own ("X.part001.mkv").
                 val whole = if (SplitPieces.pieceOf(name) != null) withoutEndings(candidate) else withoutExtension(candidate)
                 if ('/' in whole || '\\' in whole) continue
+                // An archive's line says nothing of a video of another kind.
+                if (ARCHIVE_SUFFIX.containsMatchIn(candidate) && !candidate.endsWith(endings, ignoreCase = true)) continue
                 val letters = folded(whole)
                 if (letters.length < stem.length || (letters.length == stem.length && candidate.length <= name.length)) continue
                 if (!letters.regionMatches(0, stem, 0, stem.length - CUT_SLACK)) continue
                 val full = whole.trimEnd() + endings
                 // The letters that may differ never make it another episode.
                 if (!letters.startsWith(stem) && otherNumbers(name, full)) continue
-                return full
+                // A line that ends the way the file does is whole, with its inner ".zip" too.
+                return if (candidate.endsWith(endings, ignoreCase = true)) candidate else full
             }
         }
         return fileName

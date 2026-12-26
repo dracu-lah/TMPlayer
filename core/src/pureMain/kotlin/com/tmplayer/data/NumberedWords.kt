@@ -1,5 +1,7 @@
 package com.tmplayer.data
 
+import kotlin.concurrent.Volatile
+
 /**
  * "Word number" and "number word" in every language of [NameWords]: "Staffel 2 Folge 5",
  * "2 сезон 5 серия", "الموسم الثاني الحلقة 5", "第二季第5集", "시즌 2 5화". The parser asks it
@@ -31,6 +33,18 @@ internal object NumberedWords {
     private val EPISODE = NameWords.words("episode")
     private val PART = NameWords.words("part")
     private val WEAK = NameWords.words("weakseason")
+
+    private val FIRST_WORDS: Set<String> = NameWords.ROWS.flatMapTo(HashSet()) { row -> row.words.split('|').map { it.substringBefore(' ') } }
+
+    /** A name is asked about more than once while it is read: its words are cut up once. */
+    private class Cut(val text: String, val tokens: List<Token>)
+
+    @Volatile private var lastCut: Cut? = null
+
+    private fun tokensOf(text: String): List<Token> {
+        lastCut?.takeIf { it.text == text }?.let { return it.tokens }
+        return tokens(text).also { lastCut = Cut(text, it) }
+    }
 
     /** Arabic writes a season or an episode out: "the second season". */
     private val ORDINALS = listOf(
@@ -79,7 +93,8 @@ internal object NumberedWords {
 
     /** The phrase of up to [MAX_PHRASE] words at [from] that [table] holds: its length in tokens and its place. */
     private fun phrase(tokens: List<Token>, from: Int, table: Map<String, String>): Pair<Int, String>? {
-        if (!tokens[from].word) return null
+        // Most words open no entry of any table, and are joined to nothing.
+        if (!tokens[from].word || tokens[from].text !in FIRST_WORDS) return null
         var joined = tokens[from].text
         var best: Pair<Int, String>? = table[joined]?.let { 1 to it }
         var n = 1
@@ -138,7 +153,7 @@ internal object NumberedWords {
         val found = Found()
         if (hasCjk(text)) cjk(text, found)
         if (text.none { it in '0'..'9' || it in 'ء'..'ي' }) return found
-        val tokens = tokens(text)
+        val tokens = tokensOf(text)
         val used = HashSet<Int>()
         var weakAt = -1
         var weak: Int? = null
@@ -262,7 +277,7 @@ internal object NumberedWords {
      * [keep] says the title would be left as no title.
      */
     fun tagCut(text: String, limit: Int, tagged: (Int) -> Boolean, keep: (Int) -> Boolean): Int? {
-        val tokens = tokens(text)
+        val tokens = tokensOf(text)
         for (i in 1 until tokens.size) {
             val hard = phrase(tokens, i, HARD)
             val soft = if (hard == null) phrase(tokens, i, SOFT) else null
