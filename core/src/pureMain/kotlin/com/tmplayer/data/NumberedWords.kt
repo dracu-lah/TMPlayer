@@ -92,10 +92,11 @@ internal object NumberedWords {
     }
 
     /** A number of a season or an episode, never a year and never the "720" of "720p". */
-    private fun usable(text: String, token: Token): Boolean {
+    private fun usable(text: String, token: Token, glued: Boolean = false): Boolean {
         if (!token.number || token.text.length > 4) return false
         if (token.end < text.length && text[token.end] in "pPiIkKxX") return false
-        if (token.start > 0 && (text[token.start - 1].isLetterOrDigit())) return false
+        // "ح5" is its word and number; "x264" as a number before a word is neither.
+        if (!glued && token.start > 0 && text[token.start - 1].isLetterOrDigit()) return false
         return !(token.text.length == 4 && token.text.toInt() in 1900..2099)
     }
 
@@ -107,7 +108,7 @@ internal object NumberedWords {
         var skipped = 0
         while (i < tokens.size && skipped <= 2) {
             val t = tokens[i]
-            if (t.number) return if (usable(text, t)) i else -1
+            if (t.number) return if (usable(text, t, glued = true)) i else -1
             if (t.word && t.text in ORDINALS) return i
             if (!(t.text.length == 1 && t.text[0] in SEPARATORS) && t.text != "no" && t.text != "nr" && t.text != "نمبر") return -1
             i++
@@ -143,6 +144,8 @@ internal object NumberedWords {
         var weak: Int? = null
         var weakEnd = -1
         for (i in tokens.indices) {
+            // "8 серий" counts a season's episodes, it names none of them.
+            if (tokens[i].text in COUNTS && i > 0 && tokens[i - 1].number && found.totalAt < 0) found.totalAt = tokens[i - 1].start
             val season = phrase(tokens, i, SEASON)
             val episode = if (season == null) phrase(tokens, i, EPISODE) else null
             val other = if (season == null && episode == null) phrase(tokens, i, WEAK) ?: phrase(tokens, i, PART) else null
@@ -219,8 +222,26 @@ internal object NumberedWords {
                 found.partAt = weakAt
             }
         }
+        // "भाग १२": past the few pieces one video is cut into, a part word counts episodes.
+        val counted = found.part == null && found.episode == null
+        if (counted && found.season == null) longPart(text, tokens, found)
         return found
     }
+
+    private fun longPart(text: String, tokens: List<Token>, found: Found) {
+        for (i in tokens.indices) {
+            val (length, _) = phrase(tokens, i, PART) ?: continue
+            val at = numberAfter(text, tokens, i + length)
+            val number = if (at < 0) continue else value(tokens[at]) ?: continue
+            if (number <= MAX_PARTS) continue
+            found.episode = number
+            found.episodeAt = tokens[i].start
+            found.episodeEnd = tokens[at].end
+            return
+        }
+    }
+
+    private val COUNTS = setOf("серий", "серії з", "集全")
 
     private val RANGE = setOf("-", "~")
 
@@ -273,8 +294,15 @@ internal object NumberedWords {
     private val CJK_EPISODE = Regex("""第\s*$NUMERAL\s*[集話话回]|$NUMERAL\s*[화회](?![가-힯])|(?:エピソード|에피소드)\s*$NUMERAL|#\s?(\d{1,4})""")
     private val CJK_TOTAL = Regex("""[全共]\s*$NUMERAL\s*[集話话]""")
 
+    /** "(2021) 上": the first or the second half, standing alone at the end. */
+    private val CJK_PART = Regex("""[)\]\s](前編|後編|上集|下集|上|下)\s*$""")
+
     private fun cjk(text: String, found: Found) {
         CJK_TOTAL.find(text)?.let { found.totalAt = it.range.first }
+        CJK_PART.find(text)?.let { m ->
+            found.part = if (m.groupValues[1].first() in "上前") 1 else 2
+            found.partAt = m.range.first + 1
+        }
         CJK_SEASON.find(text)?.let { m ->
             val n = numeral(m.groupValues.drop(1).first { it.isNotEmpty() })
             if (n != null && n <= MAX_SEASON) {

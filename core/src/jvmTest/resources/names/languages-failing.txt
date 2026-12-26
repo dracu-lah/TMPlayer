@@ -1,15 +1,7 @@
 # Rows of languages.tsv the parser does not read yet: name, a tab, caption, as written there.
 # A fix takes its rows out of here.
-港口的灯光 (2021) 上.mp4	
-港口的燈光 (2021) 上集.mp4	
-港の灯り (2021) 前編.mp4	
-बंदरातील दिवा भाग १२.mp4	
 Fény a Kikötőben (2021) 1. rész.mp4	
-El Taller del Puerto - Temporada 1 [HDTV 720p][Cap.102][AC3 5.1 Castellano].avi	
-El Taller del Puerto - Temporada 1 [HDTV][Cap.102_103].avi	
 Película El Taller del Puerto Completa en Español.mp4	
-Свет над гаванью (8 серий).mkv	
-ضوء الميناء ح5.mp4	
 【星河字幕组】港口的灯光 [05][1080p].mp4	
 항구의 불빛.E05.241012.720p-NEXT.mp4	
 Tap 5 Anh Den Ben Cang.mp4	

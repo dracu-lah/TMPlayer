@@ -924,10 +924,13 @@ object MediaName {
             null
         }
         val compactRange = bracketRaw?.let(::compactBracketRange)
-        val first = compactRange?.first ?: toldEpisode?.episode ?: number?.groupValues?.let { groups ->
+        // "Temporada 1 [Cap.102]": a Spanish tracker's season and episode run together, in its own bracket.
+        val run = CAP_CODE.find(text)?.takeIf { season != null && it.groupValues[1].toIntOrNull() == season.groupValues[1].toIntOrNull() }
+
+        val first = run?.groupValues?.get(2)?.toIntOrNull() ?: compactRange?.first ?: toldEpisode?.episode ?: number?.groupValues?.let { groups ->
             (1 until groups.size).firstNotNullOfOrNull { idx -> groups[idx].takeIf { it.isNotEmpty() } }
         }?.toIntOrNull()
-        val last = toldEpisode?.last ?: compactRange?.second
+        val last = run?.groupValues?.get(3)?.toIntOrNull() ?: toldEpisode?.last ?: compactRange?.second
             ?: range?.groupValues?.get(2)?.toIntOrNull()?.takeIf { last -> first != null && last > first && last - first <= MAX_RANGE_STEPS }
         val sRange = season?.range ?: toldSeason?.let { it.seasonAt until it.seasonEnd }
         val nRange = toldEpisode?.let { it.episodeAt until it.episodeEnd } ?: number?.range
@@ -1946,6 +1949,8 @@ object MediaName {
     private val GROUP_TAG = Regex("""^\s*\[(?!\s*(?:19|20)\d{2}\s*\])[^\]]{1,40}\]\s*""")
 
     private val SEASON_ONLY = Regex("""\b(?:s|season\s?|temporada\s?)(\d{1,2})\b""", RegexOption.IGNORE_CASE)
+
+    private val CAP_CODE = Regex("""\[cap\s?([1-9])(\d\d)(?:[\s_]\1(\d\d))?]""", RegexOption.IGNORE_CASE)
 
     private val DAY_EPISODE = Regex("""\bday\s?(\d{1,3})\b""", RegexOption.IGNORE_CASE)
 
