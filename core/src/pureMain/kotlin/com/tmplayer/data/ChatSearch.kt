@@ -36,6 +36,9 @@ object ChatSearch {
     /** The longest FLOOD_WAIT a search sits out, once; past it the history is read instead. */
     const val MAX_FLOOD_WAIT_S = 30
 
+    /** Pages read of a release name spelling, whose first one may stop short of older videos. */
+    const val RELEASE_PAGES = 3
+
     /** Words shorter than this are not asked of Telegram alone: "the" and "s02" match half a chat. */
     const val MIN_WORD = 3
 
@@ -245,8 +248,9 @@ enum class ChatSearchLink {
  * runs one at a time and drops it when the words change, so a stale answer never lands.
  *
  * TDLib calls are bounded: [first] makes at most [ChatSearch.spellings] searches (four to seven,
- * of three filters each) and, beside them, one round of history pages (500 messages, seven calls
- * at most), [more] one page, [deeper] one round. A flood wait is waited out once, by this search alone; another one, or a
+ * of three filters each, a release spelling up to [ChatSearch.RELEASE_PAGES] pages) and, beside
+ * them, one round of history pages (500 messages, seven calls at most), [more] one page, [deeper]
+ * one round. A flood wait is waited out once, by this search alone; another one, or a
  * longer one, reads the history instead, so retries stop by themselves.
  */
 class ChatSearchRun(
@@ -370,15 +374,22 @@ class ChatSearchRun(
             spelling = word
             cursors = page.cursors
             serverDone = page.endReached
-            // The release spellings still to come are asked once more, their first page only
-            // (HX98): the words as typed find the captioned small copies, and the large files
-            // named "Harbour.Notes.2160p.mkv" answer only the dotted spelling. A failure of one
-            // leaves the answer standing.
+            // The release spellings still to come are asked once more (HX98): the words as typed
+            // find the captioned small copies, and the large files named "Harbour.Notes.2160p.mkv"
+            // answer only the dotted spelling. A failure of one leaves the answer standing.
             val release = ChatSearch.releaseSpellings(query).filter { it in spellings.drop(index + 1) }
             var more = page.items
+            // Read on while there is more: a page lists only what all three searches have been read
+            // back past ([PageHorizon]), and these cursors are not kept for [more], so an older
+            // video cut from the first page would never be listed.
             for (other in release) {
-                val extra = ask(other, MediaCursors()) ?: continue
-                more = ChatSearch.merge(more, extra.items)
+                var from = MediaCursors()
+                for (read in 1..ChatSearch.RELEASE_PAGES) {
+                    val extra = ask(other, from) ?: break
+                    more = ChatSearch.merge(more, extra.items)
+                    if (extra.endReached) break
+                    from = extra.cursors
+                }
             }
             // Ranked together, not the spellings' finds after the words' (HX96 review): the large
             // release-named files answer only a spelling, and were always listed last.
