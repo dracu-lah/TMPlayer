@@ -88,6 +88,13 @@ object OfflineDownloads {
         true
     }
 
+    /**
+     * Whether the last [restore] found downloads the system cut off, which the Downloads screen
+     * explains. Set by [restore]; a test sets it.
+     */
+    @Volatile
+    var cutOff = false
+
     /** A download got new bytes: true when that clears a count that has to be written down. */
     fun noteBytes(): Boolean = synchronized(this) { (kills > 0).also { kills = 0 } }
 
@@ -126,6 +133,7 @@ object OfflineDownloads {
             restoredFor = null
             kills = 0
             counted = false
+            cutOff = false
         }
     }
 
@@ -582,6 +590,7 @@ object OfflineDownloads {
             val marked = if (interruptedFolders.add(owner.folder)) restored.keys.intersect(busy.ids) else emptySet()
             kills = if (marked.isEmpty()) 0 else busy.kills
             counted = false
+            cutOff = marked.isNotEmpty()
             val resumable = if (kills < DownloadBusy.MAX_KILLS) marked else emptySet()
             _active.update { restored.mapValues { (id, row) -> row.copy(interrupted = id in resumable) } + it }
             rowsOwner = owner

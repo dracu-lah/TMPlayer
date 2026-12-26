@@ -1012,6 +1012,7 @@
     "sort_name": "名称 A 到 Z",
     "sort_newest": "最新",
     "stopped": "已停止",
+    "stopped_by_phone": "下载过程中，你的手机关闭了 TMPlayer。请在手机设置中允许 TMPlayer 在后台运行并自行启动。",
     "storage_also": "TMPlayer 还占用了 {cached} 的最近播放视频，以及 {other} 的图片和预览。",
     "storage_free": "可用 {free}，共 {total}",
     "storage_in_downloads": "“下载”中有 {size}",

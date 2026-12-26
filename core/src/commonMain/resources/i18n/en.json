@@ -1012,6 +1012,7 @@
     "sort_name": "Name A to Z",
     "sort_newest": "Newest",
     "stopped": "Stopped",
+    "stopped_by_phone": "Your phone closed TMPlayer while it was downloading. In the phone's settings, allow TMPlayer to run in the background and to start by itself.",
     "storage_also": "TMPlayer also holds {cached} of recently played videos and {other} of pictures and previews.",
     "storage_free": "{free} free of {total}",
     "storage_in_downloads": "{size} in Downloads",

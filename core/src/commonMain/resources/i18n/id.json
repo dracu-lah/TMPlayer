@@ -1012,6 +1012,7 @@
     "sort_name": "Nama A ke Z",
     "sort_newest": "Terbaru",
     "stopped": "Dihentikan",
+    "stopped_by_phone": "Ponsel Anda menutup TMPlayer saat sedang mengunduh. Di setelan ponsel, izinkan TMPlayer berjalan di latar belakang dan mulai sendiri.",
     "storage_also": "TMPlayer juga menyimpan {cached} video yang baru diputar dan {other} gambar dan pratinjau.",
     "storage_free": "{free} kosong dari {total}",
     "storage_in_downloads": "{size} di Unduhan",

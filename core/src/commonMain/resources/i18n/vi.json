@@ -1012,6 +1012,7 @@
     "sort_name": "Tên từ A đến Z",
     "sort_newest": "Mới nhất",
     "stopped": "Đã dừng",
+    "stopped_by_phone": "Điện thoại đã đóng TMPlayer khi đang tải xuống. Trong phần cài đặt của điện thoại, hãy cho phép TMPlayer chạy trong nền và tự khởi động.",
     "storage_also": "TMPlayer còn giữ {cached} video đã phát gần đây và {other} ảnh cùng bản xem trước.",
     "storage_free": "Trống {free} trên {total}",
     "storage_in_downloads": "{size} trong Tải xuống",

@@ -1012,6 +1012,7 @@
     "sort_name": "Nom de A à Z",
     "sort_newest": "Plus récents",
     "stopped": "Arrêté",
+    "stopped_by_phone": "Votre téléphone a fermé TMPlayer pendant un téléchargement. Dans les réglages du téléphone, autorisez TMPlayer à fonctionner en arrière-plan et à démarrer tout seul.",
     "storage_also": "TMPlayer conserve aussi {cached} de vidéos lues récemment et {other} d'images et d'aperçus.",
     "storage_free": "{free} libres sur {total}",
     "storage_in_downloads": "{size} dans Téléchargements",

@@ -1012,6 +1012,7 @@
     "sort_name": "الاسم من A إلى Z",
     "sort_newest": "الأحدث",
     "stopped": "متوقف",
+    "stopped_by_phone": "أغلق هاتفك TMPlayer أثناء التنزيل. في إعدادات الهاتف، اسمح لتطبيق TMPlayer بالعمل في الخلفية وبالبدء من تلقاء نفسه.",
     "storage_also": "يحتفظ TMPlayer أيضًا بـ {cached} من الفيديوهات المشغّلة مؤخرًا و{other} من الصور والمعاينات.",
     "storage_free": "{free} متاح من {total}",
     "storage_in_downloads": "{size} في التنزيلات",

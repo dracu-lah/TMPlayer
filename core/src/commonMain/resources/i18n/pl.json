@@ -1012,6 +1012,7 @@
     "sort_name": "Nazwa od A do Z",
     "sort_newest": "Najnowsze",
     "stopped": "Zatrzymano",
+    "stopped_by_phone": "Telefon zamknął TMPlayer podczas pobierania. W ustawieniach telefonu zezwól aplikacji TMPlayer na działanie w tle i samodzielne uruchamianie.",
     "storage_also": "TMPlayer przechowuje też {cached} ostatnio odtwarzanych nagrań i {other} obrazków oraz podglądów.",
     "storage_free": "Wolne: {free} z {total}",
     "storage_in_downloads": "{size} w Pobranych",
