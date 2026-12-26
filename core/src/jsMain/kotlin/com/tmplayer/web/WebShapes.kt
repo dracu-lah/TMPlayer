@@ -111,6 +111,9 @@ interface ShelfTile {
     val extra: String?
     /** The mark the card wears ([Archives.badge]): "5 parts", "4 of 5 parts", "ZIP"; null for an ordinary video. */
     val badge: String?
+
+    /** [badge] as a picture card wears it ([Archives.tileBadge]): a whole video's part count left out. */
+    val posterBadge: String?
     val seasons: Array<WebSeason>
 
     /** The whole-season files of a show ("Season 2 Complete"), listed under their season; empty for a file. */

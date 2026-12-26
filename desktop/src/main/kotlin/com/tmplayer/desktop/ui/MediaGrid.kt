@@ -1510,8 +1510,8 @@ internal fun Poster(
             }
             // The top end corner: the caller's mark, else on a poster the resolution (720p and up, FormatFacts.tileTag).
             val quality = remember(item.width, item.height, item.fileName, item.title) { com.tmplayer.data.FormatFacts.tileTag(item) }
-            // A video cut into parts says how many, a lone ZIP or RAR its kind (Archives.badge).
-            val partMark = remember(item.fileName, item.pieces) { com.tmplayer.data.Archives.badge(item) }
+            // A video cut into parts says how many, a lone ZIP or RAR its kind; a poster leaves a whole video's count out (Archives.tileBadge).
+            val partMark = remember(item.fileName, item.pieces, item.parts, poster) { com.tmplayer.data.Archives.tileBadge(item, poster) }
             if (!showing) when {
                 badge != null -> Box(Modifier.align(Alignment.TopEnd).padding(TileBadgeInset)) { badge() }
                 // Beside the art's own end chip it goes to the start corner, or is left out when a download mark holds that.

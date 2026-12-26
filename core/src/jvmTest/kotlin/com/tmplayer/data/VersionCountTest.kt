@@ -55,15 +55,15 @@ class VersionCountTest {
     }
 
     @Test
-    fun `a television poster does not count parts, but says when some are missing`() {
-        assertNull(Archives.tileBadge(cut, television = true))
-        assertEquals(Archives.badge(cut), Archives.tileBadge(cut, television = false))
+    fun `a poster does not count parts, but says when some are missing`() {
+        assertNull(Archives.tileBadge(cut, poster = true))
+        assertEquals(Archives.badge(cut), Archives.tileBadge(cut, poster = false))
         val gap = SplitPieces.joined(listOf(one, file(6, "Film.2026.1080p.HEVC.mkv.003", 100)))
-        assertEquals(Archives.badge(gap), Archives.tileBadge(gap, television = true))
+        assertEquals(Archives.badge(gap), Archives.tileBadge(gap, poster = true))
         val discs = file(7, "Film Part 1 of 2 1080p.mkv", 1_000).let { it.copy(parts = listOf(it, file(8, "Film Part 2 of 2 1080p.mkv", 1_000))) }
-        assertNull(Archives.tileBadge(discs, television = true))
+        assertNull(Archives.tileBadge(discs, poster = true))
         val zip = file(9, "Film.2026.zip", 1_000)
-        assertEquals("ZIP", Archives.tileBadge(zip, television = true))
+        assertEquals("ZIP", Archives.tileBadge(zip, poster = true))
     }
 
     @Test

@@ -119,12 +119,12 @@ object Archives {
     }
 
     /**
-     * [badge] for a poster card. A television's poster does not say how many parts a whole video
-     * came in (the versions card and the version say it); what stops it playing, a missing part or
-     * an archive, is still said.
+     * [badge] for a tile. A [poster] card does not say how many parts a whole video came in, on
+     * any platform: its corner is the quality's (the versions card and the version say the parts).
+     * What stops it playing, a missing part or an archive, is still said.
      */
-    fun tileBadge(item: MediaItem, television: Boolean): String? {
-        if (television) {
+    fun tileBadge(item: MediaItem, poster: Boolean): String? {
+        if (poster) {
             if (item.parts.size > 1) return null
             if (item.pieces.isNotEmpty() && SplitPieces.report(item.pieces).complete) return null
         }
