@@ -11,12 +11,13 @@ import { linger } from './linger'
 import { createEffect, createSignal, For, Show } from 'solid-js'
 import { t } from '../i18n'
 import { renamedTitle, renameVideo } from '../copies'
-import { AUTO, canReport, changes, matchOf, planOf, type Match } from '../fix'
+import { AUTO, canReport, captionChoice, changes, matchOf, planOf, type Match } from '../fix'
 import { cleanTitle, countOf, groupStep, RENAME_MAX, typed } from '../rename'
 import { noMatchOf, pickOf, setNoMatch, setPick } from '../store'
 import { hasOwnPoster, ownPosterFits, ownPosterUrl, putOwnPosters, removeOwnPosters } from '../store/ownPoster'
 import { prepare } from '../ownPosterFile'
 import { MAX_COUNT, type Refusal } from '../ownPoster'
+import { api } from '../tg/rpc'
 import type { VideoItem } from '../tg/types'
 import { canReportTitle, fixTarget as target, reportTitle, setFixTarget as setTarget, type Ref } from './fixTarget'
 import { openPosterPicker } from './PosterPicker'
@@ -26,6 +27,8 @@ export function FixSheet() {
     let dialog!: HTMLDialogElement
     let field: HTMLInputElement | undefined
     const [value, setValue] = createSignal('')
+    // What the post's caption reads as ("" for no caption), once the worker has said.
+    const [caption, setCaption] = createSignal('')
     const [start, setStart] = createSignal<Match>(AUTO)
     const [match, setMatch] = createSignal<Match>(AUTO)
     const [pickedLabel, setPickedLabel] = createSignal<string | null>(null)
@@ -69,6 +72,9 @@ export function FixSheet() {
             setStart(stored)
             setMatch(stored)
             setPickedLabel(null)
+            setCaption('')
+            // No answer (the message is gone, the chat cannot be asked): the choice is not offered.
+            api.captionTitle(now.item.chatId, now.item.messageId).then((title) => target() === now && setCaption(title), () => {})
             setPickOthers([])
             setReport(false)
             setOwnNew(null)
@@ -254,6 +260,13 @@ export function FixSheet() {
                     <div class="fix-name-foot">
                         <Show when={renamedTitle(view()!.item)}>
                             <button class="link rename-reset" type="button" onClick={() => setValue(fileTitle())}>{t('fix.file_name')}</button>
+                        </Show>
+                        <Show when={captionChoice(caption(), value())}>
+                            {(title) => (
+                                <button class="link fix-caption" type="button" title={t('fix.caption_detail', { title: title() })} onClick={() => setValue(title())}>
+                                    {t('fix.caption')}
+                                </button>
+                            )}
                         </Show>
                         <p class="rename-count muted small" aria-live="polite">{`${countOf(value())} / ${RENAME_MAX}`}</p>
                     </div>

@@ -9,7 +9,7 @@ import { cryptoProvider } from './crypto'
 import { findChatSubtitles, forgetChatSubtitles } from './chatsubs'
 import { provePassword, twoStepOn, type Proof, type TwoStepClient } from './twoStep'
 import { homePage, rowShown } from './home'
-import { browse, chatPage, forgetAll, forgetVideos, joinedFor, libraryItems, listTiles, noteGenres, playerTitle, searchAll, setCopyContext, videoCounts, watchInfo } from './library'
+import { browse, captionTitle, chatPage, forgetAll, forgetVideos, joinedFor, libraryItems, listTiles, noteGenres, playerTitle, searchAll, setCopyContext, videoCounts, watchInfo } from './library'
 import { archivedList, chatList, folderChats, folderList, onUpgrades, rankChats, topicSources } from './dialogs'
 import { recentPage } from './recent'
 import { folderChatRow, folderPage } from './folderPage'
@@ -660,6 +660,9 @@ export const api = {
         return watchInfo(tg, chatId, messageId, view)
     },
 
+    async captionTitle(_: Ctx, chatId: number, messageId: number): Promise<string> {
+        return captionTitle(tg, chatId, messageId)
+    },
     /** The title line of the player's controls; null when the message is gone. */
     async playerTitle(_: Ctx, chatId: number, messageId: number, showName: string | null, renamed: string | null, matchTitle: string | null, matchYear: number | null): Promise<string | null> {
         return playerTitle(tg, chatId, messageId, showName, renamed, matchTitle, matchYear)

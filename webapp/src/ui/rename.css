@@ -25,9 +25,9 @@
 .fix-own-text p { margin: 0 0 4px; overflow-wrap: anywhere; }
 .fix-own-buttons { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .fix-own-buttons .link { min-height: 44px; }
-.fix-name-foot { display: flex; align-items: center; gap: 8px; }
+.fix-name-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .fix-name-foot .rename-count { margin-inline-start: auto; }
-.fix-name-foot .rename-reset { min-height: 44px; }
+.fix-name-foot .rename-reset, .fix-name-foot .fix-caption { min-height: 44px; }
 .fix-choices { display: flex; flex-direction: column; gap: 4px; }
 .fix-choice { display: flex; gap: 12px; align-items: center; width: 100%; min-height: 52px; padding: 8px 12px; background: none; border: 1px solid var(--line); border-radius: var(--r-md, 12px); color: inherit; text-align: start; cursor: pointer; }
 .fix-choice:focus-visible { background: var(--surface-high); }
