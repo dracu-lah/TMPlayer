@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -35,6 +36,9 @@ class ChatUpdatesThreadTest {
                 }
                 withTimeout(10_000) {
                     updates.subscriptionCount.first { it == 1 }
+                    // Counted before the collecting thread is done subscribing: an update posted now could
+                    // still be read by it. One turn on that thread waits for it to step aside.
+                    withContext(main) {}
                     repeat(1_000) { updates.emit(it) }
                     updates.emit(-1)
                     job.join()
