@@ -41,6 +41,20 @@ test('a visitor already signed in who never chose meets the gate on any page, th
     await expect(page).toHaveURL(/\/chats$/)
 })
 
+test('a new visitor who chose no theme stays dark on the next visit', async ({ page, context }) => {
+    await fakeCase(context, 'unanswered')
+    await page.emulateMedia({ colorScheme: 'light' })
+    await page.goto('/chats')
+    await page.getByRole('checkbox', { name: 'Test Clips' }).check()
+    await page.getByRole('button', { name: 'Done' }).click()
+    await expect(page).toHaveURL(/\/chats$/)
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+    // The chosen chats are stored data now, which must not read as a visitor from before Dark was the default.
+    await page.reload()
+    await expect(page.getByRole('link', { name: /Test Clips/ })).toBeVisible()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+})
+
 test('on the TV the gate opens with the remote in the search field', async ({ page, context, browserName }) => {
     test.skip(browserName !== 'chromium', 'the TV walk runs in Chromium')
     await fakeCase(context, 'unanswered')

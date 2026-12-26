@@ -41,9 +41,8 @@ export async function loadSettings() {
     const theme = resolveInitialTheme(known.theme, hasStoredData)
     const next = { ...DEFAULTS, ...known, theme }
     setSettings(next)
-    if (known.theme === undefined && hasStoredData) {
-        write('settings', next)
-    }
+    // A first visit's Dark is written too: once its chats are stored it would read as a visitor from before Dark, and follow the system.
+    if (known.theme === undefined) write('settings', { ...known, theme })
     setFollowsSignal(readFollows(followed, book))
     setAddedIdsSignal(new Set(added.map((a) => a.chatId)))
     setAddedModeSignal(readAddedMode(mode))
