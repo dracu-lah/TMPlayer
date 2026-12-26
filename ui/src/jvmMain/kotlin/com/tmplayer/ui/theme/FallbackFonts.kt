@@ -46,10 +46,18 @@ fun warmFallbackFonts() {
  *
  * Each file is a variable font on the weight axis, loaded once and cloned at the weights the app
  * uses, so a SemiBold title in Hindi is drawn SemiBold rather than thickened by Skia.
+ *
+ * The other scripts ([SCRIPTS]: Tamil, Telugu, Thai, Hebrew and more) reuse the whole Noto files
+ * the desktop app already ships for mpv's subtitles. Those are Regular only, so Skia thickens
+ * their bold text.
  */
 internal object FallbackFonts {
     private val HAN = listOf("NotoSansSC", "NotoSansTC", "NotoSansJP", "NotoSansKR")
     private val OTHERS = listOf("NotoSansDevanagari", "NotoSansBengali", "NotoSansMalayalam", "NotoSansArabicUI")
+    val SCRIPTS = listOf(
+        "Tamil", "Telugu", "Kannada", "Gujarati", "Gurmukhi", "Oriya", "Sinhala", "Thai", "Lao", "Khmer",
+        "Myanmar", "Hebrew", "Armenian", "Georgian", "Ethiopic",
+    ).map { "NotoSans$it" }
     private val WEIGHTS = listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold)
 
     private val warmStarted = AtomicBoolean(false)
@@ -68,13 +76,12 @@ internal object FallbackFonts {
         loadedFaces?.let { return it }
         synchronized(loadLock) {
             loadedFaces?.let { return it }
-            val built = (HAN + OTHERS).associateWith { name ->
-                val bytes = FallbackFonts::class.java.getResourceAsStream("/fonts/$name-Subset.ttf")?.use { it.readBytes() }
-                val base = bytes?.let { FontMgr.default.makeFromData(Data.makeFromBytes(it)) }
-                if (base == null) {
-                    emptyList()
-                } else {
-                    WEIGHTS.map { weight ->
+            val built = (HAN + OTHERS + SCRIPTS).associateWith { name ->
+                val base = skiaFace(name)
+                when {
+                    base == null -> emptyList()
+                    name in SCRIPTS -> listOf(FontFamily(Typeface(base, alias = "TmFallback-$name")))
+                    else -> WEIGHTS.map { weight ->
                         val face = base.makeClone(arrayOf(FontVariation("wght", weight.weight.toFloat())))
                         FontFamily(Typeface(face, alias = "TmFallback-$name-${weight.weight}"))
                     }
@@ -83,6 +90,12 @@ internal object FallbackFonts {
             loadedFaces = built
             return built
         }
+    }
+
+    fun skiaFace(name: String): org.jetbrains.skia.Typeface? {
+        val path = if (name in SCRIPTS) "/subfonts/$name-Regular.ttf" else "/fonts/$name-Subset.ttf"
+        val bytes = FallbackFonts::class.java.getResourceAsStream(path)?.use { it.readBytes() }
+        return bytes?.let { FontMgr.default.makeFromData(Data.makeFromBytes(it)) }
     }
 
     fun warmAsync() {
@@ -117,7 +130,7 @@ internal object FallbackFonts {
      * is a different shape in Japanese and in Chinese. The font of the language in use goes first.
      */
     fun inOrder(han: String, faces: Map<String, List<FontFamily>> = ensureFacesLoaded()): List<FontFamily> =
-        (listOf(han) + (HAN - han) + OTHERS).flatMap { faces[it].orEmpty() }
+        (listOf(han) + (HAN - han) + OTHERS + SCRIPTS).flatMap { faces[it].orEmpty() }
 
     /** Which CJK font leads for [tag], the app's language, or the system's when that is not CJK. */
     fun hanFor(tag: String): String {
