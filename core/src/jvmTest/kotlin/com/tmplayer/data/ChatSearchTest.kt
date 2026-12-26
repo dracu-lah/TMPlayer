@@ -306,6 +306,46 @@ class ChatSearchTest {
     }
 
     @Test
+    fun `an older release-named video is not lost when the other search's page stops short`() = runBlocking {
+        val recent = video(1, "Harbour Notes 720p.mp4")
+        val newFile = video(2, "Harbour.Notes.S02.mkv")
+        val old = video(3_000, "Harbour.Notes.2024.1080p.mkv")
+        val chat = TelegramChat(emptyMap())
+        // Videos and files are two searches, cut to what both have been read back past, as the app
+        // pages a chat ([PageHorizon]). Telegram may hand back fewer than asked and say there is more.
+        val twoSearches = object : ChatSearchSource by chat {
+            override suspend fun search(query: String, cursors: MediaCursors, limit: Int): MediaPage {
+                fun read(found: List<MediaItem>, from: Long): PageHorizon.Read {
+                    val left = found.filter { from == 0L || it.messageId < from }.take(1)
+                    val done = found.none { left.isNotEmpty() && it.messageId < left.last().messageId }
+                    return PageHorizon.Read(left, left.lastOrNull()?.messageId ?: 0L, done)
+                }
+                val videos = when (query.lowercase()) {
+                    "harbour notes" -> listOf(recent)
+                    "harbour.notes" -> listOf(old)
+                    else -> emptyList()
+                }
+                // The files' first page holds one, the newest, and there are more after it.
+                val files = if (query == "harbour.notes") listOf(newFile, video(4_000, "Other.mkv")) else emptyList()
+                val lanes = listOf(PageHorizon.Lane(cursors.video, cursors.videoDone), PageHorizon.Lane(cursors.document, cursors.documentDone))
+                val ask = PageHorizon.toAsk(lanes)
+                val reads = listOf(
+                    if (ask[0]) read(videos, cursors.video) else null,
+                    if (ask[1]) read(files, cursors.document) else null,
+                )
+                val settled = PageHorizon.settle(lanes, ask, reads)
+                val next = cursors.copy(
+                    video = settled.lanes[0].next, videoDone = settled.lanes[0].done,
+                    document = settled.lanes[1].next, documentDone = settled.lanes[1].done, animationDone = true,
+                )
+                return MediaPage(settled.items, next, next.allDone)
+            }
+        }
+        val answer = ChatSearchRun(twoSearches, "harbour notes", emptyList(), chatId).first()
+        assertTrue(old.id in answer.items.map { it.id }, "listed: " + answer.items.map { it.fileName })
+    }
+
+    @Test
     fun `merge keeps what is listed and adds the rest once`() {
         val a = video(1, "a.mkv")
         val b = video(2, "b.mkv")
