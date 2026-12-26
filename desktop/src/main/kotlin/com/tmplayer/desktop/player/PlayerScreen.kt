@@ -1067,6 +1067,8 @@ private class PlayerSession(
     fun rotatePicture() {
         val next = com.tmplayer.player.PictureRotation.next(status.pictureRotation)
         engine.setPictureRotation(next)
+        // Said only when the picture did turn: an engine that cannot, or refused, leaves the state.
+        if (engine.state.value.pictureRotation != next) return
         showFlash(
             Flash.Kind.Text,
             if (next == 0) L.playerRotatePictureOff else L.playerRotatePictureNow(L.messages.formatter.number(next)),

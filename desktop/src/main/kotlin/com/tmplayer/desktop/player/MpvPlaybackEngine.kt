@@ -1009,8 +1009,11 @@ class MpvPlaybackEngine internal constructor(
     /** mpv's `video-rotate`, which the renderer applies to the next frame: no reload, no pause. */
     override fun setPictureRotation(degrees: Int) {
         val turn = com.tmplayer.player.PictureRotation.normalise(degrees)
-        runCatching { handle.setPropertyString("video-rotate", turn.toString()) }
-            .onSuccess { _state.update { it.copy(pictureRotation = turn) } }
+        // False is mpv refusing it: the state keeps the turn that is on screen.
+        val ok = runCatching { handle.setPropertyString("video-rotate", turn.toString()) }
+            .onFailure { Logger.w(TAG, "video-rotate not applied", it) }
+            .getOrDefault(false)
+        if (ok) _state.update { it.copy(pictureRotation = turn) }
     }
 
     override fun setZoom(zoom: Double, panX: Double, panY: Double) {
