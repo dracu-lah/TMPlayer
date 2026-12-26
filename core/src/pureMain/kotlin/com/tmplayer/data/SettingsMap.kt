@@ -214,6 +214,8 @@ object SettingsMap {
         row("resume_rewind", g, "settings.resume_rewind", PTD, listOf("settings.resume_rewind_detail"))
         // A held Left or Right scans a position and seeks once when let go (WP-79); a television's, off by default.
         row("scan_then_jump", g, "settings.scan_then_jump", T, listOf("settings.scan_then_jump_detail"))
+        // A television's player row only; the phone's buttons beside play are another control.
+        row("tv_episode_buttons", g, "settings.tv_episode_buttons", T, listOf("settings.tv_episode_buttons_detail"))
         // One row for Recap, Intro, Credits and Preview, each Ask me, Skip by itself or Off (was four lines under
         // Skip intro buttons in Home and library; the switch and its privacy line stay in Online metadata, and
         // the row is there in the builds that have it).

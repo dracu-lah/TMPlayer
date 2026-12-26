@@ -544,6 +544,7 @@ fun SettingsScreen(
     val downmixChoice by settings.downmixChoice.collectAsStateWithLifecycle(initialValue = null)
     val evenVolume by settings.evenVolume.collectAsStateWithLifecycle(initialValue = true)
     val scanThenJumpOn by settings.scanThenJump.collectAsStateWithLifecycle(initialValue = false)
+    val tvEpisodeButtonsOn by settings.tvEpisodeButtons.collectAsStateWithLifecycle(initialValue = true)
     // Volume boost and Night mode, as the player's menu leaves them (WP-24), and whether audio passthrough
     // is allowed: with it on, Dolby and DTS sound goes to the speakers and neither touches it.
     val volumeBoostOn by settings.volumeBoost.collectAsStateWithLifecycle(initialValue = false)
@@ -1926,6 +1927,15 @@ fun SettingsScreen(
                                 icon = TmIcons.Frames,
                                 checked = scanThenJumpOn,
                                 onToggle = { scope.launch { settings.setScanThenJump(!scanThenJumpOn) } },
+                            )
+                        }
+                        switchItem(key = "tv_episode_buttons") {
+                            ToggleRow(
+                                title = s.settingsTvEpisodeButtons,
+                                subtitle = s.settingsTvEpisodeButtonsDetail,
+                                icon = TmIcons.SkipNext,
+                                checked = tvEpisodeButtonsOn,
+                                onToggle = { scope.launch { settings.setTvEpisodeButtons(!tvEpisodeButtonsOn) } },
                             )
                         }
                     }

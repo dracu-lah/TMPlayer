@@ -4122,6 +4122,8 @@
     "tv_channels": "TV ana ekranında göster",
     "tv_channels_off": "Kapalı: TMPlayer ana ekrana satır eklemez",
     "tv_channels_on": "Yıldızlı sohbetlerindeki yenilikler, ana ekranda satırlar halinde",
+    "tv_episode_buttons": "Önceki ve sonraki düğmeleri",
+    "tv_episode_buttons_detail": "Oynatıcıda. Kapalıyken kumandanın sonraki ve önceki tuşları ile otomatik oynatma yine çalışır.",
     "typeface": "Yazı tipi",
     "typeface_detail": "Tüm ekranlarda kullanılan harfler",
     "typeface_serif": "Tırnaklı",

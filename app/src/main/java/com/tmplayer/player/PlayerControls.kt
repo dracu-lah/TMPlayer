@@ -1360,6 +1360,18 @@ class PlayerControls(
     }
 
     /**
+     * Settings, Playback: false keeps the television row's Previous and Next gone whatever the chat
+     * holds. The remote's keys and autoplay next do not go through these buttons.
+     */
+    var episodeButtonsShown = true
+        set(value) {
+            field = value
+            if (!isTv) return
+            setEpisodeButton(previousEpisodeButton, previousEpisodeToPlay, previousEpisodeButton.contentDescription.toString()) { previousEpisodeToPlay = it }
+            setEpisodeButton(nextEpisodeButton, nextEpisodeToPlay, nextEpisodeButton.contentDescription.toString()) { nextEpisodeToPlay = it }
+        }
+
+    /**
      * The television's Previous or Next episode button: there while the chat has that episode, gone
      * for a film, a first or last episode or a lookup that found nothing. A remote standing on it
      * when it goes is put back on the row rather than dropped.
@@ -1367,7 +1379,7 @@ class PlayerControls(
     private fun setEpisodeButton(button: View, episode: MediaItem?, label: String, keep: (MediaItem?) -> Unit) {
         keep(episode)
         describe(button, label)
-        val wanted = if (episode != null) View.VISIBLE else View.GONE
+        val wanted = if (episode != null && episodeButtonsShown) View.VISIBLE else View.GONE
         if (button.visibility == wanted) return
         val hadFocus = button.hasFocus()
         button.visibility = wanted

@@ -4122,6 +4122,8 @@
     "tv_channels": "Afficher sur l'écran d'accueil de la TV",
     "tv_channels_off": "Désactivé : TMPlayer n'ajoute aucune rangée à l'écran d'accueil",
     "tv_channels_on": "Des rangées avec les nouveautés de vos discussions favorites, sur l'écran d'accueil",
+    "tv_episode_buttons": "Boutons Précédent et Suivant",
+    "tv_episode_buttons_detail": "Dans le lecteur. Désactivés, les touches Suivant et Précédent de la télécommande et la lecture automatique fonctionnent toujours.",
     "typeface": "Police",
     "typeface_detail": "Les lettres de tous les écrans",
     "typeface_serif": "Serif",

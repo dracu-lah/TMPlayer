@@ -33,4 +33,18 @@ class ScanOptionTest {
         assertEquals(setOf(DeviceForm.Tv), row.forms)
         assertFalse(AccountKeys.isAccount("scan_then_jump"))
     }
+
+    @Test
+    fun `Previous and Next on the television row are shown until turned off, a device setting`() = runBlocking {
+        val settings = store()
+        assertTrue(settings.tvEpisodeButtons.first())
+        assertTrue(settings.tvEpisodeButtonsNow())
+        settings.setTvEpisodeButtons(false)
+        assertFalse(settings.tvEpisodeButtons.first())
+        assertFalse(settings.tvEpisodeButtonsNow())
+        val row = SettingsMap.row("tv_episode_buttons")!!
+        assertEquals(SettingsGroup.Playback, row.group)
+        assertEquals(setOf(DeviceForm.Tv), row.forms)
+        assertFalse(AccountKeys.isAccount("tv_episode_buttons"))
+    }
 }

@@ -4122,6 +4122,8 @@
     "tv_channels": "TMPlayer channel in the launcher",
     "tv_channels_off": "Off: the launcher shows no TMPlayer channel",
     "tv_channels_on": "A TMPlayer row in the launcher with your newest videos",
+    "tv_episode_buttons": "Previous and next buttons",
+    "tv_episode_buttons_detail": "In the player. Off, the remote's next and previous keys and autoplay still work.",
     "typeface": "Typeface",
     "typeface_detail": "The letters every screen is set in",
     "typeface_serif": "Serif",

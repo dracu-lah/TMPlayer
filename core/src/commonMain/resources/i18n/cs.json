@@ -4122,6 +4122,8 @@
     "tv_channels": "Kanál TMPlayer v launcheru",
     "tv_channels_off": "Vypnuto: launcher nezobrazuje žádný kanál TMPlayer",
     "tv_channels_on": "Řada TMPlayer v launcheru s vašimi nejnovějšími videi",
+    "tv_episode_buttons": "Tlačítka Předchozí a Další",
+    "tv_episode_buttons_detail": "V přehrávači. I když jsou vypnutá, klávesy Další a Předchozí na ovladači a automatické přehrávání fungují.",
     "typeface": "Písmo",
     "typeface_detail": "Písmena, kterými je nastavena každá obrazovka",
     "typeface_serif": "Patkové",

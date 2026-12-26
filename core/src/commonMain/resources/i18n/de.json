@@ -4122,6 +4122,8 @@
     "tv_channels": "Auf dem TV-Startbildschirm zeigen",
     "tv_channels_off": "Aus: TMPlayer fügt dem Startbildschirm keine Reihen hinzu",
     "tv_channels_on": "Reihen mit Neuem aus deinen Chats mit Stern, auf dem Startbildschirm",
+    "tv_episode_buttons": "Schaltflächen Zurück und Weiter",
+    "tv_episode_buttons_detail": "Im Player. Auch wenn aus, funktionieren die Weiter- und Zurück-Tasten der Fernbedienung und die automatische Wiedergabe.",
     "typeface": "Schrift",
     "typeface_detail": "Die Schrift, in der jeder Bildschirm gesetzt ist",
     "typeface_serif": "Serifen",

@@ -4122,6 +4122,8 @@
     "tv_channels": "在電視主畫面上顯示",
     "tv_channels_off": "關閉：TMPlayer 不會在主畫面新增列",
     "tv_channels_on": "在主畫面上以列顯示星號聊天裡的新內容",
+    "tv_episode_buttons": "上一個與下一個按鈕",
+    "tv_episode_buttons_detail": "顯示在播放器中。關閉後，遙控器的下一個與上一個按鍵以及自動播放仍可使用。",
     "typeface": "字體",
     "typeface_detail": "所有畫面使用的字體",
     "typeface_serif": "襯線",

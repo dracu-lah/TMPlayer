@@ -213,6 +213,44 @@ class TvRowFocusTest {
     }
 
     @Test
+    fun `with the episode buttons hidden they never show and the remote walks the rest of the row`() {
+        val (controls, root) = row()
+        controls.show()
+        val previous = root.findViewById<View>(R.id.control_tv_previous_episode)
+        val next = root.findViewById<View>(R.id.control_tv_next_episode)
+        val subtitles = root.findViewById<View>(R.id.control_subtitles)
+        controls.episodeButtonsShown = false
+        controls.setEpisodes(episode(1), episode(3), "Previous", "Next", "", "")
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+        assertEquals(View.GONE, previous.visibility)
+        assertEquals(View.GONE, next.visibility)
+        controls.focusRow()
+        assertTrue("first button of the row is Subtitles", subtitles.isFocused)
+        val left = subtitles.focusSearch(View.FOCUS_LEFT)
+        assertTrue("nothing hidden to the left", left !== previous && left !== next)
+        assertTrue(subtitles.focusSearch(View.FOCUS_RIGHT) === root.findViewById<View>(R.id.control_audio))
+    }
+
+    @Test
+    fun `hiding the episode buttons under the remote keeps it on the row, showing them brings them back`() {
+        val (controls, root) = row()
+        controls.show()
+        val next = root.findViewById<View>(R.id.control_tv_next_episode)
+        controls.setEpisodes(null, episode(2), "", "Next: S01E02", "", "")
+        assertTrue("shown by default", controls.episodeButtonsShown && next.visibility == View.VISIBLE)
+        assertTrue(next.requestFocus())
+        controls.episodeButtonsShown = false
+        assertEquals(View.GONE, next.visibility)
+        val now = root.findFocus()
+        assertTrue("focus stays on the row", now != null && now !== next)
+        controls.episodeButtonsShown = true
+        assertEquals(View.VISIBLE, next.visibility)
+        assertEquals("Next: S01E02", next.contentDescription)
+        next.performClick()
+        assertEquals(2L, played?.messageId)
+    }
+
+    @Test
     fun `the remote on Next episode when it goes lands back on the row`() {
         val (controls, root) = row()
         controls.show()
