@@ -41,6 +41,7 @@ import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.unit.dp
+import com.tmplayer.i18n.L
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.desktop.DesktopPrefs
@@ -419,6 +420,31 @@ class PlayerMouseTest {
         // Another series opens on Original again.
         assertEquals(com.tmplayer.player.VideoScale.Fit, com.tmplayer.player.SeriesShape.process.opening("some other show"))
         com.tmplayer.player.SeriesShape.process.leave()
+    }
+
+    @Test
+    fun `Rotate picture turns the picture and says so`() = runComposeUiTest {
+        engine.rotates = true
+        open()
+        onNodeWithTag("video").performMouseInput { rightClick(onPicture) }
+        onNodeWithText(L.playerMorePictureSound).performScrollTo().performClick()
+        onNodeWithText(L.playerRotatePicture).performScrollTo().performClick()
+        waitForIdle()
+        // Through the player's own SwitchingEngine, which once dropped the turn and still said it.
+        assertEquals(1, engine.count("rotate:90"))
+        assertEquals(90, engine.state.value.pictureRotation)
+        assertTrue(onAllNodesWithText(L.playerRotatePictureNow("90")).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test
+    fun `Rotate picture says nothing when the engine did not turn`() = runComposeUiTest {
+        open()
+        onNodeWithTag("video").performMouseInput { rightClick(onPicture) }
+        onNodeWithText(L.playerMorePictureSound).performScrollTo().performClick()
+        onNodeWithText(L.playerRotatePicture).performScrollTo().performClick()
+        waitForIdle()
+        assertEquals(1, engine.count("rotate:90"))
+        assertEquals(0, onAllNodesWithText(L.playerRotatePictureNow("90")).fetchSemanticsNodes().size)
     }
 
     @Test
@@ -863,16 +889,23 @@ class PlayerMouseTest {
         var chapters = emptyList<Chapter>()
         var lastPrefs: OpenPrefs? = null
 
+        /** Set before [open]: a picture decoded here that does turn, as mpv's. */
+        var rotates = false
+
         override suspend fun open(data: MediaData, startAtMs: Long, prefs: OpenPrefs) {
             calls += "open"
             lastPrefs = prefs
             _state.value = PlaybackStatus(
                 opened = true, playing = true, durationMs = durationMs, positionMs = startAtMs,
                 volume = prefs.volume, muted = prefs.muted, downmix = prefs.downmix, volumeBoost = prefs.volumeBoost,
-                speed = prefs.speed, chapters = chapters,
+                speed = prefs.speed, chapters = chapters, decodedHere = true,
             )
         }
 
+        override fun setPictureRotation(degrees: Int) {
+            calls += "rotate:$degrees"
+            if (rotates) _state.update { it.copy(pictureRotation = degrees) }
+        }
         override fun play() { calls += "play"; _state.update { it.copy(playing = true) } }
         override fun pause() { calls += "pause"; _state.update { it.copy(playing = false) } }
         override fun stop() { calls += "stop"; _state.update { it.copy(playing = false, opened = false) } }

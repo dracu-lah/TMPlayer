@@ -151,6 +151,7 @@ class SwitchingEngine(val local: PlaybackEngine) : PlaybackEngine {
         _active.value = engine
     }
 
+    override fun probeFor(id: String) = active.probeFor(id)
     override suspend fun open(data: MediaData, startAtMs: Long, prefs: OpenPrefs) = active.open(data, startAtMs, prefs)
     override fun play() = active.play()
     override suspend fun previewFrame(positionMs: Long, width: Int, height: Int) = active.previewFrame(positionMs, width, height)
@@ -167,6 +168,7 @@ class SwitchingEngine(val local: PlaybackEngine) : PlaybackEngine {
     override fun selectTrack(type: TrackType, id: Int?) = active.selectTrack(type, id)
     override fun setScale(scale: VideoScale) = active.setScale(scale)
     override fun setZoom(zoom: Double, panX: Double, panY: Double) = active.setZoom(zoom, panX, panY)
+    override fun setPictureRotation(degrees: Int) = active.setPictureRotation(degrees)
     override fun setDownmix(stereo: Boolean) = active.setDownmix(stereo)
     override fun setSoftwareDecoding(on: Boolean) = active.setSoftwareDecoding(on)
     override fun stutterFacts(appVersion: String) = active.stutterFacts(appVersion)
@@ -177,6 +179,7 @@ class SwitchingEngine(val local: PlaybackEngine) : PlaybackEngine {
     override fun setSubtitleDelay(ms: Long) = active.setSubtitleDelay(ms)
     override fun setAudioDelay(ms: Long) = active.setAudioDelay(ms)
     override fun addSubtitle(path: String): Boolean = active.addSubtitle(path)
+    override fun replaceSubtitle(path: String): Boolean = active.replaceSubtitle(path)
     override suspend fun screenshot(file: File, withSubtitles: Boolean): Boolean = active.screenshot(file, withSubtitles)
     override fun setAbLoop(loop: AbLoop?) = active.setAbLoop(loop)
     override fun details(): List<Pair<String, String>> = active.details()

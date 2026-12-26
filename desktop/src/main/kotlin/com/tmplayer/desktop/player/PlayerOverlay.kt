@@ -1368,11 +1368,14 @@ internal fun PlayerMenu(
             }
             MenuPage.More -> {
                 // Each press turns a quarter more, the menu left up beside the turned picture.
-                Entry(
-                    s.playerRotatePicture,
-                    trailing = if (status.pictureRotation == 0) s.commonOff
-                    else s.playerRotatePictureDegrees(s.messages.formatter.number(status.pictureRotation)),
-                ) { onAction(MenuAction.RotatePicture) }
+                // Only for a picture drawn here: a cast's TV cannot turn it.
+                if (status.decodedHere) {
+                    Entry(
+                        s.playerRotatePicture,
+                        trailing = if (status.pictureRotation == 0) s.commonOff
+                        else s.playerRotatePictureDegrees(s.messages.formatter.number(status.pictureRotation)),
+                    ) { onAction(MenuAction.RotatePicture) }
+                }
                 Entry(s.playerStereo, trailing = stereoSummary(status.stereo)) { page(MenuPage.Stereo) }
                 val repeat = when {
                     loop == null -> s.playerLoopSetStart
