@@ -529,8 +529,16 @@ object OfflineDownloads {
      * and the stored ones join them, never written over. Until it has run for the open profile
      * ([rowsOwner] null) nothing writes the queue, so a download asked early never replaces the
      * stored queue it has not read.
+     *
+     * @param resumes whether this platform resumes what was cut off. Without it nothing is marked,
+     * so no row says it continues by itself (desktop).
      */
-    suspend fun restore(settings: SettingsStore, database: String? = DATABASE_OF_STORE, beforeMarkers: Boolean? = null) {
+    suspend fun restore(
+        settings: SettingsStore,
+        database: String? = DATABASE_OF_STORE,
+        beforeMarkers: Boolean? = null,
+        resumes: Boolean = false,
+    ) {
         val owner = Accounts.stamp
         val generation = rowsGeneration
         // Already read into these rows: the memory is newer than the store (a Cancel may not have
@@ -587,7 +595,7 @@ object OfflineDownloads {
             if (restoredFor == owner to generation) return@synchronized false
             // What is in memory now wins over what was stored under the same id.
             // Once per process and profile: a switch back never resumes what it left paused.
-            val marked = if (interruptedFolders.add(owner.folder)) restored.keys.intersect(busy.ids) else emptySet()
+            val marked = if (resumes && interruptedFolders.add(owner.folder)) restored.keys.intersect(busy.ids) else emptySet()
             kills = if (marked.isEmpty()) 0 else busy.kills
             counted = false
             cutOff = marked.isNotEmpty()

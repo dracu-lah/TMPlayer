@@ -31,7 +31,7 @@ class DownloadResumeTest {
     /** The process ends and the app is opened again. */
     private suspend fun kill() {
         OfflineDownloads.resetForTest()
-        OfflineDownloads.restore(settings, database = "samedatabase")
+        OfflineDownloads.restore(settings, database = "samedatabase", resumes = true)
     }
 
     @Test fun `what was on its way is resumed, what the viewer paused is not`() = runBlocking {
@@ -112,7 +112,7 @@ class DownloadResumeTest {
         kill()
         assertEquals(listOf(1), OfflineDownloads.takeInterrupted())
         OfflineDownloads.newDatabase()
-        OfflineDownloads.restore(settings, database = "samedatabase")
+        OfflineDownloads.restore(settings, database = "samedatabase", resumes = true)
         assertEquals(emptyList<Int>(), OfflineDownloads.takeInterrupted())
     }
 
@@ -121,7 +121,7 @@ class DownloadResumeTest {
         note(1, OfflineDownloads.Stage.Running)
         write()
         OfflineDownloads.resetForTest()
-        OfflineDownloads.restore(settings, database = "newdatabase2")
+        OfflineDownloads.restore(settings, database = "newdatabase2", resumes = true)
         assertEquals(emptyList<Int>(), OfflineDownloads.takeInterrupted())
         assertEquals(DownloadBusy.NONE, settings.downloadBusyNow())
     }
@@ -131,6 +131,16 @@ class DownloadResumeTest {
         kill()
         assertEquals(setOf(1), OfflineDownloads.active.value.keys)
         assertEquals(emptyList<Int>(), OfflineDownloads.takeInterrupted())
+    }
+
+    @Test fun `a platform that resumes nothing marks nothing`() = runBlocking {
+        kill()
+        note(1, OfflineDownloads.Stage.Running)
+        write()
+        OfflineDownloads.resetForTest()
+        OfflineDownloads.restore(settings, database = "samedatabase")
+        assertEquals(setOf(1), OfflineDownloads.active.value.keys)
+        assertTrue(OfflineDownloads.active.value.values.none { it.interrupted })
     }
 
     @Test fun `garbage in the key reads as nothing`() {
