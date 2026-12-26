@@ -4122,6 +4122,8 @@
     "tv_channels": "Mostrar en la pantalla de inicio de la TV",
     "tv_channels_off": "Desactivado: TMPlayer no agrega filas a la pantalla de inicio",
     "tv_channels_on": "Filas con lo nuevo de tus chats destacados, en la pantalla de inicio",
+    "tv_episode_buttons": "Botones Anterior y Siguiente",
+    "tv_episode_buttons_detail": "En el reproductor. Si los desactivas, las teclas de siguiente y anterior del control y la reproducción automática siguen funcionando.",
     "typeface": "Tipografía",
     "typeface_detail": "Las letras de todas las pantallas",
     "typeface_serif": "Serif",

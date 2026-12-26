@@ -3246,6 +3246,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 fb.volumeLevelStart(volumeLevelNow())
             }
             scanThenJump = launch?.scanThenJump ?: runCatchingCancellable { settings.scanThenJumpNow() }.getOrDefault(false)
+            controls?.episodeButtonsShown = launch?.tvEpisodeButtons ?: runCatchingCancellable { settings.tvEpisodeButtonsNow() }.getOrDefault(true)
             nightModeOn = launch?.nightMode ?: runCatchingCancellable { settings.nightModeNow() }.getOrDefault(false)
             evenVolumeOn = launch?.evenVolume ?: runCatchingCancellable { settings.evenVolumeNow() }.getOrDefault(true)
             playerVolumePercent = launch?.playerVolume ?: runCatchingCancellable { settings.playerVolumeNow() }.getOrDefault(PlayerVolume.FULL)

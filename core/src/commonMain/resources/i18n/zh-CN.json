@@ -4122,6 +4122,8 @@
     "tv_channels": "在电视主屏幕上显示",
     "tv_channels_off": "关闭：TMPlayer 不会向主屏幕添加行",
     "tv_channels_on": "在主屏幕上以行的形式显示星标聊天里的新内容",
+    "tv_episode_buttons": "上一个和下一个按钮",
+    "tv_episode_buttons_detail": "显示在播放器中。关闭后，遥控器的下一个和上一个按键以及自动播放仍然有效。",
     "typeface": "字体",
     "typeface_detail": "所有界面使用的字体",
     "typeface_serif": "衬线",

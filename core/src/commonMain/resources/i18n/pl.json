@@ -4122,6 +4122,8 @@
     "tv_channels": "Pokazuj na ekranie głównym telewizora",
     "tv_channels_off": "Wyłączone: TMPlayer nie dodaje rzędów do ekranu głównego",
     "tv_channels_on": "Rzędy z nowościami z czatów z gwiazdką, na ekranie głównym",
+    "tv_episode_buttons": "Przyciski Poprzedni i Następny",
+    "tv_episode_buttons_detail": "W odtwarzaczu. Po wyłączeniu klawisze następny i poprzedni na pilocie oraz autoodtwarzanie nadal działają.",
     "typeface": "Krój pisma",
     "typeface_detail": "Litery, którymi składany jest każdy ekran",
     "typeface_serif": "Szeryfowy",

@@ -4122,6 +4122,8 @@
     "tv_channels": "Mostra nella schermata Home della TV",
     "tv_channels_off": "Disattivato: TMPlayer non aggiunge file alla schermata Home",
     "tv_channels_on": "File con le novità delle chat con la stella, nella schermata Home",
+    "tv_episode_buttons": "Pulsanti Precedente e Successivo",
+    "tv_episode_buttons_detail": "Nel player. Se disattivati, i tasti successivo e precedente del telecomando e la riproduzione automatica funzionano ancora.",
     "typeface": "Carattere",
     "typeface_detail": "Le lettere con cui è scritta ogni schermata",
     "typeface_serif": "Con grazie",

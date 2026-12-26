@@ -4122,6 +4122,8 @@
     "tv_channels": "Tampilkan di layar utama TV",
     "tv_channels_off": "Mati: TMPlayer tidak menambahkan baris ke layar utama",
     "tv_channels_on": "Baris berisi yang baru di chat berbintang, di layar utama",
+    "tv_episode_buttons": "Tombol Sebelumnya dan Berikutnya",
+    "tv_episode_buttons_detail": "Di pemutar. Saat mati, tombol berikutnya dan sebelumnya di remote serta putar otomatis tetap berfungsi.",
     "typeface": "Jenis huruf",
     "typeface_detail": "Huruf yang dipakai di setiap layar",
     "typeface_serif": "Serif",

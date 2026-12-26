@@ -48,7 +48,7 @@ button (Down from the scrub bar, then Left or Right) or a line of More (the row'
 | Subtitles on, off or the picker | CC | the row's Subtitles button |
 | Audio track | Audio | the row's Audio button |
 | Speed, and 2x while held | held Fast forward | the row's Speed button; More, Speed |
-| Previous and next video | Channel keys | the row's Previous and Next buttons, while there is one to go to |
+| Previous and next video | Channel keys | the row's Previous and Next buttons, while there is one to go to and Settings, Playback has not hidden them (then the Episodes button's list, for a series) |
 | A chapter, or a minute | Page keys | More, Next chapter and Previous chapter (a file with chapters); Left and Right otherwise |
 | Details | Info | More, Playback details |
 | Report a stutter | held Info | More, Report stutter |

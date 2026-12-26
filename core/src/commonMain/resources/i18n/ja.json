@@ -4122,6 +4122,8 @@
     "tv_channels": "テレビのホーム画面に表示",
     "tv_channels_off": "オフ: TMPlayer はホーム画面に行を追加しません",
     "tv_channels_on": "スター付きチャットの新着をホーム画面に行で表示",
+    "tv_episode_buttons": "前へ・次へボタン",
+    "tv_episode_buttons_detail": "プレーヤーに表示します。オフでも、リモコンの次へ・前へキーと自動再生は使えます。",
     "typeface": "書体",
     "typeface_detail": "すべての画面で使う文字",
     "typeface_serif": "明朝体",

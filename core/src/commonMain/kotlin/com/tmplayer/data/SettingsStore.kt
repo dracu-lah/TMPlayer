@@ -431,6 +431,9 @@ private val ENGINE_DEVICE_PICK = stringPreferencesKey("engine_device_pick")
 private val LAG_QUIET = stringPreferencesKey("lag_quiet")
 private val FRAME_RATE_MATCHING = booleanPreferencesKey("frame_rate_matching")
 private val SCAN_THEN_JUMP = booleanPreferencesKey("scan_then_jump")
+
+// A television's player row: the Previous and Next buttons, hidden for a viewer who presses them by mistake.
+private val TV_EPISODE_BUTTONS = booleanPreferencesKey("tv_episode_buttons")
 private val TUNNELED_PLAYBACK = stringPreferencesKey("tunneled_playback")
 // HDR tone mapping and Video range (HX114): this device's screen, so never in a backup.
 private val PICTURE_TONE_MAPPING = stringPreferencesKey("picture_tone_mapping")
@@ -707,6 +710,7 @@ class PlayerLaunchPrefs internal constructor(
     val volumeWarning: Boolean,
     val volumeWarningSeen: Boolean,
     val scanThenJump: Boolean,
+    val tvEpisodeButtons: Boolean,
     val nightMode: Boolean,
     val evenVolume: Boolean,
     val playerVolume: Int,
@@ -836,6 +840,7 @@ class PlayerLaunchPrefs internal constructor(
                 volumeWarning = prefs[VOLUME_WARNING] ?: true,
                 volumeWarningSeen = hints.count(HintIds.VOLUME_WARNING) >= 1,
                 scanThenJump = prefs[SCAN_THEN_JUMP] ?: false,
+                tvEpisodeButtons = prefs[TV_EPISODE_BUTTONS] ?: true,
                 nightMode = prefs[NIGHT_MODE] ?: false,
                 evenVolume = prefs[EVEN_VOLUME] ?: SettingsDefaults.evenVolume,
                 playerVolume = com.tmplayer.player.PlayerVolume.sanitise(prefs[PLAYER_VOLUME]),
@@ -3678,6 +3683,19 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     suspend fun setScanThenJump(value: Boolean) {
         prefs.edit { it[SCAN_THEN_JUMP] = value }
+    }
+
+    /**
+     * Previous and Next on a television's player row, shown unless turned off. The remote's next and
+     * previous keys and autoplay next do not depend on it.
+     */
+    val tvEpisodeButtons: Flow<Boolean> = read { it[TV_EPISODE_BUTTONS] ?: true }
+
+    /** Read before the player is built, like [scanThenJumpNow]. */
+    suspend fun tvEpisodeButtonsNow(): Boolean = playerLaunchPrefs().tvEpisodeButtons
+
+    suspend fun setTvEpisodeButtons(value: Boolean) {
+        prefs.edit { it[TV_EPISODE_BUTTONS] = value }
     }
 
     suspend fun setFrameRateMatching(value: Boolean) {

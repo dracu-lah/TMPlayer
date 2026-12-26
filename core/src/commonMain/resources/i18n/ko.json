@@ -4122,6 +4122,8 @@
     "tv_channels": "TV 홈 화면에 표시",
     "tv_channels_off": "끔: TMPlayer가 홈 화면에 행을 추가하지 않음",
     "tv_channels_on": "별표한 채팅의 새 영상을 홈 화면에 행으로 표시",
+    "tv_episode_buttons": "이전 및 다음 버튼",
+    "tv_episode_buttons_detail": "플레이어에 표시합니다. 꺼도 리모컨의 다음/이전 키와 자동 재생은 작동합니다.",
     "typeface": "글꼴",
     "typeface_detail": "모든 화면에 쓰이는 글자 모양",
     "typeface_serif": "세리프",

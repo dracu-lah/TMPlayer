@@ -4122,6 +4122,8 @@
     "tv_channels": "Hiện trên màn hình chính của TV",
     "tv_channels_off": "Tắt: TMPlayer không thêm hàng nào vào màn hình chính",
     "tv_channels_on": "Các hàng nội dung mới trong cuộc trò chuyện gắn sao, trên màn hình chính",
+    "tv_episode_buttons": "Nút Trước và Tiếp theo",
+    "tv_episode_buttons_detail": "Trong trình phát. Khi tắt, phím tiếp theo và trước đó trên điều khiển cùng tự động phát vẫn hoạt động.",
     "typeface": "Phông chữ",
     "typeface_detail": "Kiểu chữ dùng trên mọi màn hình",
     "typeface_serif": "Có chân",
