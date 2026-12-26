@@ -311,6 +311,9 @@ class MpvPlaybackEngine internal constructor(
     /** What the open video did, logged once when it closes. */
     private val meter = PlaybackMeter()
 
+    /** Its `Wait:` lines and its end line. */
+    private val videoEnd = DesktopVideoEnd { Logger.i(com.tmplayer.player.VideoRun.LOG_TAG, it) }
+
     val player: MpvMediampPlayer
 
     private val handle: MPVHandle get() = player.impl as MPVHandle
@@ -467,6 +470,7 @@ class MpvPlaybackEngine internal constructor(
             card = com.tmplayer.desktop.os.RenderCheck.card,
             displayHz = com.tmplayer.desktop.os.RenderCheck.displayHz(),
         )
+        videoEnd.sample(MpvProps(handle), _state.value.playing) { stillOpen(gen) }
         meter.sample(MpvProps(handle), _state.value.playing, handle.bool("paused-for-cache") == true, seen) { stillOpen(gen) }
     }
 
@@ -490,6 +494,7 @@ class MpvPlaybackEngine internal constructor(
 
     private fun logPlayback() {
         val _ = runCatching { meter.take()?.let { Logger.i(TAG, it) } }
+        val _ = runCatching { videoEnd.end() }
     }
 
     private fun poll(tick: Int) {
@@ -734,6 +739,7 @@ class MpvPlaybackEngine internal constructor(
         )
         // After the state says nothing is open, so the poll cannot feed the old video back in.
         logPlayback()
+        videoEnd.opened()
         _tracks.value = emptyList()
         // Track ids start again with each file, so the last file's ASS margins are settled again.
         assMarginsTrack = ASS_UNSETTLED
@@ -816,6 +822,7 @@ class MpvPlaybackEngine internal constructor(
         val failed = failedFrom(code, lines, failedFormat())
         val known = lines.videoCodec != null || lines.audioCodec != null
         val error = if (code != null) MpvErrors.describe(message, kind, known) else otherwise ?: MpvErrors.describe(message, kind)
+        videoEnd.failed(code?.toString(), lines.videoCodec, com.tmplayer.i18n.L.messages.keyOf(error)) { gen == openGen }
         _state.update { it.copy(error = error, failedFormat = failed.line, failedDetails = failed.block) }
     }
 

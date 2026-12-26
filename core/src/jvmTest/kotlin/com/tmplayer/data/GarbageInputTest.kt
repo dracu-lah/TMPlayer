@@ -252,6 +252,22 @@ class GarbageInputTest {
     }
 
     @Test
+    fun videoEndReadersNeverThrow() {
+        repeat(500) {
+            val text = randomText()
+            val bytes = random.nextBytes(random.nextInt(0, 300))
+            survive("VideoRun.headWord", bytes.size) { com.tmplayer.player.VideoRun.headWord(bytes) }
+            survive("VideoRun.facts", text) {
+                val run = com.tmplayer.player.VideoRun(0)
+                run.facts(mapOf("fmt.size" to text, "fmt.codecs" to text, "fmt.fps" to text, "dec.name" to text))
+                run.ending = com.tmplayer.player.VideoRun.endingOf(text)
+                run.end(1_000)
+            }
+        }
+        assertNoFailures()
+    }
+
+    @Test
     fun startFailuresNeverThrow() {
         for (text in texts) {
             survive("StartFailures", text) {

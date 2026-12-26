@@ -98,7 +98,7 @@ object PlaybackTest {
             StutterCause.RENDER_OR_SYNC -> Verdict.RENDER
             StutterCause.THERMAL -> Verdict.THERMAL
             StutterCause.MEMORY -> Verdict.MEMORY
-            StutterCause.NETWORK_BOUND, StutterCause.UNKNOWN -> Verdict.UNCLEAR
+            StutterCause.NETWORK_BOUND, StutterCause.NONE, StutterCause.UNKNOWN -> Verdict.UNCLEAR
         }
     }
 

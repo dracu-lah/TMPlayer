@@ -1585,6 +1585,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
         decoderPlan = null
         beyondDevice = true
+        traceRecorder.failed(com.tmplayer.player.EndFailure.TooLarge)
         showError(L.playerErrorUhd(nominalLines(format.width, format.height).toString()), retryable = false)
         return true
     }
@@ -1936,8 +1937,27 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
     }
 
+    /** What the end line and a `Wait:` line need that only this screen knows. No name goes in. */
+    private fun describeVideo(video: com.tmplayer.player.VideoRun) {
+        video.line = when {
+            com.tmplayer.data.OpeningStall.reason(Td.link.value) == com.tmplayer.data.OpeningStall.Reason.NoLine -> com.tmplayer.player.LineState.Down
+            video.waitingSince?.let { arrival.lastProgressAtMs > it } == true -> com.tmplayer.player.LineState.Arriving
+            video.waitingSince != null -> com.tmplayer.player.LineState.Silent
+            else -> video.line
+        }
+        video.rateBps = com.tmplayer.player.LineSpeed.recent()
+        if (fileSizeBytes > 0) {
+            video.sizeBytes = fileSizeBytes
+            if (durationSec > 0) video.needBps = fileSizeBytes / durationSec
+        }
+        video.parts = if (joinedSource != null) pieces.size.takeIf { it > 0 } else video.parts ?: 1
+        video.head = com.tmplayer.player.TdReadCounters.headOf(fileId) ?: video.head
+        video.ending = com.tmplayer.player.VideoRun.endingOf(mediaFileName)
+    }
+
     /** Logs press (or open) to first frame once per video, for the device pass to compare. */
     private fun logFirstFrame() {
+        traceRecorder.frameShown()
         if (openedAt == 0L) return
         val now = SystemClock.elapsedRealtime()
         val fromPress = if (pressedAt > 0) "press to first frame ${now - pressedAt} ms, " else ""
@@ -2269,6 +2289,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     /** Playback has been ready once, so the resume offer has a picture to sit over. */
     private var firstFrameReady = false
+
+    /** Waiting now in the middle of play, not for a seek: a rebuffer once it ends. */
+    private var rebufferMarked = false
 
     /** The first video frame of this video is on the screen ([Player.Listener.onRenderedFirstFrame]). */
     private var pictureShown = false
@@ -2906,6 +2929,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         playerVolumeHinted = false
         pressedAt = from.getLongExtra(EXTRA_PRESSED_AT, 0L)
         openedAt = SystemClock.elapsedRealtime()
+        traceRecorder.describe = ::describeVideo
+        traceRecorder.video("${from.getLongExtra(EXTRA_CHAT_ID, 0)}/${from.getLongExtra(EXTRA_MESSAGE_ID, 0)}/$fileId")
         startStages.set(0)
         openedGate.complete(Unit)
         openedGate = CompletableDeferred()
@@ -6961,6 +6986,14 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
         override fun onPlaybackStateChanged(state: Int) {
             noteWaitingForPicture()
+            val waiting = state == Player.STATE_BUFFERING
+            if (!waiting && firstFrameReady && rebufferMarked) traceRecorder.rebuffered()
+            rebufferMarked = waiting && firstFrameReady && seekStartedAt == 0L
+            traceRecorder.buffering(waiting, player?.let { it.bufferedPosition - it.currentPosition })
+            if (state == Player.STATE_READY) traceRecorder.ready()
+            // libVLC does not say when its picture is up: ready is as near as it gets.
+            if (state == Player.STATE_READY && sideEngine != null) traceRecorder.frameShown()
+            if (state == Player.STATE_ENDED) traceRecorder.finished()
             // Waiting for the stream between two samples is not slow decoding (HX37).
             if (state == Player.STATE_BUFFERING) watch.interrupted()
             if (state == Player.STATE_IDLE) loadGate?.stallGate?.clear()
@@ -7073,6 +7106,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             }
             if (!watch.done) watch.reset()
             remedies.seeked()
+            traceRecorder.seeked()
             lagWatch.seeked(SystemClock.elapsedRealtime())
             seekStartedAt = SystemClock.elapsedRealtime()
             // The wait that follows is the seek's, and each seek of a burst starts its count again.
@@ -7102,6 +7136,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             decoderPlan = DecoderSwitch.planFor(player, error)
             // The failed decoder's own words, before any hop rebuilds the player (TMP-8H4B).
             val _ = runCatching { traceRecorder.noteFacts(SessionFacts.decoderError(error)) }
+            val _ = runCatching { traceRecorder.failed(endFailureOf(error)) }
             lastPlaybackError = error
             formatErrorPending = error
             // Refused as signed out: no retry or new id helps, and the sign in comes next (HX23).
@@ -7187,6 +7222,27 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             if (recoverFrom(error)) return
             if (resourceAgain(error)) return
             showError(friendlyError(error), retryable = !isHopeless(error))
+        }
+    }
+
+    /** [error] as the end line's word for it ([com.tmplayer.player.VideoRun]). */
+    private fun endFailureOf(error: PlaybackException): com.tmplayer.player.EndFailure {
+        val causes = generateSequence<Throwable>(error) { it.cause }.take(MAX_CAUSE_HOPS)
+        return when {
+            causes.any { it is com.tmplayer.player.LineDownException } -> com.tmplayer.player.EndFailure.LineDown
+            EngineFailures.isReadPastEnd(error) ->
+                if (piecesIncomplete) com.tmplayer.player.EndFailure.PartMissing else com.tmplayer.player.EndFailure.Malformed
+            AheadFirstLoadControl.isStuckAtCeiling(error) -> com.tmplayer.player.EndFailure.Memory
+            EngineFailures.isStuckPlaying(error) ->
+                if (TdReadCounters.waitedWithin(stallMarkMs, SystemClock.elapsedRealtime()) * 2 >= SystemClock.elapsedRealtime() - stallMarkMs) {
+                    com.tmplayer.player.EndFailure.Starved
+                } else {
+                    com.tmplayer.player.EndFailure.Stuck
+                }
+            error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED -> com.tmplayer.player.EndFailure.NoExtractor
+            error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED -> com.tmplayer.player.EndFailure.Malformed
+            error.errorCodeName.contains("DECOD") -> com.tmplayer.player.EndFailure.Decoder
+            else -> com.tmplayer.player.EndFailure.Other
         }
     }
 
@@ -8119,6 +8175,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val chat = chatTitle
         if (!loneZip) com.tmplayer.App.backgroundScope.launch { val _ = runCatchingCancellable { com.tmplayer.data.PieceAlerts.notePlayed(store, all, chat) }.logFailure("PlayerActivity", "notePlayed") }
         if (playable.isEmpty()) {
+            if (notice != null) traceRecorder.failed(com.tmplayer.player.EndFailure.PartMissing)
             showError(notice ?: L.playerNothingToPlay, retryable = false)
             return false
         }
@@ -8170,17 +8227,22 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // set's volumes each carry their own headers, so its video plays up to the first one missing.
             val volumes = com.tmplayer.data.ArchiveWindows.isRarVolume(all.first().fileName)
             if (notice != null && !volumes) {
+                traceRecorder.failed(com.tmplayer.player.EndFailure.PartMissing)
                 showError(notice, retryable = true)
                 return false
             }
             val windows = when (val result = archiveWindows(client, sources, volumes, quietEndMissing = !extended && !volumes)) {
-                is ArchiveResult.Failed -> return false
+                is ArchiveResult.Failed -> {
+                    traceRecorder.failed(com.tmplayer.player.EndFailure.ArchivePacked)
+                    return false
+                }
                 is ArchiveResult.EndMissing -> {
                     // The end of a ZIP set is in its last piece, and the numbers ran on without a gap:
                     // look in the chat for pieces above the highest before saying it is not there.
                     val before = pieces.size
                     findPieces(client, fresh = true)
                     if (pieces.size > before) return prepareJoined(client, extended = true)
+                    traceRecorder.failed(com.tmplayer.player.EndFailure.PartMissing)
                     showError(result.reason, retryable = true)
                     return false
                 }
@@ -8198,6 +8260,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private suspend fun sniffedArchive(client: TdlClient, sources: List<Pair<android.net.Uri, Long>>, nameIsArchive: Boolean): Boolean {
         val head = com.tmplayer.data.ArchiveSniff.headOf(joinedReader(client, sources)) ?: ByteArray(0)
         val archived = com.tmplayer.data.ArchiveSniff.archiveOrRaw(nameIsArchive, head)
+        com.tmplayer.player.VideoRun.headWord(head)?.let { com.tmplayer.player.TdReadCounters.head(fileId, it) }
         Log.i("Archive", "sniff: ${com.tmplayer.data.ArchiveSniff.kind(head) ?: if (com.tmplayer.data.ArchiveSniff.videoHead(head)) "video" else "none"}, archive path: $archived")
         return archived
     }
@@ -12721,6 +12784,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
         statusTitle.text = L.playerCantPlay
         statusText.text = message
+        traceRecorder.shown(com.tmplayer.i18n.L.messages.keyOf(message) ?: "other")
         showFailedFormat()
 
         // One attempt button, not two: the app works out whether it means a plain retry or a
@@ -13232,6 +13296,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         hideFailureActions()
         slowStartUp = true
         starvedSheetUp = starved
+        traceRecorder.shown(if (starved) "playerStalledStarved" else if (stalledMidPlay) "playerStalledMidTitle" else "playerStalledTitle")
         layOutSheetForThisScreen()
         statusName?.apply {
             text = mediaTitle
@@ -13467,6 +13532,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     override fun onStop() {
         super.onStop()
         stoppedAtMs = System.currentTimeMillis()
+        // Leaving for good: written now, as a process the system ends never reaches onDestroy.
+        if (isFinishing) traceRecorder.endVideo()
         steadyRate()
         controls?.cancelLiveScrub()
         // A pull left half way by a screen going off or a call over it: back in place.
@@ -13543,6 +13610,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         mediaSession = null
         // The player first and the view after it, so the main thread waits on neither (HX35).
         letGoOfPlayer(returnToPool = true)
+        val _ = runCatching { traceRecorder.endVideo() }
         touchSurface = null
         // Only once the player, and the reads it had waiting, are gone: a read that asked TDLib
         // again after [stopDownload] would otherwise have asked for the rest of the film unbounded,

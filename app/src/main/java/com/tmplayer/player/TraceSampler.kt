@@ -18,6 +18,10 @@ data class TraceReadings(
     val thermal: Int = TraceSample.UNKNOWN,
     val memoryLevel: Int = 0,
     val engine: String = "exoplayer",
+    /** Waits during play since the last tick. */
+    val rebuffers: Int = 0,
+    /** The line's last measured speed, bytes a second, or 0 when not known. */
+    val lineBps: Long = 0L,
 )
 
 /**
@@ -55,6 +59,8 @@ class TraceSampler {
             memoryLevel = r.memoryLevel,
             thermal = r.thermal,
             engine = r.engine,
+            rebuffers = r.rebuffers,
+            tdSpeedBps = r.lineBps,
         ).clamped()
     }
 
@@ -83,16 +89,4 @@ object TraceCadence {
     fun isTesterBuild(buildType: String, versionName: String): Boolean =
         buildType == "preview" || buildType == "debug" || buildType == "promo" ||
             versionName.contains("-beta", ignoreCase = true) || versionName.endsWith("-test")
-}
-
-/** Which of Android's decoders run on the CPU, by name. */
-object DecoderNames {
-
-    /** The names a software decoder goes by: Google's reference codecs, the FFmpeg extension, libvpx and libdav1d. */
-    fun isSoftware(name: String): Boolean {
-        val n = name.lowercase()
-        if (n.isEmpty()) return false
-        return n.startsWith("c2.android.") || n.startsWith("omx.google.") || n.contains("ffmpeg") ||
-            n.contains("libvpx") || n.contains("dav1d") || n.startsWith("c2.ffmpeg") || n.contains(".sw.")
-    }
 }

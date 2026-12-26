@@ -79,6 +79,21 @@ object TdReadCounters {
     /** The milliseconds waited so far in total, for a reader that takes differences ([PlaybackStatsText]). */
     fun totalWaitedMs(): Long = waitedTotal.get()
 
+    private val heads = LinkedHashMap<Int, String>()
+
+    /** What [fileId]'s first bytes are, as one word ([VideoRun.headWord]), for "nothing could read it". */
+    @Synchronized
+    fun head(fileId: Int, word: String) {
+        heads.remove(fileId)
+        heads[fileId] = word
+        while (heads.size > MAX_HEADS) heads.remove(heads.keys.first())
+    }
+
+    @Synchronized
+    fun headOf(fileId: Int): String? = heads[fileId]
+
+    private const val MAX_HEADS = 8
+
     /** The source was opened: the first time, a reopen after a close, or a seek. */
     fun opened() {
         opened.incrementAndGet()
