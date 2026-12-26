@@ -6,6 +6,7 @@ import androidx.media3.common.Format
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DecoderCounters
 import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
@@ -40,6 +41,7 @@ object RemedyFacts {
         val waiting = counters != null && pictureExpected && exo.playbackState == Player.STATE_BUFFERING &&
             exo.playWhenReady && exo.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE &&
             enoughBuffered(exo, enoughUs / 1000)
+        val software = DecoderSwitch.softwareVideoChosen(exo)
         return RemedyRunner.Sample(
             nowMs = nowMs,
             ready = exo.playbackState == Player.STATE_READY,
@@ -53,14 +55,23 @@ object RemedyFacts {
             audioPlaying = playing && tracks.isTypeSelected(C.TRACK_TYPE_AUDIO),
             pictureExpected = pictureExpected,
             hidden = hidden,
-            software = DecoderSwitch.softwareVideoChosen(exo),
+            software = software,
             framesCounted = counters != null,
             waitingForPicture = waiting,
-            decoded = counters?.let {
-                it.renderedOutputBufferCount.toLong() + it.droppedBufferCount + it.skippedOutputBufferCount + it.skippedInputBufferCount
-            } ?: 0L,
+            decoded = counters?.let { decoded(it, software) } ?: 0L,
         )
     }
+
+    /**
+     * Everything the video decoder has taken or given ([RemedyRunner.Sample.decoded]). The app's
+     * software decoder keeps its skipped pre-roll count to itself until the first real frame, so
+     * input going in is its only sign of work while it catches up. A device decoder that takes
+     * input and gives nothing is the silent one, so its input does not count.
+     */
+    internal fun decoded(counters: DecoderCounters, software: Boolean): Long =
+        counters.renderedOutputBufferCount.toLong() + counters.droppedBufferCount +
+            counters.skippedOutputBufferCount + counters.skippedInputBufferCount +
+            if (software) counters.queuedInputBufferCount else 0
 
     /** [ms] is buffered ahead, or everything up to the end of the video is. */
     private fun enoughBuffered(exo: ExoPlayer, ms: Long): Boolean {

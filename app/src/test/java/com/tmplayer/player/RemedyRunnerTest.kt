@@ -75,6 +75,8 @@ class RemedyRunnerTest {
         var decoding = false
         var decoded = 0L
         var casting = false
+        /** False with the video track off (background sound). */
+        var pictureExpected = true
         var positionMs = 0L
         var rendered = 0L
         var otherDecoder = true
@@ -122,7 +124,7 @@ class RemedyRunnerTest {
                 dropped = 0,
                 skipped = 0,
                 audioPlaying = playing && ready && soundPlays,
-                pictureExpected = true,
+                pictureExpected = pictureExpected,
                 hidden = hidden,
                 software = false,
                 framesCounted = framesCounted,
@@ -507,6 +509,52 @@ class RemedyRunnerTest {
         play()
         clock.advance(60_000)
         assertTrue(player.reopened.isEmpty())
+    }
+
+    /** Background sound: the video track is off, then back. */
+    private fun background(hidden: Boolean) {
+        player.hidden = hidden
+        player.pictureExpected = !hidden
+    }
+
+    @Test
+    fun aSilentDecoderIsStillLeftAfterBackgroundSound() {
+        openSilent()
+        background(true)
+        clock.advance(20_000)
+        assertTrue(player.reopened.isEmpty())
+        background(false)
+        stall()
+        clock.advance(heldUp)
+        assertEquals(1, player.reopened.size)
+    }
+
+    @Test
+    fun aNormalReturnFromBackgroundSoundRaisesNothing() {
+        openSilent()
+        background(true)
+        clock.advance(20_000)
+        background(false)
+        player.frames = true
+        player.buffering = false
+        runner.waitingChanged(false)
+        play()
+        clock.advance(60_000)
+        assertTrue(player.reopened.isEmpty())
+        assertTrue(player.sheets.isEmpty())
+    }
+
+    @Test
+    fun aVideoThatAlreadyPlayedIsNotCalledUnplayableAfterASeek() {
+        open()
+        clock.advance(5_000)
+        runner.seeked()
+        player.frames = false
+        stall()
+        clock.advance(heldUp + FirstFrameWatch.AFTER_SEEK_MS)
+        stall()
+        clock.advance(heldUp + RemedyLadder.PROBATION_MS)
+        assertEquals(listOf(com.tmplayer.i18n.L.playerRemedyPictureStopped), player.sheets)
     }
 
     @Test

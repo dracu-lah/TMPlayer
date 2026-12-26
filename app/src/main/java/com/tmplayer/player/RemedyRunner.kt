@@ -186,6 +186,9 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
     private val frozenWatch = FrozenOutputWatch()
     private var pictureSeen = false
 
+    /** A picture was drawn at some point in this video, on whatever path. */
+    private var everSeen = false
+
     /** The wait for a frame after a seek on a video whose picture was seen; armed by [seeked]. */
     private val seekWatch = FirstFrameWatch()
     private var seekArmed = false
@@ -242,6 +245,7 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
         codecErrors = 0
         viewerStepTaken = false
         pendingHop = null
+        everSeen = false
         playing = false
         waiting = false
         rearm()
@@ -317,6 +321,7 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
         ladder?.firstFrame()
         firstFrameWatch.firstFrame()
         seekArmed = false
+        everSeen = true
         if (!pictureSeen) {
             pictureSeen = true
             frozenWatch.arm()
@@ -533,11 +538,11 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
         // A frame after a seek was drawn, or the player got on without one.
         if (s.ready) seekArmed = false
         val blind = firstFrameWatch.sample(
-            now, s.ready, s.audioPlaying, s.buffering, false, s.software, s.hidden, !s.pictureExpected, s.waitingForPicture, s.decoded,
+            now, s.ready, s.audioPlaying, s.buffering, false, s.software, s.hidden, !s.pictureExpected && !s.hidden, s.waitingForPicture, s.decoded,
         )
         val stuck = seekArmed && seekWatch.sample(
             now, ready = false, audioPlaying = false, buffering = s.buffering, hidden = s.hidden,
-            coverArt = !s.pictureExpected, heldUp = s.waitingForPicture, decoded = s.decoded,
+            coverArt = !s.pictureExpected && !s.hidden, heldUp = s.waitingForPicture, decoded = s.decoded,
         )
         if (blind || stuck) {
             heldUpEvidence = s.waitingForPicture
@@ -726,7 +731,8 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
         if (error != null || evidence.fromViewer) return
         host.sheet(
             when {
-                evidence != RemedyEvidence.NoFirstFrame -> L.playerRemedyPictureStopped
+                // After a picture was drawn the format is not what this device cannot play.
+                evidence != RemedyEvidence.NoFirstFrame || (heldUpEvidence && everSeen) -> L.playerRemedyPictureStopped
                 // "Only the sound" would be wrong where nothing played.
                 heldUpEvidence -> L.playerErrorFormat
                 else -> L.playerRemedyNoPicture

@@ -6654,6 +6654,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val exo = playing ?: return
         videoBackAskedAt = SystemClock.elapsedRealtime()
         exo.trackSelectionParameters = BackgroundPlayback.withVideo(exo.trackSelectionParameters)
+        // The watch's tick stopped out of sight, and a player that never drew may change no state.
+        noteWaitingForPicture()
     }
 
     /**

@@ -106,6 +106,14 @@ class RemedyFactsTest {
     }
 
     @Test
+    fun theSoftwareDecodersInputCountsAsWork() {
+        // FFmpeg keeps its skipped pre-roll count to itself until the first real frame, so input is all that moves.
+        val catchingUp = DecoderCounters().apply { queuedInputBufferCount = 120 }
+        assertEquals(120L, RemedyFacts.decoded(catchingUp, software = true))
+        assertEquals("a silent device decoder takes input too", 0L, RemedyFacts.decoded(catchingUp, software = false))
+    }
+
+    @Test
     fun decodedSumsWhatTheDecoderTookAndGave() {
         counters = DecoderCounters().apply {
             renderedOutputBufferCount = 3
