@@ -177,13 +177,16 @@ fun LandscapeMark(
         val capped = remember(density) { Density(density.density, density.fontScale.coerceAtMost(BADGE_MAX_FONT_SCALE)) }
         // On a short card at large text two lines of name would run into the top edge: one then.
         val twoLines = with(capped) { MaterialTheme.typography.titleSmall.lineHeight.toDp() * 2 }
-        val lines = if (twoLines > cardH - bottomInset - CardSize.WideMarkInset - MARK_TOP_ROOM) 1 else 2
+        val room = cardH - bottomInset - CardSize.WideMarkInset - MARK_TOP_ROOM
+        val lines = if (twoLines > room) 1 else 2
+        // Where even one line fills that room, the name stands a little lower instead of higher up the card.
+        val foot = if (twoLines / 2 >= room) CardSize.WideMarkInset - MARK_TIGHT else CardSize.WideMarkInset
         CompositionLocalProvider(LocalDensity provides capped) {
             Box(
                 Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .padding(start = CardSize.WideMarkInset, end = CardSize.WideMarkInset, bottom = CardSize.WideMarkInset + bottomInset),
+                    .padding(start = CardSize.WideMarkInset, end = CardSize.WideMarkInset, bottom = foot + bottomInset),
                 contentAlignment = Alignment.BottomStart,
             ) {
                 if (logo != null) {
@@ -217,6 +220,7 @@ fun LandscapeMark(
 
 /** The least a [LandscapeMark]'s name keeps clear of its card's top edge. */
 private val MARK_TOP_ROOM = 6.dp
+private val MARK_TIGHT = 4.dp
 
 /** Which art step a [WideTitleCard] shows: online backdrop/still > video frame > designed cover. */
 enum class WideCardArtStep { Backdrop, Frame, Cover }

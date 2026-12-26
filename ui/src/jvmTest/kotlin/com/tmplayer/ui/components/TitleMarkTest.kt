@@ -27,7 +27,15 @@ class TitleMarkTest {
         for (box in MarkBox.entries) {
             val sizes = names.map { TitleMarkRules.size(it, box).value }
             assertEquals(sizes.sortedDescending(), sizes)
-            assertEquals(4, sizes.toSet().size)
+            // A card has three: its longest names stop at the television's floor.
+            assertEquals(if (box == MarkBox.Card) 3 else 4, sizes.toSet().size)
+        }
+    }
+
+    @Test
+    fun `no name on a card is set under the television's smallest size`() {
+        for (length in listOf(4, 20, 40, 120)) {
+            assertTrue(TitleMarkRules.size("x".repeat(length), MarkBox.Card).value >= 14f)
         }
     }
 
