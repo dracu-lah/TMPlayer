@@ -1611,9 +1611,9 @@ object Td {
         }
     }
 
-    /** Whether any stream or header read brought bytes during the last sample. */
+    /** Whether the playing video or its header reads got bytes during the last sample. */
     private fun streamsArriving(): Boolean =
-        StreamPulse.flowing(System.currentTimeMillis(), Accounts.stamp, OpeningStall.ARRIVING_SAMPLE_MS)
+        StreamPulse.playedFlowing(System.currentTimeMillis(), Accounts.stamp, OpeningStall.ARRIVING_SAMPLE_MS)
 
     /**
      * Whether [fileId]'s download brings bytes over [OpeningStall.ARRIVING_SAMPLE_MS], logged with
@@ -1751,12 +1751,11 @@ object Td {
     fun reopenConnections(reason: String) {
         val td = current ?: return
         if (_auth.value !is AuthState.Ready) return
-        if (streamsArriving()) {
-            Logger.i(TAG, "not reopening connections ($reason): a video's bytes still arrive")
-            return
+        val ran = OpeningStall.reopenUnlessPlaying(System.currentTimeMillis(), Accounts.stamp) {
+            Logger.i(TAG, "reopening connections: $reason")
+            val _ = scope.launch { tellNetworkType(td, force = true) }
         }
-        Logger.i(TAG, "reopening connections: $reason")
-        scope.launch { tellNetworkType(td, force = true) }
+        if (!ran) Logger.i(TAG, "not reopening connections ($reason): a video's bytes still arrive")
     }
 
     private var lastWakeAtMs = 0L

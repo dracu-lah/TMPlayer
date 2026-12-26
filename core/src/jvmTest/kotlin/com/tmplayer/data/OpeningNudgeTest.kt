@@ -2,6 +2,8 @@ package com.tmplayer.data
 
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** A stalled video reopens Telegram's connections only on a silent line (N6 finding 3). */
@@ -21,6 +23,20 @@ class OpeningNudgeTest {
     @Test
     fun `a header read or another stream moving keeps the connections`() {
         assertEquals(listOf("drop"), nudge(file = false, others = true))
+    }
+
+    @Test
+    fun `only the video's own bytes keep the connections, never a download's`() {
+        StreamPulse.resetForTest()
+        val owner = AccountStamp(1, "a")
+        var reopened = 0
+        StreamPulse.note(100_000, owner)
+        assertTrue(OpeningStall.reopenUnlessPlaying(100_100, owner) { reopened++ })
+        StreamPulse.notePlayed(100_200, owner)
+        assertFalse(OpeningStall.reopenUnlessPlaying(100_300, owner) { reopened++ })
+        assertTrue(OpeningStall.reopenUnlessPlaying(100_200 + OpeningStall.ARRIVING_SAMPLE_MS + 1, owner) { reopened++ })
+        assertEquals(2, reopened)
+        StreamPulse.resetForTest()
     }
 
     @Test

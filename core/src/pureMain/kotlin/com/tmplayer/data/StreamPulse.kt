@@ -17,9 +17,24 @@ object StreamPulse {
         if (nowMs > 0) lastBytesAtMs = lastBytesAtMs + (owner to nowMs)
     }
 
+    @kotlin.concurrent.Volatile
+    private var lastPlayedAtMs: Map<AccountStamp, Long> = emptyMap()
+
+    /** [note] for bytes of the video being opened or played, never a download's. */
+    fun notePlayed(nowMs: Long, owner: AccountStamp) {
+        note(nowMs, owner)
+        if (nowMs > 0) lastPlayedAtMs = lastPlayedAtMs + (owner to nowMs)
+    }
+
+    /** [flowing], counting only what [notePlayed] saw. */
+    fun playedFlowing(nowMs: Long, owner: AccountStamp, windowMs: Long): Boolean =
+        within(lastPlayedAtMs[owner] ?: 0L, nowMs, windowMs)
+
     /** Whether bytes arrived for [owner] within [windowMs] before [nowMs]; garbage times give false. */
-    fun flowing(nowMs: Long, owner: AccountStamp, windowMs: Long = STREAM_ALIVE_MS): Boolean {
-        val last = lastBytesAtMs[owner] ?: 0L
+    fun flowing(nowMs: Long, owner: AccountStamp, windowMs: Long = STREAM_ALIVE_MS): Boolean =
+        within(lastBytesAtMs[owner] ?: 0L, nowMs, windowMs)
+
+    private fun within(last: Long, nowMs: Long, windowMs: Long): Boolean {
         if (last <= 0L || nowMs <= 0L || windowMs <= 0L) return false
         val age = nowMs - last
         return age in 0..windowMs
@@ -27,6 +42,7 @@ object StreamPulse {
 
     internal fun resetForTest() {
         lastBytesAtMs = emptyMap()
+        lastPlayedAtMs = emptyMap()
     }
 }
 

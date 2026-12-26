@@ -1,6 +1,8 @@
 package com.tmplayer.player
 
 import com.tmplayer.data.ArchiveWindows
+import com.tmplayer.data.OfflineDownloads
+import com.tmplayer.data.Priorities
 import com.tmplayer.data.RarFixtures
 import com.tmplayer.data.ZipSource
 import dev.g000sha256.tdl.dto.File as TdFile
@@ -10,8 +12,11 @@ import dev.g000sha256.tdl.dto.UpdateFile
 import java.io.File
 import java.io.RandomAccessFile
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.coroutines.CoroutineContext
 import kotlin.random.Random
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
@@ -36,7 +41,7 @@ class ArchiveHeadReaderTest {
         dir.deleteRecursively()
     }
 
-    private data class Ask(val id: Int, val offset: Long, val limit: Long)
+    private data class Ask(val id: Int, val offset: Long, val limit: Long, val priority: Int = Priorities.PLAYBACK)
 
     /** Each file's [contents]; an ask brings its bytes [delayPolls] looks later, or never. */
     private class FakeTd(val dir: File, val contents: Map<Int, ByteArray>) : TdFileCalls {
@@ -94,7 +99,7 @@ class ArchiveHeadReaderTest {
 
         override suspend fun downloadFile(fileId: Int, priority: Int, offset: Long, limit: Long, synchronous: Boolean): TdCallResult<TdFile> {
             synchronized(this) {
-                asks += Ask(fileId, offset, limit)
+                asks += Ask(fileId, offset, limit, priority)
                 if (refuse) return TdCallResult.Failure(429, "Too Many Requests: retry after 30")
                 running += fileId
                 mostAtOnce = maxOf(mostAtOnce, running.size)
@@ -117,10 +122,11 @@ class ArchiveHeadReaderTest {
     private val clock = AtomicLong()
 
     /** Every look at the clock is half a second later. */
-    private fun reader(td: FakeTd, held: Set<Int> = emptySet()) = ArchiveHeadReader(
+    private fun reader(td: FakeTd, played: Set<Int> = emptySet(), fetching: Set<Int> = emptySet()) = ArchiveHeadReader(
         td,
         td.contents.keys.sorted().map { ArchivePiece(td.contents.getValue(it).size.toLong(), it) },
-        held = { it in held },
+        played = { it in played },
+        fetching = { it in fetching },
         clockMs = { clock.addAndGet(500) },
         pollMs = 1,
     )
@@ -151,12 +157,46 @@ class ArchiveHeadReaderTest {
     }
 
     @Test
-    fun `a file the player or a download holds is asked without an end and never cancelled`() = runBlocking {
+    fun `a file a player or a download has is asked without an end and never cancelled`() = runBlocking {
+        val data = bytes(200_000)
+        val td = FakeTd(dir, mapOf(1 to data, 2 to data))
+        val reader = reader(td, played = setOf(1), fetching = setOf(2))
+        assertArrayEquals(data.copyOfRange(0, 7), reader.read(0, 7))
+        assertArrayEquals(data.copyOfRange(0, 7), reader.read(data.size.toLong(), 7))
+        assertEquals(listOf(Ask(1, 0, 0), Ask(2, 0, 0, Priorities.DOWNLOAD)), td.asks.toList())
+        assertTrue(td.cancels.isEmpty())
+    }
+
+    @Test
+    fun `a whole fetch and an iOS stream count as a player`() = runBlocking {
+        val data = bytes(200_000)
+        val td = FakeTd(dir, mapOf(1 to data, 2 to data))
+        val reader = ArchiveHeadReader(td, listOf(ArchivePiece(200_000, 1), ArchivePiece(200_000, 2)), pollMs = 1)
+        OfflineDownloads.playerHas = { it == 2 }
+        try {
+            OfflineDownloads.playerFetching(1) { assertArrayEquals(data.copyOfRange(0, 7), reader.read(0, 7)) }
+            assertArrayEquals(data.copyOfRange(0, 7), reader.read(200_000, 7))
+        } finally {
+            OfflineDownloads.playerHas = { false }
+        }
+        assertEquals(listOf(Ask(1, 0, 0), Ask(2, 0, 0)), td.asks.toList())
+        assertTrue(td.cancels.isEmpty())
+    }
+
+    @Test
+    fun `the disk is read on the reader's own dispatcher`() = runBlocking {
         val data = bytes(200_000)
         val td = FakeTd(dir, mapOf(1 to data))
-        assertArrayEquals(data.copyOfRange(0, 7), reader(td, held = setOf(1)).read(0, 7))
-        assertEquals(listOf(Ask(1, 0, 0)), td.asks.toList())
-        assertTrue(td.cancels.isEmpty())
+        td.seed(1, 0, data.size.toLong())
+        val dispatched = AtomicInteger()
+        val io = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                dispatched.incrementAndGet()
+                Dispatchers.IO.dispatch(context, block)
+            }
+        }
+        assertArrayEquals(data.copyOfRange(0, 7), ArchiveHeadReader(td, listOf(ArchivePiece(200_000, 1)), io = io).read(0, 7))
+        assertTrue(dispatched.get() > 0)
     }
 
     @Test
@@ -185,7 +225,7 @@ class ArchiveHeadReaderTest {
     @Test
     fun `an open given up leaves nothing downloading`() = runBlocking {
         val td = FakeTd(dir, mapOf(1 to bytes(200_000))).apply { silent = true }
-        val reader = ArchiveHeadReader(td, listOf(ArchivePiece(200_000, 1)), held = { false }, pollMs = 1)
+        val reader = ArchiveHeadReader(td, listOf(ArchivePiece(200_000, 1)), pollMs = 1)
         val read = async(Dispatchers.Default) { reader.read(0, 7) }
         while (td.asks.isEmpty()) delay(1)
         read.cancelAndJoin()
@@ -201,7 +241,7 @@ class ArchiveHeadReaderTest {
             override val size = second.size.toLong()
             override suspend fun read(offset: Long, length: Int) = second.copyOfRange(offset.toInt(), minOf(second.size, offset.toInt() + length))
         }
-        val reader = ArchiveHeadReader(td, listOf(ArchivePiece(first.size.toLong(), 1), ArchivePiece(local.size, local = local)), held = { false }, pollMs = 1)
+        val reader = ArchiveHeadReader(td, listOf(ArchivePiece(first.size.toLong(), 1), ArchivePiece(local.size, local = local)), pollMs = 1)
         assertArrayEquals((first + second).copyOfRange(99_990, 100_010), reader.read(99_990, 20))
         assertEquals(0, reader.read(200_000, 5)?.size)
         assertNull(reader.read(-1, 5))

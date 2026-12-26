@@ -3,11 +3,14 @@ package com.tmplayer.player
 import com.tmplayer.data.Accounts
 import com.tmplayer.data.OfflineDownloads
 import com.tmplayer.data.OwnedSessions
+import com.tmplayer.data.Priorities
 import com.tmplayer.data.StreamPulse
 import com.tmplayer.data.ZipSource
 import com.tmplayer.platform.Logger
 import dev.g000sha256.tdl.TdlClient
 import dev.g000sha256.tdl.dto.File as TdFile
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -24,15 +27,18 @@ class ArchivePiece(val size: Long, val fileId: Int = 0, val local: ZipSource? = 
  * The reader of an archive's headers, for opening it: every ask of Telegram is bounded
  * ([MIN_ASK] to [MAX_ASK]) and cancelled once its bytes are here, so no part is left downloading
  * beside the video (TMP-9VCK: 26 parts each asked to their end). Reads of different pieces may run
- * side by side. A file the viewer's download is pulling, or a player has open, is asked for without
- * an end and never cancelled: TDLib keeps one download a file, and that one is theirs.
+ * side by side, and the disk is read on [io], so any thread may call. A file the viewer's download
+ * is pulling, or a player has, is asked for without an end and never cancelled: TDLib keeps one
+ * download a file, and that one is theirs.
  */
 class ArchiveHeadReader internal constructor(
     private val calls: TdFileCalls,
     private val pieces: List<ArchivePiece>,
-    private val held: (Int) -> Boolean = { TdByteWindow.isStreaming(it) || OfflineDownloads.isFetching(it) },
+    private val played: (Int) -> Boolean = OfflineDownloads::hasPlayer,
+    private val fetching: (Int) -> Boolean = OfflineDownloads::isFetching,
     private val clockMs: () -> Long = { System.nanoTime() / 1_000_000 },
     private val pollMs: Long = POLL_MS,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : ZipSource {
 
     constructor(td: TdlClient, pieces: List<ArchivePiece>) : this(RealTdFileCalls(td), pieces)
@@ -62,7 +68,8 @@ class ArchiveHeadReader internal constructor(
             val n = minOf((want - got).toLong(), pieces[index].size - inside).toInt()
             if (n <= 0) return null
             val piece = pieces[index]
-            val part = piece.local?.read(inside, n) ?: if (piece.local == null) readTelegram(index, inside, n) else null
+            val local = piece.local
+            val part = if (local != null) withContext(io) { local.read(inside, n) } else readTelegram(index, inside, n)
             if (part == null || part.isEmpty()) return null
             val copied = minOf(part.size, n)
             part.copyInto(out, got, 0, copied)
@@ -94,7 +101,9 @@ class ArchiveHeadReader internal constructor(
         var asked = false
         suspend fun ask(): Boolean {
             asked = true
-            val result = calls.downloadFile(id, PRIORITY, start, if (held(id)) 0 else need, false)
+            // A download keeps its own priority: asked higher it would stay above the next piece.
+            val priority = if (fetching(id) && !played(id)) Priorities.DOWNLOAD else Priorities.PLAYBACK
+            val result = calls.downloadFile(id, priority, start, if (held(id)) 0 else need, false)
             result.errorMessage?.let { Logger.i(TAG, "file $id: a header read was refused: $it") }
             return result.errorMessage == null
         }
@@ -108,7 +117,7 @@ class ArchiveHeadReader internal constructor(
                 if (now > have) {
                     have = now
                     movedAt = clockMs()
-                    StreamPulse.note(System.currentTimeMillis(), owner)
+                    StreamPulse.notePlayed(System.currentTimeMillis(), owner)
                 }
                 if (have >= need) break
                 if (!OwnedSessions.mayAct(owner)) return null
@@ -134,9 +143,11 @@ class ArchiveHeadReader internal constructor(
         }
     }
 
-    private fun fromDisk(file: TdFile, start: Long, need: Long): Held? {
-        val path = file.local.path.takeIf { it.isNotBlank() } ?: return null
-        return runCatching {
+    private fun held(id: Int) = played(id) || fetching(id)
+
+    private suspend fun fromDisk(file: TdFile, start: Long, need: Long): Held? = withContext(io) {
+        val path = file.local.path.takeIf { it.isNotBlank() } ?: return@withContext null
+        runCatching {
             RandomAccessFile(File(path), "r").use { disk ->
                 val n = minOf(need, disk.length() - start).toInt()
                 if (n <= 0) return@use null
@@ -151,8 +162,6 @@ class ArchiveHeadReader internal constructor(
         const val MIN_ASK = 64L * 1024
         const val MAX_ASK = 512L * 1024
 
-        /** Playback waits for these bytes. */
-        private const val PRIORITY = com.tmplayer.data.Priorities.PLAYBACK
         private const val POLL_MS = 30L
         private const val TAG = "Archive"
     }

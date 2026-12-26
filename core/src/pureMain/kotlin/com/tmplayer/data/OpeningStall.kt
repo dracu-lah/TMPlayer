@@ -98,7 +98,7 @@ object OpeningStall {
     /**
      * The nudge for a stalled video: Telegram's connections are reopened only on a silent line.
      * Reopening drops every connection with the parts in flight, so bytes arriving for this file
-     * ([fileArriving]) or on any other stream or header read ([othersArriving]) keep them. The
+     * ([fileArriving]) or for the video's other reads ([othersArriving]) keep them. The
      * stalled file's own download is still dropped when it brought nothing.
      */
     suspend fun nudge(
@@ -109,6 +109,17 @@ object OpeningStall {
     ) {
         if (!fileArriving && !othersArriving()) reopen()
         if (!fileArriving) drop()
+    }
+
+    /**
+     * Runs [reopen] unless the video's own bytes arrived during the last sample. A download's bytes
+     * do not count: it may come from another data centre while the video's connection is dead.
+     * True when it ran.
+     */
+    fun reopenUnlessPlaying(nowMs: Long, owner: AccountStamp, reopen: () -> Unit): Boolean {
+        if (StreamPulse.playedFlowing(nowMs, owner, ARRIVING_SAMPLE_MS)) return false
+        reopen()
+        return true
     }
 
     /**
