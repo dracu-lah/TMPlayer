@@ -109,7 +109,9 @@ object MediaName {
     fun parse(fileName: String, maxYear: Int = thisYear() + 1): ParsedName {
         val read = read(stripExtension(fileName), maxYear)
         // Falling back to the whole name matters for a file that is nothing but a title.
-        return read.parsed.copy(title = read.parsed.title.ifEmpty { read.whole })
+        val parsed = read.parsed.copy(title = read.parsed.title.ifEmpty { read.whole })
+        // A camera's or a screen recorder's date is when it was made, not an episode by date.
+        return if (parsed.airDate != null && MediaText.isGenericName(fileName)) parsed.copy(airDate = null) else parsed
     }
 
     /**
@@ -391,7 +393,9 @@ object MediaName {
 
         // A daily show or a match is numbered by the day it aired, "Show 2024.10.14 720p".
         val date = findAirDate(normalised, stripped, maxYear)
-        val episode = if (date == null) findEpisode(normalised, fansub = GROUP_TAG.containsMatchIn(text)) else null
+        // A date is how a daily show is numbered only where the name states no episode of its own:
+        // "Show S02E54 14-10-2024" is that episode, and the date says its year.
+        val episode = findEpisode(normalised, fansub = GROUP_TAG.containsMatchIn(text))?.takeIf { date == null || it.strong }
         // "Ep-06 S2 Blue Box [Multi]", "Episode 6 - Blue Box", "S02E06 Blue Box": the code comes
         // first and the title after it. Nothing stands before the code, so the cut below would leave
         // an empty title and every episode would stand alone. Read what follows the leading codes as
@@ -453,7 +457,7 @@ object MediaName {
                 seasonFrom = episode?.seasonFrom,
                 part = part?.number,
                 extra = (extra ?: leadingExtra)?.let { extraOf(it.value) },
-                airDate = date?.text,
+                airDate = date?.text?.takeIf { episode == null },
             ),
             whole = clean(normalised),
         )
@@ -712,6 +716,8 @@ object MediaName {
         val part: Int? = null,
         val seasonEnd: Int? = null,
         val seasonFrom: Int? = null,
+        /** A code nothing else explains: a written pair or an episode word, which beats a date in the same name. */
+        val strong: Boolean = false,
     )
 
     /**
@@ -763,6 +769,7 @@ object MediaName {
                     numEnd = it.range.last + 1,
                     last = if (number == null) null else rangeAfter(text, it.range.last + 1, second ?: number) ?: second,
                     part = it.groupValues.getOrNull(5)?.firstOrNull()?.lowercaseChar()?.let { c -> c - 'a' + 1 },
+                    strong = true,
                 )
             }
 
@@ -818,6 +825,7 @@ object MediaName {
             seaEnd = if (sRange != null) sRange.last + 1 else -1,
             // "Ep 1~4", "Ep 1 to 4", "Ep 1, 2, 3": the codes after the first, where the name has them.
             last = if (first == null || nRange == null) null else rangeAfter(text, nRange.last + 1, last ?: first) ?: last,
+            strong = first != null && (number === range || number === word),
         )
     }
 
@@ -1791,7 +1799,8 @@ object MediaName {
         // "S01E01-06" as well, the range a season split in two files writes (not "S01E05-720p").
         // A letter right after the number is the half of a split episode ("S08 E06b").
         // The dash may be spaced, "S01 - E02": read as a season alone it became a whole-season file.
-        Regex("""\bs(\d{1,2})(?:\s?-\s?|[\s.]?)e(\d{1,4})(?:-?e(\d{1,4})|-(\d{1,3})(?![\dpPiI]))?([a-d])?\b""", RegexOption.IGNORE_CASE),
+        // "EP" for the E as well: "S01EP08", "S01 EP08", "S01.EP.08", "S1EP8", "S01EP08-09".
+        Regex("""\bs(\d{1,2})(?:\s?-\s?|[\s.]?)e(?:p\s?)?(\d{1,4})(?:-?e(?:p\s?)?(\d{1,4})|-(\d{1,3})(?![\dpPiI]))?([a-d])?\b""", RegexOption.IGNORE_CASE),
         // "S05 [E04-06]", "S05 (E04~E06)", "S05 [Ep 4-6]": the episodes in a bracket after the season.
         Regex("""\bs(\d{1,2})[\s.-]*[\[(]\s*e(?:p(?:isode)?)?\.?\s?(\d{1,4})(?:\s*[-~]\s*e?(?:p\.?\s?)?(\d{1,4}))?\s*[\])]""", RegexOption.IGNORE_CASE),
         // Not "DDP5.1x265": an audio layout glued to the codec (x264, x265) is no season and episode.
