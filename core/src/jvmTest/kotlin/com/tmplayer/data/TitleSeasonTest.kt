@@ -104,6 +104,21 @@ class TitleSeasonTest {
     }
 
     @Test
+    fun `a card moved to season two by its title folds with the files and packs that say season two`() {
+        val named = (1..3).map { file(200L + it, "Clannad S02E%02d.mp4".format(it), chat = 2) }
+        val pack = file(300, "Clannad S02 Complete.zip", chat = 3)
+        val one = (1..3).map { file(400L + it, "Clannad S01E%02d.mp4".format(it), chat = 4) }
+        matched(after + named + pack + one)
+        val titled = ShelfEntry.Show(shows(after).single())
+        for (other in listOf(shows(named).single(), shows(named + pack).single(), shows(one + named).single())) {
+            assertNull(other.titleSeason)
+            assertEquals(1, SameTitle.dedupe(listOf(titled, ShelfEntry.Show(other))).size)
+            assertEquals(1, SameTitle.dedupe(listOf(ShelfEntry.Show(other), titled)).size)
+        }
+        assertEquals(2, SameTitle.dedupe(listOf(titled, ShelfEntry.Show(shows(one).single()))).size)
+    }
+
+    @Test
     fun `an answer kept before seasons were named is asked again, once`() = runBlocking {
         val dir = Files.createTempDirectory("tm-season-old").toFile()
         val answers = java.io.File(dir, "cache/answers")
