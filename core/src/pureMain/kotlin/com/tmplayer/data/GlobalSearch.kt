@@ -233,6 +233,8 @@ data class ResultGroup(
     val show: String? = null,
     /** A trailer, a sample or a short clip of something longer: listed, never folded into the video. */
     val extra: Boolean = false,
+    /** Parts of the card's sets that no video holds now, a newer post standing for each: a later page may give them a set of their own. */
+    val spare: List<MediaItem> = emptyList(),
 ) {
     val lead: MediaItem get() = copies.first()
 
@@ -429,11 +431,13 @@ object GlobalSearch {
         // A joined video's pieces count as seen too: a later page that brings one again adds nothing.
         val seen = HashSet<String>()
         existing.forEach { group -> group.copies.forEach { copy -> seen += copy.id; copy.pieces.forEach { seen += it.id } } }
+        existing.forEach { group -> group.spare.forEach { seen += it.id } }
         val fresh = page.filter { seen.add(it.id) }
         if (fresh.isEmpty()) return existing
 
         class Building(val key: String, val copies: MutableList<MediaItem>, val show: String?, val extra: Boolean, val old: ResultGroup?) {
             var changed = false
+            var spare = old?.spare.orEmpty()
         }
         val building = existing.map { Building(it.key, it.copies.toMutableList(), it.show, it.extra, it) }.toMutableList()
 
@@ -444,6 +448,8 @@ object GlobalSearch {
         // (names that could be ordinary files, not cut alike) stays as its files.
         fun setKey(item: MediaItem): Pair<Long, String>? = item.splitPiece?.let { item.chatId to it.key }
         val freshSets = fresh.mapNotNull { item -> setKey(item)?.let { it to item } }.groupBy({ it.first }, { it.second })
+        // The spares of a new video's card, kept by the video until the card is built.
+        val pending = HashMap<String, List<MediaItem>>()
         val placing = if (freshSets.isEmpty()) fresh else {
             val held = HashMap<Pair<Long, String>, MutableList<Pair<Building, MediaItem>>>()
             for (group in building) for (copy in group.copies) {
@@ -456,25 +462,55 @@ object GlobalSearch {
                 val there = held[set].orEmpty()
                 // A video already joined (the device's own lists) with nothing new to it stays as it is.
                 if (there.isEmpty() && items.size == 1 && items[0].isJoined) continue
-                val loose = (there.map { it.second } + items).flatMap { it.pieces.ifEmpty { listOf(it) } }.distinctBy { it.id }
-                // Versions cut to one name join as one video each.
-                val videos = SplitPieces.join(loose).filter { it.isJoined }
+                val spares = building.flatMap { group -> group.spare.filter { setKey(it) == set } }
+                val loose = ((there.map { it.second } + items).flatMap { it.pieces.ifEmpty { listOf(it) } } + spares).distinctBy { it.id }
+                // Versions cut to one name join as one video each, so a set may answer several.
+                val joinedSet = SplitPieces.join(loose)
+                val videos = joinedSet.filter { it.isJoined }
+                if (videos.isEmpty()) continue
+                val left = joinedSet.filterNot { it.isJoined }.mapTo(HashSet()) { it.id }
+                val inVideos = videos.flatMapTo(HashSet()) { video -> video.pieces.map { it.id } }
+                val spare = loose.filter { it.id !in inVideos && it.id !in left }
+                items.filter { it.id !in left }.forEach { taken += it.id }
+                building.forEach { group -> group.spare = group.spare.filterNot { setKey(it) == set } }
+                val used = HashSet<String>()
+                var spareHome: Building? = null
                 for (joined in videos) {
-                    val mine = if (videos.size == 1) items else items.filter { SplitPieces.sameUpload(joined, it) }
-                    if (mine.isEmpty()) continue
-                    val here = if (videos.size == 1) there else there.filter { SplitPieces.sameUpload(joined, it.second) }
-                    mine.forEach { taken += it.id }
-                    if (here.isEmpty()) {
+                    // Each video takes the first card copy of its own upload not already taken by
+                    // another, so it does not move; the other copies of it go.
+                    val here = there.filter { (_, copy) -> copy.id !in used && (videos.size == 1 || SplitPieces.sameUpload(joined, copy)) }
+                    val home = here.firstOrNull()?.first ?: there.firstOrNull()?.first
+                    if (home == null) {
                         joinedNow += joined
                         continue
                     }
-                    // The set's first card on screen takes the joined video, so it does not move; any
-                    // other card that held one of its pieces gives it up.
-                    val (home, first) = here.first()
-                    home.copies[home.copies.indexOfFirst { it === first }] = joined
+                    if (spareHome == null) spareHome = home
+                    val first = here.firstOrNull()?.second
+                    val at = home.copies.indexOfFirst { it === first }
+                    // Nothing to do where the card already holds this very video.
+                    if (first != null && here.size == 1 && first.pieces.map { it.id } == joined.pieces.map { it.id }) {
+                        used += first.id
+                        continue
+                    }
+                    if (at >= 0) home.copies[at] = joined else home.copies += joined
                     home.changed = true
-                    here.drop(1).forEach { (group, copy) -> group.copies.removeAll { it === copy }; group.changed = true }
+                    here.forEach { (group, copy) ->
+                        used += copy.id
+                        if (copy !== first) { group.copies.removeAll { it === copy }; group.changed = true }
+                    }
                 }
+                // A copy no video took over, all its parts now elsewhere, goes too.
+                there.forEach { (group, copy) ->
+                    if (copy.id !in used && copy.id !in left && group.copies.removeAll { it === copy }) group.changed = true
+                }
+                if (spare.isNotEmpty()) {
+                    val home = spareHome
+                    if (home != null) home.spare = home.spare + spare else pending[videos.first().id] = spare
+                }
+            }
+            // A card left empty hands its spares to the card holding the set now.
+            building.filter { it.copies.isEmpty() && it.spare.isNotEmpty() }.forEach { gone ->
+                building.firstOrNull { group -> group.copies.any { copy -> gone.spare.any { setKey(it) == setKey(copy) } } }?.let { it.spare = it.spare + gone.spare }
             }
             building.removeAll { it.copies.isEmpty() }
             fresh.filter { it.id !in taken } + joinedNow
@@ -565,7 +601,9 @@ object GlobalSearch {
 
         val built = building.map { group ->
             val old = group.old
-            if (old != null && !group.changed && group.copies.size == old.copies.size) old else ResultGroup(group.key, identity.copyOrder(group.copies).map(films::dated), group.show, group.extra)
+            val spare = group.spare + group.copies.flatMap { pending[it.id].orEmpty() }
+            if (old != null && !group.changed && group.copies.size == old.copies.size && spare == old.spare) old
+            else ResultGroup(group.key, identity.copyOrder(group.copies).map(films::dated), group.show, group.extra, spare)
         }
         val kept = built.filterIndexed { index, _ -> building[index].old != null }
         val appended = built.filterIndexed { index, _ -> building[index].old == null }

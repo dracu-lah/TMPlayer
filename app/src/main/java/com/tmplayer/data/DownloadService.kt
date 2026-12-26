@@ -827,6 +827,8 @@ class DownloadService : Service() {
                 // Asked under another profile than the open one: its file id means nothing to this
                 // database, so it never starts here. It is that profile's paused row again there.
                 val stamp = stampOf(id)
+                // Paused or held since it was queued: the row's word stands, and nothing starts.
+                if (OfflineDownloads.active.value[id]?.busy == false) return@synchronized SKIPPED
                 if (request == null || !stamps.startable(id)) {
                     stale = id
                     requests.remove(id)
@@ -834,6 +836,9 @@ class DownloadService : Service() {
                     return@synchronized null
                 }
                 // As the work of the profile it was asked under (HX88): its writes never land in another.
+                // Marked under the claim's lock: a pause or a hold that comes after writes over this,
+                // never under it.
+                OfflineDownloads.stage(id, OfflineDownloads.Stage.Running)
                 val job = scope.launch(ownerOf(id)) { fetch(request) }
                 running[id] = job
                 // Registered before the job can finish, so a fetch that fails immediately still
@@ -848,8 +853,8 @@ class DownloadService : Service() {
                 continue
             }
             if (next == null) break
+            if (next == SKIPPED) continue
             lastByte[next] = SystemClock.elapsedRealtime()
-            OfflineDownloads.stage(next, OfflineDownloads.Stage.Running)
             refresh()
         }
         stopWhenIdle()
@@ -1852,6 +1857,8 @@ class DownloadService : Service() {
          * the same late moment, and figures on a notification that describe no file in particular.
          */
         private const val MAX_PARALLEL = 1
+        /** [pump]'s turn went to a row that is not to start; TDLib's file ids are positive. */
+        private const val SKIPPED = -2
 
         /** Above the streaming player's priority: this is what the viewer is waiting on. */
         private const val DOWNLOAD_PRIORITY = 32

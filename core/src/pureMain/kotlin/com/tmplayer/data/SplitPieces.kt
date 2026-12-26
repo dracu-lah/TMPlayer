@@ -198,7 +198,8 @@ object SplitPieces {
      * [members], which share one [SplitPiece.key], as the uploads they are. Versions of one video
      * cut to one name come one after another in the chat, so a number that does not rise starts
      * the next one. They are taken apart only when every run is a set of its own: from the first
-     * part, two or more, no gap, sizes known and cut alike. Runs of one length are one video posted
+     * part, two or more, no gap, sizes known and cut alike, and ending in a part smaller than its
+     * first. A run without that end is parts posted again over broken ones. Runs of one length are one video posted
      * again (at this or another part size). A leading run that starts in the middle, before runs
      * that each have their end, is a version a window of the chat cut: it stays on its own.
      * In every other case all of [members] are one set, as a part posted again is.
@@ -214,10 +215,10 @@ object SplitPieces {
         }
         if (runs.size < 2) return listOf(members)
         val cut = runs.first().takeIf { head ->
-            (numberOf(head.first()) ?: 0) > 1 && runs.drop(1).all { it.last().sizeBytes < it.first().sizeBytes }
+            (numberOf(head.first()) ?: 0) > 1
         }
         val whole: List<List<MediaItem>> = if (cut == null) runs else runs.drop(1)
-        if (!whole.all { isUpload(it) }) return listOf(members)
+        if (!whole.all { isUpload(it) && it.last().sizeBytes < it.first().sizeBytes }) return listOf(members)
         val sets = whole.groupBy { run -> run.sumOf { it.sizeBytes } }.values.map { it.flatten() }
         return if (cut == null) sets else listOf<List<MediaItem>>(cut) + sets
     }
@@ -375,15 +376,21 @@ object SplitPieces {
      * parts or episodes. The sizes of a raw cut ([rawCutSizes]), an archive's extension, a season
      * with no episode to read or two episodes, or a name with no year. Past [CLIPPED_NAME]
      * characters of stem a video's name cannot have been cut: it came whole from the caption.
+     * A video already joined from its parts is a whole file, never a part.
      */
     fun cutTwins(a: MediaItem, b: MediaItem): Boolean {
         if (a.sizeBytes <= 0 || b.sizeBytes <= 0 || (a.durationSec > 0 && b.durationSec > 0)) return false
-        if (a.sizeBytes == b.sizeBytes && BARE_LIMITS.none { a.sizeBytes in it }) return false
+        if (a.pieces.isNotEmpty() || b.pieces.isNotEmpty()) return false
+        // One size twice is one file uploaded twice, unless it is the round size a splitter cuts to.
+        if (a.sizeBytes == b.sizeBytes && (a.sizeBytes % MIB != 0L || BARE_LIMITS.none { a.sizeBytes in it })) return false
         if (!MediaText.looksCut(a.fileName) || !a.fileName.equals(b.fileName, ignoreCase = true)) return false
-        if (rawCutSizes(a, b)) return true
         val name = a.fileName.trim()
-        if (name.substringAfterLast('.').lowercase() !in MediaText.VIDEO_EXTENSIONS) return true
-        if (name.lastIndexOf('.') > CLIPPED_NAME) return false
+        val video = name.substringAfterLast('.').lowercase() in MediaText.VIDEO_EXTENSIONS
+        // Longer than a cut name: the caption's, which raw parts share and so do two uploads.
+        val whole = video && name.lastIndexOf('.') > CLIPPED_NAME
+        if (rawCutSizes(a, b, unlike = !whole)) return true
+        if (!video) return true
+        if (whole) return false
         val first = a.parsedName
         val second = b.parsedName
         if (first.isSeries || second.isSeries) return !oneEpisode(name, first, second)
@@ -396,11 +403,16 @@ object SplitPieces {
             a.airDate == b.airDate && a.seasonEnd == b.seasonEnd && a.lastEpisode == b.lastEpisode && a.episodePart == b.episodePart &&
             name.substringBeforeLast('.').trimEnd().lastOrNull()?.isDigit() != true
 
-    /** The older file is a full part of an upload limit and the newer one is no larger. */
-    private fun rawCutSizes(a: MediaItem, b: MediaItem): Boolean {
+    /**
+     * The older file is a full part of an upload limit: a whole number of MiB with the newer one no
+     * larger, or, where [unlike] counts, both inside one limit and unlike.
+     */
+    private fun rawCutSizes(a: MediaItem, b: MediaItem, unlike: Boolean): Boolean {
         val older = if (a.messageId <= b.messageId) a else b
         val newer = if (older === a) b else a
-        return newer.sizeBytes <= older.sizeBytes && BARE_LIMITS.any { older.sizeBytes in it }
+        val limit = BARE_LIMITS.firstOrNull { older.sizeBytes in it } ?: return false
+        return newer.sizeBytes <= older.sizeBytes && older.sizeBytes % MIB == 0L ||
+            unlike && newer.sizeBytes != older.sizeBytes && newer.sizeBytes in limit
     }
 
     /** [lookUpCut] gives up, joining nothing, after this long. */
@@ -530,6 +542,8 @@ object SplitPieces {
 
     /** About 1.9 to 2.0 GB and 3.8 to 4.0 GB: what a splitter cuts to for an upload limit of 2000 or 4000 MiB. */
     private val BARE_LIMITS = listOf(1_900_000_000L..2000L * 1024 * 1024, 3_800_000_000L..4000L * 1024 * 1024)
+
+    private const val MIB = 1024L * 1024
 
     private val BARE_NUMBER = Regex("""^(0\d{2})\.([A-Za-z0-9]{2,4})$""")
 

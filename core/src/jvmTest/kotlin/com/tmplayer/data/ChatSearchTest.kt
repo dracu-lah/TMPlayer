@@ -202,6 +202,24 @@ class ChatSearchTest {
     }
 
     @Test
+    fun `after a flood wait the further spellings and pages are not asked`() = runBlocking {
+        for (failure in listOf("FLOOD_WAIT_3", "Too Many Requests: retry after 600")) {
+            val chat = TelegramChat(mapOf(10 to "Night Train 1.mkv", 20 to "Night.Train.2160p.mkv"))
+            var calls = 0
+            // The words answer, the first release spelling meets the flood.
+            val source = object : ChatSearchSource by chat {
+                override suspend fun search(query: String, cursors: MediaCursors, limit: Int): MediaPage {
+                    if (++calls == 2) throw Exception(failure)
+                    return chat.search(query, cursors, limit)
+                }
+            }
+            val answer = ChatSearchRun(source, "night train", emptyList(), chatId, wait = {}).first()
+            assertEquals(ChatSearchHow.Server, answer.how, failure)
+            assertEquals(if (failure.startsWith("FLOOD")) 3 else 2, calls, failure)
+        }
+    }
+
+    @Test
     fun `a failed search reads the history, and when that fails too the failure is the answer`() = runBlocking {
         val chat = TelegramChat(mapOf(10 to "Night Train.mkv"))
         chat.searchFailures += Exception("Request aborted")
