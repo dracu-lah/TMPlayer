@@ -14,6 +14,10 @@ internal class PlaybackMeter(private val now: () -> Long = { System.nanoTime() /
     data class Screen(val renderer: String? = null, val surface: String? = null, val card: String? = null, val displayHz: Double? = null)
 
     private var screen = Screen()
+    /** The display's rate as the video began, and the lowest and highest seen while it played. */
+    private var firstHz: Double? = null
+    private var lowHz: Double? = null
+    private var highHz: Double? = null
     private var codec: String? = null
     private var width = 0
     private var height = 0
@@ -50,11 +54,15 @@ internal class PlaybackMeter(private val now: () -> Long = { System.nanoTime() /
         }
         wasPaused = pausedForCache
 
+        seen.displayHz?.takeIf { it.isFinite() && it > 0 }?.let { hz ->
+            firstHz = firstHz ?: hz
+            lowHz = minOf(lowHz ?: hz, hz)
+            highHz = maxOf(highHz ?: hz, hz)
+        }
         screen = Screen(
             renderer = seen.renderer ?: screen.renderer,
             surface = seen.surface ?: screen.surface,
             card = seen.card ?: screen.card,
-            displayHz = seen.displayHz ?: screen.displayHz,
         )
         codec = p.string("video-codec-name") ?: codec
         width = p.int("video-params/w")?.takeIf { it > 0 } ?: width
@@ -89,7 +97,7 @@ internal class PlaybackMeter(private val now: () -> Long = { System.nanoTime() /
             else -> text(hwdec)
         }
         return "Playback: renderer=${text(screen.renderer)} surface=${text(screen.surface)} " +
-            "card=${text(screen.card)} display=${number(screen.displayHz?.takeIf { it.isFinite() && it > 0 }?.let(::oneDecimal))} Hz, " +
+            "card=${text(screen.card)} display=${displayRate()} Hz, " +
             "${text(codec)} ${width}x$height ${number(depth)}-bit ${number(fps?.let(::oneDecimal))} fps, decoder=$decoder, " +
             "played ${playedMs / 1000} s, dropped=${number(dropped)} decoder-dropped=${number(decoderDropped)} late=${number(late)}, " +
             "cache pauses=$pauses (${pausedMs / 1000} s), longest stall=$longestStallMs ms, stalls over $STALL_MS ms=$stalls"
@@ -100,6 +108,9 @@ internal class PlaybackMeter(private val now: () -> Long = { System.nanoTime() /
     fun take(): String? {
         val line = line()
         screen = Screen()
+        firstHz = null
+        lowHz = null
+        highHz = null
         codec = null
         width = 0
         height = 0
@@ -117,6 +128,14 @@ internal class PlaybackMeter(private val now: () -> Long = { System.nanoTime() /
         longestStallMs = 0
         stalls = 0
         return line
+    }
+
+    /** "144.0", or "144.0 (60.0 to 144.0)" when it changed under the video. */
+    private fun displayRate(): String {
+        val first = firstHz?.let(::oneDecimal) ?: return UNKNOWN
+        val low = lowHz?.let(::oneDecimal)
+        val high = highHz?.let(::oneDecimal)
+        return if (low == high) first else "$first ($low to $high)"
     }
 
     private fun oneDecimal(value: Double): String = "%.1f".format(java.util.Locale.ROOT, value)

@@ -97,6 +97,18 @@ class PlaybackMeterTest {
     }
 
     @Test
+    fun aRateThatChangedShowsItsRangeAndTheNextVideoStartsClean() {
+        val props = Fake(mapOf("video-codec-name" to "h264"))
+        for (hz in listOf(null, 144.0, 0.0, 60.0, Double.NaN, 144.0, null)) sample(props, seen = screen.copy(displayHz = hz))
+        val line = meter.take()!!
+        assertTrue(line, "display=144.0 (60.0 to 144.0) Hz," in line)
+        sample(props, seen = screen.copy(displayHz = 60.0))
+        sample(props, seen = screen.copy(displayHz = 60.01))
+        val next = meter.take()!!
+        assertTrue(next, "display=60.0 Hz," in next)
+    }
+
+    @Test
     fun theCardIsReadFromSkikosRenderInfo() {
         assertEquals("NVIDIA GeForce RTX 4050", RenderCheck.cardName("GraphicsApi: DIRECT3D\nVideo card: NVIDIA GeForce RTX 4050\nTotal VRAM: 6000 MB\n"))
         assertEquals("llvmpipe", RenderCheck.cardName("GraphicsApi: OPENGL\nVendor: Mesa\nModel: llvmpipe\n"))
