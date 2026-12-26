@@ -553,6 +553,15 @@ class MediaNameTest {
     }
 
     @Test
+    fun `a number counted through gives way to the caption's season and episode, and is kept`() {
+        val parsed = parse("[Grp] Harbour Notes - 171 [1080p].mkv", "Season 2 Episode 1")
+        assertEquals(2, parsed.season)
+        assertEquals(1, parsed.episode)
+        assertEquals(171, parsed.absolute)
+        assertEquals("a pair in the name wins", null, parse("Harbour Notes S02E05.mkv", "Harbour Notes S02E06").absolute)
+    }
+
+    @Test
     fun `a caption read as garbage lends nothing and does not crash`() {
         val dots = ".".repeat(5000)
         for (caption in listOf(dots, "\uD83D\uDE00\uD83D\uDE00", "\u05E9\u05DC\u05D5\u05DD S02E09", "Indias.Got.Latent.S99E9999", "S99E9999")) {

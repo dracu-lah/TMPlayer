@@ -52,6 +52,11 @@ data class ParsedName(
      * nothing. Null for a name with no such bracket.
      */
     val altTitle: String? = null,
+    /**
+     * The number the name counts through a whole series, 171, where the caption gave the season and
+     * the episode that win over it. Skip times and anime guides count that way.
+     */
+    val absolute: Int? = null,
 ) {
     /**
      * [SeriesShelf.keyOf] of [title], worked out once: a parse is kept on its [MediaItem], and the
@@ -115,34 +120,58 @@ object MediaName {
     }
 
     /**
-     * The same, with the post's caption as a second source for the episode.
+     * The same, with the post's caption as a second source.
      *
      * Plenty of channels upload "harbour_notes_720p.mkv" and write "Harbour Notes S02E04" in the
-     * caption, or name the file after the show and put "Episode 4" underneath. The file name still
-     * wins whenever it carries an episode of its own: a caption is free text, and the first line
-     * of it is often an advert or a channel's greeting rather than a description of the file.
+     * caption, or name the file "13.mp4" and write the title on one line and "Season 3 Episode 13"
+     * on the next ([CaptionFacts]). The file name still wins whenever it carries a season and an
+     * episode of its own. A number with no season ("Show - 171") gives way to the caption's season
+     * and episode of the same show, and is kept as [ParsedName.absolute].
      *
-     * Only the caption's first line that says anything is read, and it is read as text rather than
-     * as a file name, so a trailing "Mr." is not taken for an extension. When that line names an
-     * episode but no title ("Episode 4"), the title stays the file name's.
+     * The caption is read as text rather than as a file name, so a trailing "Mr." is not taken for
+     * an extension. When it names an episode but no title, the title stays the file name's.
      */
     fun parse(fileName: String, caption: String?, maxYear: Int = thisYear() + 1): ParsedName {
-        val line = caption?.lineSequence()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() }
+        val first = caption?.lineSequence()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() }
+            ?: return parse(fileName, maxYear)
+        val facts = CaptionFacts.of(caption)
+        val line = facts.titleLine ?: first
+        var said = read(bounded(line), maxYear).parsed
+        // What the other lines say of this video: a line that names another title says nothing of it.
+        for (other in facts.rest) {
+            if (said.year != null && said.season != null && said.episode != null) break
+            val more = read(bounded(other), maxYear).parsed
+            if (more.title.isNotEmpty() && !sameTitle(said.title, more.title)) continue
+            said = said.copy(
+                season = said.season ?: more.season,
+                episode = said.episode ?: more.episode,
+                year = said.year ?: more.year,
+            )
+        }
+        if (said.year == null && facts.year != null) said = said.copy(year = facts.year)
         // "52 356d77.mp4": a number and a hash. The hash says nothing; the caption names the video and the number is its episode.
         val hashEpisode = MediaText.hashEpisode(fileName)
-        if (hashEpisode != null && line != null) {
-            val fromCaption = read(bounded(line), maxYear).parsed
-            return if (fromCaption.isEpisode) fromCaption else fromCaption.copy(episode = hashEpisode, season = null)
-        }
+        if (hashEpisode != null) return if (said.isEpisode) said else said.copy(episode = hashEpisode, season = null)
+        // A file with no name of its own goes by its caption's first line. Where that line is a label or
+        // a hashtag and another one names the video, the name says nothing.
+        if (line != first && first.startsWith(fileName.trim()) && said.title.isNotEmpty()) return said
         val fromName = parse(fileName, maxYear)
-        if (line == null) return fromName
-        val fromCaption = read(bounded(line), maxYear).parsed
-        if (fromName.isEpisode) return borrowed(fromName, fromCaption)
-        if (!fromCaption.isEpisode) return borrowed(titledByCaption(fromName, fromCaption), fromCaption)
+        val number = fromName.episode
+        if (number != null) {
+            val same = said.title.isEmpty() || sameTitle(fromName.title, said.title)
+            // Counted through, a number is past the episode's own in any season after the first.
+            val season = said.season
+            val episode = said.episode
+            if (fromName.season == null && season != null && season > 1 && episode != null && number > episode && same) {
+                return fromName.copy(season = season, episode = episode, absolute = number, year = fromName.year ?: said.year)
+            }
+            return borrowed(fromName, said)
+        }
+        if (!said.isEpisode) return borrowed(titledByCaption(fromName, said), said)
         val nameTitle = fromName.title.takeIf { fileName.isNotBlank() }.orEmpty()
-        return fromCaption.copy(
-            title = fromCaption.title.ifEmpty { nameTitle },
-            year = fromCaption.year ?: fromName.year,
+        return said.copy(
+            title = said.title.ifEmpty { nameTitle },
+            year = said.year ?: fromName.year,
         )
     }
 

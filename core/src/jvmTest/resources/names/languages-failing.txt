@@ -1,45 +1,10 @@
 # Rows of languages.tsv the parser does not read yet: name, a tab, caption, as written there.
 # A fix takes its rows out of here.
-VID_20260301_101500.mp4	Copper Lantern Road\nSeason 1 Episode 4
-VID_20260301_101500.mp4	🎬 La Orilla del Faro\n📺 Temporada: 1\n▶️ Capítulo: 4
-VID_20260301_101500.mp4	O Farol da Serra\n1ª Temporada - Episódio 4
-VID_20260301_101500.mp4	Le Phare des Dunes\nSaison 1 Épisode 4
-VID_20260301_101500.mp4	Das Licht am Deich\nStaffel 1, Folge 4
-VID_20260301_101500.mp4	La Luce del Molo\nStagione 1 Episodio 4
-VID_20260301_101500.mp4	Światło nad Zatoką\nSezon 1 Odcinek 4
-VID_20260301_101500.mp4	Světlo u Přístavu\n1. série, 4. díl
-VID_20260301_101500.mp4	🎬 Свет над гаванью\n📅 Сезон: 1, серия: 4
-VID_20260301_101500.mp4	Світло над затокою\n1 сезон 4 серія
-VID_20260301_101500.mp4	İskeledeki Işık\n1. Sezon 4. Bölüm
-VID_20260301_101500.mp4	Cahaya di Dermaga\nMusim 1 Episode 4
-VID_20260301_101500.mp4	Ánh Đèn Bến Cảng\nMùa 1 - Tập 4
-VID_20260301_101500.mp4	ضوء الميناء\nالموسم الأول الحلقة 4
-VID_20260301_101500.mp4	چراغ بندر\nفصل ۱ قسمت ۴
 港口的灯光 (2021) 上.mp4	
-VID_20260301_101500.mp4	《港口的灯光》\n第一季 第4集
 港口的燈光 (2021) 上集.mp4	
-VID_20260301_101500.mp4	港口的燈光\n第1季 第4集
 港の灯り (2021) 前編.mp4	
-VID_20260301_101500.mp4	港の灯り\nシーズン1 第4話
-VID_20260301_101500.mp4	항구의 불빛\n시즌 1 4화
-VID_20260301_101500.mp4	बंदरगाह की रोशनी\nसीज़न 1 एपिसोड 4
-VID_20260301_101500.mp4	বন্দরের আলো\nসিজন ১ পর্ব ৪
-VID_20260301_101500.mp4	തുറമുഖത്തെ വെളിച്ചം\nസീസൺ 1 എപ്പിസോഡ് 4
-VID_20260301_101500.mp4	துறைமுக வெளிச்சம்\nசீசன் 1 எபிசோட் 4
-VID_20260301_101500.mp4	రేవు వెలుగు\nసీజన్ 1 ఎపిసోడ్ 4
-VID_20260301_101500.mp4	ಬಂದರಿನ ಬೆಳಕು\nಸೀಸನ್ 1 ಸಂಚಿಕೆ 4
 बंदरातील दिवा भाग १२.mp4	
-VID_20260301_101500.mp4	बंदरातील दिवा\nसीझन 1 एपिसोड 4
-VID_20260301_101500.mp4	ਬੰਦਰਗਾਹ ਦੀ ਲੋਅ\nਸੀਜ਼ਨ 1 ਐਪੀਸੋਡ 4
-VID_20260301_101500.mp4	بندرگاہ کی روشنی\nسیزن 1 قسط 4
-VID_20260301_101500.mp4	แสงไฟที่ท่าเรือ\nซีซั่น 1 ตอนที่ 4
-VID_20260301_101500.mp4	Το Φως του Λιμανιού\nΚύκλος 1 Επεισόδιο 4
-VID_20260301_101500.mp4	האור בנמל\nעונה 1 פרק 4
-VID_20260301_101500.mp4	Lumina din Port\nSezonul 1 Episodul 4
 Fény a Kikötőben (2021) 1. rész.mp4	
-VID_20260301_101500.mp4	Fény a Kikötőben\n1. évad 4. rész
-VID_20260301_101500.mp4	Het Licht aan de Kade\nSeizoen 1 Aflevering 4
-VID_20260301_101500.mp4	Ljuset vid Kajen\nSäsong 1 Avsnitt 4
 El Taller del Puerto - Temporada 1 [HDTV 720p][Cap.102][AC3 5.1 Castellano].avi	
 El Taller del Puerto - Temporada 1 [HDTV][Cap.102_103].avi	
 Película El Taller del Puerto Completa en Español.mp4	
@@ -48,15 +13,5 @@ Película El Taller del Puerto Completa en Español.mp4
 【星河字幕组】港口的灯光 [05][1080p].mp4	
 항구의 불빛.E05.241012.720p-NEXT.mp4	
 Tap 5 Anh Den Ben Cang.mp4	
-VID_20260301_101500.mp4	Título: La Orilla del Faro\nAño: 2021\nGénero: Drama\nIdioma: Latino
-video.mp4	Название: Свет над гаванью\nГод: 2021
-video.mp4	اسم الفيلم: ضوء الميناء\nالسنة: 2021
-video.mp4	片名：港口的灯光\n年份：2021
-IMG_4410.MOV	#drama #novela\nLa Orilla del Faro\nCapítulo 12
 13.mp4	Harbour Notes! S3 Episode 13
-13.mp4	Harbour Notes\nSeason 3 Episode 13
 13.mp4	Harbour Notes\n#drama
-[Grp] 171 - Harbour Notes.mkv	Season 2 Episode 1
-[Grp] Harbour Notes - 171 [1080p].mkv	Season 2 Episode 1
-[Grp] Harbour Notes - 171 [1080p].mkv	Harbour Notes S02E01
-Harbour Notes Episode 171.mkv	Harbour Notes S02E01
