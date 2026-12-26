@@ -394,6 +394,10 @@ class TdByteWindow internal constructor(
             true
         }
 
+        /** Whether the file's download may still be one TDLib began at byte 0, see [leaveTheStart]. */
+        @Volatile
+        var fromStart = false
+
         var open = 0
         var closedAt = 0L
     }
@@ -638,6 +642,9 @@ class TdByteWindow internal constructor(
         var lastMoveAt = clockNs()
         var idleAsks = 0
         var linkSeen = calls.linkUps.value
+        // Byte 0 stuck with bytes arriving elsewhere: it was asked from byte 1, the same first
+        // part without the CDN, and its bytes are read off the disk from 0.
+        var fromOne = false
         while (available == 0L) {
             if (shut) throw IOException("File $fileId was closed while a read waited")
             val known = s.window
@@ -654,7 +661,7 @@ class TdByteWindow internal constructor(
             val moving = idleMs < LINK_QUIET_MS
             if (bumped && moving) {
                 Logger.i(TAG, "Line back while file $fileId still moves; asking again from $target")
-                requestDownloadFrom(target)
+                requestDownloadFrom(if (fromOne) 1L else target)
             }
             val linkChanged = bumped && !moving
             if (DownloadWindow.shouldReask(idleMs, idleAsks, linkChanged)) {
@@ -663,7 +670,7 @@ class TdByteWindow internal constructor(
                 if (!OfflineDownloads.isDownloading(fileId)) {
                     calls.cancelDownloadFile(fileId, onlyIfPending = false)
                 }
-                requestDownloadFrom(target)
+                requestDownloadFrom(if (fromOne) 1L else target)
                 lastMoveAt = clockNs()
                 if (linkChanged) idleAsks = 0
             }
@@ -672,17 +679,22 @@ class TdByteWindow internal constructor(
                 clockNs() >= nudgeAt &&
                 s.downloadedTotal - totalAtAsk >= NUDGE_ELSEWHERE_BYTES
             ) {
-                val from = if (nudges % 2 == 0) target else target - target % NUDGE_ALIGN_BYTES
+                var from = if (nudges % 2 == 0) target else target - target % NUDGE_ALIGN_BYTES
+                if (from == 0L && leaveTheStart && !lowStorage) {
+                    from = 1L
+                    if (target == 0L) fromOne = true
+                }
                 nudges++
                 Logger.i(TAG, "No bytes at $target of file $fileId; asking again from $from ($nudges)")
                 if (!OfflineDownloads.isDownloading(fileId)) {
                     calls.cancelDownloadFile(fileId, onlyIfPending = false)
                 }
                 requestDownloadFrom(from)
+                if (from == 1L) playhead?.fromStart = false
                 nudgeAt = clockNs() + NUDGE_AFTER_MS * 1_000_000
                 totalAtAsk = s.downloadedTotal
             }
-            if (DownloadWindow.needsRestart(
+            if (!fromOne && DownloadWindow.needsRestart(
                     position = target,
                     downloadOffset = known.start,
                     downloadedPrefixSize = known.end - known.start,
@@ -691,7 +703,7 @@ class TdByteWindow internal constructor(
                 )
             ) {
                 markSeek(target)
-                requestDownloadFrom(target)
+                jumpTo(target)
             }
 
             val seen = s.revision.value
@@ -706,6 +718,7 @@ class TdByteWindow internal constructor(
                     ?: throw IOException("File $fileId disappeared")
                 available(s, fresh, target)
             }
+            if (available == 0L && fromOne) available = onDiskAt(s, target)
             if (available == 0L && clockNs() >= deadline) {
                 if (!calls.lineUp) throw LineDownException()
                 throw IOException("Telegram stopped sending file $fileId at byte $target")
@@ -756,13 +769,34 @@ class TdByteWindow internal constructor(
         requestDownloadOnSession(s, offset, roll)
     }
 
-    private suspend fun requestDownloadOnSession(s: FileSession, offset: Long, roll: Boolean = false) {
+    /** [requestDownloadFrom] for a move to another place in the file. */
+    private suspend fun jumpTo(offset: Long) {
+        if (shut) throw IOException("File $fileId is closed")
+        requestDownloadOnSession(currentSession(), offset, jump = true)
+    }
+
+    /**
+     * Whether a move to [offset] has to drop the running download first. TDLib allows Telegram's
+     * CDN only for a download asked from byte 0, and once redirected there it ignores every later
+     * offset (PartsManager's need_check_): the bytes kept coming near the start while the player
+     * waited elsewhere, 3 s lost each time. What is on the disk stays.
+     */
+    private fun stuckAtStart(s: FileSession, offset: Long): Boolean {
+        if (!leaveTheStart || offset <= 0 || !s.downloading || OfflineDownloads.isDownloading(s.fileId)) return false
+        val known = s.window
+        if (playhead?.fromStart != true && known.start != 0L) return false
+        return offset < known.start || offset > known.end + DownloadWindow.FORWARD_SLACK_BYTES
+    }
+
+    private suspend fun requestDownloadOnSession(s: FileSession, offset: Long, roll: Boolean = false, jump: Boolean = false) {
         if (!OwnedSessions.mayAct(s.owner)) return
         val disk = if (LowStorageStreams.isRolling(s.fileId)) diskNow(s, offset) else LowStorageWindow.Disk()
         val bounded = LowStorageStreams.plan(s.fileId, offset, s.size, roll, disk)
         if (bounded?.deleteFirst == true) deleteForLowStorage(s, offset)
         val saving = if (bounded == null) SaveDataStreams.plan(s.fileId, offset, s.size) else null
         StreamWarmup.claim(s.fileId)
+        val left = jump && bounded?.deleteFirst != true && stuckAtStart(s, offset)
+        if (left) s.calls.cancelDownloadFile(s.fileId, onlyIfPending = false)
         val result = s.calls.downloadFile(
             fileId = s.fileId,
             priority = PLAYBACK_PRIORITY,
@@ -772,7 +806,9 @@ class TdByteWindow internal constructor(
         )
         val error = result.errorMessage
         if (error != null) throw IOException(Failures.humanise(error))
-        if (bounded?.deleteFirst == true) s.calls.getFile(s.fileId).valueOrNull?.let(s::absorb)
+        if (offset == 0L) playhead?.fromStart = true else if (left) playhead?.fromStart = false
+        // Read back at once after a cancel, or the old window would have it dropped again.
+        if (bounded?.deleteFirst == true || left) s.calls.getFile(s.fileId).valueOrNull?.let(s::absorb)
     }
 
     /** What this file really holds on the disk and what its volume has free, for Low storage mode. */
@@ -818,7 +854,7 @@ class TdByteWindow internal constructor(
         }
         if (isFar(offset)) return
         markSeek(offset)
-        requestDownloadFrom(offset)
+        jumpTo(offset)
     }
 
     private suspend fun lowStorageOpen(s: FileSession, offset: Long) {
@@ -849,7 +885,7 @@ class TdByteWindow internal constructor(
         }
         if (isFar(offset)) return
         markSeek(offset)
-        requestDownloadFrom(offset)
+        jumpTo(offset)
     }
 
     private suspend fun followSide(target: Long, run: Long) {
@@ -865,7 +901,7 @@ class TdByteWindow internal constructor(
         if (end >= s.size) return
         if (!lowStorage && continuesInto(s, end)) return
         if (lowStorage && LowStorageStreams.wouldDelete(fileId, end, s.size, diskNow(s, end))) return
-        requestDownloadFrom(end)
+        jumpTo(end)
     }
 
     private fun isFar(target: Long): Boolean {
@@ -960,7 +996,7 @@ class TdByteWindow internal constructor(
         val p = playhead?.probe ?: return
         Logger.i(TAG, "File $fileId read on past the probe at ${p.start}: a seek, the download follows from $target")
         markSeek(target)
-        if (!continuesInto(s, minOf(target, p.end))) requestDownloadFrom(target)
+        if (!continuesInto(s, minOf(target, p.end))) jumpTo(target)
     }
 
     /**
@@ -1327,6 +1363,9 @@ class TdByteWindow internal constructor(
         /** How long a read may wait for its byte before the stream is declared stalled. */
         const val STALL_TIMEOUT_MS = 60_000L
         private const val LINK_QUIET_MS = 2_000L
+
+        /** Off: a jump never drops the running download, and byte 0 is only ever asked from 0. */
+        @Volatile var leaveTheStart = true
 
         /** Test hooks: a faster clock and poll so a 60 s wait runs in milliseconds. */
         @Volatile internal var clockNs: () -> Long = System::nanoTime
