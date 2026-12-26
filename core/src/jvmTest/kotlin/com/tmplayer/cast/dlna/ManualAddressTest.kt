@@ -57,6 +57,15 @@ class ManualAddressTest {
     }
 
     @Test
+    fun aSamsungAddressIsTriedFirstOnItsOwnPort() {
+        val samsung = "http://192.168.1.20:9197/dmr"
+        assertEquals(samsung, ManualAddress.candidates(target("192.168.1.20")).first())
+        assertEquals(samsung, ManualAddress.candidates(target("192.168.1.20:9197")).first())
+        assertTrue("http://192.168.1.20:8200/dmr" in ManualAddress.candidates(target("192.168.1.20:8200")))
+        assertEquals(listOf("http://192.168.1.20:9197/x.xml"), ManualAddress.candidates(target("http://192.168.1.20:9197/x.xml")))
+    }
+
+    @Test
     fun anAddressOnThePublicInternetIsRefused() {
         assertEquals(Problem.NotLocal, problem("8.8.8.8"))
         assertEquals(Problem.NotLocal, problem("http://8.8.8.8/description.xml"))
@@ -182,5 +191,63 @@ class ManualAddressTest {
         val outcome = ManualAddress.resolve("http://8.8.8.8/description.xml", fetch = { _, _ -> fetched++; DlnaDiscovery.Fetch.Failed })
         assertEquals(ManualAddress.Outcome.Invalid(Problem.NotLocal), outcome)
         assertEquals(0, fetched)
+    }
+
+    // The Samsung probe: port 9197 cannot be bound for sure in a test, so the fetch is pointed at a stand in.
+
+    private fun description(body: String) = DlnaDiscovery.Fetch.Text(body)
+
+    private val renderer = """<root xmlns="urn:schemas-upnp-org:device-1-0"><device>
+        <deviceType>urn:schemas-upnp-org:device:MediaRenderer:1</deviceType>
+        <friendlyName>Samsung TV</friendlyName><UDN>uuid:samsung</UDN><serviceList><service>
+        <serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType>
+        <controlURL>/upnp/control/AVTransport1</controlURL></service></serviceList></device></root>"""
+
+    private fun bare(fetch: (String, Int) -> DlnaDiscovery.Fetch) =
+        ManualAddress.resolve("127.0.0.1", allowLoopback = true, ssdpPort = silentUdpPort(), fetch = fetch)
+
+    private fun silentUdpPort() = fake.also { it.answersSearches = false }.udpPort
+
+    @Test
+    fun aBareAddressFindsATvThatOnlyAnswersOnTheSamsungPort() {
+        var waited = 0
+        val found = bare { location, timeout ->
+            if (location == "http://127.0.0.1:9197/dmr") description(renderer).also { waited = timeout } else DlnaDiscovery.Fetch.Failed
+        } as ManualAddress.Outcome.Found
+        assertEquals("Samsung TV", found.device.name)
+        assertTrue("a blind probe waits a short time only: $waited", waited in 1..1_500)
+    }
+
+    @Test
+    fun aClosedSamsungPortChangesNothingForAnotherTv() {
+        val found = bare { location, _ ->
+            if (location == "http://127.0.0.1:49152/description.xml") description(renderer) else DlnaDiscovery.Fetch.Failed
+        }
+        assertTrue(found.toString(), found is ManualAddress.Outcome.Found)
+    }
+
+    @Test
+    fun garbageOnTheSamsungPortIsSaidNotThrown() {
+        val outcome = bare { location, _ ->
+            if (":9197/" in location) description("\u0000<<<not xml") else DlnaDiscovery.Fetch.Failed
+        }
+        assertTrue(outcome.toString(), outcome is ManualAddress.Outcome.Broken)
+    }
+
+    @Test
+    fun aSamsungPortThatNeverAnswersIsSilentAndSoon() {
+        // It takes the connection into its backlog and never says a word.
+        java.net.ServerSocket(0, 4, java.net.InetAddress.getByName("127.0.0.1")).use { mute ->
+            var asked = false
+            val from = System.nanoTime()
+            val outcome = bare { location, timeout ->
+                if (":9197/" !in location) return@bare DlnaDiscovery.Fetch.Failed
+                asked = true
+                DlnaDiscovery.fetch("http://127.0.0.1:${mute.localPort}/dmr", timeout)
+            }
+            assertTrue(asked)
+            assertTrue(outcome.toString(), outcome is ManualAddress.Outcome.Silent)
+            assertTrue((System.nanoTime() - from) / 1_000_000 < 6_000)
+        }
     }
 }
