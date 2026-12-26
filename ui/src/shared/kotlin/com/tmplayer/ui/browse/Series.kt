@@ -154,6 +154,7 @@ import com.tmplayer.data.EpisodeLabel
 import com.tmplayer.data.SeriesShelf
 import com.tmplayer.data.VideoCopies
 import com.tmplayer.data.WatchPoint
+import com.tmplayer.i18n.Messages
 import com.tmplayer.i18n.L
 import com.tmplayer.data.copyQuality
 import com.tmplayer.data.Watching
@@ -309,6 +310,32 @@ fun keepNextHasNext(series: Series, finished: (MediaItem) -> Boolean): Boolean {
 @Composable
 fun seriesSummary(series: Series): String =
     LocalStrings.current.seriesSummary(series.seasons.size, series.episodeCount)
+
+/** What a show's card counts: [pill] on its art, [line] under its name. */
+data class SeriesCardCounts(val pill: String, val line: String)
+
+/**
+ * A card in a chat's grid counts the whole show where its chat was read for it before
+ * ([WholeSeries]), else what the grid holds: exact once the grid reached the chat's start
+ * ([allRead]), a floor ("37+ episodes") until then, on both lines, since the seasons are a floor too.
+ * Every other screen passes [allRead] true and counts what it holds.
+ */
+fun seriesCardCounts(s: Messages, series: Series, allRead: Boolean): SeriesCardCounts {
+    val whole = if (allRead) null else WholeSeries.peek(series)?.takeIf { it.complete }?.series
+    if (whole == null && !allRead) {
+        val floor = s.seriesEpisodesSoFar(series.episodeCount)
+        return SeriesCardCounts(floor, floor)
+    }
+    val of = whole ?: series
+    return SeriesCardCounts(s.seriesEpisodesCount(of.episodeCount), s.seriesSummary(of.seasons.size, of.episodeCount))
+}
+
+@Composable
+fun rememberSeriesCardCounts(series: Series, allRead: Boolean): SeriesCardCounts {
+    val s = LocalStrings.current
+    val reads = if (allRead) 0 else WholeSeries.readWhole
+    return remember(s, series, allRead, reads) { seriesCardCounts(s, series, allRead) }
+}
 
 /**
  * The show page's header count: the seasons and episodes of the tabs it draws ([guide], the whole

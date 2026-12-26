@@ -3405,6 +3405,7 @@
     "episode_range": "م{season} ح{first} إلى ح{last}",
     "episode_short": "م{season} ح{episode}",
     "episodes_count": "{count, plural, zero {لا حلقات} one {حلقة واحدة} two {حلقتان} few {# حلقات} many {# حلقة} other {# حلقة}}",
+    "episodes_so_far": "{count, plural, zero {لا حلقات} one {حلقة واحدة أو أكثر} two {حلقتان أو أكثر} few {#+ حلقات} many {#+ حلقة} other {#+ حلقة}}",
     "find_elsewhere": "البحث في محادثات أخرى",
     "gap_missing": "{code} ليست في محادثاتك بعد.",
     "gap_not_in_chat": "ليس في هذه الدردشة",

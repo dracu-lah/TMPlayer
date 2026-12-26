@@ -3405,6 +3405,7 @@
     "episode_range": "S{season} E{first}～E{last}",
     "episode_short": "S{season} E{episode}",
     "episodes_count": "{count, plural, other {#話}}",
+    "episodes_so_far": "{count, plural, other {#話以上}}",
     "find_elsewhere": "ほかのチャットで探す",
     "gap_missing": "{code}はまだあなたのチャットにありません。",
     "gap_not_in_chat": "このチャットには存在しません",

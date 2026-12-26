@@ -3405,6 +3405,7 @@
     "episode_range": "S{season} E{first} až E{last}",
     "episode_short": "S{season} E{episode}",
     "episodes_count": "{count, plural, one {# epizoda} few {# epizody} many {# epizody} other {# epizod}}",
+    "episodes_so_far": "{count, plural, one {#+ epizoda} few {#+ epizody} many {#+ epizody} other {#+ epizod}}",
     "find_elsewhere": "Najít v jiných chatech",
     "gap_missing": "{code} zatím není ve vašich chatech.",
     "gap_not_in_chat": "Ne v tomto chatu",

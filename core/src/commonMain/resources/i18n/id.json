@@ -3405,6 +3405,7 @@
     "episode_range": "S{season} E{first} sampai E{last}",
     "episode_short": "S{season} E{episode}",
     "episodes_count": "{count, plural, other {# episode}}",
+    "episodes_so_far": "{count, plural, other {#+ episode}}",
     "find_elsewhere": "Cari di chat lain",
     "gap_missing": "{code} belum ada di chatmu.",
     "gap_not_in_chat": "Tidak dalam obrolan ini",

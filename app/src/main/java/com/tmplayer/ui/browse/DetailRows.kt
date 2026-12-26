@@ -80,12 +80,13 @@ internal fun SeriesDetailRow(
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     onFocused: (() -> Unit)? = null,
+    allRead: Boolean = true,
 ) {
-    val summary = seriesSummary(series)
+    val summary = com.tmplayer.ui.browse.rememberSeriesCardCounts(series, allRead).line
     val facts = com.tmplayer.ui.browse.rememberShowRowFacts(series.cover, series.title, summary, progress.watched, progress.total, progress.finished)
     DetailRowFrame(
         facts = facts,
-        art = { art -> SeriesArt(series, progress, art, compact = true, poster = true, fresh = fresh, clip = false) },
+        art = { art -> SeriesArt(series, progress, art, compact = true, poster = true, fresh = fresh, clip = false, allRead = allRead) },
         onClick = onClick,
         onPlay = onPlay,
         onLongClick = onLongClick,

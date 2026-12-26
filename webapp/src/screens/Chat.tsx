@@ -317,8 +317,12 @@ export function Chat() {
     // The tab's title names the chat while it is open (ui/pageTitle.ts).
     createEffect(() => setPageName(title()))
     onCleanup(() => setPageName(null))
-    const toCards = stableCards<Tile, CardData>((tile) => tileCard(tile))
-    const cards = createMemo(() => toCards(page()?.tiles ?? []))
+    let allRead = false
+    const toCards = stableCards<Tile, CardData>((tile) => tileCard(tile, false, allRead))
+    const cards = createMemo(() => {
+        allRead = page()?.done ?? false
+        return toCards(page()?.tiles ?? [])
+    })
     // The videos on screen, so "Choose the right poster" can offer a pick to the others of its title.
     createEffect(() => {
         const p = page()

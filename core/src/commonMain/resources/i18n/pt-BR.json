@@ -3405,6 +3405,7 @@
     "episode_range": "T{season} E{first} a E{last}",
     "episode_short": "T{season} E{episode}",
     "episodes_count": "{count, plural, one {# episódio} many {# de episódios} other {# episódios}}",
+    "episodes_so_far": "{count, plural, one {#+ episódio} many {#+ de episódios} other {#+ episódios}}",
     "find_elsewhere": "Procurar em outros chats",
     "gap_missing": "{code} ainda não está nos seus chats.",
     "gap_not_in_chat": "Não está neste chat",

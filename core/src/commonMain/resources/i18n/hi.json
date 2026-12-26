@@ -3405,6 +3405,7 @@
     "episode_range": "सीज़न {season} एपिसोड {first} से {last} तक",
     "episode_short": "S{season} E{episode}",
     "episodes_count": "{count, plural, one {# एपिसोड} other {# एपिसोड}}",
+    "episodes_so_far": "{count, plural, one {#+ एपिसोड} other {#+ एपिसोड}}",
     "find_elsewhere": "दूसरी चैट में खोजें",
     "gap_missing": "{code} अभी आपकी चैट में नहीं है।",
     "gap_not_in_chat": "इस चैट में नहीं",

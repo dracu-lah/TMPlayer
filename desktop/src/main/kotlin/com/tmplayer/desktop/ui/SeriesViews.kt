@@ -71,7 +71,6 @@ import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
 import com.tmplayer.ui.browse.rememberShowActions
 import com.tmplayer.ui.browse.seriesProgressLine
-import com.tmplayer.ui.browse.seriesSummary
 import com.tmplayer.ui.components.rememberToast
 import com.tmplayer.ui.components.PressOutlinedButton
 import com.tmplayer.ui.i18n.LocalStrings
@@ -124,6 +123,8 @@ internal fun SeriesPoster(
     outsideChat: Boolean = true,
     /** The Details layout: the show as a row with its seasons, story and a Play button for the next episode. */
     rows: Boolean = false,
+    /** False in a chat's grid not yet read to its start: see [com.tmplayer.ui.browse.seriesCardCounts]. */
+    allRead: Boolean = true,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
@@ -177,7 +178,7 @@ internal fun SeriesPoster(
         ShowMenu(whole, watch, actions, onDismiss = { menu = false; val _ = runCatching { requester.requestFocus() } }, onOpen = onOpen)
     }
     if (rows) {
-        val summary = seriesSummary(series)
+        val summary = com.tmplayer.ui.browse.rememberSeriesCardCounts(series, allRead).line
         val facts = com.tmplayer.ui.browse.rememberShowRowFacts(series.cover, series.title, summary, progress.watched, progress.total, progress.finished)
         val next = progress.next
         val playNext: (() -> Unit)? = if (state != null && next != null) ({ state.openPlayer(watch.pick(next, progress), startFromBeginning = false) }) else null
@@ -186,7 +187,7 @@ internal fun SeriesPoster(
             facts = facts,
             art = { artModifier ->
                 Box(artModifier) {
-                    SeriesArt(series, progress, Modifier.fillMaxSize(), poster = true, fresh = remember(series, watch) { watch.newEpisodes(series) > 0 })
+                    SeriesArt(series, progress, Modifier.fillMaxSize(), poster = true, fresh = remember(series, watch) { watch.newEpisodes(series) > 0 }, allRead = allRead)
                 }
             },
             body = behaviour
@@ -208,7 +209,7 @@ internal fun SeriesPoster(
                 .graphicsLayer { scaleX = scale; scaleY = scale }
                 .then(if (focused) Modifier.border(com.tmplayer.ui.theme.Focus.Ring, Tone.accent, MaterialTheme.shapes.medium) else Modifier),
         ) {
-            SeriesArt(series, progress, Modifier.fillMaxWidth(), poster = poster, fresh = remember(series, watch) { watch.newEpisodes(series) > 0 })
+            SeriesArt(series, progress, Modifier.fillMaxWidth(), poster = poster, fresh = remember(series, watch) { watch.newEpisodes(series) > 0 }, allRead = allRead)
         }
         // The poster's own lines (see Poster), so a show sits level with the videos beside it.
         if (poster && com.tmplayer.ui.components.LocalLandscapeCards.current) {
@@ -219,7 +220,7 @@ internal fun SeriesPoster(
             Text(series.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(
-            listOfNotNull(seriesSummary(series), seriesProgressLine(progress)).joinToString("  ·  "),
+            listOfNotNull(com.tmplayer.ui.browse.rememberSeriesCardCounts(series, allRead).line, seriesProgressLine(progress)).joinToString("  ·  "),
             style = if (poster) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
             color = if (progress.watched > 0) Tone.accent else Tone.muted,
             // A poster is three quarters of a card wide, where "2 seasons · 8 eps · 1 of 8

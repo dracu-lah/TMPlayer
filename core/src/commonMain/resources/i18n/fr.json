@@ -3405,6 +3405,7 @@
     "episode_range": "S{season} E{first} à E{last}",
     "episode_short": "S{season} É{episode}",
     "episodes_count": "{count, plural, one {# épisode} many {# d'épisodes} other {# épisodes}}",
+    "episodes_so_far": "{count, plural, one {#+ épisode} many {#+ d'épisodes} other {#+ épisodes}}",
     "find_elsewhere": "Chercher dans d'autres discussions",
     "gap_missing": "{code} n'est pas encore dans vos discussions.",
     "gap_not_in_chat": "Pas dans cette discussion",
