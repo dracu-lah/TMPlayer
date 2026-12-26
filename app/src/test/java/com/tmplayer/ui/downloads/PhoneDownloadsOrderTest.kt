@@ -108,6 +108,45 @@ class PhoneDownloadsOrderTest {
         assertTrue("running $running above the video $kept", running != null && kept != null && running < kept && running < half)
     }
 
+    private fun startRunning() = OfflineDownloads.note(
+        OfflineDownloads.Progress(
+            request = DownloadRequest.from(item(90, "Mountain railway"), "Travel clips"),
+            downloadedBytes = 3L * 1024 * 1024, totalBytes = 8L * 1024 * 1024, stage = OfflineDownloads.Stage.Running,
+        ),
+    )
+
+    private fun runningStandsAboveStorage() {
+        val running = tops("Mountain railway").minOrNull()
+        val storage = tops(L.downloadsFreeUpSpace).minOrNull()
+        assertTrue("running $running above the storage line $storage", running != null && storage != null && running < storage)
+    }
+
+    @Test
+    fun `the running download stands above the storage line`() {
+        keep(1)
+        startRunning()
+        show()
+        runningStandsAboveStorage()
+    }
+
+    @Test
+    fun `it does so at twice the text size`() {
+        org.robolectric.RuntimeEnvironment.setFontScale(2f)
+        keep(1)
+        startRunning()
+        show()
+        runningStandsAboveStorage()
+    }
+
+    @Test
+    fun `a download started while the page is open comes into sight`() {
+        keep(3)
+        show()
+        startRunning()
+        rule.waitForIdle()
+        runningStandsAboveStorage()
+    }
+
     @Test
     fun `the chart is inside Free up space, not on the page`() {
         keep(1)

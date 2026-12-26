@@ -1186,8 +1186,21 @@ fun DownloadsScreen(
             onFreeUp = { if (!freeUpBusy) freeingUp = true },
         )
     }
+    // A list at its top stays on the first item it showed, which would leave a download that just
+    // started out of sight above the storage line: stay at the top instead.
+    val running = active.isNotEmpty()
+    val wasRunning = remember { booleanArrayOf(running) }
+    androidx.compose.runtime.SideEffect {
+        if (running != wasRunning[0]) {
+            wasRunning[0] = running
+            if (running && listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) {
+                listState.requestScrollToItem(0)
+            }
+        }
+    }
     val pageBody: LazyListScope.() -> Unit = {
-        item(key = "storage") { storageCard() }
+        // With nothing on its way the storage line leads; what is running stands above it.
+        if (active.isEmpty()) item(key = "storage") { storageCard() }
         if (touch && (backgroundRestricted || closedByThePhone) && active.isNotEmpty()) {
             item(key = "background-restricted") {
                 BackgroundRestrictedNotice(if (backgroundRestricted) L.downloadsBackgroundRestricted else L.downloadsStoppedByPhone)
@@ -1221,6 +1234,7 @@ fun DownloadsScreen(
                     onFreeUp = { freeingUp = true },
                 )
             }
+            item(key = "storage") { storageCard() }
         }
         item(key = "h-done") {
             SectionHeading(
@@ -2140,6 +2154,7 @@ private fun RowCard(
                             interactionSource = interactions,
                             indication = LocalIndication.current,
                             onClick = { onClick?.invoke() ?: onHold?.invoke() },
+                            onLongClickLabel = onHold?.let { L.commonMoreOptions },
                             onLongClick = onHold,
                         )
                 },
@@ -2382,6 +2397,7 @@ internal fun DownloadCard(
                         interactionSource = interactions,
                         indication = LocalIndication.current,
                         onClick = onRow,
+                        onLongClickLabel = L.commonMoreOptions,
                         onLongClick = onHold,
                     ),
                 verticalAlignment = Alignment.CenterVertically,
