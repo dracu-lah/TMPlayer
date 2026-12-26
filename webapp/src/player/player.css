@@ -92,15 +92,15 @@
 @media (hover: hover) and (pointer: fine) {
   .pc [data-tip]:hover::after { opacity: 1; transition-duration: var(--small-in); transition-delay: var(--tip-delay); }
 }
-.pc-top .pc-btn:first-child[data-tip]::after { left: 0; transform: none; }
-.pc-top .pc-btn:last-child[data-tip]::after { left: auto; right: 0; transform: none; }
+.pc-top .pc-btn:first-child[data-tip]::after { left: auto; inset-inline-start: 0; transform: none; }
+.pc-top .pc-btn:last-child[data-tip]::after { left: auto; inset-inline-end: 0; transform: none; }
 
 /* The top bar: back, the name and its second line, More. */
 .pc-top {
   position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; min-height: 56px;
   padding: max(0px, env(safe-area-inset-top)) max(4px, env(safe-area-inset-right)) 0 max(4px, env(safe-area-inset-left));
 }
-.pc-titles { flex: 1; min-width: 0; margin-left: 8px; }
+.pc-titles { flex: 1; min-width: 0; margin-inline-start: 8px; }
 /* A long name is cut and its year stays (usePlayerTitle). */
 .pc-title, .pc-cluster-title { display: flex; min-width: 0; }
 .pc-title-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -142,7 +142,7 @@
 }
 .pc[data-variant="desktop"] .pc-bottom { padding: 32px 24px 16px; }
 .pc-times { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; font-size: 0.8125rem; line-height: 1.125rem; color: var(--on-art-muted); font-variant-numeric: tabular-nums; direction: ltr; }
-.pc-total { background: none; border: 0; padding: 0 0 0 8px; min-width: 48px; text-align: end; color: inherit; font: inherit; cursor: pointer; border-radius: 4px; }
+.pc-total { background: none; border: 0; padding-block: 0; padding-inline: 8px 0; min-width: 48px; text-align: end; color: inherit; font: inherit; cursor: pointer; border-radius: 4px; }
 .pc[data-variant="desktop"] .pc-total { padding: 2px 4px; min-width: 0; }
 /* Under a finger the time reads 18 px tall: the press area grows upward to 44 px, clear of the seek bar below. */
 .pc[data-variant="phone"] .pc-total { position: relative; }
@@ -194,7 +194,7 @@
 .pc[data-variant="desktop"] .pc-pill { height: 44px; gap: 0; padding: 0 2px; }
 .pc-spacer { flex: 1; }
 .pc-chip-button {
-  height: 48px; margin-left: 8px; display: inline-flex; align-items: center; gap: 8px; padding: 0 16px 0 12px; flex: none;
+  height: 48px; margin-inline-start: 8px; display: inline-flex; align-items: center; gap: 8px; padding-block: 0; padding-inline: 12px 16px; flex: none;
   border: 0; border-radius: 999px; background: rgba(0, 0, 0, .50); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16);
   color: #fff; font: inherit; font-size: 0.9375rem; line-height: 1.25rem; font-weight: 500; cursor: pointer; white-space: nowrap;
 }
@@ -211,8 +211,8 @@
   width: 0; opacity: 0; margin: 0; transition: width var(--small-in) var(--settle), opacity var(--small-in) var(--settle), margin var(--small-in) var(--settle);
   -webkit-appearance: none; appearance: none; background: transparent; height: 40px; cursor: pointer;
 }
-.pc-volume:focus-within input { width: 110px; opacity: 1; margin: 0 4px 0 12px; }
-@media (hover: hover) { .pc-volume:hover input { width: 110px; opacity: 1; margin: 0 4px 0 12px; } }
+.pc-volume:focus-within input { width: 110px; opacity: 1; margin-block: 0; margin-inline: 12px 4px; }
+@media (hover: hover) { .pc-volume:hover input { width: 110px; opacity: 1; margin-block: 0; margin-inline: 12px 4px; } }
 .pc-volume input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, #fff var(--v), rgba(255,255,255,.33) var(--v)); }
 .pc-volume input::-moz-range-track { height: 4px; border-radius: 2px; background: rgba(255,255,255,.33); }
 .pc-volume input::-moz-range-progress { height: 4px; border-radius: 2px; background: #fff; }
@@ -251,7 +251,7 @@
 .pc-moon { position: absolute; top: -30%; height: 160%; width: 170%; border-radius: 50%; background: rgba(255, 255, 255, .10); }
 .pc-ripple.left .pc-moon { right: 0; }
 .pc-ripple.right .pc-moon { left: 0; }
-.pc-wave { position: absolute; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; background: rgba(255, 255, 255, .20); animation: wave var(--deeper-in) var(--settle) forwards; }
+.pc-wave { position: absolute; width: 20px; height: 20px; margin-block: -10px 0; margin-inline: -10px 0; border-radius: 50%; background: rgba(255, 255, 255, .20); animation: wave var(--deeper-in) var(--settle) forwards; }
 @keyframes wave { to { transform: scale(18); opacity: 0; } }
 .pc-plate {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 10px;
@@ -284,7 +284,7 @@
 /* The offer (Start over) and the next episode's card, in the chip's tone. */
 .pc-offer {
   position: absolute; left: 50%; bottom: calc(148px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 2;
-  display: flex; align-items: center; gap: 8px; padding: 2px 4px 2px 20px; min-height: 48px; border-radius: 22px; background: var(--chip);
+  display: flex; align-items: center; gap: 8px; padding-block: 2px; padding-inline: 20px 4px; min-height: 48px; border-radius: 22px; background: var(--chip);
   font-size: 0.9375rem; line-height: 1.25rem; white-space: nowrap; max-width: calc(100% - 32px);
 }
 .pc-offer > span { overflow: hidden; text-overflow: ellipsis; }
@@ -294,13 +294,13 @@
 @media (hover: hover) { .pc-offer button:hover, .pc-next button:hover { background: rgba(255,255,255,.08); } }
 .pc-next {
   position: absolute; right: max(24px, env(safe-area-inset-right)); bottom: calc(110px + env(safe-area-inset-bottom)); z-index: 2;
-  padding: 14px 12px 12px 18px; border-radius: 22px; background: var(--chip); max-width: 300px;
+  padding-block: 14px 12px; padding-inline: 18px 12px; border-radius: 22px; background: var(--chip); max-width: 300px;
 }
-.pc-next p { margin: 0 6px 4px 0; font-size: 0.875rem; line-height: 1.25rem; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.pc-next p { margin-block: 0 4px; margin-inline: 0 6px; font-size: 0.875rem; line-height: 1.25rem; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .pc-next div { display: flex; justify-content: flex-end; }
 .pc-notice {
   position: absolute; left: 50%; top: 72px; transform: translateX(-50%); z-index: 2; width: min(560px, calc(100% - 32px));
-  display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 20px; border-radius: 22px; background: var(--chip);
+  display: flex; align-items: center; gap: 8px; padding-block: 6px; padding-inline: 20px 6px; border-radius: 22px; background: var(--chip);
 }
 .pc-notice p { flex: 1; margin: 0; font-size: 0.875rem; line-height: 1.25rem; }
 .pc-notice button { width: 40px; height: 40px; border: 0; border-radius: 50%; background: none; color: #fff; display: grid; place-items: center; cursor: pointer; flex: none; }
@@ -324,7 +324,7 @@
 .pc-entry-lead { width: 18px; height: 18px; flex: none; display: grid; place-items: center; }
 .pc-entry-text { flex: 1; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .pc-entry-trail { color: rgba(255,255,255,.6); font-size: 0.8125rem; font-weight: 400; white-space: nowrap; }
-.pc-menu-note { margin: 4px 12px 4px 42px; font-size: 0.75rem; line-height: 1rem; color: rgba(255,255,255,.6); }
+.pc-menu-note { margin-block: 4px; margin-inline: 42px 12px; font-size: 0.75rem; line-height: 1rem; color: rgba(255,255,255,.6); }
 
 /* More options' side panel (HX16): the end edge at the player's full height, 340 px, the menu tone. */
 .pc-panel {
@@ -339,7 +339,7 @@
 .pc-panel.opening { @starting-style { translate: calc(var(--panel-from) * var(--travel)) 0; opacity: var(--travel); } }
 /* The keyboard's place in a menu line is a white ring, not only the faint wash the pointer's hover gives (the wash alone is 8% white: too weak to find). */
 .pc-entry:focus-visible, .pc-choice:focus-visible, .pc-panel-back:focus-visible, .pc-bookmark:focus-visible, .pc-msone-pick:focus-visible, .pc-loader-back:focus-visible { box-shadow: inset 0 0 0 2px #fff; }
-.pc-panel-head { display: flex; align-items: center; gap: 4px; min-height: 56px; padding: 0 4px 0 16px; border-bottom: 1px solid var(--line); flex: none; }
+.pc-panel-head { display: flex; align-items: center; gap: 4px; min-height: 56px; padding-block: 0; padding-inline: 16px 4px; border-bottom: 1px solid var(--line); flex: none; }
 .pc-panel-head h2 { flex: 1; min-width: 0; margin: 0; font-size: 1.0625rem; line-height: 1.5rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pc-panel-back {
   flex: 1; min-width: 0; min-height: 48px; display: flex; align-items: center; gap: 12px; margin-inline-start: -8px; padding: 0 8px;
@@ -368,7 +368,7 @@
   .pc-sheet { width: 100%; max-height: none; height: 100%; border-radius: 0; background: var(--dialog); padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
   .pc .pc-sheet { @starting-style { translate: 0 calc(100% * var(--travel)); scale: 1; opacity: var(--travel); } }
 }
-.pc-sheet-head { touch-action: none; display: flex; align-items: center; gap: 8px; min-height: 64px; padding: 0 8px 0 24px; border-bottom: 1px solid var(--line); flex: none; }
+.pc-sheet-head { touch-action: none; display: flex; align-items: center; gap: 8px; min-height: 64px; padding-block: 0; padding-inline: 24px 8px; border-bottom: 1px solid var(--line); flex: none; }
 .pc-sheet-head > div { flex: 1; min-width: 0; padding: 8px 0; }
 .pc-sheet-head h2 { margin: 0; font-size: 1.5rem; line-height: 2rem; font-weight: 400; }
 .pc-sheet-head p { margin: 0; font-size: 0.875rem; line-height: 1.25rem; color: var(--muted); }
@@ -452,17 +452,17 @@
 /* Playback details: a panel in the top start corner, as the desktop's stats. */
 .pc-details {
   position: absolute; left: max(16px, env(safe-area-inset-left)); top: 72px; z-index: 4; width: min(420px, calc(100% - 32px));
-  padding: 8px 8px 12px 16px; border-radius: 16px; background: var(--chip); font-size: 0.8125rem; line-height: 1.125rem; font-variant-numeric: tabular-nums;
+  padding-block: 8px 12px; padding-inline: 16px 8px; border-radius: 16px; background: var(--chip); font-size: 0.8125rem; line-height: 1.125rem; font-variant-numeric: tabular-nums;
 }
 .pc-details-head { display: flex; align-items: center; justify-content: space-between; }
-.pc-details p { margin: 4px 8px 0 0; color: rgba(255,255,255,.85); overflow-wrap: anywhere; }
-.pc-details-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 8px 0 0; }
+.pc-details p { margin-block: 4px 0; margin-inline: 0 8px; color: rgba(255,255,255,.85); overflow-wrap: anywhere; }
+.pc-details-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 12px 0; margin-inline: 0 8px; }
 .pc-details-btn { min-height: 40px; padding: 0 16px; border: 1px solid rgba(255,255,255,.28); border-radius: 999px; background: transparent; color: #fff; font: inherit; cursor: pointer; }
 @media (hover: hover) { .pc-details-btn:hover { background: rgba(255,255,255,.08); } }
 .pc-details-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .pc-details .pc-details-hint { color: var(--muted); font-size: 0.75rem; line-height: 1rem; }
 .pc-details .pc-details-note:empty { display: none; }
-.pc-details-copy { width: calc(100% - 8px); margin: 8px 8px 0 0; padding: 8px; border: 1px solid rgba(255,255,255,.28); border-radius: 12px; background: rgba(0,0,0,.35); color: #fff; font: 0.75rem/1rem ui-monospace, monospace; resize: none; }
+.pc-details-copy { width: calc(100% - 8px); margin-block: 8px 0; margin-inline: 0 8px; padding: 8px; border: 1px solid rgba(255,255,255,.28); border-radius: 12px; background: rgba(0,0,0,.35); color: #fff; font: 0.75rem/1rem ui-monospace, monospace; resize: none; }
 
 /* The lock: everything ignored but the pill, which a tap brings up at the foot. */
 .pc-shield { position: absolute; inset: 0; z-index: 5; }
@@ -524,7 +524,7 @@
 .pc-corner:active { scale: var(--sink); }
 .pc-corner.back { left: max(24px, env(safe-area-inset-left)); }
 .pc-corner.skip { right: max(24px, env(safe-area-inset-right)); }
-.pc-count { margin: 0 6px 6px 0; font-size: 0.8125rem; line-height: 1rem; color: var(--accent); }
+.pc-count { margin-block: 0 6px; margin-inline: 0 6px; font-size: 0.8125rem; line-height: 1rem; color: var(--accent); }
 
 /* Still watching? */
 .pc-sheet-scrim.still { background: rgba(0,0,0,.72); }
@@ -537,7 +537,7 @@
 /* Bookmarks, subtitle style and timing, and the key sheet. */
 .pc-empty { margin: 16px 24px; color: var(--muted); font-size: 0.9375rem; line-height: 1.25rem; }
 .pc-bookmarks { list-style: none; margin: 0; padding: 0; }
-.pc-bookmarks li { display: flex; align-items: center; gap: 4px; padding: 0 12px 0 0; }
+.pc-bookmarks li { display: flex; align-items: center; gap: 4px; padding-block: 0; padding-inline: 0 12px; }
 .pc-bookmark { flex: 1; min-width: 0; min-height: 56px; display: flex; align-items: baseline; gap: 16px; padding: 8px 24px; border: 0; background: none; color: var(--fg); font: inherit; font-size: 1rem; line-height: 1.5rem; text-align: start; cursor: pointer; border-radius: 12px; }
 .pc-bookmark:focus-visible { background: rgba(255,255,255,.08); outline: none; }
 @media (hover: hover) { .pc-bookmark:hover { background: rgba(255,255,255,.08); outline: none; } }
@@ -545,7 +545,7 @@
 .pc-bookmark span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .pc-round.small { width: 44px; height: 44px; background: none; flex: none; }
 @media (hover: hover) { .pc-round.small:hover { background: rgba(255,255,255,.08); } }
-.pc-note-edit { flex: 1; display: flex; flex-direction: column; gap: 8px; padding: 8px 12px 8px 24px; }
+.pc-note-edit { flex: 1; display: flex; flex-direction: column; gap: 8px; padding-block: 8px; padding-inline: 24px 12px; }
 .pc-note-edit label { display: flex; flex-direction: column; gap: 4px; font-size: 0.8125rem; color: var(--muted); }
 .pc-note-edit input { min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,.05); color: var(--fg); font: inherit; font-size: 1rem; }
 .pc-note-edit .pc-sheet-button { align-self: flex-end; }
@@ -564,9 +564,9 @@
 .pc-key-row kbd { font: inherit; color: rgba(255,255,255,.7); text-align: end; }
 .pc-switch { justify-content: flex-start; }
 .pc-sw { width: 34px; height: 20px; flex: none; border-radius: 10px; background: #3a4a52; position: relative; transition: background-color var(--small-in) var(--settle); }
-.pc-sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform var(--small-in) var(--settle); }
+.pc-sw::after { content: ""; position: absolute; top: 3px; inset-inline-start: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform var(--small-in) var(--settle); }
 .pc-switch[aria-checked="true"] .pc-sw { background: var(--accent); }
-.pc-switch[aria-checked="true"] .pc-sw::after { transform: translateX(14px); background: var(--on-accent); }
+.pc-switch[aria-checked="true"] .pc-sw::after { transform: translateX(calc(var(--dir) * 14px)); background: var(--on-accent); }
 
 /* A small thing comes from 0.9 and fades; it leaves faster (Leaving keeps it on screen for that). At Off every length is 0. */
 .pc-note, .pc-offer, .pc-next, .pc-corner, .pc-chipline.loop, .pc-zoom-chip, .pc-details, .pc-level, .pc-scrub, .pc-rail {
@@ -702,7 +702,7 @@ html[data-motion="reduce"] .pc-loader-art, html[data-motion="subtle"] .pc-loader
 /* SubMaker: the line over the picture while a translation runs, and the notes in its picker. It sits under the notice's place and stays out of the seek bar's way. */
 .pc-submaker-job {
   position: absolute; left: 50%; top: 124px; transform: translateX(-50%); z-index: 2; width: min(560px, calc(100% - 32px));
-  display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 20px; border-radius: 22px; background: var(--chip);
+  display: flex; align-items: center; gap: 8px; padding-block: 6px; padding-inline: 20px 6px; border-radius: 22px; background: var(--chip);
 }
 .pc-submaker-job p { flex: 1; margin: 0; font-size: 0.875rem; line-height: 1.25rem; }
 .pc-submaker-job .pc-sheet-button { flex: none; }

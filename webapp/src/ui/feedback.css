@@ -80,7 +80,7 @@ html[data-form=tv][data-tv-keys] .feedback input[data-tv-locked]:focus { backgro
 .fb-thumb { position: relative; width: 84px; height: 84px; }
 .fb-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: var(--r-m); border: 1px solid var(--line); background: var(--surface); }
 /* A 44 px target with a round 26 px disc, in the corner, like every clear button of the page. */
-.fb-thumb-x { position: absolute; top: -9px; right: -9px; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--fg); display: grid; place-items: center; cursor: pointer; border-radius: 50%; }
+.fb-thumb-x { position: absolute; top: -9px; inset-inline-end: -9px; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--fg); display: grid; place-items: center; cursor: pointer; border-radius: 50%; }
 .fb-thumb-x svg { box-sizing: content-box; padding: 6px; border-radius: 50%; background: var(--surface-high, var(--surface)); border: 1px solid var(--line); }
 .fb-thumb-x:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .fb-attach { align-self: flex-start; min-height: 44px; }
