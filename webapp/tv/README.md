@@ -146,7 +146,7 @@ Tizen Studio's Certificate Manager anyway. Apps2Samsung is a Windows tool and is
 - On Samsung the wrapper registers the media and colour keys before it opens the web app, and the
   web app registers them again itself (`samsungKeys` in `src/tv/index.tsx`), as the wrapper's
   request may not carry over to the hosted page.
-- Back on the web app's Home does not close the app yet; the remote's Home key leaves it.
+- Back on the web app's Home, with the bar focused, asks whether to leave on Samsung and LG TVs.
 - The Samsung config allows navigation to the address's host and a CSP for its origin. If a TV
   shows a black screen after the check passes, the first thing to try is `*` in the
   `tizen:allow-navigation` line of `tizen/config.xml`.

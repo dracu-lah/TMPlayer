@@ -209,3 +209,17 @@ The remote reaches it with the arrows like any button and OK closes it for good 
 `SettingsStore.dismissCard`); focus moves off it first. Back does not close a card: it keeps its own
 job (leave, up a level). Cards that ask a question (language, layout, tour offer, device hint) are
 answered by their own buttons and are not given a second way out.
+
+## Web TV (Samsung Tizen, LG webOS)
+
+`webapp/src/tv/remote.ts` reads the keys, `focus.ts` owns Back; `tv/test/remote.test.ts` checks them.
+
+| Key | What it does |
+| --- | --- |
+| Back | closes what is open, a sub page, then to the bar, then Home; on Home's bar it asks whether to leave |
+| Play, Pause, Stop, Rewind, Fast forward | the player |
+| Next, Previous, Channel up and down | the next and previous video |
+| Info, CC | the player's details and subtitles |
+| Colour keys | Red Settings, Green Search, Yellow Home, Blue Chats |
+
+Samsung hands a page these keys only once asked for each (`TIZEN_KEYS`, and the same list in `tv/shell`).
