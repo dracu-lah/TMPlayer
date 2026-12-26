@@ -266,6 +266,8 @@ internal fun HomePane(
     savedHero: List<String>? = null,
     /** The carousel's pages were decided ([HomeViewModel.noteHero]). */
     onHero: (List<String>) -> Unit = {},
+    /** How a remote reaches a card's options ([rememberTileOptionsHint]), said here as in a chat's grid. */
+    tileHint: com.tmplayer.ui.components.TileOptionsHint? = null,
 ) {
     val s = LocalStrings.current
     val touch = isTouch()
@@ -714,7 +716,10 @@ internal fun HomePane(
         val platformSpec = androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
         // The states every tile reads, collected once for Home rather than per tile ([LocalTileShared]).
         val tileShared = com.tmplayer.ui.components.rememberTileShared()
+        val hintSlot = remember { com.tmplayer.ui.components.HintSlot() }
         CompositionLocalProvider(
+            com.tmplayer.ui.components.LocalTileOptionsHint provides tileHint,
+            com.tmplayer.ui.components.LocalHintSlot provides hintSlot,
             LocalOnlineArt provides true,
             com.tmplayer.ui.components.LocalTileShared provides tileShared,
             androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides if (!touch) calm else platformSpec,
