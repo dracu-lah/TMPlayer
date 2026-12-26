@@ -15,7 +15,7 @@ internal class DesktopVideoEnd(
 
     private var run: VideoRun? = null
     private var windowFrom = 0L
-    private var windowDrops = 0
+    private var windowDrops: Int? = null
     private var lastDrops = 0
 
     /** A video is being opened. */
@@ -24,7 +24,7 @@ internal class DesktopVideoEnd(
         end()
         run = VideoRun(now())
         windowFrom = 0L
-        windowDrops = 0
+        windowDrops = null
         lastDrops = 0
     }
 
@@ -38,18 +38,25 @@ internal class DesktopVideoEnd(
         val ahead = p.double("demuxer-cache-duration")?.takeIf { it >= 0 }?.let { (it * 1000).toLong() }
         val speed = p.double("cache-speed")?.takeIf { it > 0 }?.toLong()
         if (speed != null) video.rateBps = speed
-        if (p.bool("seeking") == true) video.seeked()
+        val seeking = p.bool("seeking") == true
+        if (seeking) video.seeked()
         if ((p.int("estimated-frame-number") ?: 0) > 0) video.picture(at)
-        val drops = (p.int("frame-drop-count") ?: 0) + (p.int("decoder-frame-drop-count") ?: 0)
-        windowDrops += (drops - lastDrops).coerceAtLeast(0)
-        lastDrops = drops
+        val shown = p.int("frame-drop-count")
+        val decoded = p.int("decoder-frame-drop-count")
+        if (shown != null || decoded != null) {
+            val drops = (shown ?: 0) + (decoded ?: 0)
+            windowDrops = (windowDrops ?: 0) + (drops - lastDrops).coerceAtLeast(0)
+            lastDrops = drops
+        }
         if (waiting) {
             // mpv pauses for its cache only when it has run dry, so the wait is for data.
-            video.line = if (speed != null) LineState.Arriving else LineState.Silent
+            // No speed read is not a silent line.
+            video.line = p.double("cache-speed")?.let { if (it > 0) LineState.Arriving else LineState.Silent }
             video.waitBegan(at, ahead)
         } else {
             val from = video.waitingSince
             if (from != null) video.waitEnded(at, at - from)?.let(log)
+            if (!seeking) video.settled()
         }
         if (!playing || waiting) {
             windowFrom = 0L
@@ -59,9 +66,9 @@ internal class DesktopVideoEnd(
         if (windowFrom == 0L) {
             windowFrom = at
         } else if (at - windowFrom >= WINDOW_MS) {
-            video.reading(at - windowFrom, windowDrops, 0, ahead, 0)?.let(log)
+            video.reading(at - windowFrom, windowDrops, null, ahead, 0)?.let(log)
             windowFrom = at
-            windowDrops = 0
+            windowDrops = null
         }
     }
 
@@ -89,12 +96,22 @@ internal class DesktopVideoEnd(
 
     /** mpv gave up with [code] (its `mpv_error` number as text, or null); [key] is the sheet's words. */
     @Synchronized
-    fun failed(code: String?, codec: String?, key: String?, current: () -> Boolean = { true }) {
+    fun failed(
+        code: String?,
+        codec: String?,
+        key: String?,
+        head: ByteArray? = null,
+        starved: Boolean = false,
+        current: () -> Boolean = { true },
+    ) {
         val video = run ?: return
         if (!current()) return
         codec?.let { video.codec = video.codec ?: it }
+        head?.let { video.head = VideoRun.headWord(it) }
         video.failed(
-            when (code?.toIntOrNull()) {
+            // mpv names a format error when the bytes never came ([TdMediaData.gaveUpOnTelegram]).
+            if (starved) EndFailure.Starved else when (code?.toIntOrNull()) {
+                AO_INIT_FAILED -> EndFailure.Sound
                 NOTHING_TO_PLAY -> EndFailure.Decoder
                 UNKNOWN_FORMAT -> EndFailure.NoExtractor
                 else -> EndFailure.Other
@@ -103,6 +120,7 @@ internal class DesktopVideoEnd(
         )
         video.shown(key ?: "other", now())
         log("Shown: ${key ?: "other"}")
+        video.soFar(now(), null)?.let(log)
     }
 
     /** The video is over or left: its one end line. */
@@ -117,6 +135,9 @@ internal class DesktopVideoEnd(
 
     private companion object {
         const val WINDOW_MS = 5_000L
+
+        /** mpv's `MPV_ERROR_AO_INIT_FAILED`. */
+        const val AO_INIT_FAILED = -14
 
         /** mpv's `MPV_ERROR_NOTHING_TO_PLAY`: no decoder took any track. */
         const val NOTHING_TO_PLAY = -16
