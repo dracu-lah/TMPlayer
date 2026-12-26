@@ -117,6 +117,13 @@ class DownloadService : Service() {
     private var holdReason: OfflineDownloads.Stage? = null
 
     /**
+     * Whether [holdReason] has been worked out yet. The Wi-Fi only setting is read from disk, and
+     * until it is, nothing starts: a resume on mobile data would otherwise fetch before the hold.
+     */
+    @Volatile
+    private var lineKnown = false
+
+    /**
      * Steps downloads aside for a video playing from the network ([DownloadYield]). Started in
      * [onCreate] with the service and ended with its scope, so it exists exactly while there is a
      * queue to hold.
@@ -323,6 +330,7 @@ class DownloadService : Service() {
      */
     private fun watchTheNetwork() {
         scope.launch {
+            beforeLineRead()
             val television = FormFactor.isTv(applicationContext)
             val wifiOnly = SettingsStore(applicationContext).wifiOnlyDownloads
                 .map { MeteredPolicy.wifiOnlyInForce(it, television) }
@@ -342,7 +350,10 @@ class DownloadService : Service() {
                 .distinctUntilChanged()
                 .collect { reason ->
                     holdReason = reason
+                    lineKnown = true
                     if (reason == null) releaseWhenUsable() else hold(reason)
+                    // What was asked for before the answer was in starts now.
+                    if (reason == null && synchronized(lock) { waiting.isNotEmpty() }) pump()
                 }
         }
     }
@@ -810,7 +821,7 @@ class DownloadService : Service() {
             // The set of rows the stale id was queued in, read as its stamp goes (HX88, review LOW).
             var staleRows = 0L
             val next = synchronized(lock) {
-                if (running.size >= MAX_PARALLEL) return@synchronized null
+                if (!lineKnown || running.size >= MAX_PARALLEL) return@synchronized null
                 val id = waiting.removeFirstOrNull() ?: return@synchronized null
                 val request = requests[id]
                 // Asked under another profile than the open one: its file id means nothing to this
@@ -1855,6 +1866,9 @@ class DownloadService : Service() {
          * out of a tunnel deserves a couple of minutes. Bounded, so it cannot wait for ever.
          */
         @Volatile internal var connectWaitMs = 120_000L
+
+        /** For tests: holds back the first reading of the line and the Wi-Fi only setting. */
+        @Volatile internal var beforeLineRead: suspend () -> Unit = {}
 
         /** Between TDLib saying it is connected and a waiting row going back, so nothing spins. */
         private const val RELINE_MS = 1_000L

@@ -1,16 +1,22 @@
 package com.tmplayer.data
 
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.runBlocking
 import org.junit.After
-import org.junit.Before
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowNetworkCapabilities
 
 /** BG-1c: no line to Telegram leaves the row waiting for one, never Failed. */
 @RunWith(RobolectricTestRunner::class)
@@ -25,6 +31,7 @@ class DownloadServiceGapTest {
     @After
     fun clear() {
         DownloadService.connectWaitMs = 120_000L
+        DownloadService.beforeLineRead = {}
         OfflineDownloads.active.value.keys.forEach(OfflineDownloads::forget)
     }
 
@@ -57,5 +64,39 @@ class DownloadServiceGapTest {
         service.onStartCommand(Intent(context, DownloadService::class.java), 0, 1)
         assertEquals(false, shadowOf(service).isForegroundStopped)
         assertEquals(true, OfflineDownloads.active.value[12]?.busy)
+    }
+
+    /** Wi-Fi only, on mobile data: the row waits from the first moment and is never started. */
+    @Test fun `a start on mobile data never runs before the setting is read`() = runBlocking {
+        SettingsStore(context).setWifiOnlyDownloads(true)
+        usableMobile()
+        DownloadService.connectWaitMs = 10_000L
+        val read = CompletableDeferred<Unit>()
+        DownloadService.beforeLineRead = { read.await() }
+        val request = DownloadRequest(
+            fileId = 11, title = "v", sizeBytes = 0, chatId = 0, messageId = 0, chatTitle = "c",
+            durationSec = 60, mimeType = "video/mp4", fileName = "v.mp4",
+        )
+        val service = Robolectric.buildService(DownloadService::class.java).create().get()
+        service.onStartCommand(request.intent(context, DownloadService.ACTION_DOWNLOAD), 0, 1)
+        // Read the moment the start returns: the setting is not in yet, and nothing may run before it.
+        assertNotEquals(OfflineDownloads.Stage.Running, OfflineDownloads.active.value[11]?.stage)
+        read.complete(Unit)
+        val end = System.currentTimeMillis() + 10_000
+        while (OfflineDownloads.active.value[11]?.stage != OfflineDownloads.Stage.NoWifi && System.currentTimeMillis() < end) {
+            Thread.sleep(10)
+        }
+        assertEquals(OfflineDownloads.Stage.NoWifi, OfflineDownloads.active.value[11]?.stage)
+    }
+
+    private fun usableMobile() {
+        val manager = context.getSystemService(ConnectivityManager::class.java)
+        val capabilities = ShadowNetworkCapabilities.newInstance()
+        shadowOf(capabilities).apply {
+            addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR)
+            addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        }
+        shadowOf(manager).setNetworkCapabilities(manager.activeNetwork, capabilities)
     }
 }
