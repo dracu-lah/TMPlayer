@@ -323,7 +323,10 @@
     "can_i_cast_a_6f36": "Posso transmitir um vídeo com Cast para a TV da sala?",
     "yes_from_tmplayer_on_92c5": "Sim. Do TMPlayer em um celular ou computador você pode transmitir para um Chromecast ou Google TV. O AirPlay não é compatível.",
     "does_tmplayer_find_videos_ff92": "O TMPlayer encontra vídeos para mim ou toca os de um chat que não permite salvar?",
-    "it_does_not_find_5d1d": "Ele não encontra vídeos: toca apenas o que a sua própria conta do Telegram já pode abrir. Um vídeo de um chat que não permite salvar toca dentro do TMPlayer, como no Telegram, e não é salvo nem exportado."
+    "it_does_not_find_5d1d": "Ele não encontra vídeos: toca apenas o que a sua própria conta do Telegram já pode abrir. Um vídeo de um chat que não permite salvar toca dentro do TMPlayer, como no Telegram, e não é salvo nem exportado.",
+    "yes_it_is_free_97c0": "Sim, é grátis. O apoio ao desenvolvedor é opcional e não existe versão paga. Todos os recursos funcionam para todo mundo, sem conta TMPlayer, sem assinatura e sem período de teste. O código é aberto sob a GPL-3.0-or-later, então qualquer pessoa pode ler e compilar. Não há anúncios próprios; as mensagens patrocinadas do Telegram continuam aparecendo em canais públicos, como o Telegram exige.",
+    "video_stutters_try_another_aac3": "O vídeo trava? Tente outro decodificador ou outro player",
+    "try_these_in_order_a746": "Tente nesta ordem. No player, toque no chip do mecanismo e escolha SW (os decodificadores de software do próprio app; o Auto começa no decodificador de hardware do aparelho e passa para o software sozinho quando ele falha), ou defina Configurações, Reprodução, Decodificador de vídeo como SW: em alguns chips, o decodificador de hardware desenha quadros verdes, quadriculados ou congelados sem nenhum erro, e o decodificador do próprio app não. Se ainda travar, escolha Abrir em outro app e reproduza o vídeo no VLC ou no MX Player (em um celular ou TV; um vídeo ainda baixando vai até onde já chegou, e vídeos de chats que não permitem salvar ficam no TMPlayer). Se continuar acontecendo, Enviar logs diz ao desenvolvedor qual aparelho e qual codec eram, e é isso que permite corrigir a travada."
   },
   "features": {
     "jump_keys": "Atalhos",
@@ -2120,7 +2123,11 @@
     "give_again": "Contribuir de novo",
     "already": "Eu já apoio o TMPlayer",
     "place_card": "Feito por uma pessoa só, grátis para todos. Patrocine o quanto achar justo.",
-    "sponsor_button": "Patrocinar"
+    "sponsor_button": "Patrocinar",
+    "note_title": "40.000 downloads. Ainda uma só pessoa.",
+    "note_body": "Meu emprego termina em 31 de dezembro. Até eu encontrar outro, vou continuar corrigindo bugs, mas os recursos novos terão que esperar. Um café ajuda a pagar as ferramentas e a conta da Apple para uma versão para iPhone.",
+    "note_small": "Opcional. Não desbloqueia nada; o TMPlayer continua grátis para todos.",
+    "note_not_now": "Agora não"
   },
   "guide_use_cases": {
     "title": "Casos de uso: assista aos seus próprios vídeos do Telegram",

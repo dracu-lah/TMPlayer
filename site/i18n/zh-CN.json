@@ -323,7 +323,10 @@
     "can_i_cast_a_6f36": "能把视频投屏到客厅电视吗？",
     "yes_from_tmplayer_on_92c5": "可以。在手机或电脑上的 TMPlayer 里，可以投到 Chromecast 或 Google TV。不支持 AirPlay。",
     "does_tmplayer_find_videos_ff92": "TMPlayer 会替我找视频吗？能播放不允许保存的聊天里的视频吗？",
-    "it_does_not_find_5d1d": "它不找视频：只播放你自己的 Telegram 账号本来就能打开的内容。不允许保存的聊天里的视频只在 TMPlayer 内播放，和 Telegram 一样，不会被保存或导出。"
+    "it_does_not_find_5d1d": "它不找视频：只播放你自己的 Telegram 账号本来就能打开的内容。不允许保存的聊天里的视频只在 TMPlayer 内播放，和 Telegram 一样，不会被保存或导出。",
+    "yes_it_is_free_97c0": "是的，免费。可以自愿支持开发者，没有付费版。所有功能对所有人开放，无需 TMPlayer 账号、无需订阅，也没有试用期。代码以 GPL-3.0-or-later 开源，任何人都可以阅读和构建。应用本身没有广告；按 Telegram 的要求，公开频道中仍会显示 Telegram 的赞助消息。",
+    "video_stutters_try_another_aac3": "视频卡顿？换一个解码器或播放器试试",
+    "try_these_in_order_a746": "请按顺序尝试。在播放器中点按引擎标签并选择 SW（应用自带的软件解码器；“自动”先用设备的硬件解码器，它失败时会自行改用软件解码），或在“设置”“播放”“视频解码器”中设为 SW：在某些芯片上，硬件解码器会在没有任何错误提示的情况下画出绿屏、马赛克或冻结的画面，而应用自带的解码器不会。如果仍然卡顿，请选择“用其他应用打开”，并在 VLC 或 MX Player 中播放该视频（在手机或电视上；仍在下载的视频只会交出已下载的部分，不允许保存的聊天中的视频则仍留在 TMPlayer 中）。如果问题持续出现，“发送日志”会告诉开发者是哪台设备和哪种编码，这样才能修复卡顿。"
   },
   "features": {
     "jump_keys": "快捷键",
@@ -2120,7 +2123,11 @@
     "give_again": "再次赞助",
     "already": "我已经支持 TMPlayer",
     "place_card": "由一个人开发，对所有人免费。按你觉得合适的金额赞助。",
-    "sponsor_button": "赞助"
+    "sponsor_button": "赞助",
+    "note_title": "下载量 40,000。仍然只有一个人。",
+    "note_body": "我的工作将在 12 月 31 日结束。在找到新工作之前，我会继续修复问题，但新功能只能等一等。一杯咖啡能帮忙支付工具费用，以及做 iPhone 版所需的 Apple 账号。",
+    "note_small": "自愿支持。不会解锁任何内容；TMPlayer 对所有人一直免费。",
+    "note_not_now": "暂不"
   },
   "guide_use_cases": {
     "title": "使用场景：随时随地观看你自己的 Telegram 视频",

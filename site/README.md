@@ -66,7 +66,8 @@ slot matching a `{placeholder}` in the string:
 ```
 
 Translations go into the other catalogs under the same key, with the same placeholders. A missing
-or broken translation falls back to English for that one string. A language is published only
+or broken translation falls back to English for that one string, and `scripts/site-i18n-check.py`
+fails on a missing one (`ENGLISH_OK` there lists any that must stay English). A language is published only
 once its catalog covers 95 per cent of the keys.
 
 ## Adding a page

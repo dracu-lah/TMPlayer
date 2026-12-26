@@ -323,7 +323,10 @@
     "can_i_cast_a_6f36": "Tôi có thể Cast video lên TV phòng khách không?",
     "yes_from_tmplayer_on_92c5": "Có. Từ TMPlayer trên điện thoại hoặc máy tính, bạn có thể Cast sang Chromecast hoặc Google TV. AirPlay không được hỗ trợ.",
     "does_tmplayer_find_videos_ff92": "TMPlayer có tìm video giúp tôi, hay phát video từ cuộc trò chuyện không cho lưu không?",
-    "it_does_not_find_5d1d": "Ứng dụng không tìm video: chỉ phát những gì tài khoản Telegram của bạn đã mở được. Video từ cuộc trò chuyện không cho lưu phát trong TMPlayer, như trong Telegram, và không được lưu hay xuất ra."
+    "it_does_not_find_5d1d": "Ứng dụng không tìm video: chỉ phát những gì tài khoản Telegram của bạn đã mở được. Video từ cuộc trò chuyện không cho lưu phát trong TMPlayer, như trong Telegram, và không được lưu hay xuất ra.",
+    "yes_it_is_free_97c0": "Có, miễn phí. Việc ủng hộ nhà phát triển là tùy chọn và không có bản trả phí. Mọi tính năng đều dùng được cho tất cả, không cần tài khoản TMPlayer, không thuê bao và không dùng thử. Mã nguồn mở theo GPL-3.0-or-later nên ai cũng có thể đọc và biên dịch. Ứng dụng không có quảng cáo riêng; tin nhắn được tài trợ của Telegram vẫn hiện trong các kênh công khai, theo yêu cầu của Telegram.",
+    "video_stutters_try_another_aac3": "Video bị giật? Thử bộ giải mã khác hoặc trình phát khác",
+    "try_these_in_order_a746": "Hãy thử theo thứ tự. Trong trình phát, nhấn vào nhãn công cụ phát và chọn SW (bộ giải mã phần mềm của chính ứng dụng; Tự động bắt đầu bằng bộ giải mã phần cứng của thiết bị và tự chuyển sang phần mềm khi nó thất bại), hoặc đặt Cài đặt, Phát, Bộ giải mã video thành SW: trên một số chip, bộ giải mã phần cứng vẽ ra khung hình xanh, vỡ ô hoặc đứng hình mà không có lỗi nào, còn bộ giải mã của chính ứng dụng thì không. Nếu vẫn giật, hãy chọn Mở bằng ứng dụng khác và phát video trong VLC hoặc MX Player (trên điện thoại hoặc TV; một video đang tải sẽ được chuyển sang tới đúng phần đã tải, còn video từ các cuộc trò chuyện không cho phép lưu thì ở lại trong TMPlayer). Nếu nó cứ lặp lại, Gửi nhật ký sẽ cho nhà phát triển biết đó là thiết bị và codec nào, nhờ vậy mới sửa được lỗi giật."
   },
   "features": {
     "jump_keys": "Phím tắt",
@@ -2120,7 +2123,11 @@
     "give_again": "Ủng hộ lần nữa",
     "already": "Tôi đã ủng hộ TMPlayer rồi",
     "place_card": "Do một người làm ra, miễn phí cho mọi người. Hãy tài trợ số tiền bạn thấy hợp lý.",
-    "sponsor_button": "Tài trợ"
+    "sponsor_button": "Tài trợ",
+    "note_title": "40.000 lượt tải. Vẫn chỉ một người.",
+    "note_body": "Công việc của tôi kết thúc vào ngày 31 tháng 12. Cho đến khi tìm được việc mới, tôi sẽ tiếp tục sửa lỗi, nhưng tính năng mới sẽ phải chờ. Một ly cà phê giúp trả tiền công cụ và tài khoản Apple cho bản iPhone.",
+    "note_small": "Tùy chọn. Không mở khóa gì cả; TMPlayer vẫn miễn phí cho mọi người.",
+    "note_not_now": "Để sau"
   },
   "guide_use_cases": {
     "title": "Cách dùng: xem video Telegram của chính bạn ở mọi nơi",

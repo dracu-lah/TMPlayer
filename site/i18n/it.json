@@ -323,7 +323,10 @@
     "can_i_cast_a_6f36": "Posso trasmettere un video con il Cast sulla TV del salotto?",
     "yes_from_tmplayer_on_92c5": "Sì. Da TMPlayer su un telefono o un computer puoi trasmettere a un Chromecast o a Google TV. AirPlay non è supportato.",
     "does_tmplayer_find_videos_ff92": "TMPlayer trova video per me o riproduce quelli di una chat che non permette di salvare?",
-    "it_does_not_find_5d1d": "Non trova video: riproduce solo ciò che il tuo account Telegram può già aprire. Un video di una chat che non permette di salvare si riproduce dentro TMPlayer, come in Telegram, e non viene salvato né esportato."
+    "it_does_not_find_5d1d": "Non trova video: riproduce solo ciò che il tuo account Telegram può già aprire. Un video di una chat che non permette di salvare si riproduce dentro TMPlayer, come in Telegram, e non viene salvato né esportato.",
+    "yes_it_is_free_97c0": "Sì, è gratis. Il sostegno allo sviluppatore è facoltativo e non esiste una versione a pagamento. Ogni funzione è disponibile per tutti, senza account TMPlayer, senza abbonamento e senza periodo di prova. Il codice è open source con licenza GPL-3.0-or-later, quindi chiunque può leggerlo e compilarlo. Non ci sono pubblicità proprie; i messaggi sponsorizzati di Telegram compaiono comunque nei canali pubblici, come richiede Telegram.",
+    "video_stutters_try_another_aac3": "Il video va a scatti? Prova un altro decoder o un altro lettore",
+    "try_these_in_order_a746": "Prova in quest'ordine. Nel lettore premi il chip del motore e scegli SW (i decoder software dell'app; Auto parte dal decoder hardware del dispositivo e passa da solo al software quando quello fallisce), oppure imposta Impostazioni, Riproduzione, Decoder video su SW: su alcuni chip il decoder hardware disegna fotogrammi verdi, a blocchi o congelati senza alcun errore, e il decoder dell'app no. Se continua a scattare, scegli Apri in un'altra app e riproduci il video con VLC o MX Player (su un telefono o una TV; un video ancora in download passa fin dove è arrivato, e i video delle chat che non permettono il salvataggio restano in TMPlayer). Se continua a succedere, Invia log dice allo sviluppatore di quale dispositivo e codec si trattava, ed è ciò che permette di risolvere gli scatti."
   },
   "features": {
     "jump_keys": "Scorciatoie",
@@ -2120,7 +2123,11 @@
     "give_again": "Sostieni di nuovo",
     "already": "Sostengo già TMPlayer",
     "place_card": "Fatto da una sola persona, gratuito per tutti. Sostieni con quello che ti sembra giusto.",
-    "sponsor_button": "Sostieni"
+    "sponsor_button": "Sostieni",
+    "note_title": "40.000 download. Sempre una sola persona.",
+    "note_body": "Il mio lavoro finisce il 31 dicembre. Finché non ne trovo un altro continuerò a correggere i bug, ma le nuove funzioni dovranno aspettare. Un caffè aiuta a pagare gli strumenti e l'account Apple per una versione iPhone.",
+    "note_small": "Facoltativo. Non sblocca nulla; TMPlayer resta gratis per tutti.",
+    "note_not_now": "Non ora"
   },
   "guide_use_cases": {
     "title": "Casi d'uso: guarda i tuoi video di Telegram ovunque",

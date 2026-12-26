@@ -323,7 +323,10 @@
     "can_i_cast_a_6f36": "¿Puedo enviar un video con Cast a la tele de la sala?",
     "yes_from_tmplayer_on_92c5": "Sí. Desde TMPlayer en un celular o una computadora puedes enviarlo a un Chromecast o Google TV. AirPlay no es compatible.",
     "does_tmplayer_find_videos_ff92": "¿TMPlayer busca videos por mí o reproduce los de un chat que no permite guardar?",
-    "it_does_not_find_5d1d": "No busca videos: solo reproduce lo que tu propia cuenta de Telegram ya puede abrir. Un video de un chat que no permite guardar se reproduce dentro de TMPlayer, como en Telegram, y no se guarda ni se exporta."
+    "it_does_not_find_5d1d": "No busca videos: solo reproduce lo que tu propia cuenta de Telegram ya puede abrir. Un video de un chat que no permite guardar se reproduce dentro de TMPlayer, como en Telegram, y no se guarda ni se exporta.",
+    "yes_it_is_free_97c0": "Sí, es gratis. Hay apoyo opcional para el desarrollador y no existe versión de pago. Todas las funciones son para todos, sin cuenta de TMPlayer, sin suscripción y sin prueba. El código es abierto bajo la GPL-3.0-or-later, así que cualquiera puede leerlo y compilarlo. No tiene anuncios propios; los mensajes patrocinados de Telegram siguen apareciendo en los canales públicos, como exige Telegram.",
+    "video_stutters_try_another_aac3": "¿El video se entrecorta? Prueba otro decodificador u otro reproductor",
+    "try_these_in_order_a746": "Prueba esto en orden. En el reproductor, pulsa el chip del motor y elige SW (los decodificadores de software propios de la app; Auto empieza con el decodificador por hardware del dispositivo y pasa al de software solo cuando aquel falla), o ajusta Configuración, Reproducción, Decodificador de video en SW: en algunos chips el decodificador por hardware dibuja fotogramas verdes, en bloques o congelados sin ningún error, y el decodificador propio de la app no. Si aún se entrecorta, elige Abrir en otra app y reproduce el video en VLC o MX Player (en un teléfono o una TV; un video que aún se descarga pasa hasta donde haya llegado, y los videos de chats que no permiten guardar se quedan en TMPlayer). Si sigue pasando, Enviar registros le dice al desarrollador qué dispositivo y códec eran, y eso es lo que permite corregir los tirones."
   },
   "features": {
     "jump_keys": "Atajos",
@@ -2120,7 +2123,11 @@
     "give_again": "Dar otra vez",
     "already": "Ya apoyo a TMPlayer",
     "place_card": "Hecho por una sola persona, gratis para todos. Patrocina lo que te parezca justo.",
-    "sponsor_button": "Patrocinar"
+    "sponsor_button": "Patrocinar",
+    "note_title": "40,000 descargas. Sigue siendo una sola persona.",
+    "note_body": "Mi trabajo termina el 31 de diciembre. Hasta que encuentre otro, seguiré corrigiendo errores, pero las funciones nuevas tendrán que esperar. Un café ayuda a pagar las herramientas y la cuenta de Apple para una versión de iPhone.",
+    "note_small": "Opcional. No desbloquea nada; TMPlayer sigue siendo gratis para todos.",
+    "note_not_now": "Ahora no"
   },
   "guide_use_cases": {
     "title": "Casos de uso: mira tus propios videos de Telegram donde quieras",

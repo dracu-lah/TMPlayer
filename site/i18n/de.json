@@ -323,7 +323,10 @@
     "can_i_cast_a_6f36": "Kann ich ein Video per Cast auf den Wohnzimmerfernseher übertragen?",
     "yes_from_tmplayer_on_92c5": "Ja. Von TMPlayer auf einem Handy oder Computer können Sie auf einen Chromecast oder Google TV übertragen. AirPlay wird nicht unterstützt.",
     "does_tmplayer_find_videos_ff92": "Findet TMPlayer Videos für mich oder spielt es Videos aus einem Chat ab, der das Speichern nicht erlaubt?",
-    "it_does_not_find_5d1d": "Es findet keine Videos: Es spielt nur ab, was Ihr eigenes Telegram-Konto schon öffnen kann. Ein Video aus einem Chat, der das Speichern nicht erlaubt, spielt in TMPlayer wie in Telegram und wird nicht gespeichert oder exportiert."
+    "it_does_not_find_5d1d": "Es findet keine Videos: Es spielt nur ab, was Ihr eigenes Telegram-Konto schon öffnen kann. Ein Video aus einem Chat, der das Speichern nicht erlaubt, spielt in TMPlayer wie in Telegram und wird nicht gespeichert oder exportiert.",
+    "yes_it_is_free_97c0": "Ja, es ist kostenlos. Unterstützung für den Entwickler ist freiwillig, eine Bezahlversion gibt es nicht. Alle Funktionen stehen allen offen, ohne TMPlayer-Konto, ohne Abo und ohne Testzeitraum. Der Code ist Open Source unter der GPL-3.0-or-later, sodass ihn jeder lesen und bauen kann. Eigene Werbung gibt es nicht; die gesponserten Nachrichten von Telegram erscheinen weiterhin in öffentlichen Kanälen, wie Telegram es verlangt.",
+    "video_stutters_try_another_aac3": "Video ruckelt? Probiere einen anderen Decoder oder einen anderen Player",
+    "try_these_in_order_a746": "Probiere diese Schritte der Reihe nach. Tippe im Player auf den Engine-Chip und wähle SW (die eigenen Software-Decoder der App; Auto beginnt mit dem Hardware-Decoder des Geräts und wechselt von selbst zur Software, wenn er versagt), oder stelle unter Einstellungen, Wiedergabe den Videodecoder auf SW: Auf manchen Chips zeichnet der Hardware-Decoder ohne Fehlermeldung grüne, blockige oder eingefrorene Bilder, der eigene Decoder der App dagegen nicht. Wenn es weiter ruckelt, wähle „In anderer App öffnen“ und spiele das Video in VLC oder MX Player ab (auf einem Smartphone oder TV; ein Video, das noch lädt, wird so weit übergeben, wie es gekommen ist, und Videos aus Chats, die kein Speichern erlauben, bleiben in TMPlayer). Wenn es weiterhin passiert, verrät „Protokolle senden“ dem Entwickler, welches Gerät und welcher Codec es waren, und nur so lässt sich ein Ruckeln beheben."
   },
   "features": {
     "jump_keys": "Tastenkürzel",
@@ -2120,7 +2123,11 @@
     "give_again": "Erneut geben",
     "already": "Ich unterstütze TMPlayer bereits",
     "place_card": "Von einer Person gebaut, kostenlos für alle. Sponsere, was dir fair erscheint.",
-    "sponsor_button": "Sponsern"
+    "sponsor_button": "Sponsern",
+    "note_title": "40.000 Downloads. Immer noch eine Person.",
+    "note_body": "Mein Job endet am 31. Dezember. Bis ich einen neuen finde, behebe ich weiter Fehler, aber neue Funktionen müssen warten. Ein Kaffee hilft, die Werkzeuge und das Apple-Konto für eine iPhone-Version zu bezahlen.",
+    "note_small": "Freiwillig. Es schaltet nichts frei; TMPlayer bleibt für alle kostenlos.",
+    "note_not_now": "Nicht jetzt"
   },
   "guide_use_cases": {
     "title": "Anwendungsfälle: eigene Telegram-Videos überall ansehen",

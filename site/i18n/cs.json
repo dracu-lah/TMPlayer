@@ -323,7 +323,10 @@
     "can_i_cast_a_6f36": "Můžu video poslat přes Cast do televize v obýváku?",
     "yes_from_tmplayer_on_92c5": "Ano. Z TMPlayeru v telefonu nebo počítači můžete odesílat na Chromecast nebo Google TV. AirPlay se nepodporuje.",
     "does_tmplayer_find_videos_ff92": "Hledá TMPlayer videa za mě, nebo přehrává videa z chatu, který ukládání nepovoluje?",
-    "it_does_not_find_5d1d": "Videa nehledá: přehrává jen to, co váš vlastní účet Telegramu už umí otevřít. Video z chatu, který ukládání nepovoluje, se přehraje uvnitř TMPlayeru, stejně jako v Telegramu, a neukládá se ani nevyváží."
+    "it_does_not_find_5d1d": "Videa nehledá: přehrává jen to, co váš vlastní účet Telegramu už umí otevřít. Video z chatu, který ukládání nepovoluje, se přehraje uvnitř TMPlayeru, stejně jako v Telegramu, a neukládá se ani nevyváží.",
+    "yes_it_is_free_97c0": "Ano, je zdarma. Podpora vývojáře je dobrovolná a žádná placená verze neexistuje. Všechny funkce fungují všem, bez účtu TMPlayer, bez předplatného a bez zkušební doby. Kód je otevřený pod licencí GPL-3.0-or-later, takže si ho může kdokoli přečíst a sestavit. Vlastní reklamy aplikace nemá; sponzorované zprávy Telegramu se ve veřejných kanálech stále zobrazují, protože to Telegram vyžaduje.",
+    "video_stutters_try_another_aac3": "Video se seká? Zkuste jiný dekodér nebo jiný přehrávač",
+    "try_these_in_order_a746": "Zkoušejte to v tomto pořadí. V přehrávači stiskněte štítek modulu a zvolte SW (vlastní softwarové dekodéry aplikace; Auto začíná na hardwarovém dekodéru zařízení a samo přejde na softwarový, když selže), nebo v Nastavení, Přehrávání nastavte Dekodér videa na SW: na některých čipech hardwarový dekodér bez jakékoli chyby kreslí zelené, kostičkované nebo zamrzlé snímky a vlastní dekodér aplikace ne. Pokud se video stále seká, zvolte Otevřít v jiné aplikaci a přehrajte ho ve VLC nebo MX Playeru (v telefonu nebo televizi; video, které se ještě stahuje, se předá tak, jak daleko je, a videa z chatů, které neumožňují ukládání, zůstanou v TMPlayeru). Pokud se to děje stále, Odeslat protokoly sdělí vývojáři, o jaké zařízení a kodek šlo, a díky tomu lze sekání opravit."
   },
   "features": {
     "jump_keys": "Zkratky",
@@ -2120,7 +2123,11 @@
     "give_again": "Podpořit znovu",
     "already": "TMPlayer už podporuji",
     "place_card": "Vytvořil jeden člověk, zdarma pro všechny. Sponzorujte, co vám přijde fér.",
-    "sponsor_button": "Sponzorovat"
+    "sponsor_button": "Sponzorovat",
+    "note_title": "40 000 stažení. Pořád jeden člověk.",
+    "note_body": "Moje práce končí 31. prosince. Než najdu novou, budu dál opravovat chyby, ale nové funkce budou muset počkat. Káva pomáhá zaplatit nástroje a účet Apple pro verzi pro iPhone.",
+    "note_small": "Dobrovolné. Nic neodemyká; TMPlayer zůstává zdarma pro všechny.",
+    "note_not_now": "Teď ne"
   },
   "guide_use_cases": {
     "title": "Využití: sledujte vlastní videa z Telegramu kdekoli",
