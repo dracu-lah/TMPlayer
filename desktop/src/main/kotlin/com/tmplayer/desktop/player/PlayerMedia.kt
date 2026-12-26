@@ -421,10 +421,18 @@ class TelegramPlayerMedia(
         var played: StreamBytes = bytes
         // The first bytes win over the name: a video head plays joined whatever the name says (MKV pieces
         // named ".zip.001"), an archive head opens as one whatever the name ("Movie.mkv.001" that is a ZIP).
-        val head = com.tmplayer.data.ArchiveSniff.headOf(object : com.tmplayer.data.ZipSource {
-            override val size: Long = bytes.size
-            override suspend fun read(offset: Long, length: Int): ByteArray? = bytes.readRange(offset, length)
-        }) ?: ByteArray(0)
+        // Headers are read with bounded asks that leave no piece downloading ([ArchiveHeadReader]).
+        val headers = com.tmplayer.player.ArchiveHeadReader(
+            client,
+            sources.map { source ->
+                if (source.file == null) {
+                    com.tmplayer.player.ArchivePiece(source.size, source.fileId)
+                } else {
+                    com.tmplayer.player.ArchivePiece(source.size, local = localSource(source.file, source.size))
+                }
+            },
+        )
+        val head = com.tmplayer.data.ArchiveSniff.headOf(headers) ?: ByteArray(0)
         val archived = com.tmplayer.data.ArchiveSniff.archiveOrRaw(com.tmplayer.data.Archives.opensAsContainer(name), head)
         Logger.i("Archive", "sniff: ${com.tmplayer.data.ArchiveSniff.kind(head) ?: if (com.tmplayer.data.ArchiveSniff.videoHead(head)) "video" else "none"}, archive path: $archived")
         if (archived) {
@@ -433,7 +441,7 @@ class TelegramPlayerMedia(
             val volumes = com.tmplayer.data.ArchiveWindows.isRarVolume(playable.first().fileName)
             if (notice != null && !volumes) throw IOException(notice)
             val (window, inner) = try {
-                archiveWindows(bytes, if (volumes) sources.map { it.size } else null, pieces = if (volumes) 0 else sources.size)
+                archiveWindows(bytes, headers, if (volumes) sources.map { it.size } else null, pieces = if (volumes) 0 else sources.size)
             } catch (end: EndMissing) {
                 bytes.close()
                 open.toList().forEach(::stopDownload)
@@ -470,13 +478,20 @@ class TelegramPlayerMedia(
      * reason when the archive cannot be read, holds no video, or its video is compressed or locked
      * and so cannot stream. A RAR set short of a volume plays up to it, and its notice says so.
      */
+    private fun localSource(file: java.io.File, length: Long) = object : com.tmplayer.data.ZipSource {
+        override val size: Long = length
+        override suspend fun read(offset: Long, length: Int): ByteArray? = LocalFileBytes(file).let { bytes ->
+            try {
+                bytes.readRange(offset, length)
+            } finally {
+                bytes.close()
+            }
+        }
+    }
+
     private class EndMissing(message: String) : IOException(message)
 
-    private suspend fun archiveWindows(bytes: StreamBytes, volumeSizes: List<Long>?, pieces: Int = 0): Pair<StreamBytes, String> {
-        val archive = object : com.tmplayer.data.ZipSource {
-            override val size: Long = bytes.size
-            override suspend fun read(offset: Long, length: Int): ByteArray? = bytes.readRange(offset, length)
-        }
+    private suspend fun archiveWindows(bytes: StreamBytes, archive: com.tmplayer.data.ZipSource, volumeSizes: List<Long>?, pieces: Int = 0): Pair<StreamBytes, String> {
         return when (val opened = com.tmplayer.data.ArchiveWindows.open(archive, volumeSizes, pieces)) {
             is com.tmplayer.data.ArchiveWindows.Opened.Refused ->
                 throw if (opened.endMissing) EndMissing(opened.reason) else IOException(opened.reason)

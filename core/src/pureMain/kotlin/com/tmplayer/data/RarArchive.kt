@@ -1,5 +1,8 @@
 package com.tmplayer.data
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 /**
  * Reads the block headers of a RAR (version 4 or 5) to find where a stored (method 0, not
  * encrypted) video's bytes sit, so a video kept in a RAR plays straight out of it exactly as one
@@ -117,7 +120,7 @@ object RarArchive {
         }
         val walks = ArrayList<List<ZipEntry>>()
         return try {
-            val first = walk(Volume(source, starts[0], known[0]))
+            val first = walk(Volume(source, starts[0], known[0]), splitName = "")
             if (first.huge) return ZipVerdict(ZipVerdict.Kind.TooLarge, rar = true)
             if (first.headersLocked) return ZipVerdict(ZipVerdict.Kind.Encrypted, rar = true)
             val entries = first.entries ?: return ZipVerdict(ZipVerdict.Kind.Unreadable, rar = true)
@@ -128,12 +131,18 @@ object RarArchive {
                 val whole = ZipArchive.bestVideo(entries) ?: return blockedVerdict(entries)
                 return ZipVerdict(ZipVerdict.Kind.Playable, whole, rar = true, videos = ZipArchive.videoCount(entries))
             }
-            for (index in 1 until known.size) {
-                val walked = walk(Volume(source, starts[index], known[index]))
-                if (walked.headersLocked) return ZipVerdict(ZipVerdict.Kind.Encrypted, video, rar = true)
-                // The set was put together by order in the chat: a volume that says another number is out of place.
-                if (walked.volume != null && walked.volume != index.toLong()) return ZipVerdict(ZipVerdict.Kind.Unreadable, video, rar = true)
-                walks += walked.entries ?: return ZipVerdict(ZipVerdict.Kind.Unreadable, video, rar = true)
+            // A few volumes at a time: each is a far place in the archive, and one after another
+            // took 47 s for a set of 26 (TMP-9VCK).
+            for (group in (1 until known.size).chunked(PARALLEL)) {
+                val walked = coroutineScope {
+                    group.map { index -> async { walk(Volume(source, starts[index], known[index]), video.name) } }.awaitAll()
+                }
+                for ((index, next) in group.zip(walked)) {
+                    if (next.headersLocked) return ZipVerdict(ZipVerdict.Kind.Encrypted, video, rar = true)
+                    // The set was put together by order in the chat: a volume that says another number is out of place.
+                    if (next.volume != null && next.volume != index.toLong()) return ZipVerdict(ZipVerdict.Kind.Unreadable, video, rar = true)
+                    walks += next.entries ?: return ZipVerdict(ZipVerdict.Kind.Unreadable, video, rar = true)
+                }
             }
             followVolumes(video, walks, starts, known)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -142,6 +151,9 @@ object RarArchive {
             ZipVerdict(ZipVerdict.Kind.Unreadable, rar = true)
         }
     }
+
+    /** How many volumes' headers are read side by side. */
+    private const val PARALLEL = 4
 
     /** More volumes than this in one set is not one to walk. */
     const val MAX_VOLUMES = 999
@@ -218,15 +230,23 @@ object RarArchive {
 
     private class Walked(val entries: List<ZipEntry>?, val huge: Boolean = false, val headersLocked: Boolean = false, val volume: Long? = null)
 
-    private suspend fun walk(source: ZipSource): Walked {
+    /**
+     * [splitName], for a volume of a set, ends the walk at the split video's part: the entry of that
+     * name coming from the volume before, or any entry going on into the next, after which a volume
+     * holds no other file. That spares a second far read of each part.
+     */
+    private suspend fun walk(source: ZipSource, splitName: String? = null): Walked {
         val total = source.size
         val head = source.read(0, SIG5.size) ?: return Walked(null)
         return when (versionOf(head)) {
-            5 -> walk5(source, total, SIG5.size.toLong())
-            4 -> walk4(source, total, SIG4.size.toLong())
+            5 -> walk5(source, total, SIG5.size.toLong(), splitName)
+            4 -> walk4(source, total, SIG4.size.toLong(), splitName)
             else -> Walked(null)
         }
     }
+
+    private fun ZipEntry.endsWalk(splitName: String?): Boolean =
+        splitName != null && (splitAfter || (splitBefore && name == splitName))
 
     // ---- RAR 1.5 to 4.x ---------------------------------------------------------------------
 
@@ -245,7 +265,7 @@ object RarArchive {
     private const val F4_UNICODE = 0x200
     private const val M4_STORE = 0x30
 
-    private suspend fun walk4(source: ZipSource, total: Long, start: Long): Walked {
+    private suspend fun walk4(source: ZipSource, total: Long, start: Long, splitName: String?): Walked {
         var pos = start
         val found = ArrayList<ZipEntry>()
         var blocks = 0
@@ -296,6 +316,7 @@ object RarArchive {
                         splitBefore = flags and F4_SPLIT_BEFORE != 0,
                         splitAfter = flags and F4_SPLIT_AFTER != 0,
                     )
+                    if (found.last().endsWalk(splitName)) return Walked(found)
                     pos = if (beyond) total else dataStart + packed
                     continue
                 }
@@ -331,7 +352,7 @@ object RarArchive {
     private const val FILE5_UNKNOWN_SIZE = 0x8L
     private const val EXTRA5_ENCRYPTION = 1L
 
-    private suspend fun walk5(source: ZipSource, total: Long, start: Long): Walked {
+    private suspend fun walk5(source: ZipSource, total: Long, start: Long, splitName: String?): Walked {
         var pos = start
         val found = ArrayList<ZipEntry>()
         var blocks = 0
@@ -391,6 +412,7 @@ object RarArchive {
                         splitBefore = flags and H5_SPLIT_BEFORE != 0L,
                         splitAfter = flags and H5_SPLIT_AFTER != 0L,
                     )
+                    if (found.last().endsWalk(splitName)) return Walked(found, volume = volume)
                 }
                 // The archive's flags, then its volume number where it says one (from the second volume on).
                 T5_MAIN -> if (((cursor.next() ?: 0L) and MAIN5_VOLUME_NUMBER) != 0L) volume = cursor.next()
