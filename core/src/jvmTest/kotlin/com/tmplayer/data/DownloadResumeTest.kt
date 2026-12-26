@@ -3,6 +3,7 @@ package com.tmplayer.data
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -45,23 +46,63 @@ class DownloadResumeTest {
         assertTrue(OfflineDownloads.active.value.values.all { it.stage == OfflineDownloads.Stage.Paused })
     }
 
-    @Test fun `two kills without a byte stop it, and a byte starts the count over`() = runBlocking {
-        kill()
+    /** A run that asks for bytes and writes the queue, as the runner does. */
+    private suspend fun ask() {
+        OfflineDownloads.noteAsked()
         note(1, OfflineDownloads.Stage.Running)
         write()
+    }
+
+    @Test fun `noteAsked counts a run once`() = runBlocking {
+        kill()
+        assertTrue(OfflineDownloads.noteAsked())
+        assertFalse(OfflineDownloads.noteAsked())
+        kill()
+        assertTrue(OfflineDownloads.noteAsked())
+    }
+
+    @Test fun `two runs that asked and got nothing stop it, and a byte starts the count over`() = runBlocking {
+        kill()
+        ask()
         kill()
         assertEquals(listOf(1), OfflineDownloads.takeInterrupted())
+        ask()
         assertTrue(OfflineDownloads.noteBytes())
         note(1, OfflineDownloads.Stage.Running)
         write()
         kill()
         assertEquals(listOf(1), OfflineDownloads.takeInterrupted())
-        note(1, OfflineDownloads.Stage.Running)
+        ask()
+        kill()
+        assertEquals(listOf(1), OfflineDownloads.takeInterrupted())
+        ask()
+        kill()
+        assertEquals(emptyList<Int>(), OfflineDownloads.takeInterrupted())
+        kill()
+        assertEquals(emptyList<Int>(), OfflineDownloads.takeInterrupted())
+    }
+
+    @Test fun `rows waiting for Wi-Fi survive endings that never asked for bytes`() = runBlocking {
+        kill()
+        (1..5).forEach { note(it, OfflineDownloads.Stage.NoWifi) }
         write()
+        repeat(3) {
+            kill()
+            assertEquals((1..5).toList(), OfflineDownloads.takeInterrupted())
+            write()
+        }
+    }
+
+    @Test fun `a row the viewer paused stays paused through every ending`() = runBlocking {
         kill()
-        assertEquals(emptyList<Int>(), OfflineDownloads.takeInterrupted())
-        kill()
-        assertEquals(emptyList<Int>(), OfflineDownloads.takeInterrupted())
+        note(1, OfflineDownloads.Stage.Paused)
+        note(2, OfflineDownloads.Stage.NoWifi)
+        write()
+        repeat(3) {
+            kill()
+            assertEquals(listOf(2), OfflineDownloads.takeInterrupted())
+            write()
+        }
     }
 
     @Test fun `once per process and profile, so a switch back resumes nothing`() = runBlocking {

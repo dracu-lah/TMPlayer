@@ -975,6 +975,7 @@ class DownloadService : Service() {
                 val _ = runCatchingCancellable { client.cancelDownloadFile(request.fileId, onlyIfPending = false) }
                     .logFailure(TAG, "cancelDownloadFile")
             }
+            if (OfflineDownloads.noteAsked()) persistNow()
             val result = runCatchingCancellable {
                 client.downloadFile(
                     fileId = request.fileId,
