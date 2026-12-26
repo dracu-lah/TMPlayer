@@ -1099,7 +1099,7 @@ fun MediaGridScreen(
                             item(key = "meta-notice", span = { GridItemSpan(maxLineSpan) }) { metaNoticeCard() }
                         }
                         if (course != null || loadedNoteShown || filterNote || selfDestructShown || mixShown || (touch && totalsLabel != null)) {
-                            item(key = "course", span = { GridItemSpan(maxLineSpan) }) { courseHeader() }
+                            listingHeader { courseHeader() }
                         }
                         if (hidesAll) {
                             item(key = "filter-hides-all", span = { GridItemSpan(maxLineSpan) }) {
@@ -3953,6 +3953,10 @@ internal fun arrangeShelf(
     val years = if (grouping) com.tmplayer.data.VideoFaceting.yearsIn(led, keep = facets.year) else emptyList()
     return Shelved(shown, MediaMapper.repeatedCaptionLines(items), posters, total = led.size, unknown = faceted.unknown, languages = languages, years = years)
 }
+
+/** The lines above the listing as one item, stacked: a lazy grid draws an item's siblings on top of each other (issue 70). */
+internal fun LazyGridScope.listingHeader(lines: @Composable () -> Unit) =
+    item(key = "course", span = { GridItemSpan(maxLineSpan) }) { Column(Modifier.fillMaxWidth()) { lines() } }
 
 /**
  * A chat's grid of [feed]: posters spanning [columns] / [posterColumns], wide cards and the rest
