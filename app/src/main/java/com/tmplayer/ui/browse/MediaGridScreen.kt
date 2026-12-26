@@ -501,6 +501,17 @@ fun MediaGridScreen(
     // What "Select all" and "Play random" mean, which is every video the listing has fetched so far. The bar lives
     // above the listing and cannot see inside it, so the loaded page is passed out to here.
     var listedItems by remember(chatId) { mutableStateOf<List<MediaItem>>(emptyList()) }
+    var shelfShown by remember(chatId) { mutableStateOf<List<ShelfEntry>>(emptyList()) }
+    // The grid's own order, where it is not the chat's timeline: the player steps through it (GitHub 72).
+    fun shownOrder(): List<MediaItem> = if (com.tmplayer.data.SourceOrder.ownOrder(sort, query, filtersOn)) {
+        shelfShown.filterIsInstance<ShelfEntry.File>().map { it.item }
+    } else {
+        emptyList()
+    }
+    val playListed: (MediaItem) -> Unit = { item ->
+        com.tmplayer.data.SourceOrder.arm(item, shownOrder())
+        onPlay(item)
+    }
     val menu = VideoMenuState(
         sort = sort,
         filter = filter,
@@ -519,11 +530,12 @@ fun MediaGridScreen(
             if (picked != filter) recentScope.launch { recentStore.setVideoFilter(chatId, picked) }
         },
         // Play all (WP-32): the first listed video, then the chat's order a page at a time (PlayAll, ChatOrder).
-        onPlayAll = listedItems.firstOrNull()?.let { first ->
+        onPlayAll = listedItems.firstOrNull()?.let { oldestLoaded ->
             {
+                val first = shownOrder().firstOrNull() ?: oldestLoaded
                 sorting = false
                 com.tmplayer.data.PlayAll.arm(com.tmplayer.data.PlayAll.Request(first.chatId, first.messageId, com.tmplayer.data.PlayAll.Mode.Chat))
-                onPlay(first)
+                playListed(first)
             }
         },
         // Shuffle (WP-87): one of the loaded videos in a seeded order, the rest drawn by pages. Not for a chat of one video.
@@ -692,7 +704,6 @@ fun MediaGridScreen(
     val details = rememberDetailBackStack<MediaItem>(chatId, itemOf = { it }, rebuild = { item, _ -> item })
     // The listing as last arranged, shows folded together: where an open show is looked up again
     // after the phone is turned and the activity made anew.
-    var shelfShown by remember(chatId) { mutableStateOf<List<ShelfEntry>>(emptyList()) }
     /** The show whose seasons and episodes are open over the grid, kept across a turn of the phone. */
     val openSeries = rememberOpenSeries(chatId) { key, chat ->
         shelfShown.firstNotNullOfOrNull { entry -> (entry as? ShelfEntry.Show)?.series?.takeIf { it.key == key && it.cover.chatId == chat } }
@@ -1099,7 +1110,7 @@ fun MediaGridScreen(
                             item(key = "meta-notice", span = { GridItemSpan(maxLineSpan) }) { metaNoticeCard() }
                         }
                         if (course != null || loadedNoteShown || filterNote || selfDestructShown || mixShown || (touch && totalsLabel != null)) {
-                            item(key = "course", span = { GridItemSpan(maxLineSpan) }) { courseHeader() }
+                            listingHeader { courseHeader() }
                         }
                         if (hidesAll) {
                             item(key = "filter-hides-all", span = { GridItemSpan(maxLineSpan) }) {
@@ -1156,9 +1167,9 @@ fun MediaGridScreen(
                                                 selected = if (selecting) selected.ticks(item) else null,
                                                 onClick = {
                                                     tileReturn.open(shelved.key, feedIndexOfTile(feed, shelved.key))
-                                                    if (selecting) toggle(item) else if (detailFirst) details.open(item) else onPlay(item)
+                                                    if (selecting) toggle(item) else if (detailFirst) details.open(item) else playListed(item)
                                                 },
-                                                onPlay = { onPlay(item) },
+                                                onPlay = { playListed(item) },
                                                 onLongClick = if (selecting) null else {
                                                     {
                                                         tileReturn.open(shelved.key)
@@ -1211,7 +1222,7 @@ fun MediaGridScreen(
                                             selected = if (selecting) selected.ticks(item) else null,
                                             onClick = {
                                                 tileReturn.open(shelved.key, feedIndexOfTile(feed, shelved.key))
-                                                if (selecting) toggle(item) else if (detailFirst) details.open(item) else onPlay(item)
+                                                if (selecting) toggle(item) else if (detailFirst) details.open(item) else playListed(item)
                                             },
                                             onLongClick = if (selecting) null else {
                                                 {
@@ -1314,7 +1325,7 @@ fun MediaGridScreen(
                     SeriesOpened(
                         series = series,
                         watch = watch,
-                        onPlay = { onPlay(it) },
+                        onPlay = { playListed(it) },
                         onDismiss = { openSeries.open(null) },
                         onLongClick = { heldMenuOf = it },
                         onDownload = { request ->
@@ -1336,7 +1347,7 @@ fun MediaGridScreen(
                         watched = watchProgress[key],
                         finished = key in watchedVideos,
                         onSetWatched = { onSetWatched(item, it) },
-                        onPlay = { onPlay(item) },
+                        onPlay = { playListed(item) },
                         // Only a tile of this grid can be ticked: not an episode of a show's page.
                         onSelectVideos = if (selecting || !listed) null else ({ startSelecting(item) }),
                         onDownload = { downloadThese(listOf(item)) },
@@ -1360,7 +1371,7 @@ fun MediaGridScreen(
                             ],
                             finished = SettingsStore.progressKey(item.watchedBy.chatId, item.watchedBy.messageId) in watchedVideos,
                             onSetWatched = { onSetWatched(item, it) },
-                            onPlay = { onPlay(item) },
+                            onPlay = { playListed(item) },
                             onDownload = { downloadThese(listOf(item)) },
                             onRemoved = viewModel::refreshLocalAvailability,
                             onDismiss = { details.clear() },
@@ -3953,6 +3964,10 @@ internal fun arrangeShelf(
     val years = if (grouping) com.tmplayer.data.VideoFaceting.yearsIn(led, keep = facets.year) else emptyList()
     return Shelved(shown, MediaMapper.repeatedCaptionLines(items), posters, total = led.size, unknown = faceted.unknown, languages = languages, years = years)
 }
+
+/** The lines above the listing as one item, stacked: a lazy grid draws an item's siblings on top of each other (issue 70). */
+internal fun LazyGridScope.listingHeader(lines: @Composable () -> Unit) =
+    item(key = "course", span = { GridItemSpan(maxLineSpan) }) { Column(Modifier.fillMaxWidth()) { lines() } }
 
 /**
  * A chat's grid of [feed]: posters spanning [columns] / [posterColumns], wide cards and the rest

@@ -399,7 +399,10 @@ internal fun <T> Segments(choices: List<T>, selected: T, label: @Composable (T) 
                 interactionSource = interactions,
                 modifier = Modifier.glideSlot(mark, selected == choice).keyboardRing(interactions, shape),
                 colors = glideSegmentColors(),
-            ) { Text(label(choice), maxLines = 1) }
+            ) {
+                // Segments share the row equally: where a wider font leaves one too little, its words take a second line.
+                Text(label(choice), maxLines = 2, textAlign = TextAlign.Center)
+            }
         }
     }
 }

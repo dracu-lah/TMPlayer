@@ -1002,6 +1002,10 @@ class OnlineSubtitles(
             (listOf(picked, preferred) + settings + listOf(Translator.messages.tag, "en"))
                 .mapNotNull(::iso1).distinct().take(MAX_LANGUAGES)
 
+        /** For one video: the languages from Settings first, then the one its subtitles last had, which the player may have chosen by itself (issue 58). */
+        fun languagesForVideo(settings: List<String>, remembered: String?): List<String> =
+            languagesFor(null, settings + listOfNotNull(remembered))
+
         /**
          * Builds the prefilled editable query for [target]: parsed show/film title with season and
          * episode (or year), falling back to the cleaned file name without its extension.

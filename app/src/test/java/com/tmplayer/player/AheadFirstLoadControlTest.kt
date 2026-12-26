@@ -95,6 +95,17 @@ class AheadFirstLoadControlTest {
     }
 
     @Test
+    fun mostWaitedIsTheLargestWaitAStartMayAskFor() {
+        val control = buildControl(AheadFirstLoadControl.INITIAL_PHONE_MS)
+        control.rebufferTarget(1_500_000)
+        assertEquals(4_000_000L, control.mostWaitedUs)
+        control.rebufferTarget(8_000_000)
+        assertEquals(8_000_000L, control.mostWaitedUs)
+        control.waitForMore(12_000_000)
+        assertEquals(12_000_000L, control.mostWaitedUs)
+    }
+
+    @Test
     fun initialTierMatchesPhoneLocalWarmedAndTv() {
         assertEquals(250, AheadFirstLoadControl.initialPlaybackMs(isTv = false, localOrWarmed = false))
         assertEquals(100, AheadFirstLoadControl.initialPlaybackMs(isTv = false, localOrWarmed = true))

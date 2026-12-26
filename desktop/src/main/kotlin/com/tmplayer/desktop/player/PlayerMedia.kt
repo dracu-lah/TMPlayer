@@ -203,6 +203,8 @@ class TelegramPlayerMedia(
      * "Play the chat in order" setting says.
      */
     private val run: com.tmplayer.data.PlayAll.Request? = com.tmplayer.data.PlayAll.take(item.chatId, item.messageId),
+    /** The list this video was opened from, where its order is its own ([com.tmplayer.data.SourceOrder]). */
+    private val sourceOrder: List<MediaItem> = com.tmplayer.data.SourceOrder.take(item.chatId, item.messageId),
 ) : PlayerMedia {
 
     override val fromTelegram: Boolean get() = true
@@ -700,6 +702,11 @@ class TelegramPlayerMedia(
         if (item.chatId == 0L) return Episodes()
         val settings = DesktopServices.settings
         if (!force && !runCatchingCancellable { settings.playChatOrderNow() }.getOrDefault(false)) return Episodes()
+        // The list it was opened from, in its own order (GitHub 72), before the chat's.
+        val skipWatched = if (force) unwatchedTest() else ({ _: MediaItem -> true })
+        com.tmplayer.data.SourceOrder.steps(sourceOrder, item, skipWatched)?.let {
+            return Episodes(current = EpisodeNeighbours.tagOf(item), previous = it.previous, next = it.next)
+        }
         val session = Td.awaitAuthorizedSession()
         val repository = ChatRepository(session.client)
         val sort = runCatchingCancellable { settings.videoSort(item.chatId).first() }.getOrDefault(com.tmplayer.data.VideoSort.DEFAULT)
@@ -707,9 +714,8 @@ class TelegramPlayerMedia(
         val max = runCatchingCancellable { settings.maxSizeBytes.first() }.getOrDefault(com.tmplayer.data.SizeFilter.DEFAULT_MAX)
         val topic = item.topicId.takeIf { it != 0 }
             ?: runCatchingCancellable { repository.topicOf(item.chatId, item.messageId) }.getOrDefault(0)
-        val unseen = if (force) unwatchedTest() else ({ _: MediaItem -> true })
         val reads = com.tmplayer.data.EpisodeReads()
-        return com.tmplayer.data.ChatOrder.steps(item, sort, fits = { com.tmplayer.data.SizeFilter.matches(it.sizeBytes, min, max) }, fitsNext = unseen) { anchor, newer ->
+        return com.tmplayer.data.ChatOrder.steps(item, sort, fits = { com.tmplayer.data.SizeFilter.matches(it.sizeBytes, min, max) }, fitsNext = skipWatched) { anchor, newer ->
             reads.read {
                 runCatchingCancellable { repository.videoWindow(item.chatId, anchor, newer, topic) }
                     .onFailure { Logger.w(TAG, "Chat order lookup failed", it) }.getOrThrow()
@@ -717,11 +723,14 @@ class TelegramPlayerMedia(
         }.let { it.copy(unread = reads.unread) }
     }
 
-    override fun episode(other: MediaItem): PlayerMedia =
-        TelegramPlayerMedia(
+    override fun episode(other: MediaItem): PlayerMedia {
+        // The next player takes the list on.
+        com.tmplayer.data.SourceOrder.arm(other, sourceOrder)
+        return TelegramPlayerMedia(
             other, chatTitle, downloads, cache, downloadFirst, indexed,
             run?.let { com.tmplayer.data.PlayAll.Request(other.chatId, other.messageId, it.mode, it.seed, it.queue, shufflePool) },
         )
+    }
 
     override suspend fun messageLink(): String? = runCatching {
         Td.client.getMessageLink(item.chatId, item.messageId, 0, 0, "", false, false).valueOrNull?.link

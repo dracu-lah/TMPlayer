@@ -51,6 +51,12 @@ object ManualAddress {
     private val GUESS_PORTS = listOf(49152, 49153)
     private val GUESS_PATHS = listOf("/description.xml", "/rootDesc.xml", "/dd.xml", "/DeviceDescription.xml", "/xml/device_description.xml")
 
+    // Samsung's Tizen TVs describe their player on a port and path of their own (issue 44). From outside
+    // reports, not tried on a TV here, so it is one more guess and a blind one waits only briefly.
+    private const val SAMSUNG_PORT = 9197
+    private const val SAMSUNG_PATH = "/dmr"
+    private const val SAMSUNG_WAIT_MS = 1_500
+
     fun parse(input: String?, allowLoopback: Boolean = false): Parsed {
         val text = input?.trim().orEmpty()
         if (text.isEmpty()) return Parsed.Refused(Problem.Empty)
@@ -100,10 +106,13 @@ object ManualAddress {
     fun candidates(target: Parsed.Target): List<String> {
         val host = target.hostText
         target.path?.let { return listOf("http://$host${target.port?.let { p -> ":$p" } ?: ""}$it") }
-        val ports = target.port?.let { listOf(it) } ?: GUESS_PORTS
-        val paths = if (target.port != null) GUESS_PATHS else GUESS_PATHS.take(2)
-        return ports.flatMap { port -> paths.map { "http://$host:$port$it" } }
+        val port = target.port
+            ?: return listOf(samsung(host)) + GUESS_PORTS.flatMap { p -> GUESS_PATHS.take(2).map { "http://$host:$p$it" } }
+        val paths = if (port == SAMSUNG_PORT) listOf(SAMSUNG_PATH) + GUESS_PATHS else GUESS_PATHS + SAMSUNG_PATH
+        return paths.map { "http://$host:$port$it" }
     }
+
+    private fun samsung(host: String) = "http://$host:$SAMSUNG_PORT$SAMSUNG_PATH"
 
     /** What happened to an address that was asked about. */
     sealed interface Outcome {
@@ -142,8 +151,12 @@ object ManualAddress {
         return try {
             val locations = LinkedHashSet<String>()
             if (target.path == null) locations += askTv(target, ssdpPort, timeoutMs.coerceAtMost(1_500))
+            // A link the TV gave itself is not a blind guess, even when it is the same one.
+            val blind = samsung(target.hostText).takeIf { target.port == null && target.path == null && it !in locations }
             locations += candidates(target)
-            describe(target, locations.toList(), timeoutMs, fetch)
+            describe(target, locations.toList(), timeoutMs) { location, timeout ->
+                fetch(location, if (location == blind) timeout.coerceAtMost(SAMSUNG_WAIT_MS) else timeout)
+            }
         } catch (e: Exception) {
             Logger.w("ManualAddress", "Resolve failed", e)
             if (LanHttp.isBlocked(e)) Outcome.Blocked(target.display) else Outcome.Silent(target.display)

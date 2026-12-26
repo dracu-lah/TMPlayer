@@ -667,7 +667,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.emptySearch(
         }
     }
     browseRow("empty-recent-added", { LocalStrings.current.homeRowRecent }, "search-browse-recent", browse.recentlyAdded, { "ra-${it.id}" }) { media ->
-        BrowseRecentCard(media, BROWSE_CARD_WIDTH, progress(media) ?: 0f, onOpenGroup)
+        BrowseRecentCard(media, BROWSE_CARD_WIDTH, progress(media) ?: 0f) { group ->
+            com.tmplayer.data.SourceOrder.arm(media, browse.recentlyAdded)
+            onOpenGroup(group)
+        }
     }
     browseRow("empty-shows", { LocalStrings.current.gridFilterShows }, "search-browse-shows", browse.shows, { "bs-${it.key}" }) { group ->
         BrowseGroupCard(group, LocalStrings.current.gridFilterShows, BROWSE_CARD_WIDTH, onOpenGroup)

@@ -1989,6 +1989,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private var playAllMode = com.tmplayer.data.PlayAll.Mode.Off
     private var playAllSeed = 0L
     private var playAllQueue: List<MediaItem> = emptyList()
+
+    /** The list this video was opened from, where its order is its own ([com.tmplayer.data.SourceOrder]). */
+    private var sourceOrder: List<MediaItem> = emptyList()
     private var shufflePool: com.tmplayer.data.PlayAll.ShufflePool? = null
 
     private val _episodes = MutableStateFlow(EpisodeSteps(unread = true))
@@ -2866,6 +2869,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * the process a list goes on as any video does, and a chat's order is rebuilt from the chat, the video and the seed.
      */
     private fun readPlayAll(from: Intent) {
+        sourceOrder = com.tmplayer.data.SourceOrder.take(chatId, messageId)
         val pressed = com.tmplayer.data.PlayAll.take(chatId, messageId)
         if (pressed != null) {
             playAllMode = pressed.mode
@@ -2891,6 +2895,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * and the mode and seed go in the intent, so a player rebuilt later knows it too.
      */
     private fun carryPlayAll(intent: Intent, next: MediaItem): Intent {
+        com.tmplayer.data.SourceOrder.arm(next, sourceOrder)
         if (playAllMode == com.tmplayer.data.PlayAll.Mode.Off) return intent
         com.tmplayer.data.PlayAll.arm(
             com.tmplayer.data.PlayAll.Request(next.chatId, next.messageId, playAllMode, playAllSeed, playAllQueue, shufflePool),
@@ -6655,6 +6660,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val exo = playing ?: return
         videoBackAskedAt = SystemClock.elapsedRealtime()
         exo.trackSelectionParameters = BackgroundPlayback.withVideo(exo.trackSelectionParameters)
+        // The watch's tick stopped out of sight, and a player that never drew may change no state.
+        noteWaitingForPicture()
     }
 
     /**
@@ -6917,6 +6924,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            noteWaitingForPicture()
             if (!playWhenReady) loadGate?.stallGate?.clear()
             if (!playWhenReady) passedOverSaid?.let { feedback?.dismissOffer(it) }
             // Heard here before Media3's notification hears it: a pause lets the service out of
@@ -6930,6 +6938,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             wakeEndWatch()
             // The remedy watches tick only while it plays: nothing posted while paused or stalled.
             remedies.playingChanged(isPlaying && sideEngine == null && !castUp())
+            noteWaitingForPicture()
             // A pause and play inside one sample interval would read as a slow clock (HX37).
             if (!isPlaying) watch.interrupted()
             if (isPlaying) loadGate?.stallGate?.playing()
@@ -6956,6 +6965,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
 
         override fun onPlaybackStateChanged(state: Int) {
+            noteWaitingForPicture()
             // Waiting for the stream between two samples is not slow decoding (HX37).
             if (state == Player.STATE_BUFFERING) watch.interrupted()
             if (state == Player.STATE_IDLE) loadGate?.stallGate?.clear()
@@ -7788,6 +7798,20 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             if (!force && !playsChatOrder()) {
                 _episodes.value = _episodes.value.copy(unread = false)
                 return@launch
+            }
+            // The list it was opened from, in its own order (GitHub 72); a Shuffle keeps the seed's.
+            if (playAllMode != com.tmplayer.data.PlayAll.Mode.ChatShuffle) {
+                val seen = if (force && runCatchingCancellable { settings.playAllSkipWatchedNow() }.getOrDefault(false)) {
+                    runCatching { watchedStore.watched.first().keys }.getOrDefault(emptySet())
+                } else {
+                    emptySet()
+                }
+                val listed = com.tmplayer.data.SourceOrder.steps(sourceOrder, here) { com.tmplayer.data.ProgressKeys.of(it.chatId, it.messageId) !in seen }
+                if (listed != null) {
+                    _episodes.value = listed
+                    refreshSessionMetadata()
+                    return@launch
+                }
             }
             afterOpening()
             val session = Td.awaitAuthorizedSession()
@@ -8951,7 +8975,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         } ?: com.tmplayer.online.VideoIds()
         return onlineSubtitleTarget(mediaFileName, mediaTitle, mediaCaption, size).copy(
             hash = hash,
-            languages = OnlineSubtitles.languagesFor(tracks.textLanguage, trackPrefsNow.subtitleLanguages),
+            languages = OnlineSubtitles.languagesForVideo(trackPrefsNow.subtitleLanguages, tracks.textLanguage),
             imdb = ids.imdb,
             tmdb = ids.tmdb,
             show = ids.show,
@@ -9015,7 +9039,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** "In this chat" (EG-F48): the subtitle files posted next to this video, from one search, kept for the video. */
     override suspend fun chatSubtitles(): List<ChatSubtitles.Hit> {
         if (!hasMessage()) return emptyList()
-        return chatSubtitleLoader.find(chatId, messageId, mediaFileName.ifBlank { mediaTitle }, mediaCaption, OnlineSubtitles.languagesFor(tracks.textLanguage, trackPrefsNow.subtitleLanguages))
+        return chatSubtitleLoader.find(chatId, messageId, mediaFileName.ifBlank { mediaTitle }, mediaCaption, OnlineSubtitles.languagesForVideo(trackPrefsNow.subtitleLanguages, tracks.textLanguage))
     }
 
     override suspend fun attachChatSubtitle(hit: ChatSubtitles.Hit): String? =
@@ -12754,7 +12778,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         override fun today() = RemedyFacts.today()
         override fun videoTag() = RemedyFacts.videoTag(chatId, messageId, fileId)
         override fun sample() = player?.takeIf { sideEngine == null && !castUp() }
-            ?.let { RemedyFacts.sample(it, hidden = videoHiddenUnseen || inBackgroundAudio, nowMs = SystemClock.elapsedRealtime()) }
+            ?.let {
+                RemedyFacts.sample(
+                    it, hidden = videoHiddenUnseen || inBackgroundAudio, nowMs = SystemClock.elapsedRealtime(),
+                    enoughUs = loadGate?.mostWaitedUs ?: (AheadFirstLoadControl.REBUFFER_MS * 1000L),
+                )
+            }
         override fun facts(excluded: Set<String>) = RemedyFacts.ladder(
             player, watchDecoder, excluded, decoderPicked = videoDecoder != com.tmplayer.data.VideoDecoder.Automatic || pickSoftware != null,
             tunneling = tunnelingActive, tunnelingPicked = tunneledMode != com.tmplayer.player.TunneledMode.Auto,
@@ -12805,6 +12834,17 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             traceRecorder.noteCounters()
         }
         override fun traceFacts(facts: Map<String, String>) = traceRecorder.noteFacts(facts)
+        override fun pictureHeldUp() {
+            val facts = SessionFacts.heldUp(player, watchDecoder)
+            traceFacts(facts)
+            log("Remedy: no first picture while buffering: ${facts.entries.joinToString { "${it.key}=${it.value}" }}")
+        }
+    }
+
+    /** Buffering while asked to play: the remedy watches look for a decoder that gives no frame. */
+    private fun noteWaitingForPicture() {
+        val exo = player ?: return
+        remedies.waitingChanged(exo.playWhenReady && exo.playbackState == Player.STATE_BUFFERING && sideEngine == null && !castUp())
     }
 
     /**

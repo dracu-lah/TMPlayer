@@ -43,6 +43,7 @@ import com.tmplayer.data.PosterPick
 import com.tmplayer.data.QualityHabit
 import com.tmplayer.data.QualityRead
 import com.tmplayer.data.RandomPick
+import com.tmplayer.data.VideoFix
 import com.tmplayer.data.ResumeRecord
 import com.tmplayer.data.ResumeRewind
 import com.tmplayer.data.Series
@@ -301,6 +302,9 @@ fun posterAsk(video: Video): PosterAsk? {
         },
     )
 }
+
+/** "Use the caption" of the web's "Fix this video": the apps' [VideoFix.captionTitle], "" when the caption gives none. */
+fun captionTitle(video: Video): String = VideoFix.captionTitle(video.caption)
 
 /**
  * What a video's page says of it when nothing online does (MediaText.overviewOf): its caption with

@@ -766,7 +766,10 @@ internal fun TvSearchScreen(
                     when {
                         text.isBlank() -> {
                             tvBrowseRow("browse-recent", s.homeRowRecent, "search-browse-recent", browse.recentlyAdded, { "ra-${it.id}" }) { media ->
-                                BrowseRecentCard(media, TV_BROWSE_CARD_WIDTH, progress(media) ?: 0f, onOpenGroup)
+                                BrowseRecentCard(media, TV_BROWSE_CARD_WIDTH, progress(media) ?: 0f) { group ->
+                                    com.tmplayer.data.SourceOrder.arm(media, browse.recentlyAdded)
+                                    onOpenGroup(group)
+                                }
                             }
                             tvBrowseRow("browse-shows", s.gridFilterShows, "search-browse-shows", browse.shows, { "bs-${it.key}" }) { group ->
                                 BrowseGroupCard(group, s.gridFilterShows, TV_BROWSE_CARD_WIDTH, onOpenGroup)
