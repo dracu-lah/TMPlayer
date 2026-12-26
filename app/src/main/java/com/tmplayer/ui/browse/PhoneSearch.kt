@@ -706,12 +706,12 @@ private val BROWSE_CARD_WIDTH = 210.dp
 @Composable
 internal fun BrowseGroupCard(group: ResultGroup, kindChip: String, width: androidx.compose.ui.unit.Dp, onOpen: (ResultGroup) -> Unit, copies: Int = 1) {
     val item = remember(group) { group.asItem() }
-    com.tmplayer.ui.components.WideTitleCard(
+    SearchBrowseCard(
+        item = item,
         title = GlobalSearch.titleOf(group),
         onClick = { onOpen(group) },
         width = width,
-        cover = com.tmplayer.ui.components.rememberCover(item),
-        video = item,
+        showOnly = group.isShow,
         kindChip = kindChip,
         copies = copies,
     )
@@ -721,12 +721,11 @@ internal fun BrowseGroupCard(group: ResultGroup, kindChip: String, width: androi
 @Composable
 internal fun BrowseRecentCard(media: MediaItem, width: androidx.compose.ui.unit.Dp, progress: Float, onOpen: (ResultGroup) -> Unit) {
     val group = remember(media) { ResultGroup("video:${media.id}", listOf(media)) }
-    com.tmplayer.ui.components.WideTitleCard(
+    SearchBrowseCard(
+        item = media,
         title = com.tmplayer.data.SeriesShelf.tileTitle(media).ifBlank { media.title },
         onClick = { onOpen(group) },
         width = width,
-        cover = com.tmplayer.ui.components.rememberCover(media),
-        video = media,
         progress = progress,
     )
 }
