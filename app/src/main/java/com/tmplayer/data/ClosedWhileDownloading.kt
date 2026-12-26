@@ -29,3 +29,20 @@ fun lastExitWasThePhone(context: Context): Boolean {
         updated < last.timestamp && closedByPhone(last.reason, Build.VERSION.SDK_INT)
     }.logFailure("ClosedWhileDownloading", "read the last exit").getOrDefault(false)
 }
+
+/** One past ending as a line of Send logs; Android promises nothing about [description]. */
+fun exitLine(time: String, reason: Int, importance: Int, status: Int, description: String?): String {
+    val name = EXIT_NAMES.getOrNull(reason) ?: "unnamed"
+    val said = description?.replace(Regex("\\s+"), " ")?.trim()?.take(MAX_DESCRIPTION).orEmpty()
+    return "Exit $time: reason $reason ($name), importance $importance, status $status" +
+        if (said.isEmpty()) "" else ", $said"
+}
+
+private const val MAX_DESCRIPTION = 120
+
+/** [ApplicationExitInfo]'s reasons, by number. */
+private val EXIT_NAMES = listOf(
+    "unknown", "exit self", "signaled", "low memory", "crash", "native crash", "not responding",
+    "initialization failure", "permission change", "excessive resource usage", "user requested",
+    "user stopped", "dependency died", "other", "freezer", "package state change", "package updated",
+)
