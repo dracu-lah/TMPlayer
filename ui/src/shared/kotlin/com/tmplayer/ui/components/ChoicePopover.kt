@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -71,6 +72,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import com.tmplayer.ui.nav.BackHandler
 import com.tmplayer.ui.theme.FloatingTone
@@ -160,6 +162,9 @@ class ChoiceGroup(val title: String, val choices: List<GroupedChoice>)
  * A [ChoicePopover] of several groups, each with its heading and its own line in force: a chat's
  * Sort and filter menu, where the order, which videos show and the size limits are picked in one
  * card. What a pick does, closing the card included, is the line's own [GroupedChoice.onPick].
+ *
+ * Since several lines may be picked with the card up, it ends in Done, kept under the scrolling
+ * lines, with Clear beside it while [onClear] is given.
  */
 @Composable
 fun GroupedChoicePopover(
@@ -167,8 +172,17 @@ fun GroupedChoicePopover(
     anchor: PopoverAnchor,
     groups: List<ChoiceGroup>,
     onDismiss: () -> Unit,
+    onClear: (() -> Unit)? = null,
 ) {
-    PopoverCard(open, anchor, onDismiss) {
+    val s = LocalStrings.current
+    val footer: @Composable () -> Unit = {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (onClear != null) PressTextButton(onClick = onClear) { Text(s.commonClear, maxLines = 1) }
+            Spacer(Modifier.weight(1f))
+            CloseButton(onDismiss, label = s.commonDone)
+        }
+    }
+    PopoverCard(open, anchor, onDismiss, footer) {
         groups.filter { it.choices.isNotEmpty() }.forEachIndexed { index, group ->
             PopoverHeading(group.title, top = if (index == 0) 8.dp else 14.dp)
             group.choices.forEach { choice -> ChoiceRow(choice.label, choice.icon, chosen = choice.chosen, onClick = choice.onPick) }
@@ -192,6 +206,8 @@ private fun PopoverCard(
     open: Boolean,
     anchor: PopoverAnchor,
     onDismiss: () -> Unit,
+    /** Kept at the card's foot while the lines above it scroll. */
+    footer: (@Composable () -> Unit)? = null,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) {
     val window = LocalWindowInfo.current
@@ -266,11 +282,14 @@ private fun PopoverCard(
                     .border(floatingBorder(), POPOVER_SHAPE)
                     // Taps inside the card stay inside it rather than reaching the scrim. A tap
                     // handler, not a clickable: no Tab stop and no button a reader hears that does nothing.
-                    .pointerInput(Unit) { detectTapGestures { } }
-                    .verticalScroll(rememberScrollState())
-                    .padding(4.dp),
-                content = content,
-            )
+                    .pointerInput(Unit) { detectTapGestures { } },
+            ) {
+                Column(
+                    Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(4.dp),
+                    content = content,
+                )
+                footer?.invoke()
+            }
         }
     }
 }
