@@ -12,8 +12,6 @@ final class MpvEngine: NSObject, VideoEngine {
     private var mpv: OpaquePointer?
     private let events = DispatchQueue(label: "org.tmplayer.mpv.events", qos: .userInitiated)
     private var observers: [NSObjectProtocol] = []
-    /// The screenshots still reading from mpv, which close() waits for before it destroys mpv.
-    private let screenshots = DispatchGroup()
 
     // The reports of the file now open, read on the events queue and set on the main thread.
     private let reportsLock = NSLock()
@@ -260,10 +258,8 @@ final class MpvEngine: NSObject, VideoEngine {
             done(KotlinBoolean(bool: false))
             return
         }
-        screenshots.enter()
-        DispatchQueue.global(qos: .userInitiated).async { [weak self, screenshots] in
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let saved = self?.saveFrame(handle, to: path, withSubtitles: withSubtitles) ?? false
-            screenshots.leave()
             DispatchQueue.main.async { done(KotlinBoolean(bool: saved)) }
         }
     }
@@ -350,11 +346,6 @@ final class MpvEngine: NSObject, VideoEngine {
     /// Off the main thread: mpv_terminate_destroy waits for mpv's own thread, which may be starting
     /// the audio output, and that needs the main thread. The layer mpv draws into is kept alive
     /// until mpv has let go of it; the audio session goes once nothing plays.
-    ///
-    /// No other call may run on the handle while it is destroyed (mpv's client.h), and an event's
-    /// memory goes with it. So the destroy runs on the events queue, which is serial: an event loop
-    /// that is running ends first, and a later one finds `mpv` nil. It also waits there for any
-    /// screenshot still being taken.
     func close() {
         observers.forEach(NotificationCenter.default.removeObserver)
         observers.removeAll()
@@ -363,8 +354,7 @@ final class MpvEngine: NSObject, VideoEngine {
         mpv = nil
         mpv_set_wakeup_callback(handle, nil, nil)
         let layer = view.videoLayer
-        events.async { [screenshots] in
-            screenshots.wait()
+        DispatchQueue.global(qos: .userInitiated).async {
             mpv_terminate_destroy(handle)
             withExtendedLifetime(layer) {}
             PlaybackAudio.deactivate()

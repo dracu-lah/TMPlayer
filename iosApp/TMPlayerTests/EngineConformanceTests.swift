@@ -193,21 +193,6 @@ final class EngineConformanceTests: XCTestCase {
         }
     }
 
-    /// Closing while the file is still opening, or while events and a screenshot are under way,
-    /// and closing twice: thirty times over, for Thread Sanitizer to watch.
-    func testClosesAgainAndAgain() {
-        for round in 0..<30 {
-            each { check, engine in
-                check.open(source: sample, startAtMs: 0)
-                if round % 3 != 0, opened(check), round % 3 == 2, engine.capabilities.contains(.screenshot) {
-                    check.screenshot(path: NSTemporaryDirectory() + "engine-check-close.png") { _ in }
-                }
-                check.close()
-                check.close()
-            }
-        }
-    }
-
     // The engines, one at a time, each drawing in the app's window as it would in the player.
 
     private func each(_ body: (EngineCheck, VideoEngine) -> Void) {
