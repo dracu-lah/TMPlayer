@@ -148,6 +148,7 @@ import com.tmplayer.data.LegacyDownloads
 import com.tmplayer.data.LocalDownloads
 import com.tmplayer.data.LocalFileAvailability
 import com.tmplayer.data.OfflineDownloads
+import com.tmplayer.data.lastExitWasThePhone
 import com.tmplayer.data.ResumeRecord
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.ShareMedia
@@ -450,6 +451,12 @@ fun DownloadsScreen(
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
         backgroundRestricted = backgroundRestricted(context)
         onPauseOrDispose {}
+    }
+    // The other way a download stops: the phone closed the app while it ran (D6).
+    var closedByThePhone by remember { mutableStateOf(false) }
+    LaunchedEffect(active.isNotEmpty()) {
+        closedByThePhone = active.isNotEmpty() && OfflineDownloads.cutOff &&
+            withContext(Dispatchers.IO) { lastExitWasThePhone(context.applicationContext) }
     }
     val listState = rememberLazyListState()
     // The list's own height, which an empty section's message takes a share of as its least.
@@ -1181,8 +1188,10 @@ fun DownloadsScreen(
     }
     val pageBody: LazyListScope.() -> Unit = {
         item(key = "storage") { storageCard() }
-        if (touch && backgroundRestricted && active.isNotEmpty()) {
-            item(key = "background-restricted") { BackgroundRestrictedNotice() }
+        if (touch && (backgroundRestricted || closedByThePhone) && active.isNotEmpty()) {
+            item(key = "background-restricted") {
+                BackgroundRestrictedNotice(if (backgroundRestricted) L.downloadsBackgroundRestricted else L.downloadsStoppedByPhone)
+            }
         }
         // Only while something is on its way: a Downloading heading over nothing is a section to
         // read past on every visit.
@@ -2020,11 +2029,11 @@ private fun backgroundRestricted(context: android.content.Context): Boolean =
 
 /** BG-1: what stops the downloads and the one way to lift it, the app's own page in the system's settings. */
 @Composable
-private fun BackgroundRestrictedNotice() {
+private fun BackgroundRestrictedNotice(text: String) {
     val context = LocalContext.current
     Card(Modifier.fillMaxWidth().padding(horizontal = CARD_EDGE, vertical = 4.dp)) {
         Column(Modifier.padding(start = CARD_PAD, end = CARD_PAD, top = CARD_PAD, bottom = 4.dp)) {
-            Text(L.downloadsBackgroundRestricted, style = MaterialTheme.typography.bodyMedium)
+            Text(text, style = MaterialTheme.typography.bodyMedium)
             TextButton(
                 onClick = {
                     val page = android.content.Intent(

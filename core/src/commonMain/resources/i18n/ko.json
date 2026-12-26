@@ -1012,6 +1012,7 @@
     "sort_name": "이름순 (가나다)",
     "sort_newest": "최신순",
     "stopped": "중지됨",
+    "stopped_by_phone": "다운로드 중에 휴대전화가 TMPlayer를 종료했습니다. 휴대전화 설정에서 TMPlayer의 백그라운드 실행과 자동 시작을 허용하세요.",
     "storage_also": "TMPlayer에는 최근 재생한 영상 {cached}와 사진 및 미리보기 {other}도 있어요.",
     "storage_free": "{total} 중 {free} 남음",
     "storage_in_downloads": "다운로드 {size}",

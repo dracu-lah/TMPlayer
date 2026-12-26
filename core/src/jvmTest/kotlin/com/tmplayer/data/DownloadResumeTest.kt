@@ -3,6 +3,7 @@ package com.tmplayer.data
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -30,7 +31,7 @@ class DownloadResumeTest {
     /** The process ends and the app is opened again. */
     private suspend fun kill() {
         OfflineDownloads.resetForTest()
-        OfflineDownloads.restore(settings, database = "samedatabase")
+        OfflineDownloads.restore(settings, database = "samedatabase", resumes = true)
     }
 
     @Test fun `what was on its way is resumed, what the viewer paused is not`() = runBlocking {
@@ -45,23 +46,63 @@ class DownloadResumeTest {
         assertTrue(OfflineDownloads.active.value.values.all { it.stage == OfflineDownloads.Stage.Paused })
     }
 
-    @Test fun `two kills without a byte stop it, and a byte starts the count over`() = runBlocking {
-        kill()
+    /** A run that asks for bytes and writes the queue, as the runner does. */
+    private suspend fun ask() {
+        OfflineDownloads.noteAsked()
         note(1, OfflineDownloads.Stage.Running)
         write()
+    }
+
+    @Test fun `noteAsked counts a run once`() = runBlocking {
+        kill()
+        assertTrue(OfflineDownloads.noteAsked())
+        assertFalse(OfflineDownloads.noteAsked())
+        kill()
+        assertTrue(OfflineDownloads.noteAsked())
+    }
+
+    @Test fun `two runs that asked and got nothing stop it, and a byte starts the count over`() = runBlocking {
+        kill()
+        ask()
         kill()
         assertEquals(listOf(1), OfflineDownloads.takeInterrupted())
+        ask()
         assertTrue(OfflineDownloads.noteBytes())
         note(1, OfflineDownloads.Stage.Running)
         write()
         kill()
         assertEquals(listOf(1), OfflineDownloads.takeInterrupted())
-        note(1, OfflineDownloads.Stage.Running)
+        ask()
+        kill()
+        assertEquals(listOf(1), OfflineDownloads.takeInterrupted())
+        ask()
+        kill()
+        assertEquals(emptyList<Int>(), OfflineDownloads.takeInterrupted())
+        kill()
+        assertEquals(emptyList<Int>(), OfflineDownloads.takeInterrupted())
+    }
+
+    @Test fun `rows waiting for Wi-Fi survive endings that never asked for bytes`() = runBlocking {
+        kill()
+        (1..5).forEach { note(it, OfflineDownloads.Stage.NoWifi) }
         write()
+        repeat(3) {
+            kill()
+            assertEquals((1..5).toList(), OfflineDownloads.takeInterrupted())
+            write()
+        }
+    }
+
+    @Test fun `a row the viewer paused stays paused through every ending`() = runBlocking {
         kill()
-        assertEquals(emptyList<Int>(), OfflineDownloads.takeInterrupted())
-        kill()
-        assertEquals(emptyList<Int>(), OfflineDownloads.takeInterrupted())
+        note(1, OfflineDownloads.Stage.Paused)
+        note(2, OfflineDownloads.Stage.NoWifi)
+        write()
+        repeat(3) {
+            kill()
+            assertEquals(listOf(2), OfflineDownloads.takeInterrupted())
+            write()
+        }
     }
 
     @Test fun `once per process and profile, so a switch back resumes nothing`() = runBlocking {
@@ -71,7 +112,7 @@ class DownloadResumeTest {
         kill()
         assertEquals(listOf(1), OfflineDownloads.takeInterrupted())
         OfflineDownloads.newDatabase()
-        OfflineDownloads.restore(settings, database = "samedatabase")
+        OfflineDownloads.restore(settings, database = "samedatabase", resumes = true)
         assertEquals(emptyList<Int>(), OfflineDownloads.takeInterrupted())
     }
 
@@ -80,7 +121,7 @@ class DownloadResumeTest {
         note(1, OfflineDownloads.Stage.Running)
         write()
         OfflineDownloads.resetForTest()
-        OfflineDownloads.restore(settings, database = "newdatabase2")
+        OfflineDownloads.restore(settings, database = "newdatabase2", resumes = true)
         assertEquals(emptyList<Int>(), OfflineDownloads.takeInterrupted())
         assertEquals(DownloadBusy.NONE, settings.downloadBusyNow())
     }
@@ -90,6 +131,16 @@ class DownloadResumeTest {
         kill()
         assertEquals(setOf(1), OfflineDownloads.active.value.keys)
         assertEquals(emptyList<Int>(), OfflineDownloads.takeInterrupted())
+    }
+
+    @Test fun `a platform that resumes nothing marks nothing`() = runBlocking {
+        kill()
+        note(1, OfflineDownloads.Stage.Running)
+        write()
+        OfflineDownloads.resetForTest()
+        OfflineDownloads.restore(settings, database = "samedatabase")
+        assertEquals(setOf(1), OfflineDownloads.active.value.keys)
+        assertTrue(OfflineDownloads.active.value.values.none { it.interrupted })
     }
 
     @Test fun `garbage in the key reads as nothing`() {

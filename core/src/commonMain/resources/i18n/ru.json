@@ -1012,6 +1012,7 @@
     "sort_name": "По имени от А до Я",
     "sort_newest": "Сначала новые",
     "stopped": "Остановлено",
+    "stopped_by_phone": "Телефон закрыл TMPlayer во время загрузки. В настройках телефона разрешите TMPlayer работать в фоне и запускаться самостоятельно.",
     "storage_also": "Ещё TMPlayer хранит {cached} недавно воспроизведённых видео и {other} картинок и превью.",
     "storage_free": "Свободно {free} из {total}",
     "storage_in_downloads": "{size} в загрузках",

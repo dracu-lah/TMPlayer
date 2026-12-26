@@ -1012,6 +1012,7 @@
     "sort_name": "नाम A से Z",
     "sort_newest": "सबसे नए",
     "stopped": "रुका",
+    "stopped_by_phone": "डाउनलोड के दौरान आपके फ़ोन ने TMPlayer को बंद कर दिया। फ़ोन की सेटिंग में TMPlayer को बैकग्राउंड में चलने और अपने आप शुरू होने की अनुमति दें।",
     "storage_also": "TMPlayer में {cached} हाल में चलाए गए वीडियो और {other} तस्वीरें व प्रीव्यू भी हैं।",
     "storage_free": "{total} में से {free} खाली",
     "storage_in_downloads": "डाउनलोड में {size}",

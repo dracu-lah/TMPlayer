@@ -114,7 +114,7 @@ fun OfflineDownloads.pauseAll(context: Context) = pauseAll(AndroidDownloadRunner
 
 fun OfflineDownloads.resumeAll(context: Context) = resumeAll(AndroidDownloadRunner(context))
 
-suspend fun OfflineDownloads.restore(context: Context) = restore(SettingsStore(context))
+suspend fun OfflineDownloads.restore(context: Context) = restore(SettingsStore(context), resumes = true)
 
 /**
  * Resumes what the system stopped (a kill, the service's time running out), once the open profile is

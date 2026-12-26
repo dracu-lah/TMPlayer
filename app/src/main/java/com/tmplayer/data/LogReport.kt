@@ -74,7 +74,27 @@ object LogReport {
             )
         }
         add("Build: ${com.tmplayer.BuildConfig.BUILD_TYPE}, version code ${com.tmplayer.BuildConfig.VERSION_CODE}")
+        addAll(backgroundLines(context))
     }
+
+    /** What the phone allows the app in the background, and how its last runs ended (D6). */
+    private fun backgroundLines(context: Context): List<String> = buildList {
+        val _ = runCatching {
+            val am = context.getSystemService(ActivityManager::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) add("Background restricted: ${yesNo(am.isBackgroundRestricted)}")
+            val power = context.getSystemService(android.os.PowerManager::class.java)
+            add("Ignores battery optimisation: ${yesNo(power.isIgnoringBatteryOptimizations(context.packageName))}")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                am.getHistoricalProcessExitReasons(context.packageName, 0, EXITS).forEach {
+                    add(exitLine(FileLogSink.stamp(it.timestamp), it.reason, it.importance, it.status, it.description))
+                }
+            }
+        }
+    }
+
+    private fun yesNo(value: Boolean): String = if (value) "yes" else "no"
+
+    private const val EXITS = 5
 
     private inline fun <T> guarded(what: String, block: () -> List<T>): List<T> = try {
         block()

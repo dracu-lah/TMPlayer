@@ -2,8 +2,8 @@ package com.tmplayer.data
 
 /**
  * What is written beside the download queue (BG-1e): the file ids that were on their way when it
- * was written, and how many times in a row the app ended with no new byte since. A row the viewer
- * paused is not in it.
+ * was written, and how many runs in a row asked for bytes and got none. A row the viewer paused is
+ * not in it.
  */
 data class DownloadBusy(val ids: Set<Int>, val kills: Int) {
     fun encode(): String = "$kills|" + ids.joinToString(",")
@@ -11,7 +11,7 @@ data class DownloadBusy(val ids: Set<Int>, val kills: Int) {
     companion object {
         val NONE = DownloadBusy(emptySet(), 0)
 
-        /** After this many endings in a row without a byte, nothing resumes by itself. */
+        /** After this many runs in a row that asked and got no byte, nothing resumes by itself. */
         const val MAX_KILLS = 2
         private const val MAX_IDS = 1_000
         private const val MAX_TEXT = 20_000

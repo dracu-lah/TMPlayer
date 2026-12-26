@@ -1012,6 +1012,7 @@
     "sort_name": "نام از A تا Z",
     "sort_newest": "جدیدترین",
     "stopped": "متوقف‌شده",
+    "stopped_by_phone": "گوشی شما TMPlayer را هنگام دانلود بست. در تنظیمات گوشی، اجازه دهید TMPlayer در پس‌زمینه اجرا شود و خودش شروع به کار کند.",
     "storage_also": "TMPlayer همچنین {cached} ویدیوی اخیراً پخش‌شده و {other} تصویر و پیش‌نمایش نگه می‌دارد.",
     "storage_free": "{free} آزاد از {total}",
     "storage_in_downloads": "{size} در دانلودها",

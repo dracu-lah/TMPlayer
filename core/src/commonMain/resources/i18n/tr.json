@@ -1012,6 +1012,7 @@
     "sort_name": "Ada göre A'dan Z'ye",
     "sort_newest": "En yeni",
     "stopped": "Durduruldu",
+    "stopped_by_phone": "Telefonunuz indirme sırasında TMPlayer'ı kapattı. Telefonun ayarlarında TMPlayer'ın arka planda çalışmasına ve kendiliğinden başlamasına izin verin.",
     "storage_also": "TMPlayer ayrıca {cached} son oynatılan video ve {other} resim ve önizleme tutuyor.",
     "storage_free": "{total} içinde {free} boş",
     "storage_in_downloads": "İndirilenler'de {size}",

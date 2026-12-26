@@ -70,8 +70,30 @@ object OfflineDownloads {
     /** The profiles whose interrupted downloads this process has already picked up (BG-1e). */
     private val interruptedFolders = HashSet<String?>()
 
-    /** Endings in a row without a new byte ([DownloadBusy.kills]); guarded by this object. */
+    /** Runs in a row that asked for bytes and got none ([DownloadBusy.kills]); guarded by this object. */
     private var kills = 0
+
+    /** Whether this run is in [kills] already; guarded by this object. */
+    private var counted = false
+
+    /**
+     * The runner is about to ask for bytes: the first time after a restore this run is counted, and
+     * true says the count has to be written down now, before a request that could crash. A run that
+     * only waited (mobile data, no signal) is never counted.
+     */
+    fun noteAsked(): Boolean = synchronized(this) {
+        if (counted) return false
+        counted = true
+        kills = (kills + 1).coerceAtMost(DownloadBusy.MAX_KILLS)
+        true
+    }
+
+    /**
+     * Whether the last [restore] found downloads the system cut off, which the Downloads screen
+     * explains. Set by [restore]; a test sets it.
+     */
+    @Volatile
+    var cutOff = false
 
     /** A download got new bytes: true when that clears a count that has to be written down. */
     fun noteBytes(): Boolean = synchronized(this) { (kills > 0).also { kills = 0 } }
@@ -110,6 +132,8 @@ object OfflineDownloads {
             rowsGeneration++
             restoredFor = null
             kills = 0
+            counted = false
+            cutOff = false
         }
     }
 
@@ -505,8 +529,16 @@ object OfflineDownloads {
      * and the stored ones join them, never written over. Until it has run for the open profile
      * ([rowsOwner] null) nothing writes the queue, so a download asked early never replaces the
      * stored queue it has not read.
+     *
+     * @param resumes whether this platform resumes what was cut off. Without it nothing is marked,
+     * so no row says it continues by itself (desktop).
      */
-    suspend fun restore(settings: SettingsStore, database: String? = DATABASE_OF_STORE, beforeMarkers: Boolean? = null) {
+    suspend fun restore(
+        settings: SettingsStore,
+        database: String? = DATABASE_OF_STORE,
+        beforeMarkers: Boolean? = null,
+        resumes: Boolean = false,
+    ) {
         val owner = Accounts.stamp
         val generation = rowsGeneration
         // Already read into these rows: the memory is newer than the store (a Cancel may not have
@@ -563,8 +595,10 @@ object OfflineDownloads {
             if (restoredFor == owner to generation) return@synchronized false
             // What is in memory now wins over what was stored under the same id.
             // Once per process and profile: a switch back never resumes what it left paused.
-            val marked = if (interruptedFolders.add(owner.folder)) restored.keys.intersect(busy.ids) else emptySet()
-            kills = if (marked.isEmpty()) 0 else (busy.kills + 1).coerceAtMost(DownloadBusy.MAX_KILLS)
+            val marked = if (resumes && interruptedFolders.add(owner.folder)) restored.keys.intersect(busy.ids) else emptySet()
+            kills = if (marked.isEmpty()) 0 else busy.kills
+            counted = false
+            cutOff = marked.isNotEmpty()
             val resumable = if (kills < DownloadBusy.MAX_KILLS) marked else emptySet()
             _active.update { restored.mapValues { (id, row) -> row.copy(interrupted = id in resumable) } + it }
             rowsOwner = owner

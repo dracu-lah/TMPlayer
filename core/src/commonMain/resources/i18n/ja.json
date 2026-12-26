@@ -1012,6 +1012,7 @@
     "sort_name": "名前順（A から Z）",
     "sort_newest": "新しい順",
     "stopped": "停止",
+    "stopped_by_phone": "ダウンロード中に、お使いのスマートフォンが TMPlayer を終了しました。スマートフォンの設定で、TMPlayer のバックグラウンドでの実行と自動起動を許可してください。",
     "storage_also": "TMPlayerにはほかに、最近再生した動画が{cached}、画像とプレビューが{other}あります。",
     "storage_free": "{total}中{free}の空き",
     "storage_in_downloads": "ダウンロード {size}",

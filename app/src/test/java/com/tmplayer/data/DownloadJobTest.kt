@@ -273,7 +273,7 @@ class DownloadJobTest {
         val settings = SettingsStore(context)
         OfflineDownloads.newDatabase()
         settings.saveDownloadQueue(listOf(request), database = "db", busy = DownloadBusy(setOf(7), 0))
-        OfflineDownloads.restore(settings, database = "db", beforeMarkers = false)
+        OfflineDownloads.restore(settings, database = "db", beforeMarkers = false, resumes = true)
         assertTrue(row().interrupted)
         assertEquals(emptyList<Int>(), DownloadJob.rowsToResume(flowOf(true)))
         // The same rows with the profile open: it was the PIN that held them.

@@ -1012,6 +1012,7 @@
     "sort_name": "Název A až Z",
     "sort_newest": "Nejnovější",
     "stopped": "Zastaveno",
+    "stopped_by_phone": "Telefon během stahování zavřel TMPlayer. V nastavení telefonu povolte aplikaci TMPlayer běžet na pozadí a spouštět se sama.",
     "storage_also": "TMPlayer také uchovává {cached} nedávno přehraných videí a {other} obrázků a náhledů.",
     "storage_free": "{free} volných z {total}",
     "storage_in_downloads": "{size} ve Stažených",

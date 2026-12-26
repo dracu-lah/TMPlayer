@@ -1012,6 +1012,7 @@
     "sort_name": "Nome dalla A alla Z",
     "sort_newest": "Più recenti",
     "stopped": "Interrotto",
+    "stopped_by_phone": "Il telefono ha chiuso TMPlayer durante un download. Nelle impostazioni del telefono, consenti a TMPlayer di funzionare in background e di avviarsi da solo.",
     "storage_also": "TMPlayer occupa anche {cached} di video riprodotti di recente e {other} di immagini e anteprime.",
     "storage_free": "{free} liberi su {total}",
     "storage_in_downloads": "{size} in Download",
