@@ -456,9 +456,10 @@ class OnlineMetadata(
     private fun keyOf(query: MetaQuery, lang: String, memoryOnly: Boolean = false): String {
         val key = keptKey(query, lang, memoryOnly)
         if (!query.wantsEpisode || query.seasonExplicit) return key
-        val showKey = query.showOnly().cacheKey(lang)
+        val showKey = keptKey(query.showOnly(), lang, memoryOnly)
         val show = if (memoryOnly) memory[showKey] else remembered(showKey)
-        return if ((show as? MetaResult.Found)?.info?.titleSeason == null) key else "$key|titled"
+        if ((show as? MetaResult.Found)?.info?.titleSeason == null) return key
+        return keptKey(query, lang, memoryOnly, "|titled")
     }
 
     /**
@@ -466,9 +467,9 @@ class OnlineMetadata(
      * dropped. Two titles shared such a key, so its answer is taken only where the title it names
      * is this one, or is written without such signs and cannot tell them apart.
      */
-    private fun keptKey(query: MetaQuery, lang: String, memoryOnly: Boolean): String {
-        val key = query.cacheKey(lang)
-        val old = query.keyDroppingMarks(lang) ?: return key
+    private fun keptKey(query: MetaQuery, lang: String, memoryOnly: Boolean, suffix: String = ""): String {
+        val key = query.cacheKey(lang) + suffix
+        val old = (query.keyDroppingMarks(lang) ?: return key) + suffix
         fun read(at: String) = if (memoryOnly) memory[at] else remembered(at)
         if (read(key) != null) return key
         val info = (read(old) as? MetaResult.Found)?.info ?: return key
