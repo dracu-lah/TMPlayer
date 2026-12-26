@@ -380,6 +380,26 @@ object MediaName {
             before.any { it.isLetter() } && !EPISODE_WORD_TAIL.containsMatchIn(before)
         }?.let { normalised = normalised.substring(0, it.range.first).trimEnd() }
 
+        // Patterns read every script's digits as 0 to 9; the title is given back with its own.
+        val own = normalised
+        normalised = NameText.asciiDigits(own)
+        fun owned(title: String): String {
+            if (own == normalised || title.isEmpty()) return title
+            val at = normalised.indexOf(title)
+            return if (at < 0 || at + title.length > own.length) title else own.substring(at, at + title.length)
+        }
+
+        // "[Grp] 171 - Harbour Notes": counted through, the number first.
+        if (depth == 0 && text.trimStart().startsWith('[')) {
+            NUMBER_FIRST.find(normalised)?.let { m ->
+                val number = m.groupValues[1].toInt()
+                val rest = read(normalised.substring(m.range.last + 1), maxYear, depth + 1).parsed
+                if (number !in MIN_YEAR..2099 && !rest.isSeries && rest.title.isNotBlank()) {
+                    return Read(rest.copy(title = owned(rest.title), episode = number), whole = clean(own))
+                }
+            }
+        }
+
         // "1965 - Le Bambole": a collection kept in year order names each video by its year first.
         if (depth < MAX_CODE_DEPTH) {
             val yearFirst = yearFirst(stripped, normalised, maxYear)
@@ -395,7 +415,7 @@ object MediaName {
         val date = findAirDate(normalised, stripped, maxYear)
         // A date is how a daily show is numbered only where the name states no episode of its own:
         // "Show S02E54 14-10-2024" is that episode, and the date says its year.
-        val episode = findEpisode(normalised, fansub = GROUP_TAG.containsMatchIn(text))?.takeIf { date == null || it.strong }
+        val episode = findEpisode(normalised, fansub = GROUP_TAG.containsMatchIn(NameText.plain(text)))?.takeIf { date == null || it.strong }
         // "Ep-06 S2 Blue Box [Multi]", "Episode 6 - Blue Box", "S02E06 Blue Box": the code comes
         // first and the title after it. Nothing stands before the code, so the cut below would leave
         // an empty title and every episode would stand alone. Read what follows the leading codes as
@@ -429,6 +449,9 @@ object MediaName {
         // the start of the technical block, a split film's "CD1", a trailer's own word, or a cast list.
         val dated = listOfNotNull(year?.at, episode?.at, date?.at).minOrNull()
         val markers = listOfNotNull(dated, titleEnd(normalised, dated)).minOrNull()
+        val told = if (episode == null) NumberedWords.find(normalised) else null
+        // A part in another language's word is read only after the year or the tags, where no title is.
+        val toldPart = told?.takeIf { it.part != null && markers != null && it.partAt > markers }
         val part = if (episode == null) findPart(normalised, markers) else null
         // The word has to end the title: "Night Train Trailer", "Night Train (2024) Teaser 2", but
         // not "The Sample Room (2020)", where more of the title follows it.
@@ -440,13 +463,35 @@ object MediaName {
         }
         val bracket = CAST_BRACKET.find(normalised)?.range?.first?.takeIf { it > 0 }
         val cut = listOfNotNull(markers, part?.at, extra?.range?.first, bracket).minOrNull() ?: normalised.length
-
-        val (mainTitle, altTitle) = withAltTitle(
-            withoutDuplicateYear(withoutLanguageTail(withoutAkaTail(clean(normalised.substring(0, cut)))), year?.value),
+        // "Dublado", "Lektor PL", "VF 1080p": how the file is voiced ends a title too.
+        val tagCut = NumberedWords.tagCut(
+            normalised,
+            cut,
+            tagged = { TAGS.find(normalised, it) != null },
+            keep = { at -> endsOnJoiner(normalised.substring(0, at)) },
         )
+        val uncut = withoutDuplicateYear(withoutLanguageTail(withoutAkaTail(clean(normalised.substring(0, cut)))), year?.value)
+        var headline = if (tagCut == null) uncut else withoutLanguageTail(clean(normalised.substring(0, tagCut)))
+        // What a word cut off is kept, and asked online when the short title finds nothing.
+        var other: String? = uncut.takeIf { it != headline }
+        if (episode != null || year != null || markers != null) {
+            twoScripts(headline)?.let {
+                headline = it.first
+                other = it.second
+            }
+        }
+        if (episode != null) {
+            withoutKindWord(headline)?.let {
+                other = headline
+                headline = it
+            }
+        }
+        val (mainTitle, bracketTitle) = withAltTitle(headline)
+        val title = owned(mainTitle)
+        val altTitle = (bracketTitle ?: other)?.let(::owned)
         return Read(
             ParsedName(
-                title = mainTitle,
+                title = title,
                 altTitle = altTitle,
                 year = year?.value,
                 season = episode?.season,
@@ -455,7 +500,7 @@ object MediaName {
                 episodePart = episode?.part,
                 seasonEnd = episode?.seasonEnd,
                 seasonFrom = episode?.seasonFrom,
-                part = part?.number,
+                part = part?.number ?: toldPart?.part,
                 extra = (extra ?: leadingExtra)?.let { extraOf(it.value) },
                 airDate = date?.text?.takeIf { episode == null },
             ),
@@ -588,6 +633,40 @@ object MediaName {
             text = before.trimEnd { it.isWhitespace() || (it in TRIM_CHARS && it !in CLOSING) }
         }
         return text
+    }
+
+    private fun endsOnJoiner(head: String): Boolean {
+        val tidy = clean(head).lowercase()
+        return tidy in ARTICLES || tidy.substringAfterLast(' ') in JOINING_WORDS || tidy.none { it.isLetter() }
+    }
+
+    private val KIND_WORDS = NameWords.words("kind").keys.sortedByDescending { it.length }
+
+    /** "مسلسل X", "Сериал X": the word that says the kind, off a title an episode follows. */
+    private fun withoutKindWord(title: String): String? {
+        val kind = KIND_WORDS.firstOrNull { title.length > it.length + 1 && title.startsWith(it, ignoreCase = true) && title[it.length] == ' ' }
+            ?: return null
+        return title.substring(kind.length + 1).trim().takeIf { rest -> rest.any { it.isLetter() } }
+    }
+
+    /** "Local / English", "Local | English": two titles only when the two sides are in two scripts. */
+    private fun twoScripts(title: String): Pair<String, String>? {
+        val at = title.indexOfFirst { it == '|' || it == '/' }
+        if (at <= 0 || (title[at] == '/' && (title[at - 1] != ' ' || title.getOrNull(at + 1) != ' '))) return null
+        val head = clean(title.substring(0, at))
+        val tail = clean(title.substring(at + 1))
+        val a = scriptOf(head) ?: return null
+        val b = scriptOf(tail) ?: return null
+        return if (a == b) null else head to tail
+    }
+
+    private fun scriptOf(text: String): Int? {
+        val letter = text.firstOrNull { it.isLetter() } ?: return null
+        return when (letter.code) {
+            in 0x0000..0x024F, in 0x1E00..0x1EFF -> 0
+            in 0x3040..0x30FF, in 0x3400..0x9FFF -> 1
+            else -> letter.code shr 7
+        }
     }
 
     /** A piece of a split film, and where in the name its marker starts. */
@@ -788,14 +867,23 @@ object MediaName {
         val range = findEpisodeRange(text)
         val word = EPISODE_ONLY.find(text)
         val season = SEASON_ONLY.find(text) ?: if (word != null) T_SEASON.find(text) else null
-        val number = range ?: word ?: DASHED_EPISODE.find(text)?.takeUnless { notAnEpisode(it, text) }
-        if (season == null && number == null) {
+        // Every other language's words, asked for what the patterns above did not find.
+        val told = if (season == null || (range == null && word == null)) NumberedWords.find(text) else null
+        val toldSeason = told?.takeIf { season == null && it.season != null }
+        val toldEpisode = told?.takeIf { range == null && word == null && it.episode != null }
+        if (toldSeason?.seasonTo != null) {
+            return Episode(season = null, number = null, at = toldSeason.seasonAt, numStart = toldSeason.seasonAt, numEnd = toldSeason.seasonEnd, seasonEnd = toldSeason.seasonTo, seasonFrom = toldSeason.season)
+        }
+        val number = range ?: word ?: if (toldEpisode != null) null else DASHED_EPISODE.find(text)?.takeUnless { notAnEpisode(it, text) }
+        if (season == null && number == null && toldSeason == null && toldEpisode == null) {
+            // "全24集": a count of episodes. The title ends there, and it is no episode.
+            if (told != null && told.totalAt > 0) return Episode(season = null, number = null, at = told.totalAt)
             // The forms only an anime's files take: a special, one digit after a fansub's dash, "123v2".
             val anime = AnimeName.find(text, fansub)
             if (anime != null) return Episode(anime.season, anime.number, anime.at, numStart = anime.at, numEnd = anime.end, last = rangeAfter(text, anime.end, anime.number))
             return unmarkedEpisode(text) ?: titledBareEpisode(text)
         }
-        if (season != null && number == null) {
+        if (season != null && number == null && toldEpisode == null) {
             dayEpisode(text, season)?.let { return it }
             codedEpisode(text, season)?.let { return it }
         }
@@ -807,16 +895,16 @@ object MediaName {
             null
         }
         val compactRange = bracketRaw?.let(::compactBracketRange)
-        val first = compactRange?.first ?: number?.groupValues?.let { groups ->
+        val first = compactRange?.first ?: toldEpisode?.episode ?: number?.groupValues?.let { groups ->
             (1 until groups.size).firstNotNullOfOrNull { idx -> groups[idx].takeIf { it.isNotEmpty() } }
         }?.toIntOrNull()
-        val last = compactRange?.second
+        val last = toldEpisode?.last ?: compactRange?.second
             ?: range?.groupValues?.get(2)?.toIntOrNull()?.takeIf { last -> first != null && last > first && last - first <= MAX_RANGE_STEPS }
-        val sRange = season?.range
-        val nRange = number?.range
+        val sRange = season?.range ?: toldSeason?.let { it.seasonAt until it.seasonEnd }
+        val nRange = toldEpisode?.let { it.episodeAt until it.episodeEnd } ?: number?.range
         val startAt = if (sRange != null && nRange != null) minOf(sRange.first, nRange.first) else (sRange ?: nRange)?.first ?: 0
         return Episode(
-            season = season?.groupValues?.get(1)?.toIntOrNull(),
+            season = season?.groupValues?.get(1)?.toIntOrNull() ?: toldSeason?.season,
             number = first,
             at = startAt,
             numStart = nRange?.first ?: -1,
@@ -825,7 +913,7 @@ object MediaName {
             seaEnd = if (sRange != null) sRange.last + 1 else -1,
             // "Ep 1~4", "Ep 1 to 4", "Ep 1, 2, 3": the codes after the first, where the name has them.
             last = if (first == null || nRange == null) null else rangeAfter(text, nRange.last + 1, last ?: first) ?: last,
-            strong = first != null && (number === range || number === word),
+            strong = first != null && (toldEpisode != null || number === range || number === word),
         )
     }
 
@@ -1201,7 +1289,7 @@ object MediaName {
      * a title written in Tamil or Malayalam is a title.
      */
     private fun stripDecoration(name: String): String {
-        val visible = withoutInvisibles(decodedAscii(name))
+        val visible = withoutInvisibles(NameText.plain(decodedAscii(name)))
         // Most names carry no symbol at all, and are not copied out a character at a time.
         val withoutSymbols = if (!hasOtherSymbol(visible)) visible else buildString(visible.length) {
             var i = 0
@@ -1627,7 +1715,7 @@ object MediaName {
     private const val MAX_PARTS = 9
 
     /** "Trailer" in Tamil, Hindi and Malayalam script. Declared before [EXTRA], which reads them. */
-    private val TRAILER_WORDS = listOf("ட்ரெய்லர்", "டிரெய்லர்", "ट्रेलर", "ട്രെയിലർ")
+    private val TRAILER_WORDS = listOf("трейлер", "ட்ரெய்லர்", "டிரெய்லர்", "ट्रेलर", "ട്രെയിലർ")
 
     /** "Teaser" in the same scripts. */
     private val TEASER_WORDS = listOf("டீசர்", "टीज़र", "ടീസർ")
@@ -1780,6 +1868,8 @@ object MediaName {
 
     /** The domain endings that are also English words, so a title can end its dotted words with one. */
     private val WORD_ENDINGS = setOf("to", "me", "org", "net", "club", "top", "link", "info", "site")
+
+    private val NUMBER_FIRST = Regex("""^(\d{1,4}) - (?=\p{L})""")
 
     /** "[4k]" or "[1080p]" right after a group's tag: part of the signature, never the title's first word. */
     private val QUALITY_TAG = Regex("""^\s*\[\s*(?:[48]k|uhd|hd|\d{3,4}[pi]|hevc|x26[45]|dual|multi|batch)\s*\]\s*""", RegexOption.IGNORE_CASE)

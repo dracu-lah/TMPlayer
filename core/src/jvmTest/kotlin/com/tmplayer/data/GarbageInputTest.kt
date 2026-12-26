@@ -876,6 +876,7 @@ class GarbageInputTest {
             survive("PostStart.parse", text) { PostStart.parse(text) }
             survive("Decimal.parse", text) { Decimal.parse(text) }
             survive("MediaName.parse", text) { MediaName.parse(text); MediaName.parse(text, text) }
+            survive("NumberedWords", text) { NumberedWords.find(text); NumberedWords.find("$text 第12集 2 сезон 5 серия"); CaptionFacts.of("$text\n$text: $text"); NameText.asciiDigits(NameText.plain(text)) }
             survive("MediaName.spellingKey", text) { MediaName.spellingKey(text) }
             survive("SubtitlePicks.load", text) {
                 val f = java.io.File.createTempFile("picks", ".json")

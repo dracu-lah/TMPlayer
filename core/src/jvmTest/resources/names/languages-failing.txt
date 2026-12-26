@@ -1,269 +1,58 @@
 # Rows of languages.tsv the parser does not read yet: name, a tab, caption, as written there.
 # A fix takes its rows out of here.
 VID_20260301_101500.mp4	Copper Lantern Road\nSeason 1 Episode 4
-La Orilla del Faro 2ª Temporada Capítulo 5.mp4	
-La Orilla del Faro (2021) Parte 1.mp4	
-La Orilla del Faro Audio Latino 720p.mp4	
 VID_20260301_101500.mp4	🎬 La Orilla del Faro\n📺 Temporada: 1\n▶️ Capítulo: 4
-O Farol da Serra 2ª Temporada Episódio 5 Dublado.mp4	
-O Farol da Serra 3ª Temporada Completa.mkv	
-O Farol da Serra (2021) Parte 1 Dublado.mp4	
-O Farol da Serra 2ª Temporada.zip	
-O Farol da Serra Dublado 720p.mp4	
 VID_20260301_101500.mp4	O Farol da Serra\n1ª Temporada - Episódio 4
-Le Phare des Dunes Saison 2 Épisode 5 VOSTFR.mkv	
-Le Phare des Dunes Épisode 12 VF.mp4	
-Le Phare des Dunes Saison 3 Intégrale VF.mkv	
-Le Phare des Dunes (2021) Partie 1.mp4	
-Le Phare des Dunes Saison 2 VOSTFR.zip	
-Le Phare des Dunes TRUEFRENCH 720p.mkv	
 VID_20260301_101500.mp4	Le Phare des Dunes\nSaison 1 Épisode 4
-Das Licht am Deich Staffel 2 Folge 5.mp4	
-Das Licht am Deich Folge 12.mp4	
-Das Licht am Deich Staffel 3 komplett.mkv	
-Das Licht am Deich (2021) Teil 1.mp4	
-Das Licht am Deich 2. Staffel.rar	
-Das Licht am Deich Deutsch 720p.mkv	
 VID_20260301_101500.mp4	Das Licht am Deich\nStaffel 1, Folge 4
-La Luce del Molo Stagione 2 Episodio 5 ITA.mkv	
-La Luce del Molo Puntata 12.mp4	
-La Luce del Molo Stagione 3 Completa ITA.mkv	
-La Luce del Molo (2021) Parte 1.mp4	
-La Luce del Molo Stagione 2 ITA.zip	
-La Luce del Molo ITA 720p.mkv	
 VID_20260301_101500.mp4	La Luce del Molo\nStagione 1 Episodio 4
-Światło nad Zatoką Sezon 2 Odcinek 5.mkv	
-Światło nad Zatoką odc. 12.mp4	
-Światło nad Zatoką Sezon 3 cały.mkv	
-Światło nad Zatoką (2021) Część 1.mp4	
-Światło nad Zatoką Sezon 2 Napisy PL.zip	
-Światło nad Zatoką Dubbing PL 720p.mkv	
 VID_20260301_101500.mp4	Światło nad Zatoką\nSezon 1 Odcinek 4
-Světlo u Přístavu 2. série 5. díl.mkv	
-Světlo u Přístavu 12. díl.mp4	
-Světlo u Přístavu 3. řada komplet.mkv	
-Světlo u Přístavu (2021) 1. část.mp4	
-Světlo u Přístavu 2. série CZ.zip	
-Světlo u Přístavu CZ dabing 720p.mkv	
 VID_20260301_101500.mp4	Světlo u Přístavu\n1. série, 4. díl
-Свет над гаванью 2 сезон 5 серия из 12.mkv	
-Свет над гаванью 12-я серия.mp4	
-Свет над гаванью (3 сезон, все серии).mkv	
-Свет над гаванью (2021) Часть 1.mp4	
-Свет над гаванью 2 сезон.rar	
-Свет над гаванью дубляж 720p.mkv	
 VID_20260301_101500.mp4	🎬 Свет над гаванью\n📅 Сезон: 1, серия: 4
-Світло над затокою 2 сезон 5 серія.mkv	
-Світло над затокою 12 серія.mp4	
-Світло над затокою 3 сезон повністю.mkv	
-Світло над затокою (2021) Частина 1.mp4	
-Світло над затокою Сезон 2.zip	
-Світло над затокою українською 720p.mkv	
 VID_20260301_101500.mp4	Світло над затокою\n1 сезон 4 серія
-İskeledeki Işık 2. Sezon 5. Bölüm.mp4	
-İskeledeki Işık 12.Bölüm.mp4	
-İskeledeki Işık 3. Sezon Tüm Bölümler.mkv	
-İskeledeki Işık (2021) 1. Kısım.mp4	
-İskeledeki Işık 2. Sezon.zip	
-İskeledeki Işık Türkçe Dublaj 720p.mkv	
 VID_20260301_101500.mp4	İskeledeki Işık\n1. Sezon 4. Bölüm
-Cahaya di Dermaga Musim 2 Episode 5 Sub Indo.mp4	
-Cahaya di Dermaga Musim 3 Lengkap.mkv	
-Cahaya di Dermaga (2021) Bagian 1.mp4	
-Cahaya di Dermaga Musim 2 Batch.zip	
-Cahaya di Dermaga Dub Indo 720p.mkv	
 VID_20260301_101500.mp4	Cahaya di Dermaga\nMusim 1 Episode 4
-Ánh Đèn Bến Cảng Phần 2 Tập 5 Vietsub.mp4	
-Ánh Đèn Bến Cảng Tập 12.mp4	
-Ánh Đèn Bến Cảng Mùa 3 Trọn Bộ.mkv	
-Ánh Đèn Bến Cảng (2021) Phần 1.mp4	
-Ánh Đèn Bến Cảng Mùa 2 Vietsub.zip	
-Ánh Đèn Bến Cảng Lồng Tiếng 720p.mkv	
 VID_20260301_101500.mp4	Ánh Đèn Bến Cảng\nMùa 1 - Tập 4
-ضوء الميناء الموسم 2 الحلقة 5 مترجمة.mp4	
-ضوء الميناء الحلقة ١٢.mp4	
-ضوء الميناء الموسم الثالث كامل.mkv	
-ضوء الميناء (2021) الجزء 1.mp4	
-ضوء الميناء الموسم 2.zip	
-ضوء الميناء مدبلج 720p.mkv	
 VID_20260301_101500.mp4	ضوء الميناء\nالموسم الأول الحلقة 4
-چراغ بندر فصل ۲ قسمت ۵.mkv	
-چراغ بندر قسمت ۱۲.mp4	
-چراغ بندر فصل ۳ کامل.mkv	
-چراغ بندر (2021) بخش ۱.mp4	
-چراغ بندر فصل 2.zip	
-چراغ بندر دوبله فارسی 720p.mkv	
 VID_20260301_101500.mp4	چراغ بندر\nفصل ۱ قسمت ۴
-港口的灯光 第二季 第5集.mp4	
-港口的灯光 第12集.mp4	
-港口的灯光 第三季 全集.mkv	
 港口的灯光 (2021) 上.mp4	
-港口的灯光 第2季.zip	
-港口的灯光 国语 720p.mkv	
 VID_20260301_101500.mp4	《港口的灯光》\n第一季 第4集
-港口的燈光 第2季第05集.mp4	
-港口的燈光 第三季 全.mkv	
 港口的燈光 (2021) 上集.mp4	
-港口的燈光 第2季.rar	
-港口的燈光 國語 720p.mkv	
-港口的燈光（The Harbour Light）2022.mkv	
 VID_20260301_101500.mp4	港口的燈光\n第1季 第4集
-港の灯り 第2期 第5話「帰り道」.mp4	
-港の灯り #12.mp4	
-港の灯り シーズン3 全話.mkv	
 港の灯り (2021) 前編.mp4	
-港の灯り 第2期.zip	
-港の灯り 吹替 720p.mkv	
 VID_20260301_101500.mp4	港の灯り\nシーズン1 第4話
-항구의 불빛 시즌2 5화.mp4	
-항구의 불빛 12회.mp4	
-항구의 불빛 시즌3 전편.mkv	
-항구의 불빛 (2021) 1부.mp4	
-항구의 불빛 시즌 2.zip	
-항구의 불빛 더빙 720p.mkv	
 VID_20260301_101500.mp4	항구의 불빛\n시즌 1 4화
-बंदरगाह की रोशनी सीज़न 2 एपिसोड 5.mp4	
-बंदरगाह की रोशनी एपिसोड १२.mp4	
-बंदरगाह की रोशनी सीजन 3 सभी एपिसोड.mkv	
-बंदरगाह की रोशनी (2021) भाग 1.mp4	
-बंदरगाह की रोशनी सीज़न 2.zip	
-बंदरगाह की रोशनी हिंदी डब 720p.mkv	
 VID_20260301_101500.mp4	बंदरगाह की रोशनी\nसीज़न 1 एपिसोड 4
-বন্দরের আলো সিজন ২ পর্ব ৫.mp4	
-বন্দরের আলো পর্ব ১২.mp4	
-বন্দরের আলো সিজন ৩ সব পর্ব.mkv	
-বন্দরের আলো (2021) খণ্ড ১.mp4	
-বন্দরের আলো সিজন 2.zip	
-বন্দরের আলো বাংলা ডাবিং 720p.mkv	
 VID_20260301_101500.mp4	বন্দরের আলো\nসিজন ১ পর্ব ৪
-തുറമുഖത്തെ വെളിച്ചം സീസൺ 2 എപ്പിസോഡ് 5.mp4	
-തുറമുഖത്തെ വെളിച്ചം എപ്പിസോഡ് 12.mp4	
-തുറമുഖത്തെ വെളിച്ചം സീസൺ 3 മുഴുവൻ.mkv	
-തുറമുഖത്തെ വെളിച്ചം (2021) ഭാഗം 1.mp4	
-തുറമുഖത്തെ വെളിച്ചം സീസൺ 2.zip	
-തുറമുഖത്തെ വെളിച്ചം മലയാളം ഡബ്ബ് 720p.mkv	
 VID_20260301_101500.mp4	തുറമുഖത്തെ വെളിച്ചം\nസീസൺ 1 എപ്പിസോഡ് 4
-துறைமுக வெளிச்சம் சீசன் 2 எபிசோட் 5.mp4	
-துறைமுக வெளிச்சம் எபிசோட் 12.mp4	
-துறைமுக வெளிச்சம் சீசன் 3 முழுவதும்.mkv	
-துறைமுக வெளிச்சம் (2021) பகுதி 1.mp4	
-துறைமுக வெளிச்சம் சீசன் 2.zip	
-துறைமுக வெளிச்சம் தமிழ் டப்பிங் 720p.mkv	
 VID_20260301_101500.mp4	துறைமுக வெளிச்சம்\nசீசன் 1 எபிசோட் 4
-రేవు వెలుగు సీజన్ 2 ఎపిసోడ్ 5.mp4	
-రేవు వెలుగు ఎపిసోడ్ 12.mp4	
-రేవు వెలుగు సీజన్ 3 పూర్తి.mkv	
-రేవు వెలుగు (2021) భాగం 1.mp4	
-రేవు వెలుగు సీజన్ 2.zip	
-రేవు వెలుగు తెలుగు డబ్బింగ్ 720p.mkv	
 VID_20260301_101500.mp4	రేవు వెలుగు\nసీజన్ 1 ఎపిసోడ్ 4
-ಬಂದರಿನ ಬೆಳಕು ಸೀಸನ್ 2 ಸಂಚಿಕೆ 5.mp4	
-ಬಂದರಿನ ಬೆಳಕು ಸಂಚಿಕೆ ೧೨.mp4	
-ಬಂದರಿನ ಬೆಳಕು ಸೀಸನ್ 3 ಪೂರ್ಣ.mkv	
-ಬಂದರಿನ ಬೆಳಕು (2021) ಭಾಗ 1.mp4	
-ಬಂದರಿನ ಬೆಳಕು ಸೀಸನ್ 2.zip	
-ಬಂದರಿನ ಬೆಳಕು ಕನ್ನಡ ಡಬ್ 720p.mkv	
 VID_20260301_101500.mp4	ಬಂದರಿನ ಬೆಳಕು\nಸೀಸನ್ 1 ಸಂಚಿಕೆ 4
-बंदरातील दिवा सीझन 2 एपिसोड 5.mp4	
 बंदरातील दिवा भाग १२.mp4	
-बंदरातील दिवा सीझन 3 संपूर्ण.mkv	
-बंदरातील दिवा (2021) भाग 1.mp4	
-बंदरातील दिवा सीझन 2.zip	
-बंदरातील दिवा मराठी डब 720p.mkv	
 VID_20260301_101500.mp4	बंदरातील दिवा\nसीझन 1 एपिसोड 4
-ਬੰਦਰਗਾਹ ਦੀ ਲੋਅ ਸੀਜ਼ਨ 2 ਐਪੀਸੋਡ 5.mp4	
-ਬੰਦਰਗਾਹ ਦੀ ਲੋਅ ਐਪੀਸੋਡ ੧੨.mp4	
-ਬੰਦਰਗਾਹ ਦੀ ਲੋਅ ਸੀਜ਼ਨ 3 ਪੂਰਾ.mkv	
-ਬੰਦਰਗਾਹ ਦੀ ਲੋਅ (2021) ਭਾਗ 1.mp4	
-ਬੰਦਰਗਾਹ ਦੀ ਲੋਅ ਸੀਜ਼ਨ 2.zip	
-ਬੰਦਰਗਾਹ ਦੀ ਲੋਅ ਪੰਜਾਬੀ ਡੱਬ 720p.mkv	
 VID_20260301_101500.mp4	ਬੰਦਰਗਾਹ ਦੀ ਲੋਅ\nਸੀਜ਼ਨ 1 ਐਪੀਸੋਡ 4
-بندرگاہ کی روشنی سیزن 2 قسط 5.mp4	
-بندرگاہ کی روشنی قسط نمبر 12.mp4	
-بندرگاہ کی روشنی سیزن 3 مکمل.mkv	
-بندرگاہ کی روشنی (2021) حصہ 1.mp4	
-بندرگاہ کی روشنی سیزن 2.zip	
-بندرگاہ کی روشنی اردو ڈبنگ 720p.mkv	
 VID_20260301_101500.mp4	بندرگاہ کی روشنی\nسیزن 1 قسط 4
-แสงไฟที่ท่าเรือ ซีซั่น 2 ตอนที่ 5.mp4	
-แสงไฟที่ท่าเรือ ตอนที่ ๑๒.mp4	
-แสงไฟที่ท่าเรือ ซีซั่น 3 ครบทุกตอน.mkv	
-แสงไฟที่ท่าเรือ (2021) ภาค 1.mp4	
-แสงไฟที่ท่าเรือ ซีซั่น 2.zip	
-แสงไฟที่ท่าเรือ พากย์ไทย 720p.mkv	
 VID_20260301_101500.mp4	แสงไฟที่ท่าเรือ\nซีซั่น 1 ตอนที่ 4
-Το Φως του Λιμανιού Κύκλος 2 Επεισόδιο 5.mp4	
-Το Φως του Λιμανιού Επεισόδιο 12.mp4	
-Το Φως του Λιμανιού Σεζόν 3 Πλήρης.mkv	
-Το Φως του Λιμανιού (2021) Μέρος 1.mp4	
-Το Φως του Λιμανιού Κύκλος 2.zip	
-Το Φως του Λιμανιού Μεταγλωττισμένο 720p.mkv	
 VID_20260301_101500.mp4	Το Φως του Λιμανιού\nΚύκλος 1 Επεισόδιο 4
-האור בנמל עונה 2 פרק 5.mp4	
-האור בנמל פרק 12.mp4	
-האור בנמל עונה 3 מלאה.mkv	
-האור בנמל (2021) חלק 1.mp4	
-האור בנמל עונה 2.zip	
-האור בנמל מדובב 720p.mkv	
 VID_20260301_101500.mp4	האור בנמל\nעונה 1 פרק 4
-Lumina din Port Sezonul 2 Episodul 5.mp4	
-Lumina din Port Episodul 12.mp4	
-Lumina din Port Sezonul 3 Complet.mkv	
-Lumina din Port (2021) Partea 1.mp4	
-Lumina din Port Sezonul 2.zip	
-Lumina din Port Dublat în Română 720p.mkv	
 VID_20260301_101500.mp4	Lumina din Port\nSezonul 1 Episodul 4
-Fény a Kikötőben 2. évad 5. rész.mp4	
-Fény a Kikötőben 12. rész.mp4	
-Fény a Kikötőben 3. évad teljes.mkv	
 Fény a Kikötőben (2021) 1. rész.mp4	
-Fény a Kikötőben 2. évad.zip	
-Fény a Kikötőben Magyar Szinkron 720p.mkv	
 VID_20260301_101500.mp4	Fény a Kikötőben\n1. évad 4. rész
-Het Licht aan de Kade Seizoen 2 Aflevering 5.mp4	
-Het Licht aan de Kade Afl. 12.mp4	
-Het Licht aan de Kade Seizoen 3 Compleet.mkv	
-Het Licht aan de Kade (2021) Deel 1.mp4	
-Het Licht aan de Kade Seizoen 2.zip	
-Het Licht aan de Kade Nederlands Gesproken 720p.mkv	
 VID_20260301_101500.mp4	Het Licht aan de Kade\nSeizoen 1 Aflevering 4
-Ljuset vid Kajen Säsong 2 Avsnitt 5.mp4	
-Ljuset vid Kajen Avsnitt 12.mp4	
-Ljuset vid Kajen Säsong 3 Komplett.mkv	
-Ljuset vid Kajen (2021) Del 1.mp4	
-Ljuset vid Kajen Säsong 2.zip	
-Ljuset vid Kajen Svenskt Tal 720p.mkv	
 VID_20260301_101500.mp4	Ljuset vid Kajen\nSäsong 1 Avsnitt 4
 El Taller del Puerto - Temporada 1 [HDTV 720p][Cap.102][AC3 5.1 Castellano].avi	
 El Taller del Puerto - Temporada 1 [HDTV][Cap.102_103].avi	
 Película El Taller del Puerto Completa en Español.mp4	
-Das Licht am Deich (Staffel 1 - Folge 03).mp4	
-Свет над гаванью / The Harbour Light [S02] (2022) WEB-DL.mkv	
-Свет над гаванью 1-8 серии из 8.mkv	
 Свет над гаванью (8 серий).mkv	
-Сериал Свет над гаванью 5 серия.mp4	
-Свет над гаванью трейлер.mp4	
-İSKELEDEKİ IŞIK 5. BÖLÜM.mp4	
-Iskeledeki Isik 5.Blm.mp4	
-مسلسل ضوء الميناء الحلقة 5 الخامسة.mp4	
 ضوء الميناء ح5.mp4	
-سریال چراغ بندر قسمت 5.mp4	
 【星河字幕组】港口的灯光 [05][1080p].mp4	
-港口的灯光.全24集.zip	
-港の灯り　第５話.mp4	
 항구의 불빛.E05.241012.720p-NEXT.mp4	
-항구의 불빛 1화~4화 몰아보기.mp4	
-Ánh Đèn Bến Cảng - Tập 5/24.mp4	
 Tap 5 Anh Den Ben Cang.mp4	
-Bandargah Hindi Dub ORG 720p.mkv	
 VID_20260301_101500.mp4	Título: La Orilla del Faro\nAño: 2021\nGénero: Drama\nIdioma: Latino
 video.mp4	Название: Свет над гаванью\nГод: 2021
 video.mp4	اسم الفيلم: ضوء الميناء\nالسنة: 2021
 video.mp4	片名：港口的灯光\n年份：2021
 IMG_4410.MOV	#drama #novela\nLa Orilla del Faro\nCapítulo 12
-La\u00a0Luce\u00a0del\u00a0Molo\u00a0S01E03.mkv	
-\u2067האור בנמל\u2069 (2020).mkv	
-Une E\u0301toile Saison 2 E\u0301pisode 5.mkv	
 13.mp4	Harbour Notes! S3 Episode 13
 13.mp4	Harbour Notes\nSeason 3 Episode 13
 13.mp4	Harbour Notes\n#drama
@@ -271,4 +60,3 @@ Une E\u0301toile Saison 2 E\u0301pisode 5.mkv
 [Grp] Harbour Notes - 171 [1080p].mkv	Season 2 Episode 1
 [Grp] Harbour Notes - 171 [1080p].mkv	Harbour Notes S02E01
 Harbour Notes Episode 171.mkv	Harbour Notes S02E01
-[Grp] 171 - Harbour Notes.mkv	
