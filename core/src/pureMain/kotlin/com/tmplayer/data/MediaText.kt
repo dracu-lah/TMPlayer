@@ -246,8 +246,13 @@ object MediaText {
                 // A file that names no piece keeps the line's own ("X.part001.mkv").
                 val whole = if (SplitPieces.pieceOf(name) != null) withoutEndings(candidate) else withoutExtension(candidate)
                 if ('/' in whole || '\\' in whole) continue
+                // A line of bars with no extension lists a cast, it does not name a file.
+                if ('|' in whole && !candidate.endsWith(endings, ignoreCase = true)) continue
                 // An archive's line says nothing of a video of another kind.
                 if (ARCHIVE_SUFFIX.containsMatchIn(candidate) && !candidate.endsWith(endings, ignoreCase = true)) continue
+                // Cheap first: a line that opens on another letter is not this name.
+                val opening = whole.firstOrNull { it.isLetterOrDigit() } ?: continue
+                if (opening.lowercaseChar() != stem[0]) continue
                 val letters = folded(whole)
                 if (letters.length < stem.length || (letters.length == stem.length && candidate.length <= name.length)) continue
                 if (!letters.regionMatches(0, stem, 0, stem.length - CUT_SLACK)) continue

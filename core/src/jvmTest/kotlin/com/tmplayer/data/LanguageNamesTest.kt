@@ -57,6 +57,18 @@ class LanguageNamesTest {
     }
 
     @Test
+    fun `an ordinary title that holds a word of the tables stays whole`() {
+        val titles = resource("ordinary-titles.tsv").filter { it.isNotBlank() && !it.startsWith("#") }
+        assertTrue(titles.size >= 60, "only ${titles.size} titles: is the file being read?")
+        val wrong = titles.mapNotNull { title ->
+            val parsed = MediaName.parse("$title.mkv", maxYear = 2027)
+            val whole = parsed.title == title && parsed.year == null && parsed.season == null && parsed.episode == null && parsed.part == null
+            if (whole) null else "$title -> ${parsed.title} season=${parsed.season} episode=${parsed.episode} part=${parsed.part}"
+        }
+        assertTrue(wrong.isEmpty(), "${wrong.size} titles cut:\n" + wrong.joinToString("\n"))
+    }
+
+    @Test
     fun `only the rows listed as failing read differently`() {
         val failing = failing()
         val listed = resource("languages-failing.txt").filter { it.isNotBlank() && !it.startsWith("#") }
@@ -76,6 +88,26 @@ class LanguageNamesTest {
 
 /** Titles that differ in a vowel sign or a kana mark are two titles, and answers kept before are still found. */
 class VowelSignTest {
+    @Test
+    fun `a show already filed keeps the title it was filed by`() {
+        // "Dublado" is read off a new name's title, but this one already stood as a show with it.
+        val filed = MediaName.parse("Farol Dublado S01E02.mkv")
+        assertEquals("Farol Dublado", filed.title)
+        assertEquals("Farol", filed.altTitle)
+        assertEquals(2, filed.episode)
+        // No episode before the newer rules: nothing was kept under it, so it takes the clean one.
+        assertEquals("Haus am Fluss", MediaName.parse("Haus am Fluss Staffel 2 Folge 5.mkv").title)
+    }
+
+    @Test
+    fun `the cases of the review read right`() {
+        val named = MediaName.parse("Harbour.Notes.S02E05.mkv", "Harbour.Notes.S02E05.mkv\nTitle: Pilot Light")
+        assertEquals("Harbour Notes", named.title)
+        assertEquals(5, named.episode)
+        assertEquals("Serie Noire", MediaName.parse("Serie Noire S01E02.mkv").title)
+        assertEquals("항구 | 바다", MediaName.parse("항구 | 바다 (2020).mkv").title)
+    }
+
     @Test
     fun `a vowel sign or a kana mark makes another title`() {
         for ((a, b) in listOf("राज" to "राजा", "രാമൻ" to "രാമൻമാർ", "バス" to "ハス", "ดา" to "ดู")) {
