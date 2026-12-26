@@ -309,6 +309,148 @@ class ZipArchiveTest {
         }
     }
 
+    /** Bytes that are zero except for the [patches], so an archive of several GB costs nothing. */
+    private class Sparse(override val size: Long, private val patches: List<Pair<Long, ByteArray>>) : ZipSource {
+        override suspend fun read(offset: Long, length: Int): ByteArray? {
+            if (offset < 0 || offset > size) return null
+            val out = ByteArray(minOf(size - offset, length.toLong()).toInt())
+            for ((at, bytes) in patches) {
+                val from = maxOf(at, offset)
+                val to = minOf(at + bytes.size, offset + out.size)
+                if (from < to) bytes.copyInto(out, (from - offset).toInt(), (from - at).toInt(), (to - at).toInt())
+            }
+            return out
+        }
+    }
+
+    private class Item(val name: String, val size: Long, val head: ByteArray = ByteArray(0))
+
+    private class Made(val source: Sparse, val dataAt: List<Long>)
+
+    /** A stored archive of [items]; without [zip64] the sizes and offsets are cut to 32 bits, as a writer without it leaves them. */
+    private fun sparseZip(items: List<Item>, zip64: Boolean = false): Made {
+        fun le(out: ByteArrayOutputStream, value: Long, bytes: Int) = repeat(bytes) { out.write(((value shr (8 * it)) and 0xFF).toInt()) }
+        val patches = ArrayList<Pair<Long, ByteArray>>()
+        val offsets = ArrayList<Long>()
+        val dataAt = ArrayList<Long>()
+        var at = 0L
+        for (item in items) {
+            val name = item.name.toByteArray()
+            val local = ByteArrayOutputStream()
+            le(local, 0x04034b50, 4); le(local, 45, 2); repeat(4) { le(local, 0, 2) }
+            le(local, 0, 4); le(local, item.size, 4); le(local, item.size, 4); le(local, name.size.toLong(), 2); le(local, 0, 2)
+            local.write(name)
+            offsets += at
+            patches += at to local.toByteArray()
+            at += local.size()
+            dataAt += at
+            patches += at to item.head
+            at += item.size
+        }
+        val tail = ByteArrayOutputStream()
+        for ((i, item) in items.withIndex()) {
+            val name = item.name.toByteArray()
+            le(tail, 0x02014b50, 4); le(tail, 45, 2); le(tail, 45, 2); repeat(4) { le(tail, 0, 2) }
+            le(tail, 0, 4)
+            le(tail, if (zip64) 0xFFFFFFFF else item.size, 4); le(tail, if (zip64) 0xFFFFFFFF else item.size, 4)
+            le(tail, name.size.toLong(), 2); le(tail, if (zip64) 28 else 0, 2); le(tail, 0, 2)
+            le(tail, 0, 2); le(tail, 0, 2); le(tail, 0, 4); le(tail, if (zip64) 0xFFFFFFFF else offsets[i], 4)
+            tail.write(name)
+            if (zip64) {
+                le(tail, 1, 2); le(tail, 24, 2); le(tail, item.size, 8); le(tail, item.size, 8); le(tail, offsets[i], 8)
+            }
+        }
+        val directorySize = tail.size().toLong()
+        if (zip64) {
+            val record = at + directorySize
+            le(tail, 0x06064b50, 4); le(tail, 44, 8); le(tail, 45, 2); le(tail, 45, 2); le(tail, 0, 4); le(tail, 0, 4)
+            le(tail, items.size.toLong(), 8); le(tail, items.size.toLong(), 8); le(tail, directorySize, 8); le(tail, at, 8)
+            le(tail, 0x07064b50, 4); le(tail, 0, 4); le(tail, record, 8); le(tail, 1, 4)
+        }
+        le(tail, 0x06054b50, 4); le(tail, 0, 2); le(tail, 0, 2)
+        le(tail, items.size.toLong(), 2); le(tail, items.size.toLong(), 2)
+        le(tail, if (zip64) 0xFFFFFFFF else directorySize, 4); le(tail, if (zip64) 0xFFFFFFFF else at, 4); le(tail, 0, 2)
+        patches += at to tail.toByteArray()
+        return Made(Sparse(at + tail.size(), patches), dataAt)
+    }
+
+    /** Eight videos, 6.6 GB; the largest, [pick], sits where it is asked for. */
+    private fun season(pick: Int) = (0 until 8).map { Item("Show.S01E0${it + 1}.mkv", if (it == pick) 900_000_000L else 825_000_000L + it) }
+
+    private suspend fun playsAt(source: ZipSource, expected: Long) {
+        val verdict = ZipArchive.inspect(source)
+        assertEquals(ZipVerdict.Kind.Playable, verdict.kind)
+        assertEquals(expected, ZipArchive.dataOffset(source, verdict.entry!!))
+    }
+
+    @Test
+    fun `a season over 4 GB plays with and without ZIP64`() = runBlocking {
+        for (zip64 in listOf(true, false)) {
+            for (pick in listOf(2, 7)) {
+                val made = sparseZip(season(pick), zip64)
+                playsAt(made.source, made.dataAt[pick])
+                assertEquals(8, ZipArchive.entries(made.source)?.size)
+            }
+        }
+    }
+
+    @Test
+    fun `bytes in front of the archive, or a whole ZIP in front of another, do not hide it`() = runBlocking {
+        val video = payload(60_000)
+        val archive = zip { stored("v.mkv", video, it); stored("info.txt", payload(40, 2), it) }
+        val other = zip { stored("first.mkv", payload(7_000, 4), it) }
+        for (front in listOf(payload(500, 3), other)) {
+            val source = Bytes(front + archive)
+            val verdict = ZipArchive.inspect(source)
+            assertEquals(ZipVerdict.Kind.Playable, verdict.kind)
+            assertEquals("v.mkv", verdict.entry?.name)
+            val start = ZipArchive.dataOffset(source, verdict.entry!!)!!.toInt()
+            assertTrue(video.contentEquals(source.data.copyOfRange(start, start + video.size)))
+        }
+    }
+
+    @Test
+    fun `parts of two sets are unreadable and never play`() = runBlocking {
+        val small = zip { stored("one.mkv", payload(40_000, 5), it) }
+        val large = zip { stored("another.mkv", payload(90_000, 6), it) }
+        for ((a, b) in listOf(small to large, large to small)) {
+            val mixed = a.copyOfRange(0, a.size / 2) + b.copyOfRange(b.size / 2, b.size)
+            assertEquals(ZipVerdict.Kind.Unreadable, ZipArchive.inspect(Bytes(mixed)).kind)
+        }
+    }
+
+    @Test
+    fun `a directory that breaks off before any video is unreadable, not empty`() = runBlocking {
+        val archive = zip { stored("readme.txt", payload(100), it); stored("v.mkv", payload(5_000), it) }
+        val second = readInt(archive, archive.size - 22 + 16) + 46 + "readme.txt".length
+        archive[second] = 0
+        assertEquals(ZipVerdict.Kind.Unreadable, ZipArchive.inspect(Bytes(archive)).kind)
+        // A short list that holds a video still plays.
+        val good = zip { stored("v.mkv", payload(5_000), it); stored("readme.txt", payload(100), it) }
+        good[readInt(good, good.size - 22 + 16) + 46 + "v.mkv".length] = 0
+        assertEquals(ZipVerdict.Kind.Playable, ZipArchive.inspect(Bytes(good)).kind)
+    }
+
+    @Test
+    fun `a large entry without a video name plays when its first bytes are a video`() = runBlocking {
+        val head = byteArrayOf(0x1A, 0x45, 0xDF.toByte(), 0xA3.toByte())
+        val big = MediaText.MIN_BARE_VIDEO_BYTES
+        val made = sparseZip(listOf(Item("info.txt", 10), Item("Show.S01E01", big, head)))
+        playsAt(made.source, made.dataAt[1])
+        for (item in listOf(Item("Show.S01E01", big, payload(192, 8)), Item("Show.S01E01", big - 1, head))) {
+            assertEquals(ZipVerdict.Kind.NoVideo, ZipArchive.inspect(sparseZip(listOf(item)).source).kind)
+        }
+    }
+
+    @Test
+    fun `a verdict says what was read of the directory, and no name`() = runBlocking {
+        val verdict = ZipArchive.inspect(Bytes(zip { stored("readme.txt", payload(100), it); stored("Show.part1.rar", payload(100), it) }))
+        assertEquals(ZipVerdict.Kind.NoVideo, verdict.kind)
+        assertTrue(verdict.facts.startsWith("entries 2 of 2, stored 2, packed 0, locked 0, video names 0, archives inside 1, directory in place, zip64 no"), verdict.facts)
+        assertFalse("readme" in verdict.facts || "Show" in verdict.facts)
+        assertTrue("directory moved by 4294967296 (offsets wrapped)" in ZipArchive.inspect(sparseZip(season(7)).source).facts)
+    }
+
     private fun readInt(b: ByteArray, at: Int) =
         (b[at].toInt() and 0xFF) or ((b[at + 1].toInt() and 0xFF) shl 8) or ((b[at + 2].toInt() and 0xFF) shl 16) or ((b[at + 3].toInt() and 0xFF) shl 24)
 

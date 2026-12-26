@@ -770,3 +770,14 @@ test('a RAR set whose third volume has no known size plays up to it', async () =
     assert.equal(file.missingPart, 3)
     file.close()
 })
+
+test('two whole ZIPs end to end play the second, and a refusal says what was read, with no names', async () => {
+    const film = video(20_000, 5)
+    const first = zipOf('first.mkv', video(3_000, 6))
+    const archive = Uint8Array.from([...first, ...zipOf('Film.mkv', film)])
+    const file = cut(archive, [10_000, archive.length - 10_000]).joined()
+    assert.equal(await mountZip(file, true), true)
+    sameBytes(await file.read(0, film.length), heldBytes(film), 0, film.length)
+    const empty = zipOf('readme.txt', video(100))
+    await assert.rejects(mountZip(cut(empty, [empty.length]).joined(), true), (e: unknown) => e instanceof ZipProblem && e.kind === 'no_video' && /entries 1 of 1/.test(e.message) && !/readme/.test(e.message))
+})

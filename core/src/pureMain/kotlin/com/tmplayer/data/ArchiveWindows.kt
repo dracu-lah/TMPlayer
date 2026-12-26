@@ -25,22 +25,24 @@ object ArchiveWindows {
      * [pieces] is how many raw pieces [source] joins (more than 1 lets a ZIP with no end record say its last piece is missing).
      */
     suspend fun open(source: ZipSource, volumeSizes: List<Long>? = null, pieces: Int = 0): Opened {
-        val opened = find(source, volumeSizes, pieces)
+        var facts = ""
+        val opened = find(source, volumeSizes, pieces) { facts = it }
         // One line for a report (T5: a log carried no word on an archive), never the file's name.
         val what = if (volumeSizes == null) "one archive" else "RAR set of ${volumeSizes.size} volumes"
         Logger.i(TAG, "$what: " + when (opened) {
             is Opened.Plays -> "plays from ${opened.windows.size} windows, ${opened.windows.sumOf { it.length }} bytes${if (opened.notice != null) ", with a note" else ""}"
             is Opened.Refused -> "refused: ${opened.reason}"
-        })
+        } + if (facts.isEmpty()) "" else " ($facts)")
         return opened
     }
 
-    private suspend fun find(source: ZipSource, volumeSizes: List<Long>?, pieces: Int): Opened {
+    private suspend fun find(source: ZipSource, volumeSizes: List<Long>?, pieces: Int, told: (String) -> Unit): Opened {
         // A 7z is told by its first bytes whatever its name ("Name.001"): nothing here opens one.
         if (ArchiveSniff.kindOf(source) == ArchiveSniff.Kind.SevenZip) {
             return Opened.Refused(L.gridArchiveReason(ArchiveKind.SevenZip.label), retryable = false, endMissing = false)
         }
         val verdict = if (volumeSizes == null) ZipArchive.inspect(source, pieces = pieces) else RarArchive.inspectVolumes(source, volumeSizes)
+        told(verdict.facts)
         val video = verdict.entry?.takeIf { verdict.kind == ZipVerdict.Kind.Playable }
             ?: return Opened.Refused(verdict.reason.orEmpty(), verdict.retryable, verdict.kind == ZipVerdict.Kind.EndMissing)
         val windows = verdict.slices.ifEmpty {

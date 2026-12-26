@@ -1302,6 +1302,51 @@ class GarbageInputTest {
         assertNoFailures()
     }
 
+    /** Every offset, size and count at its edges, also after the directory is moved: no throw, no read outside, few reads. */
+    @Test
+    fun zipDirectoriesAtTheEdgesReadLittleAndOnlyInside() {
+        val base = java.io.ByteArrayOutputStream().also { bytes ->
+            java.util.zip.ZipOutputStream(bytes).use { out ->
+                out.putNextEntry(java.util.zip.ZipEntry("a.mkv"))
+                out.write(ByteArray(2000))
+                out.closeEntry()
+            }
+        }.toByteArray()
+        val end = base.size - 22
+        val directory = (0 until 4).sumOf { (base[end + 16 + it].toInt() and 0xFF) shl (8 * it) }
+        // Field position and width: the end record's count, size and offset, the entry's two sizes, name length and offset.
+        val fields = listOf(end + 10 to 2, end + 12 to 4, end + 16 to 4, directory + 20 to 4, directory + 24 to 4, directory + 28 to 2, directory + 42 to 4)
+        val values = listOf(0L, 1L, 0xFFFEL, 0xFFFFL, 0xFFFFFFFEL, 0xFFFFFFFFL)
+        var round = 0
+        for (front in listOf(0, 77)) {
+            for ((at, width) in fields) {
+                for ((other, otherWidth) in fields) {
+                    for (value in values) {
+                        val copy = base.copyOf()
+                        repeat(width) { copy[at + it] = (value shr (8 * it)).toByte() }
+                        repeat(otherWidth) { copy[other + it] = (values[round % values.size] shr (8 * it)).toByte() }
+                        val data = ByteArray(front) + copy
+                        var reads = 0
+                        survive("ZipArchive.inspect (edges)", round++) {
+                            runBlocking {
+                                ZipArchive.inspect(object : ZipSource {
+                                    override val size get() = data.size.toLong()
+                                    override suspend fun read(offset: Long, length: Int): ByteArray {
+                                        reads++
+                                        require(offset >= 0 && length >= 0 && offset <= data.size) { "read outside: $offset+$length" }
+                                        return data.copyOfRange(offset.toInt(), minOf(data.size.toLong(), offset + length).toInt())
+                                    }
+                                })
+                            }
+                            require(reads <= 7) { "$reads reads" }
+                        }
+                    }
+                }
+            }
+        }
+        assertNoFailures()
+    }
+
     /**
      * The named lists in the sync file, a backup and the store (HX43): wrong types, huge arrays,
      * lines naming a list that is not there or each other's ids, missing ids and a 10 MB name.

@@ -25,6 +25,8 @@ data class ZipEntry(
      * block headers, [RarArchive]); -1 for a ZIP, whose local header has to be read for it.
      */
     val dataStart: Long = -1,
+    /** The name's length in bytes as a ZIP's directory has it, to check a header found by a moved offset; -1 if unknown. */
+    val nameLength: Int = -1,
     /** A RAR entry whose first bytes are in the volume before this one. */
     val splitBefore: Boolean = false,
     /** A RAR entry that carries on in the next volume: its bytes here are only a part. */
@@ -74,6 +76,8 @@ data class ZipVerdict(
     val pieces: Int = 0,
     /** For [Kind.Playable]: how many videos the archive names, [entry] included. */
     val videos: Int = 1,
+    /** What was read of a ZIP's directory, for the log: counts and offsets, never a name. */
+    val facts: String = "",
 ) {
     enum class Kind {
         /** A stored video: it plays straight out of the archive. */
@@ -160,6 +164,8 @@ object ZipArchive {
     private const val EOCD64_MIN = 56
     private const val CENTRAL_MIN = 46
     private const val LOCAL_MIN = 30
+    private const val FOUR_GB = 1L shl 32
+    private val ARCHIVE_NAME = Regex("""\.(zip|rar|7z|r\d\d|z\d\d|\d{3})$""", RegexOption.IGNORE_CASE)
 
     /** Whether the first bytes of a stream are a ZIP's: a local header, or an empty archive's end record. */
     fun looksLikeZip(head: ByteArray): Boolean {
@@ -191,21 +197,59 @@ object ZipArchive {
         } catch (failure: Throwable) {
             return ZipVerdict(ZipVerdict.Kind.Unreadable)
         }
-        if (loaded.huge) return ZipVerdict(ZipVerdict.Kind.TooLarge)
+        val facts = loaded.facts
+        if (loaded.huge) return ZipVerdict(ZipVerdict.Kind.TooLarge, facts = facts)
         // Not a ZIP: a stored video in a RAR plays the same way ([RarArchive]), found by its signature.
         val entries = loaded.entries ?: return if (loaded.noEnd && pieces > 1 && startsLikeZip(source)) {
             // A set of raw pieces with no end record in its tail: the last pieces are not in hand yet.
-            ZipVerdict(ZipVerdict.Kind.EndMissing, pieces = pieces)
+            ZipVerdict(ZipVerdict.Kind.EndMissing, pieces = pieces, facts = facts)
         } else {
-            rarOrUnreadable(source)
+            rarOrUnreadable(source).let { if (it.rar) it else it.copy(facts = facts) }
         }
-        bestVideo(entries)?.let { return ZipVerdict(ZipVerdict.Kind.Playable, it, videos = videoCount(entries)) }
-        val blocked = blockedVideo(entries)
+        val best = bestVideo(entries)
+        val blocked = if (best == null) blockedVideo(entries) else null
+        val video = best ?: if (blocked == null && entries.none { isVideoName(it.name) }) unnamedVideo(source, entries) else null
+        if (video != null) {
+            // An offset found by moving the directory is a deduction: the header must agree before anything plays.
+            if (loaded.moved && !headerAgrees(source, video)) {
+                return ZipVerdict(ZipVerdict.Kind.Unreadable, facts = "$facts, header check failed")
+            }
+            return ZipVerdict(ZipVerdict.Kind.Playable, video, videos = videoCount(entries).coerceAtLeast(1), facts = facts)
+        }
         return when (blocked?.blocker) {
-            ZipBlocker.Encrypted -> ZipVerdict(ZipVerdict.Kind.Encrypted, blocked)
-            ZipBlocker.Compressed -> ZipVerdict(ZipVerdict.Kind.Compressed, blocked)
-            null -> ZipVerdict(ZipVerdict.Kind.NoVideo)
+            ZipBlocker.Encrypted -> ZipVerdict(ZipVerdict.Kind.Encrypted, blocked, facts = facts)
+            ZipBlocker.Compressed -> ZipVerdict(ZipVerdict.Kind.Compressed, blocked, facts = facts)
+            // A directory read short says nothing of what it did not list.
+            null -> ZipVerdict(if (loaded.broken) ZipVerdict.Kind.Unreadable else ZipVerdict.Kind.NoVideo, facts = facts)
         }
+    }
+
+    /** The largest entry that could be a video whatever it is called, told by its first bytes; or null. */
+    private suspend fun unnamedVideo(source: ZipSource, entries: List<ZipEntry>): ZipEntry? {
+        val largest = entries.filter { it.streamable && it.uncompressedSize >= MediaText.MIN_BARE_VIDEO_BYTES }
+            .maxByOrNull { it.uncompressedSize } ?: return null
+        return try {
+            val start = dataOffset(source, largest) ?: return null
+            val head = source.read(start, ArchiveSniff.HEAD_BYTES) ?: return null
+            largest.takeIf { ArchiveSniff.videoHead(head) }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            null
+        }
+    }
+
+    private suspend fun headerAgrees(source: ZipSource, entry: ZipEntry): Boolean {
+        val header = try {
+            source.read(entry.headerOffset, LOCAL_MIN)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            null
+        } ?: return false
+        if (header.size < LOCAL_MIN || u32(header, 0) != SIG_LOCAL || u16(header, 26) != entry.nameLength) return false
+        val start = entry.headerOffset + LOCAL_MIN + u16(header, 26) + u16(header, 28)
+        return entry.uncompressedSize <= source.size - start
     }
 
     private suspend fun startsLikeZip(source: ZipSource): Boolean {
@@ -230,49 +274,90 @@ object ZipArchive {
         return if (head != null && RarArchive.looksLikeRar(head)) RarArchive.inspect(source) else ZipVerdict(ZipVerdict.Kind.Unreadable)
     }
 
-    /** The directory read, or why it was not: [huge] is an archive named and left alone, not a broken one. */
-    private class Loaded(val entries: List<ZipEntry>?, val huge: Boolean = false, val noEnd: Boolean = false)
+    /**
+     * The directory read, or why it was not: [huge] is an archive named and left alone, not a broken
+     * one. [broken] is a directory read short of what it says it holds; [moved] is one found away
+     * from where it says it is, its offsets corrected.
+     */
+    private class Loaded(
+        val entries: List<ZipEntry>?,
+        val facts: String,
+        val huge: Boolean = false,
+        val noEnd: Boolean = false,
+        val broken: Boolean = false,
+        val moved: Boolean = false,
+    )
 
     private suspend fun load(source: ZipSource, diskStarts: List<Long>): Loaded {
         val total = source.size
-        if (total < EOCD_MIN) return Loaded(null)
+        fun failed(why: String) = Loaded(null, "$why, size $total")
+        if (total < EOCD_MIN) return failed("too short")
         val tailLength = minOf(total, (EOCD_MIN + MAX_COMMENT).toLong()).toInt()
         val tailStart = total - tailLength
-        val tail = source.read(tailStart, tailLength) ?: return Loaded(null)
-        if (tail.size < EOCD_MIN) return Loaded(null)
+        val tail = source.read(tailStart, tailLength) ?: return failed("tail not read")
+        if (tail.size < EOCD_MIN) return failed("tail not read")
 
-        val at = findEocd(tail) ?: return Loaded(null, noEnd = true)
+        val at = findEocd(tail) ?: return Loaded(null, "no end record, size $total", noEnd = true)
         var entryCount = u16(tail, at + 10).toLong()
         var directorySize = u32(tail, at + 12)
         var directoryOffset = u32(tail, at + 16)
         var directoryDisk = u16(tail, at + 6)
+        // Where the record that ends the directory really is: the directory lies right before it.
+        var directoryEnd = tailStart + at
 
         val needsZip64 = entryCount == 0xFFFFL || directorySize == 0xFFFFFFFFL || directoryOffset == 0xFFFFFFFFL || directoryDisk == 0xFFFF
         if (needsZip64) {
             // The ZIP64 locator sits right before the end record, and points at the ZIP64 end record.
             val locator = tailStart + at - LOCATOR64
-            if (locator < 0) return Loaded(null)
-            val loc = source.read(locator, LOCATOR64) ?: return Loaded(null)
-            if (loc.size < LOCATOR64 || u32(loc, 0) != SIG_LOCATOR64) return Loaded(null)
+            if (locator < 0) return failed("no zip64 locator")
+            val loc = source.read(locator, LOCATOR64) ?: return failed("no zip64 locator")
+            if (loc.size < LOCATOR64 || u32(loc, 0) != SIG_LOCATOR64) return failed("no zip64 locator")
             val recordDisk = u32(loc, 4).toInt()
-            val recordOffset = joined(recordDisk, u64(loc, 8), diskStarts, total) ?: return Loaded(null)
-            val record = source.read(recordOffset, EOCD64_MIN) ?: return Loaded(null)
-            if (record.size < EOCD64_MIN || u32(record, 0) != SIG_EOCD64) return Loaded(null)
+            var recordAt = joined(recordDisk, u64(loc, 8), diskStarts, total)
+            var record = recordAt?.let { source.read(it, EOCD64_MIN) }
+            if (!isRecord64(record) && diskStarts.isEmpty() && locator >= EOCD64_MIN) {
+                // Moved with everything else: it ends where the locator starts.
+                recordAt = locator - EOCD64_MIN
+                record = source.read(recordAt, EOCD64_MIN)
+            }
+            if (record == null || recordAt == null || !isRecord64(record)) return failed("no zip64 end record")
             directoryDisk = u32(record, 20).toInt()
             entryCount = u64(record, 32)
             directorySize = u64(record, 40)
             directoryOffset = u64(record, 48)
+            directoryEnd = recordAt
         }
-        if (entryCount < 0 || directorySize < 0) return Loaded(null)
-        if (entryCount > MAX_ENTRIES || directorySize > MAX_DIRECTORY) return Loaded(null, huge = true)
-        if (entryCount == 0L) return Loaded(emptyList())
-        val directoryAt = joined(directoryDisk, directoryOffset, diskStarts, total) ?: return Loaded(null)
-        if (directoryAt + directorySize > total) return Loaded(null)
-        val directory = source.read(directoryAt, directorySize.toInt()) ?: return Loaded(null)
-        if (directory.size < directorySize) return Loaded(null)
+        if (entryCount < 0 || directorySize < 0 || directoryOffset < 0) return failed("bad directory numbers")
+        val zip64 = if (needsZip64) "yes" else "no"
+        if (entryCount > MAX_ENTRIES || directorySize > MAX_DIRECTORY) {
+            return Loaded(null, "too large: entries $entryCount, directory $directorySize bytes, size $total", huge = true)
+        }
+        if (entryCount == 0L) return Loaded(emptyList(), "entries 0 of 0, size $total, zip64 $zip64")
+
+        suspend fun directoryFrom(start: Long?): ByteArray? {
+            if (start == null || start + directorySize > total) return null
+            return source.read(start, directorySize.toInt())?.takeIf { it.size >= directorySize }
+        }
+        fun startsAsDirectory(bytes: ByteArray?) = bytes != null && bytes.size >= CENTRAL_MIN && u32(bytes, 0) == SIG_CENTRAL
+        var directory = directoryFrom(joined(directoryDisk, directoryOffset, diskStarts, total))
+        var delta = 0L
+        if (!startsAsDirectory(directory) && diskStarts.isEmpty()) {
+            val real = directoryEnd - directorySize
+            if (real >= 0 && real != directoryOffset) {
+                val there = directoryFrom(real)
+                if (startsAsDirectory(there)) {
+                    directory = there
+                    delta = real - directoryOffset
+                }
+            }
+        }
+        if (directory == null) return failed("directory not where stated, zip64 $zip64")
+        val wrapped = !needsZip64 && delta > 0 && delta % FOUR_GB == 0L
 
         val found = ArrayList<ZipEntry>()
         var cursor = 0
+        var previous = 0L
+        var wraps = 0L
         while (cursor + CENTRAL_MIN <= directory.size && found.size < entryCount) {
             if (u32(directory, cursor) != SIG_CENTRAL) break
             val flags = u16(directory, cursor + 8)
@@ -308,7 +393,16 @@ object ZipArchive {
                 extra = body + length
             }
 
-            val header = if (compressed < 0 || uncompressed < 0 || offset < 0) null else joined(disk, offset, diskStarts, total)
+            var at = offset
+            if (wrapped && at >= 0) {
+                // Offsets cut to 32 bits: they run upwards, so each step back is one more 4 GB.
+                if (at < previous) wraps += FOUR_GB
+                previous = at
+                at += wraps
+            } else if (at >= 0) {
+                at += delta
+            }
+            val header = if (compressed < 0 || uncompressed < 0 || offset < 0) null else joined(disk, at, diskStarts, total)
             if (header != null) {
                 found += ZipEntry(
                     name = name,
@@ -317,12 +411,23 @@ object ZipArchive {
                     uncompressedSize = uncompressed,
                     headerOffset = header,
                     encrypted = flags and 1 != 0,
+                    nameLength = nameLength,
                 )
             }
             cursor = next
         }
-        return Loaded(found)
+        val broken = found.size < entryCount
+        val moved = delta != 0L
+        val files = found.filterNot { it.isDirectory }
+        val facts = "entries ${found.size} of $entryCount, stored ${files.count { it.method == 0 }}, " +
+            "packed ${files.count { it.method != 0 }}, locked ${files.count { it.encrypted }}, " +
+            "video names ${files.count { isVideoName(it.name) }}, archives inside ${files.count { ARCHIVE_NAME.containsMatchIn(it.name) }}, " +
+            (if (!moved) "directory in place" else "directory moved by $delta${if (wrapped) " (offsets wrapped)" else ""}") +
+            ", zip64 $zip64, size $total"
+        return Loaded(found, facts, broken = broken, moved = moved)
     }
+
+    private fun isRecord64(record: ByteArray?): Boolean = record != null && record.size >= EOCD64_MIN && u32(record, 0) == SIG_EOCD64
 
     /**
      * Where the bytes of [entry] begin in the joined stream, read from its local header (whose
