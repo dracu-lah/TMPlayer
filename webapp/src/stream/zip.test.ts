@@ -241,7 +241,7 @@ test('a failing or lying source gives null, never a throw', async () => {
     assert.equal(await zipEntries({ size: Number.NaN, read: async () => zip }), null)
     assert.equal(await zipEntries({ size: -5, read: async () => zip }), null)
     assert.equal(await zipEntries({ size: 10, read: async () => zip }), null)
-    assert.equal(await dataOffset({ size: zip.length, read: async () => { throw new Error('x') } }, { name: 'a.mkv', method: 0, compressedSize: 1, uncompressedSize: 1, headerOffset: 0, encrypted: false }), null)
+    assert.equal(await dataOffset({ size: zip.length, read: async () => { throw new Error('x') } }, { name: 'a.mkv', method: 0, compressedSize: 1, uncompressedSize: 1, headerOffset: 0, encrypted: false, nameLength: 5 }), null)
 })
 
 test('the tail read is bounded by the longest comment, and a directory past the limits is refused', async () => {
