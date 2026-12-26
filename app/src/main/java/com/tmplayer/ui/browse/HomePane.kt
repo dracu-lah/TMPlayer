@@ -2112,7 +2112,9 @@ private fun PlaceholderTile(width: Dp, touch: Boolean, poster: Boolean = false) 
             }
             M3Text(" ", style = M3MaterialTheme.typography.labelMedium, maxLines = 1)
         } else {
-            if (!onArt) Text(" ", style = MaterialTheme.typography.titleMedium, maxLines = 1)
+            // The card's own style and two lines, so no row moves when its names arrive.
+            val name = if (poster) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium
+            if (!onArt) Text(" ", style = tvCardName(name), minLines = 2, maxLines = 2)
             if (!onArt) Spacer(Modifier.height(2.dp))
             Text(" ", style = MaterialTheme.typography.labelMedium, maxLines = 1)
         }
