@@ -33,6 +33,9 @@ const env = (): Env => ({
 /** Whether Save to device is offered for this video here: hidden where it cannot work. */
 export const canSaveToDevice = (item: VideoItem) => offered(item, env())
 
+/** Whether this browser can save any video at all (Downloads says so only then). */
+export const canSaveHere = () => env().worker && env().streams
+
 let listening = false
 function listen() {
     if (listening || !navigator.serviceWorker) return

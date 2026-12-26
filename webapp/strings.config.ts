@@ -804,6 +804,7 @@ export const PAGE_STRINGS = [
     'web.app_body',
     'web.app_get',
     'web.downloads_body',
+    'web.downloads_body_save',
     'web.downloads_title',
     'web.converting',
     'web.gone_from_chat',
