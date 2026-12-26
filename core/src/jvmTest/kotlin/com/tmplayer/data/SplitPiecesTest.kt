@@ -300,6 +300,37 @@ class SplitPiecesTest {
     private fun partsOf(videos: List<MediaItem>) = videos.map { video -> video.pieces.sortedBy { it.messageId } }.sortedBy { it.first().messageId }.map { set -> set.map { it.id } }
 
     @Test
+    fun `parts posted again over a set, but not its end, repair that one set`() {
+        for (name in listOf(::botCut, ::telegramCut)) {
+            val first = listOf(2_000L, 2_000L, 300L).mapIndexed { n, size -> file(name(0) + ".%03d".format(n + 1), size = size * MB, mime = "application/zip") }
+            val again = listOf(2_000L, 2_000L).mapIndexed { n, size -> file(name(0) + ".%03d".format(n + 1), size = size * MB, mime = "application/zip") }
+            val joined = SplitPieces.join((first + again).reversed()).single()
+            assertEquals(listOf(again[0].id, again[1].id, first[2].id), joined.pieces.map { it.id })
+        }
+    }
+
+    private fun cardsOf(items: List<MediaItem>) = SeriesShelf.arrange(items.reversed()).filterIsInstance<ShelfEntry.File>()
+
+    @Test
+    fun `two whole sets under one cut name with a year are one card of two versions`() {
+        val sets = listOf(300L, 500L).map { last ->
+            listOf(2_000L, 2_000L, last).mapIndexed { n, size -> file(botCut(0) + ".%03d".format(n + 1), size = size * MB, mime = "application/zip") }
+        }
+        val card = cardsOf(sets.flatten()).single().item
+        assertEquals(2, card.versions.size)
+    }
+
+    @Test
+    fun `one cut name posted twice is apart only where the sizes are those of raw parts`() {
+        val name = "Harbour.Notes.2019.2160p.WEB-DL.HEVC.HDR10.Hindi.English.DDP5.1.Atmos".take(60) + ".mkv"
+        fun pair(first: Long, second: Long) = cardsOf(listOf(file(name, size = first), file(name, size = second))).size
+        assertEquals(1, pair(3_800_480_926L, 3_800_480_926L))
+        assertEquals(2, pair(4_194_304_000L, 4_194_304_000L))
+        assertEquals(2, pair(4_093_838_622L, 4_094_536_841L))
+        assertEquals(2, pair(4_194_304_000L, 700 * MB))
+    }
+
+    @Test
     fun `versions with one cut name stay apart, each with its own parts`() {
         for (name in listOf(::botCut, ::telegramCut)) {
             val posted = versions { name(it) }

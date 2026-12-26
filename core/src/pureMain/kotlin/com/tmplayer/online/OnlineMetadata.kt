@@ -147,6 +147,9 @@ class OnlineMetadata(
 
     private val locks = HashMap<String, Mutex>()
     private val locksLock = PlainLock()
+    /** The answers [claimSeasonRead] has looked at, and how many of them it asked again. */
+    private val seasonLooked = HashSet<String>()
+    private var seasonReads = 0
     private val memory = LruMap<String, MetaResult>(MEMORY_ENTRIES)
     private val transientMissUntil = LruMap<String, Long>(MEMORY_ENTRIES)
     private val resolveItemMemory = LruMap<String, EdgeCachedAnswer>(MEMORY_ENTRIES)
@@ -302,8 +305,9 @@ class OnlineMetadata(
         if (!store.now.enabled) return MetaResult.Off
         val lang = tmdbLanguage()
         val key = keyOf(query, lang)
-        memory[key]?.let { return it }
-        remembered(key)?.let { return counted(it) }
+        (memory[key] ?: remembered(key)?.let(::counted))?.let { kept ->
+            return if (claimSeasonRead(key, query, kept)) readSeason(key, query, lang, kept) else kept
+        }
         return lockFor(key).withLock {
             remembered(key)?.let { return@withLock it }
             val (result, keep) = resolve(query, lang)
@@ -323,6 +327,30 @@ class OnlineMetadata(
             }
             result
         }
+    }
+
+    /**
+     * Whether [kept], a show's answer from before seasons were named, is to be asked again now:
+     * only where the title could be a season's name (it is not the show's own), each key looked at
+     * once, and [SEASON_READS] at most in one run, so a first start sends no burst. The rest wait
+     * for a later run.
+     */
+    private fun claimSeasonRead(key: String, query: MetaQuery, kept: MetaResult): Boolean {
+        val info = (kept as? MetaResult.Found)?.info ?: return false
+        if (query.wantsEpisode || info.kind != MetaKind.Show || info.provider != MetaProvider.Tmdb || info.titleSeason != null) return false
+        if (MetaMatch.normalise(query.title) == MetaMatch.normalise(info.title)) return false
+        if (!locksLock.locked { seasonLooked.add(key) }) return false
+        if (!cache.seasonsUnread(key)) return false
+        return locksLock.locked { (seasonReads < SEASON_READS).also { if (it) seasonReads++ } }
+    }
+
+    /** [kept] asked again; a failure, or no show this time, leaves it standing. */
+    private suspend fun readSeason(key: String, query: MetaQuery, lang: String, kept: MetaResult): MetaResult = lockFor(key).withLock {
+        val (result, keep) = resolve(query, lang)
+        if (!keep || result !is MetaResult.Found) return@withLock kept
+        cache.putAnswer(key, result)
+        memory[key] = result
+        counted(result)
     }
 
     /**
@@ -2899,6 +2927,8 @@ class OnlineMetadata(
         /** Pictures fetched at once: a row's worth on screen, and few enough to leave the video its line. */
         const val IMAGE_PARALLEL = 6
         private const val MEMORY_ENTRIES = 600
+        /** Older show answers asked again for their season's name in one run ([claimSeasonRead]). */
+        private const val SEASON_READS = 8
         /** A mean calendar year, near enough to tell this year's titles. */
         private const val YEAR_MS = 31_556_952_000L
 

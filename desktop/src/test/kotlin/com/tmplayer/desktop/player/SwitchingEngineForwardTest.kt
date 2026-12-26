@@ -16,10 +16,10 @@ class SwitchingEngineForwardTest {
         val root = if (java.io.File("src/main/kotlin").exists()) java.io.File(".") else java.io.File("desktop")
         val src = java.io.File(root, "src/main/kotlin/com/tmplayer/desktop")
         val function = Regex("""\bfun (\w+)\(""")
-        val calls = java.io.File(src, "player/PlaybackEngine.kt").readText()
+        val calls = java.io.File(src, "player/PlaybackEngine.kt").readText().replace("\r\n", "\n")
             .substringAfter("interface PlaybackEngine {").substringBefore("\n}\n")
             .let { body -> function.findAll(body).map { it.groupValues[1] }.toSet() }
-        val passed = java.io.File(src, "cast/DesktopCast.kt").readText()
+        val passed = java.io.File(src, "cast/DesktopCast.kt").readText().replace("\r\n", "\n")
             .substringAfter("class SwitchingEngine(").substringBefore("\n}\n")
             .let { body -> function.findAll(body).map { it.groupValues[1] }.toSet() }
         assertTrue("the interface was read", "setPictureRotation" in calls)

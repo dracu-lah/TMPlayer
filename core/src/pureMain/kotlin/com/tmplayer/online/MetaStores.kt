@@ -26,6 +26,9 @@ interface MetaCacheStore {
      * when offline so the viewer keeps seeing the last known picture until a refresh succeeds.
      */
     fun staleAnswer(key: String): MetaResult? = null
+
+    /** Whether the answer kept for [key] was learnt before seasons were named ([MetaInfo.titleSeason]). */
+    fun seasonsUnread(key: String): Boolean = false
     fun extras(key: String): MetaExtras?
     fun putExtras(key: String, value: MetaExtras)
     /** A title's logo answer, the title having none included, or null to ask. */

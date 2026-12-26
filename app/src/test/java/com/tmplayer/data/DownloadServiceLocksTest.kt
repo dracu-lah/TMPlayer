@@ -6,6 +6,7 @@ import android.os.PowerManager
 import androidx.test.core.app.ApplicationProvider
 import org.junit.After
 import org.junit.Before
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -31,6 +32,12 @@ class DownloadServiceLocksTest {
     private fun started(): org.robolectric.android.controller.ServiceController<DownloadService> {
         val controller = Robolectric.buildService(DownloadService::class.java).create()
         controller.get().onStartCommand(request.intent(context, DownloadService.ACTION_DOWNLOAD), 0, 1)
+        // Nothing starts until the line and the Wi-Fi only setting are read, off this thread.
+        var waits = 0
+        while (!lock().isHeld && waits++ < 250) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            Thread.sleep(20)
+        }
         assertTrue("rows ${OfflineDownloads.ordered.map { it.stage }}", lock().isHeld)
         return controller
     }
@@ -66,6 +73,21 @@ class DownloadServiceLocksTest {
         val service = started().get()
         service.send(DownloadService.ACTION_PAUSE)
         assertFalse(lock().isHeld)
+    }
+
+    /** A pause or a mobile data hold writes the row first: the queue reaching it must not undo that. */
+    @Test fun `a row no longer busy when its turn comes is not started`() {
+        val controller = started()
+        val service = controller.get()
+        service.onStartCommand(request.copy(fileId = 8).intent(context, DownloadService.ACTION_DOWNLOAD), 0, 2)
+        OfflineDownloads.stage(8, OfflineDownloads.Stage.Paused)
+        service.send(DownloadService.ACTION_CANCEL)
+        repeat(50) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            Thread.sleep(20)
+        }
+        assertEquals(OfflineDownloads.Stage.Paused, OfflineDownloads.active.value.getValue(8).stage)
+        controller.destroy()
     }
 
     @Test fun `given back on cancel`() {
