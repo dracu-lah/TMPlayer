@@ -74,6 +74,10 @@ export interface Settings {
     previewPictures: boolean
     /** Show 18+ videos as they are (the apps' `show_sensitive`, LG6/LG8): off by default, so their pictures are blurred until tapped. */
     showSensitive: boolean
+    /** Preferred audio and subtitle languages and when subtitles show, stored as the apps store them (core TrackPreferences): codes joined with a comma, "off", or '' for Automatic; the mode's key. */
+    audioLanguage: string
+    subtitleLanguage: string
+    subtitleMode: string
 }
 
 const MB = 1024 * 1024
@@ -115,6 +119,9 @@ export const DEFAULTS: Settings = {
     openOn: 0,
     previewPictures: true,
     showSensitive: false,
+    audioLanguage: '',
+    subtitleLanguage: '',
+    subtitleMode: 'file',
 }
 
 const THEME_KEY = 'tmplayer-theme'

@@ -16,7 +16,7 @@ import { Chrome, variant } from './Chrome'
 import { OpeningLoader } from './loader'
 import { copyDetails, formatLine, type FormatFacts } from './formatline'
 import { readChapters, type Chapter } from './chapters'
-import { embedSubtitles, type Embedded } from './embedsubs'
+import { ownChoice, embedSubtitles, type Embedded } from './embedsubs'
 import { setLook, setSubDelay, subDelay } from './cues'
 import { readLook } from './keep'
 import { SUBTITLE_EXTENSIONS, subtitleFromDrop } from './subtitles'
@@ -38,6 +38,7 @@ import { useCrashWatch } from './useCrashWatch'
 import { useMediaSession } from './useMediaSession'
 import { usePlayerLogs } from './usePlayerLogs'
 import { useSubtitleTracks } from './useSubtitleTracks'
+import { trackMemory } from './trackMemory'
 
 /**
  * The player: our own `<video>`, which the engines in engines.ts feed, inside Video.js 10's player
@@ -173,9 +174,33 @@ export function Player(props: {
         setNotice(t('web.slow_decode'))
     }
 
-    /** The remux engine with the first sound track this browser plays; without sound when none does. */
+    // The preferred languages (Settings and the series' last choice), decided by core's TrackRules.
+    const tracks = trackMemory(item)
+    /** The track of `list` in the wanted language; null leaves the file's own. */
+    const wantedAudio = async <T extends { languageCode?: string }>(list: readonly T[]): Promise<T | null> => {
+        if (!list.length) return null
+        try {
+            return list[await api.trackAudio(await tracks.ask(), list.map((x) => x.languageCode ?? null))] ?? null
+        } catch (e) {
+            console.warn('[player] audio language', e)
+            return null
+        }
+    }
+    /** The subtitle to open with: its place in `list`, -1 for none, -2 for the file's own choice. */
+    const wantedSubtitle = async (list: { language: string; isDefault: boolean; forced: boolean }[]) => {
+        try {
+            const asked = list.map((x) => ({ language: x.language || null, isDefault: x.isDefault, forced: x.forced }))
+            return await api.trackSubtitle(await tracks.ask(), audio()?.languageCode ?? null, asked)
+        } catch (e) {
+            console.warn('[player] subtitle language', e)
+            return -2
+        }
+    }
+
+    /** The remux engine with the wanted sound track, else the first this browser plays; without sound when none does. */
     const remux = async (p: Probe, at: number): Promise<Engine> => {
-        const sound = await playableSound(p.audios)
+        const wanted = await wantedAudio(p.audios)
+        const sound = await playableSound(wanted ? [wanted, ...p.audios] : p.audios)
         if (!sound && p.audios.length) setNotice(t('web.no_sound', { codec: codecName(p.audios[0]) }))
         setAudio(sound)
         const e = new RemuxEngine(video, p, sound, at, { onError: (err) => void remuxFailed(err), onDetail: (d) => setDetails(`${p.container}. ${d}`), onSlow: slowHere })
@@ -296,7 +321,9 @@ export function Player(props: {
             setFacts(p.facts)
             setConverting(p.transcode)
             setAudios(p.audios)
-            setAudio(p.audios[0] ?? null)
+            const wanted = await wantedAudio(p.audios)
+            if (gen !== generation) return p.input.dispose()
+            setAudio(wanted ?? p.audios[0] ?? null)
             let way: 'native' | 'remux'
             try {
                 way = route(p)
@@ -305,6 +332,8 @@ export function Player(props: {
                 probed = null
                 return await fallback(e, f, at, play, gen, rate, p)
             }
+            // The element plays the file's first track only: another language needs the repack.
+            if (way === 'native' && wanted && wanted !== p.audios[0] && p.remuxable && (await playableSound([wanted]))) way = 'remux'
             if (way === 'native') {
                 // On the webOS .ipk the loopback bridge wins over the Service Worker address (tvservice.ts).
                 const bridged = tvServiceUrl(f.key, f.size, p.mime)
@@ -430,13 +459,25 @@ export function Player(props: {
         if (gen !== generation) return e.destroy()
         engine = e
         setAudios(e.sounds)
-        setAudio(e.sounds[0] ?? null)
+        const wanted = await wantedAudio(e.sounds)
+        const sound = wanted && wanted !== e.sounds[0] && (await e.setAudio(wanted)) ? wanted : (e.sounds[0] ?? null)
+        if (gen !== generation) return
+        setAudio(sound)
         video.playbackRate = rate
         setSwitchable(e.sounds.length > 1)
         setDetails(e.detail)
         if (play) playVideo()
         void findChapters(f, gen)
         void addStoryboard()
+        void pickMoviSubtitle(gen)
+    }
+
+    /** movi's own text tracks carry a language and no more: the wanted one is shown, unless this video has a remembered choice. */
+    const pickMoviSubtitle = async (gen: number) => {
+        const list = Array.from(video.textTracks).filter((tt) => tt.kind === 'subtitles')
+        if (!list.length || (await warmRestore(item)).kind !== 'none') return
+        const at = await wantedSubtitle(list.map((tt) => ({ language: tt.language, isDefault: false, forced: false })))
+        if (gen === generation && !closed && list[at] && !list.some((tt) => tt.mode === 'showing')) list[at]!.mode = 'showing'
     }
 
     /**
@@ -535,6 +576,10 @@ export function Player(props: {
         if (movi()) return
         const made = await embedSubtitles(f, video, () => gen === generation && !closed, {
             audio: audio()?.languageCode ?? '',
+            choose: async (list) => {
+                const at = await wantedSubtitle(list)
+                return at === -2 ? ownChoice(list, audio()?.languageCode ?? '') : at
+            },
             kept: keptSub?.key === source().key ? keptSub.label : undefined,
             mayShow: () => warmRestore(item).then((r) => r.kind === 'none' && gen === generation),
             delay: subDelay,
@@ -600,6 +645,7 @@ export function Player(props: {
         }
         setNotice('')
         setAudio(track)
+        tracks.remember(track.languageCode, Array.from(video.textTracks).find((tt) => tt.mode === 'showing') ?? null)
     }
 
     const pickQuality = (key: string) => {

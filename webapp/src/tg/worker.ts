@@ -16,6 +16,7 @@ import { folderChatRow, folderPage } from './folderPage'
 import { followed, type FollowAsk } from './follow'
 import { messageLink, telegramLook, type LinkAnswer } from './links'
 import { findTopics, keepWhole, keptTopics, telegramTopics, topicWords } from './topics'
+import type { TrackAsk } from '../player/trackPrefs'
 import { clickSponsored, reportSponsored, viewSponsored } from './sponsored'
 import { deleteEverything, deleteMessages, readFiles, writeFile, type FoundFile } from './syncfile'
 import { chatProtects, files, itemOf, rawOf, thumbnails, toItem } from './media'
@@ -714,6 +715,23 @@ export const api = {
         return r.resumeStart(savedMs, r.rewindSetting(rewindMs))
     },
 
+    // Preferred audio and subtitle language (player/trackPrefs.ts): core's TrackRules answer.
+    async showOf(_: Ctx, fileName: string): Promise<string | null> {
+        const p = (await rules()).parse(String(fileName).slice(0, 500), null)
+        return p.episode != null ? p.title : null
+    },
+    async trackAudio(_: Ctx, ask: TrackAsk, languages: (string | null)[]): Promise<number> {
+        return (await rules()).trackAudio(ask, languages)
+    },
+    async trackSubtitle(_: Ctx, ask: TrackAsk, audioLanguage: string | null, tracks: { language: string | null; isDefault: boolean; forced: boolean }[]): Promise<number> {
+        return (await rules()).trackSubtitle(ask, audioLanguage, tracks.map((t) => t.language), tracks.map((t) => t.isDefault), tracks.map((t) => t.forced))
+    },
+    async trackLanguages(_: Ctx, stored: string, code: string, remove: boolean): Promise<string> {
+        return (await rules()).trackLanguages(String(stored), String(code), !!remove)
+    },
+    async trackLanguageChoices(_: Ctx, tag: string, url: string | null): Promise<{ code: string; name: string }[]> {
+        return inLanguage(tag, url, (r) => r.trackLanguageChoices().map((c) => ({ code: c.code, name: c.name })))
+    },
     async resumeKept(_: Ctx, savedMs: number | null, positionMs: number, rewindMs: number | null): Promise<number> {
         const r = await rules()
         return r.resumeKept(savedMs, positionMs, r.rewindSetting(rewindMs))

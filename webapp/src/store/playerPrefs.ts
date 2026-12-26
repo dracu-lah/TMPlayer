@@ -1,5 +1,6 @@
 // What the player keeps per video or for every video: the speed per series and chat, the volume
 // boost, night mode and Even out volume.
+import { storedSeriesTracks, type SeriesTracks } from '../player/trackPrefs'
 import { resolveSpeed, sanitiseBoost, speedTarget, speedToKeep, type SpeedScopes } from '../player/extras'
 import { read, remove, write } from './kv'
 
@@ -68,4 +69,12 @@ export async function readVolumeWarnSeen(): Promise<boolean> {
 }
 export function writeVolumeWarnSeen() {
     write(WARN_SEEN_KEY, true)
+}
+
+/** The sound and subtitles a series was last watched with (the apps' TrackChoice); a video that is no episode keeps none. */
+export async function readSeriesTracks(scopes: SpeedScopes): Promise<SeriesTracks | null> {
+    return scopes.series ? storedSeriesTracks(await read<unknown>(`tracks:${scopes.series}`)) : null
+}
+export function writeSeriesTracks(scopes: SpeedScopes, choice: SeriesTracks) {
+    if (scopes.series) write(`tracks:${scopes.series}`, choice)
 }

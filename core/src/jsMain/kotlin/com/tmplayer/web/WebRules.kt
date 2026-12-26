@@ -80,6 +80,14 @@ import com.tmplayer.online.SubtitlePickKeys
 import com.tmplayer.player.PlaybackWatch
 import com.tmplayer.player.PlayerKeyMap
 import com.tmplayer.player.SpeedMemory
+import com.tmplayer.player.TrackRules
+import com.tmplayer.player.TrackPreferences
+import com.tmplayer.player.TrackPlan
+import com.tmplayer.player.TrackLanguages
+import com.tmplayer.player.SubtitleTrackInfo
+import com.tmplayer.player.SubtitlePick
+import com.tmplayer.player.LanguageOrder
+import com.tmplayer.data.TrackChoice
 import kotlin.math.roundToInt
 
 // The app's own rules for the web player (webapp/, CP104), exported as one ES module that runs in
@@ -1247,6 +1255,57 @@ fun speedKeep(value: Double): Double? = SpeedMemory.toKeep(value.toFloat())?.let
 
 /** A speed the rules hold as a Float, as the exact two decimal number the page compares and stores (1.1f would widen to 1.100000023841858). */
 private fun twoDecimals(speed: Float): Double = (speed.toDouble() * 100).roundToInt() / 100.0
+
+// ---- Preferred audio and subtitle language (TrackRules) ----------------------------------------------
+
+/** What a video opens with: the Settings rows as they are stored, the app's language and what its series was last watched with. */
+interface WebTrackAsk {
+    val audio: String?
+    val subtitle: String?
+    val mode: String?
+    val uiLanguage: String
+    val seriesAudio: String?
+    val seriesText: String?
+    val seriesSubtitlesOn: Boolean
+}
+
+private fun planOf(ask: WebTrackAsk): TrackPlan = TrackRules.plan(
+    null,
+    TrackChoice(ask.seriesAudio, ask.seriesText, ask.seriesSubtitlesOn),
+    TrackPreferences.from(ask.audio, ask.subtitle, ask.mode),
+    ask.uiLanguage,
+)
+
+/** The soundtrack among [languages] (one per track) to open with; -1 leaves the file's own. */
+fun trackAudio(ask: WebTrackAsk, languages: Array<String?>): Int = TrackRules.pickAudio(planOf(ask), languages.toList()) ?: -1
+
+/**
+ * The subtitle track to open with while [audioLanguage] plays: its place, -1 for none, -2 for the
+ * file's own choice. The three arrays hold one entry per track.
+ */
+fun trackSubtitle(ask: WebTrackAsk, audioLanguage: String?, languages: Array<String?>, defaults: Array<Boolean>, forced: Array<Boolean>): Int {
+    val tracks = languages.indices.map { SubtitleTrackInfo(languages[it], defaults.getOrElse(it) { false }, forced.getOrElse(it) { false }) }
+    return when (val pick = TrackRules.pickSubtitle(planOf(ask).subtitles, audioLanguage, tracks)) {
+        SubtitlePick.Leave -> -2
+        SubtitlePick.None -> -1
+        is SubtitlePick.Track -> pick.index
+    }
+}
+
+/** A stored language list ([LanguageOrder]) with [code] added, or taken out when [remove]. */
+fun trackLanguages(stored: String, code: String, remove: Boolean): String {
+    val list = LanguageOrder.parse(stored)
+    return LanguageOrder.store(if (remove) LanguageOrder.remove(list, code) else LanguageOrder.add(list, code))
+}
+
+interface WebTrackLanguage {
+    val code: String
+    val name: String
+}
+
+/** The languages the two rows offer, named in the catalog's language. */
+fun trackLanguageChoices(): Array<WebTrackLanguage> =
+    TrackLanguages.choices().map { plain<WebTrackLanguage>("code" to it, "name" to TrackLanguages.name(it)) }.toTypedArray()
 
 // ---- Settings' map and its search (U20) --------------------------------------------------------------
 

@@ -270,6 +270,14 @@ class TrackPreferencesTest {
     }
 
     @Test
+    fun `the soundtrack is the first wanted language the file has`() {
+        val plan = TrackRules.plan(null, TrackChoice(), TrackPreferences.from("hi,ja", null, null), "en")
+        assertEquals(1, TrackRules.pickAudio(plan, listOf("eng", "hin")))
+        assertEquals(1, TrackRules.pickAudio(plan, listOf("eng", "jpn")))
+        assertNull(TrackRules.pickAudio(plan, listOf("eng", null)))
+    }
+
+    @Test
     fun `no tracks means nothing to do`() {
         assertEquals(SubtitlePick.Leave, TrackRules.pickSubtitle(SubtitlePlan.On("en", fallBack = true), "ja", emptyList()))
     }
