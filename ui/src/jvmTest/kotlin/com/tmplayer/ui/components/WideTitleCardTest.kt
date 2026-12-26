@@ -1,5 +1,7 @@
 package com.tmplayer.ui.components
 
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
@@ -61,6 +63,18 @@ class WideTitleCardTest {
         assertFalse("16:9 clip crops", isContainedWideClip(1920, 1080))
         assertFalse("4:3 clip crops", isContainedWideClip(1440, 1080))
         assertFalse("zero dimensions safe", isContainedWideClip(0, 0))
+    }
+
+    @Test
+    fun aLandscapeLogoCardSaysItsNameToAScreenReader() {
+        val logo = solidBitmap(400, 120, Color.White)
+        compose.setContent {
+            TmMaterialTheme(dark = true) {
+                LandscapeMark("Harbour Notes", null, Modifier.size(240.dp, 135.dp), logoBitmap = logo)
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Harbour Notes").assertExists()
     }
 
     @Test
