@@ -8975,7 +8975,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         } ?: com.tmplayer.online.VideoIds()
         return onlineSubtitleTarget(mediaFileName, mediaTitle, mediaCaption, size).copy(
             hash = hash,
-            languages = OnlineSubtitles.languagesFor(tracks.textLanguage, trackPrefsNow.subtitleLanguages),
+            languages = OnlineSubtitles.languagesForVideo(trackPrefsNow.subtitleLanguages, tracks.textLanguage),
             imdb = ids.imdb,
             tmdb = ids.tmdb,
             show = ids.show,
@@ -9039,7 +9039,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** "In this chat" (EG-F48): the subtitle files posted next to this video, from one search, kept for the video. */
     override suspend fun chatSubtitles(): List<ChatSubtitles.Hit> {
         if (!hasMessage()) return emptyList()
-        return chatSubtitleLoader.find(chatId, messageId, mediaFileName.ifBlank { mediaTitle }, mediaCaption, OnlineSubtitles.languagesFor(tracks.textLanguage, trackPrefsNow.subtitleLanguages))
+        return chatSubtitleLoader.find(chatId, messageId, mediaFileName.ifBlank { mediaTitle }, mediaCaption, OnlineSubtitles.languagesForVideo(trackPrefsNow.subtitleLanguages, tracks.textLanguage))
     }
 
     override suspend fun attachChatSubtitle(hit: ChatSubtitles.Hit): String? =
