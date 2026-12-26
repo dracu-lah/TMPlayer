@@ -272,6 +272,8 @@ private fun runMatrix(table: File, dir: File, settings: String?): Int {
     val prefs = DesktopPrefs(File(settingsDir, "desktop.properties"))
     // Muted, not turned off: the sound is still decoded and sent out.
     prefs.update { it.copy(muted = true) }
+    // No audio device on a CI machine: the sound is decoded into mpv's null output.
+    MpvNatives.matrixAudioOutput = "null"
     var bad = 0
     var done = 0
     NonReparentingWm.applyIfNeeded()

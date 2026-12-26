@@ -44,6 +44,7 @@ class DevMatrixTest {
         assertNotNull(matrixFault(plays, ended.copy(noPicture = true), tracks, null))
         assertNotNull(matrixFault(plays, ended.copy(videoWidth = 0), tracks, null))
         assertNotNull(matrixFault(plays, ended, tracks.take(1), null))
+        assertNotNull(matrixFault(plays, ended, tracks, null, soundError = true))
         assertNotNull(matrixFault(plays, ended, listOf(tracks[0], track(TrackType.Audio, "aac", selected = false)), null))
     }
 

@@ -37,6 +37,10 @@ internal class MpvLogLines {
         return line.takeIf { kept.size < MAX_LINES && kept.add(it) }
     }
 
+    /** Whether [line], as [accept] gave it, was said about this video: the playback matrix's. */
+    @Synchronized
+    fun said(line: String): Boolean = line in kept
+
     /** A new video: nothing said about the last one counts. */
     @Synchronized
     fun reset() {

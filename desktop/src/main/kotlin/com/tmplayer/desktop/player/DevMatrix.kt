@@ -40,7 +40,13 @@ internal fun matrixRows(text: String): List<MatrixRow> = text.lines()
     }
 
 /** What is wrong with what happened to [row], or null when it is what the table asks for. */
-internal fun matrixFault(row: MatrixRow, status: PlaybackStatus, tracks: List<MediaTrack>, openFailure: String?): String? {
+internal fun matrixFault(
+    row: MatrixRow,
+    status: PlaybackStatus,
+    tracks: List<MediaTrack>,
+    openFailure: String?,
+    soundError: Boolean = false,
+): String? {
     val said = openFailure ?: status.error
     if (!row.plays) {
         return if (said != null || status.noPicture) null else "should say why it cannot play, but ${if (status.ended) "played to the end" else "said nothing"}"
@@ -55,6 +61,8 @@ internal fun matrixFault(row: MatrixRow, status: PlaybackStatus, tracks: List<Me
         video?.codec != row.video -> "video codec is ${video?.codec}"
         audio.none { it.codec == row.audio } -> "sound codec is ${audio.map { it.codec }}"
         audio.none { it.selected } -> "no sound track playing (no sound output?)"
+        // A damaged track stays selected and plays to the end in silence: only mpv's own line says so.
+        soundError -> "the sound did not decode"
         else -> null
     }
 }
@@ -114,6 +122,8 @@ internal class MatrixMedia(private val file: File, private val local: LocalPlaye
     }
 }
 
+private const val SOUND_ERROR = "[ad] Error decoding audio."
+
 /** Waits for [engine] to finish [row]'s clip or refuse it, at most [timeoutMs], and says what is wrong. */
 internal suspend fun matrixWatch(row: MatrixRow, media: MatrixMedia, engine: PlaybackEngine, timeoutMs: Long = 30_000): String? {
     val from = System.currentTimeMillis()
@@ -126,5 +136,5 @@ internal suspend fun matrixWatch(row: MatrixRow, media: MatrixMedia, engine: Pla
         if (started && s.ended) break
         delay(50)
     }
-    return matrixFault(row, engine.state.value, engine.tracks.value, media.failure)
+    return matrixFault(row, engine.state.value, engine.tracks.value, media.failure, MpvLogLines.app.said(SOUND_ERROR))
 }

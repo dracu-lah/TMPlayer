@@ -70,12 +70,17 @@ jobs:
           version: 1.0.1-ci.${{ github.run_number }}
 
       # The playback matrix, the desktop smoke test: testmedia/expected.tsv's clips, made here, each played in
-      # the real player on a virtual display with a silent sound server, and compared with the table.
+      # the real player on a virtual display, and compared with the table. The runner has no graphics
+      # card: Mesa draws in software, and Skiko refuses a renderer named llvmpipe (mpv then gets no GL
+      # context and nothing opens), so Mesa is told to give another name. The sound goes to mpv's null
+      # output (DevPlayerMain).
       - name: Playback matrix
         timeout-minutes: 15
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          force_gl_renderer: "Mesa software (playback matrix)"
         run: |
-          sudo apt-get install -y -qq --no-install-recommends ffmpeg xvfb xauth pulseaudio libgl1-mesa-dri
-          pulseaudio --start --exit-idle-time=-1
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg xvfb xauth libgl1-mesa-dri libglx-mesa0
           testmedia/make-media.sh matrix "$RUNNER_TEMP/matrix"
           xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew -q :desktop:runPlayerDev \
             --args="--expect $PWD/testmedia/expected.tsv --media $RUNNER_TEMP/matrix"
