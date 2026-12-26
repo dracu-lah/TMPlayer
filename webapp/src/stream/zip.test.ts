@@ -2,7 +2,7 @@
 // `node --test "src/stream/*.test.ts"` (pnpm test:stream).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { bestVideo, blockedVideo, blockerOf, dataOffset, looksLikeZip, MAX_ENTRIES, TAIL_READ, videoCount, zipEntries, type ZipEntry, type ZipSource } from './zip.ts'
+import { bestVideo, blockedVideo, blockerOf, dataOffset, looksLikeZip, MAX_ENTRIES, TAIL_READ, videoCount, zipEntries, readZip, findVideo, type ZipEntry, type ZipSource } from './zip.ts'
 
 interface Item {
     name: string
@@ -319,4 +319,181 @@ test('truncated at every length, a flipped byte anywhere and random bytes never 
 test('the videos an archive names are counted, a Mac\'s shadow files are not', () => {
     const entries = ['S01E01.mkv', 'S01E02.MKV', '__MACOSX/._S01E01.mkv', 'x/._S01E02.mkv', 'sample.mkv', 'x/Show-Sample.mp4', 'info.txt', 'folder/'].map((name) => ({ name }) as ZipEntry)
     assert.equal(videoCount(entries), 2)
+})
+
+// The same shapes as core's ZipArchiveTest: a directory away from where it says, broken or nameless.
+
+/** Bytes that are zero except for the patches, so an archive of several GB costs nothing. */
+const holes = (size: number, patches: { at: number; bytes: Uint8Array }[]): ZipSource => ({
+    size,
+    read: async (offset, length) => {
+        if (offset < 0 || offset > size) return null
+        const out = new Uint8Array(Math.min(size - offset, length))
+        for (const { at, bytes } of patches) {
+            const from = Math.max(at, offset)
+            const to = Math.min(at + bytes.length, offset + out.length)
+            if (from < to) out.set(bytes.subarray(from - at, to - at), from - offset)
+        }
+        return out
+    },
+})
+
+/** A stored archive of these sizes; without ZIP64 the sizes and offsets are cut to 32 bits, as such a writer leaves them. */
+function large(items: { name: string; size: number; head?: Uint8Array }[], zip64 = false) {
+    const patches: { at: number; bytes: Uint8Array }[] = []
+    const offsets: number[] = []
+    const dataAt: number[] = []
+    let at = 0
+    for (const item of items) {
+        const name = enc.encode(item.name)
+        const local = new Out()
+        local.u32(0x04034b50)
+        for (let i = 0; i < 5; i++) local.u16(0)
+        local.u32(0)
+        local.u32(item.size % 0x100000000)
+        local.u32(item.size % 0x100000000)
+        local.u16(name.length)
+        local.u16(0)
+        local.bytes(name)
+        offsets.push(at)
+        patches.push({ at, bytes: Uint8Array.from(local.parts) })
+        at += local.length
+        dataAt.push(at)
+        if (item.head) patches.push({ at, bytes: item.head })
+        at += item.size
+    }
+    const tail = new Out()
+    items.forEach((item, i) => {
+        const name = enc.encode(item.name)
+        tail.u32(0x02014b50)
+        for (let j = 0; j < 6; j++) tail.u16(0)
+        tail.u32(0)
+        tail.u32(zip64 ? 0xffffffff : item.size % 0x100000000)
+        tail.u32(zip64 ? 0xffffffff : item.size % 0x100000000)
+        tail.u16(name.length)
+        tail.u16(zip64 ? 28 : 0)
+        for (let j = 0; j < 3; j++) tail.u16(0)
+        tail.u32(0)
+        tail.u32(zip64 ? 0xffffffff : offsets[i] % 0x100000000)
+        tail.bytes(name)
+        if (zip64) {
+            tail.u16(1)
+            tail.u16(24)
+            tail.u64(item.size)
+            tail.u64(item.size)
+            tail.u64(offsets[i])
+        }
+    })
+    const directorySize = tail.length
+    if (zip64) {
+        tail.u32(0x06064b50)
+        tail.u64(44)
+        tail.u16(45)
+        tail.u16(45)
+        tail.u32(0)
+        tail.u32(0)
+        tail.u64(items.length)
+        tail.u64(items.length)
+        tail.u64(directorySize)
+        tail.u64(at)
+        tail.u32(0x07064b50)
+        tail.u32(0)
+        tail.u64(at + directorySize)
+        tail.u32(1)
+    }
+    tail.u32(0x06054b50)
+    tail.u32(0)
+    tail.u16(items.length)
+    tail.u16(items.length)
+    tail.u32(zip64 ? 0xffffffff : directorySize)
+    tail.u32(zip64 ? 0xffffffff : at % 0x100000000)
+    tail.u16(0)
+    patches.push({ at, bytes: Uint8Array.from(tail.parts) })
+    return { source: holes(at + tail.length, patches), dataAt }
+}
+
+const read = async (source: ZipSource) => {
+    const found = await readZip(source)
+    const video = await findVideo(source, found)
+    return { found, video }
+}
+
+test('a season over 4 GB plays with and without ZIP64', async () => {
+    for (const zip64 of [true, false]) {
+        for (const pick of [2, 7]) {
+            const made = large(Array.from({ length: 8 }, (_, i) => ({ name: `Show.S01E0${i + 1}.mkv`, size: i === pick ? 900_000_000 : 825_000_000 + i })), zip64)
+            const { video, found } = await read(made.source)
+            assert.equal(found.entries?.length, 8)
+            assert.equal(await dataOffset(made.source, video!), made.dataAt[pick])
+        }
+    }
+})
+
+test('bytes in front of the archive, or a whole ZIP in front of another, do not hide it', async () => {
+    const video = payload(60_000)
+    const zip = build([{ name: 'v.mkv', data: video }, { name: 'info.txt', data: payload(40, 2) }])
+    for (const front of [payload(500, 3), build([{ name: 'first.mkv', data: payload(7_000, 4) }])]) {
+        const joined = new Uint8Array(front.length + zip.length)
+        joined.set(front)
+        joined.set(zip, front.length)
+        const source = over(joined)
+        const got = await read(source)
+        assert.equal(got.video?.name, 'v.mkv')
+        const start = await dataOffset(source, got.video!)
+        assert.deepEqual(joined.subarray(start!, start! + video.length), video)
+    }
+})
+
+test('parts of two sets are unreadable and never play', async () => {
+    const small = build([{ name: 'one.mkv', data: payload(40_000, 5) }])
+    const big = build([{ name: 'another.mkv', data: payload(90_000, 6) }])
+    for (const [a, b] of [[small, big], [big, small]]) {
+        const mixed = Uint8Array.from([...a.subarray(0, a.length >> 1), ...b.subarray(b.length >> 1)])
+        const got = await read(over(mixed))
+        assert.equal(got.video, null)
+        assert.ok(got.found.broken || got.found.moved)
+    }
+})
+
+test('a directory that breaks off before any video is broken, a large nameless video plays', async () => {
+    const zip = build([{ name: 'readme.txt', data: payload(100) }, { name: 'v.mkv', data: payload(5_000) }])
+    const directory = new DataView(zip.buffer).getUint32(zip.length - 6, true)
+    zip[directory + 46 + 'readme.txt'.length] = 0
+    assert.equal((await read(over(zip))).found.broken, true)
+    const head = Uint8Array.from([0x1a, 0x45, 0xdf, 0xa3])
+    const big = 100 * 1024 * 1024
+    const made = large([{ name: 'info.txt', size: 10 }, { name: 'Show.S01E01', size: big, head }])
+    const got = await read(made.source)
+    assert.equal(got.video?.name, 'Show.S01E01')
+    assert.equal(await dataOffset(made.source, got.video!), made.dataAt[1])
+    for (const item of [{ name: 'Show.S01E01', size: big, head: payload(192, 8) }, { name: 'Show.S01E01', size: big - 1, head }]) {
+        assert.equal((await read(large([item]).source)).video, null)
+    }
+})
+
+test('offsets, sizes and counts at their edges, moved or not, never throw and read only inside', async () => {
+    const zip = build([{ name: 'a.mkv', data: payload(2000) }])
+    const end = zip.length - 22
+    const directory = new DataView(zip.buffer).getUint32(end + 16, true)
+    const fields = [[end + 10, 2], [end + 12, 4], [end + 16, 4], [directory + 20, 4], [directory + 24, 4], [directory + 28, 2], [directory + 42, 4]]
+    for (const front of [0, 77]) {
+        for (const [at, width] of fields) {
+            for (const value of [0, 1, 0xfffe, 0xffff, 0xfffffffe, 0xffffffff]) {
+                const data = new Uint8Array(front + zip.length)
+                data.set(zip, front)
+                for (let i = 0; i < width; i++) data[front + at + i] = Math.floor(value / 256 ** i) & 0xff
+                let reads = 0
+                const source: ZipSource = {
+                    size: data.length,
+                    read: async (offset, length) => {
+                        reads++
+                        assert.ok(offset >= 0 && offset <= data.length)
+                        return data.subarray(offset, offset + length)
+                    },
+                }
+                await read(source)
+                assert.ok(reads <= 7, `${reads} reads`)
+            }
+        }
+    }
 })

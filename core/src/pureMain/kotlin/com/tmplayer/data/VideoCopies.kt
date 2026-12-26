@@ -56,7 +56,8 @@ object VideoCopies {
         val shown = visible(copies, allowed)
         // The videos put together from parts, by chat and name, and every part's message.
         val sets = shown.mapNotNullTo(HashSet()) { copy -> copy.splitPiece?.takeIf { copy.isJoined }?.let { copy.chatId to it.key } }
-        val bySet = HashMap<Pair<Long, String>, Int>()
+        // Every reading of a set met so far, with its group: one name may hold several uploads.
+        val bySet = HashMap<Pair<Long, String>, MutableList<Pair<MediaItem, Int>>>()
         for (copy in shown) {
             val nameKey = if (copy.fileName.isNotBlank() && copy.sizeBytes > 0) "${copy.sizeBytes}:${copy.fileName}" else null
             // A part is its video: on its own, or in a shorter reading of the same set.
@@ -67,7 +68,8 @@ object VideoCopies {
                     byId[copy.id],
                     if (copy.fileId > 0) byFile[copy.fileId] else null,
                     nameKey?.let { byName[it] },
-                ).flatten() + parts.flatMap { byId[it].orEmpty() } + listOfNotNull(setKey?.let { bySet[it] })
+                ).flatten() + parts.flatMap { byId[it].orEmpty() } +
+                listOfNotNull(setKey?.let { key -> bySet[key]?.firstOrNull { SplitPieces.sameUpload(copy, it.first) }?.second })
                 ).minOrNull()
             val index = if (found != null) {
                 groups[found] += copy
@@ -80,7 +82,7 @@ object VideoCopies {
             parts.forEach { byId.getOrPut(it) { mutableListOf() } += index }
             if (copy.fileId > 0) byFile.getOrPut(copy.fileId) { mutableListOf() } += index
             nameKey?.let { byName.getOrPut(it) { mutableListOf() } += index }
-            setKey?.let { if (it !in bySet) bySet[it] = index }
+            setKey?.let { bySet.getOrPut(it) { mutableListOf() } += copy to index }
         }
         // The video with the most parts leads its group; with no parts, the first.
         return groups.map { same -> (same.maxByOrNull { it.pieces.size } ?: same.first()) to same.toList() }
@@ -139,8 +141,9 @@ object VideoCopies {
      */
     fun versionsAmong(here: MediaItem, found: List<MediaItem>): List<MediaItem> {
         val key = keyOf(whole(here)) ?: return emptyList()
-        val playing = here.splitPiece?.let { here.chatId to it.key }
         val pool = SplitPieces.join(found)
+        // The set being played, as the listing holds it: a lone piece says less about its upload.
+        val playing = pool.firstOrNull { item -> item.pieces.any { it.id == here.id } } ?: whole(here)
         val self = whole(here)
         val claims = (pool + self).map { TitleMerge.Claim(it, keyOf(whole(it))) }
         val merged = TitleMerge.merge(claims)
@@ -149,7 +152,7 @@ object VideoCopies {
             item.id != here.id && item.pieces.none { it.id == here.id } && !SplitPieces.cutTwins(here, item) &&
                 // The other files of the cut name a proven RAR set came from.
                 !(here.splitPiece?.rarVolume == true && MediaText.looksCut(item.fileName) && item.fileName.equals(here.splitPiece?.base, ignoreCase = true)) &&
-                (playing == null || item.splitPiece?.let { item.chatId to it.key } != playing) &&
+                !SplitPieces.sameUpload(playing, item) &&
                 (item.pieces.isEmpty() || SplitPieces.report(item.pieces).playable > 0) &&
                 (merged.keys[item.id] ?: keyOf(whole(item))) == wanted &&
                 // Joined by an online match: another cut or a song under it is no copy.

@@ -457,18 +457,24 @@ object GlobalSearch {
                 // A video already joined (the device's own lists) with nothing new to it stays as it is.
                 if (there.isEmpty() && items.size == 1 && items[0].isJoined) continue
                 val loose = (there.map { it.second } + items).flatMap { it.pieces.ifEmpty { listOf(it) } }.distinctBy { it.id }
-                val joined = SplitPieces.join(loose).singleOrNull()?.takeIf { it.isJoined } ?: continue
-                items.forEach { taken += it.id }
-                if (there.isEmpty()) {
-                    joinedNow += joined
-                    continue
+                // Versions cut to one name join as one video each.
+                val videos = SplitPieces.join(loose).filter { it.isJoined }
+                for (joined in videos) {
+                    val mine = if (videos.size == 1) items else items.filter { SplitPieces.sameUpload(joined, it) }
+                    if (mine.isEmpty()) continue
+                    val here = if (videos.size == 1) there else there.filter { SplitPieces.sameUpload(joined, it.second) }
+                    mine.forEach { taken += it.id }
+                    if (here.isEmpty()) {
+                        joinedNow += joined
+                        continue
+                    }
+                    // The set's first card on screen takes the joined video, so it does not move; any
+                    // other card that held one of its pieces gives it up.
+                    val (home, first) = here.first()
+                    home.copies[home.copies.indexOfFirst { it === first }] = joined
+                    home.changed = true
+                    here.drop(1).forEach { (group, copy) -> group.copies.removeAll { it === copy }; group.changed = true }
                 }
-                // The set's first card on screen takes the joined video, so it does not move; any
-                // other card that held one of its pieces gives it up.
-                val (home, first) = there.first()
-                home.copies[home.copies.indexOfFirst { it === first }] = joined
-                home.changed = true
-                there.drop(1).forEach { (group, copy) -> group.copies.removeAll { it === copy }; group.changed = true }
             }
             building.removeAll { it.copies.isEmpty() }
             fresh.filter { it.id !in taken } + joinedNow

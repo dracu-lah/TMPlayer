@@ -22,6 +22,20 @@ export interface ZipEntry {
     /** Where the entry's local header starts in the joined stream. */
     headerOffset: number
     encrypted: boolean
+    /** The name's length in bytes as the directory has it, to check a header found by a moved offset. */
+    nameLength: number
+}
+
+/**
+ * The directory read. `entries` is null when there is none to read; `broken` is one read short of what
+ * it says it holds; `moved` one found away from where it says it is, its offsets corrected. `facts`
+ * are counts and offsets for a report, never a name.
+ */
+export interface ZipDirectory {
+    entries: ZipEntry[] | null
+    broken: boolean
+    moved: boolean
+    facts: string
 }
 
 export type ZipBlocker = 'compressed' | 'encrypted'
@@ -45,6 +59,11 @@ const EOCD64_MIN = 56
 const CENTRAL_MIN = 46
 const LOCAL_MIN = 30
 const U32_MAX = 0xffffffff
+const FOUR_GB = 0x100000000
+/** How much of an entry says whether it is a video (core's ArchiveSniff.HEAD_BYTES). */
+const HEAD_BYTES = 192
+/** An entry without a video's name is taken for one only from this size (core's MIN_BARE_VIDEO_BYTES). */
+const MIN_BARE_VIDEO_BYTES = 100 * 1024 * 1024
 
 /** Plain archives and joined pieces of one: a local header, or an empty archive's end record, opens the stream. */
 export function looksLikeZip(head: Uint8Array): boolean {
@@ -112,51 +131,122 @@ async function readOrNull(source: ZipSource, offset: number, length: number): Pr
  * directory is unreadable.
  */
 export async function zipEntries(source: ZipSource): Promise<ZipEntry[] | null> {
+    return (await readZip(source)).entries
+}
+
+/** [zipEntries], with what was learnt on the way. */
+export async function readZip(source: ZipSource): Promise<ZipDirectory> {
     try {
-        return await readEntries(source)
+        return await readDirectory(source)
     } catch {
-        return null
+        return { entries: null, broken: false, moved: false, facts: `not read, size ${source.size}` }
     }
 }
 
-async function readEntries(source: ZipSource): Promise<ZipEntry[] | null> {
+/**
+ * The one video of a directory read: [bestVideo], or with no video named at all the largest entry
+ * whose first bytes are a video's. An offset found by moving the directory is a deduction, so its
+ * header must agree; where it does not, nothing plays and `found` is marked broken.
+ */
+export async function findVideo(source: ZipSource, found: ZipDirectory): Promise<ZipEntry | null> {
+    const entries = found.entries
+    if (!entries) return null
+    let video = bestVideo(entries)
+    if (!video && !blockedVideo(entries) && !entries.some((e) => isVideoName(e.name))) video = await unnamedVideo(source, entries)
+    if (video && found.moved && !(await headerAgrees(source, video))) {
+        found.broken = true
+        found.facts += ', header check failed'
+        return null
+    }
+    return video
+}
+
+async function unnamedVideo(source: ZipSource, entries: ZipEntry[]): Promise<ZipEntry | null> {
+    let largest: ZipEntry | null = null
+    for (const e of entries) if (isStreamable(e) && e.uncompressedSize >= MIN_BARE_VIDEO_BYTES && (!largest || e.uncompressedSize > largest.uncompressedSize)) largest = e
+    if (!largest) return null
+    const start = await dataOffset(source, largest)
+    if (start === null) return null
+    const head = await readOrNull(source, start, HEAD_BYTES)
+    return head && looksLikeVideo(head) ? largest : null
+}
+
+async function headerAgrees(source: ZipSource, entry: ZipEntry): Promise<boolean> {
+    const header = await readOrNull(source, entry.headerOffset, LOCAL_MIN)
+    if (!header || header.length < LOCAL_MIN || u32(header, 0) !== SIG_LOCAL || u16(header, 26) !== entry.nameLength) return false
+    return entry.headerOffset + LOCAL_MIN + u16(header, 26) + u16(header, 28) + entry.uncompressedSize <= source.size
+}
+
+async function readDirectory(source: ZipSource): Promise<ZipDirectory> {
     const total = source.size
-    if (!Number.isSafeInteger(total) || total < EOCD_MIN) return null
+    const failed = (why: string): ZipDirectory => ({ entries: null, broken: false, moved: false, facts: `${why}, size ${total}` })
+    if (!Number.isSafeInteger(total) || total < EOCD_MIN) return failed('too short')
     const tailLength = Math.min(total, TAIL_READ)
     const tailStart = total - tailLength
     const tail = await readOrNull(source, tailStart, tailLength)
-    if (!tail || tail.length < EOCD_MIN) return null
+    if (!tail || tail.length < EOCD_MIN) return failed('tail not read')
 
     const at = findEocd(tail)
-    if (at === null) return null
+    if (at === null) return failed('no end record')
     let entryCount = u16(tail, at + 10)
     let directorySize = u32(tail, at + 12)
     let directoryOffset = u32(tail, at + 16)
     let directoryDisk = u16(tail, at + 6)
+    // Where the record that ends the directory really is: the directory lies right before it.
+    let directoryEnd = tailStart + at
 
     const needsZip64 = entryCount === 0xffff || directorySize === U32_MAX || directoryOffset === U32_MAX || directoryDisk === 0xffff
     if (needsZip64) {
         // The ZIP64 locator sits right before the end record, and points at the ZIP64 end record.
         const locator = tailStart + at - LOCATOR64
-        if (locator < 0) return null
+        if (locator < 0) return failed('no zip64 locator')
         const loc = await readOrNull(source, locator, LOCATOR64)
-        if (!loc || loc.length < LOCATOR64 || u32(loc, 0) !== SIG_LOCATOR64) return null
+        if (!loc || loc.length < LOCATOR64 || u32(loc, 0) !== SIG_LOCATOR64) return failed('no zip64 locator')
         // Raw pieces joined into one stream say disk 0 throughout; a real multi-disk archive is not read.
-        if (u32(loc, 4) !== 0) return null
-        const recordAt = u64(loc, 8)
-        if (recordAt < 0 || recordAt >= total) return null
-        const record = await readOrNull(source, recordAt, EOCD64_MIN)
-        if (!record || record.length < EOCD64_MIN || u32(record, 0) !== SIG_EOCD64) return null
+        if (u32(loc, 4) !== 0) return failed('several disks')
+        const isRecord = (r: Uint8Array | null): r is Uint8Array => !!r && r.length >= EOCD64_MIN && u32(r, 0) === SIG_EOCD64
+        let recordAt = u64(loc, 8)
+        let record = recordAt >= 0 && recordAt < total ? await readOrNull(source, recordAt, EOCD64_MIN) : null
+        if (!isRecord(record) && locator >= EOCD64_MIN) {
+            // Moved with everything else: it ends where the locator starts.
+            recordAt = locator - EOCD64_MIN
+            record = await readOrNull(source, recordAt, EOCD64_MIN)
+        }
+        if (!isRecord(record)) return failed('no zip64 end record')
+        directoryEnd = recordAt
         directoryDisk = u32(record, 20)
         entryCount = u64(record, 32)
         directorySize = u64(record, 40)
         directoryOffset = u64(record, 48)
     }
-    if (entryCount < 0 || entryCount > MAX_ENTRIES || directorySize < 0 || directorySize > MAX_DIRECTORY) return null
-    if (entryCount === 0) return []
-    if (directoryDisk !== 0 || directoryOffset < 0 || directoryOffset >= total || directoryOffset + directorySize > total) return null
-    const directory = await readOrNull(source, directoryOffset, directorySize)
-    if (!directory || directory.length < directorySize) return null
+    if (entryCount < 0 || directorySize < 0 || directoryOffset < 0) return failed('bad directory numbers')
+    if (entryCount > MAX_ENTRIES || directorySize > MAX_DIRECTORY) return failed(`too large: entries ${entryCount}, directory ${directorySize} bytes`)
+    const zip64 = needsZip64 ? 'yes' : 'no'
+    if (entryCount === 0) return { entries: [], broken: false, moved: false, facts: `entries 0 of 0, size ${total}, zip64 ${zip64}` }
+    if (directoryDisk !== 0) return failed('several disks')
+
+    const directoryFrom = async (start: number): Promise<Uint8Array | null> => {
+        if (start < 0 || start >= total || start + directorySize > total) return null
+        const bytes = await readOrNull(source, start, directorySize)
+        return bytes && bytes.length >= directorySize ? bytes : null
+    }
+    const startsAsDirectory = (b: Uint8Array | null) => !!b && b.length >= CENTRAL_MIN && u32(b, 0) === SIG_CENTRAL
+    let directory = await directoryFrom(directoryOffset)
+    let delta = 0
+    if (!startsAsDirectory(directory)) {
+        const real = directoryEnd - directorySize
+        if (real >= 0 && real !== directoryOffset) {
+            const there = await directoryFrom(real)
+            if (startsAsDirectory(there)) {
+                directory = there
+                delta = real - directoryOffset
+            }
+        }
+    }
+    if (!directory) return failed(`directory not where stated, zip64 ${zip64}`)
+    const wrapped = !needsZip64 && delta > 0 && delta % FOUR_GB === 0
+    let previous = 0
+    let wraps = 0
 
     const text = new TextDecoder('utf-8')
     const found: ZipEntry[] = []
@@ -200,13 +290,28 @@ async function readEntries(source: ZipSource): Promise<ZipEntry[] | null> {
             }
             extra = body + length
         }
+        let headerAt = offset
+        if (headerAt >= 0) {
+            if (wrapped) {
+                // Offsets cut to 32 bits: they run upwards, so each step back is one more 4 GB.
+                if (headerAt < previous) wraps += FOUR_GB
+                previous = headerAt
+                headerAt += wraps
+            } else headerAt += delta
+        }
         // An entry on another disk (a real multi-disk archive) is left out: its offset is not in this stream.
-        if (compressed >= 0 && uncompressed >= 0 && offset >= 0 && offset < total && disk === 0) {
-            found.push({ name, method, compressedSize: compressed, uncompressedSize: uncompressed, headerOffset: offset, encrypted: (flags & 1) !== 0 })
+        if (compressed >= 0 && uncompressed >= 0 && offset >= 0 && headerAt >= 0 && headerAt < total && disk === 0) {
+            found.push({ name, method, compressedSize: compressed, uncompressedSize: uncompressed, headerOffset: headerAt, encrypted: (flags & 1) !== 0, nameLength })
         }
         cursor = next
     }
-    return found
+    const moved = delta !== 0
+    const files = found.filter((e) => !e.name.endsWith('/'))
+    const count = (which: (e: ZipEntry) => boolean) => files.filter(which).length
+    const facts = `entries ${found.length} of ${entryCount}, stored ${count((e) => e.method === 0)}, packed ${count((e) => e.method !== 0)}, ` +
+        `locked ${count((e) => e.encrypted)}, video names ${count((e) => isVideoName(e.name))}, archives inside ${count((e) => /\.(zip|rar|7z|r\d\d|z\d\d|\d{3})$/i.test(e.name))}, ` +
+        (moved ? `directory moved by ${delta}${wrapped ? ' (offsets wrapped)' : ''}` : 'directory in place') + `, zip64 ${zip64}, size ${total}`
+    return { entries: found, broken: found.length < entryCount, moved, facts }
 }
 
 /**

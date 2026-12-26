@@ -6,7 +6,7 @@
 //
 // No imports of reader.ts but its types, so a Node test can run it against in-memory pieces.
 import type { MediaFile } from './reader'
-import { bestVideo, blockedVideo, blockerOf, dataOffset, endIsMissing, looksLikeVideo, looksLikeZip, videoCount, zipEntries, type ZipSource } from './zip.ts'
+import { bestVideo, blockedVideo, blockerOf, dataOffset, endIsMissing, findVideo, looksLikeVideo, looksLikeZip, readZip, videoCount, type ZipSource } from './zip.ts'
 import { followVolumes, looksLikeRar, MAX_VOLUMES, rarWalk, splitVideo, volumeOf, type RarEntry } from './rar.ts'
 
 const KiB = 1024
@@ -338,8 +338,9 @@ export class ZipProblem extends Error {
     readonly rar: boolean
     /** For `end_missing`: how many pieces of the set are in hand. */
     readonly count: number
-    constructor(kind: ZipFailure, cause?: unknown, rar = false, count = 0) {
-        super(`${rar ? 'rar' : 'zip'}: ${kind}`, { cause })
+    /** `facts` go into the message, so the log of a report has them. */
+    constructor(kind: ZipFailure, cause?: unknown, rar = false, count = 0, facts = '') {
+        super(`${rar ? 'rar' : 'zip'}: ${kind}${facts ? ` (${facts})` : ''}`, { cause })
         this.kind = kind
         this.rar = rar
         this.count = count
@@ -432,26 +433,26 @@ export async function mountZip(file: JoinedFile, expectZip: boolean, volumes = f
     if (looksLike7z(head)) throw new ZipProblem('seven')
     // A video's own first bytes win over a name that says ZIP (MKV pieces named ".zip.001"): played joined, as it is.
     if (looksLikeVideo(head)) return false
-    if (!looksLikeZip(head)) {
-        if (expectZip) throw new ZipProblem('unreadable')
-        return false
-    }
+    // A name that said ZIP is read whatever it opens with: bytes in front of an archive do not hide its directory.
+    if (!expectZip && !looksLikeZip(head)) return false
     const source = sourceOf(file)
-    const entries = await zipEntries(source)
+    const found = await readZip(source)
+    const entries = found.entries
     if (!entries) {
         // Raw pieces whose directory (in the last piece) is not in hand: say so rather than "could not be read".
         const pieces = file.pieceSizes.length
         if (pieces > 1 && (await endIsMissing(source))) throw new ZipProblem('end_missing', undefined, false, pieces)
-        throw new ZipProblem('unreadable')
+        throw new ZipProblem('unreadable', undefined, false, 0, found.facts)
     }
-    const video = bestVideo(entries)
+    const video = await findVideo(source, found)
     if (!video || video.uncompressedSize <= 0) {
         const blocked = blockedVideo(entries)
         const why = blocked ? blockerOf(blocked) : null
-        throw new ZipProblem(why ?? 'no_video')
+        // A directory read short says nothing of what it did not list.
+        throw new ZipProblem(why ?? (found.broken ? 'unreadable' : 'no_video'), undefined, false, 0, found.facts)
     }
     const start = await dataOffset(source, video)
-    if (start === null) throw new ZipProblem('unreadable')
+    if (start === null) throw new ZipProblem('unreadable', undefined, false, 0, found.facts)
     try {
         file.window(start, video.uncompressedSize)
     } catch (e) {
