@@ -12,6 +12,9 @@ package com.tmplayer.player
  * [MAX_GAP_MS] (the app away), a speed change or totals going down (a decoder made anew) start the
  * count again from that sample. It fires once per [arm] (a hop arms it again), so one stall is
  * never reported twice.
+ *
+ * A player that counts no frames (iOS's engines) is never fed as playing: its totals stand still
+ * whatever the picture does.
  */
 class FrozenOutputWatch {
 

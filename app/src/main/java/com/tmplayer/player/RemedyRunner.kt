@@ -25,7 +25,8 @@ import com.tmplayer.i18n.L
  * - At most [RemedyLadder.MAX_HOPS] automatic hops per video, one per level (device decoder,
  *   software, sound, engine); the player's older one-time switches ask [allowsDecoderSwitch] and [allowsEngineSwitch]
  *   first and say when they acted, so they share the same budget.
- * - The tick runs only while the player plays a picture someone can see, and stops by itself once
+ * - The tick runs only while the player plays a picture someone can see, or is asked to play and
+ *   buffers ([waitingChanged]: a decoder that gives no frame never gets further), and stops by itself once
  *   the first frame came and the path played [RemedyLadder.WORKED_MS] clean; a seek watches for a
  *   stall again for [SEEK_WATCH_MS]. A pause, background audio or a released player posts nothing.
  * - The app's FFmpeg decoder failing, VLC failing, and any failure before the tracks are known are
@@ -98,6 +99,9 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
 
         fun log(line: String)
 
+        /** The wait in BUFFERING ran out with enough buffered and no frame: written down for Send logs. */
+        fun pictureHeldUp() = Unit
+
         /** A ladder hop for the playback trace (RL11): the step as taken, or the same step again with its result. */
         fun traceHop(hop: TraceHop) = Unit
 
@@ -143,6 +147,15 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
         val hidden: Boolean,
         /** The picture went to the app's FFmpeg decoder. */
         val software: Boolean,
+        /** False when the player counts no frames (iOS's engines), so a still count says nothing. */
+        val framesCounted: Boolean = true,
+        /**
+         * BUFFERING while asked to play, with a picture track, frames counted and enough already
+         * buffered to start: what holds it is the decoder, not the line.
+         */
+        val waitingForPicture: Boolean = false,
+        /** Everything the video decoder has taken or given: a rise means it is working, however slowly. */
+        val decoded: Long = 0L,
     )
 
     /** The renderer an error came from: its track type ([C.TRACK_TYPE_VIDEO], [C.TRACK_TYPE_AUDIO]) and whether it is FFmpeg's. */
@@ -172,6 +185,20 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
     private val firstFrameWatch = FirstFrameWatch()
     private val frozenWatch = FrozenOutputWatch()
     private var pictureSeen = false
+
+    /** A picture was drawn at some point in this video, on whatever path. */
+    private var everSeen = false
+
+    /** The wait for a frame after a seek on a video whose picture was seen; armed by [seeked]. */
+    private val seekWatch = FirstFrameWatch()
+    private var seekArmed = false
+
+    /** What the player last said: playing, and buffering while asked to play. */
+    private var playing = false
+    private var waiting = false
+
+    /** The last [RemedyEvidence.NoFirstFrame] came from time held up in BUFFERING, where nothing played. */
+    private var heldUpEvidence = false
     private var cleanMs = 0L
 
     /** The picture played clean on a path that changed the sound while no sound played: not one to learn. */
@@ -218,6 +245,9 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
         codecErrors = 0
         viewerStepTaken = false
         pendingHop = null
+        everSeen = false
+        playing = false
+        waiting = false
         rearm()
     }
 
@@ -277,7 +307,7 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
                 }
             }
             // Playing already when the tracks came: the tick starts now, not at the next play.
-            host.sample()?.playing == true -> startTicking()
+            waiting || host.sample()?.playing == true -> startTicking()
         }
     }
 
@@ -290,6 +320,8 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
     fun firstFrame() {
         ladder?.firstFrame()
         firstFrameWatch.firstFrame()
+        seekArmed = false
+        everSeen = true
         if (!pictureSeen) {
             pictureSeen = true
             frozenWatch.arm()
@@ -300,17 +332,29 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
 
     /** `onIsPlayingChanged`: the tick runs only while it plays. */
     fun playingChanged(playing: Boolean) {
-        if (playing) startTicking() else stopTicking()
+        this.playing = playing
+        if (playing) startTicking() else if (!waiting) stopTicking()
+    }
+
+    /** BUFFERING while asked to play, or not: the watches look for a decoder that gives no frame. */
+    fun waitingChanged(waiting: Boolean) {
+        val was = this.waiting
+        this.waiting = waiting
+        if (waiting) startTicking() else if (was && !playing) stopTicking()
     }
 
     /** A seek asked by the viewer: the watches allow for it. */
     fun seeked() {
         firstFrameWatch.seeked()
         frozenWatch.seeked()
+        if (pictureSeen) {
+            seekWatch.arm(afterSeek = true)
+            seekArmed = true
+        }
         lastCleanMs = -1L
         // A decoder that stalls does so after a seek most often: the frozen watch looks again for a while.
         seekWatchUntilMs = clock.now() + SEEK_WATCH_MS
-        if (host.sample()?.playing == true) startTicking()
+        if (waiting || host.sample()?.playing == true) startTicking()
     }
 
     /**
@@ -481,7 +525,7 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
      */
     private fun wanted(): Boolean {
         if (!active || exhausted || ladder == null) return false
-        if (!firstFrameWatch.done) return true
+        if (!firstFrameWatch.done || (seekArmed && !seekWatch.done)) return true
         return !frozenWatch.fired && (!proven || clock.now() < seekWatchUntilMs)
     }
 
@@ -491,18 +535,29 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
         if (!wanted()) return
         val s = host.sample() ?: return
         val now = s.nowMs
-        if (firstFrameWatch.sample(now, s.ready, s.audioPlaying, s.buffering, false, s.software, s.hidden, !s.pictureExpected)) {
+        // A frame after a seek was drawn, or the player got on without one.
+        if (s.ready) seekArmed = false
+        val blind = firstFrameWatch.sample(
+            now, s.ready, s.audioPlaying, s.buffering, false, s.software, s.hidden, !s.pictureExpected && !s.hidden, s.waitingForPicture, s.decoded,
+        )
+        val stuck = seekArmed && seekWatch.sample(
+            now, ready = false, audioPlaying = false, buffering = s.buffering, hidden = s.hidden,
+            coverArt = !s.pictureExpected && !s.hidden, heldUp = s.waitingForPicture, decoded = s.decoded,
+        )
+        if (blind || stuck) {
+            heldUpEvidence = s.waitingForPicture
+            if (heldUpEvidence) host.pictureHeldUp()
             if (perform(l.onEvidence(RemedyEvidence.NoFirstFrame, facts(l.path.excluded), clock.now()), RemedyEvidence.NoFirstFrame, null)) return
         }
         val steady = s.playing && s.ready && !s.buffering && !s.hidden && s.pictureExpected
-        if (pictureSeen && frozenWatch.sample(now, s.positionMs, steady, s.rendered, s.dropped, s.skipped, s.speed)) {
+        if (pictureSeen && frozenWatch.sample(now, s.positionMs, steady && s.framesCounted, s.rendered, s.dropped, s.skipped, s.speed)) {
             if (perform(l.onEvidence(RemedyEvidence.Frozen, facts(l.path.excluded), clock.now()), RemedyEvidence.Frozen, null)) return
         }
         // A path that changed the sound is not learned while no sound plays (a track it left unsupported).
         if (steady && !s.audioPlaying && l.path.soundChanged()) silentWhileClean = true
         countClean(l, steady, now)
         // The picture off on purpose (background audio): nothing to watch until it is back ([firstFrame]).
-        if (s.playing && !s.hidden) startTicking()
+        if ((s.playing || waiting) && !s.hidden) startTicking()
     }
 
     /** Clean playing time on this path since its first frame; at [RemedyLadder.WORKED_MS] the class learns it. */
@@ -674,7 +729,15 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
         host.log("Remedy: no step left for ${evidence.name} after ${l.hops.size} hops, class $k")
         // The viewer's press never opens the sheet: the video was playing, see [viewerReported].
         if (error != null || evidence.fromViewer) return
-        host.sheet(if (evidence == RemedyEvidence.NoFirstFrame) L.playerRemedyNoPicture else L.playerRemedyPictureStopped)
+        host.sheet(
+            when {
+                // After a picture was drawn the format is not what this device cannot play.
+                evidence != RemedyEvidence.NoFirstFrame || (heldUpEvidence && everSeen) -> L.playerRemedyPictureStopped
+                // "Only the sound" would be wrong where nothing played.
+                heldUpEvidence -> L.playerErrorFormat
+                else -> L.playerRemedyNoPicture
+            },
+        )
     }
 
     private fun offerText(remedy: Remedy): String = when (remedy) {
@@ -691,6 +754,7 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
         stopTicking()
         firstFrameWatch.arm()
         frozenWatch.arm()
+        seekArmed = false
         pictureSeen = false
         cleanMs = 0L
         silentWhileClean = false

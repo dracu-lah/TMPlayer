@@ -78,6 +78,9 @@ class AheadFirstLoadControl(
         moreUs = us.coerceAtLeast(0L)
     }
 
+    /** The most a start may wait for now: with this much ahead, what holds a start is not the line. */
+    val mostWaitedUs: Long get() = maxOf(REBUFFER_MS * 1000L, targetUs, moreUs)
+
     fun rebufferTarget(us: Long) {
         targetUs = us.coerceAtLeast(0L)
     }
