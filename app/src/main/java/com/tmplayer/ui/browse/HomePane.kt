@@ -1113,16 +1113,27 @@ internal fun HomePane(
                                         // The show's name, then which episode: the file name would say the
                                         // same less readably. Under it Telegram's facts, as on every other
                                         // row; the New badge on the art says it is new.
+                                        // A television cuts a long title at its end, so there the code
+                                        // leads the line of facts instead, where nothing cuts it.
+                                        val codeBelow = !touch && episode.show.isNotBlank()
                                         MediaCard(
                                             item = item,
                                             watched = null,
                                             onClick = { onPlay(item, chatTitle(item.chatId)) },
                                             onLongClick = { onHoldMedia(item, chatTitle(item.chatId)) },
                                             dense = touch,
-                                            title = if (episode.show.isBlank()) episode.code else "${episode.show}  ·  ${episode.code}",
+                                            title = when {
+                                                episode.show.isBlank() -> episode.code
+                                                codeBelow -> episode.show
+                                                else -> "${episode.show}  ·  ${episode.code}"
+                                            },
                                             badge = { NewBadge(compact = touch) },
                                             needsInternet = offlineHome.needsInternet(item),
-                                            meta = { ink -> CaptionLine(telegramFacts(chat, item), ink) },
+                                            meta = { ink ->
+                                                val facts = telegramFacts(chat, item)
+                                                val line = if (codeBelow) listOf(episode.code, facts).filter { it.isNotEmpty() }.joinToString(DOT_SEPARATOR) else facts
+                                                CaptionLine(line, ink)
+                                            },
                                             modifier = Modifier.width(wideWidth(touch))
                                                 .then(if (isFirst && episode === row.episodes.first()) Modifier.focusRequester(first) else Modifier),
                                         )
