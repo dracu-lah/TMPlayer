@@ -198,6 +198,8 @@ data class PlaybackStatus(
     /** With [error]: the failed format in one plain line, and the block "Copy details" adds ([MpvFormats]); empty when no format was known. */
     val failedFormat: String = "",
     val failedDetails: String = "",
+    /** The video plays with sound only, because its picture's codec has no decoder here. */
+    val noPicture: Boolean = false,
     val videoWidth: Int = 0,
     val videoHeight: Int = 0,
     val volume: Int = 100,

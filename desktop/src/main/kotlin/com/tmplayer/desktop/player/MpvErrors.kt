@@ -28,11 +28,12 @@ object MpvErrors {
 
     /**
      * What the player's error sheet says for a failure whose text is [message] and whose kind is
-     * [kind] (mediamp's PlaybackErrorCode, as text). Never empty, never throws.
+     * [kind] (mediamp's PlaybackErrorCode, as text). [codecKnown]: mpv named a codec it has no
+     * decoder for, so "nothing to play" is said as an unsupported format. Never empty, never throws.
      */
-    fun describe(message: String?, kind: String?): String {
+    fun describe(message: String?, kind: String?, codecKnown: Boolean = false): String {
         val code = codeIn(message)
-        val plain = code?.let(::plainFor)
+        val plain = code?.let { plainFor(if (codecKnown && it == NOTHING_TO_PLAY) UNSUPPORTED else it) }
         return when {
             plain != null -> "$plain\n(mpv_error=$code)"
             !message.isNullOrBlank() -> message

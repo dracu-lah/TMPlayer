@@ -3139,6 +3139,10 @@ private fun PlayerSession.Opening() {
 @Composable
 @NonRestartableComposable
 private fun PlayerSession.Ending() {
+    LaunchedEffect(status.noPicture) {
+        if (status.noPicture) showFlash(Flash.Kind.Text, L.playerRemedyNoPicture)
+    }
+
     // The end: the next episode after a countdown, or the last frame with a way to watch again.
     LaunchedEffect(status.ended) {
         if (!status.ended || phase != Phase.Playing) return@LaunchedEffect
