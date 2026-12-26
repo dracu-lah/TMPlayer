@@ -669,7 +669,7 @@ internal fun HomeRowsView(
                                 is HomeRow.Recent -> if (row.noneChosen) {
                                     com.tmplayer.ui.browse.HomeNoneChosenCard(start = side, end = side)
                                 } else {
-                                    ShelfStrips(state, side, sizes, row.entries, { titles[it].orEmpty() }) { openSeries = it }
+                                    ShelfStrips(state, side, sizes, row.entries, { titles[it].orEmpty() }, ordered = true) { openSeries = it }
                                 }
                             }
                             // "Keep my place on all my devices?" (FQ12), right under Continue watching.
@@ -814,7 +814,7 @@ private fun RowPage(
                         sizes.card cards row.episodes.map { episode -> "n-${episode.item.id}" to @Composable { NewEpisodeCell(state, episode, titles) } },
                     )
                     is HomeRow.Chat -> shelfSections(state, sizes, fedEntries ?: (row.entries + moreEntries), { row.title }, onOpenSeries)
-                    is HomeRow.Recent -> shelfSections(state, sizes, fedEntries ?: row.entries, { titles[it].orEmpty() }, onOpenSeries)
+                    is HomeRow.Recent -> shelfSections(state, sizes, fedEntries ?: row.entries, { titles[it].orEmpty() }, onOpenSeries, ordered = true)
                     is HomeRow.FolderVideos -> shelfSections(state, sizes, fedEntries ?: row.entries, { titles[it].orEmpty() }, onOpenSeries)
                     is HomeRow.Unwatched -> shelfSections(state, sizes, row.entries, { titles[it].orEmpty() }, onOpenSeries)
                     // No See all: every channel is in the row itself.
@@ -880,12 +880,25 @@ private fun shelfSections(
     entries: List<ShelfEntry>,
     chatTitle: (Long) -> String,
     onOpenSeries: (Series) -> Unit,
+    ordered: Boolean = false,
 ): List<CardSection> {
     val (posters, videos) = entries.distinctBy { it.key }.partition(SeriesShelf::isPoster)
+    val order = orderOf(entries, ordered)
     return listOf(
-        CardSection(sizes.poster, posters.map { entry -> entry.key to @Composable { ShelfCell(state, entry, true, chatTitle, onOpenSeries) } }, poster = true),
-        sizes.card cards videos.map { entry -> entry.key to @Composable { ShelfCell(state, entry, false, chatTitle, onOpenSeries) } },
+        CardSection(sizes.poster, posters.map { entry -> entry.key to @Composable { Ordered(entry, order) { ShelfCell(state, entry, true, chatTitle, onOpenSeries) } } }, poster = true),
+        sizes.card cards videos.map { entry -> entry.key to @Composable { Ordered(entry, order) { ShelfCell(state, entry, false, chatTitle, onOpenSeries) } } },
     ).filter { it.cells.isNotEmpty() }
+}
+
+/** The videos of a row whose own order the player steps through (GitHub 72): Recently added. */
+private fun orderOf(entries: List<ShelfEntry>, ordered: Boolean): List<com.tmplayer.data.MediaItem> =
+    if (ordered) entries.filterIsInstance<ShelfEntry.File>().map { it.item } else emptyList()
+
+@Composable
+private fun Ordered(entry: ShelfEntry, order: List<com.tmplayer.data.MediaItem>, card: @Composable () -> Unit) {
+    val item = (entry as? ShelfEntry.File)?.item
+    if (item == null || order.isEmpty()) return card()
+    Box(Modifier.armsSourceOrder(item) { order }, propagateMinConstraints = true) { card() }
 }
 
 /** The list key of a carousel Edit Home moved below some rows. */
@@ -1231,11 +1244,13 @@ private fun ShelfStrips(
     sizes: CardSizes,
     entries: List<ShelfEntry>,
     chatTitle: (Long) -> String,
+    ordered: Boolean = false,
     onOpenSeries: (Series) -> Unit,
 ) {
     val (posters, videos) = remember(entries) { entries.partition(SeriesShelf::isPoster) }
-    if (posters.isNotEmpty()) Strip(side) { shelf(state, posters, sizes.poster, poster = true, chatTitle, onOpenSeries) }
-    if (videos.isNotEmpty()) Strip(side) { shelf(state, videos, sizes.card, poster = false, chatTitle, onOpenSeries) }
+    val order = remember(entries, ordered) { orderOf(entries, ordered) }
+    if (posters.isNotEmpty()) Strip(side) { shelf(state, posters, sizes.poster, poster = true, chatTitle, order, onOpenSeries) }
+    if (videos.isNotEmpty()) Strip(side) { shelf(state, videos, sizes.card, poster = false, chatTitle, order, onOpenSeries) }
 }
 
 private fun LazyListScope.shelf(
@@ -1244,11 +1259,12 @@ private fun LazyListScope.shelf(
     width: Dp,
     poster: Boolean,
     chatTitle: (Long) -> String,
+    order: List<com.tmplayer.data.MediaItem>,
     onOpenSeries: (Series) -> Unit,
 ) {
     items(entries, key = { it.key }, contentType = { if (poster) "poster-${it::class.simpleName}" else it::class }) { entry ->
         // A film's first bytes asked for while the pointer rests on its card (a show opens its page).
-        Box(Modifier.width(width).warmUpOnIntent((entry as? ShelfEntry.File)?.item)) { ShelfCell(state, entry, poster, chatTitle, onOpenSeries) }
+        Box(Modifier.width(width).warmUpOnIntent((entry as? ShelfEntry.File)?.item)) { Ordered(entry, order) { ShelfCell(state, entry, poster, chatTitle, onOpenSeries) } }
     }
 }
 

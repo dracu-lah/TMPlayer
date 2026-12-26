@@ -1149,7 +1149,7 @@ internal fun HomePane(
                                         val _ = runCatching { tilesFocus.requestFocus() }
                                         returnTo = null
                                     }
-                                    ShelfRows(row.entries, watch, touch, isFirst, first, chatTitle, onPlay, onHoldMedia, start, end, rowTiles, seeAllEnd, endClearance = rowEndClearance, tileFocus = ::tileFocus) { opened.open(it) }
+                                    ShelfRows(row.entries, watch, touch, isFirst, first, chatTitle, inOrder(row.entries, onPlay), onHoldMedia, start, end, rowTiles, seeAllEnd, endClearance = rowEndClearance, tileFocus = ::tileFocus) { opened.open(it) }
                                 }
                             }
                             // "Keep my place on all my devices?" (FQ12), right under Continue watching and
@@ -1645,6 +1645,12 @@ private fun LazyListScope.entries(
     }
 }
 
+/** [onPlay] for a row whose own order the player steps through (GitHub 72). */
+private fun inOrder(entries: List<ShelfEntry>, onPlay: (MediaItem, String) -> Unit): (MediaItem, String) -> Unit = { item, title ->
+    com.tmplayer.data.SourceOrder.arm(item, entries.filterIsInstance<ShelfEntry.File>().map { it.item })
+    onPlay(item, title)
+}
+
 /**
  * Recently added's See all on a phone and a television: the row's tiles as a grid, read on
  * through Home's chats as it nears its end ([com.tmplayer.ui.browse.RowFeed], the same reading
@@ -1771,7 +1777,7 @@ private fun RowSeeAll(
                 ) { index ->
                     val entry = entries[index]
                     val focus = if (index == 0) Modifier.focusRequester(firstTile) else Modifier
-                    ShelfTile(entry, poster, watch, touch, chatTitle, onPlay, onHold, onOpenSeries, Modifier.fillMaxWidth().then(focus))
+                    ShelfTile(entry, poster, watch, touch, chatTitle, inOrder(entries, onPlay), onHold, onOpenSeries, Modifier.fillMaxWidth().then(focus))
                 }
                 if (fed != null && (fed.loading || fed.failure != null)) {
                     item(key = "more-foot", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }, contentType = "more-foot") {

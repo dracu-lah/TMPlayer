@@ -335,10 +335,19 @@ object SameTitle {
         return out.filterNotNull().map { if (it is ShelfEntry.File) ShelfEntry.File(merged.dated(it.item)) else it }
     }
 
-    /** Two seasons of one show told apart by their names ([Series.titleSeason]) are two cards, though one online match covers both. */
-    private fun otherSeason(key: String, held: ShelfEntry?, entry: ShelfEntry): Boolean =
-        key.startsWith("online:") && held is ShelfEntry.Show && entry is ShelfEntry.Show &&
-            held.series.titleSeason != entry.series.titleSeason
+    /**
+     * Two seasons of one show told apart by their names ([Series.titleSeason]) are two cards, though
+     * one online match covers both. A card whose files or packs say that same season is one with it.
+     */
+    private fun otherSeason(key: String, held: ShelfEntry?, entry: ShelfEntry): Boolean {
+        if (!key.startsWith("online:") || held !is ShelfEntry.Show || entry !is ShelfEntry.Show) return false
+        val a = held.series
+        val b = entry.series
+        if (a.titleSeason == b.titleSeason) return false
+        if (a.titleSeason != null && b.titleSeason != null) return true
+        val (season, other) = a.titleSeason?.let { it to b } ?: (b.titleSeason!! to a)
+        return other.seasons.none { it.number == season } && other.packs.none { season in it.season..(it.seasonEnd ?: it.season) }
+    }
 
     /**
      * Whether an entry may fold into the one holding [key]. A spelling twin ("film~") folds only into

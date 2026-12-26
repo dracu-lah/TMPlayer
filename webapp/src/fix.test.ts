@@ -1,7 +1,7 @@
 // "Fix this video" on the web: what Save writes, the stored match as the apps read it, garbage.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { AUTO, canReport, changes, matchOf, planOf, sameMatch, type Match } from './fix.ts'
+import { AUTO, canReport, captionChoice, changes, matchOf, planOf, sameMatch, type Match } from './fix.ts'
 import { decodeMatch, NO_MATCH, type Pick } from './pick.ts'
 
 const film = { id: 123, kind: 'film' as const }
@@ -66,4 +66,14 @@ test('the report can only carry a title of the viewer\'s own, never the file\'s 
     assert.equal(canReport('   ', 'Night Train (2019)'), false)
     assert.equal(canReport('Night Train (2020)', 'Night Train (2019)'), true)
     assert.equal(canReport('Anything', ''), true)
+})
+
+test('"Use the caption" is offered only for a caption with a title the field does not already hold', () => {
+    assert.equal(captionChoice('Dusk Road', 'Dusk.Road.2024.mkv'), 'Dusk Road')
+    for (const none of ['', '   ', null, undefined]) assert.equal(captionChoice(none, 'Night Train'), null)
+    assert.equal(captionChoice('Dusk Road', 'Dusk Road'), null)
+    assert.equal(captionChoice('Dusk Road', '  Dusk Road '), null)
+    // Picked, it saves like a typed name.
+    assert.deepEqual(planOf('Dusk Road', 'Night Train', 'Night Train', undefined, AUTO, AUTO), { rename: 'save', match: null })
+    assert.deepEqual(planOf('Night Train', 'My Train', 'Night Train', 'My Train', AUTO, AUTO), { rename: 'reset', match: null })
 })

@@ -161,6 +161,20 @@ object SessionFacts {
 
     private const val MAX_CAUSE_HOPS = 8
 
+    /**
+     * A decoder that held the player in BUFFERING with no first frame: its name, the picture, and as
+     * `dec.held` what went in, what came out and how much was buffered. No title.
+     */
+    @UnstableApi
+    fun heldUp(player: ExoPlayer?, decoderName: String?): Map<String, String> = buildMap {
+        decoderName?.let { put("dec.name", it) }
+        putAll(format(player?.videoFormat, null))
+        val c = player?.videoDecoderCounters?.also { it.ensureUpdated() }
+        val ahead = player?.let { it.bufferedPosition - it.currentPosition } ?: 0L
+        val out = c?.let { it.renderedOutputBufferCount + it.droppedBufferCount + it.skippedOutputBufferCount } ?: 0
+        put("dec.held", "in ${c?.queuedInputBufferCount ?: 0} out $out bufferMs $ahead")
+    }
+
     /** The ladder: its class, the remedies taken, the paths visited and the hops so far. */
     fun ladder(classKey: String?, taken: List<Remedy>, visited: Int, hops: Int): Map<String, String> = buildMap {
         classKey?.let { put("class", it) }

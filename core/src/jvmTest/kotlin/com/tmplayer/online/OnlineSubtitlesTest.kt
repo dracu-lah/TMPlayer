@@ -125,6 +125,27 @@ class OnlineSubtitlesTest {
     }
 
     @Test
+    fun `for one video the languages from Settings come before the remembered one`() {
+        assertEquals(listOf("ar", "en"), OnlineSubtitles.languagesForVideo(listOf("ar"), "en"))
+        assertEquals(listOf("fr", "en"), OnlineSubtitles.languagesForVideo(emptyList(), "fr"))
+        assertEquals(listOf("ar", "en"), OnlineSubtitles.languagesForVideo(listOf("ar"), null))
+        for (garbage in listOf("und", "", "zzzz")) {
+            assertEquals(listOf("ar", "en"), OnlineSubtitles.languagesForVideo(listOf("ar"), garbage))
+        }
+    }
+
+    @Test
+    fun `an English track remembered from the file does not end the search for Arabic`() = runBlocking {
+        val o = online()
+        http.on("moviehash=", page(hit(1, "en", hash = true)))
+        http.on("query=", page(hit(2, "ar"), hit(3, "en")))
+        val result = o.search(episode.copy(languages = OnlineSubtitles.languagesForVideo(listOf("ar"), "en")))
+
+        assertEquals(2, http.requests.size)
+        assertTrue("2" in result.hits.map { it.id })
+    }
+
+    @Test
     fun `a hash hit in the first wanted language still settles with one call`() = runBlocking {
         val o = online()
         http.on("moviehash=", page(hit(1, "ar", hash = true), hit(2, "en")))

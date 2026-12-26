@@ -19,6 +19,37 @@ class FirstFrameWatchTest {
         sample(s * 1_000L, ready, audio, buffering = buffering, software = software)
     }
 
+    /** Held up in BUFFERING, one sample a second; [decoded] by second. The second it fired at. */
+    private fun FirstFrameWatch.held(fromS: Int, toS: Int, decoded: (Int) -> Long = { 0L }, on: (Int) -> Boolean = { true }): Int? =
+        (fromS..toS).firstOrNull { s ->
+            sample(s * 1_000L, ready = false, audioPlaying = false, buffering = true, heldUp = on(s), decoded = decoded(s))
+        }
+
+    @Test
+    fun heldUpFiresAfterEightSecondsElevenAfterASeek() {
+        assertEquals(8, FirstFrameWatch().apply { arm() }.held(0, 30))
+        assertEquals(11, FirstFrameWatch().apply { arm(afterSeek = true) }.held(0, 30))
+    }
+
+    @Test
+    fun aDecoderAtWorkStartsTheCountAgainUpToTheCap() {
+        assertEquals(20, FirstFrameWatch().apply { arm() }.held(0, 60, decoded = { minOf(it, 12).toLong() }))
+        assertEquals(30, FirstFrameWatch().apply { arm() }.held(0, 60, decoded = { it.toLong() }))
+    }
+
+    @Test
+    fun aGapInHeldUpTimeIsNotCounted() {
+        assertEquals(null, FirstFrameWatch().apply { arm() }.held(0, 60, on = { it % 2 == 0 }))
+        assertEquals(19, FirstFrameWatch().apply { arm() }.held(0, 60, on = { it !in 5..14 }))
+    }
+
+    @Test
+    fun movingBetweenTheTwoRulesStartsAgain() {
+        val watch = FirstFrameWatch().apply { arm() }
+        assertEquals(null, watch.held(0, 6))
+        assertEquals(11, watch.feed(7, 30))
+    }
+
     @Test
     fun noPictureOnHardwareFiresAfterFourSeconds() {
         val watch = FirstFrameWatch().apply { arm() }

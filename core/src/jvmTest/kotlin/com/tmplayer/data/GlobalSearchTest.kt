@@ -36,6 +36,26 @@ class GlobalSearchTest {
 
     private fun q(text: String) = GlobalSearch.parse(text, maxYear = 2026)
 
+    @Test
+    fun `parts of three versions under one cut name arrive over small pages, in any order`() {
+        val name = "Harbour.Notes.2019.2160p.WEB-DL.HEVC.HDR10.Hindi.English.DDP5.1.Atmos".take(56) + ".zip"
+        var id = 0L
+        val versions = listOf(listOf(2_000L, 300L), listOf(2_000L, 400L), listOf(2_000L, 2_000L, 500L)).map { sizes ->
+            sizes.mapIndexed { n, size -> video(1, ++id, "$name.%03d".format(n + 1), size = size * SizeFilter.MB, duration = 0) }
+        }
+        val all = versions.flatten()
+        val wanted = versions.map { version -> version.map { it.id }.toSet() }.toSet()
+        var first: Any? = null
+        for (seed in 1..40) {
+            var groups = emptyList<ResultGroup>()
+            all.shuffled(kotlin.random.Random(seed)).chunked(2).forEach { groups = GlobalSearch.merge(groups, it, q("harbour")) }
+            assertEquals("seed $seed", wanted, groups.flatMap { it.copies }.map { copy -> copy.pieces.map { it.id }.toSet() }.toSet())
+            val cards = groups.map { card -> card.copies.map { it.id }.toSet() }.toSet()
+            assertEquals("seed $seed", first ?: cards, cards)
+            first = cards
+        }
+    }
+
     // ---- reading the query ----------------------------------------------------------------
 
     @Test

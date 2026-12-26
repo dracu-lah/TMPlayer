@@ -102,6 +102,8 @@ private fun Tile(service: Service, modifier: Modifier, size: Dp) {
                 NameInitial.of(service.label) ?: service.label.take(1),
                 color = NameArt.onLetter,
                 fontSize = letter,
+                // The inherited line height grows with the font scale and would not fit the tile.
+                lineHeight = letter,
                 fontWeight = FontWeight.Bold,
             )
         }
