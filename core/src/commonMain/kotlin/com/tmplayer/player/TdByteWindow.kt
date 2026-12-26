@@ -8,6 +8,7 @@ import com.tmplayer.data.LocalFileAvailability
 import com.tmplayer.data.LocalFilePolicy
 import com.tmplayer.data.OfflineDownloads
 import com.tmplayer.data.OwnedSessions
+import com.tmplayer.data.Priorities
 import com.tmplayer.data.StreamPulse
 import com.tmplayer.data.errorMessage
 import com.tmplayer.data.isCurrent
@@ -292,7 +293,7 @@ class TdByteWindow internal constructor(
             downloading = file.local.isDownloadingActive
             val grew = file.local.downloadedSize > downloadedTotal || file.local.downloadedPrefixSize > lastPrefix
             lastPrefix = file.local.downloadedPrefixSize
-            if (grew) StreamPulse.note(System.currentTimeMillis(), owner)
+            if (grew) StreamPulse.notePlayed(System.currentTimeMillis(), owner)
             downloadedTotal = file.local.downloadedSize
             synchronized(this) {
                 if (usablePath != localPath) {
@@ -347,6 +348,21 @@ class TdByteWindow internal constructor(
             keptMain = Window.EMPTY
             completed = false
             if (fileId > 0) StreamWarmup.release(fileId)
+            giveBackPriority()
+        }
+
+        /**
+         * A file watched while it downloads keeps the player's priority in TDLib: the download's
+         * own ask stands where the player asked the same range. Once no player has the file, it is
+         * asked again as the download asks it.
+         */
+        private fun giveBackPriority() {
+            if (!isFetching(fileId) || isStreaming(fileId) || !OwnedSessions.mayAct(owner)) return
+            val _ = priorityScope.launch {
+                if (!isFetching(fileId) || OfflineDownloads.hasPlayer(fileId)) return@launch
+                val result = calls.downloadFile(fileId, Priorities.DOWNLOAD, 0, 0, false)
+                result.errorMessage?.let { Logger.i(TAG, "File $fileId: the download's priority was not put back: $it") }
+            }
         }
     }
 
@@ -1364,6 +1380,12 @@ class TdByteWindow internal constructor(
         const val STALL_TIMEOUT_MS = 60_000L
         private const val LINK_QUIET_MS = 2_000L
 
+        /** Outlives the session that is closing. */
+        private val priorityScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + JobFailures.handler("TdByteWindow"))
+
+        /** Test hook for [OfflineDownloads.isFetching]. */
+        @Volatile internal var isFetching: (Int) -> Boolean = OfflineDownloads::isFetching
+
         /** Off: a jump never drops the running download, and byte 0 is only ever asked from 0. */
         @Volatile var leaveTheStart = true
 
@@ -1372,7 +1394,7 @@ class TdByteWindow internal constructor(
         @Volatile internal var pollIntervalMs: Long = POLL_INTERVAL_MS
         @Volatile internal var stallTimeoutMs: Long = STALL_TIMEOUT_MS
 
-        private const val PLAYBACK_PRIORITY = com.tmplayer.data.Priorities.PLAYBACK
+        private const val PLAYBACK_PRIORITY = Priorities.PLAYBACK
         private const val POLL_INTERVAL_MS = 1_000L
         private const val TAG = "TdDataSource"
         private const val NUDGE_AFTER_MS = 3_000L

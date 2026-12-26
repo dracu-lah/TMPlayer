@@ -4,10 +4,13 @@ import dev.g000sha256.tdl.dto.File as TdFile
 import dev.g000sha256.tdl.dto.LocalFile
 import dev.g000sha256.tdl.dto.RemoteFile
 import dev.g000sha256.tdl.dto.UpdateFile
+import com.tmplayer.data.OfflineDownloads
+import com.tmplayer.data.Priorities
 import java.io.File
 import java.io.RandomAccessFile
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.runBlocking
@@ -27,6 +30,8 @@ class TdByteWindowJumpTest {
         TdByteWindow.clockNs = System::nanoTime
         TdByteWindow.pollIntervalMs = 1_000
         TdByteWindow.leaveTheStart = true
+        TdByteWindow.warmGraceMs = TdByteWindow.WARM_CLOSE_GRACE_MS
+        TdByteWindow.isFetching = OfflineDownloads::isFetching
         disk.delete()
     }
 
@@ -39,6 +44,7 @@ class TdByteWindowJumpTest {
         private var active = false
         private var cdn = false
         private var held = 0L
+        @Volatile var priority = 0
 
         override suspend fun getFile(fileId: Int): TdCallResult<TdFile> {
             if (cdn) held += 1L shl 20
@@ -54,6 +60,7 @@ class TdByteWindowJumpTest {
             if (offset == this.offset) prefix else 0L
 
         override suspend fun downloadFile(fileId: Int, priority: Int, offset: Long, limit: Long, synchronous: Boolean): TdCallResult<TdFile> {
+            this.priority = priority
             calls += "ask $offset"
             this.offset = offset
             active = true
@@ -114,6 +121,22 @@ class TdByteWindowJumpTest {
         window.requestUnlessOnDisk(far)
         assertEquals(listOf("ask 0", "ask $far"), td.calls.toList())
         window.close()
+    }
+
+    @Test
+    fun `the last player of a downloading file puts the download's priority back`() = runBlocking {
+        TdByteWindow.warmGraceMs = 0
+        TdByteWindow.isFetching = { it == 80 }
+        val td = CdnTd(disk.path)
+        val first = open(td, 80)
+        val second = TdByteWindow(td, Any()).also { it.watch(80) }
+        first.close()
+        delay(100)
+        assertEquals(emptyList<String>(), td.calls.toList())
+        second.close()
+        withTimeout(5_000) { while (td.calls.isEmpty()) delay(5) }
+        assertEquals(listOf("ask 0"), td.calls.toList())
+        assertEquals(Priorities.DOWNLOAD, td.priority)
     }
 
     private companion object {
