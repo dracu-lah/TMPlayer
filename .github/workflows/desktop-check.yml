@@ -69,6 +69,17 @@ jobs:
         with:
           version: 1.0.1-ci.${{ github.run_number }}
 
+      # The playback matrix, the desktop smoke test: testmedia/expected.tsv's clips, made here, each played in
+      # the real player on a virtual display with a silent sound server, and compared with the table.
+      - name: Playback matrix
+        timeout-minutes: 15
+        run: |
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg xvfb xauth pulseaudio libgl1-mesa-dri
+          pulseaudio --start --exit-idle-time=-1
+          testmedia/make-media.sh matrix "$RUNNER_TEMP/matrix"
+          xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew -q :desktop:runPlayerDev \
+            --args="--expect $PWD/testmedia/expected.tsv --media $RUNNER_TEMP/matrix"
+
       - name: Upload Linux packages
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -246,6 +257,15 @@ jobs:
             }
           }
           Write-Host "Fullscreen round trip: maximized and floating both come back where they were."
+
+      # The playback matrix (see the Linux job), with the ffmpeg the step above installed.
+      - name: Playback matrix
+        shell: bash
+        timeout-minutes: 15
+        run: |
+          media="$(cygpath -m "$RUNNER_TEMP")/matrix"
+          testmedia/make-media.sh matrix "$media"
+          ./gradlew -q :desktop:runPlayerDev --args="--expect $(cygpath -m "$PWD")/testmedia/expected.tsv --media $media"
 
       - name: Upload Windows packages
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -1,0 +1,25 @@
+# What each platform must do with each clip of make-media.sh matrix: "play", or "refuse: why" (say so honestly,
+# never a black screen or a spinner for ever). The desktop run checks the desktop column (--expect);
+# android, web and ios are the requirement, not yet checked by machine. A "desktop gap" is a known fault
+# the run lets pass, as long as the player still says it: take it out once fixed. Tab separated.
+name	width	height	video	audio	desktop	android	web	ios	desktop gap
+h264-aac.mp4	320	180	h264	aac	play	play	play	play
+h264-aac-tail.mp4	320	180	h264	aac	play	play	play	play
+h264-aac.mkv	320	180	h264	aac	play	play	play	play
+h264-aac.ts	320	180	h264	aac	play	play	play	play
+h264-aac.avi	320	180	h264	aac	play	play	play	play
+h264-ac3.mkv	320	180	h264	ac3	play	play	play	play
+h264-eac3.mkv	320	180	h264	eac3	play	play	play	play
+h264-opus.mkv	320	180	h264	opus	play	play	play	play
+h264-dts.mkv	320	180	h264	dts	play	play	play	play
+hevc8-aac.mkv	320	180	hevc	aac	play	play; else say the device cannot	play; else say the browser cannot	play
+hevc10-aac.mkv	320	180	hevc	aac	play	play; else say the device cannot	play; else say the browser cannot	play
+av1-8-opus.mkv	320	180	av1	opus	play	play; else say the device cannot	play; else say the browser cannot	play
+av1-10-opus.mp4	320	180	av1	opus	play	play; else say the device cannot	play; else say the browser cannot	play
+vp9-opus.webm	320	180	vp9	opus	play	play	play; else say the browser cannot	play
+vp8-opus.webm	320	180	vp8	opus	play	play	play; else say the browser cannot	play	bundled libmpv has no VP8 decoder (Linux)
+mpeg4-mp3.avi	320	180	mpeg4	mp3	play	play; else say the device cannot	play	play
+split.mkv.001	320	180	h264	aac	play	play	play	play
+stored.zip	320	180	h264	aac	play	play	play	play
+deflated.zip	0	0	-	-	refuse: compressed archive	refuse: compressed archive	refuse: compressed archive	refuse: compressed archive
+noise.mkv	0	0	-	-	refuse: not a video	refuse: not a video	refuse: not a video	refuse: not a video
