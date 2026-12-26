@@ -45,6 +45,16 @@ export function planOf(field: string, shown: string, fileTitle: string, renamed:
 export const changes = (plan: Plan): boolean => plan.rename !== null || plan.match !== null
 
 /**
+ * The title "Use the caption" puts in the name field, or null when the choice is not offered: `caption`
+ * is what the apps' rule reads in the post (VideoFix.captionTitle, "" for no caption), and a field that
+ * already holds it has nothing to take.
+ */
+export function captionChoice(caption: string | null | undefined, field: string): string | null {
+    const title = cleanTitle(caption ?? '')
+    return title !== null && title !== cleanTitle(field) ? title : null
+}
+
+/**
  * Whether "Tell the developer the right title" can be ticked: the field holds a title of the viewer's
  * own, not the file's reading (the same words say nothing about a wrong reading).
  */

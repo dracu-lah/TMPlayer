@@ -1269,6 +1269,14 @@ export async function playerTitle(tg: TelegramClient, chatId: number, messageId:
     return current ? r.playerTitle(current, showName, renamed, matchTitle, matchYear) : null
 }
 
+/** "Use the caption" for a video ([captionTitle] of the rules); "" when it has none or the message is gone. */
+export async function captionTitle(tg: TelegramClient, chatId: number, messageId: number): Promise<string> {
+    const r = await rules()
+    const s = await stateFor(tg, chatId)
+    const current = s.videos.get(`${chatId}:${messageId}`) ?? (await addMessage(tg, s, messageId))
+    return current ? r.captionTitle(current) : ''
+}
+
 export async function watchInfo(tg: TelegramClient, chatId: number, messageId: number, view: ChatView): Promise<WatchInfo | null> {
     const r = await rules()
     rulesNow = r
