@@ -161,6 +161,9 @@ for (const c of CASES) {
 }
 
 test('a page of the panel replaces the one before where it is; opened again at once, the panel slides in', async ({ page }) => {
+    // Room for WebKit on a slow machine, as the turn-round cases above have: starting the video alone has taken 23 s
+    // there, and all of it is needed before the panel can open. A panel that never goes still fails, only later.
+    test.setTimeout(120_000)
     await play(page, false)
     const panel = page.locator('.pc-panel')
     await page.locator('[data-shot="more"]').click()
