@@ -35,6 +35,13 @@ class HomeMyChannelsTest {
     }
 
     @Test
+    fun aStarredGroupIsListedToo_anUnstarredOneIsNot() {
+        val chats = listOf(chat(1), chat(2, ChatKind.Group), chat(3, ChatKind.Group))
+        val shown = HomeRows.myChannels(chats, added = null, allowed = null, starred = setOf(1, 2))
+        assertEquals(listOf(1L, 2L), shown.map { it.id })
+    }
+
+    @Test
     fun viewersOrderAndLeftOut_newChannelsShow() {
         val layout = HomeLayout.of(null, null, null, null, channelOrder = "chat-3,chat-1", channelsOff = "chat-2", channelsName = "  Mine\n ")
         val row = mine(build((1L..4L).map { chat(it) }, layout))!!

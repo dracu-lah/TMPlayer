@@ -137,12 +137,12 @@ export interface ChannelFacts {
 }
 
 /**
- * The channels My channels can show (HomeRows.myChannels): the channels that were added and are not
+ * The channels My channels can show (HomeRows.myChannels): the channels, and the starred groups, that were added and are not
  * archived, an 18+ one only where 18+ is shown unblurred; the ones this account created first, then
  * the one with the newest video known, then the chat list's order.
  */
-export function myChannels<C extends ChannelFacts>(chats: readonly C[], added: (id: number) => boolean, showSensitive: boolean, newest: ReadonlyMap<number, number> = new Map()): C[] {
-    const byId = new Map(chats.filter((c) => c.kind === 'channel' && !c.archived && (showSensitive || !c.sensitive) && added(c.id)).map((c) => [c.id, c]))
+export function myChannels<C extends ChannelFacts>(chats: readonly C[], added: (id: number) => boolean, showSensitive: boolean, newest: ReadonlyMap<number, number> = new Map(), starred: (id: number) => boolean = () => false): C[] {
+    const byId = new Map(chats.filter((c) => (c.kind === 'channel' || (c.kind === 'group' && starred(c.id))) && !c.archived && (showSensitive || !c.sensitive) && added(c.id)).map((c) => [c.id, c]))
     return [...byId.values()].sort((a, b) => Number(!!b.owned) - Number(!!a.owned) || (newest.get(b.id) ?? 0) - (newest.get(a.id) ?? 0)).slice(0, CHANNELS_MAX)
 }
 

@@ -366,8 +366,8 @@ object HomeRows {
     const val FOLDERS_MIN = 2
 
     /**
-     * The channels My channels can show: the channels among [chats] that were added ([added], null
-     * while every chat is), not archived and let through the kids lock ([allowed]). An 18+ channel is
+     * The channels My channels can show: the channels among [chats], and the [starred] groups,
+     * that were added ([added], null while every chat is), not archived and let through the kids lock ([allowed]). An 18+ channel is
      * left out unless [showSensitive] and no kids lock is on. The ones this
      * account created come first, then the one with the newest video known ([newest], by chat id) first, then the chat list's order. Read from what is
      * loaded: nothing is asked of Telegram.
@@ -378,8 +378,9 @@ object HomeRows {
         allowed: Set<Long>?,
         newest: Map<Long, Int> = emptyMap(),
         showSensitive: Boolean = false,
+        starred: Set<Long> = emptySet(),
     ): List<ChatSummary> = chats.asSequence()
-        .filter { it.kind == ChatKind.Channel && !it.isArchived }
+        .filter { (it.kind == ChatKind.Channel || (it.kind == ChatKind.Group && it.id in starred)) && !it.isArchived }
         .filter { it.sensitiveKnown && (!it.isSensitive || (showSensitive && allowed == null)) }
         .filter { AddedChats.shows(added, it.id) && KidsLock.allows(allowed, it.id) }
         .distinctBy { it.id }

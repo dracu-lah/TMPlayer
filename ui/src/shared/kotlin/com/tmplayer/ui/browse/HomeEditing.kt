@@ -439,9 +439,10 @@ fun HomeChannelsSetting(
     val added by com.tmplayer.data.AddedChats.ids.collectAsState()
     val allowed by com.tmplayer.data.ChatGate.allowed.collectAsState()
     val marked = com.tmplayer.ui.components.SensitiveGate.showsChats
+    val starred by settings.favorites.collectAsState(initial = emptySet())
     val seen = HomeChannelOrder.ids
-    val channels = remember(chats, added, allowed, marked, seen) {
-        HomeRows.steadyChannels(HomeRows.myChannels(chats, added, allowed, showSensitive = marked), seen)
+    val channels = remember(chats, added, allowed, marked, seen, starred) {
+        HomeRows.steadyChannels(HomeRows.myChannels(chats, added, allowed, showSensitive = marked, starred = starred), seen)
     }
     if (channels.isEmpty()) return
     var open by remember { mutableStateOf(false) }
