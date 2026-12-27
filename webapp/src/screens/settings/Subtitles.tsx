@@ -1,5 +1,7 @@
-import { createSignal, onMount, Show } from 'solid-js'
-import { t } from '../../i18n'
+import { createResource, createSignal, For, onMount, Show } from 'solid-js'
+import { catalogUrl, language, t } from '../../i18n'
+import { setSetting, settings } from '../../store/settings'
+import { api } from '../../tg/rpc'
 import { msoneOn } from '../../msoneFlag'
 import { Choices } from '../../ui/SettingsParts'
 import { DEFAULT_LOOK, readLook, writeLook, type SubtitleLook } from '../../player/keep'
@@ -16,12 +18,15 @@ const POSITIONS: SubtitleLook['position'][] = ['bottom', 'raised', 'high']
 
 /**
  * Subtitles and audio (WP-60, the apps' page of that name): how subtitles look, the same choices the
- * player's "Subtitle style and timing" holds and the same stored look, and the online subtitles the
- * viewer's own addon gives. The web player has no stored language list, so none is shown here.
+ * player's "Subtitle style and timing" holds and the same stored look, the preferred languages, and the
+ * online subtitles the viewer's own addon gives.
  */
 export function SubtitlesPage() {
     return (
         <>
+            <div class="set-card set-blocks">
+                <TrackLanguageRows />
+            </div>
             <div class="set-card set-blocks">
                 <SubtitleStyle />
             </div>
@@ -34,6 +39,63 @@ export function SubtitlesPage() {
                 <h3 class="set-card-title">{t('online.title')}</h3>
                 <SubmakerBlock />
             </div>
+        </>
+    )
+}
+
+const MODES = ['file', 'off', 'always', 'foreign'] as const
+
+/** When subtitles show, and the two language lists (core's TrackPreferences; the lists' rules run in the worker). */
+function TrackLanguageRows() {
+    const [choices] = createResource(language, (tag) => api.trackLanguageChoices(tag, catalogUrl(tag)))
+    const name = (code: string) => choices()?.find((c) => c.code === code)?.name ?? code
+    const list = (stored: string) => (stored && stored !== 'off' ? stored.split(',') : [])
+    const change = async (key: 'audioLanguage' | 'subtitleLanguage', code: string, remove: boolean) => {
+        const stored = settings()[key]
+        setSetting(key, await api.trackLanguages(stored === 'off' ? '' : stored, code, remove))
+    }
+    const row = (key: 'audioLanguage' | 'subtitleLanguage', id: string, title: string, auto: () => string, off?: string) => (
+        <div class="set-block" id={rowDomId(id)}>
+            <h3 class="set-block-title" id={`${id}-label`}>{title}</h3>
+            <For each={list(settings()[key])}>
+                {(code) => (
+                    <button class="outline-button" style={{ 'align-self': 'start' }} type="button" aria-label={`${t('common.remove')}: ${name(code)}`} onClick={() => void change(key, code, true)}>
+                        {name(code)} ✕
+                    </button>
+                )}
+            </For>
+            <select
+                class="size-select"
+                aria-labelledby={`${id}-label`}
+                onChange={(e) => {
+                    const v = e.currentTarget.value
+                    e.currentTarget.value = ''
+                    if (v === 'auto') setSetting(key, '')
+                    else if (v === 'off') setSetting(key, 'off')
+                    else if (v) void change(key, v, false)
+                }}
+            >
+                <option value="">{settings()[key] === 'off' ? off : list(settings()[key]).length ? t('settings.language') : auto()}</option>
+                <Show when={settings()[key]}>
+                    <option value="auto">{auto()}</option>
+                </Show>
+                <Show when={off && settings()[key] !== 'off'}>
+                    <option value="off">{off}</option>
+                </Show>
+                <For each={choices()?.filter((c) => !list(settings()[key]).includes(c.code))}>{(c) => <option value={c.code}>{c.name}</option>}</For>
+            </select>
+        </div>
+    )
+    return (
+        <>
+            <div class="set-block" id={rowDomId('subtitle_mode')}>
+                <h3 class="set-block-title" id="subtitle-mode-label">{t('settings.subtitle_mode')}</h3>
+                <Choices label="subtitle-mode-label" name="subtitle-mode" options={MODES.map((m) => ({ value: m as string, label: t(`settings.subtitle_mode_${m}`) }))} value={settings().subtitleMode} onPick={(v) => setSetting('subtitleMode', v)} />
+                <p class="muted small">{t(`settings.subtitle_mode_${MODES.find((m) => m === settings().subtitleMode) ?? 'file'}_detail`)}</p>
+            </div>
+            {row('subtitleLanguage', 'subtitle_language', t('settings.subtitle_language'), () => t('settings.subtitle_language_auto'), t('settings.subtitle_language_off'))}
+            {row('audioLanguage', 'audio_language', t('settings.audio_language'), () => t('settings.audio_language_auto'))}
+            <p class="muted small">{t('settings.track_languages_note')}</p>
         </>
     )
 }

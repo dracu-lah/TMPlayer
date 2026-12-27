@@ -28,6 +28,8 @@ import { TitleLogo } from '../ui/TitleLogo'
 import { Rating } from '../ui/Rating'
 import { VersionFooter } from '../ui/VersionFooter'
 import { createFocusMap, resting } from './focus'
+import { leaveApp, TIZEN_KEYS } from './remote'
+import { askConfirm } from '../ui/Confirm'
 import type { HomeRow, Tile } from '../tg/types'
 import { blurredNow } from '../ui/sensitive'
 import './tv.css'
@@ -52,11 +54,17 @@ function samsungKeys() {
     if (!input) return
     try {
         const known = new Set(input.getSupportedKeys().map((k) => k.name))
-        const wanted = ['MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaStop', 'MediaFastForward', 'MediaRewind', 'ColorF0Red', 'ColorF1Green', 'ColorF2Yellow', 'ColorF3Blue']
-        input.registerKeyBatch(wanted.filter((k) => known.has(k)))
+        input.registerKeyBatch(TIZEN_KEYS.filter((k) => known.has(k)))
     } catch (e) {
         console.warn('[tv] media keys not registered', e)
     }
+}
+
+/** Back on Home on a Samsung or LG TV: asks, then leaves. Undefined anywhere else. */
+function leaveQuestion() {
+    const exit = leaveApp(window)
+    if (!exit) return undefined
+    return () => void askConfirm({ title: t('web.leave_title'), message: t('web.leave_message'), confirm: t('web.leave_confirm'), danger: false }).then((yes) => yes && exit())
 }
 
 /** The remote: listens while the TV layout is on, and puts the focus where it belongs after every page change. */
@@ -66,6 +74,7 @@ export function TvKeys() {
     const map = createFocusMap({
         path: () => window.location.pathname + window.location.search,
         go: (to) => navigate(to),
+        leave: leaveQuestion(),
         back: () => back(navigate),
         // Chats narrowed to a folder was opened from Home: Back returns there.
         isSubPage: (p) => !isTop(p.split('?')[0]) || p.startsWith('/chats?folder='),

@@ -262,6 +262,14 @@ object TrackRules {
     }
 
     /**
+     * Which audio track [plan] wants: the first of its languages that one of [languages] is in. Null
+     * when it names none the file has, and the file's own soundtrack stands.
+     */
+    fun pickAudio(plan: TrackPlan, languages: List<String?>): Int? = plan.audioLanguages.firstNotNullOfOrNull { wanted ->
+        languages.indexOfFirst { TrackLanguages.same(it, wanted) }.takeIf { it >= 0 }
+    }
+
+    /**
      * Which subtitle track [plan] wants among [tracks], once the player has listed them and
      * [audioLanguage] is what is playing.
      */

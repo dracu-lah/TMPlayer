@@ -44,6 +44,7 @@ button:focus { outline: none; border-color: #6ea8ff; -webkit-box-shadow: 0 0 0 6
   function closeApp() {
     try {
       if (window.webOS && typeof window.webOS.platformBack === 'function') { window.webOS.platformBack(); return; }
+      if (window.PalmSystem && typeof window.PalmSystem.platformBack === 'function') { window.PalmSystem.platformBack(); return; }
     } catch (e) {}
     try {
       if (window.tizen && tizen.application) { tizen.application.getCurrentApplication().exit(); return; }
@@ -57,6 +58,7 @@ button:focus { outline: none; border-color: #6ea8ff; -webkit-box-shadow: 0 0 0 6
       if (!(window.tizen && tizen.tvinputdevice && tizen.tvinputdevice.registerKeyBatch)) { return; }
       tizen.tvinputdevice.registerKeyBatch([
         'MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaStop', 'MediaFastForward', 'MediaRewind',
+        'MediaTrackPrevious', 'MediaTrackNext', 'ChannelUp', 'ChannelDown', 'Info', 'Caption',
         'ColorF0Red', 'ColorF1Green', 'ColorF2Yellow', 'ColorF3Blue'
       ]);
     } catch (e) {}

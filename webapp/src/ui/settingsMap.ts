@@ -82,6 +82,9 @@ const defs: MapRow[] = [
     { id: 'resume_rewind', page: 'playback', core: true, title: 'settings.resume_rewind' },
     { id: 'preview_pictures', page: 'playback', core: false, title: 'settings.trickplay', details: ['settings.trickplay_on', 'settings.trickplay_off'] },
 
+    { id: 'subtitle_mode', page: 'subtitles', core: true, title: 'settings.subtitle_mode' },
+    { id: 'subtitle_language', page: 'subtitles', core: true, title: 'settings.subtitle_language', details: ['settings.track_languages_note'] },
+    { id: 'audio_language', page: 'subtitles', core: true, title: 'settings.audio_language', details: ['settings.track_languages_note'] },
     { id: 'subtitle_style', page: 'subtitles', core: true, title: 'settings.subtitle_style' },
     { id: 'msone', page: 'subtitles', core: true, title: 'msone.title', shown: (c) => c.msone },
     { id: 'submaker_base', page: 'subtitles', core: true, title: 'submaker.settings_title', details: ['submaker.settings_message'] },

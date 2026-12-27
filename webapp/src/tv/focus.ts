@@ -56,6 +56,8 @@ export interface Host {
     back: () => void
     /** A page outside the bar's four: Back leaves it rather than going to the bar. */
     isSubPage: (path: string) => boolean
+    /** Back on Home with the bar focused: ask to leave the app. Absent where a page cannot (not a Samsung or LG TV). */
+    leave?: () => void
 }
 
 const root = document.documentElement
@@ -580,6 +582,7 @@ export function createFocusMap(host: Host) {
             return true
         }
         if (path !== '/') host.go('/')
+        else host.leave?.()
         return true
     }
 

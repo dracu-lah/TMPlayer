@@ -16,6 +16,7 @@ import { codecName, SeekThrottle, Unplayable, type Engine, type EngineEvents, ty
 import { AV_PKT_FLAG_KEY, debug, phone, readHeader, terminateLibav, toSeconds, type Header, type LibavSound, type Picture } from './libav.ts'
 import { downmix, soundPlanes, yuvPlanes, type Planes } from './libavplanes.ts'
 import { startLibav, type LibAV } from './libavload.ts'
+import { screenAwake } from './wakeLock.ts'
 
 type Frame = LibAVTypes.Frame
 type Packet = LibAVTypes.Packet
@@ -249,6 +250,8 @@ export class CanvasEngine implements Engine {
     private waitTimer: ReturnType<typeof setTimeout> | undefined
     private startClockTimer: ReturnType<typeof setTimeout> | undefined
     private readFailure: { error: unknown } = { error: null }
+    /** Held while the canvas plays (wakeLock.ts). */
+    private readonly screen = screenAwake()
     private readonly seekThrottle = new SeekThrottle((to) => {
         if (this.seekingTo !== null) this.restart(to)
     }, SEEK_SETTLE_MS)
@@ -559,6 +562,7 @@ export class CanvasEngine implements Engine {
     private async play(): Promise<void> {
         if (this.destroyed || !this.paused) return
         this.paused = false
+        this.screen.set(true)
         this.fire('play')
         if (this.ended) {
             this.ended = false
@@ -574,6 +578,7 @@ export class CanvasEngine implements Engine {
     private pause() {
         if (this.destroyed || this.paused) return
         this.paused = true
+        this.screen.set(false)
         this.buffering = false
         this.holdClock()
         this.fire('pause')
@@ -834,6 +839,7 @@ export class CanvasEngine implements Engine {
         if (this.ended) return
         this.ended = true
         this.paused = true
+        this.screen.set(false)
         clearTimeout(this.startClockTimer)
         this.startClockTimer = undefined
         clearTimeout(this.loopTimer)
@@ -1107,6 +1113,7 @@ export class CanvasEngine implements Engine {
     destroy() {
         if (this.destroyed) return
         this.destroyed = true
+        this.screen.close()
         this.gen++
         this.wake()
         clearTimeout(this.waitTimer)

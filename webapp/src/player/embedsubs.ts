@@ -593,6 +593,8 @@ export interface AttachOptions {
     /** Whether the file's own default may be shown: nothing remembered for this video says otherwise. */
     mayShow: () => Promise<boolean>
     delay: () => number
+    /** The track to open with (core's TrackRules), -1 for none; absent, the file's own choice. */
+    choose?: (tracks: SubTrack[]) => Promise<number>
     /** Places and delays the cues just added. */
     place: () => void
 }
@@ -668,7 +670,11 @@ export async function embedSubtitles(file: MediaFile, video: HTMLVideoElement, a
         onChange()
     }
     if (o.kept !== undefined) pick(made.findIndex((m) => m.el.label === o.kept))
-    else void o.mayShow().then((may) => may && pick(ownChoice(info.tracks, o.audio)), () => {})
+    else
+        void o.mayShow().then(
+            async (may) => may && pick(o.choose ? await o.choose(info.tracks) : ownChoice(info.tracks, o.audio)),
+            () => {},
+        )
 
     return {
         picture: info.picture,

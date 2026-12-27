@@ -15,6 +15,7 @@ import { createJobs } from '../submaker-job'
 import * as subpick from '../subpick-use'
 import { SubtitleError } from '../subtitles'
 import type { Ctl, Sheet } from './types'
+import { trackMemory } from '../trackMemory'
 
 export interface SubtitleDeps {
     subs: Accessor<TextTrack[]>
@@ -121,10 +122,12 @@ export function useSubtitles(c: Ctl, d: SubtitleDeps) {
         return id ? { kind: found.kind === 'show' ? 'series' : 'movie', id } : null
     }
 
+    const tracks = trackMemory(c.item)
     const subLabel = (tt: TextTrack, i: number) => tt.label || (tt.language ? tt.language.toUpperCase() : t('player.track_number', { number: i + 1 }))
     const pickSub = (track: TextTrack | null) => {
         for (const tt of d.subs()) tt.mode = tt === track ? 'showing' : 'disabled'
         d.readSubs()
+        tracks.remember(c.audio()?.languageCode, track)
         if (!track) subpick.choseOff(c.item)
         else if (track === onlineTrack) subpick.choseOnline(c.item)
         else subpick.choseOther(c.item)
