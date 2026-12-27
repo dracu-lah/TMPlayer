@@ -143,6 +143,8 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -2823,6 +2825,7 @@ internal fun TvFootStrip(name: () -> String?, hint: () -> String?, modifier: Mod
     val style = tvCardName(MaterialTheme.typography.bodyMedium).copy(textDirection = TextDirection.Content)
     Row(
         modifier
+            .heightIn(max = tvFootHeight())
             .testTag(TV_FOOT_STRIP)
             .clip(RoundedCornerShape(Corner.Small))
             .background(Color.Black.copy(alpha = 0.82f))
@@ -2841,10 +2844,23 @@ internal fun TvFootStrip(name: () -> String?, hint: () -> String?, modifier: Mod
 
 /** The room a television page keeps under its listing for [TvFootStrip] at its two lines, safe area included. */
 @Composable
-internal fun tvFootRoom(): Dp {
-    val line = with(LocalDensity.current) { (MaterialTheme.typography.bodyMedium.fontSize * TV_CARD_NAME_LINE.value).toDp() }
-    return line * 2 + FOOT_PAD * 2 + Tv.FocusClearance + Tv.SafeV
+internal fun tvFootRoom(): Dp = tvFootHeight() + Tv.FocusClearance + Tv.SafeV
+
+/**
+ * [TvFootStrip] at two lines, as this device's fonts draw them: Arabic, Malayalam or Burmese fall
+ * back to faces taller than the style's line. A script taller still is cut at this height.
+ */
+@Composable
+private fun tvFootHeight(): Dp {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val style = tvCardName(MaterialTheme.typography.bodyMedium)
+    return remember(measurer, density, style) {
+        with(density) { measurer.measure(FOOT_SAMPLE, style).size.height.toDp() } + FOOT_PAD * 2
+    }
 }
+
+private const val FOOT_SAMPLE = "\u0d2e\u0d4d\u0d32 \u0627\u0644 \u1019\u103c \u0e1b\u0e39\u0e48 Ag\n\u0d2e\u0d4d\u0d32 \u0627\u0644 \u1019\u103c \u0e1b\u0e39\u0e48 Ag"
 
 internal const val TV_FOOT_STRIP = "tv-foot-strip"
 private val FOOT_PAD = 6.dp

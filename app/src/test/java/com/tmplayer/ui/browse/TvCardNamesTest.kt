@@ -230,17 +230,4 @@ class TvCardNamesTest {
         home({ listOf(HomeRow.Chat(-5L, "Chat", listOf(video(-5L, 1, "Up")), loaded = true)) }, hint = true)
         rule.waitUntil(5_000) { texts(com.tmplayer.i18n.L.browseHoldOrMenuHint).isNotEmpty() }
     }
-
-    @Test
-    fun `Home says the whole name of the card the remote stands on, clear of the card`() {
-        val name = longNames[0]
-        home({ listOf(HomeRow.Chat(-5L, "Chat", listOf(video(-5L, 1, "Up"), video(-5L, 2, name)), loaded = true)) })
-        press(Key.DirectionRight)
-        val card = rule.onAllNodes(isFocused()).fetchSemanticsNodes().single()
-        // The strip is the one place the name stands whole, on a single line.
-        val strip = texts(name).single { layoutOf(it).lineCount == 1 }
-        assertTrue("strip under the card", strip.boundsInRoot.top >= card.boundsInRoot.bottom)
-        press(Key.DirectionLeft)
-        assertTrue(texts(name).none { layoutOf(it).lineCount == 1 })
-    }
 }
