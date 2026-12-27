@@ -270,7 +270,7 @@ export async function readHeader(L: LibAV, file: MediaFile, container: string, d
             index: s.index,
             codec: SOUND_CODECS[n] ?? null,
             internalCodecId: SOUND_NAMES[n] ?? n,
-            languageCode: 'und',
+            languageCode: s.metadata?.language || 'und',
             name: null,
             numberOfChannels: par.channels ?? 0,
             decodable: !!(await L.avcodec_find_decoder(s.codec_id)),

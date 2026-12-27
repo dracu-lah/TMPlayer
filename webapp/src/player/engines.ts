@@ -464,6 +464,17 @@ export function soundForLibav(p: Probe): boolean {
 /** A sound track as the menu shows it: mediabunny's, or one libav.js reads (libav.ts). */
 export type SoundTrack = Pick<InputAudioTrack, 'codec' | 'internalCodecId' | 'languageCode' | 'name' | 'numberOfChannels'>
 
+/** The sound a libav engine opens with: the one picked by hand, else the wanted language's, else its first decodable one. */
+export async function openingSound<T extends SoundTrack & { decodable: boolean }>(
+    engine: { sounds: readonly T[]; setAudio(track: T): Promise<boolean> },
+    hand: number | null,
+    wanted: (sounds: readonly T[]) => Promise<T | null>,
+): Promise<T | null> {
+    const first = engine.sounds.find((s) => s.decodable) ?? null
+    const pick = (hand === null ? null : engine.sounds[hand]) ?? (await wanted(engine.sounds))
+    return pick && pick !== first && (await engine.setAudio(pick)) ? pick : first
+}
+
 export interface EngineEvents {
     onError?: (e: unknown) => void
     /** The engine's `detail` changed (another sound track, converted or copied). */

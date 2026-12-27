@@ -90,6 +90,16 @@ class FramePacingTest {
     }
 
     @Test
+    fun theSpeedOfTheVideoBeingOpenedOutlivesTheLastOnesCounts() {
+        // As the engine opens a video: the new speed is set, then the last video's line is taken.
+        pacing.speed(0.5f)
+        pacing.reset()
+        pacing.timing(24000.0 / 1001, 60.0)
+        repeat(5) { draw(it, 83.4) }
+        assertEquals("shown=4 skipped=0 uneven=0 longest hold=83 ms", pacing.line())
+    }
+
+    @Test
     fun noBufferYetAndAnyGarbageCountNothingOdd() {
         for (value in listOf(0L, -1L, state(1, index = 0xF))) pacing.drawn(value, ++now, true)
         assertEquals("shown=unknown skipped=unknown uneven=unknown longest hold=unknown", pacing.line())

@@ -84,12 +84,11 @@ internal class FramePacing {
         return "shown=$shown skipped=$skipped uneven=$late longest hold=${longestNs / 1_000_000} ms"
     }
 
-    /** A clean start for the next video. */
+    /** A clean start for the next video's counts. The speed stays: it is the player's, set before this runs as a video opens. */
     @Synchronized
     fun reset() {
         cut()
         fps = 0.0
-        speed = 1f
         displayHz = 0.0
         shown = 0
         skipped = 0

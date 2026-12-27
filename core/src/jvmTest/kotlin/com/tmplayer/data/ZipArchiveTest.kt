@@ -207,6 +207,16 @@ class ZipArchiveTest {
         assertNull(ZipArchive.entries(Bytes(liar)))
     }
 
+    @Test
+    fun aHeaderThatNeverCameIsNotBlamedOnTheArchive() = runBlocking {
+        val silent = ArchiveWindows.open(Bytes(payload(4_000), fail = true)) as ArchiveWindows.Opened.Refused
+        assertEquals(com.tmplayer.player.EndFailure.Starved, silent.endFailure)
+        assertEquals(com.tmplayer.i18n.L.playerZipUnreadable, silent.reason)
+        // Bytes that came and make no sense are the archive's own.
+        val garbage = ArchiveWindows.open(Bytes(payload(4_000))) as ArchiveWindows.Opened.Refused
+        assertEquals(com.tmplayer.player.EndFailure.ArchivePacked, garbage.endFailure)
+    }
+
     private fun patch16(archive: ByteArray, at: Int, value: Int) {
         archive[at] = (value and 0xFF).toByte()
         archive[at + 1] = ((value shr 8) and 0xFF).toByte()
