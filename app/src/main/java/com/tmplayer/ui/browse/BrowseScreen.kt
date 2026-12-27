@@ -2350,9 +2350,18 @@ private fun <T : Any> ContinueSection(
     // The remote's hint on a row (WP-14): the tip names Menu and a held OK, at most once a visit.
     val tileHint = rememberTileOptionsHint()
     val hintSlot = remember { com.tmplayer.ui.components.HintSlot() }
+    // A television says the hint at the foot, in room the list leaves free only while the hint is due.
+    val tileStrip = remember { com.tmplayer.ui.components.TileStrip() }
+    val hints = tileHint?.settings?.hintState?.collectAsStateWithLifecycle(initialValue = null)?.value
+    val hintDue = !isTouch() && (
+        tileStrip.hint != null ||
+            com.tmplayer.ui.components.hintAllowed(hints, com.tmplayer.data.HintIds.TILE_OPTIONS, com.tmplayer.ui.components.TILE_OPTIONS_HINT_SHOWS)
+        )
+    val footRoom = if (hintDue) tvFootRoom() else 0.dp
     androidx.compose.runtime.CompositionLocalProvider(
         com.tmplayer.ui.components.LocalTileOptionsHint provides tileHint,
         com.tmplayer.ui.components.LocalHintSlot provides hintSlot,
+        com.tmplayer.ui.components.LocalTileStrip provides tileStrip.takeIf { !isTouch() },
     ) {
     Box(Modifier.fillMaxSize()) {
             // The rows of a chat's list, poster, type and spacing alike: History's list is the same
@@ -2360,7 +2369,7 @@ private fun <T : Any> ContinueSection(
             StepList(listState) {
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.glideJumps(horizontal = false).keepTopInSight(listState, enabled = !isTouch()).pageKeys(listState, pageTiles),
+                    modifier = Modifier.padding(bottom = footRoom).glideJumps(horizontal = false).keepTopInSight(listState, enabled = !isTouch()).pageKeys(listState, pageTiles),
                     verticalArrangement = Arrangement.spacedBy(if (isTouch()) 2.dp else 4.dp),
                     contentPadding = padding,
                 ) {
@@ -2403,6 +2412,13 @@ private fun <T : Any> ContinueSection(
         }
         val scrollLabel: (Any) -> String? = { labels[it] }
         FastScroller(listState, label = scrollLabel)
+        if (!isTouch()) {
+            TvFootStrip(
+                name = { null },
+                hint = { tileStrip.hint },
+                modifier = Modifier.align(Alignment.BottomEnd).padding(start = Tv.SafeH, end = Tv.SafeH, bottom = Tv.SafeV),
+            )
+        }
     }
     }
 

@@ -563,20 +563,6 @@ internal fun HomePane(
         rows.filterIsInstance<HomeRow.Chat>().filterNot { it.loaded }.take(com.tmplayer.ui.browse.HomeViewModel.EAGER_CHATS).forEach(onRowShown)
     }
     val density = LocalDensity.current
-    // The video card the remote stands on, by key and full name, for the strip at the foot.
-    val standing = remember { mutableStateOf<Pair<String, String>?>(null) }
-    fun standsOn(key: String, name: String): Modifier = if (touch) {
-        Modifier
-    } else {
-        Modifier.onFocusChanged { state ->
-            if (state.hasFocus) {
-                standing.value = key to name
-            } else if (standing.value?.first == key) {
-                standing.value = null
-            }
-        }
-    }
-
     // On a phone Home shares a pager with Chats and stays composed beside it: only while most of
     // it is on screen does the carousel move on or the status bar take its colours from it.
     var shown by remember { mutableStateOf(true) }
@@ -717,9 +703,13 @@ internal fun HomePane(
         // The states every tile reads, collected once for Home rather than per tile ([LocalTileShared]).
         val tileShared = com.tmplayer.ui.components.rememberTileShared()
         val hintSlot = remember { com.tmplayer.ui.components.HintSlot() }
+        // The hint and a cut name are said at the foot, in room the list leaves free for them.
+        val tileStrip = remember { com.tmplayer.ui.components.TileStrip() }
+        val footRoom = if (touch) 0.dp else tvFootRoom()
         CompositionLocalProvider(
             com.tmplayer.ui.components.LocalTileOptionsHint provides tileHint,
             com.tmplayer.ui.components.LocalHintSlot provides hintSlot,
+            com.tmplayer.ui.components.LocalTileStrip provides tileStrip.takeIf { !touch },
             LocalOnlineArt provides true,
             com.tmplayer.ui.components.LocalTileShared provides tileShared,
             androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides if (!touch) calm else platformSpec,
@@ -763,7 +753,7 @@ internal fun HomePane(
                     // No keepTopInSight here: with one row it scrolled the page back to the top after `held` had
                     // put the row under the bar, so every Left or Right moved the page up and down (2026-12-21).
                     // The carousel comes back whole by scrollToItem(0) and FEATURED_KEY in `held`.
-                    modifier = Modifier.fillMaxSize().glideJumps(horizontal = false).then(
+                    modifier = Modifier.fillMaxSize().padding(bottom = footRoom).glideJumps(horizontal = false).then(
                         if (touch) {
                             Modifier
                         } else {
@@ -821,7 +811,11 @@ internal fun HomePane(
                         top = if (headerOnArt) 0.dp else if (!touch) Tv.FocusClearance else if (carousel) 0.dp else under + 4.dp,
                         // Under the banner the last row must still come up under the bar, however little
                         // stands below it: the hint is one line, so the list keeps that room itself.
-                        bottom = if (headerOnArt) maxOf(bottom, endRoom) else bottom,
+                        bottom = when {
+                            touch -> if (headerOnArt) maxOf(bottom, endRoom) else bottom
+                            headerOnArt -> maxOf(Tv.FocusClearance, endRoom - footRoom)
+                            else -> Tv.FocusClearance
+                        },
                     ),
                     verticalArrangement = Arrangement.spacedBy(if (touch) ROW_GAP_TOUCH else ROW_GAP_TV),
                 ) {
@@ -988,15 +982,6 @@ internal fun HomePane(
                             Modifier
                         } else {
                             Modifier
-                                .then(
-                                    standsOn(
-                                        "${row.key}-${entry.key}",
-                                        when (entry) {
-                                            is ShelfEntry.File -> entry.item.title
-                                            is ShelfEntry.Show -> entry.series.cover.title
-                                        },
-                                    ),
-                                )
                                 .onFocusChanged { state ->
                                     if (state.hasFocus) {
                                         tileSpot[0] = TileSpot(row.key, rowIndex, entry.key, index)
@@ -1045,8 +1030,7 @@ internal fun HomePane(
                                             needsInternet = offlineHome.offline && !offlineHome.plays(record.chatId, record.messageId),
                                             modifier = Modifier.width(continueWidth(touch))
                                                 .then(if (isFirst && record === row.records.first()) Modifier.focusRequester(first) else Modifier)
-                                                .then(if (record === continueStandIn) Modifier.focusRequester(continueRefocus) else Modifier)
-                                                .then(standsOn("r-$key", item.title)),
+                                                .then(if (record === continueStandIn) Modifier.focusRequester(continueRefocus) else Modifier),
                                             meta = { ink -> CaptionLine(factsLine, ink) },
                                         ) {
                                             ContinueCardArt(record, item, Modifier.fillMaxSize())
@@ -1080,8 +1064,7 @@ internal fun HomePane(
                                             dense = touch,
                                             needsInternet = !record.isShow && offlineHome.offline && !offlineHome.plays(item),
                                             modifier = Modifier.width(wideWidth(touch))
-                                                .then(if (isFirst && record === laterRecords.first()) Modifier.focusRequester(first) else Modifier)
-                                                .then(standsOn("l-${record.id}", item.title)),
+                                                .then(if (isFirst && record === laterRecords.first()) Modifier.focusRequester(first) else Modifier),
                                         )
                                     }
                                 }
@@ -1164,8 +1147,7 @@ internal fun HomePane(
                                                 CaptionLine(line, ink)
                                             },
                                             modifier = Modifier.width(wideWidth(touch))
-                                                .then(if (isFirst && episode === row.episodes.first()) Modifier.focusRequester(first) else Modifier)
-                                                .then(standsOn("n-${item.id}", item.title)),
+                                                .then(if (isFirst && episode === row.episodes.first()) Modifier.focusRequester(first) else Modifier),
                                         )
                                     }
                                 }
@@ -1341,7 +1323,11 @@ internal fun HomePane(
         }
         if (touch && under > 0.dp) HomeStatusGround(overArt, under)
         if (!touch) {
-            StandingStrip({ standing.value?.second }, Modifier.align(Alignment.BottomEnd).padding(end = Tv.SafeH, bottom = Tv.SafeV))
+            TvFootStrip(
+                name = { tileStrip.name },
+                hint = { tileStrip.hint },
+                modifier = Modifier.align(Alignment.BottomEnd).padding(start = Tv.SafeH, end = Tv.SafeH, bottom = Tv.SafeV),
+            )
         }
         ScrollToTop(listState)
         // Home's rows are not in an order a bubble could name, so the handle carries no label.
@@ -1973,12 +1959,6 @@ internal fun homeStatusOverArt(
     scrollOffsetPx: Int,
     carouselPx: Int,
 ): Boolean = pictureShown && firstVisibleIndex == 0 && scrollOffsetPx < (carouselPx / 2).coerceAtLeast(1)
-
-/** The focused card's full name. [name] is read here alone, since it changes with every move of the remote. */
-@Composable
-private fun StandingStrip(name: () -> String?, modifier: Modifier) {
-    FullName(name = name() ?: return, modifier = modifier)
-}
 
 /** The Telegram facts under a continue card: where it was posted, its quality and its size. */
 @Composable

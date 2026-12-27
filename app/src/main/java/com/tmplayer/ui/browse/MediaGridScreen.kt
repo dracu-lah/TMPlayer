@@ -48,7 +48,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -142,7 +141,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
@@ -731,6 +732,7 @@ fun MediaGridScreen(
     // The remote's hint on a tile, and the one slot a hint of this grid's visit shares (WP-14).
     val tileHint = rememberTileOptionsHint(settings)
     val hintSlot = remember(chatId) { com.tmplayer.ui.components.HintSlot() }
+    val tileStrip = remember(chatId) { com.tmplayer.ui.components.TileStrip() }
     val detailFirst by settings.detailFirst.collectAsState(initial = true)
     val watch = remember(watchProgress, watchedVideos, touchTimes) {
         SeriesWatch(
@@ -817,6 +819,7 @@ fun MediaGridScreen(
           com.tmplayer.ui.components.LocalTileShared provides tileShared,
           com.tmplayer.ui.components.LocalTileOptionsHint provides tileHint,
           com.tmplayer.ui.components.LocalHintSlot provides hintSlot,
+          com.tmplayer.ui.components.LocalTileStrip provides tileStrip.takeIf { !isTouch() },
       ) {
         StateScaffold(
             state,
@@ -1071,8 +1074,10 @@ fun MediaGridScreen(
                 // A television crops its outermost few percent, so the last row needs
                 // clearance or its titles are cut off the bottom of the panel. A phone crops
                 // nothing but does put a gesture bar over the last row.
-                bottom = if (touch) maxOf(navigationBarPadding(), LocalBottomChrome.current) + 16.dp else Tv.SafeV + 16.dp,
+                bottom = if (touch) maxOf(navigationBarPadding(), LocalBottomChrome.current) + 16.dp else Tv.FocusClearance,
             )
+            // A television keeps the foot strip's room under the listing, so the strip covers no card.
+            val footRoom = if (touch) 0.dp else tvFootRoom() + connectionOffset
 
             // The strip only belongs there while the remote is somewhere in the listing, and a
             // move between two cards drops focus for a frame before the next card takes it. The
@@ -1103,7 +1108,7 @@ fun MediaGridScreen(
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(columns),
                         state = gridState,
-                        modifier = Modifier.fillMaxSize().then(calm.watch).fromSkeleton().glideJumps(horizontal = false).keepTopInSight(gridState, enabled = !touch).dropStaleArrowRepeats().pageKeys(gridState, pageTiles),
+                        modifier = Modifier.fillMaxSize().padding(bottom = footRoom).then(calm.watch).fromSkeleton().glideJumps(horizontal = false).keepTopInSight(gridState, enabled = !touch).dropStaleArrowRepeats().pageKeys(gridState, pageTiles),
                         contentPadding = padding,
                         horizontalArrangement = Arrangement.spacedBy(gap),
                         verticalArrangement = Arrangement.spacedBy(gap),
@@ -1403,9 +1408,7 @@ fun MediaGridScreen(
                             .padding(
                                 // Tv.SafeV is overscan clearance and means nothing on a phone,
                                 // where the gesture bar is the real obstacle.
-                                bottom = (if (touch) navigationBarPadding() else Tv.SafeV) +
-                                    (if (standing) 46.dp else 0.dp) +
-                                    connectionOffset,
+                                bottom = if (touch) navigationBarPadding() + (if (standing) 46.dp else 0.dp) + connectionOffset else footRoom,
                             ),
                     )
                 }
@@ -1419,9 +1422,7 @@ fun MediaGridScreen(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(
-                                bottom = (if (touch) navigationBarPadding() else Tv.SafeV) +
-                                    (if (standing) 46.dp else 0.dp) +
-                                    connectionOffset,
+                                bottom = if (touch) navigationBarPadding() + (if (standing) 46.dp else 0.dp) + connectionOffset else footRoom,
                             ),
                     ) {
                         Row(
@@ -1450,17 +1451,20 @@ fun MediaGridScreen(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .zIndex(1f)
-                            .padding(bottom = 46.dp + connectionOffset)
+                            .padding(bottom = footRoom)
                             .tvPillSlot(),
                     )
                 }
 
-                StandingOnName(
-                    { standingOn },
-                    Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = Tv.SafeH, bottom = Tv.SafeV + connectionOffset),
-                )
+                if (!touch) {
+                    TvFootStrip(
+                        name = { standingOn?.title },
+                        hint = { tileStrip.hint },
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(start = Tv.SafeH, end = Tv.SafeH, bottom = Tv.SafeV + connectionOffset),
+                    )
+                }
             }
 
             // A new first item (a search answer, a refresh) asks for focus again, or the remote is
@@ -2807,39 +2811,44 @@ private fun Pill(
 }
 
 /**
- * The whole name of whatever the remote is standing on, along the bottom corner.
- *
- * Both arrangements have to cut the name short: a tile has a quarter of the width and a row has
- * two lines of it, and a release name beats either. Like a browser putting the link under the
- * cursor in the corner of the window: out of the way of the listing, and a name too long even for
- * half the screen scrolls past instead of ending in an ellipsis.
+ * The strip at the foot of a television page ([com.tmplayer.ui.components.TileStrip]): the focused
+ * video's whole [name], and after it the [hint] on how to reach its options. The page keeps
+ * [tvFootRoom] free for it, so it lies over nothing and no row moves as it comes and goes.
  */
 @Composable
-internal fun FullName(name: String, modifier: Modifier = Modifier) {
+internal fun TvFootStrip(name: () -> String?, hint: () -> String?, modifier: Modifier = Modifier) {
+    val named = name()
+    val hinted = hint()
+    if (named == null && hinted == null) return
+    val style = tvCardName(MaterialTheme.typography.bodyMedium).copy(textDirection = TextDirection.Content)
     Row(
         modifier
-            .widthIn(max = STRIP_MAX_WIDTH)
+            .testTag(TV_FOOT_STRIP)
             .clip(RoundedCornerShape(Corner.Small))
             .background(Color.Black.copy(alpha = 0.82f))
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = FOOT_PAD),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            name,
-            style = MaterialTheme.typography.bodyLarge,
-            color = Tone.text,
-            maxLines = 1,
-            softWrap = false,
-            // Long enough to read a whole line before it starts moving, and again each time it
-            // comes back round.
-            modifier = Modifier.basicMarquee(
-                iterations = Int.MAX_VALUE,
-                initialDelayMillis = 1_500,
-                repeatDelayMillis = 1_500,
-                velocity = 32.dp,
-            ),
-        )
+        if (named != null) {
+            Text(named, style = style, color = Tone.text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        }
+        if (hinted != null) {
+            Text(hinted, style = style, color = Tone.muted, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = FOOT_HINT_WIDTH))
+        }
     }
 }
+
+/** The room a television page keeps under its listing for [TvFootStrip] at its two lines, safe area included. */
+@Composable
+internal fun tvFootRoom(): Dp {
+    val line = with(LocalDensity.current) { (MaterialTheme.typography.bodyMedium.fontSize * TV_CARD_NAME_LINE.value).toDp() }
+    return line * 2 + FOOT_PAD * 2 + Tv.FocusClearance + Tv.SafeV
+}
+
+internal const val TV_FOOT_STRIP = "tv-foot-strip"
+private val FOOT_PAD = 6.dp
+private val FOOT_HINT_WIDTH = 360.dp
 
 /**
  * The tile the remote was last on in a chat's grid, which the header's Options pill acts on (WP-14).
@@ -3049,6 +3058,11 @@ internal fun VideoTile(
         ring = Modifier.focusDrawn(focusedState, accent, shape)
     }
     val needsInternetLabel = LocalStrings.current.homeNeedsInternet
+    // Where the page has a strip at its foot, a name this card cuts is said there whole. A name
+    // drawn on the art cannot tell whether it was cut, so it is said too.
+    val strip = if (touch) null else com.tmplayer.ui.components.LocalTileStrip.current
+    var nameCut by remember(title) { mutableStateOf(false) }
+    if (strip != null) com.tmplayer.ui.components.TileStripName(strip, title, focusedState) { onArt || !showTitle || nameCut }
     Column(
         modifier
             .fillMaxWidth()
@@ -3118,6 +3132,7 @@ internal fun VideoTile(
                 maxLines = lines,
                 minLines = lines,
                 overflow = TextOverflow.Ellipsis,
+                onTextLayout = { nameCut = it.hasVisualOverflow || it.isLineEllipsized(it.lineCount - 1) },
             )
         }
         if (meta != null) {
@@ -3607,16 +3622,6 @@ internal fun MediaArt(
 }
 
 /**
- * The full name of the video the remote stands on, along the bottom of the grid. [standingOn] is
- * read here, in this scope alone, since it changes with every move of the remote.
- */
-@Composable
-private fun StandingOnName(standingOn: () -> MediaItem?, modifier: Modifier) {
-    val item = standingOn() ?: return
-    FullName(name = item.title, modifier = modifier)
-}
-
-/**
  * The name a tile goes by: see [SeriesShelf.tileTitle]. The release name with its tags stays in
  * the detail panel, the list arrangement and the TV's name strip, which are for reading it whole.
  */
@@ -3792,7 +3797,6 @@ private const val PRESS_MS = 100
 private val SELECTED_EDGE = 2.5.dp
 
 /** Half the panel, so the strip never reaches back across the listing it belongs to. */
-private val STRIP_MAX_WIDTH = 480.dp
 
 /** How long a pull to refresh keeps its spinner before it accepts that nothing is coming back. */
 private const val REFRESH_TIMEOUT_MS = 20_000L

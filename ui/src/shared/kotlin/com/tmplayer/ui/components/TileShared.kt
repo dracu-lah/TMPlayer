@@ -1,12 +1,18 @@
 package com.tmplayer.ui.components
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.tmplayer.data.HintIds
 import com.tmplayer.data.OfflineDownloads
@@ -112,6 +118,53 @@ class TileOptionsHint(val settings: SettingsStore, val label: String)
 
 val LocalTileOptionsHint = staticCompositionLocalOf<TileOptionsHint?> { null }
 
+/**
+ * The strip at the foot of a television page that says the tile hint and a card's full name, so
+ * neither lies over a card. Each word is held for whoever said it last, so the tile the remote
+ * leaves cannot take back what the next one has just said.
+ */
+@Stable
+class TileStrip {
+    var hint by mutableStateOf<String?>(null)
+        private set
+    var name by mutableStateOf<String?>(null)
+        private set
+    private var hintOwner: Any? = null
+    private var nameOwner: Any? = null
+
+    fun showHint(owner: Any, text: String) {
+        hintOwner = owner
+        hint = text
+    }
+
+    fun dropHint(owner: Any) {
+        if (hintOwner === owner) hint = null
+    }
+
+    fun showName(owner: Any, text: String) {
+        nameOwner = owner
+        name = text
+    }
+
+    fun dropName(owner: Any) {
+        if (nameOwner === owner) name = null
+    }
+}
+
+/** The page's [TileStrip]; null where a page has none, and then the hint is a tip beside its tile. */
+val LocalTileStrip = staticCompositionLocalOf<TileStrip?> { null }
+
+/** Puts [name] in the [strip] while its tile is [focused] and had to [cut] it. */
+@Composable
+fun TileStripName(strip: TileStrip, name: String, focused: State<Boolean>, cut: () -> Boolean) {
+    val owner = remember { Any() }
+    val latestCut = rememberUpdatedState(cut)
+    LaunchedEffect(strip, name, focused) {
+        snapshotFlow { focused.value && latestCut.value() }.collect { if (it) strip.showName(owner, name) else strip.dropName(owner) }
+    }
+    DisposableEffect(strip) { onDispose { strip.dropName(owner) } }
+}
+
 /** How many focuses show the tile hint before it stops for good. */
 const val TILE_OPTIONS_HINT_SHOWS = 5
 
@@ -125,10 +178,20 @@ const val TILE_OPTIONS_HINT_SHOWS = 5
 fun TileOptionsTip(focused: State<Boolean>) {
     val hint = LocalTileOptionsHint.current ?: return
     if (!focused.value) return
+    val strip = LocalTileStrip.current
     OneTimeHint(
         settings = hint.settings,
         id = HintIds.TILE_OPTIONS,
         label = hint.label,
         maxShows = TILE_OPTIONS_HINT_SHOWS,
+        draw = strip?.let { page ->
+            @Composable { label: String ->
+                DisposableEffect(page, label) {
+                    val owner = Any()
+                    page.showHint(owner, label)
+                    onDispose { page.dropHint(owner) }
+                }
+            }
+        },
     )
 }
