@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { NONE, transformOf } from './zoom.ts'
-import { BOOSTS, moviVolume, nextTurn, pictureTransform, turnedPictureSize, normaliseTurn, resolveSpeed, sanitiseBoost, seriesKeyOf, sidewaysTurn, speedScopes, speedTarget, speedToKeep, turnFrame } from './extras.ts'
+import { BOOSTS, moviVolume, nextTurn, pickRate, keptRate, pictureTransform, turnedPictureSize, normaliseTurn, resolveSpeed, sanitiseBoost, seriesKeyOf, sidewaysTurn, speedScopes, speedTarget, speedToKeep, turnFrame } from './extras.ts'
 
 test('a turn is one of the four quarters, whatever it is given', () => {
     assert.deepEqual([0, 90, 180, 270, 360, -90, 450, 44, 45, 46, -1].map(normaliseTurn), [0, 90, 180, 270, 0, 270, 90, 0, 90, 90, 0])
@@ -110,3 +110,18 @@ test('movi takes the volume times the boost, rising with the volume and capped a
     assert.equal(moviVolume(1, 0.2), 1)
 }
 )
+
+test('a speed that arrives while a file is opening is kept when the engine takes the element', () => {
+    // A media element's load() puts playbackRate back to defaultPlaybackRate.
+    const video = { playbackRate: 1, defaultPlaybackRate: 1, load() { this.playbackRate = this.defaultPlaybackRate } }
+    pickRate(video, video.playbackRate)
+    pickRate(video, 1.25) // the show's speed, read while the file is still being probed
+    video.load()
+    keptRate(video)
+    assert.equal(video.playbackRate, 1.25)
+    // Picked back to 1x: the next load stays there.
+    pickRate(video, 1)
+    video.load()
+    keptRate(video)
+    assert.equal(video.playbackRate, 1)
+})

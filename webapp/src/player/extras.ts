@@ -260,6 +260,23 @@ export function speedToKeep(value: number): number | null {
 /** SpeedMemory.Scopes.target: where a newly picked speed is written, the narrowest place the video belongs to. */
 export const speedTarget = (s: SpeedScopes) => s.series ?? s.chat
 
+// The element keeps the picked speed in defaultPlaybackRate too: a load() puts playbackRate back to
+// it, and an opening reads it at the end, so a speed that arrives while a file is still opening
+// (the show's, once its name is read) is not written over by the one from before.
+
+type Rated = Pick<HTMLMediaElement, 'playbackRate' | 'defaultPlaybackRate'>
+
+/** The viewer's speed, picked or remembered. A held finger's speed is not one: it sets playbackRate alone. */
+export function pickRate(video: Rated, rate: number) {
+    video.defaultPlaybackRate = rate
+    video.playbackRate = rate
+}
+
+/** After an engine has taken the element: the speed as it is picked now. */
+export function keptRate(video: Rated) {
+    video.playbackRate = video.defaultPlaybackRate
+}
+
 // ---- volume boost --------------------------------------------------------------------------
 
 /** The levels the boost picker offers: 100% is off, 200% the most. A gain over the file's own level. */

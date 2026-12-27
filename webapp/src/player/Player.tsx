@@ -39,6 +39,7 @@ import { useMediaSession } from './useMediaSession'
 import { usePlayerLogs } from './usePlayerLogs'
 import { useSubtitleTracks } from './useSubtitleTracks'
 import { trackMemory } from './trackMemory'
+import { keptRate, pickRate } from './extras'
 
 /**
  * The player: our own `<video>`, which the engines in engines.ts feed, inside Video.js 10's player
@@ -287,7 +288,7 @@ export function Player(props: {
         // A new source resets the element's speed; the one chosen carries over.
         const rate = video.playbackRate
         unload()
-        video.defaultPlaybackRate = rate
+        pickRate(video, rate)
         setError(null)
         setMediaFailed(false)
         setFacts(null)
@@ -309,13 +310,13 @@ export function Player(props: {
         try {
             // Local testing: ?engine=movi plays the file through movi whatever the browser could do.
             if (location.hostname === 'localhost' && new URLSearchParams(location.search).get('engine') === 'movi') {
-                return await fallback(new Error('movi asked for'), f, at, play, gen, rate)
+                return await fallback(new Error('movi asked for'), f, at, play, gen)
             }
             const p = await probe(f, src.duration).catch((e) => {
                 if (e instanceof Unplayable && e.why.kind === 'format' && LIBAV_FORMATS.has(e.why.format)) return e.why.format
                 throw e
             })
-            if (typeof p === 'string') return await fallback(new Unplayable({ kind: 'format', format: p }), f, at, play, gen, rate)
+            if (typeof p === 'string') return await fallback(new Unplayable({ kind: 'format', format: p }), f, at, play, gen)
             if (gen !== generation) return p.input.dispose()
             probed = p
             setFacts(p.facts)
@@ -330,7 +331,7 @@ export function Player(props: {
             } catch (e) {
                 // The browser plays neither the file nor a repack of it (HEVC without a decoder, say): movi next.
                 probed = null
-                return await fallback(e, f, at, play, gen, rate, p)
+                return await fallback(e, f, at, play, gen, p)
             }
             // The element plays the file's first track only: another language needs the repack.
             if (way === 'native' && wanted && wanted !== p.audios[0] && p.remuxable && (await playableSound([wanted]))) way = 'remux'
@@ -341,11 +342,11 @@ export function Player(props: {
                 // Says which route fed the player, so a tester's screenshot tells R4 (bridge) from R3 (worker).
                 const how = bridged ? 'Played by the TV player through the TMPlayer service' : form() === 'tv' ? 'Played by the TV player through the Service Worker' : 'Played by the browser'
                 engine = nativeEngine(video, url, at, how)
-            } else if (soundForLibav(p) && !(await playableSound(p.audios)) && (await soundByLibav(f, p, at, play, gen, rate))) {
+            } else if (soundForLibav(p) && !(await playableSound(p.audios)) && (await soundByLibav(f, p, at, play, gen))) {
                 return
             } else engine = await remux(p, at)
             if (gen !== generation) return
-            video.playbackRate = rate
+            keptRate(video)
             setSwitchable(!!engine.setAudio)
             // Which HEVC name the TV took (hevcnames.ts), so a tester's screenshot says which step played it.
             const hevc = way === 'remux' && p.hevcAs ? (p.hevcTrusted ? `, ${p.videoCodec} sent to the TV decoder unasked (${p.tryNames.length} names to try)` : p.hevcAs.startsWith('av01.') ? `, AV1 as ${p.hevcAs}` : `, HEVC as ${p.hevcAs}`) : ''
@@ -358,7 +359,7 @@ export function Player(props: {
         } catch (e) {
             if (gen !== generation) return
             // A container mediabunny does not open at all goes to movi too.
-            if (e instanceof Unplayable && e.why.kind === 'format' && file === f) return void fallback(e, f, at, play, gen, rate).catch(fail)
+            if (e instanceof Unplayable && e.why.kind === 'format' && file === f) return void fallback(e, f, at, play, gen).catch(fail)
             fail(e)
         }
     }
@@ -371,9 +372,9 @@ export function Player(props: {
      * the file, copies the picture and decodes the sound. False when it cannot, and the repack then
      * plays the picture without sound as before.
      */
-    const soundByLibav = async (f: MediaFile, p: Probe, at: number, play: boolean, gen: number, rate: number): Promise<boolean> => {
+    const soundByLibav = async (f: MediaFile, p: Probe, at: number, play: boolean, gen: number): Promise<boolean> => {
         try {
-            await software(f, p.container, at, play, gen, rate)
+            await software(f, p.container, at, play, gen)
         } catch (e) {
             console.warn('[player] libav.js could not play the sound', e)
             return false
@@ -389,7 +390,7 @@ export function Player(props: {
      * then the reason the video needs the app. A loader stays up throughout; only the last step
      * shows anything else.
      */
-    const fallback = async (why: unknown, f: MediaFile, at: number, play: boolean, gen: number, rate: number, p: Probe | null = null) => {
+    const fallback = async (why: unknown, f: MediaFile, at: number, play: boolean, gen: number, p: Probe | null = null) => {
         const container = why instanceof Unplayable && why.why.kind === 'format' ? why.why.format : null
         // A picture mediabunny reads but cannot name (MPEG-4 Part 2, MPEG-2, VC-1, H.263 in MP4, 3GP,
         // Matroska or MPEG-TS), or does not find (MPEG-2 in MPEG-TS, Theora in Ogg), goes to libav.js too.
@@ -399,7 +400,7 @@ export function Player(props: {
         const libav = (!!container && LIBAV_FORMATS.has(container)) || picture
         if (libav) {
             try {
-                await software(f, container ?? p!.container, at, play, gen, rate)
+                await software(f, container ?? p!.container, at, play, gen)
                 p?.input.dispose()
                 return
             } catch (e) {
@@ -411,7 +412,7 @@ export function Player(props: {
         if (moviSupported() && moviTried !== f.key) {
             moviTried = f.key
             try {
-                return await viaMovi(f, at, play, gen, rate, p)
+                return await viaMovi(f, at, play, gen, p)
             } catch (e) {
                 if (gen !== generation) return
                 console.warn('[player] movi could not play it', e)
@@ -420,7 +421,7 @@ export function Player(props: {
         // No encoder for the picture here (a TV): libav.js decodes it and a canvas shows it, with the sound as the clock.
         if (libav && why instanceof Unplayable && (why.why.kind === 'picture' || why.why.kind === 'no-mse' || why.why.kind === 'too-heavy') && (await canvasWanted())) {
             try {
-                await software(f, container ?? p!.container, at, play, gen, rate, true)
+                await software(f, container ?? p!.container, at, play, gen, true)
                 return
             } catch (e) {
                 if (gen !== generation) return
@@ -436,7 +437,7 @@ export function Player(props: {
     const canvasWanted = async () => (await import('./libavcanvas')).canvasSupported()
 
     /** movi on `f`; mediabunny's reading of the file (`p`), when there is one, finds its key frames and goes with the engine. */
-    const viaMovi = async (f: MediaFile, at: number, play: boolean, gen: number, rate: number, p: Probe | null) => {
+    const viaMovi = async (f: MediaFile, at: number, play: boolean, gen: number, p: Probe | null) => {
         const e = await MoviEngine.open(
             f,
             video,
@@ -463,7 +464,7 @@ export function Player(props: {
         const sound = wanted && wanted !== e.sounds[0] && (await e.setAudio(wanted)) ? wanted : (e.sounds[0] ?? null)
         if (gen !== generation) return
         setAudio(sound)
-        video.playbackRate = rate
+        keptRate(video)
         setSwitchable(e.sounds.length > 1)
         setDetails(e.detail)
         if (play) playVideo()
@@ -490,7 +491,7 @@ export function Player(props: {
         if (!f || engine?.name !== 'remux' || !media) return fail(err)
         const gen = generation
         const at = video.currentTime || openingAt
-        const rate = video.playbackRate
+        video.defaultPlaybackRate = video.playbackRate
         const play = !video.paused
         console.warn('[player] repack failed, trying movi', err)
         dropSubs()
@@ -499,7 +500,7 @@ export function Player(props: {
         const p = probed
         probed = null
         try {
-            await fallback(err, f, at, play, gen, rate, p)
+            await fallback(err, f, at, play, gen, p)
         } catch (e) {
             if (gen === generation) fail(e)
         }
@@ -521,7 +522,7 @@ export function Player(props: {
         try {
             if (!p.remuxable) {
                 probed = null
-                if (file) return await fallback(new Unplayable({ kind: 'picture', codec: p.videoCodec }), file, at, true, generation, video.playbackRate, p)
+                if (file) return await fallback(new Unplayable({ kind: 'picture', codec: p.videoCodec }), file, at, true, generation, p)
                 p.input.dispose()
                 throw new Unplayable({ kind: 'picture', codec: p.videoCodec })
             }
@@ -539,7 +540,7 @@ export function Player(props: {
      * `canvas` the picture is drawn on a canvas instead of re-encoded for the Media Source (a
      * browser with no WebCodecs encoder, the TVs): a lazy chunk, loaded only here.
      */
-    const software = async (f: MediaFile, container: string, at: number, play: boolean, gen: number, rate: number, canvas = false) => {
+    const software = async (f: MediaFile, container: string, at: number, play: boolean, gen: number, canvas = false) => {
         const events = {
             onError: fail,
             onDetail: (d: string) => setDetails(`${container}. ${d}`),
@@ -555,7 +556,7 @@ export function Player(props: {
         if (!sound && e.sounds.length) setNotice(t('web.no_sound', { codec: codecName(e.sounds[0]) }))
         setAudios(e.sounds)
         setAudio(sound)
-        video.playbackRate = rate
+        keptRate(video)
         setSwitchable(true)
         setDetails(`${container}. ${e.detail}`)
         if (play) playVideo()

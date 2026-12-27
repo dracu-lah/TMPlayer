@@ -21,7 +21,7 @@ import * as subpick from './subpick-use'
 import { openingSpeed, rememberSpeed, settings } from '../store'
 import { blurredNow } from '../ui/sensitive'
 import { msoneOn } from '../msoneFlag'
-import { askBeforeAutoplay, AUTOPLAY_LIMIT, BOOSTS, noteInput, pressLoop, repeats, repeatState, SeekUndo, SLEEP_CHOICES, speedScopes, TURNS, watching, wrapLoop, type Loop } from './extras'
+import { askBeforeAutoplay, AUTOPLAY_LIMIT, BOOSTS, noteInput, pickRate, pressLoop, repeats, repeatState, SeekUndo, SLEEP_CHOICES, speedScopes, TURNS, watching, wrapLoop, type Loop } from './extras'
 import {
     addBookmark, deleteBookmark, loadBookmarks, readAutoplay, readChatOrder, readKeepRepeat, renameBookmark, writeAutoplay, writeChatOrder, writeKeepRepeat, writeLook,
     type Bookmark, type SubtitleLook,
@@ -283,8 +283,7 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
             openingSpeed(scopes).then(
                 (r) => {
                     if (!alive || speedPicked || Math.abs(v.playbackRate - r) < 0.001) return
-                    v.defaultPlaybackRate = r
-                    v.playbackRate = r
+                    pickRate(v, r)
                 },
                 () => {},
             )
@@ -292,7 +291,7 @@ export function Chrome(props: { ctl: Ctl; children?: JSX.Element }) {
     }
     const setSpeed = (r: number) => {
         const next = Math.round(Math.min(SPEED_MAX, Math.max(SPEED_MIN, r)) * 100) / 100
-        v.playbackRate = next
+        pickRate(v, next)
         // Remembered for this show, or this chat (SpeedMemory); 1x forgets it, so the next one opens at 1x too.
         speedPicked = true
         rememberSpeed(speedScopes(c.item.chatId, c.info()?.episode?.show ?? null), next)
