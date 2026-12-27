@@ -5,6 +5,7 @@ import com.tmplayer.data.WatchCache
 import androidx.compose.material3.LocalContentColor
 import com.tmplayer.data.logFailure
 import com.tmplayer.data.runCatchingCancellable
+import com.tmplayer.ui.components.PromptButtons
 import com.tmplayer.ui.components.Micro
 import com.tmplayer.ui.components.tvPressScale
 import com.tmplayer.ui.components.pressScale
@@ -85,7 +86,6 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -2178,6 +2178,9 @@ private fun RowCard(
     }
 }
 
+/** Narrower sides than a lone button's, so two words stay side by side on a 320 dp phone. */
+private val ActionPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+
 /**
  * The buttons under a card: side by side, equal, full width, and each with its name on it.
  *
@@ -2185,32 +2188,29 @@ private fun RowCard(
  * of the card is one a thumb finds without looking.
  */
 @Composable
-private fun CardActions(content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+private fun CardActions(content: @Composable () -> Unit) {
     Spacer(Modifier.height(14.dp))
-    // A button whose longest word no longer fits its share goes to a line of its own.
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        content = content,
-    )
+    // A button whose longest word no longer fits its share gets a line of its own.
+    PromptButtons(Modifier.fillMaxWidth(), spacing = 10.dp, equal = true, content = content)
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.PrimaryAction(
+private fun PrimaryAction(
     label: String,
     icon: ImageVector,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     if (!isTouch()) {
-        TvPill(label, icon, modifier = Modifier.weight(1f), onClick = onClick)
+        TvPill(label, icon, modifier = modifier, onClick = onClick)
         return
     }
     val interactions = remember { MutableInteractionSource() }
     PressTonalButton(
         onClick = onClick,
         interactionSource = interactions,
-        modifier = Modifier.weight(1f).tvFocusRing(interactions, CircleShape),
+        modifier = modifier.tvFocusRing(interactions, CircleShape),
+        contentPadding = ActionPadding,
     ) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
@@ -2232,7 +2232,7 @@ internal fun PickingActions(
     modifier: Modifier = Modifier,
 ) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        PrimaryAction(L.commonShare, TmIcons.Share, onShare)
+        PrimaryAction(L.commonShare, TmIcons.Share, onShare, Modifier.weight(1f))
         if (onSaveToFolder != null) IconOnlyAction(L.downloadsSaveToFolder, TmIcons.Folder, onSaveToFolder)
         if (onSaveToGallery != null) IconOnlyAction(L.downloadsSaveToGallery, TmIcons.Image, onSaveToGallery)
         IconOnlyAction(L.commonDelete, TmIcons.Delete, onDelete, danger = true)
@@ -2240,14 +2240,14 @@ internal fun PickingActions(
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.SecondaryAction(
+private fun SecondaryAction(
     label: String,
     icon: ImageVector,
     onClick: () -> Unit,
     danger: Boolean = false,
 ) {
     if (!isTouch()) {
-        TvPill(label, icon, danger = danger, modifier = Modifier.weight(1f), onClick = onClick)
+        TvPill(label, icon, danger = danger, onClick = onClick)
         return
     }
     val colour = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
@@ -2255,8 +2255,9 @@ private fun androidx.compose.foundation.layout.RowScope.SecondaryAction(
     PressOutlinedButton(
         onClick = onClick,
         interactionSource = interactions,
-        modifier = Modifier.weight(1f).tvFocusRing(interactions, CircleShape),
+        modifier = Modifier.tvFocusRing(interactions, CircleShape),
         border = BorderStroke(1.dp, colour.copy(alpha = 0.5f)),
+        contentPadding = ActionPadding,
     ) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp), tint = colour)
         Spacer(Modifier.width(8.dp))
