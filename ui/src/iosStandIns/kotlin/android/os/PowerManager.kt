@@ -10,6 +10,10 @@ import platform.Foundation.thermalState
 class PowerManager internal constructor() {
     val isPowerSaveMode: Boolean get() = NSProcessInfo.processInfo.isLowPowerModeEnabled()
 
+    /** Android's battery optimisation exemption: iOS has none, so there is no answer. */
+    @Suppress("UNUSED_PARAMETER", "FunctionOnlyReturningConstant")
+    fun isIgnoringBatteryOptimizations(packageName: String): Boolean? = null
+
     /**
      * Android's THERMAL_STATUS levels from iOS's four: nominal is none (0), fair is light (1),
      * serious is severe (3), critical is emergency (5).

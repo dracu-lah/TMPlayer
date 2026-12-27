@@ -4,6 +4,9 @@ package android.app
 class ApplicationExitInfo private constructor() {
     val reason: Int = REASON_UNKNOWN
     val timestamp: Long = 0L
+    val processName: String = ""
+    val status: Int = 0
+    val description: String? = null
 
     /** How important the process was when it went, and the memory it held (kilobytes): none is known on iOS. */
     val importance: Int = 0

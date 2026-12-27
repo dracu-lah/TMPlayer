@@ -38,6 +38,9 @@ class ResolveInfo(val activityInfo: ActivityInfo? = null)
 class PackageInfo(val packageName: String) {
     val versionName: String? get() = platform.Foundation.NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleShortVersionString") as? String
     val longVersionCode: Long get() = (platform.Foundation.NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleVersion") as? String)?.toLongOrNull() ?: 0
+
+    /** When the app was last installed or updated: iOS tells an app no such time. */
+    val lastUpdateTime: Long? get() = null
 }
 
 /** No app installs another on iOS. */
