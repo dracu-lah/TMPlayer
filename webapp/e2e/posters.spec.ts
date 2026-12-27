@@ -149,7 +149,7 @@ test('the chat title names a language: the question carries it as h= (HX24)', as
     expect(seen.others).toEqual([])
 })
 
-test('Poster 1 never remounts, blinks, replays fade, or shifts when Poster 2 stalls and Home refreshes', async ({ page }) => {
+test('Poster 1 never remounts, blinks, replays fade, or shifts when Poster 2 stalls and Home refreshes', async ({ page, context }) => {
     await noSizeFloor(page)
     // The two cards are chosen by name from the first row once it has drawn, never by which ask reaches the mock
     // first: asks from several rows overlap, so that order differs per run (and per parallel worker's load).
@@ -200,8 +200,8 @@ test('Poster 1 never remounts, blinks, replays fade, or shifts when Poster 2 sta
     const img1 = card1.locator('.card-poster')
     await expect(img1).toHaveCount(1)
     await expect.poll(() => img1.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0)
-    // Wait past the initial 200ms fade so any replay after this point is caught.
-    await page.waitForTimeout(260)
+    // Let the first fade end, so any replay after this point is caught. A cold engine starts it late.
+    await img1.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
 
     const initial = await img1.evaluate((el: HTMLImageElement) => {
         const art = el.closest('.card-art')!
@@ -229,15 +229,21 @@ test('Poster 1 never remounts, blinks, replays fade, or shifts when Poster 2 sta
         return { src: el.src, y: el.getBoundingClientRect().y }
     })
 
-    // Trigger a progressive Home reload while Poster 2 is still stalled.
+    // Trigger a progressive Home reload while Poster 2 is still stalled, slow enough for the status line to show
+    // (it waits 400 ms): the card must not move while it is up.
+    await fakeCase(context, 'slowfolders')
     await page.getByRole('button', { name: 'Refresh' }).click()
-    await page.waitForTimeout(200)
+    const status = page.locator('.work-status-line')
+    await expect(status).toHaveText('Updating…')
+    expect(Math.abs((await img1.evaluate((el) => el.getBoundingClientRect().y)) - initial.y)).toBeLessThan(0.5)
 
     // Release Poster 2 so it loads into the same row.
     releaseSecond()
     await expect.poll(() => row.locator('.card-poster').count()).toBeGreaterThanOrEqual(2)
     await expect.poll(() => row.locator('.card-poster').nth(1).evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0)
     await page.waitForTimeout(260)
+    // The refresh's last words are up (2 s): measured with them on screen.
+    await expect(status).toHaveText('Up to date')
 
     const img1After = row.locator(`a.card[href="${card1Href}"]`).locator('.card-poster')
     const after = await img1After.evaluate((el: HTMLImageElement) => {
