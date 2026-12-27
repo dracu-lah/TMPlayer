@@ -12,7 +12,7 @@
 // Read live, so a test can change them while the page runs (the cookie is read again): `stall` (a
 // file read answers nothing until the flag goes), `late` (it answers after 6 s), `flood:N` (file reads are told to wait N seconds, from the first one), `linkdown` (the line to
 // Telegram reports `connecting`, and nothing is answered), `linkupdating` (the line reports `updating`, catching up, and answers as usual), `topicflood` (the first ask for Language Club's topics is told to wait 2 s),
-// `countflood` (the Add chats picker's counts are told to wait 15 minutes after twenty), `countfail` (three channels of the huge account always refuse a count),`topicsrefuse` (every ask for topics is refused), `topicslow` (an ask for topics answers after 1.5 s).
+// `countflood` (the Add chats picker's counts are told to wait 15 minutes after twenty), `countfail` (three channels of the huge account always refuse a count),`topicsrefuse` (every ask for topics is refused), `topicslow` (an ask for topics answers after 1.5 s), `slowfolders` (the folders answer after 1.5 s, so a refresh of Home runs long).
 
 // Read synchronously (a worker may): a top-level await would hold back the worker's message
 // handler, and the page's first call would be lost.
@@ -600,6 +600,7 @@ export class TelegramClient {
         if (q._ === 'help.getNearestDc') return { country: 'GB' }
         // `folders`: three of them; `onefolder`: the first alone; `foldersbad`: an answer no version of Telegram gives.
         if (q._ === 'messages.getDialogFilters') {
+            if ((await live()).has('slowfolders')) await delay(1500)
             if (flags.has('foldersbad')) return { _: 'messages.dialogFilters', filters: [null, { _: 'dialogFilter', id: 'x' }] }
             return { _: 'messages.dialogFilters', filters: flags.has('folders') ? folderFilters() : flags.has('onefolder') ? folderFilters().slice(0, 2) : [] }
         }

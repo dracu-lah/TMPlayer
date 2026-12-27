@@ -5,8 +5,9 @@
 // Never `role=alert` here: a first load that failed is a card of its own. A countdown ticks in an
 // `aria-hidden` span beside one fixed spoken sentence, so a reader hears it once and not each second.
 // It never takes focus (Try again and Send logs are plain buttons in reading order, so the remote
-// reaches them with the arrows), and it keeps one line's height for the one state, so nothing under
-// it moves when it comes and goes. Words and states are ui/workStatus.ts.
+// reaches them with the arrows). A refresh of what is already on screen ("Updating…", "Up to date")
+// is the pill, so the rows under the heading do not move when it comes and goes. Words and states
+// are ui/workStatus.ts.
 import { createEffect, createMemo, createSignal, on, onCleanup, Show } from 'solid-js'
 import { t, language } from '../i18n'
 import { linkLine } from '../net'
@@ -27,6 +28,8 @@ export interface WorkStatusProps {
 export function WorkStatusLine(props: WorkStatusProps) {
     const [now, setNow] = createSignal(Date.now())
     const kind = () => props.status.kind
+    // A refresh with no words of its own and its end: content is on screen, so they take no place in the page.
+    const pill = () => props.pill || kind() === 'updated' || (props.status.kind === 'syncing' && !props.status.what)
     // One timer, only while a flood wait counts down.
     createEffect(
         on(kind, (k) => {
@@ -40,7 +43,7 @@ export function WorkStatusLine(props: WorkStatusProps) {
     const words = createMemo(() => statusWords(props.status, now(), say, time))
     // The toast sits above a pill that is up (styles.css), so the two never cover each other.
     createEffect(() => {
-        if (!props.pill) return
+        if (!pill()) return
         const root = document.documentElement
         if (words()) root.dataset.statusPill = ''
         else delete root.dataset.statusPill
@@ -49,7 +52,7 @@ export function WorkStatusLine(props: WorkStatusProps) {
     // The spoken sentence is read from the clock once per status, not from the ticking one.
     const spoken = createMemo(() => statusWords(props.status, Date.now(), say, time)?.text ?? '')
     return (
-        <div class="work-status" classList={{ pill: props.pill }} role="status" aria-live="polite" aria-busy={!props.pill && words()?.busy ? 'true' : undefined}>
+        <div class="work-status" classList={{ pill: pill() }} role="status" aria-live="polite" aria-busy={!pill() && words()?.busy ? 'true' : undefined}>
             <Show when={words()}>
                 {(w) => (
                     <div class="work-status-line" classList={{ [`is-${kind()}`]: true }}>
