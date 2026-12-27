@@ -152,11 +152,14 @@ test.describe('clips chat, no WebCodecs', () => {
         await openCard(page, 'Xvid Clip')
         await playsPast(page, 0.5)
         await page.locator('video').first().evaluate(async (v: HTMLVideoElement) => {
-            for (const t of [1, 1.5, 2, 0.5, 2.6]) {
+            for (const t of [1, 1.5, 2, 0.5]) {
                 v.currentTime = t
                 await new Promise((r) => setTimeout(r, 30))
             }
-            await new Promise((r) => v.addEventListener('seeked', r, { once: true }))
+            // Listening before the last seek: a fast machine ends it within the 30 ms.
+            const seeked = new Promise((r) => v.addEventListener('seeked', r, { once: true }))
+            v.currentTime = 2.6
+            await seeked
         })
         await expect.poll(() => time(page)).toBeGreaterThan(2.6)
     })
