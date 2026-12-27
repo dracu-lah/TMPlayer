@@ -2,7 +2,7 @@
 // A place that is chosen (the nav bar's) fills its glyph in the way the app's SelectableIcon does:
 // the outline's shapes filled, the inner detail (a door, a speech bubble's lines) cut out of it.
 import { createEffect, createUniqueId, For, Match, on, Show, Switch } from 'solid-js'
-import { Home03Icon, Message01Icon, Search01Icon, Settings01Icon, StarIcon } from '@hugeicons/core-free-icons'
+import { ArrowLeft01Icon, ArrowLeft02Icon, ArrowRight01Icon, Home03Icon, Message01Icon, Search01Icon, Settings01Icon, StarIcon } from '@hugeicons/core-free-icons'
 import { arrive } from './motion'
 
 type Part = readonly [string, Readonly<Record<string, string | number>>]
@@ -51,6 +51,9 @@ function Shape(props: { part: Part }) {
     )
 }
 
+// Back, forward and the row chevrons point along the line, so right to left turns them round (styles.css).
+const POINTS = new Set<IconData>([ArrowLeft01Icon, ArrowLeft02Icon, ArrowRight01Icon])
+
 export function Icon(props: { icon: IconData; size?: number; selected?: boolean; class?: string }) {
     const mask = createUniqueId()
     const fill = () => FILLS.get(props.icon)
@@ -61,7 +64,7 @@ export function Icon(props: { icon: IconData; size?: number; selected?: boolean;
         <svg
             ref={svg}
             class={props.class ? `icon ${props.class}` : 'icon'}
-            classList={{ chosen: !!props.selected, fills: !!fill() }}
+            classList={{ chosen: !!props.selected, fills: !!fill(), points: POINTS.has(props.icon) }}
             width={props.size ?? 24}
             height={props.size ?? 24}
             viewBox="0 0 24 24"

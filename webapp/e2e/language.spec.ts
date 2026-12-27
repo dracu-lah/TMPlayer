@@ -78,6 +78,14 @@ test.describe('one engine', () => {
         expect(await htmlLang(page)).toEqual({ lang: 'en', dir: 'ltr' })
     })
 
+    test('in Persian a length is written in Persian digits and the back arrow points the other way', async ({ page }) => {
+        await noSizeFloor(page)
+        await stored(page, 'fa')
+        await openClips(page)
+        await expect(page.locator('.card').filter({ hasText: 'Native Clip' })).toContainText('۱ دقیقه')
+        await expect(page.locator('.icon.points').first()).toHaveCSS('transform', 'matrix(-1, 0, 0, 1, 0, 0)')
+    })
+
     test('a catalog that does not come in keeps the page as it was, with Try again; a line the catalog lacks stays English', async ({ page }) => {
         // The German catalog the page gets lacks the failure line (the fixture strips it, so a shipped catalog
         // being complete does not matter): the line shows in English inside a German page.

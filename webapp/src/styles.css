@@ -2337,3 +2337,4 @@ html[data-form=tv][data-cards="landscape"] .strip:not(.continues, .folder-strip)
 /* 1 left to right, -1 right to left: for a move sideways, which CSS has no logical form of. */
 html { --dir: 1; }
 [dir=rtl] { --dir: -1; }
+[dir=rtl] .icon.points { transform: scaleX(-1); }
