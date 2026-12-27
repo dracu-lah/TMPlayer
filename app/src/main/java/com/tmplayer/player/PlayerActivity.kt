@@ -8251,7 +8251,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             }
             val windows = when (val result = archiveWindows(client, sources, volumes, quietEndMissing = !extended && !volumes)) {
                 is ArchiveResult.Failed -> {
-                    traceRecorder.failed(com.tmplayer.player.EndFailure.ArchivePacked)
+                    traceRecorder.failed(result.failure)
                     return false
                 }
                 is ArchiveResult.EndMissing -> {
@@ -8288,7 +8288,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         /** A ZIP set whose directory was not found in its last piece: [reason] says the last part is missing. */
         class EndMissing(val reason: String) : ArchiveResult
         /** Refused, the reason already on screen. */
-        object Failed : ArchiveResult
+        class Failed(val failure: com.tmplayer.player.EndFailure) : ArchiveResult
     }
 
     /**
@@ -8354,7 +8354,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     ArchiveResult.EndMissing(opened.reason)
                 } else {
                     showError(opened.reason, retryable = opened.retryable)
-                    ArchiveResult.Failed
+                    ArchiveResult.Failed(opened.endFailure)
                 }
             }
             is com.tmplayer.data.ArchiveWindows.Opened.Plays -> {
