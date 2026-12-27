@@ -89,14 +89,14 @@ const has = <T extends object>(o: T, k: string): k is Extract<keyof T, string> =
  * The filters in force as one phrase ("Unwatched, 1080p and up, HDR"), for "Unwatched hides all 40
  * videos loaded so far" (the apps' videoFiltersLabel); null with none on.
  */
-export function filterLabel(pref: ChatPref, f: Facets, word: (key: string) => string, genreName: (bit: number) => string | null = () => null): string | null {
+export function filterLabel(pref: ChatPref, f: Facets, word: (key: string) => string, genreName: (bit: number) => string | null = () => null, locale = 'en'): string | null {
     const out: string[] = []
     if (pref.filter !== 'All') out.push(word(FILTER_WORDS[pref.filter]))
     if (f.length !== 'any' && has(LENGTH_WORDS, f.length)) out.push(word(LENGTH_WORDS[f.length]))
     if (f.picture !== 'any' && has(PICTURE_WORDS, f.picture)) out.push(word(PICTURE_WORDS[f.picture]))
     if (f.hdr) out.push(word('grid.filter_hdr'))
     if (f.subtitles) out.push(word('grid.filter_subtitles'))
-    if (f.language) out.push(languageName(f.language) || f.language)
+    if (f.language) out.push(languageName(f.language, locale) || f.language)
     if (f.added !== 'any' && has(ADDED_WORDS, f.added)) out.push(word(ADDED_WORDS[f.added]))
     if (f.year) out.push(String(f.year))
     const genre = f.genre === null ? null : genreName(f.genre)
@@ -104,11 +104,11 @@ export function filterLabel(pref: ChatPref, f: Facets, word: (key: string) => st
     return out.length ? out.join(', ') : null
 }
 
-/** The line a Language chip says: the language's own name in English, the code where the browser knows none. */
-export function languageName(code: string): string {
+/** The line a Language chip says: the language's name as [locale] writes it, the code where the browser knows none. */
+export function languageName(code: string, locale = 'en'): string {
     if (!/^[a-z]{2,3}$/.test(code)) return ''
     try {
-        return new Intl.DisplayNames(['en'], { type: 'language' }).of(code) ?? code.toUpperCase()
+        return new Intl.DisplayNames([locale], { type: 'language' }).of(code) ?? code.toUpperCase()
     } catch {
         return code.toUpperCase()
     }

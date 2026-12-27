@@ -3,7 +3,7 @@ import { A, useNavigate, useParams, useSearchParams } from '@solidjs/router'
 import { Cancel01Icon, InformationCircleIcon, RefreshIcon, Search01Icon, StarIcon } from '@hugeicons/core-free-icons'
 import { api, call, errorText } from '../tg/rpc'
 import { onBackOnline } from '../net'
-import { formatNumber, t, waitPhrase } from '../i18n'
+import { formatNumber, language, t, waitPhrase } from '../i18n'
 import { onGlobal } from '../ui/globalInput'
 import { chatTotalsLine } from './chatTotals'
 import { chatPref, progress as readProgress, setChatPref, settings, setSizeLimits, setStarred, starredIds } from '../store'
@@ -276,7 +276,7 @@ export function Chat() {
         filterLabel(pref(), facetsNow(), (key) => t(key as Parameters<typeof t>[0]), (bit) => {
             const genre = page()?.genres.find((g) => g.bit === bit)
             return genre ? genreWord(genre.key) : null
-        }) ?? ''
+        }, language()) ?? ''
     // Play random (U16): one of the videos on screen, unwatched first, never the one this chat played last. Nothing more is loaded for it.
     const playRandom = async () => {
         const shown = page()?.tiles ?? []

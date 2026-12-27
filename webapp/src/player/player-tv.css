@@ -35,7 +35,7 @@
 .pc[data-variant="tv"] .pc-btn.pc-play svg { width: calc(var(--u) * 40); height: calc(var(--u) * 40); }
 .pc[data-variant="tv"] .pc-spinner { width: calc(var(--u) * 40); height: calc(var(--u) * 40); border-width: calc(var(--u) * 3); }
 .pc-bare-spinner {
-  position: absolute; left: 50%; top: 50%; z-index: 2; width: calc(var(--u) * 56) !important; height: calc(var(--u) * 56) !important; margin: calc(var(--u) * -28) 0 0 calc(var(--u) * -28);
+  position: absolute; left: 50%; top: 50%; z-index: 2; width: calc(var(--u) * 56) !important; height: calc(var(--u) * 56) !important; margin-block: calc(var(--u) * -28) 0; margin-inline: calc(var(--u) * -28) 0;
   border-width: calc(var(--u) * 4) !important; pointer-events: none;
 }
 .pc[data-variant="tv"] .pc-btn:hover, .pc[data-variant="tv"] .pc-btn:active { background-color: transparent; transform: none; }
@@ -65,14 +65,14 @@
 .pc[data-variant="tv"] .pc-row { margin-top: calc(var(--u) * 2); }
 .pc[data-variant="tv"] .pc-pill { height: auto; gap: calc(var(--u) * 4); padding: calc(var(--u) * 4); box-shadow: inset 0 0 0 calc(var(--u) * 1) rgba(255, 255, 255, .16); }
 .pc[data-variant="tv"] .pc-chip-button {
-  height: calc(var(--u) * 48); margin-left: calc(var(--u) * 8); padding: 0 calc(var(--u) * 16) 0 calc(var(--u) * 12); gap: calc(var(--u) * 8);
+  height: calc(var(--u) * 48); margin-inline-start: calc(var(--u) * 8); padding-block: 0; padding-inline: calc(var(--u) * 12) calc(var(--u) * 16); gap: calc(var(--u) * 8);
   font-size: calc(var(--u) * 15); line-height: calc(var(--u) * 20); box-shadow: inset 0 0 0 calc(var(--u) * 1) rgba(255, 255, 255, .16); transition: background-color var(--focus-in) var(--settle), color var(--focus-in) var(--settle);
 }
 .pc[data-variant="tv"] .pc-chip-button:hover { background: rgba(0, 0, 0, .50); }
 .pc[data-variant="tv"] .pc-chip-button:active { transform: none; }
 .pc[data-variant="tv"] .pc-chip-button svg { width: calc(var(--u) * 24); height: calc(var(--u) * 24); }
 .pc-readout {
-  margin-left: calc(var(--u) * 12); padding: calc(var(--u) * 6) calc(var(--u) * 10); border: 0; border-radius: 999px; background: transparent; cursor: pointer;
+  margin-inline-start: calc(var(--u) * 12); padding: calc(var(--u) * 6) calc(var(--u) * 10); border: 0; border-radius: 999px; background: transparent; cursor: pointer;
   color: rgba(255, 255, 255, .72); font: inherit; font-size: calc(var(--u) * 14); line-height: calc(var(--u) * 20); font-variant-numeric: tabular-nums; direction: ltr; white-space: nowrap;
 }
 .pc-speed-text { font-size: calc(var(--u) * 14); }
@@ -98,7 +98,7 @@
 .pc[data-variant="tv"] .pc-offer { bottom: calc(var(--u) * 155); min-height: calc(var(--u) * 48); font-size: calc(var(--u) * 16); line-height: calc(var(--u) * 22); }
 .pc[data-variant="tv"] .pc-offer button, .pc[data-variant="tv"] .pc-next button { min-height: calc(var(--u) * 44); padding: 0 calc(var(--u) * 16); border-radius: 999px; font-size: calc(var(--u) * 16); }
 .pc[data-variant="tv"] .pc-offer button { background: #fff; color: var(--on-focus); }
-.pc[data-variant="tv"] .pc-next { right: calc(var(--u) * 48); bottom: calc(var(--u) * 27 + var(--u) * 150); max-width: calc(var(--u) * 340); padding: calc(var(--u) * 16) calc(var(--u) * 14) calc(var(--u) * 14) calc(var(--u) * 20); }
+.pc[data-variant="tv"] .pc-next { right: calc(var(--u) * 48); bottom: calc(var(--u) * 27 + var(--u) * 150); max-width: calc(var(--u) * 340); padding-block: calc(var(--u) * 16) calc(var(--u) * 14); padding-inline: calc(var(--u) * 20) calc(var(--u) * 14); }
 /* The way back and the skip offer sit above the bar's row (never focused: Up and OK are theirs), the chips under the clock. */
 .pc[data-variant="tv"] .pc-corner { bottom: calc(var(--u) * 27 + var(--u) * 150); min-height: calc(var(--u) * 48); padding: calc(var(--u) * 10) calc(var(--u) * 22); font-size: calc(var(--u) * 18); line-height: calc(var(--u) * 24); }
 .pc[data-variant="tv"] .pc-corner small { font-size: calc(var(--u) * 14); line-height: calc(var(--u) * 18); }
@@ -127,7 +127,7 @@
 .pc[data-variant="tv"] .pc-menu-note { font-size: calc(var(--u) * 14); line-height: calc(var(--u) * 20); }
 
 .pc[data-variant="tv"] .pc-sheet.pc-episodes { width: max(32%, calc(var(--u) * 360)); height: 100%; border-radius: calc(var(--u) * 24) 0 0 calc(var(--u) * 24); padding: calc(var(--u) * 27) 0; box-sizing: border-box; }
-.pc[data-variant="tv"] .pc-sheet-head { min-height: calc(var(--u) * 64); padding: 0 calc(var(--u) * 8) 0 calc(var(--u) * 24); }
+.pc[data-variant="tv"] .pc-sheet-head { min-height: calc(var(--u) * 64); padding-block: 0; padding-inline: calc(var(--u) * 24) calc(var(--u) * 8); }
 .pc[data-variant="tv"] .pc-sheet-head h2 { font-size: calc(var(--u) * 24); line-height: calc(var(--u) * 32); }
 .pc[data-variant="tv"] .pc-sheet-head p { font-size: calc(var(--u) * 14); line-height: calc(var(--u) * 20); }
 .pc[data-variant="tv"] .pc-sheet-close { width: calc(var(--u) * 48); height: calc(var(--u) * 48); }

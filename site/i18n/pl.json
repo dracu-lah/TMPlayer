@@ -323,7 +323,10 @@
     "can_i_cast_a_6f36": "Czy mogę przesłać wideo przez Cast na telewizor w salonie?",
     "yes_from_tmplayer_on_92c5": "Tak. Z TMPlayera na telefonie lub komputerze możesz przesyłać na Chromecasta albo Google TV. AirPlay nie jest obsługiwany.",
     "does_tmplayer_find_videos_ff92": "Czy TMPlayer szuka wideo za mnie albo odtwarza je z czatu, który nie pozwala zapisywać?",
-    "it_does_not_find_5d1d": "Nie szuka wideo: odtwarza tylko to, co Twoje konto Telegram już może otworzyć. Wideo z czatu, który nie pozwala zapisywać, odtwarza się w TMPlayerze, tak jak w Telegramie, i nie jest zapisywane ani eksportowane."
+    "it_does_not_find_5d1d": "Nie szuka wideo: odtwarza tylko to, co Twoje konto Telegram już może otworzyć. Wideo z czatu, który nie pozwala zapisywać, odtwarza się w TMPlayerze, tak jak w Telegramie, i nie jest zapisywane ani eksportowane.",
+    "yes_it_is_free_97c0": "Tak, jest darmowy. Wsparcie dla twórcy jest dobrowolne i nie ma płatnej wersji. Każda funkcja działa dla wszystkich, bez konta TMPlayer, bez subskrypcji i bez okresu próbnego. Kod jest otwarty na licencji GPL-3.0-or-later, więc każdy może go czytać i zbudować. Aplikacja nie ma własnych reklam; sponsorowane wiadomości Telegrama nadal pojawiają się w kanałach publicznych, bo Telegram tego wymaga.",
+    "video_stutters_try_another_aac3": "Wideo się zacina? Wypróbuj inny dekoder albo inny odtwarzacz",
+    "try_these_in_order_a746": "Wypróbuj to po kolei. W odtwarzaczu naciśnij etykietę silnika i wybierz SW (własne dekodery programowe aplikacji; Auto zaczyna od dekodera sprzętowego urządzenia i samo przechodzi na programowy, gdy ten zawiedzie) albo ustaw w Ustawieniach, w Odtwarzaniu, Dekoder wideo na SW: na niektórych układach dekoder sprzętowy rysuje zielone, kanciaste lub zamrożone klatki bez żadnego błędu, a własny dekoder aplikacji nie. Jeśli nadal się zacina, wybierz Otwórz w innej aplikacji i odtwórz wideo w VLC lub MX Playerze (na telefonie lub telewizorze; wideo, które jeszcze się pobiera, jest przekazywane tak daleko, jak zdążyło się pobrać, a wideo z czatów, które nie pozwalają na zapisywanie, zostaje w TMPlayerze). Jeśli to się powtarza, Wyślij logi powie twórcy, jakie to było urządzenie i kodek, a dzięki temu zacięcia da się naprawić."
   },
   "features": {
     "jump_keys": "Skróty",
@@ -2120,7 +2123,11 @@
     "give_again": "Wesprzyj ponownie",
     "already": "Już wspieram TMPlayera",
     "place_card": "Stworzony przez jedną osobę, darmowy dla wszystkich. Wesprzyj tyle, ile uważasz za słuszne.",
-    "sponsor_button": "Wesprzyj"
+    "sponsor_button": "Wesprzyj",
+    "note_title": "40 000 pobrań. Nadal jedna osoba.",
+    "note_body": "Moja praca kończy się 31 grudnia. Dopóki nie znajdę nowej, będę nadal naprawiać błędy, ale nowe funkcje będą musiały poczekać. Kawa pomaga opłacić narzędzia i konto Apple na wersję na iPhone'a.",
+    "note_small": "Dobrowolnie. Niczego nie odblokowuje; TMPlayer pozostaje darmowy dla wszystkich.",
+    "note_not_now": "Nie teraz"
   },
   "guide_use_cases": {
     "title": "Zastosowania: oglądaj własne wideo z Telegramu wszędzie",

@@ -1,5 +1,5 @@
 import { createSignal } from 'solid-js'
-import { t } from '../../i18n'
+import { formatDate, t } from '../../i18n'
 import { askConfirm } from '../../ui/Confirm'
 import { showToast } from '../../ui/Toast'
 import { rowDomId } from '../SettingsFind'
@@ -56,7 +56,7 @@ export function BackupBlock() {
             }
             if (plan.nothing) return void showToast({ kind: 'info', text: t('backup.restore_nothing') })
             if (plan.otherAccount && !(await askConfirm({ title: t('backup.restore_title'), message: t('web.backup_other_account'), confirm: t('backup.restore_confirm'), danger: false }))) return
-            const from = plan.read.createdAt > 0 ? t('backup.restore_from', { date: new Date(plan.read.createdAt).toLocaleDateString(), version: plan.read.app || '?' }) : ''
+            const from = plan.read.createdAt > 0 ? t('backup.restore_from', { date: formatDate(plan.read.createdAt, {}), version: plan.read.app || '?' }) : ''
             const yes = await askConfirm({
                 title: t('backup.restore_title'),
                 message: [from, ...restoreLines(plan)].filter(Boolean).join(' '),

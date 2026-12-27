@@ -1,7 +1,7 @@
 
 import { CropIcon, FitToScreenIcon, MaximizeScreenIcon } from '@hugeicons/core-free-icons'
 import { type IconData } from '../../ui/Icon'
-import { t } from '../../i18n'
+import { formatNumber, t } from '../../i18n'
 import { ratioPath, shapeRatio, type Shape } from '../shape'
 // Constants, icons and small pure helpers of the player controls (Chrome.tsx and the parts drawn beside it).
 
@@ -67,7 +67,7 @@ export function clock(seconds: number): string {
 }
 
 /** PlaybackSpeed.label: 1x, 1.25x, 0.5x. */
-export const speedLabel = (rate: number) => t('format.speed_factor', { speed: String(Math.round(rate * 100) / 100) })
+export const speedLabel = (rate: number) => t('format.speed_factor', { speed: formatNumber(rate, { maximumFractionDigits: 2 }) })
 
 /** A file name the three systems all take: no path or reserved characters, not too long. */
 export function shotName(title: string, at: number): string {

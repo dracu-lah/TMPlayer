@@ -271,10 +271,14 @@ android {
         // EngineAvailability's question.
         buildConfigField("boolean", "VLC_ENGINE", "$vlcBuild")
 
-        // English only. Every androidx and Media3 dependency ships translations for ~80
-        // locales, and none of this app's own strings are translated, so the rest is dead
-        // weight in resources.arsc. Revisit the moment the UI itself is localised.
-        androidResources.localeFilters += listOf("en")
+        // The languages of res/xml/locales_config.xml, so the Material, Media3, AppCompat and Cast
+        // words (the device chooser, TalkBack's names) are in the app's language too; the ~60 others
+        // the libraries ship stay out. es and es-rUS are how AndroidX names Spanish, pt is Portuguese
+        // outside Brazil. LocalesConfigTest holds this list to the languages the app has.
+        androidResources.localeFilters += listOf(
+            "en", "es", "es-rUS", "b+es+419", "pt", "pt-rBR", "fr", "de", "it", "pl", "cs", "ru", "uk", "tr",
+            "in", "vi", "ar", "fa", "zh-rCN", "zh-rTW", "ja", "ko", "hi", "bn", "ml",
+        )
 
     }
 
@@ -439,6 +443,10 @@ android {
     sourceSets.getByName("main").kotlin.directories += if (playBuild) "src/play/java" else "src/noplay/java"
     // The VLC engine (PR2): libVLC behind VlcRuntime in a build with it, a stand-in without.
     sourceSets.getByName("main").kotlin.directories += if (vlcBuild) "src/vlc/java" else "src/novlc/java"
+
+    // Google Play would otherwise send each device its own languages only, and the in-app language
+    // choice can be any of them.
+    bundle { language { enableSplit = false } }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

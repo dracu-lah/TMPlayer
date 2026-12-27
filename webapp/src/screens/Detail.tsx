@@ -3,7 +3,7 @@ import { A, useLocation, useNavigate, useParams } from '@solidjs/router'
 import { ArrowLeft02Icon, ClapperboardIcon, Clock01Icon, Download04Icon, Edit02Icon, InformationCircleIcon, LeftToRightListBulletIcon, ListVideoIcon, RepeatIcon, Search01Icon, Share08Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { api, errorText } from '../tg/rpc'
 import { back } from '../session'
-import { t } from '../i18n'
+import { formatDate, formatNumber, t } from '../i18n'
 import { hasOwnPoster, ownPosterUrl } from '../store/ownPoster'
 import { dropResume, getResume, laterIds, namedLists, progress as readProgress, setLater, setSetting, setWatched, settings, watchedList, watchedTick } from '../store'
 import { openListPicker } from './Lists'
@@ -257,7 +257,7 @@ function Page(props: { item: VideoItem; info: WatchInfo | null; infoSettled: boo
         const total = r?.length || item.duration
         return r && total ? Math.min(1, r.position / total) : 0
     }
-    const posted = () => new Date(item.date).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' })
+    const posted = () => formatDate(item.date, { day: 'numeric', month: 'short', year: 'numeric' })
     const year = () => found()?.year ?? null
     // TMDB's words first; else the caption, its file facts (File name, Size, Quality...) and lines
     // repeating the name taken off (MediaText.overviewOf), as the apps' detail falls back to it.
@@ -401,7 +401,7 @@ function Page(props: { item: VideoItem; info: WatchInfo | null; infoSettled: boo
                             <Show when={extras()?.rating}>
                                 <p class="detail-scores">
                                     <span class="detail-score" role="img" aria-label={t('metadata.score_out_of_ten', { site: provider(), score: extras()!.rating! })}>
-                                        {provider()} {extras()!.rating!.toFixed(1)}
+                                        {provider()} {formatNumber(extras()!.rating!, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
                                     </span>
                                 </p>
                             </Show>

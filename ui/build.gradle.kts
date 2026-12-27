@@ -208,6 +208,8 @@ kotlin {
         // The large-account model, shared with :app's debug build (a fake chat source for the TV picker).
         jvmTest {
             kotlin.srcDir("src/synthetic/kotlin")
+            // The desktop app's fonts, which FallbackFonts reads off the classpath (FallbackFontsTest).
+            resources.srcDir("../desktop/src/main/resources")
         }
         jvmTest.dependencies {
             implementation(libs.junit)

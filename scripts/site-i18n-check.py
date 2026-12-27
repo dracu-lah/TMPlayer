@@ -7,6 +7,7 @@ keys the pages looked up to site/.astro/used-keys.json, this fails when:
 
   - a key a page uses is missing from en.json (the build itself also stops on that)
   - an en.json key is used by nothing: no page, no component, no tmT() call in app.js
+  - a catalog lacks a text English has (keys under ENGLISH_ONLY or in ENGLISH_OK excepted)
   - a catalog has a key English lacks, or a translation's {placeholders} differ from English
   - app.js calls tmT('key', 'English') with a key en.json lacks or with different English text
 
@@ -72,11 +73,12 @@ UNUSED_OK |= {"ld.yes_it_is_free_a7e9"}
 UNUSED_OK |= {"home.a_star_takes_one_click", "home.if_it_earned_its_place",
               "home.report_a_problem"}
 # Keys of the English-only pages that read their text from en.json (the one-app comparisons under
-# /alternatives/). They do not count towards a language's share, as in site/src/i18n/t.ts.
-# sponsor.* (the support sheet, 2026-12-07) is English first: 38 strings at once would take every
-# language under the publish line. A translated page shows them in English until the owner's next
-# translation pass; drop "sponsor." here and in t.ts once the catalogs carry them.
-ENGLISH_ONLY = ("vs.", "sponsor.")
+# /alternatives/). They are not translated and do not count towards a language's share, as in
+# site/src/i18n/t.ts.
+ENGLISH_ONLY = ("vs.",)
+# Keys a catalog may leave out, so the page shows the English text. Empty: every new string is
+# added to en.json and all 21 catalogs together. Add a key here only when it must stay English.
+ENGLISH_OK: set[str] = set()
 PH = re.compile(r"\{(\w+)\}")
 JS_RE = re.compile(r"""tmT\(\s*'([a-z0-9_]+)'\s*,\s*'((?:[^'\\]|\\.)*)'""")
 
@@ -142,6 +144,9 @@ def main():
 
     for tag in LANGS:
         cat = load(tag)
+        for k in sorted(set(en) - set(cat) | {k for k, v in cat.items() if k in en and not v}):
+            if not k.startswith(ENGLISH_ONLY) and k not in ENGLISH_OK | UNUSED_OK:
+                problems.append(f"{tag}.json: {k} is not translated")
         for k in sorted(set(cat) - set(en)):
             problems.append(f"{tag}.json: {k} is not in en.json")
         for k, v in cat.items():

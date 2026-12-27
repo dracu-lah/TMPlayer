@@ -323,7 +323,10 @@
     "can_i_cast_a_6f36": "Bir videoyu salondaki TV'ye Cast edebilir miyim?",
     "yes_from_tmplayer_on_92c5": "Evet. Telefon veya bilgisayardaki TMPlayer'dan Chromecast ya da Google TV'ye aktarabilirsiniz. AirPlay desteklenmez.",
     "does_tmplayer_find_videos_ff92": "TMPlayer benim yerime video bulur mu, kaydetmeye izin vermeyen bir sohbetten video oynatır mı?",
-    "it_does_not_find_5d1d": "Video bulmaz: yalnızca kendi Telegram hesabınızın zaten açabildiğini oynatır. Kaydetmeye izin vermeyen bir sohbetteki video Telegram'daki gibi TMPlayer içinde oynar, kaydedilmez ve dışa aktarılmaz."
+    "it_does_not_find_5d1d": "Video bulmaz: yalnızca kendi Telegram hesabınızın zaten açabildiğini oynatır. Kaydetmeye izin vermeyen bir sohbetteki video Telegram'daki gibi TMPlayer içinde oynar, kaydedilmez ve dışa aktarılmaz.",
+    "yes_it_is_free_97c0": "Evet, ücretsiz. Geliştiriciye destek isteğe bağlıdır ve ücretli bir sürüm yoktur. Her özellik herkes için çalışır; TMPlayer hesabı, abonelik ya da deneme süresi yoktur. Kod GPL-3.0-or-later altında açık kaynaktır, yani herkes okuyup derleyebilir. Uygulamanın kendi reklamı yoktur; Telegram'ın sponsorlu mesajları, Telegram'ın şartı gereği herkese açık kanallarda görünmeye devam eder.",
+    "video_stutters_try_another_aac3": "Video takılıyor mu? Başka bir çözücü ya da başka bir oynatıcı dene",
+    "try_these_in_order_a746": "Bunları sırayla dene. Oynatıcıda motor çipine bas ve SW'yi seç (uygulamanın kendi yazılım çözücüleri; Otomatik, cihazın donanım çözücüsüyle başlar ve o başarısız olunca kendiliğinden yazılıma geçer) ya da Ayarlar, Oynatma, Video kod çözücü ayarını SW yap: bazı çiplerde donanım çözücü hiçbir hata vermeden yeşil, bloklu ya da donmuş kareler çizer, uygulamanın kendi çözücüsü çizmez. Hâlâ takılıyorsa Başka uygulamada aç'ı seç ve videoyu VLC'de ya da MX Player'da oynat (bir telefonda ya da TV'de; hâlâ inen bir video, geldiği yere kadar gönderilir ve kaydetmeye izin vermeyen sohbetlerin videoları TMPlayer'da kalır). Sürekli oluyorsa Günlükleri gönder, geliştiriciye hangi cihaz ve codec olduğunu söyler; takılmayı düzeltmeyi sağlayan da budur."
   },
   "features": {
     "jump_keys": "Kısayollar",
@@ -2120,7 +2123,11 @@
     "give_again": "Yeniden destek ol",
     "already": "TMPlayer'a zaten destek oluyorum",
     "place_card": "Tek bir kişi yaptı, herkes için ücretsiz. Adil bulduğun kadar sponsor ol.",
-    "sponsor_button": "Sponsor ol"
+    "sponsor_button": "Sponsor ol",
+    "note_title": "40.000 indirme. Hâlâ tek kişi.",
+    "note_body": "İşim 31 Aralık'ta bitiyor. Yenisini bulana kadar hataları düzeltmeye devam edeceğim ama yeni özellikler beklemek zorunda. Bir kahve, araçların ve iPhone sürümü için Apple hesabının ücretini karşılamaya yardım eder.",
+    "note_small": "İsteğe bağlı. Hiçbir şeyin kilidini açmaz; TMPlayer herkes için ücretsiz kalır.",
+    "note_not_now": "Şimdi değil"
   },
   "guide_use_cases": {
     "title": "Kullanım alanları: kendi Telegram videolarınızı her yerde izleyin",

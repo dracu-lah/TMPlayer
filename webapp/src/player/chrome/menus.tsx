@@ -3,7 +3,7 @@
 import { createMemo, createResource, createSignal, For, onMount, Show } from 'solid-js'
 import { Add01Icon, Cancel01Icon, MinusSignIcon, NextIcon, PreviousIcon } from '@hugeicons/core-free-icons'
 import { Icon, type IconData } from '../../ui/Icon'
-import { t } from '../../i18n'
+import { language as shownLanguage, t } from '../../i18n'
 import { PhoneSheet } from '../sheets'
 import { swipeAway } from './swipeAway'
 import { type MsoneTarget } from '../msone-sheet'
@@ -19,7 +19,7 @@ export function chatDetail(sub: ChatSubtitle, busy: boolean): string | undefined
     if (busy) return t('online.downloading')
     let language: string | undefined
     try {
-        if (sub.language) language = new Intl.DisplayNames([navigator.language], { type: 'language' }).of(sub.language)
+        if (sub.language) language = new Intl.DisplayNames([shownLanguage()], { type: 'language' }).of(sub.language)
     } catch {}
     const parts = [language, sub.forced ? t('tracks.forced') : '', sub.hearing ? t('online.hearing_impaired') : '', sub.archive ? t('tracks.in_chat_compressed') : '']
     return parts.filter((p) => p).join(dot) || undefined

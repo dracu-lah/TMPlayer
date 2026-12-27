@@ -5,7 +5,7 @@
 import { Cancel01Icon, DicesIcon, PlayIcon } from '@hugeicons/core-free-icons'
 import { createEffect, createMemo, createResource, createSignal, For, onMount, Show } from 'solid-js'
 import { useLocation, useNavigate, useSearchParams } from '@solidjs/router'
-import { t } from '../i18n'
+import { language, t } from '../i18n'
 import { api, call } from '../tg/rpc'
 import { addedIds, addedMode, addedView, progress, settings } from '../store'
 import { chipParams, chipsOf, narrowed, NO_CHIPS, ofKind, pickPool, type ChipParams, type Chips } from '../ui/libraryBrowse'
@@ -147,7 +147,7 @@ export function LibraryBrowse() {
                     <Chip label={t(LENGTH_WORDS.short)} on={chips().length === 'short'} onPress={() => toggle('length', 'short')} />
                     <Chip label={t(LENGTH_WORDS.long)} on={chips().length === 'long'} onPress={() => toggle('length', 'long')} />
                     <For each={[...new Set([...(found.latest?.languages ?? []), ...(chips().language ? [chips().language] : [])])]}>
-                        {(code) => <Chip label={languageName(code) || code} on={chips().language === code} onPress={() => toggle('language', code)} />}
+                        {(code) => <Chip label={languageName(code, language()) || code} on={chips().language === code} onPress={() => toggle('language', code)} />}
                     </For>
                     <Show when={years().length}>
                         <Disclose of="year" label={chips().year ? String(chips().year) : t('grid.sort_year')} on={!!chips().year} />

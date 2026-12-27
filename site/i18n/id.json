@@ -323,7 +323,10 @@
     "can_i_cast_a_6f36": "Bisakah saya mengirim video lewat Cast ke TV ruang keluarga?",
     "yes_from_tmplayer_on_92c5": "Bisa. Dari TMPlayer di ponsel atau komputer, Anda dapat mengirim ke Chromecast atau Google TV. AirPlay tidak didukung.",
     "does_tmplayer_find_videos_ff92": "Apakah TMPlayer mencarikan video untuk saya, atau memutar video dari chat yang tidak mengizinkan penyimpanan?",
-    "it_does_not_find_5d1d": "TMPlayer tidak mencari video: hanya memutar yang sudah bisa dibuka akun Telegram Anda. Video dari chat yang tidak mengizinkan penyimpanan diputar di dalam TMPlayer, seperti di Telegram, dan tidak disimpan atau diekspor."
+    "it_does_not_find_5d1d": "TMPlayer tidak mencari video: hanya memutar yang sudah bisa dibuka akun Telegram Anda. Video dari chat yang tidak mengizinkan penyimpanan diputar di dalam TMPlayer, seperti di Telegram, dan tidak disimpan atau diekspor.",
+    "yes_it_is_free_97c0": "Ya, gratis. Dukungan untuk pengembang bersifat opsional dan tidak ada versi berbayar. Semua fitur bisa dipakai siapa saja, tanpa akun TMPlayer, tanpa langganan, dan tanpa masa uji coba. Kodenya sumber terbuka di bawah GPL-3.0-or-later, jadi siapa pun bisa membaca dan membangunnya. Tidak ada iklan sendiri; pesan bersponsor Telegram tetap muncul di channel publik, sesuai ketentuan Telegram.",
+    "video_stutters_try_another_aac3": "Video tersendat? Coba dekoder lain atau pemutar lain",
+    "try_these_in_order_a746": "Coba berurutan. Di pemutar, tekan chip mesin lalu pilih SW (dekoder perangkat lunak milik aplikasi; Otomatis mulai dari dekoder perangkat keras perangkat dan pindah sendiri ke perangkat lunak saat dekoder itu gagal), atau atur Pengaturan, Pemutaran, Dekoder video ke SW: di sebagian chip, dekoder perangkat keras menggambar frame hijau, kotak-kotak, atau beku tanpa kesalahan apa pun, sedangkan dekoder milik aplikasi tidak. Jika masih tersendat, pilih Buka di aplikasi lain dan putar video di VLC atau MX Player (di HP atau TV; video yang masih diunduh dikirim sejauh yang sudah terunduh, dan video dari chat yang tidak mengizinkan penyimpanan tetap di TMPlayer). Jika terus terjadi, Kirim log memberi tahu pengembang perangkat dan codec apa itu, dan itulah yang membuat gangguan bisa diperbaiki."
   },
   "features": {
     "jump_keys": "Pintasan",
@@ -2120,7 +2123,11 @@
     "give_again": "Beri lagi",
     "already": "Saya sudah mendukung TMPlayer",
     "place_card": "Dibuat oleh satu orang, gratis untuk semua orang. Jadi sponsor sesuai yang menurutmu pantas.",
-    "sponsor_button": "Jadi sponsor"
+    "sponsor_button": "Jadi sponsor",
+    "note_title": "40.000 unduhan. Masih satu orang.",
+    "note_body": "Pekerjaan saya berakhir 31 Desember. Sampai dapat yang baru, saya akan terus memperbaiki bug, tetapi fitur baru harus menunggu. Secangkir kopi membantu membayar alat dan akun Apple untuk versi iPhone.",
+    "note_small": "Opsional. Tidak membuka apa pun; TMPlayer tetap gratis untuk semua.",
+    "note_not_now": "Nanti saja"
   },
   "guide_use_cases": {
     "title": "Contoh penggunaan: tonton video Telegram milik Anda di mana saja",

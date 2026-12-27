@@ -14,7 +14,7 @@
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-m);
 }
 .drow .drow-body {
-  flex: 1 1 auto; min-width: 0; display: flex; gap: 12px; padding: 10px 4px 10px 10px; border-radius: var(--r-m);
+  flex: 1 1 auto; min-width: 0; display: flex; gap: 12px; padding-block: 10px; padding-inline: 10px 4px; border-radius: var(--r-m);
   outline-offset: -2px;
 }
 .drow-art { flex: 0 0 72px; width: 72px; }
@@ -64,7 +64,7 @@
 
 html[data-form=tv] .drows { gap: calc(var(--dp) * 10) calc(var(--dp) * 12); padding-bottom: calc(var(--dp) * 20); }
 html[data-form=tv] .drow { border-radius: calc(var(--dp) * 12); gap: calc(var(--dp) * 4); }
-html[data-form=tv] .drow .drow-body { gap: calc(var(--dp) * 16); padding: calc(var(--dp) * 10) calc(var(--dp) * 4) calc(var(--dp) * 10) calc(var(--dp) * 10); }
+html[data-form=tv] .drow .drow-body { gap: calc(var(--dp) * 16); padding-block: calc(var(--dp) * 10); padding-inline: calc(var(--dp) * 10) calc(var(--dp) * 4); }
 html[data-form=tv] .drow-art { flex-basis: calc(var(--dp) * 96); width: calc(var(--dp) * 96); }
 html[data-form=tv] .drow .drow-body .card-art { border-radius: calc(var(--dp) * 8); }
 html[data-form=tv] .drow-title { font-size: calc(var(--dp) * 18); line-height: calc(var(--dp) * 24); }

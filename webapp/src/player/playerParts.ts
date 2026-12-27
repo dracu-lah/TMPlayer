@@ -1,6 +1,6 @@
 // What Player.tsx shares with the parts drawn beside it: the source being played, a few constants, and the small
 // pure helpers that say things about a file or a failure.
-import { t } from '../i18n'
+import { formatNumber, t } from '../i18n'
 import { TV_BROWSER } from './tvnative'
 import { Unplayable, type Why } from './engines'
 import type { FormatFacts } from './formatline'
@@ -52,7 +52,7 @@ export const BLANK_POSTER = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5B
 
 export function speedText(bytesPerSecond: number): string {
     const mb = bytesPerSecond / 1e6
-    return mb >= 1 ? t('format.speed_mb', { speed: mb.toFixed(1) }) : t('format.speed_kb', { speed: Math.round(bytesPerSecond / 1e3) })
+    return mb >= 1 ? t('format.speed_mb', { speed: formatNumber(mb, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }) : t('format.speed_kb', { speed: formatNumber(Math.round(bytesPerSecond / 1e3)) })
 }
 
 /** The failure is the browser turning the media down (a codec, a container, a broken stream), not Telegram's or the network's. */

@@ -21,7 +21,7 @@
 .sponsor-range { width: 100%; min-height: 40px; accent-color: var(--accent); margin: 0; }
 .sponsor-notches { position: relative; height: 32px; }
 /* Each label sits under its notch: the range's thumb is 16 px wide, so its centre runs from 8 px in to 8 px short of the end. */
-.sponsor-notches button { position: absolute; top: 0; left: calc(8px + var(--at) * (100% - 16px)); transform: translateX(-50%); min-height: 32px; padding: 0 6px; border: 0; border-radius: var(--r-s); background: none; color: var(--muted); font: inherit; font-size: 0.75rem; font-variant-numeric: tabular-nums; cursor: pointer; white-space: nowrap; }
+.sponsor-notches button { position: absolute; top: 0; inset-inline-start: calc(8px + var(--at) * (100% - 16px)); transform: translateX(calc(var(--dir) * -50%)); min-height: 32px; padding: 0 6px; border: 0; border-radius: var(--r-s); background: none; color: var(--muted); font: inherit; font-size: 0.75rem; font-variant-numeric: tabular-nums; cursor: pointer; white-space: nowrap; }
 .sponsor-notches button.is-on { color: var(--fg); font-weight: 600; background: var(--surface-high); }
 
 .sponsor-ways { display: flex; flex-direction: column; gap: 8px; width: 100%; margin-top: 4px; text-align: start; }

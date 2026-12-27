@@ -323,7 +323,10 @@
     "can_i_cast_a_6f36": "能把影片投放到客廳電視嗎？",
     "yes_from_tmplayer_on_92c5": "可以。在手機或電腦上的 TMPlayer 裡，可以投放到 Chromecast 或 Google TV。不支援 AirPlay。",
     "does_tmplayer_find_videos_ff92": "TMPlayer 會幫我找影片嗎？能播放不允許儲存的聊天裡的影片嗎？",
-    "it_does_not_find_5d1d": "它不找影片：只播放你自己的 Telegram 帳號本來就能開啟的內容。不允許儲存的聊天裡的影片只在 TMPlayer 內播放，和 Telegram 一樣，不會被儲存或匯出。"
+    "it_does_not_find_5d1d": "它不找影片：只播放你自己的 Telegram 帳號本來就能開啟的內容。不允許儲存的聊天裡的影片只在 TMPlayer 內播放，和 Telegram 一樣，不會被儲存或匯出。",
+    "yes_it_is_free_97c0": "是的，免費。可以自願支持開發者，沒有付費版。所有功能對所有人開放，不需要 TMPlayer 帳號、不需訂閱，也沒有試用期。程式碼以 GPL-3.0-or-later 開放原始碼，任何人都能閱讀和建置。應用程式本身沒有廣告；依 Telegram 的要求，公開頻道仍會顯示 Telegram 的贊助訊息。",
+    "video_stutters_try_another_aac3": "影片卡頓？換一個解碼器或播放器試試",
+    "try_these_in_order_a746": "請依序嘗試。在播放器中點按引擎標籤並選擇 SW（應用程式自己的軟體解碼器；「自動」先使用裝置的硬體解碼器，失敗時會自行改用軟體解碼），或在「設定」、「播放」、「影片解碼器」中設為 SW：在某些晶片上，硬體解碼器會畫出綠色、方塊狀或凍結的畫面，卻不顯示任何錯誤，而應用程式自己的解碼器則不會。如果仍然卡頓，請選擇「用其他應用程式開啟」，在 VLC 或 MX Player 中播放影片（在手機或電視上；仍在下載的影片會傳送到目前已下載的部分，不允許儲存的聊天中的影片會留在 TMPlayer 內）。如果持續發生，「傳送記錄檔」會告訴開發者是哪台裝置和哪種編碼，這樣才能修正卡頓。"
   },
   "features": {
     "jump_keys": "快速鍵",
@@ -2120,7 +2123,11 @@
     "give_again": "再次贊助",
     "already": "我已經支持 TMPlayer",
     "place_card": "由一個人打造，對所有人免費。依你覺得合理的金額贊助。",
-    "sponsor_button": "贊助"
+    "sponsor_button": "贊助",
+    "note_title": "下載次數 40,000。仍然只有一個人。",
+    "note_body": "我的工作將在 12 月 31 日結束。在找到新工作之前，我會繼續修正問題，但新功能只能先等等。一杯咖啡能幫忙支付工具費用，以及製作 iPhone 版所需的 Apple 帳號。",
+    "note_small": "自願支持。不會解鎖任何內容；TMPlayer 對所有人永遠免費。",
+    "note_not_now": "暫時不要"
   },
   "guide_use_cases": {
     "title": "使用情境：隨時隨地觀看你自己的 Telegram 影片",

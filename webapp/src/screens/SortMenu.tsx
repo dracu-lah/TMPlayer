@@ -1,7 +1,7 @@
 import { onGlobal } from '../ui/globalInput'
 import { createEffect, createSignal, For, onCleanup, Show } from 'solid-js'
 import { PlayIcon, ShuffleIcon, Sorting01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
-import { t } from '../i18n'
+import { language, t } from '../i18n'
 import { settings, setSetting } from '../store'
 import { form } from '../form'
 import { arrowKeys } from '../ui/arrows'
@@ -226,7 +226,7 @@ export function SortMenu(props: {
                         <div class="sort-chips" role="group" aria-label={t('grid.filter_language_label')}>
                             <Chip label={t('grid.filter_any')} on={props.facets.language === null} onPress={() => props.onFacet('language', null)} />
                             <For each={props.languages}>
-                                {(code) => <Chip label={languageName(code) || code} on={props.facets.language === code} onPress={() => props.onFacet('language', code)} />}
+                                {(code) => <Chip label={languageName(code, language()) || code} on={props.facets.language === code} onPress={() => props.onFacet('language', code)} />}
                             </For>
                         </div>
                     </Show>

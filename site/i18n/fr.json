@@ -323,7 +323,10 @@
     "can_i_cast_a_6f36": "Puis-je diffuser une vidéo en Cast sur la TV du salon ?",
     "yes_from_tmplayer_on_92c5": "Oui. Depuis TMPlayer sur un téléphone ou un ordinateur, vous pouvez diffuser vers un Chromecast ou Google TV. AirPlay n'est pas pris en charge.",
     "does_tmplayer_find_videos_ff92": "TMPlayer trouve-t-il des vidéos pour moi, ou lit-il celles d'une discussion qui interdit l'enregistrement ?",
-    "it_does_not_find_5d1d": "Il ne trouve pas de vidéos : il lit seulement ce que votre propre compte Telegram peut déjà ouvrir. Une vidéo d'une discussion qui interdit l'enregistrement se lit dans TMPlayer, comme dans Telegram, et n'est ni enregistrée ni exportée."
+    "it_does_not_find_5d1d": "Il ne trouve pas de vidéos : il lit seulement ce que votre propre compte Telegram peut déjà ouvrir. Une vidéo d'une discussion qui interdit l'enregistrement se lit dans TMPlayer, comme dans Telegram, et n'est ni enregistrée ni exportée.",
+    "yes_it_is_free_97c0": "Oui, c'est gratuit. Le soutien au développeur est facultatif et il n'existe aucune version payante. Toutes les fonctions sont disponibles pour tous, sans compte TMPlayer, sans abonnement et sans période d'essai. Le code est open source sous GPL-3.0-or-later : chacun peut le lire et le compiler. L'appli n'a pas de publicités à elle ; les messages sponsorisés de Telegram apparaissent toujours dans les canaux publics, comme Telegram l'exige.",
+    "video_stutters_try_another_aac3": "La vidéo saccade ? Essayez un autre décodeur ou un autre lecteur",
+    "try_these_in_order_a746": "Essayez ceci dans l'ordre. Dans le lecteur, appuyez sur la puce du moteur et choisissez SW (les décodeurs logiciels de l'appli ; Auto commence avec le décodeur matériel de l'appareil et passe de lui-même au logiciel quand il échoue), ou réglez Réglages, Lecture, Décodeur vidéo sur SW : sur certaines puces, le décodeur matériel dessine des images vertes, pixelisées ou figées sans aucune erreur, ce que le décodeur de l'appli ne fait pas. Si cela saccade encore, choisissez Ouvrir dans une autre application et lisez la vidéo dans VLC ou MX Player (sur un téléphone ou une TV ; une vidéo encore en téléchargement est transmise jusqu'où elle est arrivée, et les vidéos de discussions qui interdisent l'enregistrement restent dans TMPlayer). Si le problème persiste, Envoyer les journaux indique au développeur de quel appareil et de quel codec il s'agissait, et c'est ce qui permet de corriger les saccades."
   },
   "features": {
     "jump_keys": "Raccourcis",
@@ -2120,7 +2123,11 @@
     "give_again": "Donner de nouveau",
     "already": "Je soutiens déjà TMPlayer",
     "place_card": "Créé par une seule personne, gratuit pour tous. Parrainez selon ce qui vous semble juste.",
-    "sponsor_button": "Parrainer"
+    "sponsor_button": "Parrainer",
+    "note_title": "40 000 téléchargements. Toujours une seule personne.",
+    "note_body": "Mon emploi se termine le 31 décembre. En attendant d'en trouver un autre, je continuerai à corriger les bugs, mais les nouvelles fonctions devront attendre. Un café aide à payer les outils et le compte Apple pour une version iPhone.",
+    "note_small": "Facultatif. Cela ne débloque rien ; TMPlayer reste gratuit pour tous.",
+    "note_not_now": "Pas maintenant"
   },
   "guide_use_cases": {
     "title": "Cas d'usage : regarder vos propres vidéos Telegram partout",
