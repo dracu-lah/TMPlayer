@@ -49,7 +49,7 @@ export function clock(seconds: number): string {
 export function shortLength(seconds: number): string {
     if (!seconds) return ''
     const m = Math.max(1, Math.round(seconds / 60))
-    return m >= 60 ? t('format.hours_minutes', { hours: Math.floor(m / 60), minutes: m % 60 }) : t('format.minutes', { minutes: m })
+    return m >= 60 ? t('format.hours_minutes', { hours: formatNumber(Math.floor(m / 60)), minutes: formatNumber(m % 60) }) : t('format.minutes', { minutes: formatNumber(m) })
 }
 
 export const watchPath = (v: Pick<VideoItem, 'chatId' | 'messageId'>) => `/watch/${v.chatId}/${v.messageId}`

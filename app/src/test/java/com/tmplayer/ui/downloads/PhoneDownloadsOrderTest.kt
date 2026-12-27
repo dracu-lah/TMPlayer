@@ -1,11 +1,13 @@
 package com.tmplayer.ui.downloads
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.text.TextLayoutResult
 import com.tmplayer.data.DownloadRequest
 import com.tmplayer.data.FormFactor
 import com.tmplayer.data.MediaItem
@@ -136,6 +138,21 @@ class PhoneDownloadsOrderTest {
         startRunning()
         show()
         runningStandsAboveStorage()
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h700dp-port-xhdpi")
+    fun `Pause and Cancel are whole words on a narrow phone at twice the text size`() {
+        org.robolectric.RuntimeEnvironment.setFontScale(2f)
+        startRunning()
+        show()
+        for (word in listOf(L.commonPause, L.commonCancel)) {
+            val node = rule.onAllNodesWithText(word, useUnmergedTree = true).fetchSemanticsNodes().first()
+            val results = mutableListOf<TextLayoutResult>()
+            node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+            val layout = results.single()
+            assertTrue("$word is cut", layout.lineCount == 1 && !layout.isLineEllipsized(0))
+        }
     }
 
     @Test
