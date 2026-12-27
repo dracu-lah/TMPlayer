@@ -102,7 +102,7 @@ object StreamWarmup {
     const val DETAIL_LOW_END_TV_DELAY_MS = 350L
 
     /** 1..32; under playback's 32, over thumbnails. */
-    private const val PRIORITY = 24
+    private const val PRIORITY = com.tmplayer.data.Priorities.WARMUP
     private const val DC_PING_PRIORITY = 16
 
     private const val SESSION_WAIT_MS = 3_000L

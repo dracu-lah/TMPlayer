@@ -96,6 +96,33 @@ object OpeningStall {
         active && before >= 0 && after > before
 
     /**
+     * The nudge for a stalled video: Telegram's connections are reopened only on a silent line.
+     * Reopening drops every connection with the parts in flight, so bytes arriving for this file
+     * ([fileArriving]) or for the video's other reads ([othersArriving]) keep them. The
+     * stalled file's own download is still dropped when it brought nothing.
+     */
+    suspend fun nudge(
+        fileArriving: Boolean,
+        othersArriving: () -> Boolean,
+        reopen: suspend () -> Unit,
+        drop: suspend () -> Unit,
+    ) {
+        if (!fileArriving && !othersArriving()) reopen()
+        if (!fileArriving) drop()
+    }
+
+    /**
+     * Runs [reopen] unless the video's own bytes arrived during the last sample. A download's bytes
+     * do not count: it may come from another data centre while the video's connection is dead.
+     * True when it ran.
+     */
+    fun reopenUnlessPlaying(nowMs: Long, owner: AccountStamp, reopen: () -> Unit): Boolean {
+        if (StreamPulse.playedFlowing(nowMs, owner, ARRIVING_SAMPLE_MS)) return false
+        reopen()
+        return true
+    }
+
+    /**
      * Whether the stall panel should say the longer line: Try again was pressed in this wait already
      * ([tries]) and the line to Telegram is up, so it is not the connection. What is left is a
      * network that blocks the server holding this video, or Telegram not sending it, and the viewer

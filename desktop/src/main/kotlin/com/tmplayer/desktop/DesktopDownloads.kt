@@ -839,7 +839,7 @@ class DesktopDownloadRunner(
     private companion object {
         const val TAG = "DesktopDownloads"
         const val MAX_PARALLEL = 1
-        const val DOWNLOAD_PRIORITY = 32
+        const val DOWNLOAD_PRIORITY = com.tmplayer.data.Priorities.DOWNLOAD
         const val PROGRESS_INTERVAL_MS = 1_000L
         const val CONNECT_WAIT_MS = 120_000L
         const val MAX_TAKEOVERS = 60

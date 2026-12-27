@@ -8215,7 +8215,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     /** Whether the joined pieces take the archive path ([ArchiveSniff.archiveOrRaw]: the first bytes before the name); logged under `Archive` without the file name. */
     private suspend fun sniffedArchive(client: TdlClient, sources: List<Pair<android.net.Uri, Long>>, nameIsArchive: Boolean): Boolean {
-        val head = com.tmplayer.data.ArchiveSniff.headOf(joinedReader(client, sources)) ?: ByteArray(0)
+        val head = com.tmplayer.data.ArchiveSniff.headOf(headerReader(client, sources)) ?: ByteArray(0)
         val archived = com.tmplayer.data.ArchiveSniff.archiveOrRaw(nameIsArchive, head)
         Log.i("Archive", "sniff: ${com.tmplayer.data.ArchiveSniff.kind(head) ?: if (com.tmplayer.data.ArchiveSniff.videoHead(head)) "video" else "none"}, archive path: $archived")
         return archived
@@ -8228,6 +8228,19 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         /** Refused, the reason already on screen. */
         object Failed : ArchiveResult
     }
+
+    /**
+     * The reader of an archive's headers: bounded asks of Telegram, several parts at once, nothing
+     * left downloading ([ArchiveHeadReader]). A piece on the disk is read as the player reads it.
+     */
+    private fun headerReader(client: TdlClient, sources: List<Pair<android.net.Uri, Long>>): com.tmplayer.data.ZipSource =
+        ArchiveHeadReader(
+            client,
+            sources.map { (uri, size) ->
+                val id = uri.authority?.toIntOrNull().takeIf { uri.scheme == "tdfile" }
+                if (id != null) ArchivePiece(size, id) else ArchivePiece(size, local = joinedReader(client, listOf(uri to size)))
+            },
+        )
 
     private fun joinedReader(client: TdlClient, sources: List<Pair<android.net.Uri, Long>>): com.tmplayer.data.ZipSource {
         val whole = joinedUri(sources)
@@ -8272,7 +8285,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * compressed or locked and so cannot stream. A RAR set short of a volume plays up to it, and says so.
      */
     private suspend fun archiveWindows(client: TdlClient, sources: List<Pair<android.net.Uri, Long>>, volumes: Boolean, quietEndMissing: Boolean): ArchiveResult {
-        val archive = joinedReader(client, sources)
+        val archive = headerReader(client, sources)
         return when (val opened = com.tmplayer.data.ArchiveWindows.open(archive, if (volumes) sources.map { it.second } else null, pieces = if (volumes) 0 else sources.size)) {
             is com.tmplayer.data.ArchiveWindows.Opened.Refused -> {
                 if (opened.endMissing && quietEndMissing) {
@@ -14129,10 +14142,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         private const val RECOVERY_BACKOFF_MAX_SHIFT = 3
 
         /** 1..32; the same top slot the streaming path asks for. */
-        private const val DOWNLOAD_PRIORITY = 32
+        private const val DOWNLOAD_PRIORITY = com.tmplayer.data.Priorities.PLAYBACK
 
         /** The next piece's fetch ahead of a seam: below the playing stream's 32, so it never starves it. */
-        private const val SEAM_PRIORITY = 16
+        private const val SEAM_PRIORITY = com.tmplayer.data.Priorities.SEAM
 
         /** Deep enough for Media3's own wrapping, short enough not to walk a cycle. */
         private const val MAX_CAUSE_HOPS = 6
