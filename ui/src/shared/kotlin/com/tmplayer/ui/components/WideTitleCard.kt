@@ -154,11 +154,18 @@ fun LandscapeArt(
  * the card's foot shade. [bottomInset] lifts it clear of what the caller draws on the foot.
  */
 @Composable
-fun LandscapeMark(title: String, meta: MetaInfo?, modifier: Modifier = Modifier, bottomInset: Dp = 0.dp) {
+fun LandscapeMark(
+    title: String,
+    meta: MetaInfo?,
+    modifier: Modifier = Modifier,
+    bottomInset: Dp = 0.dp,
+    /** A logo already in hand, in place of the one [meta] names. */
+    logoBitmap: ImageBitmap? = null,
+) {
     BoxWithConstraints(modifier) {
         val cardW = maxWidth
         val cardH = maxHeight
-        val logo = rememberWideCardLogo(meta, null, null)
+        val logo = rememberWideCardLogo(meta, null, logoBitmap)
         Box(
             Modifier
                 .align(Alignment.BottomCenter)
@@ -170,13 +177,16 @@ fun LandscapeMark(title: String, meta: MetaInfo?, modifier: Modifier = Modifier,
         val capped = remember(density) { Density(density.density, density.fontScale.coerceAtMost(BADGE_MAX_FONT_SCALE)) }
         // On a short card at large text two lines of name would run into the top edge: one then.
         val twoLines = with(capped) { MaterialTheme.typography.titleSmall.lineHeight.toDp() * 2 }
-        val lines = if (twoLines > cardH - bottomInset - CardSize.WideMarkInset - MARK_TOP_ROOM) 1 else 2
+        val room = cardH - bottomInset - CardSize.WideMarkInset - MARK_TOP_ROOM
+        val lines = if (twoLines > room) 1 else 2
+        // Where even one line fills that room, the name stands a little lower instead of higher up the card.
+        val foot = if (twoLines / 2 >= room) CardSize.WideMarkInset - MARK_TIGHT else CardSize.WideMarkInset
         CompositionLocalProvider(LocalDensity provides capped) {
             Box(
                 Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .padding(start = CardSize.WideMarkInset, end = CardSize.WideMarkInset, bottom = CardSize.WideMarkInset + bottomInset),
+                    .padding(start = CardSize.WideMarkInset, end = CardSize.WideMarkInset, bottom = foot + bottomInset),
                 contentAlignment = Alignment.BottomStart,
             ) {
                 if (logo != null) {
@@ -186,6 +196,8 @@ fun LandscapeMark(title: String, meta: MetaInfo?, modifier: Modifier = Modifier,
                         maxWidth = (cardW * CardSize.WideLogoMaxWidthShare).coerceAtLeast(32.dp),
                         maxHeight = (cardH * CardSize.WideLogoMaxHeightShare).coerceAtLeast(20.dp),
                         modifier = Modifier.testTag(WIDE_CARD_LOGO_TAG),
+                        // The logo is all the card says of its name, so a screen reader reads it here.
+                        name = title.takeIf { it.isNotBlank() },
                     )
                 } else if (title.isNotBlank()) {
                     if (TitleMarkRules.markable(title)) {
@@ -208,6 +220,7 @@ fun LandscapeMark(title: String, meta: MetaInfo?, modifier: Modifier = Modifier,
 
 /** The least a [LandscapeMark]'s name keeps clear of its card's top edge. */
 private val MARK_TOP_ROOM = 6.dp
+private val MARK_TIGHT = 4.dp
 
 /** Which art step a [WideTitleCard] shows: online backdrop/still > video frame > designed cover. */
 enum class WideCardArtStep { Backdrop, Frame, Cover }
@@ -540,6 +553,7 @@ private fun WideCardLogo(
     maxWidth: Dp,
     maxHeight: Dp,
     modifier: Modifier = Modifier,
+    name: String? = null,
 ) {
     val left = scan.left.coerceIn(0, (logo.width - 1).coerceAtLeast(0))
     val top = scan.top.coerceIn(0, (logo.height - 1).coerceAtLeast(0))
@@ -553,7 +567,9 @@ private fun WideCardLogo(
     val tint = if (scan.reads(0f)) null else ColorFilter.tint(OnArt)
 
     Box(
-        modifier.sizeIn(maxWidth = maxWidth, maxHeight = maxHeight),
+        modifier
+            .sizeIn(maxWidth = maxWidth, maxHeight = maxHeight)
+            .then(if (name != null) Modifier.semantics { contentDescription = name } else Modifier),
         contentAlignment = Alignment.BottomStart,
     ) {
         // Not an Image, which clips: the glow round the ink is drawn past the box.

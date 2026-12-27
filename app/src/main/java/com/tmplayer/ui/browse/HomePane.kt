@@ -266,6 +266,8 @@ internal fun HomePane(
     savedHero: List<String>? = null,
     /** The carousel's pages were decided ([HomeViewModel.noteHero]). */
     onHero: (List<String>) -> Unit = {},
+    /** How a remote reaches a card's options ([rememberTileOptionsHint]), said here as in a chat's grid. */
+    tileHint: com.tmplayer.ui.components.TileOptionsHint? = null,
 ) {
     val s = LocalStrings.current
     val touch = isTouch()
@@ -561,6 +563,19 @@ internal fun HomePane(
         rows.filterIsInstance<HomeRow.Chat>().filterNot { it.loaded }.take(com.tmplayer.ui.browse.HomeViewModel.EAGER_CHATS).forEach(onRowShown)
     }
     val density = LocalDensity.current
+    // The video card the remote stands on, by key and full name, for the strip at the foot.
+    val standing = remember { mutableStateOf<Pair<String, String>?>(null) }
+    fun standsOn(key: String, name: String): Modifier = if (touch) {
+        Modifier
+    } else {
+        Modifier.onFocusChanged { state ->
+            if (state.hasFocus) {
+                standing.value = key to name
+            } else if (standing.value?.first == key) {
+                standing.value = null
+            }
+        }
+    }
 
     // On a phone Home shares a pager with Chats and stays composed beside it: only while most of
     // it is on screen does the carousel move on or the status bar take its colours from it.
@@ -701,7 +716,10 @@ internal fun HomePane(
         val platformSpec = androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
         // The states every tile reads, collected once for Home rather than per tile ([LocalTileShared]).
         val tileShared = com.tmplayer.ui.components.rememberTileShared()
+        val hintSlot = remember { com.tmplayer.ui.components.HintSlot() }
         CompositionLocalProvider(
+            com.tmplayer.ui.components.LocalTileOptionsHint provides tileHint,
+            com.tmplayer.ui.components.LocalHintSlot provides hintSlot,
             LocalOnlineArt provides true,
             com.tmplayer.ui.components.LocalTileShared provides tileShared,
             androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides if (!touch) calm else platformSpec,
@@ -970,6 +988,15 @@ internal fun HomePane(
                             Modifier
                         } else {
                             Modifier
+                                .then(
+                                    standsOn(
+                                        "${row.key}-${entry.key}",
+                                        when (entry) {
+                                            is ShelfEntry.File -> entry.item.title
+                                            is ShelfEntry.Show -> entry.series.cover.title
+                                        },
+                                    ),
+                                )
                                 .onFocusChanged { state ->
                                     if (state.hasFocus) {
                                         tileSpot[0] = TileSpot(row.key, rowIndex, entry.key, index)
@@ -1018,7 +1045,8 @@ internal fun HomePane(
                                             needsInternet = offlineHome.offline && !offlineHome.plays(record.chatId, record.messageId),
                                             modifier = Modifier.width(continueWidth(touch))
                                                 .then(if (isFirst && record === row.records.first()) Modifier.focusRequester(first) else Modifier)
-                                                .then(if (record === continueStandIn) Modifier.focusRequester(continueRefocus) else Modifier),
+                                                .then(if (record === continueStandIn) Modifier.focusRequester(continueRefocus) else Modifier)
+                                                .then(standsOn("r-$key", item.title)),
                                             meta = { ink -> CaptionLine(factsLine, ink) },
                                         ) {
                                             ContinueCardArt(record, item, Modifier.fillMaxSize())
@@ -1052,7 +1080,8 @@ internal fun HomePane(
                                             dense = touch,
                                             needsInternet = !record.isShow && offlineHome.offline && !offlineHome.plays(item),
                                             modifier = Modifier.width(wideWidth(touch))
-                                                .then(if (isFirst && record === laterRecords.first()) Modifier.focusRequester(first) else Modifier),
+                                                .then(if (isFirst && record === laterRecords.first()) Modifier.focusRequester(first) else Modifier)
+                                                .then(standsOn("l-${record.id}", item.title)),
                                         )
                                     }
                                 }
@@ -1113,18 +1142,30 @@ internal fun HomePane(
                                         // The show's name, then which episode: the file name would say the
                                         // same less readably. Under it Telegram's facts, as on every other
                                         // row; the New badge on the art says it is new.
+                                        // A television cuts a long title at its end, so there the code
+                                        // leads the line of facts instead, where nothing cuts it.
+                                        val codeBelow = !touch && episode.show.isNotBlank()
                                         MediaCard(
                                             item = item,
                                             watched = null,
                                             onClick = { onPlay(item, chatTitle(item.chatId)) },
                                             onLongClick = { onHoldMedia(item, chatTitle(item.chatId)) },
                                             dense = touch,
-                                            title = if (episode.show.isBlank()) episode.code else "${episode.show}  ·  ${episode.code}",
+                                            title = when {
+                                                episode.show.isBlank() -> episode.code
+                                                codeBelow -> episode.show
+                                                else -> "${episode.show}  ·  ${episode.code}"
+                                            },
                                             badge = { NewBadge(compact = touch) },
                                             needsInternet = offlineHome.needsInternet(item),
-                                            meta = { ink -> CaptionLine(telegramFacts(chat, item), ink) },
+                                            meta = { ink ->
+                                                val facts = telegramFacts(chat, item)
+                                                val line = if (codeBelow) listOf(episode.code, facts).filter { it.isNotEmpty() }.joinToString(DOT_SEPARATOR) else facts
+                                                CaptionLine(line, ink)
+                                            },
                                             modifier = Modifier.width(wideWidth(touch))
-                                                .then(if (isFirst && episode === row.episodes.first()) Modifier.focusRequester(first) else Modifier),
+                                                .then(if (isFirst && episode === row.episodes.first()) Modifier.focusRequester(first) else Modifier)
+                                                .then(standsOn("n-${item.id}", item.title)),
                                         )
                                     }
                                 }
@@ -1299,6 +1340,9 @@ internal fun HomePane(
           }
         }
         if (touch && under > 0.dp) HomeStatusGround(overArt, under)
+        if (!touch) {
+            StandingStrip({ standing.value?.second }, Modifier.align(Alignment.BottomEnd).padding(end = Tv.SafeH, bottom = Tv.SafeV))
+        }
         ScrollToTop(listState)
         // Home's rows are not in an order a bubble could name, so the handle carries no label.
         FastScroller(listState)
@@ -1930,6 +1974,12 @@ internal fun homeStatusOverArt(
     carouselPx: Int,
 ): Boolean = pictureShown && firstVisibleIndex == 0 && scrollOffsetPx < (carouselPx / 2).coerceAtLeast(1)
 
+/** The focused card's full name. [name] is read here alone, since it changes with every move of the remote. */
+@Composable
+private fun StandingStrip(name: () -> String?, modifier: Modifier) {
+    FullName(name = name() ?: return, modifier = modifier)
+}
+
 /** The Telegram facts under a continue card: where it was posted, its quality and its size. */
 @Composable
 private fun telegramFacts(chat: String, item: MediaItem): String {
@@ -2112,7 +2162,9 @@ private fun PlaceholderTile(width: Dp, touch: Boolean, poster: Boolean = false) 
             }
             M3Text(" ", style = M3MaterialTheme.typography.labelMedium, maxLines = 1)
         } else {
-            if (!onArt) Text(" ", style = MaterialTheme.typography.titleMedium, maxLines = 1)
+            // The card's own style and two lines, so no row moves when its names arrive.
+            val name = if (poster) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium
+            if (!onArt) Text(" ", style = tvCardName(name), minLines = 2, maxLines = 2)
             if (!onArt) Spacer(Modifier.height(2.dp))
             Text(" ", style = MaterialTheme.typography.labelMedium, maxLines = 1)
         }

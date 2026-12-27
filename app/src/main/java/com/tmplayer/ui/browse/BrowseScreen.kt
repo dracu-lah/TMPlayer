@@ -746,6 +746,7 @@ internal fun BrowseScreen(
                             ) {
                             OfflineHomeScope(homeRows) { shownRows ->
                             HomePane(
+                                tileHint = rememberTileOptionsHint(),
                                 layout = homeLayout,
                                 savedHero = homeSavedHero,
                                 onHero = onHomeHero,

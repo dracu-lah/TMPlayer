@@ -36,7 +36,7 @@ object TitleMarkRules {
     private val SIZES = mapOf(
         MarkBox.Hero to intArrayOf(36, 30, 26, 22),
         MarkBox.Detail to intArrayOf(32, 27, 23, 20),
-        MarkBox.Card to intArrayOf(18, 16, 14, 13),
+        MarkBox.Card to intArrayOf(18, 16, 14, 14),
     )
 
     private val YEAR = Regex("""\s*[(\[]\s*(?:19|20)\d{2}\s*[)\]]\s*$""")

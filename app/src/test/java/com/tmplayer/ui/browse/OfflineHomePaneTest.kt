@@ -256,6 +256,8 @@ class OfflineHomePaneTest {
         // The cards in reading order: the one the remote's start focus is put on is the first.
         val cards = rule.onAllNodes(hasClickAction() and hasAnyDescendant(hasText("", substring = true)), useUnmergedTree = true)
             .fetchSemanticsNodes()
+            // A row composed below the screen has no bounds, which would read as the top corner.
+            .filter { it.boundsInRoot.height > 0f }
             .sortedWith(compareBy({ it.boundsInRoot.top }, { it.boundsInRoot.left }))
         fun name(node: androidx.compose.ui.semantics.SemanticsNode): String {
             fun texts(n: androidx.compose.ui.semantics.SemanticsNode): List<String> =

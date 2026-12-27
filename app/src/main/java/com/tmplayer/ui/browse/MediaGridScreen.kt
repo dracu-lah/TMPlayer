@@ -3,6 +3,8 @@ package com.tmplayer.ui.browse
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.tmplayer.data.heldIds
 import com.tmplayer.ui.components.TmButtonGlyph
@@ -2813,7 +2815,7 @@ private fun Pill(
  * half the screen scrolls past instead of ending in an ellipsis.
  */
 @Composable
-private fun FullName(name: String, modifier: Modifier = Modifier) {
+internal fun FullName(name: String, modifier: Modifier = Modifier) {
     Row(
         modifier
             .widthIn(max = STRIP_MAX_WIDTH)
@@ -2973,7 +2975,8 @@ internal fun MediaCard(
  * the colour still say where focus is.
  *
  * [meta] draws the line of facts in the colour it is handed. A video's name takes two lines on a
- * phone ([dense]) and one on a television; a poster's always reserves two, in a smaller type.
+ * phone ([dense]) and on a television, where the name is read from the sofa; a poster's always
+ * reserves two, in a smaller type.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -3095,7 +3098,7 @@ internal fun VideoTile(
         Spacer(Modifier.height(if (touch) 8.dp else 10.dp))
         // Two lines, and always two where a row of tiles sits under this one, so the pictures
         // beneath a short name stay in a straight line with the rest.
-        val lines = if (poster || dense) 2 else 1
+        val lines = if (poster || dense || !touch) 2 else 1
         if (!showTitle || onArt) {
             // The name is on the art; the facts under it are the whole caption.
         } else if (touch) {
@@ -3110,7 +3113,7 @@ internal fun VideoTile(
         } else {
             Text(
                 title,
-                style = if (poster) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium,
+                style = tvCardName(if (poster) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium),
                 color = Tone.text,
                 maxLines = lines,
                 minLines = lines,
@@ -3123,6 +3126,17 @@ internal fun VideoTile(
         }
     }
 }
+
+/**
+ * A television card's name in [style], on lines of one fixed height: Arabic, Tamil and Malayalam
+ * fall back to taller fonts, whose own line grew the card past the two lines kept for it.
+ */
+internal fun tvCardName(style: androidx.compose.ui.text.TextStyle): androidx.compose.ui.text.TextStyle = style.copy(
+    lineHeight = TV_CARD_NAME_LINE,
+    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+)
+
+private val TV_CARD_NAME_LINE = 1.4.em
 
 /**
  * A line of facts under a tile in the tile's [ink]. On a television the colour is read where the
@@ -3674,7 +3688,9 @@ private fun MetaLine(
 ) {
     val s = LocalStrings.current
     // Worked out once per change of what it says, not on every composition of the tile.
-    val tiny = tinyCovers()
+    // A landscape card is wide at any cover size, and its caption is all it has under it: a year
+    // alone there read as the card's name.
+    val tiny = tinyCovers() && !(poster && com.tmplayer.ui.components.LocalLandscapeCards.current)
     val facts = remember(item, watched, finished, poster, s, tiny) {
         val copies = com.tmplayer.data.VideoCopies.versionCount(item)
         val year = if (poster) item.titleYear ?: item.parsedName.year else null

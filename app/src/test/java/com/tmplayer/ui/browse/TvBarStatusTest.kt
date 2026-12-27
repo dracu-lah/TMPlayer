@@ -44,7 +44,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.onRoot
 import com.tmplayer.data.ChatKind
 import com.tmplayer.data.ChatSummary
 import com.tmplayer.data.HomeRow
@@ -330,7 +329,8 @@ class TvBarStatusTest {
             }
 
     private fun assertOnlyInBar(label: String) {
-        val screen = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        // The first window: a card's options hint stands in one of its own over it.
+        val screen = rule.onAllNodes(androidx.compose.ui.test.isRoot()).fetchSemanticsNodes().first().boundsInRoot
         val status = rule.onNodeWithTag("tv-bar-status", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         val density = rule.activity.resources.displayMetrics.density
         assertTrue("$label: drawn ($status)", status.width > 0f && status.height > 0f)
