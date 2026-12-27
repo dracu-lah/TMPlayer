@@ -2,6 +2,7 @@ package com.tmplayer.data
 
 import com.tmplayer.i18n.L
 import com.tmplayer.platform.Logger
+import com.tmplayer.player.EndFailure
 
 /**
  * Where a player finds the stored video inside a ZIP or a RAR it streams: the runs of the archive's
@@ -16,7 +17,15 @@ object ArchiveWindows {
         data class Plays(val windows: List<ArchiveSlice>, val name: String, val notice: String?) : Opened
 
         /** It does not, and [reason] says why; [retryable] when another try could read it. */
-        data class Refused(val reason: String, val retryable: Boolean, val endMissing: Boolean = false) : Opened
+        data class Refused(val reason: String, val retryable: Boolean, val endMissing: Boolean = false, val starved: Boolean = false) : Opened {
+            /** What the `Video end:` line names: bytes that never came are not the archive's fault. */
+            val endFailure: EndFailure
+                get() = when {
+                    starved -> EndFailure.Starved
+                    endMissing -> EndFailure.PartMissing
+                    else -> EndFailure.ArchivePacked
+                }
+        }
     }
 
     /**
@@ -26,7 +35,15 @@ object ArchiveWindows {
      */
     suspend fun open(source: ZipSource, volumeSizes: List<Long>? = null, pieces: Int = 0): Opened {
         var facts = ""
-        val opened = find(source, volumeSizes, pieces) { facts = it }
+        // A read that brought nothing inside the archive: Telegram did not send the bytes in time.
+        var unread = false
+        val watched = object : ZipSource {
+            override val size: Long = source.size
+            override suspend fun read(offset: Long, length: Int): ByteArray? =
+                source.read(offset, length).also { if (it == null && offset >= 0 && offset < size) unread = true }
+        }
+        val found = find(watched, volumeSizes, pieces) { facts = it }
+        val opened = if (unread && found is Opened.Refused && found.retryable) found.copy(starved = true) else found
         // One line for a report (T5: a log carried no word on an archive), never the file's name.
         val what = if (volumeSizes == null) "one archive" else "RAR set of ${volumeSizes.size} volumes"
         Logger.i(TAG, "$what: " + when (opened) {

@@ -648,6 +648,15 @@ html[data-motion="reduce"] .pc-msone-skeleton i { animation: none; }
     linear-gradient(to bottom, transparent 45%, rgba(12,14,16,.96)),
     linear-gradient(to right, rgba(12,14,16,.94), rgba(12,14,16,.9) 20%, rgba(12,14,16,.78) 35%, rgba(12,14,16,.58) 50%, rgba(12,14,16,.36) 62%, rgba(12,14,16,.17) 74%, rgba(12,14,16,.05) 86%, transparent);
 }
+/* Right to left the words sit on the right. Upright the scrim has no side. */
+@media (orientation: landscape) {
+  [dir=rtl] .pc-loader.pictured .pc-loader-scrim {
+    background:
+      linear-gradient(to bottom, rgba(12,14,16,.7), transparent 96px),
+      linear-gradient(to bottom, transparent 45%, rgba(12,14,16,.96)),
+      linear-gradient(to left, rgba(12,14,16,.94), rgba(12,14,16,.9) 20%, rgba(12,14,16,.78) 35%, rgba(12,14,16,.58) 50%, rgba(12,14,16,.36) 62%, rgba(12,14,16,.17) 74%, rgba(12,14,16,.05) 86%, transparent);
+  }
+}
 .pc-loader-back {
   position: absolute; z-index: 1; top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left));
   width: 48px; height: 48px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: #fff; cursor: pointer;

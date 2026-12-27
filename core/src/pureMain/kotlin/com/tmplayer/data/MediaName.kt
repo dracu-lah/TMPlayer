@@ -2027,7 +2027,7 @@ object MediaName {
 
     private val SEASON_ONLY = Regex("""\b(?:s|season\s?|temporada\s?)(\d{1,2})\b""", RegexOption.IGNORE_CASE)
 
-    private val CAP_CODE = Regex("""\[cap\s?([1-9])(\d\d)(?:[\s_]\1(\d\d))?]""", RegexOption.IGNORE_CASE)
+    private val CAP_CODE = Regex("""\[cap\s?([1-9])(\d\d)(?:[\s_]\1(\d\d))?\]""", RegexOption.IGNORE_CASE)
 
     private val DAY_EPISODE = Regex("""\bday\s?(\d{1,3})\b""", RegexOption.IGNORE_CASE)
 

@@ -732,7 +732,11 @@ export class CanvasEngine implements Engine {
             if (ring.length) this.draw(ring.take(0)!)
             else if (this.eof) {
                 if (this.startAt > 0) this.finish()
-                else this.ev.onError?.(new Unplayable({ kind: 'picture', codec: this.videoCodec }))
+                else {
+                    // The page keeps the engine under its error card: the screen is let go here.
+                    this.screen.set(false)
+                    this.ev.onError?.(new Unplayable({ kind: 'picture', codec: this.videoCodec }))
+                }
                 return
             }
         }
@@ -888,6 +892,7 @@ export class CanvasEngine implements Engine {
             this.stopSources()
             this.holdClock()
             this.canvas.style.display = 'none'
+            this.screen.set(false)
             this.ev.onError?.(e)
         })
     }

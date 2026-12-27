@@ -6,7 +6,7 @@ import { openFile, openJoined, streams, warmFile, workerAsked, type MediaFile } 
 import { isRarSetName, mountZip, PiecesProblem, ZipProblem } from '../stream/joined'
 import { bridgeAsked, tvServiceUrl } from '../stream/tvservice'
 import { noteTvNative } from './tvnative'
-import { codecName, keyFrames, nativeEngine, pictureForLibav, playableSound, probe, RemuxEngine, route, soundForLibav, Unplayable, type Engine, type Probe, type SoundTrack, type Why } from './engines'
+import { codecName, keyFrames, nativeEngine, pictureForLibav, playableSound, probe, RemuxEngine, route, soundForLibav, Unplayable, type Engine, type Probe, type SoundTrack, type Why, openingSound } from './engines'
 import { LIBAV_FORMATS, LibavEngine } from './libav'
 import { MoviEngine, moviSupported } from './movi'
 import { storyboardFrames, type Frames } from './storyboard'
@@ -548,11 +548,13 @@ export function Player(props: {
         const e = canvas ? await (await import('./libavcanvas')).CanvasEngine.open(f, video, container, source().duration, at, events) : await LibavEngine.open(f, video, container, source().duration, at, events)
         if (gen !== generation) return e.destroy()
         engine = e
-        const sound = e.sounds.find((s) => s.decodable) ?? null
+        // Before the sound: another track starts over from where the element stands.
+        if (at) video.currentTime = at
+        const sound = await openingSound(e, handSound?.key === source().key ? handSound.index : null, wantedAudio)
+        if (gen !== generation) return
         if (!sound && e.sounds.length) setNotice(t('web.no_sound', { codec: codecName(e.sounds[0]) }))
         setAudios(e.sounds)
         setAudio(sound)
-        if (at) video.currentTime = at
         video.playbackRate = rate
         setSwitchable(true)
         setDetails(`${container}. ${e.detail}`)
@@ -636,6 +638,8 @@ export function Player(props: {
 
     const { addSubtitle, loadSubtitle, onControls, place: placeSubs } = useSubtitleTracks(() => video, () => container, ready, item, () => closed, setNotice)
 
+    /** The sound the viewer picked by hand, for a reload of the same copy. */
+    let handSound: { key: string; index: number } | null = null
     const pickAudio = async (index: number) => {
         const track = audios()[index]
         if (!track || track === audio() || !engine?.setAudio) return
@@ -645,6 +649,7 @@ export function Player(props: {
         }
         setNotice('')
         setAudio(track)
+        handSound = { key: source().key, index }
         tracks.remember(track.languageCode, Array.from(video.textTracks).find((tt) => tt.mode === 'showing') ?? null)
     }
 
