@@ -21,12 +21,13 @@ fun closedByPhone(reason: Int, sdk: Int): Boolean =
 fun lastExitWasThePhone(context: Context): Boolean {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
     return runCatching {
-        val manager = context.getSystemService(ActivityManager::class.java)
+        val manager = context.getSystemService(ActivityManager::class.java) ?: return false
         val last = manager.getHistoricalProcessExitReasons(context.packageName, 0, 0)
             .filter { it.processName == context.packageName }
             .maxByOrNull { it.timestamp } ?: return false
-        val updated = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
-        updated < last.timestamp && closedByPhone(last.reason, Build.VERSION.SDK_INT)
+        // Nullable for iOS, which knows no update time: unknown is never counted against the phone.
+        val updated: Long? = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+        updated != null && updated < last.timestamp && closedByPhone(last.reason, Build.VERSION.SDK_INT)
     }.logFailure("ClosedWhileDownloading", "read the last exit").getOrDefault(false)
 }
 

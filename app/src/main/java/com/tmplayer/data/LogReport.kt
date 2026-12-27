@@ -81,11 +81,12 @@ object LogReport {
     private fun backgroundLines(context: Context): List<String> = buildList {
         val _ = runCatching {
             val am = context.getSystemService(ActivityManager::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) add("Background restricted: ${yesNo(am.isBackgroundRestricted)}")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) am?.isBackgroundRestricted?.let { add("Background restricted: ${yesNo(it)}") }
             val power = context.getSystemService(android.os.PowerManager::class.java)
-            add("Ignores battery optimisation: ${yesNo(power.isIgnoringBatteryOptimizations(context.packageName))}")
+            // Null on iOS, which has no such setting: the line is left out rather than answered.
+            power?.isIgnoringBatteryOptimizations(context.packageName)?.let { add("Ignores battery optimisation: ${yesNo(it)}") }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                am.getHistoricalProcessExitReasons(context.packageName, 0, EXITS).forEach {
+                am?.getHistoricalProcessExitReasons(context.packageName, 0, EXITS)?.forEach {
                     add(exitLine(FileLogSink.stamp(it.timestamp), it.reason, it.importance, it.status, it.description))
                 }
             }
