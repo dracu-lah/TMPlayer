@@ -86,6 +86,18 @@ test.describe('one engine', () => {
         await expect(page.locator('.icon.points').first()).toHaveCSS('transform', 'matrix(-1, 0, 0, 1, 0, 0)')
     })
 
+    test('in Arabic the player keeps an English name beside the back arrow', async ({ page }) => {
+        await noSizeFloor(page)
+        await stored(page, 'ar')
+        await openClips(page)
+        await openCard(page, 'Native Clip')
+        const name = (await page.locator('.pc-title-name').first().boundingBox())!
+        const under = (await page.locator('.pc-subtitle').first().boundingBox())!
+        const line = (await page.locator('.pc-title').first().boundingBox())!
+        expect(Math.round(name.x + name.width)).toBe(Math.round(line.x + line.width))
+        expect(under.x + under.width).toBeCloseTo(line.x + line.width, 0)
+    })
+
     test('a catalog that does not come in keeps the page as it was, with Try again; a line the catalog lacks stays English', async ({ page }) => {
         // The German catalog the page gets lacks the failure line (the fixture strips it, so a shipped catalog
         // being complete does not matter): the line shows in English inside a German page.
