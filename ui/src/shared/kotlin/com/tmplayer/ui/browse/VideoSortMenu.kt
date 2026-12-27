@@ -246,11 +246,23 @@ fun videoMenuGroups(state: VideoMenuState, s: Messages): List<ChoiceGroup> = bui
 
 /**
  * A chat's Sort and filter menu on a phone and a computer: one card grown out of the Sort button
- * ([GroupedChoicePopover]) with every group of [videoMenuGroups]. A pick applies and closes the
- * card, so the grid is seen to change under it.
+ * ([GroupedChoicePopover]) with every group of [videoMenuGroups]. A filter keeps the card up so
+ * several can be picked, the grid changing behind it; Play, the order and the layout close it (the
+ * caller's handlers). Done, Back or a tap outside close it too, and Clear takes every filter off.
  */
 @Composable
 fun VideoMenuPopover(open: Boolean, anchor: PopoverAnchor, state: VideoMenuState, onDismiss: () -> Unit) {
     val s = LocalStrings.current
-    GroupedChoicePopover(open = open, anchor = anchor, groups = videoMenuGroups(state, s), onDismiss = onDismiss)
+    val filtering = state.filter != VideoFilter.All || state.facets != VideoFacets.NONE
+    val clear = {
+        if (state.filter != VideoFilter.All) state.onFilter(VideoFilter.All)
+        if (state.facets != VideoFacets.NONE) state.onFacets(VideoFacets.NONE)
+    }
+    GroupedChoicePopover(
+        open = open,
+        anchor = anchor,
+        groups = videoMenuGroups(state, s),
+        onDismiss = onDismiss,
+        onClear = clear.takeIf { filtering },
+    )
 }

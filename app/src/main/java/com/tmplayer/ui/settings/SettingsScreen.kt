@@ -689,8 +689,9 @@ fun SettingsScreen(
     // Sign out (WP-02): the prompts, the backup and the sign out itself live in [SignOutHost], at
     // the app shell, so a sign out asked from the TV's account menu is the same one. This screen
     // only sends the request. With no shell state (a preview, a test) it hosts one of its own.
-    // The root list's subtitles: one line up to font 1.3, two above (UI refresh).
-    val rootSubtitleLines = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f) 2 else 1
+    // The root list's subtitles: one line at the usual text size (UI refresh), wrapping in full once
+    // the text is set larger.
+    val rootSubtitleLines = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1f) Int.MAX_VALUE else 1
     val ownSignOut = if (signOut == null) rememberSignOutState() else null
     val signOutState = signOut ?: ownSignOut!!
     if (ownSignOut != null) {
