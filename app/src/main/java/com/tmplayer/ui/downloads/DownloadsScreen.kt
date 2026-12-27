@@ -85,6 +85,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -2186,9 +2187,11 @@ private fun RowCard(
 @Composable
 private fun CardActions(content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
     Spacer(Modifier.height(14.dp))
-    Row(
+    // A button whose longest word no longer fits its share goes to a line of its own.
+    FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         content = content,
     )
 }
@@ -2211,7 +2214,7 @@ private fun androidx.compose.foundation.layout.RowScope.PrimaryAction(
     ) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
-        Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -2257,7 +2260,7 @@ private fun androidx.compose.foundation.layout.RowScope.SecondaryAction(
     ) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp), tint = colour)
         Spacer(Modifier.width(8.dp))
-        Text(label, color = colour, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, color = colour, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
