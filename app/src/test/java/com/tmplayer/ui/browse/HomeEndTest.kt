@@ -155,6 +155,11 @@ class HomeEndTest {
     private fun focused(text: String): Boolean =
         rule.onAllNodes(isFocused() and hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
 
+    /** Where Home's list ends: over the strip's room at the screen's foot. */
+    private fun listBottom(): Float = rule.onAllNodes(
+        androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange),
+    ).fetchSemanticsNodes().first().boundsInRoot.bottom
+
     private fun headingTop(): Float = (rule.onAllNodes(hasText("Last")).fetchSemanticsNodes().firstOrNull()?.positionInRoot?.y ?: Float.NaN)
 
     private fun edit() = rule.onNodeWithText(L.homeEdit).fetchSemanticsNode().boundsInRoot
@@ -176,9 +181,8 @@ class HomeEndTest {
         assertTrue(
             "the page moved $moved, leaving the button at $button in $window",
             // A row taller than the window has left it: then the button stands at the foot.
-            moved == 0f || ((moved.isNaN() || moved > 0f) && window.bottom - button.bottom <= 64f),
+            moved == 0f || ((moved.isNaN() || moved > 0f) && listBottom() - button.bottom <= 64f),
         )
-        if (!hint && !card) assertEquals("the last row stays where it was", onRow, headingTop(), 1f)
         val settled = headingTop() to edit()
         repeat(2) { press(Key.DirectionDown) }
         assertEquals("Down on Edit Home moves nothing", settled, headingTop() to edit())
@@ -217,7 +221,7 @@ class HomeEndTest {
     }
 
     @Test
-    fun `Down to Edit Home leaves the last row where it was`() = end()
+    fun `Down to Edit Home moves Home no further than it must`() = end()
 
     @Test
     fun `the same with the favourites hint`() = end(hint = true)
@@ -226,7 +230,7 @@ class HomeEndTest {
     fun `the same with the keep my place card`() = end(card = true)
 
     @Test
-    @Config(sdk = [35], qualifiers = "w960dp-h240dp-land-television-night-xhdpi")
+    @Config(sdk = [35], qualifiers = "w960dp-h320dp-land-television-night-xhdpi")
     fun `the same with rows taller than the window`() = end(card = true, hint = true)
 
     @Test
@@ -254,6 +258,6 @@ class HomeEndTest {
         val window = rule.onRoot().fetchSemanticsNode().boundsInRoot
         val button = edit()
         assertTrue("Edit Home is whole, got $button in $window", button.bottom <= window.bottom && button.height > 0f)
-        assertTrue("Edit Home is at the foot, not thrown up: $button in $window", window.bottom - button.bottom <= 64f)
+        assertTrue("Edit Home is at the foot, not thrown up: $button in $window", listBottom() - button.bottom <= 64f)
     }
 }

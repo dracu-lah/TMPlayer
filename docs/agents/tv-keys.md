@@ -151,13 +151,15 @@ Found while pinning the table (WP-69):
   has had the remote; it brings the tile into view first and opens the same menu), the details
   page's one row (Play, Download, Trailer, Watch later, Watched, More, one Right apart; Down goes to
   the versions or seasons and Up comes back to the button left; Add to list is in More), and
-  the tile's focus tip "Hold OK or press Menu for options" for its first five focuses
-  (`HintIds.TILE_OPTIONS`, through the hint registry). Watch later is no tab in the TV bar: it is
+  the hint "Hold OK or press Menu for options" for its first five focuses
+  (`HintIds.TILE_OPTIONS`, through the hint registry), said in the strip at the foot of the page
+  (`TvFootStrip`: a chat's grid, Home, History) so it lies over no card; Home says a name there too
+  when its card cut it. Watch later is no tab in the TV bar: it is
   in the account menu and in History. Web TV: a held OK or the context key opens the card menu,
   and the chat page's header has the same Options button (`ui/CardMenu.tsx`); Back from a menu it
   opened lands on the card, as on Android. The Options button is the video grid's only
   (`MediaGridScreen`): it does not scroll a web grid first, since the card menu carries its video.
-  Home, search results and list tiles have no tip and no pill: they rely on Menu or a held OK (and
+  Search results and list tiles have no tip and no pill (Home's and History's have the hint, no pill): they rely on Menu or a held OK (and
   the details page's row), so a Google TV remote reaches their options from the video's page.
 
 - **The end screen (HX107).** After the last video, or a single one, with no next episode to play

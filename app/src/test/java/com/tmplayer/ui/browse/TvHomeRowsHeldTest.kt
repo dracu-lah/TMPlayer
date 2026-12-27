@@ -180,7 +180,9 @@ class TvHomeRowsHeldTest {
     @Test
     fun `going up to the hero and Down again keeps the rows composed`() = assertRowsHeld(notice = false)
 
+    // Taller than 540: there the second row is off the screen under a notice and the foot strip's room.
     @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h630dp-land-television-night-xhdpi")
     fun `the same with a notice above the hero`() = assertRowsHeld(notice = true)
 
     @Test
