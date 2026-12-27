@@ -52,6 +52,13 @@ import kotlin.math.roundToLong
 
 /** libmpv and its friends, unpacked once into the app's own folder rather than a fresh temp dir per launch. */
 object MpvNatives {
+    /**
+     * mpv's `ao` for the playback matrix alone ([runPlayerDev] `--expect`): `null` decodes and paces the
+     * sound on a machine with no audio device. Null, the only value in the app, leaves mpv's own choice.
+     */
+    @Volatile
+    internal var matrixAudioOutput: String? = null
+
     private val prepared = AtomicBoolean(false)
     private val switchHookInstalled = AtomicBoolean(false)
 
@@ -400,6 +407,7 @@ class MpvPlaybackEngine internal constructor(
                 hwdec = hwdec,
                 shaderCacheDir = shaderCacheDir,
             )
+            MpvNatives.matrixAudioOutput?.let { val _ = h.option("ao", it) }
         })
         watch()
     }

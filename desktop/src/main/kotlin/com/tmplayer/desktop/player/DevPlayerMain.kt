@@ -67,12 +67,16 @@ import kotlin.system.exitProcess
  * - `--stereo <sbs|tab|rows|cols>[,rc|gm|yb|2d|vr][,swap]` turns 3D video on once the file plays, as the
  *   menu's 3D video page would.
  * - `--quit-after <ms>` closes the window, so a scripted run ends on its own.
+ * - `--expect <expected.tsv> --media <dir>`, in place of `--file`: plays every clip of the playback
+ *   matrix (testmedia/make-media.sh), prints a line each, and ends 1 if one is not as the table says.
  */
 fun main(argv: Array<String>) {
     val args = argv.toList()
     fun value(name: String): String? = args.indexOf(name).takeIf { it >= 0 }?.let { args.getOrNull(it + 1) }
     fun flag(name: String): Boolean = name in args
 
+    val expect = value("--expect")
+    if (expect != null) exitProcess(runMatrix(File(expect), File(value("--media") ?: "."), value("--settings")))
     val file = value("--file")?.let(::File)
     if (file == null || !file.isFile) {
         System.err.println("Usage: runPlayerDev --args=\"--file <video> [--growing <MB/s>] [--from-start]\"")
@@ -257,6 +261,78 @@ fun main(argv: Array<String>) {
             }
         }
     }
+}
+
+/** See `--expect`: one window, a fresh [PlayerScreen] a clip, muted. 0 when every row is as the table says. */
+private fun runMatrix(table: File, dir: File, settings: String?): Int {
+    val rows = matrixRows(table.readText())
+    val settingsDir = settings?.let(::File) ?: kotlin.io.path.createTempDirectory("tmplayer-matrix").toFile()
+    settingsDir.mkdirs()
+    val store = SettingsStore(SettingsStore.openDataStore(File(settingsDir, SettingsStore.FILE_NAME)))
+    val prefs = DesktopPrefs(File(settingsDir, "desktop.properties"))
+    // Muted, not turned off: the sound is still decoded and sent out.
+    prefs.update { it.copy(muted = true) }
+    // No audio device on a CI machine: the sound is decoded into mpv's null output.
+    MpvNatives.matrixAudioOutput = "null"
+    var bad = 0
+    var done = 0
+    NonReparentingWm.applyIfNeeded()
+    application(exitProcessOnExit = false) {
+        var index by remember { mutableStateOf(0) }
+        Window(
+            onCloseRequest = ::exitApplication,
+            state = rememberWindowState(size = DpSize(800.dp, 500.dp)),
+            title = "TMPlayer playback matrix",
+        ) {
+            val row = rows.getOrNull(index)
+            if (row == null) {
+                LaunchedEffect(Unit) { exitApplication() }
+                return@Window
+            }
+            fun report(word: String, note: String) {
+                println("matrix: $word\t${row.name}\t${row.desktop}\t$note")
+                done++
+                index++
+            }
+            androidx.compose.runtime.key(index) {
+                val file = File(dir, row.name)
+                if (!file.isFile) {
+                    // Only DTS may be missing: not every FFmpeg can make it (make-media.sh).
+                    LaunchedEffect(Unit) {
+                        val optional = row.audio == "dts"
+                        if (!optional) bad++
+                        report(if (optional) "SKIP" else "FAIL", "not generated")
+                    }
+                } else {
+                    val media = remember { MatrixMedia(file) }
+                    var engine by remember { mutableStateOf<PlaybackEngine?>(null) }
+                    PlayerScreen(
+                        media = media,
+                        startFromBeginning = true,
+                        onBack = ::exitApplication,
+                        fullscreen = false,
+                        onToggleFullscreen = {},
+                        settings = store,
+                        prefs = prefs,
+                        modifier = Modifier.fillMaxSize(),
+                        onEngine = { engine = it },
+                    )
+                    LaunchedEffect(engine) {
+                        val e = engine ?: return@LaunchedEffect
+                        val fault = matrixWatch(row, media, e)
+                        val gap = fault != null && matrixGap(row, e.state.value, media.failure)
+                        if (fault != null && !gap) bad++
+                        val word = if (fault == null) "OK" else if (gap) "GAP" else "FAIL"
+                        val note = if (gap) "$fault: ${row.gap}" else fault ?: media.failure ?: e.state.value.error.orEmpty()
+                        report(word, note)
+                    }
+                }
+            }
+        }
+    }
+    // A window closed early leaves rows unplayed, and those are not a pass.
+    println("matrix: $done of ${rows.size} clips, $bad not as expected")
+    return if (bad == 0 && done == rows.size) 0 else 1
 }
 
 /** See `--keys`: each character pressed and let go, `-` and `=` with Ctrl held. */
