@@ -1,0 +1,13 @@
+# Rows of languages.tsv the parser does not read yet: name, a tab, caption, as written there.
+# A fix takes its rows out of here.
+Fény a Kikötőben (2021) 1. rész.mp4	
+Película El Taller del Puerto Completa en Español.mp4	
+【星河字幕组】港口的灯光 [05][1080p].mp4	
+항구의 불빛.E05.241012.720p-NEXT.mp4	
+Tap 5 Anh Den Ben Cang.mp4	
+13.mp4	Harbour Notes! S3 Episode 13
+13.mp4	Harbour Notes\n#drama
+La Orilla del Faro 2ª Temporada Capítulo 5.mp4	
+O Farol da Serra 2ª Temporada Episódio 5 Dublado.mp4	
+La Luce del Molo Stagione 2 Episodio 5 ITA.mkv	
+Cahaya di Dermaga Musim 2 Episode 5 Sub Indo.mp4	

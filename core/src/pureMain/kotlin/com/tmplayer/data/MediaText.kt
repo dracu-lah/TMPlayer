@@ -222,28 +222,98 @@ object MediaText {
     fun looksCut(fileName: String): Boolean = fileName.trim().lastIndexOf('.') >= CUT_STEM_CHARS
 
     /**
-     * The whole name of a file Telegram cut, taken from the caption's first line, or [fileName] as
-     * it is. Upload bots write the full old name there, so it gives back the part number, the inner
-     * extension, the episode and the quality. A caption is somebody's text: the line is believed only
-     * when the stem is cut length, the line is longer, both start the same once separators and the
-     * signs Telegram drops are folded away, and both end in the same extension.
+     * The whole name of a file Telegram cut, taken from the caption, or [fileName] as it is. Upload
+     * bots write the full old name there, so it gives back the part number, the episode, the
+     * languages and the quality.
+     *
+     * A caption is somebody's text, so the rule is narrow. The name without its endings (".mkv",
+     * ".zip", ".003") has to be cut length and hold [CUT_STEM_LETTERS] letters and digits. One of the
+     * first [CUT_CAPTION_LINES] lines, with or without a sign or a label in front, has to start with
+     * those letters and go on; the last two may differ, since a cut puts "9." where "9.1" was. Its
+     * extension may be missing. The endings are always the file's own.
      */
     fun fullName(fileName: String, caption: String?): String {
         if (caption.isNullOrBlank() || !looksCut(fileName)) return fileName
         val name = fileName.trim()
+        val bare = withoutEndings(name)
+        val endings = name.substring(bare.length)
+        val stem = folded(bare)
+        if (endings.isEmpty() || stem.length < CUT_STEM_LETTERS) return fileName
+        for (raw in captionOf(caption).lineSequence().filter { it.isNotBlank() }.take(CUT_CAPTION_LINES)) {
+            val line = oneLine(raw, MediaName.MAX_NAME_CHARS + 1) ?: continue
+            if (line.length > MediaName.MAX_NAME_CHARS) continue
+            for (candidate in candidates(line)) {
+                // A file that names no piece keeps the line's own ("X.part001.mkv").
+                val whole = if (SplitPieces.pieceOf(name) != null) withoutEndings(candidate) else withoutExtension(candidate)
+                if ('/' in whole || '\\' in whole) continue
+                // A line of bars with no extension lists a cast, it does not name a file.
+                if ('|' in whole && !candidate.endsWith(endings, ignoreCase = true)) continue
+                // An archive's line says nothing of a video of another kind.
+                if (ARCHIVE_SUFFIX.containsMatchIn(candidate) && !candidate.endsWith(endings, ignoreCase = true)) continue
+                // Cheap first: a line that opens on another letter is not this name.
+                val opening = whole.firstOrNull { it.isLetterOrDigit() } ?: continue
+                if (opening.lowercaseChar() != stem[0]) continue
+                val letters = folded(whole)
+                if (letters.length < stem.length || (letters.length == stem.length && candidate.length <= name.length)) continue
+                if (!letters.regionMatches(0, stem, 0, stem.length - CUT_SLACK)) continue
+                val full = whole.trimEnd() + endings
+                // The letters that may differ never make it another episode.
+                if (!letters.startsWith(stem) && otherNumbers(name, full)) continue
+                // A line that ends the way the file does is whole, with its inner ".zip" too.
+                return if (candidate.endsWith(endings, ignoreCase = true)) candidate else full
+            }
+        }
+        return fileName
+    }
+
+    /** [line] as it is, without the sign in front, and without a label ("File name :", in any language). */
+    private fun candidates(line: String): List<String> {
+        var start = 0
+        while (start < line.length && !line[start].isLetterOrDigit() && line[start] != '[' && line[start] != '(') {
+            start++
+        }
+        val unsigned = line.substring(start)
+        val colon = unsigned.indexOfFirst { it == ':' || it == '：' }
+        return if (colon in 1..LABEL_CHARS) listOf(unsigned, unsigned.substring(colon + 1).trim()) else listOf(unsigned)
+    }
+
+    private fun otherNumbers(name: String, full: String): Boolean {
+        val cut = MediaName.parse(name)
+        if (cut.episode == null) return false
+        val whole = MediaName.parse(full)
+        return whole.episode != cut.episode || whole.season != cut.season
+    }
+
+    /** [name] without every ending at its end: video extensions, ".zip", ".rar", ".7z", ".003", ".part01". */
+    private fun withoutEndings(name: String): String {
+        var end = name.length
+        while (true) {
+            val dot = name.lastIndexOf('.', end - 1)
+            if (dot <= 0) break
+            val ending = name.substring(dot + 1, end).lowercase()
+            val known = ending in VIDEO_EXTENSIONS || ending == "zip" || ending == "rar" || ending == "7z" ||
+                (ending.length in 2..4 && ending.all { it in '0'..'9' } && ending.startsWith('0')) ||
+                (ending.startsWith("part") && ending.length in 5..8 && ending.drop(4).all { it in '0'..'9' })
+            if (!known) break
+            end = dot
+        }
+        return name.substring(0, end)
+    }
+
+    private fun withoutExtension(name: String): String {
         val dot = name.lastIndexOf('.')
-        val first = captionOf(caption).lineSequence().firstOrNull { it.isNotBlank() } ?: return fileName
-        val line = oneLine(first, MediaName.MAX_NAME_CHARS + 1) ?: return fileName
-        if (line.length > MediaName.MAX_NAME_CHARS || line.length <= name.length) return fileName
-        if ('/' in line || '\\' in line || !line.endsWith(name.substring(dot), ignoreCase = true)) return fileName
-        val stem = folded(name.substring(0, dot))
-        if (stem.length < CUT_STEM_LETTERS) return fileName
-        return if (folded(line).startsWith(stem)) line else fileName
+        if (dot <= 0) return name
+        val ending = name.substring(dot + 1).lowercase()
+        return if (ending in VIDEO_EXTENSIONS || ending == "zip" || ending == "rar" || ending == "7z") name.substring(0, dot) else name
     }
 
     private fun folded(text: String): String = buildString {
         for (c in text) if (c.isLetterOrDigit()) append(c.lowercaseChar())
     }
+
+    private const val CUT_CAPTION_LINES = 8
+    private const val CUT_SLACK = 2
+    private const val LABEL_CHARS = 30
 
     /** Words that make an archive name an album, not a video: the whole word between separators, `_` and `.` included. */
     private val AUDIO_WORDS = setOf(

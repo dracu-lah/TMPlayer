@@ -674,6 +674,20 @@ class OnlineMetadataTest {
     }
 
     @Test
+    fun anAnswerKeptWhileVowelSignsWereDroppedIsStillFound() = runBlocking {
+        val cache = MetadataCache(File(dir, "old-keys"), now = { clock })
+        val asked = MetaQuery(title = "राजा", year = 2020)
+        val old = asked.keyDroppingMarks(metadata(cache = cache).tmdbLanguage()) ?: error("the key did not change")
+        fun kept(title: String) = MetaResult.Found(MetaInfo(MetaProvider.entries.first(), "7", MetaKind.Film, title, 2020))
+        // Named in Latin letters, the answer cannot tell the two titles apart: it stands.
+        cache.putAnswer(old, kept("The King"))
+        assertEquals(kept("The King").info, metadata(cache = cache).cachedMatch(asked))
+        // Naming the other title of the pair, it was the collision: ask again.
+        cache.putAnswer(old, kept("राज"))
+        assertNull(metadata(cache = cache).cachedMatch(asked))
+    }
+
+    @Test
     fun switchedOffNothingIsAsked() = runBlocking {
         http.on("search/movie") { bunnySearch }
         val online = metadata(enabled = false)
