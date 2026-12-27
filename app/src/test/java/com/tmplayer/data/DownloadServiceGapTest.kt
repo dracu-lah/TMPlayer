@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -37,6 +38,8 @@ class DownloadServiceGapTest {
 
     @Test fun `a row with no connection in time waits for one`() {
         DownloadService.connectWaitMs = 50L
+        // The line is read late on a busy machine, and until then the row is queued, not running.
+        DownloadService.beforeLineRead = { delay(200) }
         val request = DownloadRequest(
             fileId = 9, title = "v", sizeBytes = 0, chatId = 0, messageId = 0, chatTitle = "c",
             durationSec = 60, mimeType = "video/mp4", fileName = "v.mp4",
@@ -44,7 +47,7 @@ class DownloadServiceGapTest {
         val service = Robolectric.buildService(DownloadService::class.java).create().get()
         service.onStartCommand(request.intent(context, DownloadService.ACTION_DOWNLOAD), 0, 1)
         val end = System.currentTimeMillis() + 10_000
-        while (OfflineDownloads.active.value[9]?.stage == OfflineDownloads.Stage.Running && System.currentTimeMillis() < end) {
+        while (OfflineDownloads.active.value[9]?.stage != OfflineDownloads.Stage.Offline && System.currentTimeMillis() < end) {
             Thread.sleep(20)
         }
         assertEquals(OfflineDownloads.Stage.Offline, OfflineDownloads.active.value[9]?.stage)
