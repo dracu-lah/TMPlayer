@@ -3,6 +3,7 @@ package com.tmplayer.desktop.player
 import com.tmplayer.data.PostStart
 import com.tmplayer.data.QualityWish
 import com.tmplayer.data.TelegramQualities
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.input.key.Key
 import com.tmplayer.data.logFailure
 import com.tmplayer.data.runCatchingCancellable
@@ -2149,7 +2150,16 @@ private class PlayerSession(
         }
         val casting = activeEngine as? com.tmplayer.desktop.cast.CastPlaybackEngine
         if (casting == null) {
-            (engine.local as? MpvPlaybackEngine)?.let { MpvMediampPlayerSurface(it.player, Modifier.fillMaxSize()) }
+            (engine.local as? MpvPlaybackEngine)?.let { mpv ->
+                // Counted after the surface has drawn the frame; a redraw of the same one adds nothing.
+                MpvMediampPlayerSurface(
+                    mpv.player,
+                    Modifier.fillMaxSize().drawWithContent {
+                        drawContent()
+                        mpv.frameDrawn()
+                    },
+                )
+            }
         } else {
             CastingPanel(casting, status, onPlayHere = { p.playHere() })
         }

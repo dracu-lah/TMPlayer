@@ -13,6 +13,9 @@ internal class PlaybackMeter(private val now: () -> Long = { System.nanoTime() /
     /** The window's side of it, read while it was still up. */
     data class Screen(val renderer: String? = null, val surface: String? = null, val card: String? = null, val displayHz: Double? = null)
 
+    /** Frames published against frames drawn; the draw itself feeds it. */
+    val pacing = FramePacing()
+
     private var screen = Screen()
     /** The display's rate as the video began, and the lowest and highest seen while it played. */
     private var firstHz: Double? = null
@@ -64,7 +67,8 @@ internal class PlaybackMeter(private val now: () -> Long = { System.nanoTime() /
             surface = seen.surface ?: screen.surface,
             card = seen.card ?: screen.card,
         )
-        codec = p.string("video-codec-name") ?: codec
+        // mpv 0.41 has no video-codec-name any more.
+        codec = p.string("video-codec-name") ?: p.string("video-format") ?: codec
         width = p.int("video-params/w")?.takeIf { it > 0 } ?: width
         height = p.int("video-params/h")?.takeIf { it > 0 } ?: height
         (p.string("video-params/hw-pixelformat") ?: p.string("video-params/pixelformat"))?.let { format ->
@@ -75,6 +79,7 @@ internal class PlaybackMeter(private val now: () -> Long = { System.nanoTime() /
         dropped = p.int("frame-drop-count")?.takeIf { it >= 0 } ?: dropped
         decoderDropped = p.int("decoder-frame-drop-count")?.takeIf { it >= 0 } ?: decoderDropped
         late = p.int("vo-delayed-frame-count")?.takeIf { it >= 0 } ?: late
+        pacing.timing(fps, seen.displayHz)
     }
 
     /** The event thread answered a ping [ms] after it was posted. */
@@ -100,6 +105,7 @@ internal class PlaybackMeter(private val now: () -> Long = { System.nanoTime() /
             "card=${text(screen.card)} display=${displayRate()} Hz, " +
             "${text(codec)} ${width}x$height ${number(depth)}-bit ${number(fps?.let(::oneDecimal))} fps, decoder=$decoder, " +
             "played ${playedMs / 1000} s, dropped=${number(dropped)} decoder-dropped=${number(decoderDropped)} late=${number(late)}, " +
+            "${pacing.line()}, " +
             "cache pauses=$pauses (${pausedMs / 1000} s), longest stall=$longestStallMs ms, stalls over $STALL_MS ms=$stalls"
     }
 
@@ -127,6 +133,7 @@ internal class PlaybackMeter(private val now: () -> Long = { System.nanoTime() /
         wasPaused = false
         longestStallMs = 0
         stalls = 0
+        pacing.reset()
         return line
     }
 
