@@ -53,3 +53,13 @@ test('the checker catches each way of naming a side', () => {
     const bad = sided('a { margin-left: 1px; }\nb { padding-right: 1px }\nc { text-align: left; }\nd { padding: 0 1px 0 2px; }\ne { padding: 0 2px 0 2px; margin-inline-start: 1px; }\n.pc-thumb { margin-left: -6px; }')
     assert.deepEqual(bad.map((b) => b.split(' ')[0]), ['1', '2', '3', '4'])
 })
+
+test('a fade from one side is mirrored right to left, stop for stop', () => {
+    const rule = (file: string, selector: string) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8').split(`${selector} {`)[1]?.split('}')[0]?.replace(/\s+/g, ' ').trim() ?? ''
+    const fade = rule('tv/tv.css', '\nhtml[data-form=tv] .detail-fade')
+    assert.match(fade, /90deg/)
+    assert.equal(rule('tv/tv.css', '\nhtml[data-form=tv][dir=rtl] .detail-fade'), fade.replaceAll('90deg', '270deg'))
+    const scrim = rule('player/player.css', '\n.pc-loader.pictured .pc-loader-scrim')
+    assert.match(scrim, /to right/)
+    assert.equal(rule('player/player.css', '\n  [dir=rtl] .pc-loader.pictured .pc-loader-scrim'), scrim.replace('to right', 'to left'))
+})
