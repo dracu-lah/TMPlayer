@@ -17,7 +17,10 @@ enum class StutterCause {
     /** The system was short of memory. */
     MEMORY,
 
-    /** No stutter in the trace, or not enough to say. */
+    /** The trace shows no stutter. */
+    NONE,
+
+    /** Not enough to say: an empty trace, or a stutter nothing explains. */
     UNKNOWN,
 }
 
@@ -103,7 +106,7 @@ object StutterVerdict {
         if (s.isEmpty()) return none
 
         val dropped = s.sumOf { it.droppedFrames.toLong() }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-        val underruns = s.sumOf { it.underruns.toLong() }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        val underruns = s.sumOf { it.underruns.toLong() + it.rebuffers }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         val covered = s.sumOf { if (it.intervalMs > 0) it.intervalMs else DEFAULT_INTERVAL_MS }
         val window = covered.coerceAtLeast(MIN_WINDOW_MS)
         val minutes = window / 60_000.0
@@ -111,7 +114,7 @@ object StutterVerdict {
         val base = StutterAnalysis(StutterCause.UNKNOWN, s.size, dropped, underruns, readWaitShare, emptyMap())
 
         val stutter = dropped >= MIN_DROPPED_FRAMES || underruns >= NETWORK_MIN_UNDERRUNS
-        if (!stutter) return base
+        if (!stutter) return base.copy(cause = StutterCause.NONE)
 
         val strengths = LinkedHashMap<StutterCause, Double>()
 

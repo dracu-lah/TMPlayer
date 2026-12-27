@@ -48,6 +48,9 @@ class Messages internal constructor(
 
     fun text(key: String): String = format(key, emptyMap())
 
+    /** The key whose text is [text], for a log that says what was on screen; null for a filled in or unknown one. */
+    fun keyOf(text: String): String? = english.keys.firstOrNull { format(it, emptyMap()) == text }
+
     fun format(key: String, vararg args: Pair<String, Any?>): String = format(key, args.toMap())
 
     fun format(key: String, args: Map<String, Any?>): String {

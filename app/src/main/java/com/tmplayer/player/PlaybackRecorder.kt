@@ -14,6 +14,7 @@ import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import com.tmplayer.data.DiagnosticFiles
+import com.tmplayer.platform.Logger
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -47,6 +48,18 @@ class PlaybackRecorder(
     private var writer: ExecutorService? = null
     private val sampler = TraceSampler()
     private var ring = PlaybackTraceRing(maxSessions = 1)
+
+    /** The video on screen from press to leave: it outlives the players a ladder hop makes. */
+    private var run: VideoRun? = null
+    private var runKey = ""
+    private var rebuffers = 0
+    private var videoAt = 0L
+    private var seekAt = 0L
+    private var seekedAt = 0L
+    private var seekFrameDue = false
+
+    /** Asks the screen for what only it knows (the line, the parts, the file's size), before a line is written. */
+    var describe: (VideoRun) -> Unit = {}
 
     private var scheduled = false
     private var windowOpen = false
@@ -100,6 +113,8 @@ class PlaybackRecorder(
             videoFormat = format
             val rate = maxOf(format.averageBitrate, format.bitrate)
             if (rate > 0) bitrateKbps = rate / 1000
+            // Told here and not only at the decoder's start, which comes before the player has said what it plays.
+            noteFacts(SessionFacts.format(format, audioFormat))
             // The codec, kept for Send logs' list of the decoders the device has for it (L5).
             val _ = format.sampleMimeType?.let { mime -> writer?.let { w -> runCatching { w.execute { LastVideoCodec.remember(DiagnosticFiles.codecFile(context), mime) } } } }
         }
@@ -139,6 +154,7 @@ class PlaybackRecorder(
         ring = PlaybackTraceRing(maxSessions = 1)
         dropped = 0
         underruns = 0
+        rebuffers = 0
         decoder = ""
         hardware = true
         bitrateKbps = 0
@@ -155,6 +171,7 @@ class PlaybackRecorder(
             }
         }
         writer = thread
+        run?.newDecoder()
         val _ = runCatching { thread.execute { file.startSession(started) } }
         val _ = runCatching { exo.addAnalyticsListener(listener) }
         // The device, the screen and how the last run ended: once per session, off the main thread.
@@ -174,6 +191,7 @@ class PlaybackRecorder(
         if (windowOpen) takeSample()
         setWindow(false)
         noteCounters()
+        run?.let { it.facts(SessionFacts.format(exo.videoFormat, null)) }
         val _ = runCatching { exo.removeAnalyticsListener(listener) }
         if (registered) {
             val _ = runCatching { context.applicationContext.unregisterComponentCallbacks(trimCallbacks) }
@@ -211,6 +229,7 @@ class PlaybackRecorder(
     fun noteFacts(facts: Map<String, String>) {
         val clean = TraceFacts.clean(facts)
         if (clean.isEmpty()) return
+        run?.facts(clean)
         ring.addFacts(clean)
         val at = wallClock()
         val thread = writer ?: return
@@ -236,9 +255,109 @@ class PlaybackRecorder(
 
     /** Adds one ladder hop to this session. */
     fun noteHop(hop: TraceHop) {
+        // A hop is said again when its result is known.
+        if (hop.result == TraceHop.PENDING) run?.hop()
         ring.addHop(hop)
         val thread = writer ?: return
         val _ = runCatching { thread.execute { file.appendHop(hop) } }
+    }
+
+    /** A video was pressed: the one before is written up, and this one counted from now. The same [key] again is the same video. */
+    fun video(key: String) {
+        if (run != null && key == runKey) return
+        endVideo()
+        runKey = key
+        videoAt = elapsedClock()
+        run = VideoRun(videoAt)
+    }
+
+    /** The viewer left the video: its one end line. Safe to call twice. */
+    fun endVideo() {
+        val video = run ?: return
+        runCatching {
+            // A wait the viewer left in the middle of is written too.
+            buffering(false, null)
+            noteCounters()
+            describe(video)
+            video.end(elapsedClock())?.let { Logger.i(VideoRun.LOG_TAG, it) }
+        }
+        run = null
+        runKey = ""
+    }
+
+    /** Waiting with nothing to play, from the screen's own player listener (iOS has no analytics one). */
+    fun buffering(waiting: Boolean, aheadMs: Long?) {
+        val video = run ?: return
+        val now = elapsedClock()
+        if (waiting) {
+            video.waitBegan(now, aheadMs)
+            return
+        }
+        val from = video.waitingSince ?: return
+        describe(video)
+        // A wait in the middle of play is a rebuffer; a seek's or the opening's is not one.
+        if (video.waitAt == WaitAt.Playing) rebuffers++
+        val line = video.waitEnded(now, TdReadCounters.waitedWithin(from, now))
+        line?.let { Logger.i(VideoRun.LOG_TAG, it) }
+    }
+
+    fun ready() {
+        val video = run ?: return
+        video.recovered()
+        val now = elapsedClock()
+        if (!video.pictureSeen) noteFacts(mapOf("t.open" to "${now - videoAt} ms"))
+        if (seekAt > 0) {
+            noteFacts(mapOf("t.seek" to "${now - seekAt} ms"))
+            seekAt = 0L
+        }
+    }
+
+    /** A frame is on the screen: the first one, or the first after a seek. */
+    fun frameShown() {
+        val now = elapsedClock()
+        run?.picture(now)?.let { noteFacts(mapOf("t.firstFrame" to "$it ms")) }
+        if (seekFrameDue) noteFacts(mapOf("t.seekFrame" to "${now - seekedAt} ms"))
+        seekFrameDue = false
+    }
+
+    fun seeked() {
+        seekedAt = elapsedClock()
+        seekAt = seekedAt
+        seekFrameDue = true
+        run?.seeked()
+    }
+
+    fun failed(kind: EndFailure) {
+        run?.failed(kind, elapsedClock())
+    }
+
+    /** The sheet on screen says [key], a catalog key: logged, so a report says what the person saw. */
+    fun shown(key: String) {
+        Logger.i(VideoRun.LOG_TAG, "Shown: $key")
+        val video = run ?: return
+        val now = elapsedClock()
+        video.shown(key, now)
+        // Send logs is on the sheet and the end line is only written on leaving, so it is said now too.
+        runCatching {
+            noteCounters()
+            describe(video)
+            val readWait = video.waitingSince?.let { TdReadCounters.waitedWithin(it, now) }
+            video.soFar(now, readWait)?.let { Logger.i(VideoRun.LOG_TAG, it) }
+        }
+    }
+
+    /** It went to another screen or app: `cast` or `external`. */
+    fun elsewhere(where: String) {
+        run?.elsewhere = where
+    }
+
+    /** Another file takes this video's place. */
+    fun newFile() {
+        run?.newFile()
+    }
+
+    fun finished() {
+        run?.finished = true
     }
 
     /** The facts of this session so far. */
@@ -295,12 +414,23 @@ class PlaybackRecorder(
             thermal = thermalStatus(),
             memoryLevel = if (now - memoryLevelAt <= MEMORY_STICKY_MS) memoryLevel else 0,
             engine = engine,
+            rebuffers = rebuffers,
+            lineBps = LineSpeed.recent() ?: 0L,
         )
         dropped = 0
         underruns = 0
+        rebuffers = 0
         val sample = sampler.sample(wallClock(), now, readings)
+        run?.let { video ->
+            describe(video)
+            // A sample taken while waiting is the wait's to say.
+            if (video.waitingSince == null) {
+                video.reading(sample.intervalMs, sample.droppedFrames, sample.underruns, sample.bufferAheadMs, sample.readWaitMs)
+                    ?.let { Logger.i(VideoRun.LOG_TAG, it) }
+            }
+        }
         // A reading that covers no time (the pause came a moment after a tick) is not worth a line.
-        if (sample.intervalMs < MIN_WINDOW_MS && sample.droppedFrames == 0 && sample.underruns == 0 && sample.readWaitMs == 0L) return
+        if (sample.intervalMs < MIN_WINDOW_MS && sample.droppedFrames == 0 && sample.underruns == 0 && sample.rebuffers == 0 && sample.readWaitMs == 0L) return
         ring.add(sample)
         val thread = writer ?: return
         val _ = runCatching { thread.execute { file.append(sample) } }

@@ -24,22 +24,22 @@ class StutterVerdictTest {
     private fun run(count: Int, make: () -> TraceSample) = List(count) { make() }
 
     @Test
-    fun emptyAndCleanTracesAreUnknown() {
+    fun anEmptyTraceIsUnknownAndACleanOneNone() {
         assertEquals(StutterCause.UNKNOWN, StutterVerdict.classify(emptyList()))
-        assertEquals(StutterCause.UNKNOWN, StutterVerdict.classify(run(60) { s() }))
+        assertEquals(StutterCause.NONE, StutterVerdict.classify(run(60) { s() }))
         // The four field reports: hardware decoder, no drops, no underruns.
-        assertEquals(StutterCause.UNKNOWN, StutterVerdict.classify(run(12) { s(hardware = true, cpu = 30) }))
+        assertEquals(StutterCause.NONE, StutterVerdict.classify(run(12) { s(hardware = true, cpu = 30) }))
     }
 
     @Test
     fun aFewDroppedFramesAreNotAStutter() {
-        assertEquals(StutterCause.UNKNOWN, StutterVerdict.classify(run(12) { s(dropped = 1) }.take(10)))
+        assertEquals(StutterCause.NONE, StutterVerdict.classify(run(12) { s(dropped = 1) }.take(10)))
     }
 
     @Test
     fun oneSample() {
         assertEquals(StutterCause.DECODER_BOUND, StutterVerdict.classify(listOf(s(dropped = 80, hardware = false))))
-        assertEquals(StutterCause.UNKNOWN, StutterVerdict.classify(listOf(s())))
+        assertEquals(StutterCause.NONE, StutterVerdict.classify(listOf(s())))
         assertEquals(StutterCause.NETWORK_BOUND, StutterVerdict.classify(listOf(s(underruns = 1, wait = 2_000, buffer = 0))))
     }
 
@@ -77,7 +77,7 @@ class StutterVerdictTest {
         val trace = run(4) { s(dropped = 4, thermal = 4, cpu = 40) } + run(8) { s(dropped = 4, thermal = 0) }
         assertEquals(StutterCause.THERMAL, StutterVerdict.classify(trace))
         // Heat with no stutter says nothing.
-        assertEquals(StutterCause.UNKNOWN, StutterVerdict.classify(run(12) { s(thermal = 5) }))
+        assertEquals(StutterCause.NONE, StutterVerdict.classify(run(12) { s(thermal = 5) }))
         // A unknown thermal reading is not heat.
         assertEquals(StutterCause.RENDER_OR_SYNC, StutterVerdict.classify(run(12) { s(dropped = 3, thermal = -1) }))
     }
@@ -126,7 +126,7 @@ class StutterVerdictTest {
     @Test
     fun aLongRunWithOneBlipIsNotAStutter() {
         val trace = run(719) { s() } + listOf(s(dropped = 14))
-        assertEquals(StutterCause.UNKNOWN, StutterVerdict.classify(trace))
+        assertEquals(StutterCause.NONE, StutterVerdict.classify(trace))
         // 15 drops in an hour is under the per minute floor too.
         assertEquals(StutterCause.UNKNOWN, StutterVerdict.classify(run(719) { s() } + listOf(s(dropped = 15))))
     }

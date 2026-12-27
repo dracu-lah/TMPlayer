@@ -19,8 +19,10 @@ data class TraceSample(
     val intervalMs: Long = 0L,
     /** Frames dropped since the last reading. */
     val droppedFrames: Int = 0,
-    /** Times playback ran dry (a rebuffer) since the last reading. */
+    /** Sound underruns since the last reading. */
     val underruns: Int = 0,
+    /** Times playback ran dry and waited since the last reading; a seek's wait is not one. */
+    val rebuffers: Int = 0,
     /** Media buffered ahead of the position, milliseconds. */
     val bufferAheadMs: Long = 0L,
     /** The video's bitrate, kilobits a second, or 0 when not known. */
@@ -50,6 +52,7 @@ data class TraceSample(
         intervalMs = intervalMs.coerceIn(0L, TraceLimits.MAX_INTERVAL_MS),
         droppedFrames = droppedFrames.coerceIn(0, TraceLimits.MAX_COUNT),
         underruns = underruns.coerceIn(0, TraceLimits.MAX_COUNT),
+        rebuffers = rebuffers.coerceIn(0, TraceLimits.MAX_COUNT),
         bufferAheadMs = bufferAheadMs.coerceIn(0L, TraceLimits.MAX_BUFFER_MS),
         bitrateKbps = bitrateKbps.coerceIn(0, TraceLimits.MAX_BITRATE_KBPS),
         decoder = TraceLimits.safeName(decoder),
@@ -164,6 +167,8 @@ object PlaybackTrace {
             .put("mm", s.memoryLevel)
             .put("th", s.thermal)
             .put("en", s.engine)
+            // Only when there were any: the file is capped by size, and most readings have none.
+            .apply { if (s.rebuffers > 0) put("rb", s.rebuffers) }
             .toString()
     }
 
@@ -299,6 +304,7 @@ object PlaybackTrace {
         intervalMs = o.optLong("iv", 0L),
         droppedFrames = o.optInt("df", 0),
         underruns = o.optInt("ur", 0),
+        rebuffers = o.optInt("rb", 0),
         bufferAheadMs = o.optLong("ba", 0L),
         bitrateKbps = o.optInt("br", 0),
         decoder = o.optString("dc", ""),

@@ -1,6 +1,7 @@
 package com.tmplayer.desktop.player
 
 import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.data.FormatFacts
 import com.tmplayer.data.FormatProbes
 import com.tmplayer.data.ResumeState
@@ -38,6 +39,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import org.openani.mediamp.PlaybackEvent
 import org.openani.mediamp.features.Screenshots
@@ -318,6 +320,9 @@ class MpvPlaybackEngine internal constructor(
     /** What the open video did, logged once when it closes. */
     private val meter = PlaybackMeter()
 
+    /** Its `Wait:` lines and its end line. */
+    private val videoEnd = DesktopVideoEnd { Logger.i(com.tmplayer.player.VideoRun.LOG_TAG, it) }
+
     val player: MpvMediampPlayer
 
     private val handle: MPVHandle get() = player.impl as MPVHandle
@@ -485,6 +490,7 @@ class MpvPlaybackEngine internal constructor(
             card = com.tmplayer.desktop.os.RenderCheck.card,
             displayHz = com.tmplayer.desktop.os.RenderCheck.displayHz(),
         )
+        videoEnd.sample(MpvProps(handle), _state.value.playing) { stillOpen(gen) }
         meter.sample(MpvProps(handle), _state.value.playing, handle.bool("paused-for-cache") == true, seen) { stillOpen(gen) }
     }
 
@@ -508,6 +514,7 @@ class MpvPlaybackEngine internal constructor(
 
     private fun logPlayback() {
         val _ = runCatching { meter.take()?.let { Logger.i(TAG, it) } }
+        val _ = runCatching { videoEnd.end() }
     }
 
     private fun poll(tick: Int) {
@@ -756,6 +763,7 @@ class MpvPlaybackEngine internal constructor(
         )
         // After the state says nothing is open, so the poll cannot feed the old video back in.
         logPlayback()
+        videoEnd.opened()
         _tracks.value = emptyList()
         // Track ids start again with each file, so the last file's ASS margins are settled again.
         assMarginsTrack = ASS_UNSETTLED
@@ -838,7 +846,25 @@ class MpvPlaybackEngine internal constructor(
         val failed = failedFrom(code, lines, failedFormat())
         val known = lines.videoCodec != null || lines.audioCodec != null
         val error = if (code != null) MpvErrors.describe(message, kind, known) else otherwise ?: MpvErrors.describe(message, kind)
+        val media = openedData
+        videoEnd.failed(
+            code?.toString(), lines.videoCodec, com.tmplayer.i18n.L.messages.keyOf(error),
+            head = firstBytes(media), starved = (media as? TdMediaData)?.gaveUpOnTelegram() == true,
+        ) { gen == openGen }
         _state.update { it.copy(error = error, failedFormat = failed.line, failedDetails = failed.block) }
+    }
+
+    /** The file's first bytes, for the end line's word on what nothing could read; null when they are not to hand. */
+    private suspend fun firstBytes(media: MediaData?): ByteArray? = withContext(Dispatchers.IO) {
+        runCatchingCancellable {
+            withTimeoutOrNull(HEAD_WAIT_MS) {
+                when (media) {
+                    is TdMediaData -> media.bytes.readRange(0, minOf(HEAD_BYTES.toLong(), media.bytes.size).toInt())
+                    is UriMediaData -> java.io.File(media.uri).takeIf { it.isFile }?.inputStream()?.use { it.readNBytes(HEAD_BYTES) }
+                    else -> null
+                }
+            }
+        }.getOrNull()
     }
 
     /** The format that would not play, from mpv's track list: see [MpvFormats]. Empty before any track was listed. */
@@ -1720,6 +1746,10 @@ class MpvPlaybackEngine internal constructor(
         /** How long, in steps, mpv's log is waited on for the codec behind a "nothing to play". */
         private const val LOG_WAITS = 10
         private const val LOG_WAIT_MS = 20L
+
+        /** Enough for a transport stream's second sync byte, and no longer than this for it. */
+        private const val HEAD_BYTES = 200
+        private const val HEAD_WAIT_MS = 1_000L
 
         const val POLL_MS = 250L
         const val STALL_PING_MS = 100L

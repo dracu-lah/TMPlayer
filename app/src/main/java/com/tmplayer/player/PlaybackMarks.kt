@@ -127,6 +127,7 @@ object TraceText {
         return "  +${at}s dropped=${c.droppedFrames} underruns=${c.underruns} bufferMs=${c.bufferAheadMs} " +
             "bitrateKbps=${c.bitrateKbps} decoder=${c.decoder.ifEmpty { "?" }} ${if (c.hardware) "hardware" else "software"} " +
             "readWaitMs=${c.readWaitMs} opens=${c.reopens} cpu=${c.cpuPercent} thermal=${c.thermal} memory=${c.memoryLevel} " +
-            "windowMs=${c.intervalMs} engine=${c.engine.ifEmpty { "?" }}"
+            "windowMs=${c.intervalMs} engine=${c.engine.ifEmpty { "?" }} rebuffers=${c.rebuffers} " +
+            "lineBps=${if (c.tdSpeedBps > 0) c.tdSpeedBps.toString() else "unknown"}"
     }
 }

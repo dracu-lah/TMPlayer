@@ -143,6 +143,11 @@ class TdDataSource(td: TdlClient) : BaseDataSource(true) {
 
         val read = readOnce(buffer, offset, length)
 
+        // The first bytes of a file, once, as one word: they say what a container nothing reads was.
+        if (position == 0L && read >= 8) {
+            VideoRun.headWord(buffer.copyOfRange(offset, offset + minOf(read, HEAD_PEEK)))?.let { TdReadCounters.head(bytes.fileId, it) }
+        }
+
         position += read
         bytesRemaining -= read
         bytesTransferred(read)
@@ -232,6 +237,9 @@ class TdDataSource(td: TdlClient) : BaseDataSource(true) {
     private companion object {
         const val OPEN_TIMEOUT_MS = 120_000L
         const val SHORT_READ_RETRIES = 3
+
+        /** Enough for a transport stream's second sync byte. */
+        private const val HEAD_PEEK = 200
 
         /** How much a small read takes ahead from the disk, and what counts as small. */
         const val AHEAD_BYTES = 64 * 1024
