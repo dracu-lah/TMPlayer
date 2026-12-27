@@ -52,6 +52,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -178,7 +179,12 @@ fun LandscapeMark(
         // On a short card at large text two lines of name would run into the top edge: one then.
         val twoLines = with(capped) { MaterialTheme.typography.titleSmall.lineHeight.toDp() * 2 }
         val room = cardH - bottomInset - CardSize.WideMarkInset - MARK_TOP_ROOM
-        val lines = if (twoLines > room) 1 else 2
+        // The estimate above is the Latin theme face's; fonts for other scripts, and another machine's,
+        // draw taller. So two lines also answer to what was really laid out, with a little to spare.
+        var tooTall by remember(title, cardW, cardH, bottomInset, density) { mutableStateOf(false) }
+        val lines = if (tooTall || twoLines > room) 1 else 2
+        val fits = with(density) { (room - MARK_SPARE).toPx() }
+        val measured = { layout: TextLayoutResult -> if (layout.lineCount > 1 && layout.size.height > fits) tooTall = true }
         // Where even one line fills that room, the name stands a little lower instead of higher up the card.
         val foot = if (twoLines / 2 >= room) CardSize.WideMarkInset - MARK_TIGHT else CardSize.WideMarkInset
         CompositionLocalProvider(LocalDensity provides capped) {
@@ -201,7 +207,7 @@ fun LandscapeMark(
                     )
                 } else if (title.isNotBlank()) {
                     if (TitleMarkRules.markable(title)) {
-                        TitleMark(title, MarkBox.Card, alignment = Alignment.BottomStart, color = OnArt, maxLines = lines, modifier = Modifier.testTag(WIDE_CARD_TITLE_TAG))
+                        TitleMark(title, MarkBox.Card, alignment = Alignment.BottomStart, color = OnArt, maxLines = lines, modifier = Modifier.testTag(WIDE_CARD_TITLE_TAG), onTextLayout = measured)
                     } else {
                         Text(
                             title.trim(),
@@ -209,6 +215,7 @@ fun LandscapeMark(
                             color = OnArt,
                             maxLines = lines,
                             overflow = TextOverflow.Ellipsis,
+                            onTextLayout = measured,
                             modifier = Modifier.testTag(WIDE_CARD_TITLE_TAG),
                         )
                     }
@@ -220,7 +227,9 @@ fun LandscapeMark(
 
 /** The least a [LandscapeMark]'s name keeps clear of its card's top edge. */
 private val MARK_TOP_ROOM = 6.dp
-private val MARK_TIGHT = 4.dp
+private val MARK_TIGHT = 6.dp
+/** What a two line name leaves free beyond [MARK_TOP_ROOM]. */
+private val MARK_SPARE = 4.dp
 
 /** Which art step a [WideTitleCard] shows: online backdrop/still > video frame > designed cover. */
 enum class WideCardArtStep { Backdrop, Frame, Cover }

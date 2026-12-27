@@ -49,7 +49,7 @@ class CardShapeLandscapeTest {
         "തുറമുഖത്തെ കുറിപ്പുകളും അതിന് ശേഷമുള്ള നീണ്ട കാലവും",
     )
 
-    private fun page(landscape: Boolean, width: Dp, font: Float) {
+    private fun page(landscape: Boolean, width: Dp, font: Float, names: List<String> = this.names) {
         compose.mainClock.autoAdvance = false
         compose.setContent {
             val density = LocalDensity.current
@@ -87,16 +87,16 @@ class CardShapeLandscapeTest {
         return (bounds.right - bounds.left) / (bounds.bottom - bounds.top)
     }
 
-    private fun landscape(name: String, width: Dp, font: Float) {
-        page(true, width, font)
+    private fun landscape(name: String, width: Dp, font: Float, clear: Dp = 6.dp, names: List<String> = this.names) {
+        page(true, width, font, names)
         compose.waitForIdle()
         assertEquals(16f / 9f, shape(), 0.02f)
         compose.shot(name)
-        clearOfTheTop()
+        clearOfTheTop(clear)
     }
 
     /** No name touches the top edge of its card, on a show's or a film's. */
-    private fun clearOfTheTop() {
+    private fun clearOfTheTop(clear: Dp) {
         val titles = compose.onAllNodesWithTag(WIDE_CARD_TITLE_TAG, useUnmergedTree = true).fetchSemanticsNodes()
         assertEquals(names.size * 2, titles.size)
         val cards = names.indices.map { compose.onNodeWithTag("card$it").fetchSemanticsNode().boundsInRoot }
@@ -106,7 +106,7 @@ class CardShapeLandscapeTest {
         for (title in titles) {
             val top = title.positionInRoot.y
             val cardTop = tops.last { it <= top + 0.5f }
-            assertTrue("name at ${top - cardTop} px of $height", top - cardTop >= with(compose.density) { 6.dp.toPx() })
+            assertTrue("name at ${top - cardTop} px of $height", top - cardTop >= with(compose.density) { clear.toPx() })
         }
     }
 
@@ -166,7 +166,22 @@ class CardShapeLandscapeTest {
 
     @Test fun phoneLargeText() = landscape("landscape-phone-font13", 200.dp, 1.3f)
 
-    @Test fun phoneLargestText() = landscape("landscape-phone-font2", 200.dp, 2f)
+    // 8 dp, not 6: another machine's fonts draw the same names a few pixels taller.
+    @Test fun phoneLargestText() = landscape("landscape-phone-font2", 200.dp, 2f, clear = 8.dp)
+
+    @Test fun beyondTheLargestText() = landscape("landscape-phone-font215", 200.dp, 2.15f, clear = 8.dp)
+
+    @Test fun smallestCardBeyondTheLargestText() = landscape("landscape-tv-compact-font215", 150.dp, 2.15f)
+
+    /** Stacked marks over and under the letters, taller than any of the names above. */
+    @Test fun tallLettersAtLargestText() = landscape(
+        "landscape-phone-tall-font2", 200.dp, 2f, clear = 8.dp,
+        names = listOf(
+            "ที่นี่ผู้ใหญ่น้ำท่วมฟุ้งปู่ย่าตั้งใจอยู่ที่นี่ตลอดฤดูร้อนที่ยาวนาน",
+            "မြန်မာနိုင်ငံ ခရီးသွားမှတ်တမ်း အပိုင်းရှည် ဒုတိယတွဲ",
+            "ഒറ്റപ്പെട്ട ദ്വീപിലെ സ്ത്രീകളുടെ കഷ്ടപ്പാടുകൾ രണ്ടാം ഭാഗം",
+        ),
+    )
 
     @Test fun television() = landscape("landscape-tv", 208.dp, 1f)
 

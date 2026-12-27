@@ -8,6 +8,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.LineHeightStyle
@@ -91,6 +92,8 @@ fun TitleMark(
     alignment: Alignment = Alignment.BottomStart,
     color: Color = Tone.text,
     maxLines: Int = TitleMarkRules.MAX_LINES,
+    /** The name as laid out, for a caller that must know how tall this machine's fonts drew it. */
+    onTextLayout: (TextLayoutResult) -> Unit = {},
 ) {
     if (!TitleMarkRules.markable(name)) return
     val text = TitleMarkRules.cleaned(name)
@@ -106,6 +109,6 @@ fun TitleMark(
         textAlign = if (alignment == Alignment.BottomCenter || alignment == Alignment.Center) TextAlign.Center else TextAlign.Start,
     )
     Box(modifier.then(if (maxWidth.isSpecified) Modifier.widthIn(max = maxWidth) else Modifier), contentAlignment = alignment) {
-        BasicText(text, style = style, maxLines = maxLines.coerceAtLeast(1), overflow = TextOverflow.Ellipsis)
+        BasicText(text, style = style, maxLines = maxLines.coerceAtLeast(1), overflow = TextOverflow.Ellipsis, onTextLayout = onTextLayout)
     }
 }
