@@ -4268,9 +4268,14 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * The verdict and the count are written in one edit, so two pads cannot both get a free try.
      */
     suspend fun checkPin(pin: String, now: Long = PinClock.now()): PinCheck {
-        var verdict: PinCheck = PinCheck.NoPin
+        // Stays wrong when the edit never ran (the file could not be read): the pad opens on NoPin.
+        var verdict: PinCheck = PinCheck.Wrong(PinAttempts())
         prefs.edit { prefs ->
-            val stored = prefs[APP_PIN] ?: return@edit
+            val stored = prefs[APP_PIN]
+            if (stored == null) {
+                verdict = PinCheck.NoPin
+                return@edit
+            }
             val attempts = attemptsOf(prefs, now)
             val wait = attempts.waitMs(now)
             verdict = when {
@@ -5959,6 +5964,9 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
          */
         const val FILE_NAME = "tmplayer.preferences_pb"
 
+        /** Beside the settings file: which locks it held ([LockMemory]). */
+        private const val LOCKS_SUFFIX = ".locks"
+
         /**
          * Optional listener invoked when device lock-on-open/kids-lock or per-profile `openLastChat`
          * changes on a disk-backed store, so the Android shell can mirror 1-byte synchronous launch
@@ -5986,7 +5994,9 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
          * [LiveResumeHeartbeat] crash file lives beside [file], scoped per profile.
          */
         fun openDataStore(file: File): DataStore<Preferences> =
-            AccountScopedDataStore.opened(openSafeDataStore(file)).also { store ->
+            AccountScopedDataStore.opened(
+                openSafeDataStore(file, LockMemory(File(file.path + LOCKS_SUFFIX), APP_PIN, LOCK_ON_OPEN, KIDS_LOCK)),
+            ).also { store ->
                 mirroredStore = store
                 LiveResumeHeartbeat.bindCrashFile(
                     store,

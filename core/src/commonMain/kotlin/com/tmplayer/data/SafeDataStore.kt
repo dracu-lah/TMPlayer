@@ -13,7 +13,6 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.dropWhile
@@ -39,8 +38,9 @@ import java.io.IOException
  * cannot be read or written is logged and passed over rather than ending whatever asked. A write
  * that failed leaves the setting as it was, which is what the screen goes on showing.
  */
-internal fun openSafeDataStore(file: File): DataStore<Preferences> = SafeDataStore(
-    PreferenceDataStoreFactory.createWithPath(
+internal fun openSafeDataStore(file: File, locks: LockMemory? = null): DataStore<Preferences> = SafeDataStore(
+    locks = locks,
+    delegate = PreferenceDataStoreFactory.createWithPath(
         corruptionHandler = ReplaceFileCorruptionHandler { error ->
             Logger.w(TAG, "${file.name} could not be read, so it starts again empty", error)
             emptyPreferences()
@@ -56,48 +56,71 @@ internal fun openSafeDataStore(file: File): DataStore<Preferences> = SafeDataSto
  * a screen or a job stayed on the old setting until the next write. A new subscription is answered
  * from DataStore's cache unless a write is under way, so it rarely costs a read.
  *
- * A collector that has had a value is never handed the empty stand-in for a read that failed: that
- * would turn the kids lock off and lose every resume place until the next write. It keeps what it
- * has and reads again.
+ * A collector that has had a value is never handed a stand-in for a read that failed: it keeps
+ * what it has. One that has had none is handed the last value this store read, or else empty
+ * settings locked as [locks] remembers them, so a read that fails never turns a lock off. Either
+ * way it reads again until a read works.
  */
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
-internal class SafeDataStore(private val delegate: DataStore<Preferences>) : DataStore<Preferences> {
+internal class SafeDataStore(
+    private val delegate: DataStore<Preferences>,
+    private val locks: LockMemory? = null,
+) : DataStore<Preferences> {
 
     private val writes = MutableStateFlow(0L)
 
+    @Volatile
+    private var last: Preferences? = null
+
+    private fun keep(settings: Preferences) {
+        last = settings
+        locks?.keep(settings)
+    }
+
+    private fun standIn(): Preferences = last ?: locks?.standIn() ?: emptyPreferences()
+
     override val data: Flow<Preferences> = flow {
         var had = false
+        var failures = 0
         val start = writes.value
         // The subscription in place stays through a burst of writes; one new one follows it.
         val subscribe = merge(flowOf(start), writes.dropWhile { it == start }.debounce(SETTLE_MS))
         emitAll(
             subscribe.flatMapLatest {
                 delegate.data
-                    .onEach { had = true }
-                    .retryWhen { error, attempt ->
-                        val again = had && error is IOException
-                        if (again) {
-                            Logger.w(TAG, "settings could not be read, so they stay as they were", error)
-                            delay(RETRY_MS shl attempt.coerceAtMost(RETRY_DOUBLINGS).toInt())
-                        }
-                        again
+                    .onEach {
+                        had = true
+                        failures = 0
+                        keep(it)
                     }
-                    .catch { error ->
-                        if (error !is IOException) throw error
-                        Logger.w(TAG, "settings could not be read", error)
-                        emit(emptyPreferences())
+                    .retryWhen { error, _ ->
+                        if (error !is IOException) return@retryWhen false
+                        // Once for a run of failures, not for each retry.
+                        if (failures == 0) {
+                            Logger.w(TAG, "settings could not be read", error)
+                            if (!had) emit(standIn())
+                        }
+                        delay(RETRY_MS shl failures.coerceAtMost(RETRY_DOUBLINGS))
+                        failures++
+                        true
                     }
                     // A store whose scope has ended completes without a single value, and every
                     // `first()` on it then threw "Expected at least one element", fatal on the
                     // Windows desktop (HX33).
-                    .onEmpty { if (!had) emit(emptyPreferences()) }
+                    .onEmpty { if (!had) emit(standIn()) }
             },
         )
     }.distinctUntilChanged()
 
     override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
         try {
-            delegate.updateData(transform).also { writes.update { it + 1 } }
+            delegate.updateData { current ->
+                // A lock this write turns on is remembered before the file holds it.
+                transform(current).also { locks?.keepBoth(current, it) }
+            }.also {
+                keep(it)
+                writes.update { count -> count + 1 }
+            }
         } catch (cancelled: CancellationException) {
             // DataStore finishes a queued write without its caller. A write that changes nothing
             // waits behind it, and only then is it counted.
@@ -108,7 +131,7 @@ internal class SafeDataStore(private val delegate: DataStore<Preferences>) : Dat
             throw cancelled
         } catch (error: IOException) {
             Logger.w(TAG, "settings could not be written", error)
-            runCatchingCancellable { delegate.data.first() }.getOrDefault(emptyPreferences())
+            runCatchingCancellable { delegate.data.first() }.getOrElse { standIn() }
         }
 }
 
@@ -117,6 +140,6 @@ private const val SETTLE_MS = 100L
 
 /** The wait before a failed read is tried again, doubled each time up to [RETRY_DOUBLINGS] times. */
 private const val RETRY_MS = 500L
-private const val RETRY_DOUBLINGS = 6L
+private const val RETRY_DOUBLINGS = 6
 
 private const val TAG = "SafeDataStore"
