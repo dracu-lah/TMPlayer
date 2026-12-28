@@ -69,11 +69,15 @@ class ChosenChatsPagingTest {
         }
     }
 
+    /** The search's own gate, as ChatGate.browsing hands it over, set by the test in step. */
+    private val gate = MutableStateFlow<Set<Long>?>(null)
+
     private fun model(source: Chats, chats: Int) = GlobalSearchViewModel(
         source,
         known = { emptyList() },
         work = dispatcher,
         settleMs = 0,
+        gate = gate,
         choice = MutableStateFlow(AddedChoice(AddedMode.Picked, (1..chats).map { AddedChat(it.toLong(), "chat $it") })),
     )
 
@@ -135,7 +139,7 @@ class ChosenChatsPagingTest {
         val model = model(source, 3)
         model.type("harbour")
         advanceUntilIdle()
-        ChatGate.set(setOf(1L, 2L))
+        gate.value = setOf(1L, 2L)
         advanceUntilIdle()
         source.asked.clear()
         scrollToEnd(model)

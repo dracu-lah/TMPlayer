@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import androidx.lifecycle.viewModelScope
 import com.tmplayer.data.AddedChat
 import com.tmplayer.data.AddedChoice
 import com.tmplayer.data.AddedMode
@@ -11,6 +12,7 @@ import com.tmplayer.data.MediaItem
 import com.tmplayer.data.SearchFilters
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -36,12 +38,18 @@ class ChosenChatsSearchTest {
 
     private val dispatcher = StandardTestDispatcher()
 
+    /** Closed at the end: an open search goes on listening for the lock into the next class. */
+    private val opened = mutableListOf<GlobalSearchViewModel>()
+
     @Before fun setUp() {
         Dispatchers.setMain(dispatcher)
         ChatGate.set(null)
     }
 
-    @After fun tearDown() = Dispatchers.resetMain()
+    @After fun tearDown() {
+        opened.forEach { it.viewModelScope.cancel() }
+        Dispatchers.resetMain()
+    }
 
     private fun video(chat: Long, id: Long, name: String) = MediaItem(
         chatId = chat, messageId = id, fileId = id.toInt(), title = name,
@@ -77,7 +85,7 @@ class ChosenChatsSearchTest {
     fun `an empty window is not the end, paging goes on to the chat that has the video`() = runTest(dispatcher) {
         // 150 chosen chats, the only hit in chat 100: window 13 of 19.
         val source = Windows(150) { _, chat -> if (chat == 100L) listOf(video(chat, 7, "Harbour.Lights.2019.1080p.mkv")) else emptyList() }
-        val model = GlobalSearchViewModel(source, known = { emptyList() }, work = dispatcher, settleMs = 0, choice = picked(150))
+        val model = GlobalSearchViewModel(source, known = { emptyList() }, work = dispatcher, settleMs = 0, choice = picked(150)).also { opened += it }
         model.type("harbour")
         advanceUntilIdle()
         val s = model.state.value
@@ -89,7 +97,7 @@ class ChosenChatsSearchTest {
     @Test
     fun `a search that finds nothing reads every chosen chat once before it says Nothing found`() = runTest(dispatcher) {
         val source = Windows(18) { _, _ -> emptyList() }
-        val model = GlobalSearchViewModel(source, known = { emptyList() }, work = dispatcher, settleMs = 0, choice = picked(18))
+        val model = GlobalSearchViewModel(source, known = { emptyList() }, work = dispatcher, settleMs = 0, choice = picked(18)).also { opened += it }
         model.type("harbour")
         advanceUntilIdle()
         val s = model.state.value
@@ -102,7 +110,7 @@ class ChosenChatsSearchTest {
     @Test
     fun `one chat of 1000 is found, and the first window is not asked over and over`() = runTest(dispatcher) {
         val source = Windows(1000) { _, chat -> if (chat == 1000L) listOf(video(chat, 9, "Harbour.Lights.2019.1080p.mkv")) else emptyList() }
-        val model = GlobalSearchViewModel(source, known = { emptyList() }, work = dispatcher, settleMs = 0, choice = picked(1000))
+        val model = GlobalSearchViewModel(source, known = { emptyList() }, work = dispatcher, settleMs = 0, choice = picked(1000)).also { opened += it }
         model.type("harbour")
         advanceUntilIdle()
         assertEquals(listOf(9L), model.state.value.shown.map { it.lead.messageId })
@@ -116,7 +124,7 @@ class ChosenChatsSearchTest {
         val source = Windows(60) { query, chat ->
             if (chat == 30L && query == "harbour") listOf(video(chat, 5, "Harbour.Notes.S02E01.1080p.mkv")) else emptyList()
         }
-        val model = GlobalSearchViewModel(source, known = { emptyList() }, work = dispatcher, settleMs = 0, choice = picked(60))
+        val model = GlobalSearchViewModel(source, known = { emptyList() }, work = dispatcher, settleMs = 0, choice = picked(60)).also { opened += it }
         model.type("harbour notes")
         advanceUntilIdle()
         assertEquals(listOf(5L), model.state.value.shown.map { it.lead.messageId })
@@ -127,7 +135,7 @@ class ChosenChatsSearchTest {
         val source = Windows(20) { query, chat ->
             if (chat == 3L && query == "harbour") listOf(video(chat, 5, "Cooking.Pasta.2020.mkv")) else emptyList()
         }
-        val model = GlobalSearchViewModel(source, known = { emptyList() }, work = dispatcher, settleMs = 0, choice = picked(20))
+        val model = GlobalSearchViewModel(source, known = { emptyList() }, work = dispatcher, settleMs = 0, choice = picked(20)).also { opened += it }
         model.type("harbour notes")
         advanceUntilIdle()
         assertTrue(model.state.value.shown.isEmpty())
@@ -139,7 +147,7 @@ class ChosenChatsSearchTest {
         val source = Windows(20, failed = { if (it == 0) 2 else 0 }) { _, chat ->
             if (chat == 12L) listOf(video(chat, 3, "Harbour.Rain.2020.720p.mkv")) else emptyList()
         }
-        val model = GlobalSearchViewModel(source, known = { emptyList() }, work = dispatcher, settleMs = 0, choice = picked(20))
+        val model = GlobalSearchViewModel(source, known = { emptyList() }, work = dispatcher, settleMs = 0, choice = picked(20)).also { opened += it }
         model.type("harbour")
         advanceUntilIdle()
         assertTrue(model.state.value.partial)
@@ -150,7 +158,7 @@ class ChosenChatsSearchTest {
     fun `a partial answer is not kept, so Try again asks again`() = runTest(dispatcher) {
         var failing = true
         val source = Windows(10, failed = { if (failing) 1 else 0 }) { _, _ -> emptyList() }
-        val model = GlobalSearchViewModel(source, known = { emptyList() }, work = dispatcher, settleMs = 0, choice = picked(10))
+        val model = GlobalSearchViewModel(source, known = { emptyList() }, work = dispatcher, settleMs = 0, choice = picked(10)).also { opened += it }
         model.type("harbour")
         advanceUntilIdle()
         assertTrue(model.state.value.partial)
@@ -166,7 +174,7 @@ class ChosenChatsSearchTest {
     fun `adding a chat while results are listed searches again with the new set`() = runTest(dispatcher) {
         val choice = picked(3)
         val source = Windows(3) { _, chat -> listOf(video(chat, chat, "Harbour.$chat.2019.mkv")) }
-        val model = GlobalSearchViewModel(source, known = { emptyList() }, work = dispatcher, settleMs = 0, choice = choice)
+        val model = GlobalSearchViewModel(source, known = { emptyList() }, work = dispatcher, settleMs = 0, choice = choice).also { opened += it }
         model.type("harbour")
         advanceUntilIdle()
         val before = source.log.size
@@ -180,7 +188,7 @@ class ChosenChatsSearchTest {
         val source = Windows(100) { query, chat ->
             if (chat == 90L && query == "harbour") listOf(video(chat, 1, "Harbour.mkv")) else emptyList()
         }
-        val model = GlobalSearchViewModel(source, known = { emptyList() }, work = dispatcher, settleMs = 10, choice = picked(100))
+        val model = GlobalSearchViewModel(source, known = { emptyList() }, work = dispatcher, settleMs = 10, choice = picked(100)).also { opened += it }
         model.type("harbour")
         dispatcher.scheduler.advanceTimeBy(11)
         dispatcher.scheduler.runCurrent()

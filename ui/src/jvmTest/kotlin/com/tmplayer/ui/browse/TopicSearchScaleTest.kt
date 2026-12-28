@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import androidx.lifecycle.viewModelScope
 import com.tmplayer.data.AllChatsCursor
 import com.tmplayer.data.AllChatsPage
 import com.tmplayer.data.ChatGate
@@ -7,6 +8,7 @@ import com.tmplayer.data.ForumTopicSummary
 import com.tmplayer.data.TopicSearch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -36,6 +38,9 @@ class TopicSearchScaleTest {
 
     private val dispatcher = StandardTestDispatcher()
 
+    /** Closed at the end: an open search goes on listening for the lock into the next class. */
+    private val opened = mutableListOf<GlobalSearchViewModel>()
+
     @Before fun setUp() {
         Dispatchers.setMain(dispatcher)
         // No choice of chats left over from another test: the gate is the kids lock alone.
@@ -45,13 +50,14 @@ class TopicSearchScaleTest {
 
     @After fun tearDown() {
         ChatGate.set(null)
+        opened.forEach { it.viewModelScope.cancel() }
         Dispatchers.resetMain()
     }
 
     private val noVideos = VideoSearchSource { _, _, _ -> AllChatsPage(emptyList(), AllChatsCursor(videoDone = true, documentDone = true)) }
 
     private fun model(topics: TopicSource, settle: Long = 400) =
-        GlobalSearchViewModel(noVideos, known = { emptyList() }, work = dispatcher, settleMs = settle, topicSource = topics)
+        GlobalSearchViewModel(noVideos, known = { emptyList() }, work = dispatcher, settleMs = settle, topicSource = topics).also { opened += it }
 
     @Test
     fun `a search on a large account stays within its budget and answers within 3 s`() = runTest(dispatcher, timeout = 5.minutes) {
