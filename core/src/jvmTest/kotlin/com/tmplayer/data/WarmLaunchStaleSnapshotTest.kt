@@ -28,6 +28,8 @@ class WarmLaunchStaleSnapshotTest {
     private class LateFirstRead(private val real: DataStore<Preferences>) : DataStore<Preferences> by real {
         val holding = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
+        /** Done once the collector is through with the stale values, on whichever thread. */
+        val handled = CompletableDeferred<Unit>()
         private val collectors = AtomicInteger()
 
         override val data: Flow<Preferences> = flow {
@@ -36,6 +38,7 @@ class WarmLaunchStaleSnapshotTest {
                 holding.complete(Unit)
                 release.await()
                 emit(before.toPreferences())
+                handled.complete(Unit)
                 awaitCancellation()
             }
             emitAll(real.data)
@@ -53,8 +56,8 @@ class WarmLaunchStaleSnapshotTest {
             mimeType = "video/mp4", thumbnailFileId = 0, miniThumbnail = null, date = 0, fileName = "sample.mp4",
         )
         settings.rememberCachedVideo(item, "Chat")
-        // The collector resumes on this thread (it is unconfined), so it has published by the next line.
         store.release.complete(Unit)
+        withTimeout(30_000) { store.handled.await() }
         assertEquals(listOf(11), settings.cachedVideosNow().map { it.fileId })
     }
 }
