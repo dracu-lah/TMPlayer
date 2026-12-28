@@ -13,6 +13,7 @@ import android.view.FrameMetrics
 import android.view.Window
 import androidx.annotation.RequiresApi
 import com.tmplayer.data.FastFacts
+import com.tmplayer.data.FrameStats
 import com.tmplayer.data.FrameVerdict
 import com.tmplayer.data.PerfTag
 import com.tmplayer.data.SettingsStore
@@ -50,6 +51,7 @@ internal class FrameWatch private constructor(
     private var screen = "launch"
 
     // Main thread.
+    @Volatile
     private var activity: MainActivity? = null
     private var listening: Window? = null
     private var wanted = false
@@ -62,7 +64,11 @@ internal class FrameWatch private constructor(
     private var powerReadAt = 0L
     private var saving = false
     private var hot = false
-    private var frameNs = 16_666_667L
+    private var split = false
+    private var hz = 60f
+
+    @Volatile
+    private var display: android.view.Display? = null
 
     private fun install(app: Application, facts: FastFacts) {
         // The profiler of a debug build keeps its sink: it is called first, then the name is kept.
@@ -93,8 +99,7 @@ internal class FrameWatch private constructor(
         listening?.let { old -> val _ = runCatching { old.removeOnFrameMetricsAvailableListener(this) } }
         listening = window
         if (window == null) return
-        val hz = activity?.windowManager?.defaultDisplay?.refreshRate?.takeIf { it >= 1f } ?: 60f
-        frameNs = (1_000_000_000L / hz).toLong()
+        display = activity?.windowManager?.defaultDisplay
         window.addOnFrameMetricsAvailableListener(this, handler)
     }
 
@@ -107,9 +112,10 @@ internal class FrameWatch private constructor(
             firstVisit = seen.add(name)
         }
         val now = SystemClock.elapsedRealtime()
-        if (now - powerReadAt >= POWER_READ_MS) readPower(now)
+        if (now - powerReadAt >= DEVICE_READ_MS) readDevice(now)
         val took = metrics.getMetric(FrameMetrics.TOTAL_DURATION)
-        val deadline = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) metrics.getMetric(FrameMetrics.DEADLINE) else frameNs
+        // Before Android 12 a frame does not say its deadline.
+        val deadline = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) metrics.getMetric(FrameMetrics.DEADLINE) else 0L
         val phase = phase(
             sinceStartMs = now - android.os.Process.getStartElapsedRealtime(),
             sinceUpdateMs = System.currentTimeMillis() - updatedAt,
@@ -118,8 +124,10 @@ internal class FrameWatch private constructor(
             hot = hot,
             playing = WatchCache.anyPlaying(),
             catchingUp = Td.link.value == TelegramLink.Updating,
+            refreshHz = hz,
+            splitScreen = split,
         )
-        if (!meter.frame(name, took / 1_000_000.0, took > deadline, now - MainActivity.lastInputAt, phase)) return
+        if (!meter.frame(name, took / 1_000_000.0, late(took, deadline, FrameStats.budgetMs(hz)), now - MainActivity.lastInputAt, phase)) return
         val figures = meter.figures
         scope.launch {
             val _ = runCatchingCancellable { settings.setFrameFigures(FrameVerdict.encode(figures)) }
@@ -128,10 +136,13 @@ internal class FrameWatch private constructor(
         if (figures.done) main.post { wanted = false; follow() }
     }
 
-    private fun readPower(now: Long) {
+    /** What changes now and then, read once a second rather than on every frame. */
+    private fun readDevice(now: Long) {
         powerReadAt = now
         saving = power.isPowerSaveMode
         hot = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && power.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE
+        hz = display?.refreshRate?.takeIf { it >= 1f } ?: 60f
+        split = activity?.isInMultiWindowMode == true
     }
 
     override fun onActivityStarted(activity: Activity) {
@@ -157,7 +168,14 @@ internal class FrameWatch private constructor(
     companion object {
         private const val START_MS = 10_000L
         private const val FRESH_MS = 24 * 60 * 60 * 1_000L
-        private const val POWER_READ_MS = 1_000L
+        private const val DEVICE_READ_MS = 1_000L
+
+        /** A screen run slower than this (a television at 24, 25 or 30 Hz) says nothing about the device. */
+        private const val MIN_HZ = 49f
+
+        /** The same allowance as the profiler's: with no deadline named, two vsyncs, not one. */
+        fun late(tookNs: Long, deadlineNs: Long, budgetMs: Double): Boolean =
+            tookNs / 1_000_000.0 > FrameStats.allowedMs(deadlineNs / 1_000_000.0, budgetMs)
 
         fun install(app: Application, facts: FastFacts, settings: SettingsStore, scope: CoroutineScope) {
             val power = app.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
@@ -168,7 +186,7 @@ internal class FrameWatch private constructor(
         /**
          * Whether a frame may count: never the first seconds of a launch, the first day after an
          * install or update, a screen's first visit, a phone saving power or hot, with a video open,
-         * or while Telegram is still bringing chats in.
+         * while Telegram is still bringing chats in, on a slow screen or in a split one.
          */
         fun phase(
             sinceStartMs: Long,
@@ -178,14 +196,24 @@ internal class FrameWatch private constructor(
             hot: Boolean,
             playing: Boolean,
             catchingUp: Boolean,
+            refreshHz: Float,
+            splitScreen: Boolean,
         ): FrameVerdict.Phase = when {
             playing -> FrameVerdict.Phase.Video
             sinceStartMs < START_MS || catchingUp -> FrameVerdict.Phase.Start
             sinceUpdateMs in 0 until FRESH_MS -> FrameVerdict.Phase.FreshInstall
             firstVisit -> FrameVerdict.Phase.FirstVisit
-            saving -> FrameVerdict.Phase.PowerSaver
+            saving || refreshHz < MIN_HZ -> FrameVerdict.Phase.PowerSaver
+            splitScreen -> FrameVerdict.Phase.SplitScreen
             hot -> FrameVerdict.Phase.Hot
             else -> FrameVerdict.Phase.Counting
         }
     }
+}
+
+/** Why a log with no frame figures has none, where the watch never runs; null where it does. */
+internal fun frameWatchMissing(): String? = when {
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.O -> "Android 7 or older"
+    com.tmplayer.data.SafeMode.active -> "safe mode"
+    else -> null
 }

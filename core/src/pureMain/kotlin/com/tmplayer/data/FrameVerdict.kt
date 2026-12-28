@@ -36,7 +36,7 @@ object FrameVerdict {
     enum class Verdict { Measuring, Fine, Slow }
 
     /** Whether a frame may count at all: everything but [Counting] is left out. */
-    enum class Phase { Counting, Start, FirstVisit, FreshInstall, PowerSaver, Hot, Video }
+    enum class Phase { Counting, Start, FirstVisit, FreshInstall, PowerSaver, Hot, Video, SplitScreen }
 
     /** One finished window: slow or not, and the start of the app it was measured in. */
     data class Window(val slow: Boolean, val start: Long)

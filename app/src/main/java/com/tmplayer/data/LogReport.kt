@@ -94,7 +94,9 @@ object LogReport {
             )
             listOf(
                 FastModeLines.mode(verdict.on, settings.fastChoice.first().stored, verdict.reason.logged, known, settings.effects.first().stored),
-                FastModeLines.frames(FrameVerdict.decode(settings.frameFigures.first())),
+                FrameVerdict.decode(settings.frameFigures.first()).let { figures ->
+                    com.tmplayer.frameWatchMissing()?.let { why -> FastModeLines.frames(figures, why) } ?: FastModeLines.frames(figures)
+                },
             )
         }
     }

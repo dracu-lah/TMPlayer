@@ -10,3 +10,5 @@ internal object FrameWatch {
     @Suppress("UNUSED_PARAMETER")
     fun install(app: Application, facts: FastFacts, settings: SettingsStore, scope: CoroutineScope) = Unit
 }
+
+internal fun frameWatchMissing(): String? = "not on iOS"
