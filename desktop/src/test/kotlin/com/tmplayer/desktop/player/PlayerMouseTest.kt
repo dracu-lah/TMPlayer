@@ -896,7 +896,7 @@ class PlayerMouseTest {
             calls += "open"
             lastPrefs = prefs
             _state.value = PlaybackStatus(
-                opened = true, playing = true, durationMs = durationMs, positionMs = startAtMs,
+                opened = true, playing = !prefs.paused, durationMs = durationMs, positionMs = startAtMs,
                 volume = prefs.volume, muted = prefs.muted, downmix = prefs.downmix, volumeBoost = prefs.volumeBoost,
                 speed = prefs.speed, chapters = chapters, decodedHere = true,
             )

@@ -430,7 +430,13 @@ fun main(args: Array<String>) {
                     // Two frames on, the renderer has drawn and says what it is.
                     repeat(2) { androidx.compose.runtime.withFrameMillis { } }
                     check()
-                    window.onRenderApiChanged { check() }
+                    // Skiko says so while it is still switching, after a lost graphics device above all.
+                    window.onRenderApiChanged {
+                        javax.swing.SwingUtilities.invokeLater {
+                            check()
+                            com.tmplayer.desktop.os.RendererChanges.note()
+                        }
+                    }
                 }
                 // How the screens do, for a report of lag (WindowMeter): counts and times by kind of page.
                 LaunchedEffect(Unit) {

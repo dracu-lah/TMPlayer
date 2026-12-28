@@ -149,6 +149,8 @@ interface PlaybackEngine {
 
 /** What the next [PlaybackEngine.open] starts with, read from the settings beforehand. */
 data class OpenPrefs(
+    /** Opens paused: a video that was paused when its renderer changed. */
+    val paused: Boolean = false,
     /** The soundtrack's language, from [com.tmplayer.player.TrackRules.plan]; null for the file's. */
     val audioLanguage: String? = null,
     /** The soundtrack languages after [audioLanguage], in order (Settings' ordered list); first match wins. */

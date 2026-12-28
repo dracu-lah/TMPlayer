@@ -312,7 +312,14 @@ internal class DesktopFrameWatch(
     private var scope: CoroutineScope? = null
     private var poll: Poll? = null
 
+    private var renderer = RendererChanges.count
+
     fun drawn(startedMs: Long) {
+        // The frames around a change of renderer say nothing of how this computer draws.
+        if (renderer != RendererChanges.count) {
+            renderer = RendererChanges.count
+            frames.away(now())
+        }
         if (!listening || pending) return
         pending = true
         drawing = startedMs

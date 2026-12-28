@@ -822,7 +822,7 @@ class MpvPlaybackEngine internal constructor(
         resetCachePauseWait(h, data is UriMediaData)
         try {
             withContext(Dispatchers.IO) {
-                player.setMediaData(data, playWhenReady = true, startPositionMillis = startAtMs)
+                player.setMediaData(data, playWhenReady = !prefs.paused, startPositionMillis = startAtMs)
             }
             pickSubtitles(h, prefs.subtitles)
             prefs.resume?.let { restoreTracks(h, it) }

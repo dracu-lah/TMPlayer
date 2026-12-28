@@ -402,6 +402,11 @@ private class PlayerUi(
     // Where Keep watching opens the video again, past the saved resume point and its rules.
     var reopenAt by mutableStateOf<Long?>(null)
 
+    // A change of renderer, the video as it stood then, and how many restarts are left.
+    var renderer = com.tmplayer.desktop.os.RendererChanges.count
+    var carried: Carried? = null
+    val restarts = RestartBudget()
+
     val focus = FocusRequester()
     // Whether the keys are on the player itself rather than on one of its controls: in the
     // big-screen mode a remote walks into the controls with Up and Down (plan 8.7).
@@ -2053,6 +2058,38 @@ private class PlayerSession(
         }
     }
 
+    /** libmpv's engine, or when it cannot load a stand-in whose reason the status sheet shows (HX36). */
+    fun newEngine(): PlaybackEngine = try {
+        engineFactory()
+    } catch (e: VideoEngineUnavailable) {
+        ui.engineBlocked[0] = e.message ?: VideoEngineFailure.describe(e)
+        NoEngine(ui.engineBlocked[0].orEmpty())
+    }
+
+    /**
+     * The window has another renderer, after a lost graphics device above all. mpv stays with the
+     * one it started on, so a new engine takes over. A video that was playing or opening goes on at
+     * its place, paused if it was; a cast carries on untouched.
+     */
+    fun restartOnNewRenderer() {
+        if (ui.engineBlocked[0] != null) return
+        val s = engine.local.state.value
+        val goesOn = engine.cast == null && (phase == Phase.Playing || phase is Phase.Loading)
+        if (goesOn && s.opened) {
+            saveResume(current, s)
+            val external = engine.tracks.value.any { it.type == TrackType.Subtitle && it.selected && it.external }
+            ui.carried = Carried(current.item.id, s, resumeState(engine.tracks.value, s.speed), engine.addedSubtitle.takeIf { external })
+            reopenAt = s.positionMs
+        }
+        engine.replaceLocal(newEngine())
+        if (!goesOn) return
+        if (ui.restarts.allow()) {
+            attempt++
+        } else {
+            phase = Phase.Failed(this.s.playerMpvVideoFailed)
+        }
+    }
+
     fun retryOpening() {
         // A read of the video waiting on Telegram is kept, and TDLib asked afresh for the bytes
         // there: opening the video again cancelled the very reads the retry was for and started the
@@ -2607,13 +2644,7 @@ private fun PlayerSession.Gather() {
     // goes to the TV from the start.
     // When libmpv cannot load (Windows blocked it), a stand-in whose reason the status sheet shows (HX36).
     engine = remember {
-        val local = try {
-            engineFactory()
-        } catch (e: VideoEngineUnavailable) {
-            engineBlocked[0] = e.message ?: VideoEngineFailure.describe(e)
-            NoEngine(engineBlocked[0].orEmpty())
-        }
-        com.tmplayer.desktop.cast.SwitchingEngine(local).also { e ->
+        com.tmplayer.desktop.cast.SwitchingEngine(newEngine()).also { e ->
             (com.tmplayer.desktop.cast.DesktopCast.state.value as? com.tmplayer.desktop.cast.DesktopCast.State.Connected)?.let { c ->
                 e.switchTo(com.tmplayer.desktop.cast.CastPlaybackEngine(c.receiver) { castTitle[0] })
             }
@@ -2622,6 +2653,13 @@ private fun PlayerSession.Gather() {
     desktopState = prefs.state.collectAsState()
     DisposableEffect(engine) { onDispose { engine.close() } }
     LaunchedEffect(engine) { onEngine(engine) }
+
+    val renderer = com.tmplayer.desktop.os.RendererChanges.count
+    LaunchedEffect(renderer) {
+        if (renderer == ui.renderer) return@LaunchedEffect
+        ui.renderer = renderer
+        restartOnNewRenderer()
+    }
 
     scope = rememberCoroutineScope()
     activeEngineState = engine.activeFlow.collectAsState()
@@ -2647,7 +2685,7 @@ private fun PlayerSession.Gather() {
     // sheet too, with Try again, instead of a still picture and nothing said (HX10). The open's own
     // failure is read where it opens.
     LaunchedEffect(engine) {
-        engine.state.map { it.error }.collect { error ->
+        engine.updates.map { it.error }.collect { error ->
             if (error != null && phase == Phase.Playing && engine.cast == null) {
                 phase = Phase.Failed(error, format = engine.state.value.failedFormat, details = engine.state.value.failedDetails)
             }
@@ -2962,11 +3000,12 @@ private fun PlayerSession.Opening() {
         }.getOrDefault(0L)
         val shouldPullRemoteResume = explicitReopen == null && bookmarkJump == null && !startOverOpen && hasMessage(item)
         val reopening = explicitReopen != null
+        val carried = ui.carried?.takeIf { reopening && it.itemId == item.id }
         reopenAt = null
         openingStartMs = start
         trackChoice = runCatchingCancellable { settings.trackChoice(seriesKey) }.getOrDefault(TrackChoice())
         // A resumed video goes back to the tracks and speed it was playing with. See [ResumeState].
-        val resumed = if (start > 0 && hasMessage(item)) {
+        val resumed = carried?.tracks ?: if (start > 0 && hasMessage(item)) {
             runCatchingCancellable { settings.resumeRecord(item.chatId, item.messageId)?.state }.getOrNull()
         } else {
             null
@@ -2988,7 +3027,7 @@ private fun PlayerSession.Opening() {
         )
         val ownLook = if (hasMessage(item)) runCatchingCancellable { settings.videoSubtitleStyle(item.chatId, item.messageId) }.getOrNull() else null
         styleThisVideo = ownLook != null
-        val prefs = OpenPrefs(
+        val asSaved = OpenPrefs(
             audioLanguage = trackPlan.audioLanguage,
             audioMore = trackPlan.audioMore,
             subtitles = trackPlan.subtitles,
@@ -3017,6 +3056,7 @@ private fun PlayerSession.Opening() {
             toneMapping = runCatchingCancellable { settings.pictureToneMappingNow() }.getOrDefault(com.tmplayer.player.ToneMapChoice.Auto),
             videoRange = runCatchingCancellable { settings.pictureRangeNow() }.getOrDefault(com.tmplayer.player.RangeChoice.Auto),
         )
+        val prefs = carried?.applyTo(asSaved) ?: asSaved
         // A slow open (the whole video downloading first) says what it is waiting on; Back on the
         // loading screen cancels it.
         val preparing = launch { current.preparing.collect { text -> if (text != null) phase = Phase.Loading(text) } }
@@ -3076,7 +3116,12 @@ private fun PlayerSession.Opening() {
         // Keep watching opens the file again, and a fresh open has no loop in mpv.
         abLoop?.takeIf { it.complete }?.let(engine::setAbLoop)
         phase = Phase.Playing
-        restoreRememberedSubtitle(item)
+        ui.carried = null
+        if (carried != null) {
+            if (carried.status.stereo.on) engine.setStereo3d(carried.status.stereo)
+            if (carried.status.pictureRotation != 0) engine.setPictureRotation(carried.status.pictureRotation)
+        }
+        if (carried?.subtitle != null) engine.addSubtitle(carried.subtitle) else restoreRememberedSubtitle(item)
         // A video whose pieces stop at a gap says so as it starts.
         current.notice?.let { showFlash(Flash.Kind.Text, it) }
         // A file named as 3D says how to watch it, once, unless 3D is on already: never turned

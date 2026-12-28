@@ -122,7 +122,15 @@ object DesktopCast {
  * uses [updates], which carries on across one.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class SwitchingEngine(val local: PlaybackEngine) : PlaybackEngine {
+class SwitchingEngine(local: PlaybackEngine) : PlaybackEngine {
+
+    /** mpv on this computer; another one after a change of renderer ([replaceLocal]). */
+    var local: PlaybackEngine = local
+        private set
+
+    /** The subtitle file last added to the open video, to add again on a new engine. */
+    var addedSubtitle: String? = null
+        private set
 
     private val _active = MutableStateFlow(local)
     val activeFlow: StateFlow<PlaybackEngine> = _active.asStateFlow()
@@ -151,8 +159,19 @@ class SwitchingEngine(val local: PlaybackEngine) : PlaybackEngine {
         _active.value = engine
     }
 
+    /** Puts [next] in [local]'s place and closes the old one. A cast that is on stays on. */
+    fun replaceLocal(next: PlaybackEngine) {
+        val old = local
+        local = next
+        if (_active.value === old) _active.value = next
+        val _ = runCatching { old.close() }
+    }
+
     override fun probeFor(id: String) = active.probeFor(id)
-    override suspend fun open(data: MediaData, startAtMs: Long, prefs: OpenPrefs) = active.open(data, startAtMs, prefs)
+    override suspend fun open(data: MediaData, startAtMs: Long, prefs: OpenPrefs) {
+        addedSubtitle = null
+        active.open(data, startAtMs, prefs)
+    }
     override fun play() = active.play()
     override suspend fun previewFrame(positionMs: Long, width: Int, height: Int) = active.previewFrame(positionMs, width, height)
     override fun pause() = active.pause()
@@ -178,8 +197,8 @@ class SwitchingEngine(val local: PlaybackEngine) : PlaybackEngine {
     override fun setSubtitleStyle(style: SubtitleStyle) = active.setSubtitleStyle(style)
     override fun setSubtitleDelay(ms: Long) = active.setSubtitleDelay(ms)
     override fun setAudioDelay(ms: Long) = active.setAudioDelay(ms)
-    override fun addSubtitle(path: String): Boolean = active.addSubtitle(path)
-    override fun replaceSubtitle(path: String): Boolean = active.replaceSubtitle(path)
+    override fun addSubtitle(path: String): Boolean = active.addSubtitle(path).also { if (it) addedSubtitle = path }
+    override fun replaceSubtitle(path: String): Boolean = active.replaceSubtitle(path).also { if (it) addedSubtitle = path }
     override suspend fun screenshot(file: File, withSubtitles: Boolean): Boolean = active.screenshot(file, withSubtitles)
     override fun setAbLoop(loop: AbLoop?) = active.setAbLoop(loop)
     override fun details(): List<Pair<String, String>> = active.details()
