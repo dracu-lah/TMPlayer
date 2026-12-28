@@ -361,32 +361,34 @@ jobs:
           $harnessArgs = "--file $clip --settings $settings --size 800x500 --from-start --fullscreen-after 1500 --fullscreen-rounds 300 --fullscreen-every 400 --quit-after 245000"
           ./gradlew -q :desktop:runPlayerDev "--args=$harnessArgs" > rounds.txt 2>&1
           $code = $LASTEXITCODE
-          $lines = @(Get-Content rounds.txt)
-          $lines | Where-Object { $_ -notmatch '^dev: (fullscreen|back) ' } | Write-Host
-          $rounds = @($lines | Where-Object { $_ -like 'dev: back *' }).Count
-          Write-Host "::notice title=Device loss::$rounds of 300 rounds, exit $code"
-          if ($code -ne 0 -or $rounds -ne 300) { throw "ended after $rounds rounds with exit $code" }
-          if ($lines -like 'dev: gpu reason=*') { throw "the device was lost" }
+          Get-Content rounds.txt | Where-Object { $_ -notmatch '^dev: (fullscreen|back) ' } | Write-Host
+          python scripts/check-device-loss.py rounds.txt --exit $code --rounds 300 --hs-err "$env:RUNNER_TEMP/hs_err" desktop
+          if ($LASTEXITCODE -ne 0) { throw "see the errors above" }
 
-      # Twice, the second time with the video paused: the window must draw again and the video go on.
-      - name: Removed device, then one full screen switch
+      # The device removed on purpose while playing, and in a second run while paused: the window must
+      # draw again and the video go on. A second removal follows where Direct3D came back.
+      - name: Removed device
         if: always()
         shell: pwsh
-        timeout-minutes: 5
+        timeout-minutes: 8
         env:
           JAVA_TOOL_OPTIONS: -XX:ErrorFile=${{ runner.temp }}\hs_err\hs_err_pid%p.log
         run: |
           $clip = (Join-Path $env:RUNNER_TEMP "clip.mkv") -replace '\\', '/'
-          $settings = (Join-Path $env:RUNNER_TEMP "harness-settings") -replace '\\', '/'
-          $harnessArgs = "--file $clip --settings $settings --size 800x500 --from-start --gpu-lost-after 5000,13000 --pause-after 10000 --fullscreen-after 16000 --quit-after 22000"
-          ./gradlew -q :desktop:runPlayerDev "--args=$harnessArgs" > removed.txt 2>&1
-          $code = $LASTEXITCODE
-          Get-Content removed.txt | Write-Host
-          Write-Host "::notice title=Removed device::exit $code"
-          if ($code -ne 0) { throw "exit $code" }
-          if (@(Select-String -Path removed.txt -Pattern 'dev: gpu removed').Count -ne 2) { throw "the device was not removed twice" }
-          $end = Select-String -Path removed.txt -Pattern 'dev: end position=(\d+) playing=false' | Select-Object -Last 1
-          if (-not $end -or [long]$end.Matches[0].Groups[1].Value -lt 5000) { throw "the paused video did not come back at its place" }
+          $failed = @()
+          foreach ($run in @(
+              @{ Name = "playing"; Script = "--gpu-lost-after 5000,13000 --fullscreen-after 16000 --quit-after 22000" },
+              @{ Name = "paused"; Script = "--pause-after 5000 --gpu-lost-after 11000,19000 --play-after 25000 --quit-after 30000" })) {
+            Write-Host "== $($run.Name)"
+            $settings = (Join-Path $env:RUNNER_TEMP "settings-$($run.Name)") -replace '\\', '/'
+            $harnessArgs = "--file $clip --settings $settings --size 800x500 --from-start $($run.Script)"
+            ./gradlew -q :desktop:runPlayerDev "--args=$harnessArgs" > "$($run.Name).txt" 2>&1
+            $code = $LASTEXITCODE
+            Get-Content "$($run.Name).txt" | Write-Host
+            python scripts/check-device-loss.py "$($run.Name).txt" --exit $code --forced --hs-err "$env:RUNNER_TEMP/hs_err" desktop
+            if ($LASTEXITCODE -ne 0) { $failed += $run.Name }
+          }
+          if ($failed) { throw "failed: $($failed -join ', ')" }
 
       - name: Where it crashed
         if: always()

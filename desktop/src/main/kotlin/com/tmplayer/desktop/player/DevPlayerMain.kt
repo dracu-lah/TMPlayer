@@ -40,6 +40,8 @@ import kotlin.system.exitProcess
  * - `--from-start` ignores the saved position.
  * - `--size <W>x<H>` the window size.
  * - `--seek-after <ms> --seek-to <ms>` and `--pause-after <ms>` script a run, for screenshots.
+ *   `--play-after <ms>` plays again after that pause, printing where the video stood.
+ *   A change of renderer prints `dev: before` with the place and pause state it came at.
  * - `--details` opens the Playback details panel from the start.
  * - `--menu <page>` opens the menu at that page from the start (`Main`, `Sleep`, as in [MenuPage]).
  * - `--idle-limit <ms>` asks "Still watching?" after that much playback without input, in place
@@ -95,6 +97,7 @@ fun main(argv: Array<String>) {
     val seekAfter = value("--seek-after")?.toLongOrNull()
     val seekTo = value("--seek-to")?.toLongOrNull()
     val pauseAfter = value("--pause-after")?.toLongOrNull()
+    val playAfter = value("--play-after")?.toLongOrNull()
     val quitAfter = value("--quit-after")?.toLongOrNull()
     val sub = value("--sub")
     val keysAfter = value("--keys-after")?.toLongOrNull()
@@ -153,14 +156,6 @@ fun main(argv: Array<String>) {
         ) {
             // The same ways in as the app's window takes (see Main.kt).
             LaunchedEffect(Unit) { watchGpu(window, gpuLostAfter) }
-            LaunchedEffect(Unit) {
-                window.onRenderApiChanged {
-                    javax.swing.SwingUtilities.invokeLater {
-                        com.tmplayer.desktop.os.RenderCheck.apply(window) { println("dev: $it") }
-                        com.tmplayer.desktop.os.RendererChanges.note()
-                    }
-                }
-            }
             androidx.compose.runtime.DisposableEffect(window) {
                 val undo = com.tmplayer.desktop.os.WindowKeyFocus.install(window)
                 PlayerKeyRoute.textInput = { com.tmplayer.desktop.os.WindowKeyFocus.textInputActive(window) }
@@ -176,6 +171,20 @@ fun main(argv: Array<String>) {
             }
             val media = remember { LocalPlayerMedia(file, rate, settingsDir) }
             var engine by remember { mutableStateOf<PlaybackEngine?>(null) }
+            LaunchedEffect(Unit) {
+                var said = false
+                window.onRenderApiChanged {
+                    // Before the restart, and once for a loss that walks through several renderers.
+                    val now = engine?.state?.value
+                    if (!said && now != null) println("dev: before position=${now.positionMs} playing=${now.playing} opened=${now.opened}")
+                    said = true
+                    javax.swing.SwingUtilities.invokeLater {
+                        said = false
+                        com.tmplayer.desktop.os.RenderCheck.apply(window) { println("dev: $it") }
+                        com.tmplayer.desktop.os.RendererChanges.note()
+                    }
+                }
+            }
             val mini = remember { MiniPlayerWindow(window) }
             PlayerScreen(
                 media = media,
@@ -267,6 +276,11 @@ fun main(argv: Array<String>) {
                     println("dev: state ${e.state.value}")
                     e.tracks.value.forEach { println("dev: track $it") }
                     e.details().forEach { (k, v) -> println("dev: $k = $v") }
+                }
+                if (playAfter != null) {
+                    at(playAfter)
+                    println("dev: held position=${e.state.value.positionMs} playing=${e.state.value.playing}")
+                    e.play()
                 }
                 if (quitAfter != null) {
                     at(quitAfter)
@@ -372,6 +386,8 @@ private suspend fun watchGpu(window: java.awt.Window, lostAfterMs: List<Long>) {
         } else if (due.isNotEmpty() && System.currentTimeMillis() - t0 >= due.first()) {
             due.removeAt(0)
             println(if (device.remove()) "dev: gpu removed" else "dev: gpu cannot be removed")
+            // A paused picture draws nothing by itself, and the loss is seen as a frame is drawn.
+            window.repaint()
             System.out.flush()
         }
     }
