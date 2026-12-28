@@ -78,6 +78,9 @@ internal class StreamReplay(
     /** True when a request from byte [from] can be answered out of this producer. */
     fun canServe(from: Long): Boolean = lock.withLock { !stopped && !failed && from in base..end }
 
+    /** A request is being answered out of it now. */
+    val inUse: Boolean get() = lock.withLock { readers > 0 }
+
     fun attach() = lock.withLock { readers++; Unit }
 
     fun detach() = lock.withLock {

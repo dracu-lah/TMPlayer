@@ -135,4 +135,55 @@ class StreamReplayTest {
             com.tmplayer.platform.Logger.sink = before
         }
     }
+    @Test
+    fun `a request the window cannot serve does not cut the one playing`() {
+        val server = CastServer(loopback).apply { start() }
+        try {
+            val total = 16 * 1024 * 1024
+            server.publish("stream1.mp4", CastResource.Stream("video/mp4") { _, out ->
+                val chunk = ByteArray(64 * 1024)
+                repeat(total / chunk.size) { out.write(chunk) }
+            }, DlnaServing("DLNA.ORG_OP=00"))
+            Socket(loopback, server.boundPort).use { s ->
+                s.soTimeout = 10_000
+                s.getOutputStream().write("GET /${server.token}/stream1.mp4 HTTP/1.1\r\n\r\n".toByteArray())
+                val input = s.getInputStream()
+                val buffer = ByteArray(64 * 1024)
+                var got = 0L
+                while (got < 10L * 1024 * 1024) got += input.read(buffer).also { assertTrue(it > 0) }
+                // Byte 0 has left the window: the header read again.
+                assertTrue(get(server, "stream1.mp4", "bytes=0-99").startsWith("HTTP/1.1 206"))
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    got += n
+                }
+                assertTrue("cut after $got", got >= total)
+            }
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
+    fun `a break is forgotten once a later answer has played on`() {
+        val server = CastServer(loopback).apply { start() }
+        try {
+            val broken = object : CastSource {
+                override val length = 1000L
+                override fun open(position: Long): CastReader = throw IOException("Telegram stopped sending")
+            }
+            server.publish("broken.mp4", CastResource.Ranged(broken, "video/mp4"))
+            server.publish("video.mp4", CastResource.Ranged(BytesCastSource(ByteArray(3 * 1024 * 1024)), "video/mp4"))
+            get(server, "broken.mp4")
+            await { server.sourceBrokeAgoMs() != null }
+            get(server, "video.mp4", "bytes=0-999")
+            assertNotNull("a few bytes are no recovery", server.sourceBrokeAgoMs())
+            get(server, "video.mp4")
+            assertNull(server.sourceBrokeAgoMs())
+        } finally {
+            server.stop()
+        }
+    }
+
 }

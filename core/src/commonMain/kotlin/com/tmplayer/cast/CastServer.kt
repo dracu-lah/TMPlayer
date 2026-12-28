@@ -64,6 +64,14 @@ class CastServer(
     @Volatile
     private var sourceBrokeAtMs: Long? = null
 
+    /** How many breaks there have been, so an answer knows whether one happened while it ran. */
+    private val breaks = AtomicInteger()
+
+    private fun noteBreak() {
+        breaks.incrementAndGet()
+        sourceBrokeAtMs = clock()
+    }
+
     /**
      * How long ago a read of this device's own source failed under a response, null when none
      * has. A TV hanging up does not count. For [CastResume].
@@ -262,8 +270,10 @@ class CastServer(
 
         /** The source broke under the current answer. */
         var broke = false
+        private var breaksBefore = 0
 
         fun next() {
+            breaksBefore = breaks.get()
             status = 0
             body = 0
             broke = false
@@ -278,6 +288,8 @@ class CastServer(
                 status = if (len > 12) String(b, off + 9, 3, Charsets.ISO_8859_1).toIntOrNull() ?: 0 else 0
             } else {
                 body += len
+                // Playing on: the earlier break is over, and a Stop pressed now is only a Stop.
+                if (body >= RECOVERED_BYTES && breaksBefore == breaks.get()) sourceBrokeAtMs = null
             }
             val now = clock()
             lastSent[socket] = now
@@ -298,7 +310,7 @@ class CastServer(
 
     private fun sourceBroke(out: SentStream) {
         out.broke = true
-        sourceBrokeAtMs = clock()
+        noteBreak()
     }
 
     /** What was asked and what was answered, without the token: the path below it is a name this server chose. */
@@ -399,8 +411,11 @@ class CastServer(
         val to = asked?.groupValues?.get(2)?.toLongOrNull()
         var partial = from > 0 || to != null
         var start = from
+        // A stream of this request's own, stored for nobody else and stopped with it.
+        var own = false
         val replay = synchronized(replays) {
-            val running = replays[name]?.takeIf { it.query == request.query && it.canServe(from) }
+            val present = replays[name]?.takeIf { it.query == request.query }
+            val running = present?.takeIf { it.canServe(from) }
             if (running != null) {
                 running.attach()
                 running
@@ -411,11 +426,12 @@ class CastServer(
                     start = 0
                 }
                 StreamReplay(request.query, clock).also { made ->
-                    replays.put(name, made)?.stop()
+                    // The one being read (the video playing, while the TV reads its header again) is left alone.
+                    if (present?.inUse == true) own = true else replays.put(name, made)?.stop()
                     made.attach()
                     made.start({ resource.write(request.query, it) }, { e ->
                         Logger.w(TAG, "The stream broke: ${e.message}")
-                        sourceBrokeAtMs = clock()
+                        noteBreak()
                     })
                 }
             }
@@ -453,6 +469,7 @@ class CastServer(
             return partial && at > last
         } finally {
             replay.detach()
+            if (own) replay.stop()
         }
     }
 
@@ -591,6 +608,7 @@ class CastServer(
         /** Reads of one resource at once, beyond which the one idle longest is closed. */
         const val MAX_STREAMS = 3
         private const val BUSY_MS = 2_000L
+        private const val RECOVERED_BYTES = 2L * 1024 * 1024
 
         private val OPEN_RANGE = Regex("""bytes=([0-9]{1,18})-([0-9]{0,18})""")
 

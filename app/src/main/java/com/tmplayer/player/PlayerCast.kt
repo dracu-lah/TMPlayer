@@ -580,6 +580,7 @@ class PlayerCast(
                 ready.exceptionOrNull()?.let { e ->
                     Logger.w(TAG, "Cast server could not be made again", e)
                     error = e.message ?: failureText()
+                    loading = false
                     refresh()
                     return@launch
                 }
@@ -688,6 +689,8 @@ class PlayerCast(
             reload(at)
         } else {
             Logger.w(TAG, "The source broke again after ${resumes.count} restarts; not loading again")
+            // Nothing more will be loaded by itself: the phone may sleep.
+            support.stopMedia()
             error = L.castFailedStoppedError
             refresh()
         }

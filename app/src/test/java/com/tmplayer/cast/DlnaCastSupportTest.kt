@@ -46,10 +46,12 @@ class DlnaCastSupportTest {
         val calls = CopyOnWriteArrayList<String>()
         @Volatile var down = false
         @Volatile var metadata = ""
+        var onSetUri: () -> Unit = {}
         override fun call(service: DlnaService, action: String, args: List<Pair<String, String>>): SoapResult {
             calls += action
             args.firstOrNull { it.first == "CurrentURIMetaData" }?.let { metadata = it.second }
             if (down) return SoapResult.Failed("no answer")
+            if (action == "SetAVTransportURI") onSetUri()
             return when (action) {
                 "SetAVTransportURI" -> setUri
                 "GetTransportInfo" -> SoapResult.Ok(mapOf("CurrentTransportState" to state, "CurrentTransportStatus" to "OK"))
@@ -306,6 +308,20 @@ class DlnaCastSupportTest {
         s.stopMedia()
         assertNull(platform.keptFor)
         waitFor { "Stop" in script.calls }
+    }
+
+    @Test
+    fun `a cast ended while a video loads is not started or kept awake`() {
+        val script = Script()
+        val platform = Platform()
+        val s = support(script, platform)
+        s.connect(id)
+        script.onSetUri = { s.endSession() }
+        var took: Boolean? = null
+        s.load(load()) { took = it }
+        assertEquals(false, took)
+        assertNull(platform.keptFor)
+        assertEquals("Stop", script.calls.last())
     }
 
     @Test

@@ -315,7 +315,15 @@ class DlnaCastSupport(
                 durationMs = request.durationMs.takeIf { it > 0 }, sizeBytes = request.sizeBytes.takeIf { it > 0 },
             )
             refused = null
-            val ok = when (val result = r.load(request.url, didl, startMs = request.startMs, durationMs = request.durationMs, autoplay = request.autoplay)) {
+            val result = r.load(request.url, didl, startMs = request.startMs, durationMs = request.durationMs, autoplay = request.autoplay)
+            if (renderer !== r) {
+                // Ended or moved while the TV was loading: what it was just told to play is stopped,
+                // and nothing is kept awake for it.
+                val _ = runCatching { r.stop() }
+                onResult(false)
+                return@launch
+            }
+            val ok = when (result) {
                 DlnaLoad.Loaded -> {
                     currentUrl = request.url
                     _remote.value = RemoteStatus(durationMs = request.durationMs, volume = volumeLevel, muted = muted, volumeFixed = fixedVolume, contentId = request.url, canSeek = r.canSeek)
