@@ -1,5 +1,7 @@
 package com.tmplayer.data
 
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -9,6 +11,8 @@ import org.junit.Test
 
 /** TDLib's warnings about the line, as they may be put into a log the viewer sends. */
 class TdlibWarningsTest {
+
+    private val CLOCK = DateTimeFormatter.ofPattern("HH:mm:ss")
 
     private fun line(text: String, file: String = "ConnectionCreator.cpp", level: Int = 2) =
         "[ $level][t 5][1798450000.123456789][$file:871][!ConnectionCreator]\t$text"
@@ -61,8 +65,11 @@ class TdlibWarningsTest {
 
     @Test
     fun `TDLib's log file gives its connection lines with their time, and only the last ones`() {
-        val out = TdlibWarnings.inFile((0 until 100).map { line("closed $it") } + "cut sho" + line("x", "Td.cpp"))
+        val lines = (0 until 100).map { line("closed $it") } + "cut sho" + line("x", "Td.cpp")
+        val out = TdlibWarnings.inFile(lines) { LocalTime.ofSecondOfDay(it % 86_400).format(CLOCK) }
         assertEquals(TdlibWarnings.MAX_LINES, out.size)
-        assertEquals("TDLib 1798450000.123456789 ConnectionCreator.cpp:871 closed 99", out.last())
+        assertEquals("TDLib 09:26:40 ConnectionCreator.cpp:871 closed 99", out.last())
+        // The export scrubs it again, and the time must still read.
+        assertEquals(out.last(), LogScrubber().scrub(out.last()))
     }
 }

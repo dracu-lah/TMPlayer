@@ -314,7 +314,7 @@ class GarbageInputTest {
     fun tdlibWarningsNeverThrow() {
         for (text in texts) {
             survive("TdlibWarnings", text) {
-                TdlibWarnings.inFile(text.lines())
+                TdlibWarnings.inFile(text.lines() + "[ 2][t 1][$text][Session.cpp:1] m" + "[ 2][t 1][99999999999999999][Session.cpp:1] m") { it.toString() }
                 TdlibWarnings.inLogcat(text.lines() + "12-28 19:18:20.821 1 2 W DLTD : $text")
                 TdlibWarnings.redacted("[ 2][t 1][1.0][Session.cpp:1] $text")
             }

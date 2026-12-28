@@ -20,11 +20,15 @@ class LineRoundTest {
         var current = true
         var fresh = 0
         var reopened = 0
+        var asked = 0
         override var evidence = LineEvidence()
 
         override fun facts() = LineFacts(auth, link, network, foreground, proxy)
         override fun isCurrent() = current
-        override suspend fun stillSignedIn() = true
+        override suspend fun stillSignedIn(): Boolean {
+            asked++
+            return true
+        }
         override suspend fun reopen() {
             reopened++
         }
@@ -77,6 +81,23 @@ class LineRoundTest {
         val playing = FakeClient().apply { evidence = answers.copy(freshClientTried = true) }
         round(playing, flowing = true)
         assertEquals(0, playing.reopened)
+    }
+
+    @Test
+    fun `the session is still asked about through a proxy or with no network, only not in the background`() = runTest {
+        for (set in listOf<FakeClient.() -> Unit>(
+            { proxy = true },
+            { link = TelegramLink.ConnectingToProxy },
+            { link = TelegramLink.WaitingForNetwork },
+        )) {
+            val client = FakeClient().apply(set)
+            round(client)
+            assertEquals(1, client.asked)
+            assertEquals(0, client.reopened + client.fresh)
+        }
+        val away = FakeClient().apply { foreground = false }
+        round(away)
+        assertEquals(0, away.asked)
     }
 
     @Test

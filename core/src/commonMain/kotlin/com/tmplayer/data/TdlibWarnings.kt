@@ -19,6 +19,9 @@ object TdlibWarnings {
 
     private const val MAX_READ = 2_000
 
+    /** Past this a time in the file is nonsense, and no calendar takes it. */
+    private const val MAX_SECONDS = 100_000_000_000L
+
     /**
      * A logcat dump with TDLib's lines below an error redacted or left out: it writes them there
      * as they are. Its errors, which were in logcat before, stay.
@@ -33,9 +36,13 @@ object TdlibWarnings {
         return out.filter { (_, warning) -> !warning || drop-- <= 0 }.map { it.first }
     }
 
-    /** The lines of TDLib's own log file, each as "seconds since 1970, source, reason". */
-    fun inFile(lines: List<String>): List<String> = lines.mapNotNull { line ->
-        val at = HEADER.find(line)?.groupValues?.get(2) ?: return@mapNotNull null
+    /**
+     * The lines of TDLib's own log file, each as "time, source, reason". [clock] writes the time of
+     * day of a moment in seconds since 1970, as digits the scrubber leaves alone.
+     */
+    fun inFile(lines: List<String>, clock: (Long) -> String): List<String> = lines.mapNotNull { line ->
+        val seconds = HEADER.find(line)?.groupValues?.get(2)?.toDoubleOrNull()?.toLong() ?: return@mapNotNull null
+        val at = if (seconds in 0..MAX_SECONDS) clock(seconds) else "?"
         redacted(line)?.let { "TDLib $at $it" }
     }.takeLast(MAX_LINES)
 

@@ -45,8 +45,10 @@ internal object LineRound {
     suspend fun run(client: LineClient, probe: suspend () -> LineEvidence, flowing: () -> Boolean) {
         if (!client.isCurrent()) return
         val before = client.facts()
-        if (!before.worthChecking) return
+        if (!before.foreground) return
+        // Asked whatever the line looks like: a proxy or a network that is gone hides no ended session.
         if (before.auth is AuthState.Ready && !client.stillSignedIn()) return
+        if (!before.worthChecking) return
         val found = probe()
         val facts = client.facts()
         if (!client.isCurrent() || !facts.worthChecking) return

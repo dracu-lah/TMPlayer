@@ -19,6 +19,15 @@ object KeptLog {
     /** The size TDLib's file grows to before it starts a new one; unused without a file. */
     val tdlibMaxBytes: Long get() = 1L shl 20
 
+    /** Set by the desktop, which keeps TDLib's log in a file of its own. */
+    @Volatile
+    var onSignOut: () -> Unit = {}
+
+    /** A session is ending: what TDLib wrote about it goes. Never throws into the sign out. */
+    fun signedOut() {
+        val _ = runCatching { onSignOut() }
+    }
+
     /** The kept lines, or null where the platform's own log is read instead. */
     fun lines(max: Int): List<String>? = null
 }

@@ -55,6 +55,9 @@ object KeptLog {
     /** TDLib's level for its file: 2 adds warnings to its errors. */
     val tdlibVerbosity: Int get() = 2
 
+    /** iOS keeps its log across a sign out, as it did before. */
+    fun signedOut() = Unit
+
     /** The size TDLib's file grows to before TDLib moves it to `.old` and starts another. */
     val tdlibMaxBytes: Long get() = 1L shl 20
 

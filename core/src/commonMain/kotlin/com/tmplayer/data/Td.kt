@@ -941,7 +941,10 @@ object Td {
             )
         }
         val ending = state is AuthorizationStateLoggingOut || state is AuthorizationStateClosing || state is AuthorizationStateClosed
-        if (state is AuthorizationStateLoggingOut && !_endingSession.value) scope.launch { watchLogOut(td) }
+        if (state is AuthorizationStateLoggingOut && !_endingSession.value) {
+            KeptLog.signedOut()
+            scope.launch { watchLogOut(td) }
+        }
         _endingSession.value = ending
         // A logout nobody here asked for is Telegram ending the session (HX23), whether it happened
         // while the app ran or before it opened (TDLib then resumes the logout at start).
