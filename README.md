@@ -167,7 +167,7 @@ and [Lawful use](https://tmplayer.org/legal/) pages.
 
 ## Making your own version
 
-You may not redistribute TMPlayer, or an app made from it, unless you keep the copyright and licence notices, say clearly that it is a modified version of TMPlayer, give your users its complete source code, and keep it under the GPL. This applies however the copy was made, including with AI coding tools. Copies that break these terms get a formal notice, and are then reported to GitHub, the app stores and their hosts.
+You may not redistribute TMPlayer, or an app made from it, unless you keep the copyright and licence notices, say clearly that it is a modified version of TMPlayer, give your users its complete source code, and keep it under the GPL. This applies however the copy was made, including with AI coding tools. Copies that break these terms get a formal notice, and are reported to GitHub, the app stores and their hosts if they are not corrected.
 
 The GPL permits modified versions on these terms. Before you give your app to anyone:
 
