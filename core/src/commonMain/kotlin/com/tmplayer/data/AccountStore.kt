@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.io.IOException
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 
@@ -26,20 +27,36 @@ private const val TAG = "Accounts"
 class AccountStore(val file: File) {
     private val backup: File get() = File(file.path + ".bak")
 
-    fun read(): AccountList? = sequenceOf(file, backup).firstNotNullOfOrNull(::decode)
+    /** A list is on the disk and reading it failed: what is in memory is not it. */
+    private var unread = false
 
-    private fun decode(candidate: File): AccountList? = runCatching {
+    fun read(): AccountList? {
+        var failed = false
+        val list = sequenceOf(file, backup).firstNotNullOfOrNull { candidate ->
+            runCatching { decode(candidate) }.getOrElse { error ->
+                if (error is IOException) failed = true
+                null
+            }
+        }
+        unread = list == null && failed
+        return list
+    }
+
+    /** Null for a file that is missing or damaged; throws for one that could not be read. */
+    private fun decode(candidate: File): AccountList? =
         candidate.takeIf { it.isFile && it.length() in 1..MAX_BYTES }?.readText()?.let(AccountCodec::decode)
-    }.getOrNull()
 
-    /** False when the disk refused; the list in memory is still the one in use. */
-    fun write(list: AccountList): Boolean = runCatching {
+    /**
+     * False when the disk refused, or a list there could not be read and so is not written over (its
+     * PINs would be lost); the list in memory is still the one in use.
+     */
+    fun write(list: AccountList): Boolean = !unread && runCatching {
         file.parentFile?.mkdirs()
         val temp = File(file.path + ".tmp")
         temp.writeText(AccountCodec.encode(list))
         // A main file that cannot be read never replaces the good copy before it: a kill before
         // the last rename would then leave neither, and no PIN.
-        if (file.isFile && decode(file) != null) {
+        if (file.isFile && runCatching { decode(file) }.getOrNull() != null) {
             backup.delete()
             if (!file.renameTo(backup)) file.delete()
         }
