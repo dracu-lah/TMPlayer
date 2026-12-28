@@ -202,6 +202,8 @@ data class PlaybackStatus(
     val noPicture: Boolean = false,
     val videoWidth: Int = 0,
     val videoHeight: Int = 0,
+    /** The video's own size and its file's turn, for [SurfaceSize]; null until mpv has said. */
+    val source: SourceSize? = null,
     val volume: Int = 100,
     val muted: Boolean = false,
     val speed: Float = 1f,

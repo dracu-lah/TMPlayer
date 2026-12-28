@@ -550,6 +550,7 @@ class MpvPlaybackEngine internal constructor(
                 speed = h.double("speed")?.toFloat() ?: it.speed,
                 videoWidth = h.int("dwidth")?.takeIf { w -> w > 0 } ?: it.videoWidth,
                 videoHeight = h.int("dheight")?.takeIf { v -> v > 0 } ?: it.videoHeight,
+                source = sourceSize(h) ?: it.source,
             )
         }
         // A video opened with 3D on, or the next file at another size, gets its shader here.
@@ -578,6 +579,14 @@ class MpvPlaybackEngine internal constructor(
     /** True until a file is opened, and again once its line is in the log. */
     @Volatile
     private var pictureLogged = true
+
+    private fun sourceSize(h: MPVHandle): SourceSize? {
+        val width = h.int("video-params/w")?.takeIf { it > 0 } ?: return null
+        val height = h.int("video-params/h")?.takeIf { it > 0 } ?: return null
+        val displayWidth = h.int("video-params/dw")?.takeIf { it > 0 } ?: return null
+        val displayHeight = h.int("video-params/dh")?.takeIf { it > 0 } ?: return null
+        return SourceSize(width, height, displayWidth, displayHeight, h.int("video-params/rotate") ?: 0)
+    }
 
     /**
      * Once a file, as soon as mpv knows the picture (HX114): its colour as the file says it, the
