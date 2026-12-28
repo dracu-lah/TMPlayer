@@ -1,5 +1,8 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.rememberIdleLoads
+import com.tmplayer.ui.components.movesList
+import com.tmplayer.ui.components.LoadMoreAgain
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -109,6 +112,7 @@ fun chatsVideoRows(
     val groups = state.shown
     val pending = videosPending(query, state)
     val rows = ArrayList<FootRow>()
+    val idle = rememberIdleLoads(state.query.server, search::loadMore)
     rows += FootRow("videos-heading") {
         Row(padding.fillMaxWidth().padding(top = 16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
             Text(
@@ -122,12 +126,13 @@ fun chatsVideoRows(
     }
     groups.chunked(columns).forEachIndexed { line, shown ->
         rows += FootRow("videos-${shown.first().key}") {
-            Row(padding.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(padding.fillMaxWidth().movesList(idle), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 shown.forEach { card(it, Modifier.weight(1f)) }
                 repeat(columns - shown.size) { Box(Modifier.weight(1f)) }
             }
             // The next page as the last lines come into view.
-            if ((line + 2) * columns >= groups.size) LaunchedEffect(groups.size) { search.loadMore() }
+            val wanted = (line + 2) * columns >= groups.size && !state.busy && !state.loadingMore && !state.endReached && !state.moreFailed
+            LoadMoreAgain(idle, wanted, place = groups.size, size = groups.size)
         }
     }
     val status = searchStatus(state)

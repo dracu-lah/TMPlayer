@@ -179,6 +179,32 @@ class ChatSearchModelTest {
     }
 
     @Test
+    fun `typed pages that began empty are read on by the next ask`() = runTest(dispatcher, timeout = 1.minutes) {
+        val model = searched(object : ChatSearchSource {
+            override suspend fun search(query: String, cursors: MediaCursors, limit: Int): MediaPage {
+                val typed = query == "night train"
+                // Three empty pages of the typed words, then the video on the fourth.
+                val page = cursors.video.toInt()
+                val done = !typed || page >= 3
+                val found = if (typed && page == 3) listOf(video(1, "old.mkv")) else emptyList()
+                return MediaPage(found, cursors.copy(video = page + 1L, videoDone = done, documentDone = true, animationDone = true), done)
+            }
+
+            override suspend fun history(fromMessageId: Long, limit: Int, onlyLocal: Boolean) = ChatHistoryPage(emptyList(), 0, 0L)
+
+            override suspend fun online() = true
+        })
+        runCurrent()
+        model.search("night train")
+        advanceUntilIdle()
+        val empty = model.state.value
+        assertTrue("empty with Keep looking: $empty", empty is UiState.Empty && empty.action == StateAction.KeepLooking)
+        model.act(StateAction.KeepLooking)
+        advanceUntilIdle()
+        assertEquals(listOf("old.mkv"), model.names())
+    }
+
+    @Test
     fun `the bug, a dotted name past the loaded pages is found by the chat's search`() = runTest(dispatcher, timeout = 1.minutes) {
         val chat = Chat(mapOf(200 to dotted))
         val model = open(chat)

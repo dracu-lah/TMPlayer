@@ -1,5 +1,6 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.ui.components.movesList
 import com.tmplayer.ui.browse.rememberLateShelf
 import com.tmplayer.ui.browse.CalmPage
 import com.tmplayer.data.heldIds
@@ -352,7 +353,9 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
         // With no topics over it, the grid starts at the top of the page and scrolls up under
         // Back and the chat's name, which float over it as on the phone.
         val underChrome = topicBar == null
-        Column(Modifier.fillMaxSize()) {
+        // A page can add no card (a search's, or one series folded into one): no reading on unasked.
+        val idle = com.tmplayer.ui.components.rememberIdleLoads(chat.id to query, model::loadMore)
+        Column(Modifier.fillMaxSize().movesList(idle)) {
         if (!underChrome || ui !is UiState.Content) Spacer(Modifier.height(ChatTopClearance))
         topicBar?.let { bar ->
             com.tmplayer.ui.browse.TopicTabs(bar, model::selectTopic, Modifier.padding(bottom = 12.dp), edge = pageMargin())
@@ -459,6 +462,7 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
                 // Not while a newer page is still being laid out: the old listing is still as short.
                 enabled = !content.endReached && !content.loadingMore && laidOut.items === content.items &&
                     com.tmplayer.data.VideoFaceting.mayAutoLoad(autoFiltering, arranged.size, AUTO_SCREENFUL, autoPages),
+                idle = idle,
             ) {
                 if (autoFiltering && shortGrid) autoPages++
                 model.loadMore()
@@ -906,8 +910,8 @@ internal fun detailRowColumns(width: androidx.compose.ui.unit.Dp): Int = (((widt
 
 /** Calls [loadMore] once the last few posters are on screen. */
 @Composable
-internal fun LoadMoreNearEnd(grid: LazyGridState, enabled: Boolean, loadMore: () -> Unit) =
-    com.tmplayer.ui.components.LoadMoreAhead(grid, enabled, ahead = LOAD_AHEAD - 1, onLoadMore = loadMore)
+internal fun LoadMoreNearEnd(grid: LazyGridState, enabled: Boolean, idle: com.tmplayer.ui.components.IdleLoads? = null, loadMore: () -> Unit) =
+    com.tmplayer.ui.components.LoadMoreAhead(grid, enabled, ahead = LOAD_AHEAD - 1, idle = idle, onLoadMore = loadMore)
 
 /** Whether the grid's foot has a status to say: Updating, "Up to date" after a press, or a failure (WP-94). */
 internal fun workShown(status: com.tmplayer.data.WorkStatus): Boolean =

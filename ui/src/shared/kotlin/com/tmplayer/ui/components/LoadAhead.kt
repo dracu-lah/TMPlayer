@@ -1,5 +1,16 @@
 package com.tmplayer.ui.components
 
+import kotlin.math.abs
+import com.tmplayer.data.VideoFaceting
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,11 +45,12 @@ import kotlinx.coroutines.launch
  * back (a page landed, so the list may still be short of the screen). A list pages with this,
  * passing `enabled = !loading && !done && failure == null`, so one request runs at a time and a
  * failed one waits for its Try again ([PageFoot]). The one end of list trigger for every list and
- * grid on every platform.
+ * grid on every platform. A list whose pages can add nothing (a search) passes [idle], or it would
+ * read to its end by itself.
  */
 @Composable
-fun LoadMoreAhead(state: LazyListState, enabled: Boolean, ahead: Int = LIST_AHEAD, onLoadMore: () -> Unit) =
-    LoadMoreAhead(state, enabled, count = 0, ahead = ahead, onLoadMore = onLoadMore)
+fun LoadMoreAhead(state: LazyListState, enabled: Boolean, ahead: Int = LIST_AHEAD, idle: IdleLoads? = null, onLoadMore: () -> Unit) =
+    LoadMoreAhead(state, enabled, count = 0, ahead = ahead, idle = idle, onLoadMore = onLoadMore)
 
 /**
  * [LoadMoreAhead] for a list that holds [count] items, which it asks about only once its layout
@@ -47,8 +59,8 @@ fun LoadMoreAhead(state: LazyListState, enabled: Boolean, ahead: Int = LIST_AHEA
  * chat to its start by itself, at a core and a half, while nobody touched it.
  */
 @Composable
-fun LoadMoreAhead(state: LazyListState, enabled: Boolean, count: Int, ahead: Int = LIST_AHEAD, onLoadMore: () -> Unit) {
-    LoadMoreWhen(state, enabled, onLoadMore) {
+fun LoadMoreAhead(state: LazyListState, enabled: Boolean, count: Int, ahead: Int = LIST_AHEAD, idle: IdleLoads? = null, onLoadMore: () -> Unit) {
+    LoadMoreWhen(state, enabled, onLoadMore, idle, { state.firstVisibleItemIndex }) {
         val info = state.layoutInfo
         info.totalItemsCount >= count && nearEnd(info.visibleItemsInfo.lastOrNull()?.index, info.totalItemsCount, ahead)
     }
@@ -56,20 +68,88 @@ fun LoadMoreAhead(state: LazyListState, enabled: Boolean, count: Int, ahead: Int
 
 /** [LoadMoreAhead] for a grid: [ahead] counts cells, so a few rows' worth is rows times columns. */
 @Composable
-fun LoadMoreAhead(state: LazyGridState, enabled: Boolean, ahead: Int = GRID_AHEAD, onLoadMore: () -> Unit) {
-    LoadMoreWhen(state, enabled, onLoadMore) {
+fun LoadMoreAhead(state: LazyGridState, enabled: Boolean, ahead: Int = GRID_AHEAD, idle: IdleLoads? = null, onLoadMore: () -> Unit) {
+    LoadMoreWhen(state, enabled, onLoadMore, idle, { state.firstVisibleItemIndex }) {
         val info = state.layoutInfo
         nearEnd(info.visibleItemsInfo.lastOrNull()?.index, info.totalItemsCount, ahead)
     }
 }
 
 @Composable
-private fun LoadMoreWhen(key: Any, enabled: Boolean, onLoadMore: () -> Unit, near: () -> Boolean) {
+private fun LoadMoreWhen(key: Any, enabled: Boolean, onLoadMore: () -> Unit, idle: IdleLoads?, first: () -> Int, near: () -> Boolean) {
     val load by rememberUpdatedState(onLoadMore)
-    LaunchedEffect(key, enabled) {
+    LaunchedEffect(key, enabled, idle) {
         if (!enabled) return@LaunchedEffect
-        snapshotFlow(near).distinctUntilChanged().collect { if (it) load() }
+        // Where the list stands while its end is near, -1 while it is not. Without a cap only near counts.
+        snapshotFlow { if (!near()) -1 else if (idle == null) 0 else first() }
+            .distinctUntilChanged()
+            .collect { if (it >= 0 && (idle == null || idle.may(it))) load() }
     }
+}
+
+/**
+ * How many pages a list has asked for by itself since the viewer last moved it, held to
+ * [VideoFaceting.mayLoadIdle]: the one cap of the searches, whose pages can add no card.
+ */
+class IdleLoads {
+    /** What a move asks for once the cap is spent. */
+    var load: () -> Unit = {}
+    private var place: Any? = null
+    private var asked = 0
+
+    /** Whether one more page may be asked for with the list at [at]; counts it. */
+    fun may(at: Any?): Boolean {
+        if (at != place) {
+            place = at
+            asked = 0
+        }
+        if (!VideoFaceting.mayLoadIdle(asked)) return false
+        asked++
+        return true
+    }
+
+    /** The viewer scrolled or pressed down: the count starts over, and a spent cap asks at once. */
+    fun moved() {
+        val spent = !VideoFaceting.mayLoadIdle(asked)
+        asked = 0
+        if (spent) load()
+    }
+}
+
+/** An [IdleLoads] for the list of [key] (the words searched), asking with [load]. */
+@Composable
+fun rememberIdleLoads(key: Any?, load: () -> Unit): IdleLoads = remember(key) { IdleLoads() }.also { it.load = load }
+
+/**
+ * Tells [idle] of the viewer's own moves over this list: the wheel, a drag or a key down. A list
+ * too short to scroll has no other way to say it was tried.
+ */
+fun Modifier.movesList(idle: IdleLoads): Modifier = onPreviewKeyEvent {
+    if (it.type == KeyEventType.KeyDown && (it.key == Key.DirectionDown || it.key == Key.PageDown)) idle.moved()
+    false
+}.pointerInput(idle) {
+    awaitPointerEventScope {
+        var from = 0f
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            val y = event.changes.firstOrNull()?.position?.y ?: continue
+            when (event.type) {
+                PointerEventType.Scroll -> idle.moved()
+                PointerEventType.Press -> from = y
+                PointerEventType.Release -> if (abs(y - from) > viewConfiguration.touchSlop) idle.moved()
+            }
+        }
+    }
+}
+
+/**
+ * The next page for rows that are no [LazyListState]'s to watch: asked while [wanted], again as
+ * each page lands (one that added nothing too), and no more than [idle] allows while the list
+ * stands at [place] with [size] cards.
+ */
+@Composable
+fun LoadMoreAgain(idle: IdleLoads, wanted: Boolean, place: Any?, size: Int) {
+    LaunchedEffect(idle, wanted, place, size) { if (wanted && idle.may(place)) idle.load() }
 }
 
 /**

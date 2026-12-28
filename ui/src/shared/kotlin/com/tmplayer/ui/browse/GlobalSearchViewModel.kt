@@ -937,8 +937,8 @@ class GlobalSearchViewModel(
      * chats read the words joined by dots and underscores, held to the whole query. The typed
      * words' answer wins when it has anything; a chat that found nothing costs no extra round trip.
      * The same calls as asking the spellings only after an empty answer, which is most chats.
-     * A further page ([from]) is asked in the typed words alone, and a chat answered by another
-     * spelling is not read on.
+     * A further page ([from]) is asked in the typed words alone: a chat answered by another
+     * spelling is read on only where the typed words had more.
      */
     private suspend fun askChat(query: SearchQuery, chatId: Long, filters: SearchFilters, allSpellings: Boolean, from: MediaCursors?): AllChatsPage? {
         if (from != null) return source.chatPage(query.server, chatId, filters, from)
@@ -955,7 +955,7 @@ class GlobalSearchViewModel(
             for (answer in others.awaitAll()) {
                 if (answer == null) continue
                 val kept = withContext(work) { answer.items.filter { GlobalSearch.matchesLocally(it, query, onlineNames(it)) } }
-                if (kept.isNotEmpty()) return@coroutineScope answer.copy(items = kept, next = null)
+                if (kept.isNotEmpty()) return@coroutineScope answer.copy(items = kept, next = page.next)
             }
             page
         }

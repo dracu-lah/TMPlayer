@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.movesList
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.foundation.focusGroup
@@ -293,6 +294,16 @@ internal fun TvSearchScreen(
     val offer = rememberLinkOffer(text)
     val briefs = remember(state.chats, chats) { state.chats + chats.associate { it.id to ChatBrief.of(it) } }
     var focusedGroup by remember { mutableStateOf<ResultGroup?>(null) }
+    // The next page well before the last row, asked again after one that added nothing.
+    val idle = com.tmplayer.ui.components.rememberIdleLoads(state.query.server, onLoadMore)
+    val rest = resultSections(state).rest
+    val focusedAt = rest.indexOfFirst { it.key == focusedGroup?.key }
+    com.tmplayer.ui.components.LoadMoreAgain(
+        idle,
+        wanted = focusedAt >= 0 && focusedAt >= rest.size - COLUMNS * 2 && !state.loadingMore && !state.endReached && !state.moreFailed,
+        place = focusedGroup?.key,
+        size = rest.size,
+    )
     // The results a Page or Channel key can land on (WP-12), by their lazy item key.
     val pageTiles = com.tmplayer.ui.components.rememberPageTiles()
     // Back from a result's page the remote lands on the poster it was opened from, as in a chat's
@@ -394,6 +405,7 @@ internal fun TvSearchScreen(
                     state = grid,
                     modifier = Modifier.fillMaxSize().glideJumps(horizontal = false).keepTopInSight(grid).dropStaleArrowRepeats()
                         .pageKeys(grid, pageTiles)
+                        .movesList(idle)
                         .testTag("search-results")
                         // Melts into the page while more follows, never a hard line through a card, and at
                         // the top once scrolled. The focused item stands [CARD_CLEARANCE] in: never faded.
@@ -858,8 +870,6 @@ internal fun TvSearchScreen(
                                     pageTiles = pageTiles,
                                     onFocused = {
                                         focusedGroup = group
-                                        // The next page well before the last row.
-                                        if (sections.rest.indexOf(group) >= sections.rest.size - COLUMNS * 2) onLoadMore()
                                     },
                                     onBlurred = { if (focusedGroup?.key == group.key) focusedGroup = null },
                                     onClick = { onOpenGroup(group) },

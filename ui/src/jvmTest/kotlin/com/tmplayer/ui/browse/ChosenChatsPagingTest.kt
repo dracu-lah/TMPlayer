@@ -5,7 +5,6 @@ import com.tmplayer.data.AddedChoice
 import com.tmplayer.data.AddedMode
 import com.tmplayer.data.AllChatsCursor
 import com.tmplayer.data.AllChatsPage
-import com.tmplayer.data.ChatGate
 import com.tmplayer.data.MediaCursors
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.SearchFilters
@@ -31,15 +30,9 @@ class ChosenChatsPagingTest {
 
     private val dispatcher = StandardTestDispatcher()
 
-    @Before fun setUp() {
-        Dispatchers.setMain(dispatcher)
-        ChatGate.set(null)
-    }
+    @Before fun setUp() = Dispatchers.setMain(dispatcher)
 
-    @After fun tearDown() {
-        ChatGate.set(null)
-        Dispatchers.resetMain()
-    }
+    @After fun tearDown() = Dispatchers.resetMain()
 
     /** Every chat holds [pages] pages of one video each. */
     private class Chats(val pages: Int = 3, val empty: Int = 0) : VideoSearchSource {
@@ -69,12 +62,16 @@ class ChosenChatsPagingTest {
         }
     }
 
+    /** The test's own: [ChatGate.browsing] is worked out on a real thread virtual time cannot wait for. */
+    private val gate = MutableStateFlow<Set<Long>?>(null)
+
     private fun model(source: Chats, chats: Int) = GlobalSearchViewModel(
         source,
         known = { emptyList() },
         work = dispatcher,
         settleMs = 0,
         choice = MutableStateFlow(AddedChoice(AddedMode.Picked, (1..chats).map { AddedChat(it.toLong(), "chat $it") })),
+        gate = gate,
     )
 
     private fun GlobalSearchViewModel.listed() = state.value.shown.flatMap { it.copies }.map { it.messageId }
@@ -135,12 +132,42 @@ class ChosenChatsPagingTest {
         val model = model(source, 3)
         model.type("harbour")
         advanceUntilIdle()
-        ChatGate.set(setOf(1L, 2L))
+        gate.value = setOf(1L, 2L)
         advanceUntilIdle()
         source.asked.clear()
         scrollToEnd(model)
         assertTrue(source.asked.none { it.first == 3L && it.second > 0 })
         assertTrue(model.listed().none { it / 100 == 3L })
+    }
+
+    @Test
+    fun `the typed words are read on where another spelling answered their empty first page`() = runTest(dispatcher) {
+        val source = object : VideoSearchSource {
+            override val readsChatsOneByOne = true
+
+            override suspend fun page(query: String, cursor: AllChatsCursor, filters: SearchFilters): AllChatsPage = error("chats are streamed")
+
+            override suspend fun chatPage(query: String, chatId: Long, filters: SearchFilters, from: MediaCursors): AllChatsPage {
+                fun found(id: Long, name: String) = listOf(
+                    MediaItem(
+                        chatId = chatId, messageId = id, fileId = id.toInt(), title = name,
+                        sizeBytes = 900L * 1024 * 1024 + id * 1_000_000, durationSec = 1_000 + id.toInt(), mimeType = "video/mp4",
+                        thumbnailFileId = 0, miniThumbnail = null, date = id.toInt(), fileName = "$name.mp4",
+                    ),
+                )
+                if (query != "harbour notes") return AllChatsPage(found(1, "Harbour Notes short"), AllChatsCursor())
+                return if (from.video == 0L) AllChatsPage(emptyList(), AllChatsCursor(), next = MediaCursors(video = 1))
+                else AllChatsPage(found(2, "Harbour Notes long"), AllChatsCursor())
+            }
+        }
+        val model = GlobalSearchViewModel(
+            source, known = { emptyList() }, work = dispatcher, settleMs = 0,
+            choice = MutableStateFlow(AddedChoice(AddedMode.Picked, listOf(AddedChat(1L, "chat 1")))),
+        )
+        model.type("harbour notes")
+        advanceUntilIdle()
+        scrollToEnd(model)
+        assertEquals(setOf(1L, 2L), model.listed().toSet())
     }
 
     @Test
