@@ -368,10 +368,9 @@ jobs:
           if ($code -ne 0 -or $rounds -ne 300) { throw "ended after $rounds rounds with exit $code" }
           if ($lines -like 'dev: gpu reason=*') { throw "the device was lost" }
 
-      # Until the player recovers from a lost device this is expected to crash: it shows where.
+      # Twice, the second time with the video paused: the window must draw again and the video go on.
       - name: Removed device, then one full screen switch
         if: always()
-        continue-on-error: true
         shell: pwsh
         timeout-minutes: 5
         env:
@@ -379,13 +378,15 @@ jobs:
         run: |
           $clip = (Join-Path $env:RUNNER_TEMP "clip.mkv") -replace '\\', '/'
           $settings = (Join-Path $env:RUNNER_TEMP "harness-settings") -replace '\\', '/'
-          $harnessArgs = "--file $clip --settings $settings --size 800x500 --from-start --gpu-lost-after 5000 --fullscreen-after 7000 --quit-after 12000"
+          $harnessArgs = "--file $clip --settings $settings --size 800x500 --from-start --gpu-lost-after 5000,13000 --pause-after 10000 --fullscreen-after 16000 --quit-after 22000"
           ./gradlew -q :desktop:runPlayerDev "--args=$harnessArgs" > removed.txt 2>&1
           $code = $LASTEXITCODE
           Get-Content removed.txt | Write-Host
           Write-Host "::notice title=Removed device::exit $code"
-          if (-not (Select-String -Path removed.txt -Pattern 'dev: gpu removed' -Quiet)) { throw "the device was not removed" }
           if ($code -ne 0) { throw "exit $code" }
+          if (@(Select-String -Path removed.txt -Pattern 'dev: gpu removed').Count -ne 2) { throw "the device was not removed twice" }
+          $end = Select-String -Path removed.txt -Pattern 'dev: end position=(\d+) playing=false' | Select-Object -Last 1
+          if (-not $end -or [long]$end.Matches[0].Groups[1].Value -lt 5000) { throw "the paused video did not come back at its place" }
 
       - name: Where it crashed
         if: always()
