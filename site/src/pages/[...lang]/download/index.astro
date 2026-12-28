@@ -313,6 +313,8 @@ const IOS_GUIDE = 'https://github.com/dracu-lah/TMPlayer/blob/main/docs/IOS.md';
                   <Fragment slot="name">SideStore</Fragment>
                 </AbiRow>
               </ul>
+              {/* The address itself, for a device where neither link opens its app: app.js gives it a Copy button. */}
+              <pre class="abi-cmd"><code>{IOS_SOURCE}</code></pre>
               <p class="platform-note">{t('download.ios_source_note')}</p>
             </Fragment>
             <Fragment slot="foot"><a href={IOS_GUIDE} rel="noopener">{t('download.ios_docs')}</a><span class="sep" aria-hidden="true">&middot;</span><a href="https://web.tmplayer.org/" rel="noopener">{t('download.web_open')}</a></Fragment>
