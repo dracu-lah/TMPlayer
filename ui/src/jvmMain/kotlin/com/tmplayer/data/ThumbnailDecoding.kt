@@ -74,7 +74,9 @@ internal fun decodeScaled(bytes: ByteArray, maxWidth: Int, alpha: Boolean = fals
             } else {
                 srcH
             }
-            val alphaType = if (alpha && !codec.imageInfo.isOpaque) ColorAlphaType.PREMUL else ColorAlphaType.OPAQUE
+            // By what the file holds, not by [alpha]: Skia refuses to read a picture with an alpha
+            // channel (a PNG poster) as an opaque one, which drew nothing at all.
+            val alphaType = if (codec.imageInfo.isOpaque) ColorAlphaType.OPAQUE else ColorAlphaType.PREMUL
             val decoded = decodeWithCodec(codec, targetW, targetH, srcW, srcH, alphaType) ?: return null
             if (decoded.width <= targetW) {
                 decoded.setImmutable()
