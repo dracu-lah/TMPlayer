@@ -20,16 +20,14 @@ import { forgetDialogs } from './dialogs'
 import { forgetRecent } from './recent'
 import { forgetFolderPages } from './folderPage'
 import { firstThenSpelled } from './spelled'
+import { ALBUM_READS, keptOrder, readTyped, searchFeeds, tileIds, trustedIds, type SearchFeed } from './searchKeep'
 import type { ArchiveRow, Browsed, CopyRef, ChatPage, ChatView, Found, GenreChoice, GenreRow, ListView, SponsoredItem, Tile, VideoItem, WatchInfo } from './types'
 
 export const PAGE = 100
-/** Messages asked per filter of Telegram's search inside a chat. */
-const SEARCH_PAGE = 50
 export const VIDEO_FILTER = { _: 'inputMessagesFilterVideo' } as const
 export const DOC_FILTER = { _: 'inputMessagesFilterDocument' } as const
 const PHOTO_FILTER = { _: 'inputMessagesFilterPhotos' } as const
-/** An album read back for a search hit (AlbumPosts in core): six albums a page, three at once, one history window each. */
-const ALBUM_READS = 6
+/** Albums read back: [ALBUM_READS] a page, three at once, one history window each. */
 const ALBUM_AT_ONCE = 3
 const ALBUM_MEMBERS = 10
 /** The longest FLOOD_WAIT one album read sits out, once. */
@@ -65,16 +63,18 @@ export async function setCopyContext(raw: unknown): Promise<void> {
     groups.clear()
 }
 
-interface Feed {
-    filter: typeof VIDEO_FILTER | typeof DOC_FILTER
-    next: number | undefined
-    done: boolean
-}
+type Feed = SearchFeed<typeof VIDEO_FILTER | typeof DOC_FILTER>
+type AnyFeed = SearchFeed<typeof VIDEO_FILTER | typeof DOC_FILTER | typeof PHOTO_FILTER>
+
+/** The searches one spelling is asked with: videos, files, and photos whose caption names an album. */
+const searchFeedsOf = (): AnyFeed[] => [VIDEO_FILTER, DOC_FILTER, PHOTO_FILTER].map((filter) => ({ filter, next: undefined, done: false }))
 
 /** One query's search of a chat: the spelling Telegram answered (null until one did) and where its pages go on. */
 interface ChatSearch {
     spelling: string | null
-    feeds: Feed[]
+    feeds: AnyFeed[]
+    /** Videos the typed spelling found: listed under these words whatever their kept text says (searchKeep.ts). */
+    trusted: Set<string>
     /** Every spelling was asked and none answered, or the pages ran out. */
     done: boolean
     loading: Promise<void> | null
@@ -390,7 +390,7 @@ async function searchChat(tg: TelegramClient, s: ChatState, query: string): Prom
     const key = query.toLowerCase()
     let state = s.searches.get(key)
     if (!state) {
-        state = { spelling: null, feeds: [], done: false, loading: null, later: null }
+        state = { spelling: null, feeds: [], trusted: new Set(), done: false, loading: null, later: null }
         s.searches.set(key, state)
         // Each chat keeps a handful of queries' searches; the oldest goes first.
         while (s.searches.size > KEEP_SEARCHES) s.searches.delete(s.searches.keys().next().value!)
@@ -399,34 +399,31 @@ async function searchChat(tg: TelegramClient, s: ChatState, query: string): Prom
     const st = state
     st.loading ??= (async () => {
         const r = await rules()
-        const pageOf = async (spelling: string, feeds: Feed[]) => {
-            const pages = await Promise.all(
-                feeds
-                    .filter((f) => !f.done)
-                    .map(async (f) => {
-                        const res = await tg.searchMessages({ chatId: s.id, query: spelling, filter: f.filter, limit: SEARCH_PAGE, offset: f.next, ...threadOf(s) })
-                        f.next = res.next
-                        f.done = res.next === undefined || res.length === 0
-                        return res as Message[]
-                    }),
-            )
-            const hits = pages.flat()
-            // A photo whose caption names the title leads to its album's videos: asked beside the
-            // others (its first page only, a failure leaves the rest standing), then one read of
-            // each hit's album.
-            const photoHits = await tg
-                .searchMessages({ chatId: s.id, query: spelling, filter: PHOTO_FILTER, limit: ALBUM_READS * 2, ...threadOf(s) })
-                .then((res) => res as Message[])
-                .catch(() => [] as Message[])
-            const neighbours = await albumNeighbours(tg, photoHits, hits)
-            return absorb(r, s, [...hits, ...photoHits, ...neighbours], s.hits)
+        // `typed`: the words as typed, whose finds are trusted. Answers the videos added, and whether any is trusted.
+        const pageOf = async (spelling: string, feeds: AnyFeed[], typed: boolean) => {
+            const { hits, photos } = await searchFeeds(feeds, PHOTO_FILTER, async (f, limit) => {
+                const res = await tg.searchMessages({ chatId: s.id, query: spelling, filter: f.filter, limit, offset: f.next, ...threadOf(s) })
+                return res as Message[] & { next?: number }
+            })
+            // A photo whose caption names the title leads to its album's videos: one read of each hit's album.
+            const neighbours = await albumNeighbours(tg, photos, hits)
+            const added = absorb(r, s, [...hits, ...photos, ...neighbours], s.hits)
+            if (!typed) return { added, trusted: false }
+            const found = trustedIds(hits, photos, neighbours)
+            for (const id of found) st.trusted.add(id)
+            const listed = new Set(found)
+            return { added, trusted: added.some((v) => listed.has(v.id)) }
         }
         if (st.spelling === null) {
             const spellings = r.chatSearchSpellings(query)
             for (const [index, spelling] of spellings.entries()) {
-                const feeds: Feed[] = [VIDEO_FILTER, DOC_FILTER].map((filter) => ({ filter, next: undefined, done: false }))
-                const added = await pageOf(spelling, feeds)
-                if (!r.rank(added.map((v) => `${v.title} ${v.fileName} ${v.caption}`), query).length) continue
+                const feeds = searchFeedsOf()
+                const answers = async () => {
+                    const { added, trusted } = await pageOf(spelling, feeds, index === 0)
+                    return trusted || r.rank(added.map((v) => `${v.title} ${v.fileName} ${v.caption}`), query).length > 0
+                }
+                const answered = index === 0 ? await readTyped(answers, () => feeds.every((f) => f.done)) : await answers()
+                if (!answered) continue
                 st.spelling = spelling
                 st.feeds = feeds
                 st.done = feeds.every((f) => f.done)
@@ -440,8 +437,7 @@ async function searchChat(tg: TelegramClient, s: ChatState, query: string): Prom
                 if (release.length) {
                     st.later = (async () => {
                         for (const other of release) {
-                            const once: Feed[] = [VIDEO_FILTER, DOC_FILTER].map((filter) => ({ filter, next: undefined, done: false }))
-                            await pageOf(other, once).catch(() => [])
+                            await pageOf(other, searchFeedsOf(), false).catch(() => undefined)
                         }
                     })().finally(() => {
                         st.later = null
@@ -453,7 +449,7 @@ async function searchChat(tg: TelegramClient, s: ChatState, query: string): Prom
             st.done = true
             return
         }
-        await pageOf(st.spelling, st.feeds)
+        await pageOf(st.spelling, st.feeds, st.spelling === r.chatSearchSpellings(query)[0])
         st.done = st.feeds.every((f) => f.done)
     })()
         .catch(() => undefined)
@@ -619,7 +615,10 @@ function arrange(s: ChatState, view: ChatView): ChatPage {
             const v = s.videos.get(videoId(t.item)) ?? s.hits.get(videoId(t.item))
             return `${t.title} ${v?.fileName ?? ''} ${v?.caption ?? ''}`
         })
-        const order = r.rank(texts, query)
+        // Ranked against the words, then what Telegram found by them in text that is not kept.
+        const trusted = s.searches.get(query.toLowerCase())?.trusted
+        const byKey = new Map(shelf.tiles.map((t) => [t.key, t]))
+        const order = keptOrder(r.rank(texts, query), tiles.length, (i) => tileIds(byKey.get(tiles[i].key)!).some((id) => trusted?.has(id)))
         tiles = order.map((i) => tiles[i])
     }
     const page: ChatPage = {
@@ -751,15 +750,18 @@ async function inAddedChats(
     added: Set<number>,
     answers: (messages: Message[]) => boolean,
     progress: SearchProgress = {},
+    pictures = true,
 ): Promise<{ messages: Message[]; slow: number }> {
     const [typed = '', ...others] = spellings
     const limit = typed ? 40 : 60
     const inChat = async (chatId: number, words: string): Promise<Message[]> => {
-        const [videos, docs] = await Promise.all([
+        const [videos, docs, photos] = await Promise.all([
             tg.searchMessages({ chatId, query: words, filter: VIDEO_FILTER, limit }),
             tg.searchMessages({ chatId, query: words, filter: DOC_FILTER, limit }),
+            // Pictures whose caption names an album; with words only, and a failure leaves the rest standing.
+            words && pictures ? tg.searchMessages({ chatId, query: words, filter: PHOTO_FILTER, limit: ALBUM_READS }).catch(() => []) : [],
         ])
-        return [...videos, ...docs] as Message[]
+        return [...videos, ...docs, ...photos] as Message[]
     }
     // Each chat on its own, as soon as a place is free (2026-12-06): a chat whose answer does not
     // hold the typed words is asked the release-name spellings side by side, one round trip more
@@ -774,7 +776,7 @@ async function inAddedChats(
         },
         {
             atOnce: ADDED_AT_ONCE,
-            enough: (got) => got.reduce((n, m) => n + m.length, 0) >= ADDED_ENOUGH,
+            enough: (got) => got.reduce((n, m) => n + m.filter((x) => x.media?.type !== 'photo').length, 0) >= ADDED_ENOUGH,
             onProgress: progress.onProgress,
             signal: progress.signal,
         },
@@ -815,7 +817,8 @@ export async function across(
             r.rank(
                 messages.flatMap((m) => {
                     const raw = rawOf(m, chatProtects(m))
-                    return raw ? [`${raw.fileName ?? ''} ${raw.caption ?? ''}`] : []
+                    if (raw) return [`${raw.fileName ?? ''} ${raw.caption ?? ''}`]
+                    return m.media?.type === 'photo' ? [m.text] : []
                 }),
                 query,
             ).length > 0
@@ -835,10 +838,12 @@ export async function across(
                 own ? Promise.resolve([]) : tg.searchGlobal({ query: spelling, filter: DOC_FILTER, limit }),
                 // A photo whose caption names the title leads to its album's videos; beside a query
                 // only, and a failure of this search leaves the others' answer standing.
-                spelling ? tg.searchGlobal({ query: spelling, filter: PHOTO_FILTER, limit: ALBUM_READS * 2 }).catch(() => []) : Promise.resolve([]),
+                spelling ? tg.searchGlobal({ query: spelling, filter: PHOTO_FILTER, limit: ALBUM_READS }).catch(() => []) : Promise.resolve([]),
             ]).then(async ([a, b, c]) => {
-                const found = [...a, ...b] as Message[]
-                const photoHits = [...c] as Message[]
+                // The added chats' photo hits come with their other finds; across the account, on their own.
+                const both = [...a, ...b] as Message[]
+                const found = both.filter((m) => m.media?.type !== 'photo')
+                const photoHits = [...both.filter((m) => m.media?.type === 'photo'), ...c] as Message[]
                 // One read of each hit's album, six a page: the search is kept two minutes, so it is read once.
                 const neighbours = query ? await albumNeighbours(tg, photoHits, found) : []
                 // Of a video hit's album only the photo is wanted (its caption and picture); the other
@@ -927,7 +932,7 @@ async function spelledAcross(
     const answers = await Promise.all(
         spellings.map((spelling) =>
             (own
-                ? inAddedChats(tg, [spelling], own, () => true).then((got) => got.messages)
+                ? inAddedChats(tg, [spelling], own, () => true, {}, false).then((got) => got.messages)
                 : Promise.all([
                       tg.searchGlobal({ query: spelling, filter: VIDEO_FILTER, limit }),
                       tg.searchGlobal({ query: spelling, filter: DOC_FILTER, limit }),

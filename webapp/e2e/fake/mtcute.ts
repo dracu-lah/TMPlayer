@@ -669,7 +669,8 @@ export class TelegramClient {
         // `strictsearch`: a chat's own search keeps only the videos whose file name has the words (as Telegram's does), so a search can find nothing in the added chats.
         const words = flags.has('strictsearch') ? (p.query ?? '').toLowerCase() : ''
         const all = (messages.get(p.chatId) ?? [])
-            .filter((m) => m.isVideo === wantVideo && (!p.threadId || m.topic === p.threadId) && (!words || m.media.fileName.toLowerCase().includes(words)))
+            // The fake posts no photos, so the photo search finds nothing (as Telegram's would), not the chat's files again.
+            .filter((m) => p.filter!._ !== 'inputMessagesFilterPhotos' && m.isVideo === wantVideo && (!p.threadId || m.topic === p.threadId) && (!words || m.media.fileName.toLowerCase().includes(words)))
             .sort((a, b) => b.id - a.id)
         const from = p.offset ?? 0
         const page = Object.assign(all.slice(from, from + p.limit), { total: all.length, next: from + p.limit < all.length ? from + p.limit : undefined })
