@@ -41,6 +41,7 @@ import kotlinx.coroutines.sync.withLock
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
+import org.openani.mediamp.MediaStatus
 import org.openani.mediamp.PlaybackEvent
 import org.openani.mediamp.features.Screenshots
 import org.openani.mediamp.mpv.MPVHandle
@@ -420,7 +421,7 @@ class MpvPlaybackEngine internal constructor(
     private fun watch() {
         scope.launch {
             player.state.collect { s ->
-                _state.update { it.copy(playing = s.playWhenReady, buffering = s.isBuffering || it.seekPending) }
+                _state.update { it.following(s.playWhenReady, s.isBuffering, s.mediaStatus is MediaStatus.Error) }
             }
         }
         scope.launch {

@@ -14,7 +14,7 @@ import sys
 NEAR_MS = 2000
 
 
-def judge(log, exit_code, hs_err_dirs=(), rounds=0, forced=False):
+def judge(log, exit_code, hs_err_dirs=(), rounds=0, forced=False, paused=False):
     """(failures, losses) for the run whose output is [log]."""
     bad = []
     lines = log.splitlines()
@@ -70,20 +70,27 @@ def judge(log, exit_code, hs_err_dirs=(), rounds=0, forced=False):
         elif drawn[n][1][1].startswith("SOFTWARE") and "readback" not in said[-1][1]:
             bad.append(f"loss {n + 1}: drawn by the processor, but the surface is {said[-1][1]}")
 
-    was_playing = before[-1][1][2]
+    state = "false" if paused else "true"
+    for n, (_, was) in enumerate(before, 1):
+        if was[2] != state:
+            bad.append(f"loss {n}: it came with playing={was[2]}, not {state}")
     place = int(reopened[-1][1][1])
     end_at, end_playing = int(ends[-1][1][1]), ends[-1][1][2]
-    if was_playing == "false":
-        # The harness presses play later: until then the video has to have stayed where it was.
-        held = found(r"dev: held position=(\d+) playing=(true|false)$")
-        if not held:
-            bad.append("no 'dev: held' line for the paused video")
-        elif held[-1][1][2] != "false" or abs(int(held[-1][1][1]) - place) > NEAR_MS:
-            bad.append(f"the paused video did not stay paused at {place} ms")
-        elif end_playing != "true" or end_at <= int(held[-1][1][1]):
-            bad.append("the video did not play on after the pause")
-    elif end_playing != "true" or end_at <= place:
-        bad.append(f"the video was playing and ended at {end_at} ms, playing={end_playing}")
+    if not paused:
+        if end_playing != "true" or end_at <= place:
+            bad.append(f"the video was playing and ended at {end_at} ms, playing={end_playing}")
+        return bad, losses
+
+    # Each restart of a paused video stays where it was, until the harness presses play.
+    held = found(r"dev: held position=(\d+) playing=(true|false)$")
+    if len(held) != losses:
+        bad.append(f"{losses} losses but {len(held)} 'dev: held' lines")
+        return bad, losses
+    for n, ((_, is_), (_, back)) in enumerate(zip(held, reopened), 1):
+        if is_[2] != "false" or abs(int(is_[1]) - int(back[1])) > NEAR_MS:
+            bad.append(f"loss {n}: the paused video did not stay paused at {back[1]} ms")
+    if end_playing != "true" or end_at <= int(held[-1][1][1]):
+        bad.append("the video did not play on after the pause")
     return bad, losses
 
 
@@ -94,9 +101,10 @@ def main():
     args.add_argument("--hs-err", nargs="*", default=[])
     args.add_argument("--rounds", type=int, default=0)
     args.add_argument("--forced", action="store_true")
+    args.add_argument("--paused", action="store_true", help="the video was paused at every loss")
     a = args.parse_args()
     log = pathlib.Path(a.log).read_text(encoding="utf-8", errors="replace")
-    bad, losses = judge(log, a.exit, a.hs_err, a.rounds, a.forced)
+    bad, losses = judge(log, a.exit, a.hs_err, a.rounds, a.forced, a.paused)
     print(f"::notice title=Device loss::{losses} losses, exit {a.exit}")
     for line in bad:
         print(f"::error title=Device loss::{line}")

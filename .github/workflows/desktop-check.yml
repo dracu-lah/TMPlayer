@@ -385,7 +385,8 @@ jobs:
             ./gradlew -q :desktop:runPlayerDev "--args=$harnessArgs" > "$($run.Name).txt" 2>&1
             $code = $LASTEXITCODE
             Get-Content "$($run.Name).txt" | Write-Host
-            python scripts/check-device-loss.py "$($run.Name).txt" --exit $code --forced --hs-err "$env:RUNNER_TEMP/hs_err" desktop
+            $paused = @(if ($run.Name -eq "paused") { "--paused" })
+            python scripts/check-device-loss.py "$($run.Name).txt" --exit $code --forced @paused --hs-err "$env:RUNNER_TEMP/hs_err" desktop
             if ($LASTEXITCODE -ne 0) { $failed += $run.Name }
           }
           if ($failed) { throw "failed: $($failed -join ', ')" }

@@ -119,6 +119,8 @@ class RendererRestartTest {
         open()
         engines.last().seekTo(120_000)
         waitForIdle()
+        runOnIdle { engines.last().stopForFailure() }
+        waitForIdle()
         runOnIdle {
             engines.last().fail("surface lost")
             RendererChanges.note(releasePool = {})

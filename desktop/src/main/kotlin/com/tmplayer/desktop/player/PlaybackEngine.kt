@@ -226,8 +226,20 @@ data class PlaybackStatus(
     val stereo: Stereo3d = Stereo3d.OFF,
     /** Rotate picture, clockwise degrees ([PlaybackEngine.setPictureRotation]); 0 for each file opened. */
     val pictureRotation: Int = 0,
+    /** A failure stopped a video that was playing ([following]). */
+    val brokeWhilePlaying: Boolean = false,
 ) {
     val delays: SyncDelays get() = SyncDelays(subtitleDelayMs, audioDelayMs)
+
+    /**
+     * The engine's word on whether playback is wanted. A failure drops the wish before its error
+     * arrives, so what it stopped is remembered: a restart after it goes on playing.
+     */
+    fun following(wanted: Boolean, waiting: Boolean, failed: Boolean): PlaybackStatus = copy(
+        playing = wanted,
+        buffering = waiting || seekPending,
+        brokeWhilePlaying = failed && (brokeWhilePlaying || playing),
+    )
 }
 
 /**

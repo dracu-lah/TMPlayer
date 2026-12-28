@@ -895,6 +895,9 @@ class PlayerMouseTest {
         /** Holds [open] back until completed, as a slow file does. */
         var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
+        /** What mediamp says first of a failure: it stops wanting to play, and the error follows. */
+        fun stopForFailure() = _state.update { it.following(wanted = false, waiting = false, failed = true) }
+
         /** mpv's own failure in the middle of a video. */
         fun fail(message: String) = _state.update { it.copy(error = message, playing = false) }
 

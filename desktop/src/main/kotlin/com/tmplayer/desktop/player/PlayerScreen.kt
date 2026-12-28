@@ -405,7 +405,6 @@ private class PlayerUi(
     // A change of renderer, the video as it stood then, and how many restarts are left.
     var renderer = com.tmplayer.desktop.os.RendererChanges.count
     var carried: Carried? = null
-    var playedBeforeError = false
     val restarts = RestartBudget()
 
     val focus = FocusRequester()
@@ -2084,7 +2083,7 @@ private class PlayerSession(
         }
         if (goesOn && s.opened) {
             saveResume(current, s)
-            val stood = if (s.error == null) s else s.copy(playing = ui.playedBeforeError)
+            val stood = s.copy(playing = s.playing || s.brokeWhilePlaying)
             val external = engine.tracks.value.any { it.type == TrackType.Subtitle && it.selected && it.external }
             ui.carried = Carried(current.item.id, stood, resumeState(engine.tracks.value, s.speed), engine.addedSubtitle.takeIf { external })
             reopenAt = s.positionMs
@@ -2695,9 +2694,7 @@ private fun PlayerSession.Gather() {
     LaunchedEffect(engine) {
         engine.updates.collect { now ->
             val error = now.error
-            if (error == null) {
-                ui.playedBeforeError = now.playing
-            } else if (phase == Phase.Playing && engine.cast == null) {
+            if (error != null && phase == Phase.Playing && engine.cast == null) {
                 delay(RENDERER_SETTLE_MS)
                 val still = engine.state.value
                 if (still.error == error && phase == Phase.Playing) {

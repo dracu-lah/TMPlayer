@@ -40,8 +40,9 @@ import kotlin.system.exitProcess
  * - `--from-start` ignores the saved position.
  * - `--size <W>x<H>` the window size.
  * - `--seek-after <ms> --seek-to <ms>` and `--pause-after <ms>` script a run, for screenshots.
- *   `--play-after <ms>` plays again after that pause, printing where the video stood.
- *   A change of renderer prints `dev: before` with the place and pause state it came at.
+ *   `--play-after <ms>` plays again after that pause.
+ *   A change of renderer prints `dev: before` with the place and pause state it came at, and
+ *   `dev: held` three seconds later.
  * - `--details` opens the Playback details panel from the start.
  * - `--menu <page>` opens the menu at that page from the start (`Main`, `Sleep`, as in [MenuPage]).
  * - `--idle-limit <ms>` asks "Still watching?" after that much playback without input, in place
@@ -176,12 +177,16 @@ fun main(argv: Array<String>) {
                 window.onRenderApiChanged {
                     // Before the restart, and once for a loss that walks through several renderers.
                     val now = engine?.state?.value
-                    if (!said && now != null) println("dev: before position=${now.positionMs} playing=${now.playing} opened=${now.opened}")
+                    if (!said && now != null) println("dev: before position=${now.positionMs} playing=${now.playing || now.brokeWhilePlaying} opened=${now.opened}")
                     said = true
                     javax.swing.SwingUtilities.invokeLater {
                         said = false
                         com.tmplayer.desktop.os.RenderCheck.apply(window) { println("dev: $it") }
                         com.tmplayer.desktop.os.RendererChanges.note()
+                        // How the video stands once it is back, for scripts/check-device-loss.py.
+                        javax.swing.Timer(HELD_AFTER_MS) { _ ->
+                            engine?.state?.value?.let { println("dev: held position=${it.positionMs} playing=${it.playing}") }
+                        }.apply { isRepeats = false }.start()
                     }
                 }
             }
@@ -279,7 +284,6 @@ fun main(argv: Array<String>) {
                 }
                 if (playAfter != null) {
                     at(playAfter)
-                    println("dev: held position=${e.state.value.positionMs} playing=${e.state.value.playing}")
                     e.play()
                 }
                 if (quitAfter != null) {
@@ -392,6 +396,9 @@ private suspend fun watchGpu(window: java.awt.Window, lostAfterMs: List<Long>) {
         }
     }
 }
+
+/** When a video restarted on a new renderer has long been open. */
+private const val HELD_AFTER_MS = 3_000
 
 /** See `--keys`: each character pressed and let go, `-` and `=` with Ctrl held. */
 private suspend fun typeKeys(keys: String) {
