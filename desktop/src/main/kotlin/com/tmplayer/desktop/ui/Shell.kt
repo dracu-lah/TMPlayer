@@ -408,7 +408,10 @@ private fun Browse(state: ShellState, player: PlayerContent) {
     val s = LocalStrings.current
     // One chat list for the session, the same view model the phone uses. Its store is cleared when
     // the account goes, which cancels everything it was loading.
-    val chats = rememberViewModel(Unit) { ChatListViewModel(state.settings, com.tmplayer.data.PageQueries.cache) }
+    val chats = rememberViewModel(Unit) {
+        // The chat order waits while a video plays (see ChatListViewModel's busy).
+        ChatListViewModel(state.settings, com.tmplayer.data.PageQueries.cache, busy = { state.playerUp })
+    }
     DisposableEffect(chats) { onDispose { chats.reset() } }
     val folderNotices = rememberCoroutineScope()
     val folderToasts = LocalToastHost.current

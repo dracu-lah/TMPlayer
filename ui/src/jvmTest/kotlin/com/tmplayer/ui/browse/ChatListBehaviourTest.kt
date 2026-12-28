@@ -411,6 +411,77 @@ class ChatListBehaviourTest {
         }
     }
 
+    /** [hidden] under a player, its hidden window short so a test sees it pass. */
+    private fun underVideo(account: FakeAccount, playing: java.util.concurrent.atomic.AtomicBoolean) = onMain {
+        ChatListViewModel(null, source = account, hiddenSettleMs = 500L, busy = { playing.get() }, busyRecheckMs = 200L).also(models::add)
+    }.also {
+        it.settled()
+        it.await { data -> data.chats.size == 5 }
+        eventually { account.positions.subscriptionCount.value > 0 && account.unreadCounts.subscriptionCount.value > 0 }
+    }
+
+    /** [count] messages in chat [id], 20 ms apart, each moving it to the top. */
+    private fun burst(account: FakeAccount, id: Long, count: Int = 100) = runBlocking {
+        repeat(count) {
+            onMain {
+                account.main.remove(id)
+                account.main.add(0, id)
+                account.positions.tryEmit(ChatPositionChange(id, order = 100L + it, isPinned = false, archived = false))
+            }
+            delay(20)
+        }
+    }
+
+    @Test
+    fun `under a video the order is not read, then once when it ends`() {
+        val account = FakeAccount(5)
+        val playing = java.util.concurrent.atomic.AtomicBoolean(true)
+        val model = underVideo(account, playing)
+        burst(account, 4)
+        runBlocking { delay(700) }
+        println("FM8| 100 positions under a video: ${account.orderReads} order reads")
+        assertEquals(0, account.orderReads)
+        playing.set(false)
+        model.await { it.ids().first() == 4L }
+        runBlocking { delay(500) }
+        assertEquals(1, account.orderReads)
+    }
+
+    @Test
+    fun `under a video a new chat is still listed, and the Chats page reads the order at once`() {
+        val account = FakeAccount(5)
+        val model = underVideo(account, java.util.concurrent.atomic.AtomicBoolean(true))
+        account.add(9)
+        onMain {
+            account.main.remove(9L)
+            account.main.add(0, 9L)
+            account.positions.tryEmit(ChatPositionChange(9, order = 5L, isPinned = false, archived = false))
+        }
+        model.await { 9L in it.ids() }
+        runBlocking { delay(700) }
+        assertEquals(0, account.orderReads)
+        val gone = ChatOrderWatch.show()
+        try {
+            model.await { it.ids().first() == 9L }
+            assertEquals(1, account.orderReads)
+        } finally {
+            gone()
+        }
+    }
+
+    @Test
+    fun `signed out while a video plays, the waiting order read is dropped`() {
+        val account = FakeAccount(5)
+        val playing = java.util.concurrent.atomic.AtomicBoolean(true)
+        underVideo(account, playing)
+        burst(account, 4, count = 5)
+        runBlocking { delay(700) }
+        account.signedOut = true
+        playing.set(false)
+        runBlocking { delay(600) }
+        assertEquals(0, account.orderReads)
+    }
+
     @Test
     fun `saved messages first, then pins, then Telegram's order, the archive after`() {
         val account = FakeAccount()
