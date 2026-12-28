@@ -239,9 +239,7 @@ fun main(args: Array<String>) {
         // choice a backup carried.
         // Pictures are decoded at full size here and the carousel's can be a 4K screen wide (33 MB
         // decoded), past the phone's cap: a sixth of the heap, between 64 and 256 MB.
-        com.tmplayer.data.Thumbnails.budget(
-            (Runtime.getRuntime().maxMemory() / 6).coerceIn(64L shl 20, 256L shl 20).toInt(),
-        )
+        com.tmplayer.data.Thumbnails.budget(DesktopServices.pictureBudgetBytes())
         Background.scope.launch { settings.lighterPictures.collect { com.tmplayer.data.Thumbnails.light = it } }
         // 18+ videos: the profile's blur setting and Telegram's own option, read for every card (LG7).
         Background.scope.launch { com.tmplayer.ui.components.SensitiveGate.follow(settings) }
@@ -428,6 +426,22 @@ fun main(args: Array<String>) {
                     repeat(2) { androidx.compose.runtime.withFrameMillis { } }
                     check()
                     window.onRenderApiChanged { check() }
+                }
+                // How the screens do, for a report of lag (WindowMeter): counts and times by kind of page.
+                LaunchedEffect(Unit) {
+                    repeat(3) { androidx.compose.runtime.withFrameMillis { } }
+                    val meter = com.tmplayer.desktop.os.WindowMeter.Watch(com.tmplayer.desktop.os.WindowMeter()) {
+                        com.tmplayer.platform.Logger.i("Window", it)
+                    }
+                    try {
+                        meter.start(window)
+                        androidx.compose.runtime.snapshotFlow {
+                            val now = shellNow.value
+                            if (now.playerUp) com.tmplayer.desktop.os.WindowMeter.PLAYER else now.destination.name.lowercase()
+                        }.collect(meter::page)
+                    } finally {
+                        meter.close()
+                    }
                 }
                 // Linux: Skiko's frame limiter at the real rate of the window's display (LinuxDisplayRate).
                 DisposableEffect(window) { onDispose(com.tmplayer.desktop.os.LinuxDisplayRate.follow(window)) }

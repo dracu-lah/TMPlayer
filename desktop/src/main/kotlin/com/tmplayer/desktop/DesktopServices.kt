@@ -58,4 +58,7 @@ object DesktopServices {
 
     /** Fetches and installs a release over this copy, where the way it was installed allows. */
     val selfUpdate: SelfUpdate by lazy { SelfUpdate() }
+
+    /** What the picture cache may hold: a sixth of the heap, between 64 and 256 MB. */
+    fun pictureBudgetBytes(): Int = (Runtime.getRuntime().maxMemory() / 6).coerceIn(64L shl 20, 256L shl 20).toInt()
 }

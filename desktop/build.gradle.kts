@@ -580,10 +580,8 @@ dependencies {
 }
 
 // Per-user cache directory for JVM AppCDS dynamic class archives during local Desktop runs only.
-// No packaged app uses one. jlink writes no base CDS archive (--generate-cds-archive fails because
-// Compose passes --strip-native-commands, which removes bin/java), and without it the JVM refuses a
-// dynamic one; an AppImage is also mounted at a new path on every start, where no archive of its
-// classes written by an earlier start loads (D6).
+// A packaged app gets the JDK's base archive instead (below): an AppImage is mounted at a new path
+// on every start, so an archive of its classes written by one start never loads in the next.
 val appCdsCacheDir: File = when {
     hostOs.contains("win") -> {
         val localAppData = System.getenv("LOCALAPPDATA")?.takeIf { it.isNotBlank() }?.let(::File)
@@ -853,6 +851,37 @@ tasks.withType<JavaExec>()
         jvmArgs(appCdsJvmArgs)
         doFirst { appCdsCacheDir.mkdirs() }
     }
+
+// The JDK's class data sharing archive for the bundled runtime. jlink writes none, and without it
+// every start, and every page opened for the first time, reads and verifies its JDK classes from
+// scratch (D6: none of about 11,700 classes came from an archive). Compose strips the runtime's
+// java command, which --generate-cds-archive and -Xshare:dump need, so the build JDK's own launcher
+// is put in for the dump and taken out again. It runs the runtime's libjvm, so the archive matches it.
+// About 13 MB unpacked, 3 MB in a package. `TMPlayer --self-test` fails if a package does not use it.
+tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask>().configureEach {
+    val jdk = javaHome
+    val image = destinationDir
+    doLast {
+        val name = if (org.gradle.internal.os.OperatingSystem.current().isWindows) "java.exe" else "java"
+        val runtime = image.get().asFile
+        val java = runtime.resolve("bin/$name")
+        val added = !java.exists()
+        if (added) {
+            java.parentFile.mkdirs()
+            File(jdk.get(), "bin/$name").copyTo(java)
+            java.setExecutable(true)
+        }
+        try {
+            val p = ProcessBuilder(java.absolutePath, "-Xshare:dump").redirectErrorStream(true).start()
+            val out = p.inputStream.readBytes().decodeToString()
+            check(p.waitFor() == 0) { "java -Xshare:dump failed in $runtime: $out" }
+            // Written read-only, which on Windows stands in the way of an update replacing it.
+            runtime.walk().filter { it.name == "classes.jsa" }.forEach { it.setWritable(true) }
+        } finally {
+            if (added) java.delete()
+        }
+    }
+}
 
 // Windows MSI cab compression. The jars inside the app image are stored uncompressed, so the
 // cabinet inside the MSI is the only place the bytes get squeezed. jpackage's own main.wxs has no

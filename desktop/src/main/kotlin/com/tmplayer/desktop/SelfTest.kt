@@ -16,8 +16,8 @@ import java.io.File
 
 /**
  * `TMPlayer --self-test`: loads every native library the app depends on and every UI language's
- * catalog, links every class of the app's own code with the verifier on ([ClassLinkCheck]), prints
- * what it found and exits 0, or 1 if anything failed to load. No window, no Telegram account, no network.
+ * catalog, links every class of the app's own code with the verifier on ([ClassLinkCheck]), checks
+ * that the class data archive is in use, prints what it found and exits 0, or 1 if anything failed to load. No window, no Telegram account, no network.
  *
  * CI runs it against the packaged app (the Linux app image, the AppImage, the Flatpak, the
  * installed MSI and the portable zip), so a release can never ship an installer whose natives do
@@ -59,6 +59,7 @@ object SelfTest {
         step("jna") { "${Native.VERSION}, native ${Native.VERSION_NATIVE}, pointer size ${Native.POINTER_SIZE}" }
         step("i18n") { catalogs() }
         step("classes") { linkClasses() }
+        step("class sharing") { classSharing(System.getProperty("java.vm.info").orEmpty()) }
         step("skiko") {
             org.jetbrains.skiko.Library.load()
             "loaded"
@@ -144,6 +145,15 @@ object SelfTest {
                 result.failures.take(5).joinToString("; ")
         }
         return "${result.linked} com.tmplayer classes linked from ${result.roots.joinToString { it.name }}"
+    }
+
+    /**
+     * The JVM says "sharing" only when the runtime's class data archive was mapped. A package without
+     * it starts and opens every page more slowly, and nothing else would show that it went missing.
+     */
+    internal fun classSharing(vmInfo: String): String {
+        check("sharing" in vmInfo) { "the class data archive is not in use (java.vm.info: $vmInfo)" }
+        return vmInfo
     }
 
     private val VALUE = Regex(""""value"\s*:\s*"([^"]*)"""")

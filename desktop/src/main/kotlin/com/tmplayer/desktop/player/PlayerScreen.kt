@@ -2152,9 +2152,30 @@ private class PlayerSession(
         if (casting == null) {
             (engine.local as? MpvPlaybackEngine)?.let { mpv ->
                 // Counted after the surface has drawn the frame; a redraw of the same one adds nothing.
+                // Windows without Direct3D copies every frame: no larger than the video fills (SurfaceSize).
+                // Asked by reflection, so only on Windows and only until it has an answer.
+                val windows = com.tmplayer.desktop.os.OsInfo.osTag == "windows"
+                val held = remember(mpv.player, com.tmplayer.desktop.os.RenderCheck.api) { arrayOfNulls<String>(1) }
+                val surface = held[0] ?: if (windows) RenderInfo.surface(mpv.player).also { held[0] = it } else null
+                val share = SurfaceSize.share(
+                    videoBox.width,
+                    videoBox.height,
+                    status.source,
+                    SurfaceSize.copies(windows, surface),
+                    status.scale,
+                    status.pictureRotation,
+                    status.stereo.on,
+                )
+                // For the log: what carries the frames and at what size, once it has settled.
+                val drawn by androidx.compose.runtime.rememberUpdatedState(share)
+                LaunchedEffect(mpv.player, status.source) {
+                    delay(3_000)
+                    val video = status.source ?: return@LaunchedEffect
+                    SurfaceSize.note(RenderInfo.surface(mpv.player), video, videoBox.width, videoBox.height, drawn)?.let { com.tmplayer.platform.Logger.i("Video", it) }
+                }
                 MpvMediampPlayerSurface(
                     mpv.player,
-                    Modifier.fillMaxSize().drawWithContent {
+                    Modifier.fillMaxSize().copiedAt(share).drawWithContent {
                         drawContent()
                         mpv.frameDrawn()
                     },
