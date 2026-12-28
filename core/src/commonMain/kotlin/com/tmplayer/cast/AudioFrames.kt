@@ -4,7 +4,7 @@ package com.tmplayer.cast
  * What the MP4 boxes for each soundtrack need from the codec, and how long each frame plays: read
  * from Matroska's CodecPrivate and from the first frames themselves.
  */
-internal object AudioFrames {
+object AudioFrames {
 
     private val AAC_RATES = intArrayOf(96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350)
 

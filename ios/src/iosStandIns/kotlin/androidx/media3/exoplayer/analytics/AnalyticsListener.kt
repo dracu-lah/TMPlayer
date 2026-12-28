@@ -47,4 +47,6 @@ interface AnalyticsListener {
     fun onVideoCodecError(eventTime: EventTime, videoCodecError: Exception) {}
 
     fun onAudioCodecError(eventTime: EventTime, audioCodecError: Exception) {}
+
+    fun onAudioSinkError(eventTime: EventTime, audioSinkError: Exception) {}
 }
