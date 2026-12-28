@@ -4,11 +4,17 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composer
 import androidx.compose.runtime.CompositionTracer
 import androidx.compose.runtime.InternalComposeTracingApi
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
 import com.tmplayer.data.DownloadRequest
 import com.tmplayer.data.FormFactor
 import com.tmplayer.data.MediaItem
@@ -19,10 +25,12 @@ import com.tmplayer.i18n.Translator
 import com.tmplayer.ui.DrainMainLooperRule
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.TMPlayerTheme
+import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -83,17 +91,15 @@ class DownloadsBytesCostTest {
         Motion.reduced = false
     }
 
+    private fun item(id: Long, title: String) = MediaItem(
+        chatId = 7, messageId = id, fileId = id.toInt(), title = title, sizeBytes = 812L * 1024 * 1024, durationSec = 3_000,
+        mimeType = "video/mp4", thumbnailFileId = 0, miniThumbnail = null, date = 0,
+    )
+
     private fun queue(id: Long, mb: Long, stage: OfflineDownloads.Stage = OfflineDownloads.Stage.Running) =
         OfflineDownloads.note(
             OfflineDownloads.Progress(
-                request = DownloadRequest.from(
-                    MediaItem(
-                        chatId = 7, messageId = id, fileId = id.toInt(), title = "Railway $id",
-                        sizeBytes = 812L * 1024 * 1024, durationSec = 3_000, mimeType = "video/mp4",
-                        thumbnailFileId = 0, miniThumbnail = null, date = 0,
-                    ),
-                    "Travel clips",
-                ),
+                request = DownloadRequest.from(item(id, "Railway $id"), "Travel clips"),
                 downloadedBytes = mb * 1024 * 1024, totalBytes = 812L * 1024 * 1024, stage = stage,
                 order = id,
             ),
@@ -178,4 +184,66 @@ class DownloadsBytesCostTest {
         tenByteSteps()
         assertEquals(before, focused())
     }
+
+    @Test
+    fun `a row that fails while the bytes run says why`() {
+        show(tv = false)
+        queue(1, 101)
+        OfflineDownloads.stage(2, OfflineDownloads.Stage.Failed, failure = "The line dropped")
+        step()
+        queue(1, 110)
+        step()
+        assertTrue("the failed row", shows("The line dropped"))
+        assertTrue("the other goes on", shows(Translator.messages.formatter.bytes(110L * 1024 * 1024)))
+    }
+
+    @Test
+    fun `a row that leaves the queue while the bytes run is gone`() {
+        show(tv = false)
+        queue(1, 101)
+        OfflineDownloads.forget(2)
+        step()
+        queue(1, 110)
+        step()
+        settle()
+        assertFalse("the finished row", shows("Railway 2"))
+        assertTrue("the other goes on", shows(Translator.messages.formatter.bytes(110L * 1024 * 1024)))
+    }
+
+    @Test
+    fun `an open menu keeps up with the bytes and closes with its row`() {
+        show(tv = true)
+        rule.onNodeWithTag(TV_CARD_TAG + "active_1").performSemanticsAction(SemanticsActions.OnLongClick)
+        settle()
+        assertTrue("the menu is up", shows(L.commonCancel))
+        tenByteSteps()
+        assertEquals("page", 0, page)
+        assertTrue("still up", shows(L.commonCancel))
+        val now = Translator.messages.formatter.percent((110f / 812f).toDouble())
+        assertEquals("the row and the menu", 2, rule.onAllNodesWithText(now, substring = true, useUnmergedTree = true).fetchSemanticsNodes().size)
+        OfflineDownloads.forget(1)
+        step()
+        settle()
+        assertFalse("closed with its row", shows(L.commonCancel))
+    }
+
+    @Test
+    fun `a picked video stays picked while the bytes run`() {
+        val settings = SettingsStore(rule.activity.applicationContext)
+        val file = File(rule.activity.filesDir, "kept.mp4").apply { writeBytes(ByteArray(64)) }
+        runBlocking { settings.noteDownload(item(9, "Harbour lights"), "Travel clips", file.absolutePath) }
+        FormFactor.override(false)
+        Motion.reduced = true
+        queue(1, 100)
+        rule.mainClock.autoAdvance = false
+        rule.setContent { TMPlayerTheme { DownloadsScreen(onPlay = {}, onBack = {}) } }
+        settle()
+        rule.onNodeWithText("Harbour lights", substring = true).performSemanticsAction(SemanticsActions.OnLongClick)
+        settle()
+        rule.onNode(isToggleable()).assertIsOn()
+        tenByteSteps()
+        assertEquals("page", 0, page)
+        rule.onNode(isToggleable()).assertIsOn()
+    }
+
 }
