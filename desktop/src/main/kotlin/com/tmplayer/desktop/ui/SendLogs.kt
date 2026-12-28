@@ -25,7 +25,9 @@ import com.tmplayer.data.LogBundle
 import com.tmplayer.data.LogExport
 import com.tmplayer.desktop.DesktopServices
 import com.tmplayer.desktop.os.DesktopLog
+import com.tmplayer.desktop.os.MachineFacts
 import com.tmplayer.desktop.os.OpenExternal
+import com.tmplayer.desktop.os.RenderCheck
 import com.tmplayer.desktop.os.UserDirs
 import com.tmplayer.i18n.L
 import com.tmplayer.platform.Logger
@@ -34,6 +36,7 @@ import com.tmplayer.ui.components.PressOutlinedButton
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -56,7 +59,8 @@ object SendLogs {
             if (lines.isEmpty()) return@runCatchingCancellable null
             val known = LogExport.knownNames(DesktopServices.settings, DesktopServices.watched)
             folder.mkdirs()
-            File(folder, LogExport.fileName()).apply { writeText(bundle(lines, known).text) }
+            val extra = settingsLines()
+            File(folder, LogExport.fileName()).apply { writeText(bundle(lines, known, extra).text) }
         }.onFailure { Logger.w(TAG, "Logs not saved", it) }.getOrNull()
     }
 
@@ -64,16 +68,16 @@ object SendLogs {
     suspend fun bundleText(): String? = withContext(Dispatchers.IO) {
         val lines = DesktopLog.recentLines(LogExport.MAX_LINES)
         if (lines.isEmpty()) return@withContext null
-        bundle(lines, LogExport.knownNames(DesktopServices.settings, DesktopServices.watched)).text
+        bundle(lines, LogExport.knownNames(DesktopServices.settings, DesktopServices.watched), settingsLines()).text
     }
 
     /**
      * The same bundle as the phone's (L5), from the desktop's own log file: the facts of this machine
      * and the log's last lines, scrubbed and under the cap. The desktop keeps no playback trace.
      */
-    fun bundle(lines: List<String>, known: Collection<String>): LogBundle.Result = LogBundle.build(
+    fun bundle(lines: List<String>, known: Collection<String>, extra: List<String> = emptyList()): LogBundle.Result = LogBundle.build(
         desktopFeedbackFacts(),
-        LogBundle.Parts(device = machineLines(), appLog = lines),
+        LogBundle.Parts(device = machineLines() + extra, appLog = lines),
         known,
     )
 
@@ -82,7 +86,22 @@ object SendLogs {
         add("Operating system: ${System.getProperty("os.name")} ${System.getProperty("os.version")} (${System.getProperty("os.arch")})")
         add("Java: ${System.getProperty("java.vendor")} ${System.getProperty("java.version")}")
         add("CPU cores: ${rt.availableProcessors()}, memory limit of the app ${rt.maxMemory() / (1024 * 1024)} MB")
+        add("Processor: ${MachineFacts.processor() ?: "unknown"}")
+        add(
+            "Memory: computer ${MachineFacts.totalMemoryMb()?.let { "$it MB" } ?: "unknown"}, " +
+                "app uses ${(rt.totalMemory() - rt.freeMemory()) / (1024 * 1024)} MB, " +
+                "pictures up to ${DesktopServices.pictureBudgetBytes() / (1024 * 1024)} MB",
+        )
+        add("Power: ${MachineFacts.power() ?: "unknown"}")
+        add(RenderCheck.summary())
     }
+
+    /** The settings that change how fast the app is; none when they cannot be read. */
+    private suspend fun settingsLines(): List<String> = runCatchingCancellable {
+        val effects = DesktopServices.settings.effects.first()
+        val size = DesktopServices.settings.uiScale.first()
+        listOf("Effects: ${effects.name}, interface size: ${size.name}")
+    }.getOrDefault(emptyList())
 
     /** A new issue on GitHub, with the version, the system and the language filled in. */
     fun issueUrl(): String = Feedback.issueUrl(desktopFeedbackFacts())

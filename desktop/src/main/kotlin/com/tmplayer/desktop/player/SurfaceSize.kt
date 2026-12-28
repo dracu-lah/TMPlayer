@@ -18,6 +18,19 @@ internal object SurfaceSize {
     /** Subtitles are drawn at the surface's size, so it never goes under this many lines. */
     const val FLOOR_HEIGHT = 720
 
+    private val noted = LinkedHashSet<String>()
+
+    /** The log's line for a video's surface, or null when it was said already or enough were. */
+    @Synchronized
+    fun note(surface: String?, video: SourceSize, boxWidth: Int, boxHeight: Int, share: Float): String? {
+        if (noted.size >= MOST_LINES || boxWidth <= 0 || boxHeight <= 0) return null
+        val line = "Video surface: ${surface ?: "unknown"}, video ${video.width}x${video.height}, area ${boxWidth}x$boxHeight, " +
+            "drawn at ${(boxWidth * share).toInt()}x${(boxHeight * share).toInt()}"
+        return line.takeIf(noted::add)
+    }
+
+    private const val MOST_LINES = 6
+
     /** Whether frames are copied and worth shrinking: only Windows' readback paths. */
     fun copies(windows: Boolean, surface: String?): Boolean = windows && surface?.contains("readback") == true
 

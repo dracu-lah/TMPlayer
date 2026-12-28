@@ -2163,6 +2163,13 @@ private class PlayerSession(
                     status.pictureRotation,
                     status.stereo.on,
                 )
+                // For the log: what carries the frames and at what size, once it has settled.
+                val drawn by androidx.compose.runtime.rememberUpdatedState(share)
+                LaunchedEffect(surface, status.source) {
+                    delay(3_000)
+                    val video = status.source ?: return@LaunchedEffect
+                    SurfaceSize.note(surface, video, videoBox.width, videoBox.height, drawn)?.let { com.tmplayer.platform.Logger.i("Video", it) }
+                }
                 MpvMediampPlayerSurface(
                     mpv.player,
                     Modifier.fillMaxSize().copiedAt(share).drawWithContent {

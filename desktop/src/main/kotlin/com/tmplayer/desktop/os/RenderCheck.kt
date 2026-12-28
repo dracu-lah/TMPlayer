@@ -25,7 +25,33 @@ internal object RenderCheck {
     var card: String? = null
         private set
 
+    /** Intel and Nvidia cards Skiko keeps off Direct3D by name (its `GraphicsApi.jvm.kt`). */
+    private val REFUSED_CARDS = listOf(
+        "hd graphics 520", "hd graphics 530", "hd graphics 4400", "hd graphics 4600", "hd graphics 2000",
+        "hd graphics 3000", "gtx 750 ti", "gtx 960m", "quadro m2000m",
+    )
+
     private var window = java.lang.ref.WeakReference<java.awt.Window>(null)
+
+    /** Drawn the slow way: by the processor, or by OpenGL on Windows, where it all runs on the event thread. */
+    fun slowPath(api: String?, windows: Boolean): Boolean = api in SOFTWARE_APIS || (windows && api == "OPENGL")
+
+    /** Why a Windows window is not drawn by Direct3D, or null when it is, is elsewhere, or is not known yet. */
+    fun noDirect3d(api: String?, windows: Boolean, card: String?, asked: String?): String? = when {
+        !windows || api == null || api == "DIRECT3D" -> null
+        !asked.isNullOrBlank() -> "another renderer was asked for"
+        REFUSED_CARDS.any { card.orEmpty().lowercase().contains(it) } -> "Skiko refuses this card"
+        else -> "Skiko could not start it"
+    }
+
+    /** The renderer in one line for a report sent later. */
+    fun summary(windows: Boolean = OsInfo.osTag == "windows", asked: String? = askedFor()): String = buildString {
+        append("Window renderer: ${api ?: "unknown"}, card=${card ?: "unknown"}, slow path=${if (slowPath(api, windows)) "yes" else "no"}")
+        noDirect3d(api, windows, card, asked)?.let { append(", no Direct3D: $it") }
+        window.get()?.let { append(", ${screens(it)}") }
+    }
+
+    private fun askedFor(): String? = System.getenv("SKIKO_RENDER_API") ?: System.getProperty("skiko.renderApi")
 
     /** The graphics card in Skiko's render info: `Video card:` for Direct3D and Metal, `Model:` for OpenGL. */
     fun cardName(info: String?): String? = info.orEmpty().lineSequence()
@@ -57,7 +83,12 @@ internal object RenderCheck {
         this.window = java.lang.ref.WeakReference(window)
         this.card = cardName(card)
         Motion.lowEnd = software
-        log("Window renderer: ${now ?: "unknown"}, software=$software, ${screens(window)}, ${card?.replace('\n', ' ')?.trim().orEmpty()}")
+        val windows = OsInfo.osTag == "windows"
+        val why = noDirect3d(now, windows, this.card, askedFor())?.let { ", no Direct3D: $it" }.orEmpty()
+        log(
+            "Window renderer: ${now ?: "unknown"}, software=$software, slow path=${if (slowPath(now, windows)) "yes" else "no"}$why, " +
+                "${screens(window)}, ${card?.replace('\n', ' ')?.trim().orEmpty()}",
+        )
     }
 
     internal fun skiaLayer(component: Component): SkiaLayer? = when (component) {
