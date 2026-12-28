@@ -102,12 +102,12 @@ export async function githubDownloads(fetcher: typeof fetch = fetch): Promise<nu
   }
 }
 
-/** GitHub's count now, or its last good one when GitHub does not answer; null when there is neither. */
+/** GitHub's count now, or its last good one when GitHub does not answer or lists no files; null when there is neither. */
 export async function countOrLast(
   counter: { fetch(url: string, init?: RequestInit): Promise<Response> },
   fresh: number | null,
 ): Promise<{ count: number; ttl: number } | null> {
-  if (fresh !== null) {
+  if (fresh !== null && fresh > 0) {
     await counter.fetch('https://counter/github', { method: 'PUT', body: String(fresh) })
     return { count: fresh, ttl: TOTAL_TTL }
   }

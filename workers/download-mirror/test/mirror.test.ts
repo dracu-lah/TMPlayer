@@ -98,6 +98,7 @@ test('the last good GitHub count is used when GitHub does not answer', async () 
   const counter = fakeCounter()
   assert.deepEqual(await countOrLast(counter, 40_000), { count: 40_000, ttl: 900 })
   assert.deepEqual(await countOrLast(counter, null), { count: 40_000, ttl: 300 })
+  assert.deepEqual(await countOrLast(counter, 0), { count: 40_000, ttl: 300 })
 })
 
 test('with no count kept yet there is no answer, and hits are counted apart', async () => {
