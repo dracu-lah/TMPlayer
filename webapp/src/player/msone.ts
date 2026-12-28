@@ -384,7 +384,7 @@ export const isZip = (b: Uint8Array) => b.length >= 4 && b[0] === 0x50 && b[1] =
 
 /** The season and episode a name gives (S01E02, 1x02, E02), or null; the sheet reads the video's with it. */
 export function episodeOf(name: string): { season: number | null; episode: number } | null {
-    const se = /S(\d{1,2})[\s._-]*E[Pp]?(\d{1,4})/i.exec(name)
+    const se = /S(\d{1,2})[\s._,-]*E[Pp]?(\d{1,4})/i.exec(name)
     if (se) return { season: Number(se[1]), episode: Number(se[2]) }
     const x = /(?:^|[^\dA-Za-z])(\d{1,2})x(\d{2,3})(?![\dA-Za-z])/i.exec(name)
     if (x) return { season: Number(x[1]), episode: Number(x[2]) }

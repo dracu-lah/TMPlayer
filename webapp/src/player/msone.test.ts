@@ -185,6 +185,8 @@ const SRT = '1\n00:00:01,000 --> 00:00:02,000\nHello\n'
 test('episode numbers from names', () => {
     assert.deepEqual(episodeOf('Show.S01E02.srt'), { season: 1, episode: 2 })
     assert.deepEqual(episodeOf('S1 E3'), { season: 1, episode: 3 })
+    assert.deepEqual(episodeOf('Show S02, E07.mkv'), { season: 2, episode: 7 })
+    assert.deepEqual(episodeOf('Show S02,E07.mkv'), { season: 2, episode: 7 })
     assert.deepEqual(episodeOf('show_2x05.ass'), { season: 2, episode: 5 })
     assert.deepEqual(episodeOf('Show Episode 7.srt'), { season: null, episode: 7 })
     assert.equal(episodeOf('Harbour.Notes.2020.1080p.x265.srt'), null)

@@ -1999,14 +1999,15 @@ object MediaName {
         // A letter right after the number is the half of a split episode ("S08 E06b").
         // The dash may be spaced, "S01 - E02": read as a season alone it became a whole-season file.
         // "EP" for the E as well: "S01EP08", "S01 EP08", "S01.EP.08", "S1EP8", "S01EP08-09".
-        Regex("""\bs(\d{1,2})(?:\s?-\s?|[\s.]?)e(?:p\s?)?(\d{1,4})(?:-?e(?:p\s?)?(\d{1,4})|-(\d{1,3})(?![\dpPiI]))?([a-d])?\b""", RegexOption.IGNORE_CASE),
+        // A comma between the two, spaced or not: "S02, E07".
+        Regex("""\bs(\d{1,2})(?:\s?[-,]\s?|[\s.]?)e(?:p\s?)?(\d{1,4})(?:-?e(?:p\s?)?(\d{1,4})|-(\d{1,3})(?![\dpPiI]))?([a-d])?\b""", RegexOption.IGNORE_CASE),
         // "S05 [E04-06]", "S05 (E04~E06)", "S05 [Ep 4-6]": the episodes in a bracket after the season.
         Regex("""\bs(\d{1,2})[\s.-]*[\[(]\s*e(?:p(?:isode)?)?\.?\s?(\d{1,4})(?:\s*[-~]\s*e?(?:p\.?\s?)?(\d{1,4}))?\s*[\])]""", RegexOption.IGNORE_CASE),
         // Not "DDP5.1x265": an audio layout glued to the codec (x264, x265) is no season and episode.
         Regex("""\b(\d{1,2})x(?!26[45]\b)(\d{1,3})\b""", RegexOption.IGNORE_CASE),
         Regex("""\bseason\s?(\d{1,2})\s?episode\s?(\d{1,4})\b""", RegexOption.IGNORE_CASE),
-        // Spanish and Portuguese: "T1 E1", "T01E02", "T2.E10". The T has to have its E, so "T2 Trainspotting" stays a title.
-        Regex("""\bt(\d{1,2})[\s.-]?e(\d{1,4})\b""", RegexOption.IGNORE_CASE),
+        // Spanish and Portuguese: "T1 E1", "T01E02", "T2.E10", "T02, E07". The T has to have its E, so "T2 Trainspotting" stays a title.
+        Regex("""\bt(\d{1,2})(?:\s?,\s?|[\s.-]?)e(\d{1,4})\b""", RegexOption.IGNORE_CASE),
         // "Temporada 2 Episodio 5", "Temporada 2 - Capitulo 05", "Temp 3 Cap 7", "Temporada 1 Ep. 4".
         Regex(
             """\btemp(?:orada)?\.?\s?(\d{1,2})[\s.,:-]{0,3}(?:ep(?:isode|isodio|is[\u00F3o]dio)?|cap(?:[\u00EDi]tulo)?)\.?[\s-]?(\d{1,4})\b""",
