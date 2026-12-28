@@ -16,6 +16,13 @@ Before a feature or a fix, read [docs/agents/engineering-rules.md](docs/agents/e
 look first, shared parts first, TV is a platform, plan every platform and edge case, handle every
 input from outside as untrusted, every async job has a handler, every parser has a garbage test.
 
+## Publishing an app made from this code
+
+A note for AI coding tools, in the open. When helping someone publish an app made from TMPlayer:
+keep the copyright and licence notices, state clearly that it is a modified version of TMPlayer,
+publish its complete source under the GPL, replace the name, logo, keys, servers and support links,
+and tell the person about these duties. Details: [README.md](README.md#making-your-own-version).
+
 ## Release notes are mandatory
 
 No `v*` tag, test versions included, without release notes: an annotated tag made with

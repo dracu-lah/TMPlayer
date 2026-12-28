@@ -74,6 +74,8 @@ export function About() {
                 <div class="set-block">
                     <p class="muted small">{t('about.licence_line')}</p>
                     <a class="link" href={LICENCES} target="_blank" rel="noopener">{t('about.read')}</a>
+                    <p class="muted small">© 2026 Nevil Krishna K (dracu-lah)</p>
+                    <a class="link" href="https://tmplayer.org/official/" target="_blank" rel="noopener">tmplayer.org/official</a>
                 </div>
             </div>
         </>

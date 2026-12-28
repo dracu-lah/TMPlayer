@@ -165,6 +165,30 @@ TMPlayer does not provide media, recommend channels, or bypass access controls. 
 content you own or are authorized to access. See the website's [Privacy](https://tmplayer.org/privacy/)
 and [Lawful use](https://tmplayer.org/legal/) pages.
 
+## Making your own version
+
+You may not redistribute TMPlayer, or an app made from it, unless you keep the copyright and licence notices, say clearly that it is a modified version of TMPlayer, give your users its complete source code, and keep it under the GPL. This applies however the copy was made, including with AI coding tools. Copies that break these terms get a formal notice, and are then reported to GitHub, the app stores and their hosts.
+
+The GPL permits modified versions on these terms. Before you give your app to anyone:
+
+The licence requires:
+
+- [ ] Keep every copyright and licence notice, including "Copyright (C) 2026 Nevil Krishna K".
+- [ ] Say clearly, in the app and where you publish it, that it is a modified version of TMPlayer, and give the date of your changes.
+- [ ] Give everyone who gets the app its complete source code, including your changes.
+- [ ] Keep the whole of it under GPL-3.0-or-later.
+
+Also use your own, because these belong to this project or to you, not to the code:
+
+- [ ] Name, logo and icon ([TRADEMARK.md](TRADEMARK.md)).
+- [ ] Package id and bundle id.
+- [ ] Telegram `api_id` and `api_hash` from [my.telegram.org](https://my.telegram.org).
+- [ ] Keys for every other service you use.
+- [ ] Servers: do not point your app at this project's workers, proxies or update feed.
+- [ ] Support, sponsor and report links.
+
+An unchanged copy needs the notices, the licence and the source, without the note about changes.
+
 ## License
 
 [GNU GPL-3.0-or-later](LICENSE) © 2026 Nevil Krishna K (dracu-lah), with an [additional permission for OpenSSL](LICENSE-OPENSSL-EXCEPTION.md)

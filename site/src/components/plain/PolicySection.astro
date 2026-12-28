@@ -1,7 +1,7 @@
 ---
-interface Props { title: string }
+interface Props { title: string; id?: string }
 ---
-<section>
+<section id={Astro.props.id}>
   <h2>{Astro.props.title}</h2>
   <slot />
 </section>

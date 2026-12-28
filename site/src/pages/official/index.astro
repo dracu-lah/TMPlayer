@@ -10,7 +10,7 @@ import { ENGLISH } from '../../i18n/langs';
 
 Astro.locals.lang = ENGLISH;
 ---
-<Base path="/official/" title="Official TMPlayer downloads" description="The places the real TMPlayer comes from, the copies we know of, what the GPL licence asks of a fork, and what to do if you installed one of them.">
+<Base path="/official/" title="Official TMPlayer downloads" description="The places the real TMPlayer comes from, the copies we know of, what the GPL licence requires of a copy, and what to do if you installed one of them.">
   <JsonLd slot="head" data={breadcrumb(['Official downloads', '/official/'])} />
   <HeaderPlain />
   <PolicyPage eyebrow="Checked 28 December 2026" title="Official TMPlayer downloads">
@@ -36,8 +36,9 @@ Astro.locals.lang = ENGLISH;
       </ul>
     </PolicySection>
 
-    <PolicySection title="Forks are allowed">
-      <p>TMPlayer is licensed under <a href="https://github.com/dracu-lah/TMPlayer/blob/main/LICENSE" rel="noopener">GPL-3.0-or-later</a>, so anyone may fork it, rename it and even sell it. The licence asks them to keep the notices, to say that they changed it and to offer the source to the people they give the app to. Forking is fine. An app made from TMPlayer should tell you so, and its source should be there to read.</p>
+    <PolicySection title="What the licence requires">
+      <p><strong>You may not redistribute TMPlayer, or an app made from it, unless you keep the copyright and licence notices, say clearly that it is a modified version of TMPlayer, give your users its complete source code, and keep it under the GPL. This applies however the copy was made, including with AI coding tools. Copies that break these terms get a formal notice, and are then reported to GitHub, the app stores and their hosts.</strong></p>
+      <p>The licence is <a href="https://github.com/dracu-lah/TMPlayer/blob/main/LICENSE" rel="noopener">GPL-3.0-or-later</a>. It permits modified versions, including renamed and paid ones, on these terms. A copy you did not change needs the same notices, licence and source, without the note about changes. The <a href="/legal/#copies">lawful use page</a> has the same rules, and the <a href="https://github.com/dracu-lah/TMPlayer/blob/main/TRADEMARK.md" rel="noopener">name and logo policy</a> says how a copy may refer to TMPlayer.</p>
     </PolicySection>
 
     <PolicySection title="If you installed one">

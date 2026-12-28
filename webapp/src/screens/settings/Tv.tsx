@@ -223,6 +223,8 @@ export function TvSettings() {
                             <p class="muted small">{t('about.licence_line')}</p>
                             <p class="muted small">{t('about.notices_detail')}</p>
                             <a class="link" id={rowDomId('notices')} href={LICENCES} target="_blank" rel="noopener">{t('about.read')}</a>
+                            <p class="muted small">© 2026 Nevil Krishna K (dracu-lah)</p>
+                            <a class="link" href="https://tmplayer.org/official/" target="_blank" rel="noopener">tmplayer.org/official</a>
                         </div>
                     </Match>
                 </Switch>
