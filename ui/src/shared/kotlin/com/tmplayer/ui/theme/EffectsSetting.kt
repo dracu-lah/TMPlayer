@@ -7,9 +7,15 @@ import androidx.compose.runtime.setValue
 import com.tmplayer.data.CardIds
 import com.tmplayer.data.DeviceMemory
 import com.tmplayer.data.Effects
+import com.tmplayer.data.FastChoice
+import com.tmplayer.data.FastFacts
+import com.tmplayer.data.FastReason
+import com.tmplayer.data.FastVerdict
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.i18n.Strings
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 /** The line under the switch: what [level] does, or that the system has animations off, which wins. */
 fun Strings.effectsDetail(level: Effects, systemStill: Boolean): String = when {
@@ -40,4 +46,51 @@ object EffectsNotice {
 suspend fun followEffectsNotice(settings: SettingsStore) {
     combine(settings.effectsChoice, settings.cardDismissed(CardIds.EFFECTS_WEAK)) { choice, closed -> choice == null && !closed }
         .collect { EffectsNotice.due = it }
+}
+
+/** The value on the Fast mode row. */
+fun Strings.fastChoiceLabel(choice: FastChoice): String = when (choice) {
+    FastChoice.Automatic -> settingsLanguageAutomatic
+    FastChoice.On -> commonOn
+    FastChoice.Off -> commonOff
+}
+
+/** The line under the Fast mode row: what it does, or under Automatic what it is doing now and why. */
+fun Strings.fastModeDetail(choice: FastChoice, verdict: FastVerdict?): String {
+    if (choice != FastChoice.Automatic || verdict == null) return settingsFastModeDetail
+    return when (verdict.reason) {
+        FastReason.Memory, FastReason.OldSystem -> settingsFastModeOnDevice
+        FastReason.Renderer -> settingsFastModeOnRenderer
+        FastReason.SlowFrames -> settingsFastModeOnSlow
+        FastReason.None, FastReason.FullByHand, FastReason.Hand -> settingsFastModeOffNow
+    }
+}
+
+/**
+ * Home's one-time card "Fast mode is on". [due] is read from the store at start ([followFastNotice])
+ * and only ever goes away after that: a card arriving on an open Home would move the row under the
+ * remote. A verdict reached later waits for the next start.
+ */
+object FastNotice {
+    var due: Boolean by mutableStateOf(false)
+
+    /** Pure: once, only for what Automatic did, and to nobody while the kids lock is on. */
+    fun shows(choice: FastChoice, on: Boolean, closed: Boolean, kids: Boolean): Boolean =
+        choice == FastChoice.Automatic && on && !closed && !kids
+}
+
+/** Keeps [FastNotice.due] for the life of the process. */
+suspend fun followFastNotice(settings: SettingsStore, facts: FastFacts) {
+    var first = true
+    combine(
+        settings.fastChoice,
+        settings.fastMode(facts),
+        settings.cardDismissed(CardIds.FAST_MODE),
+        settings.appLock.map { it.kids },
+    ) { choice, verdict, closed, kids -> FastNotice.shows(choice, verdict.on, closed, kids) }
+        .distinctUntilChanged()
+        .collect {
+            FastNotice.due = it && (first || FastNotice.due)
+            first = false
+        }
 }

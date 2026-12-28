@@ -43,9 +43,6 @@ import com.tmplayer.online.SubtitleCache
 
 class App : Application() {
 
-    private fun fastMode(facts: com.tmplayer.data.FastFacts, effectsStored: String?): Boolean =
-        com.tmplayer.data.FastMode.resolve(com.tmplayer.data.FastChoice.Automatic, facts, slow = false, effectsStored).on
-
     override fun onCreate() {
         super.onCreate()
         // The layout switch's own process only reopens the app (HX78): nothing to start there.
@@ -63,7 +60,8 @@ class App : Application() {
         // posters. The stored choice against it is read below. What keeps memory safe reads the probe itself.
         val facts = com.tmplayer.data.LowEndProbe.facts(this)
         com.tmplayer.data.DeviceMemory.lowEnd = com.tmplayer.data.LowEndProbe.isLowEnd(this)
-        com.tmplayer.ui.theme.Motion.lowEnd = fastMode(facts, effectsStored = null)
+        com.tmplayer.ui.theme.Motion.lowEnd =
+            com.tmplayer.data.FastMode.resolve(com.tmplayer.data.FastChoice.Automatic, facts, slow = false, effectsStored = null).on
         com.tmplayer.data.SettingsDefaults.evenVolume = !com.tmplayer.data.FormFactor.isTv(this)
         // The shared code logs through a facade; on Android it goes to logcat as it always has.
         Logger.sink = AndroidLogSink
@@ -230,9 +228,8 @@ class App : Application() {
             // First, so the first frame finds the interface size without reading the file itself.
             launch { val _ = runCatchingCancellable { com.tmplayer.ui.theme.primeUiScale(store.uiScale.first()) } }
             launch {
-                kotlinx.coroutines.flow.combine(store.lighterPictures, store.effectsChoice) { lighter, effects -> lighter to effects }
-                    .collect { (lighter, effects) ->
-                        val fast = fastMode(facts, effects?.stored)
+                kotlinx.coroutines.flow.combine(store.lighterPictures, store.fastMode(facts)) { lighter, fast -> lighter to fast.on }
+                    .collect { (lighter, fast) ->
                         com.tmplayer.ui.theme.Motion.lowEnd = fast
                         Thumbnails.light = fast || lighter
                     }
@@ -240,7 +237,7 @@ class App : Application() {
             // 18+ videos: the profile's blur setting and Telegram's own option, read for every card (LG7).
             launch { com.tmplayer.ui.components.SensitiveGate.follow(store) }
             launch { store.effects.collect { com.tmplayer.ui.theme.Motion.level = it } }
-            launch { com.tmplayer.ui.theme.followEffectsNotice(store) }
+            if (!safe) launch { com.tmplayer.ui.theme.followFastNotice(store, facts) }
             // No glass under high contrast, the app's switch or the system's.
             launch {
                 kotlinx.coroutines.flow.combine(store.highContrast, com.tmplayer.ui.theme.systemHighContrast(this@App)) { app, system -> app || system }

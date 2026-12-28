@@ -528,6 +528,7 @@ android {
                         "com/tmplayer/ui/browse/TileGridRenderTest*",
                         "com/tmplayer/ui/browse/TvHeroShots*",
                         "com/tmplayer/ui/browse/HeroPillsShots*",
+                        "com/tmplayer/ui/browse/FastModeShots*",
                         "com/tmplayer/ui/browse/TvDetailRowShots*",
                         "com/tmplayer/ui/downloads/StorageChartRenderTest*",
                         "com/tmplayer/ui/settings/CoffeeDialogRenderTest*",

@@ -4060,7 +4060,8 @@ private fun DeviceStruggleHint(settings: SettingsStore, inShell: Boolean) {
     val raised by com.tmplayer.data.DeviceFitHint.raised.collectAsStateWithLifecycle()
     val shown by settings.deviceHintShown.collectAsStateWithLifecycle(initialValue = true)
     val light by settings.lightSettings.collectAsStateWithLifecycle(initialValue = null)
-    if (!raised || shown || !inShell) return
+    // One question at a time: Home's Fast mode card goes first.
+    if (!raised || shown || !inShell || com.tmplayer.ui.theme.FastNotice.due) return
     val now = light ?: return
     val fit = com.tmplayer.ui.onboarding.rememberDeviceFit()
     val seekThumbnails = com.tmplayer.ui.onboarding.rememberSeekThumbnailsShown()

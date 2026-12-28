@@ -329,6 +329,8 @@ object SettingsMap {
         row("interface_size", a, "interface.size", PTD, listOf("interface.size_detail"), keywords = true)
         // How large posters are on a television (user, 2026-12-06): Home, a chat's grid and a video's page.
         row("cover_size", a, "interface.cover_size", T, listOf("interface.cover_size_detail"))
+        // What the app costs to draw on this device ([FastMode]). Android's; a computer's comes later.
+        row("fast_mode", a, "settings.fast_mode", PT, listOf("settings.fast_mode_detail", "settings.fast_mode_on_device", "settings.fast_mode_on_slow", "settings.fast_mode_on_renderer", "settings.fast_mode_off_now"), keywords = true)
         // How much moves and is drawn ([Effects]): one switch for motion, effects and glass.
         row("effects", a, "settings.effects", PTD, listOf("settings.effects_full_detail", "settings.effects_subtle_detail", "settings.effects_off_detail"), keywords = true)
         row("high_contrast_focus", a, "settings.high_contrast_focus", T, listOf("settings.high_contrast_focus_detail"))

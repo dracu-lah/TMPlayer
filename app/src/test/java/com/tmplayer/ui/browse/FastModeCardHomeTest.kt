@@ -28,7 +28,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
-import com.tmplayer.ui.theme.EffectsNotice
+import com.tmplayer.ui.theme.FastNotice
+import com.tmplayer.data.FastChoice
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import com.tmplayer.data.CardIds
 import com.tmplayer.data.Effects
 import com.tmplayer.data.SettingsStore
@@ -38,12 +42,12 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import androidx.compose.ui.test.onAllNodesWithText
 
-/** The weak device's card on the television's real Home: carousel, card, first row and back. */
+/** Fast mode's card on the television's real Home: carousel, card, its two answers, the first row and back. */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
-class EffectsCardHomeTest {
+class FastModeCardHomeTest {
 
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()
@@ -64,7 +68,7 @@ class EffectsCardHomeTest {
         FormFactor.override(false)
         Motion.level = Effects.Full
         Motion.lowEnd = lowEnd
-        EffectsNotice.due = false
+        FastNotice.due = false
     }
 
     private fun shelf(n: Int) = ShelfEntry.File(
@@ -75,11 +79,19 @@ class EffectsCardHomeTest {
     )
 
     @Test
-    fun `Down goes carousel, card, first row, Up goes back, and closing the card leaves the remote on the row`() {
+    fun `Down reaches Keep, which answers once and leaves the remote on the first row`() = walk(LayoutDirection.Ltr, turnOff = false)
+
+    @Test
+    fun `Right goes to Turn off, which switches Fast mode off and leaves the remote on the first row`() = walk(LayoutDirection.Ltr, turnOff = true)
+
+    @Test
+    fun `right to left, Left goes to Turn off`() = walk(LayoutDirection.Rtl, turnOff = true)
+
+    private fun walk(direction: LayoutDirection, turnOff: Boolean) {
         FormFactor.override(true)
         Motion.level = Effects.Full
         Motion.lowEnd = true
-        EffectsNotice.due = true
+        FastNotice.due = true
         val record = ResumeRecord(
             chatId = -1L, messageId = 900, fileId = 900, title = "Harbour Notes", chatTitle = "Films",
             sizeBytes = 900_000_000, durationSec = 6_000, positionMs = 600_000, durationMs = 6_000_000, updatedAt = 3,
@@ -91,11 +103,11 @@ class EffectsCardHomeTest {
         )
         val settings = SettingsStore(rule.activity.applicationContext)
         runBlocking { settings.setKeepPlaceCardSeen() }
-        val ux = TvUxChecklist(rule, "effects-card")
+        val ux = TvUxChecklist(rule, "fast-mode-card")
         rule.mainClock.autoAdvance = false
         rule.setContent {
             TMPlayerTheme {
-                androidx.compose.runtime.CompositionLocalProvider(LocalOfflineHome provides OfflineHome(true, downloads = listOf(record))) {
+                CompositionLocalProvider(LocalLayoutDirection provides direction, LocalOfflineHome provides OfflineHome(true, downloads = listOf(record))) {
                     BrowseScreen(
                         state = UiState.Content(BrowseData(emptyList())),
                         favorites = emptySet(),
@@ -118,29 +130,40 @@ class EffectsCardHomeTest {
             ux.key(code, 500)
             settle()
         }
-        fun onCard() = L.settingsEffects in focused()
+        fun onKeep() = L.gridMetaNoticeKeep in focused()
+        fun onTurnOff() = L.gridMetaNoticeTurnOff in focused()
         // Offline, the first row under the carousel is the downloaded video.
         fun onRow() = "900 MB" in focused() && L.commonPlay !in focused()
 
-        assertTrue("the card is on the page", rule.onAllNodesWithText(L.settingsEffects).fetchSemanticsNodes().isNotEmpty())
-        assertTrue("the card never takes the opening focus: ${focused()}", !onCard() && L.settingsEffectsCardNo !in focused())
+        assertTrue("the card is on the page", rule.onAllNodesWithText(L.settingsFastModeCardTitle).fetchSemanticsNodes().isNotEmpty())
+        assertTrue("the card never takes the opening focus: ${focused()}", !onKeep() && !onTurnOff())
         // Home opens with the remote on the top bar: Down to the carousel's Play first.
         if (L.commonPlay !in focused()) press(KeyEvent.KEYCODE_DPAD_DOWN)
         val opening = focused()
         assertTrue("the carousel: $opening", L.commonPlay in opening)
         press(KeyEvent.KEYCODE_DPAD_DOWN)
-        assertTrue("Down from the carousel ($opening) reaches the card: ${focused()}", onCard())
+        assertTrue("Down from the carousel ($opening) reaches Keep: ${focused()}", onKeep())
         press(KeyEvent.KEYCODE_DPAD_DOWN)
         assertTrue("Down from the card reaches the first row: ${focused()}", onRow())
         press(KeyEvent.KEYCODE_DPAD_UP)
-        assertTrue("Up from the row reaches the card: ${focused()}", onCard() || L.settingsEffectsCardNo in focused())
+        assertTrue("Up from the row reaches the card: ${focused()}", onKeep() || onTurnOff())
         press(KeyEvent.KEYCODE_DPAD_UP)
-        assertTrue("Up from the card reaches the carousel: ${focused()}, opened on $opening", focused() == opening)
+        assertTrue("Up from the card reaches the carousel: ${focused()}", L.commonPlay in focused())
         press(KeyEvent.KEYCODE_DPAD_DOWN)
+        if (!onKeep()) press(if (direction == LayoutDirection.Ltr) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertTrue("on Keep: ${focused()}", onKeep())
+        if (turnOff) {
+            press(if (direction == LayoutDirection.Ltr) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT)
+            assertTrue("on Turn off: ${focused()}", onTurnOff())
+        }
         press(KeyEvent.KEYCODE_DPAD_CENTER)
-        repeat(20) { if (!runBlocking { settings.cardDismissed(CardIds.EFFECTS_WEAK).first() }) settle() }
-        assertTrue("Reduce animations picked Subtle", runBlocking { settings.effectsChoice.first() } == Effects.Subtle)
-        EffectsNotice.due = false
+        repeat(20) { if (!runBlocking { settings.cardDismissed(CardIds.FAST_MODE).first() }) settle() }
+        assertTrue("the card is closed for good", runBlocking { settings.cardDismissed(CardIds.FAST_MODE).first() })
+        assertTrue(
+            "Turn off writes Off, Keep leaves Automatic",
+            runBlocking { settings.fastChoice.first() } == if (turnOff) FastChoice.Off else FastChoice.Automatic,
+        )
+        FastNotice.due = false
         settle()
         assertTrue("the remote is on the first row after the card closes: ${focused()}", onRow())
     }
