@@ -1,0 +1,14 @@
+// Prints the JVM test classpath of :core into -PclasspathFile, for e2e.sh --isolated, which runs
+// the check with plain java where Gradle cannot go (a network of its own).
+allprojects {
+    if (path == ":core") {
+        afterEvaluate {
+            tasks.register("e2eClasspath") {
+                dependsOn("jvmTestClasses", "jvmProcessResources", "jvmTestProcessResources")
+                def file = project.findProperty("classpathFile")
+                def classpath = files({ tasks.named("jvmTest").get().classpath })
+                doLast { new File(file as String).text = classpath.asPath }
+            }
+        }
+    }
+}

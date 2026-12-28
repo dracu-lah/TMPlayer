@@ -4,6 +4,11 @@
 #   scripts/dlna/e2e.sh                  # every renderer this machine can run
 #   scripts/dlna/e2e.sh gmrender rygel   # some of them: gmrender, rygel, host-rygel
 #   scripts/dlna/e2e.sh --build          # build the container images first if they are missing
+#   scripts/dlna/e2e.sh --isolated       # host-rygel in a network of its own: nothing leaves this machine
+#
+# Without --isolated the search for renderers is multicast on the real network: a TV there answers
+# it and is asked for its description, and it sees these renderers. --isolated runs Rygel and the
+# test in an unprivileged network namespace holding one made-up interface (needs unshare and ip).
 #
 # It starts software MediaRenderers on the host network (so SSDP multicast reaches them), makes a
 # 120 s H.264 MP4 and MKV with ffmpeg (silent sound, so nothing is heard), and runs
@@ -31,16 +36,43 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"
 build=0
+isolated=0
+args=("$@")
 wanted=()
 for a in "$@"; do
   case "$a" in
     --build) build=1 ;;
+    --isolated) isolated=1 ;;
     gmrender|rygel|host-rygel) wanted+=("$a") ;;
-    -h|--help) sed -n '2,32p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,/^set -euo/{/^set -euo/!p}' "$0"; exit 0 ;;
     *) echo "unknown argument: $a" >&2; exit 2 ;;
   esac
 done
 [ ${#wanted[@]} -eq 0 ] && wanted=(gmrender rygel host-rygel)
+export JAVA_HOME="${JAVA_HOME:-$HOME/.jdks/jdk-21.0.12+8}"
+
+if [ "$isolated" = 1 ]; then
+  wanted=(host-rygel) # containers would need the real network
+  if [ -z "${DLNA_E2E_CLASSPATH:-}" ]; then
+    # Built out here, where Gradle can talk to its own daemons; then this script again, inside.
+    cp_file="$(mktemp -t tmplayer-dlna-classpath.XXXXXX)"
+    (cd "$repo" && ./gradlew -I "$here/classpath.gradle" :core:e2eClasspath -PclasspathFile="$cp_file" \
+      --no-configuration-cache ${GRADLE_ARGS:---max-workers=2 --offline} -q)
+    DLNA_E2E_CLASSPATH="$(cat "$cp_file")"
+    rm -f "$cp_file"
+    export DLNA_E2E_CLASSPATH
+    # Rygel would otherwise ask NetworkManager, over the system bus, for the real interfaces.
+    export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent
+    exec unshare --user --map-current-user --keep-caps --net -- bash -c '
+      set -e
+      ip link set lo up
+      ip link add tmp-e2e type dummy
+      ip addr add 10.99.0.1/24 dev tmp-e2e
+      ip link set tmp-e2e up multicast on
+      ip route add default dev tmp-e2e
+      exec "$@"' isolated env DLNA_IFACE=10.99.0.1 "$here/e2e.sh" "${args[@]}"
+  fi
+fi
 
 ip4="${DLNA_IFACE:-$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')}"
 dev="$(ip -4 -o addr show | awk -v a="$ip4" 'index($4, a"/")==1 {print $2; exit}')"
@@ -127,10 +159,14 @@ joined="$(IFS=,; echo "${names[*]}")"
 echo "Renderers: $joined"
 status=0
 (
-  cd "$repo"
-  JAVA_HOME="${JAVA_HOME:-$HOME/.jdks/jdk-21.0.12+8}" \
-  DLNA_E2E_IFACE="$ip4" DLNA_E2E_NAMES="$joined" DLNA_E2E_MP4="$work/check.mp4" DLNA_E2E_MKV="$work/check.mkv" DLNA_E2E_OUT="$out" \
+  export DLNA_E2E_IFACE="$ip4" DLNA_E2E_NAMES="$joined" DLNA_E2E_MP4="$work/check.mp4" DLNA_E2E_MKV="$work/check.mkv" DLNA_E2E_OUT="$out"
+  if [ "$isolated" = 1 ]; then
+    cd "$repo/core"
+    "$JAVA_HOME/bin/java" -cp "$DLNA_E2E_CLASSPATH" org.junit.runner.JUnitCore com.tmplayer.cast.dlna.DlnaRealRendererTest
+  else
+    cd "$repo"
     ./gradlew :core:jvmTest --tests 'com.tmplayer.cast.dlna.DlnaRealRendererTest' --rerun ${GRADLE_ARGS:---max-workers=2 --offline} -q
+  fi
 ) || status=$?
 for c in "${started_containers[@]}"; do podman logs "$c" >"$out/$c.log" 2>&1 || true; done
 echo
