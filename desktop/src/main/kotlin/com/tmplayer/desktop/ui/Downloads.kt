@@ -352,7 +352,7 @@ fun DownloadsPage(state: ShellState, downloadsDir: File = DesktopPaths.profileDo
                         if (file == null || !file.exists()) toast(s.downloadsFileGone) else OpenExternal.reveal(file)
                     }
                 },
-                onOpenElsewhere = { record.localPath?.let { OpenExternal.open(File(it)) } },
+                onOpenElsewhere = { state.external.openWith(record.toMediaItem(), record.chatTitle) },
                 onResume = {
                     scope.launch {
                         // Unproven, the stored id goes in: the queue asks again and moves nothing

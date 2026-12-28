@@ -274,6 +274,8 @@ fun PlayerScreen(
     lockedAtStart: Boolean = false,
     /** "Not enough space": close the player for Downloads with Free up space up. Null hides it. */
     onFreeUpSpace: (() -> Unit)? = null,
+    /** The menu's "Open in another app" (the video and where it is); null (the dev harness, tests) does nothing. */
+    onOpenElsewhere: ((MediaItem, Long) -> Unit)? = null,
 ) {
     // Split so that no method grows past what the release build's ProGuard can write stack map
     // frames for (HX1, as SeriesPanel and AddChatsScreen were): one method of about 2,400 lines
@@ -292,7 +294,7 @@ fun PlayerScreen(
         ui, held, video, message, s, androidx.compose.ui.platform.LocalFocusManager.current,
         settings, prefs, watched, bookmarks, onBack, fullscreen, onToggleFullscreen, onMiniPlayer, onToggleAlwaysOnTop,
         onQuit, onPlayingItemChanged, onEngine, downloads, idleLimitMs, screenshotDir, engineFactory, backdrop,
-        loaderThumbnail, onlinePreset, onLockedChanged, onFreeUpSpace,
+        loaderThumbnail, onlinePreset, onLockedChanged, onFreeUpSpace, onOpenElsewhere,
         undoToast = com.tmplayer.ui.components.rememberActionToast(),
     )
     session.Gather()
@@ -508,6 +510,7 @@ private class PlayerSession(
     val onlinePreset: com.tmplayer.online.SearchResult?,
     val onLockedChanged: (Boolean) -> Unit,
     val onFreeUpSpace: (() -> Unit)?,
+    val onOpenElsewhere: ((MediaItem, Long) -> Unit)?,
     val undoToast: com.tmplayer.ui.components.ActionToaster,
 ) {
     // ---- remembered for the whole screen (PlayerUi) ----------------------------------------------
@@ -1590,20 +1593,13 @@ private class PlayerSession(
             }
         }
     }
+    /** The window asks which player and takes over ([com.tmplayer.desktop.external.ExternalPlayback]). */
     fun openElsewhere() {
         if (!current.savable.value) {
             showFlash(Flash.Kind.Text, com.tmplayer.data.ContentProtection.NOT_SAVABLE)
             return
         }
-        scope.launch {
-            val file = current.localFile()
-            if (file == null) {
-                showFlash(Flash.Kind.Text, L.playerOpenElsewherePartial)
-            } else {
-                com.tmplayer.desktop.os.OpenExternal.open(file)
-                showFlash(Flash.Kind.Text, L.playerOpeningElsewhere)
-            }
-        }
+        onOpenElsewhere?.invoke(current.item, engine.state.value.positionMs)
     }
 
     // ---- lock the screen ---------------------------------------------------------------------

@@ -632,6 +632,7 @@ fun main(args: Array<String>) {
                                         onToggleAlwaysOnTop = { window.isAlwaysOnTop = !window.isAlwaysOnTop },
                                         onQuit = quit,
                                         onRaise = raise,
+                                        onOpenElsewhere = { item, at -> shell.external.openWith(item, request.chatTitle, at) },
                                         onFreeUpSpace = {
                                             if (!com.tmplayer.desktop.ui.BigScreen.on) shell.fullscreen = false
                                             shell.freeUpSpace()

@@ -199,7 +199,7 @@ object SettingsMap {
         val g = SettingsGroup.Playback
         row("autoplay", g, "settings.autoplay", PTD, onOff("settings.autoplay"))
         row("videos_open", g, "settings.videos_open", P, listOf("settings.videos_open_sideways", "settings.videos_open_follow", "settings.videos_open_upright"), SettingsNeed.Rotation)
-        row("default_player", g, "settings.default_player", PT, listOf("settings.default_player_ask"))
+        row("default_player", g, "settings.default_player", PTD, listOf("settings.default_player_ask"))
         row("player_engine", g, "settings.engine", PT, listOf("settings.engine_automatic_detail", "settings.engine_vlc_detail"), SettingsNeed.Vlc)
         row("engine_switch", g, "settings.engine_switch", PT, onOff("settings.engine_switch"), SettingsNeed.Vlc)
         row("decoder", g, "settings.decoder", PT)

@@ -37,6 +37,19 @@ object FilePicker {
         }
     }
 
+    /** A program to open videos with: an .exe on Windows, anything elsewhere (the caller checks it can run). */
+    suspend fun openProgram(title: String): File? {
+        if (OsInfo.isWindows) return open(title, "exe")
+        FolderPicker.ensureFileKit()
+        val viaFileKit = runCatching { FileKit.openFilePicker(dialogSettings = FolderPicker.dialogSettings(title)) }
+        viaFileKit.exceptionOrNull()?.let { Logger.w(TAG, "The system file picker failed; using Swing's", it) }
+        if (viaFileKit.isSuccess) return viaFileKit.getOrNull()?.file
+        return withContext(Dispatchers.Main) {
+            val chooser = JFileChooser().apply { dialogTitle = title }
+            if (chooser.showOpenDialog(FolderPicker.parentWindow()) == JFileChooser.APPROVE_OPTION) chooser.selectedFile else null
+        }
+    }
+
     /**
      * Up to [max] pictures (PNG, JPEG or WebP; whatever else the dialog lets through is read and refused
      * later) the viewer picks, or an empty list when they cancelled. FileKit first, Swing's chooser where it fails.

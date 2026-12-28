@@ -200,7 +200,7 @@ enum class SettingsLink(val from: String, val group: SettingsGroup, val row: Str
     SetupMobileData("setup.choices_body", SettingsGroup.Storage, "mobile_data", setOf(DeviceForm.Phone)),
 
     /** The chooser's "Change it any time in Settings, Playback". */
-    ChooserNote("external.chooser_note", SettingsGroup.Playback, "default_player", setOf(DeviceForm.Phone, DeviceForm.Tv)),
+    ChooserNote("external.chooser_note", SettingsGroup.Playback, "default_player", setOf(DeviceForm.Phone, DeviceForm.Tv, DeviceForm.Desktop)),
 
     /** "VLC plays every video on this device now. Settings, Playback changes it". */
     AlwaysVlc("player.engine_always_vlc_done", SettingsGroup.Playback, "player_engine", setOf(DeviceForm.Phone, DeviceForm.Tv)),

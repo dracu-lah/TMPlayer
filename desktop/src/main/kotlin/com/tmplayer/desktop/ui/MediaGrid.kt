@@ -1735,23 +1735,16 @@ internal fun TileMenu(
                 OfflineDownloads.start(state.downloads, item, title)
             })
         }
-        if (item.canBeSaved && (record != null || item.onDevice)) {
+        if (state.external.external) {
+            DropdownMenuItem(text = { Text(s.externalPlayInTmplayer) }, onClick = {
+                onDismiss()
+                state.openPlayer(item, startFromBeginning = false, here = true)
+            })
+        }
+        if (item.canBeSaved && (!state.external.sandboxed || record != null || item.onDevice)) {
             DropdownMenuItem(text = { Text(s.commonOpenElsewhere) }, onClick = {
                 onDismiss()
-                scope.launch {
-                    // A tile built from a saved record (Continue watching) does not know the
-                    // chat's setting, so the cached copy is only handed over once Telegram agrees.
-                    if (record == null && !Td.maySave(item.chatId, item.messageId)) {
-                        toast(ContentProtection.NOT_SAVABLE)
-                        return@launch
-                    }
-                    val file = record?.localPath?.let(::File)?.takeIf { it.isFile }
-                        ?: runCatchingCancellable {
-                            Td.provenFileId(item.chatId, item.messageId, item.fileId, item.sizeBytes)?.let { Td.localFilePath(it) }
-                        }
-                            .getOrNull()?.let(::File)
-                    if (file == null) toast(s.downloadsFileGone) else OpenExternal.open(file)
-                }
+                state.external.openWith(item, chatTitle)
             })
         }
         // A link is a copy too (DetailActions.keepsACopy): a restricted chat's video offers none, as its page.
