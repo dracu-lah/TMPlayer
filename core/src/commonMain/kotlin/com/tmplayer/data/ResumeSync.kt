@@ -608,34 +608,138 @@ object ResumeSync {
         val session = Td.sessionFor(runOwner, connectWaitMs) ?: return Outcome.NoConnection
         val td = session.client
         return try {
-            val myId = Td.myId().takeIf { it != 0L } ?: return Outcome.NoConnection
-            val owner = settings.resumeSyncAccountNow()
-            if (owner != 0L && owner != myId) {
-                // Never one account's lists into another's file: off until turned on again here.
-                settings.setResumeSync(false)
-                return Outcome.OtherAccount
-            }
-            val saved = td.createPrivateChat(myId, false).valueOrNull?.id ?: myId
-            // Where the file lives: the viewer's private channel only while it is provably theirs alone,
-            // else Saved Messages (HX87). A channel that could not be checked: nothing is done this time.
-            val place = SyncDestinations.resolve(settings, myId, saved, TdChannelProbe(td))
-            if (place is SyncPlace.Unreachable) return Outcome.Failed(place.reason, where = "channel check", code = place.reason)
-            val chat = place.chatId
-            val inChannel = place is SyncPlace.Channel
-            val now = System.currentTimeMillis()
-            val budget = Budget(LOOKUP_BUDGET)
-            val repository = ChatRepository(td)
-            val titles = HashMap<Long, String>()
-            suspend fun chatTitle(chatId: Long): String =
-                titles.getOrPut(chatId) { td.getChat(chatId).valueOrNull?.title.orEmpty() }
+            syncRun(settings, watched, bookmarks, runOwner, td, push, manual, replace, choice, restore)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: OwnedSessions.ProfileGone) {
+            // Another profile opened part way (HX88): not this profile's failure, and nothing more of it is written.
+            Outcome.Off
+        } catch (e: Exception) {
+            Logger.w(TAG, "Resume sync failed", e)
+            Outcome.Failed(
+                Failures.humanise(e),
+                where = "run",
+                code = "${e::class.simpleName}: ${e.message.orEmpty()}",
+                transient = e is java.io.IOException || transientError(e.message),
+            )
+        }
+    }
 
-            // The older TMPlayer's message first, so its places are here before this device's
-            // lists are read.
-            val legacy = if (inChannel) null else findLegacy(td, chat, settings.resumeSyncMessageNow())
-            var received = legacy?.let { takeInLegacy(it, settings, repository, budget, ::chatTitle) } ?: 0
+    /** One sync over the owner's client: the account, the file's place and both sides' lists, then [SyncPass]. */
+    private suspend fun syncRun(
+        settings: SettingsStore,
+        watched: WatchedStore,
+        bookmarks: BookmarkStore?,
+        runOwner: AccountStamp,
+        td: TdlClient,
+        push: Boolean,
+        manual: Boolean,
+        replace: Boolean,
+        choice: SyncChoice?,
+        restore: SyncDocument?,
+    ): Outcome {
+        val myId = Td.myId().takeIf { it != 0L } ?: return Outcome.NoConnection
+        val owner = settings.resumeSyncAccountNow()
+        if (owner != 0L && owner != myId) {
+            // Never one account's lists into another's file: off until turned on again here.
+            settings.setResumeSync(false)
+            return Outcome.OtherAccount
+        }
+        val saved = td.createPrivateChat(myId, false).valueOrNull?.id ?: myId
+        // Where the file lives: the viewer's private channel only while it is provably theirs alone,
+        // else Saved Messages (HX87). A channel that could not be checked: nothing is done this time.
+        val place = SyncDestinations.resolve(settings, myId, saved, TdChannelProbe(td))
+        if (place is SyncPlace.Unreachable) return Outcome.Failed(place.reason, where = "channel check", code = place.reason)
+        val chat = place.chatId
+        val inChannel = place is SyncPlace.Channel
+        val now = System.currentTimeMillis()
+        val pass = SyncPass(settings, watched, bookmarks, runOwner, td, myId, chat, inChannel, now)
 
+        // The older TMPlayer's message first, so its places are here before this device's
+        // lists are read.
+        val legacy = if (inChannel) null else findLegacy(td, chat, settings.resumeSyncMessageNow())
+        pass.received = legacy?.let { takeInLegacy(it, settings, pass.repository, pass.budget, pass::chatTitle) } ?: 0
+
+        val found = pass.readFiles(knownFileFor(settings, chat, saved))
+        found.failed?.let { return it }
+        var remote = found.remote
+        val unreadable = found.unreadable
+        val newest = found.newest
+        val files = found.files
+        if (newest > 0) return Outcome.TooNew(newest)
+        if (unreadable && !replace) return Outcome.Unreadable
+        lastFile = runOwner.folder.orEmpty() to remote
+        // The file as read, for telling whether the write below changes it.
+        val read = remote
+        // "Restore my lists from before" (HX96 review): the copy taken before a destructive answer
+        // joins the file as if every entry of it were made now, so the merge brings back what the
+        // answer took away, here and on the other devices.
+        val putBack = restore?.takeIf { it.account == 0L || it.account == myId }
+        if (putBack != null) remote = SyncDocuments.merge(remote, SyncConflicts.restored(putBack, now), now)
+
+        val base = settings.resumeSyncBaseNow()
+        val local = SyncDocuments.collect(
+            settings = settings.rawEntries(),
+            watched = watched.rawEntries(),
+            base = base,
+            remoteFavourites = remote.favourites,
+            account = myId,
+            now = now,
+            appVersion = appVersion,
+            bookmarks = bookmarks?.rawEntries().orEmpty(),
+            remoteResume = remote.resume,
+            deviceName = deviceName,
+        )
+
+        val taken = pass.takeSides(local, remote, read, base, putBack != null, push, manual, choice)
+        val merge = taken.merge ?: return taken.stop!!
+        if (!push) return Outcome.Done(pass.received, wrote = false, dropped = 0)
+        return pass.push(merge, local, read, base, files, unreadable, legacy)
+    }
+
+    /** What [SyncPass.readFiles] found; [failed] is the sync's outcome when a copy could not be read. */
+    private class SyncFiles(
+        val remote: SyncDocument,
+        val unreadable: Boolean,
+        val newest: Int,
+        val files: List<Message>,
+        val failed: Outcome? = null,
+    )
+
+    private class SyncMerge(
+        val merged: SyncDocument,
+        val cappedOut: SyncDropped,
+        val apply: SyncApply,
+        val imported: Set<String>,
+        val answerKept: Boolean,
+    )
+
+    private class SidesTaken(val stop: Outcome? = null, val merge: SyncMerge? = null)
+
+    /** One sync's work once its account and place are known. */
+    private class SyncPass(
+        private val settings: SettingsStore,
+        private val watched: WatchedStore,
+        private val bookmarks: BookmarkStore?,
+        private val runOwner: AccountStamp,
+        private val td: TdlClient,
+        private val myId: Long,
+        private val chat: Long,
+        private val inChannel: Boolean,
+        private val now: Long,
+    ) {
+        val budget = Budget(LOOKUP_BUDGET)
+        val repository = ChatRepository(td)
+        private val titles = HashMap<Long, String>()
+        var received = 0
+
+        suspend fun chatTitle(chatId: Long): String =
+            titles.getOrPut(chatId) { td.getChat(chatId).valueOrNull?.title.orEmpty() }
+
+        /** Every copy of the file in the chat, read and merged, or why one could not be read. */
+        suspend fun readFiles(known: Long): SyncFiles {
             // The file: every copy found, read and merged; nothing is written over one not read.
-            val found = findFiles(td, chat, knownFileFor(settings, chat, saved))
+            val found = findFiles(td, chat, known)
             var remote = SyncDocument(account = myId)
             var unreadable = false
             var newest = 0
@@ -645,7 +749,7 @@ object ResumeSync {
             val files = ArrayList<Message>()
             for (message in found) {
                 when (val read = download(td, message)) {
-                    is Download.Failed -> return Outcome.Failed(read.reason, where = read.where, code = read.code, transient = read.transient)
+                    is Download.Failed -> return SyncFiles(remote, unreadable, newest, files, Outcome.Failed(read.reason, where = read.where, code = read.code, transient = read.transient))
                     is Download.Bytes -> when (val doc = SyncDocuments.decode(read.bytes, myId)) {
                         is SyncRead.Ok -> {
                             remote = SyncDocuments.merge(remote, doc.doc, now)
@@ -664,69 +768,62 @@ object ResumeSync {
                     }
                 }
             }
-            if (newest > 0) return Outcome.TooNew(newest)
-            if (unreadable && !replace) return Outcome.Unreadable
-            lastFile = runOwner.folder.orEmpty() to remote
-            // The file as read, for telling whether the write below changes it.
-            val read = remote
-            // "Restore my lists from before" (HX96 review): the copy taken before a destructive answer
-            // joins the file as if every entry of it were made now, so the merge brings back what the
-            // answer took away, here and on the other devices.
-            val putBack = restore?.takeIf { it.account == 0L || it.account == myId }
-            if (putBack != null) remote = SyncDocuments.merge(remote, SyncConflicts.restored(putBack, now), now)
+            return SyncFiles(remote, unreadable, newest, files)
+        }
 
-            val base = settings.resumeSyncBaseNow()
-            val local = SyncDocuments.collect(
-                settings = settings.rawEntries(),
-                watched = watched.rawEntries(),
-                base = base,
-                remoteFavourites = remote.favourites,
-                account = myId,
-                now = now,
-                appVersion = appVersion,
-                bookmarks = bookmarks?.rawEntries().orEmpty(),
-                remoteResume = remote.resume,
-                deviceName = deviceName,
-            )
+        // In: the places through Telegram, so each has this device's own file id; the newest
+        // first, as many as the budget allows, the rest at the next sync.
+        private suspend fun takeIn(merged: SyncDocument, apply: SyncApply, withLists: Boolean): Set<String> {
+            val imported = HashSet<String>()
+            for (record in apply.resumeIn.sortedByDescending { it.updatedAt }) {
+                if (!budget.take()) break
+                val found = repository.lookupMedia(record.chatId, record.messageId) as? MessageLookup.Found ?: continue
+                val took = settings.importSyncedResume(
+                    record, found.item.fileId, found.item.title, chatTitle(record.chatId),
+                    fileName = found.item.fileName,
+                    caption = found.item.caption.lineSequence().firstOrNull().orEmpty(),
+                )
+                if (took) {
+                    imported += ProgressKeys.of(record.chatId, record.messageId)
+                }
+            }
+            for ((key, at) in apply.resumeOut) settings.dropSyncedResume(key, at)
+            val listChanges = watched.applySync(apply) + (if (withLists) watched.lists.mergeIn(merged.lists) else 0) +
+                (bookmarks?.applySync(apply.bookmarksIn, apply.bookmarksOut) ?: 0) +
+                settings.applySyncedCorrections(apply.correctionsIn, apply.correctionsOut)
+            settings.applySyncedFavourites(apply.favouritesIn, apply.favouritesOut)
+            received += imported.size + listChanges + apply.favouritesIn.size + apply.favouritesOut.size
+            heal(watched, repository, budget, ::chatTitle)
+            return imported
+        }
+
+        // While a question waits (HX96 review), what loses nothing still comes in: the newest of
+        // each entry both sides hold, and the marks, bookmarks and corrections. No removal is taken
+        // in, nothing is written, and the base stays, so the answer finds both sides as they were.
+        private suspend fun pullWhileAsked(local: SyncDocument, remote: SyncDocument) {
+            val (localSide, remoteSide) = SyncConflicts.pullOnly(local, remote)
+            val merged = SyncDocuments.merge(remoteSide, localSide, now)
+            takeIn(merged, SyncDocuments.apply(SyncDocuments.clamped(local, now), merged), withLists = false)
+        }
+
+        /**
+         * What the two sides disagree on is answered or asked about, then what the file holds is taken
+         * in here. [SidesTaken.stop] ends the sync; [SidesTaken.merge] is what [push] writes.
+         */
+        suspend fun takeSides(
+            local: SyncDocument,
+            remote: SyncDocument,
+            read: SyncDocument,
+            base: SyncBase,
+            puttingBack: Boolean,
+            push: Boolean,
+            manual: Boolean,
+            choice: SyncChoice?,
+        ): SidesTaken {
             // This device and the file disagree on the main things (HX96): nothing is taken in or
             // written until the viewer says which to keep. A question put off is asked again at the
             // next start, or at once when the viewer presses Sync now.
             val ownerKey = runOwner.folder.orEmpty()
-
-            // In: the places through Telegram, so each has this device's own file id; the newest
-            // first, as many as the budget allows, the rest at the next sync.
-            suspend fun takeIn(merged: SyncDocument, apply: SyncApply, withLists: Boolean): Set<String> {
-                val imported = HashSet<String>()
-                for (record in apply.resumeIn.sortedByDescending { it.updatedAt }) {
-                    if (!budget.take()) break
-                    val found = repository.lookupMedia(record.chatId, record.messageId) as? MessageLookup.Found ?: continue
-                    val took = settings.importSyncedResume(
-                        record, found.item.fileId, found.item.title, chatTitle(record.chatId),
-                        fileName = found.item.fileName,
-                        caption = found.item.caption.lineSequence().firstOrNull().orEmpty(),
-                    )
-                    if (took) {
-                        imported += ProgressKeys.of(record.chatId, record.messageId)
-                    }
-                }
-                for ((key, at) in apply.resumeOut) settings.dropSyncedResume(key, at)
-                val listChanges = watched.applySync(apply) + (if (withLists) watched.lists.mergeIn(merged.lists) else 0) +
-                    (bookmarks?.applySync(apply.bookmarksIn, apply.bookmarksOut) ?: 0) +
-                    settings.applySyncedCorrections(apply.correctionsIn, apply.correctionsOut)
-                settings.applySyncedFavourites(apply.favouritesIn, apply.favouritesOut)
-                received += imported.size + listChanges + apply.favouritesIn.size + apply.favouritesOut.size
-                heal(watched, repository, budget, ::chatTitle)
-                return imported
-            }
-
-            // While a question waits (HX96 review), what loses nothing still comes in: the newest of
-            // each entry both sides hold, and the marks, bookmarks and corrections. No removal is taken
-            // in, nothing is written, and the base stays, so the answer finds both sides as they were.
-            suspend fun pullWhileAsked() {
-                val (localSide, remoteSide) = SyncConflicts.pullOnly(local, remote)
-                val merged = SyncDocuments.merge(remoteSide, localSide, now)
-                takeIn(merged, SyncDocuments.apply(SyncDocuments.clamped(local, now), merged), withLists = false)
-            }
 
             // An answer kept from a try that did not go through stands while the file is the one it
             // answered (HX96 review); once another device has written the file since, it is asked again.
@@ -737,13 +834,13 @@ object ResumeSync {
             // This device and the file disagree on the main things (HX96): nothing is taken away or
             // written until the viewer says which to keep. A question put off is asked again at the
             // next start, or at once when the viewer presses Sync now.
-            if (answer == null && putBack == null) {
+            if (answer == null && !puttingBack) {
                 val conflict = SyncConflicts.check(local, remote, base)
                 if (conflict != null) {
                     if (manual) conflictDeferred.remove(ownerKey)
                     if (ownerKey !in conflictDeferred) settings.setSyncConflictIfOn(conflict)
-                    pullWhileAsked()
-                    return Outcome.Choose
+                    pullWhileAsked(local, remote)
+                    return SidesTaken(stop = Outcome.Choose)
                 }
             } else {
                 conflictDeferred.remove(ownerKey)
@@ -752,8 +849,8 @@ object ResumeSync {
             // A pull before a video opens never applies an answer that takes entries away: the next
             // full sync does, with its backup first.
             if (destructive && !push) {
-                pullWhileAsked()
-                return Outcome.Done(received, wrote = false, dropped = 0)
+                pullWhileAsked(local, remote)
+                return SidesTaken(stop = Outcome.Done(received, wrote = false, dropped = 0))
             }
             if (settings.syncConflictNow() != null) settings.setSyncConflict(null)
             if (destructive) {
@@ -781,8 +878,22 @@ object ResumeSync {
                     favourites = base.favourites - apply.favouritesOut + apply.favouritesIn,
                 ),
             )
-            if (!push) return Outcome.Done(received, wrote = false, dropped = 0)
+            return SidesTaken(merge = SyncMerge(merged, cappedOut, apply, imported, kept != null))
+        }
 
+        /** The merged lists written to the file where they change it, and remembered as this device's base. */
+        suspend fun push(
+            merge: SyncMerge,
+            local: SyncDocument,
+            read: SyncDocument,
+            base: SyncBase,
+            files: List<Message>,
+            unreadable: Boolean,
+            legacy: Message?,
+        ): Outcome {
+            val merged = merge.merged
+            val apply = merge.apply
+            val imported = merge.imported
             val encoded = SyncDocuments.encode(merged.copy(account = myId, updatedAt = now, appVersion = appVersion, device = deviceName))
             val changed = files.isEmpty() || unreadable || files.size > 1 || !sameLists(read, encoded.doc)
             var wrote = false
@@ -821,21 +932,8 @@ object ResumeSync {
             )
             settings.setResumeSyncAccount(myId)
             // Applied and written: the answer kept for a retry has done its work.
-            if (kept != null) settings.setSyncConflictAnswer(null)
-            Outcome.Done(received, wrote, dropped = cappedOut.total + encoded.dropped.total)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: OwnedSessions.ProfileGone) {
-            // Another profile opened part way (HX88): not this profile's failure, and nothing more of it is written.
-            Outcome.Off
-        } catch (e: Exception) {
-            Logger.w(TAG, "Resume sync failed", e)
-            Outcome.Failed(
-                Failures.humanise(e),
-                where = "run",
-                code = "${e::class.simpleName}: ${e.message.orEmpty()}",
-                transient = e is java.io.IOException || transientError(e.message),
-            )
+            if (merge.answerKept) settings.setSyncConflictAnswer(null)
+            return Outcome.Done(received, wrote, dropped = merge.cappedOut.total + encoded.dropped.total)
         }
     }
 
