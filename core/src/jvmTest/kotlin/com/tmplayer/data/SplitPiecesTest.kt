@@ -453,6 +453,65 @@ class SplitPiecesTest {
         assertEquals(2, SplitPieces.join(here + there).size)
     }
 
+    /** Files "[stem]-001.mkv" on, posted together by one person. */
+    private fun dashed(stem: String, vararg sizes: Long, seconds: List<Int> = emptyList(), sender: Long = 5) =
+        sizes.mapIndexed { at, size ->
+            file("$stem-%03d.mkv".format(at + 1), size = size).copy(senderId = sender, durationSec = seconds.getOrElse(at) { 0 })
+        }
+
+    @Test
+    fun `byte pieces numbered after a dash join when cut to the byte at an upload limit`() {
+        for (sizes in listOf(longArrayOf(2000 * MB, 700 * MB), longArrayOf(1_950_000_000L, 1_950_000_000L, 12 * MB))) {
+            val files = dashed("Night Train", *sizes)
+            val joined = SplitPieces.join(files.reversed())
+            assertEquals(1, joined.size)
+            assertEquals(files.map { it.id }, joined[0].pieces.map { it.id })
+            assertTrue(SplitPieces.worthLookingUp(files[0].fileName))
+            // Continue watching holds the first file alone: the player finds the rest in the chat.
+            val found = runBlocking {
+                SplitPieces.lookUp(files[0]) { _, cursors -> MediaPage(files.reversed(), cursors, endReached = true) }
+            }
+            assertEquals(files.map { it.id }, found!!.map { it.id })
+        }
+    }
+
+    @Test
+    fun `whole videos numbered after a dash at an upload limit play one after another`() {
+        val files = dashed("Night.Train.2019.1080p", 1990 * MB, 1985 * MB, 600 * MB, seconds = listOf(2400, 2100, 700))
+        val joined = SplitPieces.join(files)
+        assertEquals(1, joined.size)
+        assertTrue(joined[0].pieces.isEmpty())
+        assertEquals(files.map { it.id }, joined[0].parts.map { it.id })
+    }
+
+    @Test
+    fun `numbered episodes, lessons and camera files stay separate`() {
+        val apart = listOf(
+            // Sent as files (no length): sizes are never equal to the byte.
+            dashed("Show", 1_950_000_123L, 1_902_444_001L, 1_877_000_555L),
+            dashed("Show", 1_950_000_123L, 700 * MB),
+            // Small lessons, even of one size twice.
+            dashed("Lesson", 300 * MB, 300 * MB),
+            dashed("VID-20261201", 812_345_678L, 455_000_111L),
+            // Episodes sent as videos: of one length, or with no release name.
+            dashed("Show.2019.1080p", 1990 * MB, 1985 * MB, 1970 * MB, seconds = listOf(2600, 2580, 2610)),
+            dashed("Show", 1990 * MB, 1985 * MB, seconds = listOf(3600, 2400)),
+            dashed("Lesson", 1990 * MB, 600 * MB, seconds = listOf(3600, 900)),
+            // Not one person's posts, or a sender nobody can tell.
+            dashed("Night Train", 2000 * MB, 700 * MB, sender = 0),
+        )
+        for (files in apart) assertEquals(files, SplitPieces.join(files))
+    }
+
+    @Test
+    fun `dash numbered files join only as one run from 001`() {
+        val files = dashed("Night Train", 2000 * MB, 2000 * MB, 700 * MB)
+        val late = files.drop(1)
+        assertEquals(late, SplitPieces.join(late))
+        val other = listOf(files[0], files[1].copy(fileName = "Day Train-002.mkv"))
+        assertEquals(other, SplitPieces.join(other))
+    }
+
     @Test
     fun `names that could be whole files join only when cut alike`() {
         val cut = listOf(file("Holiday.part001.mkv", size = 100 * MB), file("Holiday.part002.mkv", size = 40 * MB))

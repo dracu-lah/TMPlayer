@@ -8155,7 +8155,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val given = pieces
         val whole = !fresh && given.size > 1 && com.tmplayer.data.SplitPieces.report(given).complete
         if (!whole && (given.isNotEmpty() || com.tmplayer.data.SplitPieces.pieceOf(mediaFileName) != null ||
-                com.tmplayer.data.SplitPieces.bareNumber(mediaFileName) == 1 || com.tmplayer.data.SplitPieces.maybeCutRar(mediaFileName))
+                com.tmplayer.data.SplitPieces.numbered(mediaFileName)?.number == 1 || com.tmplayer.data.SplitPieces.maybeCutRar(mediaFileName))
         ) {
             val repository = ChatRepository(client)
             val found = com.tmplayer.data.runCatchingCancellable {

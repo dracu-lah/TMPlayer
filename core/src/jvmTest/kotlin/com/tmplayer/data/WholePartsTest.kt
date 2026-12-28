@@ -201,12 +201,12 @@ class WholePartsTest {
             val junk = String(CharArray(random.nextInt(0, 80)) { alphabet[random.nextInt(alphabet.length)] })
             val name = when (n % 3) {
                 0L -> junk
-                1L -> "$junk.mkv"
+                1L -> "$junk-00${random.nextInt(10)}.mkv"
                 else -> "00${random.nextInt(10)}.mkv"
             }
             file(n, name, random.nextLong(-5, 5000 * mb), random.nextInt(-2, 9000), random.nextLong(3))
         }
-        items.forEach { SplitPieces.bareNumber(it.fileName) }
+        items.forEach { SplitPieces.numbered(it.fileName) }
         val out = SplitPieces.join(items)
         val held = out.sumOf { maxOf(1, it.pieces.size, it.parts.size) }
         assertTrue(held <= items.size)
