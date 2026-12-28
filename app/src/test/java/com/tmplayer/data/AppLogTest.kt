@@ -59,6 +59,14 @@ class AppLogTest {
     }
 
     @Test
+    fun `a stable build keeps an info line of each cast and connection tag`() {
+        for (tag in listOf("TMPlayerCast", "TMPlayerDlna", "DlnaRenderer", "CastServer", "CastRecovery", "Td")) {
+            assertTrue(tag, AppLogPolicy.keepsInfo(tag, detailed = false))
+        }
+        assertFalse("its line holds the address with the token and the file name", AppLogPolicy.keepsInfo("CastStreams", detailed = false))
+    }
+
+    @Test
     fun `the file is written off the calling thread, and a slow disk does not hold the caller`() {
         val release = CountDownLatch(1)
         val wrote = CountDownLatch(1)

@@ -55,8 +55,9 @@ enum class SeekOutcome { Done, NotAllowed, Refused, Failed }
  * Calls block (a SOAP round trip each): run them off the main thread. Polling runs only between
  * [startPolling] and [close], every second while playing or loading and every five while paused
  * or stopped, so an idle cast costs one small request every five seconds and a closed one nothing.
- * A poll with no answer waits longer before the next (1, 2, 4, then 5 s), and three in a row is
- * [onLost]; the layer above decides whether to reconnect.
+ * A poll with no answer waits longer before the next (1, 2, 4, then 5 s), and at least three in a
+ * row over at least 30 s is [onLost]; the layer above decides whether to reconnect. A SOAP fault
+ * is an answer, not silence.
  *
  * What real TVs need, and what is done for it here:
  *  - A TV still playing something (this video, another app's) is sent Stop before the next
@@ -97,6 +98,17 @@ class DlnaRenderer(
     private var lostSent = false
 
     private var failures = 0
+
+    /** When the TV last answered (the clock's ms), or when the first silence began; -1 before either. */
+    @Volatile
+    private var answeredAt = -1L
+
+    /** When the TV last asked the cast server for something, -1 before. */
+    @Volatile
+    private var requestedAt = -1L
+
+    /** The state and status last logged. */
+    private var shown: String? = null
 
     /** A load is running: polls wait, so the STOPPED between its Stop and its Play is not reported. */
     @Volatile
@@ -144,6 +156,7 @@ class DlnaRenderer(
     /** The cast server saw the TV connect: it can reach this device. Cheap, called per connection. */
     fun noteFetched() {
         fetched = true
+        requestedAt = clock()
     }
 
     private class Loaded(val uri: String, val didl: String, val durationMs: Long)
@@ -202,6 +215,7 @@ class DlnaRenderer(
                 pendingStartMs = if (startMs > 0) startMs else -1
                 media = null
                 failures = 0
+                answeredAt = clock()
             }
             if (!autoplay) return DlnaLoad.Loaded
             var play = avCall("Play", "Speed" to "1")
@@ -353,7 +367,7 @@ class DlnaRenderer(
                 return
             } catch (e: Exception) {
                 Logger.w(TAG, "Poll failed", e)
-                failed()
+                failed(e.javaClass.simpleName)
             }
         }
     }
@@ -361,16 +375,22 @@ class DlnaRenderer(
     /** One poll, public for the tests; null when the renderer did not answer. */
     fun pollOnce(): ReceiverMedia? {
         if (loading) return media
-        val transport = avCall("GetTransportInfo")
-        val position = avCall("GetPositionInfo")
-        val ok = transport as? SoapResult.Ok
-        if (ok == null) {
-            failed()
-            return null
+        val ok = when (val transport = avCall("GetTransportInfo")) {
+            is SoapResult.Ok -> transport
+            is SoapResult.Fault -> {
+                // An answer all the same: the TV is there, and the last state it gave stands.
+                answered()
+                return media
+            }
+            is SoapResult.Failed -> {
+                failed(transport.message)
+                return null
+            }
         }
-        failures = 0
-        val pos = position as? SoapResult.Ok
+        answered()
+        val pos = avCall("GetPositionInfo") as? SoapResult.Ok
         val now = clock()
+        logState(ok["CurrentTransportState"], ok["CurrentTransportStatus"], now)
         var m = synchronized(lock) {
             playback.update(
                 ok["CurrentTransportState"], ok["CurrentTransportStatus"],
@@ -417,8 +437,29 @@ class DlnaRenderer(
         TransportActions.parse(r["Actions"])?.let { actions = it }
     }
 
-    private fun failed() {
-        if (++failures >= LOST_AFTER && !lostSent) markGone()
+    private fun answered() {
+        failures = 0
+        answeredAt = clock()
+    }
+
+    private fun failed(why: String) {
+        val now = clock()
+        if (answeredAt < 0) answeredAt = now
+        if (++failures >= LOST_AFTER && now - answeredAt >= LOST_SILENCE_MS && !lostSent && !closed) {
+            Logger.w(TAG, "No answer $failures times over ${(now - answeredAt) / 1000} s ($why), the TV is lost")
+            markGone()
+        }
+    }
+
+    /** One line for each change of what the TV says, with how long it has played and when it last asked for the video. */
+    private fun logState(state: String?, status: String?, now: Long) {
+        val next = "${state?.take(40)} (status ${status?.take(40)})"
+        val before = shown
+        if (next == before) return
+        shown = next
+        val since = playSentAt.takeIf { it >= 0 }?.let { "at ${(now - it) / 1000} s" } ?: "before Play"
+        val asked = requestedAt.takeIf { it >= 0 }?.let { "last request ${(now - it) / 1000} s ago" } ?: "no request yet"
+        Logger.i(TAG, "TV state ${before ?: "unknown"} to $next $since, $asked")
     }
 
     /** The renderer said goodbye (SSDP byebye) or stopped answering: [onLost], once. */
@@ -452,6 +493,7 @@ class DlnaRenderer(
         const val PLAYING_POLL_MS = 1_000L
         const val IDLE_POLL_MS = 5_000L
         const val LOST_AFTER = 3
+        const val LOST_SILENCE_MS = 30_000L
         const val BUSY_RETRY_MS = 400L
         const val PLAY_RETRIES = 2
         const val PLAY_RETRY_MS = 700L

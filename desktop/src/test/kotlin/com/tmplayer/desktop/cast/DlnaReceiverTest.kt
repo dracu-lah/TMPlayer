@@ -61,9 +61,9 @@ class DlnaReceiverTest {
     private fun load(url: String = "http://192.168.1.10:5000/t/video.mp4", seekable: Boolean = true) =
         ReceiverLoad(url, "video/mp4", "Episode 4", "", 600_000, 0, true, hls = false, seekable = seekable)
 
-    private fun receiver(soap: Script, withVolume: Boolean = true): DlnaReceiver {
+    private fun receiver(soap: Script, withVolume: Boolean = true, clock: () -> Long = { System.nanoTime() / 1_000_000 }): DlnaReceiver {
         val d = device(withVolume)
-        return DlnaReceiver(CastTarget.of(d), d, soap)
+        return DlnaReceiver(CastTarget.of(d), d, soap, clock)
     }
 
     private fun waitFor(ms: Long = 6_000, check: () -> Boolean) {
@@ -138,13 +138,15 @@ class DlnaReceiverTest {
     }
 
     @Test
-    fun `a TV that stops answering is lost after three polls`() = runBlocking {
+    fun `a TV that stops answering for 30 s is lost`() = runBlocking {
         val s = Script(state = "PLAYING")
-        val r = receiver(s)
+        val skipped = java.util.concurrent.atomic.AtomicLong()
+        val r = receiver(s) { System.nanoTime() / 1_000_000 + skipped.get() }
         r.connect()
         r.load(load())
         waitFor { r.media.value.playerState == "PLAYING" }
         s.down = true
+        skipped.set(30_000)
         waitFor(10_000) { r.lost.value }
         r.close()
     }

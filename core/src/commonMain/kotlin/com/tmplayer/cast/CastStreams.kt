@@ -92,7 +92,9 @@ class CastStreams(
                         remuxer.write(from, out)
                     } catch (e: IOException) {
                         // The receiver hanging up mid stream is how a seek or a stop ends one.
+                        // Passed on: the server tells that apart from the source breaking.
                         Logger.i(TAG, "Rewrap ended: ${e.message}")
+                        throw e
                     }
                 }
                 // A new name per stream, so a receiver never mixes the bytes of two starts.
@@ -113,6 +115,7 @@ class CastStreams(
                         slot.run(TranscodeJob(source, probe, route, from, name), out)
                     } catch (e: IOException) {
                         Logger.i(TAG, "Transcode ended: ${e.message}")
+                        throw e
                     }
                 }
                 val file = "stream$n.${route.target.container.extension}"

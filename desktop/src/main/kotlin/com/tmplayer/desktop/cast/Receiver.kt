@@ -79,6 +79,8 @@ class ReceiverLoad(
     val seekable: Boolean,
     val sideTracks: List<SideTrack> = emptyList(),
     val activeTrackIds: List<Int> = emptyList(),
+    /** The file's length for one sent as it is, 0 when there is none to tell. */
+    val sizeBytes: Long = 0,
 )
 
 sealed interface ReceiverAnswer {
@@ -230,9 +232,10 @@ class DlnaReceiver(
     override val target: CastTarget,
     private val device: DlnaDevice,
     soap: SoapTransport = SoapClient(),
+    clock: () -> Long = { System.nanoTime() / 1_000_000 },
 ) : Receiver {
 
-    private val renderer = DlnaRenderer(device, soap, watchFetches = true)
+    private val renderer = DlnaRenderer(device, soap, clock = clock, watchFetches = true)
     private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO + com.tmplayer.platform.JobFailures.handler("DlnaReceiver"))
 
     @Volatile
@@ -278,7 +281,7 @@ class DlnaReceiver(
         features = DlnaFeatures(profile = null, rangeSeek = request.seekable, converted = !request.seekable)
         val didl = Didl.item(
             request.title, request.url, request.mime, features,
-            durationMs = request.durationMs.takeIf { it > 0 },
+            durationMs = request.durationMs.takeIf { it > 0 }, sizeBytes = request.sizeBytes.takeIf { it > 0 },
         )
         refusal = null
         when (val r = renderer.load(request.url, didl, startMs = request.startMs, durationMs = request.durationMs, autoplay = request.autoplay)) {

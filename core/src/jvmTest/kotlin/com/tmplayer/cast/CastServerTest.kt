@@ -161,6 +161,93 @@ class CastServerTest {
         assertEquals("from 4000", String(r.body))
     }
 
+    private fun dlnaStream(made: java.util.concurrent.atomic.AtomicInteger) {
+        server.publish(
+            "stream1.mp4",
+            CastResource.Stream("video/mp4") { _, out ->
+                made.incrementAndGet()
+                out.write(bytes)
+            },
+            DlnaServing("DLNA.ORG_OP=00"),
+        )
+    }
+
+    @Test
+    fun `a stream asked again from byte N goes on from there`() {
+        val made = java.util.concurrent.atomic.AtomicInteger()
+        dlnaStream(made)
+        assertArrayEquals(bytes, request(path("stream1.mp4")).body)
+        val again = request(path("stream1.mp4"), "Range: bytes=1000-")
+        assertEquals(206, again.code)
+        assertEquals("bytes 1000-299999/*", again.headers["content-range"])
+        assertNull("no range support is claimed", again.headers["accept-ranges"])
+        assertArrayEquals(bytes.copyOfRange(1000, 300_000), again.body)
+        assertEquals(1, made.get())
+    }
+
+    @Test
+    fun `a probe and then the play read one producer, not two`() {
+        val made = java.util.concurrent.atomic.AtomicInteger()
+        dlnaStream(made)
+        val probe = request(path("stream1.mp4"), "Range: bytes=0-1")
+        assertEquals(206, probe.code)
+        assertArrayEquals(bytes.copyOfRange(0, 2), probe.body)
+        val play = request(path("stream1.mp4"), "Range: bytes=0-")
+        assertEquals(200, play.code)
+        assertArrayEquals(bytes, play.body)
+        assertEquals(1, made.get())
+    }
+
+    /** 64 MB of nothing: more than any socket buffer, so a read that is not taken stays open. */
+    private object BigSource : CastSource {
+        override val length = 64L * 1024 * 1024
+        override fun open(position: Long): CastReader = object : CastReader {
+            private var at = position
+            override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                val n = minOf(length.toLong(), BigSource.length - at).toInt()
+                if (n <= 0) return -1
+                at += n
+                return n
+            }
+            override fun close() = Unit
+        }
+    }
+
+    @Test
+    fun `the busiest read is not the one closed`() {
+        var now = 0L
+        val own = CastServer(loopback, clock = { synchronized(this) { now } }).apply { start() }
+        val sockets = ArrayList<Socket>()
+        try {
+            own.publish("big.mp4", CastResource.Ranged(BigSource, "video/mp4"))
+            fun open(): InputStream {
+                val s = Socket(loopback, own.boundPort).also { sockets += it }
+                s.soTimeout = 10_000
+                s.getOutputStream().write("GET /${own.token}/big.mp4 HTTP/1.1\r\n\r\n".toByteArray())
+                return s.getInputStream().also { it.read() }
+            }
+            fun take(input: InputStream, count: Long) {
+                val buffer = ByteArray(64 * 1024)
+                var left = count
+                while (left > 0) {
+                    val n = input.read(buffer, 0, minOf(left, buffer.size.toLong()).toInt())
+                    if (n < 0) throw java.io.EOFException("closed with $left left")
+                    left -= n
+                }
+            }
+            val first = open()
+            open()
+            open()
+            synchronized(this) { now = 10_000 }
+            take(first, 32L * 1024 * 1024)
+            open()
+            take(first, 16L * 1024 * 1024)
+        } finally {
+            sockets.forEach { it.close() }
+            own.stop()
+        }
+    }
+
     @Test
     fun `keeps the connection open for the next range`() {
         server.publish("video.mp4", CastResource.Ranged(BytesCastSource(bytes), "video/mp4"))

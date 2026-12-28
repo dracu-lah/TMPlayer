@@ -31,7 +31,8 @@ import java.util.concurrent.atomic.AtomicInteger
  *    through the [CastSource], which is the platform's ordinary streaming path.
  *  - [CastResource.Text]: a WebVTT subtitle track, small and in memory.
  *  - [CastResource.Stream]: something made as it is sent (the remuxed MP4), with no length and no
- *    ranges; a seek is a new request with the start in its query.
+ *    ranges; a seek is a new request with the start in its query. For a DLNA renderer the bytes are
+ *    kept in a window ([StreamReplay]) so it can come back for them; no range support is claimed.
  *
  * Every answer carries the CORS headers a receiver needs for subtitle tracks and media fetched by
  * script.
@@ -55,6 +56,27 @@ class CastServer(
     private val dlnaServing = ConcurrentHashMap<String, DlnaServing>()
     private val connections = CopyOnWriteArrayList<Socket>()
     private val streamsPerResource = ConcurrentHashMap<String, CopyOnWriteArrayList<Socket>>()
+    private val replays = HashMap<String, StreamReplay>()
+
+    /** When each connection last had a byte written to it. */
+    private val lastSent = ConcurrentHashMap<Socket, Long>()
+
+    @Volatile
+    private var sourceBrokeAtMs: Long? = null
+
+    /** How many breaks there have been, so an answer knows whether one happened while it ran. */
+    private val breaks = AtomicInteger()
+
+    private fun noteBreak() {
+        breaks.incrementAndGet()
+        sourceBrokeAtMs = clock()
+    }
+
+    /**
+     * How long ago a read of this device's own source failed under a response, null when none
+     * has. A TV hanging up does not count. For [CastResume].
+     */
+    fun sourceBrokeAgoMs(): Long? = sourceBrokeAtMs?.let { clock() - it }
 
     @Volatile
     private var server: ServerSocket? = null
@@ -105,6 +127,8 @@ class CastServer(
         connections.forEach { val _ = runCatching { it.close() } }
         connections.clear()
         streamsPerResource.clear()
+        lastSent.clear()
+        dropReplays()
         resources.clear()
         dlnaServing.clear()
     }
@@ -118,6 +142,7 @@ class CastServer(
         resources[clean] = resource
         if (dlna != null) dlnaServing[clean] = dlna else dlnaServing.remove(clean)
         // A replaced video's open streams belong to the old one.
+        dropReplay(clean)
         streamsPerResource.remove(clean)?.forEach { val _ = runCatching { it.close() } }
         return urlFor(clean)
     }
@@ -125,7 +150,16 @@ class CastServer(
     fun unpublish(name: String) {
         resources.remove(name)
         dlnaServing.remove(name)
+        dropReplay(name)
         streamsPerResource.remove(name)?.forEach { val _ = runCatching { it.close() } }
+    }
+
+    private fun dropReplay(name: String) {
+        synchronized(replays) { replays.remove(name) }?.stop()
+    }
+
+    private fun dropReplays() {
+        synchronized(replays) { replays.values.toList().also { replays.clear() } }.forEach { it.stop() }
     }
 
     fun urlFor(name: String): String =
@@ -187,15 +221,23 @@ class CastServer(
             socket.soTimeout = READ_TIMEOUT_MS
             socket.tcpNoDelay = true
             val input = BufferedInputStream(socket.getInputStream())
-            val output = socket.getOutputStream().buffered(SEND_BUFFER)
+            val output = SentStream(socket, socket.getOutputStream().buffered(SEND_BUFFER))
             // Keep-alive, so a receiver's run of small range reads does not pay a connect each.
             while (!socket.isClosed) {
                 val request = HttpRequest.read(input) ?: break
                 served.incrementAndGet()
                 lastActivityMs = clock()
                 val _ = onRequest?.let { hear -> socket.inetAddress?.let { addr -> runCatching { hear(addr, describe(request)) } } }
-                val keepOpen = respond(socket, request, output)
-                output.flush()
+                output.next()
+                var finished = false
+                val keepOpen = try {
+                    respond(socket, request, output).also {
+                        output.flush()
+                        finished = true
+                    }
+                } finally {
+                    log(request, socket, output, finished)
+                }
                 if (!keepOpen || request.wantsClose) break
             }
         } catch (e: SocketException) {
@@ -207,12 +249,87 @@ class CastServer(
         } finally {
             connections -= socket
             streamsPerResource.values.forEach { it.remove(socket) }
+            lastSent.remove(socket)
             val _ = runCatching { socket.close() }
         }
     }
 
+    /**
+     * One connection's output, counting each answer for its log line. A byte written here is what
+     * says a connection is busy.
+     */
+    private inner class SentStream(private val socket: Socket, private val to: OutputStream) : OutputStream() {
+        var status = 0
+            private set
+        var body = 0L
+            private set
+
+        /** A write to the receiver failed: it hung up (or this server closed it). */
+        var failed = false
+            private set
+
+        /** The source broke under the current answer. */
+        var broke = false
+        private var breaksBefore = 0
+
+        fun next() {
+            breaksBefore = breaks.get()
+            status = 0
+            body = 0
+            broke = false
+        }
+
+        override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
+
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            guard { to.write(b, off, len) }
+            // The first write of an answer is its whole head ([writeHead]).
+            if (status == 0) {
+                status = if (len > 12) String(b, off + 9, 3, Charsets.ISO_8859_1).toIntOrNull() ?: 0 else 0
+            } else {
+                body += len
+                // Playing on: the earlier break is over, and a Stop pressed now is only a Stop.
+                if (body >= RECOVERED_BYTES && breaksBefore == breaks.get()) sourceBrokeAtMs = null
+            }
+            val now = clock()
+            lastSent[socket] = now
+            lastActivityMs = now
+        }
+
+        override fun flush() = guard { to.flush() }
+
+        private inline fun guard(block: () -> Unit) {
+            try {
+                block()
+            } catch (e: IOException) {
+                failed = true
+                throw e
+            }
+        }
+    }
+
+    private fun sourceBroke(out: SentStream) {
+        out.broke = true
+        noteBreak()
+    }
+
+    /** What was asked and what was answered, without the token: the path below it is a name this server chose. */
+    private fun log(request: HttpRequest, socket: Socket, out: SentStream, finished: Boolean) {
+        val parts = request.path.trimStart('/').split('/')
+        val name = if (parts.size > 1 && parts[0] == token && resources.containsKey(parts[1])) clean(parts.drop(1).joinToString("/")) else "unknown"
+        val range = request.header("range")?.let { " range=${clean(it)}" }.orEmpty()
+        val by = when {
+            out.broke -> "the source"
+            out.failed || !finished -> if (socket.isClosed || !running) "this device" else "the TV"
+            else -> null
+        }
+        Logger.i(TAG, "${clean(request.method)} /$name$range answered ${out.status}, ${out.body} bytes, ${by?.let { "ended by $it" } ?: "done"}")
+    }
+
+    private fun clean(text: String): String = text.take(80).replace(Regex("[^A-Za-z0-9._/=, -]"), "_")
+
     /** Answers one request; false when the connection has to close after it. */
-    private fun respond(socket: Socket, request: HttpRequest, out: OutputStream): Boolean {
+    private fun respond(socket: Socket, request: HttpRequest, out: SentStream): Boolean {
         if (request.method == "OPTIONS") {
             writeHead(out, 204, "No Content", emptyMap(), 0)
             return true
@@ -242,6 +359,7 @@ class CastServer(
                 try {
                     resource.write(body)
                 } catch (e: IOException) {
+                    if (!out.failed) sourceBroke(out)
                     // A broken read of the source: the body cannot be finished, so neither can the connection.
                     Logger.i(TAG, "Segment ${request.path.substringAfterLast('/')} failed: ${e.message}")
                     return false
@@ -256,15 +374,102 @@ class CastServer(
             }
             is CastResource.Ranged -> serveRanged(socket, name, resource, request, out, head, extra)
             is CastResource.Stream -> {
+                if (!head && dlnaServing[name] != null) return serveReplay(socket, name, resource, request, out, extra)
                 // Made as it goes: no length, so the connection's end is the body's end.
                 writeHead(out, 200, "OK", mapOf("Content-Type" to resource.mime, "Connection" to "close") + extra, null)
                 if (!head) {
                     track(name, socket)
-                    resource.write(request.query, out)
+                    try {
+                        resource.write(request.query, out)
+                    } catch (e: IOException) {
+                        if (!out.failed && !socket.isClosed) sourceBroke(out)
+                        throw e
+                    }
                     out.flush()
                 }
                 false
             }
+        }
+    }
+
+    /**
+     * A made stream for a DLNA renderer, out of its [StreamReplay]. A request the window still
+     * holds joins the producer that is running: from byte N it gets a 206 with what is made so far
+     * and no total, so the renderer asks for the rest itself. Anything else starts the stream again
+     * from its beginning, with a 200, whatever range was asked.
+     */
+    private fun serveReplay(
+        socket: Socket,
+        name: String,
+        resource: CastResource.Stream,
+        request: HttpRequest,
+        out: SentStream,
+        extra: Map<String, String>,
+    ): Boolean {
+        val asked = request.header("range")?.trim()?.let { OPEN_RANGE.matchEntire(it) }
+        val from = asked?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+        val to = asked?.groupValues?.get(2)?.toLongOrNull()
+        var partial = from > 0 || to != null
+        var start = from
+        // A stream of this request's own, stored for nobody else and stopped with it.
+        var own = false
+        val replay = synchronized(replays) {
+            val present = replays[name]?.takeIf { it.query == request.query }
+            val running = present?.takeIf { it.canServe(from) }
+            if (running != null) {
+                running.attach()
+                running
+            } else {
+                // A new producer has nothing from byte N yet.
+                if (from > 0) {
+                    partial = false
+                    start = 0
+                }
+                StreamReplay(request.query, clock).also { made ->
+                    // The one being read (the video playing, while the TV reads its header again) is left alone.
+                    if (present?.inUse == true) own = true else replays.put(name, made)?.stop()
+                    made.attach()
+                    made.start({ resource.write(request.query, it) }, { e ->
+                        Logger.w(TAG, "The stream broke: ${e.message}")
+                        noteBreak()
+                    })
+                }
+            }
+        }
+        try {
+            track(name, socket)
+            var last = Long.MAX_VALUE
+            if (partial) {
+                val made = replay.await(start)
+                if (made <= start) {
+                    writeHead(out, 416, "Range Not Satisfiable", mapOf("Content-Range" to "bytes */$made"), 0)
+                    return true
+                }
+                last = minOf(to ?: Long.MAX_VALUE, made - 1).coerceAtLeast(start)
+                val headers = mapOf("Content-Type" to resource.mime, "Content-Range" to "bytes $start-$last/*") + extra
+                writeHead(out, 206, "Partial Content", headers, last - start + 1)
+            } else {
+                writeHead(out, 200, "OK", mapOf("Content-Type" to resource.mime, "Connection" to "close") + extra, null)
+            }
+            val buffer = ByteArray(COPY_BUFFER)
+            var at = start
+            while (at <= last) {
+                // Nothing to read yet: what is buffered goes to the renderer while the producer works.
+                if (at >= replay.made) out.flush()
+                val n = replay.read(at, buffer, minOf(buffer.size.toLong() - 1, last - at).toInt() + 1)
+                if (n < 0) break
+                out.write(buffer, 0, n)
+                at += n
+                replay.took(at)
+            }
+            out.flush()
+            if (replay.failed) out.broke = true
+            untrack(name, socket)
+            // A 206 cut short of its length cannot be followed by another answer.
+            return partial && at > last
+        } finally {
+            replay.detach()
+            if (own) replay.stop()
         }
     }
 
@@ -273,7 +478,7 @@ class CastServer(
         name: String,
         resource: CastResource.Ranged,
         request: HttpRequest,
-        out: OutputStream,
+        out: SentStream,
         head: Boolean,
         extra: Map<String, String> = emptyMap(),
     ): Boolean {
@@ -295,18 +500,26 @@ class CastServer(
         writeHead(out, if (span != null) 206 else 200, if (span != null) "Partial Content" else "OK", headers, length)
         if (head || length == 0L) return true
         track(name, socket)
-        resource.source.open(start).use { reader ->
+        // A read that fails is the source's doing, unless the reader was closed under us.
+        fun <T> read(block: () -> T): T = try {
+            block()
+        } catch (e: IOException) {
+            if (e !is ReadArbiter.ReaderClosedException && !socket.isClosed) sourceBroke(out)
+            throw e
+        }
+        read { resource.source.open(start) }.use { reader ->
             val buffer = ByteArray(COPY_BUFFER)
             val burst = meter?.burst()
             var left = length
             while (left > 0) {
-                val n = reader.read(buffer, 0, minOf(buffer.size.toLong(), left).toInt())
-                if (n < 0) throw IOException("Source ended $left bytes early")
+                val n = read {
+                    reader.read(buffer, 0, minOf(buffer.size.toLong(), left).toInt())
+                        .also { if (it < 0) throw IOException("Source ended $left bytes early") }
+                }
                 // Only the write is timed: the read is the source's speed, not the link's.
                 val wrote = System.nanoTime()
                 out.write(buffer, 0, n)
                 burst?.add(n, System.nanoTime() - wrote)
-                lastActivityMs = clock()
                 left -= n
             }
         }
@@ -316,16 +529,21 @@ class CastServer(
 
     /**
      * Notes [socket] as one reading [name]. A receiver that seeks opens a new request and leaves
-     * the old one hanging; past [MAX_STREAMS] the oldest is closed, so two reads of one Telegram
-     * file do not pull its download in three directions.
+     * the old one hanging; past [MAX_STREAMS] the one idle longest is closed, so two reads of one
+     * Telegram file do not pull its download in three directions. One that had a byte in the last
+     * [BUSY_MS] is never closed: it is the one being played.
      */
     private fun track(name: String, socket: Socket) {
         val list = streamsPerResource.getOrPut(name) { CopyOnWriteArrayList() }
         list.remove(socket)
         list += socket
+        lastSent[socket] = clock()
         while (list.size > MAX_STREAMS) {
-            val oldest = list.removeAt(0)
-            val _ = runCatching { oldest.close() }
+            val now = clock()
+            val idle = list.filter { it !== socket && now - (lastSent[it] ?: 0) >= BUSY_MS }
+                .minByOrNull { lastSent[it] ?: 0 } ?: break
+            list.remove(idle)
+            val _ = runCatching { idle.close() }
         }
     }
 
@@ -387,8 +605,12 @@ class CastServer(
         private val TRANSFER_MODES = listOf("Streaming", "Interactive", "Background")
         private val LOGGED_HEADERS = listOf("range", "user-agent", "transferMode.dlna.org", "getcontentFeatures.dlna.org", "TimeSeekRange.dlna.org", "connection")
 
-        /** Reads of one resource at once, beyond which the oldest is closed. */
+        /** Reads of one resource at once, beyond which the one idle longest is closed. */
         const val MAX_STREAMS = 3
+        private const val BUSY_MS = 2_000L
+        private const val RECOVERED_BYTES = 2L * 1024 * 1024
+
+        private val OPEN_RANGE = Regex("""bytes=([0-9]{1,18})-([0-9]{0,18})""")
 
         private val random = SecureRandom()
 
