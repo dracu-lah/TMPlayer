@@ -231,11 +231,16 @@ object CrashReports {
      * after a crash, which is the one start where it matters.
      */
     fun watch(context: Context) {
+        // For [logLines], in a build with no reporting too. One field: nothing is read here.
+        app = context.applicationContext
+        // Read only when asked: a sign out and [logLines] need it in every build.
+        answers = ExitAnswers(File(context.filesDir, "crash/exits.properties"))
+        // At every start, so an old record goes even if no log is ever built. Nothing to read without one.
+        sent(kept(File(context.filesDir, "crash/pending.json")))
         if (!available) return
         val startedAt = SystemClock.elapsedRealtime()
         val file = File(context.filesDir, "crash/pending.json")
         this.file = file
-        answers = ExitAnswers(File(context.filesDir, "crash/exits.properties"))
         limits = CrashLimits(File(context.filesDir, "crash/limits.json"))
         stutterReporter = StutterReporter(
             { enabledNow && started },
@@ -276,14 +281,60 @@ object CrashReports {
 
     private var file: File? = null
 
+    private var app: Context? = null
+
+    /** A crash the viewer has answered, kept beside [pending]'s file for their own Send logs. */
+    private fun kept(waiting: File) = File(waiting.parentFile, "last.json")
+
+    /** Sent: the record is not asked about or sent again, only logged for [CrashExits.KEPT_MILLIS]. */
+    internal fun keepSent() {
+        val waiting = file ?: return
+        if (!waiting.renameTo(kept(waiting))) waiting.delete()
+    }
+
+    private fun loggable(): CrashRecord? {
+        val waiting = file ?: return null
+        CrashRecord.read(waiting)?.let { return it }
+        return sent(kept(waiting))
+    }
+
+    /** The sent crash in [last], deleted here once it is older than [CrashExits.KEPT_MILLIS] or unreadable. */
+    private fun sent(last: File): CrashRecord? {
+        if (!last.isFile) return null
+        val record = CrashRecord.read(last)
+        if (record != null && System.currentTimeMillis() - record.time <= CrashExits.KEPT_MILLIS) return record
+        last.delete()
+        return null
+    }
+
+    /**
+     * A sign out: the crash records go, and no exit from before it reaches a log the viewer sends.
+     */
+    fun forgetForSignOut(context: Context) {
+        discardPending()
+        val waiting = file ?: File(context.filesDir, "crash/pending.json")
+        waiting.delete()
+        kept(waiting).delete()
+        val said = answers ?: ExitAnswers(File(context.filesDir, "crash/exits.properties"))
+        said.markSignedOut(System.currentTimeMillis())
+    }
+
+    /** For tests: where [logLines] and the question look, as [watch] sets it. */
+    internal fun useFiles(filesDir: File?, context: Context? = null) {
+        file = filesDir?.let { File(it, "crash/pending.json") }
+        answers = filesDir?.let { ExitAnswers(File(it, "crash/exits.properties")) }
+        app = context
+    }
+
     /**
      * Lines for a log the viewer sends (Save logs, Send logs): whether this run is a safe one, and
-     * the crash waiting from an earlier run, which the run's own logcat cannot hold. Empty when
-     * there is neither. Reads a small file, so off the main thread.
+     * the last crash and the last freeze of an earlier run, which the run's own logcat cannot
+     * hold. Empty when there is none. Reads files and Android's exit list, so off the main thread.
      */
     fun logLines(): List<String> = buildList {
         if (SafeMode.active) add("Safe mode: on, the last two runs crashed soon after opening")
-        file?.let { CrashRecord.read(it) }?.let { addAll(it.describe()) }
+        loggable()?.let { addAll(it.describe()) }
+        app?.let { context -> addAll(runCatching { CrashExits.freezeLines(context, System.currentTimeMillis(), answers?.hiddenFromLogs ?: Long.MIN_VALUE) }.getOrDefault(emptyList())) }
     }
 
     /** The daily limit of "could not keep up" reports. Set by [watch]. */
@@ -416,7 +467,7 @@ object CrashReports {
         _pending.value = null
         val file = file ?: return
         val record = CrashRecord.read(file)
-        file.delete()
+        keepSent()
         if (record == null || !available) return
         val wasStarted = started
         if (!wasStarted) init(context, full = false, exit = null)
@@ -487,7 +538,7 @@ object CrashReports {
     private var exitSent: CountDownLatch? = null
 
     /** Where the Sentry Gradle plugin puts the build's mapping UUID in the APK. */
-    private const val DEBUG_META = "sentry-debug-meta.properties"
+    internal const val DEBUG_META = "sentry-debug-meta.properties"
 
     /**
      * Turns reporting off and closes the SDK.

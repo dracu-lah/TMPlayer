@@ -32,7 +32,7 @@ suspend fun forgetAccount(context: Context, settings: SettingsStore, watchedStor
     // until the next launch: somebody handing the television on must not leave a reporter switched
     // on behind them.
     val _ = runCatching { CrashReports.stop() }
-    val _ = runCatching { CrashReports.discardPending() }
+    val _ = runCatching { CrashReports.forgetForSignOut(context) }
     val _ = runCatchingCancellable { settings.clearEverything(keepDownloads = !deleteDownloads) }.logFailure("ForgetAccount", "settings.clearEverything")
     // What this account watched is its own as much as the preferences are, and it lives in a file
     // of its own, so it is cleared on its own, and so is Watch later, which shares that file.
@@ -86,6 +86,7 @@ suspend fun forgetProfile(
     val _ = runCatching { watchedStore.watchLater.clear() }
     val _ = runCatching { BookmarkStore(context).clear() }
     val _ = runCatching { com.tmplayer.data.SavedMessagesBackup.forgetFiles() }
+    val _ = runCatching { CrashReports.forgetForSignOut(context) }
 }
 
 /**

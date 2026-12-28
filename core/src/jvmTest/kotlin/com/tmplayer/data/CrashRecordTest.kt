@@ -170,8 +170,9 @@ class CrashRecordTest {
         assertTrue(lines.first().startsWith("Last crash"))
         assertTrue(lines.any { it.contains("Build 1.28.5 (1280599)") && it.contains("3.2 s into the run") && it.contains("number 2 in a row") })
         assertTrue(lines.any { it.contains("Mapping ids: $UUID_A") })
-        assertTrue(lines.any { it.trim() == "java.lang.IllegalStateException: outer" })
-        assertTrue(lines.any { it.trim() == "java.lang.IllegalArgumentException: inner" })
+        assertTrue(lines.any { it.trim() == "java.lang.IllegalStateException" })
+        assertTrue(lines.any { it.trim() == "java.lang.IllegalArgumentException" })
+        assertTrue("a message can hold a name", lines.none { "outer" in it || "inner" in it })
         assertTrue(lines.any { it.startsWith("    at ") && it.contains("CrashRecordTest") })
     }
 

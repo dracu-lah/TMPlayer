@@ -21,6 +21,9 @@ object DiagnosticFiles {
     /** The codec of the last video that played, so a report lists the decoders for it (L5). */
     const val LAST_CODEC = "last-video-codec.txt"
 
+    /** The last crash the viewer answered, kept for Send logs ([CrashReports]). */
+    const val LAST_CRASH = "crash/last.json"
+
     /** Under `filesDir`: each name and the half-written `.part` a rewrite may have left. */
     val FILES_NAMES = listOf(TraceFile.NAME, PlaybackMarks.NAME, PLAYBACK_TEST, LAST_CODEC)
 
@@ -34,6 +37,7 @@ object DiagnosticFiles {
             val _ = runCatching { File(filesDir, name).delete() }
             val _ = runCatching { File(filesDir, "$name.part").delete() }
         }
+        val _ = runCatching { File(filesDir, LAST_CRASH).delete() }
         val _ = runCatching { File(filesDir, APP_LOG_DIR).deleteRecursively() }
         val _ = runCatching { File(cacheDir, SHARE_DIR).deleteRecursively() }
     }
