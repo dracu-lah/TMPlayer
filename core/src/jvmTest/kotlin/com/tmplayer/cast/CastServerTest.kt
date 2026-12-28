@@ -145,6 +145,33 @@ class CastServerTest {
     }
 
     @Test
+    fun `no log line carries the video's name, however long`() {
+        val lines = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val before = com.tmplayer.platform.Logger.sink
+        com.tmplayer.platform.Logger.sink = object : com.tmplayer.platform.LogSink {
+            override fun i(tag: String, message: String) {
+                lines += message
+            }
+
+            override fun w(tag: String, message: String, error: Throwable?) {
+                lines += message
+            }
+        }
+        try {
+            server.start()
+            val name = "Private_Holiday_" + "x".repeat(80) + ".mkv"
+            server.publish(name, CastResource.Text("v", "text/plain"))
+            assertEquals(200, request(path(name)).code)
+            val end = System.currentTimeMillis() + 5_000
+            while (lines.none { "answered" in it } && System.currentTimeMillis() < end) Thread.sleep(10)
+        } finally {
+            com.tmplayer.platform.Logger.sink = before
+        }
+        assertTrue(lines.toString(), lines.any { it.startsWith("GET /video.mkv answered 200") })
+        assertTrue(lines.toString(), lines.none { "Private" in it })
+    }
+
+    @Test
     fun `a preflight is answered`() {
         server.publish("subs.vtt", CastResource.Text("WEBVTT\n\n", WebVtt.MIME))
         val r = request(path("subs.vtt"), method = "OPTIONS")

@@ -65,6 +65,9 @@ class ExternalPlaybackTest {
     private var onDevice = false
     private var openFails = false
 
+    @Volatile
+    private var stamp = 1
+
     /** Runs as the video's open returns, for a press that lands then. */
     @Volatile
     private var asOpened: () -> Unit = {}
@@ -131,7 +134,7 @@ class ExternalPlaybackTest {
                         override fun exitCode() = code
                     }
                 },
-                openFile = { handed += it }, notice = { said += it }, closePlayer = {}, playHere = { here += it }, stamp = { 1 },
+                openFile = { handed += it }, notice = { said += it }, closePlayer = {}, playHere = { here += it }, stamp = { stamp },
             ),
             scope,
         )
@@ -280,6 +283,35 @@ class ExternalPlaybackTest {
         await("closed") { closedData == 1 }
         await("released") { released == 1 }
         assertTrue(commands.isEmpty())
+    }
+
+    @Test
+    fun `a kids lock put on while the video opens starts no player`() {
+        asOpened = { ChatGate.set(setOf(99L)) }
+        playback.takes(item, "chat", fromStart = true)
+        await("closed") { closedData == 1 }
+        await("released") { released == 1 }
+        assertTrue(commands.isEmpty())
+        assertNull(playback.servingUrl)
+        assertTrue(here.isEmpty())
+    }
+
+    @Test
+    fun `a profile switched while the video opens starts no player`() {
+        asOpened = { stamp = 2 }
+        playback.takes(item, "chat", fromStart = true)
+        await("closed") { closedData == 1 }
+        assertTrue(commands.isEmpty())
+    }
+
+    @Test
+    fun `Play in TMPlayer calls off a video still opening`() {
+        asOpened = { playback.playingHere(item) }
+        playback.takes(item, "chat", fromStart = true)
+        await("closed") { closedData == 1 }
+        await("released") { released == 1 }
+        assertTrue(commands.isEmpty())
+        assertNull(playback.servingUrl)
     }
 
     @Test

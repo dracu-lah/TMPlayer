@@ -6,6 +6,7 @@ import com.tmplayer.data.Archives
 import com.tmplayer.data.ChatGate
 import com.tmplayer.data.GoneReason
 import com.tmplayer.data.GoneVideos
+import com.tmplayer.data.KidsLock
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.MessageLookup
 import com.tmplayer.data.SplitPieces
@@ -109,6 +110,9 @@ class ExternalPlayback(private val deps: ExternalDeps, private val scope: Corout
     private var session: Session? = null
     private var opening: Job? = null
 
+    /** The video [opening] is for, so "Play in TMPlayer" can call it off. */
+    private var openingItem: MediaItem? = null
+
     val sandboxed: Boolean get() = deps.sandboxed
     val choice: DesktopChoice get() = deps.choice()
     val external: Boolean get() = !deps.sandboxed && deps.choice() != DesktopChoice.TmPlayer
@@ -139,6 +143,7 @@ class ExternalPlayback(private val deps: ExternalDeps, private val scope: Corout
 
     private fun start(press: ExternalPress) {
         opening?.cancel()
+        openingItem = press.item
         opening = scope.launch(JobFailures.handler(TAG)) { route(press) }
     }
 
@@ -152,6 +157,7 @@ class ExternalPlayback(private val deps: ExternalDeps, private val scope: Corout
         if (ask.press.owner != deps.stamp()) return
         if (always) deps.setChoice(if (player.id == PlayerDetector.PROGRAM_ID) DesktopChoice.Program(player.path) else DesktopChoice.Known(player.id))
         opening?.cancel()
+        openingItem = ask.press.item
         opening = scope.launch(JobFailures.handler(TAG)) {
             // Asked again: the chat or the kids lock may have changed while the window was up.
             val why = refusal(ask.press)
@@ -267,6 +273,14 @@ class ExternalPlayback(private val deps: ExternalDeps, private val scope: Corout
             }
             media.notice?.let(deps.notice)
             val startMs = press.atMs ?: if (press.fromStart) 0L else runCatchingCancellable { deps.resumeAt(press.item) }.getOrDefault(0L)
+            // Opening can take seconds (a zip): the profile or the kids lock may have changed since.
+            if (press.owner != deps.stamp()) return
+            val allowed = ChatGate.allowed.value
+            if (allowed != null) {
+                deps.notice(L.externalKidsLock)
+                if (KidsLock.allows(allowed, press.item.chatId)) fallBack(press)
+                return
+            }
             val process = try {
                 withContext(deps.io) { deps.spawn(PlayerCommand.of(player, target, press.item.title, startMs, deps.os)) }
             } catch (e: CancellationException) {
@@ -363,6 +377,10 @@ class ExternalPlayback(private val deps: ExternalDeps, private val scope: Corout
 
     /** The built-in player is opening [item]: two readers would fight over one download. */
     fun playingHere(item: MediaItem) {
+        openingItem?.takeIf { it.chatId == item.chatId && it.messageId == item.messageId }?.let {
+            opening?.cancel()
+            _asking.value = null
+        }
         val now = session ?: return
         if (now.item.chatId == item.chatId && now.item.messageId == item.messageId) close(now)
     }

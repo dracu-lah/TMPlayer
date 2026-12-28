@@ -313,10 +313,10 @@ class CastServer(
         noteBreak()
     }
 
-    /** What was asked and what was answered, without the token: the path below it is a name this server chose. */
+    /** What was asked and what was answered, without the token or the name ([logName]). */
     private fun log(request: HttpRequest, socket: Socket, out: SentStream, finished: Boolean) {
         val parts = request.path.trimStart('/').split('/')
-        val name = if (parts.size > 1 && parts[0] == token && resources.containsKey(parts[1])) clean(parts.drop(1).joinToString("/")) else "unknown"
+        val name = if (parts.size > 1 && parts[0] == token && resources.containsKey(parts[1])) logName(parts.last()) else "unknown"
         val range = request.header("range")?.let { " range=${clean(it)}" }.orEmpty()
         val by = when {
             out.broke -> "the source"
@@ -813,4 +813,16 @@ internal class HttpRequest(
             return sb.toString()
         }
     }
+}
+
+private val LOGGED_EXTENSIONS = setOf("mp4", "m4v", "mkv", "webm", "mov", "avi", "ts", "m4s", "m3u8", "vtt", "srt", "ass", "jpg", "png")
+
+/**
+ * [name] as a log line may say it. A published name can be the video's own title, which Send logs
+ * must not carry, and a long one cut short would pass [com.tmplayer.data.LogScrubber]: so a fixed
+ * word and a known extension, never the name.
+ */
+internal fun logName(name: String): String {
+    val extension = name.substringAfterLast('.', "").lowercase()
+    return if (extension in LOGGED_EXTENSIONS) "video.$extension" else "video"
 }
