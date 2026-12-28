@@ -529,6 +529,8 @@ class TdByteWindowTest {
         override val linkUps: kotlinx.coroutines.flow.StateFlow<Long> = ups
         @Volatile var up = true
         override val lineUp: Boolean get() = up
+        /** Runs at each look at the file, on the looking thread. */
+        @Volatile var onLook: () -> Unit = {}
         val downloads = CopyOnWriteArrayList<DownloadReq>()
         private val getFileCalls = AtomicInteger(0)
         val cancels = AtomicInteger(0)
@@ -540,8 +542,10 @@ class TdByteWindowTest {
             remote = RemoteFile(id = "r$id", uniqueId = "u$id", isUploadingActive = false, isUploadingCompleted = true, uploadedSize = fileSize),
         )
 
-        override suspend fun getFile(fileId: Int): TdCallResult<TdFile> =
-            if (getFileCalls.incrementAndGet() > failGetFileAfter) TdCallResult.Failure(404, "gone") else TdCallResult.Ok(snap(fileId))
+        override suspend fun getFile(fileId: Int): TdCallResult<TdFile> {
+            onLook()
+            return if (getFileCalls.incrementAndGet() > failGetFileAfter) TdCallResult.Failure(404, "gone") else TdCallResult.Ok(snap(fileId))
+        }
         override suspend fun getFileDownloadedPrefixSize(fileId: Int, offset: Long): Long = 0
         override suspend fun downloadFile(fileId: Int, priority: Int, offset: Long, limit: Long, synchronous: Boolean): TdCallResult<TdFile> {
             downloads.add(DownloadReq(fileId, offset, limit))
@@ -596,12 +600,10 @@ class TdByteWindowTest {
             window.watch(32)
             window.lookUp()
             val before = calls.downloads.size
-            val read = async(kotlinx.coroutines.Dispatchers.Default) {
-                runCatching { window.awaitBytesAt(1_000_000L) }.exceptionOrNull()
-            }
-            delay(1)
-            calls.ups.value += 1
-            val e = read.await()
+            // From inside the read, at its second look: it is waiting then, however slow the machine.
+            var looks = 0
+            calls.onLook = { if (++looks == 2) calls.ups.value += 1 }
+            val e = runCatching { window.awaitBytesAt(1_000_000L) }.exceptionOrNull()
             assertTrue(e is IOException)
             assertTrue(calls.downloads.drop(before).any { it.offset == 1_000_000L })
         } finally {

@@ -2,13 +2,28 @@ package com.tmplayer.data
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeout
+import java.io.IOException
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -66,4 +81,124 @@ class SafeDataStoreTest {
         assertTrue(store.data.first().asMap().isEmpty())
         assertEquals("system", SettingsStore(store).language.first().ifBlank { "system" })
     }
+
+    @Test
+    fun aCollectorThatMissedAWriteIsStillHandedIt() = runBlocking<Unit> {
+        // DataStore's own miss: a collector that started while the file was being written keeps the
+        // old values and hears nothing more.
+        val key = stringPreferencesKey("probe")
+        var stored = emptyPreferences()
+        val missing = object : DataStore<Preferences> {
+            override val data: Flow<Preferences> = flow {
+                emit(stored)
+                awaitCancellation()
+            }
+            override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
+                transform(stored).also { stored = it }
+        }
+        val store = SafeDataStore(missing)
+        val seen = CompletableDeferred<Unit>()
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) {
+            store.data.collect { if (it[key] == "kept") seen.complete(Unit) }
+        }
+        store.edit { it[key] = "kept" }
+        withTimeout(30_000) { seen.await() }
+        collector.cancel()
+    }
+
+    @Test
+    fun aWriteCutShortByACrashKeepsTheOldSettings() = runBlocking<Unit> {
+        val dir = Files.createTempDirectory("tm-safe-crash").toFile()
+        val key = stringPreferencesKey("probe")
+        val before = dir.resolve("before.preferences_pb")
+        SettingsStore.openDataStore(before).edit { it[key] = "old" }
+        // What a process killed part way leaves: the whole old file and half a new one beside it.
+        val file = before.copyTo(dir.resolve(SettingsStore.FILE_NAME))
+        dir.resolve("${file.name}.tmp").writeBytes(file.readBytes().copyOf(5))
+        val store = SettingsStore.openDataStore(file)
+        assertEquals("old", store.data.first()[key])
+        store.edit { it[key] = "new" }
+        assertEquals("new", store.data.first()[key])
+    }
+
+    @Test
+    fun aReadThatFailsAfterAValueNeverTurnsTheKidsLockOff() = runBlocking<Unit> {
+        val probe = stringPreferencesKey("probe")
+        var stored = mutablePreferencesOf(
+            booleanPreferencesKey("kids_lock") to true,
+            stringPreferencesKey("app_pin") to "set",
+            stringSetPreferencesKey("kids_chats") to setOf("5"),
+        ).toPreferences()
+        var broken = false
+        val failed = CompletableDeferred<Unit>()
+        // A disk that stops answering: whoever subscribes while it is broken gets the error.
+        val failing = object : DataStore<Preferences> {
+            override val data: Flow<Preferences> = flow {
+                if (broken) {
+                    failed.complete(Unit)
+                    throw IOException("disk")
+                }
+                emit(stored)
+                awaitCancellation()
+            }
+            override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
+                transform(stored).also { stored = it }
+        }
+        val store = SafeDataStore(failing)
+        val allowed = mutableListOf<Set<Long>?>()
+        val latest = CompletableDeferred<Unit>()
+        val lock = launch(start = CoroutineStart.UNDISPATCHED) {
+            SettingsStore(store).kidsAllowedChats.collect { allowed += it }
+        }
+        val raw = launch(start = CoroutineStart.UNDISPATCHED) {
+            store.data.collect { if (it[probe] == "new") latest.complete(Unit) }
+        }
+        withTimeout(30_000) { while (allowed.isEmpty()) delay(10) }
+        broken = true
+        store.edit { it[probe] = "new" }
+        withTimeout(30_000) { failed.await() }
+        delay(200)
+        // Read again with no further write once the disk answers.
+        broken = false
+        withTimeout(30_000) { latest.await() }
+        assertEquals(listOf<Set<Long>?>(setOf(5L)), allowed.toList())
+        lock.cancel()
+        raw.cancel()
+    }
+
+    @Test
+    fun aWriterCancelledWhileItsWriteWaitsStillHasItHandedOn() = runBlocking<Unit> {
+        val key = stringPreferencesKey("probe")
+        var stored = emptyPreferences()
+        val disk = Mutex()
+        val written = CompletableDeferred<Unit>()
+        // As DataStore: the write is queued in the store's own scope and finishes without its caller.
+        val queued = object : DataStore<Preferences> {
+            override val data: Flow<Preferences> = flow {
+                emit(stored)
+                awaitCancellation()
+            }
+            override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
+                this@runBlocking.async(NonCancellable, CoroutineStart.UNDISPATCHED) {
+                    disk.withLock {
+                        val next = transform(stored)
+                        if (next != stored) written.await()
+                        next.also { stored = it }
+                    }
+                }.await()
+        }
+        val store = SafeDataStore(queued)
+        val seen = CompletableDeferred<Unit>()
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) {
+            store.data.collect { if (it[key] == "kept") seen.complete(Unit) }
+        }
+        val writer = launch(start = CoroutineStart.UNDISPATCHED) { store.edit { it[key] = "kept" } }
+        writer.cancel()
+        written.complete(Unit)
+        withTimeout(30_000) { seen.await() }
+        writer.join()
+        assertTrue(writer.isCancelled)
+        collector.cancel()
+    }
+
 }
