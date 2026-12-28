@@ -91,9 +91,8 @@ class SurfaceSizeTest {
 
     @Test
     fun onlyWindowsReadbackCounts() {
-        assertTrue(SurfaceSize.copies(true, "OpenGL/WGL readback"))
         assertTrue(SurfaceSize.copies(true, "D3D11 readback"))
-        for ((windows, surface) in listOf(true to "D3D12", true to null, true to "", false to "Metal readback", false to "OpenGL/GLX")) {
+        for ((windows, surface) in listOf(true to "D3D12", true to "OpenGL/WGL readback", true to null, true to "", false to "Metal readback", false to "OpenGL/GLX")) {
             assertEquals("$windows $surface", false, SurfaceSize.copies(windows, surface))
         }
     }

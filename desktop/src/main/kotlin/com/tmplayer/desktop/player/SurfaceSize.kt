@@ -10,7 +10,7 @@ import kotlin.math.ceil
 data class SourceSize(val width: Int, val height: Int, val displayWidth: Int, val displayHeight: Int, val rotate: Int = 0)
 
 /**
- * Where video frames are copied through memory (Windows without Direct3D), the surface is laid out
+ * Where mediamp copies video frames through memory at the area's size, the surface is laid out
  * no larger than the video has pixels to fill it and scaled up as it is drawn. Every frame costs
  * four crossings of its size, so a 1080p video in a 4K window goes from 133 to 33 MB a frame.
  */
@@ -31,8 +31,12 @@ internal object SurfaceSize {
 
     private const val MOST_LINES = 6
 
-    /** Whether frames are copied and worth shrinking: only Windows' readback paths. */
-    fun copies(windows: Boolean, surface: String?): Boolean = windows && surface?.contains("readback") == true
+    /**
+     * Whether frames are copied and worth shrinking here: only the Direct3D 11 readback. The OpenGL
+     * one already keeps its target no larger than the video (mediamp's `compute_target_size`) and
+     * fits the video into what is asked, so asking for less would cost a cropped picture detail.
+     */
+    fun copies(windows: Boolean, surface: String?): Boolean = windows && surface == "D3D11 readback"
 
     /** The part of a [boxWidth] by [boxHeight] px area, each way, the surface needs; 1 when in doubt. */
     fun share(

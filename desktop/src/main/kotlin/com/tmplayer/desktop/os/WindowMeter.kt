@@ -27,6 +27,8 @@ internal class WindowMeter(private val maxLines: Int = MAX_LINES) {
     private var openedAt: Long? = null
     private var since: Long? = null
     private var written = 0
+    private var stalledAt: Long? = null
+    private var stalledFor = 0L
     private var hz = DEFAULT_HZ
 
     /** The display's rate, which says how soon the next frame of a moving picture is due. */
@@ -48,6 +50,8 @@ internal class WindowMeter(private val maxLines: Int = MAX_LINES) {
     fun frame(now: Long) {
         val tally = tally(now)
         tally.frames++
+        stalledAt?.let { if (now - it < WATCH_AFTER) stalled(tally, stalledFor) }
+        stalledAt = null
         openedAt?.let { pressed ->
             val took = now - pressed
             if (took in 0..LONGEST_BELIEVED) tally.open = maxOf(tally.open, took)
@@ -62,19 +66,25 @@ internal class WindowMeter(private val maxLines: Int = MAX_LINES) {
         lastFrame = now
     }
 
-    /** The event thread took [ms] to answer one ping. */
+    /**
+     * The event thread took [ms] to answer one ping. A stall with nothing drawn lately (a press
+     * after a quiet spell) is kept until a frame follows it, and dropped when none does.
+     */
     @Synchronized
     fun answered(ms: Long, now: Long) {
         if (ms < 0 || ms > LONGEST_BELIEVED) return
-        if (ms <= STALL && since == null) return
-        val tally = tally(now)
+        if (lastFrame?.let { now - it < WATCH_AFTER } == true) {
+            stalled(tally(now), ms)
+        } else if (ms > STALL) {
+            stalledAt = now
+            stalledFor = ms
+        }
+    }
+
+    private fun stalled(tally: Tally, ms: Long) {
         tally.longest = maxOf(tally.longest, ms)
         if (ms > STALL) tally.stalls++
     }
-
-    /** Whether something was drawn lately, which is when the event thread is worth watching. */
-    @Synchronized
-    fun drawing(now: Long): Boolean = lastFrame?.let { now - it < WATCH_AFTER } == true
 
     /** The last minute's line once it is over, or null. */
     @Synchronized
@@ -102,6 +112,14 @@ internal class WindowMeter(private val maxLines: Int = MAX_LINES) {
     private fun tally(now: Long): Tally {
         if (since == null) since = now
         return pages.getOrPut(page) { Tally() }
+    }
+
+    /** [inner] as it was, then [drawn]; nothing [drawn] throws reaches Skiko or stops the drawing. */
+    internal class Metered(private val inner: SkikoRenderDelegate, private val drawn: () -> Unit) : SkikoRenderDelegate {
+        override fun onRender(canvas: Canvas, width: Int, height: Int, nanoTime: Long) {
+            inner.onRender(canvas, width, height, nanoTime)
+            val _ = runCatching(drawn)
+        }
     }
 
     /** One ping of the event thread at a time, so a long stall is counted once. */
@@ -143,12 +161,7 @@ internal class WindowMeter(private val maxLines: Int = MAX_LINES) {
             runCatching {
                 val layer = RenderCheck.skiaLayer(window) ?: return@runCatching
                 val inner = layer.renderDelegate ?: return@runCatching
-                layer.renderDelegate = object : SkikoRenderDelegate {
-                    override fun onRender(canvas: Canvas, width: Int, height: Int, nanoTime: Long) {
-                        inner.onRender(canvas, width, height, nanoTime)
-                        meter.frame(now())
-                    }
-                }
+                layer.renderDelegate = Metered(inner) { meter.frame(now()) }
             }
             val ping = Ping()
             var ticks = 0
@@ -158,7 +171,7 @@ internal class WindowMeter(private val maxLines: Int = MAX_LINES) {
                     val at = now()
                     if (ticks++ % (1000 / TICK).toInt() == 0) meter.rate(RenderCheck.displayHz())
                     val shown = window.isShowing && window.extendedState and java.awt.Frame.ICONIFIED == 0
-                    if (ping.tick(at, shown && meter.drawing(at))) {
+                    if (ping.tick(at, shown)) {
                         javax.swing.SwingUtilities.invokeLater {
                             val answered = now()
                             ping.answered(answered)?.let { meter.answered(it, answered) }
@@ -183,7 +196,7 @@ internal class WindowMeter(private val maxLines: Int = MAX_LINES) {
         const val TICK = 200L
         private const val MAX_LINES = 30
         private const val DEFAULT_HZ = 60.0
-        private const val MOVING_GAP = 250L
+        private const val MOVING_GAP = 100L
         private const val WATCH_AFTER = 2_000L
         private const val STALL = 100L
         private const val ASLEEP = 5_000L

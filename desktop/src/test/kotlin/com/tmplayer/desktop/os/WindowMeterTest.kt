@@ -101,4 +101,55 @@ class WindowMeterTest {
         assertTrue(line, line.startsWith("Screens at 60 Hz: unknown frames=40"))
         assertTrue(line, line.contains("over100=0"))
     }
+
+    @Test
+    fun aPageRepaintingFiveTimesASecondIsNotSlow() {
+        val meter = WindowMeter()
+        meter.page("downloads", 0)
+        meter.frames(0, 40, gap = 200)
+        assertTrue(meter.flush()!!.contains("slow=none moving"))
+    }
+
+    @Test
+    fun anAnimationThatDropsFramesIsSlow() {
+        val meter = WindowMeter()
+        meter.page("home", 0)
+        // 30 gaps of 16 ms, then 10 of 50 ms.
+        val at = meter.frames(0, 31)
+        meter.frames(at + 34, 10, gap = 50)
+        assertTrue(meter.flush()!!.contains("slow=25%"))
+    }
+
+    @Test
+    fun aStallAfterAQuietSpellCountsOnlyWhenAFrameFollows() {
+        val meter = WindowMeter()
+        meter.page("home", 0)
+        meter.frames(0, 40)
+        meter.answered(700, 60_000)
+        meter.frame(60_010)
+        assertTrue(meter.flush()!!.contains("stall=700ms over100=1"))
+        meter.answered(800, 90_000)
+        meter.frames(100_000, 40)
+        assertTrue(meter.flush()!!.contains("over100=0"))
+    }
+
+    @Test
+    fun theWrapperAlwaysDrawsWhatItWraps() {
+        var inner = 0
+        var drawn = 0
+        val skiko = object : org.jetbrains.skiko.SkikoRenderDelegate {
+            override fun onRender(canvas: org.jetbrains.skia.Canvas, width: Int, height: Int, nanoTime: Long) {
+                inner++
+            }
+        }
+        val wrapped = WindowMeter.Metered(skiko) {
+            drawn++
+            error("meter broke")
+        }
+        org.jetbrains.skia.Surface.makeRasterN32Premul(1, 1).use { surface ->
+            repeat(2) { wrapped.onRender(surface.canvas, 1, 1, 0) }
+        }
+        assertEquals(2, inner)
+        assertEquals(2, drawn)
+    }
 }
