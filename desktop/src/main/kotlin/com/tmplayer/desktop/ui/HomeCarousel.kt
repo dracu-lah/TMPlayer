@@ -225,7 +225,8 @@ internal fun FeaturedCarousel(
             menuAt = at
             menuOpen = true
         }
-        val auto = count > 1 && !still
+        // Fast mode: no clock runs and the dots are plain; the arrows, a drag and the dots still turn.
+        val auto = count > 1 && !still && !Motion.lowEnd
         val paused = !active || hovered || focusedWithin || dragged || touchHeld || menuOpen
         // Ticks a pixel of the dot's fill at a time ([HeroDwell]), so an idle Home draws nothing between.
         val progress = remember { mutableFloatStateOf(0f) }
@@ -261,9 +262,8 @@ internal fun FeaturedCarousel(
             // Outside the effect, so a pause part way through the turn lets it land on a whole page.
             scope.launch {
                 try {
-                    // Drawn by the processor (RenderCheck), a turn is a cut rather than a slide.
                     // Subtle cuts, the picture's short fade ([HeroTurnMotion]) standing for the slide.
-                    if (Motion.lowEnd || !motion.moves) pager.scrollToPage(next) else pager.animateScrollToPage(next, animationSpec = Motion.HeroTurn)
+                    if (!motion.moves) pager.scrollToPage(next) else pager.animateScrollToPage(next, animationSpec = Motion.HeroTurn)
                 } catch (e: CancellationException) {
                     if (pager.settledPage == settled) {
                         progress.floatValue = 0f

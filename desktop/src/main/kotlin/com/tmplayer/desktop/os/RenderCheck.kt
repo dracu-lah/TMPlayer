@@ -1,14 +1,13 @@
 package com.tmplayer.desktop.os
 
-import com.tmplayer.ui.theme.Motion
 import org.jetbrains.skiko.SkiaLayer
 import java.awt.Component
 import java.awt.Container
 
 /**
  * Whether the window is drawn by the processor rather than a graphics card (a virtual machine, a
- * missing driver). There every frame costs a core, so the blur goes and Home's hero stops turning
- * by itself ([Motion.lowEnd]).
+ * missing driver). There every frame costs a core: it is one of Fast mode's facts
+ * ([DesktopFastMode]).
  */
 internal object RenderCheck {
     private val SOFTWARE_APIS = setOf("SOFTWARE_COMPAT", "SOFTWARE_FAST")
@@ -75,20 +74,20 @@ internal object RenderCheck {
         api in SOFTWARE_APIS || rendererName.orEmpty().lowercase().let { name -> SOFTWARE_NAMES.any { it in name } }
 
     /** Reads the window's renderer, after its first frame and again whenever Skiko falls back to another. */
-    fun apply(window: androidx.compose.ui.awt.ComposeWindow, log: (String) -> Unit) {
+    fun apply(window: androidx.compose.ui.awt.ComposeWindow, log: (String) -> Unit): Boolean {
         val now = runCatching { window.renderApi.name }.getOrNull()
         val card = runCatching { skiaLayer(window)?.renderInfo }.getOrNull()
         val software = isSoftware(now, card)
         api = now
         this.window = java.lang.ref.WeakReference(window)
         this.card = cardName(card)
-        Motion.lowEnd = software
         val windows = OsInfo.osTag == "windows"
         val why = noDirect3d(now, windows, this.card, askedFor())?.let { ", no Direct3D: $it" }.orEmpty()
         log(
             "Window renderer: ${now ?: "unknown"}, software=$software, slow path=${if (slowPath(now, windows)) "yes" else "no"}$why, " +
                 "${screens(window)}, ${card?.replace('\n', ' ')?.trim().orEmpty()}",
         )
+        return software
     }
 
     internal fun skiaLayer(component: Component): SkiaLayer? = when (component) {

@@ -15,7 +15,7 @@ import org.jetbrains.skia.Image
 import org.junit.Test
 import java.io.File
 
-/** The shared Fast mode card at a computer's size. The desktop app shows it once its own setting lands. */
+/** The shared Fast mode card at a computer's size. */
 @OptIn(ExperimentalTestApi::class)
 class FastModeCardDesktopTest {
 

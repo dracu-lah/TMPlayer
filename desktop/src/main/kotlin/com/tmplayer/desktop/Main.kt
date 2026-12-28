@@ -240,14 +240,8 @@ fun main(args: Array<String>) {
         // Pictures are decoded at full size here and the carousel's can be a 4K screen wide (33 MB
         // decoded), past the phone's cap: a sixth of the heap, between 64 and 256 MB.
         com.tmplayer.data.Thumbnails.budget(DesktopServices.pictureBudgetBytes())
-        // The stored verdict is all the desktop knows of its memory: it halves the picture budget too.
-        // Short first, so the cache made for the new size takes it.
-        Background.scope.launch {
-            settings.storedShortOfMemory.collect {
-                com.tmplayer.data.DeviceMemory.short = it
-                com.tmplayer.data.Thumbnails.light = it
-            }
-        }
+        // Fast mode, from this computer's facts and what was measured; it also picks the picture size.
+        com.tmplayer.desktop.os.DesktopFastMode.shared.follow(Background.scope, settings)
         // 18+ videos: the profile's blur setting and Telegram's own option, read for every card (LG7).
         Background.scope.launch { com.tmplayer.ui.components.SensitiveGate.follow(settings) }
         // In Low storage mode the stream warm-up brings the head and the index only
@@ -264,7 +258,6 @@ fun main(args: Array<String>) {
         }
         // Animations and effects; the system's animations off wins (WP-50).
         com.tmplayer.desktop.ui.SystemDefaults.followEffects(Background.scope, settings)
-        Background.scope.launch { com.tmplayer.ui.theme.followEffectsNotice(settings) }
         // `-Dtmplayer.lowend=true`: the low-end verdict, short of storage, for checking the card and the step.
         if (System.getProperty("tmplayer.lowend") == "true") {
             com.tmplayer.data.DeviceFitOverride.forced = com.tmplayer.data.DeviceFit(shortOfMemory = false, shortOfStorage = true)
@@ -428,7 +421,10 @@ fun main(args: Array<String>) {
                 }
                 // A window drawn without a graphics card drops the blur and the hero's own turning.
                 LaunchedEffect(Unit) {
-                    val check = { com.tmplayer.desktop.os.RenderCheck.apply(window) { com.tmplayer.platform.Logger.i("Window", it) } }
+                    val check = {
+                        val software = com.tmplayer.desktop.os.RenderCheck.apply(window) { com.tmplayer.platform.Logger.i("Window", it) }
+                        com.tmplayer.desktop.os.DesktopFastMode.shared.renderer(software)
+                    }
                     // Two frames on, the renderer has drawn and says what it is.
                     repeat(2) { androidx.compose.runtime.withFrameMillis { } }
                     check()
@@ -440,13 +436,20 @@ fun main(args: Array<String>) {
                     val meter = com.tmplayer.desktop.os.WindowMeter.Watch(com.tmplayer.desktop.os.WindowMeter()) {
                         com.tmplayer.platform.Logger.i("Window", it)
                     }
+                    // The same frames judged for Fast mode, while a key, the wheel or a button is at work.
+                    val frames = com.tmplayer.desktop.os.DesktopFrameWatch(window, settings, com.tmplayer.desktop.BuildInfo.VERSION)
                     try {
-                        meter.start(window)
+                        meter.start(window, frames::drawn)
+                        frames.start(this)
                         androidx.compose.runtime.snapshotFlow {
                             val now = shellNow.value
                             if (now.playerUp) com.tmplayer.desktop.os.WindowMeter.PLAYER else now.destination.name.lowercase()
-                        }.collect(meter::page)
+                        }.collect {
+                            meter.page(it)
+                            frames.page = it
+                        }
                     } finally {
+                        frames.close()
                         meter.close()
                     }
                 }

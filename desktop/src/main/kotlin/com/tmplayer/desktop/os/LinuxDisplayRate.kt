@@ -74,6 +74,14 @@ internal object LinuxDisplayRate {
         return lit.mapNotNull(::rate).maxOrNull()
     }
 
+    /**
+     * [hz] for those who ask what the window's screen does ([RenderCheck.displayHz]). An unknown
+     * rate, a 24 Hz screen's among them, takes the last screen's away, so Java's own is asked.
+     */
+    fun note(hz: Double?) {
+        if (hz == null) System.clearProperty(MEASURED) else System.setProperty(MEASURED, "%.2f".format(java.util.Locale.ROOT, hz))
+    }
+
     private fun area(r: Rectangle): Long = if (r.width <= 0 || r.height <= 0) 0 else r.width.toLong() * r.height
 
     /**
@@ -146,7 +154,7 @@ internal object LinuxDisplayRate {
                 javax.swing.SwingUtilities.invokeLater {
                     if (gone.get()) return@invokeLater
                     runCatching {
-                        if (hz != null) System.setProperty(MEASURED, "%.2f".format(java.util.Locale.ROOT, hz))
+                        note(hz)
                         val layer = RenderCheck.skiaLayer(window) ?: return@runCatching
                         val skiko = applyTo(layer, hz, ask) ?: return@runCatching
                         val line = "Display rate: Skiko $skiko Hz, window's display ${hz?.let { "%.2f".format(java.util.Locale.ROOT, it) } ?: "unknown"} Hz"

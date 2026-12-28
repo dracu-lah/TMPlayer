@@ -427,17 +427,17 @@ internal fun HomeRowsView(
     // as that week's ask. It waits while "Keep my place" is asked, so a visit never has two questions.
     // Its X is Remind me; a press opens the sheet.
     val sponsor = com.tmplayer.ui.sponsor.LocalSponsor.current
-    // The weak device's card comes first: the other Home cards wait until it is answered.
-    val effectsCard = com.tmplayer.ui.theme.EffectsNotice.shown() && shownRows.none { it is HomeRow.Recent && it.noneChosen }
+    // Fast mode's card comes first: the other Home cards wait until it is answered.
+    val fastCard = com.tmplayer.ui.theme.FastNotice.due && shownRows.none { it is HomeRow.Recent && it.noneChosen }
     // The question stands under Continue watching, or at the foot once another device is known to sync.
     val keepAsked = keepPlace.asks(shownRows)
-    val homeSettled = rows.isNotEmpty() && rowsReady && !keepAsked && !effectsCard
+    val homeSettled = rows.isNotEmpty() && rowsReady && !keepAsked && !fastCard
     if (sponsor != null) {
         LaunchedEffect(sponsor, homeSettled) {
             if (homeSettled) { val _ = sponsor.claimCard(com.tmplayer.data.SponsorPlace.Home) }
         }
     }
-    val sponsorCard = !effectsCard && sponsor != null && sponsor.available && com.tmplayer.data.SponsorPlace.Home in sponsor.cards
+    val sponsorCard = !fastCard && sponsor != null && sponsor.available && com.tmplayer.data.SponsorPlace.Home in sponsor.cards
     val sponsorUnder = (shownRows.firstOrNull { it is HomeRow.Continue } ?: shownRows.firstOrNull())?.key
     // Edit Home can move the carousel below some rows: it is then one item among them, and Home
     // opens as it does without one.
@@ -578,7 +578,7 @@ internal fun HomeRowsView(
                         }
                     }
                     // Right below the carousel, or at the top of the rows without one.
-                    if (effectsCard && !movedHero) item(key = "effects-card") { com.tmplayer.ui.browse.EffectsCard(state.settings, side, side) }
+                    if (fastCard && !movedHero) item(key = "fast-mode-card") { com.tmplayer.ui.browse.FastModeCard(state.settings, side, side) }
                     if (stalled) item(key = "stalled", contentType = "stalled") { HomeStalledLine(side, onRefresh) }
                     val rowsOf: androidx.compose.foundation.lazy.LazyListScope.(List<HomeRow>) -> Unit = { part ->
                     items(part, key = { it.key }, contentType = { it::class }) { row ->
@@ -673,7 +673,7 @@ internal fun HomeRowsView(
                                 }
                             }
                             // "Keep my place on all my devices?" (FQ12), right under Continue watching.
-                            if (layout.isOn(com.tmplayer.data.HomeOrder.HINTS) && !effectsCard && keepPlace.visible && row is HomeRow.Continue && row.records.isNotEmpty()) {
+                            if (layout.isOn(com.tmplayer.data.HomeOrder.HINTS) && !fastCard && keepPlace.visible && row is HomeRow.Continue && row.records.isNotEmpty()) {
                                 com.tmplayer.ui.browse.KeepPlaceCard(
                                     onYes = keepPlace::yes, onNotNow = keepPlace::notNow, start = side, end = side,
                                     modifier = Modifier.padding(top = 16.dp), found = keepPlace.found, offer = keepPlace.offer,
@@ -696,9 +696,9 @@ internal fun HomeRowsView(
                     val cut = if (movedHero) heroSlot.coerceAtMost(shownRows.size) else shownRows.size
                     rowsOf(shownRows.subList(0, cut))
                     if (movedHero) item(key = HERO_LOWER, contentType = "featured") { hero(featuredHeight(maxWidth, maxHeight), null) }
-                    if (effectsCard && movedHero) item(key = "effects-card") { com.tmplayer.ui.browse.EffectsCard(state.settings, side, side) }
+                    if (fastCard && movedHero) item(key = "fast-mode-card") { com.tmplayer.ui.browse.FastModeCard(state.settings, side, side) }
                     rowsOf(shownRows.subList(cut, shownRows.size))
-                    if (layout.isOn(com.tmplayer.data.HomeOrder.HINTS) && !effectsCard && keepPlace.atFoot(shownRows)) {
+                    if (layout.isOn(com.tmplayer.data.HomeOrder.HINTS) && !fastCard && keepPlace.atFoot(shownRows)) {
                         item(key = "keep-place", contentType = "keep-place") {
                             com.tmplayer.ui.browse.KeepPlaceCard(
                                 onYes = keepPlace::yes, onNotNow = keepPlace::notNow, start = side, end = side,
