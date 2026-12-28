@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import androidx.lifecycle.viewModelScope
 import com.tmplayer.data.AddedChats
 import com.tmplayer.data.AddedChoice
 import com.tmplayer.data.AllChatsCursor
@@ -14,6 +15,7 @@ import com.tmplayer.online.WhereToWatch
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -33,6 +35,9 @@ class TitleSearchModelTest {
 
     private val dispatcher = StandardTestDispatcher()
 
+    /** Closed at the end: an open search goes on listening for the lock into the next class. */
+    private val opened = mutableListOf<GlobalSearchViewModel>()
+
     @Before fun setUp() {
         Dispatchers.setMain(dispatcher)
         // Process wide, and another test class may have left a choice of chats behind.
@@ -40,7 +45,10 @@ class TitleSearchModelTest {
         ChatGate.set(null)
     }
 
-    @After fun tearDown() = Dispatchers.resetMain()
+    @After fun tearDown() {
+        opened.forEach { it.viewModelScope.cancel() }
+        Dispatchers.resetMain()
+    }
 
     private fun video(id: Long, name: String, chat: Long = id % 3 + 1) = MediaItem(
         chatId = chat, messageId = id, fileId = id.toInt(), title = name, sizeBytes = 900L * 1024 * 1024,
@@ -76,7 +84,7 @@ class TitleSearchModelTest {
     }
 
     private fun model(titles: TitleSource?, settle: Long = 100) =
-        GlobalSearchViewModel(source, known = { emptyList() }, work = dispatcher, settleMs = settle, cache = null, titleSource = titles)
+        GlobalSearchViewModel(source, known = { emptyList() }, work = dispatcher, settleMs = settle, cache = null, titleSource = titles).also { opened += it }
             .also { it.setOnlyMyChats(false) }
 
     @Test

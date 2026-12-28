@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import androidx.lifecycle.viewModelScope
 import com.tmplayer.data.AddedChats
 import com.tmplayer.data.AddedChoice
 import com.tmplayer.data.AllChatsCursor
@@ -15,6 +16,7 @@ import com.tmplayer.online.WhereToWatch
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -36,13 +38,19 @@ class TitleSearchHonestTest {
 
     private val dispatcher = StandardTestDispatcher()
 
+    /** Closed at the end: an open search goes on listening for the lock into the next class. */
+    private val opened = mutableListOf<GlobalSearchViewModel>()
+
     @Before fun setUp() {
         Dispatchers.setMain(dispatcher)
         AddedChats.set(AddedChoice())
         ChatGate.set(null)
     }
 
-    @After fun tearDown() = Dispatchers.resetMain()
+    @After fun tearDown() {
+        opened.forEach { it.viewModelScope.cancel() }
+        Dispatchers.resetMain()
+    }
 
     private val harbour = PosterChoice(1, false, "Night Harbour", 2001, "en", "", null)
     private val train = PosterChoice(2, false, "Night Train", 2019, "en", "", null)
@@ -60,7 +68,7 @@ class TitleSearchHonestTest {
             override suspend fun titles(query: MetaQuery) = PosterChoices.Found(listOf(harbour, train))
             override suspend fun whereToWatch(title: PosterChoice) = WhereToWatch.NoneHere("GB")
         },
-    ).also { it.setOnlyMyChats(false) }
+    ).also { opened += it }.also { it.setOnlyMyChats(false) }
 
     private fun GlobalSearchViewModel.statuses() = state.value.let { s -> s.titleHits.map { titleHitStatus(it, s.checkOf(it)) } }
 

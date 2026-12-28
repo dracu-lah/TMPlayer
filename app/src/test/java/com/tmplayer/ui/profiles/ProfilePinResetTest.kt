@@ -344,7 +344,8 @@ class ProfilePinResetTest {
         var result: SignOutResult? = null
         rule.runOnUiThread { flow.removeAll(deleteDownloads = true) { result = it } }
         rule.runOnUiThread { flow.forgotPin(k.ids[0]) }
-        waitUntil { flow.stage == ProfileFlow.Stage.Reset(k.ids[0]) && flow.status == null }
+        // A password sent before Telegram has answered is dropped, as it is on the screen.
+        waitUntil { flow.stage == ProfileFlow.Stage.Reset(k.ids[0]) && flow.reset is ProfileFlow.ResetState.Ask && flow.status == null }
         rule.runOnUiThread { flow.submitPassword("correct horse") }
         rule.waitForIdle()
         waitUntil { flow.resetPass != null }

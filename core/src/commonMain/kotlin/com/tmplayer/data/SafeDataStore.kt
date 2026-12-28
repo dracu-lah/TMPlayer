@@ -2,8 +2,10 @@ package com.tmplayer.data
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.core.okio.OkioStorage
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.PreferencesSerializer
 import androidx.datastore.preferences.core.emptyPreferences
 import com.tmplayer.platform.Logger
 import kotlinx.coroutines.CancellationException
@@ -27,6 +29,7 @@ import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import okio.FileSystem
 import okio.Path.Companion.toPath
 import java.io.File
 import java.io.IOException
@@ -37,15 +40,19 @@ import java.io.IOException
  * instead of throwing on every read, which on Android was a crash at every launch; and a disk that
  * cannot be read or written is logged and passed over rather than ending whatever asked. A write
  * that failed leaves the setting as it was, which is what the screen goes on showing.
+ *
+ * The file is replaced through Okio, in one atomic move. DataStore's own file storage deletes the
+ * old file and then renames the new one: a read in between found no file and took the settings for
+ * empty (no PIN, no kids lock), and a power cut there would have lost them.
  */
 internal fun openSafeDataStore(file: File, locks: LockMemory? = null): DataStore<Preferences> = SafeDataStore(
     locks = locks,
-    delegate = PreferenceDataStoreFactory.createWithPath(
+    delegate = PreferenceDataStoreFactory.create(
+        storage = OkioStorage(FileSystem.SYSTEM, PreferencesSerializer) { file.absolutePath.toPath() },
         corruptionHandler = ReplaceFileCorruptionHandler { error ->
             Logger.w(TAG, "${file.name} could not be read, so it starts again empty", error)
             emptyPreferences()
         },
-        produceFile = { file.absolutePath.toPath() },
     ),
 )
 
