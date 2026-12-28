@@ -141,6 +141,7 @@ class LogScrubber(known: Collection<String> = emptyList()) {
         var out = if (clean.length > MAX_LINE) clean.substring(0, MAX_LINE) + CUT else clean
         for (name in names) out = name.replace(out, NAME)
         out = EMAIL.replace(out, "[email]")
+        out = withoutAddresses(out)
         out = PATH_FILE.replace(out) { "${it.groupValues[1]}[file]" }
         out = BARE_FILE.replace(out, "[file]")
         out = PHONE.replace(out, "[phone]")
@@ -157,6 +158,19 @@ class LogScrubber(known: Collection<String> = emptyList()) {
         const val MAX_LINE = 2_000
 
         private const val CUT = " [cut]"
+
+        private val IPV4 = Regex("""(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?!\.?\d)""")
+
+        private const val HEX = "[0-9a-fA-F]{1,4}"
+
+        // Eight groups, or fewer around "::". A time has three groups and a C++ name is not hex.
+        private val IPV6 = Regex(
+            """(?<![\w:])(?:(?:$HEX:){7}$HEX|(?:$HEX(?::$HEX){0,6})?::(?:$HEX(?::$HEX){0,6})?)(?![\w:])""",
+        )
+
+        /** Internet addresses taken out, the viewer's own among them. */
+        fun withoutAddresses(line: String): String =
+            IPV6.replace(IPV4.replace(line, "[address]")) { if (it.value == "::") it.value else "[address]" }
 
         private const val NAME = "[name]"
 

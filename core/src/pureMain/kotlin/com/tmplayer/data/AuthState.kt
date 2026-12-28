@@ -1,10 +1,12 @@
 package com.tmplayer.data
 
 import com.tmplayer.i18n.L
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 /**
@@ -317,6 +319,25 @@ object AuthStall {
 
     suspend fun watch(auth: Flow<AuthState>, stalled: MutableStateFlow<Boolean>, timeoutMs: Long) =
         watchWaiting(auth.map { it is AuthState.Connecting }, stalled, timeoutMs)
+
+    /**
+     * Runs [action] when [stuck] turns true and again every [everyMs] after it ends, until [stuck]
+     * turns false. A round that fails goes to [onError] and the next one still comes.
+     */
+    suspend fun repeatWhile(stuck: Flow<Boolean>, everyMs: Long, onError: (Exception) -> Unit = {}, action: suspend () -> Unit) {
+        stuck.distinctUntilChanged().collectLatest { held ->
+            while (held) {
+                try {
+                    action()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    onError(e)
+                }
+                delay(everyMs)
+            }
+        }
+    }
 
     /**
      * The same count over anything that says whether the sign in is held up

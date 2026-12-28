@@ -62,9 +62,16 @@ class SessionCheckTest {
     }
 
     @Test
-    fun `telegram answering a session with no line gets a new client, once`() {
+    fun `telegram answering a session with no line gets a new client once, then reopened connections`() {
         assertEquals(LineAction.FreshClient, SessionCheck.afterProbe(signedIn = true, foreground = true, proxyOn = false, evidence = dcAnswers))
-        assertEquals(LineAction.Wait, SessionCheck.afterProbe(true, true, false, dcAnswers.copy(freshClientTried = true)))
+        assertEquals(LineAction.Reopen, SessionCheck.afterProbe(true, true, false, dcAnswers.copy(freshClientTried = true)))
+        // The same guards as for a new client.
+        val tried = dcAnswers.copy(freshClientTried = true)
+        assertEquals(LineAction.Wait, SessionCheck.afterProbe(signedIn = false, foreground = true, proxyOn = false, evidence = tried))
+        assertEquals(LineAction.Wait, SessionCheck.afterProbe(true, foreground = false, proxyOn = false, evidence = tried))
+        assertEquals(LineAction.Wait, SessionCheck.afterProbe(true, true, proxyOn = true, evidence = tried))
+        assertEquals(LineAction.Wait, SessionCheck.afterProbe(true, true, false, tried.copy(bytesFlowing = true)))
+        assertEquals(LineAction.Wait, SessionCheck.afterProbe(true, true, false, tried.copy(telegram = false)))
     }
 
     @Test

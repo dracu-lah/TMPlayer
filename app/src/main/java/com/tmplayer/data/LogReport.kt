@@ -120,7 +120,7 @@ object LogReport {
         }.apply { isDaemon = true; start() }
         return try {
             reader.join(LOGCAT_DEADLINE_MS)
-            lines.toList().takeLast(LogExport.MAX_LINES)
+            TdlibWarnings.inLogcat(lines.toList()).takeLast(LogExport.MAX_LINES)
         } finally {
             process.destroy()
         }

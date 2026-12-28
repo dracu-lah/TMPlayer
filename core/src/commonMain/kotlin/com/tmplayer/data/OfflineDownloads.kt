@@ -775,6 +775,9 @@ object OfflineDownloads {
         // A tick that arrives after the viewer pressed pause must not put the row back to running,
         // and must not report a speed for something that has stopped.
         if (previous.stage != Stage.Running) return@update map
+        // A download that grows proves the line on every platform: no reconnect under it (BG-1d).
+        // Not on a row's first reading, whose earlier figure was not measured by this run.
+        if (previous.sampledAtMs > 0 && downloadedBytes > previous.downloadedBytes) StreamPulse.note(nowMs, Accounts.stamp)
         val elapsedMs = nowMs - previous.sampledAtMs
         val ready = previous.sampledAtMs > 0 && elapsedMs >= MIN_SAMPLE_MS
         // A clock that went back gives a negative gap: start over from this reading.
