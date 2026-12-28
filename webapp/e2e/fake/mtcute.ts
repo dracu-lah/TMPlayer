@@ -6,7 +6,7 @@
 // `password` (signed out, the QR code is taken at once and the account asks its two-step password),
 // `huge` (a very large account for e2e/scale.spec.ts, described below the dialogs),
 // `forums` (three forum chats with topics, for e2e/search-topics.spec.ts, described below the dialogs),
-// `strictsearch` (a chat's own search keeps only the videos whose file name has the words, so a search in the added chats can find nothing: e2e/empty-states.spec.ts),
+// `strictsearch` (named by e2e/empty-states.spec.ts, whose search in the added chats finds nothing; every chat's search keeps only what has the words),
 // `tagged` (/chat/-1013, in no list: videos found by their captions and by the captions of album pictures, for e2e/search-captions.spec.ts;
 // `taggedslow` answers a search for `lanterns` after 2.5 s),
 // `versions` (episode 1 of Test Shows in 1080p and 720p, for e2e/episode-versions.spec.ts),
@@ -689,12 +689,12 @@ export class TelegramClient {
             const next = from + p.limit < places.length ? from + p.limit : undefined
             return Object.assign(places.slice(from, from + p.limit).map((k) => hugeMsg(chat, k)), { total: places.length, next })
         }
-        // `strictsearch`: a chat's own search keeps only the videos whose file name has the words (as Telegram's does), so a search can find nothing in the added chats.
-        // Caption Room (`tagged`) is searched by its captions as well, as Telegram searches.
-        const words = flags.has('strictsearch') || p.chatId === tagged.id ? (p.query ?? '').toLowerCase() : ''
-        if (flags.has('taggedslow') && words.includes('lanterns')) await delay(2500)
+        // A chat's own search answers only what has every word, in the file name or the caption, as Telegram's does: the
+        // page lists whatever comes back for the words as typed, so an answer to any words would be shown.
+        const words = fold(p.query ?? '').split(/\s+/).filter(Boolean)
+        if (flags.has('taggedslow') && words.some((w) => w.includes('lanterns'))) await delay(2500)
         const all = (messages.get(p.chatId) ?? [])
-            .filter((m) => filterOf(m) === p.filter!._ && (!p.threadId || m.topic === p.threadId) && (!words || `${m.media.fileName ?? ''} ${m.text}`.toLowerCase().includes(words)))
+            .filter((m) => filterOf(m) === p.filter!._ && (!p.threadId || m.topic === p.threadId) && words.every((w) => fold(`${m.media.fileName ?? ''} ${m.text}`).includes(w)))
             .sort((a, b) => b.id - a.id)
         const from = p.offset ?? 0
         const page = Object.assign(all.slice(from, from + p.limit), { total: all.length, next: from + p.limit < all.length ? from + p.limit : undefined })

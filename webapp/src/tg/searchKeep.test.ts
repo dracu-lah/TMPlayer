@@ -10,6 +10,16 @@ test('ranked tiles lead, the other finds of the typed words follow, strays are l
     assert.deepEqual(keptOrder([], 2, () => false), [])
 })
 
+test('hits none of which fits the words are all listed for the typed words, and none for another spelling', () => {
+    // Telegram answered, the ranking placed nothing: the typed words are trusted, another spelling's finds are not.
+    const tiles = trustedIds([msg(1), msg(2)], [], [])
+    const trusted = new Set(tiles)
+    assert.deepEqual(keptOrder([], 2, (i) => trusted.has(tiles[i])), [0, 1])
+    assert.deepEqual(keptOrder([], 2, () => false), [])
+    // Telegram answered nothing: nothing to trust, so the page can say so.
+    assert.deepEqual(trustedIds([], [], []), [])
+})
+
 test('a video Telegram found by a tag line is trusted though its kept text lacks the words', () => {
     assert.deepEqual(trustedIds([msg(1), msg(2)], [], []), ['-100:1', '-100:2'])
 })
