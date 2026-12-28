@@ -1,7 +1,7 @@
 // Download mirror path matching and paginated /total aggregation. Run with `pnpm test` (Node 22.6+, no install).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { PATH, githubDownloads } from '../src/index.ts'
+import { HitCounter, PATH, countOrLast, githubDownloads } from '../src/index.ts'
 
 test('PATH accepts standard releases, apple-v releases and .ipa assets', () => {
   const valid = [
@@ -85,4 +85,25 @@ test('githubDownloads returns null if a subsequent page fails', async () => {
 
   const total = await githubDownloads(fetcher)
   assert.equal(total, null)
+})
+
+function fakeCounter() {
+  const kept = new Map<string, unknown>()
+  const storage = { get: async (k: string) => kept.get(k), put: async (k: string, v: unknown) => void kept.set(k, v) }
+  const object = new HitCounter({ storage } as unknown as DurableObjectState)
+  return { fetch: (url: string, init?: RequestInit) => object.fetch(new Request(url, init)) }
+}
+
+test('the last good GitHub count is used when GitHub does not answer', async () => {
+  const counter = fakeCounter()
+  assert.deepEqual(await countOrLast(counter, 40_000), { count: 40_000, ttl: 900 })
+  assert.deepEqual(await countOrLast(counter, null), { count: 40_000, ttl: 300 })
+})
+
+test('with no count kept yet there is no answer, and hits are counted apart', async () => {
+  const counter = fakeCounter()
+  await counter.fetch('https://counter/hit')
+  assert.equal(await countOrLast(counter, null), null)
+  await countOrLast(counter, 7)
+  assert.equal(await (await counter.fetch('https://counter/get')).text(), '1')
 })
