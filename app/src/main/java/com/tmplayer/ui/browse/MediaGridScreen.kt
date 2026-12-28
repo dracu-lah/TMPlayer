@@ -1595,7 +1595,8 @@ fun MediaGridScreen(
             // ([com.tmplayer.data.VideoFaceting.mayAutoLoad]), never a whole chat of thousands.
             // And never more than a few loads while the viewer has not moved the grid
             // ([com.tmplayer.data.VideoFaceting.mayLoadIdle]): past them the foot offers Keep looking.
-            LaunchedEffect(gridState, list.items.size, columns, feed) {
+            // And on a load ending: a page that added nothing changes none of the other keys.
+            LaunchedEffect(gridState, list.items.size, columns, feed, list.loadingMore) {
                 snapshotFlow { nearEnd }.collect { near ->
                     if (!near) return@collect
                     val filtering = filterLabel != null
@@ -1607,6 +1608,8 @@ fun MediaGridScreen(
                     }
                     if (!com.tmplayer.data.VideoFaceting.mayLoadIdle(idleLoads)) return@collect
                     if (list.loadingMore || list.endReached) return@collect
+                    // A failed page waits for Try again, or for the viewer to move the grid.
+                    if (list.moreFailed && idleLoads > 0) return@collect
                     idleLoads++
                     if (filtering && shelf.size < columns * 3) autoPages++
                     viewModel.loadMore()

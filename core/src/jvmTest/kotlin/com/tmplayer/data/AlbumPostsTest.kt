@@ -194,10 +194,11 @@ class AlbumPostsTest {
     }
 
     @Test
-    fun aPhotoHitWithNoCaptionAddsNoVideo() = runBlocking {
+    fun aFoundPictureWithNoKeptCaptionBringsItsCaptionlessVideos() = runBlocking {
+        // Telegram found the picture by a line that is not kept (tags alone).
         val p = photo(10, 7, caption = "")
         val reader = Reader(mapOf(7L to window(7, p, video(11, 7, name = "video.mp4"))))
-        assertEquals(emptyList(), AlbumPosts.enrich(emptyList(), listOf(p), reader))
+        assertEquals(listOf(11L), AlbumPosts.enrich(emptyList(), listOf(p), reader).map { it.messageId })
     }
 
     @Test

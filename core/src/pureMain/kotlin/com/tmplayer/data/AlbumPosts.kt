@@ -341,7 +341,7 @@ object AlbumPosts {
             // The photo was found by its caption: its videos are the answer, those that took it.
             val answer = window.items.filter {
                 it.albumId == key.second && it.chatId == key.first && (it.chatId to it.messageId) !in have &&
-                    hit.caption.isNotBlank() && it.caption == hit.caption
+                    it.caption == hit.caption
             }.take(MAX_MEMBERS)
             for (member in answer) if (have.add(member.chatId to member.messageId)) extra += member
         }

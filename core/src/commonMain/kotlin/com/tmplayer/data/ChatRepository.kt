@@ -227,7 +227,7 @@ class ChatRepository(private val td: TdlClient) {
             // beside a query, and never failing the page: a photo search that fails is asked again.
             val photos = async {
                 if (query.isBlank() || cursors.photoDone) null
-                else attempt { search(chatId, cursors.photo, SearchMessagesFilterPhoto(), query, chatProtected, pageSize, topicId) }
+                else attempt { search(chatId, cursors.photo, SearchMessagesFilterPhoto(), query, chatProtected, AlbumPosts.ALBUMS_PER_PAGE, topicId) }
             }
             val attempts = listOf(videos.await(), documents.await(), animations.await())
             // One of the three failing is not the page failing: whatever the others found is still
@@ -238,7 +238,9 @@ class ChatRepository(private val td: TdlClient) {
             val results = attempts.map { it?.getOrNull() }
             val documentResult = results[1]
 
-            val photoResult = photos.await()?.getOrNull()
+            val photoAttempt = photos.await()
+            if (asked.isEmpty() && photoAttempt?.isFailure == true) throw photoAttempt.exceptionOrNull()!!
+            val photoResult = photoAttempt?.getOrNull()
             val settled = PageHorizon.settle(
                 lanes,
                 ask,
@@ -287,6 +289,7 @@ class ChatRepository(private val td: TdlClient) {
     ): MediaPage = withContext(Dispatchers.IO) {
         ChatTimeline.page(chatId, cursors, topicId, olderGroupCalls) { chat, from ->
             mediaPage(chat, from, query, pageSize, topicId)
+                .let { if (query.isBlank() || it.cursors.photoDone) it else it.copy(endReached = false) }
         }
     }
 
@@ -697,18 +700,16 @@ class ChatRepository(private val td: TdlClient) {
             val documents = ask(SearchMessagesFilterDocument(), cursor.documentOffset, cursor.documentDone)
             // A photo whose caption names the title leads to its album's videos ([AlbumPosts]). Beside a
             // query only, and a failure of this one search is not the page failing.
+            // No more photos than albums read a page, so no hit is passed over.
             val photos = if (query.isBlank() || cursor.photoDone) null else async {
-                try {
-                    td.searchMessages(list, query, cursor.photoOffset, limit, SearchMessagesFilterPhoto(), chatType, 0, 0).value()
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    null
-                }
+                attempt { td.searchMessages(list, query, cursor.photoOffset, AlbumPosts.ALBUMS_PER_PAGE, SearchMessagesFilterPhoto(), chatType, 0, 0).value() }
             }
             val videoFound = videos?.await()
             val documentFound = documents?.await()
-            val photoFound = photos?.await()
+            val photoAttempt = photos?.await()
+            // With the photo search the only one left, its failure is the page's: Try again, no empty loop.
+            if (videos == null && documents == null) photoAttempt?.exceptionOrNull()?.let { throw it }
+            val photoFound = photoAttempt?.getOrNull()
             // The viewer's own chats only (HX62): the added chats met with the kids lock. Only the
             // one-off "Search my other chats" ([everyChat]) reads the kids lock alone.
             val allowed = if (everyChat) ChatGate.awaitReady() else ChatGate.awaitBrowsing()
@@ -730,6 +731,8 @@ class ChatRepository(private val td: TdlClient) {
             }
             fun finished(found: dev.g000sha256.tdl.dto.FoundMessages?, was: Boolean) =
                 was || found == null || found.messages.isEmpty() || found.nextOffset.isEmpty()
+            // A photo search that failed keeps its offset and is asked again.
+            val photoDone = photoAttempt?.isFailure != true && finished(photoFound, cursor.photoDone)
             AllChatsPage(
                 items = items.sortedWith(compareByDescending<MediaItem> { it.date }.thenByDescending { it.messageId }),
                 cursor = AllChatsCursor(
@@ -738,7 +741,8 @@ class ChatRepository(private val td: TdlClient) {
                     videoDone = finished(videoFound, cursor.videoDone),
                     documentDone = finished(documentFound, cursor.documentDone),
                     photoOffset = photoFound?.nextOffset ?: cursor.photoOffset,
-                    photoDone = finished(photoFound, cursor.photoDone),
+                    photoDone = photoDone,
+                    photoOpen = !photoDone,
                 ),
                 chats = briefs,
             )

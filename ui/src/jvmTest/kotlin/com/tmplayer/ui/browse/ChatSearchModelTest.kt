@@ -99,6 +99,85 @@ class ChatSearchModelTest {
 
     private fun TestScope.at() = testScheduler.currentTime
 
+    /**
+     * A chat whose Telegram answers the pages [answers] in turn, the last one ending it: what it finds
+     * it found by words the videos' kept text does not hold. A null answer is a request that failed.
+     */
+    private inner class Scripted(vararg answers: List<MediaItem>?) : ChatSearchSource {
+        val left = ArrayDeque(answers.toList())
+
+        override suspend fun search(query: String, cursors: MediaCursors, limit: Int): MediaPage {
+            val page = left.removeFirst() ?: throw java.io.IOException("photo search refused")
+            val done = left.isEmpty()
+            return MediaPage(page, cursors.copy(videoDone = done, documentDone = done, animationDone = done), done)
+        }
+
+        override suspend fun history(fromMessageId: Long, limit: Int, onlyLocal: Boolean) = ChatHistoryPage(emptyList(), 0, 0L)
+
+        override suspend fun online() = true
+    }
+
+    private fun searched(source: ChatSearchSource): MediaListViewModel {
+        PageQueries.cache.put(QueryKey.ChatMedia(chatId), ChatGrid(items = emptyList(), cursors = MediaCursors(), endReached = false))
+        return MediaListViewModel(chatId, minSizeBytes = 0, maxSizeBytes = Long.MAX_VALUE, searchSource = { _, _ -> source }, knownVideos = { emptyList() }).also { opened += it }
+    }
+
+    private fun MediaListViewModel.content() = (state.value as UiState.Content).value
+
+    @Test
+    fun `a page that adds nothing keeps the search going to the next`() = runTest(dispatcher, timeout = 1.minutes) {
+        val model = searched(Scripted(listOf(video(1, "a.mkv")), emptyList(), listOf(video(2, "b.mkv"))))
+        runCurrent()
+        model.search("#harbour")
+        advanceUntilIdle()
+        model.loadMore()
+        advanceUntilIdle()
+        assertEquals(listOf("a.mkv"), model.names())
+        assertTrue(!model.content().endReached && !model.content().loadingMore)
+        model.loadMore()
+        advanceUntilIdle()
+        assertEquals(listOf("a.mkv", "b.mkv"), model.names())
+        assertTrue(model.content().endReached)
+    }
+
+    @Test
+    fun `a last page that failed shows Try again, which reads it`() = runTest(dispatcher, timeout = 1.minutes) {
+        val source = Scripted(listOf(video(1, "a.mkv")), null, listOf(video(2, "b.mkv")))
+        val model = searched(source)
+        runCurrent()
+        model.search("#harbour")
+        advanceUntilIdle()
+        model.loadMore()
+        advanceUntilIdle()
+        assertTrue(model.content().moreFailed)
+        model.loadMore()
+        advanceUntilIdle()
+        assertEquals("a failed page is not asked again by scrolling", 1, source.left.size)
+        model.retryMore()
+        advanceUntilIdle()
+        assertEquals(listOf("a.mkv", "b.mkv"), model.names())
+        assertTrue(model.content().endReached && !model.content().moreFailed)
+    }
+
+    @Test
+    fun `a stray find of another spelling is still dropped`() = runTest(dispatcher, timeout = 1.minutes) {
+        // The words as typed find nothing and end; the dotted spelling answers with something else.
+        val model = searched(object : ChatSearchSource {
+            override suspend fun search(query: String, cursors: MediaCursors, limit: Int): MediaPage {
+                val found = if (query == "night train") emptyList() else listOf(video(1, "Harbour.Days.mkv"))
+                return MediaPage(found, cursors.copy(videoDone = true, documentDone = true, animationDone = true), true)
+            }
+
+            override suspend fun history(fromMessageId: Long, limit: Int, onlyLocal: Boolean) = ChatHistoryPage(emptyList(), 0, 0L)
+
+            override suspend fun online() = true
+        })
+        runCurrent()
+        model.search("night train")
+        advanceUntilIdle()
+        assertEquals(emptyList<String>(), model.names())
+    }
+
     @Test
     fun `the bug, a dotted name past the loaded pages is found by the chat's search`() = runTest(dispatcher, timeout = 1.minutes) {
         val chat = Chat(mapOf(200 to dotted))

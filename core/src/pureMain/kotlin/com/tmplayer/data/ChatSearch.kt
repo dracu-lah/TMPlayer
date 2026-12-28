@@ -143,6 +143,9 @@ object ChatSearch {
     /** Telegram's answer ranked against what was typed, dropping what does not answer it at all. */
     fun rank(items: List<MediaItem>, raw: String): List<MediaItem> = Fuzzy.rankVideos(items, raw)
 
+    /** What Telegram answered the words as typed: all of it, those that say the words in what is kept of them first. */
+    fun answered(items: List<MediaItem>, raw: String): List<MediaItem> = merge(rank(items, raw), items)
+
     /**
      * Pages of several spellings as one answer: each message once, ranked against what was typed,
      * and among equally good matches the newest first, so which spelling found a file (the words or
@@ -370,8 +373,10 @@ class ChatSearchRun(
     private suspend fun askTelegram(): List<MediaItem>? {
         val spellings = ChatSearch.spellings(query)
         for ((index, word) in spellings.withIndex()) {
-            val page = ask(word, MediaCursors()) ?: return null
-            val found = ChatSearch.rank(page.items, query)
+            var page = ask(word, MediaCursors()) ?: return null
+            var read = 1
+            while (index == 0 && page.items.isEmpty() && !page.endReached && read++ < ChatSearch.RELEASE_PAGES) page = ask(word, page.cursors) ?: return null
+            val found = if (index == 0) ChatSearch.answered(page.items, query) else ChatSearch.rank(page.items, query)
             if (found.isEmpty()) continue
             spelling = word
             cursors = page.cursors
@@ -396,7 +401,7 @@ class ChatSearchRun(
             }
             // Ranked together, not the spellings' finds after the words' (HX96 review): the large
             // release-named files answer only a spelling, and were always listed last.
-            return if (more === page.items) found else ChatSearch.rankTogether(more, query)
+            return if (more === page.items) found else ChatSearch.merge(ChatSearch.rankTogether(more, query), found)
         }
         return emptyList()
     }
@@ -407,7 +412,7 @@ class ChatSearchRun(
         val page = ask(spelling, cursors) ?: return answer().copy(failed = lastFailure ?: IllegalStateException("search failed"))
         cursors = page.cursors
         serverDone = page.endReached
-        items = ChatSearch.merge(items, ChatSearch.rank(page.items, query))
+        items = ChatSearch.merge(items, if (spelling == query) ChatSearch.answered(page.items, query) else ChatSearch.rank(page.items, query))
         return answer()
     }
 
