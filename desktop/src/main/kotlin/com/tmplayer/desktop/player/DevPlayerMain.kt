@@ -177,16 +177,19 @@ fun main(argv: Array<String>) {
                 window.onRenderApiChanged {
                     // Before the restart, and once for a loss that walks through several renderers.
                     val now = engine?.state?.value
-                    if (!said && now != null) println("dev: before position=${now.positionMs} playing=${now.playing || now.brokeWhilePlaying} opened=${now.opened}")
+                    val first = !said
+                    if (first && now != null) println("dev: before position=${now.positionMs} playing=${now.playing || now.brokeWhilePlaying} opened=${now.opened}")
                     said = true
                     javax.swing.SwingUtilities.invokeLater {
                         said = false
                         com.tmplayer.desktop.os.RenderCheck.apply(window) { println("dev: $it") }
                         com.tmplayer.desktop.os.RendererChanges.note()
                         // How the video stands once it is back, for scripts/check-device-loss.py.
-                        javax.swing.Timer(HELD_AFTER_MS) { _ ->
-                            engine?.state?.value?.let { println("dev: held position=${it.positionMs} playing=${it.playing}") }
-                        }.apply { isRepeats = false }.start()
+                        if (first) {
+                            javax.swing.Timer(HELD_AFTER_MS) { _ ->
+                                engine?.state?.value?.let { println("dev: held position=${it.positionMs} playing=${it.playing}") }
+                            }.apply { isRepeats = false }.start()
+                        }
                     }
                 }
             }
