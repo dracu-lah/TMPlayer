@@ -106,6 +106,19 @@ class FastModeSettingTest {
     }
 
     @Test
+    fun `a slow verdict counts from the next start, and Automatic again forgets the figures`() = runBlocking {
+        val slow = FrameVerdict.encode(FrameVerdict.Figures(version = "1", verdict = FrameVerdict.Verdict.Slow))
+        val settings = store().apply { setFrameFigures(slow) }
+        assertEquals(FastVerdict(false, FastReason.None), settings.fastMode(strong).first())
+        settings.applyFrameVerdict()
+        assertEquals(FastVerdict(true, FastReason.SlowFrames), settings.fastMode(strong).first())
+        settings.setFastChoice(FastChoice.Automatic)
+        settings.applyFrameVerdict()
+        assertEquals(null, settings.frameFigures.first())
+        assertEquals(FastVerdict(false, FastReason.None), settings.fastMode(strong).first())
+    }
+
+    @Test
     fun `it is the device's - kept on sign out, account switch and an Appearance reset`() = runBlocking {
         val settings = store().apply {
             setFastChoice(FastChoice.Off)

@@ -96,7 +96,8 @@ object FrameVerdict {
         }
 
         /** Whether the frame watch has anything left to learn. */
-        val done: Boolean get() = verdict != Verdict.Measuring && screens.isNotEmpty() && windows.size >= LAST_WINDOWS
+        // With Fast mode on there is never a verdict: its windows are for the logs, and then it is enough.
+        val done: Boolean get() = (fast || verdict != Verdict.Measuring) && windows.size >= LAST_WINDOWS
     }
 
     /**

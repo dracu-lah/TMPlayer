@@ -110,4 +110,28 @@ class FastModeShots {
         FormFactor.override(true)
         shot("tv.png")
     }
+
+    private fun emptyHome(name: String) {
+        rule.setContent {
+            TMPlayerTheme {
+                Column(Modifier.fillMaxSize().background(Tone.background)) {
+                    FirstVideoEmpty(onOpen = {}, above = { FastModeCard(onKeep = {}, onTurnOff = {}, start = 0.dp, end = 0.dp) })
+                }
+            }
+        }
+        rule.waitForIdle()
+        val out = File("../design/fast-mode-2026-12-28").apply { mkdirs() }
+        File(out, name).outputStream().use { rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-port-night-xhdpi")
+    fun `phone, empty Home`() = emptyHome("phone-empty-home.png")
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `television, empty Home`() {
+        FormFactor.override(true)
+        emptyHome("tv-empty-home.png")
+    }
 }

@@ -227,7 +227,10 @@ class App : Application() {
             val store = SettingsStore(this@App)
             // First, so the first frame finds the interface size without reading the file itself.
             launch { val _ = runCatchingCancellable { com.tmplayer.ui.theme.primeUiScale(store.uiScale.first()) } }
+            // Last run's measured verdict, before the mode is read.
+            val measured = launch { val _ = runCatchingCancellable { store.applyFrameVerdict() } }
             launch {
+                measured.join()
                 kotlinx.coroutines.flow.combine(store.lighterPictures, store.fastMode(facts)) { lighter, fast -> lighter to fast.on }
                     .collect { (lighter, fast) ->
                         com.tmplayer.ui.theme.Motion.lowEnd = fast
@@ -237,7 +240,12 @@ class App : Application() {
             // 18+ videos: the profile's blur setting and Telegram's own option, read for every card (LG7).
             launch { com.tmplayer.ui.components.SensitiveGate.follow(store) }
             launch { store.effects.collect { com.tmplayer.ui.theme.Motion.level = it } }
-            if (!safe) launch { com.tmplayer.ui.theme.followFastNotice(store, facts) }
+            if (!safe) {
+                launch {
+                    measured.join()
+                    com.tmplayer.ui.theme.followFastNotice(store, facts)
+                }
+            }
             // No glass under high contrast, the app's switch or the system's.
             launch {
                 kotlinx.coroutines.flow.combine(store.highContrast, com.tmplayer.ui.theme.systemHighContrast(this@App)) { app, system -> app || system }
@@ -245,6 +253,10 @@ class App : Application() {
             }
             // "Vibrate on tap" covers the app's toggles as well as the player's.
             launch { store.touchPrefs.collect { com.tmplayer.ui.components.Micro.haptics = it.haptics } }
+        }
+        // Measures how the app really draws, for Fast mode under Automatic and for Send logs.
+        if (!safe && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            FrameWatch.install(this, facts, SettingsStore(this), backgroundScope)
         }
         // The setup's pictures are this app's drawables, which the shared :ui code cannot name.
         SetupImages.drawable = ::setupDrawable

@@ -137,6 +137,8 @@ private val DEVICE_LIGHT = booleanPreferencesKey("device_light")
 private val FAST_MODE = stringPreferencesKey("fast_mode")
 private val FAST_SLOW = booleanPreferencesKey("fast_mode_slow")
 /** The stored "full" of "Animations and effects" came with a backup: nobody pressed it on this device. */
+/** The frame watch's figures, as [FrameVerdict.encode] writes them. */
+private val FAST_FRAMES = stringPreferencesKey("fast_mode_frames")
 private val CARRIED_KEY = booleanPreferencesKey("effects_carried")
 // 18+ media shown without blur (LG6): per profile, off on every build.
 private val SHOW_SENSITIVE = booleanPreferencesKey("show_sensitive")
@@ -1379,6 +1381,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 .mapNotNull { key -> prefs[key]?.let { Pair(key, it) } }
             val effects = prefs[EFFECTS]
             val fastMode = prefs[FAST_MODE]
+            val frames = prefs[FAST_FRAMES]
             val keptMobileData = prefs[MOBILE_DATA]
             val closedCards = prefs[DISMISSED_CARDS]
             val customAccent = prefs[ACCENT_CUSTOM]
@@ -1417,6 +1420,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             for ((key, value) in device) prefs[key] = value
             effects?.let { prefs[EFFECTS] = it }
             fastMode?.let { prefs[FAST_MODE] = it }
+            frames?.let { prefs[FAST_FRAMES] = it }
             keptMobileData?.let { prefs[MOBILE_DATA] = it }
             closedCards?.let { prefs[DISMISSED_CARDS] = it }
             for ((key, value) in support) prefs[key] = value
@@ -1916,13 +1920,30 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     suspend fun setFastChoice(value: FastChoice) {
         prefs.edit {
             it[FAST_MODE] = value.stored
-            if (value == FastChoice.Automatic) it.remove(FAST_SLOW)
+            if (value == FastChoice.Automatic) {
+                it.remove(FAST_SLOW)
+                it.remove(FAST_FRAMES)
+            }
         }
     }
 
     /** The measured verdict: slow. Kept until [setFastChoice] picks Automatic again. */
     suspend fun setFastSlow() {
         prefs.edit { it[FAST_SLOW] = true }
+    }
+
+    val frameFigures: Flow<String?> = read { it[FAST_FRAMES] }
+
+    suspend fun setFrameFigures(value: String) {
+        prefs.edit { it[FAST_FRAMES] = value }
+    }
+
+    /**
+     * For the app's start, before the mode is read: a slow verdict the frame watch reached takes
+     * effect here, never under the viewer.
+     */
+    suspend fun applyFrameVerdict() {
+        if (FrameVerdict.decode(frameFigures.first()).verdict == FrameVerdict.Verdict.Slow) setFastSlow()
     }
 
     /**
