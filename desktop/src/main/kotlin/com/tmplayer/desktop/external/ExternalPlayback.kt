@@ -231,8 +231,7 @@ class ExternalPlayback(private val deps: ExternalDeps, private val scope: Corout
             val target = file?.absolutePath ?: run {
                 val source = StreamBytesCastSource.of(data) ?: throw java.io.IOException(L.playerOpenFailed)
                 val name = StreamBytesCastSource.nameOf(data)
-                stream = LoopbackStream.start(streaming = source, downloaded = null, mime = mimeOf(name), name = name)
-                stream!!.url
+                LoopbackStream.start(streaming = source, downloaded = null, mime = mimeOf(name), name = name).also { stream = it }.url
             }
             media.notice?.let(deps.notice)
             val startMs = press.atMs ?: if (press.fromStart) 0L else runCatchingCancellable { deps.resumeAt(press.item) }.getOrDefault(0L)
