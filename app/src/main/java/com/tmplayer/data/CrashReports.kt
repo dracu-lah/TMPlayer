@@ -233,11 +233,12 @@ object CrashReports {
     fun watch(context: Context) {
         // For [logLines], in a build with no reporting too. One field: nothing is read here.
         app = context.applicationContext
+        // Read only when asked: a sign out and [logLines] need it in every build.
+        answers = ExitAnswers(File(context.filesDir, "crash/exits.properties"))
         if (!available) return
         val startedAt = SystemClock.elapsedRealtime()
         val file = File(context.filesDir, "crash/pending.json")
         this.file = file
-        answers = ExitAnswers(File(context.filesDir, "crash/exits.properties"))
         limits = CrashLimits(File(context.filesDir, "crash/limits.json"))
         stutterReporter = StutterReporter(
             { enabledNow && started },
@@ -283,21 +284,38 @@ object CrashReports {
     /** A crash the viewer has answered, kept beside [pending]'s file for their own Send logs. */
     private fun kept(waiting: File) = File(waiting.parentFile, "last.json")
 
-    /** The answer is given: the record is not asked about or sent again, only logged. */
-    private fun answered() {
+    /** Sent: the record is not asked about or sent again, only logged for [CrashExits.KEPT_MILLIS]. */
+    internal fun keepSent() {
         val waiting = file ?: return
         if (!waiting.renameTo(kept(waiting))) waiting.delete()
     }
 
     private fun loggable(): CrashRecord? {
         val waiting = file ?: return null
-        return CrashRecord.read(waiting)
-            ?: CrashRecord.read(kept(waiting))?.takeIf { System.currentTimeMillis() - it.time <= CrashExits.KEPT_MILLIS }
+        CrashRecord.read(waiting)?.let { return it }
+        val sent = CrashRecord.read(kept(waiting)) ?: return null
+        if (System.currentTimeMillis() - sent.time <= CrashExits.KEPT_MILLIS) return sent
+        kept(waiting).delete()
+        return null
+    }
+
+    /**
+     * A sign out: the crash records go, and no exit from before it reaches a log the viewer sends.
+     */
+    fun forgetForSignOut(context: Context) {
+        discardPending()
+        val waiting = file ?: File(context.filesDir, "crash/pending.json")
+        waiting.delete()
+        kept(waiting).delete()
+        val said = answers ?: ExitAnswers(File(context.filesDir, "crash/exits.properties"))
+        said.markSignedOut(System.currentTimeMillis())
     }
 
     /** For tests: where [logLines] and the question look, as [watch] sets it. */
-    internal fun useFiles(filesDir: File?) {
+    internal fun useFiles(filesDir: File?, context: Context? = null) {
         file = filesDir?.let { File(it, "crash/pending.json") }
+        answers = filesDir?.let { ExitAnswers(File(it, "crash/exits.properties")) }
+        app = context
     }
 
     /**
@@ -308,7 +326,7 @@ object CrashReports {
     fun logLines(): List<String> = buildList {
         if (SafeMode.active) add("Safe mode: on, the last two runs crashed soon after opening")
         loggable()?.let { addAll(it.describe()) }
-        app?.let { context -> addAll(runCatching { CrashExits.freezeLines(context, System.currentTimeMillis()) }.getOrDefault(emptyList())) }
+        app?.let { context -> addAll(runCatching { CrashExits.freezeLines(context, System.currentTimeMillis(), answers?.hiddenFromLogs ?: Long.MIN_VALUE) }.getOrDefault(emptyList())) }
     }
 
     /** The daily limit of "could not keep up" reports. Set by [watch]. */
@@ -441,7 +459,7 @@ object CrashReports {
         _pending.value = null
         val file = file ?: return
         val record = CrashRecord.read(file)
-        answered()
+        keepSent()
         if (record == null || !available) return
         val wasStarted = started
         if (!wasStarted) init(context, full = false, exit = null)
@@ -495,7 +513,7 @@ object CrashReports {
         _pending.value = null
         pendingExit?.let { answers?.markDeclined(it.timestamp) }
         pendingExit = null
-        answered()
+        file?.delete()
         _holdShell.value = false
     }
 

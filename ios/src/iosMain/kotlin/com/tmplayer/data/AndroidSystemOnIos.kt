@@ -96,6 +96,9 @@ object CrashReports {
     val holdShell: StateFlow<Boolean> = _holdShell.asStateFlow()
 
     fun watch(context: Context) = Unit
+
+    @Suppress("UNUSED_PARAMETER")
+    fun forgetForSignOut(context: Context) = Unit
     fun start(context: Context, enabled: Boolean) = Unit
     fun review(context: Context, enabled: Boolean) = Unit
     fun sendPending(context: Context) = Unit

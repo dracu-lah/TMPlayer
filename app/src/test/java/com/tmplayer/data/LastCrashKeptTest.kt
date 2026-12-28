@@ -14,7 +14,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
 
-/** A crash the viewer has answered stays for their own Send logs, and goes nowhere else. */
+/** A crash the viewer sent stays for their own Send logs; one they would not send is deleted. */
 @RunWith(RobolectricTestRunner::class)
 class LastCrashKeptTest {
 
@@ -40,10 +40,10 @@ class LastCrashKeptTest {
     private fun printed() = CrashReports.logLines().any { "a.B.c" in it }
 
     @Test
-    fun `answered, it is still in the log and never asked again`() {
+    fun `sent, it is still in the log and never asked again`() {
         crash(age = day)
         assertTrue(printed())
-        CrashReports.discardPending()
+        CrashReports.keepSent()
         assertFalse(pending.exists())
         assertTrue(printed())
         CrashReports.review(ApplicationProvider.getApplicationContext(), enabled = false)
@@ -51,16 +51,26 @@ class LastCrashKeptTest {
     }
 
     @Test
-    fun `after 14 days it is gone`() {
-        crash(age = 15 * day)
+    fun `Don't send deletes it`() {
+        crash(age = day)
         CrashReports.discardPending()
+        assertFalse(pending.exists())
         assertFalse(printed())
+        assertFalse(File(folder.root, DiagnosticFiles.LAST_CRASH).exists())
+    }
+
+    @Test
+    fun `after 14 days a sent one is deleted when the log is read`() {
+        crash(age = 15 * day)
+        CrashReports.keepSent()
+        assertFalse(printed())
+        assertFalse(File(folder.root, DiagnosticFiles.LAST_CRASH).exists())
     }
 
     @Test
     fun `a newer crash still waiting is the one printed`() {
         crash(age = 2 * day)
-        CrashReports.discardPending()
+        CrashReports.keepSent()
         crash(age = day)
         assertEquals(1, CrashReports.logLines().count { it.startsWith("Last crash") })
     }
@@ -68,7 +78,7 @@ class LastCrashKeptTest {
     @Test
     fun `forgetting the account removes it`() {
         crash(age = day)
-        CrashReports.discardPending()
+        CrashReports.keepSent()
         DiagnosticFiles.forgetIn(folder.root, folder.newFolder("cache"))
         assertFalse(printed())
     }

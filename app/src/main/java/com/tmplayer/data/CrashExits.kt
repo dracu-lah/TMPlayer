@@ -40,14 +40,15 @@ internal object CrashExits {
 
     /**
      * The main thread of the newest "not responding" exit as lines for the log a viewer sends
-     * ([AnrTrace]), from Android 11. Empty when there is none, it is older than [KEPT_MILLIS], or
-     * Android kept no trace. Never for a report: only [CrashReports.logLines] calls it.
+     * ([AnrTrace]), from Android 11. Empty when there is none, it is older than [KEPT_MILLIS], it
+     * is not after [after] (turned down, or from before a sign out), or Android kept no trace.
+     * Never for a report: only [CrashReports.logLines] calls it.
      */
-    fun freezeLines(context: Context, now: Long): List<String> {
+    fun freezeLines(context: Context, now: Long, after: Long = Long.MIN_VALUE): List<String> {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return emptyList()
         val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return emptyList()
         val exit = manager.getHistoricalProcessExitReasons(context.packageName, 0, MAX_EXITS)
-            .filter { it.reason == ApplicationExitInfo.REASON_ANR && now - it.timestamp <= KEPT_MILLIS }
+            .filter { it.reason == ApplicationExitInfo.REASON_ANR && it.timestamp > after && now - it.timestamp <= KEPT_MILLIS }
             .maxByOrNull { it.timestamp } ?: return emptyList()
         val bytes = ByteArray(AnrTrace.MAX_CHARS)
         var read = 0
@@ -143,7 +144,9 @@ internal object CrashExits {
  */
 internal class ExitAnswers(private val file: File) {
 
-    private val props = Properties().apply {
+    private val props by lazy { load() }
+
+    private fun load() = Properties().apply {
         val _ = runCatching { if (file.isFile) file.inputStream().use { load(it) } }
     }
 
@@ -152,6 +155,18 @@ internal class ExitAnswers(private val file: File) {
 
     @get:Synchronized
     val declinedUpTo: Long get() = props.getProperty(DECLINED)?.toLongOrNull() ?: Long.MIN_VALUE
+
+    /** Exits up to here stay out of the logs a viewer sends: turned down, or before a sign out. */
+    @get:Synchronized
+    val hiddenFromLogs: Long
+        get() = maxOf(declinedUpTo, props.getProperty(SIGNED_OUT)?.toLongOrNull() ?: Long.MIN_VALUE)
+
+    /** A sign out at [timestamp]. Says nothing about what is asked or sent. */
+    @Synchronized
+    fun markSignedOut(timestamp: Long) {
+        props.setProperty(SIGNED_OUT, timestamp.toString())
+        save()
+    }
 
     /** Asked about, or sent: not to be offered again. */
     @Synchronized
@@ -181,5 +196,6 @@ internal class ExitAnswers(private val file: File) {
     private companion object {
         const val ASKED = "askedUpTo"
         const val DECLINED = "declinedUpTo"
+        const val SIGNED_OUT = "signedOutUpTo"
     }
 }

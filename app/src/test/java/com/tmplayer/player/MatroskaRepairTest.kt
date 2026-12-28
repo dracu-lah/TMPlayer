@@ -265,6 +265,17 @@ class MatroskaRepairTest {
     }
 
     @Test
+    fun `an index cut near its start leaves no few points to seek by`() {
+        val file = withCues(info(1_000_000))
+        // Past two of its five points.
+        val output = extract(file.bytes.copyOf(file.cuesAt + (file.bytes.size - file.cuesAt) / 2))
+        val map = output.seekMaps.single()
+        // The estimate answers with the time asked for, a partial index with its last point's.
+        assertTrue(map.isSeekable)
+        assertEquals(4_000_000L, map.getSeekPoints(4_000_000).first.timeUs)
+    }
+
+    @Test
     fun `an index past the end of the file plays what is there`() {
         val file = withCues(info(1_000_000))
         val (output, end) = extractUntilEnd(file.bytes.copyOf(file.cuesAt - 50), appChain())

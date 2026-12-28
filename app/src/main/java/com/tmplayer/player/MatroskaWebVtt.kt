@@ -94,8 +94,8 @@ class MatroskaWebVtt(
      * on the way out and then parsed into cues by [parsers] as Media3's own extractor does
      * (its `init` is final, so the parsing is added here rather than inside it).
      *
-     * An index (Cues) that Media3 jumps to and cannot read to its end is given up: what was read
-     * of it stands, and reading goes on from the byte it jumped from. Media3's loader would
+     * An index (Cues) that Media3 jumps to and cannot read to its end is given up whole, and
+     * reading goes on from the byte it jumped from. Media3's loader would
      * otherwise repeat the same read and fail the video.
      */
     internal class Reading(
@@ -166,9 +166,10 @@ class MatroskaWebVtt(
             indexFrom = -1
             if (indexAt > back) brokenIndexAt = indexAt
             indexSkipped = true
-            inner.closeIndex()
-            // Forgets the half read elements of the index.
+            // Forgets the half read index, its points too: a few of them would make a seek past the
+            // last one read everything after it. None at all leaves the seek by estimate.
             inner.seek(back, 0)
+            inner.closeIndex()
             doneJump = back
             seekPosition.position = back
             return Extractor.RESULT_SEEK
@@ -270,7 +271,7 @@ class WebVttMatroskaExtractor(flags: Int) :
     /** Set when a Cluster starts; [MatroskaWebVtt.Reading] clears it before each read. */
     internal var clusterStarted = false
 
-    /** Ends the index with the points read so far, none included. */
+    /** Ends the index with whatever points are held. */
     internal fun closeIndex() = endMasterElement(ID_CUES)
 
     override fun startMasterElement(id: Int, contentPosition: Long, contentSize: Long) {
