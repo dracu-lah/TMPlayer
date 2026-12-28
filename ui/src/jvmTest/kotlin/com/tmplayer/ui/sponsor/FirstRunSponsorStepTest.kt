@@ -81,7 +81,8 @@ class FirstRunSponsorStepTest {
         waitUntil(timeoutMillis = 30_000) { !pending() }
         assertNull(host.ask)
         assertFalse(runBlocking { store.setupCard.first() })
-        // Maybe later is the ladder's first rung.
+        // Maybe later is the ladder's first rung, written beside the end of the setup, in either order.
+        waitUntil(timeoutMillis = 30_000) { runBlocking { store.supportCountersNow() }.snoozeStep > 0 }
         assertEquals(1, runBlocking { store.supportCountersNow() }.snoozeStep)
     }
 

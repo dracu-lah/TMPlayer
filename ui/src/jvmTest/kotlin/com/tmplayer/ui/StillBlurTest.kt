@@ -7,7 +7,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -31,6 +31,9 @@ import kotlin.math.abs
 /** The blur made once ([com.tmplayer.ui.components.BlurredPicture]), and the 18+ cover that stands on it staying closed. */
 class StillBlurTest {
 
+    // The v2 rule: an effect back from a background thread goes on here, as the window does it on
+    // its own thread. The older rule resumed it on that thread, and the state it set there was at
+    // times never composed: the blur was never asked for.
     @get:Rule
     val compose = createComposeRule()
 
