@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { addWindow, choiceOf, decodeFigures, emptyFigures, encodeFigures, fastModeLines, figuresFor, judgeWindow, resolveFast, screenOf, watchDone, weakFacts, type Figures } from './fast.ts'
+import { addWindow, choiceOf, decodeFigures, emptyFigures, encodeFigures, factsOf, fastModeLines, figuresFor, judgeWindow, resolveFast, screenOf, watchDone, weakFacts, type Figures } from './fast.ts'
 
 test('facts: 2 GB or less, or two cores or less; nothing said is not weak', () => {
     for (const weak of [{ memoryGb: 0.5 }, { memoryGb: 2 }, { cores: 1 }, { cores: 2 }, { memoryGb: 8, cores: 2 }]) assert.equal(weakFacts(weak), true, JSON.stringify(weak))
@@ -90,4 +90,19 @@ test('the two lines of Send logs, in the words core writes', () => {
     f = addWindow(f, 'home', { frames: 100, late: 14, p90: 41, slow: true }, 1)
     f = addWindow(f, 'chats', { frames: 100, late: 9, p90: 33, slow: false }, 1)
     assert.equal(fastModeLines({ on: false, reason: 'none' }, 'automatic', {}, '', f)[1], 'Late frames while moving: home 14% p90 41ms (1 windows), chats 9% p90 33ms (1); version 1.2.0, fast=off')
+})
+
+test('a 120 Hz screen dropping to 60 is not late', () => {
+    const dropped = [...new Array(200).fill(8.3), ...new Array(100).fill(16.7)]
+    assert.equal(judgeWindow(dropped, false).late, 0)
+    assert.equal(judgeWindow([...new Array(250).fill(8.3), ...new Array(50).fill(50)], false).slow, true)
+})
+
+test('Apple WebKit may say two cores for any device, so cores are no fact there', () => {
+    const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
+    const ipad = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15'
+    for (const userAgent of [iphone, ipad]) assert.equal(weakFacts(factsOf({ userAgent, hardwareConcurrency: 2 })), false, userAgent)
+    const chromeOnMac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36'
+    const tizen = 'Mozilla/5.0 (SMART-TV; LINUX; Tizen 5.0) AppleWebKit/537.36 (KHTML, like Gecko) Version/5.0 TV Safari/537.36'
+    for (const userAgent of [chromeOnMac, tizen, '']) assert.equal(weakFacts(factsOf({ userAgent, hardwareConcurrency: 2 })), true, userAgent)
 })

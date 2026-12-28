@@ -66,13 +66,28 @@ test('blocked storage still starts, and the soft pictures have no blur', async (
     await page.goto('/')
     await expect(cardOf(page)).toBeVisible({ timeout: 20_000 })
     expect(await mark(page)).toBe(true)
-    const filter = await page.evaluate(() => {
-        const img = document.createElement('img')
-        img.className = 'detail-art'
-        document.body.appendChild(img)
-        return getComputedStyle(img).filter
-    })
-    expect(filter).toBe('none')
+    // The soft pictures lose their blur in Fast mode; an 18+ one keeps it, on Home and on a video's page.
+    const filters = await page.evaluate(() =>
+        [
+            ['hero-pic', 'hero-fill'],
+            ['detail-pic', 'detail-art'],
+            ['detail-pic', 'detail-poster-soft'],
+        ].map(([box, img]) =>
+            ['', ' blurred'].map((blurred) => {
+                const frame = document.createElement('div')
+                frame.className = box + blurred
+                const picture = document.createElement('img')
+                picture.className = img!
+                frame.appendChild(picture)
+                document.body.appendChild(frame)
+                return getComputedStyle(picture).filter
+            }),
+        ),
+    )
+    for (const [plain, hidden] of filters) {
+        expect(plain).toBe('none')
+        expect(hidden).toContain('blur(')
+    }
 })
 
 /** The TV layout and two starred chats, written where the app keeps them, so Home has its carousel. */

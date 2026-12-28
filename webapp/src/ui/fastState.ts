@@ -2,7 +2,7 @@
 // on sign out), what it comes to, and `html[data-fast]`, which the stylesheet and index.html read.
 // Every read and write of storage is guarded: a TV with storage blocked still starts, on Automatic.
 import { createSignal, untrack } from 'solid-js'
-import { choiceOf, decodeFigures, encodeFigures, emptyFigures, fastModeLines, resolveFast, weakFacts, type Facts, type Fast, type FastChoice, type Figures } from './fast.ts'
+import { choiceOf, decodeFigures, encodeFigures, emptyFigures, factsOf, fastModeLines, resolveFast, weakFacts, type Facts, type Fast, type FastChoice, type Figures } from './fast.ts'
 import { effectsOf } from './effects.ts'
 
 const CHOICE_KEY = 'tmplayer-fast'
@@ -25,10 +25,7 @@ export const writeKey = (key: string, value: string) => {
     } catch {}
 }
 
-export function deviceFacts(): Facts {
-    const n = (typeof navigator === 'undefined' ? {} : navigator) as { deviceMemory?: number; hardwareConcurrency?: number }
-    return { memoryGb: n.deviceMemory, cores: n.hardwareConcurrency }
-}
+export const deviceFacts = (): Facts => factsOf((typeof navigator === 'undefined' ? {} : navigator) as Parameters<typeof factsOf>[0])
 
 let figures = decodeFigures(readKey(FRAMES_KEY))
 // Read once: a verdict reached while the page is open applies at the next start, never under a scroll.

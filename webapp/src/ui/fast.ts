@@ -21,6 +21,16 @@ export const choiceOf = (stored: unknown): FastChoice => (stored === 'on' || sto
 
 const atMost = (value: unknown, most: number) => typeof value === 'number' && value > 0 && value <= most
 
+/**
+ * The facts in [nav]. Some versions of Apple's WebKit say two cores whatever the device has, so there
+ * the count is left out and the measured frames decide. An iPad may call itself a Mac.
+ */
+export function factsOf(nav: { userAgent?: string; deviceMemory?: unknown; hardwareConcurrency?: unknown }): Facts {
+    const ua = nav.userAgent ?? ''
+    const apple = /iPhone|iPad|iPod/.test(ua) || (/Macintosh.*AppleWebKit/.test(ua) && !/Chrome|Chromium/.test(ua))
+    return { memoryGb: nav.deviceMemory, cores: apple ? undefined : nav.hardwareConcurrency }
+}
+
 /** Weak before anything is drawn: 2 GB or less, or two cores or less. */
 export const weakFacts = (f: Facts): boolean => atMost(f.memoryGb, 2) || atMost(f.cores, 2)
 
@@ -47,7 +57,8 @@ const SCREENS = 8
 export function judgeWindow(gaps: readonly number[], tv: boolean): { late: number; p90: number; slow: boolean } {
     const sorted = gaps.slice().sort((a, b) => a - b)
     const median = sorted[Math.floor(sorted.length / 2)] ?? 0
-    const late = sorted.filter((ms) => ms > median * 2).length
+    // Never against less than 60 a second: a 120 Hz screen that drops to 60 is not slow.
+    const late = sorted.filter((ms) => ms > Math.max(median, 16.7) * 2).length
     const p90 = sorted[Math.ceil((sorted.length * 9) / 10) - 1] ?? 0
     return { late, p90: Math.round(p90), slow: tv ? p90 > TV_P90_MS : late * 100 >= sorted.length * LATE_PERCENT }
 }
