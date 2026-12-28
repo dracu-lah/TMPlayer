@@ -280,6 +280,8 @@ class ChatSearchRun(
     private var spelling = ""
     private var cursors = MediaCursors()
     private var serverDone = false
+    /** Where the words as typed stand when their first pages held nothing and more follow. */
+    private var typedLeft: MediaCursors? = null
     private var scanFrom = 0L
     private var scanningOlder = false
     private var scanned = 0
@@ -376,6 +378,7 @@ class ChatSearchRun(
             var page = ask(word, MediaCursors()) ?: return null
             var read = 1
             while (index == 0 && page.items.isEmpty() && !page.endReached && read++ < ChatSearch.RELEASE_PAGES) page = ask(word, page.cursors) ?: return null
+            if (index == 0 && page.items.isEmpty() && !page.endReached) typedLeft = page.cursors
             val found = if (index == 0) ChatSearch.answered(page.items, query) else ChatSearch.rank(page.items, query)
             if (found.isEmpty()) continue
             spelling = word
@@ -408,6 +411,10 @@ class ChatSearchRun(
 
     /** The next page, as the viewer scrolls: Telegram's next one. The history goes on only by [deeper]. */
     suspend fun more(): ChatSearchAnswer {
+        if (typedLeft != null) {
+            val failure = readTyped()
+            return answer().copy(failed = failure)
+        }
         if (how != ChatSearchHow.Server || serverDone) return answer()
         val page = ask(spelling, cursors) ?: return answer().copy(failed = lastFailure ?: IllegalStateException("search failed"))
         cursors = page.cursors
@@ -419,10 +426,23 @@ class ChatSearchRun(
     /** Search deeper: another round of the history, from where the last one stopped. */
     suspend fun deeper(): ChatSearchAnswer {
         // Only a search that is reading the history has a deeper to go to.
-        if (scanDone || !readingHistory) return answer()
-        val (read, failure) = round(onlyLocal = how == ChatSearchHow.Offline)
-        items = ChatSearch.merge(items, read)
+        if (!readingHistory) return answer()
+        var failure = if (typedLeft != null) readTyped() else null
+        if (!scanDone) {
+            val (read, unread) = round(onlyLocal = how == ChatSearchHow.Offline)
+            items = ChatSearch.merge(items, read)
+            failure = unread ?: failure
+        }
         return answer().copy(failed = failure)
+    }
+
+    /** The next page of the words as typed, from where their empty first pages stopped; its failure. */
+    private suspend fun readTyped(): Throwable? {
+        val from = typedLeft ?: return null
+        val page = ask(query, from) ?: return lastFailure ?: IllegalStateException("search failed")
+        typedLeft = page.cursors.takeUnless { page.endReached }
+        items = ChatSearch.merge(items, ChatSearch.answered(page.items, query))
+        return null
     }
 
     private var lastFailure: Throwable? = null
@@ -503,8 +523,8 @@ class ChatSearchRun(
     private fun answer(): ChatSearchAnswer = if (link != null) {
         ChatSearchAnswer(items, how, endReached = true, failed = linkFailure, link = linkNote)
     } else when (how) {
-        ChatSearchHow.Server -> ChatSearchAnswer(items, how, endReached = serverDone)
+        ChatSearchHow.Server -> ChatSearchAnswer(items, how, endReached = serverDone && typedLeft == null)
         ChatSearchHow.Local -> ChatSearchAnswer(items, how, endReached = false)
-        else -> ChatSearchAnswer(items, how, endReached = true, scanned = scanned, canGoDeeper = !scanDone)
+        else -> ChatSearchAnswer(items, how, endReached = typedLeft == null, scanned = scanned, canGoDeeper = !scanDone || typedLeft != null)
     }
 }

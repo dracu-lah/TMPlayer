@@ -1,5 +1,6 @@
 package com.tmplayer.desktop.ui
 
+import com.tmplayer.ui.components.movesList
 import com.tmplayer.data.logFailure
 import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.ButtonGlyph
@@ -452,9 +453,12 @@ internal fun BoxScope.SearchPalette(
         if (selected <= first || selected >= last) list.animateScrollToItem((selected - 2).coerceAtLeast(0))
     }
     // The next page well before the end, as the grids page.
-    com.tmplayer.ui.components.LoadMoreAhead(list, enabled = !ui.loadingMore && !ui.endReached && !ui.moreFailed, ahead = 5) { search.loadMore() }
+    val idle = com.tmplayer.ui.components.rememberIdleLoads(ui.query.server, search::loadMore)
+    com.tmplayer.ui.components.LoadMoreAhead(list, enabled = !ui.loadingMore && !ui.endReached && !ui.moreFailed, ahead = 5, idle = idle) { search.loadMore() }
 
     fun move(by: Int) {
+        // The arrows are the field's, not the list's.
+        if (by > 0) idle.moved()
         if (pickable.isEmpty()) return
         val at = pickable.indexOf(selected).takeIf { it >= 0 } ?: if (by > 0) -1 else pickable.size
         selectedKey = rows[pickable[(at + by).coerceIn(0, pickable.lastIndex)]].key
@@ -549,7 +553,7 @@ internal fun BoxScope.SearchPalette(
                 Box(Modifier.fillMaxWidth().heightIn(max = LIST_HEIGHT)) {
                 LazyColumn(
                     state = list,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().movesList(idle),
                     contentPadding = PaddingValues(8.dp),
                 ) {
                     itemsIndexed(rows, key = { _, row -> row.key }) { index, row ->

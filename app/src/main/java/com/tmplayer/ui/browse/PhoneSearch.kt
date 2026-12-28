@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.movesList
 import androidx.compose.foundation.layout.asPaddingValues
 import com.tmplayer.ui.components.TmButtonGlyph
 import com.tmplayer.ui.components.skeletonSemantics
@@ -246,6 +247,7 @@ internal fun PhoneSearchScreen(
     if (state.chip != null && state.shown.isEmpty() && state.groups.isNotEmpty() && state.groups.size < NARROWED_LOOK) {
         LaunchedEffect(state.groups.size) { onLoadMore() }
     }
+    val idle = com.tmplayer.ui.components.rememberIdleLoads(state.query.server, onLoadMore)
     // Every chat's name matched off the main thread, the last answer kept up meanwhile, so the
     // field never waits for it between letters.
     var localChats by remember { mutableStateOf(emptyList<ChatSummary>()) }
@@ -331,7 +333,7 @@ internal fun PhoneSearchScreen(
             } else {
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize().testTag("phone-search-results"),
+                    modifier = Modifier.fillMaxSize().movesList(idle).testTag("phone-search-results"),
                     contentPadding = PaddingValues(start = gutter, end = gutter, bottom = 8.dp),
                 ) {
                     item(key = "res-top", contentType = "res-top") {
@@ -453,6 +455,7 @@ internal fun PhoneSearchScreen(
         listState,
         enabled = state.groups.isNotEmpty() && !state.loadingMore && !state.endReached && !state.moreFailed,
         ahead = PAGE_LEAD - 1,
+        idle = idle,
         onLoadMore = onLoadMore,
     )
 
