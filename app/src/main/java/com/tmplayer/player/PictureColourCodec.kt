@@ -7,6 +7,7 @@ import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
+import com.tmplayer.data.RemedyMemory
 import com.tmplayer.platform.Logger
 
 /**
@@ -138,12 +139,15 @@ internal class PictureColourCodecAdapterFactory(
     private val delegate: MediaCodecAdapter.Factory,
     private val tone: ToneMapChoice,
     private val range: RangeChoice,
+    private val noSdrRequest: Set<String> = emptySet(),
 ) : MediaCodecAdapter.Factory {
 
     override fun createAdapter(configuration: MediaCodecAdapter.Configuration): MediaCodecAdapter {
         val mime = configuration.format.sampleMimeType.orEmpty()
         if (!mime.startsWith("video/")) return delegate.createAdapter(configuration)
-        runCatching { PictureColourCodec.configure(configuration.mediaFormat, tone, range) }
+        // A decoder that goes silent when asked for SDR plays as on Automatic.
+        val asked = if (RemedyMemory.sdrKey(configuration.codecInfo.name, mime) in noSdrRequest) ToneMapChoice.Auto else tone
+        runCatching { PictureColourCodec.configure(configuration.mediaFormat, asked, range) }
             .onFailure { Logger.w(PictureColour.LOG_TAG, "Could not set the picture choices on the decoder", it) }
         val adapter = delegate.createAdapter(configuration)
         val name = configuration.codecInfo.name

@@ -6150,7 +6150,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 val stock = super.getCodecAdapterFactory()
                 val masked = if (maskHdr10Plus) Hdr10PlusMaskingCodecAdapterFactory(stock) else stock
                 // HDR tone mapping and Video range (HX114): nothing changes while both are Automatic.
-                val inner = PictureColourCodecAdapterFactory(masked, spec.pictureTone, spec.pictureRange)
+                val inner = PictureColourCodecAdapterFactory(masked, spec.pictureTone, spec.pictureRange, spec.policy.noSdrRequest)
                 // The codec's output format (colour standard, transfer, range, crop) for the trace (RL12).
                 return OutputFactsCodecAdapterFactory(inner) { facts -> binding.host?.onCodecOutputFacts(facts) }
             }
@@ -12921,6 +12921,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             memoryTight = com.tmplayer.data.LowEndProbe.isMemoryTight(this@PlayerActivity),
         )
         override fun classKey() = RemedyFacts.classKey(player, mediaMime.ifBlank { mediaFileName })
+        override fun sdrRequest() =
+            if (PictureColour.requestsSdr(pictureTone, sdk)) RemedyFacts.sdrKey(player, watchDecoder) else null
         override fun failedRenderer(error: PlaybackException) = RemedyFacts.failedRenderer(player, error)
         override fun engineInput() = engineInput?.takeIf { engineSwitchOnError && vlcCanTake() && stereo == Stereo3d.OFF }
         override fun engineRunning() = if (sideEngine != null) {

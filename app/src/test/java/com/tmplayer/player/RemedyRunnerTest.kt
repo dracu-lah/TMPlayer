@@ -94,6 +94,8 @@ class RemedyRunnerTest {
         var autoSwitch = true
         var engineInput: EngineInput? = null
         var engine = EngineDecision(PlayerEngine.ExoPlayer, EngineReason.Default)
+        /** The key of the decoder asked for SDR output, null when it is not asked. */
+        var sdrAsked: String? = null
         var key: String? = "amlogic1/28/hevc:10:1080:30/2/mkv/eac3"
         val reopened = mutableListOf<DecoderPolicy>()
         val engines = mutableListOf<EngineDecision>()
@@ -150,6 +152,7 @@ class RemedyRunnerTest {
 
         override fun deviceDecodesAudio(format: Format?) = deviceDecodes
         override fun classKey() = key
+        override fun sdrRequest() = sdrAsked
         override fun failedRenderer(error: PlaybackException): RemedyRunner.FailedRenderer? {
             val format = (error as? ExoPlaybackException)?.rendererFormat ?: return null
             val type = if (MimeTypes.isVideo(format.sampleMimeType)) C.TRACK_TYPE_VIDEO else C.TRACK_TYPE_AUDIO
@@ -381,6 +384,96 @@ class RemedyRunnerTest {
         clock.advance(heldUp)
         assertEquals(1, player.reopened.size)
         assertEquals(setOf("OMX.amlogic.hevc.decoder.awesome2"), player.reopened.single().excluded)
+    }
+
+    private val av1Sdr = RemedyMemory.sdrKey("c2.qti.av1.decoder", MimeTypes.VIDEO_AV1)
+
+    @Test
+    fun aDecoderSilentWithAnSdrRequestIsFirstOpenedWithoutItAndRemembered() {
+        player.sdrAsked = av1Sdr
+        openSilent()
+        clock.advance(heldUp)
+        val again = player.reopened.single()
+        assertEquals(setOf(av1Sdr), again.noSdrRequest)
+        assertTrue("the same decoder", again.excluded.isEmpty())
+        assertTrue("nothing on screen", player.said.isEmpty())
+        assertTrue(runner.current!!.hops.isEmpty())
+        assertTrue("not learned before a picture", player.saved?.noSdrRequest.orEmpty().isEmpty())
+        player.frames = true
+        play()
+        assertEquals(setOf(av1Sdr), player.saved!!.noSdrRequest)
+    }
+
+    @Test
+    fun soundWithNoPictureAndAnSdrRequestIsOpenedWithoutItToo() {
+        player.sdrAsked = av1Sdr
+        player.frames = false
+        open()
+        clock.advance(FirstFrameWatch.HARDWARE_MS + 1_500)
+        assertEquals(setOf(av1Sdr), player.reopened.single().noSdrRequest)
+    }
+
+    @Test
+    fun stillSilentWithoutTheRequestTakesTheUsualStepAndLearnsNothingAboutIt() {
+        player.sdrAsked = av1Sdr
+        openSilent()
+        clock.advance(heldUp)
+        stall()
+        clock.advance(heldUp)
+        assertEquals("one open without the request, then the ladder", 2, player.reopened.size)
+        assertEquals(setOf("OMX.amlogic.hevc.decoder.awesome2"), player.reopened.last().excluded)
+        player.frames = true
+        play()
+        assertTrue(player.saved!!.noSdrRequest.isEmpty())
+    }
+
+    @Test
+    fun aPictureThatArrivesLateButInTimeKeepsTheRequest() {
+        player.sdrAsked = av1Sdr
+        openSilent()
+        clock.advance(FirstFrameWatch.HELD_UP_MS - 2_000)
+        player.frames = true
+        player.buffering = false
+        play()
+        clock.advance(60_000)
+        assertTrue(player.reopened.isEmpty())
+        assertTrue(player.saved?.noSdrRequest.orEmpty().isEmpty())
+    }
+
+    @Test
+    fun aRememberedDecoderIsNotAskedAgain() {
+        player.sdrAsked = av1Sdr
+        player.frames = false
+        runner.newVideo(KnownRemedies(), active = true)
+        runner.memoryLoaded(RemedyMemory.Empty.refusedSdr(av1Sdr, 20_400))
+        assertEquals(setOf(av1Sdr), runner.policyForBuild().noSdrRequest)
+        runner.tracksKnown()
+        stall()
+        clock.advance(heldUp)
+        assertEquals("silent all the same: the usual step at once", setOf("OMX.amlogic.hevc.decoder.awesome2"), player.reopened.single().excluded)
+    }
+
+    @Test
+    fun soundAloneWithTheSettingOnIsNeverOpenedAgain() {
+        player.sdrAsked = av1Sdr
+        player.pictureExpected = false
+        openSilent()
+        clock.advance(60_000)
+        assertTrue(player.reopened.isEmpty())
+    }
+
+    @Test
+    fun pausedOrInTheBackgroundTheRequestIsNotJudged() {
+        player.sdrAsked = av1Sdr
+        openSilent()
+        player.playing = false
+        runner.waitingChanged(false)
+        clock.advance(60_000)
+        assertTrue(player.reopened.isEmpty())
+        player.hidden = true
+        stall()
+        clock.advance(60_000)
+        assertTrue(player.reopened.isEmpty())
     }
 
     @Test
