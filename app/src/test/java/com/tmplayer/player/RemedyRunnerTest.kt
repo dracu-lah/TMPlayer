@@ -79,6 +79,10 @@ class RemedyRunnerTest {
         var pictureExpected = true
         var positionMs = 0L
         var rendered = 0L
+        /** The decoder's running total of dropped frames, and how fast it grows while playing. */
+        var dropped = 0L
+        var dropsPerSecond = 0
+        var speed = 1f
         var otherDecoder = true
         var softwareTakes = true
         var audioSoftwareTakes = true
@@ -111,6 +115,7 @@ class RemedyRunnerTest {
             if (playing && ready) {
                 positionMs += step
                 if (frames) rendered += step / 40
+                dropped += step * dropsPerSecond / 1000
             }
             if (buffering && decoding) decoded += step / 40
             return RemedyRunner.Sample(
@@ -119,9 +124,9 @@ class RemedyRunnerTest {
                 buffering = buffering,
                 playing = playing && ready,
                 positionMs = positionMs,
-                speed = 1f,
+                speed = speed,
                 rendered = rendered,
-                dropped = 0,
+                dropped = dropped,
                 skipped = 0,
                 audioPlaying = playing && ready && soundPlays,
                 pictureExpected = pictureExpected,
@@ -744,6 +749,158 @@ class RemedyRunnerTest {
         clock.advance(RemedyLadder.STABLE_MS + 3_000)
         assertEquals(listOf(TraceHop.PENDING, TraceHop.WORKED), player.traced.map { it.result })
         assertTrue(player.traced[0].sameStep(player.traced[1]))
+    }
+
+    /** The viewer's stutter step, playing: its result is still pending. */
+    private fun openOnAStep() {
+        open()
+        runner.viewerReported(RemedyRunner.ViewerReport.Stutter)
+        play()
+    }
+
+    private fun results() = player.traced.map { it.result }
+
+    private fun worked() = player.saved!!.records.values.single().working
+
+    @Test
+    fun framesThatKeepDroppingAfterTheStepAreNotWorked() {
+        openOnAStep()
+        player.dropsPerSecond = 9
+        clock.advance(15_000)
+        assertEquals(listOf(TraceHop.PENDING, TraceHop.FAILED), results())
+        clock.advance(RemedyLadder.WORKED_MS)
+        assertEquals(listOf(TraceHop.PENDING, TraceHop.FAILED), results())
+        assertTrue("the class does not learn a step that drops frames", worked().isEmpty())
+        assertEquals("nothing moves by itself", 1, player.reopened.size)
+        assertTrue(player.sheets.isEmpty())
+    }
+
+    @Test
+    fun aSlowerSteadyDropRateIsNeverLearnedEither() {
+        openOnAStep()
+        player.dropsPerSecond = 4
+        clock.advance(3 * RemedyLadder.WORKED_MS)
+        assertTrue(worked().isEmpty())
+    }
+
+    @Test
+    fun aSecondReportFromTheViewerMeansTheStepFailed() {
+        openOnAStep()
+        clock.advance(5_000)
+        assertEquals(RemedyRunner.ViewerOutcome.Recorded, runner.viewerReported(RemedyRunner.ViewerReport.Stutter))
+        assertEquals(listOf(TraceHop.PENDING, TraceHop.FAILED), results())
+        clock.advance(RemedyLadder.WORKED_MS - 2_000)
+        assertEquals(listOf(TraceHop.PENDING, TraceHop.FAILED), results())
+        assertTrue("the clean minute starts again at the complaint", worked().isEmpty())
+        assertEquals(1, player.reopened.size)
+    }
+
+    @Test
+    fun aSecondPressWithinProbationIsStillAboutTheOldPath() {
+        openOnAStep()
+        runner.viewerReported(RemedyRunner.ViewerReport.Stutter)
+        clock.advance(RemedyLadder.STABLE_MS + 3_000)
+        assertEquals(listOf(TraceHop.PENDING, TraceHop.WORKED), results())
+    }
+
+    @Test
+    fun aHealthyStepIsWorkedAndLearnedInTheSameTime() {
+        openOnAStep()
+        clock.advance(RemedyLadder.WORKED_MS + 2_000)
+        assertEquals(listOf(TraceHop.PENDING, TraceHop.WORKED), results())
+        assertTrue(worked().isNotEmpty())
+        assertTrue("no tick after it is proven", clock.tasks.isEmpty())
+        assertEquals(1, player.reopened.size)
+    }
+
+    @Test
+    fun aShortStutterDoesNotFailAStep() {
+        openOnAStep()
+        clock.advance(4_000)
+        player.dropsPerSecond = 40
+        clock.advance(2_000)
+        player.dropsPerSecond = 0
+        clock.advance(RemedyLadder.WORKED_MS)
+        assertEquals(listOf(TraceHop.PENDING, TraceHop.WORKED), results())
+        assertTrue(worked().isNotEmpty())
+        assertEquals(1, player.reopened.size)
+    }
+
+    @Test
+    fun dropsAsThePathStartsDoNotCount() {
+        openOnAStep()
+        player.dropsPerSecond = 40
+        clock.advance(1_000)
+        player.dropsPerSecond = 0
+        clock.advance(RemedyLadder.STABLE_MS + 3_000)
+        assertEquals(listOf(TraceHop.PENDING, TraceHop.WORKED), results())
+    }
+
+    /** [interrupt] leaves playback, drops a heap of frames, comes back and drops more while settling. */
+    private fun aBreakIsNotJudged(interrupt: () -> Unit, comeBack: () -> Unit) {
+        openOnAStep()
+        clock.advance(5_000)
+        interrupt()
+        player.dropped += 200
+        clock.advance(20_000)
+        comeBack()
+        player.dropped += 200
+        clock.advance(RemedyLadder.WORKED_MS + 2_000)
+        assertEquals(listOf(TraceHop.PENDING, TraceHop.WORKED), results())
+        assertTrue(worked().isNotEmpty())
+        assertEquals(1, player.reopened.size)
+    }
+
+    @Test
+    fun framesDroppedAroundASeekAreNotHeldAgainstTheStep() =
+        aBreakIsNotJudged({ runner.seeked() }, { })
+
+    @Test
+    fun framesDroppedAroundAPauseAreNotHeldAgainstTheStep() = aBreakIsNotJudged(
+        { player.playing = false; runner.playingChanged(false) },
+        { player.playing = true; runner.playingChanged(true) },
+    )
+
+    @Test
+    fun framesDroppedInTheBackgroundAreNotHeldAgainstTheStep() = aBreakIsNotJudged(
+        { player.hidden = true },
+        { player.hidden = false; runner.firstFrame() },
+    )
+
+    @Test
+    fun framesDroppedAroundABufferWaitAreNotHeldAgainstTheStep() = aBreakIsNotJudged(
+        { player.ready = false; player.buffering = true },
+        { player.ready = true; player.buffering = false; runner.playingChanged(true) },
+    )
+
+    @Test
+    fun framesDroppedAtDoubleSpeedSayNothing() {
+        openOnAStep()
+        player.speed = 2f
+        player.dropsPerSecond = 30
+        clock.advance(30_000)
+        assertEquals("time at 2x counts neither way", listOf(TraceHop.PENDING), results())
+        player.speed = 1f
+        player.dropsPerSecond = 0
+        clock.advance(RemedyLadder.STABLE_MS + 3_000)
+        assertEquals(listOf(TraceHop.PENDING, TraceHop.WORKED), results())
+    }
+
+    @Test
+    fun theLastStepThatStillDropsIsFailedWithNoMoreHopsAndNoSheet() {
+        open()
+        assertTrue(runner.onPlayerError(decoderError(PlaybackException.ERROR_CODE_DECODER_INIT_FAILED)))
+        play()
+        clock.advance(RemedyLadder.PROBATION_MS + 500)
+        assertTrue(runner.onPlayerError(decoderError(PlaybackException.ERROR_CODE_DECODING_FAILED)))
+        play()
+        player.dropsPerSecond = 12
+        clock.advance(2 * RemedyLadder.WORKED_MS)
+        assertEquals(TraceHop.FAILED, results().last())
+        assertFalse(TraceHop.WORKED in results())
+        assertEquals(2, player.reopened.size)
+        assertTrue(player.sheets.isEmpty())
+        assertTrue(worked().isEmpty())
     }
 
     @Test

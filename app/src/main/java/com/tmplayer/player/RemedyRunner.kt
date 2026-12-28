@@ -201,6 +201,14 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
     private var heldUpEvidence = false
     private var cleanMs = 0L
 
+    /** The dropped frames of clean play: playing time since the last break, and each reading that dropped. */
+    private val dropCounter = DroppedFrameCounter()
+    private val recentDrops = ArrayDeque<Pair<Long, Int>>()
+    private var settledMs = 0L
+
+    /** When the last step was taken, for [viewerReported]: a press on probation is about the old path. */
+    private var hopAtMs: Long? = null
+
     /** The picture played clean on a path that changed the sound while no sound played: not one to learn. */
     private var silentWhileClean = false
     private var lastCleanMs = -1L
@@ -245,6 +253,7 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
         codecErrors = 0
         viewerStepTaken = false
         pendingHop = null
+        hopAtMs = null
         everSeen = false
         playing = false
         waiting = false
@@ -555,20 +564,36 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
         }
         // A path that changed the sound is not learned while no sound plays (a track it left unsupported).
         if (steady && !s.audioPlaying && l.path.soundChanged()) silentWhileClean = true
-        countClean(l, steady, now)
+        countClean(l, s, steady)
         // The picture off on purpose (background audio): nothing to watch until it is back ([firstFrame]).
         if ((s.playing || waiting) && !s.hidden) startTicking()
     }
 
-    /** Clean playing time on this path since its first frame; at [RemedyLadder.WORKED_MS] the class learns it. */
-    private fun countClean(l: RemedyLadder, steady: Boolean, now: Long) {
-        if (!pictureSeen || !steady) {
+    /**
+     * Clean playing time on this path since its first frame; at [RemedyLadder.WORKED_MS] the class
+     * learns it. Frames that keep dropping ([struggles]) are not clean play: the count starts again
+     * and a step still waiting for its result failed. Time above normal speed counts neither way.
+     */
+    private fun countClean(l: RemedyLadder, s: Sample, steady: Boolean) {
+        if (!pictureSeen || !steady || s.speed > StutterVerdict.NORMAL_SPEED_MAX) {
             lastCleanMs = -1L
             return
         }
-        val step = if (lastCleanMs < 0) 0L else now - lastCleanMs
-        if (step in 1..FrozenOutputWatch.MAX_GAP_MS) cleanMs += step
-        lastCleanMs = now
+        val step = if (lastCleanMs < 0) 0L else s.nowMs - lastCleanMs
+        lastCleanMs = s.nowMs
+        val dropped = s.dropped.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+        // The first reading after a break (start, seek, pause, wait, background): nothing to compare.
+        if (step !in 1..FrozenOutputWatch.MAX_GAP_MS) {
+            dropCounter.reset(dropped)
+            recentDrops.clear()
+            settledMs = 0L
+            return
+        }
+        cleanMs += step
+        if (struggles(dropCounter.since(dropped), step)) {
+            notWorking()
+            return
+        }
         if (cleanMs >= RemedyLadder.STABLE_MS) traceResult(TraceHop.WORKED)
         if (!l.played(cleanMs)) return
         proven = true
@@ -581,6 +606,30 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
         memory = memory.worked(k, taught, host.today())
         host.saveMemory(memory)
         host.log("Remedy: class $k played ${RemedyLadder.WORKED_MS / 1000} s clean on ${taught.joinToString(",") { it.code }.ifEmpty { "default" }}")
+    }
+
+    /**
+     * Whether the picture keeps dropping frames: the "this device struggles" rate
+     * ([StutterVerdict.raisesHint]) over [StutterVerdict.HINT_WINDOW_MS], in at least
+     * [DROPPING_READINGS] readings, so one short burst is not a struggle. Drops in the first
+     * [SETTLE_MS] after a break are the break's own.
+     */
+    private fun struggles(dropped: Int, step: Long): Boolean {
+        if (settledMs < SETTLE_MS) {
+            settledMs += step
+            return false
+        }
+        if (dropped > 0) recentDrops.addLast(cleanMs to dropped)
+        while (recentDrops.isNotEmpty() && cleanMs - recentDrops.first().first >= StutterVerdict.HINT_WINDOW_MS) recentDrops.removeFirst()
+        return recentDrops.size >= DROPPING_READINGS &&
+            StutterVerdict.raisesHint(recentDrops.sumOf { it.second }, StutterVerdict.HINT_WINDOW_MS, 1.0)
+    }
+
+    /** The path in hand does not play well: a pending step failed, and the clean time starts again. */
+    private fun notWorking() {
+        traceResult(TraceHop.FAILED)
+        cleanMs = 0L
+        recentDrops.clear()
     }
 
     /** Carries out [action]; true when the evidence was dealt with here. */
@@ -616,6 +665,7 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
         }
         // The step before this one, if it was still on probation, did not hold: the trace says so.
         traceResult(TraceHop.FAILED)
+        hopAtMs = clock.now()
         val traced = TraceHop(System.currentTimeMillis(), hop.evidence.name, hop.replaced?.code ?: "default", hop.remedy.code)
         pendingHop = traced
         host.traceHop(traced)
@@ -689,6 +739,9 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
         if (report == ViewerReport.Stutter) {
             memory = memory.stuttered(k, host.today())
             host.saveMemory(memory)
+            // Still stuttering on a step past its probation: that step did not work.
+            val onProbation = hopAtMs?.let { clock.now() - it < RemedyLadder.PROBATION_MS } == true
+            if (!onProbation) notWorking()
         }
         if (viewerStepTaken || exhausted || host.engineRunning().engine != PlayerEngine.ExoPlayer) return ViewerOutcome.Recorded
         val action = l.onEvidence(report.evidence, facts(l.path.excluded), clock.now())
@@ -757,6 +810,7 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
         seekArmed = false
         pictureSeen = false
         cleanMs = 0L
+        recentDrops.clear()
         silentWhileClean = false
         lastCleanMs = -1L
         proven = false
@@ -767,6 +821,12 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
 
     companion object {
         const val TICK_MS = 1_000L
+
+        /** Playing time after a break in which dropped frames are not judged. */
+        private const val SETTLE_MS = 1_500L
+
+        /** Readings ([TICK_MS] apart) with a drop before the rate is a struggle and not a burst. */
+        private const val DROPPING_READINGS = 4
 
         /** How long after a seek a proven path is watched for a stall. */
         const val SEEK_WATCH_MS = 15_000L
