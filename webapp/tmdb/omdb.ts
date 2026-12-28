@@ -195,7 +195,8 @@ export function createOmdb(deps: OmdbDeps) {
         if (work.length) deps.later?.(Promise.all(work))
     }
 
-    return async function omdb(url: URL, id: string, env: OmdbEnv): Promise<Response> {
+    /** [allow] answers 0 when the caller may spend one of OMDb's requests, else the seconds to wait. */
+    return async function omdb(url: URL, id: string, env: OmdbEnv, allow: () => number = () => 0): Promise<Response> {
         if (!validOmdbId(id)) return answer({ error: 'bad request' }, 400, { 'Cache-Control': 'no-store' })
         const cacheKey = new Request(`${url.origin}/tmdb/omdb/${id}`)
         const kept = await deps.cache?.match(cacheKey).catch(() => undefined)
@@ -219,6 +220,9 @@ export function createOmdb(deps: OmdbDeps) {
         const key = env.OMDB_API_KEY
         if (!key) return failure('not configured', 503, { 'Retry-After': '3600' })
         if (await spentToday(url.origin)) return spentResponse()
+        // 503, not 429: released apps read a 429 from this route as the whole day being spent.
+        const wait = allow()
+        if (wait > 0) return failure('too many requests', 503, { 'Retry-After': String(wait) })
 
         let verdict: OmdbVerdict
         try {
