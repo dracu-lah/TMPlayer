@@ -89,6 +89,8 @@ data class CastLoadRequest(
     val hls: Boolean = false,
     /** The receiver can seek in it by ranges (a file as it is); false for a rewrap made as it is sent. */
     val seekable: Boolean = true,
+    /** The file's length for one sent as it is, 0 when there is none to tell (a stream, HLS). */
+    val sizeBytes: Long = 0,
 )
 
 /**

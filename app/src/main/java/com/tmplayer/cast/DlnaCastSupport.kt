@@ -17,11 +17,13 @@ import com.tmplayer.cast.dlna.SinkCaps
 import com.tmplayer.cast.dlna.dlnaServing
 import com.tmplayer.cast.dlna.forDlna
 import com.tmplayer.platform.JobFailures
+import com.tmplayer.platform.Logger
 import com.tmplayer.ui.components.SavedTv
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -54,6 +56,8 @@ class DlnaCastSupport(
     private val rendererFor: (DlnaDevice) -> DlnaRenderer = { DlnaRenderer(it, clock = { SystemClock.elapsedRealtime() }, watchFetches = true) },
     dispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
     switches: Flow<Any?> = com.tmplayer.data.Accounts.activeFolder.drop(1),
+    /** The longest the phone stays awake for a TV that was lost and may still be reading. */
+    private val lostHoldMs: Long = LOST_HOLD_MS,
 ) : CastSupport {
 
     override val available: Boolean = true
@@ -88,6 +92,18 @@ class DlnaCastSupport(
     @Volatile
     private var connected: DlnaDevice? = null
 
+    /**
+     * The address the cast server serves: the connected TV's, and still that TV's after it was
+     * lost, since a TV that stopped answering its control port may be playing on happily. Null
+     * once the cast is ended.
+     */
+    @Volatile
+    private var served: java.net.InetAddress? = null
+
+    /** A lost TV and its renderer, so Stop can still be sent to it and Reconnect knows it. */
+    private var lostTv: Pair<DlnaDevice, DlnaRenderer>? = null
+    private var lostHold: Job? = null
+
     @Volatile
     private var sink: SinkCaps = SinkCaps.SAFE
 
@@ -112,15 +128,15 @@ class DlnaCastSupport(
     override val refusal: String? get() = refused ?: renderer?.failure?.text()
     override val serverAccess: ServerAccess?
         get() {
-            if (connected == null) return null
+            if (served == null) return null
             // The TV connected now, not when the server was made: the player keeps one server while
             // the viewer moves the cast to another TV, which the old TV's address would have turned away.
             // Each request from it is the word that it can reach this phone ([DlnaRenderer.noteFetched]).
             return ServerAccess(
-                allowed = { address -> connected?.address == address },
+                allowed = { address -> served == address },
                 serving = { dlnaServing(it) },
                 idleLimitMs = IDLE_LIMIT_MS,
-                onRequest = { address -> if (connected?.address == address) renderer?.noteFetched() },
+                onRequest = { address -> if (served == address) renderer?.noteFetched() },
             )
         }
 
@@ -215,7 +231,8 @@ class DlnaCastSupport(
     override fun connect(id: String) {
         val device = synchronized(found) { found[id] } ?: return
         connectJob?.cancel()
-        dropRenderer(tellTv = true)
+        // Reconnect to a lost TV keeps serving it while it is asked again: it may still be playing.
+        if (lostTv?.first?.udn != device.udn) dropRenderer(tellTv = true)
         connectingId = id
         _session.value = CastSessionState.Connecting(device.name)
         publishDevices()
@@ -245,8 +262,11 @@ class DlnaCastSupport(
             }
             muted = false
             refused = null
+            lostHold?.cancel()
+            lostTv = null
             renderer = r
             connected = device
+            served = device.address
             connectingId = null
             _session.value = CastSessionState.Connected(device.name, publishedModel(device), device.address, CastKind.Dlna)
             publishDevices()
@@ -268,9 +288,12 @@ class DlnaCastSupport(
 
     /** Lets go of the renderer; the Stop that tells the TV goes off the caller's thread. */
     private fun dropRenderer(tellTv: Boolean) {
-        val r = renderer
+        lostHold?.cancel()
+        val r = renderer ?: lostTv?.second
+        lostTv = null
         renderer = null
         connected = null
+        served = null
         currentUrl = null
         _remote.value = RemoteStatus()
         platform.releaseKeepAlive()
@@ -287,7 +310,10 @@ class DlnaCastSupport(
         val tv = connected ?: return onResult(false)
         scope.launch {
             val features = DlnaFeatures(profile = null, rangeSeek = request.seekable, converted = !request.seekable)
-            val didl = Didl.item(request.title, request.url, request.mime, features, durationMs = request.durationMs.takeIf { it > 0 })
+            val didl = Didl.item(
+                request.title, request.url, request.mime, features,
+                durationMs = request.durationMs.takeIf { it > 0 }, sizeBytes = request.sizeBytes.takeIf { it > 0 },
+            )
             refused = null
             val ok = when (val result = r.load(request.url, didl, startMs = request.startMs, durationMs = request.durationMs, autoplay = request.autoplay)) {
                 DlnaLoad.Loaded -> {
@@ -327,11 +353,18 @@ class DlnaCastSupport(
 
     private fun lost(from: DlnaRenderer, tv: DlnaDevice) {
         if (renderer !== from) return
-        Log.i(TAG, "${tv.name} stopped answering")
+        Logger.i(TAG, "The TV stopped answering; it is still served until the cast ends")
         renderer = null
         connected = null
-        platform.releaseKeepAlive()
         from.close()
+        lostTv = tv to from
+        lostHold = scope.launch {
+            delay(lostHoldMs)
+            Logger.i(TAG, "The lost TV was not reconnected; letting the phone sleep")
+            served = null
+            lostTv = null
+            platform.releaseKeepAlive()
+        }
         _session.value = CastSessionState.Lost(tv.name)
         publishDevices()
     }
@@ -355,8 +388,8 @@ class DlnaCastSupport(
 
     /** Stops what is playing; the session stays, so the next video can load. The service is let go: nothing plays. */
     override fun stopMedia() {
-        val r = renderer ?: return
         platform.releaseKeepAlive()
+        val r = renderer ?: lostTv?.second ?: return
         scope.launch { val _ = runCatching { r.stop() } }
     }
 
@@ -384,6 +417,9 @@ class DlnaCastSupport(
 
         /** Paused with no request from the TV for this long closes the port; Play opens it again at the place. */
         const val IDLE_LIMIT_MS = 30 * 60_000L
+
+        /** See [lostHoldMs]. */
+        const val LOST_HOLD_MS = 10 * 60_000L
 
         fun create(context: Context): DlnaCastSupport =
             DlnaCastSupport(AndroidDlnaPlatform(context), ManualTvStore(java.io.File(context.applicationContext.filesDir, "dlna-manual-tvs.txt")))

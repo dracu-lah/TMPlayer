@@ -98,7 +98,8 @@ class MergedCastSupport(
         last = side
         // The new TV first, so the player never sees an idle session between the two.
         side.connect(raw)
-        if (other.session.value.let { it is CastSessionState.Connected || it is CastSessionState.Suspended || it is CastSessionState.Connecting }) other.endSession()
+        // A lost one too: a lost DLNA TV is still being served until its session is ended.
+        if (other.session.value !is CastSessionState.Idle) other.endSession()
         refresh()
     }
 

@@ -45,8 +45,10 @@ class DlnaCastSupportTest {
     private class Script(var state: String = "PLAYING", var actions: String = "Play,Pause,Stop,Seek", var setUri: SoapResult = SoapResult.Ok(emptyMap())) : SoapTransport {
         val calls = CopyOnWriteArrayList<String>()
         @Volatile var down = false
+        @Volatile var metadata = ""
         override fun call(service: DlnaService, action: String, args: List<Pair<String, String>>): SoapResult {
             calls += action
+            args.firstOrNull { it.first == "CurrentURIMetaData" }?.let { metadata = it.second }
             if (down) return SoapResult.Failed("no answer")
             return when (action) {
                 "SetAVTransportURI" -> setUri
@@ -83,6 +85,7 @@ class DlnaCastSupportTest {
         platform: Platform = Platform(),
         withVolume: Boolean = true,
         sleep: (Long) -> Unit = { Thread.sleep(it) },
+        clock: () -> Long = { System.nanoTime() / 1_000_000 },
         switches: kotlinx.coroutines.flow.Flow<Any?> = kotlinx.coroutines.flow.emptyFlow(),
     ): DlnaCastSupport {
         val s = DlnaCastSupport(
@@ -91,7 +94,7 @@ class DlnaCastSupportTest {
                 listener = l
                 DlnaDiscovery(l, interfaces = { emptyList() }, listenForNotify = false)
             },
-            rendererFor = { DlnaRenderer(it, script, sleep = sleep) },
+            rendererFor = { DlnaRenderer(it, script, clock = clock, sleep = sleep) },
             dispatcher = Dispatchers.Unconfined,
             switches = switches,
         )
@@ -239,21 +242,79 @@ class DlnaCastSupportTest {
         waitFor { "Stop" in script.calls }
     }
 
+    /** A cast that has lost its TV: the polls run fast, and each sleep is ten seconds on the renderer's clock. */
+    private fun lostCast(script: Script, platform: Platform): DlnaCastSupport {
+        val now = java.util.concurrent.atomic.AtomicLong()
+        val s = support(script, platform, clock = { now.get() }, sleep = { now.addAndGet(10_000); Thread.sleep(20) })
+        s.connect(id)
+        s.load(load()) { }
+        waitFor { s.remote.value.media != null }
+        return s
+    }
+
+    private fun Script.goQuiet(s: DlnaCastSupport) {
+        down = true
+        waitFor { s.session.value is CastSessionState.Lost }
+    }
+
     @Test
     fun `a TV that stops answering is lost, not ended`() {
         val platform = Platform()
         val script = Script()
-        // The poll's back-off (1 s, 2 s, 4 s ...) runs at a fiftieth of its time: the rule is that a TV
-        // that stops answering is lost, not how long the real back-off takes.
-        val s = support(script, platform, sleep = { Thread.sleep(it / 50) })
-        s.connect(id)
-        s.load(load()) { }
-        waitFor { s.remote.value.media != null }
-        script.down = true
-        waitFor(12_000) { s.session.value is CastSessionState.Lost }
+        val s = lostCast(script, platform)
+        script.goQuiet(s)
         assertEquals("Living room TV", (s.session.value as CastSessionState.Lost).name)
-        assertNull(platform.keptFor)
+        assertNull("no renderer to take caps from", s.caps)
+        assertNotNull("the TV may still be reading: the phone stays awake", platform.keptFor)
+    }
+
+    @Test
+    fun `after lost the TV's address is still served until the cast ends`() {
+        val script = Script()
+        val platform = Platform()
+        val s = lostCast(script, platform)
+        val access = s.serverAccess!!
+        script.goQuiet(s)
+        assertTrue(access.allowed(tv))
+        assertNotNull(s.serverAccess)
+        script.down = false
+        s.endSession()
+        assertFalse(access.allowed(tv))
         assertNull(s.serverAccess)
+        assertNull(platform.keptFor)
+        waitFor { "Stop" in script.calls }
+    }
+
+    @Test
+    fun `another address is refused`() {
+        val script = Script()
+        val s = lostCast(script, Platform())
+        val access = s.serverAccess!!
+        assertFalse(access.allowed(stranger))
+        script.goQuiet(s)
+        assertFalse(access.allowed(stranger))
+    }
+
+    @Test
+    fun `Stop pressed after the TV was lost still reaches it and lets the phone sleep`() {
+        val script = Script()
+        val platform = Platform()
+        val s = lostCast(script, platform)
+        script.goQuiet(s)
+        script.down = false
+        script.calls.clear()
+        s.stopMedia()
+        assertNull(platform.keptFor)
+        waitFor { "Stop" in script.calls }
+    }
+
+    @Test
+    fun `a file sent as it is tells the TV its size`() {
+        val script = Script()
+        val s = support(script)
+        s.connect(id)
+        s.load(load().copy(sizeBytes = 1_234_567)) { }
+        assertTrue(script.metadata, script.metadata.contains("size=\"1234567\""))
     }
 
     @Test

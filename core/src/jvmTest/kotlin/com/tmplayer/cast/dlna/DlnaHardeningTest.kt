@@ -244,7 +244,9 @@ class DlnaHardeningTest {
         }
         val slept = CopyOnWriteArrayList<Long>()
         val lost = java.util.concurrent.CountDownLatch(1)
-        val r = DlnaRenderer(device(), s, sleep = { slept += it })
+        // Each sleep takes its time on the renderer's clock, so the 30 s of silence pass at once.
+        var now = 0L
+        val r = DlnaRenderer(device(), s, clock = { now }, sleep = { slept += it; now += it })
         r.startPolling(onMedia = {}, onLost = { lost.countDown() })
         assertTrue(lost.await(5, java.util.concurrent.TimeUnit.SECONDS))
         r.close()

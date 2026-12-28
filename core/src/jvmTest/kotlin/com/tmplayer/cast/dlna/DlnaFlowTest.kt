@@ -532,6 +532,7 @@ class DlnaFlowTest {
         assertNull("poll 1 after the power went", c.renderer.pollOnce())
         assertNull("poll 2 after the power went", c.renderer.pollOnce())
         assertTrue("two misses are not a loss", c.isOpen)
+        now += 30_000
         assertNull("poll 3 after the power went", c.renderer.pollOnce())
         assertEquals(DlnaClosed.Lost, closes.poll(10, TimeUnit.SECONDS))
         assertFalse(c.isOpen)
