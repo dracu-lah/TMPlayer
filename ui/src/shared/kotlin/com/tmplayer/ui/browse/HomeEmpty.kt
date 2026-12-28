@@ -446,7 +446,51 @@ fun EffectsCard(settings: com.tmplayer.data.SettingsStore, start: Dp, end: Dp, m
     )
 }
 
-/** A notice card on Home with two answers, shared by [KeepPlaceCard] and [EffectsCard]. */
+/**
+ * Home's card that says Fast mode came on by itself, once: Keep closes it, Turn off switches it off.
+ * Back does not answer it, and either button sends the remote on to the row under it.
+ */
+@Composable
+fun FastModeCard(onKeep: () -> Unit, onTurnOff: () -> Unit, start: Dp, end: Dp, modifier: Modifier = Modifier) {
+    val s = com.tmplayer.ui.i18n.LocalStrings.current
+    HomeAskCard(
+        icon = TmIcons.Frames,
+        title = s.settingsFastModeCardTitle,
+        body = s.settingsFastModeCardBody,
+        hint = null,
+        yes = s.gridMetaNoticeKeep,
+        no = s.gridMetaNoticeTurnOff,
+        onYes = onKeep,
+        onNo = onTurnOff,
+        start = start,
+        end = end,
+        leaveTo = androidx.compose.ui.focus.FocusDirection.Down,
+        modifier = modifier,
+    )
+}
+
+/** [FastModeCard] wired to [settings]; either answer ends the card for good. */
+@Composable
+fun FastModeCard(settings: com.tmplayer.data.SettingsStore, start: Dp, end: Dp, modifier: Modifier = Modifier) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    FastModeCard(
+        onKeep = { scope.launch { settings.dismissCard(com.tmplayer.data.CardIds.FAST_MODE) } },
+        onTurnOff = {
+            scope.launch {
+                // Writing the choice takes the card off the page, and this scope with it.
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                    settings.setFastChoice(com.tmplayer.data.FastChoice.Off)
+                    settings.dismissCard(com.tmplayer.data.CardIds.FAST_MODE)
+                }
+            }
+        },
+        start = start,
+        end = end,
+        modifier = modifier,
+    )
+}
+
+/** A notice card on Home with two answers, shared by [KeepPlaceCard], [EffectsCard] and [FastModeCard]. */
 @Composable
 private fun HomeAskCard(
     icon: androidx.compose.ui.graphics.vector.ImageVector,

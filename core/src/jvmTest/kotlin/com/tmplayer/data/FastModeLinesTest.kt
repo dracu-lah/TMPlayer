@@ -18,6 +18,16 @@ class FastModeLinesTest {
     }
 
     @Test
+    fun `the log scrubber leaves the numbers in`() {
+        val lines = listOf(
+            FastModeLines.mode(true, "automatic", "slow-frames", listOf("5416MB", "64bit", "api35", "normal"), "full"),
+            "Late frames while moving: home 14% p90 41ms (4 windows), browse.Chats 9% p90 33ms (2); version 1.30.0, fast=off",
+        )
+        val scrubber = LogScrubber(emptyList())
+        assertEquals(lines, lines.map { scrubber.scrub(it) })
+    }
+
+    @Test
     fun `screens worst first`() {
         val figures = FrameVerdict.Figures(
             version = "1.30.0",

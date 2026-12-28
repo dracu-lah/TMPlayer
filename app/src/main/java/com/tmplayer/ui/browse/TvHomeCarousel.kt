@@ -179,7 +179,7 @@ internal fun TvFeaturedCarousel(
         val index = picks.indexOfFirst { it.key == currentKey }.coerceAtLeast(0)
         val still = rememberReducedMotion() || Motion.reduced
         // TalkBack on a television explores by the remote, not by touch: a page turning under it is read out every time.
-        val auto = count > 1 && !still && !rememberSpokenFeedback()
+        val auto = count > 1 && !still && !rememberSpokenFeedback() && !Motion.lowEnd
         val turn = rememberHeroTurn(currentKey, rememberHeroTurnMotion())
         // The page drawn: the one before until the veil is up, the one the remote is on after.
         val shownIndex = picks.indexOfFirst { it.key == turn.shownKey }.takeIf { it >= 0 } ?: index

@@ -56,8 +56,12 @@ class App : Application() {
         CrashReports.watch(this)
         // Before anything reads them: a television trades looks for speed (see [Motion.television]).
         com.tmplayer.ui.theme.Motion.television = com.tmplayer.data.FormFactor.isTv(this)
-        // A low-end device drops the heavy effects at Subtle ([Motion.lowEnd]) and is offered it on Home.
-        com.tmplayer.ui.theme.Motion.lowEnd = com.tmplayer.data.LowEndProbe.isLowEnd(this)
+        // A weak device draws cheaply ([Motion.lowEnd]): no glass, a carousel that stands still, smaller
+        // posters. The stored choice against it is read below. What keeps memory safe reads the probe itself.
+        val facts = com.tmplayer.data.LowEndProbe.facts(this)
+        com.tmplayer.data.DeviceMemory.lowEnd = com.tmplayer.data.LowEndProbe.isLowEnd(this)
+        com.tmplayer.ui.theme.Motion.lowEnd =
+            com.tmplayer.data.FastMode.resolve(com.tmplayer.data.FastChoice.Automatic, facts, slow = false, effectsStored = null).on
         com.tmplayer.data.SettingsDefaults.evenVolume = !com.tmplayer.data.FormFactor.isTv(this)
         // The shared code logs through a facade; on Android it goes to logcat as it always has.
         Logger.sink = AndroidLogSink
@@ -223,11 +227,25 @@ class App : Application() {
             val store = SettingsStore(this@App)
             // First, so the first frame finds the interface size without reading the file itself.
             launch { val _ = runCatchingCancellable { com.tmplayer.ui.theme.primeUiScale(store.uiScale.first()) } }
-            launch { store.lighterPictures.collect { Thumbnails.light = it } }
+            // Last run's measured verdict, before the mode is read.
+            val measured = launch { val _ = runCatchingCancellable { store.applyFrameVerdict() } }
+            launch {
+                measured.join()
+                kotlinx.coroutines.flow.combine(store.lighterPictures, store.fastMode(facts)) { lighter, fast -> lighter to fast.on }
+                    .collect { (lighter, fast) ->
+                        com.tmplayer.ui.theme.Motion.lowEnd = fast
+                        Thumbnails.light = fast || lighter
+                    }
+            }
             // 18+ videos: the profile's blur setting and Telegram's own option, read for every card (LG7).
             launch { com.tmplayer.ui.components.SensitiveGate.follow(store) }
             launch { store.effects.collect { com.tmplayer.ui.theme.Motion.level = it } }
-            launch { com.tmplayer.ui.theme.followEffectsNotice(store) }
+            if (!safe) {
+                launch {
+                    measured.join()
+                    com.tmplayer.ui.theme.followFastNotice(store, facts)
+                }
+            }
             // No glass under high contrast, the app's switch or the system's.
             launch {
                 kotlinx.coroutines.flow.combine(store.highContrast, com.tmplayer.ui.theme.systemHighContrast(this@App)) { app, system -> app || system }
@@ -235,6 +253,10 @@ class App : Application() {
             }
             // "Vibrate on tap" covers the app's toggles as well as the player's.
             launch { store.touchPrefs.collect { com.tmplayer.ui.components.Micro.haptics = it.haptics } }
+        }
+        // Measures how the app really draws, for Fast mode under Automatic and for Send logs.
+        if (!safe && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            FrameWatch.install(this, facts, SettingsStore(this), backgroundScope)
         }
         // The setup's pictures are this app's drawables, which the shared :ui code cannot name.
         SetupImages.drawable = ::setupDrawable
@@ -346,7 +368,7 @@ class App : Application() {
         if (!safe) backgroundScope.launch { val _ = runCatching { com.tmplayer.data.PageQueries.preload() } }
         // The index of listed videos, for browsing across chats: nothing is read here.
         com.tmplayer.data.LibraryIndexDisk(java.io.File(filesDir, "home/library-index.txt")).install(
-            if (com.tmplayer.ui.theme.Motion.lowEnd && com.tmplayer.data.FormFactor.isTv(this)) com.tmplayer.data.LibraryIndex.MAX_WEAK_TV else com.tmplayer.data.LibraryIndex.MAX,
+            if (com.tmplayer.data.LowEndProbe.isLowEnd(this) && com.tmplayer.data.FormFactor.isTv(this)) com.tmplayer.data.LibraryIndex.MAX_WEAK_TV else com.tmplayer.data.LibraryIndex.MAX,
         )
         // Every store that keeps a profile's data is open now (HX88, review LOW 1): the first sweep
         // of a removed profile's folders may clear its keys and cache files from all of them.

@@ -38,8 +38,8 @@ import org.robolectric.util.ReflectionHelpers
 import org.robolectric.util.ReflectionHelpers.ClassParameter
 
 /**
- * The television's carousel turns by itself on every device, also with the remote resting on Play,
- * and never under a key: OK plays the page on screen.
+ * The television's carousel turns by itself, also with the remote resting on Play, except on a weak
+ * device, and never under a key: OK plays the page on screen.
  */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -61,7 +61,6 @@ class HeroAutoTurnTest {
         rule.mainClock.autoAdvance = true
         FormFactor.override(false)
         Motion.reduced = false
-        Motion.lowEnd = false
         Motion.level = com.tmplayer.data.Effects.Full
         Motion.lowEnd = false
     }
@@ -115,10 +114,20 @@ class HeroAutoTurnTest {
     private fun up(key: Key) = rule.onNode(isRoot()).performKeyInput { keyUp(key) }
 
     @Test
-    fun `a weak stick with heavy effects off turns after seven seconds, the remote still on Play`() {
+    fun `a weak stick stands still, and the arrows still turn the page`() {
         Motion.lowEnd = true
-        Motion.level = com.tmplayer.data.Effects.Subtle
-        Motion.lowEnd = true
+        open()
+        pass(Motion.HeroAdvanceMs * 2 + Motion.HeroFirstAdvanceMs)
+        assertPage(1)
+        rule.onNodeWithText("Play").assertIsFocused()
+        down(Key.DirectionLeft)
+        up(Key.DirectionLeft)
+        pass(1_000)
+        assertPage(5)
+    }
+
+    @Test
+    fun `a strong device turns after seven seconds, the remote still on Play`() {
         open()
         pass(Motion.HeroAdvanceMs - 500)
         assertPage(1)

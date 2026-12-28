@@ -88,6 +88,16 @@ class FrameVerdictTest {
     }
 
     @Test
+    fun `with Fast mode on the watch has had enough after four windows`() {
+        val meter = Meter(false, 1L, Figures().measuring("1.30.0", fast = true))
+        repeat(FrameVerdict.LAST_WINDOWS - 1) { meter.window(50.0) }
+        assertFalse(meter.figures.done)
+        meter.window(50.0)
+        assertTrue(meter.figures.done)
+        assertEquals(Verdict.Measuring, meter.figures.verdict)
+    }
+
+    @Test
     fun `a television is judged by its 90th percentile, not by late frames`() {
         fun tv(ms: Double): Verdict {
             var figures = Figures()

@@ -16,6 +16,8 @@ import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.down
@@ -114,9 +116,7 @@ class FeaturedCarouselDotsTest {
     }
 
     @Test
-    fun `a weak phone with heavy effects off turns after seven seconds`() {
-        Motion.lowEnd = true
-        Motion.level = com.tmplayer.data.Effects.Subtle
+    fun `a weak phone stands still, with plain dots that still turn the page`() {
         Motion.lowEnd = true
         var shown by mutableStateOf(true)
         rule.mainClock.autoAdvance = false
@@ -136,14 +136,15 @@ class FeaturedCarouselDotsTest {
             }
             fun up(n: Int) = rule.onAllNodes(hasContentDescription("Page $n of 3") and isSelected(), useUnmergedTree = true)
                 .fetchSemanticsNodes().size == 1
-            rule.mainClock.advanceTimeBy(Motion.HeroAdvanceMs - 500)
+            rule.mainClock.advanceTimeByFrame()
+            assertEquals("no filling dot", 0, fills())
+            rule.mainClock.advanceTimeBy(Motion.HeroAdvanceMs * 3)
             assertTrue(up(1))
-            rule.mainClock.advanceTimeBy(1_000)
+            rule.onNodeWithContentDescription("Page 2 of 3", useUnmergedTree = true).performClick()
+            rule.mainClock.advanceTimeBy(2_000)
             assertTrue(up(2))
         } finally {
             Motion.lowEnd = false
-            Motion.level = com.tmplayer.data.Effects.Full
-        Motion.lowEnd = false
             shown = false
             rule.mainClock.advanceTimeByFrame()
             rule.mainClock.autoAdvance = true

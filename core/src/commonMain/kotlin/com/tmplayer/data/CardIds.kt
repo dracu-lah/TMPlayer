@@ -12,6 +12,9 @@ object CardIds {
     /** Home's "animations and effects are all on" card, on a weak device. */
     const val EFFECTS_WEAK = "effects_weak"
 
+    /** Home's "Fast mode is on" card, shown once. */
+    const val FAST_MODE = "fast_mode"
+
     /** Home's "star a chat" card under the rows. */
     const val FAVOURITES_HINT = "favourites_hint"
 

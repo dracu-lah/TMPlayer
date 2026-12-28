@@ -82,6 +82,11 @@ class SettingsMapTest {
     }
 
     @Test
+    fun `lag finds Fast mode on a phone and a television`() {
+        for (form in listOf(DeviceForm.Phone, DeviceForm.Tv)) assertTrue("$form", "fast_mode" in search("lag", form))
+    }
+
+    @Test
     fun `no page shows two rows with the same title`() {
         for (form in DeviceForm.entries) for (group in SettingsGroup.entries) {
             val titles = SettingsMap.on(form, group).map { text(it.titleOn(form)) }

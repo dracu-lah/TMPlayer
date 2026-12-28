@@ -46,10 +46,14 @@ enum class Effects(val stored: String) {
 }
 
 /**
- * Whether this device is short of memory, set by the app at start. It makes pictures smaller unless
- * [Effects.Full] was chosen by hand.
+ * What this device's memory is, set by the app at start. Facts only: neither follows Fast mode.
  */
 object DeviceMemory {
+    /** Short of memory: pictures are smaller unless [Effects.Full] was chosen by hand, and their cache takes half. */
     @Volatile
     var short: Boolean = false
+
+    /** [LowEndDevice.isLowEnd]: no hardware bitmaps. */
+    @Volatile
+    var lowEnd: Boolean = false
 }

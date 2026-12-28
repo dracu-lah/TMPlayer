@@ -133,6 +133,13 @@ private val HEAVY_EFFECTS = booleanPreferencesKey("heavy_effects")
 private val EFFECTS = stringPreferencesKey("effects")
 // An older setup found this device short and chose the lighter pictures for it: read, never written.
 private val DEVICE_LIGHT = booleanPreferencesKey("device_light")
+/** Fast mode as the viewer chose it ([FastChoice]), and that this device was measured slow. */
+private val FAST_MODE = stringPreferencesKey("fast_mode")
+private val FAST_SLOW = booleanPreferencesKey("fast_mode_slow")
+/** The stored "full" of "Animations and effects" came with a backup: nobody pressed it on this device. */
+/** The frame watch's figures, as [FrameVerdict.encode] writes them. */
+private val FAST_FRAMES = stringPreferencesKey("fast_mode_frames")
+private val CARRIED_KEY = booleanPreferencesKey("effects_carried")
 // 18+ media shown without blur (LG6): per profile, off on every build.
 private val SHOW_SENSITIVE = booleanPreferencesKey("show_sensitive")
 // T8: the television's focus ring thicker still with a contrasting outer line (HIGH_CONTRAST_FOCUS).
@@ -1370,9 +1377,11 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             val uiScale = prefs[UI_SCALE]
             // How light the device needs the app to be is the device's, not the account's, and so
             // is how sparingly it may use the mobile data it pays for.
-            val device = listOf(LIGHTER_PICTURES, REDUCE_MOTION, HEAVY_EFFECTS, DEVICE_LIGHT, DEVICE_CARD_DISMISSED, DEVICE_HINT_SHOWN, SAVE_MOBILE_DATA, WATCH_NEXT_ASKED, INTRO_SEEN)
+            val device = listOf(LIGHTER_PICTURES, REDUCE_MOTION, HEAVY_EFFECTS, DEVICE_LIGHT, DEVICE_CARD_DISMISSED, DEVICE_HINT_SHOWN, SAVE_MOBILE_DATA, WATCH_NEXT_ASKED, INTRO_SEEN, FAST_SLOW, CARRIED_KEY)
                 .mapNotNull { key -> prefs[key]?.let { Pair(key, it) } }
             val effects = prefs[EFFECTS]
+            val fastMode = prefs[FAST_MODE]
+            val frames = prefs[FAST_FRAMES]
             val keptMobileData = prefs[MOBILE_DATA]
             val closedCards = prefs[DISMISSED_CARDS]
             val customAccent = prefs[ACCENT_CUSTOM]
@@ -1410,6 +1419,8 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             highContrast?.let { prefs[HIGH_CONTRAST] = it }
             for ((key, value) in device) prefs[key] = value
             effects?.let { prefs[EFFECTS] = it }
+            fastMode?.let { prefs[FAST_MODE] = it }
+            frames?.let { prefs[FAST_FRAMES] = it }
             keptMobileData?.let { prefs[MOBILE_DATA] = it }
             closedCards?.let { prefs[DISMISSED_CARDS] = it }
             for ((key, value) in support) prefs[key] = value
@@ -1860,6 +1871,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     suspend fun setEffects(value: Effects) {
         prefs.edit {
             it[EFFECTS] = value.stored
+            it.remove(CARRIED_KEY)
             it[REDUCE_MOTION] = value == Effects.Off
             if (value == Effects.Full) {
                 it.remove(HEAVY_EFFECTS)
@@ -1873,17 +1885,65 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     }
 
     /**
-     * Whether posters, stills and thumbnails are decoded smaller, the picture memory takes half its
-     * usual share and art is not blurred behind itself. Automatic: on a device short of memory
-     * ([DeviceMemory], or the older setup's verdict), unless Full was chosen by hand. A choice an
-     * older version stored by hand stays until [setEffects].
+     * Whether posters, stills and thumbnails are decoded smaller and art is not blurred behind itself,
+     * apart from Fast mode, which asks for the same. Automatic: on a device short of memory
+     * ([DeviceMemory], or the older setup's verdict), unless Full was chosen by hand or Fast mode is
+     * Off. A choice an older version stored by hand stays until [setEffects].
      */
     val lighterPictures: Flow<Boolean> = read { lighter(it) }
 
-    private fun lighter(prefs: Preferences): Boolean {
+    /**
+     * [lighterPictures] from what is stored alone, for a platform that sets [DeviceMemory.short] from
+     * it (the desktop, which measures no memory of its own).
+     */
+    val storedShortOfMemory: Flow<Boolean> = read { lighter(it, short = false) }
+
+    /** The stored word of "Animations and effects" if it was pressed on this device. */
+    private fun effectsByHand(prefs: Preferences): String? = prefs[EFFECTS]?.takeUnless { prefs[CARRIED_KEY] == true && it == Effects.Full.stored }
+
+    private fun lighter(prefs: Preferences, short: Boolean = DeviceMemory.short): Boolean {
         val setup = prefs[EFFECTS] == null && Effects.bySetup(prefs[REDUCE_MOTION], prefs[LIGHTER_PICTURES])
         return prefs[LIGHTER_PICTURES]?.takeUnless { setup }
-            ?: (prefs[EFFECTS] != Effects.Full.stored && (DeviceMemory.short || prefs[DEVICE_LIGHT] == true))
+            ?: (prefs[FAST_MODE] != FastChoice.Off.stored && effectsByHand(prefs) != Effects.Full.stored &&
+                (short || prefs[DEVICE_LIGHT] == true))
+    }
+
+    /** Fast mode as the viewer chose it: the device's own, never synced or backed up. */
+    val fastChoice: Flow<FastChoice> = read { FastChoice.of(it[FAST_MODE]) }
+
+    /** Whether Fast mode is in force on a device with these [facts], and why ([FastMode.resolve]). */
+    fun fastMode(facts: FastFacts): Flow<FastVerdict> = read {
+        FastMode.resolve(FastChoice.of(it[FAST_MODE]), facts, it[FAST_SLOW] == true, effectsByHand(it))
+    }
+
+    /** Picking Automatic again forgets that the device was measured slow, so it is measured anew. */
+    suspend fun setFastChoice(value: FastChoice) {
+        prefs.edit {
+            it[FAST_MODE] = value.stored
+            if (value == FastChoice.Automatic) {
+                it.remove(FAST_SLOW)
+                it.remove(FAST_FRAMES)
+            }
+        }
+    }
+
+    /** The measured verdict: slow. Kept until [setFastChoice] picks Automatic again. */
+    suspend fun setFastSlow() {
+        prefs.edit { it[FAST_SLOW] = true }
+    }
+
+    val frameFigures: Flow<String?> = read { it[FAST_FRAMES] }
+
+    suspend fun setFrameFigures(value: String) {
+        prefs.edit { it[FAST_FRAMES] = value }
+    }
+
+    /**
+     * For the app's start, before the mode is read: a slow verdict the frame watch reached takes
+     * effect here, never under the viewer.
+     */
+    suspend fun applyFrameVerdict() {
+        if (FrameVerdict.decode(frameFigures.first()).verdict == FrameVerdict.Verdict.Slow) setFastSlow()
     }
 
     /**
@@ -5880,6 +5940,9 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     }
 
     companion object {
+        /** The device's own note that a stored Full came with a backup. */
+        const val EFFECTS_CARRIED = "effects_carried"
+
         /** What one video's place is kept in, each followed by its [progressKey]. */
         private val RESUME_LINES = listOf("resume_", "duration_", "meta_", "delay_")
 

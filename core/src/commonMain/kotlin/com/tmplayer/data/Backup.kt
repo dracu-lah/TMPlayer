@@ -648,11 +648,17 @@ object Backups {
      */
     private const val SHOW_SENSITIVE = "show_sensitive"
 
+    private const val EFFECTS = "effects"
+
     fun settingsWrites(device: Map<String, Any>, backup: Backup): Map<String, Any> = buildMap {
         for ((name, value) in backup.settings) {
             // Like the locks: a file that gets mailed around may switch the blur on, never off.
             if (name == SHOW_SENSITIVE && value != false) continue
-            if (SETTINGS[name]?.let { fits(value, it) } == true && device[name] != value) put(name, value)
+            if (SETTINGS[name]?.let { fits(value, it) } == true && device[name] != value) {
+                put(name, value)
+                // A Full carried from elsewhere was not pressed here: Automatic still looks after this device.
+                if (name == EFFECTS && value == Effects.Full.stored) put(SettingsStore.EFFECTS_CARRIED, true)
+            }
         }
 
         val favourites = favouritesOf(device)

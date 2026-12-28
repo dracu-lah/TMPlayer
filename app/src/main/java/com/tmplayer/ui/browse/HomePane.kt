@@ -288,17 +288,17 @@ internal fun HomePane(
     // as that week's ask. Its X is Remind me; a press opens the sheet. A television has none here.
     val sponsor = if (touch) com.tmplayer.ui.sponsor.LocalSponsor.current else null
     val homeHasRows = rows.isNotEmpty()
-    // The weak device's card comes first: the other Home cards wait until it is answered.
-    val effectsCard = com.tmplayer.ui.theme.EffectsNotice.shown() && topNotice == null &&
+    // Fast mode's card comes first: the other Home cards wait until it is answered.
+    val fastCard = com.tmplayer.ui.theme.FastNotice.due && topNotice == null &&
         !migrationBannerShown(touch, com.tmplayer.BuildConfig.UPDATE_CHECK) &&
         rows.none { it is HomeRow.Recent && it.noneChosen }
     if (sponsor != null) {
-        LaunchedEffect(sponsor, homeHasRows, rowsReady, effectsCard) {
-            if (homeHasRows && rowsReady && !effectsCard) { val _ = sponsor.claimCard(com.tmplayer.data.SponsorPlace.Home) }
+        LaunchedEffect(sponsor, homeHasRows, rowsReady, fastCard) {
+            if (homeHasRows && rowsReady && !fastCard) { val _ = sponsor.claimCard(com.tmplayer.data.SponsorPlace.Home) }
         }
     }
     val hintsOn = layout.isOn(com.tmplayer.data.HomeOrder.HINTS)
-    val sponsorCard = hintsOn && !effectsCard && sponsor != null && sponsor.available && com.tmplayer.data.SponsorPlace.Home in sponsor.cards
+    val sponsorCard = hintsOn && !fastCard && sponsor != null && sponsor.available && com.tmplayer.data.SponsorPlace.Home in sponsor.cards
     if (rows.isEmpty()) {
         HomeWithoutRows(
             allOff = allOff,
@@ -314,6 +314,7 @@ internal fun HomePane(
             onRefresh = onRefresh,
             onOpenSection = onOpenSection,
             onOpenHomeSettings = onOpenHomeSettings,
+            fastCard = fastCard,
         )
         return
     }
@@ -904,8 +905,8 @@ internal fun HomePane(
                     }
 
                     // Right below the carousel, or at the top of the rows without one.
-                    if (effectsCard && !movedHero) {
-                        item(key = EFFECTS_KEY, contentType = EFFECTS_KEY) { HomeEffectsCard(start, if (touch) rowEnd else end) }
+                    if (fastCard && !movedHero) {
+                        item(key = FAST_KEY, contentType = FAST_KEY) { HomeFastModeCard(start, if (touch) rowEnd else end) }
                     }
 
                     if (touch && topNotice != null) {
@@ -1177,7 +1178,7 @@ internal fun HomePane(
                             }
                             // "Keep my place on all my devices?" (FQ12), right under Continue watching and
                             // only when that row has a card. The remote never lands on it by itself.
-                            if (hintsOn && !effectsCard && keepPlace?.visible == true && row is HomeRow.Continue && row.records.isNotEmpty()) {
+                            if (hintsOn && !fastCard && keepPlace?.visible == true && row is HomeRow.Continue && row.records.isNotEmpty()) {
                                 KeepPlaceCard(
                                     onYes = keepPlace::yes, onNotNow = keepPlace::notNow, start = start, end = rowEnd,
                                     modifier = Modifier.padding(top = 16.dp), found = keepPlace.found, offer = keepPlace.offer,
@@ -1231,8 +1232,8 @@ internal fun HomePane(
                             )
                         }
                     }
-                    if (effectsCard && movedHero) {
-                        item(key = EFFECTS_KEY, contentType = EFFECTS_KEY) { HomeEffectsCard(start, if (touch) rowEnd else end) }
+                    if (fastCard && movedHero) {
+                        item(key = FAST_KEY, contentType = FAST_KEY) { HomeFastModeCard(start, if (touch) rowEnd else end) }
                     }
                     rowsOf(listed.subList(cut, listed.size))
                     // Rows that could not be read, or a Telegram slow enough that rows are still out,
@@ -1303,7 +1304,7 @@ internal fun HomePane(
                         }
                     }
                     // No Continue watching row, and another device found to sync: the question, at the foot.
-                    if (hintsOn && !effectsCard && keepPlace?.atFoot(listed) == true) {
+                    if (hintsOn && !fastCard && keepPlace?.atFoot(listed) == true) {
                         item(key = KEEP_PLACE_KEY, contentType = KEEP_PLACE_KEY) {
                             KeepPlaceCard(
                                 onYes = keepPlace::yes, onNotNow = keepPlace::notNow, start = start, end = rowEnd,
@@ -1527,8 +1528,12 @@ private fun HomeWithoutRows(
     onRefresh: () -> Unit,
     onOpenSection: (BrowseSection) -> Unit,
     onOpenHomeSettings: () -> Unit,
+    fastCard: Boolean,
 ) {
     val s = LocalStrings.current
+    // Fast mode's card stands where the first row would, and scrolls with what is under it. Not
+    // over the placeholders: the carousel coming in would move it under the remote.
+    val card: @Composable () -> Unit = { if (fastCard) HomeFastModeCard(0.dp, 0.dp) }
     if (allOff) {
         LaunchedEffect(Unit) { HomeFirstPaint.markReady() }
         val focus = remember { FocusRequester() }
@@ -1542,7 +1547,10 @@ private fun HomeWithoutRows(
                     .padding(horizontal = if (touch) 16.dp else 72.dp, vertical = 24.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                com.tmplayer.ui.browse.HomeOffCard(onSettings = onOpenHomeSettings, focus = focus)
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    card()
+                    com.tmplayer.ui.browse.HomeOffCard(onSettings = onOpenHomeSettings, focus = focus)
+                }
             }
         }
         // The remote lands on the one thing there is to press, unless the top bar holds it.
@@ -1585,7 +1593,7 @@ private fun HomeWithoutRows(
     Column(Modifier.fillMaxSize().padding(top = under)) {
         tvHeader?.invoke(false)
         if (touch) PhoneHomeBrand(Modifier.padding(start = start, top = BRAND_TOP), onArt = false)
-        Box(Modifier.fillMaxSize()) { FirstVideoEmpty(onOpenSection, allWatched, onOpenHomeSettings) }
+        Box(Modifier.fillMaxSize()) { FirstVideoEmpty(onOpenSection, allWatched, onOpenHomeSettings, above = card) }
     }
 }
 
@@ -2328,13 +2336,20 @@ private val CHANNEL_TILE_TV = 128.dp
 /** How long ago a key or a touch was last heard: a held key repeats, so it stays near nothing. */
 private val SINCE_LAST_INPUT: () -> Long = { android.os.SystemClock.elapsedRealtime() - com.tmplayer.MainActivity.lastInputAt }
 
-private const val EFFECTS_KEY = "effects-card"
+private const val FAST_KEY = "fast-mode-card"
 
 @Composable
-private fun HomeEffectsCard(start: Dp, end: Dp) {
+private fun HomeFastModeCard(start: Dp, end: Dp) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val settings = remember { SettingsStore(context.applicationContext) }
-    com.tmplayer.ui.browse.EffectsCard(settings, start, end, Modifier.padding(vertical = 4.dp))
+    // Other questions wait only while the card can be seen.
+    if (LocalPaneShown.current) {
+        androidx.compose.runtime.DisposableEffect(Unit) {
+            com.tmplayer.ui.theme.FastNotice.cardShown(true)
+            onDispose { com.tmplayer.ui.theme.FastNotice.cardShown(false) }
+        }
+    }
+    com.tmplayer.ui.browse.FastModeCard(settings, start, end, Modifier.padding(vertical = 4.dp))
 }
 
 /** The list keys of the lines under Home's last row, [WORK_FOOT_KEY] with them. */

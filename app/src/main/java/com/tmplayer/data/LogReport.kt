@@ -17,6 +17,8 @@ import com.tmplayer.player.TraceText
 import com.tmplayer.ui.settings.feedbackFacts
 import java.io.File
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 
 /**
  * Gathers what "Send logs" holds on Android (L5) and hands it to [LogBundle]: the earlier run's
@@ -73,8 +75,28 @@ object LogReport {
                     if (am.isLowRamDevice) ", a low memory device" else "",
             )
         }
+        val _ = runCatching { addAll(fastModeLines(context)) }
         add("Build: ${com.tmplayer.BuildConfig.BUILD_TYPE}, version code ${com.tmplayer.BuildConfig.VERSION_CODE}")
         addAll(backgroundLines(context))
+    }
+
+    /** Fast mode and the frames measured, in the words every platform's log uses ([FastModeLines]). */
+    private fun fastModeLines(context: Context): List<String> {
+        val settings = SettingsStore(context)
+        val facts = LowEndProbe.facts(context)
+        return runBlocking {
+            val verdict = settings.fastMode(facts).first()
+            val known = listOf(
+                facts.totalMemoryBytes?.let { "${it / MB}MB" }.orEmpty(),
+                if (facts.process64Bit) "64bit" else "32bit",
+                "api${facts.sdk}",
+                if (facts.lowRamDevice) "low-ram" else "normal",
+            )
+            listOf(
+                FastModeLines.mode(verdict.on, settings.fastChoice.first().stored, verdict.reason.logged, known, settings.effects.first().stored),
+                FastModeLines.frames(FrameVerdict.decode(settings.frameFigures.first())),
+            )
+        }
     }
 
     /** What the phone allows the app in the background, and how its last runs ended (D6). */

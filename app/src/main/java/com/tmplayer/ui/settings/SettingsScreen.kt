@@ -228,6 +228,8 @@ import com.tmplayer.ui.onboarding.SetupChoicesList
 import com.tmplayer.ui.onboarding.SetupPlace
 import com.tmplayer.ui.onboarding.SetupStep
 import com.tmplayer.ui.theme.effectsDetail
+import com.tmplayer.ui.theme.fastChoiceLabel
+import com.tmplayer.ui.theme.fastModeDetail
 import com.tmplayer.ui.components.rememberToast
 import com.tmplayer.ui.components.PressIconButton
 import com.tmplayer.ui.components.PressButton
@@ -1652,6 +1654,26 @@ fun SettingsScreen(
                         }
                     }
 
+                    // What the app costs to draw on this device; taste is the switch under it.
+                    item(key = "fast_mode") {
+                        val facts = remember { com.tmplayer.data.LowEndProbe.facts(context) }
+                        val choice by settings.fastChoice.collectAsStateWithLifecycle(initialValue = com.tmplayer.data.FastChoice.Automatic)
+                        val verdict by remember(settings, facts) { settings.fastMode(facts) }.collectAsStateWithLifecycle(initialValue = null)
+                        val choices = com.tmplayer.data.FastChoice.entries
+                        StepperRow(
+                            title = s.settingsFastMode,
+                            subtitle = s.fastModeDetail(choice, verdict),
+                            value = s.fastChoiceLabel(choice),
+                            icon = TmIcons.Flash,
+                            canDecrease = choice != choices.first(),
+                            canIncrease = choice != choices.last(),
+                            onStep = { direction ->
+                                val next = choices[(choices.indexOf(choice) + direction).coerceIn(0, choices.lastIndex)]
+                                scope.launch { settings.setFastChoice(next) }
+                            },
+                            onWrap = { scope.launch { settings.setFastChoice(choices.first()) } },
+                        )
+                    }
                     // How much moves and is drawn: one switch for motion, effects and glass.
                     switchItem(key = "effects") {
                         val still = com.tmplayer.ui.theme.rememberReducedMotion()

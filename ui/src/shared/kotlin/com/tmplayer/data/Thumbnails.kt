@@ -75,8 +75,7 @@ object Thumbnails {
     var softenMini: Boolean = true
 
     /**
-     * The "Lighter pictures" setting (CP68): half the usual share of the heap for pictures, and
-     * thumbnails, posters and stills decoded at [lighter] widths. Set from the stored choice; a
+     * Smaller pictures (Fast mode, or the older "Lighter pictures" choice): thumbnails, posters and stills decoded at [lighter] widths. Set from the stored choice; a
      * change empties the cache, since what is in it was decoded at the other size. Snapshot
      * state, so the lists already on screen take the new look-ahead and art at once.
      */
@@ -90,10 +89,13 @@ object Thumbnails {
 
     private val lightState = androidx.compose.runtime.mutableStateOf(false)
 
-    private fun budget(): Int {
-        if (fixedBudget > 0) return if (light) fixedBudget / 2 else fixedBudget
-        if (memoryClass <= 0) return if (light) CACHE_BYTES / 2 else CACHE_BYTES
-        val fraction = if (light) CACHE_HEAP_FRACTION * 2 else CACHE_HEAP_FRACTION
+    // Half only where memory is short ([DeviceMemory.short]), not for [light]: a slow phone with 6 GB
+    // would decode every picture again on each scroll back.
+    internal fun budget(): Int {
+        val half = DeviceMemory.short
+        if (fixedBudget > 0) return if (half) fixedBudget / 2 else fixedBudget
+        if (memoryClass <= 0) return if (half) CACHE_BYTES / 2 else CACHE_BYTES
+        val fraction = if (half) CACHE_HEAP_FRACTION * 2 else CACHE_HEAP_FRACTION
         return (memoryClass * 1024 * 1024 / fraction).coerceIn(MIN_CACHE_BYTES, MAX_CACHE_BYTES)
     }
 
@@ -401,7 +403,7 @@ object Thumbnails {
     val drawFilter: FilterQuality get() = artFilter
 
     /**
-     * Gives the picture cache [bytes] (half under [light]), for a platform that sizes it from its
+     * Gives the picture cache [bytes] (half when memory is short), for a platform that sizes it from its
      * own heap rather than [sizeFor]'s memory class: the desktop, whose carousel holds pictures
      * the width of a 4K screen, and the browser, which decodes at full size too and without it
      * kept [CACHE_BYTES], a dozen posters, so a row scrolled away and back fetched them again.

@@ -82,11 +82,11 @@ object Frost {
 
     /**
      * Whether a blur is drawn at all: "Animations and effects" at Full, the platform can draw one
-     * (Android 12 and later, the desktop), high contrast is off, and it is not a television, where a
-     * blur over a moving page costs frames a stick does not have.
+     * (Android 12 and later, the desktop), high contrast is off, and it is neither a television nor a
+     * weak device ([Motion.lowEnd]), where a blur over a moving page costs frames they do not have.
      */
     val allowed: Boolean
-        get() = on && supported && !highContrast && !Motion.television
+        get() = on && supported && !highContrast && !Motion.television && !Motion.lowEnd
 
     /** The setting asks for glass. */
     val on: Boolean get() = Motion.level == com.tmplayer.data.Effects.Full

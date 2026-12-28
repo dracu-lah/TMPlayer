@@ -106,7 +106,7 @@ import kotlin.math.abs
  *
  * The pages move on by themselves every [Motion.HeroAdvanceMs] on every device while nobody is
  * touching them, Home is [active] (on screen, with no sheet or dialog over it), motion is on, and
- * TalkBack is off. A weak device ([Motion.lowEnd]) cuts to the next page rather than sliding.
+ * TalkBack is off. On a weak device ([Motion.lowEnd]) they stand still: plain dots, no clock running.
  * Only the page up and its neighbours are composed, so only they fetch pictures.
  */
 @Composable
@@ -175,7 +175,7 @@ internal fun FeaturedCarousel(
 
         val still = rememberReducedMotion() || Motion.reduced
         val talkBack = rememberTouchExploration()
-        val auto = count > 1 && !still && !talkBack
+        val auto = count > 1 && !still && !talkBack && !Motion.lowEnd
         // The page the carousel turns to next by itself, its picture decoded ahead.
         val nextPick = picks.firstOrNull { it.key == pictures.next(keysOfPages, up.key) }
         if (auto && nextPick != null) {
