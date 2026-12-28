@@ -77,3 +77,6 @@
 -keep class org.jetbrains.skiko.SkiaLayer { *** getRedrawer$skiko(); }
 -keep class org.jetbrains.skiko.redrawer.LinuxOpenGLRedrawer { *** frameLimiter; *** frameLimit; }
 -keep class org.jetbrains.skiko.FrameLimiter { *** frameMillis; }
+
+# os/GpuDevice reads the Direct3D device.
+-keep class org.jetbrains.skiko.redrawer.Direct3DRedrawer { *** device; }

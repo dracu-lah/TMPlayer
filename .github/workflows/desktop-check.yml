@@ -14,6 +14,11 @@ on:
       - "fastlane/**"
       - "desktop/packaging/aur/**"
   workflow_dispatch:
+    inputs:
+      device_lost:
+        description: "Only provoke the Windows graphics device loss (3 tries of 300 full screen rounds)"
+        type: boolean
+        default: false
 
 # A hand-started run (nightly.yml starts it every night main has moved) also runs the slow desktop test classes
 # (desktop/build.gradle.kts, heavy); a pull request leaves them out.
@@ -25,7 +30,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-check-${{ github.ref }}
+  # A device loss run keeps to itself, so two of them can run at once.
+  group: desktop-check-${{ github.ref }}${{ inputs.device_lost && github.run_id || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -41,6 +47,7 @@ jobs:
   # build, and glibc-floor.sh fails the job if any native needs more than 2.35.
   desktop-linux:
     name: Desktop (Linux)
+    if: ${{ !inputs.device_lost }}
     timeout-minutes: 75
     runs-on: ubuntu-26.04
     steps:
@@ -109,7 +116,7 @@ jobs:
     name: Desktop (macOS)
     timeout-minutes: 75
     # Not on pull requests: Apple Silicon DMGs are checked nightly and by hand (CI-LOCAL-PLAN.md).
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && !inputs.device_lost
     runs-on: macos-26
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -147,6 +154,7 @@ jobs:
 
   desktop-windows:
     name: Desktop (Windows)
+    if: ${{ !inputs.device_lost }}
     timeout-minutes: 75
     runs-on: windows-latest
     steps:
@@ -198,7 +206,10 @@ jobs:
       - name: Fullscreen round trip
         shell: pwsh
         timeout-minutes: 15
+        env:
+          JAVA_TOOL_OPTIONS: -XX:ErrorFile=${{ runner.temp }}\hs_err\hs_err_pid%p.log
         run: |
+          New-Item -ItemType Directory -Force (Join-Path $env:RUNNER_TEMP "hs_err") | Out-Null
           if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
             choco install ffmpeg -y --no-progress | Out-Null
           }
@@ -267,6 +278,8 @@ jobs:
       - name: Playback matrix
         shell: bash
         timeout-minutes: 15
+        env:
+          JAVA_TOOL_OPTIONS: -XX:ErrorFile=${{ runner.temp }}\hs_err\hs_err_pid%p.log
         run: |
           media="$(cygpath -m "$RUNNER_TEMP")/matrix"
           testmedia/make-media.sh matrix "$media"
@@ -289,3 +302,107 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+      - name: Upload crash logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-hs-err-windows
+          path: |
+            ${{ runner.temp }}/hs_err/*.log
+            desktop/hs_err*.log
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # By hand only (device_lost): the crash in skiko-windows-x64.dll when the graphics device is lost.
+  # Many full screen rounds with a video on, three tries, then the device removed on purpose.
+  desktop-windows-device-lost:
+    name: Desktop (Windows device loss ${{ matrix.try }})
+    if: ${{ inputs.device_lost }}
+    timeout-minutes: 45
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        try: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      - name: Build and make the clip
+        shell: pwsh
+        timeout-minutes: 20
+        run: |
+          ./gradlew -q :desktop:classes
+          if ($LASTEXITCODE -ne 0) { throw "the build failed" }
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress | Out-Null
+          }
+          $clip = Join-Path $env:RUNNER_TEMP "clip.mkv"
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i "testsrc=size=320x240:rate=25" -t 360 -c:v mpeg4 $clip
+          if (-not (Test-Path $clip)) { throw "could not generate the test clip" }
+          New-Item -ItemType Directory -Force (Join-Path $env:RUNNER_TEMP "hs_err") | Out-Null
+
+      - name: 300 full screen rounds
+        shell: pwsh
+        timeout-minutes: 10
+        env:
+          JAVA_TOOL_OPTIONS: -XX:ErrorFile=${{ runner.temp }}\hs_err\hs_err_pid%p.log
+        run: |
+          $clip = (Join-Path $env:RUNNER_TEMP "clip.mkv") -replace '\\', '/'
+          $settings = (Join-Path $env:RUNNER_TEMP "harness-settings") -replace '\\', '/'
+          $harnessArgs = "--file $clip --settings $settings --size 800x500 --from-start --fullscreen-after 1500 --fullscreen-rounds 300 --fullscreen-every 400 --quit-after 245000"
+          ./gradlew -q :desktop:runPlayerDev "--args=$harnessArgs" > rounds.txt 2>&1
+          $code = $LASTEXITCODE
+          $lines = @(Get-Content rounds.txt)
+          $lines | Where-Object { $_ -notmatch '^dev: (fullscreen|back) ' } | Write-Host
+          $rounds = @($lines | Where-Object { $_ -like 'dev: back *' }).Count
+          Write-Host "::notice title=Device loss::$rounds of 300 rounds, exit $code"
+          if ($code -ne 0 -or $rounds -ne 300) { throw "ended after $rounds rounds with exit $code" }
+          if ($lines -like 'dev: gpu reason=*') { throw "the device was lost" }
+
+      # Until the player recovers from a lost device this is expected to crash: it shows where.
+      - name: Removed device, then one full screen switch
+        if: always()
+        continue-on-error: true
+        shell: pwsh
+        timeout-minutes: 5
+        env:
+          JAVA_TOOL_OPTIONS: -XX:ErrorFile=${{ runner.temp }}\hs_err\hs_err_pid%p.log
+        run: |
+          $clip = (Join-Path $env:RUNNER_TEMP "clip.mkv") -replace '\\', '/'
+          $settings = (Join-Path $env:RUNNER_TEMP "harness-settings") -replace '\\', '/'
+          $harnessArgs = "--file $clip --settings $settings --size 800x500 --from-start --gpu-lost-after 5000 --fullscreen-after 7000 --quit-after 12000"
+          ./gradlew -q :desktop:runPlayerDev "--args=$harnessArgs" > removed.txt 2>&1
+          $code = $LASTEXITCODE
+          Get-Content removed.txt | Write-Host
+          Write-Host "::notice title=Removed device::exit $code"
+          if (-not (Select-String -Path removed.txt -Pattern 'dev: gpu removed' -Quiet)) { throw "the device was not removed" }
+          if ($code -ne 0) { throw "exit $code" }
+
+      - name: Where it crashed
+        if: always()
+        shell: pwsh
+        run: |
+          Get-ChildItem (Join-Path $env:RUNNER_TEMP "hs_err"), desktop -Filter hs_err*.log -ErrorAction SilentlyContinue | ForEach-Object {
+            Write-Host "== $($_.Name)"
+            Select-String -Path $_.FullName -Pattern 'EXCEPTION_', 'Problematic frame' -Context 0, 1 | Select-Object -First 4 | Out-String | Write-Host
+          }
+
+      - name: Upload crash logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-hs-err-device-lost-${{ matrix.try }}
+          path: |
+            ${{ runner.temp }}/hs_err/*.log
+            desktop/hs_err*.log
+          retention-days: 14
+          if-no-files-found: ignore

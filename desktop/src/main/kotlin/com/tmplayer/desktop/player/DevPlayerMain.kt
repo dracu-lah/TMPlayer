@@ -51,6 +51,9 @@ import kotlin.system.exitProcess
  *   Each print carries the frame's bounds, its client area, the work area of its monitor, the
  *   Compose placement and AWT's `extendedState`, so a script can check where the window landed.
  * - `--fullscreen-rounds <n>` repeats that round trip n times (default 1), to show drift.
+ * - `--fullscreen-every <ms>` is how long each half of a round lasts (default 1000).
+ * - `--gpu-lost-after <ms>` removes the Direct3D device as a driver reset would (Windows), and
+ *   prints `dev: gpu removed`. On Windows `dev: gpu reason=0x...` says when a device was lost.
  * - `--maximized` starts maximized, so the round trip above is the maximized one.
  * - `--keys-after <ms> --keys <chars>` types the keys into the window through `java.awt.Robot`,
  *   so a run goes through the real keyboard table: letters as themselves, `-` and `=` with Ctrl
@@ -103,6 +106,8 @@ fun main(argv: Array<String>) {
     val miniAfter = value("--mini-after")?.toLongOrNull()
     val fullscreenAfter = value("--fullscreen-after")?.toLongOrNull()
     val fullscreenRounds = value("--fullscreen-rounds")?.toIntOrNull() ?: 1
+    val fullscreenEvery = value("--fullscreen-every")?.toLongOrNull() ?: 1_000
+    val gpuLostAfter = value("--gpu-lost-after")?.toLongOrNull()
     val menuPage = value("--menu")
     val stereo = value("--stereo")?.split(',')?.let { parts ->
         com.tmplayer.player.Stereo3d(
@@ -147,6 +152,7 @@ fun main(argv: Array<String>) {
             onPreviewKeyEvent = PlayerKeyRoute::onWindowKey,
         ) {
             // The same ways in as the app's window takes (see Main.kt).
+            LaunchedEffect(Unit) { watchGpu(window, gpuLostAfter) }
             androidx.compose.runtime.DisposableEffect(window) {
                 val undo = com.tmplayer.desktop.os.WindowKeyFocus.install(window)
                 PlayerKeyRoute.textInput = { com.tmplayer.desktop.os.WindowKeyFocus.textInputActive(window) }
@@ -216,10 +222,10 @@ fun main(argv: Array<String>) {
                     println("dev: start ${geometry(window, state.placement)}")
                     repeat(fullscreenRounds) {
                         fullscreen = true
-                        delay(1_000)
+                        delay(fullscreenEvery)
                         println("dev: fullscreen ${geometry(window, state.placement)}")
                         fullscreen = false
-                        delay(1_000)
+                        delay(fullscreenEvery)
                         println("dev: back ${geometry(window, state.placement)}")
                     }
                 }
@@ -333,6 +339,37 @@ private fun runMatrix(table: File, dir: File, settings: String?): Int {
     // A window closed early leaves rows unplayed, and those are not a pass.
     println("matrix: $done of ${rows.size} clips, $bad not as expected")
     return if (bad == 0 && done == rows.size) 0 else 1
+}
+
+/**
+ * See `--gpu-lost-after`. Says once why the device was lost, flushed at once since a crash may
+ * follow. The wait is counted from the window's start.
+ */
+private suspend fun watchGpu(window: java.awt.Window, lostAfterMs: Long?) {
+    if (!com.tmplayer.desktop.os.OsInfo.isWindows) return
+    var device: com.tmplayer.desktop.os.GpuDevice? = null
+    val t0 = System.currentTimeMillis()
+    while (device == null && System.currentTimeMillis() - t0 < 10_000) {
+        delay(100)
+        device = com.tmplayer.desktop.os.GpuDevice.find(window)
+    }
+    println("dev: gpu ${if (device == null) "not readable" else "readable"}")
+    if (device == null) return
+    var removeAt = lostAfterMs?.let { t0 + it }
+    while (true) {
+        if (removeAt != null && System.currentTimeMillis() >= removeAt) {
+            removeAt = null
+            println(if (device.remove()) "dev: gpu removed" else "dev: gpu cannot be removed")
+            System.out.flush()
+        }
+        val reason = device.removedReason()
+        if (reason != 0) {
+            println("dev: gpu reason=0x${Integer.toHexString(reason)}")
+            System.out.flush()
+            return
+        }
+        delay(50)
+    }
 }
 
 /** See `--keys`: each character pressed and let go, `-` and `=` with Ctrl held. */
