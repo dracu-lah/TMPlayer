@@ -7,7 +7,8 @@ import com.tmplayer.platform.concurrentMap
  * player decoded, else the size Telegram states, else the tag in the file's name, else nothing. A
  * name that says 720p over a file stated 1920 wide is a mislabelled 1080p, and the badge, the copies
  * list and the order all say so, with [mismatch] telling a caller that the name was wrong. Uploaders
- * also state sizes too small: a name and a caption that both say a larger picture beat those.
+ * also state sizes too small: a name and a caption that both say a larger picture beat those, and so
+ * does either of them alone where the file is far too large for the size stated.
  *
  * Pure and total: a blank, odd or huge name gives null, never an error.
  */
@@ -20,6 +21,7 @@ object QualityRead {
     fun pictureOf(item: MediaItem): String? {
         decoded[item.id]?.let { return it }
         val stated = MediaFacts.resolutionOf(item.width, item.height) ?: return null
+        overLowSize(item)?.let { return it }
         if (item.caption.isBlank()) return stated
         val name = named(item) ?: return stated
         val said = MediaText.qualityTags(item.caption.take(MAX_NAME)).firstOrNull()
@@ -27,6 +29,21 @@ object QualityRead {
         // "4K.Remastered.1080p" or "1080p.UHD.BluRay" names its source too: the size is not overruled.
         val tags = MediaText.everyQualityTag(item.fileName.ifBlank { item.title }) + MediaText.everyQualityTag(item.caption.take(MAX_NAME))
         return if (tags.any { rank(it) < rank(name) }) stated else name
+    }
+
+    /**
+     * The picture the name or caption says, where the stated size cannot be right: a short side of
+     * 360 or less on a file over 1 GB that also spends more than 1 Mbps over its length, which no
+     * picture that small is made with. Null otherwise, and where any tag names a picture that low.
+     */
+    private fun overLowSize(item: MediaItem): String? {
+        if (minOf(item.width, item.height) > LOW_SIDE || item.sizeBytes <= LOW_SIZE_BYTES) return null
+        if (item.durationSec <= 0 || item.sizeBytes / item.durationSec < LOW_BYTES_PER_SEC) return null
+        val name = item.fileName.ifBlank { item.title }.take(MAX_NAME)
+        val caption = item.caption.take(MAX_NAME)
+        if ((EpisodeCopies.markers(name) + EpisodeCopies.markers(caption)).any { (it.toIntOrNull() ?: Int.MAX_VALUE) <= LOW_MARK }) return null
+        val lowest = (MediaText.everyQualityTag(name) + MediaText.everyQualityTag(caption)).minByOrNull(::rank) ?: return null
+        return lowest.takeIf { rank(it) > rank("SD") }
     }
 
     /** The label of a picture as decoded, its pixels' shape applied; null for no picture. */
@@ -90,6 +107,11 @@ object QualityRead {
     }
 
     private const val MAX_NAME = 600
+
+    private const val LOW_SIDE = 360
+    private const val LOW_MARK = 576
+    private const val LOW_SIZE_BYTES = 1_000_000_000L
+    private const val LOW_BYTES_PER_SEC = 125_000L
 
     private val LOW_GRADE = Regex(
         """(?<![\p{L}\p{N}])(?:hd[-._ ]?cam|cam[-._ ]?rip|telesync|hd[-._ ]?ts|pre[-._ ]?dvd|hq[-._ ]?cam)(?![\p{L}\p{N}])""",

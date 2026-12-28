@@ -190,6 +190,50 @@ class TrueCopiesTest {
     }
 
     @Test
+    fun `a huge file stated 240p reads the higher picture its name or caption says`() {
+        listOf(426 to 240, 320 to 240).forEachIndexed { i, (w, h) ->
+            val byName = file(630L + i, "Night.Train.2019.1080p.mkv", size = 4_000 * mb, width = w, height = h)
+            val byCaption = file(640L + i, "Night.Train.mkv", size = 4_000 * mb, width = w, height = h, caption = "Night Train 1080p")
+            assertEquals(List(6) { "1080p" }, labels(byName))
+            assertEquals(List(6) { "1080p" }, labels(byCaption))
+            QualityRead.noteDecoded(byName.id, QualityRead.ofDecoded(w, h))
+            assertEquals("SD", QualityRead.of(byName))
+        }
+    }
+
+    @Test
+    fun `a stated low size stands where the file could really be that small`() {
+        listOf(
+            // a real small 240p file: about 0.3 Mbps over 100 minutes
+            file(650, "Night.Train.1080p.mkv", size = 250 * mb, width = 426, height = 240),
+            // over 1 GB, but long enough that the bytes are those of a small picture
+            file(651, "Night.Train.1080p.mkv", size = 1_100 * mb, width = 426, height = 240).copy(durationSec = 30_000),
+            // no length to judge by
+            file(652, "Night.Train.1080p.mkv", size = 4_000 * mb, width = 426, height = 240).copy(durationSec = 0),
+            // nothing names a higher quality
+            file(653, "Night.Train.mkv", size = 4_000 * mb, width = 426, height = 240),
+            // a lower tag beside the higher one
+            file(654, "Night.Train.240p.mkv", size = 4_000 * mb, width = 426, height = 240, caption = "1080p"),
+            file(655, "Night.Train.360p.mkv", size = 4_000 * mb, width = 426, height = 240, caption = "1080p"),
+        ).forEach { assertEquals(it.fileName, "SD", QualityRead.of(it)) }
+    }
+
+    @Test
+    fun `odd sizes and lengths never break the low size rule`() {
+        val item = file(660, "Night.Train.1080p.mkv", width = 426, height = 240)
+        listOf(
+            item.copy(width = 0, height = 0),
+            item.copy(width = -5, height = Int.MIN_VALUE),
+            item.copy(width = Int.MAX_VALUE, height = 1),
+            item.copy(sizeBytes = Long.MAX_VALUE, durationSec = 1),
+            item.copy(sizeBytes = -1, durationSec = Int.MIN_VALUE),
+            item.copy(sizeBytes = 4_000 * mb, durationSec = Int.MAX_VALUE),
+            item.copy(fileName = "", title = "", caption = ""),
+        ).forEach { QualityRead.of(it); VideoCopies.heightOf(it) }
+        assertEquals("1080p", QualityRead.of(item.copy(width = 0, height = 0)))
+    }
+
+    @Test
     fun `numbers in a name that are no resolution tag change nothing`() {
         listOf("Night.Train.x1080.mkv", "Night.Train.2160.Nights.mkv", "Night.Train.1080.mkv", "Night.Train.2019.mkv").forEachIndexed { i, name ->
             assertEquals(name, "720p", QualityRead.of(file(610L + i, name, width = 1280, height = 720, caption = name)))
