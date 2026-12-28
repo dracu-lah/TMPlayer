@@ -5,11 +5,13 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
@@ -22,6 +24,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.io.IOException
 import java.nio.file.Files
@@ -122,6 +125,22 @@ class SafeDataStoreTest {
     }
 
     @Test
+    fun theSettingsFileIsNeverGoneWhileANewOneReplacesIt() = runBlocking<Unit> {
+        // A read that meets the gap takes the settings for empty: no PIN and no kids lock. A power cut in it loses them.
+        val file = Files.createTempDirectory("tm-safe-replace").resolve(SettingsStore.FILE_NAME).toFile()
+        val store = SettingsStore.openDataStore(file)
+        val probe = intPreferencesKey("probe")
+        store.edit { it[probe] = -1 }
+        val writer = launch(Dispatchers.IO) { repeat(REPLACES) { n -> store.edit { it[probe] = n } } }
+        val gone = withContext(Dispatchers.Default) {
+            var missing = 0
+            while (writer.isActive) if (!file.exists()) missing++
+            missing
+        }
+        assertEquals(0, gone, "times the file was not there")
+    }
+
+    @Test
     fun aReadThatFailsAfterAValueNeverTurnsTheKidsLockOff() = runBlocking<Unit> {
         val probe = stringPreferencesKey("probe")
         var stored = mutablePreferencesOf(
@@ -201,4 +220,8 @@ class SafeDataStoreTest {
         collector.cancel()
     }
 
+    private companion object {
+        /** Enough writes that a gap between the old file and the new one is seen on every run. */
+        const val REPLACES = 200
+    }
 }
