@@ -892,9 +892,16 @@ class PlayerMouseTest {
         /** Set before [open]: a picture decoded here that does turn, as mpv's. */
         var rotates = false
 
+        /** Holds [open] back until completed, as a slow file does. */
+        var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+        /** mpv's own failure in the middle of a video. */
+        fun fail(message: String) = _state.update { it.copy(error = message, playing = false) }
+
         override suspend fun open(data: MediaData, startAtMs: Long, prefs: OpenPrefs) {
             calls += "open"
             lastPrefs = prefs
+            gate?.await()
             _state.value = PlaybackStatus(
                 opened = true, playing = !prefs.paused, durationMs = durationMs, positionMs = startAtMs,
                 volume = prefs.volume, muted = prefs.muted, downmix = prefs.downmix, volumeBoost = prefs.volumeBoost,

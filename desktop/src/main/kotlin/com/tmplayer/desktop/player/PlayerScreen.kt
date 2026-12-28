@@ -405,6 +405,7 @@ private class PlayerUi(
     // A change of renderer, the video as it stood then, and how many restarts are left.
     var renderer = com.tmplayer.desktop.os.RendererChanges.count
     var carried: Carried? = null
+    var playedBeforeError = false
     val restarts = RestartBudget()
 
     val focus = FocusRequester()
@@ -2069,16 +2070,23 @@ private class PlayerSession(
     /**
      * The window has another renderer, after a lost graphics device above all. mpv stays with the
      * one it started on, so a new engine takes over. A video that was playing or opening goes on at
-     * its place, paused if it was; a cast carries on untouched.
+     * its place, paused if it was; a cast carries on untouched. A countdown to the next episode
+     * ends on the last frame's sheet instead, as the new engine has no end to count from.
      */
     fun restartOnNewRenderer() {
         if (ui.engineBlocked[0] != null) return
         val s = engine.local.state.value
+        if (phase is Phase.Countdown || (phase == Phase.Playing && s.ended)) phase = Phase.Finished
         val goesOn = engine.cast == null && (phase == Phase.Playing || phase is Phase.Loading)
+        if (goesOn && !s.opened) {
+            // Lost again before the video was back: it still goes to where it stood.
+            ui.carried?.takeIf { it.itemId == current.item.id }?.let { reopenAt = it.status.positionMs }
+        }
         if (goesOn && s.opened) {
             saveResume(current, s)
+            val stood = if (s.error == null) s else s.copy(playing = ui.playedBeforeError)
             val external = engine.tracks.value.any { it.type == TrackType.Subtitle && it.selected && it.external }
-            ui.carried = Carried(current.item.id, s, resumeState(engine.tracks.value, s.speed), engine.addedSubtitle.takeIf { external })
+            ui.carried = Carried(current.item.id, stood, resumeState(engine.tracks.value, s.speed), engine.addedSubtitle.takeIf { external })
             reopenAt = s.positionMs
         }
         engine.replaceLocal(newEngine())
@@ -2685,9 +2693,16 @@ private fun PlayerSession.Gather() {
     // sheet too, with Try again, instead of a still picture and nothing said (HX10). The open's own
     // failure is read where it opens.
     LaunchedEffect(engine) {
-        engine.updates.map { it.error }.collect { error ->
-            if (error != null && phase == Phase.Playing && engine.cast == null) {
-                phase = Phase.Failed(error, format = engine.state.value.failedFormat, details = engine.state.value.failedDetails)
+        engine.updates.collect { now ->
+            val error = now.error
+            if (error == null) {
+                ui.playedBeforeError = now.playing
+            } else if (phase == Phase.Playing && engine.cast == null) {
+                delay(RENDERER_SETTLE_MS)
+                val still = engine.state.value
+                if (still.error == error && phase == Phase.Playing) {
+                    phase = Phase.Failed(error, format = still.failedFormat, details = still.failedDetails)
+                }
             }
         }
     }
@@ -3098,6 +3113,9 @@ private fun PlayerSession.Opening() {
         // Not for Telegram's lighter copy, whose picture is not the upload the page is about.
         if (item.playingQuality == 0) engine.probeFor(item.id)
         engine.open(data, start, prefs)
+        // A lost device can fail the open before Skiko has said its renderer changed. The restart
+        // that follows cancels this.
+        if (engine.state.value.error != null) delay(RENDERER_SETTLE_MS)
         val error = engine.state.value.error
         // On a TV the casting panel says what went wrong, with Play here beside it.
         if (error != null && engine.cast == null) {
@@ -3682,6 +3700,9 @@ private const val CREDITS_COUNTDOWN_MS = 15_000L
 private fun isClosing(segment: SkipSegment, durationMs: Long): Boolean =
     (segment.kind == SkipKind.Credits || segment.kind == SkipKind.Ending) && segment.runsToEnd(durationMs)
 private const val AUTOPLAY_COUNTDOWN_SEC = 8
+
+/** How long a failure waits for the window to say its renderer changed, which explains it. */
+private const val RENDERER_SETTLE_MS = 500L
 private const val SEEK_RUN_MS = 1_000L
 private const val STILL_WATCHING_TICK_MS = 5_000L
 

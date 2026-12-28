@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -30,6 +31,9 @@ class RendererRestartTest {
     private val engines = mutableListOf<PlayerMouseTest.FakeEngine>()
     private val media = PlayerMouseTest.FakeMedia()
 
+    /** Set to hold the next engine's open back. */
+    private var holdNext: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
     private fun ComposeUiTest.open() {
         setContent {
             Box(Modifier.size(1280.dp, 720.dp)) {
@@ -42,7 +46,7 @@ class RendererRestartTest {
                     onToggleFullscreen = {},
                     settings = settings,
                     prefs = prefs,
-                    engineFactory = { PlayerMouseTest.FakeEngine().also(engines::add) },
+                    engineFactory = { PlayerMouseTest.FakeEngine().also { it.gate = holdNext; holdNext = null; engines += it } },
                 )
             }
         }
@@ -82,6 +86,46 @@ class RendererRestartTest {
         loseRenderer()
         awaitOpen(2)
         assertFalse(engines.last().state.value.playing)
+    }
+
+    @Test
+    fun `a second loss while the video is still opening keeps its place and pause`() = runComposeUiTest {
+        open()
+        engines.last().seekTo(120_000)
+        engines.last().pause()
+        holdNext = kotlinx.coroutines.CompletableDeferred()
+        // Not waiting for idle: the loader of an open that is held back never stops moving.
+        runOnUiThread { RendererChanges.note(releasePool = {}) }
+        waitUntil(timeoutMillis = 10_000) { engines.size == 2 && "open" in engines.last().calls }
+        runOnUiThread { RendererChanges.note(releasePool = {}) }
+        awaitOpen(3)
+        assertEquals(120_000L, engines.last().state.value.positionMs)
+        assertFalse(engines.last().state.value.playing)
+    }
+
+    @Test
+    fun `a loss during the next episode countdown does not leave it standing`() = runComposeUiTest {
+        media.steps = Episodes(next = media.item.copy(messageId = 10, fileId = 4, title = "Night Train 2"))
+        open()
+        engines.last().end()
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText(L.playerPlayNow).fetchSemanticsNodes().isNotEmpty() }
+        loseRenderer()
+        onNodeWithText("You finished", substring = true).assertExists()
+        assertEquals(0, onAllNodesWithText(L.playerPlayNow).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun `an error mpv reports just before the change does not stop the restart`() = runComposeUiTest {
+        open()
+        engines.last().seekTo(120_000)
+        waitForIdle()
+        runOnIdle {
+            engines.last().fail("surface lost")
+            RendererChanges.note(releasePool = {})
+        }
+        awaitOpen(2)
+        assertEquals(120_000L, engines.last().state.value.positionMs)
+        assertTrue(engines.last().state.value.playing)
     }
 
     @Test
