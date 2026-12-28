@@ -133,6 +133,13 @@ object RemedyFacts {
         return RemedyClassKey.of(EngineDevice.facts(), picture, video.codecs, container, selected(exo, C.TRACK_TYPE_AUDIO)?.sampleMimeType)
     }
 
+    /** [com.tmplayer.data.RemedyMemory.sdrKey] of the picture playing in [exo], null before its decoder is known. */
+    fun sdrKey(exo: ExoPlayer?, decoderName: String): String? {
+        exo ?: return null
+        val mime = selected(exo, C.TRACK_TYPE_VIDEO)?.sampleMimeType ?: return null
+        return decoderName.takeIf { it.isNotEmpty() }?.let { com.tmplayer.data.RemedyMemory.sdrKey(it, mime) }
+    }
+
     /** The renderer [error] came from in [exo], or null when it is not a renderer's. */
     fun failedRenderer(exo: ExoPlayer?, error: PlaybackException): RemedyRunner.FailedRenderer? {
         exo ?: return null

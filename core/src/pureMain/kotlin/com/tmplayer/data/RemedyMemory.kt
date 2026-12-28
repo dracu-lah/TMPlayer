@@ -106,6 +106,12 @@ class RemedyMemory private constructor(val records: Map<String, RemedyRecord>) {
         record.copy(working = record.working - remedy)
     }
 
+    /** The [sdrKey]s whose decoder is silent when asked for SDR output, so it is not asked. */
+    val noSdrRequest: Set<String> get() = records.keys.filter { it.startsWith(SDR_PREFIX) }.toSet()
+
+    /** [sdrKey] showed a picture only once the SDR request was left out. The record is the whole fact. */
+    fun refusedSdr(sdrKey: String, day: Int): RemedyMemory = touch(sdrKey, day) { it }
+
     /** A video of [key] got a stutter verdict: its next stutter steps by itself. */
     fun stuttered(key: String, day: Int): RemedyMemory = touch(key, day) { it.copy(stutters = bump(it.stutters)) }
 
@@ -139,6 +145,11 @@ class RemedyMemory private constructor(val records: Map<String, RemedyRecord>) {
 
         /** Failures on different videos before a remedy is skipped for a class. */
         const val DEMOTE_AFTER = 2
+
+        private const val SDR_PREFIX = "nosdr/"
+
+        /** The record's key for one [decoder] and codec ([mime]), apart from the video classes. */
+        fun sdrKey(decoder: String, mime: String): String = cleanKey("$SDR_PREFIX$decoder/${mime.substringAfter('/')}")
 
         private const val MAX_EXCLUDED = 3
         private const val MAX_TEXT = MAX_ENTRIES * 400

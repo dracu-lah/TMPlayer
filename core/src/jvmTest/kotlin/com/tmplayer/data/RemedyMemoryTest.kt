@@ -121,6 +121,14 @@ class RemedyMemoryTest {
     }
 
     @Test
+    fun aDecoderSilentOnSdrIsKeptPerDecoderAndCodec() {
+        val av1 = RemedyMemory.sdrKey("c2.qti.av1.decoder", "video/av01")
+        val memory = RemedyMemory.Empty.stuttered(key, day).refusedSdr(av1, day)
+        assertEquals(setOf(av1), RemedyMemory.decode(memory.encode(), day).noSdrRequest)
+        assertTrue(RemedyMemory.sdrKey("c2.qti.av1.decoder", "video/hevc") !in memory.noSdrRequest)
+    }
+
+    @Test
     fun roundTrip() {
         val memory = RemedyMemory.Empty
             .hopped(key, hop(Remedy.ExcludeDecoder, excluded = setOf("c2.mtk.hevc.decoder")), "a1", v1, day)

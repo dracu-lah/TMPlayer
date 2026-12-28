@@ -22,6 +22,8 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
  * - [passthroughOff] keeps every sound track plain PCM (A2, [PcmOnlyOutputProvider]): a Dolby or
  *   DTS bitstream the output says it takes is decoded here instead, by the device's decoder or
  *   FFmpeg's. The ladder's hop sets it, and so does Settings' Audio passthrough turned off.
+ * - [noSdrRequest] names the decoders and codecs ([com.tmplayer.data.RemedyMemory.sdrKey]) that are
+ *   not asked for SDR output whatever HDR tone mapping says: asked, they show nothing.
  *
  * Decoder fallback stays on in every policy: Media3 then tries the next decoder when one fails to
  * start, which is the first rung of all and costs nothing.
@@ -34,6 +36,7 @@ data class DecoderPolicy(
     val softwareAudio: Boolean = false,
     val tunnelingOff: Boolean = false,
     val passthroughOff: Boolean = false,
+    val noSdrRequest: Set<String> = emptySet(),
 ) {
     enum class Async { Default, On, Off }
 
@@ -75,6 +78,7 @@ data class DecoderPolicy(
         if (tunnelingOff) append(", tunneling off")
         if (passthroughOff) append(", passthrough off")
         if (excluded.isNotEmpty()) append(", left out ").append(excluded.sorted().joinToString(","))
+        if (noSdrRequest.isNotEmpty()) append(", no sdr request for ").append(noSdrRequest.sorted().joinToString(","))
     }
 
     /**

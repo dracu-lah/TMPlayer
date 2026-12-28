@@ -68,6 +68,12 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
         /** The class of what plays ([com.tmplayer.data.RemedyClassKey]), null while its formats are not known. */
         fun classKey(): String?
 
+        /**
+         * [RemedyMemory.sdrKey] of the decoder playing when HDR tone mapping asks it for SDR output,
+         * else null. It may have been built without the request ([DecoderPolicy.noSdrRequest]).
+         */
+        fun sdrRequest(): String? = null
+
         /** Which renderer [error] came from, null when it is not a renderer's. */
         fun failedRenderer(error: PlaybackException): FailedRenderer?
 
@@ -167,6 +173,11 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
     private var ladder: RemedyLadder? = null
     private var key: String? = null
     private var builtPath = RemedyPath()
+    private var builtNoSdr = emptySet<String>()
+
+    /** The [Host.sdrRequest] left out of this video after silence with it, and whether no picture has proved it yet. */
+    private var sdrDropped: String? = null
+    private var sdrOnTrial = false
     private var exhausted = false
     private var decoderSwitchedByItself = false
 
@@ -242,6 +253,8 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
         ladder = null
         key = null
         builtPath = RemedyPath()
+        sdrDropped = null
+        sdrOnTrial = false
         exhausted = false
         replacingUntilMs = -1L
         decoderSwitchedByItself = false
@@ -279,7 +292,8 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
         val path = viewerSoftware?.let { planned.copy(software = it) } ?: planned
         builtPath = path
         replacingUntilMs = -1L
-        return DecoderPolicy.of(path, known.async, host.sdk)
+        builtNoSdr = memory.noSdrRequest + listOfNotNull(sdrDropped)
+        return DecoderPolicy.of(path, known.async, host.sdk).copy(noSdrRequest = builtNoSdr)
     }
 
     /** Before the class is known: what the device list says about this device alone. */
@@ -327,6 +341,7 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
 
     /** `onRenderedFirstFrame`. */
     fun firstFrame() {
+        learnSdrSilence()
         ladder?.firstFrame()
         firstFrameWatch.firstFrame()
         seekArmed = false
@@ -461,6 +476,7 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
     fun viewerPickedDecoder(software: Boolean, heavy: Boolean = false) {
         if (viewerSoftware == null) switchedBeforePick = decoderSwitchedByItself
         viewerSoftware = software
+        sdrOnTrial = false
         viewerSoftwareHeavy = software && heavy
         decoderSwitchedByItself = true
         later?.let(clock::cancel)
@@ -556,6 +572,8 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
         if (blind || stuck) {
             heldUpEvidence = s.waitingForPicture
             if (heldUpEvidence) host.pictureHeldUp()
+            // Before any step: a decoder asked for SDR output is tried once more without the request.
+            if (!everSeen && !s.software && openWithoutSdrRequest()) return
             if (perform(l.onEvidence(RemedyEvidence.NoFirstFrame, facts(l.path.excluded), clock.now()), RemedyEvidence.NoFirstFrame, null)) return
         }
         val steady = s.playing && s.ready && !s.buffering && !s.hidden && s.pictureExpected
@@ -632,6 +650,33 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
         recentDrops.clear()
     }
 
+    /**
+     * The same path again without the SDR request, once per video and not a hop: some decoders
+     * (c2.qti.av1.decoder) give no frame and no error when asked. The setting is not changed.
+     */
+    private fun openWithoutSdrRequest(): Boolean {
+        if (sdrDropped != null) return false
+        val wanted = host.sdrRequest()?.takeIf { it !in builtNoSdr } ?: return false
+        sdrDropped = wanted
+        rearm()
+        replacing()
+        if (!host.reopen()) {
+            replacingUntilMs = -1L
+            return false
+        }
+        sdrOnTrial = true
+        host.log("Remedy: no picture with an SDR request, opening again without it ($wanted)")
+        return true
+    }
+
+    /** A picture from the open without the request: that decoder and codec are not asked again. */
+    private fun learnSdrSilence() {
+        val trial = sdrDropped?.takeIf { sdrOnTrial && it in builtNoSdr } ?: return
+        sdrOnTrial = false
+        memory = memory.refusedSdr(trial, host.today())
+        host.saveMemory(memory)
+    }
+
     /** Carries out [action]; true when the evidence was dealt with here. */
     private fun perform(action: RemedyAction, evidence: RemedyEvidence, error: PlaybackException?): Boolean {
         val l = ladder ?: return false
@@ -666,6 +711,7 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
         // The step before this one, if it was still on probation, did not hold: the trace says so.
         traceResult(TraceHop.FAILED)
         hopAtMs = clock.now()
+        sdrOnTrial = false
         val traced = TraceHop(System.currentTimeMillis(), hop.evidence.name, hop.replaced?.code ?: "default", hop.remedy.code)
         pendingHop = traced
         host.traceHop(traced)
