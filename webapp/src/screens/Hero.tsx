@@ -17,6 +17,7 @@ import { cardMenu } from '../ui/CardMenu'
 import type { HomeRow, Tile } from '../tg/types'
 import { onGlobal } from '../ui/globalInput'
 import { createDwell } from './heroDwell'
+import { fastOn } from '../ui/fastState'
 import { blurredNow } from '../ui/sensitive'
 
 /** Nobody has touched the page for this long: the carousel stops on the page it is on. */
@@ -101,7 +102,9 @@ export function Hero(props: { rows: HomeRow[] | undefined }) {
     const still = () => (reduced(), reducedMotion())
     const paused = () => over() || within() || held() || touchStill()
     // The fill is drawn while the carousel could run; a pause, the Pause button or a hidden tab holds it where it is.
-    const filling = () => (picks()?.length ?? 0) > 1 && !still() && awake()
+    // In Fast mode the carousel stands still too: it is turned by hand only.
+    const stands = () => still() || fastOn()
+    const filling = () => (picks()?.length ?? 0) > 1 && !stands() && awake()
     const frozen = () => paused() || stopped() || !seen()
     // What is left of the page's dwell: a pause keeps it, so the timer resumes where the bar stopped.
     const dwell = createDwell(HERO_ADVANCE_MS)
@@ -109,7 +112,7 @@ export function Hero(props: { rows: HomeRow[] | undefined }) {
         const n = picks()?.length ?? 0
         dwell.at(index())
         // The fill restarts empty whenever it is taken off (reduced motion, idle sleep), so the dwell restarts whole too.
-        if (n < 2 || still() || !awake()) return dwell.reset()
+        if (n < 2 || stands() || !awake()) return dwell.reset()
         if (frozen()) return
         const startedAt = performance.now()
         const timer = window.setTimeout(() => {
@@ -277,16 +280,18 @@ export function Hero(props: { rows: HomeRow[] | undefined }) {
                     </For>
                     <Show when={(picks()?.length ?? 0) > 1}>
                         <div class="hero-nav">
-                            <button
-                                type="button"
-                                class="hero-pause"
-                                aria-pressed={stopped()}
-                                aria-label={stopped() ? t('home.featured_resume') : t('home.featured_pause')}
-                                title={stopped() ? t('home.featured_resume') : t('home.featured_pause')}
-                                onClick={() => setStopped(!stopped())}
-                            >
-                                <Icon icon={stopped() ? PlayIcon : PauseIcon} size={16} />
-                            </button>
+                            <Show when={!fastOn()}>
+                                <button
+                                    type="button"
+                                    class="hero-pause"
+                                    aria-pressed={stopped()}
+                                    aria-label={stopped() ? t('home.featured_resume') : t('home.featured_pause')}
+                                    title={stopped() ? t('home.featured_resume') : t('home.featured_pause')}
+                                    onClick={() => setStopped(!stopped())}
+                                >
+                                    <Icon icon={stopped() ? PlayIcon : PauseIcon} size={16} />
+                                </button>
+                            </Show>
                             <div class="hero-dots" role="tablist" aria-label={t('home.featured_page', { index: index() + 1, count: picks()!.length })}>
                                 <For each={picks()!}>
                                     {(_, i) => (

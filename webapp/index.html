@@ -56,6 +56,12 @@
     if((f!=='phone'||(m('(pointer: coarse)')&&Math.min(screen.width,screen.height)>=600&&Math.min(innerWidth,innerHeight)>=500))&&(s==='desktop'||s==='tv'))f=s;
     d.dataset.form=f})()
   </script>
+  <script>
+    // Fast mode before the first paint (ui/fastState.ts): the last answer, else the choice and the device's facts.
+    (function(){var n=navigator,f=null,c=null;try{f=localStorage.getItem('tmplayer-fast-on');c=localStorage.getItem('tmplayer-fast')}catch(e){}
+    if(f===null)f=c==='on'||(c!=='off'&&(n.deviceMemory<=2||n.hardwareConcurrency<=2))?'1':'0';
+    if(f==='1')document.documentElement.setAttribute('data-fast','')})()
+  </script>
   <style>#old{max-width:420px;margin:0 auto;padding:48px 16px;font:16px/24px system-ui,sans-serif;text-align:center}#old a{color:#4fb3ff}</style>
   <script>
     // A browser older than the app's code (ES2022, module workers, BigInt) gets a sentence, not a blank page.

@@ -561,6 +561,8 @@ html[data-form=tv] .detail-about dl { grid-template-columns: calc(var(--dp) * 12
 html[data-form=tv] .card-format { font-size: calc(var(--dp) * 14); line-height: calc(var(--dp) * 18); padding: calc(var(--dp) * 2) calc(var(--dp) * 8); }
 html[data-form=tv] .keep-place-text h2 { font-size: calc(var(--dp) * 20); line-height: calc(var(--dp) * 26); }
 html[data-form=tv] .keep-place-text p { font-size: calc(var(--dp) * 14); line-height: calc(var(--dp) * 20); }
+/* Fast mode's answers stand at the start, under Home's Play, level with each other, so Down from the carousel reaches Keep. */
+html[data-form=tv] .fast-card .keep-place-buttons { justify-content: flex-start; align-items: stretch; }
 html[data-form=tv] .history-tab { font-size: calc(var(--dp) * 14); line-height: calc(var(--dp) * 20); }
 html[data-form=tv] .empty-state { gap: calc(var(--dp) * 8); padding-block: calc(var(--dp) * 32); }
 html[data-form=tv] .empty-disc { inline-size: calc(var(--dp) * 72); block-size: calc(var(--dp) * 72); margin-block-end: calc(var(--dp) * 8); }

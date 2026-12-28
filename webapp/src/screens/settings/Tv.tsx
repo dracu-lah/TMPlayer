@@ -21,7 +21,7 @@ import { SignOut } from './SignOut'
 import { VersionFooter } from '../../ui/VersionFooter'
 import { ProfileMenuButton, RemoveAllButton } from '../../ui/Profiles'
 import { Install, StorageBlock } from './Storage'
-import { chosenDetail, LayoutChoices, LICENCES, ThemeChoices } from './shared'
+import { chosenDetail, FastChoices, LayoutChoices, LICENCES, ThemeChoices } from './shared'
 import { Icon } from '../../ui/Icon'
 
 /** The pages of the TV's Settings, in the apps' order (ui/settingsMap.ts PAGE_IDS): the ones the web has rows for. */
@@ -177,6 +177,9 @@ export function TvSettings() {
                                 <LayoutChoices />
                             </TvPanel>
                         </Show>
+                        <TvPanel title={t('settings.fast_mode')} id="fast-label" anchor={rowDomId('fast_mode')}>
+                            <FastChoices />
+                        </TvPanel>
                     </Match>
                     <Match when={page() === 'home'}>
                         <TvPanel title={t('picker.row_title')} id="add-chats-label" anchor={rowDomId('chosen_chats')}>

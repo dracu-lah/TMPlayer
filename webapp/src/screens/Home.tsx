@@ -7,7 +7,7 @@ import { t } from '../i18n'
 import { laterIds, laterList } from '../store/later'
 import { addedIds, addedMode, addedView, follows, kvRead, kvWrite, namedLists, progress, rememberHomeChats, resumes, settings, starredIds, watchedTick } from '../store'
 import { me } from '../session'
-import { EffectsCard } from './EffectsCard'
+import { FastCard } from './FastCard'
 import { pageOf, SNAPSHOT_KEY, snapshotOf } from './homeSnapshot'
 import { copiesTick } from '../copies'
 import { lastHome, setLastHome } from '../store/homeSeen'
@@ -229,7 +229,7 @@ export function Home() {
                 <Carousel />
             </Show>
             <Show when={isRowOn(HINTS)}>
-                <EffectsCard />
+                <FastCard />
             </Show>
             {/* Offline with nothing to show: the Reload card says so (R4), instead of a row of cards that cannot load. */}
             <Show when={!online() && !page()?.rows.length}>

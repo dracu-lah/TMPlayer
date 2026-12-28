@@ -351,8 +351,11 @@ test.describe('without an inbox in the build', () => {
         if (info.project.name !== 'webkit-iphone') {
             const text = await page.evaluate(() => navigator.clipboard.readText()).catch(() => null)
             if (text !== null) {
-                expect(text).toMatch(/^TMPlayer web\nPlatform: Web\nApp version: web\nDevice: .+\nApp language: .+$/)
-                expect(text).not.toMatch(/Mozilla|@|https?:/)
+                // The facts, then the scrubbed logs, which always say what Fast mode is doing.
+                expect(text).toMatch(/^TMPlayer web\nPlatform: Web\nApp version: web\nDevice: .+\nApp language: .+\n\nTMPlayer logs\n/)
+                expect(text).toContain('Fast mode: ')
+                expect(text.split('\n\n')[0]).not.toMatch(/Mozilla|@|https?:/)
+                expect(text).not.toMatch(/Mozilla|https?:/)
             }
         }
     })

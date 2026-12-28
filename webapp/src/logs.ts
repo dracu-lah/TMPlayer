@@ -503,19 +503,21 @@ export interface BundleParts {
     crash?: string[]
 }
 
-const suppliers: Partial<Record<'device' | 'marks', () => string[]>> = {}
+const suppliers: Partial<Record<'device' | 'marks' | 'fast', () => string[]>> = {}
 /** The player says where the device's facts and the marks come from, so Copy details on any screen can attach them. */
-export function supply(kind: 'device' | 'marks', fn: () => string[]): void {
+export function supply(kind: 'device' | 'marks' | 'fast', fn: () => string[]): void {
     suppliers[kind] = fn
 }
 
 /** What is supplied now: the parts [buildBundle] takes, each from its supplier, none that fails. */
 export function suppliedParts(): BundleParts {
     const out: BundleParts = {}
-    for (const kind of ['device', 'marks'] as const) {
+    // Fast mode's lines are part of the device's facts, with or without a player to add its own.
+    for (const kind of ['fast', 'device', 'marks'] as const) {
         try {
             const lines = suppliers[kind]?.()
-            if (Array.isArray(lines)) out[kind] = lines.filter((l) => typeof l === 'string')
+            const part = kind === 'marks' ? 'marks' : 'device'
+            if (Array.isArray(lines)) out[part] = [...(out[part] ?? []), ...lines.filter((l) => typeof l === 'string')]
         } catch {
             // A supplier that throws gives no part.
         }
