@@ -242,7 +242,14 @@ fun main(args: Array<String>) {
         com.tmplayer.data.Thumbnails.budget(
             (Runtime.getRuntime().maxMemory() / 6).coerceIn(64L shl 20, 256L shl 20).toInt(),
         )
-        Background.scope.launch { settings.lighterPictures.collect { com.tmplayer.data.Thumbnails.light = it } }
+        // The stored verdict is all the desktop knows of its memory: it halves the picture budget too.
+        // Short first, so the cache made for the new size takes it.
+        Background.scope.launch {
+            settings.storedShortOfMemory.collect {
+                com.tmplayer.data.DeviceMemory.short = it
+                com.tmplayer.data.Thumbnails.light = it
+            }
+        }
         // 18+ videos: the profile's blur setting and Telegram's own option, read for every card (LG7).
         Background.scope.launch { com.tmplayer.ui.components.SensitiveGate.follow(settings) }
         // In Low storage mode the stream warm-up brings the head and the index only

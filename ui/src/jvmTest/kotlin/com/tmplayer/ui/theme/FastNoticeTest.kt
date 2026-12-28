@@ -3,6 +3,8 @@ package com.tmplayer.ui.theme
 import com.tmplayer.data.CardIds
 import com.tmplayer.data.FastChoice
 import com.tmplayer.data.FastFacts
+import com.tmplayer.data.FastReason
+import com.tmplayer.data.FastVerdict
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.i18n.Languages
 import com.tmplayer.i18n.Translator
@@ -10,6 +12,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -68,6 +71,15 @@ class FastNoticeTest {
             delay(300)
             assertFalse(FastNotice.due)
         }
+    }
+
+    @Test
+    fun `an answered animations card counts as answered, and Automatic still applies`() = runBlocking {
+        val settings = store().apply { dismissCard(CardIds.EFFECTS_WEAK) }
+        scope.launch { followFastNotice(settings, weak) }
+        delay(300)
+        assertFalse(FastNotice.due)
+        assertEquals(FastVerdict(true, FastReason.Memory), settings.fastMode(weak).first())
     }
 
     @Test

@@ -314,6 +314,7 @@ internal fun HomePane(
             onRefresh = onRefresh,
             onOpenSection = onOpenSection,
             onOpenHomeSettings = onOpenHomeSettings,
+            fastCard = fastCard,
         )
         return
     }
@@ -1527,8 +1528,12 @@ private fun HomeWithoutRows(
     onRefresh: () -> Unit,
     onOpenSection: (BrowseSection) -> Unit,
     onOpenHomeSettings: () -> Unit,
+    fastCard: Boolean,
 ) {
     val s = LocalStrings.current
+    // Fast mode's card stands where the first row would, and scrolls with what is under it. Not
+    // over the placeholders: the carousel coming in would move it under the remote.
+    val card: @Composable () -> Unit = { if (fastCard) HomeFastModeCard(0.dp, 0.dp) }
     if (allOff) {
         LaunchedEffect(Unit) { HomeFirstPaint.markReady() }
         val focus = remember { FocusRequester() }
@@ -1542,7 +1547,10 @@ private fun HomeWithoutRows(
                     .padding(horizontal = if (touch) 16.dp else 72.dp, vertical = 24.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                com.tmplayer.ui.browse.HomeOffCard(onSettings = onOpenHomeSettings, focus = focus)
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    card()
+                    com.tmplayer.ui.browse.HomeOffCard(onSettings = onOpenHomeSettings, focus = focus)
+                }
             }
         }
         // The remote lands on the one thing there is to press, unless the top bar holds it.
@@ -1585,7 +1593,7 @@ private fun HomeWithoutRows(
     Column(Modifier.fillMaxSize().padding(top = under)) {
         tvHeader?.invoke(false)
         if (touch) PhoneHomeBrand(Modifier.padding(start = start, top = BRAND_TOP), onArt = false)
-        Box(Modifier.fillMaxSize()) { FirstVideoEmpty(onOpenSection, allWatched, onOpenHomeSettings) }
+        Box(Modifier.fillMaxSize()) { FirstVideoEmpty(onOpenSection, allWatched, onOpenHomeSettings, above = card) }
     }
 }
 
@@ -2334,6 +2342,13 @@ private const val FAST_KEY = "fast-mode-card"
 private fun HomeFastModeCard(start: Dp, end: Dp) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val settings = remember { SettingsStore(context.applicationContext) }
+    // Other questions wait only while the card can be seen.
+    if (LocalPaneShown.current) {
+        androidx.compose.runtime.DisposableEffect(Unit) {
+            com.tmplayer.ui.theme.FastNotice.cardShown(true)
+            onDispose { com.tmplayer.ui.theme.FastNotice.cardShown(false) }
+        }
+    }
     com.tmplayer.ui.browse.FastModeCard(settings, start, end, Modifier.padding(vertical = 4.dp))
 }
 

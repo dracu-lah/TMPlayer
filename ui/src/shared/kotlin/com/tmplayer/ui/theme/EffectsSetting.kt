@@ -74,6 +74,16 @@ fun Strings.fastModeDetail(choice: FastChoice, verdict: FastVerdict?): String {
 object FastNotice {
     var due: Boolean by mutableStateOf(false)
 
+    private var cards by mutableStateOf(0)
+
+    /** The card is on screen now: other questions wait for it. */
+    val cardUp: Boolean get() = cards > 0
+
+    /** The card's host says it came on screen ([up]) or left it. */
+    fun cardShown(up: Boolean) {
+        cards = (cards + if (up) 1 else -1).coerceAtLeast(0)
+    }
+
     /** Pure: once, only for what Automatic did, and to nobody while the kids lock is on. */
     fun shows(choice: FastChoice, on: Boolean, closed: Boolean, kids: Boolean): Boolean =
         choice == FastChoice.Automatic && on && !closed && !kids
@@ -85,7 +95,8 @@ suspend fun followFastNotice(settings: SettingsStore, facts: FastFacts) {
     combine(
         settings.fastChoice,
         settings.fastMode(facts),
-        settings.cardDismissed(CardIds.FAST_MODE),
+        // An answered "animations are all on" card was this device's one notice: no second one.
+        combine(settings.cardDismissed(CardIds.FAST_MODE), settings.cardDismissed(CardIds.EFFECTS_WEAK)) { fast, effects -> fast || effects },
         settings.appLock.map { it.kids },
     ) { choice, verdict, closed, kids -> FastNotice.shows(choice, verdict.on, closed, kids) }
         .distinctUntilChanged()

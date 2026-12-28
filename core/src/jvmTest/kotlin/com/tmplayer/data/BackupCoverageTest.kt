@@ -116,7 +116,7 @@ class BackupCoverageTest {
         // The setup's lighter pictures and less motion for this device: another device answers for itself.
         "device_light",
         // Fast mode and the measured verdict behind it: this device's speed, not another's.
-        "fast_mode", "fast_mode_slow",
+        "fast_mode", "fast_mode_slow", "effects_carried",
         // Which kinds of picture this device kept up with in software, and whose "may stutter"
         // question was turned off (HX2): about this device's CPU and decoders, not another's.
         "decode_memory", "heavy_ask_skip",

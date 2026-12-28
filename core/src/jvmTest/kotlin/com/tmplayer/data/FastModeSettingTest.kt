@@ -52,6 +52,38 @@ class FastModeSettingTest {
         assertFalse(old.cardDismissed(CardIds.FAST_MODE).first())
     }
 
+    private suspend fun SettingsStore.restore(effects: Effects) = restoreEntries { device ->
+        Backups.settingsWrites(device, Backup(1, "", mapOf("effects" to effects.stored), emptyMap(), emptySet(), emptyList(), emptyMap(), emptyList(), emptyList()))
+    }
+
+    @Test
+    fun `a restored Full is not a press on this device`() = runBlocking {
+        for (mine in listOf(null, Effects.Subtle, Effects.Off)) {
+            val settings = store().apply { if (mine != null) setEffects(mine) }
+            settings.restore(Effects.Full)
+            assertEquals("$mine", Effects.Full, settings.effects.first())
+            assertEquals("$mine", FastVerdict(true, FastReason.Memory), settings.fastMode(weak).first())
+            // Pressed here afterwards, it is by hand again.
+            settings.setEffects(Effects.Full)
+            assertEquals("$mine", FastVerdict(false, FastReason.FullByHand), settings.fastMode(weak).first())
+        }
+    }
+
+    @Test
+    fun `a restore keeps a Full this device pressed itself`() = runBlocking {
+        val settings = store().apply { setEffects(Effects.Full) }
+        settings.restore(Effects.Full)
+        assertEquals(FastVerdict(false, FastReason.FullByHand), settings.fastMode(weak).first())
+    }
+
+    @Test
+    fun `the stored picture verdict does not follow what it sets`() = runBlocking {
+        DeviceMemory.short = true
+        assertEquals(false, store().storedShortOfMemory.first())
+        val settings = store().apply { old("device_light" to true) }
+        assertEquals(true, settings.storedShortOfMemory.first())
+    }
+
     @Test
     fun `Off takes back the automatic small pictures, not a choice made by hand`() = runBlocking {
         DeviceMemory.short = true

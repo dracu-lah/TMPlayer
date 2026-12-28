@@ -202,7 +202,8 @@ fun MediaDetailScreen(
     val tv = !isTouch() || com.tmplayer.ui.theme.LocalFocusStyle.current.tv || com.tmplayer.ui.theme.Motion.television
     LaunchedEffect(item.id) {
         com.tmplayer.player.StreamWarmup.noteItemProtection(item)
-        if (tv && com.tmplayer.ui.theme.Motion.lowEnd) {
+        // The device's memory, not Fast mode: a warm-up costs memory and network, not drawing.
+        if (tv && com.tmplayer.data.DeviceMemory.lowEnd) {
             kotlinx.coroutines.delay(com.tmplayer.player.StreamWarmup.DETAIL_LOW_END_TV_DELAY_MS)
         }
         com.tmplayer.player.StreamWarmup.warmDetail(item, watched)

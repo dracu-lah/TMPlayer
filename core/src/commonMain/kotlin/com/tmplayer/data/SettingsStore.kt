@@ -136,6 +136,8 @@ private val DEVICE_LIGHT = booleanPreferencesKey("device_light")
 /** Fast mode as the viewer chose it ([FastChoice]), and that this device was measured slow. */
 private val FAST_MODE = stringPreferencesKey("fast_mode")
 private val FAST_SLOW = booleanPreferencesKey("fast_mode_slow")
+/** The stored "full" of "Animations and effects" came with a backup: nobody pressed it on this device. */
+private val CARRIED_KEY = booleanPreferencesKey("effects_carried")
 // 18+ media shown without blur (LG6): per profile, off on every build.
 private val SHOW_SENSITIVE = booleanPreferencesKey("show_sensitive")
 // T8: the television's focus ring thicker still with a contrasting outer line (HIGH_CONTRAST_FOCUS).
@@ -1373,7 +1375,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             val uiScale = prefs[UI_SCALE]
             // How light the device needs the app to be is the device's, not the account's, and so
             // is how sparingly it may use the mobile data it pays for.
-            val device = listOf(LIGHTER_PICTURES, REDUCE_MOTION, HEAVY_EFFECTS, DEVICE_LIGHT, DEVICE_CARD_DISMISSED, DEVICE_HINT_SHOWN, SAVE_MOBILE_DATA, WATCH_NEXT_ASKED, INTRO_SEEN, FAST_SLOW)
+            val device = listOf(LIGHTER_PICTURES, REDUCE_MOTION, HEAVY_EFFECTS, DEVICE_LIGHT, DEVICE_CARD_DISMISSED, DEVICE_HINT_SHOWN, SAVE_MOBILE_DATA, WATCH_NEXT_ASKED, INTRO_SEEN, FAST_SLOW, CARRIED_KEY)
                 .mapNotNull { key -> prefs[key]?.let { Pair(key, it) } }
             val effects = prefs[EFFECTS]
             val fastMode = prefs[FAST_MODE]
@@ -1865,6 +1867,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     suspend fun setEffects(value: Effects) {
         prefs.edit {
             it[EFFECTS] = value.stored
+            it.remove(CARRIED_KEY)
             it[REDUCE_MOTION] = value == Effects.Off
             if (value == Effects.Full) {
                 it.remove(HEAVY_EFFECTS)
@@ -1885,11 +1888,20 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      */
     val lighterPictures: Flow<Boolean> = read { lighter(it) }
 
-    private fun lighter(prefs: Preferences): Boolean {
+    /**
+     * [lighterPictures] from what is stored alone, for a platform that sets [DeviceMemory.short] from
+     * it (the desktop, which measures no memory of its own).
+     */
+    val storedShortOfMemory: Flow<Boolean> = read { lighter(it, short = false) }
+
+    /** The stored word of "Animations and effects" if it was pressed on this device. */
+    private fun effectsByHand(prefs: Preferences): String? = prefs[EFFECTS]?.takeUnless { prefs[CARRIED_KEY] == true && it == Effects.Full.stored }
+
+    private fun lighter(prefs: Preferences, short: Boolean = DeviceMemory.short): Boolean {
         val setup = prefs[EFFECTS] == null && Effects.bySetup(prefs[REDUCE_MOTION], prefs[LIGHTER_PICTURES])
         return prefs[LIGHTER_PICTURES]?.takeUnless { setup }
-            ?: (prefs[FAST_MODE] != FastChoice.Off.stored && prefs[EFFECTS] != Effects.Full.stored &&
-                (DeviceMemory.short || prefs[DEVICE_LIGHT] == true))
+            ?: (prefs[FAST_MODE] != FastChoice.Off.stored && effectsByHand(prefs) != Effects.Full.stored &&
+                (short || prefs[DEVICE_LIGHT] == true))
     }
 
     /** Fast mode as the viewer chose it: the device's own, never synced or backed up. */
@@ -1897,7 +1909,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     /** Whether Fast mode is in force on a device with these [facts], and why ([FastMode.resolve]). */
     fun fastMode(facts: FastFacts): Flow<FastVerdict> = read {
-        FastMode.resolve(FastChoice.of(it[FAST_MODE]), facts, it[FAST_SLOW] == true, it[EFFECTS])
+        FastMode.resolve(FastChoice.of(it[FAST_MODE]), facts, it[FAST_SLOW] == true, effectsByHand(it))
     }
 
     /** Picking Automatic again forgets that the device was measured slow, so it is measured anew. */
@@ -5907,6 +5919,9 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     }
 
     companion object {
+        /** The device's own note that a stored Full came with a backup. */
+        const val EFFECTS_CARRIED = "effects_carried"
+
         /** What one video's place is kept in, each followed by its [progressKey]. */
         private val RESUME_LINES = listOf("resume_", "duration_", "meta_", "delay_")
 
