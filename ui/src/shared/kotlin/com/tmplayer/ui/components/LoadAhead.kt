@@ -125,7 +125,7 @@ fun rememberIdleLoads(key: Any?, load: () -> Unit): IdleLoads = remember(key) { 
  * too short to scroll has no other way to say it was tried.
  */
 fun Modifier.movesList(idle: IdleLoads): Modifier = onPreviewKeyEvent {
-    if (it.type == KeyEventType.KeyDown && (it.key == Key.DirectionDown || it.key == Key.PageDown)) idle.moved()
+    if (it.type == KeyEventType.KeyDown && (it.key == Key.DirectionDown || PageKeys.step(it.key) > 0)) idle.moved()
     false
 }.pointerInput(idle) {
     awaitPointerEventScope {
