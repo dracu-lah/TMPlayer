@@ -64,6 +64,14 @@ object SelfTest {
             org.jetbrains.skiko.Library.load()
             "loaded"
         }
+        // Ours in place of Skiko's, or a lost graphics device ends the app (os/DeviceLoss).
+        step("direct3d handler") {
+            val handler = Class.forName("org.jetbrains.skiko.context.Direct3DContextHandler", false, javaClass.classLoader)
+            check(handler.declaredFields.any { it.type == com.tmplayer.desktop.os.DeviceLoss::class.java }) {
+                "Skiko's own class is loaded, from ${handler.protectionDomain.codeSource?.location}"
+            }
+            "ours"
+        }
         // mediamp's picture path against this Skiko: a mismatch opens the player and dies on Play.
         step("player surface") { MediampSkikoLink.check() }
         NativeInventory.report().forEach { say("info $it") }

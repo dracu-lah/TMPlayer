@@ -14,8 +14,15 @@ import org.jetbrains.skiko.SkiaLayer
  */
 internal class GpuDevice private constructor(private val device: Pointer) {
 
-    /** 0 while the device is well, else the HRESULT it was removed with. */
-    fun removedReason(): Int = call(device, GET_DEVICE_REMOVED_REASON).invokeInt(arrayOf<Any>(device))
+    // Looked up once: it is asked on every frame.
+    private val removedReasonMethod by lazy { call(device, GET_DEVICE_REMOVED_REASON) }
+    private val arguments = arrayOf<Any>(device)
+
+    /** 0 while the device is well, else the HRESULT it was removed with. Cheap: one COM call. */
+    fun removedReason(): Int = removedReasonMethod.invokeInt(arguments)
+
+    /** The device's address, to tell one device from another. */
+    val address: Long get() = Pointer.nativeValue(device)
 
     /** Removes the device, as a driver reset does. For the dev harness only. False if it cannot. */
     fun remove(): Boolean {
@@ -49,7 +56,11 @@ internal class GpuDevice private constructor(private val device: Pointer) {
         /** The device [window] is drawn with, or null when there is none to read. */
         fun find(window: java.awt.Component): GpuDevice? = runCatching {
             val layer = RenderCheck.skiaLayer(window) ?: return null
-            val redrawer = SkiaLayer::class.java.getMethod("getRedrawer\$skiko").invoke(layer)
+            of(SkiaLayer::class.java.getMethod("getRedrawer\$skiko").invoke(layer))
+        }.getOrNull()
+
+        /** The device of Skiko's [redrawer], or null when it is not Direct3D or cannot be read. */
+        fun of(redrawer: Any?): GpuDevice? = runCatching {
             val address = addressOf(redrawer, OsInfo.isWindows) { at, offset -> Pointer.nativeValue(Pointer(at).getPointer(offset)) }
             address?.let { GpuDevice(Pointer(it)) }
         }.getOrNull()

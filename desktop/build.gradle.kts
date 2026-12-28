@@ -149,8 +149,13 @@ kotlin.sourceSets.test { kotlin.srcDir("../core/src/testShared/kotlin") }
 
 // The tests ask for less motion themselves (Motion.reduced); the machine's own setting stays out
 // of them, since the macOS and Windows CI runners have animations off and Linux has none.
+val skikoAwtJar: Configuration = configurations.detachedConfiguration(
+    dependencies.create("org.jetbrains.skiko:skiko-awt:${StoreRuntimeJars.PATCHED_SKIKO}"),
+).apply { isTransitive = false }
 tasks.withType<Test>().configureEach {
     systemProperty("tmplayer.systemReducedMotion", "false")
+    // The jar's own classes, for Direct3DContextHandlerTest to compare ours with.
+    systemProperty("tmplayer.skikoAwtJar", skikoAwtJar.singleFile.path)
     // Picture generators (store, site and review pictures, only a png size asserted) run with -Pshots=true.
     // Whole classes of them are left out here; one test among real ones calls assumeShots() (src/test).
     val shots = providers.gradleProperty("shots").orNull == "true"
@@ -263,7 +268,7 @@ linuxNativesId = if (linuxNativePins.isEmpty()) {
         .joinToString("") { "%02x".format(it) }
 }
 // The name is the transform's cache identity: change it whenever the transform's output changes.
-val jarsStored: Attribute<Boolean> = Attribute.of("com.tmplayer.jarsStoredV4", Boolean::class.javaObjectType)
+val jarsStored: Attribute<Boolean> = Attribute.of("com.tmplayer.jarsStoredV5", Boolean::class.javaObjectType)
 
 abstract class StoreRuntimeJars : TransformAction<StoreRuntimeJars.Params> {
     interface Params : TransformParameters {
@@ -289,6 +294,11 @@ abstract class StoreRuntimeJars : TransformAction<StoreRuntimeJars.Params> {
         val nativeFiles: ConfigurableFileCollection
     }
 
+    companion object {
+        /** The Skiko that org/jetbrains/skiko/context/Direct3DContextHandler.java was copied from. */
+        const val PATCHED_SKIKO = "0.150.2"
+    }
+
     @get:InputArtifact
     @get:PathSensitive(PathSensitivity.NAME_ONLY)
     abstract val input: Provider<FileSystemLocation>
@@ -298,6 +308,14 @@ abstract class StoreRuntimeJars : TransformAction<StoreRuntimeJars.Params> {
         if (!jar.name.endsWith(".jar")) {
             outputs.file(input)
             return
+        }
+        // Skiko's Direct3DContextHandler is replaced by ours (src/main/java). The copy was made from
+        // one version of Skiko, so any other stops the build until it is made again or dropped.
+        val skiko = jar.name.startsWith("skiko-awt-") && !jar.name.startsWith("skiko-awt-runtime-")
+        val replacedByUs = "org/jetbrains/skiko/context/Direct3DContextHandler.class"
+        if (skiko) {
+            require(jar.name == "skiko-awt-$PATCHED_SKIKO.jar") { "Direct3DContextHandler was copied from Skiko $PATCHED_SKIKO, not ${jar.name}" }
+            require(ZipFile(jar).use { it.getEntry(replacedByUs) != null }) { "${jar.name} has no $replacedByUs" }
         }
         val tdlib = jar.name.startsWith("tdl-coroutines-jvm")
         val keep = parameters.keep.get()
@@ -319,6 +337,7 @@ abstract class StoreRuntimeJars : TransformAction<StoreRuntimeJars.Params> {
                     // The same library appears under several names in a jar, so strip each once.
                     val stripped = HashMap<Long, ByteArray>()
                     for (entry in zin.entries()) {
+                        if (skiko && entry.name == replacedByUs) continue
                         if (tdlib && native.containsMatchIn(entry.name) && !entry.isDirectory && !entry.name.startsWith(keep)) continue
                         var bytes = if (entry.isDirectory) ByteArray(0) else zin.getInputStream(entry).use { it.readBytes() }
                         val pin = if (entry.isDirectory) null else pinned.firstOrNull { it[3] == entry.name }

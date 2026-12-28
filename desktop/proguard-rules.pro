@@ -78,5 +78,9 @@
 -keep class org.jetbrains.skiko.redrawer.LinuxOpenGLRedrawer { *** frameLimiter; *** frameLimit; }
 -keep class org.jetbrains.skiko.FrameLimiter { *** frameMillis; }
 
-# os/GpuDevice reads the Direct3D device.
+# Our Direct3DContextHandler in Skiko's place (its native method is found by name), and what it and
+# os/GpuDevice read by reflection to get a lost device back.
+-keep class org.jetbrains.skiko.context.Direct3DContextHandler { *; }
 -keep class org.jetbrains.skiko.redrawer.Direct3DRedrawer { *** device; }
+-keep class org.jetbrains.skiko.SkiaLayer { *** redrawerManager; }
+-keep class org.jetbrains.skiko.redrawer.RedrawerManager { *** fallbackRenderApiQueue; }

@@ -247,6 +247,9 @@ source at <https://github.com/adoptium/jdk21u>.
   <https://github.com/JetBrains/compose-multiplatform>
 - Skiko (Skia for Kotlin), which Compose for desktop draws with, including the Skia library it
   bundles: Apache License 2.0 (Skiko) and BSD-3-Clause (Skia): <https://github.com/JetBrains/skiko>
+  One class is modified (2026-12-28) and shipped in place of Skiko's own: `Direct3DContextHandler`,
+  from Skiko 0.150.2, so a lost graphics device no longer ends the app
+  (`desktop/src/main/java/org/jetbrains/skiko/context/Direct3DContextHandler.java`, Apache License 2.0).
 - JNA 5.19.1 and JNA Platform: Apache License 2.0 (selected from its LGPL-2.1 or Apache-2.0 dual
   licence): <https://github.com/java-native-access/jna>
 - dbus-java 5.2.2 (core and the native unix socket transport): MIT:
