@@ -395,13 +395,31 @@ open class TextView(context: Context?, attrs: AttributeSet?, defStyleAttr: Int) 
     private var drawableEnd: Drawable? = null
     private var drawableTint: ColorStateList? = null
 
-    var text: CharSequence = ""
-        set(value) {
-            if (field == value) return
-            field = value
-            requestLayout()
-            invalidate()
-        }
+    private var content: CharSequence = ""
+
+    /** Android's getText and setText(CharSequence): writing it goes through [setText], the one a subclass overrides. */
+    var text: CharSequence
+        get() = content
+        set(value) = setText(value, BufferType.NORMAL)
+
+    /** Android's kinds of text buffer: named by the code that sets a text, all drawn the same here. */
+    enum class BufferType { NORMAL, SPANNABLE, EDITABLE }
+
+    open fun setText(text: CharSequence?, type: BufferType?) {
+        val value = text ?: ""
+        if (content == value) return
+        content = value
+        requestLayout()
+        invalidate()
+    }
+
+    /** The room left of the text: the padding and the start drawable, Android's getCompoundPaddingLeft. */
+    val compoundPaddingLeft: Int
+        get() = paddingLeft + (drawableStart?.let { it.getIntrinsicWidth().coerceAtLeast(0) + compoundDrawablePadding } ?: 0)
+
+    /** The room right of the text: the padding and the end drawable, Android's getCompoundPaddingRight. */
+    val compoundPaddingRight: Int
+        get() = paddingRight + (drawableEnd?.let { it.getIntrinsicWidth().coerceAtLeast(0) + compoundDrawablePadding } ?: 0)
 
     /** The height of one line in pixels, Android's getLineHeight. */
     val lineHeight: Int get() = kotlin.math.ceil(lineHeight()).toInt()
