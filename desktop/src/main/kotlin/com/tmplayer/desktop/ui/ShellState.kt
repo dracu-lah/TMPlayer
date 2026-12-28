@@ -534,7 +534,7 @@ class ShellState(
             closePlayer = { if (nowPlaying != null) closePlayer() },
             playHere = { press ->
                 val at = press.atMs ?: 0L
-                if (at > 0) com.tmplayer.player.BookmarkJump.request(press.item.chatId, press.item.messageId, at)
+                if (at > 0) com.tmplayer.data.BookmarkJump.request(press.item.chatId, press.item.messageId, at)
                 openPlayer(press.item, press.fromStart, here = true)
             },
         )
