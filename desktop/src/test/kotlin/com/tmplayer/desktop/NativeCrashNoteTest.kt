@@ -65,6 +65,16 @@ class NativeCrashNoteTest {
     }
 
     @Test
+    fun otherProgramsNewerCrashesDoNotHideOurs() {
+        val dir = folder.root
+        dir.resolve("hs_err_pid1.log").apply { writeText(report()) }.setLastModified(1_000_000)
+        for (pid in 2..7) dir.resolve("hs_err_pid$pid.log").writeText(report(command = "org.gradle.launcher.GradleMain"))
+        val said = mutableListOf<String>()
+        NativeCrashNote.report(listOf(dir), said::add)
+        assertEquals(1, said.size)
+    }
+
+    @Test
     fun saysEachCrashOnce() {
         val dir = folder.root
         dir.resolve("hs_err_pid1.log").writeText(report())

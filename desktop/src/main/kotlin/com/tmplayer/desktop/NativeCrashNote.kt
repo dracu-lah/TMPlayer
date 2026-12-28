@@ -20,9 +20,11 @@ internal object NativeCrashNote {
         val _ = runCatching {
             dirs.flatMap { dir -> dir.listFiles { file -> FILE.matches(file.name) && file.isFile }.orEmpty().toList() }
                 .sortedByDescending { it.lastModified() }
+                .asSequence()
+                // The temporary folder holds other programs' crashes too: ours first, then the limit.
+                .mapNotNull { file -> runCatching { line(read(file)) }.getOrNull()?.let { file to it } }
                 .take(MOST_FILES)
-                .forEach { file ->
-                    val line = runCatching { line(read(file)) }.getOrNull() ?: return@forEach
+                .forEach { (file, line) ->
                     log(line)
                     // Said once. A folder that cannot be written says it again, which does no harm.
                     val _ = file.renameTo(File(file.path + SEEN))

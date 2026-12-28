@@ -350,6 +350,7 @@ fun main(args: Array<String>) {
                 com.tmplayer.data.PlaybackWarmup.warmer = com.tmplayer.data.PlaybackWarmup.Warmer { shell.warmStream(it) }
                 onDispose { com.tmplayer.data.PlaybackWarmup.warmer = null }
             }
+            val mainWindow = remember { arrayOfNulls<java.awt.Window>(1) }
             val quitNow = {
                 // Saving is a courtesy; a failure there must never keep the app from closing.
                 val _ = runCatching { WindowMemory.save(windowState) }
@@ -360,7 +361,14 @@ fun main(args: Array<String>) {
                     Thread.sleep(QUIT_GRACE_MS)
                     AppExit.now()
                 }.apply { isDaemon = true }.start()
-                exitApplication()
+                // Mid-video, the window comes down under Skiko's draw lock: taking the content down
+                // frees the video's Skia objects. Posted, since this can run inside its own input.
+                javax.swing.SwingUtilities.invokeLater {
+                    mainWindow[0]?.let { window ->
+                        val _ = runCatching { com.tmplayer.desktop.os.SkiaDrawGuard.locked(window) { window.dispose() } }
+                    }
+                    exitApplication()
+                }
             }
             // Every way out asks first while a download runs (WP-46): Keep running, Quit and pause,
             // Do not ask again (a device choice, in desktop.properties).
@@ -432,6 +440,7 @@ fun main(args: Array<String>) {
                     check()
                     window.onRenderApiChanged { check() }
                 }
+                androidx.compose.runtime.SideEffect { mainWindow[0] = window }
                 // The video surface and Skiko share one Skia context: one thread in it at a time.
                 LaunchedEffect(Unit) { com.tmplayer.desktop.os.SkiaDrawGuard.follow(window) }
                 // How the screens do, for a report of lag (WindowMeter): counts and times by kind of page.

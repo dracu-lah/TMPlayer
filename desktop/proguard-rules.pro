@@ -81,5 +81,4 @@
 # os/SkiaDrawGuard reads the draw lock of the redrawers that draw on their own thread,
 # os/GpuDevice the Direct3D device.
 -keep class org.jetbrains.skiko.redrawer.Direct3DRedrawer { *** drawLock; *** device; }
--keep class org.jetbrains.skiko.redrawer.MetalRedrawer { *** drawLock; }
 -keep class org.jetbrains.skiko.redrawer.AngleRedrawer { *** drawLock; }

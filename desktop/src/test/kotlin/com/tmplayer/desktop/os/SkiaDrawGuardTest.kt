@@ -119,6 +119,36 @@ class SkiaDrawGuardTest {
         assertFalse(Thread.holdsLock(redrawer.lock()))
     }
 
+    @Test
+    fun onlyWindowsIsGuarded() {
+        val empty = java.awt.Container()
+        assertTrue(SkiaDrawGuard.install(empty, windows = false))
+        assertFalse(SkiaDrawGuard.install(empty, windows = true))
+    }
+
+    @Test
+    fun aBlockRunsUnderAFreeLock() {
+        val lock = Any()
+        var under = false
+        SkiaDrawGuard.holding(lock) { under = Thread.holdsLock(lock) }
+        assertTrue(under)
+        SkiaDrawGuard.holding(null) { drawn++ }
+        assertEquals(1, drawn)
+    }
+
+    @Test
+    fun aStuckLockSkipsTheBlockRatherThanHang() {
+        val lock = Any()
+        val taken = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val stuck = thread { synchronized(lock) { taken.countDown(); release.await() } }
+        assertTrue(taken.await(5, TimeUnit.SECONDS))
+        SkiaDrawGuard.holding(lock, waitMs = 50) { drawn++ }
+        assertEquals(0, drawn)
+        release.countDown()
+        stuck.join(5_000)
+    }
+
     /** A Skiko update that renames or drops the lock must fail here, not silently unguard the video. */
     @Test
     fun skikoStillHasTheLock() {
