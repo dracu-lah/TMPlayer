@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Media3 1.11.1's exo_player_view (Copyright (C) 2020 The Android Open Source Project, Apache
+  License 2.0), without its exo_controller_placeholder. An app resource wins over a library's, so
+  every PlayerView here gets this one and builds no control bar: the app draws its own controls,
+  and building the unused bar held a weak phone's main thread for 12 s on a cold first open.
+  Compare with the library's copy when Media3 is updated; BarePlayerViewTest holds the result.
+-->
+<merge xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="ContentDescription"
+    tools:override="true">
+
+  <androidx.media3.ui.AspectRatioFrameLayout android:id="@id/exo_content_frame"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:layout_gravity="center">
+
+    <!-- Video surface will be inserted as the first child of the content frame. -->
+
+    <View android:id="@id/exo_shutter"
+      android:layout_width="match_parent"
+      android:layout_height="match_parent"
+      android:background="@android:color/black"/>
+
+    <ImageView android:id="@id/exo_image"
+      android:layout_width="match_parent"
+      android:layout_height="match_parent"
+      android:scaleType="fitXY"
+      android:contentDescription="@null"/>
+
+    <ImageView android:id="@id/exo_artwork"
+      android:layout_width="match_parent"
+      android:layout_height="match_parent"
+      android:scaleType="fitXY"
+      android:contentDescription="@null"/>
+
+    <androidx.media3.ui.SubtitleView android:id="@id/exo_subtitles"
+      android:layout_width="match_parent"
+      android:layout_height="match_parent"/>
+
+    <ProgressBar android:id="@id/exo_buffering"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:indeterminate="true"
+      android:layout_gravity="center"/>
+
+    <TextView android:id="@id/exo_error_message"
+      android:layout_width="wrap_content"
+      android:layout_height="@dimen/exo_error_message_height"
+      android:layout_gravity="center"
+      android:layout_marginBottom="@dimen/exo_error_message_margin_bottom"
+      android:gravity="center"
+      android:textColor="@color/exo_white"
+      android:textSize="@dimen/exo_error_message_text_size"
+      android:background="@drawable/exo_rounded_rectangle"
+      android:paddingLeft="@dimen/exo_error_message_text_padding_horizontal"
+      android:paddingRight="@dimen/exo_error_message_text_padding_horizontal"
+      android:paddingTop="@dimen/exo_error_message_text_padding_vertical"
+      android:paddingBottom="@dimen/exo_error_message_text_padding_vertical"/>
+
+  </androidx.media3.ui.AspectRatioFrameLayout>
+
+  <FrameLayout android:id="@id/exo_ad_overlay"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"/>
+
+  <FrameLayout android:id="@id/exo_overlay"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"/>
+
+</merge>
