@@ -146,6 +146,8 @@ Material's own `ModalBottomSheet` keeps its spring (0.9, 700): it cannot be told
 a finger, pointer or focus, under something else, with a screen reader, on pause (web), and on a television
 after 60 s without a key; never within 3 s of a key. It is a `Beside` move on a phone, a large `Fade` elsewhere,
 in Medium; the tint goes with the picture, the words after it.
+On a weak device (`Motion.lowEnd`, the Android app) it never turns by itself and draws no glass; keys, swipes
+and dots still turn it.
 
 **Vibration** (phones only, Android's own setting wins, one helper): a held press opens a menu, a swipe reaches
 its point, hold for speed starts, a slider meets its end. On the same frame as the picture, never alone.

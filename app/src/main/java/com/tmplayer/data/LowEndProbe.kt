@@ -32,6 +32,17 @@ object LowEndProbe {
         )
     }.getOrDefault(false).also { tight = it }
 
+    /** What the one weak-device rule reads ([FastFacts.weak]). */
+    fun facts(context: Context): FastFacts = runCatching {
+        FastFacts(
+            lowRamDevice = manager(context)?.isLowRamDevice == true,
+            totalMemoryBytes = totalMemory(context),
+            tv = FormFactor.isTv(context),
+            process64Bit = android.os.Process.is64Bit(),
+            sdk = android.os.Build.VERSION.SDK_INT,
+        )
+    }.getOrDefault(FastFacts())
+
     private fun manager(context: Context): ActivityManager? =
         context.applicationContext.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
 

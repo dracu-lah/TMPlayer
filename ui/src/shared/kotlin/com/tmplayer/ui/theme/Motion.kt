@@ -297,9 +297,10 @@ object Motion {
     var television: Boolean = false
 
     /**
-     * Set by the Android app from LowEndProbe (Android's low RAM flag, or under 2 GiB on a phone
-     * and 1.5 GiB on a television): the weak-GPU budget. Heavy effects (blur, large zooms, second
-     * downloads) stay off there. It does not stop motion: that is only [reduced] or the system's
+     * Fast mode in force, set by the Android app from [com.tmplayer.data.FastMode] (a device weak by
+     * its facts, or the viewer's choice): the weak-device budget. Heavy effects (glass, large zooms,
+     * second downloads) stay off and Home's carousel stands still. What keeps memory safe does not
+     * read it. It does not stop motion: that is only [reduced] or the system's
      * animations off (see [allowed]). The desktop sets it where the processor draws the window.
      */
     var lowEnd: Boolean by mutableStateOf(false)

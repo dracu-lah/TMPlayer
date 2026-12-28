@@ -8,7 +8,6 @@ import androidx.annotation.RequiresApi
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import com.tmplayer.ui.theme.Motion
 import java.io.File
 
 // Android's half of [Thumbnails]: ImageDecoder with hardware bitmaps on Android 9+ non-low-RAM
@@ -24,12 +23,12 @@ internal fun decodeImage(data: ByteArray): ImageBitmap? =
 
 /**
  * Whether a file decode may use [ImageDecoder.ALLOCATOR_HARDWARE]: Android 9+ (API 28+), not a
- * low-RAM device ([Motion.lowEnd]), and no caller needs CPU pixel access ([softwarePixelsNeeded]
+ * low-RAM device ([DeviceMemory.lowEnd], never Fast mode), and no caller needs CPU pixel access ([softwarePixelsNeeded]
  * or [alpha], which title logos read pixels from for tone detection).
  */
 internal fun shouldUseHardwareBitmap(
     sdkInt: Int = Build.VERSION.SDK_INT,
-    lowRam: Boolean = Motion.lowEnd,
+    lowRam: Boolean = DeviceMemory.lowEnd,
     alpha: Boolean = false,
     softwarePixelsNeeded: Boolean = false,
 ): Boolean = sdkInt >= Build.VERSION_CODES.P && !lowRam && !alpha && !softwarePixelsNeeded

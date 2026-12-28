@@ -7,6 +7,7 @@ import com.tmplayer.ui.theme.Motion
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -33,6 +34,7 @@ class ThumbnailDecodingAndroidTest {
     fun setUp() {
         dir = Files.createTempDirectory("tm-thumb-decode-android").toFile()
         Motion.lowEnd = false
+        DeviceMemory.lowEnd = false
         Motion.television = false
         Thumbnails.light = false
         Thumbnails.trim(everything = true)
@@ -41,6 +43,7 @@ class ThumbnailDecodingAndroidTest {
     @After
     fun tearDown() {
         Motion.lowEnd = false
+        DeviceMemory.lowEnd = false
         Motion.television = false
         Thumbnails.light = false
         Thumbnails.trim(everything = true)
@@ -79,12 +82,22 @@ class ThumbnailDecodingAndroidTest {
     @Test
     @Config(sdk = [35])
     fun `low RAM device stays on software RGB_565`() = runBlocking {
-        Motion.lowEnd = true
+        DeviceMemory.lowEnd = true
         val file = writeImage(1200, 800, Bitmap.CompressFormat.JPEG)
         val decoded = Thumbnails.online("test://low-ram", wanted = 300) { file }
         assertNotNull(decoded)
         assertEquals(ImageBitmapConfig.Rgb565, decoded!!.config)
         assertTrue("width downsampled to <= 300, got ${decoded.width}", decoded.width <= 300)
+    }
+
+    @Test
+    @Config(sdk = [35])
+    fun `Fast mode leaves the bitmap format to the device`() = runBlocking {
+        Motion.lowEnd = true
+        val file = writeImage(1200, 800, Bitmap.CompressFormat.JPEG)
+        val decoded = Thumbnails.online("test://fast-mode", wanted = 300) { file }
+        assertNotNull(decoded)
+        assertNotEquals(ImageBitmapConfig.Rgb565, decoded!!.config)
     }
 
     @Test

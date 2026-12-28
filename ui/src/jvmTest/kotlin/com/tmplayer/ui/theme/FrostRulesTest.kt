@@ -28,11 +28,11 @@ class FrostRulesTest {
     }
 
     @Test
-    fun `glass at Full on every device the platform can draw on, a weak one too`() {
+    fun `glass at Full where the platform can draw it, never on a weak device`() {
         assertTrue("the desktop draws a blur", Frost.supported)
         assertTrue(Frost.allowed)
         Motion.lowEnd = true
-        assertTrue(Frost.allowed)
+        assertFalse("weak", Frost.allowed)
     }
 
     @Test
