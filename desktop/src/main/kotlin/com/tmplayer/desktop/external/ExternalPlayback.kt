@@ -2,9 +2,13 @@ package com.tmplayer.desktop.external
 
 import com.tmplayer.cast.LoopbackStream
 import com.tmplayer.data.BeforeSwitch
+import com.tmplayer.data.Archives
 import com.tmplayer.data.ChatGate
+import com.tmplayer.data.GoneReason
+import com.tmplayer.data.GoneVideos
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.MessageLookup
+import com.tmplayer.data.SplitPieces
 import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.desktop.cast.StreamBytesCastSource
 import com.tmplayer.desktop.player.PlayerMedia
@@ -61,6 +65,10 @@ class ExternalDeps(
     val detect: () -> List<DesktopPlayer>,
     val isProgram: (String) -> Boolean,
     val lookup: suspend (Long, Long) -> MessageLookup,
+    /** What Telegram last said this session about saving this message's video; null when it never said. */
+    val lastKnown: (Long, Long) -> Boolean?,
+    /** Whether the video is a finished download on this computer. */
+    val downloaded: suspend (MediaItem) -> Boolean,
     val casting: () -> Boolean,
     val playAll: (MediaItem) -> Boolean,
     val media: (MediaItem, String) -> PlayerMedia,
@@ -182,15 +190,23 @@ class ExternalPlayback(private val deps: ExternalDeps, private val scope: Corout
         }
     }
 
+    private class Refusal(val why: ExternalPlay.BuiltInWhy, val gone: GoneReason? = null)
+
     /** The phone's rules ([ExternalPlay.plan]): protected chats, the kids lock and a running cast keep a video here. */
-    private suspend fun refusal(press: ExternalPress): ExternalPlay.BuiltInWhy? {
+    private suspend fun refusal(press: ExternalPress): Refusal? {
         val item = press.item
+        var gone: GoneReason? = null
         val savable = if (item.chatId == 0L || item.messageId == 0L) {
             true
         } else {
             var answer = deps.lookup(item.chatId, item.messageId)
             if (answer == MessageLookup.Unreachable) answer = deps.lookup(item.chatId, item.messageId)
-            (answer as? MessageLookup.Found)?.item?.canBeSaved
+            when (answer) {
+                is MessageLookup.Found -> answer.item.canBeSaved
+                is MessageLookup.Gone -> null.also { gone = answer.reason }
+                // A finished download goes by what was last heard; never heard stays unknown.
+                MessageLookup.Unreachable -> deps.lastKnown(item.chatId, item.messageId)?.takeIf { !it || deps.downloaded(item) }
+            }
         }
         ChatGate.awaitReady()
         val plan = ExternalPlay.plan(
@@ -202,12 +218,18 @@ class ExternalPlayback(private val deps: ExternalDeps, private val scope: Corout
             protectedVideo = savable == false || !item.canBeSaved,
             unchecked = savable == null,
         )
-        return (plan as? ExternalPlay.Plan.BuiltIn)?.why
+        return (plan as? ExternalPlay.Plan.BuiltIn)?.let { Refusal(it.why, gone.takeIf { _ -> it.why == ExternalPlay.BuiltInWhy.NotChecked }) }
     }
 
-    private fun refused(press: ExternalPress, why: ExternalPlay.BuiltInWhy) {
+    private fun refused(press: ExternalPress, refusal: Refusal) {
+        val gone = refusal.gone
+        if (gone != null) {
+            // As the phone: the menu says it is gone; a press on Play just plays what is here.
+            if (press.forced) deps.notice(GoneVideos.openMessage(gone)) else deps.playHere(press)
+            return
+        }
         deps.notice(
-            when (why) {
+            when (refusal.why) {
                 ExternalPlay.BuiltInWhy.KidsLock -> L.externalKidsLock
                 ExternalPlay.BuiltInWhy.Casting -> L.externalCasting
                 ExternalPlay.BuiltInWhy.Protected -> L.externalProtected
@@ -217,8 +239,18 @@ class ExternalPlayback(private val deps: ExternalDeps, private val scope: Corout
         if (!press.forced) deps.playHere(press)
     }
 
+    /** Back to TMPlayer after a failure: a Play press, or a pick that had already closed the player. */
+    private fun fallBack(press: ExternalPress) {
+        if (!press.forced || press.atMs != null) deps.playHere(press)
+    }
+
     private suspend fun launch(press: ExternalPress, player: DesktopPlayer) {
-        if (!deps.isProgram(player.path)) return failed(press, player)
+        if (!deps.isProgram(player.path)) {
+            deps.notice(L.externalNotHanded(app = player.name))
+            // The built-in player, if the press came from it, has not been closed yet.
+            if (press.atMs == null) deps.playHere(press)
+            return
+        }
         close()
         deps.closePlayer()
         deps.notice(L.playerOpeningElsewhere)
@@ -256,7 +288,7 @@ class ExternalPlayback(private val deps: ExternalDeps, private val scope: Corout
             handed = true
         } catch (e: java.io.IOException) {
             deps.notice(e.message ?: L.playerOpenFailed)
-            if (!press.forced) deps.playHere(press)
+            fallBack(press)
         } finally {
             if (!handed) release(media, data, stream)
         }
@@ -270,25 +302,34 @@ class ExternalPlayback(private val deps: ExternalDeps, private val scope: Corout
     /** The video opened as the built-in player opens it; null when it cannot be, with the reason said. */
     private suspend fun open(press: ExternalPress): Pair<PlayerMedia, MediaData>? {
         val media = deps.media(press.item, press.chatTitle)
-        var done = false
+        // Kept from inside the block: a press that cancels as it returns drops the result, not the video.
+        var data: MediaData? = null
+        var handed = false
         return try {
-            val data = withContext(deps.io) { media.open() }
-            done = true
-            media to data
+            withContext(deps.io) { data = media.open() }
+            handed = true
+            data?.let { media to it }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             // A compressed or locked archive, a missing part, no room: the sentence says which.
             deps.notice(e.message ?: L.playerOpenFailed)
-            if (!press.forced) deps.playHere(press)
+            fallBack(press)
             null
         } finally {
-            if (!done) media.release()
+            if (!handed) {
+                (data as? TdMediaData)?.close()
+                media.release()
+            }
         }
     }
 
     /** A boxed copy cannot start programs: a whole file goes to the computer's own "open with". */
     private suspend fun openSandboxed(press: ExternalPress) {
+        // Never one piece, or the archive, in place of the video.
+        val item = press.item
+        if (item.isJoined || SplitPieces.pieceOf(item.fileName) != null) return deps.notice(L.externalCannotHand)
+        if (Archives.kindOf(item.fileName, item.mimeType) != null) return deps.notice(L.externalArchive)
         val media = deps.media(press.item, press.chatTitle)
         try {
             val file = withContext(deps.io) { media.localFile() }

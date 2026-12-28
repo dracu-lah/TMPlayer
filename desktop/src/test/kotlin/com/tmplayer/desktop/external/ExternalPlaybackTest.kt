@@ -2,6 +2,7 @@ package com.tmplayer.desktop.external
 
 import com.tmplayer.data.ChatGate
 import com.tmplayer.data.GoneReason
+import com.tmplayer.data.GoneVideos
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.MessageLookup
 import com.tmplayer.desktop.player.Episodes
@@ -9,6 +10,7 @@ import com.tmplayer.desktop.player.JoinedStreamBytes
 import com.tmplayer.desktop.player.LocalFileBytes
 import com.tmplayer.desktop.player.LocalPlayerMedia
 import com.tmplayer.desktop.player.PlayerMedia
+import com.tmplayer.desktop.player.TelegramPlayerMedia
 import com.tmplayer.desktop.player.TdMediaData
 import com.tmplayer.i18n.L
 import kotlinx.coroutines.CoroutineScope
@@ -20,6 +22,7 @@ import kotlinx.coroutines.flow.StateFlow
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -53,6 +56,20 @@ class ExternalPlaybackTest {
     @Volatile
     private var released = 0
 
+    @Volatile
+    private var closedData = 0
+
+    private var sandboxed = false
+    private var reachable = true
+    private var known: Boolean? = null
+    private var onDevice = false
+    private var openFails = false
+
+    /** Runs as the video's open returns, for a press that lands then. */
+    @Volatile
+    private var asOpened: () -> Unit = {}
+    private val handed = CopyOnWriteArrayList<java.io.File>()
+
     private val item = MediaItem(
         chatId = 5, messageId = 7, fileId = 1, title = "-clip", sizeBytes = 4000, durationSec = 10,
         mimeType = "video/x-matroska", thumbnailFileId = 0, miniThumbnail = null, date = 0, fileName = "clip.mkv",
@@ -71,11 +88,15 @@ class ExternalPlaybackTest {
         override val chatTitle = ""
         override val downloaded: StateFlow<Float?> = MutableStateFlow(null)
 
+        override suspend fun localFile(): java.io.File? = if (onDevice) folder.root.resolve("whole.mkv") else null
+
         override suspend fun open(): MediaData {
+            if (openFails) throw java.io.IOException("cannot")
             val parts = listOf(bytes.copyOfRange(0, 1500), bytes.copyOfRange(1500, bytes.size))
                 .mapIndexed { i, part -> folder.newFile("part$i-${System.nanoTime()}").apply { writeBytes(part) } }
             val joined = JoinedStreamBytes(sizes = parts.map { it.length() }, open = { i, _ -> LocalFileBytes(parts[i]) })
-            return TdMediaData(joined, "tdjoin/1/clip.mkv")
+            asOpened()
+            return TdMediaData(joined, "tdjoin/1/clip.mkv", onClose = { closedData++ })
         }
 
         override suspend fun episodes(): Episodes = Episodes()
@@ -89,10 +110,17 @@ class ExternalPlaybackTest {
     private val playback by lazy {
         ExternalPlayback(
             ExternalDeps(
-                os = "linux", sandboxed = false, choice = { choice }, setChoice = { choice = it },
+                os = "linux", sandboxed = sandboxed, choice = { choice }, setChoice = { choice = it },
                 detect = { if (installed) listOf(DesktopPlayer("mpv", "mpv", "/usr/bin/mpv", PlayerKind.Mpv)) else emptyList() },
                 isProgram = { installed },
-                lookup = { _, _ -> saveable?.let { MessageLookup.Found(item.copy(canBeSaved = it)) } ?: MessageLookup.Gone(GoneReason.Deleted) },
+                lookup = { _, _ ->
+                    if (!reachable) {
+                        MessageLookup.Unreachable
+                    } else {
+                        saveable?.let { MessageLookup.Found(item.copy(canBeSaved = it)) } ?: MessageLookup.Gone(GoneReason.Deleted)
+                    }
+                },
+                lastKnown = { _, _ -> known }, downloaded = { onDevice },
                 casting = { false }, playAll = { false },
                 media = { _, _ -> media() },
                 resumeAt = { 3000L },
@@ -103,7 +131,7 @@ class ExternalPlaybackTest {
                         override fun exitCode() = code
                     }
                 },
-                openFile = {}, notice = { said += it }, closePlayer = {}, playHere = { here += it }, stamp = { 1 },
+                openFile = { handed += it }, notice = { said += it }, closePlayer = {}, playHere = { here += it }, stamp = { 1 },
             ),
             scope,
         )
@@ -168,8 +196,112 @@ class ExternalPlaybackTest {
 
     @Test
     fun `no answer from Telegram keeps the video here`() {
-        saveable = null
+        reachable = false
+        known = true
         refused(L.externalNotChecked)
+    }
+
+    @Test
+    fun `offline, a finished download opens when it was last known to be free`() {
+        reachable = false
+        onDevice = true
+        known = true
+        playback.takes(item, "chat", fromStart = true)
+        await("started") { commands.isNotEmpty() }
+        assertTrue(here.isEmpty())
+    }
+
+    @Test
+    fun `offline, a download never heard of stays here`() {
+        reachable = false
+        onDevice = true
+        refused(L.externalNotChecked)
+    }
+
+    @Test
+    fun `offline, a download last known protected stays here`() {
+        reachable = false
+        onDevice = true
+        known = false
+        refused(L.externalProtected)
+    }
+
+    @Test
+    fun `offline, the kids lock still keeps a download here`() {
+        reachable = false
+        onDevice = true
+        known = true
+        ChatGate.set(setOf(5L))
+        refused(L.externalKidsLock)
+    }
+
+    @Test
+    fun `a deleted message is said as the phone says it`() {
+        saveable = null
+        onDevice = true
+        known = true
+        playback.openWith(item, "chat")
+        await("said") { said.isNotEmpty() }
+        assertEquals(listOf(GoneVideos.openMessage(GoneReason.Deleted)), said.toList())
+        assertNull(playback.asking.value)
+        said.clear()
+        playback.takes(item, "chat", fromStart = true)
+        await("fell back") { here.size == 1 }
+        assertTrue(said.isEmpty())
+        assertTrue(commands.isEmpty())
+    }
+
+    private fun pickInPlayer() {
+        choice = DesktopChoice.TmPlayer
+        playback.openWith(item, "chat", atMs = 8000)
+        await("asked") { playback.asking.value != null }
+        val ask = playback.asking.value!!
+        playback.pick(ask, ask.players.single(), always = false)
+    }
+
+    @Test
+    fun `a video that cannot open after the player closed plays here again, at its place`() {
+        openFails = true
+        pickInPlayer()
+        await("fell back") { here.size == 1 }
+        assertEquals(8000L, here.single().atMs)
+    }
+
+    @Test
+    fun `a press that lands as the video opens closes what was opened`() {
+        var first = true
+        asOpened = {
+            if (first) {
+                first = false
+                playback.openWith(item, "chat")
+            }
+        }
+        playback.takes(item, "chat", fromStart = true)
+        await("closed") { closedData == 1 }
+        await("released") { released == 1 }
+        assertTrue(commands.isEmpty())
+    }
+
+    @Test
+    fun `a boxed copy hands a finished file to the system`() {
+        sandboxed = true
+        onDevice = true
+        playback.openWith(item, "chat")
+        await("handed") { handed.size == 1 }
+        assertEquals(listOf(L.playerOpeningElsewhere), said.toList())
+    }
+
+    @Test
+    fun `a finished download is found before the video was ever opened`() {
+        val file = folder.newFile("kept.mkv").apply { writeBytes(bytes) }
+        val media = TelegramPlayerMedia(item, "", null, indexed = { _, _ -> file })
+        assertEquals(file, kotlinx.coroutines.runBlocking { media.localFile() })
+    }
+
+    @Test
+    fun `handing a video over never fetches it whole first`() {
+        val media = ExternalSystem.media(item, "chat", null, null)
+        assertFalse(kotlinx.coroutines.runBlocking { media.downloadFirst() })
     }
 
     @Test
@@ -222,6 +354,7 @@ class ExternalPlaybackTest {
                 os = "linux", sandboxed = false, choice = { DesktopChoice.Program("/opt/p") }, setChoice = {},
                 detect = { emptyList() }, isProgram = { true },
                 lookup = { _, _ -> MessageLookup.Found(item) }, casting = { false }, playAll = { false },
+                lastKnown = { _, _ -> null }, downloaded = { false },
                 media = { _, _ -> local }, resumeAt = { 0L },
                 spawn = { commands += it; object : Started { override fun exitCode(): Int? = null } },
                 openFile = {}, notice = {}, closePlayer = {}, playHere = {}, stamp = { 1 },

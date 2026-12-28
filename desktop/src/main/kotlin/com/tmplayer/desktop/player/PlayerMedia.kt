@@ -192,7 +192,7 @@ class TelegramPlayerMedia(
     override val chatTitle: String = "",
     private val downloads: DownloadRunner? = null,
     private val cache: DesktopWatchCache? = null,
-    private val downloadFirst: suspend () -> Boolean = { DesktopServices.settings.downloadBeforePlayingNow() },
+    internal val downloadFirst: suspend () -> Boolean = { DesktopServices.settings.downloadBeforePlayingNow() },
     /** The download of a message, from the index, when it is whole in the Downloads folder. */
     private val indexed: suspend (chatId: Long, messageId: Long) -> File? = { chatId, messageId ->
         DownloadIndex.fileFor(DesktopServices.settings, chatId, messageId)
@@ -237,6 +237,10 @@ class TelegramPlayerMedia(
 
     override val playingFileId: Int get() = playingId
 
+    /** True once [open] ran, and [playingId] is Telegram's answer rather than the stored id. */
+    @Volatile
+    private var opened = false
+
     override suspend fun open(): MediaData {
         // An item rebuilt from a saved record (Continue watching, Downloads) carries no word on
         // the chat's setting, so Telegram is asked once, off the path to the first frame.
@@ -260,6 +264,7 @@ class TelegramPlayerMedia(
         // A Telegram copy (CP80) is asked for by its height, so a stale id finds the same copy.
         val fileId = Td.currentFileId(item.chatId, item.messageId, item.fileId, item.playingQuality)
         playingId = fileId
+        opened = true
         watchDownload(fileId)
         val streamsLow = startLowStorageIfOn(fileId)
         // The player claims the cache for every video it opens (the phone's rule): this one is
@@ -779,7 +784,10 @@ class TelegramPlayerMedia(
         // One piece's file is not the video: nothing to hand another app.
         if (joinedItem != null) return null
         downloadFile?.let { return it }
-        return runCatchingCancellable { Td.localFilePath(playingId) }.getOrNull()?.let(::File)
+        indexed(item.chatId, item.messageId)?.let { return it }
+        // A stored id can name another video by now, so before [open] the message has to say which.
+        val id = if (opened) playingId else Td.provenFileId(item.chatId, item.messageId, item.fileId, item.sizeBytes) ?: return null
+        return runCatchingCancellable { Td.localFilePath(id) }.getOrNull()?.let(::File)
     }
 
     /** A stream is hashed from TDLib's partial file once both ends are there, without moving it. */

@@ -1,9 +1,13 @@
 package com.tmplayer.desktop.external
 
+import com.tmplayer.data.DownloadRunner
+import com.tmplayer.data.MediaItem
 import com.tmplayer.data.PlayAll
 import com.tmplayer.data.Td
 import com.tmplayer.desktop.DesktopPrefs
 import com.tmplayer.desktop.DesktopServices
+import com.tmplayer.desktop.DesktopWatchCache
+import com.tmplayer.desktop.DownloadIndex
 import com.tmplayer.desktop.cast.DesktopCast
 import com.tmplayer.desktop.os.OpenExternal
 import com.tmplayer.desktop.os.OsInfo
@@ -18,7 +22,7 @@ object ExternalSystem {
     fun playback(
         scope: CoroutineScope,
         prefs: () -> DesktopPrefs,
-        resumeAt: suspend (com.tmplayer.data.MediaItem) -> Long,
+        resumeAt: suspend (MediaItem) -> Long,
         notice: (String) -> Unit,
         closePlayer: () -> Unit,
         playHere: (ExternalPress) -> Unit,
@@ -31,9 +35,11 @@ object ExternalSystem {
             detect = { PlayerDetector(OsInfo.osTag, System::getenv, System.getProperty("user.home").orEmpty(), ::isProgram).detect() },
             isProgram = ::isProgram,
             lookup = { chat, message -> Td.lookupMedia(chat, message) },
+            lastKnown = Td::lastKnownSavable,
+            downloaded = { DownloadIndex.fileFor(DesktopServices.settings, it.chatId, it.messageId) != null },
             casting = { DesktopCast.state.value != DesktopCast.State.Idle },
             playAll = { PlayAll.isArmed(it.chatId, it.messageId) },
-            media = { item, title -> TelegramPlayerMedia(item, title, DesktopServices.downloads, DesktopServices.watchCache) },
+            media = { item, title -> media(item, title, DesktopServices.downloads, DesktopServices.watchCache) },
             resumeAt = resumeAt,
             spawn = ::spawn,
             openFile = OpenExternal::open,
@@ -44,6 +50,10 @@ object ExternalSystem {
         ),
         scope,
     )
+
+    /** As the built-in player opens it, but never "Download the whole video first": ours is closed, with nowhere to show it. */
+    fun media(item: MediaItem, title: String, downloads: DownloadRunner?, cache: DesktopWatchCache?): TelegramPlayerMedia =
+        TelegramPlayerMedia(item, title, downloads, cache, downloadFirst = { false })
 
     fun sandboxed(env: (String) -> String?, flatpakInfo: Boolean): Boolean =
         flatpakInfo || env("FLATPAK_ID") != null || env("SNAP") != null

@@ -2071,6 +2071,9 @@ object Td {
     private fun answered(chatId: Long, messageId: Long): MediaItem? =
         answers.value?.takeIf { it.first === current }?.second?.get(chatId to messageId)
 
+    /** Whether the last answer about this message this session let it be saved; null when there was none. */
+    fun lastKnownSavable(chatId: Long, messageId: Long): Boolean? = answered(chatId, messageId)?.canBeSaved
+
     /**
      * The file of a stored row in this session, or null while that cannot be shown. A delete, a
      * move or "this file is accounted for" decided from a stored id needs this, since the same
