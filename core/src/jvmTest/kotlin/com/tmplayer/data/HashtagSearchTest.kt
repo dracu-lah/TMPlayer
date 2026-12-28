@@ -137,7 +137,7 @@ class HashtagSearchTest {
     /** Six hundred posts newer than every hit, so the newest 500 the history half reads hold none of them. */
     private fun newer() = (1L..600L).map { photo(10_000 + it, "Good morning") }
 
-    // The five below fail until the fix of private/plans/search-captions-2026-12-28.md.
+    // The five below failed before private/plans/search-captions-2026-12-28.md.
 
     /** Today 7 of 1,359, 21 of the 28 pages adding nothing: `MediaText.captionOf` cuts a line of tags, and `ChatSearch.rank` then drops the video Telegram found by it. */
     @Test
@@ -174,8 +174,17 @@ class HashtagSearchTest {
     @Test
     fun acrossChatsScrollingOnReadsAChatToItsEnd() = assertEquals(200, readAcross((1L..200L).map { video(it, "Quiet evening $tag") }))
 
-    /** One chat of the search across chats, page after page. T2 gives [ChatRepository.searchAddedChat] its cursor; until then it has the one page. */
-    private fun readAcross(posts: List<Message>): Int = asked(posts) { repo, _ -> repo.searchAddedChat(tag, chat)?.items.orEmpty().size }
+    /** One chat of the search across chats, page after page to its end. */
+    private fun readAcross(posts: List<Message>): Int = asked(posts) { repo, _ ->
+        val found = HashSet<Long>()
+        var from = MediaCursors()
+        for (read in 1..1_000) {
+            val page = repo.searchAddedChat(tag, chat, from = from) ?: break
+            found += page.items.map { it.messageId }
+            from = page.next ?: break
+        }
+        found.size
+    }
 
     private companion object {
         const val POSTS = 1_359L

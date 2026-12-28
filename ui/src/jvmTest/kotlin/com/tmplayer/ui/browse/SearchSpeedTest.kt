@@ -8,6 +8,7 @@ import com.tmplayer.data.AllChatsCursor
 import com.tmplayer.data.AllChatsPage
 import com.tmplayer.data.AllChatsSearch
 import com.tmplayer.data.ChatGate
+import com.tmplayer.data.MediaCursors
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.QueryCache
 import com.tmplayer.data.SearchFilters
@@ -95,7 +96,7 @@ class SearchSpeedTest {
             if (offline) throw VideoSearchSource.Offline()
         }
 
-        override suspend fun chatPage(query: String, chatId: Long, filters: SearchFilters): AllChatsPage? {
+        override suspend fun chatPage(query: String, chatId: Long, filters: SearchFilters, from: MediaCursors): AllChatsPage? {
             log += Triple(query, chatId, clock())
             val attempt = attempts.merge(chatId, 1, Int::plus) ?: 1
             delay(latency(chatId, query))

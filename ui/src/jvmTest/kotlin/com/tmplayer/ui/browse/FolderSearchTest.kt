@@ -7,6 +7,7 @@ import com.tmplayer.data.AllChatsPage
 import com.tmplayer.data.BookFolder
 import com.tmplayer.data.ChatFolderSummary
 import com.tmplayer.data.FolderBook
+import com.tmplayer.data.MediaCursors
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.SearchFilters
 import kotlinx.coroutines.Dispatchers
@@ -54,7 +55,7 @@ class FolderSearchTest {
 
         override val readsChatsOneByOne: Boolean get() = true
 
-        override suspend fun chatPage(query: String, chatId: Long, filters: SearchFilters): AllChatsPage {
+        override suspend fun chatPage(query: String, chatId: Long, filters: SearchFilters, from: MediaCursors): AllChatsPage {
             asked += chatId
             return AllChatsPage(listOf(video(chatId)), AllChatsCursor())
         }

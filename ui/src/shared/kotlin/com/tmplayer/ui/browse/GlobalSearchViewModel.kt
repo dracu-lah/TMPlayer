@@ -29,6 +29,7 @@ import com.tmplayer.data.Failures
 import com.tmplayer.data.GlobalSearch
 import com.tmplayer.data.HidingFilter
 import com.tmplayer.data.KidsLock
+import com.tmplayer.data.MediaCursors
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.MessageLookup
 import com.tmplayer.data.PageQueries
@@ -108,8 +109,9 @@ fun interface VideoSearchSource {
     /**
      * One chosen chat's videos for [query] (see [com.tmplayer.data.ChatRepository.searchAddedChat]),
      * or null when the chat is gone or the filters leave it out. Throws when it was refused.
+     * [from] is where the chat's next page starts ([AllChatsPage.next] of the one before).
      */
-    suspend fun chatPage(query: String, chatId: Long, filters: SearchFilters): AllChatsPage? = null
+    suspend fun chatPage(query: String, chatId: Long, filters: SearchFilters, from: MediaCursors = MediaCursors()): AllChatsPage? = null
 
     /**
      * What Telegram says of [item]'s message now: found, gone for good (deleted, its chat left
@@ -168,9 +170,9 @@ fun interface VideoSearchSource {
             }
 
             // A flood wait is thrown, not sat out here: the search pauses every chat for it at once.
-            override suspend fun chatPage(query: String, chatId: Long, filters: SearchFilters): AllChatsPage? {
+            override suspend fun chatPage(query: String, chatId: Long, filters: SearchFilters, from: MediaCursors): AllChatsPage? {
                 val session = Td.awaitConnectedSessionOrNull() ?: throw Offline()
-                return ChatRepository(session.client).searchAddedChat(query, chatId, filters = filters)
+                return ChatRepository(session.client).searchAddedChat(query, chatId, filters = filters, from = from)
             }
 
             /**
@@ -654,6 +656,7 @@ class GlobalSearchViewModel(
         cursor = AllChatsCursor()
         missedFailed = emptyList()
         missedSlow = emptyList()
+        stalled.clear()
         job?.cancel()
         _state.update { it.copy(folderRest = false, stillSearching = true, endReached = false, chatsRead = 0, chatsTotal = order.size) }
         job = viewModelScope.launch {
@@ -908,6 +911,9 @@ class GlobalSearchViewModel(
     private var missedFailed: List<Long> = emptyList()
     private var missedSlow: List<Long> = emptyList()
 
+    /** Where a chat that failed or was slow on a further page stood, for Try again. */
+    private val stalled = HashMap<Long, MediaCursors>()
+
     /**
      * The chosen chats in the order they are read: the most recently active first (the chat
      * list's order, when the screen has it), then by name, under the kids lock.
@@ -931,8 +937,11 @@ class GlobalSearchViewModel(
      * chats read the words joined by dots and underscores, held to the whole query. The typed
      * words' answer wins when it has anything; a chat that found nothing costs no extra round trip.
      * The same calls as asking the spellings only after an empty answer, which is most chats.
+     * A further page ([from]) is asked in the typed words alone, and a chat answered by another
+     * spelling is not read on.
      */
-    private suspend fun askChat(query: SearchQuery, chatId: Long, filters: SearchFilters, allSpellings: Boolean): AllChatsPage? {
+    private suspend fun askChat(query: SearchQuery, chatId: Long, filters: SearchFilters, allSpellings: Boolean, from: MediaCursors?): AllChatsPage? {
+        if (from != null) return source.chatPage(query.server, chatId, filters, from)
         val spellings = (if (allSpellings) GlobalSearch.variants(query.server) else emptyList()) +
             listOfNotNull(AllChatsSearch.fallbackQuery(query.server))
         if (spellings.isEmpty()) return source.chatPage(query.server, chatId, filters)
@@ -946,7 +955,7 @@ class GlobalSearchViewModel(
             for (answer in others.awaitAll()) {
                 if (answer == null) continue
                 val kept = withContext(work) { answer.items.filter { GlobalSearch.matchesLocally(it, query, onlineNames(it)) } }
-                if (kept.isNotEmpty()) return@coroutineScope answer.copy(items = kept)
+                if (kept.isNotEmpty()) return@coroutineScope answer.copy(items = kept, next = null)
             }
             page
         }
@@ -986,9 +995,17 @@ class GlobalSearchViewModel(
                 untilEnough && (cards - cardsBefore >= GlobalSearch.FIRST_GROUPS || (cards > 0 && readNow.get() >= ROUND_CHATS))
             },
             onWait = { seconds -> _state.update { it.copy(floodWait = seconds) } },
-            ask = { chatId -> askChat(query, chatId, filters, chatId in spellAll) },
-            onDone = { _, page ->
+            ask = { chatId -> askChat(query, chatId, filters, chatId in spellAll, cursor.open[chatId] ?: stalled[chatId]) },
+            onDone = { chatId, page ->
                 readNow.incrementAndGet()
+                // A chat read before is not counted again. One with more goes to the back of the
+                // turn; one that failed further on waits for Try again, not for the next scroll.
+                val had = cursor.open[chatId]
+                val counted = if (had == null && chatId !in stalled) 1 else 0
+                val next = page?.next
+                val rest = cursor.open - chatId
+                cursor = cursor.copy(open = if (next == null) rest else rest + (chatId to next))
+                if (page == null && had != null) stalled[chatId] = had else if (page != null) stalled.remove(chatId)
                 // The kids lock again, as it is now: a chat locked while the search ran lists nothing.
                 val allowedNow = activeGate()
                 val items = page?.items?.filter { KidsLock.allows(allowedNow, it.chatId) }.orEmpty()
@@ -1002,9 +1019,9 @@ class GlobalSearchViewModel(
                     // The first round turns "searching" (skeletons) into "still searching" (a thin
                     // bar over the cards) once anything is listed; a later round keeps its own flag.
                     if (first) {
-                        s.copy(chatsRead = s.chatsRead + 1, searching = s.searching && !listed, stillSearching = s.stillSearching || listed)
+                        s.copy(chatsRead = s.chatsRead + counted, searching = s.searching && !listed, stillSearching = s.stillSearching || listed)
                     } else {
-                        s.copy(chatsRead = s.chatsRead + 1)
+                        s.copy(chatsRead = s.chatsRead + counted)
                     }
                 }
             },
@@ -1023,11 +1040,18 @@ class GlobalSearchViewModel(
         return Round(page, read)
     }
 
+    /** The chats whose next page is read now, in turn; one locked since it was read is let go. */
+    private fun nextTurn(): List<Long> {
+        val allowed = activeGate()
+        cursor = cursor.copy(open = cursor.open.filterKeys { KidsLock.allows(allowed, it) })
+        return cursor.open.keys.take(ChatRepository.CHATS_AT_ONCE)
+    }
+
     /** The cursor after [read] took chats from [from] on in [order]. */
     private fun cursorAfter(from: Int, read: AddedChatsSearch.Streamed): AllChatsCursor {
         val reached = (from + read.next).coerceAtMost(order.size)
         val done = reached >= order.size
-        return AllChatsCursor(chatsSearched = reached, videoDone = done, documentDone = done)
+        return cursor.copy(chatsSearched = reached, videoDone = done, documentDone = done)
     }
 
     /** Try again after some chats failed or were slow: those chats alone, appended to what is listed. */
@@ -1042,15 +1066,15 @@ class GlobalSearchViewModel(
         _state.update {
             it.copy(
                 stillSearching = true, loadingMore = false, partial = false, slowChats = 0, failedChats = 0,
-                chatsRead = (it.chatsRead - chats.size).coerceAtLeast(0),
+                chatsRead = (it.chatsRead - chats.count { chat -> chat !in stalled }).coerceAtLeast(0),
             )
         }
         job = viewModelScope.launch {
             try {
                 source.ready()
                 val round = streamRound(now.query, serving(now.filters), chats, untilEnough = false)
-                keepNext(now.query, now.filters, round.page)
-                _state.update { it.copy(stillSearching = false) }
+                keepNext(now.query, now.filters, round.page.copy(cursor = cursor))
+                _state.update { it.copy(stillSearching = false, endReached = cursor.done) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: VideoSearchSource.Offline) {
@@ -1254,12 +1278,15 @@ class GlobalSearchViewModel(
         if (now.groups.size >= GlobalSearch.MAX_GROUPS) return
         _state.update { it.copy(loadingMore = true) }
         if (streaming() && order.isNotEmpty()) {
-            // The next chosen chats, streamed as the first ones were.
+            // The next chosen chats, streamed as the first ones were; once all are read, the next
+            // page of those that have more.
             job = viewModelScope.launch {
                 val from = cursor.chatsSearched
                 try {
                     source.ready()
-                    val round = streamRound(now.query, serving(now.filters), order.drop(from), untilEnough = true)
+                    val unread = from < order.size
+                    val chats = if (unread) order.drop(from) else nextTurn()
+                    val round = streamRound(now.query, serving(now.filters), chats, untilEnough = unread)
                     cursor = cursorAfter(from, round.read)
                     keepNext(now.query, now.filters, round.page.copy(cursor = cursor))
                     _state.update { it.copy(loadingMore = false, moreFailed = false, endReached = cursor.done) }
@@ -1594,6 +1621,7 @@ class GlobalSearchViewModel(
             order = kept.data.order
             missedFailed = emptyList()
             missedSlow = emptyList()
+            stalled.clear()
         }
         // Narrower words than a kept search ("res" then "resi"): its cards, narrowed here, at once.
         val refined = if (kept == null && folderId == null) refinable(query, now.filters) else emptyList()
@@ -1773,11 +1801,20 @@ class GlobalSearchViewModel(
                 order = chosenOrder()
                 missedFailed = emptyList()
                 missedSlow = emptyList()
+                // A kept, stale answer's places are not where a fresh read starts.
+                cursor = AllChatsCursor()
+                stalled.clear()
                 _state.update { it.copy(chatsRead = 0, chatsTotal = order.size, slowChats = 0, failedChats = 0, partial = false) }
                 val round = streamRound(query, filters, order, untilEnough = true, first = true)
                 cursor = cursorAfter(0, round.read)
-                val page = round.page.copy(cursor = cursor)
-                keepFirst(query, filters, page)
+                keepFirst(query, filters, round.page.copy(cursor = cursor))
+                // Every chat read and nothing to list, yet some have more (pictures whose pages
+                // held no video): read on, since an empty screen cannot be scrolled.
+                var turns = 0
+                while (_state.value.groups.isEmpty() && cursor.chatsSearched >= order.size && cursor.open.isNotEmpty() && turns++ < EMPTY_TURNS) {
+                    val more = streamRound(query, filters, nextTurn(), untilEnough = false, first = true)
+                    keepNext(query, filters, more.page.copy(cursor = cursor))
+                }
                 _state.update { it.copy(searching = false, stillSearching = false, endReached = cursor.done) }
                 if (_state.value.groups.isNotEmpty()) {
                     rememberJob = viewModelScope.launch {
@@ -1928,6 +1965,9 @@ class GlobalSearchViewModel(
 
         /** A longer wait than this is not counted down on screen: it is a failure to report. */
         const val MAX_FLOOD_WAIT = 120
+
+        /** Further pages a search of chosen chats reads by itself while it has nothing to list. */
+        const val EMPTY_TURNS = 20
 
         /** Flood waits a search waits out by itself before it says it failed. */
         const val MAX_FLOOD_RETRIES = 2
