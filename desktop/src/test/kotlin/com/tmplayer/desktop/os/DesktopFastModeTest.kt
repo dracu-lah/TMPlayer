@@ -10,7 +10,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -20,6 +22,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Fast mode on a computer: what counts as weak, which frames are judged, and that a hand choice wins. */
 class DesktopFastModeTest {
@@ -180,11 +183,73 @@ class DesktopFastModeTest {
     }
 
     @Test
+    fun `the frame watch hears of a renderer that falls back mid-run`() = runBlocking {
+        val settings = store()
+        val machine = MutableStateFlow(DesktopMachine(16_000, software = false))
+        val seen = MutableStateFlow<Pair<FastChoice, Boolean>?>(null)
+        scope.launch { fastInForce(settings, machine).collect { seen.value = it } }
+        until { seen.value == FastChoice.Automatic to false }
+        machine.value = machine.value.copy(software = true)
+        until { seen.value == FastChoice.Automatic to true }
+    }
+
+    @Test
+    fun `an unknown display rate takes the last screen's away`() {
+        val before = System.getProperty("tmplayer.display.hz")
+        try {
+            LinuxDisplayRate.note(60.0)
+            assertEquals(60.0, RenderCheck.displayHz()!!, 0.01)
+            LinuxDisplayRate.note(null)
+            assertNull(System.getProperty("tmplayer.display.hz"))
+        } finally {
+            before?.let { System.setProperty("tmplayer.display.hz", it) }
+        }
+    }
+
+    @Test
+    fun `power saving is read on Linux and asked only of a Mac that knows it`() {
+        assertTrue(MachineFacts.linuxSaving("low-power\n", "balance_performance"))
+        assertTrue(MachineFacts.linuxSaving(null, "power\n"))
+        assertFalse(MachineFacts.linuxSaving("balanced", "balance_power"))
+        assertFalse(MachineFacts.linuxSaving(null, null))
+        assertTrue(MachineFacts.hasLowPowerMode("12.6"))
+        assertTrue(MachineFacts.hasLowPowerMode("15"))
+        assertFalse(MachineFacts.hasLowPowerMode("11.7"))
+        assertFalse(MachineFacts.hasLowPowerMode("10.15.7"))
+        assertFalse(MachineFacts.hasLowPowerMode(null))
+    }
+
+    @Test
+    fun `the screen is polled only while the watch listens`() = runBlocking {
+        val reads = AtomicInteger()
+        val poll = Poll(scope, 10) { reads.incrementAndGet() }
+        delay(50)
+        assertEquals(0, reads.get())
+        poll.set(true)
+        until { reads.get() >= 3 }
+        poll.set(false)
+        delay(50)
+        val after = reads.get()
+        delay(100)
+        assertEquals(after, reads.get())
+    }
+
+    @Test
+    fun `where the swap waits for the screen on the event thread only our own drawing is timed`() {
+        assertTrue(ownDrawingOnly("OPENGL", linux = true))
+        assertTrue(ownDrawingOnly(null, linux = true))
+        assertFalse(ownDrawingOnly("SOFTWARE_FAST", linux = true))
+        assertFalse(ownDrawingOnly("OPENGL", linux = false))
+        assertFalse(ownDrawingOnly("DIRECT3D", linux = false))
+        assertFalse(ownDrawingOnly("METAL", linux = false))
+    }
+
+    @Test
     fun `the log says it in the same two lines as a phone's, on every system`() = runBlocking {
         val settings = store()
         val lines = fastModeLogLines(settings, DesktopMachine(1_900, software = false, remote = false))
         assertEquals("Fast mode: on, chosen=automatic, reason=memory, facts=1900MB/64bit/graphics, animations=full", lines[0])
-        assertEquals("Late frames while moving: not measured (no scrolling or key use yet)", lines[1])
+        assertEquals("Late frames while moving: not measured (not enough counted frames)", lines[1])
         val remote = fastModeLogLines(settings, DesktopMachine(8_000, software = true, remote = true))
         assertEquals("Fast mode: off, chosen=automatic, reason=none, facts=8000MB/64bit/processor/remote, animations=full", remote[0])
         assertEquals("Late frames while moving: not measured (remote desktop)", remote[1])

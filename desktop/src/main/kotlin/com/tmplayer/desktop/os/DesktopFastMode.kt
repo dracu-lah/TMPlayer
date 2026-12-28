@@ -3,6 +3,7 @@ package com.tmplayer.desktop.os
 import androidx.compose.ui.awt.ComposeWindow
 import com.sun.jna.Function
 import com.tmplayer.data.DeviceMemory
+import com.tmplayer.data.FastChoice
 import com.tmplayer.data.FastFacts
 import com.tmplayer.data.FastModeLines
 import com.tmplayer.data.FrameStats
@@ -15,6 +16,9 @@ import com.tmplayer.ui.theme.Motion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -133,9 +137,44 @@ internal suspend fun fastModeLogLines(settings: SettingsStore, machine: DesktopM
     val figures = FrameVerdict.decode(settings.frameFigures.first())
     listOf(
         FastModeLines.mode(verdict.on, settings.fastChoice.first().stored, verdict.reason.logged, facts, settings.effects.first().stored),
-        FastModeLines.frames(figures, if (machine.remote) "remote desktop" else "no scrolling or key use yet"),
+        FastModeLines.frames(figures, if (machine.remote) "remote desktop" else "not enough counted frames"),
     )
 }.getOrDefault(emptyList())
+
+/** The choice and whether Fast mode is in force, again whenever either or the computer's facts change. */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun fastInForce(settings: SettingsStore, machine: Flow<DesktopMachine>): Flow<Pair<FastChoice, Boolean>> = combine(
+    settings.fastChoice,
+    machine.map { it.facts }.distinctUntilChanged().flatMapLatest { settings.fastMode(it) },
+) { choice, verdict -> choice to verdict.on }.distinctUntilChanged()
+
+/**
+ * Whether drawing is timed only up to the end of our own part of it. Skiko 0.150.2 swaps with vsync
+ * on the event thread for OpenGL on Linux (LinuxOpenGLRedrawer), so waiting for that thread would
+ * count the wait for the screen. Direct3D and Metal wait on another thread, and OpenGL on Windows
+ * swaps without vsync and waits for it (dwmFlush) on another thread too.
+ */
+internal fun ownDrawingOnly(api: String?, linux: Boolean): Boolean = linux && (api == null || api == "OPENGL")
+
+/** [read] every [everyMs] while switched on, the first time at once. */
+internal class Poll(private val scope: CoroutineScope, private val everyMs: Long, private val read: () -> Unit) {
+    private var job: Job? = null
+
+    fun set(on: Boolean) {
+        if (on == (job != null)) return
+        job?.cancel()
+        job = if (!on) {
+            null
+        } else {
+            scope.launch(Dispatchers.IO) {
+                while (true) {
+                    val _ = runCatching(read)
+                    delay(everyMs)
+                }
+            }
+        }
+    }
+}
 
 /** How things stand while a frame is drawn. */
 internal data class Conditions(
@@ -227,7 +266,8 @@ internal class DesktopFrames(private val startedAt: Long) {
 /**
  * [DesktopFrames] on [window]: told of each frame by the window meter and of keys, buttons and the
  * wheel by AWT. A frame's cost runs from the start of its drawing until the event thread is free
- * again, which is where OpenGL and the processor do their work. It lets go once there is a verdict.
+ * again, which is where OpenGL on Windows does its work ([ownDrawingOnly] elsewhere). It lets go
+ * once there is a verdict.
  */
 internal class DesktopFrameWatch(
     private val window: ComposeWindow,
@@ -270,36 +310,32 @@ internal class DesktopFrameWatch(
     }
 
     private var scope: CoroutineScope? = null
+    private var poll: Poll? = null
 
     fun drawn(startedMs: Long) {
         if (!listening || pending) return
         pending = true
         drawing = startedMs
-        javax.swing.SwingUtilities.invokeLater(painted)
+        if (ownDrawingOnly(RenderCheck.api, OsInfo.isLinux)) painted.run() else javax.swing.SwingUtilities.invokeLater(painted)
     }
 
     fun start(scope: CoroutineScope) {
         this.scope = scope
+        poll = Poll(scope, 1_000) {
+            val shown = window.isShowing && window.isActive && window.extendedState and java.awt.Frame.ICONIFIED == 0
+            how = Conditions(shown, RenderCheck.displayHz(), remoteNow(), MachineFacts.saving())
+            if (!shown) javax.swing.SwingUtilities.invokeLater { frames.away(now()) }
+        }
         // A choice or a Fast mode that changed: an empty sheet, unless it was found slow.
         scope.launch {
-            val facts = DesktopFastMode.shared.machine.first { it.known }.facts
-            combine(settings.fastChoice, settings.fastMode(facts)) { choice, verdict -> choice to verdict.on }
-                .distinctUntilChanged()
+            val machine = DesktopFastMode.shared.machine
+            machine.first { it.known }
+            fastInForce(settings, machine)
                 .collect { (_, fast) ->
                     val figures = FrameVerdict.decode(settings.frameFigures.first()).measuring(version, fast)
                     frames.meter = FrameVerdict.Meter(false, System.currentTimeMillis(), figures)
                     listen(!figures.done)
                 }
-        }
-        scope.launch(Dispatchers.IO) {
-            while (true) {
-                val _ = runCatching {
-                    val shown = window.isShowing && window.isActive && window.extendedState and java.awt.Frame.ICONIFIED == 0
-                    how = Conditions(shown, RenderCheck.displayHz(), remoteNow(), MachineFacts.saving())
-                    if (!shown) javax.swing.SwingUtilities.invokeLater { frames.away(now()) }
-                }
-                kotlinx.coroutines.delay(1_000)
-            }
         }
     }
 
@@ -312,6 +348,7 @@ internal class DesktopFrameWatch(
     private fun listen(on: Boolean) {
         if (on == listening) return
         listening = on
+        poll?.set(on)
         val _ = runCatching {
             val toolkit = java.awt.Toolkit.getDefaultToolkit()
             if (on) {
