@@ -309,6 +309,19 @@ class GarbageInputTest {
         assertNoFailures()
     }
 
+    /** TDLib's lines read back for Send logs (TdlibWarnings), from its file or logcat. */
+    @Test
+    fun tdlibWarningsNeverThrow() {
+        for (text in texts) {
+            survive("TdlibWarnings", text) {
+                TdlibWarnings.inFile(text.lines())
+                TdlibWarnings.inLogcat(text.lines() + "12-28 19:18:20.821 1 2 W DLTD : $text")
+                TdlibWarnings.redacted("[ 2][t 1][1.0][Session.cpp:1] $text")
+            }
+        }
+        assertNoFailures()
+    }
+
     /** The plays counted for stutter rates (PlayCounts): a private file, cut short or written by anything. */
     @Test
     fun playCountsNeverThrow() {

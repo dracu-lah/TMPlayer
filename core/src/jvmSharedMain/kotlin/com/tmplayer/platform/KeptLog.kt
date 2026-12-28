@@ -9,11 +9,15 @@ object KeptLog {
     /** TDLib's level: errors only, as before, into logcat. */
     val tdlibVerbosity: Int get() = 1
 
-    /** Where TDLib writes its log: nowhere of the app's own, it goes to logcat. */
-    val tdlibLogPath: String? get() = null
+    /**
+     * Where TDLib writes its log: nowhere on Android, where it goes to logcat by itself. The
+     * desktop has no logcat and names a file beside its own log, before TDLib starts.
+     */
+    @Volatile
+    var tdlibLogPath: String? = null
 
     /** The size TDLib's file grows to before it starts a new one; unused without a file. */
-    val tdlibMaxBytes: Long get() = 0L
+    val tdlibMaxBytes: Long get() = 1L shl 20
 
     /** The kept lines, or null where the platform's own log is read instead. */
     fun lines(max: Int): List<String>? = null

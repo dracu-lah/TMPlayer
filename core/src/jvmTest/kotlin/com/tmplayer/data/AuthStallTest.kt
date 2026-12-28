@@ -197,7 +197,45 @@ class AuthStallTest {
         watch.cancel()
     }
 
+    // ---- a line that stays down is looked at again and again (GitHub #71) ----
+
+    @Test
+    fun `a line that stays down is looked at again every 20 s`() = runTest {
+        val stuck = MutableStateFlow(true)
+        var calls = 0
+        val watch = launch { AuthStall.repeatWhile(stuck, EVERY) { calls++ } }
+        advanceTimeBy(65_000)
+        runCurrent()
+        assertEquals(4, calls)
+        watch.cancel()
+    }
+
+    @Test
+    fun `a line that comes back ends the rounds, and one failing round does not`() = runTest {
+        val stuck = MutableStateFlow(false)
+        var calls = 0
+        val watch = launch {
+            AuthStall.repeatWhile(stuck, EVERY) {
+                calls++
+                error("a round that failed")
+            }
+        }
+        advanceTimeBy(EVERY * 3)
+        runCurrent()
+        assertEquals(0, calls)
+        stuck.value = true
+        advanceTimeBy(EVERY + 1)
+        runCurrent()
+        assertEquals(2, calls)
+        stuck.value = false
+        advanceTimeBy(EVERY * 5)
+        runCurrent()
+        assertEquals(2, calls)
+        watch.cancel()
+    }
+
     private companion object {
+        const val EVERY = 20_000L
         const val TIMEOUT = 30_000L
         const val CLEAR = 3_000L
     }

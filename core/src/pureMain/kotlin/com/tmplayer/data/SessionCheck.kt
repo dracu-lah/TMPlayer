@@ -18,7 +18,7 @@ data class LineEvidence(
 
 /** What a signed in session with no line is given next, after the session and the line are checked. */
 enum class LineAction {
-    /** Leave TDLib to it: offline, through a proxy, Telegram itself out of reach, or tried already. */
+    /** Leave TDLib to it: offline, through a proxy, Telegram itself out of reach, or a stream still flowing. */
     Wait,
 
     /**
@@ -27,6 +27,12 @@ enum class LineAction {
      * database finds out at once, as a force stop did on the TV.
      */
     FreshClient,
+
+    /**
+     * The new client has no line either: its connections are reopened, so TDLib tries again now
+     * rather than after the backoff it built up, up to five minutes (GitHub #71).
+     */
+    Reopen,
 }
 
 /**
@@ -67,7 +73,7 @@ object SessionCheck {
     /**
      * What a signed in session that has had no line for a while gets once the line is checked.
      * Only on view and with no proxy: a proxy's own data centre connection says nothing about the
-     * session, and a client is replaced at most once per wait.
+     * session, and a client is replaced at most once per wait; after that it is reopened.
      */
     fun afterProbe(
         signedIn: Boolean,
@@ -76,10 +82,10 @@ object SessionCheck {
         evidence: LineEvidence,
     ): LineAction = when {
         !signedIn || !foreground || proxyOn -> LineAction.Wait
-        evidence.freshClientTried -> LineAction.Wait
         evidence.bytesFlowing -> LineAction.Wait
-        evidence.telegram == true -> LineAction.FreshClient
-        else -> LineAction.Wait
+        evidence.telegram != true -> LineAction.Wait
+        evidence.freshClientTried -> LineAction.Reopen
+        else -> LineAction.FreshClient
     }
 
     /**

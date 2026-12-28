@@ -125,4 +125,14 @@ class LogExportTest {
         assertEquals(UiScale.Default, UiScale.from(null))
         assertEquals(UiScale.Default, UiScale.from("Huge"))
     }
+
+    @Test
+    fun `an internet address never leaves the device`() {
+        val scrubber = LogScrubber()
+        val out = scrubber.scrub("open 192.168.1.23:443, 10.0.0.1. and [2001:db8:85a3::8a2e:370:7334] fe80::1c2 ::ffff:5")
+        for (gone in listOf("192.168", "10.0.0.1", "2001:db8", "fe80", "ffff")) assertFalse(out, out.contains(gone))
+        // Times, versions and C++ names are not addresses.
+        val kept = "19:18:20.821 version 1.29.12 td::ConnectionCreator Foo::add"
+        assertEquals(kept, scrubber.scrub(kept))
+    }
 }

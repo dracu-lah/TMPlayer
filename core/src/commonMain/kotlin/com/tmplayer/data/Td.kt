@@ -60,6 +60,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -94,6 +95,16 @@ object Td {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + com.tmplayer.platform.JobFailures.handler("Td"))
     private val gate = Mutex()
     private var lastHandled: AuthorizationState? = null
+
+    /** Whether the wait for a line has gone on too long, which turns TDLib's warnings on. */
+    @Volatile
+    private var lineStuck = false
+
+    /** When the line was last lost, or first found down; 0 while it is up. */
+    @Volatile
+    private var lineDownSinceMs = 0L
+
+    private fun tdlibLevel(): Int = if (lineStuck) maxOf(TdlibWarnings.WARNING, KeptLog.tdlibVerbosity) else KeptLog.tdlibVerbosity
 
     /**
      * The way the user chose to sign in, and the deferred that ends the current client's life.
@@ -562,22 +573,26 @@ object Td {
             // On a flapping line the banner stays once shown, until the line has held for UNREACHABLE_CLEAR_MS.
             AuthStall.watchWaiting(held, _unreachable, UNREACHABLE_MS, UNREACHABLE_CLEAR_MS)
         }
+        val stuck = combine(_unreachable, _signInStalled) { unreachable, stalled -> unreachable || stalled }
+            .distinctUntilChanged()
         scope.launch {
-            // A wait that went on too long is looked into rather than guessed at (HX23): TDLib is
-            // asked whether the session is still signed in, and the line is checked for a sign of a
-            // block. A sign in that stalls gets the same check, for its hint.
-            combine(_unreachable, _signInStalled) { unreachable, stalled -> unreachable || stalled }
-                .distinctUntilChanged()
-                .collectLatest { stuck ->
-                    if (!stuck) return@collectLatest
-                    try {
-                        onLineStuck()
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Logger.w(TAG, "checking a line that will not come up failed", e)
-                    }
-                }
+            // While the line is stuck TDLib also says why, for Send logs.
+            stuck.collect { held ->
+                lineStuck = held
+                current?.let { val _ = runCatching { it.setLogVerbosityLevel(tdlibLevel()) } }
+            }
+        }
+        scope.launch {
+            // A wait that went on too long is looked into rather than guessed at (HX23), and again
+            // for as long as it lasts (GitHub #71). One loop for the open profile, cancelled with it.
+            _session.mapNotNull { it?.owner }.distinctUntilChanged().collectLatest {
+                _lineEvidence.value = LineEvidence()
+                AuthStall.repeatWhile(
+                    stuck,
+                    LINE_ROUND_MS,
+                    onError = { Logger.w(TAG, "checking a line that will not come up failed", it) },
+                ) { onLineStuck() }
+            }
         }
     }
 
@@ -840,6 +855,11 @@ object Td {
                     if (now.isUp) linkWasUp = true
                     if (now.isUp && !_link.value.isUp) com.tmplayer.player.LineWatch.lineBack()
                     com.tmplayer.player.LineWatch.set(now.isUp)
+                    lineDownSinceMs = when {
+                        now.isUp -> 0L
+                        lineDownSinceMs != 0L -> lineDownSinceMs
+                        else -> System.currentTimeMillis()
+                    }
                     _link.value = now
                     _connected.value = now.isUp
                     // A line is the end of any wait: what was found out about it is history.
@@ -854,7 +874,7 @@ object Td {
                 val _ = KeptLog.tdlibLogPath?.let { path ->
                     runCatching { td.setLogStream(LogStreamFile(path, KeptLog.tdlibMaxBytes, false)) }
                 }
-                val _ = runCatching { td.setLogVerbosityLevel(KeptLog.tdlibVerbosity) }
+                val _ = runCatching { td.setLogVerbosityLevel(tdlibLevel()) }
                 when (val now = td.getAuthorizationState()) {
                     is TdlResult.Success -> apply(td, now.result)
                     // Not fatal: the update flow still delivers the state. Logged because it is
@@ -989,33 +1009,50 @@ object Td {
 
     /**
      * A sign in or a signed in session that has waited too long for a line ([unreachable],
-     * [signInStalled]). TDLib is asked whether the session is still signed in, then the line is
-     * checked ([LineProbe]) and what it shows kept as [lineEvidence]. When Telegram's data centres
-     * answer and a signed in session still has no line, a new client is started once per wait: on
-     * the Mi TV a session Telegram had ended sat on Connecting for many minutes, and only a restart
-     * of the app brought the sign in up (HX23).
+     * [signInStalled]), looked at every [LINE_ROUND_MS] while it lasts ([LineRound]). TDLib is
+     * asked whether the session is still signed in, then the line is checked ([LineProbe]) and
+     * what it shows kept as [lineEvidence]. When Telegram's data centres answer and a signed in
+     * session still has no line, a new client is started once per wait: on the Mi TV a session
+     * Telegram had ended sat on Connecting for many minutes, and only a restart of the app brought
+     * the sign in up (HX23). After that its connections are reopened each round.
      */
     private suspend fun onLineStuck() {
         val td = current ?: return
-        if (_auth.value is AuthState.Ready && !confirmSignedIn(td)) return
-        // Through a proxy the direct line says nothing; its own hint covers it.
-        if (_proxyOn.value) return
-        val probe = LineProbe.run()
-        if (td !== current || _link.value.isUp) return
-        val flowing = StreamPulse.flowing(System.currentTimeMillis(), Accounts.stamp)
-        val evidence = _lineEvidence.value.copy(internet = probe.internet, telegram = probe.telegram, bytesFlowing = flowing)
-        if (flowing) Logger.i(TAG, "no line, but a stream is still receiving bytes; keeping the client")
-        _lineEvidence.value = evidence
-        Logger.i(TAG, "no line: other sites answer ${probe.internet}, Telegram answers ${probe.telegram}")
-        when (SessionCheck.afterProbe(_auth.value is AuthState.Ready, foreground.value, _proxyOn.value, evidence)) {
-            LineAction.FreshClient -> {
-                _lineEvidence.value = evidence.copy(freshClientTried = true)
+        val line = object : LineClient {
+            override var evidence by _lineEvidence::value
+
+            override fun facts() = LineFacts(_auth.value, _link.value, _network.value, foreground.value, _proxyOn.value)
+
+            override fun isCurrent() = td === current
+
+            override suspend fun stillSignedIn() = confirmSignedIn(td)
+
+            override fun checked(found: LineEvidence, facts: LineFacts) {
+                if (found.bytesFlowing) Logger.i(TAG, "no line, but a stream is still receiving bytes; keeping the client")
+                val down = lineDownSinceMs.takeIf { it != 0L }?.let { (System.currentTimeMillis() - it) / 1000 }
+                Logger.i(
+                    TAG,
+                    "no line for ${down ?: "?"} s on ${facts.network.kind}, foreground ${facts.foreground}: " +
+                        "other sites answer ${found.internet}, Telegram answers ${found.telegram}",
+                )
+            }
+
+            override suspend fun reopen() {
+                Logger.i(TAG, "still no line; reopening connections")
+                tellNetworkType(td, force = true, announce = false)
+            }
+
+            override fun startFresh() {
                 Logger.i(TAG, "Telegram answers and this session has no line; starting a new client")
-                // Apart from this wait, which the new client's Connecting ends and would cancel.
+                // Apart from this wait, which the new client's Connecting may end and cancel.
                 scope.launch { replaceClient(td) }
             }
-            LineAction.Wait -> Unit
         }
+        LineRound.run(
+            line,
+            probe = { LineProbe.run() },
+            flowing = { StreamPulse.flowing(System.currentTimeMillis(), Accounts.stamp) },
+        )
     }
 
     /**
@@ -1761,7 +1798,8 @@ object Td {
     private var lastWakeAtMs = 0L
     private var leftAtMs = 0L
 
-    private suspend fun tellNetworkType(td: TdlClient, force: Boolean = false) {
+    // [announce] false for a nudge on a line that is still down: waiting readers are not told it is back.
+    private suspend fun tellNetworkType(td: TdlClient, force: Boolean = false, announce: Boolean = true) {
         val facts = _network.value
         // The desktop knows nothing about its network, and TDLib's default is already "other";
         // a Retry ([force]) still says it, for the reopened connections.
@@ -1774,7 +1812,7 @@ object Td {
         }
         val result = runCatching { td.setNetworkType(type) }.getOrNull()
         if (result is TdlResult.Failure) Logger.w(TAG, "setNetworkType failed: ${result.message}")
-        else com.tmplayer.player.LineWatch.lineBack()
+        else if (announce) com.tmplayer.player.LineWatch.lineBack()
     }
 
     /**
@@ -2390,6 +2428,9 @@ object Td {
 
     /** How long the line must stay up before the "can't reach Telegram" banner goes: a blink does not clear it. */
     private const val UNREACHABLE_CLEAR_MS = 3_000L
+
+    /** How often a line that stays down is looked at again, and never sooner: a slow line needs it for its handshake. */
+    private const val LINE_ROUND_MS = 20_000L
 
 
     /** Past this a proxy is not answering, whatever TDLib is still doing about it. */

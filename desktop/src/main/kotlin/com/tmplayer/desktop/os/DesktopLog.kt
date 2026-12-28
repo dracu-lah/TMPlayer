@@ -1,5 +1,7 @@
 package com.tmplayer.desktop.os
 
+import com.tmplayer.data.TdlibWarnings
+import com.tmplayer.platform.KeptLog
 import java.io.File
 import java.io.FileOutputStream
 import java.io.OutputStream
@@ -19,6 +21,7 @@ object DesktopLog {
 
     private const val NAME = "tmplayer.log"
     private const val PREVIOUS = "tmplayer.1.log"
+    private const val TDLIB = "tdlib.log"
 
     /** Bigger than this and the file starts again, so a long session cannot fill the disk. */
     private const val MAX_BYTES = 8L * 1024 * 1024
@@ -40,6 +43,8 @@ object DesktopLog {
         }.getOrNull() ?: return
         val out = runCatching { CappedStream(log, MAX_BYTES) }.getOrNull() ?: return
         file = log
+        // TDLib writes to standard error below Java, so it gets a file of its own here.
+        KeptLog.tdlibLogPath = File(dir, TDLIB).absolutePath
         val console = System.err
         System.setErr(PrintStream(Tee(console, out), true, Charsets.UTF_8))
         System.err.println("TMPlayer ${System.getProperty("jpackage.app-version") ?: "dev"} started ${LocalDateTime.now()}")
@@ -54,7 +59,8 @@ object DesktopLog {
 
     /**
      * The last [max] lines written, for "Save logs" (CP59): the run before this one first, since a
-     * report often follows a crash and a restart, then this run's. Empty when there is no log.
+     * report often follows a crash and a restart, then this run's, then what TDLib said about its
+     * connection ([TdlibWarnings]). Empty when there is no log.
      */
     fun recentLines(max: Int): List<String> {
         val current = file ?: return emptyList()
@@ -64,7 +70,13 @@ object DesktopLog {
             if (previous.isFile) { val _ = runCatching { addAll(previous.readLines(Charsets.UTF_8)) } }
             if (current.isFile) { val _ = runCatching { addAll(current.readLines(Charsets.UTF_8)) } }
         }
-        return lines.takeLast(max)
+        // TDLib moves a full file to ".old" and starts another.
+        val tdlib = TdlibWarnings.inFile(
+            listOf("$TDLIB.old", TDLIB).flatMap { name ->
+                runCatching { File(current.parentFile, name).readLines(Charsets.UTF_8) }.getOrDefault(emptyList())
+            },
+        )
+        return lines.takeLast((max - tdlib.size).coerceAtLeast(0)) + tdlib
     }
 
     private class Tee(private val a: OutputStream, private val b: OutputStream) : OutputStream() {
