@@ -1143,7 +1143,12 @@ private fun Root() {
         factory = object : androidx.lifecycle.ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T =
-                ChatListViewModel(settings, com.tmplayer.data.PageQueries.cache) as T
+                ChatListViewModel(
+                    settings,
+                    com.tmplayer.data.PageQueries.cache,
+                    // The chat order waits while a video plays (see ChatListViewModel's busy).
+                    busy = { com.tmplayer.data.WatchCache.anyPlaying() },
+                ) as T
         },
     )
     com.tmplayer.ui.browse.FolderStoppedNotice(chatsViewModel, toast)

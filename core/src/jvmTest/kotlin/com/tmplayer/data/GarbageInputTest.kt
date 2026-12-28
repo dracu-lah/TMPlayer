@@ -1883,6 +1883,15 @@ class GarbageInputTest {
     }
 
     @Test
+    fun `stored frame figures`() {
+        repeat(2_000) {
+            val text = if (it % 2 == 0) randomText() else "1;${randomText()};1;Slow;${randomText()};${randomText()}"
+            survive("FrameVerdict", text) { FastModeLines.frames(FrameVerdict.decode(text)) }
+        }
+        assertNoFailures()
+    }
+
+    @Test
     fun `garbage season numbers never become the default season`() {
         val names = listOf("Show S-1E01.mp4", "Show S99999E01.mp4", "Show S00E01.mp4", "Show S00E02.mp4", "Show S0E3.mp4")
         var id = 1L

@@ -113,6 +113,10 @@ class ChatListViewModel(
     private val source: ChatListSource = TdChatListSource,
     /** How late the order may be while the Chats page is not shown. */
     private val hiddenSettleMs: Long = REORDER_HIDDEN_MS,
+    /** A video is open in a player: the order is not read again for a page nobody sees. */
+    private val busy: () -> Boolean = { false },
+    /** How often [busy] is asked again while an order read waits for it. */
+    private val busyRecheckMs: Long = HomeViewModel.BUSY_RECHECK_MS,
 ) : ViewModel(com.tmplayer.platform.JobFailures.viewModelScope("ChatList")) {
 
     private val _state = MutableStateFlow<UiState<BrowseData>>(UiState.Loading(LOADING_CHATS))
@@ -288,6 +292,12 @@ class ChatListViewModel(
                                 orderDirty.first { it }
                                 if (!ChatOrderWatch.shownNow) {
                                     withTimeoutOrNull(hiddenSettleMs - REORDER_SETTLE_MS) { ChatOrderWatch.shown.first { it > 0 } }
+                                }
+                                // Not under a video: the list is behind the player, and the line
+                                // and a weak processor are the video's. A Chats page coming on
+                                // screen ends the wait at once.
+                                while (busy() && !ChatOrderWatch.shownNow) {
+                                    withTimeoutOrNull(busyRecheckMs) { ChatOrderWatch.shown.first { it > 0 } }
                                 }
                                 orderDirty.value = false
                                 if (session.isCurrent()) reorder(session)
