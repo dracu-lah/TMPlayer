@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.media3.common.C
 import androidx.media3.common.DataReader
 import androidx.media3.common.Format
+import androidx.media3.common.ParserException
 import androidx.media3.common.util.ParsableByteArray
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.extractor.DefaultExtractorsFactory
@@ -19,6 +20,7 @@ import androidx.media3.extractor.text.DefaultSubtitleParserFactory
 import androidx.media3.extractor.text.SubtitleParser
 import androidx.media3.extractor.text.SubtitleTranscodingExtractorOutput
 import java.io.ByteArrayOutputStream
+import java.io.EOFException
 
 /**
  * Lets Media3 read the WebVTT subtitles ffmpeg writes into an MKV (HX95).
@@ -34,6 +36,10 @@ import java.io.ByteArrayOutputStream
  * Media3's [DefaultExtractorsFactory] is final and hides the flags it gives its Matroska extractor,
  * so its setters are followed here (with its defaults) to build the same extractor; every other
  * extractor, and the order, is untouched.
+ *
+ * The same extractor also reads two kinds of broken file: one with a time value before any
+ * TimecodeScale (TMP-CM73, see [WebVttMatroskaExtractor]), and one whose index is cut off
+ * (TMP-WFUE, see [Reading]). A healthy file comes out as Media3 alone reads it.
  */
 @UnstableApi
 class MatroskaWebVtt(
@@ -87,30 +93,111 @@ class MatroskaWebVtt(
      * [inner], which hands over its subtitles raw, with the WebM WebVTT cues put back together
      * on the way out and then parsed into cues by [parsers] as Media3's own extractor does
      * (its `init` is final, so the parsing is added here rather than inside it).
+     *
+     * An index (Cues) that Media3 jumps to and cannot read to its end is given up: what was read
+     * of it stands, and reading goes on from the byte it jumped from. Media3's loader would
+     * otherwise repeat the same read and fail the video.
      */
     internal class Reading(
         private val inner: WebVttMatroskaExtractor,
         private val parsers: SubtitleParser.Factory?,
     ) : Extractor {
+        private var cues: Cues? = null
+
+        /** Where Media3 left the file to read its index, or -1 when it is not doing that. */
+        private var indexFrom = -1L
+        private var indexAt = -1L
+
+        /** Where an index that was given up lies, after the Clusters: reading gets there again at the end. */
+        private var brokenIndexAt = -1L
+
+        private var indexSkipped = false
+
+        /** After an index was given up: Media3's own jump back, which must not be followed twice. */
+        private var doneJump = -1L
+
         override fun sniff(input: ExtractorInput): Boolean = inner.sniff(input)
         override fun getSniffFailureDetails() = inner.sniffFailureDetails
         override fun init(output: ExtractorOutput) {
             val parsed = parsers?.let { SubtitleTranscodingExtractorOutput(output, it) } ?: output
-            inner.init(Cues(parsed, inner))
+            inner.init(Cues(parsed, inner).also { cues = it })
         }
-        override fun read(input: ExtractorInput, seekPosition: PositionHolder): Int = inner.read(input, seekPosition)
-        override fun seek(position: Long, timeUs: Long) = inner.seek(position, timeUs)
+
+        override fun read(input: ExtractorInput, seekPosition: PositionHolder): Int {
+            inner.clusterStarted = false
+            val result = try {
+                inner.read(input, seekPosition)
+            } catch (e: EOFException) {
+                if (readingIndex()) return giveUpIndex(seekPosition)
+                // Reading on from the last Cluster into the cut index: that is the end of the video.
+                if (brokenIndexAt >= 0 && input.position >= brokenIndexAt) return Extractor.RESULT_END_OF_INPUT
+                throw e
+            } catch (e: IllegalStateException) {
+                // Media3's own answer to some broken bytes. A file already found broken says so.
+                if (!indexSkipped && !inner.scaleAssumed) throw e
+                throw ParserException.createForMalformedContainer("Broken file, read past its first fault", e)
+            }
+            if (result == Extractor.RESULT_END_OF_INPUT && readingIndex()) return giveUpIndex(seekPosition)
+            if (result != Extractor.RESULT_SEEK) return result
+            if (seekPosition.position == doneJump) {
+                doneJump = -1
+                return Extractor.RESULT_CONTINUE
+            }
+            val seen = cues ?: return result
+            // Media3 leaves for the index as it meets the first Cluster, the tracks already known.
+            if (!inner.clusterStarted || !seen.tracksSeen || seen.seekMapSent) return result
+            val length = input.length
+            if (length != C.LENGTH_UNSET.toLong() && seekPosition.position >= length) {
+                // The index lies past the end of the file: nothing to open there.
+                doneJump = input.position
+                indexSkipped = true
+                inner.closeIndex()
+                return Extractor.RESULT_CONTINUE
+            }
+            indexFrom = input.position
+            indexAt = seekPosition.position
+            return result
+        }
+
+        private fun readingIndex() = indexFrom >= 0 && cues?.seekMapSent == false
+
+        private fun giveUpIndex(seekPosition: PositionHolder): Int {
+            val back = indexFrom
+            indexFrom = -1
+            if (indexAt > back) brokenIndexAt = indexAt
+            indexSkipped = true
+            inner.closeIndex()
+            // Forgets the half read elements of the index.
+            inner.seek(back, 0)
+            doneJump = back
+            seekPosition.position = back
+            return Extractor.RESULT_SEEK
+        }
+
+        override fun seek(position: Long, timeUs: Long) {
+            indexFrom = -1
+            inner.seek(position, timeUs)
+        }
         override fun release() = inner.release()
         override fun getUnderlyingImplementation(): Extractor = inner
     }
 
     private class Cues(private val output: ExtractorOutput, private val extractor: WebVttMatroskaExtractor) : ExtractorOutput {
+        var tracksSeen = false
+            private set
+        var seekMapSent = false
+            private set
+
         override fun track(id: Int, type: Int): TrackOutput {
+            tracksSeen = true
             val track = output.track(id, type)
             return if (id in extractor.webmTracks) WebmCueOutput(track) else track
         }
         override fun endTracks() = output.endTracks()
-        override fun seekMap(seekMap: SeekMap) = output.seekMap(seekMap)
+        override fun seekMap(seekMap: SeekMap) {
+            seekMapSent = true
+            output.seekMap(seekMap)
+        }
     }
 
     /** Holds each sample of a WebM WebVTT track until it is whole, then sends it on rebuilt. */
@@ -159,6 +246,10 @@ class MatroskaWebVtt(
  * Media3's Matroska extractor, reading a WebM style WebVTT track (`D_WEBVTT/SUBTITLES`,
  * `D_WEBVTT/CAPTIONS`) as Matroska's `S_TEXT/WEBVTT` and noting its number in [webmTracks], so
  * [MatroskaWebVtt] can rebuild its cues. It always hands its subtitles over raw.
+ *
+ * A file that gives a Cluster or an index before any TimecodeScale is read at Matroska's default,
+ * a millisecond, rather than refused. A scale that comes after that is passed over: the times
+ * already handed out cannot be taken back.
  */
 @UnstableApi
 class WebVttMatroskaExtractor(flags: Int) :
@@ -170,15 +261,37 @@ class WebVttMatroskaExtractor(flags: Int) :
     private var entryNumber = -1
     private var entryWebm = false
 
+    private var scaleKnown = false
+
+    /** Set when this file had no TimecodeScale in time, so the default was taken. */
+    internal var scaleAssumed = false
+        private set
+
+    /** Set when a Cluster starts; [MatroskaWebVtt.Reading] clears it before each read. */
+    internal var clusterStarted = false
+
+    /** Ends the index with the points read so far, none included. */
+    internal fun closeIndex() = endMasterElement(ID_CUES)
+
     override fun startMasterElement(id: Int, contentPosition: Long, contentSize: Long) {
         if (id == ID_TRACK_ENTRY) {
             entryNumber = -1
             entryWebm = false
         }
+        if ((id == ID_CLUSTER || id == ID_CUES) && !scaleKnown) {
+            scaleKnown = true
+            scaleAssumed = true
+            super.integerElement(ID_TIMECODE_SCALE, DEFAULT_SCALE_NS)
+        }
         super.startMasterElement(id, contentPosition, contentSize)
+        if (id == ID_CLUSTER) clusterStarted = true
     }
 
     override fun integerElement(id: Int, value: Long) {
+        if (id == ID_TIMECODE_SCALE) {
+            if (scaleAssumed) return
+            scaleKnown = true
+        }
         if (id == ID_TRACK_NUMBER) entryNumber = value.toInt()
         super.integerElement(id, value)
     }
@@ -204,6 +317,10 @@ class WebVttMatroskaExtractor(flags: Int) :
         private const val ID_TRACK_ENTRY = 0xAE
         private const val ID_TRACK_NUMBER = 0xD7
         private const val ID_CODEC_ID = 0x86
+        private const val ID_TIMECODE_SCALE = 0x2AD7B1
+        private const val ID_CLUSTER = 0x1F43B675
+        private const val ID_CUES = 0x1C53BB6B
+        private const val DEFAULT_SCALE_NS = 1_000_000L
 
         /**
          * The codec id Media3 reads for [value]: the WebM names of a WebVTT track people read
