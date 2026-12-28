@@ -160,7 +160,7 @@ object SplitPieces {
      * set whose other pieces are not listed (yet) is still folded, as a set of one, so it never
      * reads as a copy of anything.
      */
-    fun join(items: List<MediaItem>): List<MediaItem> = joinBare(joinNamed(items))
+    fun join(items: List<MediaItem>): List<MediaItem> = joinNumbered(joinNamed(items))
 
     /** Whether two readings can be one set by what stands inside their names: "Name.zip.001" is no part of "Name.mkv". */
     private fun innerAgrees(a: MediaItem, b: MediaItem): Boolean {
@@ -315,16 +315,34 @@ object SplitPieces {
         return match.groupValues[1].toIntOrNull()
     }
 
+    /** A file of a numbered run: what the run's names share ([stem], empty for a bare "001.mkv") and its number. */
+    class Numbered(val stem: String, val number: Int)
+
     /**
-     * [items] with each run of bare numbered files that is one video folded into its first file:
-     * with [MediaItem.pieces] where the files are raw byte pieces, with [MediaItem.parts] where
-     * each is a whole video ([wholeVideos]). A bare number says nothing about what it belongs to
-     * (episodes are named so too), so only a run from 001, next to each other in the chat, counts,
-     * and only with one of two signs: cut at one of Telegram's upload limits by one known sender
-     * and not all of one length, or raw pieces of one size to the byte ([sameSize]).
+     * The place [fileName] has in a run of files numbered "001.mkv" ([bareNumber]) or
+     * "Name-001.mkv" (mkvmerge's split, and byte splitters that keep the extension last), or null.
+     * Episodes and camera files are named so too: the number alone joins nothing, see [joinNumbered].
      */
-    private fun joinBare(items: List<MediaItem>): List<MediaItem> {
-        if (items.none { bareNumber(it.fileName) != null }) return items
+    fun numbered(fileName: String): Numbered? {
+        bareNumber(fileName)?.let { return Numbered("", it) }
+        val name = fileName.trim()
+        // Asked of every name in a listing: no regex unless "-0nn." stands where the number would.
+        val dot = name.lastIndexOf('.')
+        if (dot < 5 || name[dot - 4] != '-' || name[dot - 3] != '0') return null
+        val match = DASH_NUMBER.matchEntire(name) ?: return null
+        if (match.groupValues[3].lowercase() !in MediaText.VIDEO_EXTENSIONS || pieceOf(name) != null) return null
+        return Numbered(match.groupValues[1].lowercase(), match.groupValues[2].toIntOrNull() ?: return null)
+    }
+
+    /**
+     * [items] with each run of numbered files ([numbered]) that is one video folded into its first file:
+     * with [MediaItem.pieces] where the files are raw byte pieces, with [MediaItem.parts] where
+     * each is a whole video ([wholeVideos]). A number says nothing about what it belongs to
+     * (episodes are named so too), so only a run from 001, next to each other in the chat, counts,
+     * and only with a sign that it is one video: [bareIsOneVideo], [dashedIsOneVideo].
+     */
+    private fun joinNumbered(items: List<MediaItem>): List<MediaItem> {
+        if (items.none { numbered(it.fileName) != null }) return items
         val held = items.flatMapTo(HashSet()) { item -> (item.pieces + item.parts).map { it.id } }
         val replaced = HashMap<String, MediaItem?>()
         for (chat in items.groupBy { it.chatId }.values) {
@@ -332,13 +350,13 @@ object SplitPieces {
             var start = 0
             while (start < inOrder.size) {
                 var end = start + 1
-                if (bareStart(inOrder[start])) {
+                if (runStart(inOrder[start])) {
                     while (end < inOrder.size && follows(inOrder[end - 1], inOrder[end])) end++
                     val run = inOrder.subList(start, end).toList()
                     if (run.size > 1 && run.none { it.id in held }) {
                         val whole = wholeVideos(run)
-                        val atLimit = run.first().senderId != 0L && cutAtLimit(run) && !episodeLong(run)
-                        if (atLimit && (whole || cutAlike(run)) || !whole && sameSize(run)) {
+                        val stem = numbered(run.first().fileName)?.stem.orEmpty()
+                        if (if (stem.isEmpty()) bareIsOneVideo(run, whole) else dashedIsOneVideo(stem, run, whole)) {
                             val joined = if (whole) run.first().copy(parts = run).keptReads(run.first()) else joined(run)
                             val at = run.maxWith(compareBy<MediaItem> { it.date }.thenBy { it.messageId })
                             run.forEach { replaced[it.id] = null }
@@ -353,10 +371,33 @@ object SplitPieces {
         return items.mapNotNull { item ->
             when {
                 item.id in replaced -> replaced[item.id]
-                item.id in held && item.pieces.isEmpty() && item.parts.isEmpty() && bareNumber(item.fileName) != null -> null
+                item.id in held && item.pieces.isEmpty() && item.parts.isEmpty() && numbered(item.fileName) != null -> null
                 else -> item
             }
         }
+    }
+
+    /**
+     * Cut at one of Telegram's upload limits by one known sender and not all of one length, or raw
+     * pieces of one size to the byte ([sameSize]).
+     */
+    private fun bareIsOneVideo(run: List<MediaItem>, whole: Boolean): Boolean {
+        val atLimit = run.first().senderId != 0L && cutAtLimit(run) && !episodeLong(run)
+        return atLimit && (whole || cutAlike(run)) || !whole && sameSize(run)
+    }
+
+    /**
+     * "Name-001.mkv" is also how episodes and lessons are numbered, so more is asked than of a bare
+     * number: one known sender and an upload limit always. Raw pieces (no later file states a
+     * length) must be equal to the byte before the last, and two alone a round size a splitter cuts
+     * to. Whole videos (mkvmerge's split, played one after another, never joined as bytes) must
+     * each state a length, not all alike, under a name that is a release's ([RELEASE_MARK]).
+     */
+    private fun dashedIsOneVideo(stem: String, run: List<MediaItem>, whole: Boolean): Boolean {
+        if (run.first().senderId == 0L || !cutAtLimit(run)) return false
+        if (whole) return run.all { it.durationSec > 0 } && !episodeLong(run) && RELEASE_MARK.containsMatchIn(stem)
+        val full = run.first().sizeBytes
+        return cutAlike(run) && (run.size > 2 || full % MIB == 0L || full % 1_000_000L == 0L)
     }
 
     /**
@@ -497,14 +538,15 @@ object SplitPieces {
         return others.firstOrNull { if (step > 0) follows(current, it) else follows(it, current) }
     }
 
-    private fun bareStart(item: MediaItem): Boolean =
-        item.pieces.isEmpty() && item.parts.isEmpty() && bareNumber(item.fileName) == 1
+    private fun runStart(item: MediaItem): Boolean =
+        item.pieces.isEmpty() && item.parts.isEmpty() && numbered(item.fileName)?.number == 1
 
-    /** Whether [next] is the file after [last] of one bare numbered run. */
+    /** Whether [next] is the file after [last] of one numbered run. */
     private fun follows(last: MediaItem, next: MediaItem): Boolean {
         if (next.pieces.isNotEmpty() || next.parts.isNotEmpty() || next.senderId != last.senderId) return false
-        val number = bareNumber(next.fileName) ?: return false
-        if (number != (bareNumber(last.fileName) ?: return false) + 1) return false
+        val after = numbered(next.fileName) ?: return false
+        val before = numbered(last.fileName) ?: return false
+        if (after.number != before.number + 1 || after.stem != before.stem) return false
         if (next.fileName.substringAfterLast('.').lowercase() != last.fileName.substringAfterLast('.').lowercase()) return false
         return serverId(next.messageId) - serverId(last.messageId) in 1..BARE_GAP
     }
@@ -639,7 +681,7 @@ object SplitPieces {
 
     /** A piece's number; a plain "Name.rar" folded into an old style set is its volume 1. */
     private fun numberOf(item: MediaItem): Int? =
-        item.splitPiece?.number ?: bareNumber(item.fileName) ?: if (item.fileName.endsWith(".rar", ignoreCase = true)) 1 else null
+        item.splitPiece?.number ?: numbered(item.fileName)?.number ?: if (item.fileName.endsWith(".rar", ignoreCase = true)) 1 else null
 
     /** The posts of [pieces] [ordered] leaves out: a piece number posted more than once. */
     fun duplicates(pieces: List<MediaItem>): List<MediaItem> {
@@ -768,7 +810,7 @@ object SplitPieces {
     ): List<MediaItem>? {
         if (head != null && maybeCutRar(lead.fileName)) lookUpCut(lead, lead.fileName, head, fetch)?.let { return it }
         val wanted = lead.splitPiece
-            ?: return if (known.isEmpty() && bareNumber(lead.fileName) == 1) lookUpBare(lead, fetch) else null
+            ?: return if (known.isEmpty() && numbered(lead.fileName)?.number == 1) lookUpBare(lead, fetch) else null
         if (!beyondLast && known.size > 1 && report(known).complete) return ordered(known)
         val query = MediaName.parse(lead.fileName).title.ifBlank { wanted.key }
         val found = LinkedHashMap<String, MediaItem>()
@@ -812,9 +854,9 @@ object SplitPieces {
     }
 
     /**
-     * [lookUp] for a bare "001.mkv" handed with no pieces: a saved record holds neither them nor
-     * the sender, so the chat's plain listing is read back to [lead], and the pieces it joins there
-     * are the answer. Parts are newer than the first, so they are met before it.
+     * [lookUp] for a "001.mkv" or "Name-001.mkv" handed with no pieces: a saved record holds
+     * neither them nor the sender, so the chat's plain listing is read back to [lead], and the
+     * pieces it joins there are the answer. Parts are newer than the first, so they are met before it.
      */
     private suspend fun lookUpBare(lead: MediaItem, fetch: suspend (query: String, cursors: MediaCursors) -> MediaPage?): List<MediaItem>? {
         val found = LinkedHashMap<String, MediaItem>()
@@ -897,7 +939,7 @@ object SplitPieces {
      * video, so it plays as one.
      */
     fun worthLookingUp(fileName: String, handed: List<MediaItem> = emptyList()): Boolean {
-        if (handed.isNotEmpty() || bareNumber(fileName) == 1 || maybeCutRar(fileName)) return true
+        if (handed.isNotEmpty() || numbered(fileName)?.number == 1 || maybeCutRar(fileName)) return true
         val piece = pieceOf(fileName) ?: return false
         return piece.certain || fileName.trim().substringAfterLast('.', "").lowercase() !in MediaText.VIDEO_EXTENSIONS
     }
@@ -938,6 +980,12 @@ object SplitPieces {
 
     /** "001", "07": zero padded, the way splitters number so their pieces sort. */
     private fun padded(digits: String) = digits.length >= 2 && digits.first() == '0'
+
+    /** "Name-001.mkv": no space before the dash, so "Show - 001.mkv", an episode's usual name, is not one. */
+    private val DASH_NUMBER = Regex("""^(.*[^\s-])-(0\d{2})\.([A-Za-z0-9]{2,4})$""")
+
+    /** A year or a picture height standing on its own in a lower-cased name. */
+    private val RELEASE_MARK = Regex("""(?<![a-z0-9])(19\d\d|20\d\d|480p|576p|720p|1080p|2160p|4k)(?![a-z0-9])""")
 
     /** "Name.part001", "Name.mkv.part7", "Name_part_03", "Name part001". */
     private val PART_SUFFIX = Regex("""^(.+?)([._\s-])part[._-]?(\d{1,4})$""", RegexOption.IGNORE_CASE)
