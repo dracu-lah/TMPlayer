@@ -95,6 +95,21 @@ object SeekWait {
     /** Whether the budget may be refilled once more, for a try that [progressed]. */
     fun mayRefill(refillsSoFar: Int): Boolean = refillsSoFar < MAX_REFILLS
 
+    /** How far a video must have played past a broken-file failure for the next one to be another spot. */
+    const val PLAYED_ON_MS = 10_000L
+
+    /**
+     * Tries a broken file's failure may take, never refilled (TMP-K3EE: 256 KB read from the disk
+     * between tries earned the budget back every time). One at first, for the read that caught a
+     * moving file; [base] once the video played on [PLAYED_ON_MS] past the last such failure with a
+     * picture up; none at the same spot again. [lastAtMs] is below 0 before the first.
+     */
+    fun brokenFileAttempts(base: Int, lastAtMs: Long, placeMs: Long, pictureShown: Boolean): Int = when {
+        lastAtMs < 0 -> 1
+        pictureShown && placeMs >= lastAtMs && placeMs - lastAtMs >= PLAYED_ON_MS -> base.coerceAtLeast(0)
+        else -> 0
+    }
+
     /**
      * Whether a stall is worded as a video that stopped arriving: a picture has been up, or the
      * words already were mid-play. Never "hasn't started" for a video that was playing.

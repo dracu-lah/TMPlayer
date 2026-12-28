@@ -2369,6 +2369,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     /** Automatic recoveries since playback was last healthy, and the one currently pending. */
     private var recoveryAttempts = 0
+
+    /** Where this video last failed as a broken file and was tried again, or -1 ([SeekWait.brokenFileAttempts]). */
+    private var brokenFileAtMs = -1L
     private var recoveryJob: Job? = null
 
     /** The client generation and profile [resourceAgain] last asked Telegram for this video on: once per client (TMP-DZU6). */
@@ -6762,6 +6765,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         itemJob = Job(lifecycleScope.coroutineContext[Job])
         recoveryJob = null
         recoveryAttempts = 0
+        brokenFileAtMs = -1L
         reSourcedGeneration = null
         reSourcedOwner = null
         starvedStops = 0
@@ -7205,6 +7209,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED ||
                     EngineFailures.isExtractorBug(error)) &&
                 isExpectedVideoItem(mediaMime, mediaFileName) &&
+                // UNSUPPORTED: no Media3 extractor knew the bytes, so the name is not to be believed.
+                (error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ||
+                    com.tmplayer.player.demux.FfmpegFormats.mayRead(mediaMime, mediaFileName)) &&
                 retryWithFfmpegExtractor(error.errorCodeName)
             ) return
             // The remedy ladder first (RL6): another decoder, the app's, the other engine, once each.
@@ -7418,14 +7425,23 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // gets more tries, so only a failure that goes on is the error screen ([SeekWait]).
         val nowMs = SystemClock.elapsedRealtime()
         val read = readBytes.get()
-        if (SeekWait.mayRefill(recoveryRefills) && SeekWait.progressed(read, readAtLastRecovery)) {
+        // A broken file fails alike every time: its own small budget. A joined video still arriving is
+        // not judged, since a parse can fail at the seam of a piece that is not whole yet.
+        val broken = EngineFailures.isBrokenFile(error) && !castUp() && (joinedSource == null || joinedAllLocal)
+        val failedAtMs = exo.currentPosition.coerceAtLeast(0)
+        if (!broken && SeekWait.mayRefill(recoveryRefills) && SeekWait.progressed(read, readAtLastRecovery)) {
             recoveryAttempts = 0
             recoveryRefills++
         }
         readAtLastRecovery = read
-        if (recoveryAttempts >= SeekWait.attemptsAllowed(MAX_RECOVERY_ATTEMPTS, lastSeekAtMs, nowMs, firstFrameReady)) return false
+        val allowed = if (broken) {
+            SeekWait.brokenFileAttempts(MAX_RECOVERY_ATTEMPTS, brokenFileAtMs, failedAtMs, firstFrameReady)
+        } else {
+            SeekWait.attemptsAllowed(MAX_RECOVERY_ATTEMPTS, lastSeekAtMs, nowMs, firstFrameReady)
+        }
+        if (recoveryAttempts >= allowed) return false
 
-        val resumeAt = exo.currentPosition.coerceAtLeast(0)
+        val resumeAt = failedAtMs
         recoveryJob?.cancel()
         recoveryJob = itemScope.launch {
             showRebuffering()
@@ -7440,6 +7456,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 }.first { it }
             } else {
                 val attempt = ++recoveryAttempts
+                if (broken) brokenFileAtMs = resumeAt
                 delay(RECOVERY_BACKOFF_MS shl (attempt - 1).coerceAtMost(RECOVERY_BACKOFF_MAX_SHIFT))
             }
             val live = player ?: return@launch
@@ -13145,6 +13162,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 reloadTarget(chatId, messageId, fileId, fileSizeBytes, ::reloadPlan)
             }.getOrDefault(Reload.Plan.PlainRetry to fileId)
             failurePinned = false
+            brokenFileAtMs = -1L
             showStatus(Reload.status(plan))
             if (plan == Reload.Plan.StartOver) {
                 val session = Td.awaitAuthorizedSession()
@@ -13220,6 +13238,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         failurePinned = false
         statusRetry?.visibility = View.GONE
         recoveryAttempts = 0
+        brokenFileAtMs = -1L
         showStatus(L.playerTryingAgain)
         // The pieces were refused before any player was built: look them up again and carry on from there.
         joinedRetry?.let { waiting ->
@@ -13401,6 +13420,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         slowStartUp = false
         stalledMidPlay = false
         recoveryAttempts = 0
+        brokenFileAtMs = -1L
         showStatus(L.playerTryingAgain)
         val exo = player
         if (exo == null) {

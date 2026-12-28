@@ -70,6 +70,21 @@ object EngineFailures {
                 it.cause is RuntimeException
         }
 
+    /**
+     * Whether the bytes themselves are at fault: a container that will not parse, or one that ends
+     * where the parser still wanted more (a bare [java.io.EOFException] under IO_UNSPECIFIED). The
+     * same bytes fail the same way, so such a failure gets one try and no refill
+     * ([com.tmplayer.data.SeekWait.brokenFileAttempts]). An EOF with words or a cause of its own is
+     * the line's or Telegram's.
+     */
+    fun isBrokenFile(error: PlaybackException): Boolean = when (error.errorCode) {
+        PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED -> true
+        PlaybackException.ERROR_CODE_IO_UNSPECIFIED -> error.cause.let {
+            it != null && it.javaClass == java.io.EOFException::class.java && it.cause == null && it.message == null
+        }
+        else -> false
+    }
+
     /** Whether the failure is an open past the end of TMPlayer's own stream ([ReadPastEnd]). */
     fun isReadPastEnd(error: Throwable?): Boolean =
         generateSequence(error) { it.cause }.take(MAX_CAUSE_HOPS).any { it is ReadPastEnd }

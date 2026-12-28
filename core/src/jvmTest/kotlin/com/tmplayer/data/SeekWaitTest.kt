@@ -24,6 +24,34 @@ class SeekWaitTest {
         assertEquals(null, SeekWait.backBeforePastEnd(playing = true, beforeSeekMs = Long.MIN_VALUE, lastBackMs = -1))
     }
 
+    @Test
+    fun `a broken file is tried once more, then stops, whatever it read in between (TMP-K3EE)`() {
+        var lastAt = -1L
+        var attempts = 0
+        var clockMs = 0L
+        var tries = 0
+        // The same failure at the same place, the player ready again (attempts back to 0) between some.
+        while (attempts < SeekWait.brokenFileAttempts(4, lastAt, placeMs = 90_000, pictureShown = true)) {
+            attempts++
+            tries++
+            lastAt = 90_000
+            clockMs += 800L shl (attempts - 1)
+            attempts = 0
+            check(tries < 5) { "loops" }
+        }
+        assertEquals(1, tries)
+        assertTrue(clockMs < 5_000)
+    }
+
+    @Test
+    fun `a broken spot passed by ten seconds with a picture up gets the usual budget`() {
+        assertEquals(4, SeekWait.brokenFileAttempts(4, lastAtMs = 90_000, placeMs = 100_000, pictureShown = true))
+        assertEquals(0, SeekWait.brokenFileAttempts(4, lastAtMs = 90_000, placeMs = 99_999, pictureShown = true))
+        assertEquals(0, SeekWait.brokenFileAttempts(4, lastAtMs = 90_000, placeMs = 200_000, pictureShown = false))
+        assertEquals(0, SeekWait.brokenFileAttempts(4, lastAtMs = 90_000, placeMs = Long.MIN_VALUE, pictureShown = true))
+        assertEquals(1, SeekWait.brokenFileAttempts(4, lastAtMs = -1, placeMs = 0, pictureShown = false))
+    }
+
     private val seek = 100_000L
 
     @Test
