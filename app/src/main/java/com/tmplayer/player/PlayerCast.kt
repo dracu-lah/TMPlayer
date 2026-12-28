@@ -55,6 +55,7 @@ import com.tmplayer.data.EpisodeSteps
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.i18n.L
+import com.tmplayer.platform.Logger
 import com.tmplayer.ui.player.CastRemoteState
 import com.tmplayer.ui.theme.TMPlayerTheme
 import kotlinx.coroutines.Dispatchers
@@ -282,6 +283,9 @@ class PlayerCast(
     private var wantPlaying = true
     private var loading = false
     private var loadedAt = 0L
+    /** Restarts after this phone's source broke, and whether the TV was already idle last time. */
+    private val resumes = com.tmplayer.cast.CastResumeTries(SystemClock::elapsedRealtime)
+    private var wasStopped = false
     private var endedReported = false
     /** Where the TV is in the video, taken only from a playing, paused or buffering TV ([CastPlace]). */
     private var place = CastPlace()
@@ -337,7 +341,7 @@ class PlayerCast(
                     begin(hooks.handOff())
                 } else if (casting && state.name != device) {
                     // Another TV picked while casting (Cast or DLNA): the video goes there at its place.
-                    Log.i(TAG, "Moving the cast from $device to ${state.name}")
+                    Logger.i(TAG, "Moving the cast to another TV")
                     begin(lastKnownMs)
                 }
             }
@@ -346,7 +350,7 @@ class PlayerCast(
             // for Continue watching. Nothing plays on the phone until the viewer says so; playing
             // here by itself took the sound to the phone's speaker, with nobody looking at it.
             is CastSessionState.Suspended, is CastSessionState.Lost, is CastSessionState.Failed -> if (casting) {
-                if (!lost) Log.i(TAG, "Cast session lost ($state); waiting for Reconnect or Play here")
+                if (!lost) Logger.i(TAG, "Cast session ${state::class.simpleName}; waiting for Reconnect or Play here")
                 lost = true
                 refresh()
             }
@@ -394,7 +398,7 @@ class PlayerCast(
                 val caps = capsFor(connectedState.model)
                 val pl = support.adapt(CastFormats.plan(p, caps, preferred, canConvertAudio = canConvert, transcoder = transcodeAbility, linkKbps = link.estimate().kbps, receiverContainers = support.receiverContainers))
                 plan = pl
-                Log.i(TAG, "Plan for $file on ${connectedState.model}: $pl ($p)")
+                Logger.i(TAG, "Plan for a video on ${connectedState.model}: $pl ($p)")
                 if (!pl.castable) {
                     throw IOException(
                         when {
@@ -416,7 +420,7 @@ class PlayerCast(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, "Cast failed to start", e)
+                Logger.w(TAG, "Cast failed to start: ${e.javaClass.simpleName}")
                 error = e.message ?: failureText()
                 refresh()
             }
@@ -468,7 +472,7 @@ class PlayerCast(
         val limit = support.serverAccess?.idleLimitMs ?: return
         val s = server?.takeIf { it.running } ?: return
         if (view.phase != CastPhase.Paused || s.idleMs() < limit) return
-        Log.i(TAG, "Paused and untouched for ${s.idleMs() / 1000} s, closing the server")
+        Logger.i(TAG, "Paused and untouched for ${s.idleMs() / 1000} s, closing the server")
         support.stopMedia()
         val _ = runCatching { s.stop() }
         wantPlaying = false
@@ -523,6 +527,7 @@ class PlayerCast(
                 durationMs = pub.durationMs.takeIf { it > 0 } ?: if (p.durationMs > 0) (p.durationMs - pub.offsetMs).coerceAtLeast(0) else 0,
                 startMs = if (pub.seekable) atMs else 0,
                 seekable = pub.seekable,
+                sizeBytes = if (pub.seekable && !pub.hls) src.length else 0,
                 autoplay = wantPlaying,
                 // HLS carries its subtitles in the playlist; side tracks are for the rest.
                 subtitles = if (pub.hls) emptyList() else subs.toList(),
@@ -557,7 +562,7 @@ class PlayerCast(
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, "Load failed", e)
+            Logger.w(TAG, "Load failed", e)
             return false
         } finally {
             loading = false
@@ -573,7 +578,7 @@ class PlayerCast(
             if (state != null && streams != null) {
                 val ready = runCatchingCancellable { withContext(Dispatchers.IO) { ensureServer(state) } }
                 ready.exceptionOrNull()?.let { e ->
-                    Log.w(TAG, "Cast server could not be made again", e)
+                    Logger.w(TAG, "Cast server could not be made again", e)
                     error = e.message ?: failureText()
                     refresh()
                     return@launch
@@ -630,11 +635,15 @@ class PlayerCast(
         val pub = published ?: return
         if (m.contentId != null && m.contentId != pub.url) return
         refresh()
+        // Judged once, as the TV goes idle: a source that gives up later is not why it stopped.
+        val stopped = view.phase == CastPhase.Stopped || view.phase == CastPhase.Failed
+        val justStopped = stopped && !wasStopped
+        wasStopped = stopped
         if (view.phase == CastPhase.Failed && !loading) {
             val pl = plan
             val since = (System.nanoTime() - loadedAt) / 1_000_000
             if (pl != null && since < EARLY_FAILURE_MS && routeIndex + 1 < pl.routes.size) {
-                Log.i(TAG, "Receiver failed on ${route?.let { it::class.simpleName }}, trying the next way")
+                Logger.i(TAG, "Receiver failed on ${route?.let { it::class.simpleName }}, trying the next way")
                 routeIndex++
                 val at = lastKnownMs
                 published = null
@@ -644,9 +653,12 @@ class PlayerCast(
                         refresh()
                     }
                 }
+                return
             }
+            if (justStopped) resumeAfterBreak(m.media?.idleReason)
             return
         }
+        if (justStopped && !loading) resumeAfterBreak(m.media?.idleReason)
         if (pub.hls && !tracksSent && m.tracks.isNotEmpty()) {
             tracksSent = true
             settleAudio(pub, m)
@@ -657,6 +669,27 @@ class PlayerCast(
         if (view.phase == CastPhase.Ended && !endedReported && !transcodeCut()) {
             endedReported = true
             hooks.onEnded()
+        }
+    }
+
+    /**
+     * The TV stopped because this phone's own source broke under it: the video is loaded again at
+     * its place, a few times at most, then the screen says so and Try again is the viewer's.
+     */
+    private fun resumeAfterBreak(reason: com.tmplayer.cast.IdleReason?) {
+        val ago = server?.sourceBrokeAgoMs()?.takeIf { it <= (System.nanoTime() - loadedAt) / 1_000_000 }
+        val at = lastKnownMs
+        fun again(tries: Int) = com.tmplayer.cast.CastResume.reload(reason, !wantPlaying || error != null, at, durationMs, ago, tries)
+        if (!again(0)) return
+        if (again(resumes.count)) {
+            resumes.used()
+            Logger.i(TAG, "The source broke ${ago?.div(1000)} s ago and the TV stopped; loading again at ${at / 1000} s")
+            loading = true
+            reload(at)
+        } else {
+            Logger.w(TAG, "The source broke again after ${resumes.count} restarts; not loading again")
+            error = L.castFailedStoppedError
+            refresh()
         }
     }
 
@@ -679,7 +712,7 @@ class PlayerCast(
             TranscodeStop.Failed -> L.castTranscodeFailed
             TranscodeStop.ReceiverGone -> return
         }
-        Log.w(TAG, "Transcode stopped: ${t.stop} (${t.message})")
+        Logger.w(TAG, "Transcode stopped: ${t.stop} (${t.message})")
         support.stopMedia()
         wantPlaying = false
         error = text

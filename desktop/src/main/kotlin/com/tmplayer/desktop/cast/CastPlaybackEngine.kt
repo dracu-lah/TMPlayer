@@ -109,6 +109,9 @@ class CastPlaybackEngine(
     private var speed = 1f
     private var loadedAt = 0L
     private var loading = false
+    /** Restarts after this computer's source broke, and whether the TV was already idle last time. */
+    private val resumes = com.tmplayer.cast.CastResumeTries(::nowMs)
+    private var wasStopped = false
     /** Where the TV is, taken only from a playing, paused or buffering TV, so a reload or fallback keeps it. */
     private var place = com.tmplayer.cast.CastPlace()
     private val targetMs: Long get() = place.ms
@@ -237,6 +240,7 @@ class CastPlaybackEngine(
                     autoplay = wantPlaying,
                     hls = pub.hls,
                     seekable = pub.seekable,
+                    sizeBytes = if (pub.seekable && !pub.hls) src.length else 0,
                     sideTracks = if (pub.hls) emptyList() else subs.map { SideTrack(it.id, it.label, it.language, it.url) },
                     activeTrackIds = if (pub.hls) emptyList() else listOfNotNull(activeSub),
                 ),
@@ -349,6 +353,10 @@ class CastPlaybackEngine(
         val pub = published ?: return
         if (m.contentId != null && m.contentId != pub.url) return
         publishState()
+        // Judged once, as the TV goes idle: a source that gives up later is not why it stopped.
+        val stopped = _phase.value == CastPhase.Stopped || _phase.value == CastPhase.Failed
+        val justStopped = stopped && !wasStopped
+        wasStopped = stopped
         if (_phase.value == CastPhase.Failed && !loading) {
             val sinceLoad = (System.nanoTime() - loadedAt) / 1_000_000
             val pl = plan
@@ -357,9 +365,12 @@ class CastPlaybackEngine(
                 routeIndex++
                 published = null
                 runCatchingCancellable { startRoute(targetMs) }.onFailure { _state.value = _state.value.copy(error = failureText()) }
+                return
             }
+            if (justStopped) resumeAfterBreak(m.toReceiverMedia().idleReason)
             return
         }
+        if (justStopped && !loading) resumeAfterBreak(m.toReceiverMedia().idleReason)
         if (pub.hls && !tracksSent && m.tracks.isNotEmpty()) {
             tracksSent = true
             // A soundtrack the TV left out of its list: what it has on instead, so the menu shows that.
@@ -368,6 +379,29 @@ class CastPlaybackEngine(
             sendTracks(force = false)
         }
         if (pub.hls) publishTracks()
+    }
+
+    /**
+     * The TV stopped because this computer's own source broke under it: the video is loaded again
+     * at its place, a few times at most, then the panel says so and Try again is the viewer's.
+     */
+    private suspend fun resumeAfterBreak(reason: com.tmplayer.cast.IdleReason?) {
+        val r = route ?: return
+        val ago = server?.sourceBrokeAgoMs()?.takeIf { it <= (System.nanoTime() - loadedAt) / 1_000_000 }
+        val at = targetMs
+        // A transcode that was stopped here has already said why.
+        val stoppedHere = !wantPlaying || (r is CastRoute.Transcode && transcodes.progress.value?.stop.let { it != null && it != TranscodeStop.Failed && it != TranscodeStop.ReceiverGone })
+        fun again(tries: Int) = com.tmplayer.cast.CastResume.reload(reason, stoppedHere, at, _state.value.durationMs, ago, tries)
+        if (!again(0)) return
+        if (again(resumes.count)) {
+            resumes.used()
+            Logger.i(TAG, "The source broke and the TV stopped; loading again at ${at / 1000} s")
+            _state.value = _state.value.copy(error = null)
+            if (!load(r, at)) _state.value = _state.value.copy(error = failureText())
+        } else {
+            Logger.w(TAG, "The source broke again after ${resumes.count} restarts; not loading again")
+            _state.value = _state.value.copy(error = L.castFailedStoppedError)
+        }
     }
 
     private fun sendTracks(force: Boolean) {
