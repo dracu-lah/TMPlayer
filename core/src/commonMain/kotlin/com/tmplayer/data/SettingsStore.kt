@@ -988,6 +988,7 @@ private class WarmLaunchPrefs(val store: DataStore<Preferences>) {
             var first = true
             try {
                 store.data.collect { p ->
+                    val cold = first
                     if (first) {
                         first = false
                         if (p[THEME_CHOICE] == null && p.asMap().isNotEmpty()) {
@@ -1003,8 +1004,14 @@ private class WarmLaunchPrefs(val store: DataStore<Preferences>) {
                         }
                         migDone.complete(Unit)
                     }
+                    // The first read can be from before a write of ours that has since landed (a slow
+                    // reader thread, a cold start): published, it would take that write back out of
+                    // the snapshot. Then only what the store still holds goes in.
+                    val epoch = synchronized(lock) { appliedEpoch }
+                    if (cold && epoch > 0 && store.data.first() != p) return@collect
                     val built = PlayerLaunchPrefs.from(p, overlayLookup)
                     synchronized(lock) {
+                        if (cold && appliedEpoch != epoch) return@synchronized
                         val now = Accounts.stamp
                         if (now != boundStamp || Accounts.activeFolder.value != boundStamp.folder) return@synchronized
                         if (entry?.raw === p) return@synchronized

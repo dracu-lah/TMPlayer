@@ -6,10 +6,15 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import com.tmplayer.platform.Logger
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.onEmpty
+import kotlinx.coroutines.flow.update
 import okio.Path.Companion.toPath
 import java.io.File
 import java.io.IOException
@@ -31,10 +36,18 @@ internal fun openSafeDataStore(file: File): DataStore<Preferences> = SafeDataSto
     ),
 )
 
-/** [delegate] with its disk errors caught: see [openSafeDataStore]. */
+/**
+ * [delegate] with its disk errors caught (see [openSafeDataStore]), and its [data] subscribed again
+ * after each write. DataStore counts a write before the file holds it, so a collector that starts in
+ * between reads the old values under the new count and is never handed the new ones: a screen or a
+ * job stayed on the old setting until the next write.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
 internal class SafeDataStore(private val delegate: DataStore<Preferences>) : DataStore<Preferences> {
 
-    override val data: Flow<Preferences> = delegate.data.catch { error ->
+    private val writes = MutableStateFlow(0L)
+
+    private val read: Flow<Preferences> = delegate.data.catch { error ->
         if (error !is IOException) throw error
         Logger.w(TAG, "settings could not be read", error)
         emit(emptyPreferences())
@@ -43,9 +56,11 @@ internal class SafeDataStore(private val delegate: DataStore<Preferences>) : Dat
         // it then threw "Expected at least one element", fatal on the Windows desktop (HX33).
         .onEmpty { emit(emptyPreferences()) }
 
+    override val data: Flow<Preferences> = writes.flatMapLatest { read }.distinctUntilChanged()
+
     override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
         try {
-            delegate.updateData(transform)
+            delegate.updateData(transform).also { writes.update { it + 1 } }
         } catch (error: IOException) {
             Logger.w(TAG, "settings could not be written", error)
             runCatchingCancellable { delegate.data.first() }.getOrDefault(emptyPreferences())
