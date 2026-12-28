@@ -9,7 +9,11 @@ import io.sentry.hints.AbnormalExit
 import io.sentry.hints.NativeCrashExit
 import io.sentry.util.HintUtils
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.Properties
+import java.util.TimeZone
 
 /**
  * The app stopping in a way its own crash handler never sees: Android killing it for not
@@ -30,6 +34,48 @@ internal object CrashExits {
 
     /** How far back the list is read: enough for the last few starts, and a stop for a long one. */
     private const val MAX_EXITS = 16
+
+    /** How long an answered crash, and the stack of a freeze, stay in the log a viewer sends. */
+    const val KEPT_MILLIS = 14L * 24 * 60 * 60 * 1000
+
+    /**
+     * The main thread of the newest "not responding" exit as lines for the log a viewer sends
+     * ([AnrTrace]), from Android 11. Empty when there is none, it is older than [KEPT_MILLIS], or
+     * Android kept no trace. Never for a report: only [CrashReports.logLines] calls it.
+     */
+    fun freezeLines(context: Context, now: Long): List<String> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return emptyList()
+        val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return emptyList()
+        val exit = manager.getHistoricalProcessExitReasons(context.packageName, 0, MAX_EXITS)
+            .filter { it.reason == ApplicationExitInfo.REASON_ANR && now - it.timestamp <= KEPT_MILLIS }
+            .maxByOrNull { it.timestamp } ?: return emptyList()
+        val bytes = ByteArray(AnrTrace.MAX_CHARS)
+        var read = 0
+        exit.traceInputStream?.use { stream ->
+            while (read < bytes.size) {
+                val got = stream.read(bytes, read, bytes.size - read)
+                if (got < 0) break
+                read += got
+            }
+        }
+        val frames = AnrTrace.mainThread(String(bytes, 0, read))
+        if (frames.isEmpty()) return emptyList()
+        val moment = SimpleDateFormat("yyyy-MM-dd HH:mm:ss 'UTC'", Locale.ROOT)
+            .apply { timeZone = TimeZone.getTimeZone("UTC") }
+            .format(Date(exit.timestamp))
+        // The mapping ids are the running build's, so only for a freeze since it was installed.
+        val updated = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+        val build = if (exit.timestamp < updated) {
+            "from before the last update"
+        } else {
+            val ids = runCatching {
+                context.assets.open(CrashReports.DEBUG_META).use { CrashRecord.proguardUuidsIn(it.reader().readText()) }
+            }.getOrDefault(emptyList())
+            "Mapping ids: ${ids.joinToString(" ").ifEmpty { "none" }}"
+        }
+        return listOf("Last freeze (not responding), main thread only", "  $moment, $build") +
+            frames.map { "    $it" } + ""
+    }
 
     /**
      * The newest ANR or native crash after [askedUpTo] and no older than [CrashRecord.KEEP_MILLIS],

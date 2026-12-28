@@ -500,6 +500,15 @@ class GarbageInputTest {
         assertNoFailures()
     }
 
+    /** Android's own trace of a freeze, read for the log a viewer sends. */
+    @Test
+    fun anrTracesNeverThrow() {
+        for (text in texts + texts.map { "\"main\" prio=5 tid=1 Native\n  at " + it }) {
+            survive("AnrTrace.mainThread", text) { check(AnrTrace.mainThread(text).size <= 42) }
+        }
+        assertNoFailures()
+    }
+
     @Test
     fun copyReadersNeverThrow() {
         repeat(300) {
