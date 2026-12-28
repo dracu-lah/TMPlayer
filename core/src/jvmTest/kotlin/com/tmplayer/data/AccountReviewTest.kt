@@ -56,6 +56,14 @@ class AccountReviewTest {
 
     private suspend fun rawNames(): Set<String> = raw.data.first().asMap().keys.map { it.name }.toSet()
 
+    /**
+     * Read through a store opened now. [settings] keeps the places in memory and drops them when
+     * the process's own [Accounts] switches, which this test's folder does not: after a switch it
+     * can still answer for the profile before.
+     */
+    private suspend fun placeNow(chatId: Long, messageId: Long): Long =
+        SettingsStore(AccountScopedDataStore(raw, folder, stamp = { stamp })).resumePosition(chatId, messageId)
+
     @Test
     fun `a write during a slow close is the old profile's, and the stores move only once it has closed`() = runBlocking {
         switcher.noteSignedIn(host.me(book, 1L, "Main"))
@@ -72,7 +80,7 @@ class AccountReviewTest {
         assertEquals(SwitchResult.Switched, switching.await())
         assertEquals(b.folder, folder.value)
         assertTrue("not in the next profile's", settings.favorites.first().isEmpty())
-        assertEquals(0L, settings.resumePosition(500L, 1L))
+        assertEquals(0L, placeNow(500L, 1L))
         assertTrue("the old profile's own keys", "favorite_chats" in rawNames())
         assertFalse(rawNames().any { it.startsWith("@${b.folder}:favorite") })
     }
@@ -281,10 +289,10 @@ class AccountReviewTest {
         val b = signedInProfile(2L)
         settings.saveResumePosition(7L, 7L, positionMs = 600_000L, durationMs = 3_600_000L, owner = playerOpenedFor)
         settings.noteDownload(MediaItem(chatId = 7, messageId = 8, fileId = 1, title = "t", sizeBytes = 1, durationSec = 1, mimeType = "video/mp4", thumbnailFileId = 0, miniThumbnail = null, date = 1), "c", "/x", owner = playerOpenedFor)
-        assertEquals(0L, settings.resumePosition(7L, 7L))
+        assertEquals(0L, placeNow(7L, 7L))
         assertTrue(settings.downloadsNow().isEmpty())
         switcher.switchTo(AccountRules.ADOPTED_ID)
-        assertEquals("nor written to the old one after it closed", 0L, settings.resumePosition(7L, 7L))
+        assertEquals("nor written to the old one after it closed", 0L, placeNow(7L, 7L))
         assertNotNull(b)
     }
 }

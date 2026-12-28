@@ -28,6 +28,14 @@ class AccountDataTest {
 
     private suspend fun names(): Set<String> = raw.data.first().asMap().keys.map(Preferences.Key<*>::name).toSet()
 
+    /**
+     * Read through a store opened now. [settings] keeps the places in memory and drops them when
+     * the process's own [Accounts] switches, which this test's folder does not: after a switch it
+     * can still answer for the profile before.
+     */
+    private suspend fun placeNow(chatId: Long, messageId: Long): Long =
+        SettingsStore(AccountScopedDataStore(raw, folder)).resumePosition(chatId, messageId)
+
     private fun record(chat: Long, message: Long) =
         WatchedRecord(chat, message, 1, "Clip", "Chat", 10L, 60, 1_000L, manual = true)
 
@@ -40,7 +48,7 @@ class AccountDataTest {
 
         folder.value = "p2"
         assertEquals(emptySet<Long>(), settings.favorites.first())
-        assertEquals(0L, settings.resumePosition(100L, 5L))
+        assertEquals(0L, placeNow(100L, 5L))
         assertEquals("never asked on this profile", AddedChats.modeOf(null), settings.addedChats.first().mode)
         assertTrue(watched.watched.first().isEmpty())
 
@@ -51,7 +59,7 @@ class AccountDataTest {
 
         folder.value = null
         assertEquals(setOf(100L), settings.favorites.first())
-        assertEquals(600_000L, settings.resumePosition(100L, 5L))
+        assertEquals(600_000L, placeNow(100L, 5L))
         val first = settings.addedChats.first()
         assertEquals(AddedMode.All, first.mode)
         assertEquals("the kept picks under All chats", listOf(AddedChat(100L, "Films")), first.chats)
@@ -88,7 +96,7 @@ class AccountDataTest {
         settings.clearAccountData()
         watched.clear()
         assertTrue(settings.favorites.first().isEmpty())
-        assertEquals(0L, settings.resumePosition(9L, 9L))
+        assertEquals(0L, placeNow(9L, 9L))
         assertEquals(ThemeChoice.Light, settings.themeChoice.first())
         folder.value = null
         assertEquals(setOf(1L), settings.favorites.first())
