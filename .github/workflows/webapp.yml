@@ -99,11 +99,24 @@ jobs:
           # The TV build goes under /tv/ (functions/_middleware.ts answers a TV's page loads with
           # it). The site's own libav files, headers and routes serve both.
           pnpm -C webapp exec vite build --mode tv
+          # Nothing the oldest TVs cannot read (Chromium 68), before libav's copy goes.
+          (cd webapp && node tv/oldEngine.mjs dist-tv)
           grep -q '^core-js ' webapp/dist-tv/licenses.txt
           rm -rf webapp/dist-tv/libav webapp/dist-tv/_headers webapp/dist-tv/_routes.json
           mv webapp/dist-tv webapp/dist/tv
           webapp/libav/sources.sh webapp/dist/libav/sources
           echo "First load, gzip: $(cat webapp/dist/assets/index-*.js webapp/dist/assets/store-*.js webapp/dist/assets/rolldown-runtime-*.js | gzip -9 | wc -c) bytes of JS" >> "$GITHUB_STEP_SUMMARY"
+
+      # A pull request has no secrets, but the old engine check needs only a build: made with a
+      # made-up id and thrown away.
+      - name: The TV build reads on an old engine
+        if: github.event_name == 'pull_request'
+        env:
+          TG_API_ID: "1"
+          TG_API_HASH: check
+        run: |
+          pnpm -C webapp exec vite build --mode tv
+          (cd webapp && node tv/oldEngine.mjs dist-tv)
 
       - name: Upload the rules
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

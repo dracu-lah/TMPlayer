@@ -26,6 +26,10 @@ export class HitCounter {
     this.state = state
   }
   async fetch(request: Request): Promise<Response> {
+    if (new URL(request.url).pathname === '/github') {
+      if (request.method === 'PUT') await this.state.storage.put('github', Number(await request.text()))
+      return new Response(String((await this.state.storage.get<number>('github')) ?? 0))
+    }
     const n = (await this.state.storage.get<number>('n')) ?? 0
     if (new URL(request.url).pathname === '/hit') {
       await this.state.storage.put('n', n + 1)
@@ -64,9 +68,12 @@ async function stats(env: Env): Promise<Response> {
 // release's app files (the same files as APP_FILE in site/src/lib/stats.ts) plus this worker's own
 // hits. The page draws the build's figure first and raises it to this one when it arrives (never
 // lowers it). GitHub is asked at most once per TOTAL_TTL per edge location, so the 60 unauthenticated
-// calls an hour are not used up; when GitHub fails, the answer is a 503 and the page keeps what it has.
+// calls an hour are not used up. The address is shared, so GitHub refuses it at times: its last good
+// count is kept in the counter object and used then, for FALLBACK_TTL. With none kept yet the answer
+// is a 503 and the page keeps what it has.
 const APP_FILE = /^tmplayer(?!.*-(?:source|dsyms)\.)(?:[-_.].*)?\.(apk|msi|dmg|ipa|appimage|deb|rpm|flatpak|zip|tar\.xz|tar\.gz)$/i
 const TOTAL_TTL = 900
+const FALLBACK_TTL = 300
 const PER_PAGE = 100
 const MAX_RELEASE_PAGES = 10
 
@@ -95,19 +102,32 @@ export async function githubDownloads(fetcher: typeof fetch = fetch): Promise<nu
   }
 }
 
+/** GitHub's count now, or its last good one when GitHub does not answer or lists no files; null when there is neither. */
+export async function countOrLast(
+  counter: { fetch(url: string, init?: RequestInit): Promise<Response> },
+  fresh: number | null,
+): Promise<{ count: number; ttl: number } | null> {
+  if (fresh !== null && fresh > 0) {
+    await counter.fetch('https://counter/github', { method: 'PUT', body: String(fresh) })
+    return { count: fresh, ttl: TOTAL_TTL }
+  }
+  const last = Number(await (await counter.fetch('https://counter/github')).text()) || 0
+  return last > 0 ? { count: last, ttl: FALLBACK_TTL } : null
+}
+
 async function total(env: Env, request: Request, ctx: ExecutionContext): Promise<Response> {
   const cache = caches.default
   const key = new Request(new URL('/total', request.url).toString())
   const cached = await cache.match(key)
   if (cached) return cached
-  const github = await githubDownloads()
+  const github = await countOrLast(counter(env), await githubDownloads())
   const headers = { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }
   if (github === null) {
     return new Response('{}', { status: 503, headers: { ...headers, 'Cache-Control': 'no-store' } })
   }
   const hits = (await (await stats(env)).json()) as { hits: number }
-  const res = new Response(JSON.stringify({ downloads: github + hits.hits }), {
-    headers: { ...headers, 'Cache-Control': `public, max-age=${TOTAL_TTL}` },
+  const res = new Response(JSON.stringify({ downloads: github.count + hits.hits }), {
+    headers: { ...headers, 'Cache-Control': `public, max-age=${github.ttl}` },
   })
   ctx.waitUntil(cache.put(key, res.clone()))
   return res

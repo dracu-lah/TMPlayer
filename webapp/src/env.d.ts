@@ -12,6 +12,8 @@ declare const __APP_RELEASE__: string
 
 interface Window {
     ManagedMediaSource?: typeof MediaSource
+    /** index.html's listener for a start that dies before watchCrashes() (crash.ts) takes over. */
+    tmBootError?: (ev: ErrorEvent) => void
 }
 
 /** The catalog strings the page shows, picked out of en.json by vite.config.ts (strings.config.ts). */

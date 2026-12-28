@@ -37,8 +37,26 @@ function slide(root: HTMLElement, to: number, ms: number) {
     }
 }
 
+/** Where the last start got to, kept past the tab so that one which killed the page (#80) says where it stopped. */
+const STEP_KEY = 'tmplayer-start'
+
+/** Writes this start's step; on its first, says in the log where the one before it stopped, if it never finished. Fixed words only. */
+function mark(name: keyof typeof FLOORS | 'done') {
+    try {
+        if (name === 'script') {
+            const last = localStorage.getItem(STEP_KEY)
+            if (last && Object.prototype.hasOwnProperty.call(FLOORS, last)) console.warn(`[start] the last start never finished: it stopped after "${last}"`)
+        }
+        localStorage.setItem(STEP_KEY, name)
+    } catch {
+        // No storage (private mode): nothing to say next time.
+    }
+}
+
 /** A real step of the start is done. Never backwards. */
 export function step(name: keyof typeof FLOORS) {
+    // A slow language or session can come in after the page is up: that start did finish.
+    if (!over) mark(name)
     const root = boot()
     const to = FLOORS[name]
     if (over || !root || to <= shown || still()) return
@@ -51,6 +69,7 @@ export function finish() {
     const root = boot()
     if (over || !root) return
     over = true
+    mark('done')
     if (!root.animate) return root.remove()
     if (!still()) slide(root, 1, FILL_MS)
     const fade = root.animate([{ opacity: 1 }, { opacity: 0 }], { delay: FADE_FROM, duration: FADE_MS, easing: settle(), fill: 'forwards' })

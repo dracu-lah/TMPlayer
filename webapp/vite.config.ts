@@ -317,6 +317,7 @@ function tvLegacy(inWorker = false): Plugin {
         async generateBundle(_, bundle) {
             if (!inWorker) return
             const wasmOpt = join(dirname(fileURLToPath(import.meta.resolve('binaryen'))), 'bin', 'wasm-opt')
+            const { default: binaryen } = await import('binaryen')
             const tmp = mkdtempSync(join(tmpdir(), 'tmplayer-wasm-'))
             try {
                 for (const out of Object.values(bundle)) {
@@ -326,6 +327,13 @@ function tvLegacy(inWorker = false): Plugin {
                     writeFileSync(from, out.source)
                     const lower = ['--detect-features', '--llvm-nontrapping-fptoint-lowering', '--signext-lowering', '--llvm-memory-copy-fill-lowering', '-O2']
                     execFileSync(process.execPath, [wasmOpt, from, ...lower, '-o', to])
+                    // The linker exports its stack pointer, a mutable global: Chromium 68 refuses the whole module
+                    // for it (allowed since 74), so sign in never answered. Nothing reads it (@mtcute/wasm).
+                    const module = binaryen.readBinary(readFileSync(to))
+                    module.setFeatures(binaryen.Features.MVP)
+                    module.removeExport('__stack_pointer')
+                    writeFileSync(to, module.emitBinary())
+                    module.dispose()
                     // Fails unless the result is the first wasm alone.
                     execFileSync(process.execPath, [wasmOpt, to, '--mvp-features', '-o', join(tmp, 'check.wasm')])
                     out.source = readFileSync(to)

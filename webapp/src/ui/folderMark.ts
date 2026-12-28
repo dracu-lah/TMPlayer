@@ -111,7 +111,10 @@ const EMOJI_MAP = new Map(EMOJI_GLYPHS.flatMap(([glyph, all]) => all.split(' ').
 /** The longest emoji taken: a family is eleven UTF-16 units; past this it is a name of emoji. */
 const MARK_MAX = 16
 
-const EMOJI = '(?:\\p{Regional_Indicator}{2}|\\p{Extended_Pictographic}[\\uFE0F\\u20E3]*\\p{Emoji_Modifier}?[\\uFE0F]?)'
+// Extended_Pictographic as a 2020 TV can read it (Chromium 68 throws on the name, and the app stayed at its logo): the
+// Emoji characters but the digits, # and *, flag letters and skin tones. The same set on every assigned character.
+const PICTURE = '(?![0-9#*\\p{Regional_Indicator}\\p{Emoji_Modifier}])\\p{Emoji}'
+const EMOJI = `(?:\\p{Regional_Indicator}{2}|${PICTURE}[\\uFE0F\\u20E3]*\\p{Emoji_Modifier}?[\\uFE0F]?)`
 // Joined ones: a family, a profession.
 const LEADING = new RegExp(`^${EMOJI}(?:\\u200D${EMOJI})*`, 'u')
 

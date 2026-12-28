@@ -15,6 +15,8 @@ async function shot(page: Page, info: TestInfo, name: string) {
 }
 
 const dialog = (page: Page) => page.locator('dialog[open]')
+/** The page itself: an answered question stays in the body while it fades, with a button of the same name. */
+const app = (page: Page) => page.locator('#app')
 /** The words of what has the focus. */
 const focusedText = (page: Page) => page.evaluate(() => (document.activeElement as HTMLElement | null)?.textContent?.trim() ?? '')
 
@@ -74,13 +76,13 @@ test('Clear Watch later asks first; Cancel keeps the list, the answer takes it, 
     await page.goto('/history/later')
     const card = page.locator('.card').filter({ hasText: 'Native Clip' })
     await expect(card).toHaveCount(1)
-    await page.getByRole('button', { name: 'Clear Watch later' }).click()
+    await app(page).getByRole('button', { name: 'Clear Watch later' }).click()
     await expect(page.getByRole('dialog', { name: 'Clear Watch later?' })).toBeVisible()
     expect(await focusedText(page)).toBe('Cancel')
     await shot(page, info, 'clear-watch-later')
     await dialog(page).getByRole('button', { name: 'Cancel' }).click()
     await expect(card).toHaveCount(1)
-    await page.getByRole('button', { name: 'Clear Watch later' }).click()
+    await app(page).getByRole('button', { name: 'Clear Watch later' }).click()
     await dialog(page).getByRole('button', { name: 'Clear Watch later' }).click()
     await expect(page.locator('.empty-state')).toBeVisible()
     await page.getByRole('button', { name: 'Undo' }).click()
@@ -94,7 +96,7 @@ test('a question closes itself when what it is about is gone', async ({ page }) 
     await page.locator('.detail-round', { hasText: 'Watch later' }).click()
     await page.goto('/history/later')
     await expect(page.locator('.card')).toHaveCount(1)
-    await page.getByRole('button', { name: 'Clear Watch later' }).click()
+    await app(page).getByRole('button', { name: 'Clear Watch later' }).click()
     await expect(dialog(page)).toHaveCount(1)
     // Another tab, or the sync, empties the list under the open question.
     await page.evaluate(async () => {
@@ -111,7 +113,7 @@ test('Delete list asks first with how many videos go; Cancel keeps it', async ({
     await page.getByLabel('List name').fill('Weekend')
     await page.getByRole('button', { name: 'Create' }).click()
     await expect(page.getByRole('link', { name: 'Weekend' })).toBeVisible()
-    await page.getByRole('button', { name: 'Delete list' }).click()
+    await app(page).getByRole('button', { name: 'Delete list' }).click()
     const ask = page.getByRole('dialog', { name: 'Delete Weekend?' })
     await expect(ask).toBeVisible()
     await expect(ask).toContainText('stay in their chats')
@@ -119,7 +121,7 @@ test('Delete list asks first with how many videos go; Cancel keeps it', async ({
     await shot(page, info, 'delete-list')
     await page.keyboard.press('Escape')
     await expect(page.getByRole('link', { name: 'Weekend' })).toBeVisible()
-    await page.getByRole('button', { name: 'Delete list' }).click()
+    await app(page).getByRole('button', { name: 'Delete list' }).click()
     await dialog(page).getByRole('button', { name: 'Delete' }).click()
     await expect(page.getByRole('link', { name: 'Weekend' })).toHaveCount(0)
 })
@@ -127,7 +129,7 @@ test('Delete list asks first with how many videos go; Cancel keeps it', async ({
 test('Clear cache says how much goes and that the account stays; Cancel keeps it', async ({ page, browserName }, info) => {
     test.skip(browserName !== 'chromium', 'the estimate is read in Chromium')
     await page.goto('/settings/storage')
-    const clear = page.getByRole('button', { name: 'Clear cache' })
+    const clear = app(page).getByRole('button', { name: 'Clear cache' })
     await expect(clear).toBeVisible()
     await clear.click()
     const ask = page.getByRole('dialog', { name: 'Clear pictures and previews?' })

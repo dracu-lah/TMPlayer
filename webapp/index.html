@@ -59,8 +59,11 @@
   <style>#old{max-width:420px;margin:0 auto;padding:48px 16px;font:16px/24px system-ui,sans-serif;text-align:center}#old a{color:#4fb3ff}</style>
   <script>
     // A browser older than the app's code (ES2022, module workers, BigInt) gets a sentence, not a blank page.
+    // So does one that fails on a script of ours before the app takes errors over (src/crash.ts removes this listener):
+    // a start that died there showed the logo for good, with nothing to report.
     (function(){var ok=false;try{new Function('class A{static{}}');ok=!!([].at&&window.structuredClone&&window.BigInt&&window.Worker&&Promise.allSettled)}catch(e){}
-    if(ok)return;document.documentElement.dataset.old='1';document.addEventListener('DOMContentLoaded',function(){document.getElementById('app').innerHTML='<div id="old"><h1>%TOO_OLD_TITLE%</h1><p>%TOO_OLD_BODY%</p><p><a href="https://tmplayer.org/#download">%APP_GET%</a></p></div>'})})()
+    function old(){var d=document.documentElement;if(d.dataset.old)return;d.dataset.old='1';var show=function(){document.getElementById('app').innerHTML='<div id="old"><h1>%TOO_OLD_TITLE%</h1><p>%TOO_OLD_BODY%</p><p><a href="https://tmplayer.org/#download">%APP_GET%</a></p></div>'};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',show);else show()}
+    if(!ok)return old();window.tmBootError=function(e){if(e.filename&&e.filename.indexOf(location.origin+'/')===0&&e.filename.indexOf('/assets/')>0&&document.getElementById('boot'))old()};addEventListener('error',window.tmBootError)})()
   </script>
 </head>
 <body>
