@@ -95,6 +95,19 @@ class AheadFirstLoadControlTest {
     }
 
     @Test
+    fun aRaisedCeilingLoadsOnAndTheNextVideoStartsFromTheUsualOne() {
+        val allocator = DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE)
+        val control = buildControl(AheadFirstLoadControl.INITIAL_PHONE_MS, targetBufferBytes = 64 * 1024, ceilingBytes = 64L * 1024, allocator = allocator)
+        control.getAllocator(playerId).allocate()
+        assertFalse(control.shouldContinueLoading(params(0)))
+        control.raiseCeiling(1024 * 1024)
+        assertTrue(control.shouldContinueLoading(params(0)))
+        assertEquals(C.DEFAULT_BUFFER_SEGMENT_SIZE, control.heldBytes)
+        control.resetForNewItem()
+        assertFalse(control.shouldContinueLoading(params(0)))
+    }
+
+    @Test
     fun mostWaitedIsTheLargestWaitAStartMayAskFor() {
         val control = buildControl(AheadFirstLoadControl.INITIAL_PHONE_MS)
         control.rebufferTarget(1_500_000)

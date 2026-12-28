@@ -95,11 +95,55 @@ object SeekWait {
     /** Whether the budget may be refilled once more, for a try that [progressed]. */
     fun mayRefill(refillsSoFar: Int): Boolean = refillsSoFar < MAX_REFILLS
 
+    /** How far a video must have played past a broken-file failure for the next one to be another spot. */
+    const val PLAYED_ON_MS = 10_000L
+
+    /** The most tries broken-file failures get in one video, wherever they are: no seek can loop for ever. */
+    const val MAX_BROKEN_TRIES = 8
+
+    /**
+     * Tries a broken file's failure may take, never refilled (TMP-K3EE: 256 KB read from the disk
+     * between tries earned the budget back every time). One at first, for the read that caught a
+     * moving file; [base] once the video played on [PLAYED_ON_MS] past the last such failure with a
+     * picture up; one again at a place more than [PLAYED_ON_MS] before it (a rewind); none at the same
+     * spot again, and none after [MAX_BROKEN_TRIES] in the video ([tries]). [lastAtMs] is below 0
+     * before the first.
+     */
+    fun brokenFileAttempts(base: Int, lastAtMs: Long, placeMs: Long, pictureShown: Boolean, tries: Int = 0): Int = when {
+        tries >= MAX_BROKEN_TRIES -> 0
+        lastAtMs < 0 -> 1
+        !pictureShown || placeMs < 0 -> 0
+        placeMs >= lastAtMs && placeMs - lastAtMs >= PLAYED_ON_MS -> base.coerceAtLeast(0)
+        lastAtMs - placeMs > PLAYED_ON_MS -> 1
+        else -> 0
+    }
+
     /**
      * Whether a stall is worded as a video that stopped arriving: a picture has been up, or the
      * words already were mid-play. Never "hasn't started" for a video that was playing.
      */
     fun midPlay(pictureShown: Boolean, alreadyMid: Boolean): Boolean = pictureShown || alreadyMid
+}
+
+/** The broken-file tries of one video: where the last one was and how many there were ([SeekWait.brokenFileAttempts]). */
+class BrokenSpot {
+    private var lastAtMs = -1L
+    private var tries = 0
+
+    fun attempts(base: Int, placeMs: Long, pictureShown: Boolean): Int =
+        SeekWait.brokenFileAttempts(base, lastAtMs, placeMs, pictureShown, tries)
+
+    /** A try was made for a failure at [placeMs]. */
+    fun tried(placeMs: Long) {
+        lastAtMs = placeMs.coerceAtLeast(0L)
+        tries++
+    }
+
+    /** Another video, or the viewer asked to try again. */
+    fun reset() {
+        lastAtMs = -1L
+        tries = 0
+    }
 }
 
 /**

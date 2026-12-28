@@ -22,6 +22,8 @@ data class TraceReadings(
     val rebuffers: Int = 0,
     /** The line's last measured speed, bytes a second, or 0 when not known. */
     val lineBps: Long = 0L,
+    /** The fastest playback speed since the last tick. */
+    val speed: Double = 1.0,
 )
 
 /**
@@ -61,6 +63,7 @@ class TraceSampler {
             engine = r.engine,
             rebuffers = r.rebuffers,
             tdSpeedBps = r.lineBps,
+            speed = r.speed,
         ).clamped()
     }
 

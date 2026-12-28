@@ -44,6 +44,8 @@ data class TraceSample(
     val thermal: Int = UNKNOWN,
     /** `exoplayer`, `vlc`, `mpv` and so on. */
     val engine: String = "",
+    /** The fastest playback speed in the window; 1 in files from before it was written. */
+    val speed: Double = 1.0,
 ) {
 
     /** This sample with every value in its sane range and the two names reduced to a safe alphabet. */
@@ -64,6 +66,7 @@ data class TraceSample(
         memoryLevel = memoryLevel.coerceIn(0, TraceLimits.MAX_MEMORY_LEVEL),
         thermal = if (thermal < 0) UNKNOWN else thermal.coerceAtMost(TraceLimits.MAX_THERMAL),
         engine = TraceLimits.safeName(engine),
+        speed = if (speed > 0) speed.coerceAtMost(TraceLimits.MAX_PLAYBACK_SPEED) else 1.0,
     )
 
     companion object {
@@ -74,6 +77,8 @@ data class TraceSample(
 
 /** The ranges a [TraceSample] is held to, and the bounds of the ring and the reader. */
 object TraceLimits {
+    const val MAX_PLAYBACK_SPEED = 16.0
+
     /** Year 2100, in epoch milliseconds. */
     const val MAX_TIME_MS = 4_102_444_800_000L
     const val MAX_INTERVAL_MS = 3_600_000L
@@ -169,6 +174,8 @@ object PlaybackTrace {
             .put("en", s.engine)
             // Only when there were any: the file is capped by size, and most readings have none.
             .apply { if (s.rebuffers > 0) put("rb", s.rebuffers) }
+            // "sp" is the line's speed; this is the playback's.
+            .apply { if (s.speed != 1.0) put("pr", s.speed) }
             .toString()
     }
 
@@ -316,6 +323,7 @@ object PlaybackTrace {
         memoryLevel = o.optInt("mm", 0),
         thermal = o.optInt("th", TraceSample.UNKNOWN),
         engine = o.optString("en", ""),
+        speed = o.optDouble("pr", 1.0),
     )
 }
 

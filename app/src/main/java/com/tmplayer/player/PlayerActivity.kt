@@ -2369,6 +2369,15 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     /** Automatic recoveries since playback was last healthy, and the one currently pending. */
     private var recoveryAttempts = 0
+
+    /** This video's tries after failing as a broken file. */
+    private val brokenSpot = com.tmplayer.data.BrokenSpot()
+
+    /** The speed the next dropped-frames report is judged at. */
+    private val dropSpeed = com.tmplayer.player.SpeedSinceReport()
+
+    /** This video's one try with a larger byte ceiling ([retryWithMoreRoom]). */
+    private val roomRetry = com.tmplayer.data.RoomRetry()
     private var recoveryJob: Job? = null
 
     /** The client generation and profile [resourceAgain] last asked Telegram for this video on: once per client (TMP-DZU6). */
@@ -5959,6 +5968,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // Media3 reports dropped frames fifty at a time: the decoder falling behind
         // the picture, which is this device struggling, not the download. The shell
         // offers the recommended settings once (CP68, DeviceFitHint).
+        override fun onPlaybackParametersChanged(
+            eventTime: AnalyticsListener.EventTime,
+            playbackParameters: androidx.media3.common.PlaybackParameters,
+        ) = dropSpeed.heard(playbackParameters.speed.toDouble())
+
         override fun onDroppedVideoFrames(
             eventTime: AnalyticsListener.EventTime,
             droppedFrames: Int,
@@ -5966,7 +5980,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         ) {
             watchDropped += droppedFrames
             com.tmplayer.data.PerfTag.count("dropped", droppedFrames.toLong())
-            if (droppedFrames >= STUTTER_FRAMES) com.tmplayer.data.DeviceFitHint.raise()
+            val speed = dropSpeed.take(player?.playbackParameters?.speed?.toDouble() ?: 1.0)
+            if (com.tmplayer.player.StutterVerdict.raisesHint(droppedFrames, elapsedMs, speed)) com.tmplayer.data.DeviceFitHint.raise()
         }
     }
 
@@ -6762,6 +6777,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         itemJob = Job(lifecycleScope.coroutineContext[Job])
         recoveryJob = null
         recoveryAttempts = 0
+        brokenSpot.reset()
+        roomRetry.reset()
         reSourcedGeneration = null
         reSourcedOwner = null
         starvedStops = 0
@@ -7205,6 +7222,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED ||
                     EngineFailures.isExtractorBug(error)) &&
                 isExpectedVideoItem(mediaMime, mediaFileName) &&
+                // UNSUPPORTED: no Media3 extractor knew the bytes, so the name is not to be believed.
+                (error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ||
+                    com.tmplayer.player.demux.FfmpegFormats.mayRead(mediaMime, mediaFileName)) &&
                 retryWithFfmpegExtractor(error.errorCodeName)
             ) return
             // The remedy ladder first (RL6): another decoder, the app's, the other engine, once each.
@@ -7215,7 +7235,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // Waited with nothing to play and no room to load more ([AheadFirstLoadControl]): the
             // file, not the line or the decoder, so "Can't play this" would send nobody anywhere.
             if (AheadFirstLoadControl.isStuckAtCeiling(error)) {
-                showError(L.playerErrorMemory, retryable = true)
+                if (!retryWithMoreRoom()) showError(L.playerErrorMemory, retryable = true)
                 return
             }
             // A file TDLib cannot size is a stale id, not a slow network: retrying the same id
@@ -7403,6 +7423,30 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     }
 
     /**
+     * One more try, at the same place, for a video that stuck at the byte ceiling, with a larger one
+     * ([com.tmplayer.data.MemoryBudget.playerBufferRetryCeiling]). False when it had that try or the
+     * device has no memory to spare: the sheet then.
+     */
+    private fun retryWithMoreRoom(): Boolean {
+        val exo = player ?: return false
+        val gate = loadGate ?: return false
+        val manager = getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+        val free = runCatching {
+            android.app.ActivityManager.MemoryInfo().also { info -> manager?.getMemoryInfo(info) }.availMem
+        }.getOrDefault(0L)
+        val buffered = (exo.bufferedPosition - exo.currentPosition).coerceAtLeast(0L)
+        Log.w(START_TAG, "Stuck at the ceiling: $buffered ms buffered, ${gate.heldBytes / (1024 * 1024)} MB held, ${free / (1024 * 1024)} MB free")
+        val possible = sideEngine == null && !castUp()
+        val ceiling = roomRetry.take(possible, gate.usualCeilingBytes, Runtime.getRuntime().maxMemory(), free) ?: return false
+        gate.raiseCeiling(ceiling)
+        showRebuffering()
+        // A player that failed keeps its place.
+        exo.prepare()
+        exo.playWhenReady = true
+        return true
+    }
+
+    /**
      * Puts a stream back on its feet after a recoverable failure, instead of ending the session.
      *
      * A streamed file fails in ways a local one does not: the connection drops for a moment, or a
@@ -7418,14 +7462,23 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // gets more tries, so only a failure that goes on is the error screen ([SeekWait]).
         val nowMs = SystemClock.elapsedRealtime()
         val read = readBytes.get()
-        if (SeekWait.mayRefill(recoveryRefills) && SeekWait.progressed(read, readAtLastRecovery)) {
+        // A broken file fails alike every time: its own small budget. A joined video still arriving is
+        // not judged, since a parse can fail at the seam of a piece that is not whole yet.
+        val broken = EngineFailures.isBrokenFile(error) && !castUp() && (joinedSource == null || joinedAllLocal)
+        val failedAtMs = exo.currentPosition.coerceAtLeast(0)
+        if (!broken && SeekWait.mayRefill(recoveryRefills) && SeekWait.progressed(read, readAtLastRecovery)) {
             recoveryAttempts = 0
             recoveryRefills++
         }
         readAtLastRecovery = read
-        if (recoveryAttempts >= SeekWait.attemptsAllowed(MAX_RECOVERY_ATTEMPTS, lastSeekAtMs, nowMs, firstFrameReady)) return false
+        val allowed = if (broken) {
+            brokenSpot.attempts(MAX_RECOVERY_ATTEMPTS, failedAtMs, firstFrameReady)
+        } else {
+            SeekWait.attemptsAllowed(MAX_RECOVERY_ATTEMPTS, lastSeekAtMs, nowMs, firstFrameReady)
+        }
+        if (recoveryAttempts >= allowed) return false
 
-        val resumeAt = exo.currentPosition.coerceAtLeast(0)
+        val resumeAt = failedAtMs
         recoveryJob?.cancel()
         recoveryJob = itemScope.launch {
             showRebuffering()
@@ -7440,6 +7493,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 }.first { it }
             } else {
                 val attempt = ++recoveryAttempts
+                if (broken) brokenSpot.tried(resumeAt)
                 delay(RECOVERY_BACKOFF_MS shl (attempt - 1).coerceAtMost(RECOVERY_BACKOFF_MAX_SHIFT))
             }
             val live = player ?: return@launch
@@ -13145,6 +13199,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 reloadTarget(chatId, messageId, fileId, fileSizeBytes, ::reloadPlan)
             }.getOrDefault(Reload.Plan.PlainRetry to fileId)
             failurePinned = false
+            brokenSpot.reset()
             showStatus(Reload.status(plan))
             if (plan == Reload.Plan.StartOver) {
                 val session = Td.awaitAuthorizedSession()
@@ -13220,6 +13275,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         failurePinned = false
         statusRetry?.visibility = View.GONE
         recoveryAttempts = 0
+        brokenSpot.reset()
         showStatus(L.playerTryingAgain)
         // The pieces were refused before any player was built: look them up again and carry on from there.
         joinedRetry?.let { waiting ->
@@ -13401,6 +13457,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         slowStartUp = false
         stalledMidPlay = false
         recoveryAttempts = 0
+        brokenSpot.reset()
         showStatus(L.playerTryingAgain)
         val exo = player
         if (exo == null) {
@@ -14079,8 +14136,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         private const val SEEK_MOTION_POLL_MS = 10L
         private const val SEEK_MOTION_GIVE_UP_MS = 5_000L
 
-        /** Dropped frames in one Media3 report that count as a stutter (it reports at fifty). */
-        private const val STUTTER_FRAMES = 30
 
         /** Enough for the back-seek a thumb makes when it missed a line of dialogue. */
         private const val BACK_BUFFER_MS = 10_000

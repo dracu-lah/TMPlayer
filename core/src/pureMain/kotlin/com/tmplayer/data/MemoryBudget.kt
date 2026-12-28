@@ -114,4 +114,39 @@ object MemoryBudget {
         targetBytes < PLAYER_BUFFER_MID -> minOf(targetBytes.toLong() * 3 / 2, maxOf(targetBytes.toLong(), maxHeapBytes / 5 * 3))
         else -> maxOf(targetBytes.toLong(), maxHeapBytes / 5 * 3)
     }
+
+    /**
+     * The ceiling for the one try after a video stuck at [usualCeiling]: twice that, never over
+     * three fifths of the heap ([maxHeapBytes]) nor a quarter of the RAM free now
+     * ([availRamBytes]). Null when that is not at least a quarter more, or a figure is unknown: then
+     * another try would fail the same way, and a device short of memory gets its app killed
+     * (TMP-8H4B).
+     */
+    fun playerBufferRetryCeiling(usualCeiling: Long, maxHeapBytes: Long, availRamBytes: Long): Long? {
+        if (usualCeiling <= 0 || maxHeapBytes <= 0 || availRamBytes <= 0) return null
+        val twice = if (usualCeiling > Long.MAX_VALUE / 2) Long.MAX_VALUE else usualCeiling * 2
+        val bigger = minOf(twice, maxHeapBytes / 5 * 3, availRamBytes / 4)
+        return bigger.takeIf { it - usualCeiling >= usualCeiling / 4 }
+    }
+}
+
+/** The one try with more room a video gets after it stuck at the byte ceiling. */
+class RoomRetry {
+    private var used = false
+
+    /**
+     * The larger ceiling for the try ([MemoryBudget.playerBufferRetryCeiling]), or null for the
+     * failure sheet: had already, not [possible] here (casting, another engine) or no memory.
+     */
+    fun take(possible: Boolean, usualCeiling: Long, maxHeapBytes: Long, availRamBytes: Long): Long? {
+        if (used || !possible) return null
+        val ceiling = MemoryBudget.playerBufferRetryCeiling(usualCeiling, maxHeapBytes, availRamBytes) ?: return null
+        used = true
+        return ceiling
+    }
+
+    /** Another video. */
+    fun reset() {
+        used = false
+    }
 }

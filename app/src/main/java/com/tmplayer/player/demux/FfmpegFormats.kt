@@ -25,6 +25,29 @@ object FfmpegFormats {
     /** The container MIME type of a track this reader made, `video/x-ffmpeg-container-<demuxer>`. */
     const val CONTAINER_PREFIX = "video/x-ffmpeg-container-"
 
+    /** The containers the FFmpeg reader opens: kDemuxers in ffdemux.h, held to it by a test. */
+    val DEMUXERS = setOf(
+        "asf", "rm", "ivr", "xwma", "dv", "nut", "mxf", "nsv", "wtv", "ape", "tta", "wv",
+        "aiff", "au", "caf", "voc", "w64", "ogg", "mpeg", "smjpeg", "vivo",
+    )
+
+    /** Containers Media3 reads and the FFmpeg reader does not, by file extension and by MIME type. */
+    private val MEDIA3_EXTENSIONS = setOf("mkv", "mka", "webm", "mp4", "m4v", "m4a", "mov", "3gp", "ts", "m2ts", "mts", "avi", "flv")
+    private val MEDIA3_MIME_TYPES = setOf(
+        "video/x-matroska", "video/webm", "video/mp4", "video/quicktime", "video/3gpp", "video/mp2t",
+        "video/x-msvideo", "video/avi", "video/x-flv",
+    )
+
+    /**
+     * Whether the FFmpeg reader may open a file Media3's own extractor failed on: false for one the
+     * name, or without an extension the MIME type, says is a container only Media3 reads.
+     */
+    fun mayRead(mimeType: String, fileName: String): Boolean {
+        val extension = fileName.trim().substringAfterLast('.', "").lowercase()
+        if (extension in DEMUXERS || extension in MEDIA3_EXTENSIONS) return extension in DEMUXERS
+        return mimeType.trim().lowercase() !in MEDIA3_MIME_TYPES
+    }
+
     fun sampleMimeType(stream: StreamInfo): String? {
         val video = stream.type == StreamInfo.TYPE_VIDEO
         if (!video && stream.type != StreamInfo.TYPE_AUDIO) return null
