@@ -4,8 +4,12 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -16,22 +20,25 @@ import org.junit.Test
 /** The launch snapshot's collector can be handed an emission read before a write that has since landed. */
 class WarmLaunchStaleSnapshotTest {
 
-    /** Holds back the empty first emission until [release], as a slow reader thread would. */
+    /**
+     * The first collector as DataStore leaves it when it read the file while a write was under way:
+     * handed the values from before, held until [release] as a slow reader thread would, and never
+     * the new ones. Later ones read the store as it is.
+     */
     private class LateFirstRead(private val real: DataStore<Preferences>) : DataStore<Preferences> by real {
         val holding = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
+        private val collectors = AtomicInteger()
 
         override val data: Flow<Preferences> = flow {
-            real.data.collect { prefs ->
-                if (prefs.asMap().isEmpty()) {
-                    holding.complete(Unit)
-                    release.await()
-                    // Its own read of the file, so not the instance the write started from.
-                    emit(prefs.toPreferences())
-                } else {
-                    emit(prefs)
-                }
+            if (collectors.getAndIncrement() == 0) {
+                val before = real.data.first()
+                holding.complete(Unit)
+                release.await()
+                emit(before.toPreferences())
+                awaitCancellation()
             }
+            emitAll(real.data)
         }
     }
 
