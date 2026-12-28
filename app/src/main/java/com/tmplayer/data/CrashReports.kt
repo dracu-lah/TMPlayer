@@ -235,6 +235,8 @@ object CrashReports {
         app = context.applicationContext
         // Read only when asked: a sign out and [logLines] need it in every build.
         answers = ExitAnswers(File(context.filesDir, "crash/exits.properties"))
+        // At every start, so an old record goes even if no log is ever built. Nothing to read without one.
+        sent(kept(File(context.filesDir, "crash/pending.json")))
         if (!available) return
         val startedAt = SystemClock.elapsedRealtime()
         val file = File(context.filesDir, "crash/pending.json")
@@ -293,9 +295,15 @@ object CrashReports {
     private fun loggable(): CrashRecord? {
         val waiting = file ?: return null
         CrashRecord.read(waiting)?.let { return it }
-        val sent = CrashRecord.read(kept(waiting)) ?: return null
-        if (System.currentTimeMillis() - sent.time <= CrashExits.KEPT_MILLIS) return sent
-        kept(waiting).delete()
+        return sent(kept(waiting))
+    }
+
+    /** The sent crash in [last], deleted here once it is older than [CrashExits.KEPT_MILLIS] or unreadable. */
+    private fun sent(last: File): CrashRecord? {
+        if (!last.isFile) return null
+        val record = CrashRecord.read(last)
+        if (record != null && System.currentTimeMillis() - record.time <= CrashExits.KEPT_MILLIS) return record
+        last.delete()
         return null
     }
 

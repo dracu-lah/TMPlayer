@@ -68,6 +68,20 @@ class LastCrashKeptTest {
     }
 
     @Test
+    fun `a start deletes a sent one after 14 days, with no log built`() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val last = File(context.filesDir, DiagnosticFiles.LAST_CRASH)
+        crash(age = day)
+        pending.copyTo(last, overwrite = true)
+        CrashReports.watch(context)
+        assertTrue(last.exists())
+        crash(age = 15 * day)
+        pending.copyTo(last, overwrite = true)
+        CrashReports.watch(context)
+        assertFalse(last.exists())
+    }
+
+    @Test
     fun `a newer crash still waiting is the one printed`() {
         crash(age = 2 * day)
         CrashReports.keepSent()
