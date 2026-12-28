@@ -117,6 +117,8 @@ fun main(args: Array<String>) {
     if (!SingleInstance.acquire(args.toList(), handedOver)) return
     // Only the first instance, so a second launch never rotates the log of the one running.
     DesktopLog.install(java.io.File(DesktopPaths.dataDir, "logs"))
+    // A crash in native code reaches no handler below: the next start copies where it was to the log.
+    Thread({ NativeCrashNote.report() }, "native-crash-note").apply { isDaemon = true }.start()
     // An uncaught exception is written down while crash reports are off, to be offered on the next
     // start; before StartupFailure, whose handler runs this one first (DesktopCrashReports).
     DesktopCrashReports.watch(java.io.File(DesktopPaths.dataDir, "crash"))
