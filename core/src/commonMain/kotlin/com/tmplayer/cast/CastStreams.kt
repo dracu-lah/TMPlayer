@@ -109,7 +109,7 @@ class CastStreams(
                 val slot = transcodes ?: throw IOException("Converting the picture is not available here")
                 // Made as it is sent, from the asked time: a seek is a new stream from there,
                 // and the slot stops the one before it.
-                val resource = CastResource.Stream(route.target.mime) { query, out ->
+                val resource = CastResource.Stream(route.target.mime, single = true) { query, out ->
                     val from = query["t"]?.toLongOrNull()?.coerceAtLeast(0) ?: 0L
                     try {
                         slot.run(TranscodeJob(source, probe, route, from, name), out)
