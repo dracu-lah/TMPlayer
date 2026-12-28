@@ -123,6 +123,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -306,7 +307,10 @@ fun DownloadsScreen(
     // What is arriving and what is behind it, which the finished-downloads record knows nothing
     // about until the file has landed. In the order the videos were asked for, which is the order
     // they will arrive in, so the list does not reshuffle itself as the figures move.
-    val activeMap by OfflineDownloads.active.collectAsStateWithLifecycle()
+    // The bytes tick every second while something downloads. The page reads only what moves a row
+    // or a heading ([steady]); the figures are read by the row that shows them ([LiveProgress]).
+    val live = OfflineDownloads.active.collectAsStateWithLifecycle()
+    val activeMap by remember(live) { derivedStateOf { live.value.mapValues { it.value.steady() } } }
     // Smart downloads (WP-84): what each show's last pass said, and whether one runs now.
     val keptReports by com.tmplayer.ui.browse.KeepNextDownloads.reports.collectAsStateWithLifecycle()
     val keptRunning by com.tmplayer.ui.browse.KeepNextDownloads.running.collectAsStateWithLifecycle()
@@ -441,11 +445,6 @@ fun DownloadsScreen(
     val lowStorageOn by settings.lowStorageMode.collectAsStateWithLifecycle(initialValue = true)
     // Free up space opened by "Not enough space" opens once, when the figures are in.
     var freeUpOpened by rememberSaveable { mutableStateOf(false) }
-    // The downloads that stopped part way or are still arriving, with what each holds here: the
-    // review's Unfinished group, where the ones still coming down are listed as kept.
-    val unfinished = remember(active) {
-        active.filter { it.downloadedBytes > 0 }
-    }
     // BG-1: Android holding the app back in the background is the one thing proven to stop a
     // download, and only the viewer can lift it. Read again on every return from Settings.
     var backgroundRestricted by remember { mutableStateOf(backgroundRestricted(context)) }
@@ -760,7 +759,13 @@ fun DownloadsScreen(
     // Free up space's review, from the same measurement the page draws: the groups in the order
     // the sheet lists them, each item keyed as its row is. A download still coming down, and a
     // file open in the player, are listed as kept rather than left out, so the figures add up.
-    val reviewSections = remember(rows, cachedRows, split, unfinished) {
+    // Worked out when the sheet or a clear reads it: the downloads' bytes go on ticking.
+    val reviewSections by remember(live) { derivedStateOf {
+        // The downloads that stopped part way or are still arriving, with what each holds here:
+        // the Unfinished group, where the ones still coming down are listed as kept.
+        val unfinished = live.value.values
+            .filter { it.fileId !in cancelling.pending && it.downloadedBytes > 0 }
+            .sortedBy { it.order }
         val coming = unfinished.map { it.fileId }.toSet()
         fun playing(fileId: Int) = if (com.tmplayer.data.WatchCache.isPlaying(fileId)) FreeUpReview.Lock.Playing else null
         val recent = com.tmplayer.data.StorageLedger.oncePerFile(cachedRows.filter { it.fileId !in coming }, { it.fileId }, { it.bytes })
@@ -797,7 +802,7 @@ fun DownloadsScreen(
                 items = kept.map { FreeUpReview.Item(it.key, it.title, it.bytes, playing(it.fileId)) },
             ),
         )
-    }
+    } }
 
     /**
      * Free up space: what the review has ticked, group by group, each through the one way this
@@ -1224,16 +1229,18 @@ fun DownloadsScreen(
                     },
                 )
             }
-            items(active, key = { "active_${it.fileId}" }) { progress ->
-                ActiveDownloadCard(
-                    progress = progress,
-                    place = queuePlaces[progress.fileId] ?: -1,
-                    onPause = { play(Haptic.Tap); OfflineDownloads.pause(context, progress.fileId) },
-                    onResume = { play(Haptic.Tap); OfflineDownloads.resume(context, progress.fileId) },
-                    // The row goes with the remote on it: on to the next one, as after a delete.
-                    onCancel = { cancelRow(progress) },
-                    onFreeUp = { freeingUp = true },
-                )
+            items(active, key = { "active_${it.fileId}" }) { steady ->
+                LiveProgress(live, steady) { progress ->
+                    ActiveDownloadCard(
+                        progress = progress,
+                        place = queuePlaces[progress.fileId] ?: -1,
+                        onPause = { play(Haptic.Tap); OfflineDownloads.pause(context, progress.fileId) },
+                        onResume = { play(Haptic.Tap); OfflineDownloads.resume(context, progress.fileId) },
+                        // The row goes with the remote on it: on to the next one, as after a delete.
+                        onCancel = { cancelRow(progress) },
+                        onFreeUp = { freeingUp = true },
+                    )
+                }
             }
             item(key = "storage") { storageCard() }
         }
@@ -1378,26 +1385,28 @@ fun DownloadsScreen(
                         )
                     }
                 }
-                items(active, key = { "active_${it.fileId}" }) { progress ->
-                    val key = "active_${progress.fileId}"
+                items(active, key = { "active_${it.fileId}" }) { steady ->
+                    val key = "active_${steady.fileId}"
                     focusTarget(key) {
                         Box(held(key)) {
-                            TvActiveRow(
-                                progress = progress,
-                                place = queuePlaces[progress.fileId] ?: -1,
-                                // OK tries a failed one again; anything else opens what can be done.
-                                onClick = {
-                                    if (progress.stage == OfflineDownloads.Stage.Failed &&
-                                        progress.failure != ContentProtection.NOT_SAVABLE &&
-                                        !com.tmplayer.data.isNoSpaceFailure(progress.failure)
-                                    ) {
-                                        OfflineDownloads.resume(context, progress.fileId)
-                                    } else {
-                                        menuKey = key
-                                    }
-                                },
-                                onHold = { menuKey = key },
-                            )
+                            LiveProgress(live, steady) { progress ->
+                                TvActiveRow(
+                                    progress = progress,
+                                    place = queuePlaces[progress.fileId] ?: -1,
+                                    // OK tries a failed one again; anything else opens what can be done.
+                                    onClick = {
+                                        if (progress.stage == OfflineDownloads.Stage.Failed &&
+                                            progress.failure != ContentProtection.NOT_SAVABLE &&
+                                            !com.tmplayer.data.isNoSpaceFailure(progress.failure)
+                                        ) {
+                                            OfflineDownloads.resume(context, progress.fileId)
+                                        } else {
+                                            menuKey = key
+                                        }
+                                    },
+                                    onHold = { menuKey = key },
+                                )
+                            }
                         }
                     }
                 }
@@ -1611,12 +1620,19 @@ fun DownloadsScreen(
                 }
             }
             val item = remember(key) { row?.record?.toMediaItem() ?: running!!.request.item() }
-            TvMenu(
-                title = com.tmplayer.ui.browse.rememberVideoName(item),
-                subtitle = if (running != null) tvActiveLine(running, queuePlaces[running.fileId] ?: -1) else row?.chatTitle?.ifBlank { null },
-                actions = actions,
-                onDismiss = { menuKey = null },
-            )
+            val menu: @Composable (String?) -> Unit = { subtitle ->
+                TvMenu(
+                    title = com.tmplayer.ui.browse.rememberVideoName(item),
+                    subtitle = subtitle,
+                    actions = actions,
+                    onDismiss = { menuKey = null },
+                )
+            }
+            if (running != null) {
+                LiveProgress(live, running) { menu(tvActiveLine(it, queuePlaces[it.fileId] ?: -1)) }
+            } else {
+                menu(row?.chatTitle?.ifBlank { null })
+            }
         }
         // Details: the whole name and what the card had no room for.
         detailsKey?.let { key ->
@@ -1905,6 +1921,31 @@ private fun TextAction(label: String, enabled: Boolean = true, onClick: () -> Un
     ) {
         Text(label)
     }
+}
+
+/** A download without the figures that tick, so the page hears only of what moves a row. */
+private fun OfflineDownloads.Progress.steady() = copy(
+    // Whether there is anything on the disk still counts: it says what a row offers.
+    downloadedBytes = downloadedBytes.coerceAtMost(1),
+    bytesPerSecond = 0,
+    sampledAtMs = 0,
+    rateSpanMs = 0,
+    movedBytes = 0,
+)
+
+/** [content] with [steady]'s figures as they stand now: the one part a byte step composes again. */
+@Composable
+private fun LiveProgress(
+    live: State<Map<Int, OfflineDownloads.Progress>>,
+    steady: OfflineDownloads.Progress,
+    content: @Composable (OfflineDownloads.Progress) -> Unit,
+) {
+    // Kept for the frame in which a row has left the queue and is still on screen.
+    val last = remember(steady) { arrayOf(steady) }
+    val now by remember(live, steady) {
+        derivedStateOf { live.value[steady.fileId]?.also { last[0] = it } ?: last[0] }
+    }
+    content(now)
 }
 
 /** What the top section is called, which depends on whether anything is actually moving. */
