@@ -55,7 +55,7 @@ object StutterVerdict {
     /** Above this speed dropped frames are asked for, not a struggle (TMP-787U at 2.5x). */
     const val NORMAL_SPEED_MAX = 1.01
 
-    /** The "this device struggles" hint: this many frames dropped within [HINT_WINDOW_MS]. */
+    /** The "this device struggles" hint: this many frames dropped within [HINT_WINDOW_MS], or a longer run at that rate. */
     const val HINT_FRAMES = 30
     const val HINT_WINDOW_MS = 10_000L
 
@@ -64,7 +64,8 @@ object StutterVerdict {
      * hint. Media3 reports at fifty frames however long they took (TMP-BAJF: 50 every 90 s).
      */
     fun raisesHint(dropped: Int, elapsedMs: Long, speed: Double): Boolean =
-        dropped >= HINT_FRAMES && elapsedMs in 0..HINT_WINDOW_MS && speed <= NORMAL_SPEED_MAX
+        dropped >= HINT_FRAMES && elapsedMs >= 0 && elapsedMs <= dropped * HINT_WINDOW_MS / HINT_FRAMES &&
+            speed <= NORMAL_SPEED_MAX
 
     /** Rates are taken over at least this long, so one short sample cannot make a storm of a blip. */
     const val MIN_WINDOW_MS = 10_000L
@@ -197,4 +198,19 @@ class DroppedFrameCounter {
         last = now
         return new
     }
+}
+
+/**
+ * The fastest speed since the last dropped-frames report: frames dropped while 2x was held are
+ * reported after the release, at normal speed.
+ */
+class SpeedSinceReport {
+    private var fastest = 1.0
+
+    fun heard(speed: Double) {
+        fastest = maxOf(fastest, speed)
+    }
+
+    /** The fastest of this window, and the next window starts at [current]. */
+    fun take(current: Double): Double = maxOf(fastest, current).also { fastest = current }
 }

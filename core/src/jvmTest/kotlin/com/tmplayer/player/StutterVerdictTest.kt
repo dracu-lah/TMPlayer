@@ -47,6 +47,18 @@ class StutterVerdictTest {
     }
 
     @Test
+    fun aSteadyRunAtTheRateRaisesTheHintAndAHoldAtTwiceTheSpeedDoesNot() {
+        // Four a second: fifty take 12.5 s.
+        assertTrue(StutterVerdict.raisesHint(50, 12_500, 1.0))
+        assertFalse(StutterVerdict.raisesHint(50, 20_000, 1.0))
+        val speed = SpeedSinceReport()
+        speed.heard(2.0)
+        speed.heard(1.0)
+        assertEquals(2.0, speed.take(1.0))
+        assertEquals(1.0, speed.take(1.0))
+    }
+
+    @Test
     fun aDecoderMadeAgainCountsFromNothingAndOldFilesReadAtNormalSpeed() {
         val counter = DroppedFrameCounter()
         counter.reset(40)

@@ -213,6 +213,17 @@ class MemoryBudgetTest {
     }
 
     @Test
+    fun `the try with more room is taken once a video, and not where it cannot help`() {
+        val retry = RoomRetry()
+        assertEquals(null, retry.take(false, 32 * mb, 256 * mb, 2048 * mb))
+        assertEquals(null, retry.take(true, 32 * mb, 256 * mb, 120 * mb))
+        assertEquals(64L * mb, retry.take(true, 32 * mb, 256 * mb, 2048 * mb))
+        assertEquals(null, retry.take(true, 32 * mb, 256 * mb, 2048 * mb))
+        retry.reset()
+        assertEquals(64L * mb, retry.take(true, 32 * mb, 256 * mb, 2048 * mb))
+    }
+
+    @Test
     fun `phones and big heaps ignore free RAM`() {
         assertEquals(MemoryBudget.PLAYER_BUFFER_MID, MemoryBudget.playerBufferBytes(false, 256, false, false, 8192 * mb))
         assertEquals(MemoryBudget.PLAYER_BUFFER_LARGE, MemoryBudget.playerBufferBytes(false, 512, false, true, 8192 * mb))

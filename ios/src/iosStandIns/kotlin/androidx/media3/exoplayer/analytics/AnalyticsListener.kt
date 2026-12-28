@@ -28,6 +28,8 @@ interface AnalyticsListener {
 
     fun onAudioInputFormatChanged(eventTime: EventTime, format: Format, decoderReuseEvaluation: DecoderReuseEvaluation?) {}
 
+    fun onPlaybackParametersChanged(eventTime: EventTime, playbackParameters: androidx.media3.common.PlaybackParameters) {}
+
     fun onDroppedVideoFrames(eventTime: EventTime, droppedFrames: Int, elapsedMs: Long) {}
 
     fun onVideoFrameProcessingOffset(eventTime: EventTime, totalProcessingOffsetUs: Long, frameCount: Int) {}

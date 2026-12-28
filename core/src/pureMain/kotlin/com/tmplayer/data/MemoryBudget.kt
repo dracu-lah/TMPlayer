@@ -129,3 +129,24 @@ object MemoryBudget {
         return bigger.takeIf { it - usualCeiling >= usualCeiling / 4 }
     }
 }
+
+/** The one try with more room a video gets after it stuck at the byte ceiling. */
+class RoomRetry {
+    private var used = false
+
+    /**
+     * The larger ceiling for the try ([MemoryBudget.playerBufferRetryCeiling]), or null for the
+     * failure sheet: had already, not [possible] here (casting, another engine) or no memory.
+     */
+    fun take(possible: Boolean, usualCeiling: Long, maxHeapBytes: Long, availRamBytes: Long): Long? {
+        if (used || !possible) return null
+        val ceiling = MemoryBudget.playerBufferRetryCeiling(usualCeiling, maxHeapBytes, availRamBytes) ?: return null
+        used = true
+        return ceiling
+    }
+
+    /** Another video. */
+    fun reset() {
+        used = false
+    }
+}

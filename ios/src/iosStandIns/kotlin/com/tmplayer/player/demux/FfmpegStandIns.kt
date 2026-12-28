@@ -15,6 +15,9 @@ object FfmpegFormats {
     /** The container MIME type of a track the FFmpeg reader made, `video/x-ffmpeg-container-<demuxer>`. */
     const val CONTAINER_PREFIX = "video/x-ffmpeg-container-"
 
+    /** No FFmpeg reader on iOS to reopen a failed file with. */
+    fun mayRead(mimeType: String, fileName: String): Boolean = false
+
     /** The demuxer a container MIME type of [CONTAINER_PREFIX] names, or null. */
     fun demuxerOf(containerMimeType: String?): String? =
         containerMimeType?.takeIf { it.startsWith(CONTAINER_PREFIX) }?.removePrefix(CONTAINER_PREFIX)

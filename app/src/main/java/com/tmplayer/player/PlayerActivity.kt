@@ -2370,11 +2370,14 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** Automatic recoveries since playback was last healthy, and the one currently pending. */
     private var recoveryAttempts = 0
 
-    /** Where this video last failed as a broken file and was tried again, or -1 ([SeekWait.brokenFileAttempts]). */
-    private var brokenFileAtMs = -1L
+    /** This video's tries after failing as a broken file. */
+    private val brokenSpot = com.tmplayer.data.BrokenSpot()
 
-    /** Whether this video already had its try with a larger byte ceiling ([retryWithMoreRoom]). */
-    private var roomRaised = false
+    /** The speed the next dropped-frames report is judged at. */
+    private val dropSpeed = com.tmplayer.player.SpeedSinceReport()
+
+    /** This video's one try with a larger byte ceiling ([retryWithMoreRoom]). */
+    private val roomRetry = com.tmplayer.data.RoomRetry()
     private var recoveryJob: Job? = null
 
     /** The client generation and profile [resourceAgain] last asked Telegram for this video on: once per client (TMP-DZU6). */
@@ -5965,6 +5968,11 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // Media3 reports dropped frames fifty at a time: the decoder falling behind
         // the picture, which is this device struggling, not the download. The shell
         // offers the recommended settings once (CP68, DeviceFitHint).
+        override fun onPlaybackParametersChanged(
+            eventTime: AnalyticsListener.EventTime,
+            playbackParameters: androidx.media3.common.PlaybackParameters,
+        ) = dropSpeed.heard(playbackParameters.speed.toDouble())
+
         override fun onDroppedVideoFrames(
             eventTime: AnalyticsListener.EventTime,
             droppedFrames: Int,
@@ -5972,7 +5980,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         ) {
             watchDropped += droppedFrames
             com.tmplayer.data.PerfTag.count("dropped", droppedFrames.toLong())
-            val speed = player?.playbackParameters?.speed?.toDouble() ?: 1.0
+            val speed = dropSpeed.take(player?.playbackParameters?.speed?.toDouble() ?: 1.0)
             if (com.tmplayer.player.StutterVerdict.raisesHint(droppedFrames, elapsedMs, speed)) com.tmplayer.data.DeviceFitHint.raise()
         }
     }
@@ -6769,8 +6777,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         itemJob = Job(lifecycleScope.coroutineContext[Job])
         recoveryJob = null
         recoveryAttempts = 0
-        brokenFileAtMs = -1L
-        roomRaised = false
+        brokenSpot.reset()
+        roomRetry.reset()
         reSourcedGeneration = null
         reSourcedOwner = null
         starvedStops = 0
@@ -7428,9 +7436,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }.getOrDefault(0L)
         val buffered = (exo.bufferedPosition - exo.currentPosition).coerceAtLeast(0L)
         Log.w(START_TAG, "Stuck at the ceiling: $buffered ms buffered, ${gate.heldBytes / (1024 * 1024)} MB held, ${free / (1024 * 1024)} MB free")
-        if (roomRaised || sideEngine != null || castUp()) return false
-        val ceiling = com.tmplayer.data.MemoryBudget.playerBufferRetryCeiling(gate.usualCeilingBytes, Runtime.getRuntime().maxMemory(), free) ?: return false
-        roomRaised = true
+        val possible = sideEngine == null && !castUp()
+        val ceiling = roomRetry.take(possible, gate.usualCeilingBytes, Runtime.getRuntime().maxMemory(), free) ?: return false
         gate.raiseCeiling(ceiling)
         showRebuffering()
         // A player that failed keeps its place.
@@ -7465,7 +7472,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         }
         readAtLastRecovery = read
         val allowed = if (broken) {
-            SeekWait.brokenFileAttempts(MAX_RECOVERY_ATTEMPTS, brokenFileAtMs, failedAtMs, firstFrameReady)
+            brokenSpot.attempts(MAX_RECOVERY_ATTEMPTS, failedAtMs, firstFrameReady)
         } else {
             SeekWait.attemptsAllowed(MAX_RECOVERY_ATTEMPTS, lastSeekAtMs, nowMs, firstFrameReady)
         }
@@ -7486,7 +7493,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 }.first { it }
             } else {
                 val attempt = ++recoveryAttempts
-                if (broken) brokenFileAtMs = resumeAt
+                if (broken) brokenSpot.tried(resumeAt)
                 delay(RECOVERY_BACKOFF_MS shl (attempt - 1).coerceAtMost(RECOVERY_BACKOFF_MAX_SHIFT))
             }
             val live = player ?: return@launch
@@ -13192,7 +13199,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 reloadTarget(chatId, messageId, fileId, fileSizeBytes, ::reloadPlan)
             }.getOrDefault(Reload.Plan.PlainRetry to fileId)
             failurePinned = false
-            brokenFileAtMs = -1L
+            brokenSpot.reset()
             showStatus(Reload.status(plan))
             if (plan == Reload.Plan.StartOver) {
                 val session = Td.awaitAuthorizedSession()
@@ -13268,7 +13275,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         failurePinned = false
         statusRetry?.visibility = View.GONE
         recoveryAttempts = 0
-        brokenFileAtMs = -1L
+        brokenSpot.reset()
         showStatus(L.playerTryingAgain)
         // The pieces were refused before any player was built: look them up again and carry on from there.
         joinedRetry?.let { waiting ->
@@ -13450,7 +13457,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         slowStartUp = false
         stalledMidPlay = false
         recoveryAttempts = 0
-        brokenFileAtMs = -1L
+        brokenSpot.reset()
         showStatus(L.playerTryingAgain)
         val exo = player
         if (exo == null) {

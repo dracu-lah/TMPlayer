@@ -52,6 +52,33 @@ class SeekWaitTest {
         assertEquals(1, SeekWait.brokenFileAttempts(4, lastAtMs = -1, placeMs = 0, pictureShown = false))
     }
 
+    @Test
+    fun `a rewind past a broken spot gets one try, and a video never more than eight`() {
+        assertEquals(1, SeekWait.brokenFileAttempts(4, lastAtMs = 3_000_000, placeMs = 600_000, pictureShown = true))
+        assertEquals(0, SeekWait.brokenFileAttempts(4, lastAtMs = 90_000, placeMs = 80_000, pictureShown = true))
+        val spot = BrokenSpot()
+        var tries = 0
+        // Failing at two places far apart, seeking between them for ever.
+        repeat(50) { turn ->
+            val place = if (turn % 2 == 0) 3_000_000L else 600_000L
+            if (spot.attempts(4, place, pictureShown = true) > 0) {
+                spot.tried(place)
+                tries++
+            }
+        }
+        assertEquals(SeekWait.MAX_BROKEN_TRIES, tries)
+        spot.reset()
+        assertEquals(1, spot.attempts(4, 600_000, pictureShown = true))
+    }
+
+    @Test
+    fun `the same broken spot is tried once, as the player asks it`() {
+        val spot = BrokenSpot()
+        assertEquals(1, spot.attempts(4, 90_000, pictureShown = true))
+        spot.tried(90_000)
+        assertEquals(0, spot.attempts(4, 90_000, pictureShown = true))
+    }
+
     private val seek = 100_000L
 
     @Test
