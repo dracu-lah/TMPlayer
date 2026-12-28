@@ -46,6 +46,9 @@
 //        Metascore } as OmdbApi.read takes them, or { Response: "False", Error } for an unknown title. Edge cache,
 //        then D1 (RESOLVE_DB, optional); 30 days found, 7 days unknown. 400 bad id; 503 no or refused key; 502
 //        OMDb down or garbled (never kept); 429 + Retry-After until 00:00 UTC once OMDb's day is spent.
+//   Who may ask: a request whose Origin is neither this server's nor web.tmplayer.org is a 403; none
+//   at all (the apps) passes. poster, search, extras, anime, skip and omdb count, per address, the
+//   calls no cache answers (*_LIMIT below); past that a 429, for omdb a 503, with Retry-After.
 //   GET /tmdb/img/<w92|w154|w185|w300|w342|w500|w780|w1280>/<file>.<jpg|png|webp>   (and .../al/<cover|banner|character>/... for AniList's)
 //        a picture's bytes from TMDB's image host, same origin so the page can keep them in the
 //        Cache API as it keeps thumbnails. Kept at the edge too (caches.default), so a picture asked
@@ -287,6 +290,39 @@ export const IMAGE_LIMIT = { capacity: 400, perSecond: 4 }
 export const META_LIMIT = { capacity: 200, perSecond: 2 }
 /** Batch-8 /tmdb/resolve requests per client address (60 batches = up to 480 items burst). */
 export const RESOLVE_LIMIT = { capacity: 60, perSecond: 1 }
+
+// The page's own routes. Only a call no cache answers is counted, so a household or a mobile network
+// behind one address reloading Home pays once for each title, and there is room for several people.
+/** A poster for every card of a large Home, several times over. */
+export const POSTER_LIMIT = { capacity: 600, perSecond: 2 }
+/** "Choose the right poster", opened by hand. */
+export const SEARCH_LIMIT = { capacity: 60, perSecond: 0.5 }
+/** A detail page each. */
+export const EXTRAS_LIMIT = { capacity: 300, perSecond: 1 }
+/** One anime's guide is up to [ANIME_CALLS] calls. */
+export const ANIME_LIMIT = { capacity: 60, perSecond: 0.2 }
+/** An anime episode played. */
+export const SKIP_LIMIT = { capacity: 120, perSecond: 0.5 }
+/** OMDb's day is the smallest allowance we hold. */
+export const OMDB_LIMIT = { capacity: 100, perSecond: 0.2 }
+
+/** The one site besides the server itself whose pages may ask. */
+const WEB_ORIGIN = 'https://web.tmplayer.org'
+
+/**
+ * Whether a page that is not ours is asking. The apps send no Origin (released ones cannot be
+ * changed), so none passes. A browser names our page as the server's own origin, on web.tmplayer.org,
+ * a preview, `pnpm dev` or a TV pointed at a computer. "null" passes only when the browser itself
+ * says the page is same origin. A caller outside a browser writes what it likes: the allowances are
+ * what hold it.
+ */
+function foreignPage(request: Request, url: URL): boolean {
+    const site = request.headers.get('sec-fetch-site')
+    if (site === 'cross-site') return true
+    const origin = request.headers.get('origin')
+    if (origin === null || origin === url.origin || origin === WEB_ORIGIN) return false
+    return !(origin === 'null' && site === 'same-origin')
+}
 
 /** Who is asking, for the allowance: Cloudflare's client address, an IPv6 one by its /64. */
 export function clientOf(request: Request): string {
@@ -695,6 +731,8 @@ export function createHandler(deps: Deps) {
         }
         if (!ask.anime && now() < pausedUntil) return unavailable('throttled', (pausedUntil - now()) / 1000)
         if (!ask.anime && refusedAt && now() - refusedAt < REFUSED_RETRY) return unavailable('refused', (REFUSED_RETRY - (now() - refusedAt)) / 1000)
+        const over = held(posterLimit, request)
+        if (over) return over
 
         const verifyFound = async (
             foundOutcome: Extract<Outcome, { kind: 'found' }>,
@@ -791,7 +829,7 @@ export function createHandler(deps: Deps) {
      * The titles a name could mean (OnlineMetadata.candidates): films and shows, each with the year
      * and without it, the kind the file looks like first so a throttle part way still leaves its titles.
      */
-    async function search(url: URL, env: Env): Promise<Response> {
+    async function search(request: Request, url: URL, env: Env): Promise<Response> {
         const ask = parse(url)
         if (!ask) return json({ error: 'bad request' }, 400)
         const key = env.TMDB_API_KEY?.trim()
@@ -808,6 +846,8 @@ export function createHandler(deps: Deps) {
         }
         if (now() < pausedUntil) return unavailable('throttled', (pausedUntil - now()) / 1000)
         if (refusedAt && now() - refusedAt < REFUSED_RETRY) return unavailable('refused', (REFUSED_RETRY - (now() - refusedAt)) / 1000)
+        const over = held(searchLimit, request)
+        if (over) return over
         const lists: { film: boolean; candidates: Candidate[] }[] = []
         let blocked: Outcome | null = null
         const years = question.year === null ? [null] : [question.year, null]
@@ -938,7 +978,7 @@ export function createHandler(deps: Deps) {
      * AniListApi.extras: genres, episode length, score, main characters with their voice, trailer,
      * plus TMDB's clearlogo bridged via cached `tmdbid` / `IdMapApi` when `TMDB_API_KEY` is present.
      */
-    async function aniDetails(url: URL, id: number, film: boolean, env: Env): Promise<Response> {
+    async function aniDetails(request: Request, url: URL, id: number, film: boolean, env: Env): Promise<Response> {
         const key = env.TMDB_API_KEY?.trim() || null
         const fanartConfigured = Boolean(env.FANART_API_KEY?.trim())
         const cacheKey = new Request(
@@ -951,6 +991,8 @@ export function createHandler(deps: Deps) {
             return new Response(kept.body, { status: kept.status, headers })
         }
         if (now() < aniPausedUntil) return unavailable('throttled', (aniPausedUntil - now()) / 1000)
+        const over = held(extrasLimit, request)
+        if (over) return over
         const reply = await aniRetrying(EXTRAS_QUERY, { id })
         if (reply.kind === 'throttled') return unavailable('throttled', reply.waitMs / 1000)
         if (reply.kind === 'failed' || reply.kind === 'refused') return unavailable('unavailable')
@@ -1092,7 +1134,7 @@ export function createHandler(deps: Deps) {
         return response
     }
 
-    async function details(url: URL, env: Env): Promise<Response> {
+    async function details(request: Request, url: URL, env: Env): Promise<Response> {
         const p = url.searchParams
         const kind = p.get('k')
         const num = (name: string, lo: number, hi: number) => {
@@ -1107,7 +1149,7 @@ export function createHandler(deps: Deps) {
         const region = (p.get('r') ?? 'US').toUpperCase()
         if ((kind !== 'film' && kind !== 'show') || id === null || Number.isNaN(id) || Number.isNaN(season) || Number.isNaN(episode) || !/^[A-Z]{2}$/.test(region)) return json({ error: 'bad request' }, 400)
         // A title AniList matched (the poster answer's `source`): its own page, bridged to TMDB for logos when a key is present.
-        if (p.get('a') === '1') return aniDetails(url, id, kind === 'film', env)
+        if (p.get('a') === '1') return aniDetails(request, url, id, kind === 'film', env)
         const key = env.TMDB_API_KEY?.trim()
         if (!key) return unavailable('no key', 300)
         const film = kind === 'film'
@@ -1121,6 +1163,8 @@ export function createHandler(deps: Deps) {
         }
         if (now() < pausedUntil) return unavailable('throttled', (pausedUntil - now()) / 1000)
         if (refusedAt && now() - refusedAt < REFUSED_RETRY) return unavailable('refused', (REFUSED_RETRY - (now() - refusedAt)) / 1000)
+        const over = held(extrasLimit, request)
+        if (over) return over
         // MetaApis.extras: the title's own page (TMDB defaults to en-US) with credits, videos, age ratings and unfiltered images appended.
         const append = film ? 'credits,videos,release_dates,images' : 'aggregate_credits,videos,content_ratings,external_ids,images,episode_groups'
         const reply = await retrying(key, `${film ? 'movie' : 'tv'}/${id}`, `include_video_language=en,null&append_to_response=${append}`)
@@ -1276,7 +1320,7 @@ export function createHandler(deps: Deps) {
      * (it wants a client id). The answer, an empty one too, is kept a day; a source that was throttled or down
      * makes it a 503 that is not kept, so "nobody timed this" is never remembered by mistake.
      */
-    async function skip(url: URL): Promise<Response> {
+    async function skip(request: Request, url: URL): Promise<Response> {
         const p = url.searchParams
         const num = (name: string, lo: number, hi: number) => {
             const raw = p.get(name)
@@ -1293,6 +1337,8 @@ export function createHandler(deps: Deps) {
             headers.set('X-Poster-Cache', 'hit')
             return new Response(hit.body, { status: hit.status, headers })
         }
+        const over = held(skipLimit, request)
+        if (over) return over
         const run = await animeRun(url.origin, id)
         if (run instanceof Response) return run
         let complete = true
@@ -1326,7 +1372,7 @@ export function createHandler(deps: Deps) {
     }
 
     /** One show's guide, as the apps' OnlineMetadata.buildGuide builds it, within this request's calls. */
-    async function anime(url: URL, env: Env): Promise<Response> {
+    async function anime(request: Request, url: URL, env: Env): Promise<Response> {
         const raw = url.searchParams.get('id')
         const id = raw !== null && /^\d{1,9}$/.test(raw) ? Number(raw) : NaN
         if (!Number.isInteger(id) || id < 1) return json({ error: 'bad request' }, 400)
@@ -1337,6 +1383,8 @@ export function createHandler(deps: Deps) {
             headers.set('X-Poster-Cache', 'hit')
             return new Response(kept.body, { status: kept.status, headers })
         }
+        const over = held(animeLimit, request)
+        if (over) return over
         const budget = { calls: 0, until: now() + ANIME_TIME_MS }
         /** Whether one more call may be made now: false once this request has made its share, and the guide is cut short. */
         const spend = () => {
@@ -1576,6 +1624,12 @@ export function createHandler(deps: Deps) {
     const imageLimit = new RouteLimit(IMAGE_LIMIT.capacity, IMAGE_LIMIT.perSecond)
     const rawLimit = new RouteLimit(RAW_LIMIT.capacity, RAW_LIMIT.perSecond)
     const resolveLimit = new RouteLimit(RESOLVE_LIMIT.capacity, RESOLVE_LIMIT.perSecond)
+    const posterLimit = new RouteLimit(POSTER_LIMIT.capacity, POSTER_LIMIT.perSecond)
+    const searchLimit = new RouteLimit(SEARCH_LIMIT.capacity, SEARCH_LIMIT.perSecond)
+    const extrasLimit = new RouteLimit(EXTRAS_LIMIT.capacity, EXTRAS_LIMIT.perSecond)
+    const animeLimit = new RouteLimit(ANIME_LIMIT.capacity, ANIME_LIMIT.perSecond)
+    const skipLimit = new RouteLimit(SKIP_LIMIT.capacity, SKIP_LIMIT.perSecond)
+    const omdbLimit = new RouteLimit(OMDB_LIMIT.capacity, OMDB_LIMIT.perSecond)
     let tvmazePausedUntil = 0
 
     async function verifyTvmazeShow(
@@ -1788,6 +1842,12 @@ export function createHandler(deps: Deps) {
     /** Above a client's allowance: a quiet 429 that says when to come back, which the apps wait out. */
     const tooMany = (waitS: number) => routeJson({ error: 'too many requests' }, 429, { 'Retry-After': String(waitS) })
 
+    /** The 429 for a caller past [limit], else null. */
+    const held = (limit: RouteLimit, request: Request): Response | null => {
+        const wait = limit.take(clientOf(request), now())
+        return wait > 0 ? tooMany(wait) : null
+    }
+
     async function image(request: Request, url: URL): Promise<Response> {
         const [, , , size, ...rest] = url.pathname.split('/')
         const file = '/' + rest.join('/')
@@ -1914,7 +1974,7 @@ export function createHandler(deps: Deps) {
     return async function handle(request: Request, env: Env): Promise<Response> {
         const url = new URL(request.url)
         // The key's quota is the apps' to spend: another site's page may not use this proxy.
-        if (request.headers.get('sec-fetch-site') === 'cross-site') return new Response('Forbidden', { status: 403 })
+        if (foreignPage(request, url)) return new Response('Forbidden', { status: 403, headers: { 'Cache-Control': 'no-store' } })
         // The apps' route has its own rules (GET only).
         if (url.pathname.startsWith('/tmdb/raw/3/')) return raw(request, url, env)
         // So are the apps' TVmaze and AniList calls (AniList's is a POST).
@@ -1923,8 +1983,8 @@ export function createHandler(deps: Deps) {
         if (url.pathname === '/tmdb/resolve') return resolver.route(request, url, env)
         if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, HEAD' } })
         if (url.pathname === '/tmdb/poster') return poster(request, url, env)
-        if (url.pathname === '/tmdb/search') return search(url, env)
-        if (url.pathname === '/tmdb/extras') return details(url, env)
+        if (url.pathname === '/tmdb/search') return search(request, url, env)
+        if (url.pathname === '/tmdb/extras') return details(request, url, env)
         if (url.pathname === '/tmdb/fanart') {
             return fanart.route(
                 request,
@@ -1935,9 +1995,9 @@ export function createHandler(deps: Deps) {
             )
         }
         if (url.pathname === '/tmdb/season') return seasonAnswer(request, url, env)
-        if (url.pathname === '/tmdb/anime') return anime(url, env)
-        if (url.pathname === '/tmdb/skip') return skip(url)
-        if (url.pathname.startsWith('/tmdb/omdb/')) return omdb(url, url.pathname.slice('/tmdb/omdb/'.length), env)
+        if (url.pathname === '/tmdb/anime') return anime(request, url, env)
+        if (url.pathname === '/tmdb/skip') return skip(request, url)
+        if (url.pathname.startsWith('/tmdb/omdb/')) return omdb(url, url.pathname.slice('/tmdb/omdb/'.length), env, () => omdbLimit.take(clientOf(request), now()))
         if (url.pathname.startsWith('/tmdb/img/')) return image(request, url)
         return new Response('Not found', { status: 404 })
     }
