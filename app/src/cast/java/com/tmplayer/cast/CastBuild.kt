@@ -179,7 +179,7 @@ private class GoogleCastSupport(private val context: Context) : CastSupport {
         override fun onSessionStarted(session: CastSession, sessionId: String) = attach(session)
 
         override fun onSessionStartFailed(session: CastSession, error: Int) {
-            Log.w(TAG, "Cast session failed to start: $error")
+            com.tmplayer.platform.Logger.w(TAG, "Cast session failed to start: $error")
             _session.value = CastSessionState.Failed(nameOf(session))
             connectingId = null
             releaseHeldDiscovery()
@@ -197,7 +197,7 @@ private class GoogleCastSupport(private val context: Context) : CastSupport {
             // after a suspension it never came back from ("Disconnecting due to heartbeat timeout").
             val dropped = error != CastStatusCodes.SUCCESS || suspended
             suspended = false
-            Log.i(TAG, "Cast session ended (error $error, ${if (dropped) "lost" else "stopped"})")
+            com.tmplayer.platform.Logger.i(TAG, "Cast session ended (error $error, ${if (dropped) "lost" else "stopped"})")
             _session.value = if (dropped) CastSessionState.Lost(nameOf(session)) else CastSessionState.Idle
         }
 
@@ -208,7 +208,7 @@ private class GoogleCastSupport(private val context: Context) : CastSupport {
         override fun onSessionResumeFailed(session: CastSession, error: Int) {
             detach()
             suspended = false
-            Log.i(TAG, "Cast session could not be resumed (error $error)")
+            com.tmplayer.platform.Logger.i(TAG, "Cast session could not be resumed (error $error)")
             _session.value = CastSessionState.Lost(nameOf(session))
         }
 
