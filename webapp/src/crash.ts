@@ -166,6 +166,8 @@ export function watchCrashes() {
     // What the page says (warnings and errors) is kept in a small ring in memory for Copy details; it is never sent.
     hookConsole()
     window.addEventListener('keydown', (ev) => cardKeys?.(ev), true)
+    // index.html's listener for a start that failed this early stands down: an error from here on gets the card.
+    if (window.tmBootError) window.removeEventListener('error', window.tmBootError)
     window.addEventListener('error', (ev) => {
         const message = ev.message ?? ''
         if (harmless(ev.error, message)) return

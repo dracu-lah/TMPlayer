@@ -17,6 +17,9 @@ The web player (web.tmplayer.org): SolidJS, pnpm, Vite. iPhone first, then deskt
   synced). Its words are core's `support.*` catalog keys (`strings.config.ts`); no new key.
 - `functions/` and `tmdb/` are bundled by the deploy job from a sparse checkout (`functions`, `tmdb`, `shared`): an import from any
   other folder must be added to that job in `.github/workflows/webapp.yml`.
+- The TV build must read on Chromium 68 (webOS 5): no build step lowers a regular expression, a wasm module or a
+  file from `public/`. After `vite build --mode tv`, `node tv/oldEngine.mjs dist-tv` (CI runs it). It reads syntax,
+  patterns and wasm globals, not missing APIs (those are `src/legacy.ts`).
 - A new e2e test that counts real time is tagged `@slow`. Screenshots go into `design/` only with
   `WRITE_SHOTS=1`.
 - Nightly set: `pnpm e2e:nightly` (`E2E_NIGHTLY=1`) adds the `@nightly` tests (the screen sweep, about 10

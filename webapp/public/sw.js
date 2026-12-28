@@ -7,7 +7,7 @@
 const VERSION = 'dev'
 const SHELL = []
 const MAX_ANSWER = 2 * 1024 * 1024
-const READ_TIMEOUT = 30_000
+const READ_TIMEOUT = 30000
 const CACHE = `tmplayer-shell-${VERSION}`
 
 // The web app this one replaced at the same address (web/, Kotlin and tdweb) left its own worker,
@@ -46,8 +46,8 @@ self.addEventListener('activate', (event) => {
 const saves = new Map()
 
 self.addEventListener('message', (event) => {
-    if (event.data?.type === 'SKIP_WAITING') self.skipWaiting()
-    if (event.data?.type === 'save-cancel' && typeof event.data.id === 'string') {
+    if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting()
+    if (event.data && event.data.type === 'save-cancel' && typeof event.data.id === 'string') {
         const run = saves.get(event.data.id)
         if (run) run.cancelled = true
     }

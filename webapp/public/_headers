@@ -17,7 +17,7 @@
   Cache-Control: public, max-age=0, must-revalidate
   X-Frame-Options: DENY
   Content-Security-Policy: frame-ancestors 'none'
-  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-LWp07iv1SOQ7Lp5Rfa/ke5XAmF6W5HJ2O53PBjo/6rY=' 'sha256-VfEStJ2bvZigx2n2j01Uem0hKH+PdE8/EW0F4kGDtvo=' 'sha256-aFkpNwQGZkWU3qcfRErgfMIHhlgbcSh48ltdsJFDzLc=' 'sha256-CioOUenERwhh06U5De21PSeFb2F/GbJtvWQXs/2CRyM='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: data:; font-src 'self' data:; connect-src 'self' blob: data: https: wss://*.web.telegram.org; frame-src 'self' https://www.youtube-nocookie.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-LWp07iv1SOQ7Lp5Rfa/ke5XAmF6W5HJ2O53PBjo/6rY=' 'sha256-VfEStJ2bvZigx2n2j01Uem0hKH+PdE8/EW0F4kGDtvo=' 'sha256-aFkpNwQGZkWU3qcfRErgfMIHhlgbcSh48ltdsJFDzLc=' 'sha256-XP9wWeH79FdRCTj62Wc0D0tmu9qQUsGPbDUSVHy18JM='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: data:; font-src 'self' data:; connect-src 'self' blob: data: https: wss://*.web.telegram.org; frame-src 'self' https://www.youtube-nocookie.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
 /assets/*
   ! Cache-Control
