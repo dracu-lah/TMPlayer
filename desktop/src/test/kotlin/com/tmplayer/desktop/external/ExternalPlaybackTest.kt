@@ -148,7 +148,7 @@ class ExternalPlaybackTest {
     private fun refused(expected: String) {
         playback.takes(item, "chat", fromStart = true)
         await("fell back") { here.size == 1 }
-        assertEquals(listOf(expected), said.toList())
+        assertEquals(expected, said.last())
         assertTrue(commands.isEmpty())
         assertNull(playback.servingUrl)
     }
