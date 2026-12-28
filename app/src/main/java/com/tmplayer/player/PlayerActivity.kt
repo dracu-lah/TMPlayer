@@ -2372,6 +2372,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
 
     /** Where this video last failed as a broken file and was tried again, or -1 ([SeekWait.brokenFileAttempts]). */
     private var brokenFileAtMs = -1L
+
+    /** Whether this video already had its try with a larger byte ceiling ([retryWithMoreRoom]). */
+    private var roomRaised = false
     private var recoveryJob: Job? = null
 
     /** The client generation and profile [resourceAgain] last asked Telegram for this video on: once per client (TMP-DZU6). */
@@ -6767,6 +6770,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         recoveryJob = null
         recoveryAttempts = 0
         brokenFileAtMs = -1L
+        roomRaised = false
         reSourcedGeneration = null
         reSourcedOwner = null
         starvedStops = 0
@@ -7223,7 +7227,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // Waited with nothing to play and no room to load more ([AheadFirstLoadControl]): the
             // file, not the line or the decoder, so "Can't play this" would send nobody anywhere.
             if (AheadFirstLoadControl.isStuckAtCeiling(error)) {
-                showError(L.playerErrorMemory, retryable = true)
+                if (!retryWithMoreRoom()) showError(L.playerErrorMemory, retryable = true)
                 return
             }
             // A file TDLib cannot size is a stale id, not a slow network: retrying the same id
@@ -7408,6 +7412,31 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val key = seriesKey
         val store = settings
         App.backgroundScope.launch { val _ = runCatchingCancellable { store.setTrackChoice(key, updated) }.logFailure("PlayerActivity", "setTrackChoice") }
+    }
+
+    /**
+     * One more try, at the same place, for a video that stuck at the byte ceiling, with a larger one
+     * ([com.tmplayer.data.MemoryBudget.playerBufferRetryCeiling]). False when it had that try or the
+     * device has no memory to spare: the sheet then.
+     */
+    private fun retryWithMoreRoom(): Boolean {
+        val exo = player ?: return false
+        val gate = loadGate ?: return false
+        val manager = getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+        val free = runCatching {
+            android.app.ActivityManager.MemoryInfo().also { info -> manager?.getMemoryInfo(info) }.availMem
+        }.getOrDefault(0L)
+        val buffered = (exo.bufferedPosition - exo.currentPosition).coerceAtLeast(0L)
+        Log.w(START_TAG, "Stuck at the ceiling: $buffered ms buffered, ${gate.heldBytes / (1024 * 1024)} MB held, ${free / (1024 * 1024)} MB free")
+        if (roomRaised || sideEngine != null || castUp()) return false
+        val ceiling = com.tmplayer.data.MemoryBudget.playerBufferRetryCeiling(gate.usualCeilingBytes, Runtime.getRuntime().maxMemory(), free) ?: return false
+        roomRaised = true
+        gate.raiseCeiling(ceiling)
+        showRebuffering()
+        // A player that failed keeps its place.
+        exo.prepare()
+        exo.playWhenReady = true
+        return true
     }
 
     /**

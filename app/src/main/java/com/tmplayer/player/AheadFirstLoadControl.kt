@@ -57,6 +57,23 @@ class AheadFirstLoadControl(
     @Volatile
     private var firstFrameRendered = false
 
+    /** A larger ceiling for this video only ([raiseCeiling]); 0 for none. */
+    @Volatile
+    private var raisedBytes = 0L
+
+    /** Bytes the allocator held when room was last looked at, for the log line of a stuck stop. */
+    @Volatile
+    var heldBytes = 0
+        private set
+
+    /** The ceiling a video starts with. */
+    val usualCeilingBytes: Long get() = ceilingBytes
+
+    /** More room for the video on screen, once it stuck at the ceiling. */
+    fun raiseCeiling(bytes: Long) {
+        raisedBytes = bytes
+    }
+
     /** What the next start after a stall waits for. */
     @Volatile
     private var targetUs = rebufferUs
@@ -108,6 +125,7 @@ class AheadFirstLoadControl(
         currentInitialPlaybackUs = initialPlaybackUs.coerceIn(0L, playbackUs)
         firstFrameRendered = false
         moreUs = 0L
+        raisedBytes = 0L
         targetUs = rebufferUs
         stalls.clear()
         stallGate.clear()
@@ -132,8 +150,11 @@ class AheadFirstLoadControl(
         return start
     }
 
-    private fun roomFor(playerId: PlayerId): Boolean =
-        delegate.getAllocator(playerId).totalBytesAllocated < ceilingBytes
+    private fun roomFor(playerId: PlayerId): Boolean {
+        val held = delegate.getAllocator(playerId).totalBytesAllocated
+        heldBytes = held
+        return held < maxOf(ceilingBytes, raisedBytes)
+    }
 
     override fun onPrepared(playerId: PlayerId) {
         firstFrameRendered = false
