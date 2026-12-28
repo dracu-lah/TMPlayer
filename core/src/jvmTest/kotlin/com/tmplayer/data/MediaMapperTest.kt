@@ -21,6 +21,16 @@ class MediaMapperTest {
     }
 
     @Test
+    fun `a file named Film gives way to its caption`() {
+        // A captioned post was listed as "Film" with a generated cover: the bare word names no video.
+        listOf("Film.mp4", "film.mkv", "FILM (2).mp4", "film_20241013.mp4").forEach {
+            assertEquals(it, "Night Train 2019", MediaMapper.displayTitle(it, "Night Train 2019", "Video"))
+        }
+        assertEquals("Film.mp4", MediaMapper.displayTitle("Film.mp4", "", "Video"))
+        assertEquals("Film.Socialisme.mkv", MediaMapper.displayTitle("Film.Socialisme.mkv", "A caption", "Video"))
+    }
+
+    @Test
     fun `subtitles archives and other junk are kept out of the grid`() {
         assertFalse(MediaMapper.looksLikeVideo("Harbour.Notes.2021.srt", "application/x-subrip"))
         assertFalse(MediaMapper.looksLikeVideo("pack.rar", "application/x-rar"))

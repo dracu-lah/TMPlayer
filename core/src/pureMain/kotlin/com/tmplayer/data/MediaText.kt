@@ -693,9 +693,9 @@ object MediaText {
     private val GENERIC_NAMES = listOf(
         // Camera rolls, Telegram's own saves and screen recorders: a prefix, then the date and time
         // ("Screen Recording 2024-03-05 at 12.14.50 PM", as macOS and iOS write it).
-        Regex("""(vid|img|mov|pxl|mvimg|video|movie|clip|file|document|telegram|tg|record|recording|screen[ _-]?record(ing)?|screenrecorder|wa)[ _-]*\d[\d _.:-]*([ _]at[ _]\d[\d _.:-]*( ?[ap]m)?)?(wa\d+)?([ _-]?\(\d+\))?"""),
+        Regex("""(vid|img|mov|pxl|mvimg|video|movie|film|clip|file|document|telegram|tg|record|recording|screen[ _-]?record(ing)?|screenrecorder|wa)[ _-]*\d[\d _.:-]*([ _]at[ _]\d[\d _.:-]*( ?[ap]m)?)?(wa\d+)?([ _-]?\(\d+\))?"""),
         // "video", "video (2)", "untitled".
-        Regex("""(video|vid|movie|clip|file|untitled|new video)([ _-]*\(?\d+\)?)?"""),
+        Regex("""(video|vid|movie|film|clip|file|untitled|new video)([ _-]*\(?\d+\)?)?"""),
         // A number and nothing else, or a date and time and nothing else.
         Regex("""[\d _.:-]+"""),
         // A hash or a UUID.
