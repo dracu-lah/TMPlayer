@@ -190,6 +190,9 @@ class StreamReplayTest {
     private class Converting(clock: () -> Long = { System.nanoTime() / 1_000_000 }) : AutoCloseable {
         val starts = java.util.concurrent.CopyOnWriteArrayList<Long>()
 
+        /** The start times of the conversions that are over, however they were ended. */
+        val ended = java.util.concurrent.CopyOnWriteArrayList<Long>()
+
         @Volatile var stops = 0
 
         private val slot = TranscodeSlot({
@@ -199,12 +202,16 @@ class StreamReplayTest {
                 override fun write(job: TranscodeJob, out: java.io.OutputStream, made: (Long) -> Unit) {
                     starts += job.startMs
                     val chunk = ByteArray(64 * 1024)
-                    while (!cancelled) {
-                        out.write(chunk)
-                        // A later start ends by itself, so a test can read it to its end.
-                        if (job.startMs == 1_000L) return
+                    try {
+                        while (!cancelled) {
+                            out.write(chunk)
+                            // A later start ends by itself, so a test can read it to its end.
+                            if (job.startMs == 1_000L) return
+                        }
+                        throw IOException("Cancelled")
+                    } finally {
+                        ended += job.startMs
                     }
-                    throw IOException("Cancelled")
                 }
 
                 override fun cancel() {
@@ -241,6 +248,24 @@ class StreamReplayTest {
             }
         }
 
+        /**
+         * Moves [now] past the silence limit until [range] is answered with a stream. The
+         * connection being played goes on filling its buffers for as long as a machine takes to,
+         * and every byte of that counts as not silent.
+         */
+        fun askAfterSilence(now: java.util.concurrent.atomic.AtomicLong, range: String? = null): Socket {
+            val end = System.nanoTime() + 30_000_000_000
+            while (true) {
+                now.addAndGet(31_000)
+                val s = ask(range)
+                val answer = status(s)
+                if (answer == "HTTP/1.1 200 OK") return s
+                s.close()
+                assertEquals("HTTP/1.1 503 Service Unavailable", answer)
+                assertTrue("still refused", System.nanoTime() < end)
+            }
+        }
+
         fun status(s: Socket): String {
             val line = StringBuilder()
             while (true) {
@@ -262,6 +287,7 @@ class StreamReplayTest {
                 }
                 tv.read(playing, 4L * 1024 * 1024)
                 assertEquals(listOf(0L), tv.starts.toList())
+                assertEquals(emptyList<Long>(), tv.ended.toList())
                 assertEquals(0, tv.stops)
             }
         }
@@ -271,8 +297,12 @@ class StreamReplayTest {
     fun `a new start time replaces the conversion`() {
         Converting().use { tv ->
             tv.play().use {
-                tv.ask(query = "t=1000").use { assertEquals("HTTP/1.1 200 OK", tv.status(it)) }
-                await { tv.stops > 0 }
+                tv.ask(query = "t=1000").use {
+                    assertEquals("HTTP/1.1 200 OK", tv.status(it))
+                    tv.read(it, 64L * 1024)
+                }
+                // Cancelled by the slot, or out of the window it wrote into first: either way over.
+                await { 0L in tv.ended }
                 assertEquals(listOf(0L, 1_000L), tv.starts.toList())
             }
         }
@@ -295,10 +325,7 @@ class StreamReplayTest {
         val now = java.util.concurrent.atomic.AtomicLong()
         Converting(now::get).use { tv ->
             tv.play().use {
-                // Let what the connection still holds drain into its buffers.
-                Thread.sleep(500)
-                now.addAndGet(31_000)
-                tv.ask().use { s -> assertEquals("HTTP/1.1 200 OK", tv.status(s)) }
+                tv.askAfterSilence(now).use { s -> tv.read(s, 64L * 1024) }
                 assertEquals(2, tv.starts.size)
             }
         }
@@ -309,9 +336,7 @@ class StreamReplayTest {
         val now = java.util.concurrent.atomic.AtomicLong()
         Converting(now::get).use { tv ->
             tv.play().use {
-                Thread.sleep(500)
-                now.addAndGet(31_000)
-                tv.ask("bytes=900000000-900000099").use { s -> assertEquals("HTTP/1.1 200 OK", tv.status(s)) }
+                tv.askAfterSilence(now, "bytes=900000000-900000099").use { s -> tv.read(s, 64L * 1024) }
                 assertEquals(2, tv.starts.size)
             }
         }
@@ -319,18 +344,20 @@ class StreamReplayTest {
 
     @Test
     fun `a refused read starts nothing once its stream is taken down or the server stopped`() {
-        val takeDown: List<Converting.() -> Unit> = listOf(
-            { server.unpublish(java.net.URI(url).path.substringAfterLast('/')) },
-            { server.stop() },
+        // What the waiting request hears: not found, or nothing at all from a stopped server.
+        val takeDown: List<Pair<String, Converting.() -> Unit>> = listOf(
+            "HTTP/1.1 404 Not Found" to { server.unpublish(java.net.URI(url).path.substringAfterLast('/')) },
+            "" to { server.stop() },
         )
-        for (end in takeDown) {
+        for ((answer, end) in takeDown) {
             Converting().use { tv ->
                 tv.play().use {
-                    tv.ask("bytes=0-99").use {
-                        // The refusal is waiting for the reader to go.
+                    tv.ask("bytes=0-99").use { probe ->
+                        await { tv.server.served.get() == 2 }
+                        // Nothing says a refusal has begun to wait; it takes far less than this.
                         Thread.sleep(300)
                         tv.end()
-                        Thread.sleep(500)
+                        assertEquals(answer, runCatching { tv.status(probe) }.getOrDefault(""))
                         assertEquals(listOf(0L), tv.starts.toList())
                     }
                 }
