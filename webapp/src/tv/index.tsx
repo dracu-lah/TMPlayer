@@ -16,6 +16,7 @@ import { locked, many, openPicker } from '../accounts'
 import { askSignOut } from '../screens/settings/SignOut'
 import { t } from '../i18n'
 import { HERO_ADVANCE_MS, reducedMotion } from '../ui/motion'
+import { fastOn } from '../ui/fastState'
 import { createDwell } from '../screens/heroDwell'
 import { onGlobal } from '../ui/globalInput'
 import { loadThumb } from '../screens/thumbs'
@@ -354,7 +355,7 @@ export function TvHero(props: { rows: HomeRow[] | undefined }) {
     }
     // What is left of the page's dwell: a pause keeps it, as the fill holds where it is.
     const dwell = createDwell(HERO_ADVANCE_MS)
-    const filling = () => (picks()?.length ?? 0) > 1 && !still && !resting()
+    const filling = () => (picks()?.length ?? 0) > 1 && !still && !fastOn() && !resting()
     const frozen = () => onDetails() || !seen() || !inSight()
     createEffect(() => {
         dwell.at(index())

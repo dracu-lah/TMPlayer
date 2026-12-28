@@ -12,6 +12,7 @@ import { blockBrowserMenu } from './ui/CardMenu'
 import { installModalHistory } from './ui/modalHistory'
 import { languageFailedToast, startLanguage } from './i18n'
 import { names } from './accounts'
+import { startFrameWatch } from './ui/frameWatch'
 import { usePicksDatabase } from './player/subpicks-db'
 import './styles.css'
 
@@ -27,6 +28,8 @@ if (location.hostname === 'localhost') void import('./survey')
 // index.html has said the browser is too old: nothing more starts.
 if (!document.documentElement.dataset.old) {
     step('script')
+    // Fast mode's measured half; a new release is measured again.
+    startFrameWatch(__APP_RELEASE__ || __APP_BUILD__)
     markEntry()
     // Before the router starts: its popstate listener must come after this one (WP-54).
     installModalHistory()

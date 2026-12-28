@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { effectsOf, motionMark, reducing, showEffectsCard } from './effects.ts'
+import { effectsOf, motionMark, reducing } from './effects.ts'
 
 test('older Reduce motion choices carry over, a press of On alone becomes Off', () => {
     assert.equal(effectsOf({ reduceMotion: 'on' }), 'off')
@@ -22,14 +22,6 @@ test('the switch Reduce animations: on for subtle and off, and it writes subtle 
     assert.equal(shown(undefined), false)
     assert.equal(reducing(true), 'subtle')
     assert.equal(reducing(false), 'full')
-})
-
-test('the card is for a weak device that has chosen nothing', () => {
-    const weak = { chosen: false, dismissed: false, memoryGb: 2, systemStill: false }
-    assert.equal(showEffectsCard(weak), true)
-    for (const change of [{ chosen: true }, { dismissed: true }, { systemStill: true }, { memoryGb: 4 }, { memoryGb: undefined }]) {
-        assert.equal(showEffectsCard({ ...weak, ...change }), false, JSON.stringify(change))
-    }
 })
 
 test('Subtle differs from Full on the page: its own mark, no scaling, no shimmer, short fades', () => {

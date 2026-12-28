@@ -1,4 +1,5 @@
 import { noMatchOf, pickOf, POSTERS, settings } from '../store'
+import { fastNow } from '../ui/fastState'
 import { isPick, withPick, type PickedAsk } from '../pick'
 import { touch } from '../cacheBounds'
 import type { PosterAsk } from '../rules'
@@ -913,6 +914,7 @@ function once<T>(key: string, store: Map<string, Promise<T>>, work: () => Promis
  */
 export function loadPoster(a: PosterAsk, size: PosterSize = 'w342', want: Want = {}): Promise<string | null> {
     if (!settings().posters) return Promise.resolve(null)
+    if (fastNow()) size = 'w185'
     const q = query(a)
     const key = `${size}:${q}`
     return once(key, known, async () => {
@@ -931,13 +933,13 @@ export function loadPoster(a: PosterAsk, size: PosterSize = 'w342', want: Want =
 export function peekPoster(a: PosterAsk | null | undefined, size?: PosterSize): string | null | undefined {
     if (!a) return undefined
     const q = query(a)
-    if (size) return resolvedPosters.get(`${size}:${q}`)
+    if (size) return resolvedPosters.get(`${fastNow() ? 'w185' : size}:${q}`)
     return resolvedPosters.get(`w342:${q}`) ?? resolvedPosters.get(`w185:${q}`)
 }
 
 /** The poster size for a card `width` CSS pixels wide: w185 unless the screen's pixels need more (2x at most). */
 export function posterSizeFor(width: number): PosterSize {
-    return width * Math.min(2, globalThis.devicePixelRatio || 1) <= 260 ? 'w185' : 'w342'
+    return fastNow() || width * Math.min(2, globalThis.devicePixelRatio || 1) <= 260 ? 'w185' : 'w342'
 }
 
 const wide = new Map<string, Promise<string | null>>()
@@ -946,6 +948,7 @@ const resolvedBackdrops = new Map<string, string | null>()
 /** An address for `a`'s wide picture (MetaInfo.backdropUrl) at `size`, or null when it has none. */
 export function loadBackdrop(a: PosterAsk, size: BackdropSize = 'w780', want: Want = {}): Promise<string | null> {
     if (!settings().posters) return Promise.resolve(null)
+    if (fastNow()) size = 'w300'
     const q = query(a)
     const key = `${size}:${q}`
     return once(key, wide, async () => {
@@ -963,7 +966,7 @@ export function loadBackdrop(a: PosterAsk, size: BackdropSize = 'w780', want: Wa
 /** Synchronous hit for a backdrop already resolved this session; undefined when not yet resolved. */
 export function peekBackdrop(a: PosterAsk | null | undefined, size: BackdropSize = 'w780'): string | null | undefined {
     if (!a) return undefined
-    return resolvedBackdrops.get(`${size}:${query(a)}`)
+    return resolvedBackdrops.get(`${fastNow() ? 'w300' : size}:${query(a)}`)
 }
 
 /**
@@ -987,7 +990,8 @@ const faces = new Map<string, Promise<string | null>>()
 
 /** An address for one file of TMDB's (a face in the cast row, an episode's still) at `size`, or null when it is gone. */
 export function loadFile(path: string, size: 'w185' | 'w780'): Promise<string | null> {
-    return once(`${size}${path}`, faces, async () => URL.createObjectURL(await picture(path, size)).toString())
+    const at = fastNow() && size === 'w780' ? 'w300' : size
+    return once(`${at}${path}`, faces, async () => URL.createObjectURL(await picture(path, at)).toString())
 }
 
 /** The detail page's extras for the title `found` the poster answer matched, with the episode's own words for a show's episode. */

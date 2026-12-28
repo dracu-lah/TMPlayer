@@ -26,6 +26,7 @@ import { cardMenu, rememberCard } from '../ui/CardMenu'
 import { placeSponsored, SponsoredCard } from './Sponsored'
 import type { SponsoredItem, Storyboard, Tile, VideoItem } from '../tg/types'
 import { TilePreview } from './TilePreview'
+import { fastOn } from '../ui/fastState'
 import type { PosterAsk } from '../rules'
 import { dot, factsLine } from '../ui/dot'
 import { fitFacts } from '../ui/fitFacts'
@@ -216,7 +217,7 @@ export function CardArt(props: { own?: { chatId: number; messageId: number; sens
                 <img class="card-poster" classList={{ cached: posterCached(), fitted: fitted() }} src={picture()!} alt="" decoding="async" width="300" height="450" />
             </Show>
             {/* Telegram's storyboard stepped through on a card pointed at or focused a moment (TP3), under the card's marks. */}
-            <TilePreview storyboard={blurred() ? null : props.storyboard} art={() => el} />
+            <TilePreview storyboard={blurred() || fastOn() ? null : props.storyboard} art={() => el} />
             <Show when={props.own}>{(own) => <SensitiveVeil item={own()} />}</Show>
             {/* The resolution pill (FormatBadge on a poster tile): 720p and up, only when known; text, not a control. */}
             <Show when={props.tile && !props.bare}>

@@ -1,6 +1,7 @@
 // The page's settings (the apps' SettingsStore, on the web): the signal every screen reads, the
 // theme and look put on the page, and the write that keeps a change.
 import { effectsOf, motionMark } from '../ui/effects'
+import { applyFast } from '../ui/fastState'
 import { createSignal } from 'solid-js'
 import type { Sort } from '../tg/types'
 import { DEFAULT_THEME, resolveInitialTheme, type StoredTheme } from '../ui/stored'
@@ -150,6 +151,7 @@ export function applyLook(s: { effects?: Settings['effects']; reduceMotion?: Set
     // Card shape: the stylesheet and the grid's row height read it (`html[data-cards="landscape"]`).
     if (s.cardsLandscape) root.dataset.cards = 'landscape'
     else delete root.dataset.cards
+    applyFast(s)
     const mark = motionMark(effectsOf(s))
     if (mark) root.dataset.motion = mark
     else delete root.dataset.motion
