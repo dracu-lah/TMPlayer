@@ -816,7 +816,8 @@ class PlayerMouseTest {
         onNodeWithText("End of this video").performClick()
         waitForIdle()
         engine.end()
-        waitForIdle()
+        // The end writes to the store before it asks, which idle does not wait for (Windows on CI).
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Keep watching").fetchSemanticsNodes().isNotEmpty() }
         assertEquals(1, engine.count("stop"))
         onNodeWithText("Keep watching").performClick()
         waitForIdle()
