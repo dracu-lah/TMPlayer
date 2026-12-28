@@ -104,7 +104,13 @@ fun MediaArt(
     val miniSource = remember { MiniSource() }
     LaunchedEffect(miniThumbnail, promo) {
         val bytes = miniThumbnail
-        if (bytes == null || bytes.isEmpty() || promo) {
+        if (bytes == null || bytes.isEmpty()) {
+            // A reused slot (another chat, another account) must not keep the last one's preview.
+            miniSource.bytes = null
+            mini = NoMini
+            return@LaunchedEffect
+        }
+        if (promo) {
             if (mini == null) mini = NoMini
             return@LaunchedEffect
         }
