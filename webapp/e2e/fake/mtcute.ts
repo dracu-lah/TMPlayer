@@ -7,6 +7,8 @@
 // `huge` (a very large account for e2e/scale.spec.ts, described below the dialogs),
 // `forums` (three forum chats with topics, for e2e/search-topics.spec.ts, described below the dialogs),
 // `strictsearch` (a chat's own search keeps only the videos whose file name has the words, so a search in the added chats can find nothing: e2e/empty-states.spec.ts),
+// `tagged` (/chat/-1013, in no list: videos found by their captions and by the captions of album pictures, for e2e/search-captions.spec.ts;
+// `taggedslow` answers a search for `lanterns` after 2.5 s),
 // `versions` (episode 1 of Test Shows in 1080p and 720p, for e2e/episode-versions.spec.ts),
 // `hinted` (Test Shows is named for a language: "Test Shows Malayalam", for the chat language hints of e2e/posters.spec.ts).
 // Read live, so a test can change them while the page runs (the cookie is read again): `stall` (a
@@ -417,6 +419,27 @@ if (flags.has('forums')) {
     dialogs.splice(6, 0, hub, club, outside)
 }
 /** Telegram's own matching of a topic's name: lower case, no accents, the words inside it. */
+// `tagged`: a chat of its own (/chat/-1013, in no list) whose videos are found by caption only, never by file name: one
+// with the tag on a line of its own, eight albums whose picture alone says it, one with another tag and one with none.
+const tagged = peer(-1013, 'Caption Room', 'chat')
+if (flags.has('tagged')) {
+    let size = 100_000_000
+    const video = (name: string, text = '') => Object.assign(msg(tagged, `${name} clip.mp4`, { video: true, size: (size += 7_000_000) }), { text })
+    const thumb = { uniqueFileId: 'tagged-photo', url: THUMB }
+    const albums = ['Amber', 'Birch', 'Cedar', 'Dune', 'Ember', 'Fern', 'Grove', 'Heron'].flatMap((name, i) => {
+        const groupedId = String(9000 + i)
+        const photo = Object.assign(msg(tagged, `${name}.jpg`), {
+            text: `${name} set\n#lanterns`,
+            media: { type: 'photo', thumbnails: [thumb], getThumbnail: () => thumb },
+        })
+        return [photo, video(name)].map((m) => Object.assign(m, { groupedId }))
+    })
+    messages.set(tagged.id, [video('Harbour', 'An evening at the harbour\n#lanterns'), ...albums, video('Meadow', 'Down the meadow\n#rivers'), video('Plain')])
+}
+
+/** A message's kind, as Telegram's search filters part them. */
+const filterOf = (m: Msg) => ((m.media.type as string) === 'photo' ? 'inputMessagesFilterPhotos' : m.isVideo ? 'inputMessagesFilterVideo' : 'inputMessagesFilterDocument')
+
 const fold = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 /** The picker's counts asked so far (the `countflood` case refuses after twenty). */
 let countsAsked = 0
@@ -667,10 +690,11 @@ export class TelegramClient {
             return Object.assign(places.slice(from, from + p.limit).map((k) => hugeMsg(chat, k)), { total: places.length, next })
         }
         // `strictsearch`: a chat's own search keeps only the videos whose file name has the words (as Telegram's does), so a search can find nothing in the added chats.
-        const words = flags.has('strictsearch') ? (p.query ?? '').toLowerCase() : ''
+        // Caption Room (`tagged`) is searched by its captions as well, as Telegram searches.
+        const words = flags.has('strictsearch') || p.chatId === tagged.id ? (p.query ?? '').toLowerCase() : ''
+        if (flags.has('taggedslow') && words.includes('lanterns')) await delay(2500)
         const all = (messages.get(p.chatId) ?? [])
-            // The fake posts no photos, so the photo search finds nothing (as Telegram's would), not the chat's files again.
-            .filter((m) => p.filter!._ !== 'inputMessagesFilterPhotos' && m.isVideo === wantVideo && (!p.threadId || m.topic === p.threadId) && (!words || m.media.fileName.toLowerCase().includes(words)))
+            .filter((m) => filterOf(m) === p.filter!._ && (!p.threadId || m.topic === p.threadId) && (!words || `${m.media.fileName ?? ''} ${m.text}`.toLowerCase().includes(words)))
             .sort((a, b) => b.id - a.id)
         const from = p.offset ?? 0
         const page = Object.assign(all.slice(from, from + p.limit), { total: all.length, next: from + p.limit < all.length ? from + p.limit : undefined })
@@ -700,7 +724,14 @@ export class TelegramClient {
         }
         return Object.assign(page, { next })
     }
-    async getHistory(_: 'self', p?: { limit?: number }) {
+    async getHistory(chat: 'self' | number, p?: { limit?: number; offset?: { id: number }; addOffset?: number }) {
+        // Caption Room's album windows: newest first, from `addOffset` places off the first message older than the offset.
+        if (chat === tagged.id && p?.offset) {
+            const all = [...messages.get(tagged.id)!].sort((a, b) => b.id - a.id)
+            const older = all.findIndex((m) => m.id < p.offset!.id)
+            const from = Math.max(0, (older < 0 ? all.length : older) + (p.addOffset ?? 0))
+            return all.slice(from, from + (p.limit ?? 100))
+        }
         return (await cloud.all(me)).slice(0, p?.limit ?? 100)
     }
     async editMessage(p: { chatId: 'self'; message: number; text?: string; media: { file: Uint8Array; fileName: string } }) {
