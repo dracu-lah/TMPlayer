@@ -38,6 +38,7 @@ internal class StreamReplay(
     private var reached = 0L
     private var readers = 0
     private var leftAt = clock()
+    private var tookAt = clock()
     private var done = false
     private var stopped = false
 
@@ -81,6 +82,9 @@ internal class StreamReplay(
     /** A request is being answered out of it now. */
     val inUse: Boolean get() = lock.withLock { readers > 0 }
 
+    /** How long since a reader last took anything. */
+    val silentMs: Long get() = lock.withLock { clock() - tookAt }
+
     fun attach() = lock.withLock { readers++; Unit }
 
     fun detach() = lock.withLock {
@@ -118,6 +122,7 @@ internal class StreamReplay(
 
     /** A reader has sent everything before [position]; the producer may go on. */
     fun took(position: Long) = lock.withLock {
+        tookAt = clock()
         if (position > reached) {
             reached = position
             changed.signalAll()

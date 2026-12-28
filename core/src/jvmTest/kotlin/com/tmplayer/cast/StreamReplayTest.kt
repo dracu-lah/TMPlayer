@@ -186,4 +186,123 @@ class StreamReplayTest {
         }
     }
 
+    /** A transcode over DLNA, as the app publishes it: one conversion at a time, out of a fake that never ends. */
+    private class Converting(clock: () -> Long = { System.nanoTime() / 1_000_000 }) : AutoCloseable {
+        val starts = java.util.concurrent.CopyOnWriteArrayList<Long>()
+
+        @Volatile var stops = 0
+
+        private val slot = TranscodeSlot({
+            object : Transcoder {
+                @Volatile private var cancelled = false
+
+                override fun write(job: TranscodeJob, out: java.io.OutputStream, made: (Long) -> Unit) {
+                    starts += job.startMs
+                    val chunk = ByteArray(64 * 1024)
+                    while (!cancelled) {
+                        out.write(chunk)
+                        // A later start ends by itself, so a test can read it to its end.
+                        if (job.startMs == 1_000L) return
+                    }
+                    throw IOException("Cancelled")
+                }
+
+                override fun cancel() {
+                    cancelled = true
+                    stops++
+                }
+            }
+        })
+        val server = CastServer(InetAddress.getLoopbackAddress(), allowed = { true }, clock = clock).apply { start() }
+        private val probe = MediaProbe(Container.Mp4, 10_000, VideoTrack(1, Codecs.HEVC, 1920, 1080), listOf(AudioTrack(2, Codecs.AAC)))
+        private val route = CastRoute.Transcode(0, TranscodeReason.VideoCodec, TranscodeTarget(false, 1280, 720, 4000, 30, TranscodeAudio.Aac, 192, 2))
+        val url = CastStreams(server, recovery = null, serving = { DlnaServing("DLNA.ORG_OP=00") }, transcodes = slot)
+            .publish(BytesCastSource(ByteArray(16)), probe, route, 0, "video.mkv").url
+
+        fun ask(range: String? = null, query: String = "t=0"): Socket {
+            val s = Socket(InetAddress.getLoopbackAddress(), server.boundPort)
+            s.soTimeout = 10_000
+            val path = java.net.URI(url).path
+            val extra = range?.let { "Range: $it\r\n" }.orEmpty()
+            s.getOutputStream().write("GET $path?$query HTTP/1.1\r\nConnection: close\r\n$extra\r\n".toByteArray())
+            return s
+        }
+
+        /** Reads past the window, so byte 0 is gone. */
+        fun play(): Socket = ask().also { read(it, 10L * 1024 * 1024) }
+
+        fun read(s: Socket, count: Long) {
+            val buffer = ByteArray(64 * 1024)
+            var got = 0L
+            while (got < count) {
+                val n = s.getInputStream().read(buffer)
+                assertTrue("cut after $got", n > 0)
+                got += n
+            }
+        }
+
+        fun status(s: Socket): String {
+            val line = StringBuilder()
+            while (true) {
+                val c = s.getInputStream().read()
+                if (c < 0 || c == '\n'.code) return line.toString().trim()
+                line.append(c.toChar())
+            }
+        }
+
+        override fun close() = server.stop()
+    }
+
+    @Test
+    fun `a second read does not cancel the conversion being played`() {
+        Converting().use { tv ->
+            tv.play().use { playing ->
+                for (range in listOf("bytes=0-99", "bytes=0-", null, "bytes=900000000-")) {
+                    tv.ask(range).use { assertEquals(range, "HTTP/1.1 503 Service Unavailable", tv.status(it)) }
+                }
+                tv.read(playing, 4L * 1024 * 1024)
+                assertEquals(listOf(0L), tv.starts.toList())
+                assertEquals(0, tv.stops)
+            }
+        }
+    }
+
+    @Test
+    fun `a new start time replaces the conversion`() {
+        Converting().use { tv ->
+            tv.play().use {
+                tv.ask(query = "t=1000").use { assertEquals("HTTP/1.1 200 OK", tv.status(it)) }
+                await { tv.stops > 0 }
+                assertEquals(listOf(0L, 1_000L), tv.starts.toList())
+            }
+        }
+    }
+
+    @Test
+    fun `a TV that dropped its connection gets a stream again`() {
+        Converting().use { tv ->
+            tv.play().close()
+            tv.ask().use {
+                assertEquals("HTTP/1.1 200 OK", tv.status(it))
+                tv.read(it, 1L * 1024 * 1024)
+            }
+            assertEquals(2, tv.starts.size)
+        }
+    }
+
+    @Test
+    fun `a TV that went silent without closing gets a stream when it comes back`() {
+        val now = java.util.concurrent.atomic.AtomicLong()
+        Converting(now::get).use { tv ->
+            tv.play().use {
+                // Let what the connection still holds drain into its buffers.
+                Thread.sleep(500)
+                now.addAndGet(31_000)
+                tv.ask("bytes=0-99").use { s -> assertEquals("HTTP/1.1 503 Service Unavailable", tv.status(s)) }
+                tv.ask().use { s -> assertEquals("HTTP/1.1 200 OK", tv.status(s)) }
+                assertEquals(2, tv.starts.size)
+            }
+        }
+    }
+
 }

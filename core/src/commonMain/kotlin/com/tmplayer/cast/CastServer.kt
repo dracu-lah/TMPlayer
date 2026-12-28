@@ -397,6 +397,12 @@ class CastServer(
      * holds joins the producer that is running: from byte N it gets a 206 with what is made so far
      * and no total, so the renderer asks for the rest itself. Anything else starts the stream again
      * from its beginning, with a 200, whatever range was asked.
+     *
+     * A [CastResource.Stream.single] one that is being read is not started again for the same
+     * query (a TV probing it, or reading its header once more): that request gets a 503, the
+     * answer that says "not now" without saying anything about the video's length. A reader that
+     * has taken nothing for [SILENT_MS] no longer holds it against a request to the end: a TV
+     * that vanished without closing its connection gets its stream when it is back.
      */
     private fun serveReplay(
         socket: Socket,
@@ -413,10 +419,15 @@ class CastServer(
         var start = from
         // A stream of this request's own, stored for nobody else and stopped with it.
         var own = false
-        val replay = synchronized(replays) {
+        // Null: the only conversion there may be is being read, and this request cannot join it.
+        fun join(): StreamReplay? = synchronized(replays) {
             val present = replays[name]?.takeIf { it.query == request.query }
             val running = present?.takeIf { it.canServe(from) }
-            if (running != null) {
+            val held = resource.single && running == null && present != null && present.inUse && !present.ended &&
+                !(to == null && present.silentMs >= SILENT_MS)
+            if (held) {
+                null
+            } else if (running != null) {
                 running.attach()
                 running
             } else {
@@ -427,7 +438,7 @@ class CastServer(
                 }
                 StreamReplay(request.query, clock).also { made ->
                     // The one being read (the video playing, while the TV reads its header again) is left alone.
-                    if (present?.inUse == true) own = true else replays.put(name, made)?.stop()
+                    if (present?.inUse == true && (!resource.single || present.ended)) own = true else replays.put(name, made)?.stop()
                     made.attach()
                     made.start({ resource.write(request.query, it) }, { e ->
                         Logger.w(TAG, "The stream broke: ${e.message}")
@@ -435,6 +446,17 @@ class CastServer(
                     })
                 }
             }
+        }
+        // A TV that hung up and came straight back: its old answer is given a moment to notice.
+        val deadline = System.nanoTime() + GONE_WAIT_MS * 1_000_000
+        var joined = join()
+        while (joined == null && running && System.nanoTime() < deadline) {
+            Thread.sleep(GONE_POLL_MS)
+            joined = join()
+        }
+        val replay = joined ?: run {
+            writeHead(out, 503, "Service Unavailable", mapOf("Retry-After" to "1") + extra, 0)
+            return true
         }
         try {
             track(name, socket)
@@ -608,6 +630,13 @@ class CastServer(
         /** Reads of one resource at once, beyond which the one idle longest is closed. */
         const val MAX_STREAMS = 3
         private const val BUSY_MS = 2_000L
+
+        /** A reader of a single stream that took nothing for this long may have vanished. */
+        const val SILENT_MS = 30_000L
+
+        /** How long a refusal waits for a reader that is on its way out. */
+        const val GONE_WAIT_MS = 2_000L
+        const val GONE_POLL_MS = 100L
         private const val RECOVERED_BYTES = 2L * 1024 * 1024
 
         private val OPEN_RANGE = Regex("""bytes=([0-9]{1,18})-([0-9]{0,18})""")
@@ -656,8 +685,14 @@ sealed interface CastResource {
     /**
      * Bytes made while they are sent, with no length: [write] gets the request's query (the start
      * of a seek, for the remuxer) and writes the body until it is done or the receiver hangs up.
+     * A [single] one cannot be made twice at once (a transcode: starting another ends the first),
+     * so while it is being read a DLNA request its window cannot answer is refused.
      */
-    class Stream(val mime: String, val write: (query: Map<String, String>, out: OutputStream) -> Unit) : CastResource
+    class Stream(
+        val mime: String,
+        val single: Boolean = false,
+        val write: (query: Map<String, String>, out: OutputStream) -> Unit,
+    ) : CastResource
 
     /**
      * Bytes made when they are asked for, whose length is not known before (an HLS segment): sent
