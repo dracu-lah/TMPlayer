@@ -146,7 +146,8 @@ fun main(argv: Array<String>) {
             title = "TMPlayer player (dev): ${file.name}",
             onPreviewKeyEvent = PlayerKeyRoute::onWindowKey,
         ) {
-            // The same ways in as the app's window takes (see Main.kt).
+            // The same draw lock and ways in as the app's window takes (see Main.kt).
+            LaunchedEffect(Unit) { com.tmplayer.desktop.os.SkiaDrawGuard.follow(window) }
             androidx.compose.runtime.DisposableEffect(window) {
                 val undo = com.tmplayer.desktop.os.WindowKeyFocus.install(window)
                 PlayerKeyRoute.textInput = { com.tmplayer.desktop.os.WindowKeyFocus.textInputActive(window) }
@@ -284,6 +285,7 @@ private fun runMatrix(table: File, dir: File, settings: String?): Int {
             state = rememberWindowState(size = DpSize(800.dp, 500.dp)),
             title = "TMPlayer playback matrix",
         ) {
+            LaunchedEffect(Unit) { com.tmplayer.desktop.os.SkiaDrawGuard.follow(window) }
             val row = rows.getOrNull(index)
             if (row == null) {
                 LaunchedEffect(Unit) { exitApplication() }

@@ -77,3 +77,8 @@
 -keep class org.jetbrains.skiko.SkiaLayer { *** getRedrawer$skiko(); }
 -keep class org.jetbrains.skiko.redrawer.LinuxOpenGLRedrawer { *** frameLimiter; *** frameLimit; }
 -keep class org.jetbrains.skiko.FrameLimiter { *** frameMillis; }
+
+# os/SkiaDrawGuard reads the draw lock of the redrawers that draw on their own thread.
+-keep class org.jetbrains.skiko.redrawer.Direct3DRedrawer { *** drawLock; }
+-keep class org.jetbrains.skiko.redrawer.MetalRedrawer { *** drawLock; }
+-keep class org.jetbrains.skiko.redrawer.AngleRedrawer { *** drawLock; }

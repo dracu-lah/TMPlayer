@@ -430,6 +430,8 @@ fun main(args: Array<String>) {
                     check()
                     window.onRenderApiChanged { check() }
                 }
+                // The video surface and Skiko share one Skia context: one thread in it at a time.
+                LaunchedEffect(Unit) { com.tmplayer.desktop.os.SkiaDrawGuard.follow(window) }
                 // How the screens do, for a report of lag (WindowMeter): counts and times by kind of page.
                 LaunchedEffect(Unit) {
                     repeat(3) { androidx.compose.runtime.withFrameMillis { } }
