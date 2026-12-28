@@ -115,10 +115,11 @@ internal class WindowMeter(private val maxLines: Int = MAX_LINES) {
     }
 
     /** [inner] as it was, then [drawn]; nothing [drawn] throws reaches Skiko or stops the drawing. */
-    internal class Metered(private val inner: SkikoRenderDelegate, private val drawn: () -> Unit) : SkikoRenderDelegate {
+    internal class Metered(private val inner: SkikoRenderDelegate, private val drawn: (startedMs: Long) -> Unit) : SkikoRenderDelegate {
         override fun onRender(canvas: Canvas, width: Int, height: Int, nanoTime: Long) {
+            val started = System.nanoTime() / 1_000_000
             inner.onRender(canvas, width, height, nanoTime)
-            val _ = runCatching(drawn)
+            val _ = runCatching { drawn(started) }
         }
     }
 
@@ -157,11 +158,15 @@ internal class WindowMeter(private val maxLines: Int = MAX_LINES) {
 
         fun page(name: String) = meter.page(name, now())
 
-        fun start(window: ComposeWindow) {
+        /** [drawn] hears of every frame too, with when its drawing began (Fast mode's frame watch). */
+        fun start(window: ComposeWindow, drawn: (startedMs: Long) -> Unit = {}) {
             runCatching {
                 val layer = RenderCheck.skiaLayer(window) ?: return@runCatching
                 val inner = layer.renderDelegate ?: return@runCatching
-                layer.renderDelegate = Metered(inner) { meter.frame(now()) }
+                layer.renderDelegate = Metered(inner) { started ->
+                    meter.frame(now())
+                    drawn(started)
+                }
             }
             val ping = Ping()
             var ticks = 0

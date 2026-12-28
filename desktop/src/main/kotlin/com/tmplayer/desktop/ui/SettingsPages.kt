@@ -75,6 +75,10 @@ import kotlinx.coroutines.Dispatchers
 import com.tmplayer.platform.Background
 import kotlinx.coroutines.launch
 import com.tmplayer.data.Effects
+import com.tmplayer.data.FastChoice
+import com.tmplayer.desktop.os.DesktopFastMode
+import com.tmplayer.ui.theme.fastChoiceLabel
+import com.tmplayer.ui.theme.fastModeDetail
 import com.tmplayer.desktop.os.SystemAccessibility
 import com.tmplayer.ui.theme.effectsDetail
 import kotlinx.coroutines.withContext
@@ -83,6 +87,19 @@ import kotlinx.coroutines.withContext
  * The rows of each settings page, drawn inside the page's SettingsColumn, in the phone's order
  * with the desktop's own rows where the phone has its touch ones.
  */
+
+/** What the app costs to draw on this computer ([com.tmplayer.data.FastMode]); taste is the switch under it. */
+@Composable
+private fun FastModeRow(settings: SettingsStore) {
+    val s = LocalStrings.current
+    val scope = rememberCoroutineScope()
+    val choice by settings.fastChoice.collectAsState(initial = FastChoice.Automatic)
+    val machine by DesktopFastMode.shared.machine.collectAsState()
+    val verdict by remember(settings, machine) { settings.fastMode(machine.facts) }.collectAsState(initial = null)
+    Setting(s.settingsFastMode, s.fastModeDetail(choice, verdict), icon = TmIcons.Flash) {
+        Segments(FastChoice.entries, choice, { s.fastChoiceLabel(it) }) { picked -> scope.launch { settings.setFastChoice(picked) } }
+    }
+}
 
 /** "Reduce animations": one switch. The system's animations off wins, and the row says so. */
 @Composable
@@ -163,6 +180,7 @@ internal fun AppearanceRows(state: ShellState) {
             if (picked != null) scope.launch { settings.setHighContrast(picked) }
         }
     }
+    FastModeRow(settings)
     EffectsRow(settings)
     Action(s.settingsLanguage, s.languageRowDetail(language), TmIcons.Language) { pickingLanguage = true }
     // The big-screen mode for a computer on a television (plan 8.7). Desktop or TV, no Auto: a

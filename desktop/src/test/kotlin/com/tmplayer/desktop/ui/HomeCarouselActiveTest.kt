@@ -9,6 +9,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -143,15 +145,16 @@ class HomeCarouselActiveTest {
     }
 
     @Test
-    fun `on a software renderer the page still turns by itself`() = moving {
+    fun `in Fast mode the page stands still, with no fill, and a press still turns it`() = moving {
         val lowEnd = Motion.lowEnd
         Motion.lowEnd = true
         try {
             show()
             val at = position()
-            wait(Motion.HeroAdvanceMs + 500)
+            wait(Motion.HeroAdvanceMs * 2)
             mainClock.advanceTimeByFrame()
-            assertEquals(at + 1, position(), 0.001f)
+            assertEquals(at, position(), 0f)
+            onAllNodesWithTag(DOT_FILL_TAG, useUnmergedTree = true).assertCountEquals(0)
             end()
         } finally {
             Motion.lowEnd = lowEnd

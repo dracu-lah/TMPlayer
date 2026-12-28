@@ -51,6 +51,14 @@ internal object MachineFacts {
         }
     }.getOrNull()
 
+    /** Whether Windows' battery saver is on; other systems do not say. */
+    fun saving(): Boolean = windows && runCatching {
+        Memory(12).let { status ->
+            // SystemStatusFlag, the fourth byte of SYSTEM_POWER_STATUS.
+            Function.getFunction("kernel32", "GetSystemPowerStatus").invokeInt(arrayOf<Any>(status)) != 0 && status.getByte(3).toInt() == 1
+        }
+    }.getOrDefault(false)
+
     fun cpuModel(cpuinfo: String): String? = cpuinfo.lineSequence()
         .firstOrNull { it.startsWith("model name") }?.substringAfter(':', "")?.let(::clean)
 

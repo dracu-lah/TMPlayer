@@ -27,6 +27,8 @@ import com.tmplayer.desktop.DesktopServices
 import com.tmplayer.desktop.os.DesktopLog
 import com.tmplayer.desktop.os.MachineFacts
 import com.tmplayer.desktop.os.OpenExternal
+import com.tmplayer.desktop.os.DesktopFastMode
+import com.tmplayer.desktop.os.fastModeLogLines
 import com.tmplayer.desktop.os.RenderCheck
 import com.tmplayer.desktop.os.UserDirs
 import com.tmplayer.i18n.L
@@ -100,7 +102,8 @@ object SendLogs {
     private suspend fun settingsLines(): List<String> = runCatchingCancellable {
         val effects = DesktopServices.settings.effects.first()
         val size = DesktopServices.settings.uiScale.first()
-        listOf("Effects: ${effects.name}, interface size: ${size.name}")
+        listOf("Effects: ${effects.name}, interface size: ${size.name}") +
+            fastModeLogLines(DesktopServices.settings, DesktopFastMode.shared.machine.value)
     }.getOrDefault(emptyList())
 
     /** A new issue on GitHub, with the version, the system and the language filled in. */
