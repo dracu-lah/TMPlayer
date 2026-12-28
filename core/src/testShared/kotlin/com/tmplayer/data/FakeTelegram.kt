@@ -120,7 +120,13 @@ class FakeTelegram {
     @Suppress("UNCHECKED_CAST")
     private fun flow(name: String) = field(name).get(Td) as MutableStateFlow<Any?>
 
-    private fun answer(method: String, args: Array<Any?>): Any? = when (method.also(calls::add)) {
+    /** Answers a call by its name and arguments before anything below does: the TDLib object it gives, or null to leave it to the maps. */
+    var answering: ((method: String, args: Array<Any?>) -> Any?)? = null
+
+    private fun answer(method: String, args: Array<Any?>): Any? =
+        answering?.invoke(method, args)?.let { calls += method; success(it) } ?: fromMaps(method, args)
+
+    private fun fromMaps(method: String, args: Array<Any?>): Any? = when (method.also(calls::add)) {
         "downloadFile" -> {
             fetchedFrom += args[2] as Long
             fetched(args[0] as Int)
