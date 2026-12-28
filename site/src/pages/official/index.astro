@@ -1,0 +1,53 @@
+---
+import Base from '../../layouts/Base.astro';
+import JsonLd from '../../components/JsonLd.astro';
+import HeaderPlain from '../../components/plain/HeaderPlain.astro';
+import FooterPlain from '../../components/plain/FooterPlain.astro';
+import PolicyPage from '../../components/plain/PolicyPage.astro';
+import PolicySection from '../../components/plain/PolicySection.astro';
+import { breadcrumb } from '../../components/breadcrumb';
+import { ENGLISH } from '../../i18n/langs';
+
+Astro.locals.lang = ENGLISH;
+---
+<Base path="/official/" title="Official TMPlayer downloads" description="The places the real TMPlayer comes from, the copies we know of, what the GPL licence asks of a fork, and what to do if you installed one of them.">
+  <JsonLd slot="head" data={breadcrumb(['Official downloads', '/official/'])} />
+  <HeaderPlain />
+  <PolicyPage eyebrow="Checked 28 December 2026" title="Official TMPlayer downloads">
+    <p class="policy-lede">TMPlayer is a free, open source player for the videos already in your own Telegram chats. Other apps have been made from it or closely resemble it. This page lists where the real one comes from, so you can tell them apart.</p>
+
+    <PolicySection title="Where TMPlayer comes from">
+      <ul>
+        <li>This website, <a href="/">tmplayer.org</a>, and its <a href="/download/">download page</a>. The short address <code>tmplayer.org/apk</code> and the Downloader code <code>3206503</code> give the Android APK.</li>
+        <li>The web app at <a href="https://web.tmplayer.org/">web.tmplayer.org</a>.</li>
+        <li>The source code and releases at <a href="https://github.com/dracu-lah/TMPlayer" rel="noopener">github.com/dracu-lah/TMPlayer</a>. Obtainium is fine when it points at this repository.</li>
+        <li>Our download mirror, <code>tmplayer-download-mirror.dracu.workers.dev</code>.</li>
+        <li>News on the <a href="https://t.me/tmplayer_chat/1376" rel="noopener">Telegram announcements topic</a>.</li>
+      </ul>
+      <p>The Android APK from these places has the package id <code>com.tmplayer</code>. The Mac app's bundle id is <code>io.github.dracu-lah.tmplayer</code>.</p>
+      <p>TMPlayer has no Google Play, winget or Arch User Repository (AUR) listing today. The <code>tmplayer</code> package on the AUR is a different app. If a store listing is added, it will be named here.</p>
+    </PolicySection>
+
+    <PolicySection title="Copies we know of">
+      <p>Checked on 28 December 2026. Neither of these is made, checked or supported by TMPlayer.</p>
+      <ul>
+        <li><strong>Pixel Player</strong> (pixelverce.in). Its web app at player.pixelverce.in still names https://web.tmplayer.org/ as its canonical address, and its code carries TMPlayer's links and version 1.29.0. Its home page says GPL-3.0-or-later, has no source link and does not mention TMPlayer.</li>
+        <li><strong>Streamgram</strong> (Google Play, <code>com.amitpandeyapps.streamgram</code>). Its store description closely follows TMPlayer's. The source address it gives, github.com/amitpandey00/Streamgram, answered 404 (not found) when checked.</li>
+      </ul>
+    </PolicySection>
+
+    <PolicySection title="Forks are allowed">
+      <p>TMPlayer is licensed under <a href="https://github.com/dracu-lah/TMPlayer/blob/main/LICENSE" rel="noopener">GPL-3.0-or-later</a>, so anyone may fork it, rename it and even sell it. The licence asks them to keep the notices, to say that they changed it and to offer the source to the people they give the app to. Forking is fine. The problem is an app that does not tell you whose code it is.</p>
+    </PolicySection>
+
+    <PolicySection title="If you installed one">
+      <p>We do not know what was changed in these apps, and we are not saying that either one is malicious. To stop using one:</p>
+      <ul>
+        <li>Uninstall the app, or stop using the web app.</li>
+        <li>In Telegram, open <strong>Settings</strong>, then <strong>Devices</strong>, and end the session that belongs to it, or any session you do not recognise. The <a href="/security/#end">security page</a> has more on sessions.</li>
+      </ul>
+      <p>Questions: <a href="mailto:hello@tmplayer.org?subject=TMPlayer%20copies">hello@tmplayer.org</a>.</p>
+    </PolicySection>
+  </PolicyPage>
+  <FooterPlain />
+</Base>
