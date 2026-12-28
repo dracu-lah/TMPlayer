@@ -2871,13 +2871,30 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     }
 
     /** Which channels My channels shows and in what order, as [HomeOrder.chatKey]s. */
-    suspend fun setHomeChannels(order: List<String>, off: Set<String>) {
+    suspend fun setHomeChannels(order: List<String>, off: Set<String>? = null) {
         prefs.edit {
-            val kept = HomeOrder.encode(HomeOrder.merge(HomeOrder.parse(it[HOME_CHANNELS_ORDER]), order))
-            if (kept.isEmpty()) it.remove(HOME_CHANNELS_ORDER) else it[HOME_CHANNELS_ORDER] = kept
-            val left = HomeOrder.encode(off.toList())
-            if (left.isEmpty()) it.remove(HOME_CHANNELS_OFF) else it[HOME_CHANNELS_OFF] = left
+            keepChannelOrder(it, order)
+            if (off != null) keepChannelsOff(it, off)
         }
+    }
+
+    /** One channel of the row switched, over the ones the store has off. */
+    suspend fun setHomeChannelOn(order: List<String>, key: String, on: Boolean) {
+        prefs.edit {
+            keepChannelOrder(it, order)
+            val off = HomeOrder.parse(it[HOME_CHANNELS_OFF]).toSet()
+            keepChannelsOff(it, if (on) off - key else off + key)
+        }
+    }
+
+    private fun keepChannelOrder(prefs: MutablePreferences, order: List<String>) {
+        val kept = HomeOrder.encode(HomeOrder.merge(HomeOrder.parse(prefs[HOME_CHANNELS_ORDER]), order))
+        if (kept.isEmpty()) prefs.remove(HOME_CHANNELS_ORDER) else prefs[HOME_CHANNELS_ORDER] = kept
+    }
+
+    private fun keepChannelsOff(prefs: MutablePreferences, off: Set<String>) {
+        val left = HomeOrder.encode(off.toList())
+        if (left.isEmpty()) prefs.remove(HOME_CHANNELS_OFF) else prefs[HOME_CHANNELS_OFF] = left
     }
 
     /** The viewer's name for My channels; null or blank gives the app's back. */
@@ -4403,12 +4420,19 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     /** The chats the kids lock allows, replacing the last choice whole. */
     suspend fun setKidsChats(chats: Set<Long>) {
-        prefs.edit { prefs ->
-            prefs[KIDS_CHATS] = chats.map(Long::toString).toSet()
-            // A parent who saw both chats and allowed this set has answered for them: nothing is added later.
-            val answered = ChatUpgrades.seen.value.filter { (old, new) -> old in chats || new in chats }
-            if (answered.isNotEmpty()) setUpgradesDone(prefs, UpgradeTarget.Kids, upgradesDone(prefs, UpgradeTarget.Kids) + answered)
-        }
+        prefs.edit { keepKidsChats(it, chats) }
+    }
+
+    /** [add] allowed and [remove] taken out of the list as the store has it, not as a screen last saw it. */
+    suspend fun editKidsChats(add: Set<Long> = emptySet(), remove: Set<Long> = emptySet()) {
+        prefs.edit { keepKidsChats(it, kidsChatsOf(it) + add - remove) }
+    }
+
+    private fun keepKidsChats(prefs: MutablePreferences, chats: Set<Long>) {
+        prefs[KIDS_CHATS] = chats.map(Long::toString).toSet()
+        // A parent who saw both chats and allowed this set has answered for them: nothing is added later.
+        val answered = ChatUpgrades.seen.value.filter { (old, new) -> old in chats || new in chats }
+        if (answered.isNotEmpty()) setUpgradesDone(prefs, UpgradeTarget.Kids, upgradesDone(prefs, UpgradeTarget.Kids) + answered)
     }
 
     /**
