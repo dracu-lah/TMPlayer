@@ -336,6 +336,25 @@ class AccountStoreTest {
         AccountStore(file).write(pinned)
         assertNotNull(AccountCodec.decode(File(file.path + ".bak").readText())?.profiles?.single()?.pin)
     }
+
+    @Test
+    fun `a list that could not be read is never written over`() {
+        val pinned = AccountRules.adopted(1L).let { l -> l.replace(ProfilePin.set(l.profiles.single(), "1234")!!) }
+        val backup = File(file.path + ".bak")
+        file.writeText(AccountCodec.encode(pinned))
+        backup.writeText(AccountCodec.encode(pinned))
+        val files = listOf(file, backup)
+        files.forEach { it.setReadable(false, false) }
+        // Nothing to take away on Windows or as root.
+        if (files.any { it.canRead() }) return
+        val book = testBook(dir)
+        book.update { it.copy(trash = listOf("gone")) }
+        book.settle()
+        files.forEach { it.setReadable(true, false) }
+        // Readable again: what is in memory is still not the list, so it stays unwritten.
+        book.settle()
+        assertEquals(pinned, testBook(dir).list.value)
+    }
 }
 
 private fun launchCollect(s: AccountSwitcher, into: MutableList<AccountEvent>) =

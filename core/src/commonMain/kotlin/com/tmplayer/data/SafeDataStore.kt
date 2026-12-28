@@ -10,7 +10,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.debounce
@@ -27,6 +26,7 @@ import kotlinx.coroutines.flow.onEmpty
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okio.Path.Companion.toPath
 import java.io.File
 import java.io.IOException
@@ -59,7 +59,7 @@ internal fun openSafeDataStore(file: File, locks: LockMemory? = null): DataStore
  * A collector that has had a value is never handed a stand-in for a read that failed: it keeps
  * what it has. One that has had none is handed the last value this store read, or else empty
  * settings locked as [locks] remembers them, so a read that fails never turns a lock off. Either
- * way it reads again until a read works.
+ * way it reads again until a read works, and at once when another read or a write does.
  */
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 internal class SafeDataStore(
@@ -72,9 +72,43 @@ internal class SafeDataStore(
     @Volatile
     private var last: Preferences? = null
 
+    /** Writes whose new settings were made, in the order DataStore runs them. Guarded by [order]. */
+    private var turns = 0L
+    private val order = Any()
+
+    /** Moves on each time settings are kept, so a collector waiting to read again does so at once. */
+    private val worked = MutableStateFlow(0L)
+
     private fun keep(settings: Preferences) {
         last = settings
         locks?.keep(settings)
+    }
+
+    /**
+     * What a read handed out is only kept before the first write: a collector can be handed an older
+     * state after a newer one is on disk, which must not take a lock out of what is remembered.
+     */
+    private fun keepRead(settings: Preferences) {
+        synchronized(order) { if (turns == 0L) keep(settings) }
+        worked.update { it + 1 }
+    }
+
+    private suspend fun commit(transform: suspend (t: Preferences) -> Preferences): Preferences {
+        var turn = 0L
+        val written = delegate.updateData { current ->
+            transform(current).also { next ->
+                synchronized(order) {
+                    // A lock this write turns on is remembered before the file holds it.
+                    last = current
+                    locks?.keepBoth(current, next)
+                    turn = ++turns
+                }
+            }
+        }
+        // A later write has the newer word.
+        synchronized(order) { if (turn == turns) keep(written) }
+        worked.update { it + 1 }
+        return written
     }
 
     private fun standIn(): Preferences = last ?: locks?.standIn() ?: emptyPreferences()
@@ -91,16 +125,17 @@ internal class SafeDataStore(
                     .onEach {
                         had = true
                         failures = 0
-                        keep(it)
+                        keepRead(it)
                     }
                     .retryWhen { error, _ ->
                         if (error !is IOException) return@retryWhen false
+                        val seen = worked.value
                         // Once for a run of failures, not for each retry.
                         if (failures == 0) {
                             Logger.w(TAG, "settings could not be read", error)
                             if (!had) emit(standIn())
                         }
-                        delay(RETRY_MS shl failures.coerceAtMost(RETRY_DOUBLINGS))
+                        val _ = withTimeoutOrNull(RETRY_MS shl failures.coerceAtMost(RETRY_DOUBLINGS)) { worked.first { it != seen } }
                         failures++
                         true
                     }
@@ -114,18 +149,12 @@ internal class SafeDataStore(
 
     override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
         try {
-            delegate.updateData { current ->
-                // A lock this write turns on is remembered before the file holds it.
-                transform(current).also { locks?.keepBoth(current, it) }
-            }.also {
-                keep(it)
-                writes.update { count -> count + 1 }
-            }
+            commit(transform).also { writes.update { it + 1 } }
         } catch (cancelled: CancellationException) {
             // DataStore finishes a queued write without its caller. A write that changes nothing
             // waits behind it, and only then is it counted.
             withContext(NonCancellable) {
-                val _ = runCatchingCancellable { delegate.updateData { it } }
+                val _ = runCatchingCancellable { commit { it } }
                 writes.update { it + 1 }
             }
             throw cancelled

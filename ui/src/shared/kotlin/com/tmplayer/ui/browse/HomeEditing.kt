@@ -399,10 +399,10 @@ fun HomeChannelsDialog(
                 nameField(name, { name = it.take(HomeLayout.NAME_MAX) }, s.homeRowMyChannels, ::done)
                 HomeOrderEditor(
                     rows,
-                    onOrder = { next -> scope.launch { settings.setHomeChannels(next, layout.channelsOff) } },
+                    onOrder = { next -> scope.launch { settings.setHomeChannels(next) } },
                     remote = remote,
                     onToggle = { key, on ->
-                        scope.launch { settings.setHomeChannels(order, if (on) layout.channelsOff - key else layout.channelsOff + key) }
+                        scope.launch { settings.setHomeChannelOn(order, key, on) }
                     },
                 )
             }

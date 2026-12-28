@@ -3974,10 +3974,11 @@ private fun SettingsDialogs(
             chats = chats,
             chosen = kidsChats,
             onToggle = { id ->
-                val next = if (id in kidsChats) kidsChats - id else kidsChats + id
-                scope.launch { settings.setKidsChats(next) }
+                val one = setOf(id)
+                val ticked = id in kidsChats
+                scope.launch { if (ticked) settings.editKidsChats(remove = one) else settings.editKidsChats(add = one) }
             },
-            onAllow = { ids -> scope.launch { settings.setKidsChats(kidsChats + ids) } },
+            onAllow = { ids -> scope.launch { settings.editKidsChats(add = ids) } },
             onClose = { sheets.pickingKidsChats = false },
         )
     }

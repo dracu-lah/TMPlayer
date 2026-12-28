@@ -2,19 +2,23 @@ package com.tmplayer.data
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -101,6 +105,23 @@ class LockFailedFirstReadTest {
     }
 
     @Test
+    fun aToggleMadeFromTheStandInKeepsTheListOnDisk() = runBlocking<Unit> {
+        val file = leftByLastRun {
+            kidsOn()
+            setHomeChannels(listOf("a", "b"), setOf("a"))
+        }
+        if (!file.takeAway()) return@runBlocking
+        val store = SettingsStore(SettingsStore.openDataStore(file))
+        assertEquals(emptySet(), store.appLock.first().kidsChats)
+        file.setReadable(true, false)
+        // What the screen does with a tap on a chat it shows as not allowed.
+        store.editKidsChats(add = setOf(7L))
+        store.setHomeChannelOn(listOf("a", "b"), "b", on = false)
+        assertEquals(setOf(5L, 7L), store.kidsChatsNow())
+        assertEquals(setOf("a", "b"), store.homeLayout.first().channelsOff)
+    }
+
+    @Test
     fun aWriteWhileTheReadFailsKeepsTheOldData() = runBlocking<Unit> {
         val file = leftByLastRun(kidsOn)
         if (!file.takeAway()) return@runBlocking
@@ -157,6 +178,84 @@ class LockFailedFirstReadTest {
         assertEquals(AppLockSettings(), store.appLock.first())
         assertNull(store.kidsAllowedChats.first())
         assertFalse(store.kidsLockedNow())
+    }
+
+    private val pinKey = stringPreferencesKey("app_pin")
+    private val onOpenKey = booleanPreferencesKey("app_lock_on_open")
+    private val kidsKey = booleanPreferencesKey("kids_lock")
+
+    private fun locksAt(file: File) = LockMemory(file, pinKey, onOpenKey, kidsKey)
+
+    private fun newLocksFile() = Files.createTempDirectory("tm-locks").resolve("s.locks").toFile()
+
+    private fun LockMemory.allOn() = standIn().let { it[pinKey] != null && it[onOpenKey] == true && it[kidsKey] == true }
+
+    @Test
+    fun aLateEmissionOfAnOlderStateNeverOverwritesTheLocks() = runBlocking<Unit> {
+        val locked = mutablePreferencesOf(pinKey to "set", onOpenKey to true, kidsKey to true).toPreferences()
+        val heard = MutableStateFlow(emptyPreferences())
+        var stored = emptyPreferences()
+        // What a collector is handed lags behind what is written.
+        val late = object : DataStore<Preferences> {
+            override val data: Flow<Preferences> = heard
+            override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
+                transform(stored).also { stored = it }
+        }
+        val file = newLocksFile()
+        val store = SafeDataStore(late, locksAt(file))
+        val seen = mutableListOf<Preferences>()
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) { store.data.collect { seen += it } }
+        store.updateData { locked }
+        heard.value = mutablePreferencesOf(probe to "older").toPreferences()
+        withTimeout(30_000) { while (seen.none { it[probe] == "older" }) delay(10) }
+        assertTrue(locksAt(file).allOn())
+        collector.cancel()
+    }
+
+    @Test
+    fun aReadThatWorksWakesTheCollectorsStillWaiting() = runBlocking<Unit> {
+        var broken = true
+        var failed = 0
+        val stored = mutablePreferencesOf(probe to "real").toPreferences()
+        val failing = object : DataStore<Preferences> {
+            override val data: Flow<Preferences> = flow {
+                if (broken) {
+                    failed++
+                    throw IOException("disk")
+                }
+                emit(stored)
+                awaitCancellation()
+            }
+            override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences = transform(stored)
+        }
+        val store = SafeDataStore(failing)
+        var latest: String? = null
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) { store.data.collect { latest = it[probe] } }
+        // The fourth failure waits four seconds.
+        withTimeout(30_000) { while (failed < 4) delay(10) }
+        broken = false
+        assertEquals("real", store.data.first()[probe])
+        withTimeout(1_500) { while (latest != "real") delay(10) }
+        collector.cancel()
+    }
+
+    @Test
+    fun anEmptyOrGarbageLocksFileLocksEverything() {
+        for (bytes in listOf(byteArrayOf(), byteArrayOf(99), byteArrayOf(-1), byteArrayOf(0, 0), "not locks".encodeToByteArray())) {
+            val file = newLocksFile().apply { writeBytes(bytes) }
+            assertTrue(locksAt(file).allOn(), bytes.toList().toString())
+        }
+    }
+
+    @Test
+    fun aLocksFileThatCannotBeWrittenIsNotLeftSayingLess() {
+        val file = newLocksFile().apply { writeBytes(byteArrayOf(0)) }
+        file.setWritable(false, false)
+        if (file.canWrite()) return
+        val locks = locksAt(file)
+        locks.keep(mutablePreferencesOf(pinKey to "set", kidsKey to true).toPreferences())
+        assertFalse(file.exists())
+        assertTrue(locks.allOn())
     }
 
     @Test

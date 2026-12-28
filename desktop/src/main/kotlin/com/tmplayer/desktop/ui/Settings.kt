@@ -916,7 +916,7 @@ private fun KidsChatsDialog(
                 Column(Modifier.padding(top = 12.dp).heightIn(max = 420.dp).verticalScroll(scroll)) {
                     com.tmplayer.data.KidsLock.folderOffers(folderBook, chosen, every.mapTo(HashSet()) { it.id }).forEach { folder ->
                         val members = folder.members.orEmpty()
-                        TextButton(onClick = { scope.launch { settings.setKidsChats(chosen + members) } }) {
+                        TextButton(onClick = { scope.launch { settings.editKidsChats(add = members.toSet()) } }) {
                             Text(folder.info.title + ": " + s.lockAllowFolder(members.size))
                         }
                         Text(s.lockAllowFolderNote, style = MaterialTheme.typography.bodySmall, color = Tone.muted)
@@ -926,7 +926,8 @@ private fun KidsChatsDialog(
                         Row(
                             // no-press: desktop row: hover and ripple are the recipe
                             Modifier.fillMaxWidth().clickable {
-                                scope.launch { settings.setKidsChats(if (ticked) chosen - chat.id else chosen + chat.id) }
+                                val one = setOf(chat.id)
+                                scope.launch { if (ticked) settings.editKidsChats(remove = one) else settings.editKidsChats(add = one) }
                             },
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
