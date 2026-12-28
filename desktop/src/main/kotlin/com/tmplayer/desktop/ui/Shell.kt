@@ -786,6 +786,8 @@ private fun Browse(state: ShellState, player: PlayerContent) {
             )
         }
 
+        com.tmplayer.desktop.external.ExternalPlayerDialog(state.external)
+
         ConnectionBanner(connection, Modifier.align(Alignment.TopCenter).statusSlot(), onOpenDownloads = { state.go(Destination.Downloads) })
         // Which lists to keep, when this computer and the sync file disagree (HX96).
         val syncConflict by state.settings.syncConflict.collectAsState(initial = null)

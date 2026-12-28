@@ -299,6 +299,7 @@ internal fun PlaybackRows(
             scope.launch { settings.setResumeRewindMs(it) }
         }
     }
+    DefaultPlayerRow(state)
     // A TV that discovery never finds: the same dialog as the player's Cast menu, reached without starting a cast.
     var addingTv by remember { mutableStateOf(false) }
     Action(s.castAddEntry, s.settingsAddTvDetail, TmIcons.Tv) { addingTv = true }
@@ -389,6 +390,36 @@ internal fun PlaybackRows(
             icon = TmIcons.Frames,
         ) { on -> state.extras.prefs.update { it.copy(softwareDecoding = on) } }
     }
+}
+
+/** Default player: TMPlayer, ask, a player found on this computer or a program of the viewer's own. */
+@Composable
+private fun DefaultPlayerRow(state: ShellState) {
+    val s = LocalStrings.current
+    val external = state.external
+    val desktop by state.extras.prefs.state.collectAsState()
+    val choice = com.tmplayer.desktop.external.DesktopChoice.parse(desktop.externalPlayer)
+    var open by remember { mutableStateOf(false) }
+    val players by androidx.compose.runtime.produceState<List<com.tmplayer.desktop.external.DesktopPlayer>?>(null, choice, open) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { external.players() }
+    }
+    fun named(name: String, there: Boolean) =
+        if (there || players == null) s.settingsDefaultPlayerAppDetail(app = name) else s.externalChooserGone(app = name)
+    val summary = when {
+        external.sandboxed -> s.settingsDefaultPlayerSandbox
+        choice is com.tmplayer.desktop.external.DesktopChoice.Known -> {
+            val found = players?.firstOrNull { it.id == choice.id }
+            named(found?.name ?: choice.id, found != null)
+        }
+        choice is com.tmplayer.desktop.external.DesktopChoice.Program -> {
+            val name = com.tmplayer.desktop.external.PlayerDetector.program(choice.path).name
+            named(name, players?.any { it.path == choice.path } == true)
+        }
+        choice == com.tmplayer.desktop.external.DesktopChoice.Ask -> s.settingsDefaultPlayerAsk
+        else -> s.externalTmplayer
+    }
+    Action(s.settingsDefaultPlayer, summary, TmIcons.OpenExternal) { if (!external.sandboxed) open = true }
+    if (open) com.tmplayer.desktop.external.DefaultPlayerDialog(external, choice, onClose = { open = false })
 }
 
 private fun com.tmplayer.i18n.Strings.toneWord(choice: ToneMapChoice): String = when (choice) {

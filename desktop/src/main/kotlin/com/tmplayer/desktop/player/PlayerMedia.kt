@@ -4,6 +4,9 @@ import com.tmplayer.data.DownloadRequest
 import com.tmplayer.data.KeptFiles
 import com.tmplayer.data.keptFiles
 import com.tmplayer.data.CacheShelf
+import com.tmplayer.data.Accounts
+import com.tmplayer.data.MessageLookup
+import com.tmplayer.data.TelegramQualities
 import com.tmplayer.data.ChatRepository
 import com.tmplayer.data.ContentProtection
 import com.tmplayer.data.DownloadRunner
@@ -192,7 +195,7 @@ class TelegramPlayerMedia(
     override val chatTitle: String = "",
     private val downloads: DownloadRunner? = null,
     private val cache: DesktopWatchCache? = null,
-    private val downloadFirst: suspend () -> Boolean = { DesktopServices.settings.downloadBeforePlayingNow() },
+    internal val downloadFirst: suspend () -> Boolean = { DesktopServices.settings.downloadBeforePlayingNow() },
     /** The download of a message, from the index, when it is whole in the Downloads folder. */
     private val indexed: suspend (chatId: Long, messageId: Long) -> File? = { chatId, messageId ->
         DownloadIndex.fileFor(DesktopServices.settings, chatId, messageId)
@@ -237,6 +240,13 @@ class TelegramPlayerMedia(
 
     override val playingFileId: Int get() = playingId
 
+    /** True once [open] ran, and [playingId] is Telegram's answer rather than the stored id. */
+    @Volatile
+    private var opened = false
+
+    /** The profile this video was asked for under. */
+    private val owner = Accounts.stamp
+
     override suspend fun open(): MediaData {
         // An item rebuilt from a saved record (Continue watching, Downloads) carries no word on
         // the chat's setting, so Telegram is asked once, off the path to the first frame.
@@ -260,6 +270,7 @@ class TelegramPlayerMedia(
         // A Telegram copy (CP80) is asked for by its height, so a stale id finds the same copy.
         val fileId = Td.currentFileId(item.chatId, item.messageId, item.fileId, item.playingQuality)
         playingId = fileId
+        opened = true
         watchDownload(fileId)
         val streamsLow = startLowStorageIfOn(fileId)
         // The player claims the cache for every video it opens (the phone's rule): this one is
@@ -779,8 +790,18 @@ class TelegramPlayerMedia(
         // One piece's file is not the video: nothing to hand another app.
         if (joinedItem != null) return null
         downloadFile?.let { return it }
-        return runCatchingCancellable { Td.localFilePath(playingId) }.getOrNull()?.let(::File)
+        indexed(item.chatId, item.messageId)?.let { return it }
+        // A stored id can name another video by now, so before [open] the message has to say which.
+        val id = if (opened) playingId else storedFile() ?: return null
+        return runCatchingCancellable { Td.localFilePath(id) }.getOrNull()?.let(::File)
     }
+
+    /** The stored row's file, asked of the message on the owner's own session ([Td.sessionFor], HX88). */
+    private suspend fun storedFile(): Int? = runCatchingCancellable {
+        val client = Td.sessionFor(owner, OWNER_WAIT_MS)?.client ?: return@runCatchingCancellable null
+        val fresh = (ChatRepository(client).lookupMedia(item.chatId, item.messageId) as? MessageLookup.Found)?.item ?: return@runCatchingCancellable null
+        TelegramQualities.storedFileOf(fresh, item.fileId, item.sizeBytes)
+    }.getOrNull()
 
     /** A stream is hashed from TDLib's partial file once both ends are there, without moving it. */
     override suspend fun onlineHash(): String? = if (joinedItem != null) null else localFile()?.let { withContext(Dispatchers.IO) { com.tmplayer.online.MovieHash.of(it) } }
@@ -836,6 +857,9 @@ class TelegramPlayerMedia(
 
     internal companion object {
         const val TAG = "TelegramPlayerMedia"
+
+        /** How long an offline lookup of a stored row is waited for. */
+        private const val OWNER_WAIT_MS = 3_000L
 
         /** Android's player asks for the whole film at the same priority. */
         const val WHOLE_FILE_PRIORITY = com.tmplayer.data.Priorities.PLAYBACK

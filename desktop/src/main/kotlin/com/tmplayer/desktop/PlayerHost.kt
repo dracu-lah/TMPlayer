@@ -52,6 +52,8 @@ fun PlayerHost(
     onRaise: () -> Unit,
     /** The player's "Not enough space": closed, and Downloads open on Free up space. */
     onFreeUpSpace: (() -> Unit)? = null,
+    /** The menu's "Open in another app", with where the video is. */
+    onOpenElsewhere: ((MediaItem, Long) -> Unit)? = null,
 ) {
     var engine by remember { mutableStateOf<PlaybackEngine?>(null) }
     var playing by remember { mutableStateOf<MediaItem>(request.item) }
@@ -140,6 +142,7 @@ fun PlayerHost(
         onLockedChanged = locked::set,
         downloads = DesktopServices.downloads,
         onFreeUpSpace = onFreeUpSpace,
+        onOpenElsewhere = onOpenElsewhere,
     )
 
     // The profile locks (a PIN profile minimised for a minute, a switch): the video pauses.

@@ -65,6 +65,8 @@ data class DesktopSettings(
     /** Reduce motion as [highContrast] is: null follows the system's Animation effects (WP-50). */
     /** The desktop-only Huge interface size, 1.5 (WP-50); the shared UiScale stays as stored. */
     val hugeSize: Boolean = false,
+    /** The default player for a video ([com.tmplayer.desktop.external.DesktopChoice]), blank for TMPlayer. */
+    val externalPlayer: String = "",
 ) {
     companion object {
         /**
@@ -169,6 +171,7 @@ class DesktopPrefs(private val file: File) {
             setProperty("esc_leaves_video", s.escLeavesVideo.toString())
             s.highContrast?.let { setProperty("high_contrast", it.toString()) }
             setProperty("huge_size", s.hugeSize.toString())
+            setProperty("external_player", s.externalPlayer)
         }
         runCatching {
             file.parentFile?.mkdirs()
@@ -214,6 +217,7 @@ class DesktopPrefs(private val file: File) {
                 escLeavesVideo = bool("esc_leaves_video", d.escLeavesVideo),
                 highContrast = p.getProperty("high_contrast")?.toBooleanStrictOrNull(),
                 hugeSize = bool("huge_size", d.hugeSize),
+                externalPlayer = p.getProperty("external_player") ?: d.externalPlayer,
             )
         }
     }

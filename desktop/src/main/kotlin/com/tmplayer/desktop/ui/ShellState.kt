@@ -501,11 +501,12 @@ class ShellState(
      *
      * @param startFromBeginning true for "Play from start"; false resumes where the viewer left
      *   off, if anywhere.
+     * @param here "Play in TMPlayer": this once, whatever the default player is.
      */
-    fun openPlayer(item: MediaItem, startFromBeginning: Boolean) {
+    fun openPlayer(item: MediaItem, startFromBeginning: Boolean, here: Boolean = false) {
         // Home drawn from the disk before Telegram is ready (UX2): the press waits for it.
         if (com.tmplayer.ui.browse.HomeWarmup.waiting) {
-            com.tmplayer.ui.browse.HomeWarmup.hold(item.title) { openPlayer(item, startFromBeginning) }
+            com.tmplayer.ui.browse.HomeWarmup.hold(item.title) { openPlayer(item, startFromBeginning, here) }
             return
         }
         // Known gone from Telegram this session (HX21): said in the window, and its kept entries
@@ -515,12 +516,28 @@ class ShellState(
             Background.scope.launch {
                 val downloaded = runCatching { com.tmplayer.desktop.DownloadIndex.fileFor(settings, item.chatId, item.messageId) }.getOrNull() != null
                 withContext(Dispatchers.Main) {
-                    if (downloaded) openPlayerNow(item, startFromBeginning) else notices.tryEmit(com.tmplayer.data.GoneVideos.openMessage(gone))
+                    if (downloaded) openPlayerNow(item, startFromBeginning, here) else notices.tryEmit(com.tmplayer.data.GoneVideos.openMessage(gone))
                 }
             }
             return
         }
-        openPlayerNow(item, startFromBeginning)
+        openPlayerNow(item, startFromBeginning, here)
+    }
+
+    /** "Open in another player" and the Default player setting ([com.tmplayer.desktop.external.ExternalPlayback]). */
+    val external: com.tmplayer.desktop.external.ExternalPlayback by lazy {
+        com.tmplayer.desktop.external.ExternalSystem.playback(
+            scope = kotlinx.coroutines.MainScope(),
+            prefs = { extras.prefs },
+            resumeAt = { settings.resumeStartFor(com.tmplayer.data.TelegramQualities.upload(it)) },
+            notice = { notices.tryEmit(it) },
+            closePlayer = { if (nowPlaying != null) closePlayer() },
+            playHere = { press ->
+                val at = press.atMs ?: 0L
+                if (at > 0) com.tmplayer.data.BookmarkJump.request(press.item.chatId, press.item.messageId, at)
+                openPlayer(press.item, press.fromStart, here = true)
+            },
+        )
     }
 
     /**
@@ -529,9 +546,11 @@ class ShellState(
      */
     val notices = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 4)
 
-    private fun openPlayerNow(item: MediaItem, startFromBeginning: Boolean) {
-        if (detail != null) detailUnderPlayer = true
+    private fun openPlayerNow(item: MediaItem, startFromBeginning: Boolean, here: Boolean) {
         if (item.versions.size <= 1) {
+            if (!here && external.takes(item, chatTitleOf(item.chatId), startFromBeginning)) return
+            external.playingHere(item)
+            if (detail != null) detailUnderPlayer = true
             warmStream(item, fromStart = startFromBeginning)
             nowPlaying = PlayRequest(item, startFromBeginning, chatTitleOf(item.chatId))
             return
@@ -542,8 +561,13 @@ class ShellState(
         CopyHandoff.offer(item.versions, item.versions.associate { it.chatId to chatTitleOf(it.chatId) }.filterValues { it.isNotBlank() })
         Background.scope.launch {
             val picked = runCatchingCancellable { settings.copyToPlay(item) }.getOrDefault(item)
-            warmResolvedStream(picked, fromStart = startFromBeginning)
-            withContext(Dispatchers.Main) { nowPlaying = PlayRequest(picked, startFromBeginning, chatTitleOf(picked.chatId)) }
+            if (here || !external.external) warmResolvedStream(picked, fromStart = startFromBeginning)
+            withContext(Dispatchers.Main) {
+                if (!here && external.takes(picked, chatTitleOf(picked.chatId), startFromBeginning)) return@withContext
+                external.playingHere(picked)
+                if (detail != null) detailUnderPlayer = true
+                nowPlaying = PlayRequest(picked, startFromBeginning, chatTitleOf(picked.chatId))
+            }
         }
     }
 

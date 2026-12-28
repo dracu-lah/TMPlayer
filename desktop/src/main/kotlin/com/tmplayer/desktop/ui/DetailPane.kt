@@ -305,6 +305,9 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
             downloading = queued,
             // Another app is the desktop's one hand off: there is no share sheet, so Share is dropped below.
             canHandOff = true,
+            // Another player is streamed what is not all here; a boxed copy can only pass a whole file.
+            canStreamElsewhere = !state.external.sandboxed,
+            externalDefault = state.external.external,
             hasClipboard = true,
             outsideChat = request.outsideChat && chat != null,
             canCorrect = true,
@@ -373,7 +376,7 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
             // The player puts the pane away and brings it back when it closes (see
             // ShellState.openPlayer), so leaving the video lands here, not on the page behind.
             DetailAction.Resume, DetailAction.Play, DetailAction.PlayInTmPlayer, DetailAction.StartOver -> {
-                state.openPlayer(item, startFromBeginning = action == DetailAction.StartOver)
+                state.openPlayer(item, startFromBeginning = action == DetailAction.StartOver, here = action == DetailAction.PlayInTmPlayer)
                 return
             }
             // These turn over in place: closing the pane for them sent the viewer back to the page
@@ -435,18 +438,7 @@ private fun DetailPane(state: ShellState, request: DetailRequest) {
             DetailAction.RemoveDownload -> Unit
             DetailAction.SelectVideos -> request.selectThis?.invoke()
             DetailAction.Share -> Unit
-            DetailAction.OpenElsewhere -> outlives.launch {
-                if (record == null && !Td.maySave(item.chatId, item.messageId)) {
-                    toast(ContentProtection.NOT_SAVABLE)
-                    return@launch
-                }
-                val file = record?.localPath?.let(::File)?.takeIf { it.isFile }
-                    ?: runCatchingCancellable {
-                        Td.provenFileId(item.chatId, item.messageId, item.fileId, item.sizeBytes)?.let { Td.localFilePath(it) }
-                    }
-                        .getOrNull()?.let(::File)
-                if (file == null) toast(s.downloadsFileGone) else OpenExternal.open(file)
-            }
+            DetailAction.OpenElsewhere -> state.external.openWith(item, title)
             DetailAction.CopyLink -> outlives.launch {
                 val link = runCatching {
                     Td.client.getMessageLink(item.chatId, item.messageId, 0, 0, "", false, false).valueOrNull?.link
