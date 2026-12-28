@@ -6,9 +6,6 @@ import androidx.compose.ui.unit.Constraints
 import com.tmplayer.player.VideoScale
 import kotlin.math.ceil
 
-/** The open video's own size as mpv decoded it, the size its shape asks for, and its file's turn. */
-data class SourceSize(val width: Int, val height: Int, val displayWidth: Int, val displayHeight: Int, val rotate: Int = 0)
-
 /**
  * Where mediamp copies video frames through memory at the area's size, the surface is laid out
  * no larger than the video has pixels to fill it and scaled up as it is drawn. Every frame costs

@@ -289,3 +289,6 @@ fun List<MediaTrack>.cycle(type: TrackType, forward: Boolean): MediaTrack? {
     val next = (at + if (forward) 1 else -1).mod(stops.size)
     return stops[next]
 }
+
+/** The open video's own size as mpv decoded it, the size its shape asks for, and its file's turn. */
+data class SourceSize(val width: Int, val height: Int, val displayWidth: Int, val displayHeight: Int, val rotate: Int = 0)

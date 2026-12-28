@@ -124,7 +124,7 @@ class CastStreams(
                 server.publish(file, resource, serving?.invoke(resource))
                 Published(server.urlFor(file) + "?t=$startMs", route.target.mime, startMs.coerceAtLeast(0), false, route)
             }
-        }.also { Logger.i(TAG, "Published ${route::class.simpleName} for ${logName(name)} at ${it.url}") }
+        }.also { Logger.i(TAG, "Published ${route::class.simpleName} for ${logName(name)}") }
     }
 
     private var wrapped: RecoveringCastSource? = null
