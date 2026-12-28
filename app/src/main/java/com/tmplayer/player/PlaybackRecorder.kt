@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.PowerManager
 import android.os.SystemClock
 import androidx.media3.common.Format
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DecoderReuseEvaluation
@@ -71,7 +72,8 @@ class PlaybackRecorder(
         if (open) playing.incrementAndGet() else playing.decrementAndGet()
     }
 
-    private var dropped = 0
+    private val drops = DroppedFrameCounter()
+    private var speed = 1.0
     private var underruns = 0
     private var decoder = ""
     private var hardware = true
@@ -88,8 +90,8 @@ class PlaybackRecorder(
     }
 
     private val listener = object : AnalyticsListener {
-        override fun onDroppedVideoFrames(eventTime: AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
-            dropped += droppedFrames
+        override fun onPlaybackParametersChanged(eventTime: AnalyticsListener.EventTime, playbackParameters: PlaybackParameters) {
+            speed = maxOf(speed, playbackParameters.speed.toDouble())
         }
 
         override fun onAudioUnderrun(eventTime: AnalyticsListener.EventTime, bufferSize: Int, bufferSizeMs: Long, elapsedSinceLastFeedMs: Long) {
@@ -152,7 +154,8 @@ class PlaybackRecorder(
         stop()
         player = exo
         ring = PlaybackTraceRing(maxSessions = 1)
-        dropped = 0
+        drops.reset(droppedSoFar(exo))
+        speed = speedOf(exo)
         underruns = 0
         rebuffers = 0
         decoder = ""
@@ -402,7 +405,8 @@ class PlaybackRecorder(
         val now = elapsedClock()
         val ahead = runCatching { (exo.bufferedPosition - exo.currentPosition).coerceAtLeast(0L) }.getOrDefault(0L)
         val readings = TraceReadings(
-            droppedFrames = dropped,
+            droppedFrames = drops.since(droppedSoFar(exo)),
+            speed = maxOf(speed, speedOf(exo)),
             underruns = underruns,
             bufferAheadMs = ahead,
             bitrateKbps = bitrateKbps,
@@ -417,7 +421,7 @@ class PlaybackRecorder(
             rebuffers = rebuffers,
             lineBps = LineSpeed.recent() ?: 0L,
         )
-        dropped = 0
+        speed = speedOf(exo)
         underruns = 0
         rebuffers = 0
         val sample = sampler.sample(wallClock(), now, readings)
@@ -435,6 +439,15 @@ class PlaybackRecorder(
         val thread = writer ?: return
         val _ = runCatching { thread.execute { file.append(sample) } }
     }
+
+    private fun droppedSoFar(exo: ExoPlayer): Int = runCatching {
+        exo.videoDecoderCounters?.let {
+            it.ensureUpdated()
+            it.droppedBufferCount
+        }
+    }.getOrNull() ?: 0
+
+    private fun speedOf(exo: ExoPlayer): Double = runCatching { exo.playbackParameters.speed.toDouble() }.getOrDefault(1.0)
 
     private fun cpuTimeMs(): Long = runCatching { android.os.Process.getElapsedCpuTime() }.getOrDefault(-1L)
 

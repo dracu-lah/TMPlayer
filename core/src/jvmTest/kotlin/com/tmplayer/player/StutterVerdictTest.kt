@@ -2,6 +2,7 @@ package com.tmplayer.player
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class StutterVerdictTest {
@@ -22,6 +23,41 @@ class StutterVerdictTest {
     )
 
     private fun run(count: Int, make: () -> TraceSample) = List(count) { make() }
+
+    @Test
+    fun fiftyDropsEveryNinetySecondsAreTwoOrThreeAReadingAndNoHint() {
+        // TMP-BAJF: the decoder's total grows steadily, read every 5 s.
+        val counter = DroppedFrameCounter()
+        val readings = (1..36).map { counter.since(it * 50 * 5 / 90) }
+        assertTrue(readings.all { it in 2..3 }, readings.toString())
+        assertFalse(StutterVerdict.raisesHint(50, 90_000, 1.0))
+    }
+
+    @Test
+    fun aHeavyRunRaisesTheHintAndFastForwardDoesNot() {
+        // TMP-9ZKW: 228 in 36 s is fifty in about 8 s.
+        assertTrue(StutterVerdict.raisesHint(50, 7_900, 1.0))
+        assertFalse(StutterVerdict.raisesHint(29, 1_000, 1.0))
+        assertFalse(StutterVerdict.raisesHint(50, 2_000, 2.5))
+        assertFalse(StutterVerdict.raisesHint(50, -1, 1.0))
+        // TMP-787U: drops at 2.5x are not the decoder falling behind.
+        val fast = run(12) { s(dropped = 100).copy(speed = 2.5) }
+        assertEquals(StutterCause.NONE, StutterVerdict.classify(fast))
+        assertEquals(StutterCause.DECODER_BOUND, StutterVerdict.classify(run(12) { s(dropped = 100) }))
+    }
+
+    @Test
+    fun aDecoderMadeAgainCountsFromNothingAndOldFilesReadAtNormalSpeed() {
+        val counter = DroppedFrameCounter()
+        counter.reset(40)
+        assertEquals(2, counter.since(42))
+        assertEquals(5, counter.since(5))
+        assertEquals(0, counter.since(-3))
+        val line = PlaybackTrace.sampleLine(s(dropped = 1).copy(speed = 2.5))
+        assertTrue("\"pr\":2.5" in line)
+        assertFalse("\"pr\"" in PlaybackTrace.sampleLine(s(dropped = 1)))
+        assertEquals(1.0, s().speed)
+    }
 
     @Test
     fun anEmptyTraceIsUnknownAndACleanOneNone() {

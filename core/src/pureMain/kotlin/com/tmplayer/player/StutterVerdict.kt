@@ -52,6 +52,20 @@ object StutterVerdict {
     /** Under this many dropped frames in all, and no underrun, the trace shows no stutter. */
     const val MIN_DROPPED_FRAMES = 15
 
+    /** Above this speed dropped frames are asked for, not a struggle (TMP-787U at 2.5x). */
+    const val NORMAL_SPEED_MAX = 1.01
+
+    /** The "this device struggles" hint: this many frames dropped within [HINT_WINDOW_MS]. */
+    const val HINT_FRAMES = 30
+    const val HINT_WINDOW_MS = 10_000L
+
+    /**
+     * Whether one report of [dropped] frames, gathered over [elapsedMs], is a struggle worth the
+     * hint. Media3 reports at fifty frames however long they took (TMP-BAJF: 50 every 90 s).
+     */
+    fun raisesHint(dropped: Int, elapsedMs: Long, speed: Double): Boolean =
+        dropped >= HINT_FRAMES && elapsedMs in 0..HINT_WINDOW_MS && speed <= NORMAL_SPEED_MAX
+
     /** Rates are taken over at least this long, so one short sample cannot make a storm of a blip. */
     const val MIN_WINDOW_MS = 10_000L
 
@@ -113,7 +127,13 @@ object StutterVerdict {
         val readWaitShare = (s.sumOf { it.readWaitMs } / window.toDouble()).coerceIn(0.0, 1.0)
         val base = StutterAnalysis(StutterCause.UNKNOWN, s.size, dropped, underruns, readWaitShare, emptyMap())
 
-        val stutter = dropped >= MIN_DROPPED_FRAMES || underruns >= NETWORK_MIN_UNDERRUNS
+        // Frames dropped faster than normal speed say nothing about the device: only the rest count below.
+        val atNormal = s.filter { it.speed <= NORMAL_SPEED_MAX }
+        val droppedAtNormal = atNormal.sumOf { it.droppedFrames.toLong() }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        val normalMinutes = atNormal.sumOf { if (it.intervalMs > 0) it.intervalMs else DEFAULT_INTERVAL_MS }
+            .coerceAtLeast(MIN_WINDOW_MS) / 60_000.0
+
+        val stutter = droppedAtNormal >= MIN_DROPPED_FRAMES || underruns >= NETWORK_MIN_UNDERRUNS
         if (!stutter) return base.copy(cause = StutterCause.NONE)
 
         val strengths = LinkedHashMap<StutterCause, Double>()
@@ -126,10 +146,10 @@ object StutterVerdict {
         }
 
         // Frames dropped with the buffer fed and the line quiet: the decoder or the render path.
-        val dropsPerMin = dropped / minutes
+        val dropsPerMin = droppedAtNormal / normalMinutes
         val fed = median(s.map { it.bufferAheadMs }) >= FED_BUFFER_MS
         val lineQuiet = readWaitShare < NETWORK_MIN_READ_WAIT_SHARE
-        if (dropped >= MIN_DROPPED_FRAMES && dropsPerMin >= MIN_DROPS_PER_MIN && fed && lineQuiet) {
+        if (droppedAtNormal >= MIN_DROPPED_FRAMES && dropsPerMin >= MIN_DROPS_PER_MIN && fed && lineQuiet) {
             val software = s.count { !it.hardware } >= s.size * SOFTWARE_SHARE
             val cpus = s.map { it.cpuPercent }.filter { it >= 0 }
             val busy = cpus.isNotEmpty() && cpus.average() >= CPU_SATURATED_PERCENT
@@ -155,5 +175,26 @@ object StutterVerdict {
         if (values.isEmpty()) return 0L
         val sorted = values.sorted()
         return sorted[sorted.size / 2]
+    }
+}
+
+/**
+ * Frames dropped since the last reading, from the video decoder's own running total. Media3's
+ * callback speaks only at every fiftieth frame, so readings saw 0 or 50 (TMP-BAJF). A total
+ * smaller than the last is a decoder made again: all of it is new.
+ */
+class DroppedFrameCounter {
+    private var last = 0
+
+    /** Counting starts at [total]. */
+    fun reset(total: Int = 0) {
+        last = total.coerceAtLeast(0)
+    }
+
+    fun since(total: Int): Int {
+        val now = total.coerceAtLeast(0)
+        val new = if (now >= last) now - last else now
+        last = now
+        return new
     }
 }

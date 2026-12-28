@@ -5969,7 +5969,8 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         ) {
             watchDropped += droppedFrames
             com.tmplayer.data.PerfTag.count("dropped", droppedFrames.toLong())
-            if (droppedFrames >= STUTTER_FRAMES) com.tmplayer.data.DeviceFitHint.raise()
+            val speed = player?.playbackParameters?.speed?.toDouble() ?: 1.0
+            if (com.tmplayer.player.StutterVerdict.raisesHint(droppedFrames, elapsedMs, speed)) com.tmplayer.data.DeviceFitHint.raise()
         }
     }
 
@@ -14099,8 +14100,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         private const val SEEK_MOTION_POLL_MS = 10L
         private const val SEEK_MOTION_GIVE_UP_MS = 5_000L
 
-        /** Dropped frames in one Media3 report that count as a stutter (it reports at fifty). */
-        private const val STUTTER_FRAMES = 30
 
         /** Enough for the back-seek a thumb makes when it missed a line of dialogue. */
         private const val BACK_BUFFER_MS = 10_000
