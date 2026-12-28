@@ -298,9 +298,42 @@ class StreamReplayTest {
                 // Let what the connection still holds drain into its buffers.
                 Thread.sleep(500)
                 now.addAndGet(31_000)
-                tv.ask("bytes=0-99").use { s -> assertEquals("HTTP/1.1 503 Service Unavailable", tv.status(s)) }
                 tv.ask().use { s -> assertEquals("HTTP/1.1 200 OK", tv.status(s)) }
                 assertEquals(2, tv.starts.size)
+            }
+        }
+    }
+
+    @Test
+    fun `a silent TV that retries with a closed range gets a stream`() {
+        val now = java.util.concurrent.atomic.AtomicLong()
+        Converting(now::get).use { tv ->
+            tv.play().use {
+                Thread.sleep(500)
+                now.addAndGet(31_000)
+                tv.ask("bytes=900000000-900000099").use { s -> assertEquals("HTTP/1.1 200 OK", tv.status(s)) }
+                assertEquals(2, tv.starts.size)
+            }
+        }
+    }
+
+    @Test
+    fun `a refused read starts nothing once its stream is taken down or the server stopped`() {
+        val takeDown: List<Converting.() -> Unit> = listOf(
+            { server.unpublish(java.net.URI(url).path.substringAfterLast('/')) },
+            { server.stop() },
+        )
+        for (end in takeDown) {
+            Converting().use { tv ->
+                tv.play().use {
+                    tv.ask("bytes=0-99").use {
+                        // The refusal is waiting for the reader to go.
+                        Thread.sleep(300)
+                        tv.end()
+                        Thread.sleep(500)
+                        assertEquals(listOf(0L), tv.starts.toList())
+                    }
+                }
             }
         }
     }

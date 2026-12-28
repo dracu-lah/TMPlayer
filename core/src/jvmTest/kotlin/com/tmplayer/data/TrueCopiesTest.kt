@@ -215,6 +215,9 @@ class TrueCopiesTest {
             // a lower tag beside the higher one
             file(654, "Night.Train.240p.mkv", size = 4_000 * mb, width = 426, height = 240, caption = "1080p"),
             file(655, "Night.Train.360p.mkv", size = 4_000 * mb, width = 426, height = 240, caption = "1080p"),
+            // the low mark after the higher one
+            file(656, "Night.Train.1080p.240p.mkv", size = 4_000 * mb, width = 426, height = 240),
+            file(657, "Night.Train.mkv", size = 4_000 * mb, width = 426, height = 240, caption = "1080p source, 240p"),
         ).forEach { assertEquals(it.fileName, "SD", QualityRead.of(it)) }
     }
 

@@ -401,8 +401,8 @@ class CastServer(
      * A [CastResource.Stream.single] one that is being read is not started again for the same
      * query (a TV probing it, or reading its header once more): that request gets a 503, the
      * answer that says "not now" without saying anything about the video's length. A reader that
-     * has taken nothing for [SILENT_MS] no longer holds it against a request to the end: a TV
-     * that vanished without closing its connection gets its stream when it is back.
+     * has taken nothing for [SILENT_MS] no longer holds it: a TV that vanished without closing
+     * its connection gets its stream when it is back.
      */
     private fun serveReplay(
         socket: Socket,
@@ -419,12 +419,15 @@ class CastServer(
         var start = from
         // A stream of this request's own, stored for nobody else and stopped with it.
         var own = false
-        // Null: the only conversion there may be is being read, and this request cannot join it.
+        // Taken down or stopped while this request waited: nothing may be started for it.
+        fun live() = running && resources[name] === resource
+        // Null: not live, or the only conversion there may be is being read and this request cannot join it.
         fun join(): StreamReplay? = synchronized(replays) {
+            if (!live()) return null
             val present = replays[name]?.takeIf { it.query == request.query }
             val running = present?.takeIf { it.canServe(from) }
             val held = resource.single && running == null && present != null && present.inUse && !present.ended &&
-                !(to == null && present.silentMs >= SILENT_MS)
+                present.silentMs < SILENT_MS
             if (held) {
                 null
             } else if (running != null) {
@@ -450,11 +453,12 @@ class CastServer(
         // A TV that hung up and came straight back: its old answer is given a moment to notice.
         val deadline = System.nanoTime() + GONE_WAIT_MS * 1_000_000
         var joined = join()
-        while (joined == null && running && System.nanoTime() < deadline) {
+        while (joined == null && live() && System.nanoTime() < deadline) {
             Thread.sleep(GONE_POLL_MS)
             joined = join()
         }
         val replay = joined ?: run {
+            if (!live()) return notFound(out)
             writeHead(out, 503, "Service Unavailable", mapOf("Retry-After" to "1") + extra, 0)
             return true
         }

@@ -65,7 +65,7 @@ object EpisodeCopies {
     fun markers(name: String): Set<String> {
         val text = name.lowercase()
         return buildSet {
-            RESOLUTION.find(text)?.let { add(it.groupValues[1]) }
+            RESOLUTION.findAll(text).forEach { add(it.groupValues[1]) }
             if (UHD.containsMatchIn(text)) add("2160")
             if (HEVC.containsMatchIn(text)) add("hevc")
             if (AVC.containsMatchIn(text)) add("avc")
