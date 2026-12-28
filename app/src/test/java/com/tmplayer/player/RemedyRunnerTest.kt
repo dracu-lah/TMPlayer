@@ -1,6 +1,7 @@
 package com.tmplayer.player
 
 import androidx.media3.common.C
+import androidx.media3.common.ColorInfo
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
@@ -386,7 +387,19 @@ class RemedyRunnerTest {
         assertEquals(setOf("OMX.amlogic.hevc.decoder.awesome2"), player.reopened.single().excluded)
     }
 
-    private val av1Sdr = RemedyMemory.sdrKey("c2.qti.av1.decoder", MimeTypes.VIDEO_AV1)
+    private val av1Sdr = RemedyMemory.sdrKey("c2.qti.av1.decoder", MimeTypes.VIDEO_AV1, "sdr")
+
+    @Test
+    fun whatAnSdrVideoTaughtNeverCarriesToAnHdrOne() {
+        fun key(transfer: Int?): String {
+            val format = Format.Builder().setSampleMimeType(MimeTypes.VIDEO_AV1)
+            if (transfer != null) format.setColorInfo(ColorInfo.Builder().setColorTransfer(transfer).build())
+            return PictureColourCodec.sdrKey("c2.qti.av1.decoder", format.build())
+        }
+        assertEquals("a file that declares no transfer is the SDR one", av1Sdr, key(null))
+        assertEquals(av1Sdr, key(C.COLOR_TRANSFER_SDR))
+        assertEquals(3, setOf(av1Sdr, key(C.COLOR_TRANSFER_ST2084), key(C.COLOR_TRANSFER_HLG)).size)
+    }
 
     @Test
     fun aDecoderSilentWithAnSdrRequestIsFirstOpenedWithoutItAndRemembered() {
@@ -894,6 +907,37 @@ class RemedyRunnerTest {
         runner.viewerReported(RemedyRunner.ViewerReport.Stutter)
         clock.advance(RemedyLadder.STABLE_MS + 3_000)
         assertEquals(listOf(TraceHop.PENDING, TraceHop.WORKED), results())
+    }
+
+    @Test
+    fun aReportAfterTheStepWasTracedWorkedCorrectsTheTrace() {
+        openOnAStep()
+        clock.advance(RemedyLadder.STABLE_MS + 3_000)
+        runner.viewerReported(RemedyRunner.ViewerReport.Stutter)
+        runner.viewerReported(RemedyRunner.ViewerReport.Stutter)
+        assertEquals(listOf(TraceHop.PENDING, TraceHop.WORKED, TraceHop.FAILED), results())
+        assertTrue(player.traced.last().sameStep(player.traced.first()))
+    }
+
+    @Test
+    fun onceFoundStrugglingTheTickRestsAndASeekWakesIt() {
+        openOnAStep()
+        player.dropsPerSecond = 9
+        clock.advance(10_000)
+        assertTrue("no tick a second", clock.tasks.single().first - clock.nowMs > 10 * RemedyRunner.TICK_MS)
+        runner.seeked()
+        assertEquals(RemedyRunner.TICK_MS, clock.tasks.single().first - clock.nowMs)
+    }
+
+    @Test
+    fun aPictureThatRecoversAfterTheRestIsLearned() {
+        openOnAStep()
+        player.dropsPerSecond = 9
+        clock.advance(10_000)
+        player.dropsPerSecond = 0
+        clock.advance(2 * RemedyLadder.WORKED_MS)
+        assertTrue(worked().isNotEmpty())
+        assertTrue(clock.tasks.isEmpty())
     }
 
     @Test
