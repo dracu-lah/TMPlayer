@@ -42,6 +42,15 @@ internal object PictureColourCodec {
         return changed
     }
 
+    /**
+     * [RemedyMemory.sdrKey] for [decoder] playing [format]. A file that declares no transfer counts
+     * as SDR, which plain 10 bit AV1 does.
+     */
+    fun sdrKey(decoder: String, format: Format): String {
+        val transfer = media3Transfer(format.colorInfo?.colorTransfer)?.takeIf { it == "pq" || it == "hlg" } ?: "sdr"
+        return RemedyMemory.sdrKey(decoder, format.sampleMimeType.orEmpty(), transfer)
+    }
+
     /** Media3's colour of [format] (from the container or the stream's own header) in the log's words. */
     fun facts(format: Format): PictureColour.Facts {
         val c = format.colorInfo
@@ -146,7 +155,7 @@ internal class PictureColourCodecAdapterFactory(
         val mime = configuration.format.sampleMimeType.orEmpty()
         if (!mime.startsWith("video/")) return delegate.createAdapter(configuration)
         // A decoder that goes silent when asked for SDR plays as on Automatic.
-        val asked = if (RemedyMemory.sdrKey(configuration.codecInfo.name, mime) in noSdrRequest) ToneMapChoice.Auto else tone
+        val asked = if (PictureColourCodec.sdrKey(configuration.codecInfo.name, configuration.format) in noSdrRequest) ToneMapChoice.Auto else tone
         runCatching { PictureColourCodec.configure(configuration.mediaFormat, asked, range) }
             .onFailure { Logger.w(PictureColour.LOG_TAG, "Could not set the picture choices on the decoder", it) }
         val adapter = delegate.createAdapter(configuration)

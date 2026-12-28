@@ -148,8 +148,12 @@ class RemedyMemory private constructor(val records: Map<String, RemedyRecord>) {
 
         private const val SDR_PREFIX = "nosdr/"
 
-        /** The record's key for one [decoder] and codec ([mime]), apart from the video classes. */
-        fun sdrKey(decoder: String, mime: String): String = cleanKey("$SDR_PREFIX$decoder/${mime.substringAfter('/')}")
+        /**
+         * The record's key for one [decoder], codec ([mime]) and the video's [transfer] (`sdr`, `pq`,
+         * `hlg`), apart from the video classes: what an SDR video taught never applies to an HDR one.
+         */
+        fun sdrKey(decoder: String, mime: String, transfer: String): String =
+            cleanKey("$SDR_PREFIX$transfer/$decoder/${mime.substringAfter('/')}")
 
         private const val MAX_EXCLUDED = 3
         private const val MAX_TEXT = MAX_ENTRIES * 400

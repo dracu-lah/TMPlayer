@@ -122,10 +122,14 @@ class RemedyMemoryTest {
 
     @Test
     fun aDecoderSilentOnSdrIsKeptPerDecoderAndCodec() {
-        val av1 = RemedyMemory.sdrKey("c2.qti.av1.decoder", "video/av01")
+        val av1 = RemedyMemory.sdrKey("c2.qti.av1.decoder", "video/av01", "sdr")
         val memory = RemedyMemory.Empty.stuttered(key, day).refusedSdr(av1, day)
         assertEquals(setOf(av1), RemedyMemory.decode(memory.encode(), day).noSdrRequest)
-        assertTrue(RemedyMemory.sdrKey("c2.qti.av1.decoder", "video/hevc") !in memory.noSdrRequest)
+        assertTrue(RemedyMemory.sdrKey("c2.qti.av1.decoder", "video/hevc", "sdr") !in memory.noSdrRequest)
+        assertTrue(RemedyMemory.sdrKey("c2.qti.av1.decoder", "video/av01", "pq") !in memory.noSdrRequest)
+        // A long decoder name still leaves the transfer in the key.
+        val long = "c2." + "x".repeat(80)
+        assertTrue(RemedyMemory.sdrKey(long, "video/av01", "pq") != RemedyMemory.sdrKey(long, "video/av01", "sdr"))
     }
 
     @Test

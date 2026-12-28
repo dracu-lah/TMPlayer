@@ -229,6 +229,12 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
     private var viewerStepTaken = false
     /** The last hop written to the trace with its result still "pending". */
     private var pendingHop: TraceHop? = null
+
+    /** The last hop traced as worked, said again as failed if the picture turns out not to be. */
+    private var workedHop: TraceHop? = null
+
+    /** Until then nothing ticks: the picture was just found to drop frames ([startTicking]). */
+    private var restUntilMs = -1L
     private var ticking = false
     private var codecErrors = 0
     private var later: Runnable? = null
@@ -266,6 +272,7 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
         codecErrors = 0
         viewerStepTaken = false
         pendingHop = null
+        workedHop = null
         hopAtMs = null
         everSeen = false
         playing = false
@@ -364,7 +371,10 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
     fun waitingChanged(waiting: Boolean) {
         val was = this.waiting
         this.waiting = waiting
-        if (waiting) startTicking() else if (was && !playing) stopTicking()
+        if (waiting) {
+            wake()
+            startTicking()
+        } else if (was && !playing) stopTicking()
     }
 
     /** A seek asked by the viewer: the watches allow for it. */
@@ -376,6 +386,7 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
             seekArmed = true
         }
         lastCleanMs = -1L
+        wake()
         // A decoder that stalls does so after a seek most often: the frozen watch looks again for a while.
         seekWatchUntilMs = clock.now() + SEEK_WATCH_MS
         if (waiting || host.sample()?.playing == true) startTicking()
@@ -534,7 +545,14 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
     private fun startTicking() {
         if (ticking || !wanted()) return
         ticking = true
-        clock.post(TICK_MS, tick)
+        clock.post(maxOf(TICK_MS, restUntilMs - clock.now()), tick)
+    }
+
+    /** A seek or a wait: the watches look now, whatever rest was left. */
+    private fun wake() {
+        if (restUntilMs < 0) return
+        restUntilMs = -1L
+        stopTicking()
     }
 
     private fun stopTicking() {
@@ -610,6 +628,8 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
         cleanMs += step
         if (struggles(dropCounter.since(dropped), step)) {
             notWorking()
+            // The verdict is in: a picture that goes on dropping costs no tick a second for a while.
+            restUntilMs = clock.now() + STRUGGLE_REST_MS
             return
         }
         if (cleanMs >= RemedyLadder.STABLE_MS) traceResult(TraceHop.WORKED)
@@ -646,6 +666,8 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
     /** The path in hand does not play well: a pending step failed, and the clean time starts again. */
     private fun notWorking() {
         traceResult(TraceHop.FAILED)
+        workedHop?.let { host.traceHop(it.copy(result = TraceHop.FAILED)) }
+        workedHop = null
         cleanMs = 0L
         recentDrops.clear()
     }
@@ -714,6 +736,7 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
         sdrOnTrial = false
         val traced = TraceHop(System.currentTimeMillis(), hop.evidence.name, hop.replaced?.code ?: "default", hop.remedy.code)
         pendingHop = traced
+        workedHop = null
         host.traceHop(traced)
         host.traceFacts(SessionFacts.ladder(k, l.taken, l.visited.size, l.hops.size))
         host.log(
@@ -765,6 +788,7 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
     private fun traceResult(result: String) {
         val pending = pendingHop ?: return
         pendingHop = null
+        if (result == TraceHop.WORKED) workedHop = pending
         host.traceHop(pending.copy(result = result))
     }
 
@@ -857,6 +881,7 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
         pictureSeen = false
         cleanMs = 0L
         recentDrops.clear()
+        restUntilMs = -1L
         silentWhileClean = false
         lastCleanMs = -1L
         proven = false
@@ -873,6 +898,9 @@ class RemedyRunner(private val host: Host, private val clock: Clock) {
 
         /** Readings ([TICK_MS] apart) with a drop before the rate is a struggle and not a burst. */
         private const val DROPPING_READINGS = 4
+
+        /** How long the tick rests after a picture was found to drop frames. */
+        const val STRUGGLE_REST_MS = 30_000L
 
         /** How long after a seek a proven path is watched for a stall. */
         const val SEEK_WATCH_MS = 15_000L
