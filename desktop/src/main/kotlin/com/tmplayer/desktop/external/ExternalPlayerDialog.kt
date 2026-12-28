@@ -1,5 +1,7 @@
 package com.tmplayer.desktop.external
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,7 +12,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -28,6 +29,8 @@ import androidx.compose.ui.unit.dp
 import com.tmplayer.desktop.os.FilePicker
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.components.TmAlertDialog
+import com.tmplayer.ui.components.TmRadioButton
+import com.tmplayer.ui.components.pressScale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -107,12 +110,17 @@ fun DefaultPlayerDialog(playback: ExternalPlayback, current: DesktopChoice, onCl
 }
 
 @Composable
-private fun PlayerLine(name: String, detail: String, selected: Boolean, modifier: Modifier = Modifier, onPick: () -> Unit) {
+private fun PlayerLine(name: String, detail: String, selected: Boolean, onPick: () -> Unit) {
+    val interactions = remember { MutableInteractionSource() }
     Row(
-        modifier.fillMaxWidth().selectable(selected = selected, role = Role.RadioButton, onClick = onPick).padding(vertical = 6.dp),
+        Modifier
+            .fillMaxWidth()
+            .pressScale(interactions)
+            .selectable(selected, interactionSource = interactions, indication = LocalIndication.current, role = Role.RadioButton, onClick = onPick)
+            .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(selected = selected, onClick = null)
+        TmRadioButton(selected = selected, onClick = null)
         Column(Modifier.padding(start = 12.dp)) {
             Text(name)
             Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

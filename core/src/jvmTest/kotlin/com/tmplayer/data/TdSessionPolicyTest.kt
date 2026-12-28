@@ -63,10 +63,8 @@ class TdSessionPolicyTest {
         "desktop/src/main/kotlin/com/tmplayer/desktop/DownloadIndex.kt" to (4 to "a download's delete, its bytes and whether it is still on disk, pressed on the Downloads page of the open profile, or Remove after watching for the profile the mark was made for"),
         "desktop/src/main/kotlin/com/tmplayer/desktop/player/PlayerMedia.kt" to (21 to "the desktop player's reads (Play all and Shuffle read the chat's next videos, WP-32; Low storage mode proves the kept downloads' files to spare them) and its own downloads' cancels; it closes before a switch (BeforeSwitch, PlayerHost) and its writes carry its owner"),
         "desktop/src/main/kotlin/com/tmplayer/desktop/player/PlayerScreen.kt" to (4 to "the desktop player's reads and the stall nudge's drop of its own stalled download (262389077); it closes before a switch and its resume saves carry the owner it opened under"),
-        "desktop/src/main/kotlin/com/tmplayer/desktop/ui/DetailPane.kt" to (1 to desktopScreen),
         "desktop/src/main/kotlin/com/tmplayer/desktop/ui/Downloads.kt" to (3 to "presses on the desktop's Downloads page of the open profile"),
         "desktop/src/main/kotlin/com/tmplayer/desktop/ui/GridSelection.kt" to (4 to desktopScreen),
-        "desktop/src/main/kotlin/com/tmplayer/desktop/ui/MediaGrid.kt" to (1 to desktopScreen),
         "desktop/src/main/kotlin/com/tmplayer/desktop/ui/SignOut.kt" to (1 to "the sign out without profiles (no accounts file opened); with them it goes through AccountSwitcher.signOutProfile"),
         "desktop/src/main/kotlin/com/tmplayer/desktop/ui/StorageSettings.kt" to (2 to "Free up space and the storage figures of the open profile, on its screen"),
 

@@ -1,7 +1,5 @@
 package com.tmplayer.desktop.external
 
-import java.io.File
-
 /** Which command line a player understands; [Other] is any program the viewer picked. */
 enum class PlayerKind { Vlc, Mpv, Mpc, PotPlayer, Iina, Other }
 
@@ -42,12 +40,13 @@ sealed interface DesktopChoice {
             return when {
                 text == ASK -> Ask
                 text.startsWith(KNOWN) -> text.removePrefix(KNOWN).takeIf { it in PlayerDetector.IDS }?.let(::Known) ?: TmPlayer
-                text.startsWith(PROGRAM) -> text.removePrefix(PROGRAM).takeIf { File(it).isAbsolute || WINDOWS_PATH.containsMatchIn(it) }?.let(::Program) ?: TmPlayer
+                text.startsWith(PROGRAM) -> text.removePrefix(PROGRAM).takeIf { ABSOLUTE.containsMatchIn(it) }?.let(::Program) ?: TmPlayer
                 else -> TmPlayer
             }
         }
 
-        private val WINDOWS_PATH = Regex("^[A-Za-z]:[\\\\/]")
+        /** A full path of any OS, read the same everywhere; whether it can be started is asked when it is. */
+        private val ABSOLUTE = Regex("""^(/|\\\\|[A-Za-z]:[\\/])""")
     }
 }
 

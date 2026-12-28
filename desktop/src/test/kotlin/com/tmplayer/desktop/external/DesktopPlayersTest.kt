@@ -73,7 +73,7 @@ class DesktopPlayersTest {
 
     @Test
     fun `the stored choice survives garbage`() {
-        for (choice in listOf(DesktopChoice.TmPlayer, DesktopChoice.Ask, DesktopChoice.Known("vlc"), DesktopChoice.Program("/usr/bin/x y"), DesktopChoice.Program("C:\\a.exe"))) {
+        for (choice in listOf(DesktopChoice.TmPlayer, DesktopChoice.Ask, DesktopChoice.Known("vlc"), DesktopChoice.Program("/usr/bin/x y"), DesktopChoice.Program("C:\\a.exe"), DesktopChoice.Program("\\\\pc\\share\\a.exe"))) {
             assertEquals(choice, DesktopChoice.parse(choice.encode()))
         }
         for (bad in listOf(null, "player:rm", "program:relative", "program:", "app:a.b/c.D", "program:/a\nb", "x".repeat(10_000))) {
