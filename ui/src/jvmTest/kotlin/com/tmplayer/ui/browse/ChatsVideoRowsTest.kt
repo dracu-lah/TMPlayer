@@ -1,7 +1,12 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -9,7 +14,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.unit.dp
 import com.tmplayer.data.AllChatsCursor
 import com.tmplayer.data.AllChatsPage
 import com.tmplayer.data.MediaItem
@@ -86,6 +95,47 @@ class ChatsVideoRowsTest {
         val oneLine = search(perLine = 2)
         assertTrue("asked $oneLine", oneLine > 1)
         assertEquals(oneLine, search(perLine = 1))
+    }
+
+    @Test
+    fun `a page that pushes the foot off screen asks for no other until the new foot is reached`() {
+        val words = listOf("Harbour", "Train", "Garden", "Bridge", "Forest", "Market", "Island", "Lantern", "Orchard", "Meadow", "Canyon", "Glacier")
+        fun videos(page: Int) = words.mapIndexed { i, word -> video(page * 100L + i, "Night.$word.${'a' + page}ville.mkv") }
+        val model = GlobalSearchViewModel(
+            VideoSearchSource { _, _, _ ->
+                val page = asked++
+                AllChatsPage(if (page == 0) videos(0).take(2) else videos(page), AllChatsCursor())
+            },
+            known = { emptyList() },
+            work = Dispatchers.Unconfined,
+            settleMs = 0,
+            topicSource = null,
+            titleSource = null,
+        )
+        var lines = 0
+        compose.setContent {
+            TmMaterialTheme(dark = true) {
+                val state by model.state.collectAsState()
+                val rows = chatsVideoRows("night", state, model, 1, Modifier, onFilters = {}, button = { _, _ -> }) { _, _ ->
+                    Box(Modifier.height(100.dp))
+                }
+                lines = rows.size
+                LazyColumn(Modifier.height(500.dp).testTag("list"), rememberLazyListState()) {
+                    items(rows, key = { it.key }) { it.content() }
+                }
+            }
+        }
+        model.type("night")
+        compose.waitForIdle()
+        fun toFoot() {
+            compose.onNodeWithTag("list").performScrollToIndex(lines - 1)
+            compose.waitForIdle()
+        }
+        assertEquals("the first foot is on screen, the next is not", 2, asked)
+        toFoot()
+        assertEquals("one page for one reach of the foot", 3, asked)
+        toFoot()
+        assertEquals("the new foot still asks", 4, asked)
     }
 
     @Test
