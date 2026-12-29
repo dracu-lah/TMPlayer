@@ -6227,7 +6227,14 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 val audioBuffers = DefaultAudioTrackBufferSizeProvider.Builder()
                     .setPassthroughBufferDurationUs(PASSTHROUGH_BUFFER_US)
                     .setAc3BufferMultiplicationFactor(AC3_BUFFER_FACTOR)
-                    .setTargetPcmBufferDurationUs(PCM_BUFFER_US)
+                    .setTargetPcmBufferDurationUs(
+                        PcmBufferSize.targetUs(
+                            android.os.Build.VERSION.SDK_INT,
+                            tv = FormFactor.isTv(context),
+                            lowEnd = com.tmplayer.data.LowEndProbe.isLowEnd(context),
+                            bluetooth = bluetoothSound(context),
+                        ),
+                    )
                     .build()
                 val oneSpeed = OneSpeedTrackBuffer(audioBuffers)
                 val sized = if (com.tmplayer.data.LowEndProbe.isLowEnd(context)) LowEndPcmCap(oneSpeed) else oneSpeed
@@ -14134,14 +14141,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         /** See the note on the sink in [buildPlayer]: about two seconds of AC-3 bitstream. */
         private const val PASSTHROUGH_BUFFER_US = 500_000
         private const val AC3_BUFFER_FACTOR = 4
-
-        /**
-         * The decoded-audio buffer. The stick was seen leaving the AudioTrack unfed for over a
-         * second while its cores were busy with the picture, and Media3's default half second
-         * cannot ride that out. 1.5 s is the floor this app set before Media3 1.11, which in
-         * practice was the length every PCM track got.
-         */
-        private const val PCM_BUFFER_US = 1_500_000
 
         /** How often, and for how long, a ready seek is watched for its clock moving on. */
         private const val SEEK_MOTION_POLL_MS = 10L

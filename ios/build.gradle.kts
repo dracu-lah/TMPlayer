@@ -534,7 +534,7 @@ val androidPlayerForIos = tasks.register<Sync>("androidPlayerForIos") {
             // The top bar that gives the name its own line on a narrow upright phone, named in player_controls.xml.
             "PlayerTopBar",
             // What a closing player cancels, and a low memory TV's smaller sound buffer.
-            "PlayerExitFetch", "LowEndPcmCap", "OnlineNames",
+            "PlayerExitFetch", "LowEndPcmCap", "PcmBufferSize", "OnlineNames",
             "browse/SubtitleBrowser", "browse/SubtitleBrowserSheet", "browse/StorageRoots",
         )
             .forEach { include("com/tmplayer/player/$it.kt") }
