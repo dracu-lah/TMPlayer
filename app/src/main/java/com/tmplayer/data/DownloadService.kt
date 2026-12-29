@@ -1560,17 +1560,22 @@ class DownloadService : Service() {
             OfflineDownloads.Stage.NoWifi -> L.downloadsWaitingWifi
             OfflineDownloads.Stage.Yielding -> L.downloadsWaitingPlayback
             OfflineDownloads.Stage.Moving ->
-                if (row.heldByPlayer) L.downloadsFinishesAfterPlayback else L.downloadsMovingIntoDownloads
+                if (row.heldByPlayer) L.downloadsFinishesAfterPlayback else movingLine(row)
             OfflineDownloads.Stage.Failed -> row.failure.orEmpty()
         }
     }
+
+    private fun movingLine(row: OfflineDownloads.Progress?): String = listOfNotNull(
+        L.downloadsMovingIntoDownloads,
+        row?.copiedFraction?.let { Translator.messages.formatter.percent(it.toDouble()) },
+    ).joinToString(DOT)
 
     private fun videoNotification(
         row: OfflineDownloads.Progress,
         line: String,
     ): Notification {
         val running = row.stage == OfflineDownloads.Stage.Running
-        val fraction = row.fraction
+        val fraction = row.copiedFraction ?: row.fraction
         return builder()
             .setContentTitle(row.title)
             .setContentText(line)
@@ -1618,11 +1623,11 @@ class DownloadService : Service() {
         // One video, and it is not coming down now: its name and what it waits for.
         if (only != null && current == null) {
             val moves = only.stage == OfflineDownloads.Stage.Moving
-            val share = only.fraction?.takeIf { !moves && only.downloadedBytes > 0 }
+            val share = if (moves) only.copiedFraction else only.fraction?.takeIf { only.downloadedBytes > 0 }
             return builder
                 .setContentTitle(only.title)
                 .setContentText(rowLine(only, 0))
-                .setProgress(if (share == null) 0 else 100, ((share ?: 0f) * 100).toInt(), moves && !only.heldByPlayer)
+                .setProgress(if (share == null) 0 else 100, ((share ?: 0f) * 100).toInt(), share == null && moves && !only.heldByPlayer)
                 .apply {
                     if (shade.isEmpty()) return@apply
                     if (only.busy && !moves) addAction(pauseAction(shade)) else if (!only.busy) addAction(resumeAction(shade))
@@ -1634,10 +1639,12 @@ class DownloadService : Service() {
         if (current == null && moving > 0 && queued == 0) {
             // Fetched, and waiting for the player or being moved: the last stage of the queue.
             val waitingForPlayer = rows.any { it.stage == OfflineDownloads.Stage.Moving && it.heldByPlayer }
+            val copying = rows.firstOrNull { it.copiedFraction != null && !it.heldByPlayer }
+            val share = copying?.copiedFraction
             return builder
                 .setContentTitle(L.notifySaving(count = moving))
-                .setContentText(if (waitingForPlayer) L.downloadsFinishesAfterPlayback else L.downloadsMovingIntoDownloads)
-                .setProgress(0, 0, !waitingForPlayer)
+                .setContentText(if (waitingForPlayer && copying == null) L.downloadsFinishesAfterPlayback else movingLine(copying))
+                .setProgress(if (share == null) 0 else 100, ((share ?: 0f) * 100).toInt(), share == null && !waitingForPlayer)
                 .addAction(cancelAction(rows))
                 .build()
         }

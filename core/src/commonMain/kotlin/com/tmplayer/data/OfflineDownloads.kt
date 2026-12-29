@@ -311,6 +311,10 @@ object OfflineDownloads {
                 null
             }
 
+        /** [moveFraction] once a copy has bytes to show: a rename and a held move have no percent. */
+        val copiedFraction: Float?
+            get() = moveFraction?.takeIf { it > 0f }
+
         /** Seconds still to wait, or `null` while the rate is too slow or too new to mean anything. */
         val remainingSeconds: Long?
             get() {

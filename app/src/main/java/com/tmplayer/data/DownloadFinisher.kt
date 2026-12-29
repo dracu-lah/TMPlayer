@@ -46,6 +46,7 @@ class DownloadFinisher(
     private val tree: () -> TreeTarget? = { null },
     private val noteDownload: suspend (MediaItem, chatTitle: String, path: String) -> Unit =
         { item, chat, path -> settings.noteDownload(item, chat, path) },
+    private val nowMs: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     /** A picked folder as the finisher writes to it; [DownloadService] wires the real one. */
     interface TreeTarget {
@@ -119,10 +120,7 @@ class DownloadFinisher(
         val source = File(path)
         val name = DownloadFiles.safeName(request.title, request.fileName.ifBlank { source.name })
         tree()?.let { picked -> return finishIntoTree(request, fileId, source, name, picked, onProgress) }
-        val target = DownloadFiles.moveIntoDownloads(source, downloadsDir(), name) { done, total ->
-            OfflineDownloads.moving(fileId, movedBytes = done)
-            onProgress(done, total)
-        }
+        val target = DownloadFiles.moveIntoDownloads(source, downloadsDir(), name, onProgress = paced(fileId, onProgress))
 
         // Recorded at the size it landed at, which is what the file is checked against later:
         // the size a message advertises can be an estimate.
@@ -142,6 +140,23 @@ class DownloadFinisher(
         // Only for the profile whose file it is (HX88).
         if (runCatching { OwnedSessions.ensure() }.isSuccess) { val _ = runCatchingCancellable { td.deleteFile(fileId) }.logFailure("DownloadFinisher", "deleteFile"); com.tmplayer.platform.Logger.i("DownloadFinisher", "Telegram's copy of file $fileId let go: it is in Downloads now") }
         return Outcome.Moved(target)
+    }
+
+    /**
+     * A copy's bytes, passed to the row and [onProgress] at most twice a second and once when
+     * whole: a picked folder reports every buffer, and each report redraws the notifications.
+     */
+    private fun paced(fileId: Int, onProgress: (done: Long, total: Long) -> Unit): (Long, Long) -> Unit {
+        var last: Long? = null
+        return { done, total ->
+            val now = nowMs()
+            val before = last
+            if (done >= total || before == null || now - before >= PROGRESS_MS) {
+                last = now
+                OfflineDownloads.moving(fileId, movedBytes = done)
+                onProgress(done, total)
+            }
+        }
     }
 
     /**
@@ -223,10 +238,7 @@ class DownloadFinisher(
             return Outcome.Failed(L.storageAndroidNoSpace(picked.label, StorageRelocationPlan.size(size - free)))
         }
         val uri = try {
-            picked.put(source, name) { done, total ->
-                OfflineDownloads.moving(fileId, movedBytes = done)
-                onProgress(done, total)
-            }
+            picked.put(source, name, paced(fileId, onProgress))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Throwable) {
@@ -251,6 +263,9 @@ class DownloadFinisher(
     companion object {
         /** How often a held move looks to see whether the player has gone. */
         const val POLL_MS = 500L
+
+        /** The least time between two reports of a copy's progress. */
+        const val PROGRESS_MS = 500L
 
         val NOT_FOUND: String get() = L.downloadsFinishedFileMissing
         val MOVE_FAILED: String get() = L.downloadsMoveFailed

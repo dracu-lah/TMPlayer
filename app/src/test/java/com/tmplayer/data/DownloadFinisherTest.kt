@@ -141,6 +141,29 @@ class DownloadFinisherTest {
     // ---- HX69: every failure ends as a row, never as a crash ---------------------------------------
 
     /** A picked folder whose copy throws [failure] after "writing" a part file it cleans up itself. */
+    @Test fun `a copy's progress is passed on at most twice a second`() {
+        var clock = 0L
+        val heard = mutableListOf<Long>()
+        val folder = object : DownloadFinisher.TreeTarget {
+            override val label = "Videos"
+            override fun freeBytes(): Long? = null
+            override suspend fun put(source: File, name: String, onProgress: (Long, Long) -> Unit): String {
+                for (step in 1L..10L) {
+                    clock = step * 100
+                    onProgress(step, 10)
+                }
+                return "content://videos/1"
+            }
+        }
+        val source = cached(30)
+        val td = FakeTdFiles(paths = mutableMapOf(30 to source.path), bytes = mutableMapOf(30 to 64L))
+        runBlocking {
+            DownloadFinisher(settings, { downloads }, td, { td.paths[it] }, { false }, tree = { folder }, nowMs = { clock })
+                .finish(request(30), onProgress = { done, _ -> heard += done })
+        }
+        assertEquals(listOf(1L, 6L, 10L), heard)
+    }
+
     private fun folderThatFails(failure: () -> Throwable, free: Long? = null) = object : DownloadFinisher.TreeTarget {
         override val label = "Movies"
         override fun freeBytes(): Long? = free
