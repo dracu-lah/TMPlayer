@@ -5,6 +5,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.positionInParent
+import com.tmplayer.ui.components.rememberJumpAheadListState
 import com.tmplayer.ui.components.glideSlot
 import com.tmplayer.ui.components.glideMark
 import com.tmplayer.ui.components.GlideMark
@@ -83,7 +84,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -1422,7 +1422,13 @@ fun SeriesPanel(
             )
         }
     }
-    val list = rememberLazyListState()
+    // The next rows are composed once the page is painted, so their stills are asked for before
+    // any scroll. It follows the jumps into a long season too, which a cache window does not.
+    val list = rememberJumpAheadListState(
+        enabled = true,
+        atLeast = if (tv) 3 else 6,
+        contents = listOf(series.key, shown.number, rangeAt),
+    )
     // Another season or range picked while the episodes fill the screen: back up to the picker,
     // with the new list under it. Opening is its own case, below. Saved, so a page brought back
     // after the phone is turned keeps where it was scrolled to rather than opening again.

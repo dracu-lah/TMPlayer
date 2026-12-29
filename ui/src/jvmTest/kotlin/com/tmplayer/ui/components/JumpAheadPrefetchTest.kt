@@ -75,6 +75,20 @@ class JumpAheadPrefetchTest {
     }
 
     @Test
+    fun `a page whose top is one tall item still holds the rows asked of it`() {
+        val page = JumpAheadWindow(behind = 2, atLeast = 6)
+        assertEquals((1..6).toList(), page.update(first = 0, last = 0, total = 50)?.add)
+    }
+
+    @Test
+    fun `after a reset the same items are asked for again`() {
+        val page = JumpAheadWindow(behind = 2, atLeast = 6)
+        page.update(first = 0, last = 1, total = 50)
+        page.reset()
+        assertEquals((2..7).toList(), page.update(first = 0, last = 1, total = 50)?.add)
+    }
+
+    @Test
     fun `an empty list lets everything go`() {
         show(0)
         apply(window.update(first = -1, last = -1, total = 0))
