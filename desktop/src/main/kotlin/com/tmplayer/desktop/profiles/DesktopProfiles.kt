@@ -270,11 +270,13 @@ class WindowPresence(
         com.tmplayer.data.SettingsUnlock.appLeft()
         com.tmplayer.data.ResumeSync.setForeground(false)
         com.tmplayer.online.OnlineMetadata.current?.setForeground(false)
+        com.tmplayer.desktop.os.AwayMemory.live.away()
     },
     private val foreground: (Long) -> Unit = {
         ProfileUnlock.onForeground(it)
         com.tmplayer.data.ResumeSync.setForeground(true)
         com.tmplayer.online.OnlineMetadata.current?.setForeground(true)
+        com.tmplayer.desktop.os.AwayMemory.live.back()
     },
 ) {
     private val shown = java.util.Collections.synchronizedSet(HashSet<Any>())

@@ -515,7 +515,11 @@ fun main(args: Array<String>) {
                 DisposableEffect(window) { onDispose(com.tmplayer.desktop.os.LinuxDisplayRate.follow(window)) }
                 // Minimised or hidden for more than a minute, the open profile asks its PIN again
                 // when the window is back (HX88); a window that only lost the focus is still shown.
-                DisposableEffect(window) { onDispose(com.tmplayer.desktop.profiles.WindowPresence.live.follow(window)) }
+                // Away for a while, the pictures go too, unless a video is open (AwayMemory).
+                DisposableEffect(window) {
+                    com.tmplayer.desktop.os.AwayMemory.live.busy = { shell.playerUp }
+                    onDispose(com.tmplayer.desktop.profiles.WindowPresence.live.follow(window))
+                }
                 // AWT's focus kept on Compose's content rather than the frame around it, and the
                 // player told when a text field is being typed into (WindowKeyFocus, PlayerKeyRoute).
                 DisposableEffect(window) {
