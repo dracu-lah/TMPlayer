@@ -46,6 +46,7 @@ class DownloadServiceVanishedPartFileTest {
     fun clear() {
         OfflineDownloads.active.value.keys.forEach(OfflineDownloads::forget)
         telegram.uninstall()
+        DownloadService.connectWaitMs = 120_000L
     }
 
     private fun request(chatId: Long, messageId: Long) = DownloadRequest(
@@ -347,6 +348,296 @@ class DownloadServiceVanishedPartFileTest {
         Td.onNetworkUnblocked()
         val end = System.currentTimeMillis() + 5_000
         while ("setNetworkType" !in telegram.calls.toList() && System.currentTimeMillis() < end) Thread.sleep(20)
+        assertTrue("setNetworkType" in telegram.calls.toList())
+    }
+
+    private val asks: MutableList<Int> = java.util.Collections.synchronizedList(mutableListOf<Int>())
+
+    private fun waitFor(done: () -> Boolean) {
+        val end = System.currentTimeMillis() + 15_000
+        while (!done() && System.currentTimeMillis() < end) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
+    }
+
+    private fun rows() = OfflineDownloads.active.value.values.map { Triple(it.fileId, it.stage, it.failure) }
+
+    private fun failed() = OfflineDownloads.active.value.values.any { it.stage == OfflineDownloads.Stage.Failed }
+
+    private fun video(id: Int) {
+        telegram.files[id] = FakeTelegram.Held(2_000_000, null)
+        telegram.messages[2L] = id to 2_000_000L
+    }
+
+    /** Every `downloadFile` is noted and refused with what [answer] gives for it. */
+    private fun refuse(answer: (id: Int) -> Pair<Int, String>) {
+        telegram.refusing = { method, args ->
+            if (method != "downloadFile") null else {
+                val id = args[0] as Int
+                asks += id
+                answer(id)
+            }
+        }
+    }
+
+    /** The video is 88 now, and 12 is another video's file. */
+    private fun renumber() {
+        video(88)
+        telegram.files[12] = FakeTelegram.Held(2_000_000, null)
+    }
+
+    @Test
+    fun `a new client under a running download asks for the video's new number`() {
+        video(12)
+        refuse { id ->
+            when {
+                asks.size == 1 -> {
+                    telegram.files.remove(12)
+                    video(88)
+                    500 to "Request aborted"
+                }
+                id == 12 -> 400 to "File not found"
+                else -> 400 to "enough"
+            }
+        }
+        telegram.install()
+        start(request(7, 2))
+        waitFor(::failed)
+        assertEquals("asked $asks, rows ${rows()}", setOf(88), OfflineDownloads.active.value.keys)
+    }
+
+    @Test
+    fun `after a second client the old number naming another file is never asked for`() {
+        video(12)
+        refuse { id ->
+            if (asks.size > 1) return@refuse 400 to "enough $id"
+            renumber()
+            telegram.renew()
+            500 to "Request aborted"
+        }
+        telegram.install()
+        start(request(7, 2))
+        waitFor(::failed)
+        assertEquals("rows ${rows()}", listOf(12, 88), asks.toList())
+    }
+
+    @Test
+    fun `a new client that comes after the wait for a line gives the row its new number`() {
+        DownloadService.connectWaitMs = 100L
+        video(12)
+        refuse {
+            if (asks.size > 1) return@refuse 400 to "enough"
+            telegram.uninstall()
+            500 to "Request aborted"
+        }
+        telegram.install()
+        start(request(7, 2))
+        waitFor { OfflineDownloads.active.value[12]?.stage == OfflineDownloads.Stage.Offline }
+        renumber()
+        telegram.renew()
+        waitFor(::failed)
+        assertEquals("rows ${rows()}", listOf(12, 88), asks.toList())
+    }
+
+    @Test
+    fun `the same refused number is asked for twice more, and again after Try again`() {
+        video(12)
+        refuse { 400 to "File not found" }
+        telegram.install()
+        val service = Robolectric.buildService(DownloadService::class.java).create().get()
+        service.onStartCommand(request(7, 2).intent(context, DownloadService.ACTION_DOWNLOAD), 0, 1)
+        waitFor(::failed)
+        assertEquals(listOf(12, 12, 12), asks.toList())
+        service.onStartCommand(request(7, 2).intent(context, DownloadService.ACTION_DOWNLOAD), 0, 2)
+        waitFor { asks.size >= 6 && failed() }
+        assertEquals(List(6) { 12 }, asks.toList())
+    }
+
+    @Test
+    fun `numbers that keep moving cannot loop`() {
+        video(12)
+        refuse { id ->
+            video(id + 1)
+            400 to "File not found"
+        }
+        telegram.install()
+        start(request(7, 2))
+        waitFor(::failed)
+        Thread.sleep(300)
+        // Asked for again twice as it moves, then no more.
+        assertEquals("rows ${rows()}", listOf(12, 13, 14), asks.toList())
+        assertTrue("rows ${rows()}", failed())
+    }
+
+    @Test
+    fun `a message deleted under a running download ends in a failed row`() {
+        video(12)
+        refuse {
+            telegram.gone += 2L
+            400 to "File not found"
+        }
+        telegram.install()
+        start(request(7, 2))
+        waitFor(::failed)
+        assertEquals("rows ${rows()}", listOf(12), asks.toList())
+        assertEquals(OfflineDownloads.Stage.Failed, OfflineDownloads.active.value[12]?.stage)
+        // The row says the video is gone, which only asking its message again can tell.
+        val gone = GoneVideos.failureText(7, 2)
+        assertNotNull(gone)
+        assertEquals(gone, OfflineDownloads.active.value[12]?.failure)
+    }
+
+    /** A paused row of message 3, whose stored number 88 is the one message 2 has now. */
+    private fun pausedOccupant() = OfflineDownloads.note(
+        OfflineDownloads.Progress(
+            request = request(7, 3).copy(fileId = 88, title = "Orchard"), downloadedBytes = 500_000, totalBytes = 2_000_000,
+            stage = OfflineDownloads.Stage.Paused, order = 0,
+        ),
+    )
+
+    /** Message id to the row's number and stage. */
+    private fun byMessage() = OfflineDownloads.active.value.values.associate { it.request.messageId to (it.fileId to it.stage) }
+
+    private fun occupied(occupantNow: Int?): Map<Long, Pair<Int, OfflineDownloads.Stage>> {
+        video(12)
+        telegram.messages[2L] = 88 to 2_000_000L
+        telegram.files[88] = FakeTelegram.Held(2_000_000, null)
+        if (occupantNow != null) telegram.messages[3L] = occupantNow to 2_000_000L
+        telegram.files[99] = FakeTelegram.Held(2_000_000, null)
+        refuse { 400 to "enough" }
+        telegram.install()
+        pausedOccupant()
+        start(request(7, 2))
+        waitFor(::failed)
+        Thread.sleep(300)
+        return byMessage()
+    }
+
+    @Test
+    fun `a row moved onto a number another row holds moves that row to its own new number`() {
+        val rows = occupied(occupantNow = 99)
+        assertEquals(88 to OfflineDownloads.Stage.Failed, rows[2L])
+        assertEquals(99 to OfflineDownloads.Stage.Paused, rows[3L])
+    }
+
+    @Test
+    fun `two rows that swapped numbers are both kept`() {
+        val rows = occupied(occupantNow = 12)
+        assertEquals(88 to OfflineDownloads.Stage.Failed, rows[2L])
+        assertEquals(12 to OfflineDownloads.Stage.Paused, rows[3L])
+    }
+
+    @Test
+    fun `with no answer for the row holding the new number both rows stay as they are`() {
+        val rows = occupied(occupantNow = null)
+        assertEquals(12 to OfflineDownloads.Stage.Failed, rows[2L])
+        assertEquals(88 to OfflineDownloads.Stage.Paused, rows[3L])
+    }
+
+    @Test
+    fun `a row moved onto the number of a waiting row is not lost`() {
+        video(12)
+        telegram.messages[2L] = 88 to 2_000_000L
+        telegram.files[88] = FakeTelegram.Held(2_000_000, null)
+        telegram.messages[3L] = 99 to 2_000_000L
+        telegram.files[99] = FakeTelegram.Held(2_000_000, null)
+        telegram.lag = 500
+        refuse { 400 to "enough" }
+        telegram.install()
+        val service = Robolectric.buildService(DownloadService::class.java).create().get()
+        service.onStartCommand(request(7, 2).intent(context, DownloadService.ACTION_DOWNLOAD), 0, 1)
+        service.onStartCommand(request(7, 3).copy(fileId = 88).intent(context, DownloadService.ACTION_DOWNLOAD), 0, 2)
+        waitFor { byMessage().size == 2 && byMessage().values.all { it.second == OfflineDownloads.Stage.Failed } }
+        assertEquals("rows ${rows()}", mapOf(2L to 88, 3L to 99), byMessage().mapValues { it.value.first })
+    }
+
+    /** A running row whose number is refused, and whose message then takes long to answer. */
+    private fun hanging(): DownloadService {
+        video(12)
+        val asked = java.util.concurrent.atomic.AtomicInteger()
+        refuse {
+            if (asks.size > 1) return@refuse 400 to "enough"
+            video(88)
+            telegram.lag = 1_000
+            telegram.onAsk = { asked.incrementAndGet() }
+            400 to "File not found"
+        }
+        telegram.install()
+        val service = Robolectric.buildService(DownloadService::class.java).create().get()
+        service.onStartCommand(request(7, 2).intent(context, DownloadService.ACTION_DOWNLOAD), 0, 1)
+        waitFor { asked.get() > 0 }
+        return service
+    }
+
+    private fun DownloadService.press(action: String, id: Int) = onStartCommand(
+        android.content.Intent(context, DownloadService::class.java).setAction(action).putExtra(DownloadService.EXTRA_FILE_ID, id), 0, 2,
+    )
+
+    @Test
+    fun `Pause while the message is being asked again stays paused, and Resume finds the new number`() {
+        val service = hanging()
+        service.press(DownloadService.ACTION_PAUSE, 12)
+        Thread.sleep(1_500)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals(mapOf(2L to (12 to OfflineDownloads.Stage.Paused)), byMessage())
+        assertEquals(listOf(12), asks.toList())
+        telegram.lag = 0
+        service.press(DownloadService.ACTION_RESUME, 12)
+        waitFor(::failed)
+        assertEquals("asked $asks, rows ${rows()}", setOf(88), OfflineDownloads.active.value.keys)
+    }
+
+    @Test
+    fun `Cancel while the message is being asked again downloads nothing`() {
+        val service = hanging()
+        service.press(DownloadService.ACTION_CANCEL, 12)
+        Thread.sleep(1_500)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals("rows ${rows()}", emptySet<Int>(), OfflineDownloads.active.value.keys)
+        assertEquals(listOf(12), asks.toList())
+    }
+
+    /** A running download that gets no byte while TDLib grows file 500, which nobody asked for. */
+    private fun quiet(stranger: Boolean): MutableList<Int> {
+        val cancelled = java.util.Collections.synchronizedList(mutableListOf<Int>())
+        video(12)
+        telegram.silent = setOf("downloadFile")
+        telegram.refusing = { method, args ->
+            if (method == "cancelDownloadFile") cancelled += args[0] as Int
+            null
+        }
+        telegram.install()
+        start(request(7, 2))
+        waitFor { "downloadFile" in telegram.calls.toList() }
+        val fetches = Td::class.java.getDeclaredField("fetches").apply { isAccessible = true }.get(Td) as ActiveFetches
+        val now = System.currentTimeMillis()
+        synchronized(fetches) {
+            fetches.clear()
+            val ids = if (stranger) listOf(500, 12) else listOf(12)
+            for (id in ids) {
+                fetches.note(id, true, 0, 900_000_000, now - 2_000)
+                fetches.note(id, true, 40_000_000, 900_000_000, now)
+            }
+        }
+        Thread.sleep(1_300)
+        cancelled.clear()
+        telegram.calls.clear()
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(DownloadStall.FIRST_MS + 1_000))
+        waitFor { cancelled.isNotEmpty() || "setNetworkType" in telegram.calls.toList() }
+        Thread.sleep(300)
+        return cancelled
+    }
+
+    @Test
+    fun `a quiet download cancels the fetch nobody wants, not its own, and keeps the connections`() {
+        assertEquals(listOf(500), quiet(stranger = true).toList())
+        assertFalse("setNetworkType" in telegram.calls.toList())
+    }
+
+    @Test
+    fun `a quiet download with no stranger reopens the connections`() {
+        assertEquals(emptyList<Int>(), quiet(stranger = false).toList())
         assertTrue("setNetworkType" in telegram.calls.toList())
     }
 }

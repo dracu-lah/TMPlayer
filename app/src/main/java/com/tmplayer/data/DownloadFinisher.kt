@@ -56,6 +56,7 @@ class DownloadFinisher(
         { item, chat, path -> settings.noteDownload(item, chat, path) },
     private val nowMs: () -> Long = { System.nanoTime() / 1_000_000 },
     private val openProfile: () -> AccountStamp = { Accounts.stamp },
+    private val stillNames: suspend (DownloadRequest, provenIn: Long?) -> Boolean = Td::stillNames,
 ) {
     /** A picked folder as the finisher writes to it; [DownloadService] wires the real one. */
     interface TreeTarget {
@@ -95,8 +96,9 @@ class DownloadFinisher(
         request: DownloadRequest,
         onHeld: () -> Unit = {},
         onProgress: (done: Long, total: Long) -> Unit = { _, _ -> },
+        provenIn: Long? = FileIdScope.generation,
     ): Outcome = try {
-        finishUnsafe(request, onHeld, onProgress)
+        finishUnsafe(request, onHeld, onProgress, provenIn)
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (failure: Throwable) {
@@ -111,17 +113,18 @@ class DownloadFinisher(
         request: DownloadRequest,
         onHeld: () -> Unit,
         onProgress: (done: Long, total: Long) -> Unit,
+        provenIn: Long?,
     ): Outcome {
         val fileId = request.fileId
         val owner = currentCoroutineContext()[AccountOwner]?.stamp
         val rows = currentCoroutineContext()[OfflineDownloads.Rows]?.generation
         val ownerKeys = owner?.let { AccountAddress(it.folder) } ?: EmptyCoroutineContext
         if (isPlaying(fileId)) {
-            OfflineDownloads.ifRows(rows) { OfflineDownloads.moving(fileId, heldByPlayer = true) }
+            OfflineDownloads.ifRows(rows) { OfflineDownloads.moving(fileId, heldByPlayer = true, of = request) }
             onHeld()
             while (isPlaying(fileId)) delay(pollMs)
         }
-        OfflineDownloads.ifRows(rows) { OfflineDownloads.moving(fileId) }
+        OfflineDownloads.ifRows(rows) { OfflineDownloads.moving(fileId, of = request) }
 
         // Asked again at the last moment, since a channel can turn on "restrict saving content"
         // while its video sits in the queue. Refused, the file stays where it is: TDLib's cache,
@@ -130,18 +133,20 @@ class DownloadFinisher(
             return Outcome.Failed(ContentProtection.NOT_SAVABLE)
         }
 
-        val path = runCatching { completePath(fileId) }.getOrNull()
+        // After a new client the number can be another video's: its file is not this one's.
+        val theirs = stillNames(request, provenIn)
+        val path = if (theirs) runCatching { completePath(fileId) }.getOrNull() else null
         // Asked under another profile, or before its database was made anew: the file id, and the
         // path just answered for it, mean another video now.
         if ((owner != null && owner != openProfile()) || OfflineDownloads.ifRows(rows) { true } == null) {
             throw CancellationException("another profile is open")
         }
         val source = path?.let(::File)?.takeIf { it.isFile }
-            ?: return adopt(request, path?.let { File(it).name }.orEmpty(), ownerKeys)
-                ?: Outcome.Failed(NOT_FOUND)
+            ?: return adopt(request, path?.let { File(it).name }.orEmpty(), ownerKeys, provenIn)
+                ?: Outcome.Failed(if (theirs) NOT_FOUND else L.errorsFileMoved)
         val name = DownloadFiles.safeName(request.title, request.fileName.ifBlank { source.name })
-        val progress = paced(fileId, rows, onProgress)
-        tree()?.let { picked -> return finishIntoTree(request, fileId, source, name, picked, ownerKeys, progress) }
+        val progress = paced(request, rows, onProgress)
+        tree()?.let { picked -> return finishIntoTree(request, fileId, source, name, picked, ownerKeys, progress, provenIn) }
         val target = DownloadFiles.moveIntoDownloads(
             source,
             downloadsDir(),
@@ -157,22 +162,27 @@ class DownloadFinisher(
             },
             onProgress = progress,
         )
-        withContext(NonCancellable) { letGo(request, fileId, ownerKeys) }
+        withContext(NonCancellable) { letGo(request, fileId, ownerKeys, provenIn) }
         return Outcome.Moved(target)
     }
 
     /** Records the file an earlier, killed move left in Downloads, or null when there is none. */
-    private suspend fun adopt(request: DownloadRequest, sourceName: String, ownerKeys: CoroutineContext): Outcome? {
+    private suspend fun adopt(
+        request: DownloadRequest,
+        sourceName: String,
+        ownerKeys: CoroutineContext,
+        provenIn: Long?,
+    ): Outcome? {
         val left = orphan(settings, downloadsDir(), request, sourceName) ?: return null
         withContext(NonCancellable) {
             withContext(ownerKeys) { record(request.item().copy(sizeBytes = left.length()), request, left.absolutePath) }
-            letGo(request, request.fileId, ownerKeys)
+            letGo(request, request.fileId, ownerKeys, provenIn)
         }
         return Outcome.Moved(left)
     }
 
     /** What follows a record in Downloads: the counts, and the cache's and TDLib's hold on the video. */
-    private suspend fun letGo(request: DownloadRequest, fileId: Int, ownerKeys: CoroutineContext) {
+    private suspend fun letGo(request: DownloadRequest, fileId: Int, ownerKeys: CoroutineContext, provenIn: Long?) {
         // Counted first, so the sponsor line's rule (the third download) reads it when the moment comes.
         val _ = runCatchingCancellable { settings.noteSupportDownloadFinished() }.logFailure("DownloadFinisher", "settings.noteSupportDownloadFinished")
         val landedAt = System.currentTimeMillis()
@@ -188,21 +198,21 @@ class DownloadFinisher(
         // waiting for it to notice. Nothing asks TDLib to stream this file again: the index is
         // asked first everywhere.
         // Only for the profile whose file it is (HX88).
-        if (runCatching { OwnedSessions.ensure() }.isSuccess) { val _ = runCatchingCancellable { td.deleteFile(fileId) }.logFailure("DownloadFinisher", "deleteFile"); com.tmplayer.platform.Logger.i("DownloadFinisher", "Telegram's copy of file $fileId let go: it is in Downloads now") }
+        if (stillNames(request, provenIn) && runCatching { OwnedSessions.ensure() }.isSuccess) { val _ = runCatchingCancellable { td.deleteFile(fileId) }.logFailure("DownloadFinisher", "deleteFile"); com.tmplayer.platform.Logger.i("DownloadFinisher", "Telegram's copy of file $fileId let go: it is in Downloads now") }
     }
 
     /**
      * A copy's bytes, passed to the row and [onProgress] at most twice a second and once when
      * whole: a picked folder reports every buffer, and each report redraws the notifications.
      */
-    private fun paced(fileId: Int, rows: Long?, onProgress: (done: Long, total: Long) -> Unit): (Long, Long) -> Unit {
+    private fun paced(request: DownloadRequest, rows: Long?, onProgress: (done: Long, total: Long) -> Unit): (Long, Long) -> Unit {
         var last: Long? = null
         return { done, total ->
             val now = nowMs()
             val before = last
             if (done >= total || before == null || now - before >= PROGRESS_MS) {
                 last = now
-                OfflineDownloads.ifRows(rows) { OfflineDownloads.moving(fileId, movedBytes = done) }
+                OfflineDownloads.ifRows(rows) { OfflineDownloads.moving(request.fileId, movedBytes = done, of = request) }
                 onProgress(done, total)
             }
         }
@@ -280,6 +290,7 @@ class DownloadFinisher(
         picked: TreeTarget,
         ownerKeys: CoroutineContext,
         onProgress: (done: Long, total: Long) -> Unit,
+        provenIn: Long?,
     ): Outcome {
         val size = source.length()
         val free = runCatching { picked.freeBytes() }.getOrNull()
@@ -306,7 +317,7 @@ class DownloadFinisher(
                 if (failure is CancellationException) throw failure
                 return@withContext failed(request, failure)
             }
-            letGo(request, fileId, ownerKeys)
+            letGo(request, fileId, ownerKeys, provenIn)
             val _ = runCatching { source.delete() }
             Outcome.MovedToTree(uri)
         }

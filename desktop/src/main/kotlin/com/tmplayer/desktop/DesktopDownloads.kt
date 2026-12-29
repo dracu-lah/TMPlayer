@@ -4,34 +4,44 @@ import com.tmplayer.data.AccountOwner
 import com.tmplayer.data.AccountStamp
 import com.tmplayer.data.Accounts
 import com.tmplayer.data.CacheShelf
-import com.tmplayer.data.DownloadStamps
-import com.tmplayer.data.logFailure
-import com.tmplayer.data.OwnedSessions
 import com.tmplayer.data.ChatGate
-import com.tmplayer.data.DownloadResults
-import com.tmplayer.data.Notice
 import com.tmplayer.data.Connectivity
 import com.tmplayer.data.ContentProtection
-import com.tmplayer.data.NetworkStatus
 import com.tmplayer.data.DiskInfo
 import com.tmplayer.data.DownloadFiles
 import com.tmplayer.data.DownloadRequest
+import com.tmplayer.data.DownloadResults
+import com.tmplayer.data.DownloadRetry
 import com.tmplayer.data.DownloadRunner
+import com.tmplayer.data.DownloadStamps
 import com.tmplayer.data.DownloadYieldController
 import com.tmplayer.data.Failures
+import com.tmplayer.data.FileIdScope
 import com.tmplayer.data.LocalFileAvailability
+import com.tmplayer.data.NetworkStatus
+import com.tmplayer.data.Notice
 import com.tmplayer.data.OfflineDownloads
-import com.tmplayer.data.runCatchingCancellable
+import com.tmplayer.data.OwnedSessions
+import com.tmplayer.data.ReAsks
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.Td
 import com.tmplayer.data.TelegramQualities
 import com.tmplayer.data.errorMessage
+import com.tmplayer.data.logFailure
+import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.desktop.player.ActiveStreams
 import com.tmplayer.i18n.L
 import com.tmplayer.platform.Logger
 import com.tmplayer.platform.NoTransferNotifier
 import com.tmplayer.platform.TransferNotifier
 import com.tmplayer.player.StreamStats
+import dev.g000sha256.tdl.TdlResult
+import java.io.File
+import com.tmplayer.data.MoveKey
+import com.tmplayer.data.Renumber
+import com.tmplayer.data.Renumbers
+import com.tmplayer.data.sameVideo
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,18 +50,16 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
-
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.io.File
-import java.io.IOException
 
 /**
  * The desktop's [DownloadRunner]: the queue is fetched by a coroutine in the app's own process.
@@ -94,6 +102,11 @@ class DesktopDownloadRunner(
         val database = OfflineDownloads.databaseOf(folder)
 
         @Volatile var job: Job? = null
+
+        val key = MoveKey.of(folder, request)
+
+        /** The client the request's number was proven in. */
+        @Volatile var provenIn: Long? = null
 
         /** Where TDLib had the file, and where the move put it. */
         @Volatile var source: String? = null
@@ -149,13 +162,35 @@ class DesktopDownloadRunner(
         val _ = withTimeoutOrNull(eraseWaitMs) {
             for (move in doomed) {
                 // Stopped before it asked: asked here, while the database is still its own.
-                if (move.source == null) {
+                if (move.source == null && Td.stillNames(move.request, move.provenIn)) {
                     move.source = runCatchingCancellable { Td.localFilePath(move.request.fileId) }.getOrNull()
                 }
             }
             doomed.forEach { it.job?.join() }
         }
         doomed.forEach { discard(it) }
+        deleteUnrecorded(folder)
+    }
+
+    /**
+     * A move killed between its rename and its record left a file no record names: it goes with
+     * the downloads, proven ours as Android proves it (a queued video's name and exact size,
+     * recorded by no profile). The stored queue is the open profile's, so no other is looked at.
+     */
+    private suspend fun deleteUnrecorded(folder: String?) = withContext(Dispatchers.IO) {
+        if (folder != Accounts.stamp.folder) return@withContext
+        val _ = runCatchingCancellable {
+            val dir = downloadsDir(folder)
+            val recorded = settings.downloadPathsOfEveryProfileNow()
+            val found = mutableListOf<File>()
+            for (request in settings.downloadQueueNow().distinctBy { it.chatId to it.messageId }) {
+                if (settings.downloadRecord(request.chatId, request.messageId)?.localPath != null) continue
+                val name = DownloadFiles.safeName(request.title, request.fileName)
+                // One file each: two videos of one name and size take "name" and "name (2)".
+                DownloadFiles.unrecorded(dir, name, request.sizeBytes, recorded + found.map { it.absolutePath })?.let(found::add)
+            }
+            found.forEach { if (!it.delete()) Logger.w(TAG, "An unrecorded download could not be deleted") }
+        }.logFailure("DesktopDownloads", "deleteUnrecorded")
     }
 
     /**
@@ -263,10 +298,10 @@ class DesktopDownloadRunner(
     private val running = mutableMapOf<Int, Job>()
 
     /** Moves into the Downloads folder in flight, beside the queue. */
-    private val moves = mutableMapOf<Int, Job>()
+    private val moves = mutableMapOf<MoveKey, Job>()
 
-    /** File ids already asked about again. See [resourceAndRequeue]. */
-    private val resourced = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
+    /** Which rows' messages were asked about again, and in which client. See [resourceAndRequeue]. */
+    private val reAsks = ReAsks()
 
     /** File ids whose message could not say which of its files the row is of: Try again cannot help. */
     private val unproven = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
@@ -314,7 +349,7 @@ class DesktopDownloadRunner(
     private fun stopForSwitch() {
         val (jobs, ids) = synchronized(lock) {
             val all = running.values.toList() + moves.values.toList()
-            val ids = (running.keys + moves.keys + waiting).toSet()
+            val ids = (running.keys + inFlight.map { it.request.fileId } + waiting).toSet()
             running.clear()
             moves.clear()
             waiting.clear()
@@ -323,7 +358,7 @@ class DesktopDownloadRunner(
             all to ids
         }
         // The ids asked about again were the last database's: the next one may need its own asked.
-        resourced.clear()
+        reAsks.clear()
         unproven.clear()
         jobs.forEach { it.cancel() }
         ids.forEach {
@@ -405,18 +440,26 @@ class DesktopDownloadRunner(
 
     override fun cancel(fileId: Int) {
         idsFor(fileId).forEach { id ->
+            val row = OfflineDownloads.active.value[id]?.request
             val (job, move) = synchronized(lock) {
                 requests.remove(id)
                 waiting.remove(id)
                 val open = Accounts.stamp.folder
-                inFlight.filter { it.request.fileId == id && it.folder == open && it.database == OfflineDownloads.databaseOf(open) }
-                    .forEach { it.cancelled = true }
-                running.remove(id) to moves.remove(id)
+                // The same message too: a new client numbers its files afresh, so another video
+                // can hold this row's number, and its move and file are not this Cancel's.
+                val its = inFlight.filter {
+                    it.folder == open && it.database == OfflineDownloads.databaseOf(open) &&
+                        row != null && it.request.sameVideo(row)
+                }
+                its.forEach { it.cancelled = true }
+                val move = its.firstNotNullOfOrNull { moves.remove(it.key) }
+                // Under the lock: a row being given a new number meanwhile is not left behind.
+                OfflineDownloads.forget(id)
+                running.remove(id) to move
             }
             job?.cancel()
             // A move cancelled part way removes its part file and leaves the cache copy alone.
             move?.cancel()
-            OfflineDownloads.forget(id)
             notifier.cancel(id.toLong())
             notifier.cancel(moveId(id))
             OfflineDownloads.stopFetch(id)
@@ -508,7 +551,8 @@ class DesktopDownloadRunner(
                 val job = scope.launch(ownerOf(id)) { fetch(request) }
                 running[id] = job
                 job.invokeOnCompletion {
-                    synchronized(lock) { running.remove(id) }
+                    // Its own entry only: a row given this number meanwhile has its own job.
+                    synchronized(lock) { if (running[id] === job) running.remove(id) }
                     pump()
                 }
             }
@@ -517,10 +561,11 @@ class DesktopDownloadRunner(
 
     private suspend fun fetch(request: DownloadRequest) = coroutineScope {
         // Only for a file proven to be this video: a stored id can name a whole thumbnail now.
+        val wholeIn = FileIdScope.generation
         if (Td.localFileAvailability(request.fileId) == LocalFileAvailability.Complete &&
             Td.mayFetchAs(request.chatId, request.messageId, request.fileId, request.sizeBytes)
         ) {
-            withContext(NonCancellable) { startMove(request, kotlinx.coroutines.currentCoroutineContext()) }
+            withContext(NonCancellable) { startMove(request, kotlinx.coroutines.currentCoroutineContext(), wholeIn) }
             return@coroutineScope
         }
 
@@ -540,41 +585,44 @@ class DesktopDownloadRunner(
         }
 
         // The client of the profile the download was queued under (HX88), never the next one's.
-        val session = if (offline()) null else Td.sessionFor(ownerNow(), CONNECT_WAIT_MS)
-        if (session == null) {
-            withContext(NonCancellable) {
-                if (offline()) {
-                    hold(request)
-                } else {
-                    fail(request, Td.localDownloadedBytes(request.fileId), Failures.OFFLINE)
-                }
+        suspend fun line() = if (offline()) null else Td.sessionFor(ownerNow(), CONNECT_WAIT_MS)
+        suspend fun noLine() = withContext(NonCancellable) {
+            if (offline()) {
+                hold(request)
+            } else {
+                fail(request, Td.localDownloadedBytes(request.fileId), Failures.OFFLINE)
             }
-            return@coroutineScope
         }
+        var session = line() ?: return@coroutineScope noLine()
 
         // TDLib will not fetch a file it cannot trace back to a message it has seen this session,
         // and a file id only means anything to the client that issued it: a queue restored from an
         // earlier run holds ids in exactly that state. Asking for the message again hands back a
-        // current id. Once per id, so a video whose number keeps moving cannot become a loop.
-        if (withContext(NonCancellable) { resourceAndRequeue(request) }) return@coroutineScope
+        // current id. Once per id and client ([ReAsks]).
+        // Cancellable, as every ask: a Pause or Cancel while Telegram does not answer ends it here.
+        if (resourceAndRequeue(request) == Resource.Moved) return@coroutineScope
         // Unproven and the message gave no other id: nothing is fetched or moved under it.
-        if (!Td.mayFetchAs(request.chatId, request.messageId, request.fileId, request.sizeBytes)) {
-            withContext(NonCancellable) {
-                Logger.w(TAG, "A download's file could not be checked; nothing fetched")
-                if (offline()) {
-                    hold(request)
-                } else {
-                    val text = if (request.fileId in unproven) L.downloadsCannotResume else FAILED_TEXT
-                    fail(request, 0, com.tmplayer.data.GoneVideos.failureText(request.chatId, request.messageId) ?: text)
-                }
+        suspend fun refuseUnproven() = withContext(NonCancellable) {
+            Logger.w(TAG, "A download's file could not be checked; nothing fetched")
+            if (offline()) {
+                hold(request)
+            } else {
+                val text = if (request.fileId in unproven) L.downloadsCannotResume else FAILED_TEXT
+                fail(request, 0, com.tmplayer.data.GoneVideos.failureText(request.chatId, request.messageId) ?: text)
             }
-            return@coroutineScope
         }
+        if (!Td.mayFetchAs(request.chatId, request.messageId, request.fileId, request.sizeBytes)) {
+            return@coroutineScope refuseUnproven()
+        }
+        // The client the number was last checked in: another one numbers its files afresh.
+        var checkedIn = session.generation
 
         asOwner { notifier.begin(request.fileId.toLong(), TransferNotifier.Kind.Download, request.title) }
         val ticker = launch {
             while (isActive) {
                 delay(PROGRESS_INTERVAL_MS)
+                // A new client's file under the old number may be another video.
+                if (FileIdScope.generation != checkedIn) continue
                 val done = Td.localDownloadedBytes(request.fileId)
                 ownRows { OfflineDownloads.sample(request.fileId, done) }
                 val rate = OfflineDownloads.active.value[request.fileId]?.bytesPerSecond?.takeIf { it > 0 }
@@ -590,6 +638,8 @@ class DesktopDownloadRunner(
         // A download TDLib already runs for this file, from a player now closed, would ignore the
         // offset below ([DownloadRequest.FETCH_FROM]): cancelled first, the bytes stay on disk.
         var anothers = true
+        // A failure that passes by itself (a client closed under the request) is asked again.
+        val retry = DownloadRetry()
         while (true) {
             // While a player streams this file the download is the player's, and the row says it
             // waits: taking it back would starve the reads, and a pause could then lose parts.
@@ -602,6 +652,24 @@ class DesktopDownloadRunner(
                 ownRows {
                     OfflineDownloads.stage(request.fileId, OfflineDownloads.Stage.Running, onlyFrom = OfflineDownloads.Stage.Yielding)
                     OfflineDownloads.stage(request.fileId, OfflineDownloads.Stage.Running, onlyFrom = OfflineDownloads.Stage.Offline)
+                }
+            }
+            if (!session.isCurrent()) {
+                session = line() ?: run {
+                    ticker.cancel()
+                    return@coroutineScope noLine()
+                }
+            }
+            if (session.generation != checkedIn) {
+                checkedIn = session.generation
+                anothers = true
+                if (resourceAndRequeue(request) == Resource.Moved) {
+                    ticker.cancel()
+                    return@coroutineScope
+                }
+                if (!Td.mayFetchAs(request.chatId, request.messageId, request.fileId, request.sizeBytes)) {
+                    ticker.cancel()
+                    return@coroutineScope refuseUnproven()
                 }
             }
             if (anothers) {
@@ -620,29 +688,47 @@ class DesktopDownloadRunner(
             }
             (result.exceptionOrNull() as? CancellationException)?.let { throw it }
             error = result.exceptionOrNull()?.message ?: result.getOrNull()?.errorMessage
-            if (error?.contains(TAKEN_OVER, ignoreCase = true) != true) break
+            val failed = error ?: break
             if (Td.localFileAvailability(request.fileId) == LocalFileAvailability.Complete) {
                 error = null
                 break
             }
-            if (++takeovers >= MAX_TAKEOVERS) break
-            delay(TAKEOVER_BACKOFF_MS)
+            if (failed.contains(TAKEN_OVER, ignoreCase = true)) {
+                if (++takeovers >= MAX_TAKEOVERS) break
+                delay(TAKEOVER_BACKOFF_MS)
+                continue
+            }
+            // The id went stale while this waited its turn, or Telegram's file reference expired
+            // under it. Both are answered by asking for the message again rather than by a red
+            // row: the same number with a fresh reference is asked for once more.
+            if (Failures.needsFreshFileReference(failed)) {
+                val outcome = resourceAndRequeue(request, force = true)
+                if (outcome == Resource.Moved) {
+                    ticker.cancel()
+                    return@coroutineScope
+                }
+                if (outcome == Resource.No) break
+                ensureActive()
+                continue
+            }
+            if (offline()) break
+            val code = (result.getOrNull() as? TdlResult.Failure)?.code ?: 0
+            delay(retry.nextWaitMs(code, failed, Td.localDownloadedBytes(request.fileId)) ?: break)
+            session = line() ?: run {
+                ticker.cancel()
+                return@coroutineScope noLine()
+            }
         }
         ticker.cancel()
 
-        // The id went stale while this waited its turn, or Telegram's file reference expired under
-        // it. Both are answered by asking for the message again rather than by a red row.
-        if (error != null && Failures.needsFreshFileReference(error)) {
-            if (withContext(NonCancellable) { resourceAndRequeue(request) }) return@coroutineScope
-        }
-
         withContext(NonCancellable) {
             // Asked again: a client made anew under the request numbers its files afresh.
+            val provenIn = FileIdScope.generation
             val complete = Td.localFileAvailability(request.fileId) == LocalFileAvailability.Complete &&
                 Td.mayFetchAs(request.chatId, request.messageId, request.fileId, request.sizeBytes)
             if (error == null && complete) {
                 notifier.cancel(request.fileId.toLong())
-                startMove(request, kotlinx.coroutines.currentCoroutineContext())
+                startMove(request, kotlinx.coroutines.currentCoroutineContext(), provenIn)
             } else if (offline()) {
                 hold(request)
             } else {
@@ -660,19 +746,31 @@ class DesktopDownloadRunner(
 
     /**
      * Asks Telegram for the video's message again and moves the row onto the id it hands back,
-     * at the head of the queue so it keeps its turn. True when the row moved, which means this
-     * fetch is over; false when nothing changed or the message could not be reached, and the
-     * fetch carries on with the id it has.
+     * at the head of the queue so it keeps its turn. [Resource.Moved] when the row moved, which
+     * means this fetch is over; [Resource.Same] when the message answered with the id the row has;
+     * [Resource.No] when nothing was asked or the message could not be reached, and the fetch
+     * carries on with the id it has. [force]: Telegram refused the number just now.
      */
-    private suspend fun resourceAndRequeue(request: DownloadRequest): Boolean {
-        if (request.chatId == 0L || request.messageId == 0L) return false
-        if (!OwnedSessions.mayAct(ownerNow())) return false
-        if (!resourced.add(request.fileId)) return false
+    private suspend fun resourceAndRequeue(request: DownloadRequest, force: Boolean = false): Resource {
+        if (request.chatId == 0L || request.messageId == 0L) return Resource.No
+        if (!OwnedSessions.mayAct(ownerNow())) return Resource.No
+        val generation = FileIdScope.generation
+        if (!reAsks.claim(request.fileId, request.chatId, request.messageId, generation, force)) return Resource.No
+        return try {
+            reSource(request, generation)
+        } catch (stopped: CancellationException) {
+            // Paused or cancelled while asking: nothing was answered, so Resume asks again.
+            reAsks.unanswered(request.fileId)
+            throw stopped
+        }
+    }
+
+    private suspend fun reSource(request: DownloadRequest, generation: Long): Resource {
         val fresh = runCatchingCancellable { Td.refreshMedia(request.chatId, request.messageId) }.getOrNull()
         // No answer is no verdict: Try again asks once more.
         if (fresh == null) {
-            resourced.remove(request.fileId)
-            return false
+            reAsks.unanswered(request.fileId)
+            return Resource.No
         }
         // The file the row was of: a lighter copy stays that copy.
         // Not proven (a copy of unknown size): the row stays on its id, to be refused with any part
@@ -683,42 +781,86 @@ class DesktopDownloadRunner(
         val moved = TelegramQualities.resumed(request, fresh)
         if (moved == null) {
             unproven.add(request.fileId)
-            return false
+            return Resource.No
         }
         val id = moved.fileId
         if (id == request.fileId) {
             // Written down while the number is this session's: after a restart it says nothing.
             if (moved.ofUpload != request.ofUpload) markAsUpload(request)
-            return false
+            return Resource.Same
         }
-        Logger.i(TAG, "Re-sourced ${request.title}: file ${request.fileId} is now $id")
-        resourced.add(id)
-        val old = OfflineDownloads.active.value[request.fileId]
+        val plan = Renumbers.plan(
+            Renumber(request, moved),
+            rowAt = { OfflineDownloads.active.value[it]?.request },
+            fresh = { holder ->
+                if (atWork(holder)) {
+                    null
+                } else {
+                    runCatchingCancellable { Td.refreshMedia(holder.chatId, holder.messageId) }.getOrNull()
+                        ?.let { TelegramQualities.resumed(holder, it) }
+                }
+            },
+        )
+        // A row holding the new number cannot move: both stay as they are, to be asked again.
+        if (plan == null) {
+            Logger.w(TAG, "A download's new file number is held by another row; left as it is")
+            reAsks.unanswered(request.fileId)
+            return Resource.No
+        }
+        val landed = plan.associate { it.new.fileId to Td.localDownloadedBytes(it.new.fileId) }
+        val job = kotlinx.coroutines.currentCoroutineContext()[Job]
         val rows = kotlinx.coroutines.currentCoroutineContext()[OfflineDownloads.Rows]?.generation
-        // Only into the rows it was queued in: after a switch or a sign out the id is another's.
-        if (OfflineDownloads.ifRows(rows) { Unit } == null) return true
-        synchronized(lock) {
-            requests.remove(request.fileId)
-            requests[id] = moved
-            stamps.forget(request.fileId)
-            stamps.queued(id)
-            waiting.remove(id)
-            waiting.addFirst(id)
+        val applied = synchronized(lock) {
+            // Still this fetch's row, running and wanted: a Pause or Cancel may have come.
+            val wanted = job?.isActive != false && running.containsKey(request.fileId) &&
+                OfflineDownloads.rowOf(request)?.stage == OfflineDownloads.Stage.Running
+            if (!wanted || plan.drop(1).any { atWork(it.old) || OfflineDownloads.rowOf(it.old) == null }) {
+                return@synchronized false
+            }
+            // Only into the rows it was queued in: after a switch or a sign out the id is another's.
+            OfflineDownloads.ifRows(rows) {
+                val renamed = plan.associate { it.old.fileId to it.new.fileId }
+                val queued = waiting.map { renamed[it] ?: it }.filter { it != id }
+                plan.forEach {
+                    requests.remove(it.old.fileId)
+                    stamps.forget(it.old.fileId)
+                }
+                plan.forEach {
+                    requests[it.new.fileId] = it.new
+                    stamps.queued(it.new.fileId)
+                }
+                waiting.clear()
+                waiting.addAll(queued)
+                waiting.addFirst(id)
+                OfflineDownloads.renumber(plan, landed, OfflineDownloads.Stage.Queued)
+                true
+            } ?: false
         }
-        ownRows { OfflineDownloads.forget(request.fileId) }
-        val landed = Td.localDownloadedBytes(id)
-        ownRows { OfflineDownloads.note(
-            OfflineDownloads.Progress(
-                request = moved,
-                downloadedBytes = landed,
-                totalBytes = moved.sizeBytes,
-                stage = OfflineDownloads.Stage.Queued,
-                order = old?.order ?: OfflineDownloads.nextOrder(),
-            ),
-        ) }
-        persistNow()
-        return true
+        if (!applied) {
+            reAsks.unanswered(request.fileId)
+            // Not this fetch's any more: over, with nothing moved.
+            return if (job?.isActive == false || OfflineDownloads.rowOf(request)?.stage != OfflineDownloads.Stage.Running) {
+                Resource.Moved
+            } else {
+                Resource.No
+            }
+        }
+        plan.forEach {
+            Logger.i(TAG, "Re-sourced ${it.new.title}: file ${it.old.fileId} is now ${it.new.fileId}")
+            reAsks.answered(it.new.fileId, generation)
+            notifier.cancel(it.old.fileId.toLong())
+        }
+        withContext(NonCancellable) { persistNow() }
+        return Resource.Moved
     }
+
+    /** Whether a row is being fetched or moved, and so keeps the number it has. */
+    private fun atWork(row: DownloadRequest): Boolean = synchronized(lock) {
+        running.containsKey(row.fileId) || inFlight.any { it.request.sameVideo(row) } ||
+            OfflineDownloads.rowOf(row)?.stage == OfflineDownloads.Stage.Moving
+    }
+
+    private enum class Resource { Moved, Same, No }
 
     /** Records on the row, and in the stored queue, that its file is the upload itself. */
     private suspend fun markAsUpload(request: DownloadRequest) {
@@ -738,19 +880,20 @@ class DesktopDownloadRunner(
      * runs as the profile and rows of the fetch that called it ([fetchJob]), taken from that job,
      * never looked up again: a switch has cleared the stamps by then (HX88, review D1).
      */
-    private fun startMove(request: DownloadRequest, fetchJob: kotlin.coroutines.CoroutineContext) {
+    private fun startMove(request: DownloadRequest, fetchJob: kotlin.coroutines.CoroutineContext, provenIn: Long?) {
         val context = moveContextOf(fetchJob) ?: run {
             Logger.i(TAG, "Not moving ${request.title}: its profile or its rows are no longer the open ones")
             return
         }
         val folder = context[AccountOwner]?.stamp?.folder
         synchronized(lock) {
-            if (moves.containsKey(request.fileId)) return
             val move = Moving(request, folder)
+            move.provenIn = provenIn
+            if (moves.containsKey(move.key)) return
             if (folder to move.database in erased) return
             inFlight += move
             // Noted before the job starts: noted after it, this overwrote "held by the player".
-            OfflineDownloads.ifRows(context[OfflineDownloads.Rows]?.generation) { OfflineDownloads.moving(request.fileId) }
+            OfflineDownloads.ifRows(context[OfflineDownloads.Rows]?.generation) { OfflineDownloads.moving(request.fileId, of = request) }
             val job = scope.launch(context) {
                 try {
                     finished(move)
@@ -759,11 +902,11 @@ class DesktopDownloadRunner(
                 }
             }
             move.job = job
-            moves[request.fileId] = job
+            moves[move.key] = job
             job.invokeOnCompletion {
                 synchronized(lock) {
                     inFlight -= move
-                    if (moves[request.fileId] === job) moves.remove(request.fileId)
+                    if (moves[move.key] === job) moves.remove(move.key)
                 }
             }
         }
@@ -789,7 +932,12 @@ class DesktopDownloadRunner(
         // the next profile's client, moved or written.
         val owner = ownerNow()
         if (!OwnedSessions.mayAct(owner)) return
-        val path = Td.localFilePath(fileId)
+        // After a new client the number can be another video's: nothing under it is this one's.
+        if (!Td.stillNames(request, move.provenIn)) {
+            fail(request, 0, L.errorsFileMoved)
+            return
+        }
+        var path = Td.localFilePath(fileId)
         if (path == null) {
             fail(request, Td.localDownloadedBytes(fileId), FAILED_TEXT)
             return
@@ -798,10 +946,15 @@ class DesktopDownloadRunner(
         if (OwnedSessions.mayAct(owner)) move.source = path
         // Moving a file a player is reading loses the picture, and on Windows is refused outright.
         if (isOpen(fileId)) {
-            ownRows { OfflineDownloads.moving(fileId, heldByPlayer = true) }
+            ownRows { OfflineDownloads.moving(fileId, heldByPlayer = true, of = request) }
             while (isOpen(fileId)) delay(HOLD_POLL_MS)
+            path = if (Td.stillNames(request, move.provenIn)) Td.localFilePath(fileId) else null
+            if (path == null) {
+                fail(request, 0, L.errorsFileMoved)
+                return
+            }
         }
-        ownRows { OfflineDownloads.moving(fileId) }
+        ownRows { OfflineDownloads.moving(fileId, of = request) }
         // Its profile is no longer open (a switch while it waited): nothing is moved or written.
         if (!OwnedSessions.mayAct(owner)) return
 
@@ -813,8 +966,7 @@ class DesktopDownloadRunner(
             Logger.i(TAG, "Not moving ${request.title} into Downloads: its chat does not allow saving")
             withContext(NonCancellable) {
                 val _ = runCatchingCancellable { settings.rememberCachedVideo(request.item(), request.chatTitle) }.logFailure("DesktopDownloads", "rememberCachedVideo")
-                synchronized(lock) { requests.remove(fileId) }
-                ownRows { OfflineDownloads.forget(fileId) }
+                ownRows { forgetOwnRow(request) }
                 persistNow()
                 asOwner { notifier.fail(fileId.toLong(), request.title, ContentProtection.NOT_SAVABLE, retryable = false) }
             }
@@ -860,7 +1012,7 @@ class DesktopDownloadRunner(
                     }
                 },
             ) { done, total ->
-                OfflineDownloads.ifRows(rowsOfJob) { OfflineDownloads.moving(fileId, movedBytes = done) }
+                OfflineDownloads.ifRows(rowsOfJob) { OfflineDownloads.moving(fileId, movedBytes = done, of = request) }
                 notifier.progress(moveId, done, total, null)
             }
         } catch (e: CancellationException) {
@@ -881,21 +1033,27 @@ class DesktopDownloadRunner(
             // just left its directory, is told so instead of finding out on the next stream. Only
             // while its profile's client is the live one (invariant 3).
             val _ = runCatchingCancellable { settings.forgetCachedVideo(request.chatId, request.messageId) }.logFailure("DesktopDownloads", "forgetCachedVideo")
-            if (OwnedSessions.mayAct(owner)) { val _ = runCatchingCancellable { Td.deleteFile(fileId, "it is in Downloads now") }.logFailure("DesktopDownloads", "deleteFile") }
-            synchronized(lock) {
-                requests.remove(fileId)
-                stamps.forget(fileId)
-            }
-            ownRows { OfflineDownloads.forget(fileId) }
+            if (Td.stillNames(request, move.provenIn) && OwnedSessions.mayAct(owner)) { val _ = runCatchingCancellable { Td.deleteFile(fileId, "it is in Downloads now") }.logFailure("DesktopDownloads", "deleteFile") }
+            ownRows { forgetOwnRow(request) }
             persistNow()
             settled(request, ok = true, notifierId = moveId, reason = null, target = target)
             _finished.tryEmit(Finished(request.title, target))
         }
     }
 
+    /** The row and request under [request]'s number go only while they are still that video's. */
+    private fun forgetOwnRow(request: DownloadRequest) = synchronized(lock) {
+        val other = requests[request.fileId]?.sameVideo(request) == false ||
+            OfflineDownloads.active.value[request.fileId]?.request?.sameVideo(request) == false
+        if (other) return@synchronized
+        requests.remove(request.fileId)
+        stamps.forget(request.fileId)
+        OfflineDownloads.forget(request.fileId)
+    }
+
     /** Holds a running row until the network is back, keeping what landed. */
     private suspend fun hold(request: DownloadRequest) {
-        val row = OfflineDownloads.active.value[request.fileId] ?: return
+        val row = OfflineDownloads.rowOf(request) ?: return
         if (row.stage != OfflineDownloads.Stage.Running) return
         val landed = Td.localDownloadedBytes(request.fileId)
         ownRows {
@@ -907,7 +1065,8 @@ class DesktopDownloadRunner(
 
     /** Writes a failure only while this runner still owns the row: a pause or cancel may have won. */
     private suspend fun fail(request: DownloadRequest, landed: Long, text: String) {
-        val row = OfflineDownloads.active.value[request.fileId]
+        reAsks.failed(request.chatId, request.messageId)
+        val row = OfflineDownloads.rowOf(request)
         if (row != null && (row.stage == OfflineDownloads.Stage.Running || row.stage == OfflineDownloads.Stage.Moving)) {
             val rows = kotlinx.coroutines.currentCoroutineContext()[OfflineDownloads.Rows]?.generation
             // A late failure of a job whose rows are gone (a switch, a sign out) is no one's to show.

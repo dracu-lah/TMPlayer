@@ -419,9 +419,58 @@ class DownloadServiceMoveTest {
         }
     }
 
+    /** A new client numbers its files afresh: another queued video can get the moving one's number. */
+    @Test fun `cancelling another video under the moving one's number leaves the move alone`() {
+        val (controller, _, _) = held(atRecord = true)
+        val other = request(FIRST).copy(title = "Orchard", messageId = 99)
+        OfflineDownloads.forget(FIRST)
+        OfflineDownloads.note(
+            OfflineDownloads.Progress(
+                request = other, downloadedBytes = 0, totalBytes = other.sizeBytes,
+                stage = OfflineDownloads.Stage.Queued, order = OfflineDownloads.nextOrder(),
+            ),
+        )
+        controller.get().send(DownloadService.ACTION_CANCEL, FIRST)
+        val _ = gate.complete(Unit)
+        await("the move records") { recorded(FIRST) != null }
+        settle()
+        assertEquals(1, moved().size)
+        assertTrue(recorded(FIRST) != null)
+    }
+
     private companion object {
         const val CHAT = 7L
         const val FIRST = 21
         const val SECOND = 22
+    }
+
+    @Test fun `a video under the moving one's number is moved too, and keeps its row and file`() {
+        val turns = java.util.concurrent.atomic.AtomicInteger()
+        DownloadService.beforeMove = {}
+        DownloadService.beforeRecord = { if (turns.incrementAndGet() == 1) gate.await() }
+        cached(FIRST)
+        val service = controller().get()
+        service.ask(FIRST)
+        await("the first at its record") { turns.get() == 1 }
+        // A new client: the first one's number is another video's now.
+        telegram.renew()
+        telegram.messages[FIRST.toLong()] = 31 to 2_000L
+        val other = dir.resolve("other").apply { writeBytes(ByteArray(2_000) { 7 }) }
+        telegram.whole(FIRST, other)
+        telegram.messages[9L] = FIRST to 2_000L
+        OfflineDownloads.forget(FIRST)
+        service.onStartCommand(
+            request(FIRST).copy(messageId = 9, title = "Orchard").intent(context, DownloadService.ACTION_DOWNLOAD), 0, 9,
+        )
+        settle()
+        val _ = gate.complete(Unit)
+        try {
+            await("the other one recorded") { recorded(9)?.localPath != null }
+            assertEquals(2_000L, File(recorded(9)!!.localPath!!).length())
+            assertEquals(7.toByte(), File(recorded(9)!!.localPath!!).readBytes().first())
+            assertTrue(recorded(FIRST)?.localPath != null)
+        } finally {
+            runBlocking { SettingsStore(context).forgetDownload(CHAT, 9) }
+        }
     }
 }

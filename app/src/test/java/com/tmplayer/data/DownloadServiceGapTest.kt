@@ -92,6 +92,39 @@ class DownloadServiceGapTest {
         assertEquals(OfflineDownloads.Stage.NoWifi, OfflineDownloads.active.value[11]?.stage)
     }
 
+    @Test fun `Pause on a running download whose request never answers holds it at once`() {
+        // Room for the video: a fetch stops at a full disk before it asks for anything.
+        org.robolectric.shadows.ShadowStatFs.registerStats(context.filesDir, 1_000_000, 500_000, 500_000)
+        val telegram = FakeTelegram()
+        telegram.files[12] = FakeTelegram.Held(2_000_000, null)
+        telegram.messages[2L] = 12 to 2_000_000L
+        telegram.silent = setOf("downloadFile")
+        telegram.install()
+        try {
+            val request = DownloadRequest(
+                fileId = 12, title = "v", sizeBytes = 2_000_000, chatId = 7, messageId = 2, chatTitle = "c",
+                durationSec = 60, mimeType = "video/mp4", fileName = "v.mp4",
+            )
+            val service = Robolectric.buildService(DownloadService::class.java).create().get()
+            service.onStartCommand(request.intent(context, DownloadService.ACTION_DOWNLOAD), 0, 1)
+            val end = System.currentTimeMillis() + 10_000
+            while ("downloadFile" !in telegram.calls && System.currentTimeMillis() < end) Thread.sleep(10)
+            val cancels = telegram.calls.count { it == "cancelDownloadFile" }
+            val pause = Intent(context, DownloadService::class.java)
+                .setAction(DownloadService.ACTION_PAUSE).putExtra(DownloadService.EXTRA_FILE_ID, 12)
+            service.onStartCommand(pause, 0, 2)
+            assertEquals(OfflineDownloads.Stage.Paused, OfflineDownloads.active.value[12]?.stage)
+            while (telegram.calls.count { it == "cancelDownloadFile" } == cancels && System.currentTimeMillis() < end) Thread.sleep(10)
+            assertEquals(true, telegram.calls.count { it == "cancelDownloadFile" } > cancels)
+            // Longer than a tick of the progress line.
+            Thread.sleep(1_500)
+            assertEquals(OfflineDownloads.Stage.Paused, OfflineDownloads.active.value[12]?.stage)
+        } finally {
+            OfflineDownloads.forget(12)
+            telegram.uninstall()
+        }
+    }
+
     private fun usableMobile() {
         val manager = context.getSystemService(ConnectivityManager::class.java)
         val capabilities = ShadowNetworkCapabilities.newInstance()
