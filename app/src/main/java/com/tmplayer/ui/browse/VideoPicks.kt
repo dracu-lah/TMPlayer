@@ -53,7 +53,8 @@ internal fun VideoPickBar(
     picks: VideoPicks,
     /** Every video the list shows, for Select all. */
     all: Map<String, Picked>,
-    onMore: (Picked) -> Unit,
+    /** The dots, with one ticked; null leaves them out. */
+    onMore: ((Picked) -> Unit)?,
     onMessage: (String) -> Unit,
 ) {
     val s = LocalStrings.current
@@ -79,7 +80,7 @@ internal fun VideoPickBar(
         edge = 0.dp,
         onMark = { markAsk = it },
         shown = all.size,
-        onMore = chosen.singleOrNull()?.let { only -> { onMore(only) } },
+        onMore = chosen.singleOrNull()?.let { only -> onMore?.let { more -> { more(only) } } },
     )
     val watched = markAsk ?: return
     TvConfirm(

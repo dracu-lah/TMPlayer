@@ -1017,17 +1017,23 @@ internal fun HomePane(
                                         val lines = remember(item, strings) { continueLines(item, strings) }
                                         val facts = telegramFacts(chat, item)
                                         val factsLine = remember(lines, facts) { continueFactsLine(lines, facts) }
-                                        VideoTile(
-                                            // The name under the picture, then Telegram's facts; none on the picture.
-                                            title = lines.title,
+                                        val pick = homeCardPick(
+                                            item, chat,
                                             onClick = { com.tmplayer.ui.components.SensitiveGate.openOrReveal(item) { onResume(record) } },
-                                            // The detail panel, as on every other tile here: it already
-                                            // offers Resume, Start over and Mark watched for a video with
-                                            // a saved place.
-                                            onLongClick = {
+                                            onHold = {
                                                 heldContinue = key to row.records.indexOf(record)
                                                 onHoldMedia(item, chat)
                                             },
+                                        )
+                                        VideoTile(
+                                            // The name under the picture, then Telegram's facts; none on the picture.
+                                            title = lines.title,
+                                            selected = pick.selected,
+                                            onClick = pick.onClick,
+                                            // The detail panel, as on every other tile here: it already
+                                            // offers Resume, Start over and Mark watched for a video with
+                                            // a saved place.
+                                            onLongClick = pick.onLongClick,
                                             needsInternet = offlineHome.offline && !offlineHome.plays(record.chatId, record.messageId),
                                             modifier = Modifier.width(continueWidth(touch))
                                                 .then(if (isFirst && record === row.records.first()) Modifier.focusRequester(first) else Modifier)
@@ -1050,17 +1056,23 @@ internal fun HomePane(
                                         val item = remember(known, downloaded) { if (downloaded) known.withLocality(MediaItem.Locality.Downloaded) else known }
                                         val holdShow = LocalSeriesHold.current
                                         val stub = remember(record) { record.stubSeries() }
+                                        val chat = record.chatTitle.ifEmpty { chatTitle(record.chatId) }
+                                        // A show's card opens and holds as ever: it is not one video to tick.
+                                        val pick = if (record.isShow) null else homeCardPick(item, chat, { onOpenWatchLater(record) }) { onHoldMedia(item, chat) }
                                         MediaCard(
                                             item = item,
                                             watched = if (record.isShow) null else watch.point(item),
                                             // A show saved whole (HX20) is named as the show, its episode's picture on it.
                                             title = record.title.takeIf { record.isShow },
-                                            onClick = { onOpenWatchLater(record) },
+                                            selected = pick?.selected,
+                                            onClick = pick?.onClick ?: { onOpenWatchLater(record) },
                                             // The detail panel, which offers Remove from Watch later; a show's menu for a show.
-                                            onLongClick = if (stub != null && holdShow != null) {
+                                            onLongClick = if (pick != null) {
+                                                pick.onLongClick
+                                            } else if (stub != null && holdShow != null) {
                                                 { holdShow(stub) }
                                             } else {
-                                                { onHoldMedia(item, record.chatTitle.ifEmpty { chatTitle(record.chatId) }) }
+                                                { onHoldMedia(item, chat) }
                                             },
                                             dense = touch,
                                             needsInternet = !record.isShow && offlineHome.offline && !offlineHome.plays(item),
@@ -1129,11 +1141,13 @@ internal fun HomePane(
                                         // A television cuts a long title at its end, so there the code
                                         // leads the line of facts instead, where nothing cuts it.
                                         val codeBelow = !touch && episode.show.isNotBlank()
+                                        val pick = homeCardPick(item, chat, { onPlay(item, chat) }) { onHoldMedia(item, chat) }
                                         MediaCard(
                                             item = item,
                                             watched = null,
-                                            onClick = { onPlay(item, chatTitle(item.chatId)) },
-                                            onLongClick = { onHoldMedia(item, chatTitle(item.chatId)) },
+                                            selected = pick.selected,
+                                            onClick = pick.onClick,
+                                            onLongClick = pick.onLongClick,
                                             dense = touch,
                                             title = when {
                                                 episode.show.isBlank() -> episode.code
@@ -1716,6 +1730,10 @@ private fun RowSeeAll(
     LaunchedEffect(feed, row) { feed?.reshape(row) }
     val entries = fed?.entries ?: (row as? HomeRow.Recent)?.entries ?: (row as? HomeRow.FolderVideos)?.entries.orEmpty()
     val poster = remember(entries) { SeriesShelf.posterKeys(entries).isNotEmpty() }
+    LocalHomePicking.current?.let { picking ->
+        androidx.compose.runtime.SideEffect { picking.seeAll = entries.filterIsInstance<ShelfEntry.File>().map { it.item } }
+        androidx.compose.runtime.DisposableEffect(picking) { onDispose { picking.seeAll = null } }
+    }
     val grid = com.tmplayer.ui.components.rememberAheadGridState()
     if (feed != null) {
         com.tmplayer.ui.components.LoadMoreAhead(
@@ -1860,18 +1878,23 @@ private fun ShelfTile(
     modifier: Modifier,
 ) {
     when (entry) {
-        is ShelfEntry.File -> MediaCard(
-            item = entry.item,
-            watched = watch.point(entry.item),
-            finished = watch.finished(entry.item),
-            onClick = { onPlay(entry.item, chatTitle(entry.item.chatId)) },
-            onLongClick = { onHold(entry.item, chatTitle(entry.item.chatId)) },
-            dense = touch,
-            poster = poster,
-            needsInternet = LocalOfflineHome.current.needsInternet(entry.item),
-            // Its first bytes asked for while the card is in focus or under the finger.
-            modifier = modifier,
-        )
+        is ShelfEntry.File -> {
+            val chat = chatTitle(entry.item.chatId)
+            val pick = homeCardPick(entry.item, chat, { onPlay(entry.item, chat) }) { onHold(entry.item, chat) }
+            MediaCard(
+                item = entry.item,
+                watched = watch.point(entry.item),
+                finished = watch.finished(entry.item),
+                selected = pick.selected,
+                onClick = pick.onClick,
+                onLongClick = pick.onLongClick,
+                dense = touch,
+                poster = poster,
+                needsInternet = LocalOfflineHome.current.needsInternet(entry.item),
+                // Its first bytes asked for while the card is in focus or under the finger.
+                modifier = modifier,
+            )
+        }
         is ShelfEntry.Show -> {
             val progress = remember(entry.series, watch) { watch.progress(entry.series) }
             // A show's card warms the episode its page would play.

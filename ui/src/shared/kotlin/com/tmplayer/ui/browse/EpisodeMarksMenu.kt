@@ -38,6 +38,8 @@ fun EpisodeMarksMenu(
     onMore: (() -> Unit)? = null,
     /** Download this episode, or Cancel download while it comes; null leaves the line out. */
     download: EpisodeDownload? = null,
+    /** Starts the page's multi select with this episode ticked; null leaves the line out. */
+    onSelect: (() -> Unit)? = null,
 ) {
     val s = LocalStrings.current
     val asks = !isTouch()
@@ -72,6 +74,7 @@ fun EpisodeMarksMenu(
                 add(MenuLine(s.seriesDownloadEpisode, TmIcons.Download, s.seriesDownloadEpisodeDetail) { onDismiss(); d.onDownload() })
             }
         }
+        onSelect?.let { select -> add(MenuLine(s.gridSelectVideos, TmIcons.Checklist, s.gridSelectVideosDetail) { onDismiss(); select() }) }
         onMore?.let { more -> add(MenuLine(s.commonMoreOptions, TmIcons.Info, null) { onDismiss(); more() }) }
     }
     MenuCard(
