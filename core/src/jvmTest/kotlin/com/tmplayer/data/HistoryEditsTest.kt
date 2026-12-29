@@ -180,6 +180,17 @@ class HistoryEditsTest {
     }
 
     @Test
+    fun `ticks of several chats are written under their own names with one undo`() = runBlocking {
+        val d = Device()
+        val names = mapOf(1L to "Harbour", 2L to "Orchard")
+        val undo = HistoryEdits.markManyWatched(d.settings, d.watched, listOf(video(1L), video(2L)), titleOf = { names.getValue(it.messageId) })
+        assertEquals(2, undo.count)
+        assertEquals(names, d.watched.history.first().associate { it.messageId to it.chatTitle })
+        HistoryEdits.undo(d.settings, d.watched, undo)
+        assertTrue(d.watched.history.first().isEmpty())
+    }
+
+    @Test
     fun `mark many watched ticks all 40, undo takes only those it wrote, mark many unwatched reverses`() = runBlocking {
         val d = Device()
         val all = (1L..40L).map { video(it) }

@@ -133,6 +133,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -2187,6 +2188,8 @@ private fun RowCard(
     accent: Color? = null,
     onClick: (() -> Unit)? = null,
     onHold: (() -> Unit)? = null,
+    /** Ticked on a phone: a soft accent tone behind the whole card. */
+    picked: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val interactions = remember { MutableInteractionSource() }
@@ -2225,7 +2228,7 @@ private fun RowCard(
         // The same fill the Continue watching cards use, not the scheme's surfaceVariant: that
         // one sits a shade above the window on a dark theme, so a screenful reads as pale panels
         // floating on the background rather than as the app's own cards.
-        colors = CardDefaults.cardColors(containerColor = Tone.surface),
+        colors = CardDefaults.cardColors(containerColor = if (picked) Tone.accent.copy(alpha = 0.14f).compositeOver(Tone.surface) else Tone.surface),
         border = when {
             accent != null -> BorderStroke(2.dp, accent)
             phone -> null
@@ -2445,9 +2448,17 @@ internal fun DownloadCard(
         playsOnTap -> onPlay
         else -> ({ menuOpen = true })
     }
-    RowCard(accent = if (checked) MaterialTheme.colorScheme.primary else null) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (picking) {
+    val touch = isTouch()
+    // A phone marks the thumbnail and tones the row; a remote keeps its checkbox and the edge.
+    RowCard(
+        accent = if (checked && !touch) MaterialTheme.colorScheme.primary else null,
+        picked = picking && touch && checked,
+    ) {
+        Row(
+            if (picking && touch) Modifier.semantics { selected = checked } else Modifier,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (picking && !touch) {
                 TmCheckbox(checked = checked, onCheckedChange = { pickTick(!checked); onToggle() })
                 Spacer(Modifier.width(8.dp))
             }
@@ -2466,10 +2477,14 @@ internal fun DownloadCard(
                     ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                VideoRowThumb(
-                    item = item,
-                    fraction = if (row.partial && row.totalBytes > 0) (row.bytes.toFloat() / row.totalBytes).coerceIn(0f, 1f) else 0f,
-                )
+                androidx.compose.runtime.CompositionLocalProvider(
+                    com.tmplayer.ui.browse.LocalTicked provides checked.takeIf { picking && touch },
+                ) {
+                    VideoRowThumb(
+                        item = item,
+                        fraction = if (row.partial && row.totalBytes > 0) (row.bytes.toFloat() / row.totalBytes).coerceIn(0f, 1f) else 0f,
+                    )
+                }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -2831,28 +2846,18 @@ private fun PhoneDownloads(
         }
 
         if (picking) {
-            StickyActionBar(Modifier.align(Alignment.BottomCenter), compact = compact, fill = true) {
-                Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                    Text(
-                        if (chosenCount == 0) s.downloadsSelectVideos else s.downloadsSelected(count = chosenCount),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = Tone.text,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    // The running total, or in red when the last folder saved to has less room.
-                    (chosenWarning ?: chosenSize)?.let {
-                        Text(
-                            it,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (chosenWarning != null) MaterialTheme.colorScheme.error else Tone.muted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
+            val counted = if (chosenCount == 0) s.downloadsSelectVideos else s.downloadsSelected(count = chosenCount)
+            com.tmplayer.ui.browse.PickBarFrame(
+                label = counted,
+                number = s.formatter.number(chosenCount),
+                buttons = 3 + (if (onShareChosen != null) 1 else 0) + (if (onSaveChosenToGallery != null) 1 else 0),
+                modifier = Modifier.align(Alignment.BottomCenter),
+                // The running total, or in red when the last folder saved to has less room.
+                detail = chosenWarning ?: chosenSize,
+                detailColor = if (chosenWarning != null) MaterialTheme.colorScheme.error else Tone.muted,
+            ) {
                 // Everything the list is showing, and never more than that.
-                TextButton(onClick = onSelectAll, enabled = !allChosen) { Text(s.downloadsSelectAll, maxLines = 1) }
+                FloatingBarIcon(TmIcons.Checklist, s.downloadsSelectAll, onSelectAll, enabled = !allChosen)
                 onShareChosen?.let { FloatingBarIcon(TmIcons.Share, s.commonShare, it, enabled = chosenCount > 0) }
                 FloatingBarIcon(TmIcons.Folder, s.downloadsSaveToFolder, onSaveChosen, enabled = chosenCount > 0)
                 onSaveChosenToGallery?.let { FloatingBarIcon(TmIcons.Image, s.downloadsSaveToGallery, it, enabled = chosenCount > 0) }

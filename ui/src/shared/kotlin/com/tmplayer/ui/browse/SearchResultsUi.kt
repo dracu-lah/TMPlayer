@@ -419,10 +419,13 @@ fun ResultPoster(item: MediaItem, modifier: Modifier = Modifier, fraction: Float
         resolvedOnce = true
     }
     val pending = !resolvedOnce && !metaState.settled
-    Box(
+    PickArt(
+        LocalTicked.current,
         modifier
             .aspectRatio(16f / 9f)
             .clip(RoundedCornerShape(Corner.Small)),
+        corner = Corner.Small,
+        small = true,
     ) {
         com.tmplayer.ui.components.SensitiveShield(item) {
             PosterArt(

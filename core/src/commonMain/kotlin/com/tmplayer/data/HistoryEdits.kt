@@ -183,6 +183,15 @@ object HistoryEdits {
         items: List<MediaItem>,
         chatTitle: String,
         now: Long = System.currentTimeMillis(),
+    ): HistoryUndo = markManyWatched(settings, watched, items, titleOf = { chatTitle }, now)
+
+    /** [markManyWatched] for ticks of several chats: each record gets its own chat's name, under one Undo. */
+    suspend fun markManyWatched(
+        settings: SettingsStore,
+        watched: WatchedStore,
+        items: List<MediaItem>,
+        titleOf: (MediaItem) -> String,
+        now: Long = System.currentTimeMillis(),
     ): HistoryUndo {
         val videos = items.distinctBy { it.chatId to it.messageId }
         if (videos.isEmpty()) return HistoryUndo(emptyMap(), emptyList(), emptyList(), 0)
@@ -192,7 +201,7 @@ object HistoryEdits {
         val resume = settings.takeResume(every)
         // A moment apart, so the Watched list keeps the selection's order.
         val records = videos.mapIndexed { index, item ->
-            WatchedRecord.of(item, chatTitle, now - (videos.size - 1 - index), manual = true)
+            WatchedRecord.of(item, titleOf(item), now - (videos.size - 1 - index), manual = true)
         }
         val noted = noteUnstored(settings, every, resume, now)
         watched.markAllWatched(records, videos.flatMap { it.versions })

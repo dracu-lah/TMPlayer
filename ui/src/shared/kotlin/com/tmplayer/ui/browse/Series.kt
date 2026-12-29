@@ -887,12 +887,15 @@ private fun EpisodeLine(
             horizontalArrangement = Arrangement.spacedBy(if (large) 16.dp else if (tv) 14.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
+            PickArt(
+                LocalTicked.current,
                 Modifier
                     .width(art)
                     .aspectRatio(16f / 9f)
                     .clip(RoundedCornerShape(Corner.Small))
                     .testTag(EPISODE_ART_TAG),
+                corner = Corner.Small,
+                small = true,
             ) {
                 com.tmplayer.ui.components.SensitiveShield(item) {
                     MediaArt(item.miniThumbnail, item.thumbnailFileId, Modifier.fillMaxSize(), cover = cover, compactCover = true, showCoverTitle = false)

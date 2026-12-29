@@ -155,7 +155,7 @@ in Medium; the tint goes with the picture, the words after it.
 On a weak device (`Motion.lowEnd`, the Android app) it never turns by itself and draws no glass; keys, swipes
 and dots still turn it.
 
-**Vibration** (phones only, Android's own setting wins, one helper): a held press opens a menu, a swipe reaches
+**Vibration** (phones only, Android's own setting wins, one helper): a held press starts selecting (a menu on the carousel and headings), a swipe reaches
 its point, hold for speed starts, a slider meets its end. On the same frame as the picture, never alone.
 
 **Excepted by name** (they show time or work, not a change): spinners, shimmer, progress and buffer bars,

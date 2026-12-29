@@ -53,7 +53,7 @@ class SelectionBarShotsTest {
             TMPlayerTheme {
                 CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale), LocalLayoutDirection provides direction) {
                     Surface(color = Tone.background, contentColor = Tone.text) { Column(Modifier.fillMaxWidth()) {
-                        SelectionBar(count = count, onDownload = {}, onSelectAll = {}, onCancel = {}, edge = 0.dp, onMark = {}, shown = 3_000, onMore = if (more) ({}) else null)
+                        SelectionBar(count = count, onDownload = {}, onSelectAll = {}, onCancel = {}, edge = 0.dp, onMark = {}, shown = 3_000, onMore = if (more) ({}) else null, onClose = {})
                         HistorySelectionBar(
                             count = count, all = false, insets = BrowseInsets(16.dp, 16.dp, 0.dp, 0.dp), removeLabel = L.browseRemoveCount(count),
                             onSelectAll = {}, onSelectNone = {}, onRemove = {}, onDone = {}, onMore = if (more) ({}) else null,
@@ -75,7 +75,7 @@ class SelectionBarShotsTest {
 
     /** The count is on the screen in full: no ellipsis, nothing clipped. */
     private fun checkCount(words: String) {
-        val nodes = rule.onAllNodes(hasText(words)).fetchSemanticsNodes()
+        val nodes = rule.onAllNodes(hasText(words) or androidx.compose.ui.test.hasContentDescription(words)).fetchSemanticsNodes()
         assertTrue("$words is not drawn", nodes.isNotEmpty())
         for (node in nodes) {
             val layouts = mutableListOf<TextLayoutResult>()

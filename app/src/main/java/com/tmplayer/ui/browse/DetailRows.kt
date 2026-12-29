@@ -50,6 +50,8 @@ internal fun VideoDetailRow(
     onFocused: (() -> Unit)? = null,
     /** Ticked, unticked, or null outside a selection (see [MediaCard]). */
     selected: Boolean? = null,
+    /** A phone's menu where [onLongClick] starts selecting ([com.tmplayer.ui.components.pickPress]). */
+    onMenu: (() -> Unit)? = null,
 ) {
     val renamed = com.tmplayer.ui.components.rememberCorrection(item.id)?.title
     val title = remember(item, renamed) { if (SeriesShelf.isFilm(item)) SeriesShelf.posterTitle(item) else SeriesShelf.tileTitle(item) }
@@ -64,6 +66,7 @@ internal fun VideoDetailRow(
         onLongClick = onLongClick,
         onFocused = onFocused,
         selected = selected,
+        onMenu = onMenu,
         modifier = modifier.warmUpOnIntent(item),
     )
 }
@@ -107,6 +110,7 @@ private fun DetailRowFrame(
     onFocused: (() -> Unit)?,
     selected: Boolean?,
     modifier: Modifier,
+    onMenu: (() -> Unit)? = null,
 ) {
     val touch = isTouch()
     val bodyInteractions = remember { MutableInteractionSource() }
@@ -119,7 +123,7 @@ private fun DetailRowFrame(
     }
     val shape = RoundedCornerShape(Corner.Medium)
     val body = if (touch) {
-        Modifier.longPressable(onClick, onLongClick)
+        Modifier.longPressable(onClick, onLongClick, onMenu, selected)
     } else {
         // The remote's row: OK opens, a hold of OK is the menu; the ring is drawn only on the focused one.
         Modifier.tvPressScale(bodyInteractions).holdOrPress(bodyInteractions, onClick, onLongClick).focusDrawn(bodyFocus, Tone.accent, shape, fill = Tone.surfaceHigh)
