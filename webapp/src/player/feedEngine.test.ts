@@ -176,3 +176,35 @@ test('a skip past the buffer, then back into it while the old run winds down, pl
     assert.ok(await reaches(f.video, 26, 6000), 'the video never plays on')
     f.end()
 })
+
+test('a piece of the buffer the browser drops ahead is read again, and the feed keeps its limit', async () => {
+    const f = feed(5)
+    assert.ok(await reaches(f.video, 0.5, 3000))
+    source.sb!.drop(2, 9)
+    source.sb!.dispatchEvent(new Event('bufferedchange'))
+    assert.ok(await reaches(f.video, 10, 16_000), 'the video never plays on')
+    assert.equal(f.runs.length, 2)
+    const end = source.sb!.ranges.at(-1)![1]
+    assert.ok(end < f.video.at + 32, `read ${end - f.video.at} s ahead`)
+    f.end()
+})
+
+test('a gap in the file itself is stepped over, once', async () => {
+    const f = feed(5, [3, 6])
+    assert.ok(await reaches(f.video, 7, 12_000), 'the video never plays on')
+    assert.equal(f.runs.length, 2)
+    f.end()
+})
+
+test('a paused video with no data is left alone, and nothing runs after destroy', async () => {
+    const f = feed(5)
+    assert.ok(await reaches(f.video, 0.3, 3000))
+    f.video.paused = true
+    source.sb!.drop(0, 9)
+    await sleep(2500)
+    assert.equal(f.runs.length, 1)
+    f.video.paused = false
+    f.end()
+    await sleep(2500)
+    assert.equal(f.runs.length, 1)
+})

@@ -83,6 +83,9 @@ const mark = (label: string, since: number) => debug && console.debug('[remux]',
 const PREVIOUS_RUN_WAIT_MS = 1500
 const SEEK_SETTLE_MS = 120
 const STALL_MS = 12_000
+/** How often a fed video is checked for a playhead with no data, and how long it must stay so before the feed acts. */
+const HEALTH_MS = 1000
+const LOST_MS = 900
 
 /**
  * Leading-edge + trailing-edge throttle for player seeks: fires the first seek immediately at
@@ -530,6 +533,12 @@ export abstract class FeedEngine implements Engine {
     private retries = 0
     /** A restart has not emptied the buffer yet: what is in it now is about to go, so a seek cannot rely on it. */
     private clearing = false
+    private health: ReturnType<typeof setInterval> | undefined
+    private lostSince = 0
+    /** Where the feed was last started again for a playhead with no data; still none there means the file has none. */
+    private recoveredAt: number | null = null
+    /** The browser said it dropped data ahead of the playhead (Managed Media Source), for the log line. */
+    private evicted = false
     /** Set by a repack of HEVC this browser cannot decode: each fragment goes through it first. */
     protected transcoder: HevcTranscoder | null = null
     /** The HEVC name this browser's Media Source took for the file (player/hevcnames.ts), or null. */
@@ -545,6 +554,11 @@ export abstract class FeedEngine implements Engine {
         this.seekThrottle.schedule(this.video.currentTime)
     }
     private readonly onTick = () => this.wake?.()
+    private readonly onBufferedChange = (e: Event) => {
+        const gone = (e as Event & { removedRanges?: TimeRanges }).removedRanges
+        if (!this.clearing && gone?.length && gone.end(gone.length - 1) > this.video.currentTime) this.evicted = true
+        this.checkPlayhead()
+    }
 
     protected video: HTMLVideoElement
     private length: number
@@ -562,6 +576,7 @@ export abstract class FeedEngine implements Engine {
         this.video.addEventListener('seeking', this.onSeeking)
         this.video.addEventListener('timeupdate', this.onTick)
         this.video.addEventListener('play', this.onTick)
+        this.health = setInterval(() => this.checkPlayhead(), HEALTH_MS)
         ;[this.ms, this.url] = this.open(start)
         this.managed = !!window.ManagedMediaSource && this.ms instanceof window.ManagedMediaSource
         // Safari offers ManagedMediaSource only with AirPlay off, or with an AirPlay source beside it.
@@ -602,6 +617,7 @@ export abstract class FeedEngine implements Engine {
         this.wake?.()
         this.stop().catch(() => {})
         this.ms.removeEventListener('startstreaming', this.onTick)
+        this.sb?.removeEventListener('bufferedchange', this.onBufferedChange)
         URL.revokeObjectURL(this.url)
         this.sb = null
         this.mime = ''
@@ -630,6 +646,8 @@ export abstract class FeedEngine implements Engine {
         this.stop().catch(() => {})
         this.seekThrottle.cancel()
         clearTimeout(this.watchdog)
+        clearInterval(this.health)
+        this.sb?.removeEventListener('bufferedchange', this.onBufferedChange)
         this.video.removeEventListener('seeking', this.onSeeking)
         this.video.removeEventListener('timeupdate', this.onTick)
         this.video.removeEventListener('play', this.onTick)
@@ -700,6 +718,44 @@ export abstract class FeedEngine implements Engine {
             mark(`stalled, run again ${this.retries}`, this.t0 || performance.now())
             this.restart(v.currentTime)
         }, this.transcoder ? STALL_MS * 2.5 : STALL_MS)
+    }
+
+    /**
+     * A playhead that wants to move, has no data and has some further on will wait for good: the feed
+     * only ever writes onwards (a browser that dropped part of the buffer, or a run that was emptied
+     * under it). The feed starts again from the playhead; if that brings nothing there either, the
+     * file has a gap, and the playhead steps over it.
+     */
+    private checkPlayhead() {
+        const v = this.video
+        const t = v.currentTime
+        if (this.recoveredAt !== null && Math.abs(t - this.recoveredAt) > 1) this.recoveredAt = null
+        const b = !this.destroyed && !this.clearing && this.ms.readyState !== 'closed' ? this.sb?.buffered : undefined
+        let next = -1
+        if (b && v.readyState < 3 && (!v.paused || v.seeking) && !this.isBuffered(t))
+            for (let i = b.length - 1; i >= 0; i--) if (b.start(i) > t) next = i
+        if (!b || next < 0) {
+            this.lostSince = 0
+            return
+        }
+        const now = performance.now()
+        this.lostSince ||= now
+        if (now - this.lostSince < LOST_MS) return
+        const step = this.recoveredAt !== null
+        const to = b.start(next) + 0.1
+        // Too little past the gap yet for the seek to count as buffered: the next check.
+        if (step && b.end(next) < to + 0.35) return
+        const ranges = Array.from({ length: b.length }, (_, i) => `${b.start(i).toFixed(1)}s..${b.end(i).toFixed(1)}s`).join(', ')
+        console.warn(`[player] no data at ${t.toFixed(1)}s (${this.name}, ${this.evicted ? 'evicted' : 'not evicted'}; buffered ${ranges}): ${step ? 'stepping over the gap' : 'reading again'}`)
+        this.lostSince = 0
+        this.evicted = false
+        if (step) {
+            this.recoveredAt = null
+            v.currentTime = to
+        } else {
+            this.recoveredAt = t
+            this.restart(t)
+        }
     }
 
     private async clearBuffer() {
@@ -808,6 +864,7 @@ export abstract class FeedEngine implements Engine {
             }
             mime = this.mime
             this.sb.mode = 'segments'
+            this.sb.addEventListener('bufferedchange', this.onBufferedChange)
         }
         await this.idle(this.sb)
         // Another sound track can mean another codec (AC-3 converted to Opus, then AAC copied).
@@ -831,10 +888,15 @@ export abstract class FeedEngine implements Engine {
             if (gen !== this.gen) return
             const sb = this.sb!
             const t = this.video.currentTime
-            let end = t
-            for (let i = 0; i < sb.buffered.length; i++) if (t >= sb.buffered.start(i) - 1 && t <= sb.buffered.end(i)) end = sb.buffered.end(i)
-            const held = this.managed && (this.ms as MediaSource & { streaming?: boolean }).streaming === false && end - t >= 10
-            if (end - t < limit && !held) return
+            // Everything ahead counts, past a hole too: with the playhead in no range the feed would read on without end.
+            let ahead = 0
+            for (let i = 0; i < sb.buffered.length; i++) {
+                const start = sb.buffered.start(i)
+                const end = sb.buffered.end(i)
+                if (end > t) ahead += end - (t >= start - 1 ? t : start)
+            }
+            const held = this.managed && (this.ms as MediaSource & { streaming?: boolean }).streaming === false && ahead >= 10
+            if (ahead < limit && !held) return
             await new Promise<void>((resolve) => {
                 this.wake = resolve
                 setTimeout(resolve, 1000)
