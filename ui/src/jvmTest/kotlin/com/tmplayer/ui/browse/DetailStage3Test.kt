@@ -114,7 +114,7 @@ class DetailStage3Test {
     }
 
     @Test
-    fun `portrait resume pill is one line without clock, time left and Start over sit under it, and the round actions share its row at font 1_3`() {
+    fun `portrait resume pill is one line without clock, time left and Start over sit under it, and the round actions sit under them at font 1_3`() {
         var startedOver = 0
         val item = copy(1, "Harbour.Chronicles.2024.1080p.WEB-DL.mkv")
         val watchPoint = WatchPoint(positionMs = 39 * 60_000L, durationMs = 70 * 60_000L)
@@ -163,12 +163,12 @@ class DetailStage3Test {
         compose.onNodeWithText(L.detailStartOver).assertIsDisplayed().performClick()
         assertEquals(1, startedOver)
 
-        // Watch later, Watched and More share Play's row and height; Share and the rest live in More.
+        // Watch later, Watched and More share one row under Play and Download; Share and the rest live in More.
         // (Which of them a longer label drops is [UprightDetailRowTest]'s.)
         val saveTop = compose.onNodeWithContentDescription(L.detailWatchLaterAdd).fetchSemanticsNode().boundsInRoot.top
         val watchedTop = compose.onNodeWithContentDescription(L.gridMarkWatched).fetchSemanticsNode().boundsInRoot.top
         val moreTop = compose.onNodeWithContentDescription(L.commonMore).fetchSemanticsNode().boundsInRoot.top
-        assertEquals(pillNode.boundsInRoot.top, saveTop, 1.5f)
+        assertTrue("second row under Play", saveTop >= pillNode.boundsInRoot.bottom)
         assertEquals(saveTop, watchedTop, 1.5f)
         assertEquals(saveTop, moreTop, 1.5f)
         assertTrue("Share is in More", compose.onAllNodes(hasContentDescription(L.commonShare)).fetchSemanticsNodes().isEmpty())
