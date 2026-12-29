@@ -12,6 +12,11 @@ import androidx.compose.ui.unit.dp
 import com.tmplayer.App
 import com.tmplayer.data.HistoryEdits
 import com.tmplayer.data.MediaItem
+import com.tmplayer.data.MessageLookup
+import com.tmplayer.data.SplitPieces
+import com.tmplayer.data.Td
+import com.tmplayer.data.runCatchingCancellable
+import com.tmplayer.i18n.L
 import com.tmplayer.data.ResultGroup
 import com.tmplayer.data.Series
 import com.tmplayer.data.SeriesShelf
@@ -47,12 +52,45 @@ internal class VideoPicks {
     }
 }
 
+/**
+ * The ticked videos as Telegram has them now, for a download: one drawn from a saved record knows
+ * neither its pieces nor whether its chat restricts saving. A deleted one is left out; without an
+ * answer it stays as ticked, and the download asks again before it keeps anything.
+ */
+internal suspend fun freshPicks(
+    chosen: List<Picked>,
+    lookup: suspend (MediaItem) -> MessageLookup = { Td.lookupMedia(it.chatId, it.messageId) },
+    pieces: suspend (MediaItem) -> List<MediaItem>? = ::piecesOf,
+): List<Picked> = chosen.mapNotNull { pick ->
+    var item = pick.item
+    // A record's item: no message date and no thumbnail.
+    if (item.date == 0 && item.thumbnailFileId == 0) {
+        when (val answer = lookup(item)) {
+            is MessageLookup.Found -> item = answer.item
+            is MessageLookup.Gone -> return@mapNotNull null
+            MessageLookup.Unreachable -> {}
+        }
+    }
+    if (item.pieces.isEmpty() && SplitPieces.worthLookingUp(item.fileName, handed = item.pieces)) {
+        val found = runCatchingCancellable { pieces(item) }.getOrNull().orEmpty()
+        SplitPieces.join(found).firstOrNull { joined -> joined.pieces.any { it.id == item.id } }?.let { item = it }
+    }
+    Picked(item, pick.chatTitle)
+}.distinctBy { it.item.id }
+
+/** The chat searched for the other pieces of a cut video. */
+private suspend fun piecesOf(item: MediaItem): List<MediaItem>? = SplitPieces.lookUp(item) { query, cursors ->
+    runCatchingCancellable { TdHomeSource.searchPage(item.chatId, item.topicId, query, cursors) }.getOrNull()
+}
+
 /** The chat grid's [SelectionBar] over a list's picks: Download, Watched, and the dots with one ticked. */
 @Composable
 internal fun VideoPickBar(
     picks: VideoPicks,
     /** Every video the list shows, for Select all. */
     all: Map<String, Picked>,
+    /** How many the list shows, for Select all's words; [all] may also hold ticks from elsewhere. */
+    shown: Int = all.size,
     /** The dots, with one ticked; null leaves them out. */
     onMore: ((Picked) -> Unit)?,
     onMessage: (String) -> Unit,
@@ -68,18 +106,24 @@ internal fun VideoPickBar(
         count = chosen.size,
         // A chat that restricts saving may be watched but not kept: nothing to download there.
         onDownload = if (chosen.none { it.item.canBeSaved }) null else ({
-            val titles = chosen.associate { it.item.id to it.chatTitle }
             picks.clear()
             App.backgroundScope.launch {
-                queueDownloads(context, settings, chosen.map { it.item }.filter { it.canBeSaved }, byPress = true) { titles[it.id].orEmpty() }
-                    ?.let { said -> scope.launch { onMessage(said) } }
+                val fresh = freshPicks(chosen)
+                val titles = fresh.associate { it.item.id to it.chatTitle }
+                val savable = fresh.map { it.item }.filter { it.canBeSaved }
+                val said = if (savable.isEmpty() && fresh.isNotEmpty()) {
+                    L.detailProtected
+                } else {
+                    queueDownloads(context, settings, savable, byPress = true) { titles[it.id].orEmpty() }
+                }
+                said?.let { scope.launch { onMessage(it) } }
             }
         }),
         onSelectAll = { picks.all(all) },
         onCancel = { picks.clear() },
         edge = 0.dp,
         onMark = { markAsk = it },
-        shown = all.size,
+        shown = shown,
         onMore = chosen.singleOrNull()?.let { only -> onMore?.let { more -> { more(only) } } },
     )
     val watched = markAsk ?: return

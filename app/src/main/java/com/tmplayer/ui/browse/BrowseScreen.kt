@@ -766,7 +766,7 @@ internal fun BrowseScreen(
                                 start = insets.start,
                                 // The safe area the page leaves to Home on a television (see the pane's column).
                                 end = if (touch) insets.end else Tv.SafeH,
-                                bottom = insets.bottom,
+                                bottom = insets.bottom + menus.homePicking.barRoom(),
                                 onRowShown = onHomeRowShown,
                                 onRowSeen = onHomeRowSeen,
                                 onRowLeft = onHomeRowLeft,

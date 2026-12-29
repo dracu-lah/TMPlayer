@@ -38,6 +38,7 @@ import com.tmplayer.data.MediaItem
 import com.tmplayer.data.OfflineDownloads
 import com.tmplayer.data.cancel
 import com.tmplayer.data.Series
+import com.tmplayer.data.SeriesEpisode
 import com.tmplayer.data.SeriesProgress
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.theme.Tone
@@ -352,7 +353,8 @@ private fun SeriesPage(
                 Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter)) {
                     VideoPickBar(
                         picks = picks,
-                        all = listed.associate { it.id to picked(it) },
+                        all = withEpisodes(picks.picked, listed.map(::picked), series.episodes),
+                        shown = listed.size,
                         onMore = onLongClick?.let { more -> { only: Picked -> more(only.item) } },
                         onMessage = { com.tmplayer.ui.components.showMessage(cancelContext, it) },
                     )
@@ -363,6 +365,15 @@ private fun SeriesPage(
         }
         }
     }
+}
+
+/**
+ * Select all on a show's page: the [listed] videos added to what is [ticked] (another season's
+ * stays), leaving out an episode already ticked as another copy.
+ */
+internal fun withEpisodes(ticked: Map<String, Picked>, listed: List<Picked>, episodes: List<SeriesEpisode>): Map<String, Picked> {
+    val held = episodes.filter { episode -> episode.copies.any { it.id in ticked } }.flatMapTo(HashSet()) { episode -> episode.copies.map { it.id } }
+    return ticked + listed.filterNot { it.item.id in held }.associateBy { it.item.id }
 }
 
 /**
