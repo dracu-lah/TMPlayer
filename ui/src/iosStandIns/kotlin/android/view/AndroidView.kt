@@ -104,6 +104,9 @@ open class View(context: Context?, attrs: AttributeSet?, @Suppress("UNUSED_PARAM
     }
     var importantForAccessibility: Int = IMPORTANT_FOR_ACCESSIBILITY_AUTO
     var accessibilityLiveRegion: Int = 0
+
+    /** VoiceOver's focus is not followed for these Views, so a timed offer goes when its time is up. */
+    val isAccessibilityFocused: Boolean get() = false
     var keepScreenOn: Boolean = false
 
     fun setTag(key: Int, tag: Any?) {

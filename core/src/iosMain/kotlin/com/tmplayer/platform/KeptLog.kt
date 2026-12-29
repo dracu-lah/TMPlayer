@@ -48,12 +48,14 @@ import platform.posix.utsname
  * written here too, with its moment, process and thread, on one serial queue so no caller waits on
  * the disk. The files live under Caches/applog and survive a restart and an update, so a log saved
  * after one still holds what came before it: two of [MAX_BYTES], the older one replaced as the
- * newer one fills. TDLib writes its own file beside them at [tdlibVerbosity], warnings included
- * (a lost authorization is one), and [lines] merges the two by time ([KeptLogLines]).
+ * newer one fills. TDLib writes its own file beside them at [tdlibVerbosity], and [lines] merges the two by time ([KeptLogLines]).
  */
 object KeptLog {
-    /** TDLib's level for its file: 2 adds warnings to its errors. */
-    val tdlibVerbosity: Int get() = 2
+    /**
+     * TDLib's level for its file: errors only, 2 adds warnings. The app sets it from the build type
+     * before TDLib starts, as on Android ([com.tmplayer.data.TdlibWarnings.levelFor]).
+     */
+    var tdlibVerbosity: Int = 1
 
     /** iOS keeps its log across a sign out, as it did before. */
     fun signedOut() = Unit

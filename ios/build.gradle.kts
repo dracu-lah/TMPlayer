@@ -388,6 +388,8 @@ val androidScreensForIos = tasks.register<Sync>("androidScreensForIos") {
             // Android 14's data transfer job, scheduled by DownloadService alone.
             "DownloadJob",
         ).forEach { exclude("com/tmplayer/data/$it.kt") }
+        // Android's pointer to TMPlayer on Google Play; iOS has one of the same name in src/iosMain that offers nothing.
+        exclude("com/tmplayer/data/PlayListing.kt")
     }
     // The build flavour without a store: no Play updates, no Play billing (the same no-op providers).
     from(rootProject.layout.projectDirectory.dir("app/src/noplay/java")) {
