@@ -5105,6 +5105,7 @@
     "copy_failed": "Ta przeglądarka nie skopiowała tego. Tekst jest zaznaczony poniżej: skopiuj go samodzielnie.",
     "copy_link": "Kopiuj link",
     "copy_refused": "Ta przeglądarka nie skopiowała tego. Szczegóły są też w linkach GitHub i e-mail.",
+    "dolby_vision_only": "To wideo jest tylko w Dolby Vision, więc kolory mogą tu wyglądać nieprawidłowo. Aplikacja TMPlayer lub inny odtwarzacz może wyświetlić je poprawnie.",
     "downloads_body": "Przeglądarka nie może przechowywać filmów na Twoim urządzeniu. Aplikacja może, więc możesz oglądać bez połączenia.",
     "downloads_body_save": "Bez połączenia TMPlayer odtwarza tylko w aplikacji. Ta przeglądarka może zapisać pojedynczy film: otwórz jego stronę i wybierz Zapisz na urządzeniu.",
     "downloads_title": "Pobrane są w aplikacji",

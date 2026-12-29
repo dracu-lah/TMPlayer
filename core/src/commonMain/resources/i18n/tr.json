@@ -5105,6 +5105,7 @@
     "copy_failed": "Bu tarayıcı kopyalamadı. Metin aşağıda seçili: kendin kopyala.",
     "copy_link": "Bağlantıyı kopyala",
     "copy_refused": "Bu tarayıcı kopyalamadı. Ayrıntılar GitHub ve e-posta bağlantılarında da var.",
+    "dolby_vision_only": "Bu video yalnızca Dolby Vision, bu yüzden renkleri burada yanlış görünebilir. TMPlayer uygulaması veya başka bir oynatıcı doğru gösterebilir.",
     "downloads_body": "Tarayıcı videoları cihazında tutamaz. Uygulama tutabilir, böylece bağlantı olmadan izleyebilirsin.",
     "downloads_body_save": "TMPlayer bağlantı olmadan yalnızca uygulamada oynatır. Bu tarayıcı tek bir videoyu kaydedebilir: sayfasını açıp Cihaza kaydet'i seç.",
     "downloads_title": "İndirilenler uygulamada",
