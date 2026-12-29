@@ -206,12 +206,15 @@ fun SearchBrowseCard(
     kindChip: String? = null,
     copies: Int = 1,
     progress: Float = 0f,
+    /** A touch hold: the card's menu, with its haptic and its accessibility action. */
+    onLongClick: (() -> Unit)? = null,
 ) {
     val meta = rememberMetaState(item, showOnly).value
     val own = rememberOwnPosterUrl(item)
     WideTitleCard(
         title = title,
         onClick = onClick,
+        onLongClick = onLongClick,
         width = width,
         cover = rememberCover(item),
         backdropUrl = own ?: meta?.backdropUrl ?: meta?.posterUrl,

@@ -18,6 +18,7 @@ import com.tmplayer.ui.components.glideJumps
 import com.tmplayer.ui.theme.focusEdge
 import com.tmplayer.ui.components.EdgeStep
 import com.tmplayer.ui.components.FastScroller
+import androidx.compose.foundation.layout.asPaddingValues
 import com.tmplayer.ui.components.dropStaleRepeats
 import com.tmplayer.ui.components.keepTopInSight
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
@@ -2024,7 +2025,9 @@ fun SeriesPanel(
                     }
                 }
             }
-            FastScroller(list, label = { key -> episodeLabels[key] })
+            // The handle starts under the top bar, which would otherwise cover half of it.
+            val under = barInsets.asPaddingValues().calculateTopPadding() + com.tmplayer.ui.components.FloatingChrome.Bar
+            FastScroller(list, label = { key -> episodeLabels[key] }, top = under + 8.dp)
         }
         SeriesTopChrome(
             list = list,

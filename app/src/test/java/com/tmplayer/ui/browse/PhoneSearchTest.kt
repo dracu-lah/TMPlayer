@@ -30,6 +30,8 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
@@ -107,6 +109,7 @@ class PhoneSearchTest {
         start: String,
         continuing: List<com.tmplayer.data.ResumeRecord> = emptyList(),
         found: GlobalSearchState? = null,
+        held: MutableList<Any> = mutableListOf(),
     ) {
         Motion.reduced = true
         words = start
@@ -132,6 +135,8 @@ class PhoneSearchTest {
                     onOpenChat = {},
                     onOpenGroup = {},
                     onResume = {},
+                    onHoldVideo = { held += it },
+                    onHoldShow = { held += it },
                     onFilters = { filtersSet = it },
                     onSort = { sortSet = it },
                     onLoadMore = {},
@@ -207,6 +212,42 @@ class PhoneSearchTest {
         assertTrue("no dots, handle or extension in $name", '@' !in name && !name.endsWith(".mp4") && "The Mongoose" in name)
         rule.onNodeWithText(name).assertIsDisplayed()
         rule.onNodeWithText("The.Mongoose.@ArcheMovie.2026.mp4").assertDoesNotExist()
+    }
+
+    @Test
+    fun `holding a Continue watching line asks for its menu, and a screen reader can too`() {
+        val record = com.tmplayer.data.ResumeRecord(
+            chatId = 1, messageId = 2, fileId = 3,
+            title = "Harbour.2020.mp4", chatTitle = "Archive",
+            sizeBytes = 100_000_000, durationSec = 5_000, positionMs = 1_000_000, durationMs = 5_000_000, updatedAt = 1,
+        )
+        val held = mutableListOf<Any>()
+        open("", continuing = listOf(record), held = held)
+        val row = rule.onNodeWithText(com.tmplayer.data.SeriesShelf.tileTitle(record.toMediaItem()))
+        row.assert(SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick))
+        row.performTouchInput { longClick() }
+        rule.waitForIdle()
+        assertEquals(listOf(record.toMediaItem()), held)
+    }
+
+    @Test
+    fun `holding a card of the idle rows asks for its menu`() {
+        com.tmplayer.online.KnownMedia.clear()
+        try {
+            val film = video(1, "Harbour.2020.1080p.mkv")
+            com.tmplayer.online.KnownMedia.note(listOf(film))
+            val held = mutableListOf<Any>()
+            open("", held = held)
+            val card = rule.onAllNodes(
+                androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("search-browse-recent"))
+                    .and(SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick)),
+            )[0]
+            card.performTouchInput { longClick() }
+            rule.waitForIdle()
+            assertEquals(listOf<Any>(film), held)
+        } finally {
+            com.tmplayer.online.KnownMedia.clear()
+        }
     }
 
     @Test
