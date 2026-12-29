@@ -4757,7 +4757,7 @@
     "offer_detail": "Também ativa a sincronização entre seus aparelhos",
     "offer_done": "Conversas marcadas. Sincronização ativada.",
     "offer_folders": "Usar as pastas de {device}",
-    "privacy": "Um arquivo nas suas Mensagens salvas guarda suas posições, listas, títulos corrigidos e conversas escolhidas. Nada sai do seu Telegram.",
+    "privacy": "Um arquivo nas suas Mensagens salvas guarda suas posições, listas, chats favoritos, marcadores e títulos corrigidos. Suas conversas escolhidas também estão nele, mas só são oferecidas a um novo dispositivo. Nada sai do seu Telegram.",
     "started": "Seu progresso agora é sincronizado entre os seus dispositivos",
     "switch": "Sincronizar entre meus dispositivos",
     "switch_off": "Desativado. Progresso, Assistir mais tarde e favoritos ficam neste dispositivo",

@@ -4757,7 +4757,7 @@
     "offer_detail": "Włącza też synchronizację między urządzeniami",
     "offer_done": "Czaty zaznaczone. Synchronizacja włączona.",
     "offer_folders": "Użyj folderów z urządzenia {device}",
-    "privacy": "Jeden plik w Twoich Zapisanych wiadomościach przechowuje Twoje miejsca, listy, poprawione tytuły i wybrane czaty. Nic nie opuszcza Twojego Telegrama.",
+    "privacy": "Jeden plik w Twoich Zapisanych wiadomościach przechowuje Twoje miejsca, listy, ulubione czaty, zakładki i poprawione tytuły. Są w nim też wybrane czaty, ale tylko jako propozycja dla nowego urządzenia. Nic nie opuszcza Twojego Telegrama.",
     "started": "Twój postęp jest teraz synchronizowany między urządzeniami",
     "switch": "Synchronizuj między moimi urządzeniami",
     "switch_off": "Wył. Postęp, Obejrzyj później i ulubione zostają na tym urządzeniu",
