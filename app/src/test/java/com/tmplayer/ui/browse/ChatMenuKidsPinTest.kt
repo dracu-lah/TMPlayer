@@ -8,7 +8,7 @@ import com.tmplayer.data.ChatGate
 import com.tmplayer.data.ChatKind
 import com.tmplayer.data.ChatSummary
 import com.tmplayer.ui.DrainMainLooperRule
-import com.tmplayer.ui.i18n.L
+import com.tmplayer.i18n.L
 import com.tmplayer.ui.theme.TMPlayerTheme
 import org.junit.After
 import org.junit.Assert.assertEquals

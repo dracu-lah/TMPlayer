@@ -7,7 +7,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.ui.DrainMainLooperRule
-import com.tmplayer.ui.i18n.L
+import com.tmplayer.i18n.L
 import com.tmplayer.ui.theme.TMPlayerTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.After

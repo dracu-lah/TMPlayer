@@ -1662,12 +1662,7 @@ private fun Root() {
     }
     val savedSection = BrowseSection.of(BrowseTab.Saved)
 
-    // A chat left open under Settings while the lock went on is closed, not gone back to.
-    LaunchedEffect(screen, allowedChats) {
-        val open = screen as? Screen.Media ?: return@LaunchedEffect
-        com.tmplayer.data.ChatGate.untilRead()
-        if (!com.tmplayer.data.KidsLock.allows(com.tmplayer.data.ChatGate.allowed.value, open.chat.id)) screen = Screen.Chats
-    }
+    KidsLockClosesChat((screen as? Screen.Media)?.chat?.id, allowedChats) { screen = Screen.Chats }
 
     /**
      * Marks a video watched by hand, or takes the mark off. Marking also forgets the saved
@@ -1721,8 +1716,7 @@ private fun Root() {
 
     /** [openStored] once its guard is up. */
     suspend fun openStoredNow(stored: MediaItem, chatTitle: String) {
-        // The lists are screened already; a row read before the lock went on is asked again here.
-        if (!com.tmplayer.data.KidsLock.allows(com.tmplayer.data.ChatGate.awaitReady(), stored.chatId)) {
+        if (kidsLockRefuses(stored.chatId)) {
             toast(L.linkKidsLock)
             return
         }
@@ -3414,6 +3408,20 @@ private fun androidx.compose.foundation.layout.BoxScope.ShellSignedOut(
         // wait for a sign in that may never come.
         CrashReports.pending.collectAsStateWithLifecycle().value?.let { CrashQuestion(it, settings) }
 }
+
+/** A chat left open under Settings while the kids lock went on is closed, not gone back to. */
+@Composable
+internal fun KidsLockClosesChat(openChatId: Long?, allowed: Set<Long>?, close: () -> Unit) {
+    LaunchedEffect(openChatId, allowed) {
+        if (openChatId == null) return@LaunchedEffect
+        com.tmplayer.data.ChatGate.untilRead()
+        if (!com.tmplayer.data.KidsLock.allows(com.tmplayer.data.ChatGate.allowed.value, openChatId)) close()
+    }
+}
+
+/** For a stored row's press: the lists are screened, but one read before the lock went on is asked again. */
+internal suspend fun kidsLockRefuses(chatId: Long): Boolean =
+    !com.tmplayer.data.KidsLock.allows(com.tmplayer.data.ChatGate.awaitReady(), chatId)
 
 /** The pad asked when the app opens (CP57). */
 @Composable

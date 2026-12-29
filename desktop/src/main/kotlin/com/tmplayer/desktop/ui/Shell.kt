@@ -379,6 +379,21 @@ internal fun rememberOfflineHome(
     }
 }
 
+/** What the kids lock leaves out closes as it goes on: a playing video, a chat left open behind Settings. */
+@Composable
+internal fun KidsLockCloses(state: ShellState) {
+    val allowed by com.tmplayer.data.ChatGate.allowed.collectAsState()
+    val playing = state.nowPlaying?.item?.chatId
+    val chat = state.openChat?.id
+    LaunchedEffect(playing, chat, allowed) {
+        if (playing == null && chat == null) return@LaunchedEffect
+        com.tmplayer.data.ChatGate.untilRead()
+        val now = com.tmplayer.data.ChatGate.allowed.value
+        if (playing != null && !com.tmplayer.data.KidsLock.allows(now, playing)) state.closePlayer()
+        if (chat != null && !com.tmplayer.data.KidsLock.allows(now, chat)) state.closeChat()
+    }
+}
+
 /** The pad asked when the app opens (CP57). It opens the app only: Settings asks again. */
 @Composable
 internal fun AppOpenPad(state: ShellState) {
@@ -581,13 +596,7 @@ private fun Browse(state: ShellState, player: PlayerContent) {
     )
     val syncToast = com.tmplayer.ui.components.rememberToast()
 
-    // A chat left open behind Settings while the kids lock went on is closed, not gone back to.
-    val kidsAllowed by com.tmplayer.data.ChatGate.allowed.collectAsState()
-    LaunchedEffect(state.openChat, kidsAllowed) {
-        val open = state.openChat ?: return@LaunchedEffect
-        com.tmplayer.data.ChatGate.untilRead()
-        if (!com.tmplayer.data.KidsLock.allows(com.tmplayer.data.ChatGate.allowed.value, open.id)) state.closeChat()
-    }
+    KidsLockCloses(state)
     BackHandler(enabled = state.openChat != null) { state.closeChat() }
     // Back from any page lands on Home, the first destination, as on the phone and the TV; in the
     // big-screen mode by way of the page's place on the bar (ShellState.backFromPage).
