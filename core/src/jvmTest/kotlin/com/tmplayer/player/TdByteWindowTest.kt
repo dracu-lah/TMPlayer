@@ -369,7 +369,7 @@ class TdByteWindowTest {
     fun `an open covered by a warm-up's stretch asks for the rest of the file`() = runBlocking {
         val total = 64L * MB
         val disk = File(dir, "warmed.mp4").apply { RandomAccessFile(this, "rw").use { it.setLength(total) } }
-        val calls = FakeWindowCalls(diskFile = disk, fileSize = total, probeDeliverBytes = 8 * MB)
+        val calls = FakeWindowCalls(diskFile = disk, fileSize = total, probeDeliverBytes = MB)
         calls.activePrefix = MB
         calls.active = true
         calls.seedOnDisk(0L, MB)
