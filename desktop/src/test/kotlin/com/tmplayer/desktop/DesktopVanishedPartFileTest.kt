@@ -215,4 +215,39 @@ class DesktopVanishedPartFileTest {
         // The fake refuses the fetch: what matters is that it was asked, after one cancel.
         assertEquals(listOf("cancelDownloadFile", "downloadFile"), asked())
     }
+
+    private fun harbour() = DownloadRequest(
+        fileId = 12, title = "Harbour", sizeBytes = 2_000_000, chatId = 7, messageId = 2, chatTitle = "c",
+        durationSec = 60, mimeType = "video/x-matroska", fileName = "v.mkv",
+    )
+
+    private fun waitFor(done: () -> Boolean) {
+        val end = System.currentTimeMillis() + 15_000
+        while (!done() && System.currentTimeMillis() < end) Thread.sleep(20)
+    }
+
+    @Test
+    fun `a new client under a running download asks for the video's new number`() {
+        val asks = java.util.Collections.synchronizedList(mutableListOf<Int>())
+        telegram.files[12] = FakeTelegram.Held(2_000_000, null)
+        telegram.messages[2L] = 12 to 2_000_000L
+        telegram.refusing = { method, args ->
+            if (method != "downloadFile") null else {
+                asks += args[0] as Int
+                if (asks.size > 1) {
+                    400 to "enough"
+                } else {
+                    telegram.files[88] = FakeTelegram.Held(2_000_000, null)
+                    telegram.messages[2L] = 88 to 2_000_000L
+                    telegram.renew()
+                    500 to "Request aborted"
+                }
+            }
+        }
+        telegram.install()
+        DesktopDownloadRunner(settings, downloadsDir = { downloads }, isOpen = { false }).download(harbour())
+        waitFor { OfflineDownloads.active.value.values.any { it.stage == OfflineDownloads.Stage.Failed } }
+        assertEquals(listOf(12, 88), asks.toList())
+        assertEquals(setOf(88), OfflineDownloads.active.value.keys)
+    }
 }

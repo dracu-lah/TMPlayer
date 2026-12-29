@@ -13,6 +13,7 @@ import dev.g000sha256.tdl.dto.MessageSenderUser
 import dev.g000sha256.tdl.dto.MessageVideo
 import dev.g000sha256.tdl.dto.RemoteFile
 import dev.g000sha256.tdl.dto.Video
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.objectweb.asm.ClassWriter
@@ -93,6 +94,13 @@ class FakeTelegram {
         return wait.startCoroutineUninterceptedOrReturn(continuation)
     }
 
+    @Suppress("UNCHECKED_CAST")
+    private fun never(method: String, args: Array<Any?>): Any? {
+        calls += method
+        val wait: suspend () -> Any? = { awaitCancellation() }
+        return wait.startCoroutineUninterceptedOrReturn(args.last() as Continuation<Any?>)
+    }
+
     fun whole(id: Int, file: File) {
         files[id] = Held(file.length(), file)
     }
@@ -101,7 +109,7 @@ class FakeTelegram {
         client = generate()
         val generation = (field("generation").get(Td) as AtomicLong).get()
         val session = TdSession::class.java.constructors.first { it.parameterCount == 3 }
-            .newInstance(client, generation, Accounts.stamp)
+            .newInstance(client, generation.also(FileIdScope::started), Accounts.stamp)
         field("current").set(Td, client)
         flow("_session").value = session
         flow("_auth").value = AuthState.Ready
@@ -115,6 +123,12 @@ class FakeTelegram {
         flow("_connected").value = false
     }
 
+    /** A new client in place of the one there: a new generation, so file ids are numbered afresh. */
+    fun renew() {
+        val _ = (field("generation").get(Td) as AtomicLong).incrementAndGet()
+        install()
+    }
+
     private fun field(name: String) = Td::class.java.getDeclaredField(name).apply { isAccessible = true }
 
     @Suppress("UNCHECKED_CAST")
@@ -123,7 +137,14 @@ class FakeTelegram {
     /** Answers a call by its name and arguments before anything below does: the TDLib object it gives, or null to leave it to the maps. */
     var answering: ((method: String, args: Array<Any?>) -> Any?)? = null
 
+    /** Refuses a call with the code and words it gives, or null to leave it to the rest. */
+    var refusing: ((method: String, args: Array<Any?>) -> Pair<Int, String>?)? = null
+
+    /** Calls by name that are never answered. */
+    var silent = emptySet<String>()
+
     private fun answer(method: String, args: Array<Any?>): Any? =
+        if (method in silent) never(method, args) else refusing?.invoke(method, args)?.let { (code, words) -> calls += method; failure(code, words) } ?:
         answering?.invoke(method, args)?.let { calls += method; success(it) } ?: fromMaps(method, args)
 
     private fun fromMaps(method: String, args: Array<Any?>): Any? = when (method.also(calls::add)) {

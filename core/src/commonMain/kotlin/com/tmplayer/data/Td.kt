@@ -842,6 +842,17 @@ object Td {
                     }
                 }
             }
+            val fetching = launch {
+                td.fileUpdates.collect { update ->
+                    val file = update.file
+                    synchronized(fetches) {
+                        fetches.note(
+                            file.id, file.local.isDownloadingActive, file.local.downloadedSize,
+                            maxOf(file.size, file.expectedSize), System.currentTimeMillis(),
+                        )
+                    }
+                }
+            }
             val connection = launch {
                 td.connectionStateUpdates.collect { update ->
                     // "Updating" means the socket is up and TDLib is pulling in what it missed.
@@ -891,6 +902,9 @@ object Td {
             deleted.cancel()
             synchronized(watched) { watched.clear() }
             connection.cancel()
+            fetching.cancel()
+            // The next client numbers its files afresh.
+            synchronized(fetches) { fetches.clear() }
             options.cancel()
             speedLimit.cancel()
             _premium.value = false
@@ -2352,6 +2366,22 @@ object Td {
     suspend fun cancelDownload(fileId: Int) {
         val td = current ?: return
         val _ = runCatchingCancellable { td.cancelDownloadFile(fileId, onlyIfPending = false) }.logFailure("Td", "cancelDownloadFile")
+    }
+
+    /** What TDLib is fetching now ([stopStrangerFetches]); guarded by itself. */
+    private val fetches = ActiveFetches()
+
+    /**
+     * Cancels every big fetch still growing that nobody [wanted]; the bytes stay on disk. True
+     * when there was one, and the line needs no other help.
+     */
+    suspend fun stopStrangerFetches(wanted: (Int) -> Boolean): Boolean {
+        val found = synchronized(fetches) { fetches.strangers(System.currentTimeMillis(), wanted) }
+        found.forEach { (fileId, grown) ->
+            cancelDownload(fileId)
+            Logger.i(TAG, "fetching file $fileId for nobody: ${grown / 1_000_000} MB in 10 s; stopped")
+        }
+        return found.isNotEmpty()
     }
 
     /**
