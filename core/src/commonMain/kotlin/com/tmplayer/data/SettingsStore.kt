@@ -281,6 +281,7 @@ private val SEARCH_FILTERS = stringPreferencesKey("search_filters")
 // The update check's memory, shared by the phone, the TV and the desktop. See [UpdateScheduler].
 private val UPDATE_NOTIFY = booleanPreferencesKey("update_notify")
 private val UPDATE_LAST_CHECK = longPreferencesKey("update_last_check")
+private val UPDATE_FOUND = stringPreferencesKey("update_found_version")
 private val UPDATE_SKIPPED = stringPreferencesKey("update_skipped_version")
 private val UPDATE_SNOOZED_UNTIL = longPreferencesKey("update_snoozed_until")
 private val UPDATE_POPUP_SHOWN = stringPreferencesKey("update_popup_shown")
@@ -3430,6 +3431,10 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         override suspend fun lastCheck() = prefs.data.first()[UPDATE_LAST_CHECK] ?: 0L
         override suspend fun setLastCheck(at: Long) {
             prefs.edit { it[UPDATE_LAST_CHECK] = at }
+        }
+        override suspend fun foundVersion() = prefs.data.first()[UPDATE_FOUND].orEmpty()
+        override suspend fun setFoundVersion(version: String) {
+            prefs.edit { it[UPDATE_FOUND] = version }
         }
         override suspend fun skippedVersion() = prefs.data.first()[UPDATE_SKIPPED].orEmpty()
         override suspend fun setSkippedVersion(version: String) {
