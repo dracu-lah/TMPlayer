@@ -30,9 +30,11 @@ import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.Layout
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -137,6 +139,9 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.resolveDefaults
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.ParagraphIntrinsics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -850,6 +855,9 @@ private fun EpisodeLine(
     val epNumberPrefix = remember(episode.episode, episode.partLetter) {
         "${episode.episode}${episode.partLetter.orEmpty()}."
     }
+    val titleStyle = if (large || tv) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall
+    val linePad = if (tv || large) 10.dp else 4.dp
+    val lineGap = if (large) 16.dp else if (tv) 14.dp else 12.dp
     val line: @Composable (Modifier) -> Unit = { lineMod ->
         Row(
             lineMod
@@ -883,8 +891,8 @@ private fun EpisodeLine(
                         )
                     },
                 )
-                .padding(horizontal = if (tv || large) 10.dp else 4.dp, vertical = if (tv || large) 8.dp else 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(if (large) 16.dp else if (tv) 14.dp else 12.dp),
+                .padding(horizontal = linePad, vertical = if (tv || large) 8.dp else 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(lineGap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             PickArt(
@@ -927,10 +935,9 @@ private fun EpisodeLine(
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                val titleStyle = if (large || tv) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall
                 Row(
                     verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(TITLE_NUMBER_GAP),
                 ) {
                     Text(
                         epNumberPrefix,
@@ -1007,8 +1014,7 @@ private fun EpisodeLine(
     if (selected != null) {
         Box(modifier) { TickedCard(selected, row = true) { line(lineModifier) } }
     } else if (hasTrailing) {
-        Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-            line(lineModifier.weight(1f))
+        val chip: @Composable () -> Unit = {
             if (chipShown && onVersions != null) {
                 CopyChip(
                     s.detailVersions(versions),
@@ -1022,6 +1028,8 @@ private fun EpisodeLine(
                     minTarget = true,
                 )
             }
+        }
+        val menu: @Composable () -> Unit = {
             if (menuShown && onLongClick != null) {
                 val menuInteractions = remember { MutableInteractionSource() }
                 val menuFocused by menuInteractions.collectIsFocusVisibleAsState()
@@ -1058,10 +1066,95 @@ private fun EpisodeLine(
                 }
             }
         }
+        if (tv) {
+            Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+                line(lineModifier.weight(1f))
+                chip()
+                menu()
+            }
+        } else {
+            // What the line needs to keep the title's longest word whole.
+            val measurer = rememberTextMeasurer()
+            val density = LocalDensity.current
+            val resolver = LocalFontFamilyResolver.current
+            val direction = LocalLayoutDirection.current
+            val title = name ?: s.seriesEpisode(episode.episode)
+            val heading = titleStyle.copy(fontWeight = FontWeight.SemiBold)
+            val textStart = linePad + art + lineGap
+            val lineNeeds = remember(title, epNumberPrefix, heading, textStart, linePad, density, resolver, direction) {
+                val words = ParagraphIntrinsics(
+                    text = title,
+                    style = resolveDefaults(heading, direction),
+                    annotations = emptyList(),
+                    density = density,
+                    fontFamilyResolver = resolver,
+                ).minIntrinsicWidth
+                val number = measurer.measure(epNumberPrefix, heading, maxLines = 1).size.width
+                with(density) { (textStart + TITLE_NUMBER_GAP + linePad).roundToPx() } + number + kotlin.math.ceil(words).toInt() + 1
+            }
+            TrailingGivesWay(lineNeeds, textStart, modifier, { line(lineModifier) }, chip, menu)
+        }
     } else {
         line(modifier.then(lineModifier))
     }
 }
+
+/**
+ * A touch or pointer episode row: the line, then its versions chip and its menu dots. Where they
+ * would leave the line less than [lineNeeds] (the title's longest word would be cut), the chip
+ * goes under the title, from [textStart]; where that is still not enough, the dots go with it.
+ */
+@Composable
+private fun TrailingGivesWay(
+    lineNeeds: Int,
+    textStart: Dp,
+    modifier: Modifier,
+    line: @Composable () -> Unit,
+    chip: @Composable () -> Unit,
+    menu: @Composable () -> Unit,
+) {
+    Layout(contents = listOf(line, chip, menu), modifier = modifier) { (lines, chips, menus), constraints ->
+        val width = constraints.maxWidth
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val chipItem = chips.firstOrNull()?.measure(loose)
+        val menuItem = menus.firstOrNull()?.measure(loose)
+        val chipWidth = chipItem?.width ?: 0
+        val menuWidth = menuItem?.width ?: 0
+        val chipBeside = width - chipWidth - menuWidth >= lineNeeds
+        val menuBeside = chipBeside || width - menuWidth >= lineNeeds
+        val lineWidth = width - (if (chipBeside) chipWidth else 0) - (if (menuBeside) menuWidth else 0)
+        val lineItem = lines.first().measure(constraints.copy(minWidth = lineWidth, maxWidth = lineWidth, minHeight = 0))
+        val top = maxOf(
+            lineItem.height,
+            if (chipBeside) chipItem?.height ?: 0 else 0,
+            if (menuBeside) menuItem?.height ?: 0 else 0,
+        )
+        val below = maxOf(
+            if (chipBeside) 0 else chipItem?.height ?: 0,
+            if (menuBeside) 0 else menuItem?.height ?: 0,
+        )
+        layout(width, top + below) {
+            fun centred(height: Int) = (top - height) / 2
+            lineItem.placeRelative(0, centred(lineItem.height))
+            if (chipItem != null) {
+                if (chipBeside) {
+                    chipItem.placeRelative(lineWidth, centred(chipItem.height))
+                } else {
+                    val end = width - if (menuBeside) 0 else menuWidth
+                    val x = textStart.roundToPx().coerceAtMost(end - chipWidth).coerceAtLeast(0)
+                    chipItem.placeRelative(x, top + (below - chipItem.height) / 2)
+                }
+            }
+            if (menuItem != null) {
+                val y = if (menuBeside) centred(menuItem.height) else top + (below - menuItem.height) / 2
+                menuItem.placeRelative(width - menuWidth, y)
+            }
+        }
+    }
+}
+
+/** Between an episode's number and its name. */
+private val TITLE_NUMBER_GAP = 5.dp
 
 /** The versions chip of an episode row, for tests. */
 const val EPISODE_VERSIONS_TAG = "episode_versions_chip"
