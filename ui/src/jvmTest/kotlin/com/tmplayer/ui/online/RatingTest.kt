@@ -2,7 +2,24 @@ package com.tmplayer.ui.online
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import com.tmplayer.json.JSONObject
+import com.tmplayer.ui.theme.RatingColors
+import com.tmplayer.ui.theme.TmSchemes
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import com.tmplayer.online.MetaExtras
@@ -41,7 +58,7 @@ class RatingTest {
     }
 
     @Test
-    fun drawnAsAStarAndAFigureOrAsNamedText() {
+    fun drawnAsAStarAndAFigureOrAsMarkedScores() {
         val extras = MetaExtras(scores = listOf(imdb, rt, tmdb, critic), scoresAsked = true)
         rule.setContent {
             MaterialTheme {
@@ -52,9 +69,69 @@ class RatingTest {
             }
         }
         rule.onNodeWithText("7.8", useUnmergedTree = true).assertIsDisplayed()
-        rule.onNodeWithText("IMDb 7.8", useUnmergedTree = true).assertIsDisplayed()
-        rule.onNodeWithText("Rotten Tomatoes 91%", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithContentDescription("IMDb 7.8", substring = true).assertIsDisplayed()
+        rule.onNodeWithContentDescription("Rotten Tomatoes 91", substring = true).assertIsDisplayed()
         rule.onNodeWithText("TMDB", substring = true, useUnmergedTree = true).assertDoesNotExist()
-        rule.onNodeWithText("Metacritic", substring = true, useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithContentDescription("TMDB", substring = true).assertDoesNotExist()
+        rule.onNodeWithContentDescription("Metacritic", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun aMarkStaysInsideANarrowPageAtDoubleTextSize() {
+        val extras = MetaExtras(scores = listOf(imdb, rt), scoresAsked = true)
+        rule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) {
+                MaterialTheme { Column(Modifier.width(320.dp).testTag("page")) { NamedScores(extras, maxLines = 2) } }
+            }
+        }
+        val page = rule.onNodeWithTag("page").getUnclippedBoundsInRoot()
+        for (name in listOf("IMDb", "Rotten Tomatoes")) {
+            val mark = rule.onNodeWithContentDescription(name, substring = true).assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue("$name ends at ${mark.right}", mark.right <= page.right)
+        }
+    }
+
+    @Test
+    fun theBandsAndTheFreshLineFallWhereTheSitesPutThem() {
+        assertEquals(RatingColors.BandGood, RatingColors.band(61.0))
+        assertEquals(RatingColors.BandMixed, RatingColors.band(60.0))
+        assertEquals(RatingColors.BandMixed, RatingColors.band(40.0))
+        assertEquals(RatingColors.BandPoor, RatingColors.band(39.0))
+        assertTrue(MetaScore(ScoreSource.RottenTomatoes, 60.0).fresh)
+        assertFalse(MetaScore(ScoreSource.RottenTomatoes, 59.0).fresh)
+    }
+
+    /** A source this version does not know, from a kept answer, is skipped and the rest kept. */
+    @Test
+    fun anUnknownSourceIsDropped() {
+        val kept = MetaScore.listToJson(listOf(imdb)).put(JSONObject().put("source", "Elsewhere").put("value", 9.0))
+        assertEquals(listOf(imdb), MetaScore.listFromJson(kept))
+    }
+
+    @Test
+    fun everyLabelAndStarCanBeRead() {
+        fun ratio(a: Color, b: Color): Float {
+            val (low, high) = listOf(a.luminance(), b.luminance()).sorted()
+            return (high + 0.05f) / (low + 0.05f)
+        }
+        with(RatingColors) {
+            val labels = listOf(
+                ImdbInk to ImdbFill, TmdbGreen to TmdbFill, TmdbBlue to TmdbFill, AniListInk to AniListFill,
+                TvMazeInk to TvMazeFill, BandInk to BandGood, BandInk to BandMixed, BandInk to BandPoor,
+            )
+            for ((ink, fill) in labels) assertTrue("$ink on $fill", ratio(ink, fill) >= 4.5f)
+            // Shapes, not words: 3:1 against the page.
+            val dark = TmSchemes.of(dark = true).background
+            val light = TmSchemes.of(dark = false).background
+            for (source in ScoreSource.entries) {
+                assertTrue("$source on black", ratio(star(source, true), Color.Black) >= 3f)
+                assertTrue("$source on dark", ratio(star(source, true), dark) >= 3f)
+                assertTrue("$source on light", ratio(star(source, false), light) >= 3f)
+            }
+            for (shape in listOf(TomatoRed, SplatGreen)) for (ground in listOf(dark, light, Color.Black)) {
+                assertTrue("$shape on $ground", ratio(shape, ground) >= 3f)
+            }
+        }
     }
 }

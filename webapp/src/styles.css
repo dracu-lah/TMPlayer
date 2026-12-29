@@ -1167,7 +1167,7 @@ html[data-motion="reduce"] .loader { animation-duration: var(--loop-slow); }
 .detail-meta { display: flex; flex-direction: column; gap: 6px; }
 .detail-genres { margin: 0; color: var(--muted); font-size: 1rem; line-height: 1.375rem; }
 .detail-scores { margin: 0; display: flex; align-items: center; gap: 16px; }
-.detail-score { display: inline-flex; align-items: center; gap: 8px; font-size: 1rem; line-height: 1.375rem; font-weight: 500; }
+.detail-score { display: inline-flex; align-items: center; gap: 4px; font-size: 1rem; line-height: 1.375rem; font-weight: 500; }
 a.detail-round { text-decoration: none; }
 .detail-overview { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: 760px; }
 .detail-synopsis { margin: 0; font-size: 1rem; line-height: 1.5rem; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
@@ -1801,7 +1801,37 @@ html[data-motion="reduce"] .title-logo-skeleton, html[data-motion="reduce"] .tit
 /* A card's one score (the apps' CardScore): TMDB's mark and number in a dark pill at the art's bottom end. */
 /* One rating everywhere (ui/Rating): a star and the figure. */
 .rating { display: inline-flex; align-items: center; gap: 4px; }
-.rating .icon { color: var(--accent); }
+.rating .icon { color: var(--score-star, var(--accent)); }
+.rating .icon path { fill: currentColor; }
+.rating.by-tmdb { --score-star: var(--score-star-tmdb); }
+.rating.by-anilist { --score-star: var(--score-star-anilist); }
+/* A card's score sits on its own dark plate in every theme. */
+.card-score.by-tmdb { --score-star: #01b4e4; }
+.card-score.by-anilist { --score-star: #02a9ff; }
+
+/* The scores' colours: the apps' RatingColors.kt, change both together. A label brings its own fill
+   and ink (4.5:1 in every theme); only the star has a deeper partner for a light ground. */
+:root {
+  --score-tmdb-fill: #0d253f;
+  --score-tmdb-green: #90cea1;
+  --score-tmdb-blue: #01b4e4;
+  --score-anilist-fill: #02a9ff;
+  --score-anilist-ink: #0b1622;
+  --score-star-tmdb: #01b4e4;
+  --score-star-anilist: #02a9ff;
+}
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"]:not([data-form="tv"]) { --score-star-tmdb: #01739a; --score-star-anilist: #02679c; }
+}
+:root[data-theme="light"] { --score-star-tmdb: #01739a; --score-star-anilist: #02679c; }
+
+.source-mark { display: inline-block; padding: 0 4px; border-radius: 4px; font-size: .86em; font-weight: 700; direction: ltr; }
+.source-mark.by-tmdb { background: var(--score-tmdb-fill); }
+.source-mark.by-tmdb span { background: linear-gradient(90deg, var(--score-tmdb-green), var(--score-tmdb-blue)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.source-mark.by-anilist { background: var(--score-anilist-fill); color: var(--score-anilist-ink); }
+@media (forced-colors: active) {
+  .source-mark.by-tmdb span { background: none; color: CanvasText; }
+}
 .card-score {
   position: absolute; inset-inline-end: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px;
   border-radius: 999px; background: rgb(0 0 0 / .64); color: #fff; font-size: 0.75rem; line-height: 1rem; font-weight: 600; pointer-events: none;

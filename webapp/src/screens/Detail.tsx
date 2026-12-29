@@ -14,6 +14,7 @@ import { Icon } from '../ui/Icon'
 import { blurredNow } from '../ui/sensitive'
 import { SensitiveVeil } from '../ui/SensitiveVeil'
 import { TitleLogo } from '../ui/TitleLogo'
+import { SourceMark } from '../ui/Rating'
 import { openTrailer } from '../ui/TrailerSheet'
 import { inApp, isValidKey, watchUrl } from '../ui/trailer'
 import { openFix } from '../ui/fixTarget'
@@ -401,7 +402,8 @@ function Page(props: { item: VideoItem; info: WatchInfo | null; infoSettled: boo
                             <Show when={extras()?.rating}>
                                 <p class="detail-scores">
                                     <span class="detail-score" role="img" aria-label={t('metadata.score_out_of_ten', { site: provider(), score: extras()!.rating! })}>
-                                        {provider()} {formatNumber(extras()!.rating!, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+                                        <SourceMark site={provider()} />
+                                        {formatNumber(extras()!.rating!, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
                                     </span>
                                 </p>
                             </Show>

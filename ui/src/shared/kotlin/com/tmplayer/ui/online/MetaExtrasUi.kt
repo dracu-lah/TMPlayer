@@ -21,6 +21,8 @@ import androidx.compose.foundation.focusable
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.luminance
+import com.tmplayer.ui.theme.RatingColors
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -226,7 +228,7 @@ fun RatingLine(
     StarRating(score ?: return, modifier, style)
 }
 
-/** The scores a title's page names ([MetaScore.detailPick]), as plain text; nothing when there is none. */
+/** The scores a title's page names ([MetaScore.detailPick]), each as a [ScoreMark]; nothing when there is none. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NamedScores(
@@ -247,18 +249,15 @@ fun NamedScores(
     ) {
         for (score in scores) {
             val (value, spoken) = DetailRowFacts.scoreText(score, s) ?: continue
-            Text(
-                "${scoreSiteName(score.source)} $value",
-                Modifier.semantics { contentDescription = spoken },
-                style = style,
-                color = Tone.text,
-                maxLines = 1,
-            )
+            ScoreMark(score, value, spoken, style)
         }
     }
 }
 
-/** One rating everywhere: a star and the figure out of ten, no site's name or mark; the screen reader hears both. */
+/**
+ * One rating everywhere: a star and the figure out of ten, the star in the source's colour
+ * ([RatingColors.star]), no site's name or mark; the screen reader hears the name and the figure.
+ */
 @Composable
 fun StarRating(
     score: MetaScore,
@@ -274,7 +273,7 @@ fun StarRating(
         horizontalArrangement = Arrangement.spacedBy(Space.X1),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(com.tmplayer.ui.icons.TmIcons.Star, contentDescription = null, tint = Tone.accent, modifier = Modifier.size(with(LocalDensity.current) { style.fontSize.toDp() }))
+        Icon(com.tmplayer.ui.icons.TmIcons.Star, contentDescription = null, tint = RatingColors.star(score.source, ink.luminance() > 0.4f), modifier = Modifier.size(with(LocalDensity.current) { style.fontSize.toDp() }))
         Text(s.formatter.decimal(value, 1), style = style, color = ink, maxLines = 1)
     }
 }
@@ -313,16 +312,6 @@ fun CardScore(meta: MetaInfo?, modifier: Modifier = Modifier, compact: Boolean =
         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
         ink = Color.White,
     )
-}
-
-/** Brand names stay as the sites write them, in every language. */
-private fun scoreSiteName(source: ScoreSource): String = when (source) {
-    ScoreSource.Imdb -> "IMDb"
-    ScoreSource.RottenTomatoes -> "Rotten Tomatoes"
-    ScoreSource.Metacritic -> "Metacritic"
-    ScoreSource.Tmdb -> "TMDB"
-    ScoreSource.AniList -> "AniList"
-    ScoreSource.TvMaze -> "TVmaze"
 }
 
 /** How long a show's page holds its first paint for the anime episode guide (T11), before it lists what it has. */
