@@ -1,8 +1,8 @@
 package com.tmplayer.desktop.os
 
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
+import org.junit.Test
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 
 class FirstPaintTest {
     @Test
@@ -30,5 +30,11 @@ class FirstPaintTest {
         var after = 0
         FirstPaint.Reveal(null) { after++ }.show()
         assertEquals(1, after)
+    }
+
+    @Test
+    fun `the runtime still keeps the splash's switch where holdSplash looks`() {
+        val field = java.awt.Window::class.java.getDeclaredField("beforeFirstWindowShown")
+        assertEquals(java.util.concurrent.atomic.AtomicBoolean::class.java, field.type)
     }
 }

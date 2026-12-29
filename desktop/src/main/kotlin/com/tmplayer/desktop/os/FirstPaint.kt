@@ -24,6 +24,7 @@ object FirstPaint {
     const val GRAPHITE = 0xFF3A3A46.toInt()
 
     private const val LIMIT_MS = 1_500
+    private const val SPLASH_LIMIT_MS = 15_000L
     private const val TAG = "FirstPaint"
 
     private val enabled: Boolean get() = System.getProperty("tmplayer.firstPaint") != "off"
@@ -58,7 +59,14 @@ object FirstPaint {
             if (SplashScreen.getSplashScreen() == null) return
             val field = java.awt.Window::class.java.getDeclaredField("beforeFirstWindowShown")
             field.isAccessible = true
-            field.setBoolean(null, false)
+            (field.get(null) as java.util.concurrent.atomic.AtomicBoolean).set(false)
+            // Held by us, so ended by us: should no window ever get to cover(), it still goes.
+            java.util.Timer("splash-limit", true).schedule(
+                object : java.util.TimerTask() {
+                    override fun run() = closeSplash()
+                },
+                SPLASH_LIMIT_MS,
+            )
         }.onFailure { Logger.i(TAG, "the splash closes as Java does it: ${it.javaClass.simpleName}") }
     }
 
@@ -74,6 +82,7 @@ object FirstPaint {
         if (!enabled) return Reveal(null) {}.also { it.show() }
         ground(window, GRAPHITE)
         val lift = if (window.isShowing) null else runCatching { veil.drop(window) }.getOrNull()
+        Logger.i(TAG, "covering the window: visible=${window.isShowing}, veiled=${lift != null}")
         val reveal = Reveal(lift, ::closeSplash)
         javax.swing.Timer(limitMs) { reveal.show() }.apply { isRepeats = false }.start()
         return reveal

@@ -30,7 +30,9 @@ object SystemQuit {
         if (window != null) java.awt.EventQueue.invokeLater { val _ = runCatching(window) }
         Thread({
             // With no window there is nothing to save; with one, its quit ends the process sooner.
-            if (window != null) val _ = runCatching { Thread.sleep(graceMs) }
+            if (window != null) {
+                val _ = runCatching { Thread.sleep(graceMs) }
+            }
             exit()
         }, "system-quit").start()
     }

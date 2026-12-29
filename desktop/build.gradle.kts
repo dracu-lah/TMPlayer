@@ -1,3 +1,4 @@
+import java.util.concurrent.TimeUnit
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import java.io.DataOutputStream
 import java.io.File
@@ -918,7 +919,7 @@ tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask
 //   auto (default): Linux where xvfb-run is installed, Windows and macOS on CI; else skipped.
 //   require: CI's, the same but a missing or unused archive fails the build.
 //   on: on the display this shell names. off: never.
-// Adds about 45 s of build time and 60 MB unpacked.
+// Adds about 45 s of build time, 144 MB unpacked and 33 MB to the AppImage (119 to 152 MB).
 val classArchiveMode: String = providers.gradleProperty("tmCds").getOrElse("auto")
 tasks.matching { it.name == "createReleaseDistributable" }.configureEach {
     val images = (this as org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask).destinationDir
@@ -927,7 +928,31 @@ tasks.matching { it.name == "createReleaseDistributable" }.configureEach {
     inputs.property("tmCds", mode)
     doLast {
         if (mode != "off") recordClassArchive(images.get().asFile, work.get().asFile, mode)
+        // After the archive's line is in the config, which the copy takes over.
+        addProbeLauncher(images.get().asFile)
     }
+}
+
+/**
+ * `-splash` is read by the launcher before the app runs, so the trailer probe's child process
+ * (trailer/CefProbe) would flash the logo. It starts through a copy of the launcher whose config,
+ * found by the launcher's own name, has no splash.
+ */
+fun addProbeLauncher(images: File) {
+    val windows = hostOs.contains("win")
+    val (binDir, appDir) = when {
+        hostMac -> images.resolve("TMPlayer.app").let { it.resolve("Contents/MacOS") to it.resolve("Contents/app") }
+        windows -> images.resolve("TMPlayer").let { it to it.resolve("app") }
+        else -> images.resolve("TMPlayer").let { it.resolve("bin") to it.resolve("lib/app") }
+    }
+    val extension = if (windows) ".exe" else ""
+    val launcher = binDir.resolve("TMPlayer$extension")
+    val probe = binDir.resolve("TMPlayer-probe$extension")
+    probe.delete()
+    launcher.copyTo(probe)
+    probe.setExecutable(true, false)
+    val config = appDir.resolve("TMPlayer.cfg").readLines().filterNot { it.startsWith("java-options=-splash:") }
+    appDir.resolve("TMPlayer-probe.cfg").writeText(config.joinToString("\n", postfix = "\n"))
 }
 
 fun recordClassArchive(images: File, work: File, mode: String) {
@@ -967,7 +992,7 @@ fun recordClassArchive(images: File, work: File, mode: String) {
             env[name] = work.resolve(name).apply { mkdirs() }.absolutePath
         }
         val process = builder.start()
-        if (!process.waitFor(180, java.util.concurrent.TimeUnit.SECONDS)) {
+        if (!process.waitFor(180, TimeUnit.SECONDS)) {
             process.descendants().forEach { it.destroyForcibly() }
             process.destroyForcibly()
         }
