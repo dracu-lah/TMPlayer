@@ -5200,6 +5200,7 @@
     "switch_decoder": "このブラウザでは直接再生できなかったため、TMPlayerが自分でデコードしています。",
     "too_old_body": "更新するか、Safari 16.4以降、または最近のChrome、Edge、Firefoxで、TMPlayerを開いてください。",
     "too_old_title": "このブラウザーはTMPlayerには古すぎます",
+    "too_old_tv_body": "このテレビのブラウザでは TMPlayer を実行できません。スマートフォン、パソコン、または Android TV で TMPlayer を使ってください。",
     "turn_on_resume_sync": "再生位置を保存済みメッセージに保存",
     "tv_unreachable_body": "このテレビ向けビルドは、{address}からTMPlayerを開きます。配信しているパソコンの電源が入っていて、テレビと同じネットワークにあるか確認してください。",
     "tv_unreachable_title": "TMPlayerに接続できません",

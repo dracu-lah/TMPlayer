@@ -5200,6 +5200,7 @@
     "switch_decoder": "यह ब्राउज़र इसे सीधे नहीं चला सका, इसलिए TMPlayer इसे खुद डिकोड कर रहा है।",
     "too_old_body": "इसे अपडेट करें, या TMPlayer को Safari 16.4 या उसके बाद के वर्शन या किसी हालिया Chrome, Edge या Firefox में खोलें।",
     "too_old_title": "यह ब्राउज़र TMPlayer के लिए बहुत पुराना है",
+    "too_old_tv_body": "इस टीवी का ब्राउज़र TMPlayer नहीं चला सकता। TMPlayer को फ़ोन, कंप्यूटर या Android TV पर इस्तेमाल करें।",
     "turn_on_resume_sync": "अपनी जगहें सहेजे गए संदेशों में रखें",
     "tv_unreachable_body": "यह TV बिल्ड TMPlayer को {address} से खोलता है। जाँचें कि इसे परोसने वाला कंप्यूटर चालू है और TV के नेटवर्क पर है।",
     "tv_unreachable_title": "TMPlayer तक नहीं पहुँच सके",

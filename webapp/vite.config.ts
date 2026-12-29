@@ -116,15 +116,20 @@ function pageCatalogs(): Plugin {
 
 /** index.html's words for a browser too old to run the app, from the catalog, before any script of ours loads. */
 function tooOldStrings(): Plugin {
-    const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/'/g, '&#39;')
+    const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/'/g, '&#39;').replace(/"/g, '&quot;')
     return {
         name: 'tmplayer-too-old',
         transformIndexHtml(html) {
-            const web = JSON.parse(readFileSync(CATALOG, 'utf8')).web
+            const all = JSON.parse(readFileSync(CATALOG, 'utf8'))
+            const web = all.web
             return html
                 .replace('%TOO_OLD_TITLE%', escape(web.too_old_title))
                 .replace('%TOO_OLD_BODY%', escape(web.too_old_body))
+                .replace('%TOO_OLD_TV_BODY%', escape(web.too_old_tv_body))
                 .replace('%APP_GET%', escape(web.app_get))
+                .replace('%STILL_LOADING%', escape(all.common.still_loading))
+                .replace('%RELOAD%', escape(all.common.reload))
+                .replace('%BUILD%', escape(appBuild()))
                 .replace("'%RTL_TAGS%'", JSON.stringify(LANGUAGES.filter((l) => l.rtl).map((l) => l.tag)))
                 .replace("'%LANGUAGE_TAGS%'", JSON.stringify(LANGUAGES.map((l) => l.tag)))
         },
@@ -308,7 +313,7 @@ function polyfills(): Promise<string> {
  * old browser check asks only for what the lowered code still needs.
  */
 function tvLegacy(inWorker = false): Plugin {
-    const OLD_CHECK = "try{new Function('class A{static{}}');ok=!!([].at&&window.structuredClone&&window.BigInt&&window.Worker&&Promise.allSettled)}catch(e){}"
+    const OLD_CHECK = "tv=false;try{new Function('class A{static{}}');ok=!!([].at&&window.structuredClone&&window.BigInt&&window.Worker&&Promise.allSettled)}catch(e){}"
     let file = ''
     return {
         name: 'tmplayer-tv-legacy',
@@ -364,7 +369,7 @@ function tvLegacy(inWorker = false): Plugin {
             if (inWorker) return
             if (!html.includes(OLD_CHECK)) this.error('index.html has no old browser check to replace')
             return {
-                html: html.replace(OLD_CHECK, 'ok=!!(window.BigInt&&window.Worker&&window.WebAssembly&&window.indexedDB)'),
+                html: html.replace(OLD_CHECK, 'tv=true;ok=!!(window.BigInt&&window.Worker&&window.WebAssembly&&window.indexedDB)'),
                 tags: [
                     { tag: 'script', attrs: { src: `${TV_BASE}${file}` }, injectTo: 'head' },
                     // For legacy-css.ts: `no-flex-gap` where gap does nothing in a flex box (Chromium 83 and older),

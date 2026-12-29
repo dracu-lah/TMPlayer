@@ -5200,6 +5200,7 @@
     "switch_decoder": "이 브라우저가 바로 재생하지 못해서 TMPlayer가 직접 디코딩하고 있어요.",
     "too_old_body": "업데이트하거나 Safari 16.4 이상, 최신 Chrome, Edge, Firefox에서 TMPlayer를 여세요.",
     "too_old_title": "이 브라우저는 TMPlayer에 너무 오래됐어요",
+    "too_old_tv_body": "이 TV의 브라우저에서는 TMPlayer를 실행할 수 없습니다. 휴대전화, 컴퓨터 또는 Android TV에서 TMPlayer를 사용하세요.",
     "turn_on_resume_sync": "저장된 메시지에 보던 위치 보관",
     "tv_unreachable_body": "이 TV 빌드는 {address}에서 TMPlayer를 열어요. 제공하는 컴퓨터가 켜져 있고 TV와 같은 네트워크에 있는지 확인하세요.",
     "tv_unreachable_title": "TMPlayer에 연결할 수 없어요",

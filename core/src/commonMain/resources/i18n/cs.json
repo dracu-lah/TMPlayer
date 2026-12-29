@@ -5200,6 +5200,7 @@
     "switch_decoder": "Tento prohlížeč ho nemohl přehrát přímo, proto ho TMPlayer dekóduje sám.",
     "too_old_body": "Aktualizujte ho, nebo otevřete TMPlayer v Safari 16.4 či novějším nebo v nedávném Chrome, Edge či Firefoxu.",
     "too_old_title": "Tento prohlížeč je pro TMPlayer příliš starý",
+    "too_old_tv_body": "Prohlížeč této televize TMPlayer nespustí. Používejte TMPlayer v telefonu, počítači nebo na Android TV.",
     "turn_on_resume_sync": "Uchovat vaše pozice v Uložených zprávách",
     "tv_unreachable_body": "Toto sestavení pro televizi otevírá TMPlayer z {address}. Zkontrolujte, že počítač, který ho poskytuje, je zapnutý a v síti televize.",
     "tv_unreachable_title": "TMPlayer je nedostupný",

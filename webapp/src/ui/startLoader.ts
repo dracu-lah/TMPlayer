@@ -33,7 +33,11 @@ function slide(root: HTMLElement, to: number, ms: number) {
     ]
     for (const [name, at] of parts) {
         const el = root.querySelector<SVGElement>(name)
-        el?.animate?.([{ transform: getComputedStyle(el).transform }, { transform: at(to) }], { duration: ms, easing: settle(), fill: 'forwards' })
+        try {
+            el?.animate?.([{ transform: getComputedStyle(el).transform }, { transform: at(to) }], { duration: ms, easing: settle(), fill: 'forwards' })
+        } catch {
+            // An engine that refuses the frames or the curve: the slider stays, the start goes on.
+        }
     }
 }
 
@@ -42,6 +46,8 @@ const STEP_KEY = 'tmplayer-start'
 
 /** Writes this start's step; on its first, says in the log where the one before it stopped, if it never finished. Fixed words only. */
 function mark(name: keyof typeof FLOORS | 'done') {
+    // index.html's late words name it.
+    if (typeof window !== 'undefined') window.tmStep = name
     try {
         if (name === 'script') {
             const last = localStorage.getItem(STEP_KEY)
@@ -70,8 +76,15 @@ export function finish() {
     if (over || !root) return
     over = true
     mark('done')
-    if (!root.animate) return root.remove()
-    if (!still()) slide(root, 1, FILL_MS)
-    const fade = root.animate([{ opacity: 1 }, { opacity: 0 }], { delay: FADE_FROM, duration: FADE_MS, easing: settle(), fill: 'forwards' })
-    fade.onfinish = () => root.remove()
+    // The page is up under the loader, so the loader goes whatever the engine makes of the fade: one that
+    // throws on it, or never says it finished, would leave the logo over a working page for good.
+    const gone = () => root.remove()
+    setTimeout(gone, FADE_FROM + FADE_MS + 300)
+    if (!root.animate) return gone()
+    try {
+        if (!still()) slide(root, 1, FILL_MS)
+        root.animate([{ opacity: 1 }, { opacity: 0 }], { delay: FADE_FROM, duration: FADE_MS, easing: settle(), fill: 'forwards' }).onfinish = gone
+    } catch {
+        gone()
+    }
 }

@@ -5200,6 +5200,7 @@
     "switch_decoder": "Ce navigateur n'a pas pu la lire directement, TMPlayer la décode donc lui-même.",
     "too_old_body": "Mettez-le à jour, ou ouvrez TMPlayer dans Safari 16.4 ou plus récent ou dans un Chrome, Edge ou Firefox récent.",
     "too_old_title": "Ce navigateur est trop ancien pour TMPlayer",
+    "too_old_tv_body": "Le navigateur de ce téléviseur ne peut pas faire fonctionner TMPlayer. Utilisez TMPlayer sur un téléphone, un ordinateur ou une Android TV.",
     "turn_on_resume_sync": "Conservez vos positions dans les Messages enregistrés",
     "tv_unreachable_body": "Cette version pour TV ouvre TMPlayer depuis {address}. Vérifiez que l'ordinateur qui le sert est allumé, sur le réseau de la TV.",
     "tv_unreachable_title": "TMPlayer injoignable",

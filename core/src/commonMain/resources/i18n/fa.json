@@ -5200,6 +5200,7 @@
     "switch_decoder": "این مرورگر نتوانست آن را مستقیم پخش کند، پس TMPlayer خودش رمزگشایی‌اش می‌کند.",
     "too_old_body": "به‌روزش کنید، یا TMPlayer را در Safari 16.4 یا جدیدتر یا Chrome، Edge یا Firefox تازه باز کنید.",
     "too_old_title": "این مرورگر برای TMPlayer بیش از حد قدیمی است",
+    "too_old_tv_body": "مرورگر این تلویزیون نمی‌تواند TMPlayer را اجرا کند. از TMPlayer روی گوشی، رایانه یا Android TV استفاده کنید.",
     "turn_on_resume_sync": "جاهای توقف خود را در پیام‌های ذخیره‌شده نگه دارید",
     "tv_unreachable_body": "این ساخت تلویزیونی TMPlayer را از {address} باز می‌کند. بررسی کنید رایانه‌ای که آن را ارائه می‌دهد روشن و روی شبکهٔ تلویزیون باشد.",
     "tv_unreachable_title": "دسترسی به TMPlayer ممکن نیست",

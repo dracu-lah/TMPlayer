@@ -5200,6 +5200,7 @@
     "switch_decoder": "Este navegador no pudo reproducirlo directamente, así que TMPlayer lo está decodificando por su cuenta.",
     "too_old_body": "Actualízalo, o abre TMPlayer en Safari 16.4 o posterior, o en un Chrome, Edge o Firefox reciente.",
     "too_old_title": "Este navegador es demasiado antiguo para TMPlayer",
+    "too_old_tv_body": "El navegador de este televisor no puede ejecutar TMPlayer. Usa TMPlayer en un teléfono, una computadora o un Android TV.",
     "turn_on_resume_sync": "Guarda tus lugares en Mensajes guardados",
     "tv_unreachable_body": "Esta versión para TV abre TMPlayer desde {address}. Revisa que la computadora que lo sirve esté encendida y en la red de la TV.",
     "tv_unreachable_title": "No se puede llegar a TMPlayer",

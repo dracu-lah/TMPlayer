@@ -38,24 +38,23 @@ test('a start that never finished is named in the next one\'s log, in fixed word
     assert.equal(kept.get('tmplayer-start'), 'script')
 })
 
-test('only a failing script of the app itself shows the too old page', () => {
-    const script = [...read('../../index.html').matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).find((s) => s.includes('tmBootError'))!
-    const tooOld = (filename: string, booting = true) => {
-        const dataset: Record<string, string> = {}
-        let fail: (e: { filename: string }) => void = () => {}
-        const window = { structuredClone, BigInt, Worker: class {} }
-        runInNewContext(script, {
-            window, Promise, location: { origin: 'https://web.tmplayer.org' },
-            document: { documentElement: { dataset }, readyState: 'complete', getElementById: (id: string) => (id === 'boot' && !booting ? null : {}) },
-            addEventListener: (_: string, listener: typeof fail) => { fail = listener },
+for (const [name, animate] of [
+    ['never finishes', () => ({})],
+    ['throws', () => { throw new TypeError('not a valid value for easing') }],
+    ['is not there', undefined],
+] as const) {
+    test(`the loader goes when the engine's fade ${name}`, async (t) => {
+        t.mock.timers.enable({ apis: ['setTimeout'] })
+        let gone = false
+        const root = { animate, querySelector: () => null, remove: () => void (gone = true) }
+        Object.assign(globalThis, {
+            document: { documentElement: { dataset: { motion: 'reduce' } }, getElementById: () => (gone ? null : root) },
+            getComputedStyle: () => ({ getPropertyValue: () => '' }),
         })
-        fail({ filename })
-        return dataset.old === '1'
-    }
-    assert.equal(tooOld('https://web.tmplayer.org/assets/index-abc.js'), true)
-    assert.equal(tooOld('https://web.tmplayer.org/tv/assets/index-abc.js'), true)
-    assert.equal(tooOld('https://web.tmplayer.org/'), false)
-    assert.equal(tooOld('https://web.tmplayer.org/?chat=1'), false)
-    assert.equal(tooOld('https://elsewhere.example/assets/a.js'), false)
-    assert.equal(tooOld('https://web.tmplayer.org/assets/index-abc.js', false), false)
-})
+        // A module of its own: finish() works once per page.
+        const fresh = (await import(`./startLoader.ts?fade=${encodeURIComponent(name)}`)) as typeof import('./startLoader.ts')
+        fresh.finish()
+        t.mock.timers.tick(FADE_FROM + FADE_MS + 300)
+        assert.equal(gone, true)
+    })
+}

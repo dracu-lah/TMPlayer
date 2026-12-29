@@ -14,9 +14,12 @@ interface Context {
 
 export const onRequest = async ({ request, env, next }: Context): Promise<Response> => {
     const url = new URL(request.url)
+    const accept = request.headers.get('Accept') ?? ''
+    // `/` asked for as anything (a service worker keeping it) gets the page a load of it would, so no worker
+    // keeps the site's page on a TV.
     const page =
         request.method === 'GET' &&
-        (request.headers.get('Accept') ?? '').includes('text/html') &&
+        (accept.includes('text/html') || (url.pathname === '/' && accept.includes('*/*'))) &&
         !url.pathname.startsWith('/tmdb/') &&
         !url.pathname.startsWith('/tv/')
     if (!page) return next()

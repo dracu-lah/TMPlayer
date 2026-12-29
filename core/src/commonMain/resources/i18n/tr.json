@@ -5200,6 +5200,7 @@
     "switch_decoder": "Bu tarayıcı videoyu doğrudan oynatamadı, bu yüzden TMPlayer kodu kendisi çözüyor.",
     "too_old_body": "Güncelle ya da TMPlayer'ı Safari 16.4 veya üstünde ya da güncel bir Chrome, Edge veya Firefox'ta aç.",
     "too_old_title": "Bu tarayıcı TMPlayer için çok eski",
+    "too_old_tv_body": "Bu televizyonun tarayıcısı TMPlayer'ı çalıştıramıyor. TMPlayer'ı bir telefonda, bilgisayarda veya Android TV'de kullanın.",
     "turn_on_resume_sync": "Kaldığın yerleri Kayıtlı Mesajlar'da tut",
     "tv_unreachable_body": "Bu TV derlemesi TMPlayer'ı {address} adresinden açar. Onu sunan bilgisayarın açık ve TV'nin ağında olduğunu kontrol et.",
     "tv_unreachable_title": "TMPlayer'a ulaşılamıyor",

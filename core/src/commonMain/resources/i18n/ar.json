@@ -5200,6 +5200,7 @@
     "switch_decoder": "لم يستطع هذا المتصفح تشغيله مباشرة، لذا يفكّ TMPlayer ترميزه بنفسه.",
     "too_old_body": "حدّثه، أو افتح TMPlayer في Safari 16.4 أو أحدث أو في Chrome أو Edge أو Firefox حديث.",
     "too_old_title": "هذا المتصفح قديم جدًا لـ TMPlayer",
+    "too_old_tv_body": "متصفح هذا التلفزيون لا يمكنه تشغيل TMPlayer. استخدم TMPlayer على هاتف أو كمبيوتر أو Android TV.",
     "turn_on_resume_sync": "احتفظ بأماكنك في الرسائل المحفوظة",
     "tv_unreachable_body": "يفتح إصدار التلفاز هذا TMPlayer من {address}. تأكد أن الكمبيوتر الذي يقدّمه يعمل، وعلى شبكة التلفاز.",
     "tv_unreachable_title": "تعذر الوصول إلى TMPlayer",
