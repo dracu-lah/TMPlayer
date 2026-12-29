@@ -504,6 +504,31 @@ class DownloadServiceVanishedPartFileTest {
         assertEquals(setOf(-12, 88), OfflineDownloads.active.value.keys)
     }
 
+    @Test
+    fun `a press remembered by a service since destroyed is not made again`() {
+        telegram.install()
+        val controller = Robolectric.buildService(DownloadService::class.java).create()
+        val service = controller.get()
+        fun field(name: String) = DownloadService::class.java.getDeclaredField(name).apply { isAccessible = true }.get(service)
+
+        @Suppress("UNCHECKED_CAST")
+        fun <T> map(name: String) = field(name) as MutableMap<Int, T>
+        val ending = kotlinx.coroutines.Job()
+        map<kotlinx.coroutines.Job>("running")[12] = ending
+        map<DownloadRequest>("pressedAgain")[12] = request(7, 2)
+        controller.destroy()
+        // The failed fetch has its last word after the stop.
+        OfflineDownloads.note(
+            OfflineDownloads.Progress(
+                request = request(7, 2), downloadedBytes = 0, totalBytes = 2_000_000,
+                stage = OfflineDownloads.Stage.Failed, order = OfflineDownloads.nextOrder(),
+            ),
+        )
+        DownloadService::class.java.declaredMethods.single { it.name == "done" }.apply { isAccessible = true }
+            .invoke(service, 12, ending)
+        assertEquals(OfflineDownloads.Stage.Failed, OfflineDownloads.active.value[12]?.stage)
+    }
+
     /** A paused row of message 3, whose stored number 88 is the one message 2 has now. */
     private fun pausedOccupant() = OfflineDownloads.note(
         OfflineDownloads.Progress(

@@ -629,6 +629,7 @@ class DownloadService : Service() {
             running.clear()
             waiting.clear()
             moves.clear()
+            pressedAgain.clear()
             ids
         }
         // Those, and the rows waiting for a signal or for a player, whose watchers go with this
@@ -666,7 +667,7 @@ class DownloadService : Service() {
         // said not to use, joins the list already waiting for that to change rather than being
         // started and failing for a reason the app knew before it began.
         val held = holdReason
-        val position = synchronized(lock) {
+        synchronized(lock) {
             if (waiting.contains(request.fileId)) return
             if (running.containsKey(request.fileId)) {
                 pressedAgain[request.fileId] = request
@@ -675,19 +676,19 @@ class DownloadService : Service() {
             requests[request.fileId] = request
             stamps.queued(request.fileId)
             if (held == null) waiting.addLast(request.fileId)
-            known?.order ?: arrivals++
+            // The row says Queued before the lock goes: a pump on another thread drops an id whose row reads Failed.
+            OfflineDownloads.note(
+                OfflineDownloads.Progress(
+                    request = request,
+                    // What an earlier attempt already put on disk, so a resumed row does not restart
+                    // its bar at zero for bytes that are already here.
+                    downloadedBytes = known?.downloadedBytes ?: 0,
+                    totalBytes = request.sizeBytes,
+                    stage = held ?: OfflineDownloads.Stage.Queued,
+                    order = known?.order ?: arrivals++,
+                ),
+            )
         }
-        OfflineDownloads.note(
-            OfflineDownloads.Progress(
-                request = request,
-                // What an earlier attempt already put on disk, so a resumed row does not restart
-                // its bar at zero for bytes that are already here.
-                downloadedBytes = known?.downloadedBytes ?: 0,
-                totalBytes = request.sizeBytes,
-                stage = held ?: OfflineDownloads.Stage.Queued,
-                order = position,
-            ),
-        )
         persist()
     }
 
@@ -934,13 +935,13 @@ class DownloadService : Service() {
     /** One fetch has ended, whatever the reason. The next one starts and the shade is redrawn. */
     private fun done(fileId: Int, job: Job) {
         // Its own entry only: a row given this number meanwhile has its own job.
-        val again = synchronized(lock) {
+        // One step with the replay: no Cancel lands in between, and the queue never looks empty.
+        synchronized(lock) {
             if (running[fileId] === job) running.remove(fileId)
-            pressedAgain.remove(fileId)
+            val again = pressedAgain.remove(fileId)
+            if (again != null && OfflineDownloads.rowOf(again)?.stage == OfflineDownloads.Stage.Failed) enqueue(again)
         }
         lastByte.remove(fileId)
-        val row = again?.let { OfflineDownloads.rowOf(it) }
-        if (row?.stage == OfflineDownloads.Stage.Failed) enqueue(again)
         // Drawn before the queue is pumped, not after. Pumping is what discovers there is nothing
         // left and takes the notification down, and anything drawn after that would be putting it
         // back with no service behind it.
