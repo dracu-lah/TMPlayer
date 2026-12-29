@@ -2,6 +2,7 @@ package com.tmplayer.desktop.os
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assume.assumeFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -33,6 +34,9 @@ class SystemLibvaTest {
 
     @Test
     fun takesTheFirstFolderWithAllThree() {
+        // libva is Linux's and load() leaves at once elsewhere. Windows has no SONAME links to follow:
+        // canonicalFile keeps the link's own name there, so no version can be read.
+        assumeFalse(OsInfo.isWindows)
         val partial = dir("partial", skip = "libva-x11")
         val good = dir("good")
         val found = SystemLibva.pick(listOf(File(tmp.root, "none"), partial, good, dir("later")))!!
@@ -60,10 +64,10 @@ class SystemLibvaTest {
 
     @Test
     fun searchesLdLibraryPathFirstAndOnlyAbsolute() {
-        val dirs = SystemLibva.searchDirs("/nix/lib::relative:/usr/lib64").map { it.path }
-        assertEquals("/nix/lib", dirs.first())
-        assertEquals("/usr/lib64", dirs[1])
+        val dirs = SystemLibva.searchDirs("/nix/lib::relative:/usr/lib64")
+        assertEquals(File("/nix/lib"), dirs.first())
+        assertEquals(File("/usr/lib64"), dirs[1])
         assertEquals(dirs.distinct(), dirs)
-        assertEquals("/usr/lib64", SystemLibva.searchDirs(null).first().path)
+        assertEquals(File("/usr/lib64"), SystemLibva.searchDirs(null).first())
     }
 }

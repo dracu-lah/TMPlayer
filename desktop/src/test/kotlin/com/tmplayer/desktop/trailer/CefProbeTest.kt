@@ -19,8 +19,10 @@ class CefProbeTest {
 
     @Test
     fun `the packaged app runs its own launcher with the probe argument`() {
-        val command = CefProbe.command(dir, launcher = "/opt/tmplayer/bin/TMPlayer", classPath = "ignored", jvmOptions = emptyList())
-        assertEquals(listOf("/opt/tmplayer/bin/TMPlayer", CefProbe.ARG, dir.absolutePath), command)
+        // Spelled as this computer spells paths: the command comes back with its own separators.
+        val app = File("/opt/tmplayer/bin/TMPlayer").path
+        val command = CefProbe.command(dir, launcher = app, classPath = "ignored", jvmOptions = emptyList())
+        assertEquals(listOf(app, CefProbe.ARG, dir.absolutePath), command)
     }
 
     @Test
