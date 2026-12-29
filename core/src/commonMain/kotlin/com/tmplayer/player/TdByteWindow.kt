@@ -914,6 +914,14 @@ class TdByteWindow internal constructor(
     )
 
     /**
+     * For a source that opens without naming a place: a warm-up's download is taken over at once,
+     * before leaving its page stops it or it ends at its stretch.
+     */
+    suspend fun takeOverWarmUp() {
+        if (!completed && StreamWarmup.aheadOnly(fileId)) requestUnlessOnDisk(0)
+    }
+
+    /**
      * The request a source makes when it opens at [offset].
      */
     suspend fun requestUnlessOnDisk(offset: Long) {

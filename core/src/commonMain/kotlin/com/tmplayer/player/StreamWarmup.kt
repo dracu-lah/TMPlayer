@@ -367,10 +367,12 @@ object StreamWarmup {
     }
 
     /**
-     * Whether TDLib was asked for only a stretch of [fileId] ahead. A player that finds its place
-     * covered by it still has to ask, or the download ends where the stretch does.
+     * Whether TDLib was asked, or is about to be, for only a stretch of [fileId]: a stretch ahead,
+     * or a warm-up still running. A player that finds its place covered by it still has to ask, or
+     * the download ends where the stretch does.
      */
-    internal fun aheadOnly(fileId: Int): Boolean = synchronized(this) { fileId in ahead }
+    internal fun aheadOnly(fileId: Int): Boolean =
+        synchronized(this) { fileId in ahead || jobs[fileId]?.isActive == true }
 
     /**
      * Warms file [fileId] of [sizeBytes] bytes and [durationMs] long; see class KDoc.

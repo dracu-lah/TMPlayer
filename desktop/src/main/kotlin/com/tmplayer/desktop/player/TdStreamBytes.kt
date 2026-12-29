@@ -32,7 +32,8 @@ class TdStreamBytes(
     /**
      * Watches the file and learns its size; with [from], asks for the download from there at once
      * too, for a piece of a joined video opened at a known offset. Without it the first read
-     * decides where the download starts ([TdByteWindow.awaitBytesAt]).
+     * decides where the download starts ([TdByteWindow.awaitBytesAt]), unless a warm-up's bounded
+     * download has to be taken over ([TdByteWindow.takeOverWarmUp]).
      */
     suspend fun start(from: Long? = null) {
         window.watch(fileId, canBeSaved)
@@ -40,6 +41,7 @@ class TdStreamBytes(
         // A finished file needs nothing from TDLib, not even a download request, which would only
         // re-enter its scheduler for bytes that are already sitting on disk.
         if (from != null && !window.completed) window.requestUnlessOnDisk(from)
+        if (from == null) window.takeOverWarmUp()
     }
 
     override fun cachedAvailable(position: Long): Long? = window.cachedAvailable(position)
