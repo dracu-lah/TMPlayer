@@ -43,7 +43,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 
-/** The upright page's one row: Play, then Download, Watch later, Watched and More (PD-1). */
+/** The upright phone's rows: Play and Download, then Watch later, Watched and More under them (PD-1, B8-2). */
 class UprightDetailRowTest {
 
     @get:Rule
@@ -68,10 +68,10 @@ class UprightDetailRowTest {
     )
     private val half = WatchPoint(positionMs = 39 * 60_000L, durationMs = 70 * 60_000L)
 
-    private fun rows(s: Messages, resumed: Boolean, finished: Boolean = false): List<DetailRow> = buildList {
+    private fun rows(s: Messages, resumed: Boolean, finished: Boolean = false, saveable: Boolean = true): List<DetailRow> = buildList {
         fun row(action: DetailAction, label: String) = add(DetailRow(action, label, TmIcons.Play, onSelect = {}))
         row(if (resumed) DetailAction.Resume else DetailAction.Play, if (resumed) s.commonResume else if (finished) s.browsePlayAgain else s.commonPlay)
-        row(DetailAction.Download, s.gridDownload)
+        if (saveable) row(DetailAction.Download, s.gridDownload)
         row(DetailAction.AddWatchLater, s.detailWatchLaterAdd)
         row(DetailAction.MarkWatched, s.gridMarkWatched)
         row(DetailAction.Share, s.commonShare)
@@ -79,9 +79,9 @@ class UprightDetailRowTest {
     }
 
     private fun tag(key: Any) = PRIORITY_ACTION_TAG_PREFIX + key
-    private val roundKeys = listOf<Any>(DetailAction.Download, DetailAction.AddWatchLater, DetailAction.MarkWatched, "more-overflow")
+    private val roundKeys = listOf<Any>(DetailAction.AddWatchLater, DetailAction.MarkWatched, "more-overflow")
 
-    private data class Case(val width: Int, val scale: Float, val tag: String = "en", val rtl: Boolean = false, val resumed: Boolean = true, val finished: Boolean = false)
+    private data class Case(val width: Int, val scale: Float, val tag: String = "en", val rtl: Boolean = false, val resumed: Boolean = true, val finished: Boolean = false, val saveable: Boolean = true)
 
     private var case by mutableStateOf(Case(393, 1f))
 
@@ -115,7 +115,7 @@ class UprightDetailRowTest {
                                     chatTitle = "Archive",
                                     watched = half.takeIf { case.resumed },
                                     finished = case.finished,
-                                    rows = rows(s, case.resumed, case.finished),
+                                    rows = rows(s, case.resumed, case.finished, case.saveable),
                                     onClose = {},
                                 )
                             }
@@ -126,38 +126,48 @@ class UprightDetailRowTest {
         }
     }
 
-    @Test
-    fun `the phone's row keeps round buttons without words, as before the television got its own`() {
-        show()
-        compose.waitForIdle()
-        val play = bounds(PLAY_PILL_TAG)!!
-        roundKeys.mapNotNull { bounds(tag(it)) }.forEach { assertEquals(play.height, it.width, 1f) }
-    }
-
     private fun bounds(tag: String): Rect? = compose.onAllNodes(androidx.compose.ui.test.hasTestTag(tag)).fetchSemanticsNodes().singleOrNull()?.boundsInRoot
 
-    /** Holds the row to its rules and returns which round buttons stand in it. */
+    private fun download() = bounds(tag(DetailAction.Download))
+
+    /** Holds both rows to their rules and returns which round buttons stand in the second one. */
     private fun check(what: String = case.toString()): List<Any> {
         compose.waitForIdle()
         val play = bounds(PLAY_PILL_TAG)!!
+        val download = download()
+        val left = 16f
+        val right = case.width - 16f
+        var bottom = play.bottom
+        if (download == null) {
+            assertEquals("$what Play takes the width", left, play.left, 1f)
+            assertEquals("$what Play takes the width", right, play.right, 1f)
+        } else if (kotlin.math.abs(download.top - play.top) <= 1f) {
+            val (first, second) = if (case.rtl) download to play else play to download
+            assertEquals("$what left margin", left, first.left, 1f)
+            assertEquals("$what right margin", right, second.right, 1f)
+            assertEquals("$what gap", 8f, second.left - first.right, 1f)
+            assertEquals("$what equal halves", play.width, download.width, 1f)
+            assertEquals("$what equal height", play.height, download.height, 1f)
+        } else {
+            listOf(play, download).forEach {
+                assertEquals("$what full width", left, it.left, 1f)
+                assertEquals("$what full width", right, it.right, 1f)
+            }
+            assertEquals("$what Download under Play", 8f, download.top - play.bottom, 1f)
+            bottom = download.bottom
+        }
         val rounds = roundKeys.mapNotNull { k -> bounds(tag(k))?.let { k to it } }
-        val all = (listOf(play) + rounds.map { it.second }).sortedBy { it.left }
-        if (case.rtl) assertEquals("$what Play on the right", all.last(), play) else assertEquals("$what Play first", all.first(), play)
         val order = rounds.sortedBy { if (case.rtl) -it.second.left else it.second.left }.map { it.first }
         assertEquals("$what order", rounds.map { it.first }, order)
-        all.forEach {
-            assertEquals("$what height", play.height, it.height, 1f)
-            assertEquals("$what top", play.top, it.top, 1f)
-            assertTrue("$what touch size", it.width >= 48f && it.height >= 48f)
+        rounds.forEach {
+            assertEquals("$what second row", bottom + 8f, it.second.top, 1f)
+            assertEquals("$what round", 48f, it.second.width, 1f)
+            assertEquals("$what round", 48f, it.second.height, 1f)
         }
-        assertEquals("$what left margin", 16f, all.first().left, 1f)
-        assertEquals("$what right margin", case.width - 16f, all.last().right, 1f)
-        // 8 dp, closing to 4 before anything leaves the row (DR-1).
-        val gaps = all.zipWithNext().map { (a, b) -> b.left - a.right }
-        gaps.forEach {
-            assertEquals("$what equal gaps $gaps", gaps.first(), it, 1f)
-            assertTrue("$what gap $gaps", it in 3f..9f)
-        }
+        val sorted = rounds.map { it.second }.sortedBy { it.left }
+        sorted.zipWithNext().forEach { (a, b) -> assertTrue("$what gaps", b.left - a.right in 3f..9f) }
+        assertEquals("$what centred", case.width / 2f, (sorted.first().left + sorted.last().right) / 2f, 1f)
+        assertTrue("$what touch size", listOfNotNull(play, download).all { it.width >= 48f && it.height >= 48f })
         val layouts = mutableListOf<TextLayoutResult>()
         val words = compose.onAllNodes(
             androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag(PLAY_PILL_TAG)) and
@@ -171,9 +181,10 @@ class UprightDetailRowTest {
     }
 
     @Test
-    fun `one row of equal height and edges, mirrored in RTL`() {
+    fun `Play and Download side by side first, the rest under them, mirrored in RTL`() {
         show()
         assertEquals(roundKeys, check())
+        assertEquals(bounds(PLAY_PILL_TAG)!!.top, download()!!.top, 1f)
         case = Case(393, 1f, rtl = true)
         assertEquals(roundKeys, check())
         case = Case(360, 1f, resumed = false)
@@ -181,25 +192,33 @@ class UprightDetailRowTest {
     }
 
     @Test
-    fun `no language wraps or cuts at 360 dp and large fonts`() {
+    fun `a video that may not be saved has no Download and Play takes the width`() {
+        case = Case(393, 1f, saveable = false)
         show()
-        for (tag in LANGUAGES) for (scale in listOf(1f, 1.3f, 2f)) for (state in 0..2) {
-            case = Case(360, scale, tag, rtl = tag == "ar" || tag == "fa", resumed = state == 0, finished = state == 1)
-            val shown = check()
-            assertTrue("$case keeps Download and More: $shown", DetailAction.Download in shown && "more-overflow" in shown)
-            assertTrue("$case drops Watched before Watch later", DetailAction.MarkWatched !in shown || DetailAction.AddWatchLater in shown)
+        assertEquals(roundKeys, check())
+        assertEquals(null, download())
+    }
+
+    @Test
+    fun `no language cuts a word at 320 and 360 dp and large fonts`() {
+        show()
+        for (tag in LANGUAGES) for (width in listOf(320, 360)) for (scale in listOf(1f, 1.3f, 2f)) for (state in 0..2) {
+            case = Case(width, scale, tag, rtl = tag == "ar" || tag == "fa", resumed = state == 0, finished = state == 1)
+            assertEquals("$case keeps every button", roundKeys, check())
+            assertTrue("$case keeps Download", download() != null)
         }
     }
 
     @Test
-    fun `a narrow page drops Watched, then Watch later, into More`() {
-        case = Case(300, 1.3f)
+    fun `a very narrow page stacks, and drops Watched, then Watch later, into More`() {
+        case = Case(120, 1.3f)
         show()
-        val shown = check()
-        assertEquals(listOf(DetailAction.Download, "more-overflow"), shown)
+        compose.waitForIdle()
+        assertTrue(download()!!.top > bounds(PLAY_PILL_TAG)!!.top)
+        assertEquals(null, bounds(tag(DetailAction.MarkWatched)))
         compose.onNodeWithTag(tag("more-overflow")).performClick()
         compose.waitForIdle()
-        listOf(L.detailWatchLaterAdd, L.gridMarkWatched, L.commonShare, L.listsAddTo).forEach {
+        listOf(L.gridMarkWatched, L.commonShare, L.listsAddTo).forEach {
             compose.onNodeWithText(it).assertIsDisplayed()
         }
     }
@@ -214,18 +233,13 @@ class UprightDetailRowTest {
     }
 
     @Test
-    fun `the series page has the same row`() {
+    fun `the series page has the same rows`() {
         show(series = true)
-        assertEquals(listOf(DetailAction.AddWatchLater, DetailAction.MarkWatched, "more-overflow").size, check().size)
+        assertEquals(roundKeys, check())
         for (tag in LANGUAGES) for (scale in listOf(1f, 2f)) {
-            case = Case(360, scale, tag, rtl = tag == "ar" || tag == "fa")
+            case = Case(320, scale, tag, rtl = tag == "ar" || tag == "fa")
             check()
         }
-        case = Case(300, 1.3f)
-        check()
-        compose.onNodeWithTag(tag("more-overflow")).performClick()
-        compose.waitForIdle()
-        compose.onNodeWithText(L.gridMarkWatched).assertIsDisplayed()
     }
 
     private companion object {

@@ -2680,6 +2680,8 @@ private fun SeriesPortraitActions(
                 playLabel = playLabel,
                 playShort = if (hasResumePoint(targetPoint)) s.commonResume else s.commonPlay,
                 download = download,
+                downloadName = seasonLabel,
+                downloadNames = listOf(s.seriesDownloadSeason, s.downloadsDownloading, s.downloadsDownloaded),
                 trailer = trailerShown,
                 watchLater = watchLater,
                 watched = watched,

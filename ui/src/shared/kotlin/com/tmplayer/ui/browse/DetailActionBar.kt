@@ -2,9 +2,11 @@ package com.tmplayer.ui.browse
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
@@ -105,9 +107,12 @@ internal fun togglesOn(action: DetailAction): Boolean? = when (action) {
  * The one row of every page that is not a television's ([TvActionRow] is its own): Play, Download,
  * Trailer, Watch later, Watched and More, all one [height] and one gap apart.
  *
- * [spread] is the upright phone and tablet: Play takes what is left beside round buttons. Elsewhere
- * (a phone on its side, a wide window, the desktop) Play is as wide as its words, and the buttons
- * wear their word as well where all of them fit.
+ * [spread] is the upright phone and tablet. A phone's (narrower than [PHONE_ROW_BELOW]) is two
+ * rows: Play and Download side by side with their words, or one under the other where the words do
+ * not fit, then the round buttons centred; with no Download, Play takes the width. A tablet's is one
+ * row where Play takes what is left beside round buttons. Elsewhere (a phone on its side, a wide
+ * window, the desktop) Play is as wide as its words, and the buttons wear their word as well where
+ * all of them fit.
  *
  * Where the row does not fit (a narrow phone, a long translation, a large system font), it first
  * closes the gaps, narrows Play's sides ([LocalSqueezedPill]), then says [playShort]; only then does Watched leave, then Watch later, and they
@@ -134,6 +139,10 @@ internal fun OneActionRow(
     downloadModifier: Modifier = Modifier,
     /** Cancel, beside a held download's Resume. */
     cancel: DetailRow? = null,
+    /** The word on a phone's Download where it is not the video's own ("Download season"). */
+    downloadName: String? = null,
+    /** Every word that Download can come to wear, so the rows do not move as its state changes. */
+    downloadNames: List<String>? = null,
     play: @Composable (Modifier, String) -> Unit,
 ) {
     val s = LocalStrings.current
@@ -160,6 +169,88 @@ internal fun OneActionRow(
         fun fits(): Boolean = needs + (height + gap) * (shown().size + if (more()) 1 else 0) <= maxWidth
         // Words only where every button and Play have room for theirs.
         fun wordsOf(row: DetailRow): Dp = textWidth(wordOf(row, s)) + WORD_PILL_CHROME
+
+        @Composable
+        fun action(row: DetailRow, size: Modifier, placeWidth: Dp, word: String?) {
+            val slot = if (row === trailer) "trailer" else if (row === cancel) CANCEL_BESIDE else slotOf(row)
+            androidx.compose.runtime.key(slot) {
+                if (row.placeholder) {
+                    TvActionPlace(placeWidth, height)
+                } else {
+                    SecondaryRoundIconButton(
+                        label = row.label,
+                        icon = row.roundIcon,
+                        onClick = row.onSelect,
+                        modifier = (if (row === download) downloadModifier else Modifier)
+                            .then(size)
+                            .testTag(PRIORITY_ACTION_TAG_PREFIX + slot),
+                        detail = row.detail,
+                        progress = row.progress,
+                        enabled = row.enabled,
+                        on = row.on,
+                        caption = word,
+                        toggles = togglesOn(row.action),
+                        // Only the phone's: the wider rows keep theirs as it was.
+                        alongPill = spread,
+                    )
+                }
+            }
+        }
+
+        @Composable
+        fun moreButton(size: Modifier, word: String?) {
+            SecondaryRoundIconButton(
+                label = s.commonMore,
+                icon = TmIcons.MoreVert,
+                onClick = onMore,
+                modifier = size.focusRequester(moreFocus).testTag(PRIORITY_ACTION_TAG_PREFIX + "more-overflow"),
+                caption = word,
+            )
+        }
+
+        if (spread && maxWidth < PHONE_ROW_BELOW) {
+            fun rounds() = listOfNotNull(cancel, trailer, later, seen)
+            fun roundsFit(): Boolean {
+                val count = rounds().size + if (more()) 1 else 0
+                return height * count + gap * (count - 1).coerceAtLeast(0) <= maxWidth
+            }
+            if (!roundsFit()) gap = TIGHT_GAP
+            if (!roundsFit()) seen = null
+            if (!roundsFit()) later = null
+            val gone = dropped()
+            SideEffect { onDropped(gone) }
+            val half = (maxWidth - PORTRAIT_GAP) / 2
+            val names = downloadNames
+                ?: listOf(s.detailRoundDownload, s.detailRoundSave, s.detailRoundDownloaded, s.commonCancel, s.commonResume)
+            val beside = download != null && fullNeeds <= half &&
+                names.all { textWidth(it) + WORD_PILL_CHROME <= half }
+            val word = download?.let { row ->
+                if ((row.progress ?: 0f) > 0f) wordOf(row, s) else downloadName ?: wordOf(row, s)
+            }
+            val words = if (fullNeeds <= maxWidth) playLabel else playShort
+            Column(
+                modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(PORTRAIT_GAP),
+            ) {
+                if (beside && download != null) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(PORTRAIT_GAP)) {
+                        play(Modifier.weight(1f).height(height), words)
+                        action(download, Modifier.weight(1f).height(height), height, word)
+                    }
+                } else {
+                    play(Modifier.fillMaxWidth(), words)
+                    if (download != null) action(download, Modifier.fillMaxWidth().heightIn(min = height), height, word)
+                }
+                if (rounds().isNotEmpty() || more()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
+                        rounds().forEach { action(it, Modifier.size(height), height, null) }
+                        if (more()) moreButton(Modifier.size(height), null)
+                    }
+                }
+            }
+            return@BoxWithConstraints
+        }
         val worded = !spread &&
             fullNeeds + WIDE_PLAY_EXTRA +
             shown().fold(0.dp) { sum, row -> sum + gap + wordsOf(row) } +
@@ -191,39 +282,12 @@ internal fun OneActionRow(
                 play(playModifier, label)
             }
             shown().forEach { row ->
-                val slot = if (row === trailer) "trailer" else if (row === cancel) CANCEL_BESIDE else slotOf(row)
-                androidx.compose.runtime.key(slot) {
-                    if (row.placeholder) {
-                        TvActionPlace(if (worded) wordsOf(row) else height, height)
-                    } else {
-                        SecondaryRoundIconButton(
-                            label = row.label,
-                            icon = row.roundIcon,
-                            onClick = row.onSelect,
-                            modifier = (if (row === download) downloadModifier else Modifier)
-                                .then(if (worded) Modifier.width(wordsOf(row)).height(height) else Modifier.size(height))
-                                .testTag(PRIORITY_ACTION_TAG_PREFIX + slot),
-                            detail = row.detail,
-                            progress = row.progress,
-                            enabled = row.enabled,
-                            on = row.on,
-                            caption = wordOf(row, s).takeIf { worded },
-                            toggles = togglesOn(row.action),
-                        )
-                    }
-                }
+                val size = if (worded) Modifier.width(wordsOf(row)).height(height) else Modifier.size(height)
+                action(row, size, if (worded) wordsOf(row) else height, wordOf(row, s).takeIf { worded })
             }
             if (more()) {
-                SecondaryRoundIconButton(
-                    label = s.commonMore,
-                    icon = TmIcons.MoreVert,
-                    onClick = onMore,
-                    modifier = Modifier
-                        .then(if (worded) Modifier.width(textWidth(s.commonMore) + WORD_PILL_CHROME).height(height) else Modifier.size(height))
-                        .focusRequester(moreFocus)
-                        .testTag(PRIORITY_ACTION_TAG_PREFIX + "more-overflow"),
-                    caption = s.commonMore.takeIf { worded },
-                )
+                val size = if (worded) Modifier.width(textWidth(s.commonMore) + WORD_PILL_CHROME).height(height) else Modifier.size(height)
+                moreButton(size, s.commonMore.takeIf { worded })
             }
         }
     }
@@ -243,6 +307,9 @@ internal fun uprightRowHere(): Boolean =
     LocalUprightRowOverride.current ?: (com.tmplayer.ui.components.deviceForm() != com.tmplayer.data.DeviceForm.Desktop)
 
 internal val LocalUprightRowOverride = androidx.compose.runtime.staticCompositionLocalOf<Boolean?> { null }
+
+/** A row narrower than this is a phone's: a 600 dp screen, where tablets begin, less the page's 16 dp sides. */
+internal val PHONE_ROW_BELOW = 568.dp
 
 /** Between Play and each round button of the upright row, of a wider one, and of a tight one. */
 internal val PORTRAIT_GAP = 8.dp
