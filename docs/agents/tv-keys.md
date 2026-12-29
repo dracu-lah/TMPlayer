@@ -177,9 +177,11 @@ Found while pinning the table (WP-69):
   (`TvReadableNote`). While more follows, the pane's foot fades over the next row and a bar at its end edge shows the place; the
   focused row stays above the fade (`MoreBelow`), and no row is drawn cut under the header.
   Pinned by `SettingsPaneTvFocusTest`.
-- **Key prompts (TMDB, OMDb).** On the field OK opens the keyboard when it is let go, never on its press
-  (the keyboard took the press's release as a key); the keyboard's Done, or Enter, puts the remote on OK;
-  with the keyboard down the arrows leave the field (`confirmFieldKeys`, `TvKeyDialogTest`).
+- **Key prompts (TMDB, OMDb).** The field follows the text field rule below (OK opens the keyboard
+  when it is let go, never on its press: the keyboard took the press's release as a key); the
+  keyboard's Done, or Enter, puts the remote on OK, and the panel stands above the keyboard while it
+  is up (`TvKeyDialogTest`).
+
 - **Search inside a folder.** The Folder pill stands after Filters. OK on it opens a row of folder pills
   under the line; OK on a folder searches it. With a folder chosen the pill carries its name and OK lets it
   go. "Search the rest of" the folder leads the count line, as "Search my other chats" does. No new key.
@@ -196,7 +198,10 @@ Found while pinning the table (WP-69):
   it, on the release and only after its own press; Back closes it and the remote stays on the field,
   the next Back leaves; the keyboard's Done or Search closes it, runs the action and moves to the
   first result or the button; the arrows close it and leave. Nothing else opens it, except a sheet
-  whose only purpose is typing, once, on entry (a bookmark's note). Pinned by `TvFieldKeyboardTest`.
+  whose only purpose is typing, once, on entry (a bookmark's note, a new list, Find a setting, the
+  sign in's number, code, password and email). The keyboard's Next opens the field it lands on.
+  The TV search box and Find a topic keep their own box that opens on OK. Pinned by
+  `TvFieldKeyboardTest` and `TvFieldsClosedTest`.
 
 ## Who may claim a key today
 

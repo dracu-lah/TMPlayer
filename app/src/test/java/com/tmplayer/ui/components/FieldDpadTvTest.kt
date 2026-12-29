@@ -48,7 +48,7 @@ import org.robolectric.util.ReflectionHelpers
  * The remote on a television leaves a one line text field with the arrows (Raju pass 2 left this
  * open for the shared text fields): the proxy link and its by-hand fields, the new list's name and
  * the country picker's search. A one line field keeps the D-pad for its cursor, so without
- * [dpadLeavesFieldOnTv] Up and Down went nowhere once the keyboard was down.
+ * [tvField] Up and Down went nowhere once the keyboard was down.
  */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)

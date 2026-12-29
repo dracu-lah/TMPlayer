@@ -1,5 +1,8 @@
 package com.tmplayer.ui.components
 
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardActionScope
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.WindowInsets
@@ -34,48 +37,15 @@ import androidx.compose.ui.semantics.semantics
 import com.tmplayer.ui.nav.BackHandler
 
 /**
- * On a television the remote's arrows leave a single line text field (Raju pass 2, sign in): a
- * text field keeps the D-pad for its cursor, which in a one line field goes nowhere, so with the
- * keyboard down the remote was trapped in the number, code or password box and could not reach
- * Sign in or Start over. While the TV keyboard is up it takes these keys before the app sees them,
- * so a key that arrives here means the keyboard is down. The same rule as [TvSearchField]'s.
- */
-@Composable
-fun Modifier.dpadLeavesField(): Modifier {
-    val focusManager = LocalFocusManager.current
-    return onPreviewKeyEvent { event ->
-        val direction = when (event.key) {
-            Key.DirectionUp -> FocusDirection.Up
-            Key.DirectionDown -> FocusDirection.Down
-            Key.DirectionLeft -> FocusDirection.Left
-            Key.DirectionRight -> FocusDirection.Right
-            else -> null
-        }
-        if (direction == null) {
-            false
-        } else {
-            if (event.type == KeyEventType.KeyDown) focusManager.moveFocus(direction)
-            true
-        }
-    }
-}
-
-/**
- * [dpadLeavesField] on a television only: a phone or desktop keyboard's arrows move the cursor in
- * the field, so there they must stay with the field.
- */
-@Composable
-fun Modifier.dpadLeavesFieldOnTv(): Modifier =
-    if (isTouch()) this else dpadLeavesField()
-
-/**
  * A text field under a remote is either closed or typing (the TV keyboard that would not close,
  * 2026-12-29). Closed, the field is read only: focus alone starts no text input session, so no
  * keyboard app (nor the "type on your phone" banner of a phone used as the remote) comes up or
  * stays up. OK opens it; Back, Done, Search, the arrows and losing the focus close it, which ends
  * the session. On a touch screen and the desktop the field is always typing.
  *
- * The field takes it as `readOnly = !state.typing` and `Modifier.tvField(state)`.
+ * The field takes it as `readOnly = !state.typing`, `Modifier.tvField(state)` and, for its
+ * keyboard's own keys, [tvFieldActions]. The arrows are part of it: a one line field keeps the
+ * D-pad for its cursor, so a remote would otherwise be trapped in it (Raju pass 2, sign in).
  */
 @Stable
 class TvFieldState internal constructor(private val touch: Boolean, openAtFirst: Boolean) {
@@ -116,12 +86,7 @@ fun Modifier.tvField(state: TvFieldState, onDone: (() -> Unit)? = null): Modifie
     // Back where it comes through the window's dispatcher (Android 13 and newer, or keyboard down).
     BackHandler(enabled = state.typing) { state.close() }
     // A keyboard that closed itself leaves the session open behind it: end it.
-    val shown = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-    val wasShown = remember { BooleanArray(1) }
-    LaunchedEffect(shown) {
-        if (wasShown[0] && !shown) state.close()
-        wasShown[0] = shown
-    }
+    KeyboardClosedItself { state.close() }
 
     fun key(event: KeyEvent): Boolean {
         val direction = when (event.key) {
@@ -170,6 +135,7 @@ fun Modifier.tvField(state: TvFieldState, onDone: (() -> Unit)? = null): Modifie
         .focusRequester(own)
         .onFocusChanged {
             if (it.hasFocus) {
+                if (!seen[2] && handedOn) state.open()
                 seen[2] = true
             } else if (seen[2]) {
                 seen[2] = false
@@ -209,3 +175,50 @@ fun Modifier.tvField(state: TvFieldState, onDone: (() -> Unit)? = null): Modifie
 }
 
 private const val DELETE = 127
+
+/** Calls [onClosed] when the on screen keyboard goes away, where the window is told its size. */
+@Composable
+fun KeyboardClosedItself(onClosed: () -> Unit) {
+    val shown = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val wasShown = remember { BooleanArray(1) }
+    LaunchedEffect(shown) {
+        if (wasShown[0] && !shown) onClosed()
+        wasShown[0] = shown
+    }
+}
+
+/** True only while [handKeyboardOn] is moving the focus. */
+private var handedOn = false
+
+/** Typing goes on in the field [move] takes the focus to: the keyboard's Next, a paste that flows on. */
+fun handKeyboardOn(move: () -> Unit) {
+    handedOn = true
+    try {
+        move()
+    } finally {
+        handedOn = false
+    }
+}
+
+/**
+ * [actions] for a field following [state]: Done, Search and Go close it before they act, and Next
+ * opens the field it lands on. A touch screen's [actions] are left as they are.
+ */
+@Composable
+fun tvFieldActions(state: TvFieldState, actions: KeyboardActions = KeyboardActions.Default): KeyboardActions {
+    if (isTouch()) return actions
+    fun KeyboardActionScope.closing(own: (KeyboardActionScope.() -> Unit)?, action: ImeAction) {
+        state.close()
+        if (own != null) own() else defaultKeyboardAction(action)
+    }
+    return KeyboardActions(
+        onDone = { closing(actions.onDone, ImeAction.Done) },
+        onSearch = { closing(actions.onSearch, ImeAction.Search) },
+        onGo = { closing(actions.onGo, ImeAction.Go) },
+        onSend = actions.onSend,
+        onPrevious = actions.onPrevious,
+        onNext = {
+            handKeyboardOn { actions.onNext?.invoke(this) ?: defaultKeyboardAction(ImeAction.Next) }
+        },
+    )
+}

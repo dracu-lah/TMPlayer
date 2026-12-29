@@ -1,5 +1,8 @@
 package com.tmplayer.ui.auth
 
+import com.tmplayer.ui.components.tvFieldActions
+import com.tmplayer.ui.components.tvField
+import com.tmplayer.ui.components.rememberTvFieldState
 import com.tmplayer.ui.components.wrongShake
 import com.tmplayer.data.runCatchingInterruptible
 import com.tmplayer.i18n.L
@@ -99,7 +102,6 @@ import com.tmplayer.ui.components.BigLoader
 import com.tmplayer.ui.components.Pane
 import com.tmplayer.ui.components.TmButton
 import com.tmplayer.ui.components.TmSecondaryButton
-import com.tmplayer.ui.components.dpadLeavesField
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.components.paneAction
 import com.tmplayer.ui.components.GroupPlace
@@ -554,6 +556,7 @@ private fun TouchPhonePane(
                 }
                 PaneField(
                     value = entry.national,
+                    openOnce = true,
                     // Digits and nothing else. The dialpad is a hint the IME may ignore, and a
                     // letter typed here would sit in the field looking accepted while being
                     // quietly dropped from the number that is actually sent.
@@ -795,6 +798,7 @@ private fun TouchCodePane(
         } else {
             PaneField(
                 value = code,
+                openOnce = true,
                 onValueChange = { code = it },
                 placeholder = s.loginCode,
                 keyboardOptions = KeyboardOptions(
@@ -874,10 +878,13 @@ private fun CodeBoxes(
     onChange: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val typing = rememberTvFieldState(openOnce = true)
     BasicTextField(
         value = code,
         onValueChange = onChange,
         singleLine = true,
+        readOnly = !typing.typing,
+        keyboardActions = tvFieldActions(typing),
         // Invisible, in both senses: the glyphs and the caret. The boxes below are the readout.
         textStyle = MaterialTheme.typography.titleLarge.copy(color = Color.Transparent),
         cursorBrush = SolidColor(Color.Transparent),
@@ -888,8 +895,8 @@ private fun CodeBoxes(
         ),
         modifier = modifier
             .fillMaxWidth()
-            // A remote's arrows leave the code box (a one line field keeps them for its cursor).
-            .then(if (isTouch()) Modifier else Modifier.dpadLeavesField())
+            // A remote's arrows leave the code box, and OK opens it again once closed.
+            .tvField(typing)
             .semantics {
                 contentType = ContentType.SmsOtpCode
                 onFillData { data ->
@@ -1658,6 +1665,7 @@ internal fun LoginForm(
 
         PaneField(
             value = value,
+            openOnce = true,
             onValueChange = onValueChange,
             placeholder = placeholder,
             keyboardOptions = KeyboardOptions(

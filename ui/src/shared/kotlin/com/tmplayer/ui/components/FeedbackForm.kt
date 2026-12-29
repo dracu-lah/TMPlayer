@@ -1,5 +1,8 @@
 package com.tmplayer.ui.components
 
+import com.tmplayer.ui.components.tvFieldActions
+import com.tmplayer.ui.components.tvField
+import com.tmplayer.ui.components.rememberTvFieldState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -328,8 +331,9 @@ fun FeedbackBody(state: State, logsAvailable: Boolean, actions: FeedbackActions)
 private fun FeedbackFields(state: State.Editing, logsAvailable: Boolean, actions: FeedbackActions) {
     val s = LocalStrings.current
     val draft = state.draft
-    val touch = isTouch()
     val message = remember { FocusRequester() }
+    val messageTyping = rememberTvFieldState()
+    val contactTyping = rememberTvFieldState()
     Text(s.feedbackFormBody, style = MaterialTheme.typography.bodyMedium, color = Tone.muted)
     TabSwitch(
         choices = FeedbackReport.Kind.entries,
@@ -342,8 +346,9 @@ private fun FeedbackFields(state: State.Editing, logsAvailable: Boolean, actions
     val count = FeedbackReport.cleanMessage(draft.message).length
     OutlinedTextField(
         value = draft.message,
+        readOnly = !messageTyping.typing,
         onValueChange = { text -> actions.onEdit { it.copy(message = text.take(FeedbackReport.MAX_MESSAGE * 2)) } },
-        modifier = Modifier.fillMaxWidth().focusRequester(message).dpadLeavesFieldOnTv().testTag(FeedbackTags.MESSAGE),
+        modifier = Modifier.fillMaxWidth().focusRequester(message).tvField(messageTyping).testTag(FeedbackTags.MESSAGE),
         label = { Text(if (draft.kind == FeedbackReport.Kind.Feature) s.feedbackMessageFeature else s.feedbackMessageProblem) },
         minLines = 4,
         maxLines = 10,
@@ -358,18 +363,20 @@ private fun FeedbackFields(state: State.Editing, logsAvailable: Boolean, actions
             )
         },
         // On a television the field takes the remote, not the screen: the keyboard comes up on OK.
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, showKeyboardOnFocus = touch),
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
     )
     val contactLong = FeedbackReport.cleanLine(draft.contact).length > FeedbackReport.MAX_CONTACT
     OutlinedTextField(
         value = draft.contact,
+        readOnly = !contactTyping.typing,
         onValueChange = { text -> actions.onEdit { it.copy(contact = text.take(FeedbackReport.MAX_CONTACT * 2)) } },
-        modifier = Modifier.fillMaxWidth().dpadLeavesFieldOnTv().testTag(FeedbackTags.CONTACT),
+        modifier = Modifier.fillMaxWidth().tvField(contactTyping).testTag(FeedbackTags.CONTACT),
         label = { Text(s.feedbackContactLabel) },
         singleLine = true,
         isError = contactLong,
         supportingText = { Text(if (contactLong) s.feedbackContactTooLong(FeedbackReport.MAX_CONTACT) else s.feedbackContactHint) },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done, showKeyboardOnFocus = touch),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done),
+        keyboardActions = tvFieldActions(contactTyping),
     )
     if (logsAvailable) {
         Column(Modifier.testTag(FeedbackTags.LOGS)) {

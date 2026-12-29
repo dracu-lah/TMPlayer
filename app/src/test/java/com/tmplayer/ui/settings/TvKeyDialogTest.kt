@@ -1,10 +1,7 @@
 package com.tmplayer.ui.settings
 
 import androidx.activity.ComponentActivity
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsFocused
@@ -42,7 +39,7 @@ import org.robolectric.annotation.GraphicsMode
  * same press typed the keyboard's first key ("q") into the key; the keyboard covered Cancel and OK, and the remote's Down
  * moved inside it. Now OK opens the keyboard only when it is let go, the panel moves to the top of the screen with its
  * title, field and buttons while the keyboard is up, and the keyboard's Done (or Enter) closes it and puts the remote on
- * OK. The keyboard itself is the device's: here a stand-in counts what was asked of it. The OMDb prompt is built the same.
+ * OK. The keyboard itself is the device's: here a stand-in sees the text input sessions. The OMDb prompt is built the same.
  */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -63,19 +60,7 @@ class TvKeyDialogTest {
     private var closed = 0
     private lateinit var online: OnlineMetadata
 
-    /** What the prompt asked of the on-screen keyboard. */
-    private val keyboard = object : SoftwareKeyboardController {
-        var shown = 0
-        var hidden = 0
-
-        override fun show() {
-            shown++
-        }
-
-        override fun hide() {
-            hidden++
-        }
-    }
+    private val keyboard = com.tmplayer.ui.FakeKeyboard()
 
     @Before
     fun setUp() {
@@ -96,7 +81,7 @@ class TvKeyDialogTest {
     private fun show() {
         rule.setContent {
             TMPlayerTheme {
-                CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
+                keyboard.Watch {
                     MetadataKeyDialog(onClose = { closed++ })
                 }
             }
@@ -120,6 +105,12 @@ class TvKeyDialogTest {
 
     private fun ok(): SemanticsNodeInteraction = rule.onNode(hasText(L.commonOk) and hasClickAction())
 
+    /** OK on the field, as a viewer does before typing. */
+    private fun open() {
+        field().performKeyInput { pressKey(Key.DirectionCenter) }
+        settle()
+    }
+
     private fun messageShown(): Boolean = rule.onAllNodes(hasText(MetaWords.keyMessage(false))).fetchSemanticsNodes().isNotEmpty()
 
     @Test
@@ -129,10 +120,10 @@ class TvKeyDialogTest {
         assertTrue("the prompt opens with its words", messageShown())
         field().performKeyInput { keyDown(Key.DirectionCenter) }
         settle()
-        assertEquals("nothing opens on the press: the keyboard would take the release as a key", 0, keyboard.shown)
+        assertEquals("nothing opens on the press: the keyboard would take the release as a key", 0, keyboard.opened)
         field().performKeyInput { keyUp(Key.DirectionCenter) }
         settle()
-        assertEquals("the release opens the keyboard", 1, keyboard.shown)
+        assertEquals("the release opens the keyboard", 1, keyboard.opened)
         assertEquals("the press typed nothing", "", field().fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text)
         field().assertIsFocused()
         assertTrue("while the keyboard is up only the title, the field and the buttons are drawn", !messageShown())
@@ -141,13 +132,14 @@ class TvKeyDialogTest {
     @Test
     fun `the keyboard's Done puts the remote on OK, and OK saves the key`() {
         show()
+        open()
         field().performTextInput("0123456789abcdef0123456789abcdef")
         settle()
         assertTrue("text arriving means a keyboard is up: the panel is lifted", !messageShown())
         field().performImeAction()
         settle()
         ok().assertIsFocused()
-        assertTrue("Done closes the keyboard", keyboard.hidden >= 1)
+        assertTrue("Done ends the text input session", !keyboard.up)
         assertTrue("the words are back once the keyboard is down", messageShown())
         ok().performKeyInput { pressKey(Key.DirectionCenter) }
         settle()
@@ -158,6 +150,7 @@ class TvKeyDialogTest {
     @Test
     fun `Enter in the field is Done, and Down from the field reaches the buttons`() {
         show()
+        open()
         field().performTextInput("abc")
         settle()
         field().performKeyInput { pressKey(Key.Enter) }

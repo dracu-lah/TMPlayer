@@ -1,5 +1,8 @@
 package com.tmplayer.ui.connect
 
+import com.tmplayer.ui.components.tvFieldActions
+import com.tmplayer.ui.components.tvField
+import com.tmplayer.ui.components.rememberTvFieldState
 import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.theme.rememberMotion
 import com.tmplayer.ui.theme.Motion
@@ -55,7 +58,6 @@ import com.tmplayer.data.Td
 import com.tmplayer.i18n.Messages
 import androidx.compose.ui.platform.testTag
 import com.tmplayer.ui.components.deviceForm
-import com.tmplayer.ui.components.dpadLeavesFieldOnTv
 import com.tmplayer.ui.components.liveMessage
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
@@ -256,8 +258,10 @@ fun ProxyLinkField(
     s: Messages,
     modifier: Modifier = Modifier,
 ) {
+    val typing = rememberTvFieldState()
     OutlinedTextField(
         value = link,
+        readOnly = !typing.typing,
         onValueChange = onChange,
         label = { Text(s.proxyLinkLabel) },
         placeholder = { Text("https://t.me/proxy?server=…") }, // i18n-ok: a link, the same in every language
@@ -265,8 +269,8 @@ fun ProxyLinkField(
         isError = error != null,
         supportingText = error?.let { { Text(it) } },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { onSubmit() }),
-        modifier = modifier.fillMaxWidth().dpadLeavesFieldOnTv().testTag(PROXY_LINK_TAG),
+        keyboardActions = tvFieldActions(typing, KeyboardActions(onDone = { onSubmit() })),
+        modifier = modifier.fillMaxWidth().tvField(typing).testTag(PROXY_LINK_TAG),
     )
 }
 
@@ -287,15 +291,18 @@ fun ManualProxy(busy: Boolean, onAdd: (ProxySpec) -> Unit, s: Messages) {
             }
         }
         val field: @Composable (String, String, KeyboardType, Boolean, ImeAction, (String) -> Unit) -> Unit = { label, value, type, masked, ime, change ->
+            val typing = rememberTvFieldState()
             OutlinedTextField(
                 value = value,
+                readOnly = !typing.typing,
                 onValueChange = { change(it); error = null },
                 label = { Text(label) },
                 singleLine = true,
                 visualTransformation = if (masked) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
                 // Next between the fields and Done on the last; no autocorrect on an address or a secret.
                 keyboardOptions = KeyboardOptions(keyboardType = type, imeAction = ime, autoCorrectEnabled = false),
-                modifier = Modifier.fillMaxWidth().dpadLeavesFieldOnTv().testTag(PROXY_FIELD_TAG + label),
+                keyboardActions = tvFieldActions(typing),
+                modifier = Modifier.fillMaxWidth().tvField(typing).testTag(PROXY_FIELD_TAG + label),
             )
         }
         field(s.proxyServer, server, KeyboardType.Uri, false, ImeAction.Next) { server = it.trim() }

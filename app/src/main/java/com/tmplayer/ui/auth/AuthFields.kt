@@ -1,5 +1,9 @@
 package com.tmplayer.ui.auth
 
+import com.tmplayer.ui.components.tvFieldActions
+import com.tmplayer.ui.components.tvField
+import com.tmplayer.ui.components.rememberTvFieldState
+import com.tmplayer.ui.components.LocalConfirmField
 import com.tmplayer.ui.components.tvPressScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -38,7 +42,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
-import com.tmplayer.ui.components.dpadLeavesField
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.components.liveMessage
 import com.tmplayer.ui.components.PressIconButton
@@ -79,6 +82,8 @@ fun PaneField(
     isError: Boolean = false,
     /** False while the field is not ready to be typed into: the sign in still finding the country. */
     enabled: Boolean = true,
+    /** A television's keyboard is up on the first focus: a pane whose only purpose is this field. */
+    openOnce: Boolean = false,
 ) {
     // The text and caret held here, so a number cut to digits or a code cut to its length keeps
     // the caret where the typing was (HeldText).
@@ -109,6 +114,9 @@ fun PaneField(
     // The field the remote is on says so: an accent edge, as the TV search box has. Without it a
     // prompt opened on its field showed no focus at all (Mi TV, 2026-12-07).
     var focused by remember { mutableStateOf(false) }
+    // Inside a television prompt the prompt holds the state, to move itself above the keyboard.
+    val prompt = LocalConfirmField.current
+    val typing = prompt?.state ?: rememberTvFieldState(openOnce)
     Box(
         modifier
             .height(FIELD_HEIGHT)
@@ -129,13 +137,17 @@ fun PaneField(
                 value = held.value,
                 onValueChange = { held.edit(it, onValueChange) },
                 enabled = enabled,
+                readOnly = !typing.typing,
                 singleLine = true,
                 textStyle = MaterialTheme.typography.titleLarge.copy(color = ink),
                 cursorBrush = SolidColor(Tone.accent),
                 visualTransformation = visualTransformation,
                 keyboardOptions = keyboardOptions,
-                keyboardActions = keyboardActions,
-                modifier = Modifier.fillMaxWidth().dpadLeavesField(),
+                keyboardActions = tvFieldActions(
+                    typing,
+                    if (prompt == null) keyboardActions else KeyboardActions(onDone = { prompt.done() }),
+                ),
+                modifier = Modifier.fillMaxWidth().tvField(typing, onDone = prompt?.let { it::done }),
                 // Placeholder and field must be stacked, not siblings: emitted flat they are laid
                 // out one after the other and the text lands off to the side.
                 decorationBox = { inner ->
