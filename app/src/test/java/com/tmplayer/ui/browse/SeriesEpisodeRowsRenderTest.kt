@@ -237,6 +237,13 @@ class SeriesEpisodeRowsRenderTest {
         activity.dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0))
         activity.dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0))
         idle()
+        layOut(activity.window.decorView)
+    }
+
+    /** The layout pass a device's next frame does: idling alone leaves a scrolled row where it was. */
+    private fun layOut(view: View) {
+        if (view is ViewRootForTest) view.measureAndLayoutForTest()
+        if (view is ViewGroup) for (i in 0 until view.childCount) layOut(view.getChildAt(i))
     }
 
     private fun nodes(activity: ComponentActivity): List<SemanticsNode> {
@@ -380,7 +387,7 @@ class SeriesEpisodeRowsRenderTest {
         press(activity, KeyEvent.KEYCODE_DPAD_RIGHT)
         assertTrue("Right at the last tab stays on it", seriesTvScrollHere(activity).let { it.startsWith("Season 18@") || it.startsWith("Season 18/") })
 
-        val beforeDown = seriesTvScrollHere(activity)
+        awaitShown(activity, "Season 18")
         press(activity, KeyEvent.KEYCODE_DPAD_DOWN)
         val stops = mutableListOf(seriesTvScrollHere(activity))
         repeat(30) {
@@ -389,7 +396,7 @@ class SeriesEpisodeRowsRenderTest {
         }
         val labels = stops.map { stop -> Regex("S18 E\\d+[ab]?").find(stop)?.value }
         assertEquals("every episode in turn, never stuck: $labels", 31, labels.distinct().size)
-        assertEquals("before $beforeDown; first stop ${stops.take(2)}", "S18 E1", labels.first())
+        assertEquals("first stop ${stops.take(2)}", "S18 E1", labels.first())
         assertEquals("S18 E30", labels.last())
         assertTrue("the halves are told apart", labels.containsAll(listOf("S18 E6a", "S18 E6b")))
         stops.forEach { stop ->
@@ -406,6 +413,19 @@ class SeriesEpisodeRowsRenderTest {
         assertTrue("Up walks back to the season tabs: ${here(activity)}", seriesTvScrollHere(activity).let { it.startsWith("Season 18@") || it.startsWith("Season 18/") })
     }
 
+    // The rest on a tab is a real-time delay here, so a Down right after Right usually comes before
+    // it. A machine slow enough to rest first must land in the same place.
+    @Test
+    @Config(sdk = [28], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `a Down pressed before the season tab's rest enters that season, not the one left`() {
+        val activity = open(bergretter())
+        focusPlay(activity)
+        press(activity, KeyEvent.KEYCODE_DPAD_DOWN)
+        press(activity, KeyEvent.KEYCODE_DPAD_RIGHT)
+        press(activity, KeyEvent.KEYCODE_DPAD_DOWN)
+        seriesTvScrollHere(activity).let { assertTrue("Down enters season 2: $it", it.contains("S2 E1")) }
+    }
+
     @Test
     @Config(sdk = [28], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
     fun `a viewer at episode 7 is two presses from it, one Down to the seasons and one to the card`() {
@@ -417,6 +437,19 @@ class SeriesEpisodeRowsRenderTest {
         seriesTvScrollHere(activity).let { assertTrue("Down from Play lands on the season: $it", it.startsWith("Season 1")) }
         press(activity, KeyEvent.KEYCODE_DPAD_DOWN)
         seriesTvScrollHere(activity).let { assertTrue("Down from the season lands on up next: $it", it.contains("Episode 7")) }
+    }
+
+    /** Waits for [season] to be the one shown: its tab is picked after a real-time delay that idling does not move on. */
+    private fun awaitShown(activity: ComponentActivity, season: String) {
+        val until = System.nanoTime() + 5_000_000_000L
+        while (nodes(activity).none { season in words(it) && it.config.getOrNull(SemanticsProperties.Selected) == true }) {
+            assertTrue("$season is shown", System.nanoTime() < until)
+            Thread.sleep(20)
+            idle()
+        }
+        // The season just shown is composed; lay it out and let what follows run.
+        layOut(activity.window.decorView)
+        idle()
     }
 
     /** The focused control's words, its box in the window with scrolling taken off, and the rows' scroll. */

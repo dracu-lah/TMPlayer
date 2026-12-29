@@ -142,7 +142,19 @@ class ScrubSourcesTest {
         PreviewStore.keep(key, 40_000, jpeg())
         val source = frames(durationMs = 0)
         assertEquals(40_000L, ask(source, 45_000)!!.atMs)
-        assertEquals(false, kotlinx.coroutines.runBlocking { source.build(45_000) })
+        // The answer is given from inside the request's job, so the job may not have ended yet, and
+        // build() says null while it runs.
+        val built = kotlinx.coroutines.runBlocking {
+            kotlinx.coroutines.withTimeout(5_000) {
+                var answer = source.build(45_000)
+                while (answer == null) {
+                    kotlinx.coroutines.delay(1)
+                    answer = source.build(45_000)
+                }
+                answer
+            }
+        }
+        assertEquals(false, built)
         assertEquals(setOf(40_000L), PreviewStore.slots(key))
     }
 
