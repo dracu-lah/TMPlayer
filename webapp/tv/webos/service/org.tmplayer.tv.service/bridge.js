@@ -19,6 +19,8 @@ var url = require('url')
 var crypto = require('crypto')
 
 var MAX_ANSWER = 2 * 1024 * 1024
+// The same list and results as public/sw.js.
+var MEDIA_TYPE = /^(?:(?:video|audio)\/[a-z0-9._-]+|application\/(?:mp4|ogg|x-matroska))$/i
 var DEFAULTS = {
     maxAnswer: MAX_ANSWER,
     readTimeout: 30000, // a read the page never answers
@@ -39,7 +41,8 @@ function same(a, b) {
 }
 
 function safeMime(m) {
-    return typeof m === 'string' && /^(video|audio)\/[\w.\-]+(;\s*codecs="[\w.,+\- ]{0,200}")?$/.test(m) ? m : 'video/mp4'
+    if (typeof m !== 'string' || !m) return 'video/mp4'
+    return MEDIA_TYPE.test(m) ? m : 'application/octet-stream'
 }
 
 function createBridge(options) {

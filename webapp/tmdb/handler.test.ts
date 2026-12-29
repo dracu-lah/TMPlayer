@@ -219,6 +219,13 @@ test('bad questions, other sites and other methods are turned away', async () =>
     assert.equal(m.calls.length, 0)
 })
 
+test('the image route passes on jpeg, png and webp only', async () => {
+    for (const [type, status] of [['image/jpeg', 200], ['image/png', 200], ['image/webp', 200], ['image/svg+xml', 503], ['text/html; charset=utf-8', 503], ['application/octet-stream', 503]] as const) {
+        const handle = createHandler(mock(() => new Response('x', { headers: { 'content-type': type } })).deps)
+        assert.equal((await get(handle, '/tmdb/img/w342/abcdefgh12.jpg')).status, status, type)
+    }
+})
+
 test('posters come through the image route at the sizes the page uses, and nothing else does', async () => {
     const m = mock((u) => (u.pathname === '/t/p/w342/abcdefgh12.jpg' ? new Response('jpeg', { headers: { 'content-type': 'image/jpeg' } }) : new Response('', { status: 404 })))
     const handle = createHandler(m.deps)

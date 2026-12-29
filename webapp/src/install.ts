@@ -2,6 +2,7 @@
 // browser's install prompt where there is one, the iPhone's Add to Home Screen steps where there is
 // not, and asking the browser to keep TMPlayer's data.
 import { createSignal } from 'solid-js'
+import { applyWaiting } from './applyWaiting'
 import { Workbox } from 'workbox-window'
 import { TV_BROWSER, tvNativeOff } from './player/tvnative'
 import { inAppBrowser, iosMajor } from './ui/inAppBrowser'
@@ -25,7 +26,7 @@ const [lastChecked, setLastChecked] = createSignal<number | null>(null)
 export { checking, lastChecked }
 
 let wb: Workbox | null = null
-let waiting = false
+let registration: ServiceWorkerRegistration | undefined
 
 /**
  * The TV build's worker: public/sw.js left as `dev` (no offline shell, it answers only /stream/),
@@ -42,15 +43,13 @@ export function registerStreamWorker() {
 export function registerWorker() {
     if (!('serviceWorker' in navigator)) return
     wb = new Workbox('/sw.js')
-    wb.addEventListener('waiting', () => {
-        waiting = true
-        setUpdateReady(true)
-    })
+    wb.addEventListener('waiting', () => setUpdateReady(true))
     // Another tab reloaded into the new version: this one still runs the old one.
     wb.addEventListener('controlling', (e) => e.isExternal && setUpdateReady(true))
     setChecking(true)
     wb.register().then(
-        () => {
+        (r) => {
+            registration = r
             setLastChecked(Date.now())
             setChecking(false)
         },
@@ -70,11 +69,9 @@ export function registerWorker() {
     checkKept().then(() => standalone && kept() === false && keepData())
 }
 
-/** Reloads into the new version: the waiting worker takes over first. */
+/** Reloads into the new version: a waiting worker takes over first. */
 export function applyUpdate() {
-    if (!wb || !waiting) return location.reload()
-    wb.addEventListener('controlling', () => location.reload())
-    wb.messageSkipWaiting()
+    applyWaiting(wb, registration, () => location.reload())
 }
 
 interface InstallPrompt extends Event {

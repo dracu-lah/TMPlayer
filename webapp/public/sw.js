@@ -13,6 +13,8 @@ const MEDIA_TYPE = /^(?:(?:video|audio)\/[a-z0-9._-]+|application\/(?:mp4|ogg|x-
 // Who a stream answers: a media element, or a script's fetch (no destination; old engines may send none).
 const STREAM_DESTINATIONS = ['', 'video', 'audio']
 const CACHE = `tmplayer-shell-${VERSION}`
+// One release takes over without waiting for Reload: the first to find no such cache writes its VERSION there.
+const TAKEOVER = 'tmplayer-takeover-1'
 
 // The web app this one replaced at the same address (web/, Kotlin and tdweb) left its own worker,
 // caches and storage. Its worker answers /stream/ another way, so this one takes over at once.
@@ -32,7 +34,9 @@ self.addEventListener('install', (event) => {
             // Built files have their content's hash in the name, so the copy the page has just fetched is taken from the
             // browser's cache instead of being downloaded again beside the Telegram worker; the rest is asked for anew.
             await cache.addAll((lean ? SHELL.filter((path) => path === '/') : SHELL).map((path) => new Request(path, { cache: path.startsWith('/assets/') ? 'default' : 'reload' })))
-            if (await oldAppWasHere()) await self.skipWaiting()
+            const takeover = !(await caches.has(TAKEOVER))
+            if (takeover) await (await caches.open(TAKEOVER)).put('/version', new Response(VERSION))
+            if (takeover || (await oldAppWasHere())) await self.skipWaiting()
         })(),
     )
 })
@@ -40,8 +44,12 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
     event.waitUntil(
         (async () => {
-            // Older versions' files go; the thumbnails' cache (src/store.ts) stays.
-            for (const name of await caches.keys()) if (name.startsWith('tmplayer-shell-') && name !== CACHE) await caches.delete(name)
+            // Older versions' files go; the thumbnails' cache (src/store.ts) stays. A release that took over
+            // keeps them, for the pages still open on the old version.
+            const took = await (await caches.open(TAKEOVER)).match('/version')
+            if (!took || (await took.text()) !== VERSION) {
+                for (const name of await caches.keys()) if (name.startsWith('tmplayer-shell-') && name !== CACHE) await caches.delete(name)
+            }
             if (await oldAppWasHere()) await clearOldApp().catch((e) => console.warn('[sw] old app', e))
             await self.clients.claim()
         })(),
@@ -81,7 +89,8 @@ self.addEventListener('fetch', (event) => {
  */
 async function fromCache(path, request) {
     const cache = await caches.open(CACHE)
-    const hit = await cache.match(path)
+    // A built file of an older version that is still kept will do: its name says what is in it.
+    const hit = (await cache.match(path)) || (path.startsWith('/assets/') ? await caches.match(path) : undefined)
     if (hit) return hit
     const response = await fetch(request)
     if (response.ok && path.startsWith('/assets/')) cache.put(path, response.clone()).catch(() => {})
