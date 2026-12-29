@@ -56,6 +56,7 @@ import com.tmplayer.data.EpisodeGuide
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.Series
 import com.tmplayer.data.SeriesShelf
+import com.tmplayer.online.askedByViewer
 import com.tmplayer.online.KnownMedia
 import com.tmplayer.online.MetaExtras
 import com.tmplayer.online.MetaInfo
@@ -145,7 +146,7 @@ fun SeasonsSection(
     var selected by remember(item.id) { mutableIntStateOf(start) }
     val online = OnlineMetadata.current
     val listed by produceState(meta?.let { online?.peekSeason(it, selected, numbering.split) }, meta, selected, numbering.split) {
-        value = if (meta == null || online == null) null else withContext(Dispatchers.IO) { online.season(meta, selected, numbering.split) }
+        value = if (meta == null || online == null) null else withContext(Dispatchers.IO) { askedByViewer { online.season(meta, selected, numbering.split) } }
     }
     val episodes = remember(selected, series, listed, listedSeasons, today, complete) {
         EpisodeGuide.episodes(selected, series, listed, today, listedSeasons.firstOrNull { it.number == selected }, numbering.next)

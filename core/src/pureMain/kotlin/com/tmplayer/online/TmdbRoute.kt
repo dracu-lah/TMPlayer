@@ -3,7 +3,19 @@ package com.tmplayer.online
 import com.tmplayer.platform.IOException
 import com.tmplayer.platform.LruMap
 import com.tmplayer.platform.monotonicMillis
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+
+/** Marks the calls of something the viewer opened (a search, a details page), see [askedByViewer]. */
+private object AskedByViewer : CoroutineContext.Element, CoroutineContext.Key<AskedByViewer> {
+    override val key: CoroutineContext.Key<*> get() = this
+}
+
+/** [block] asked by the viewer, not by a tile: after a pause its calls are not spaced out behind the tiles'. */
+suspend fun <T> askedByViewer(block: suspend () -> T): T = withContext(AskedByViewer) { block() }
 
 /**
  * TMPlayer's own way to TMDB (fix 6 of the network plan, 2026-12-07): some networks do not let
@@ -81,13 +93,26 @@ internal class TmdbRoute(
         if (!pictures) kept[url]?.takeIf { now() - it.at < KEPT_MS }?.let { return it.response }
         val key = pauseKey(host)
         stopWhilePaused(key)
-        if (health.paced(key)) {
+        // What the viewer opened goes ahead of the tiles; a running pause still holds it.
+        if (health.paced(key) && currentCoroutineContext()[AskedByViewer] == null) {
             (if (pictures) imagePace else apiPace).acquire()
             // Asked to wait again while this one stood in line.
             stopWhilePaused(key)
         }
         val headers = request.headers.filterKeys { it.equals("Accept", ignoreCase = true) || it.equals("User-Agent", ignoreCase = true) }
-        val response = inner.send(HttpRequest("GET", url, headers))
+        val routed = HttpRequest("GET", url, headers)
+        // The permit is taken after the pacing, so another source's picture never queues behind it;
+        // a refusal is noted before it is given back.
+        val gate = request.gate ?: return carry(routed, key, pictures)
+        return gate.withPermit {
+            stopWhilePaused(key)
+            carry(routed, key, pictures)
+        }
+    }
+
+    /** [routed] on the wire, and what its answer says about the route. */
+    private suspend fun carry(routed: HttpRequest, key: String, pictures: Boolean): HttpResponse {
+        val response = inner.send(routed)
         if (response.code == 429 || response.code == 503) {
             val waitMs = response.header("retry-after")?.trim()?.toLongOrNull()?.let { it * 1000 }?.coerceIn(MIN_PAUSE_MS, MAX_PAUSE_MS) ?: DEFAULT_PAUSE_MS
             if (health.pause(key, waitMs)) ProviderLog.routePaused(response.code, waitMs / 1000)
@@ -97,7 +122,7 @@ internal class TmdbRoute(
             if (health.pause(key, NOT_ROUTE_PAUSE_MS)) ProviderLog.routePaused(response.code, NOT_ROUTE_PAUSE_MS / 1000)
             throw NetworkFailure(NetworkFailure.Kind.Other, false, "not the route's answer")
         }
-        if (!pictures && response.code == 200) kept[url] = Kept(response, now())
+        if (!pictures && response.code == 200) kept[routed.url] = Kept(response, now())
         return response
     }
 

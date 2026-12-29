@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
+import com.tmplayer.online.askedByViewer
 import com.tmplayer.online.MetaImageSize
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -330,7 +331,7 @@ fun rememberSeasonEpisodes(
     if (!straight) {
         val listed by produceState(online.peekSeason(meta, season, split), meta, season, split) {
             // Asked again for each season: the value held from the last one is another season's list.
-            value = online.peekSeason(meta, season, split) ?: withContext(Dispatchers.IO) { online.season(meta, season, split) }
+            value = online.peekSeason(meta, season, split) ?: withContext(Dispatchers.IO) { askedByViewer { online.season(meta, season, split) } }
         }
         return listed
     }
@@ -339,7 +340,7 @@ fun rememberSeasonEpisodes(
         val seasons = EpisodeNumbering.seasonsFor(season, held, layout)
         val lists = HashMap<Int, List<MetaEpisode>>()
         for (n in seasons) {
-            val list = online.peekSeason(meta, n, split) ?: withContext(Dispatchers.IO) { online.season(meta, n, split) } ?: continue
+            val list = online.peekSeason(meta, n, split) ?: withContext(Dispatchers.IO) { askedByViewer { online.season(meta, n, split) } } ?: continue
             lists[n] = list
             // Each season's names show as soon as it is in, not after the last.
             value = EpisodeNumbering.rekey(season, held, layout, lists)

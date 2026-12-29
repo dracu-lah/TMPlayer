@@ -258,7 +258,7 @@ class SourceHealthTest {
         val store = MetadataStore(File(dir, "metadata.properties")).apply { update { it.copy(enabled = true) } }
         return OnlineMetadata(
             "build-key", store, MetadataCache(File(dir, "cache"), now = { clock }), "t", network,
-            now = { clock }, sleep = { clock += it }, language = { "en" },
+            now = { clock }, elapsed = { clock }, sleep = { clock += it }, language = { "en" },
         )
     }
 
