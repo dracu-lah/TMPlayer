@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tmplayer.online.MetaScore
 import com.tmplayer.online.ScoreSource
+import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.RatingColors
 import com.tmplayer.ui.theme.Space
 import com.tmplayer.ui.theme.Tone
@@ -72,11 +73,11 @@ private fun Label(
     brush: Brush? = null,
     scale: Float = LABEL_SCALE,
 ) {
-    val small = style.copy(fontSize = style.fontSize * scale, fontWeight = FontWeight.Bold, letterSpacing = 0.sp)
+    val small = style.copy(fontSize = style.fontSize * scale, fontWeight = FontWeight.Bold, letterSpacing = 0.sp) // size-ok: a mark's letters are not tracked
     val square = with(LocalDensity.current) { (style.fontSize * SQUARE_EM).toDp() }
     Text(
         text,
-        Modifier.background(fill, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp).widthIn(min = square - 8.dp),
+        Modifier.background(fill, RoundedCornerShape(Corner.ExtraSmall)).padding(horizontal = 4.dp).widthIn(min = square - 8.dp),
         style = if (brush != null) small.copy(brush = brush) else small.copy(color = ink),
         textAlign = TextAlign.Center,
         maxLines = 1,
