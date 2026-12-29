@@ -9,7 +9,6 @@ import com.tmplayer.platform.Logger
 import java.awt.Color
 import java.awt.EventQueue
 import java.awt.SplashScreen
-import javax.swing.RootPaneContainer
 
 /**
  * The opening: the splash with the logo (`-splash`, packaging/splash) stays up until the window has
@@ -19,9 +18,6 @@ import javax.swing.RootPaneContainer
  * after [LIMIT_MS] at the latest. `-Dtmplayer.firstPaint=off` leaves it all to Java.
  */
 object FirstPaint {
-
-    /** Graphite: the splash's ground and the loader's, in both themes. */
-    const val GRAPHITE = 0xFF3A3A46.toInt()
 
     private const val LIMIT_MS = 1_500
     private const val SPLASH_LIMIT_MS = 15_000L
@@ -75,12 +71,12 @@ object FirstPaint {
     }
 
     /**
-     * Called before [window] is first shown: the Graphite ground under it, the veil over it and the
+     * Called before [window] is first shown: the page's [argb] ground under it, the veil over it and the
      * timer. The caller shows the returned [Reveal] once a picture is on screen.
      */
-    fun cover(window: java.awt.Window, veil: Veil = platformVeil, limitMs: Int = LIMIT_MS): Reveal {
+    fun cover(window: java.awt.Window, argb: Int, veil: Veil = platformVeil, limitMs: Int = LIMIT_MS): Reveal {
         if (!enabled) return Reveal(null) {}.also { it.show() }
-        ground(window, GRAPHITE)
+        ground(window, argb)
         val lift = if (window.isShowing) null else runCatching { veil.drop(window) }.getOrNull()
         Logger.i(TAG, "covering the window: visible=${window.isShowing}, veiled=${lift != null}")
         val reveal = Reveal(lift, ::closeSplash)
@@ -88,20 +84,22 @@ object FirstPaint {
         return reveal
     }
 
-    /** The colour of whatever Swing shows before and between Compose's pictures. */
+    /** The colour of whatever shows before and between Compose's pictures, its canvas included. */
     fun ground(window: java.awt.Window, argb: Int) {
         val colour = Color(argb, false)
         val apply = {
             val _ = runCatching {
-                window.background = colour
-                (window as? RootPaneContainer)?.let {
-                    it.rootPane.background = colour
-                    it.contentPane.background = colour
-                }
+                paint(window, colour)
             }
             Unit
         }
         if (EventQueue.isDispatchThread()) apply() else EventQueue.invokeLater(apply)
+    }
+
+    /** Every component: an unpainted canvas is black and a Swing panel light gray by itself. */
+    private fun paint(component: java.awt.Component, colour: Color) {
+        component.background = colour
+        (component as? java.awt.Container)?.components?.forEach { paint(it, colour) }
     }
 
     private val platformVeil = Veil { window ->

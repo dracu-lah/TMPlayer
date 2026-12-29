@@ -919,7 +919,7 @@ tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask
 //   auto (default): Linux where xvfb-run is installed, Windows and macOS on CI; else skipped.
 //   require: CI's, the same but a missing or unused archive fails the build.
 //   on: on the display this shell names. off: never.
-// Adds about 45 s of build time, 144 MB unpacked and 33 MB to the AppImage (119 to 152 MB).
+// Adds about 45 s of build time, 75 MB unpacked and 17 MB to the AppImage (119 to 136 MB).
 val classArchiveMode: String = providers.gradleProperty("tmCds").getOrElse("auto")
 tasks.matching { it.name == "createReleaseDistributable" }.configureEach {
     val images = (this as org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask).destinationDir

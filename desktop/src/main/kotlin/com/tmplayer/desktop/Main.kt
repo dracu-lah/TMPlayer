@@ -61,10 +61,10 @@ import com.tmplayer.ui.components.AppLogo
 import com.tmplayer.ui.components.LocalStartArt
 import com.tmplayer.ui.components.RESTING
 import com.tmplayer.ui.components.StartArt
-import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import com.tmplayer.ui.theme.TmMaterialTheme
+import com.tmplayer.ui.theme.TmSchemes
 import com.tmplayer.desktop.ui.ProvideFocusVisibility
 import com.tmplayer.desktop.ui.idleCursor
 import com.tmplayer.desktop.ui.WindowDropKind
@@ -82,11 +82,11 @@ import kotlin.system.exitProcess
 
 private const val QUIT_GRACE_MS = 3_000L
 
-/** Past the start's loader (StartFill): the window's own ground may take the page's colour. */
+/** Past the start's loader (StartFill). */
 private const val LOADER_GONE_MS = 2_000L
 
-/** The loader goes on from the splash: its Graphite ground, and the logo's slider where it stood. */
-private val desktopStartArt = StartArt(ground = Color(FirstPaint.GRAPHITE), sliderFrom = RESTING)
+/** The loader goes on from the splash's slider, on the page's own ground so only the page fades in. */
+private val desktopStartArt = StartArt(sliderFrom = RESTING)
 
 /** How long a fullscreen change is given to land before the window asks for the keyboard again. */
 private const val FULLSCREEN_SETTLE_MS = 250L
@@ -332,6 +332,12 @@ fun main(args: Array<String>) {
         com.tmplayer.desktop.os.X11SideScroll.install()
         // The theme the window opens in, so a chosen light one is not drawn dark first.
         val firstTheme = runBlocking { withTimeoutOrNull(500) { settings.themeChoice.first() } } ?: ThemeChoice.Default
+        val firstPureBlack = runBlocking { withTimeoutOrNull(500) { settings.pureBlack.first() } } ?: false
+        val systemDark = com.tmplayer.desktop.os.SystemAppearance.dark.value
+        val firstGround = TmSchemes.of(
+            firstTheme.isDark(systemDark),
+            com.tmplayer.data.pureBlackGround(firstTheme, firstPureBlack, systemDark),
+        ).background.toArgb()
         FirstPaint.holdSplash()
         application(exitProcessOnExit = false) {
             val windowState = remember { WindowMemory.load() }
@@ -444,7 +450,7 @@ fun main(args: Array<String>) {
                 val sizeFactor = com.tmplayer.desktop.ui.DesktopSize.of(uiScale, hugeSize).factor
                 LaunchedEffect(sizeFactor, bigScreen) { window.minimumSize = minimumWindow(window, (if (bigScreen) 1f else sizeFactor) * com.tmplayer.desktop.os.LinuxScale.extraDensity) }
                 // Before the window is first shown: its ground, and out of sight until it has painted.
-                val reveal = remember(window) { FirstPaint.cover(window) }
+                val reveal = remember(window) { FirstPaint.cover(window, firstGround) }
                 LaunchedEffect(reveal) {
                     // The second frame: the first one is on the screen by then.
                     repeat(2) { withFrameNanos { } }
@@ -603,7 +609,6 @@ fun main(args: Array<String>) {
                 LaunchedEffect(Unit) {
                     val stay = ClassArchive.trainingMs ?: return@LaunchedEffect
                     delay(stay)
-                    ClassArchive.recordOurClasses()
                     quitNow()
                 }
                 // Fullscreen is the shell's to ask for and the window's to do. The window system is
@@ -665,14 +670,10 @@ fun main(args: Array<String>) {
                         com.tmplayer.desktop.player.OpenPrefs.hwdecFor(DesktopServices.prefs.now.softwareDecoding),
                     )
                 }
-                DesktopTheme(settings, firstTheme) {
+                DesktopTheme(settings, firstTheme, firstPureBlack) {
                     val colors = MaterialTheme.colorScheme
-                    // Once the loader has gone, the ground under the pictures is the page's: it shows
-                    // while the window is resized.
-                    LaunchedEffect(colors.background) {
-                        delay(LOADER_GONE_MS)
-                        FirstPaint.ground(window, colors.background.toArgb())
-                    }
+                    // The ground under the pictures is the page's: it shows while the window is resized.
+                    LaunchedEffect(colors.background) { FirstPaint.ground(window, colors.background.toArgb()) }
                     LaunchedEffect(colors.background, colors.onBackground) {
                         if (undecorated) return@LaunchedEffect
                         // The handle exists once the window is shown, which is just after the first frame.
@@ -807,12 +808,17 @@ private fun minimumWindow(window: java.awt.Window, factor: Float): java.awt.Dime
  * Drawn at the viewer's interface size.
  */
 @Composable
-fun DesktopTheme(settings: SettingsStore, first: ThemeChoice = ThemeChoice.Default, content: @Composable () -> Unit) {
+fun DesktopTheme(
+    settings: SettingsStore,
+    first: ThemeChoice = ThemeChoice.Default,
+    firstPureBlack: Boolean = false,
+    content: @Composable () -> Unit,
+) {
     val choice by settings.themeChoice.collectAsState(initial = first)
     val systemDark by com.tmplayer.desktop.os.SystemAppearance.dark.collectAsState()
     val dark = choice.isDark(systemDark)
     // The Pure black switch, wherever the window is dark, System on a dark desktop included.
-    val pureBlack by settings.pureBlack.collectAsState(initial = false)
+    val pureBlack by settings.pureBlack.collectAsState(initial = firstPureBlack)
     val black = com.tmplayer.data.pureBlackGround(choice, pureBlack, systemDark)
     // The interface size (CP59) for the whole window, the player's controls included; the video
     // fills whatever space it is given, so it is the same at every size.

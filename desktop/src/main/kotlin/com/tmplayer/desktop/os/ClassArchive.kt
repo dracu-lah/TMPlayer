@@ -1,7 +1,5 @@
 package com.tmplayer.desktop.os
 
-import com.tmplayer.desktop.ClassLinkCheck
-import com.tmplayer.platform.Logger
 import java.io.File
 
 /**
@@ -20,12 +18,6 @@ object ClassArchive {
     val trainingMs: Long? = System.getProperty("tmplayer.cdsTraining")?.toLongOrNull()?.coerceIn(1_000, 120_000)
 
     val training: Boolean get() = trainingMs != null
-
-    /** Loads and links every class of ours, so each one is in the archive, seen on the page or not. */
-    fun recordOurClasses() {
-        val result = runCatching { ClassLinkCheck.run() }.getOrNull()
-        Logger.i("ClassArchive", "training: ${result?.linked ?: 0} classes linked")
-    }
 
     /**
      * The JVM refuses an archive whose jars carry another time than it was made with, and the
