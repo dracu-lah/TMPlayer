@@ -585,4 +585,52 @@ class LibraryIndexTest {
         disk.load()
         assertEquals(20_000, LibraryIndex.query(LibraryQuery()).known)
     }
+
+    /** A chat list of a main list and an archive, [whole] once the archive has been read to its end. */
+    private class Lists(private val main: List<Long>, private val archive: List<Long>, private val whole: ChatLoad) : ChatListCalls {
+        override suspend fun loadChats(list: ChatListRef, limit: Int) = if (list == ChatListRef.Archive) whole else ChatLoad.AllLoaded
+        override suspend fun chatIds(list: ChatListRef, limit: Int) = if (list == ChatListRef.Archive) archive else main
+        override suspend fun summary(chatId: Long, myId: Long): ChatSummary? = null
+        override suspend fun myId() = 0L
+        override fun folders() = emptyList<Int>()
+    }
+
+    private suspend fun sweep(lists: Lists, gone: Set<Long>) = LibraryIndexDisk.sweepLeftChats(
+        held = { LibraryIndex.chatIds() },
+        listed = { ChatListLoad.everyListed(lists) },
+        gone = { it in gone },
+        left = { LibraryIndex.removeChat(it) },
+    )
+
+    @Test
+    fun `a half loaded chat list keeps the index`() = runBlocking {
+        LibraryIndex.note(listOf(video(1), video(2, chat = 2)))
+        for (half in listOf(ChatLoad.Loaded, ChatLoad.Failed("offline"))) {
+            sweep(Lists(listOf(1L), emptyList(), half), gone = setOf(1L, 2L))
+            assertEquals(setOf(1L, 2L), LibraryIndex.chatIds())
+        }
+    }
+
+    @Test
+    fun `complete lists take out a left chat, not one Telegram still has us in`() = runBlocking {
+        LibraryIndex.note(listOf(video(1), video(2, chat = 2), video(3, chat = 3), video(4, chat = 4)))
+        sweep(Lists(listOf(1L), listOf(4L), ChatLoad.AllLoaded), gone = setOf(2L, 4L))
+        assertEquals(setOf(1L, 3L, 4L), LibraryIndex.chatIds())
+    }
+
+    @Test
+    fun `the first part of a cut video is not offered as the video`() = runBlocking {
+        LibraryIndex.note(listOf(video(1, "Harbour.Lights.mkv.001"), video(2, "Harbour.Rain.mkv")))
+        assertEquals(listOf(2L), LibraryIndex.search(GlobalSearch.parse("harbour")).map { it.messageId })
+    }
+
+    @Test
+    fun `callers who arrive together read the file once`() = runBlocking {
+        LibraryIndex.note(many(5_000))
+        disk.save()
+        LibraryIndex.clear()
+        val before = disk.reads
+        kotlinx.coroutines.coroutineScope { repeat(4) { launch(Dispatchers.Default) { disk.load() } } }
+        assertEquals(1, disk.reads - before)
+    }
 }

@@ -31,7 +31,17 @@ data class ChatBrief(
 }
 
 /** Which kind of chat Telegram is asked to search: its own chat type filter, so a server side choice. */
-enum class SearchChatType { All, Channels, Groups, People }
+enum class SearchChatType {
+    All, Channels, Groups, People;
+
+    /** Whether a chat of [kind] is one of these. */
+    fun takes(kind: ChatKind): Boolean = when (this) {
+        All -> true
+        Channels -> kind == ChatKind.Channel
+        Groups -> kind == ChatKind.Group
+        People -> kind == ChatKind.Direct || kind == ChatKind.Saved
+    }
+}
 
 /**
  * The picture size a result must have a copy at. Read off each copy as the detail panel reads it

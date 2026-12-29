@@ -153,6 +153,12 @@ object LibraryIndex {
         if (dropped) removed.update { it + 1 }
     }
 
+    /** The chats videos are held of. */
+    internal fun chatIds(): Set<Long> = lock.locked {
+        drain()
+        entries.values.mapTo(HashSet()) { it.chatId }
+    }
+
     /** Genre bits by [LibraryEntry.id], learnt [at] epoch seconds. An id not held is skipped. */
     fun setGenres(bits: Map<String, Long>, at: Int) {
         if (!genres) return
@@ -265,7 +271,8 @@ object LibraryIndex {
                 if (entry.name.isEmpty() || entry.id in except || !KidsLock.allows(allowed, entry.chatId)) continue
                 var score = Fuzzy.score(entry.folded, prepared)
                 corrections[entry.id]?.title?.let { score = maxOf(score, Fuzzy.score(Fuzzy.fold(it), prepared)) }
-                if (score > 0) found.add(score to entry)
+                // The first part of a cut video is kept, not the set: alone it would not be the video.
+                if (score > 0 && !SplitPieces.neverPlaysAlone(entry.name)) found.add(score to entry)
             }
             // A lock or a switch that landed while reading: nothing, and the next letter asks again.
             if (!gatesRead(whose) || allowed != gateNow() || at != epoch()) return@withContext emptyList()

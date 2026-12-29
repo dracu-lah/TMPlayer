@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -29,6 +31,13 @@ private const val TAG = "LibraryIndex"
  */
 class LibraryIndexDisk(private val base: File) {
     private val lock = Any()
+
+    /** One reading of the file at a time: whoever waits finds it read. */
+    private val reading = Mutex()
+
+    /** How often a file has been read, for the tests. */
+    internal var reads = 0
+        private set
     private var written: Pair<File, LibraryFile>? = null
 
     /** Once per process, before [Accounts.storesRegistered]. */
@@ -61,6 +70,20 @@ class LibraryIndexDisk(private val base: File) {
         scope.launch {
             Td.sessions.collectLatest { session ->
                 if (session == null) return@collectLatest
+                // A chat left while the app was closed raises no update: looked for once a session.
+                launch {
+                    delay(SWEEP_AFTER_MS)
+                    if (Td.sessionFor(session.owner)?.client !== session.client) return@launch
+                    val repo = ChatRepository(session.client)
+                    runCatchingCancellable {
+                        sweepLeftChats(
+                            held = { load(); LibraryIndex.chatIds() },
+                            listed = repo::everyListedChat,
+                            gone = repo::hasLeft,
+                            left = { LibraryIndex.removeChat(it, session.owner) },
+                        )
+                    }.onFailure { Logger.w(TAG, "left chats were not looked for", it) }
+                }
                 followLeftChats(
                     dropped = session.client.chatPositionUpdates.mapNotNull { update ->
                         update.chatId.takeIf { isChatList(update.position.list) && update.position.order == 0L }
@@ -85,11 +108,17 @@ class LibraryIndexDisk(private val base: File) {
     /** Reads the open profile's file into the index, once; a file that does not read is deleted. */
     suspend fun load() {
         if (LibraryIndex.isRead()) return
+        reading.withLock { read() }
+    }
+
+    private suspend fun read() {
+        if (LibraryIndex.isRead()) return
         withContext(Dispatchers.IO) {
             val (owner, at) = LibraryIndex.turn()
             val file = Accounts.scopedFile(base, owner)
             val kept = runCatching {
                 if (!file.isFile) return@runCatching null
+                reads++
                 val decoded = if (file.length() > MAX_BYTES) null else file.bufferedReader().useLines(LibraryCodec::decode)
                 if (decoded == null) {
                     Logger.w(TAG, "the video index could not be read; starting again")
@@ -146,6 +175,26 @@ class LibraryIndexDisk(private val base: File) {
 
         /** 20,000 videos with the longest names in any script take under this; anything bigger is not ours. */
         private const val MAX_BYTES = 24L * 1024 * 1024
+
+        /** Long enough after a session starts for the app's own reading of the chat list. */
+        private const val SWEEP_AFTER_MS = 60_000L
+
+        /**
+         * Calls [left] for each chat videos are [held] of that is not [listed] and that Telegram,
+         * asked about it alone, says is [gone]. [listed] null (the lists are not completely read):
+         * nothing is taken out.
+         */
+        suspend fun sweepLeftChats(
+            held: suspend () -> Set<Long>,
+            listed: suspend () -> Set<Long>?,
+            gone: suspend (Long) -> Boolean,
+            left: (Long) -> Unit,
+        ) {
+            val chats = held()
+            if (chats.isEmpty()) return
+            val all = listed() ?: return
+            for (chatId in chats) if (chatId !in all && gone(chatId)) left(chatId)
+        }
 
         /** Long enough for a chat moved between the main list and the archive to be in the other. */
         private const val LEFT_SETTLE_MS = 2_000L
