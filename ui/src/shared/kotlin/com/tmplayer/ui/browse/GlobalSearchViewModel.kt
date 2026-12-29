@@ -1446,7 +1446,7 @@ class GlobalSearchViewModel(
 
     /** Takes a video whose message is gone off the list and out of the kept index. */
     private fun drop(item: MediaItem) {
-        quietlyForget(item)
+        forgetKept(item)
         localNow = localNow.filterNot { it.id == item.id }
         _state.update { s ->
             fun without(cards: List<ResultGroup>) = cards.mapNotNull { g ->
@@ -1455,10 +1455,6 @@ class GlobalSearchViewModel(
             }
             s.copy(groups = without(s.groups), titleExtra = without(s.titleExtra))
         }
-    }
-
-    private fun quietlyForget(item: MediaItem) {
-        val _ = runCatching { forgetKept(item) }
     }
 
     private fun start(text: String, settle: Long, force: Boolean = false) {
