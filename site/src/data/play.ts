@@ -1,8 +1,11 @@
 // The Google Play listing (org.tmplayer), a separate app from the GitHub APK (com.tmplayer).
-// PLAY_LIVE is the one switch: set it to true once Google has approved the app, and the home band,
-// the hero's choice, the popup, the download page's card, the FAQ entry and the JSON-LD link all
-// appear. Until then a build shows none of it. TM_PLAY=1 turns it on for a local build.
-export const PLAY_LIVE = false;
+// The one switch is "playListed": true in public/latest.json, the same one the GitHub app reads:
+// add it once the listing is public, and the home band, the hero's choice, the popup, the download
+// page's card, the FAQ entry and the JSON-LD link all appear with the next deploy. Until then a
+// build shows none of it. TM_PLAY=1 turns it on for a local build.
+import latest from '../../public/latest.json';
+
+export const PLAY_LIVE = (latest as Record<string, unknown>).playListed === true;
 export const PLAY_ON = PLAY_LIVE || process.env.TM_PLAY === '1';
 export const PLAY_URL = 'https://play.google.com/store/apps/details?id=org.tmplayer';
 

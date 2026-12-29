@@ -1,0 +1,75 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>TMPlayer on Google Play: ad pictures</title>
+<!-- One source for every size: ad.html?f=<name>, rendered by render.js. The words are in TEXT.
+     Logo: site/public/favicon.svg, unchanged. Badge: Google's own file, unchanged, its padding
+     being the clear space. Background: bg.jpg (made with the Gemini image API, no text or marks). -->
+<style>
+  @font-face { font-family: "GS"; src: url("../../../public/fonts/google-sans-flex-latin.woff2"); font-weight: 400 700; }
+  html, body { margin: 0; overflow: hidden; }
+  body { position: relative; font-family: "GS", sans-serif; color: #f4f6f7; background: #17181d; }
+  .bg { position: absolute; inset: 0; background: url("bg.jpg") 72% center / cover; }
+  .shade { position: absolute; inset: 0; }
+  .wide .shade, .banner .shade { background: linear-gradient(95deg, rgba(14,15,19,.8) 40%, rgba(14,15,19,.15)); }
+  .tall .shade { background: linear-gradient(rgba(14,15,19,.72) 45%, rgba(14,15,19,.2)); }
+  .words, .phones { position: absolute; }
+  .words { display: flex; flex-direction: column; justify-content: center; font-size: var(--u); }
+  .tall .words { align-items: center; text-align: center; }
+  .brand { display: flex; align-items: center; gap: .6em; font-size: 1.5em; font-weight: 700; }
+  .brand img { width: 2.1em; height: 2.1em; border-radius: 22%; box-shadow: 0 .3em 1em rgba(0,0,0,.45); }
+  h1 { margin: .4em 0 .2em; font-size: 3.2em; line-height: 1.08; letter-spacing: -.01em; text-wrap: balance; }
+  p { margin: 0; line-height: 1.35; }
+  .line { font-size: 1.35em; color: #dde2e5; text-wrap: balance; }
+  .badge { width: 13em; margin: .5em 0 .2em -.85em; }
+  .tall .badge { margin-left: 0; width: 16em; }
+  .fine { font-size: .78em; color: #c3cacf; }
+  .phones img { position: absolute; height: auto; border: .55vmin solid #0b0c0f; border-radius: 9% / 4.2%; box-shadow: 0 2.5vmin 6vmin rgba(0,0,0,.55); }
+  .phones img:first-child { left: 0; top: 0; width: 48%; }
+  .phones img:last-child { right: 0; top: 9%; width: 48%; }
+</style>
+<div class="bg"></div><div class="shade"></div>
+<div class="phones">
+  <img src="../../../public/screenshots/phone-chats.webp" alt="">
+  <img src="../../../public/screenshots/phone-grid.webp" alt="">
+</div>
+<main class="words">
+  <div class="brand"><img src="../../../public/favicon.svg" alt=""><span data-t="name"></span></div>
+  <h1 data-t="title"></h1>
+  <p class="line" data-t="line"></p>
+  <img class="badge" src="../../../public/badges/google-play/en.png" alt="Get it on Google Play">
+  <p class="fine" data-t="legal"></p>
+  <p class="fine" data-t="mark"></p>
+</main>
+<script>
+  const TEXT = {
+    name: 'TMPlayer',
+    title: 'Now on Google Play',
+    line: 'The videos in your own Telegram chats.',
+    legal: 'Unofficial, not made by Telegram. tmplayer.org/legal',
+    mark: 'Google Play and the Google Play logo are trademarks of Google LLC.',
+  };
+  // size; kind; words box [x, y, w, h] inside each site's safe area; phones [x, y, w]; u = base type px
+  const F = {
+    'post-1080x1350':     [1080, 1350, 'tall', [80, 70, 920, 700], [200, 830, 680], 30],
+    'story-1080x1920':    [1080, 1920, 'tall', [80, 260, 920, 720], [170, 1040, 740], 31],
+    'square-1080x1080':   [1080, 1080, 'tall', [80, 40, 920, 640], [230, 710, 620], 27],
+    'wide-1200x630':      [1200, 630, 'wide', [70, 40, 640, 550], [760, 70, 380], 23],
+    'landscape-1600x900': [1600, 900, 'wide', [100, 60, 850, 780], [1010, 100, 500], 32],
+    'banner-bluesky-3000x1000':  [3000, 1000, 'banner', [780, 90, 1300, 820], [2220, 100, 600], 36],
+    'banner-facebook-1640x624':  [1640, 624, 'banner', [300, 40, 700, 544], [1020, 70, 340], 22.5],
+    'banner-mastodon-1500x500':  [1500, 500, 'banner', [420, 35, 640, 430], [1120, 55, 300], 18.5],
+    'banner-x-1500x500':         [1500, 500, 'banner', [420, 60, 640, 380], [1120, 55, 300], 16.5],
+    'banner-youtube-2560x1440':  [2560, 1440, 'banner', [520, 510, 1040, 420], [1620, 500, 420], 22],
+  };
+  const name = new URLSearchParams(location.search).get('f') || 'square-1080x1080';
+  const [w, h, kind, box, ph, u] = F[name];
+  document.body.style.width = w + 'px';
+  document.body.style.height = h + 'px';
+  document.body.className = kind;
+  document.body.style.setProperty('--u', u + 'px');
+  const words = document.querySelector('.words'), phones = document.querySelector('.phones');
+  Object.assign(words.style, { left: box[0] + 'px', top: box[1] + 'px', width: box[2] + 'px', height: box[3] + 'px' });
+  Object.assign(phones.style, { left: ph[0] + 'px', top: ph[1] + 'px', width: ph[2] + 'px', height: (h - ph[1]) + 'px' });
+  for (const el of document.querySelectorAll('[data-t]')) el.textContent = TEXT[el.dataset.t];
+  window.FORMATS = Object.entries(F).map(([n, v]) => [n, v[0], v[1]]);
+</script>
