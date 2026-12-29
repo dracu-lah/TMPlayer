@@ -4,6 +4,7 @@ import com.tmplayer.online.MetaMatch
 import com.tmplayer.platform.putIfMissing
 import com.tmplayer.platform.sortedByKey
 import com.tmplayer.i18n.L
+import kotlin.math.abs
 
 /**
  * One episode of a series, with the numbers [MediaName] read off its name or its caption.
@@ -39,8 +40,12 @@ data class SeriesEpisode(
     val partLetter: String
         get() = if (part > 0) ('a' + (part - 1)).toString() else ""
 
-    /** The same episode, whichever copy each of the two stands for. */
-    fun sameAs(other: SeriesEpisode): Boolean = season == other.season && episode == other.episode && part == other.part
+    /**
+     * The same episode, whichever copy each of the two stands for. Two runs of a show that names no
+     * season hold one number each, so the two rows must share a file too.
+     */
+    fun sameAs(other: SeriesEpisode): Boolean = season == other.season && episode == other.episode && part == other.part &&
+        copies.any { copy -> other.copies.any { it.id == copy.id } }
 }
 
 /** One season's episodes, in watching order. */
@@ -392,7 +397,7 @@ object SeriesShelf {
         val number = name.episode
         if (name.extra != null || number == null || name.titleKey.isEmpty()) return null
         val file = Found(item, name.titleKey, name, number, emptyList())
-        return series(name.titleKey, listOf(file), emptyList(), separate = { false }, SameVideo.statedLength)
+        return series(name.titleKey, listOf(file), emptyList(), emptyMap(), SameVideo.statedLength)
     }
 
     /**
@@ -482,7 +487,7 @@ object SeriesShelf {
         val packsOf = packsOf(items, names, trusted, corrections, showKeys, alias)
         val shows = placedUnder.filterNotNull()
             .groupBy { it.key }
-            .mapValues { (key, files) -> series(key, files, packsOf[key].orEmpty(), separate = { corrections[it.id]?.separate == true }, durationOf) }
+            .mapValues { (key, files) -> series(key, files, packsOf[key].orEmpty(), corrections, durationOf) }
         val showOf = Array(items.size) { placedUnder[it]?.key }
         for ((key, packs) in packsOf) for (pack in packs) showOf[pack.index] = key
 
@@ -886,7 +891,7 @@ object SeriesShelf {
         key: String,
         files: List<Found>,
         packFiles: List<PackFound>,
-        separate: (MediaItem) -> Boolean,
+        corrections: Map<String, VideoCorrection>,
         durationOf: (MediaItem) -> Int,
     ): Series {
         // A release with no season (the fansub form, a bare "Ep 04") is season one, unless every
@@ -895,14 +900,17 @@ object SeriesShelf {
         val named = files.mapNotNull { it.name.season }.filter { it > 0 }.distinct()
         val titleSeason = titleSeasonOf(files, packFiles)
         val defaultSeason = named.singleOrNull() ?: titleSeason ?: 1
+        val runs = runsOf(files.filter { it.name.season == null }, corrections, durationOf)
         val episodes = files
             // A split episode's halves ("E06a", "E06b") are rows of their own: they are not copies.
-            .groupBy { Triple(it.name.season ?: defaultSeason, it.episode, it.name.episodePart ?: 0) }
-            .flatMap { (number, copies) ->
+            // Neither are two runs of a show that names no season ([runsOf]).
+            .groupBy { Triple(it.name.season ?: defaultSeason, it.episode, it.name.episodePart ?: 0) to (runs[it.item.id] ?: 0) }
+            .flatMap { (group, copies) ->
+                val (number, run) = group
                 // Copies of one episode (720p and 1080p) under one row, the newer first; a copy
                 // whose length says it is something else, or that the viewer set apart, a row of
                 // its own under the same number.
-                val (apart, rest) = copies.partition { separate(it.item) }
+                val (apart, rest) = copies.partition { corrections[it.item.id]?.separate == true }
                 val rows = SameVideo.videosOf(rest.map { it.item to it.name }, dated = true, durationOf).map { it.members } +
                     apart.map { listOf(it.item) }
                 val kept = rows.filter { it.isNotEmpty() }
@@ -911,14 +919,17 @@ object SeriesShelf {
                     // "S01E05 Part 1" and "Part 2" are rows of their own (HX99), in their order, the
                     // way "E05a" and "E05b" are. A lone file keeps its plain number.
                     val part = number.third.takeIf { it != 0 || kept.size < 2 } ?: (SameVideo.partMark(sorted.first()) ?: 0)
-                    SeriesEpisode(sorted.first(), number.first, number.second, sorted, part = part)
+                    run to SeriesEpisode(sorted.first(), number.first, number.second, sorted, part = part)
                 }
             }
+            // One run after the other, so the player goes on from the end of one to the start of the next.
+            .sortedWith(compareBy({ it.first }, { it.second.episode }, { it.second.part }))
+            .map { it.second }
             .let { rows -> withMultiEpisodeFiles(rows, files, defaultSeason) }
         val seasons = episodes
             .groupBy { it.season }
             .sortedByKey()
-            .map { (number, list) -> SeriesSeason(number, list.sortedWith(compareBy({ it.episode }, { it.part }))) }
+            .map { (number, list) -> SeriesSeason(number, list) }
             // Specials (season 0) come last, so a show opens on its first season and "up next" is never a special.
             .let { all -> all.filter { it.number != 0 } + all.filter { it.number == 0 } }
         // "harbour_notes_720p" is the same show as "Harbour.Notes", but the second is how to write it.
@@ -935,6 +946,106 @@ object SeriesShelf {
         return Series(key = key, title = title, seasons = seasons, packs = packs, titleSeason = titleSeason)
     }
 
+
+    /** Files that number one run of a show's episodes, by episode and half. */
+    private class Run(val topicId: Int) {
+        val byNumber = LinkedHashMap<Pair<Int, Int>, MutableList<MediaItem>>()
+        fun add(number: Pair<Int, Int>, item: MediaItem) {
+            byNumber.getOrPut(number) { ArrayList() } += item
+        }
+    }
+
+    /**
+     * Which run each of [files], none of which names a season, belongs to (the file's id to the
+     * run, 0 first). A channel posts season after season as "Cap 01" to "Cap 12", the season said
+     * only by the forum topic or by where the posts stand, and those are not copies of one another.
+     *
+     * A run ends where the topic does, or where the numbers start again in posting order. Such a run
+     * is one of its own only if it shares numbers with an earlier one (one across topics, [MIN_RUN]
+     * within one, so a single episode posted again stays a copy) and most of those files do not look
+     * like copies ([looksCopy]). A 720p and a 1080p run, or a season posted twice, stay one.
+     */
+    private fun runsOf(
+        files: List<Found>,
+        corrections: Map<String, VideoCorrection>,
+        durationOf: (MediaItem) -> Int,
+    ): Map<String, Int> {
+        val posted = ArrayList<Run>()
+        val inOrder = files.sortedWith(compareBy<Found> { it.item.date }.thenBy { it.item.chatId }.thenBy { it.item.messageId })
+        for ((topic, ofTopic) in inOrder.groupBy { it.item.topicId }) {
+            var run = Run(topic).also { posted += it }
+            var last: Pair<Int, Int>? = null
+            for (file in ofTopic) {
+                val number = file.episode to (file.name.episodePart ?: 0)
+                // The same number twice in a row is two qualities side by side, not a new run.
+                if (number != last && number in run.byNumber) run = Run(topic).also { posted += it }
+                run.add(number, file.item)
+                last = number
+            }
+        }
+        if (posted.size < 2) return emptyMap()
+        val kept = ArrayList<Run>()
+        val out = HashMap<String, Int>()
+        for (run in posted) {
+            var apart = false
+            var at = kept.indexOfFirst { earlier ->
+                val shared = run.byNumber.keys.filter { it in earlier.byNumber }
+                val copies = shared.count { number ->
+                    run.byNumber.getValue(number).any { looksCopy(it, earlier.byNumber.getValue(number), corrections, durationOf) }
+                }
+                if (shared.size >= if (run.topicId != earlier.topicId) 1 else MIN_RUN) apart = true
+                shared.isNotEmpty() && copies * 2 > shared.size
+            }
+            if (at < 0 && (apart || kept.isEmpty())) {
+                at = kept.size
+                kept += Run(run.topicId)
+            } else if (at < 0) {
+                at = kept.lastIndex
+            }
+            run.byNumber.forEach { (number, items) ->
+                items.forEach {
+                    kept[at].add(number, it)
+                    out[it.id] = at
+                }
+            }
+        }
+        // Files the viewer joined by hand stay together, in the earliest of their runs.
+        files.mapNotNull { file -> corrections[file.item.id]?.same?.let { it to file.item.id } }
+            .groupBy({ it.first }, { it.second })
+            .values.forEach { ids ->
+                val first = ids.minOf { out[it] ?: 0 }
+                ids.forEach { out[it] = first }
+            }
+        return out
+    }
+
+    /**
+     * Whether [item] is another copy of the episode [held] has under its number: the same file, size
+     * or length, or one whose name or picture height differs from all of them (a quality, a
+     * language, a release). The same name at another size is another season's episode.
+     */
+    private fun looksCopy(
+        item: MediaItem,
+        held: List<MediaItem>,
+        corrections: Map<String, VideoCorrection>,
+        durationOf: (MediaItem) -> Int,
+    ): Boolean {
+        val length = durationOf(item)
+        val joined = corrections[item.id]?.same
+        val same = held.any { other ->
+            (item.fileId != 0 && item.fileId == other.fileId) ||
+                (item.sizeBytes > 0 && item.sizeBytes == other.sizeBytes) ||
+                (length > 0 && durationOf(other).let { it > 0 && abs(it - length) <= SameVideo.SAME_UPLOAD_SEC }) ||
+                (joined != null && corrections[other.id]?.same == joined)
+        }
+        return same || held.all { other ->
+            !item.nameForParsing.equals(other.nameForParsing, ignoreCase = true) ||
+                (item.height > 0 && other.height > 0 && item.height != other.height)
+        }
+    }
+
+    /** Numbers two runs of one topic must share before they are two seasons. */
+    private const val MIN_RUN = 3
 
     /**
      * The season the show's one title names on its online match, asked for its newest file. Silent

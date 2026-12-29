@@ -7,6 +7,12 @@ import kotlin.math.abs
  * Which files of a listing are one video: the one place that decides it, for the chat's grid
  * ([SeriesShelf]), the copy picker, progress kept per video and search.
  *
+ * A caption is weaker still. Two files with no name of their own (none, or "video.mp4") read as
+ * whatever their captions say, and a chat often puts one caption under different videos, so they are
+ * one video only at the same size, or at the same length to within [SAME_UPLOAD_SEC] with a
+ * different picture height (one video in two qualities). A year or an episode code in the shared
+ * caption does not lower that bar.
+ *
  * A file name is a guess, so a name alone never makes two files one video. Something has to back
  * it up:
  * - **The same file.** One Telegram file forwarded into two posts ([MediaItem.fileId]), or the
@@ -27,6 +33,9 @@ object SameVideo {
 
     /** Two copies whose lengths are further apart than this are two videos: three minutes. */
     const val SAME_LENGTH_SEC = 180
+
+    /** Lengths this close are one video encoded twice: two seconds. */
+    const val SAME_UPLOAD_SEC = 2
 
     /** Under ten minutes is a clip, a trailer or a sample, and never one video with a feature. */
     const val SHORT_SEC = 600
@@ -280,6 +289,7 @@ object SameVideo {
         }
         val x = a.durationSec
         val y = b.durationSec
+        if (a.members.none(::namedByFile) && b.members.none(::namedByFile)) return sameNameless(a, b)
         if (x > 0 && y > 0) {
             if ((x < SHORT_SEC) != (y < SHORT_SEC)) return false
             return abs(x - y) <= SAME_LENGTH_SEC
@@ -297,5 +307,12 @@ object SameVideo {
         val small = minOf(a.sizeBytes, b.sizeBytes)
         val large = maxOf(a.sizeBytes, b.sizeBytes)
         return !(small in 1 until TINY_BYTES && large >= small * 10)
+    }
+
+    /** [sameVideo] where only captions name the two: what the files themselves say has to agree. */
+    private fun sameNameless(a: Candidate, b: Candidate): Boolean {
+        if (a.sizeBytes > 0 && a.sizeBytes == b.sizeBytes) return true
+        if (a.durationSec <= 0 || b.durationSec <= 0 || abs(a.durationSec - b.durationSec) > SAME_UPLOAD_SEC) return false
+        return a.lead.height > 0 && b.lead.height > 0 && a.lead.height != b.lead.height
     }
 }
