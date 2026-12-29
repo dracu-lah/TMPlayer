@@ -237,11 +237,19 @@ object Fuzzy {
         return ranked(items) { if (prepared.words.isEmpty()) 1 else score(fold(key(it)), prepared) }
     }
 
-    /** [rank] of videos by [MediaItem.searchText], each folded once for all the words ever typed. */
+    /**
+     * [rank] of videos by [MediaItem.searchText], each folded once for all the words ever typed,
+     * or by the title the viewer gave one, whichever answers better.
+     */
     internal fun rankVideos(items: List<MediaItem>, query: String): List<MediaItem> {
         if (query.isBlank()) return items
         val prepared = prepare(query)
-        return ranked(items) { if (prepared.words.isEmpty()) 1 else score(it.searchFolded, prepared) }
+        val corrections = VideoCorrections.current
+        return ranked(items) { item ->
+            if (prepared.words.isEmpty()) return@ranked 1
+            val own = corrections[item.id]?.title?.let { score(fold(it), prepared) } ?: 0
+            maxOf(own, score(item.searchFolded, prepared))
+        }
     }
 
     private inline fun <T> ranked(items: List<T>, score: (T) -> Int): List<T> = items

@@ -121,8 +121,15 @@ object ChatSearch {
      */
     fun matches(text: String, raw: String): Boolean = Fuzzy.starts(Fuzzy.fold(text), Fuzzy.Prepared(raw))
 
-    /** [matches] over everything a search inside a chat is matched against ([MediaItem.searchText]). */
-    fun matches(item: MediaItem, raw: String): Boolean = Fuzzy.starts(item.searchFolded, Fuzzy.prepare(raw))
+    /**
+     * [matches] over everything a search inside a chat is matched against ([MediaItem.searchText]),
+     * and the title the viewer gave the video.
+     */
+    fun matches(item: MediaItem, raw: String): Boolean = starts(item, Fuzzy.prepare(raw))
+
+    private fun starts(item: MediaItem, prepared: Fuzzy.Prepared): Boolean =
+        Fuzzy.starts(item.searchFolded, prepared) ||
+            VideoCorrections.current[item.id]?.title?.let { Fuzzy.starts(Fuzzy.fold(it), prepared) } == true
 
     /**
      * The videos of [chatId] (and [topicId], 0 for all), and of [older], the group it was upgraded
@@ -135,7 +142,7 @@ object ChatSearch {
         val mine = known.asSequence()
             .filter { (it.chatId == chatId || (older != 0L && it.chatId == older)) && (topicId == 0 || it.topicId == topicId) }
             .distinctBy { it.id }
-            .filter { Fuzzy.starts(it.searchFolded, prepared) }
+            .filter { starts(it, prepared) }
             .toList()
         return rank(mine, raw)
     }
