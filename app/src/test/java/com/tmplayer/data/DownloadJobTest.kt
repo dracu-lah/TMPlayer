@@ -49,9 +49,21 @@ class DownloadJobTest {
     private val scheduler get() = context.getSystemService(JobScheduler::class.java)
     private fun pending(): JobInfo? = scheduler.getPendingJob(DownloadJob.JOB_ID)
 
+    /** Destroyed after each test: a service left running goes on acting on the next one's row 7. */
+    private val services = mutableListOf<org.robolectric.android.controller.ServiceController<DownloadService>>()
+
     private fun started(): DownloadService {
-        val service = Robolectric.buildService(DownloadService::class.java).create().get()
+        val controller = Robolectric.buildService(DownloadService::class.java).create().also { services += it }
+        val service = controller.get()
         service.onStartCommand(request.intent(context, DownloadService.ACTION_DOWNLOAD), 0, 1)
+        // Nothing starts until the line and the Wi-Fi only setting are read, off this thread.
+        val fetches = ReflectionHelpers.getField<Map<Int, Job>>(service, "running")
+        var waits = 0
+        while (7 !in fetches.keys && waits++ < 250) {
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
+        assertTrue("rows ${OfflineDownloads.ordered.map { it.stage }}", 7 in fetches.keys)
         return service
     }
 
@@ -65,6 +77,8 @@ class DownloadJobTest {
 
     @After
     fun clear() {
+        services.forEach { it.destroy() }
+        services.clear()
         OfflineDownloads.active.value.keys.forEach(OfflineDownloads::forget)
         DownloadJob.active = false
         DownloadJob.stopped = null
