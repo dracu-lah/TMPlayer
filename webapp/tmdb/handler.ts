@@ -60,7 +60,8 @@
 //        the apps use pass (RAW_PATHS, RAW_PARAMS); the server's key is added here and nothing of the
 //        client's request but those parameters goes on to TMDB (no headers, no cookies, no address).
 //        Answers are kept at the edge (RAW_TTL, within TMDB's six months). Each client address has an
-//        allowance (RouteLimit, per isolate); above it a quiet 429 with Retry-After. Every answer of
+//        allowance (RouteLimit, per isolate) for calls no cache answers, and a far larger one for all
+//        calls (APP_ASKS_LIMIT); above either a quiet 429 with Retry-After. Every answer of
 //        the route and of the picture route carries X-TMPlayer-Route: 1, so the apps can tell it from
 //        a page something else put in the way.
 //   GET /tmdb/tvmaze/<path>, POST /tmdb/anilist
@@ -284,7 +285,12 @@ export class RouteLimit {
 }
 
 /** A blocked viewer opening Home is some 40 to 200 calls (the network plan, 2026-12-07). */
-export const RAW_LIMIT = { capacity: 200, perSecond: 1 }
+export const RAW_LIMIT = { capacity: 200, perSecond: 4 }
+/**
+ * Every call of the apps' raw and picture routes per client address, kept answers
+ * included: those use up no other allowance, so this is what holds back a flood of them.
+ */
+export const APP_ASKS_LIMIT = { capacity: 2000, perSecond: 20 }
 export const IMAGE_LIMIT = { capacity: 400, perSecond: 4 }
 /** The apps' TVmaze and AniList calls (metaproxy.ts): a Home full of new shows is about 100. */
 export const META_LIMIT = { capacity: 200, perSecond: 2 }
@@ -356,6 +362,7 @@ export function createHandler(deps: Deps) {
     const omdb = createOmdb({ fetch: deps.fetch, cache: deps.cache, now, later: deps.later })
     const fanartLimit = new RouteLimit(META_LIMIT.capacity, META_LIMIT.perSecond)
     const fanart = createFanart({ fetch: deps.fetch, cache: deps.cache, now, sleep, later: deps.later, mark: ROUTE_HEADER })
+    const appAsksLimit = new RouteLimit(APP_ASKS_LIMIT.capacity, APP_ASKS_LIMIT.perSecond)
     const metaLimit = new RouteLimit(META_LIMIT.capacity, META_LIMIT.perSecond)
     const meta = createMetaProxy({
         fetch: deps.fetch,
@@ -1859,11 +1866,13 @@ export function createHandler(deps: Deps) {
         if (!SIZES.has(size) || (rest[0] === 'al' || rest[0] === 'wm' || rest[0] === 'fa' ? !externalAddress : !FILE.test(file))) {
             return new Response('Not found', { status: 404 })
         }
-        const wait = imageLimit.take(clientOf(request), now())
-        if (wait > 0) return tooMany(wait)
+        const flooded = held(appAsksLimit, request)
+        if (flooded) return flooded
         const cacheKey = new Request(`${url.origin}/tmdb/img/${size}${file}`)
         const kept = await deps.cache?.match(cacheKey).catch(() => undefined)
         if (kept) return kept
+        const over = held(imageLimit, request)
+        if (over) return over
         let upstream: Response
         try {
             const target = externalAddress ?? `${IMAGES}/${size}${file}`
@@ -1915,8 +1924,8 @@ export function createHandler(deps: Deps) {
         if (path.startsWith('find/') && params.get('external_source') !== (path.startsWith('find/tt') ? 'imdb_id' : 'tvdb_id')) {
             return new Response('Bad request', { status: 400 })
         }
-        const wait = rawLimit.take(clientOf(request), now())
-        if (wait > 0) return tooMany(wait)
+        const flooded = held(appAsksLimit, request)
+        if (flooded) return flooded
         const cacheKey = new Request(`${url.origin}/tmdb/raw/3/${path}?v=1&${params}`)
         const kept = await deps.cache?.match(cacheKey).catch(() => undefined)
         if (kept) return kept
@@ -1924,6 +1933,8 @@ export function createHandler(deps: Deps) {
         if (!key) return routeJson({ error: 'no key' }, 503, { 'Retry-After': '300' })
         if (now() < pausedUntil) return routeJson({ error: 'throttled' }, 429, { 'Retry-After': String(Math.max(1, Math.ceil((pausedUntil - now()) / 1000))) })
         if (refusedAt && now() - refusedAt < REFUSED_RETRY) return routeJson({ error: 'unavailable' }, 503, { 'Retry-After': '3600' })
+        const over = held(rawLimit, request)
+        if (over) return over
         const bearer = key.length > 40
         const query = params.toString()
         const address = `${API}/${path}?${query}${bearer ? '' : `${query ? '&' : ''}api_key=${encodeURIComponent(key)}`}`

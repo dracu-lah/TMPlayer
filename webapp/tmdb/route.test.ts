@@ -4,7 +4,7 @@
 // allowance, and garbage (path tricks, unknown paths, huge queries, bad methods) is turned away.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createHandler, clientOf, rawTtl, IMAGE_LIMIT, RAW_LIMIT, ROUTE_HEADER, type Deps } from './handler.ts'
+import { createHandler, clientOf, rawTtl, APP_ASKS_LIMIT, IMAGE_LIMIT, RAW_LIMIT, ROUTE_HEADER, type Deps } from './handler.ts'
 
 const KEY = 'server-key-123'
 const ORIGIN = 'https://web.example'
@@ -180,6 +180,41 @@ test('each client address has an allowance; above it a quiet 429, while another 
     assert.equal((await ask(m.handle, '/tmdb/raw/3/movie/9998')).status, 200)
 })
 
+test('a kept answer uses up no allowance, and is still given to a caller who has used it all', async () => {
+    const m = mock(() => j({}))
+    for (let i = 0; i < RAW_LIMIT.capacity * 2; i++) assert.equal((await ask(m.handle, '/tmdb/raw/3/movie/1')).status, 200)
+    for (let i = 1; i < RAW_LIMIT.capacity; i++) assert.equal((await ask(m.handle, `/tmdb/raw/3/movie/${i + 1}`)).status, 200)
+    assert.equal((await ask(m.handle, '/tmdb/raw/3/movie/9999')).status, 429)
+    assert.equal((await ask(m.handle, '/tmdb/raw/3/movie/1')).status, 200)
+    assert.equal(m.calls.length, RAW_LIMIT.capacity)
+})
+
+test('the allowance comes back four calls a second, and Retry-After says when the next one is due', async () => {
+    const m = mock(() => j({}))
+    let id = 0
+    const next = () => ask(m.handle, `/tmdb/raw/3/movie/${++id}`)
+    for (let i = 0; i < RAW_LIMIT.capacity; i++) await next()
+    const over = await next()
+    assert.equal(over.status, 429)
+    assert.equal(over.headers.get('retry-after'), '1')
+    m.clock.t += 1_000
+    for (let i = 0; i < 4; i++) assert.equal((await next()).status, 200)
+    assert.equal((await next()).status, 429)
+})
+
+test("a flood of kept answers is still bounded, over the raw and picture routes together", async () => {
+    const m = mock(() => j({}))
+    for (let i = 0; i < APP_ASKS_LIMIT.capacity; i++) assert.equal((await ask(m.handle, '/tmdb/raw/3/movie/1')).status, 200)
+    for (const path of ['/tmdb/raw/3/movie/1', '/tmdb/img/w342/abcdefgh12.jpg']) {
+        const over = await ask(m.handle, path)
+        assert.equal(over.status, 429)
+        assert.equal(over.headers.get('retry-after'), '1')
+    }
+    assert.equal(m.calls.length, 1)
+    m.clock.t += 1_000
+    assert.equal((await ask(m.handle, '/tmdb/raw/3/movie/1')).status, 200)
+})
+
 test('an IPv6 client is counted by its /64', () => {
     const of = (ip: string) => clientOf(new Request(ORIGIN, { headers: { 'cf-connecting-ip': ip } }))
     assert.equal(of('2001:db8:1:2:aaaa::1'), of('2001:db8:1:2:bbbb:cccc:dddd:eeee'))
@@ -255,8 +290,10 @@ test('the picture route takes the apps sizes and PNG logos, keeps each picture a
 
 test('the picture route has an allowance per client too', async () => {
     const m = mock(() => new Response('bytes', { headers: { 'content-type': 'image/jpeg' } }))
-    for (let i = 0; i < IMAGE_LIMIT.capacity; i++) await ask(m.handle, '/tmdb/img/w342/abcdefgh12.jpg')
-    const over = await ask(m.handle, '/tmdb/img/w342/abcdefgh12.jpg')
+    for (let i = 0; i < IMAGE_LIMIT.capacity; i++) await ask(m.handle, `/tmdb/img/w342/abcdefgh${i}.jpg`)
+    const over = await ask(m.handle, '/tmdb/img/w342/zzzzzzzz12.jpg')
     assert.equal(over.status, 429)
     assert.ok(Number(over.headers.get('retry-after')) >= 1)
+    // A kept picture costs nothing.
+    assert.equal((await ask(m.handle, '/tmdb/img/w342/abcdefgh0.jpg')).status, 200)
 })
