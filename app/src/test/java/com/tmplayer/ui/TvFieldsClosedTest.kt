@@ -7,13 +7,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -106,6 +107,9 @@ class TvFieldsClosedTest {
         idle()
     }
 
+    /** A closed field offers no "set text", so it is found by the words it holds. */
+    private val isField = SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText)
+
     private fun closedUntilOk(field: () -> SemanticsNodeInteraction) {
         focus(field())
         assertEquals("focus alone raised the keyboard", 0, keyboard.opened)
@@ -143,19 +147,19 @@ class TvFieldsClosedTest {
     @Test
     fun `a profile's name`() {
         tv { RenameProfile("Sam", onSave = {}, onDismiss = {}) }
-        closedUntilOk { rule.onNode(hasSetTextAction()) }
+        closedUntilOk { rule.onNode(isField) }
     }
 
     @Test
     fun `a plain pane field`() {
         tv { PaneField(value = "", onValueChange = {}, placeholder = "Name") }
-        closedUntilOk { rule.onNode(hasSetTextAction()) }
+        closedUntilOk { rule.onNode(isField) }
     }
 
     @Test
     fun `a sign in field opens on its first focus, and one OK brings it back`() {
         tv { PaneField(value = "", onValueChange = {}, placeholder = "Code", openOnce = true) }
-        focus(rule.onNode(hasSetTextAction()))
+        focus(rule.onNode(isField))
         assertEquals(1, keyboard.opened)
         assertTrue(keyboard.up)
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }

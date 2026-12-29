@@ -206,7 +206,7 @@ class ReportSheetTest {
     @Test
     fun `tv a comment step starts on its field, a required comment is not sent empty, a typed one is trimmed`() {
         show(ReportStep.Comment(byteArrayOf(1), optional = false), tv = true)
-        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).assertIsFocused()
+        rule.onNode(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.EditableText)).assertIsFocused()
         shot("tv-comment")
         // Done on the keyboard puts the remote on Send (TvConfirm's field), then OK.
         button(L.reportSend).requestFocus()
@@ -215,7 +215,7 @@ class ReportSheetTest {
         settle()
         assertTrue("an empty required comment is not sent", sent.isEmpty())
         // The field is closed until OK is pressed on it.
-        val field = rule.onNode(androidx.compose.ui.test.hasSetTextAction())
+        val field = rule.onNode(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.EditableText))
         field.requestFocus()
         settle()
         press(Key.DirectionCenter)

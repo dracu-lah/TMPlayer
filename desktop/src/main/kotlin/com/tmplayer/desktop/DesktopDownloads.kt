@@ -749,6 +749,8 @@ class DesktopDownloadRunner(
             val move = Moving(request, folder)
             if (folder to move.database in erased) return
             inFlight += move
+            // Noted before the job starts: noted after it, this overwrote "held by the player".
+            OfflineDownloads.ifRows(context[OfflineDownloads.Rows]?.generation) { OfflineDownloads.moving(request.fileId) }
             val job = scope.launch(context) {
                 try {
                     finished(move)
@@ -765,7 +767,6 @@ class DesktopDownloadRunner(
                 }
             }
         }
-        OfflineDownloads.ifRows(context[OfflineDownloads.Rows]?.generation) { OfflineDownloads.moving(request.fileId) }
     }
 
     /** Waits for every move into Downloads now in flight; a storage move must not start under one. */
