@@ -40,6 +40,13 @@ internal class LockMemory(
     @Synchronized
     fun hadPin(): Boolean = (read() ?: 0) and PIN != 0
 
+    /** Drops what was kept, so nothing is locked until the settings are read again. */
+    @Synchronized
+    fun forget() {
+        written = null
+        val _ = file.delete()
+    }
+
     /** Keeps the locks of [settings], as the file now has them. */
     @Synchronized
     fun keep(settings: Preferences) = write(bits(settings))

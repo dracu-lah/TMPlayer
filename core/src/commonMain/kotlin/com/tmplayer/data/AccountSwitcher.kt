@@ -357,6 +357,9 @@ class AccountSwitcher(
         }
     }
 
+    /** [id]'s PIN only stands in for a list that could not be read: no PIN opens it. */
+    fun standsIn(id: String): Boolean = book.list.value.byId(id)?.pin == UNREAD_PIN
+
     /** [AccountBook.releaseStandIn]. */
     fun releaseStandIn(ended: Boolean) = book.releaseStandIn(ended)
 

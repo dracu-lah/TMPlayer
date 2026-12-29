@@ -5,16 +5,24 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.tmplayer.data.AccountBook
+import com.tmplayer.data.AccountStore
+import com.tmplayer.data.AccountSwitcher
+import com.tmplayer.data.Accounts
 import com.tmplayer.data.FormFactor
 import com.tmplayer.data.ProfilePin
 import com.tmplayer.data.ProfileUnlock
 import com.tmplayer.i18n.L
 import com.tmplayer.ui.DrainMainLooperRule
+import com.tmplayer.ui.lock.PIN_FORGOT_TAG
 import com.tmplayer.ui.lock.ProfileFlow
 import com.tmplayer.ui.lock.ProfilesGate
 import com.tmplayer.ui.theme.TmMaterialTheme
+import java.io.File
+import java.io.IOException
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -77,6 +85,27 @@ class ProfilesGateTest {
 
     private fun waitFor(text: String) {
         rule.waitUntil(15_000) { runCatching { rule.onNodeWithText(text, substring = true).assertExists() }.isSuccess }
+    }
+
+    @Test
+    fun `a real PIN's pad offers Forgot PIN`() {
+        val k = ProfileKit("Asha").also { kit = it }
+        k.pin(0, "1234")
+        show(k.flow())
+        rule.onNodeWithTag(PIN_FORGOT_TAG).assertExists()
+        rule.onNodeWithText(L.lockForgot).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a stand in PIN's pad says the way back instead`() {
+        val k = ProfileKit("Asha").also { kit = it }
+        k.pin(0, "1234")
+        val unread = AccountStore(File(k.dir, Accounts.FILE_NAME)) { throw IOException("disk") }
+        val switcher = AccountSwitcher(AccountBook(unread, pause = {}), k.host, base = { k.base })
+        show(ProfileFlow(switcher, k.platform, k.scope))
+        rule.onNodeWithText(L.lockForgot).assertExists()
+        rule.onNodeWithTag(PIN_FORGOT_TAG).assertDoesNotExist()
+        rule.onNodeWithText(HOME).assertDoesNotExist()
     }
 
     @Test

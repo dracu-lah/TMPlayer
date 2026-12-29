@@ -27,7 +27,7 @@ private const val READ_AGAIN_MS = 100L
  * rename, with the copy before kept as `accounts.json.bak`, so a write cut short by a full disk or
  * a power cut leaves the last good list. A read takes the file, then the copy, then nothing.
  */
-class AccountStore(val file: File) {
+class AccountStore(val file: File, private val readText: (File) -> String = { it.readText() }) {
     init {
         DamagedCopies.watch(file)
     }
@@ -41,14 +41,24 @@ class AccountStore(val file: File) {
     internal var unread = false
         private set
 
+    /** The last read met a file it could not read at all. */
+    private var failed = false
+
     /** One byte beside the list: whether a profile had a PIN, for a run that cannot read the list. */
     private val pins: File get() = File(file.path + ".pins")
 
     /** Whether the last list read or written had a PIN; false with nothing kept. */
     fun mayHavePin(): Boolean = runCatching { pins.readBytes().singleOrNull() == HAS_PIN }.getOrDefault(false)
 
-    /** Moves the unread files aside, so a new list can be written. */
+    /**
+     * Ends a stand in for good. Damaged files move aside, so a new list can be written. Files that
+     * could not be read may be intact: they stay, unwritten, and only the byte that locks goes.
+     */
     fun setAside() {
+        if (failed) {
+            val _ = pins.delete()
+            return
+        }
         val moved = listOf(file, backup).all { !it.isFile || it.renameTo(DamagedCopies.of(it).apply { delete() }) }
         if (moved) unread = false
     }
@@ -68,7 +78,7 @@ class AccountStore(val file: File) {
     }
 
     fun read(): AccountList? {
-        var failed = false
+        failed = false
         val list = sequenceOf(file, backup).firstNotNullOfOrNull { candidate ->
             runCatching { decode(candidate) }.getOrElse { error ->
                 if (error is IOException) failed = true
@@ -83,7 +93,7 @@ class AccountStore(val file: File) {
 
     /** Null for a file that is missing or damaged; throws for one that could not be read. */
     private fun decode(candidate: File): AccountList? =
-        candidate.takeIf { it.isFile && it.length() in 1..MAX_BYTES }?.readText()?.let(AccountCodec::decode)
+        candidate.takeIf { it.isFile && it.length() in 1..MAX_BYTES }?.let(readText)?.let(AccountCodec::decode)
 
     /**
      * False when the disk refused, or a list there could not be read and so is not written over (its
@@ -291,8 +301,8 @@ class AccountBook(
 
     /**
      * The way back from a stand in's PIN, called at a sign in step: there is nothing behind it to
-     * guard. With the session [ended] from Telegram, as for a forgotten PIN, the unread files are
-     * also moved aside and the list starts again.
+     * guard. With the session [ended] from Telegram, as for a forgotten PIN, the stand in also ends
+     * for later runs ([AccountStore.setAside]).
      */
     fun releaseStandIn(ended: Boolean) {
         synchronized(lock) {

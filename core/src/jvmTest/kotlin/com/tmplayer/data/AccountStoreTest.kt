@@ -10,6 +10,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 
 /** The profile list (HX88): adopted in place, added to, removed from, at most 3, and read back whatever is on the disk. */
@@ -386,15 +387,24 @@ class AccountStoreTest {
     }
 
     @Test
-    fun `an ended session over an unread list takes off the stand in's PIN`() {
+    fun `an ended session over an unread list opens it and keeps every profile and PIN`() {
         val dir = Files.createTempDirectory("tm-accounts-ended").toFile()
         val files = pinnedList(dir)
-        files.forEach { it.setReadable(false, false) }
-        if (files.any { it.canRead() }) return
-        val book = testBook(dir)
+        testBook(dir).run {
+            update { l -> l.copy(profiles = l.profiles + Profile(id = "p2", folder = "p2")) }
+            settle()
+        }
+        val before = testBook(dir).list.value
+        fun unread() = AccountBook(AccountStore(files.first()) { throw IOException("disk") }, pause = {})
+        val book = unread()
+        assertTrue(ProfilePin.check(book.list.value.profiles.single(), "1234", 1L).second is PinCheck.Wrong)
         book.releaseStandIn(ended = true)
         assertNull(book.list.value.profiles.single().pin)
-        assertNull(testBook(dir).list.value.profiles.single().pin)
+        // Still unread on the next run: open, and nothing moved or written over.
+        assertNull(unread().list.value.profiles.single().pin)
+        assertTrue(files.none { File(it.path + ".damaged").exists() })
+        assertEquals(before, testBook(dir).list.value)
+        assertEquals(PinCheck.Right, ProfilePin.check(before.profiles.first(), "1234", 1L).second)
     }
 
     @Test

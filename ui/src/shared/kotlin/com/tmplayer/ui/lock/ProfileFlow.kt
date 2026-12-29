@@ -486,6 +486,9 @@ class ProfileFlow(
         passedAt = null
     }
 
+    /** A pad's "Forgot the PIN?"; null for a stand in PIN, so the pad says the way back itself. */
+    fun forgot(id: String): (() -> Unit)? = if (switcher.standsIn(id)) null else ({ forgotPin(id) })
+
     /**
      * "Forgot the PIN?": what the PIN was asked for is given up, and the reset runs on the profile's
      * own session, so another profile is switched to first and stays locked.
@@ -1445,7 +1448,7 @@ fun ProfilesGate(
                             title = L.profilesPinFor(name = flow.nameOf(id)),
                             onDone = { flow.unlockOpen(id) },
                             onCancel = if (several) ({ flow.ask() }) else null,
-                            onForgot = { flow.forgotPin(id) },
+                            onForgot = flow.forgot(id),
                         )
                     }
                 }
@@ -1785,7 +1788,7 @@ fun ProfileFlowScreen(flow: ProfileFlow, list: AccountList, signInStep: Boolean)
                 title = L.profilesPinFor(name = name),
                 onDone = { flow.pinAccepted(stage.id, stage.why) },
                 onCancel = { flow.cancelPin(stage.id, stage.why) },
-                onForgot = { flow.forgotPin(stage.id) },
+                onForgot = flow.forgot(stage.id),
             )
         }
         is ProfileFlow.Stage.ChoosePin -> NewPinPad(flow, stage.id)

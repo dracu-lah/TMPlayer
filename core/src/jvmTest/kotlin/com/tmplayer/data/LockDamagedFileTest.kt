@@ -1,8 +1,13 @@
 package com.tmplayer.data
 
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -10,8 +15,15 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 
 /**
  * A settings file damaged or emptied never opens a lock it may have held. The way back in is the one
@@ -72,15 +84,38 @@ class LockDamagedFileTest {
     }
 
     @Test
-    fun aStandInOverAFileThatStaysUnreadableHasAWayBackToo() = runBlocking<Unit> {
-        val file = damaged(rubbish, kidsOn)
-        if (!(file.setReadable(false, false) && !file.canRead())) return@runBlocking
-        val store = SettingsStore(SettingsStore.openDataStore(file))
-        assertTrue(store.kidsLockedNow())
+    fun anUnreadFilesStandInIsGivenUpAndItsLocksComeBackWithTheFile() = runBlocking<Unit> {
+        var broken = true
+        val real = mutablePreferencesOf(
+            stringPreferencesKey("app_pin") to PinHash.hash("1234"),
+            booleanPreferencesKey("kids_lock") to true,
+        ).toPreferences()
+        val disk = object : DataStore<Preferences> {
+            override val data: Flow<Preferences> = flow {
+                if (broken) throw IOException("disk")
+                emit(real)
+                awaitCancellation()
+            }
+            override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
+                if (broken) throw IOException("disk")
+                return transform(real)
+            }
+        }
+        val byte = Files.createTempDirectory("tm-unread").resolve("s.locks").toFile().apply { writeBytes(byteArrayOf(5)) }
+        val locks = LockMemory(byte, stringPreferencesKey("app_pin"), booleanPreferencesKey("app_lock_on_open"), booleanPreferencesKey("kids_lock"))
+        val store = SettingsStore(SafeDataStore(disk, locks))
+        val seen = mutableListOf<AppLockSettings>()
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) { store.appLock.collect { seen += it } }
+        withTimeout(30_000) { while (seen.isEmpty()) delay(10) }
+        assertTrue(seen.last().pinSet)
         store.clearAppLock(onlyStandIn = true)
-        assertFalse(store.pinSetNow())
-        assertFalse(store.kidsLockedNow())
-        assertEquals(1, copiesOf(file).size)
+        // The screens already up hear it, not only the next run.
+        withTimeout(60_000) { while (seen.last().pinSet) delay(50) }
+        broken = false
+        withTimeout(60_000) { while (!seen.last().pinSet) delay(50) }
+        assertTrue(seen.last().kids)
+        assertEquals(PinCheck.Right, store.checkPin("1234"))
+        collector.cancel()
     }
 
     @Test

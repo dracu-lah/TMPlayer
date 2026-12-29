@@ -191,10 +191,9 @@ internal class SafeDataStore(
                         if (error !is IOException) return@retryWhen false
                         val seen = worked.value
                         // Once for a run of failures, not for each retry.
-                        if (failures == 0) {
-                            Logger.w(TAG, "settings could not be read", error)
-                            if (!had) emit(standIn())
-                        }
+                        if (failures == 0) Logger.w(TAG, "settings could not be read", error)
+                        // Again after each try: the locks it stands in with may have been released.
+                        if (!had) emit(standIn())
                         val _ = withTimeoutOrNull(RETRY_MS shl failures.coerceAtMost(RETRY_DOUBLINGS)) { worked.first { it != seen } }
                         failures++
                         true
@@ -206,6 +205,12 @@ internal class SafeDataStore(
             },
         )
     }.distinctUntilChanged()
+
+    /** Gives up the locks a stand in shows, the file left as it is: it locks again once read. */
+    fun forgetLocks() {
+        locks?.forget()
+        worked.update { it + 1 }
+    }
 
     override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
         try {

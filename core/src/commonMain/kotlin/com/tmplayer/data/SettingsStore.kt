@@ -4443,14 +4443,16 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * forgotten PIN) never passes through this app's own sign out, which clears them anyway.
      *
      * [onlyStandIn]: with other profiles on the device, only a lock that stands in for a damaged or
-     * unread file goes, whose PIN opens nothing. A file that still cannot be read is moved aside.
+     * unread file goes, whose PIN opens nothing. A file that could not be read stays as it is, so
+     * its own locks are back once it can be.
      */
     suspend fun clearAppLock(onlyStandIn: Boolean = false) {
         if (onlyStandIn) {
             val now = prefs.data.first()
             if (now[APP_PIN] != UNREAD_PIN) return
-            if (now[SETTINGS_UNREAD] == true && prefs === mirroredStore) {
-                openedFile?.let { val _ = it.renameTo(DamagedCopies.of(it)) }
+            if (now[SETTINGS_UNREAD] == true) {
+                val store = (prefs as? AccountScopedDataStore)?.delegate ?: prefs
+                (store as? SafeDataStore)?.forgetLocks()
             }
         }
         val updated = prefs.edit {
@@ -6016,10 +6018,6 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         @Volatile
         private var mirroredStore: DataStore<Preferences>? = null
 
-        /** The file of [mirroredStore]. */
-        @Volatile
-        private var openedFile: File? = null
-
         /** Whether the app asks for its PIN before Home shows: the lock on open, or the kids lock in force. */
         fun launchLockedOf(prefs: Preferences): Boolean {
             val pinSet = prefs[APP_PIN] != null
@@ -6039,7 +6037,6 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 openSafeDataStore(file, LockMemory(File(file.path + LOCKS_SUFFIX), APP_PIN, LOCK_ON_OPEN, KIDS_LOCK)),
             ).also { store ->
                 mirroredStore = store
-                openedFile = file
                 LiveResumeHeartbeat.bindCrashFile(
                     store,
                     File(file.parentFile ?: File("."), LiveResumeHeartbeat.FILE_NAME),

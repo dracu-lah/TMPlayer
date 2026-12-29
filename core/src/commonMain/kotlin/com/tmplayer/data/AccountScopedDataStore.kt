@@ -29,7 +29,7 @@ import kotlinx.coroutines.flow.first
  * in the file the store passes straight through.
  */
 class AccountScopedDataStore(
-    private val delegate: DataStore<Preferences>,
+    internal val delegate: DataStore<Preferences>,
     private val folder: StateFlow<String?> = Accounts.activeFolder,
     private val isAccount: (String) -> Boolean = AccountKeys::isAccount,
     private val stamp: () -> AccountStamp = { Accounts.stamp },
