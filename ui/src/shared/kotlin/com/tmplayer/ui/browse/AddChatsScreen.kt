@@ -182,6 +182,9 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.runtime.MutableState
 import com.tmplayer.data.AddedChat
 import androidx.compose.foundation.lazy.LazyListState
+import com.tmplayer.data.SettingsUnlock
+import com.tmplayer.ui.lock.PinPad
+import com.tmplayer.ui.lock.PinPurpose
 import kotlinx.coroutines.CoroutineScope
 
 /**
@@ -2100,7 +2103,33 @@ fun AddChatsFed(
     onLeave: () -> Unit = onClose,
     confirmLeave: Boolean = false,
     onAdded: (Int) -> Unit = {},
+    /** The PIN was given for Settings this visit, so the picker opened from there asks no second time. */
+    settingsUnlocked: Boolean = SettingsUnlock.unlocked.collectAsState().value,
 ) {
+    // Choosing chats changes what the whole app shows: with a PIN set it asks for it, as Settings does.
+    var pinGiven by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) {
+        val stop = SettingsUnlock.onAppLeft { pinGiven = false }
+        onDispose { stop() }
+    }
+    if (!settingsUnlocked && !pinGiven) {
+        // Nothing until the lock is read: the chats are not listed past a PIN not yet known of.
+        val lock = remember(settings) { settings.appLock }.collectAsState(initial = null).value
+        if (lock == null || lock.pinSet) {
+            Box(modifier.fillMaxSize().background(Tone.background)) {
+                if (lock != null) {
+                    PinPad(
+                        settings = settings,
+                        purpose = PinPurpose.Check,
+                        title = LocalStrings.current.lockEnterPin,
+                        onDone = { pinGiven = true },
+                        onCancel = if (required) onLeave else onClose,
+                    )
+                }
+            }
+            return
+        }
+    }
     val everything by chatsViewModel.everything.collectAsState()
     // The picker lists every chat: under a pick only the picks are read until it asks (W2).
     LaunchedEffect(chatsViewModel) { chatsViewModel.wantEveryChat() }
