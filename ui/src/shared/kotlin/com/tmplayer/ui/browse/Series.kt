@@ -179,6 +179,9 @@ import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Tone
 import com.tmplayer.ui.theme.focusRing
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.platform.LocalFocusManager
+import kotlinx.coroutines.delay
 
 /*
  * The series view (R5), shared by the phone, the television and the desktop: a show's picture for
@@ -375,6 +378,12 @@ fun SeasonTabs(
     SeasonStopTabs(stops, selected, onSelect, modifier, focusRequester, guide = false)
 }
 
+/**
+ * How long the remote rests on a season tab (or a Settings rail item) before what it stands for is
+ * shown: a tab only passed over loads nothing.
+ */
+const val REMOTE_REST_MS = 150L
+
 const val SERIES_SEASON_MORE_TAG = "series-season-more"
 const val SERIES_FILTER_UNWATCHED_TAG = "series-filter-unwatched"
 const val SERIES_FILTER_DOWNLOADED_TAG = "series-filter-downloaded"
@@ -398,6 +407,11 @@ fun SeasonStopTabs(
     val tv = !isTouch()
     val chosenFocus = focusRequester ?: remember { FocusRequester() }
     val baselineColor = Tone.outline.copy(alpha = 0.45f)
+    // The season under the television's remote, which may not be the one shown yet ([REMOTE_REST_MS]).
+    val underRemote = remember { IntArray(1) }
+    val focusManager = LocalFocusManager.current
+    val scope = rememberCoroutineScope()
+    val pick by rememberUpdatedState(onSelect)
     // The open season is brought into the row (season 8 of 10 stood off its end). Not while the row has
     // the remote or the keyboard: stepping along it scrolls by itself.
     val scroll = rememberScrollState()
@@ -420,6 +434,22 @@ fun SeasonStopTabs(
         modifier
             .fillMaxWidth()
             .onFocusChanged { rowFocused = it.hasFocus }
+            // Down takes the season under the remote at once, so it never enters the list of the one left.
+            .onPreviewKeyEvent { event ->
+                val waiting = underRemote[0]
+                if (!tv || !rowFocused || event.key != Key.DirectionDown || event.type != KeyEventType.KeyDown ||
+                    waiting == selected || stops.none { it.number == waiting }
+                ) {
+                    return@onPreviewKeyEvent false
+                }
+                pick(waiting)
+                scope.launch {
+                    // The new season's list is composed and placed before the remote moves into it.
+                    repeat(2) { withFrameNanos {} }
+                    focusManager.moveFocus(FocusDirection.Down)
+                }
+                true
+            }
             .drawWithContent {
                 drawContent()
                 val stroke = 1.dp.toPx()
@@ -462,7 +492,11 @@ fun SeasonStopTabs(
                         val hovered by interactions.collectIsHoveredAsState()
                         val chosen = season.number == selected
                         val held = season.state == EpisodeGuide.State.InChat
-                        LaunchedEffect(focused) { if (focused && tv) onSelect(season.number) }
+                        LaunchedEffect(focused) {
+                            if (!focused || !tv) return@LaunchedEffect
+                            delay(REMOTE_REST_MS)
+                            pick(season.number)
+                        }
                         val shape = RoundedCornerShape(Corner.Small)
                         val fill = when {
                             focused -> Tone.focusFill
@@ -479,6 +513,7 @@ fun SeasonStopTabs(
                                     },
                                 )
                                 .pressScale(interactions, Micro.PillPressScale)
+                                .onFocusChanged { if (it.isFocused) underRemote[0] = season.number }
                                 .then(if (chosen) Modifier.focusRequester(chosenFocus) else Modifier)
                                 .alpha(if (held || focused || chosen) 1f else QUIET_SEASON)
                                 .heightIn(min = 48.dp)

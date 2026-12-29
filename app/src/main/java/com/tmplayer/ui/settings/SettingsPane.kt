@@ -1007,7 +1007,7 @@ internal const val SETTINGS_CRUMB_TAG = "settings-crumb"
 internal const val SETTINGS_STATUS_TAG = "settings-status"
 
 /** How long the rail rests on an item before the pane follows it. */
-internal const val SETTLE_MS = 150L
+internal const val SETTLE_MS = com.tmplayer.ui.browse.REMOTE_REST_MS
 
 internal val HEADER_HEIGHT = 48.dp
 
