@@ -1685,9 +1685,12 @@ class MpvPlaybackEngine internal constructor(
         ) {
             val _ = runCatching { shaderCacheDir.mkdirs() }
             setOption("hwdec", hwdec)
-            // A hardware decoder that starts and then fails on a frame drops to software rather
-            // than leaving a frozen picture (mpv's default is a count; "yes" is any failure).
-            setOption("hwdec-software-fallback", "yes")
+            // A hardware decoder that keeps failing drops to software rather than leaving a frozen
+            // picture. mpv's default count, 3 bad pictures in a row: "yes" gave up on the first, so
+            // one damaged picture moved the rest of the video to software.
+            setOption("hwdec-software-fallback", "3")
+            // Only pictures marked as interlaced are touched.
+            setOption("deinterlace", "auto")
             setOption("vd-lavc-dr", "yes")
             setOption("idle", "yes")
             setOption("keep-open", "no")
