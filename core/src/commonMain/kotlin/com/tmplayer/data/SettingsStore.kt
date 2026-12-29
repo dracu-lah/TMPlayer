@@ -2826,7 +2826,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             hidden = it[FOLDERS_HIDDEN],
             openOn = it[OPEN_ON]?.toInt(),
             rowNames = it[HOME_ROW_NAMES],
-        )
+        ).copy(unread = it[SETTINGS_UNREAD] == true)
     }
 
     /**

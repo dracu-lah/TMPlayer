@@ -103,7 +103,7 @@ internal fun HomeLayoutRows(state: ShellState, chatList: List<com.tmplayer.data.
     HomeOrderSection(
         rows = orderRows,
         hasOrder = layout.order.isNotEmpty(),
-        onOrder = { next -> scope.launch { settings.setHomeOrder(next) } },
+        onOrder = { next -> if (!layout.unread) scope.launch { settings.setHomeOrder(next) } },
         onReset = { scope.launch { settings.setHomeOrder(emptyList()) } },
         remote = false,
         modifier = Modifier.padding(horizontal = SETTING_INSET).seekable(s.settingsHomeOrder),

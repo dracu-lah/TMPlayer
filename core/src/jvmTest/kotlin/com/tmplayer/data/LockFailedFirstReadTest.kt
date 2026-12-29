@@ -172,6 +172,20 @@ class LockFailedFirstReadTest {
     }
 
     @Test
+    fun onlySettingsNeverReadAreMarkedAsSuch() = runBlocking<Unit> {
+        val file = leftByLastRun { setHomeOrder(listOf("recent", "continue")) }
+        if (!file.takeAway()) return@runBlocking
+        val store = SettingsStore(SettingsStore.openDataStore(file))
+        assertTrue(store.homeLayout.first().unread)
+        file.setReadable(true, false)
+        val read = withTimeout(60_000) { store.homeLayout.first { !it.unread } }
+        assertEquals(listOf("recent", "continue"), read.order)
+        // The mark is never saved.
+        store.setHomeCarousel(false)
+        assertFalse(store.homeLayout.first().unread)
+    }
+
+    @Test
     fun aFreshInstallHasNoLock() = runBlocking<Unit> {
         val file = Files.createTempDirectory("tm-lock-fresh").resolve(SettingsStore.FILE_NAME).toFile()
         val store = SettingsStore(SettingsStore.openDataStore(file))

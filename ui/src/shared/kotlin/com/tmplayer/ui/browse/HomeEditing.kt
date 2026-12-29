@@ -384,7 +384,8 @@ fun HomeChannelsDialog(
         HomeOrderRow(key, chat.title, off.takeIf { !on }, on = on)
     }
     fun done() {
-        scope.launch { settings.setHomeChannelsName(name) }
+        // Only a name typed here: an untouched box may be the empty one of settings not read yet.
+        if (name != layout.channelsName.orEmpty()) scope.launch { settings.setHomeChannelsName(name) }
         onDismiss()
     }
     // A dialog opens with nothing focused: a remote starts on Done, Up goes into the list.
@@ -399,10 +400,10 @@ fun HomeChannelsDialog(
                 nameField(name, { name = it.take(HomeLayout.NAME_MAX) }, s.homeRowMyChannels, ::done)
                 HomeOrderEditor(
                     rows,
-                    onOrder = { next -> scope.launch { settings.setHomeChannels(next) } },
+                    onOrder = { next -> if (!layout.unread) scope.launch { settings.setHomeChannels(next) } },
                     remote = remote,
                     onToggle = { key, on ->
-                        scope.launch { settings.setHomeChannelOn(order, key, on) }
+                        if (!layout.unread) scope.launch { settings.setHomeChannelOn(order, key, on) }
                     },
                 )
             }

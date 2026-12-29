@@ -1,10 +1,13 @@
 package com.tmplayer.data
 
+import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.core.okio.OkioSerializer
 import androidx.datastore.core.okio.OkioStorage
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.PreferencesSerializer
 import androidx.datastore.preferences.core.emptyPreferences
 import com.tmplayer.platform.Logger
@@ -29,6 +32,7 @@ import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import okio.BufferedSource
 import okio.FileSystem
 import okio.Path.Companion.toPath
 import java.io.File
@@ -36,8 +40,10 @@ import java.io.IOException
 
 /**
  * How the settings, watched and bookmark stores are opened (HX10): a file that no longer parses
- * (cut short by a full disk or a power cut, or restored from an older backup) starts again empty
- * instead of throwing on every read, which on Android was a crash at every launch; and a disk that
+ * (cut short by a full disk or a power cut, or restored from an older backup) is copied aside and
+ * starts again instead of throwing on every read, which on Android was a crash at every launch. It
+ * starts empty, locked as [locks] remembers it: with a PIN nothing verifies, so the way back in is
+ * the one for a forgotten PIN (end the session in Telegram and sign in again). And a disk that
  * cannot be read or written is logged and passed over rather than ending whatever asked. A write
  * that failed leaves the setting as it was, which is what the screen goes on showing.
  *
@@ -48,13 +54,32 @@ import java.io.IOException
 internal fun openSafeDataStore(file: File, locks: LockMemory? = null): DataStore<Preferences> = SafeDataStore(
     locks = locks,
     delegate = PreferenceDataStoreFactory.create(
-        storage = OkioStorage(FileSystem.SYSTEM, PreferencesSerializer) { file.absolutePath.toPath() },
+        storage = OkioStorage(FileSystem.SYSTEM, LossAwareSerializer(locks)) { file.absolutePath.toPath() },
         corruptionHandler = ReplaceFileCorruptionHandler { error ->
-            Logger.w(TAG, "${file.name} could not be read, so it starts again empty", error)
-            emptyPreferences()
+            Logger.w(TAG, "${file.name} is damaged, so it starts again", error)
+            setAside(file)
+            locks?.standIn() ?: emptyPreferences()
         },
     ),
 )
+
+/** As [PreferencesSerializer], but an empty file that held a PIN is damaged, not empty settings. */
+private class LossAwareSerializer(private val locks: LockMemory?) : OkioSerializer<Preferences> by PreferencesSerializer {
+    override suspend fun readFrom(source: BufferedSource): Preferences {
+        if (locks != null && source.exhausted() && locks.hadPin()) throw CorruptionException("the file is empty")
+        return PreferencesSerializer.readFrom(source)
+    }
+}
+
+/** Keeps a copy of a damaged [file] beside it, one for each time it was written. */
+private fun setAside(file: File) {
+    runCatching {
+        val copy = File("${file.path}.damaged-${file.lastModified()}")
+        if (file.length() > 0 && copy.length() != file.length()) {
+            val _ = file.copyTo(copy, overwrite = true)
+        }
+    }.onFailure { Logger.w(TAG, "the damaged file could not be kept", it) }
+}
 
 /**
  * [delegate] with its disk errors caught (see [openSafeDataStore]), and its [data] subscribed again
@@ -118,7 +143,10 @@ internal class SafeDataStore(
         return written
     }
 
-    private fun standIn(): Preferences = last ?: locks?.standIn() ?: emptyPreferences()
+    /** The last settings read, or else made up ones marked [SETTINGS_UNREAD]. */
+    private fun standIn(): Preferences = last ?: (locks?.standIn() ?: emptyPreferences()).toMutablePreferences()
+        .apply { this[SETTINGS_UNREAD] = true }
+        .toPreferences()
 
     override val data: Flow<Preferences> = flow {
         var had = false
@@ -170,6 +198,9 @@ internal class SafeDataStore(
             runCatchingCancellable { delegate.data.first() }.getOrElse { standIn() }
         }
 }
+
+/** Only ever on a stand-in for settings that were never read, so it is never on disk. */
+internal val SETTINGS_UNREAD = booleanPreferencesKey("settings_unread")
 
 /** How long writes have to stop before [SafeDataStore] subscribes again. */
 private const val SETTLE_MS = 100L

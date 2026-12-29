@@ -1411,7 +1411,7 @@ fun SettingsScreen(
                             rows = orderRows,
                             onToggle = { key, on -> scope.launch { settings.setHomeRowOn(key, on, orderRows.map { it.key }.filter { it.startsWith("chat-") }) } },
                             hasOrder = homeLayout.order.isNotEmpty(),
-                            onOrder = { next -> scope.launch { settings.setHomeOrder(next) } },
+                            onOrder = { next -> if (!homeLayout.unread) scope.launch { settings.setHomeOrder(next) } },
                             onReset = { scope.launch { settings.setHomeOrder(emptyList()) } },
                             remote = !isTouch(),
                             modifier = Modifier.padding(horizontal = 16.dp).seekable(s.settingsHomeOrder),
