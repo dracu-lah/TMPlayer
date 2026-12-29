@@ -3,6 +3,7 @@ package com.tmplayer.desktop.ui
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.foundation.focusGroup
+import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.fromSkeleton
 import androidx.compose.ui.semantics.Role
@@ -336,6 +337,7 @@ fun ChatsPage(
                     onStar = { chat -> scope.launch { state.settings.toggleFavorite(chat.id) } },
                     actions = ChatRowActions(
                         allChatsOn = !com.tmplayer.data.AddedChats.removable(addedChoice),
+                        settings = state.settings,
                         onTurnOffAll = {
                             val whole = model.wholeList()
                             scope.launch {
@@ -460,7 +462,17 @@ internal class ChatRowActions(
     val onTurnOffAll: (() -> Unit)? = null,
     /** "All chats" is on: H and the menu turn it off ([onTurnOffAll]) instead of removing ([onHide]). */
     val allChatsOn: Boolean = false,
-)
+    /** Where the kids lock's PIN is asked before [onHide] or [onTurnOffAll] runs; without it they do not run under the lock. */
+    val settings: SettingsStore? = null,
+) {
+    /** These actions with what changes which chats show waiting on [gate]. */
+    fun behind(gate: com.tmplayer.ui.lock.KidsPinGate) = ChatRowActions(
+        onHide = onHide?.let { hide -> { chat -> gate.run { hide(chat) } } },
+        onTurnOffAll = onTurnOffAll?.let { off -> { gate.run(off) } },
+        allChatsOn = allChatsOn,
+        settings = settings,
+    )
+}
 
 /**
  * The rows themselves, with a scrollbar and the keyboard of [KeyboardNav]: Up and Down a row,
@@ -490,6 +502,14 @@ internal fun ChatList(
     foot: List<com.tmplayer.ui.browse.FootRow> = emptyList(),
 ) {
     val more = paging.more && !paging.loading && paging.failure == null
+    val pinGate = com.tmplayer.ui.lock.rememberKidsPinGate()
+    val guarded = remember(actions) { actions.behind(pinGate) }
+    val pinSettings = actions.settings
+    if (pinGate.pending != null && pinSettings != null) {
+        androidx.compose.ui.window.Dialog(onDismissRequest = pinGate::drop) {
+            com.tmplayer.ui.lock.KidsPinPad(pinGate, pinSettings, Modifier.width(380.dp).height(600.dp).background(Tone.background))
+        }
+    }
     // A narrow window keeps the rows. A wide one has room for two or more columns of cards, so the
     // page fills its width instead of leaving the right of every row empty (user, 2026-10-27).
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -580,7 +600,7 @@ internal fun ChatList(
                         modifier = Modifier.animateItem().navCell(nav, index),
                         onOpen = { onOpen(chat) },
                         onStar = { onStar(chat) },
-                        actions = actions,
+                        actions = guarded,
                         card = true,
                     )
                 }
@@ -619,7 +639,7 @@ internal fun ChatList(
                         modifier = Modifier.animateItem().navCell(nav, index),
                         onOpen = { onOpen(chat) },
                         onStar = { onStar(chat) },
-                        actions = actions,
+                        actions = guarded,
                     )
                 }
                 if (paging.loading || paging.failure != null) {
