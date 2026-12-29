@@ -65,7 +65,9 @@ object DownloadFiles {
      *
      * @param name a name from [safeName]; it is not cleaned again here.
      * @param placed runs once the file is in place under its final name, before a copied [src] is
-     *   deleted and even if the move is cancelled by then: where the caller writes its record.
+     *   deleted and even if the move is cancelled by then: where the caller writes its record. When
+     *   it throws, the move is undone and the failure goes on: a copy is removed, a renamed file is
+     *   renamed back, and one that will not go back stays where it is.
      * @param onProgress bytes in place so far, and the total.
      * @param freeBytes room on the drive of [downloadsDir], asked only before a copy; null when
      *   it is not to be checked or cannot be.
@@ -90,7 +92,14 @@ object DownloadFiles {
         val total = src.length()
         renamedInto(src, downloadsDir, name, total, rename, sameStore)?.let {
             onProgress(total, total)
-            withContext(NonCancellable) { placed(it) }
+            withContext(NonCancellable) {
+                try {
+                    placed(it)
+                } catch (failure: Throwable) {
+                    takeBack(it, src, total, rename)
+                    throw failure
+                }
+            }
             return@withContext it
         }
 
@@ -116,7 +125,17 @@ object DownloadFiles {
             val _ = runCatching { Files.deleteIfExists(part.toPath()) }
             throw failure
         }
-        withContext(NonCancellable) { placed(moved) }
+        withContext(NonCancellable) {
+            try {
+                placed(moved)
+            } catch (failure: Throwable) {
+                // Only while the source is whole: otherwise the copy is the one file left.
+                if (src.isFile && src.length() == total) {
+                    if (runCatching { Files.deleteIfExists(moved.toPath()) }.isFailure) Logger.w(TAG, "The unrecorded copy ${moved.name} could not be removed")
+                }
+                throw failure
+            }
+        }
         // The download is whole and in place by now, so a source that will not go is logged rather
         // than thrown: failing here would report a finished download as a failed one. TDLib's own
         // delete, which the caller makes next, takes it anyway.
@@ -160,6 +179,26 @@ object DownloadFiles {
         val refused = failure
         if (refused != null && refused !is AtomicMoveNotSupportedException && sameStore(src, dir)) throw refused
         null
+    }
+
+    /** Renames [moved] back to [src]. It is the only copy, so whatever happens it is never deleted. */
+    private fun takeBack(moved: File, src: File, size: Long, rename: Rename) = synchronized(naming) {
+        val failure = if (src.exists()) null else runCatching { rename.move(moved, src) }.exceptionOrNull()
+        if (!arrived(moved, src, size)) Logger.w(TAG, "${moved.name} could not go back and stays in Downloads", failure)
+    }
+
+    /**
+     * The file a move of [name] into [dir] may have left unrecorded: the first of "name",
+     * "name (2)" and so on, as [freeName] takes them, that is [size] bytes long and not in
+     * [recorded]. Null for an unknown [size].
+     */
+    fun unrecorded(dir: File, name: String, size: Long, recorded: Collection<String>): File? {
+        if (size <= 0) return null
+        val taken = recorded.mapTo(HashSet()) { File(it).absolutePath }
+        return generateSequence(1) { it + 1 }
+            .map { numbered(dir, name, it) }
+            .takeWhile { it.exists() || File(dir, it.name + PART_SUFFIX).exists() }
+            .firstOrNull { it.isFile && it.length() == size && it.absolutePath !in taken }
     }
 
     private fun arrived(from: File, to: File, size: Long): Boolean = to.isFile && to.length() == size && !from.exists()
@@ -349,19 +388,16 @@ object DownloadFiles {
      * "name (3).ext" and so on. A part file left by an interrupted copy counts as taken too, so a
      * new download never writes over one a resumed move is about to finish.
      */
-    fun freeName(dir: File, name: String): File {
-        fun taken(candidate: String) =
-            File(dir, candidate).exists() || File(dir, candidate + PART_SUFFIX).exists()
-        if (!taken(name)) return File(dir, name)
+    fun freeName(dir: File, name: String): File =
+        generateSequence(1) { it + 1 }
+            .map { numbered(dir, name, it) }
+            .first { !it.exists() && !File(dir, it.name + PART_SUFFIX).exists() }
+
+    /** [name] in [dir] as the [n]th of its name: itself, then "name (2).ext" and so on. */
+    private fun numbered(dir: File, name: String, n: Int): File {
+        if (n == 1) return File(dir, name)
         val dot = name.lastIndexOf('.').takeIf { it > 0 } ?: name.length
-        val stem = name.substring(0, dot)
-        val suffix = name.substring(dot)
-        var n = 2
-        while (true) {
-            val candidate = "$stem ($n)$suffix"
-            if (!taken(candidate)) return File(dir, candidate)
-            n++
-        }
+        return File(dir, "${name.substring(0, dot)} ($n)${name.substring(dot)}")
     }
 
     /** The extension, if the name has a plausible one: letters and digits, one to eight of them. */

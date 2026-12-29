@@ -316,4 +316,78 @@ class DownloadFilesTest {
     fun `a directory that does not exist yet is judged by its parent`() {
         assertTrue(DownloadFiles.sameStore(disk, File(disk, "not/yet/made")))
     }
+
+    private val refused: suspend (File) -> Unit = { throw java.io.IOException("record refused") }
+
+    @Test
+    fun `a record that throws after a rename puts the file back`() {
+        val disk = java.nio.file.Files.createTempDirectory("tm-undo").toFile()
+        val src = File(disk, "cached").apply { writeBytes(ByteArray(10)) }
+        val downloads = File(disk, "downloads")
+
+        val failure = runCatching { runBlocking { DownloadFiles.moveIntoDownloads(src, downloads, "a.mkv", placed = refused) } }
+
+        assertEquals("record refused", failure.exceptionOrNull()?.message)
+        assertEquals(10L, src.length())
+        assertEquals(emptyList<File>(), downloads.listFiles().orEmpty().toList())
+        disk.deleteRecursively()
+    }
+
+    @Test
+    fun `a record that throws after a copy removes only the copy`() {
+        val disk = java.nio.file.Files.createTempDirectory("tm-undo").toFile()
+        val src = File(disk, "cached").apply { writeBytes(ByteArray(10)) }
+        val downloads = File(disk, "downloads").apply { mkdirs() }
+        File(downloads, "a.mkv").writeBytes(ByteArray(3))
+        var calls = 0
+        val copying = DownloadFiles.Rename { from, to ->
+            if (++calls == 1) throw java.nio.file.AtomicMoveNotSupportedException(from.path, to.path, "other volume")
+            java.nio.file.Files.move(from.toPath(), to.toPath())
+        }
+
+        val failure = runCatching {
+            runBlocking {
+                DownloadFiles.moveIntoDownloads(src, downloads, "a.mkv", rename = copying, sameStore = { _, _ -> false }, placed = refused)
+            }
+        }
+
+        assertTrue(failure.isFailure)
+        assertEquals(10L, src.length())
+        assertEquals(listOf("a.mkv"), downloads.list().orEmpty().toList())
+        disk.deleteRecursively()
+    }
+
+    @Test
+    fun `a file that cannot be renamed back is kept where it is`() {
+        val disk = java.nio.file.Files.createTempDirectory("tm-undo").toFile()
+        val src = File(disk, "cached").apply { writeBytes(ByteArray(10)) }
+        val downloads = File(disk, "downloads")
+        var calls = 0
+        val once = DownloadFiles.Rename { from, to ->
+            if (++calls > 1) throw java.io.IOException("no way back")
+            java.nio.file.Files.move(from.toPath(), to.toPath())
+        }
+
+        val failure = runCatching {
+            runBlocking { DownloadFiles.moveIntoDownloads(src, downloads, "a.mkv", rename = once, placed = refused) }
+        }
+
+        assertEquals("record refused", failure.exceptionOrNull()?.message)
+        assertEquals(10L, File(downloads, "a.mkv").length())
+        disk.deleteRecursively()
+    }
+
+    @Test
+    fun `an unrecorded file is found by name and exact size only`() {
+        val dir = java.nio.file.Files.createTempDirectory("tm-orphan").toFile()
+        val first = File(dir, "a.mkv").apply { writeBytes(ByteArray(10)) }
+        val second = File(dir, "a (2).mkv").apply { writeBytes(ByteArray(10)) }
+
+        assertEquals(first, DownloadFiles.unrecorded(dir, "a.mkv", 10, emptyList()))
+        assertEquals(second, DownloadFiles.unrecorded(dir, "a.mkv", 10, listOf(first.absolutePath)))
+        assertEquals(null, DownloadFiles.unrecorded(dir, "a.mkv", 9, emptyList()))
+        assertEquals(null, DownloadFiles.unrecorded(dir, "a.mkv", 0, emptyList()))
+        assertEquals(null, DownloadFiles.unrecorded(dir, "b.mkv", 10, emptyList()))
+        dir.deleteRecursively()
+    }
 }

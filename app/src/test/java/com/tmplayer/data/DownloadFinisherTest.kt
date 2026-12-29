@@ -341,38 +341,76 @@ class DownloadFinisherTest {
 
     private val brokenRecord: suspend (MediaItem, String, String) -> Unit = { _, _, _ -> throw IOException("disk full") }
 
+    private fun finisher(td: FakeTdFiles, tree: DownloadFinisher.TreeTarget? = null, note: (suspend (MediaItem, String, String) -> Unit)? = null) =
+        if (note == null) {
+            DownloadFinisher(settings, { downloads }, td, { td.paths[it] }, { false }, pollMs = 1, tree = { tree })
+        } else {
+            DownloadFinisher(settings, { downloads }, td, { td.paths[it] }, { false }, pollMs = 1, tree = { tree }, noteDownload = note)
+        }
+
     @Test
-    fun `a record that cannot be written after the move still counts the download as done`() = runBlocking {
+    fun `a record that cannot be written fails the move, keeps the file and can be tried again`() = runBlocking {
         val source = cached(25)
         val td = FakeTdFiles(paths = mutableMapOf(25 to source.path))
-        val before = com.tmplayer.platform.JobFailures.count
-        val outcome = DownloadFinisher(settings, { downloads }, td, { td.paths[it] }, { false }, pollMs = 1, noteDownload = brokenRecord)
-            .finish(request(25))
 
-        val moved = (outcome as DownloadFinisher.Outcome.Moved).file
-        assertTrue(moved.isFile)
-        assertFalse(source.exists())
-        assertEquals(listOf(25), td.deleted)
-        assertEquals(before + 1, com.tmplayer.platform.JobFailures.count)
+        val outcome = finisher(td, note = brokenRecord).finish(request(25))
+
+        assertEquals(DownloadFinisher.Outcome.Failed(com.tmplayer.i18n.L.errorsNoSpace), outcome)
+        assertEquals(64L, source.length())
+        assertTrue(downloads.listFiles().orEmpty().isEmpty())
+        assertTrue(td.deleted.isEmpty())
+
+        val again = finisher(td).finish(request(25)) as DownloadFinisher.Outcome.Moved
+        assertEquals(again.file.absolutePath, settings.downloadRecord(-100L, 25L)!!.localPath)
     }
 
     @Test
-    fun `in a picked folder a record that cannot be written does not make a second copy`() = runBlocking {
+    fun `in a picked folder a record that cannot be written keeps the source`() = runBlocking {
         val source = cached(26)
         val td = FakeTdFiles(paths = mutableMapOf(26 to source.path))
-        var puts = 0
+        val discarded = mutableListOf<String>()
         val folder = object : DownloadFinisher.TreeTarget {
             override val label = "Movies"
             override fun freeBytes(): Long? = null
-            override suspend fun put(source: File, name: String, onProgress: (Long, Long) -> Unit): String =
-                "content://movies/${++puts}"
+            override suspend fun put(source: File, name: String, onProgress: (Long, Long) -> Unit): String = "content://movies/1"
+            override fun discard(uri: String) {
+                discarded += uri
+            }
         }
-        val outcome = DownloadFinisher(settings, { downloads }, td, { td.paths[it] }, { false }, pollMs = 1, tree = { folder }, noteDownload = brokenRecord)
-            .finish(request(26))
 
-        assertEquals(DownloadFinisher.Outcome.MovedToTree("content://movies/1"), outcome)
-        assertEquals(1, puts)
-        assertFalse(source.exists())
+        val outcome = finisher(td, folder, brokenRecord).finish(request(26))
+
+        assertEquals(DownloadFinisher.Outcome.Failed(com.tmplayer.i18n.L.errorsNoSpace), outcome)
+        assertEquals(64L, source.length())
+        assertEquals(listOf("content://movies/1"), discarded)
+        assertTrue(td.deleted.isEmpty())
+    }
+
+    /** A move cut off between the rename and the record: the file is in Downloads, the cache empty. */
+    private fun orphan(name: String, bytes: Int = 64) = File(downloads.apply { mkdirs() }, name).apply { writeBytes(ByteArray(bytes)) }
+
+    @Test
+    fun `a file a killed move left in Downloads is recorded, not called missing`() = runBlocking {
+        val left = orphan("Episode 27.mkv")
+
+        val outcome = finisher(FakeTdFiles()).finish(request(27).copy(sizeBytes = 64))
+
+        assertEquals(DownloadFinisher.Outcome.Moved(left), outcome)
+        assertEquals(left.absolutePath, settings.downloadRecord(-100L, 27L)!!.localPath)
+    }
+
+    @Test
+    fun `a file of another size, or another video's, is never taken`() = runBlocking {
+        val short = orphan("Episode 28.mkv", bytes = 63)
+        val taken = orphan("Episode 29.mkv")
+        settings.noteDownload(request(1).item(), "Chat", taken.absolutePath)
+
+        for (id in listOf(28, 29)) {
+            val outcome = finisher(FakeTdFiles()).finish(request(id).copy(sizeBytes = 64))
+            assertEquals(DownloadFinisher.Outcome.Failed(DownloadFinisher.NOT_FOUND), outcome)
+            assertNull(settings.downloadRecord(-100L, id.toLong()))
+        }
+        assertTrue(short.isFile && taken.isFile)
     }
 
     // ---- a profile switch ----------------------------------------------------------------------

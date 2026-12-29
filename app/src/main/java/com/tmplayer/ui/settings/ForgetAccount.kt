@@ -1,9 +1,11 @@
 package com.tmplayer.ui.settings
 
 import android.content.Context
+import com.tmplayer.data.Accounts
 import com.tmplayer.data.BookmarkStore
 import com.tmplayer.data.CrashReports
 import com.tmplayer.data.DiagnosticFiles
+import com.tmplayer.data.DownloadService
 import com.tmplayer.data.LocalDownloads
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.Td
@@ -26,6 +28,8 @@ suspend fun forgetAccount(context: Context, settings: SettingsStore, watchedStor
     // The viewer's own API pair goes with the account, unless this sign out is how a new one is taken up (HX112).
     val _ = runCatchingCancellable { Td.forgetApiPair(keepPending = true) }
     if (deleteDownloads) {
+        // First, so a video still moving in neither records itself after the wipe nor stays behind.
+        DownloadService.eraseMove(Accounts.stamp.folder)
         withContext(Dispatchers.IO) { runCatching { LocalDownloads.deleteAll(settings) }.logFailure("ForgetAccount", "LocalDownloads.deleteAll") }
     }
     // Consent goes out with the preferences, so the SDK is shut down here rather than left running
@@ -79,6 +83,8 @@ suspend fun forgetProfile(
     // The profile is leaving the list: its own API pair goes now, not at the next sweep (HX112).
     val _ = runCatchingCancellable { Td.forgetApiPair(keepPending = false) }
     if (deleteDownloads) {
+        // First, so a video still moving in neither records itself after the wipe nor stays behind.
+        DownloadService.eraseMove(Accounts.stamp.folder)
         withContext(Dispatchers.IO) { runCatching { LocalDownloads.deleteAll(settings) }.logFailure("ForgetAccount", "LocalDownloads.deleteAll") }
     }
     val _ = runCatchingCancellable { settings.clearAccountData(keepDownloads = !deleteDownloads) }.logFailure("ForgetAccount", "settings.clearAccountData")

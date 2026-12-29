@@ -37,6 +37,9 @@ class DownloadService {
         const val EXTRA_DURATION = "duration"
         const val EXTRA_MIME = "mime"
         const val EXTRA_FILE_NAME = "fileName"
+
+        /** Android's service stops its move into Downloads before a wipe; iOS has no such service. */
+        suspend fun eraseMove(folder: String?) = Unit
     }
 }
 

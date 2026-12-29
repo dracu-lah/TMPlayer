@@ -23,11 +23,10 @@ import kotlin.coroutines.EmptyCoroutineContext
  * behind parameters, so the order of what it does can be tested against real directories.
  *
  * The order is the point. The file moves first; the record is written with its new path only once
- * it is there; the cache record goes after that; TDLib is told last. A crash at any step leaves a
- * state the next attempt finishes from: before the move the file is still whole in the cache, and
- * after it the record already points at the Downloads folder. A record that cannot be written once
- * the file is in place is logged and the download counts as done: the file is the user's, and a
- * Try again would only find the cache empty (or make a second copy in a picked folder).
+ * it is there; the cache record goes after that; TDLib is told last. A move counts as done only once
+ * its record is written: otherwise the new copy goes (a renamed file goes back), the download fails
+ * and Try again repeats it. A process killed between a rename and its record leaves the file in
+ * Downloads and nothing in the cache: the next attempt records it ([orphan]).
  *
  * The record is the owner's ([AccountOwner]): once the file is in place it is written to that
  * profile's keys even after a switch ([AccountAddress]), and only then is a copied source let go.
@@ -68,6 +67,9 @@ class DownloadFinisher(
 
         /** Copies [source] in under [name], checked whole, and returns the new document's string. */
         suspend fun put(source: File, name: String, onProgress: (done: Long, total: Long) -> Unit): String
+
+        /** Takes away a document [put] just made, whose record could not be written. */
+        fun discard(uri: String) {}
     }
 
     /** How a finish ended. */
@@ -129,13 +131,14 @@ class DownloadFinisher(
         }
 
         val path = runCatching { completePath(fileId) }.getOrNull()
-            ?: return Outcome.Failed(NOT_FOUND)
         // Asked under another profile, or before its database was made anew: the file id, and the
         // path just answered for it, mean another video now.
         if ((owner != null && owner != openProfile()) || OfflineDownloads.ifRows(rows) { true } == null) {
             throw CancellationException("another profile is open")
         }
-        val source = File(path)
+        val source = path?.let(::File)?.takeIf { it.isFile }
+            ?: return adopt(request, path?.let { File(it).name }.orEmpty(), ownerKeys)
+                ?: Outcome.Failed(NOT_FOUND)
         val name = DownloadFiles.safeName(request.title, request.fileName.ifBlank { source.name })
         val progress = paced(fileId, rows, onProgress)
         tree()?.let { picked -> return finishIntoTree(request, fileId, source, name, picked, ownerKeys, progress) }
@@ -156,6 +159,16 @@ class DownloadFinisher(
         )
         withContext(NonCancellable) { letGo(request, fileId, ownerKeys) }
         return Outcome.Moved(target)
+    }
+
+    /** Records the file an earlier, killed move left in Downloads, or null when there is none. */
+    private suspend fun adopt(request: DownloadRequest, sourceName: String, ownerKeys: CoroutineContext): Outcome? {
+        val left = orphan(settings, downloadsDir(), request, sourceName) ?: return null
+        withContext(NonCancellable) {
+            withContext(ownerKeys) { record(request.item().copy(sizeBytes = left.length()), request, left.absolutePath) }
+            letGo(request, request.fileId, ownerKeys)
+        }
+        return Outcome.Moved(left)
     }
 
     /** What follows a record in Downloads: the counts, and the cache's and TDLib's hold on the video. */
@@ -197,22 +210,21 @@ class DownloadFinisher(
 
     /**
      * Writes the download's record, once more if the store fails the first time. A second failure
-     * is logged and swallowed, since the file is already in place and reporting the download as
-     * failed would point Try again at a cache that no longer holds it.
+     * is thrown, so the move is undone and the row fails.
      */
     private suspend fun record(item: MediaItem, request: DownloadRequest, path: String) {
         try {
             noteDownload(item, request.chatTitle, path)
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (first: Exception) {
+        } catch (_: Exception) {
             delay(pollMs)
             try {
                 noteDownload(item, request.chatTitle, path)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (second: Exception) {
-                JobFailures.handle("DownloadFinisher.record", second)
+            } catch (failure: IOException) {
+                // Wrapped: a store that cannot open its temporary file throws FileNotFoundException,
+                // which must not read as the video missing. A full disk is still found in the cause.
+                throw IOException("Could not record the download", failure)
             }
         }
     }
@@ -257,8 +269,8 @@ class DownloadFinisher(
      * [finish]'s second half when downloads go to a picked folder: the copy is written and checked
      * before anything else changes, the record then holds the document, and only then are the
      * cache's file and TDLib's copy let go. A failure of the copy leaves the file whole in the cache
-     * for Try again, and the folder without a partial copy; a record that cannot be written after
-     * the copy is logged and the copy counts as done (see [record]).
+     * for Try again, and the folder without a partial copy; a record that cannot be written takes
+     * the new document away again and fails the same way.
      */
     private suspend fun finishIntoTree(
         request: DownloadRequest,
@@ -283,12 +295,21 @@ class DownloadFinisher(
             if (failure is FileNotFoundException && !source.exists()) return Outcome.Failed(NOT_FOUND)
             return failed(request, failure, inTree = true, sizeBytes = size, label = runCatching { picked.label }.getOrNull())
         }
-        withContext(NonCancellable) {
-            withContext(ownerKeys) { record(request.item().copy(sizeBytes = size), request, uri) }
+        return withContext(NonCancellable) {
+            try {
+                withContext(ownerKeys) { record(request.item().copy(sizeBytes = size), request, uri) }
+            } catch (failure: Throwable) {
+                // Only while the source is whole: otherwise the document is the one copy left.
+                if (source.isFile && source.length() == size) {
+                    val _ = runCatching { picked.discard(uri) }.logFailure(TAG, "discard")
+                }
+                if (failure is CancellationException) throw failure
+                return@withContext failed(request, failure)
+            }
             letGo(request, fileId, ownerKeys)
             val _ = runCatching { source.delete() }
+            Outcome.MovedToTree(uri)
         }
-        return Outcome.MovedToTree(uri)
     }
 
     companion object {
@@ -304,5 +325,15 @@ class DownloadFinisher(
         val MOVE_FAILED_PERMISSION: String get() = L.downloadsMoveFailedPermission
         val MOVE_FAILED_UNEXPECTED: String get() = L.downloadsMoveFailedUnexpected
         private const val TAG = "DownloadFinisher"
+
+        /**
+         * The file a move of [request] left in [dir] with no record: its name, its exact size, and
+         * recorded by no profile. Null when there is none, or the records cannot be read.
+         */
+        suspend fun orphan(settings: SettingsStore, dir: File, request: DownloadRequest, sourceName: String = ""): File? {
+            val recorded = runCatchingCancellable { settings.downloadPathsOfEveryProfileNow() }.getOrNull() ?: return null
+            val name = DownloadFiles.safeName(request.title, request.fileName.ifBlank { sourceName })
+            return DownloadFiles.unrecorded(dir, name, request.sizeBytes, recorded)
+        }
     }
 }

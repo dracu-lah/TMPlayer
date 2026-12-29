@@ -3,6 +3,7 @@ package com.tmplayer.data
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -237,6 +238,97 @@ class DownloadServiceMoveTest {
         await("the old move ends") { recorded(FIRST) != null }
         settle()
         assertEquals(setOf(FIRST), requests.keys)
+    }
+
+    @Test fun `a record that cannot be written leaves a failed row, and Try again records it`() {
+        DownloadService.beforeMove = {}
+        val source = cached(FIRST)
+        var full = true
+        DownloadService.beforeRecord = { if (full) throw java.io.IOException("write failed") }
+        val service = controller().get()
+        service.ask(FIRST)
+        await("failed") { stage(FIRST) == OfflineDownloads.Stage.Failed }
+        assertTrue(source.isFile)
+        assertEquals(emptyList<File>(), moved())
+        assertEquals(null, recorded(FIRST))
+        full = false
+        service.ask(FIRST)
+        await("recorded") { stage(FIRST) == null && recorded(FIRST) != null }
+        assertEquals(1, moved().size)
+    }
+
+    private fun orphan(bytes: Int): File {
+        DownloadService.beforeMove = {}
+        telegram.files[FIRST] = FakeTelegram.Held(2_000, null)
+        telegram.messages[FIRST.toLong()] = FIRST to 2_000L
+        val into = AndroidStorage.profileDownloadsDir(context, null).apply { mkdirs() }
+        return File(into, "Harbour $FIRST.mkv").apply { writeBytes(ByteArray(bytes)) }
+    }
+
+    @Test fun `a video a killed move left in Downloads is recorded, not fetched again`() {
+        val left = orphan(2_000)
+        controller().get().ask(FIRST)
+        await("recorded") { stage(FIRST) == null && recorded(FIRST) != null }
+        assertEquals(left.absolutePath, recorded(FIRST)!!.localPath)
+        assertEquals(listOf(left), moved())
+    }
+
+    @Test fun `a file of another size in Downloads is left alone and the video is fetched`() {
+        val other = orphan(1_999)
+        controller().get().ask(FIRST)
+        await("fetching") { stage(FIRST) == OfflineDownloads.Stage.Running }
+        settle()
+        assertEquals(null, recorded(FIRST))
+        assertEquals(1_999L, other.length())
+    }
+
+    @Test fun `cancel after a sign out and in does not act on the old database's move`() {
+        val (controller, _, _) = held(atRecord = true)
+        // The same file id, on the new database.
+        OfflineDownloads.newDatabase()
+        controller.get().send(DownloadService.ACTION_CANCEL, FIRST)
+        val _ = gate.complete(Unit)
+        await("the old move records") { recorded(FIRST) != null }
+        settle()
+        assertEquals(1, moved().size)
+        assertTrue(recorded(FIRST) != null)
+    }
+
+    /** Sign out of the open profile, off the main thread's way, which the move may need. */
+    private fun signOut(deleteDownloads: Boolean): kotlinx.coroutines.Job =
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
+            com.tmplayer.ui.settings.forgetProfile(
+                context, SettingsStore(context), WatchedStore(context), deleteDownloads, last = false,
+            )
+        }
+
+    @Test fun `signing out with deletion during a copy stops it and records nothing`() {
+        val (_, _, _) = held(atRecord = false)
+        val out = signOut(deleteDownloads = true)
+        await("signed out without waiting for the copy to be let go") { out.isCompleted }
+        settle()
+        assertEquals(null, recorded(FIRST))
+        assertEquals(emptyList<File>(), moved())
+    }
+
+    @Test fun `signing out with deletion between the rename and the record leaves neither`() {
+        val (_, _, _) = held(atRecord = true)
+        val out = signOut(deleteDownloads = true)
+        settle()
+        assertFalse("waits for the move", out.isCompleted)
+        val _ = gate.complete(Unit)
+        await("signed out") { out.isCompleted }
+        settle()
+        assertEquals(null, recorded(FIRST))
+        assertEquals(emptyList<File>(), moved())
+    }
+
+    @Test fun `signing out that keeps downloads lets the move finish and keeps its record`() {
+        val (_, _, _) = held(atRecord = true)
+        val out = signOut(deleteDownloads = false)
+        await("signed out") { out.isCompleted }
+        val _ = gate.complete(Unit)
+        await("moved and recorded") { recorded(FIRST) != null && moved().size == 1 }
     }
 
     private companion object {
