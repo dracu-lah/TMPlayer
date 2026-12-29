@@ -100,7 +100,8 @@ object SearchSuggestions {
             .take(MAX_CANDIDATES)
             .toList()
         if (visible.isEmpty()) return BrowseRows()
-        val recentlyAdded = visible.take(limit)
+        // A video posted twice is one card, its newest post with every copy, as in the chats and Home.
+        val recentlyAdded = SameVideo.group(visible).take(limit).map { ResultGroup("video:${it.first().id}", it).asItem() }
         val grouped = GlobalSearch.merge(emptyList(), visible, GlobalSearch.parse(""))
         val shows = grouped.filter { it.show != null }.take(limit)
         val films = grouped.filter { GlobalSearch.isFilm(it) }.take(limit)
