@@ -115,8 +115,21 @@ jobs:
           TG_API_ID: "1"
           TG_API_HASH: check
         run: |
+          pnpm -C webapp exec vite build
           pnpm -C webapp exec vite build --mode tv
           (cd webapp && node tv/oldEngine.mjs dist-tv)
+
+      # A real Chromium 69, a 2020 Samsung TV's engine (not Samsung's own build of it), pinned by its
+      # snapshot number and checksum: a TV's start, an old browser's move to the TV build, and the
+      # words of a start that hangs. It reaches no host but this runner.
+      - name: The start on Chromium 69
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/chromium69.zip" https://storage.googleapis.com/chromium-browser-snapshots/Linux_x64/576753/chrome-linux.zip
+          echo "d5e70bff740347cdefec5a462632e007a6dfac4c82370d44d0ed51eb13d263c0  $RUNNER_TEMP/chromium69.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/chromium69.zip" -d "$RUNNER_TEMP/chromium69"
+          tvDist=dist-tv
+          if [ -d webapp/dist/tv ]; then tvDist=dist/tv; fi
+          cd webapp && CHROMIUM="$RUNNER_TEMP/chromium69/chrome-linux/chrome" timeout 300 node tv/oldStart.mjs dist "$tvDist"
 
       - name: Upload the rules
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

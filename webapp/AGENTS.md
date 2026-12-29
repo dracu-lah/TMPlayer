@@ -20,6 +20,9 @@ The web player (web.tmplayer.org): SolidJS, pnpm, Vite. iPhone first, then deskt
 - The TV build must read on Chromium 68 (webOS 5): no build step lowers a regular expression, a wasm module or a
   file from `public/`. After `vite build --mode tv`, `node tv/oldEngine.mjs dist-tv` (CI runs it). It reads syntax,
   patterns and wasm globals, not missing APIs (those are `src/legacy.ts`).
+- index.html's first script runs on every engine, ES5 only: it moves an old Chromium or TV browser from the site build to
+  the TV build once, and writes "Still loading" after 20 s on the logo. Its words are `data-` attributes so its CSP hash
+  holds. `tv/oldStart.mjs` starts both builds in Chromium 69 (CI) and checks every inline script's hash in `public/_headers`.
 - A new e2e test that counts real time is tagged `@slow`. Screenshots go into `design/` only with
   `WRITE_SHOTS=1`.
 - Nightly set: `pnpm e2e:nightly` (`E2E_NIGHTLY=1`) adds the `@nightly` tests (the screen sweep, about 10
