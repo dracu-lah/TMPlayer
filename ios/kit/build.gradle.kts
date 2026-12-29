@@ -15,6 +15,11 @@ kotlin {
         target.binaries.framework {
             baseName = "TMPlayerKit"
             isStatic = true
+            // A View looked up as the wrong class (findViewById<TextView> of a FrameLayout) throws a
+            // ClassCastException in a Release build too, as in a Debug one and on Android. Off, which is
+            // Release's default, the wrong object is written to and the garbage collector dies later on
+            // memory that is not its own (SIGBUS in "Main GC thread", 1.29.3-3 on an iPad).
+            binaryOption("genericSafeCasts", "true")
             // For AllocProfile (-perfAllocs) to see Kotlin's own objects: with -PtmSystemAllocator=true,
             // or ORG_GRADLE_PROJECT_tmSystemAllocator=true as an xcodebuild setting, every Kotlin
             // object comes from the system's malloc. Slower: a developer's build only.

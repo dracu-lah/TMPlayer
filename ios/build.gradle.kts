@@ -533,6 +533,8 @@ val androidPlayerForIos = tasks.register<Sync>("androidPlayerForIos") {
             "PlayerTitleHost",
             // The top bar that gives the name its own line on a narrow upright phone, named in player_controls.xml.
             "PlayerTopBar",
+            // The failure sheet's file name, named in activity_player.xml.
+            "FileNameFit",
             // What a closing player cancels, and a low memory TV's smaller sound buffer.
             "PlayerExitFetch", "LowEndPcmCap", "OnlineNames",
             "browse/SubtitleBrowser", "browse/SubtitleBrowserSheet", "browse/StorageRoots",

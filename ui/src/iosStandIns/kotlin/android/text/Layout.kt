@@ -261,6 +261,11 @@ class StaticLayout(
     class Builder private constructor(private val source: CharSequence, private val paint: Paint, private val width: Int) {
         fun build(): StaticLayout = StaticLayout(source, paint, width, Alignment.ALIGN_NORMAL, 1f, 0f, true)
 
+        /** Android's two hints: taken, and lines are still broken greedily and never hyphenated, as TextView's are. */
+        fun setBreakStrategy(@Suppress("UNUSED_PARAMETER") breakStrategy: Int): Builder = this
+
+        fun setHyphenationFrequency(@Suppress("UNUSED_PARAMETER") hyphenationFrequency: Int): Builder = this
+
         companion object {
             fun obtain(source: CharSequence, start: Int, end: Int, paint: Paint, width: Int): Builder =
                 Builder(source.subSequence(start, end), paint, width)
