@@ -3692,8 +3692,8 @@ fun SettingsScreen(
         // and More are round buttons over the content, the list starts under the photo.
         Box(Modifier.fillMaxSize().background(Tone.background)) {
             list(page, null)
-            // Only a page long enough to need it shows the handle.
-            FastScroller(listState)
+            // Only a page long enough to need it shows the handle, which starts under the buttons.
+            FastScroller(listState, top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + SETTINGS_BAR_HEIGHT + 4.dp)
             // Rows scroll under the status bar and the buttons: a fade keeps their text off them.
             SettingsTopScrim(visible = listMoved && !searchOpen, modifier = Modifier.align(Alignment.TopStart))
             SettingsTopBar(
