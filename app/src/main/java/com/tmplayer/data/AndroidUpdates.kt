@@ -19,6 +19,7 @@ fun Updates.configureForAndroid(context: Context) {
         abis = abis,
         connectivity = NetworkMonitor,
         testVersions = { SettingsStore(app).updatePrefs.testVersions() },
+        rememberFound = { SettingsStore(app).updatePrefs.setFoundVersion(it) },
         // A release with no APK this device can run is no news here.
         offers = { UpdateFeed.androidAsset(it, abis) != null },
     )

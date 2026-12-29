@@ -18,6 +18,7 @@ object DesktopUpdates {
         installedVersion = BuildInfo.VERSION,
         userAgent = "TMPlayer-desktop/${BuildInfo.VERSION}",
         testVersions = { DesktopServices.settings.updatePrefs.testVersions() },
+        rememberFound = { DesktopServices.settings.updatePrefs.setFoundVersion(it) },
         // A release made for the phone alone is no news on a computer.
         offers = { UpdateFeed.hasDesktopPackage(it, os) },
     )

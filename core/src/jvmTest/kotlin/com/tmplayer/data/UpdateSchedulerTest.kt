@@ -50,7 +50,11 @@ class UpdateSchedulerTest {
         now = now,
         check = { quiet, skipped ->
             checks += quiet to skipped
-            if (answers) offer = newest.takeIf { UpdateFeed.isNewer(it, installed) && !(quiet && it == skipped) }
+            // As [Updates.check] does: an answer moves the offer and records it.
+            if (answers) {
+                offer = newest.takeIf { UpdateFeed.isNewer(it, installed) && !(quiet && it == skipped) }
+                prefs.found = offer.orEmpty()
+            }
             answers
         },
         onSkip = { skippedState++ },
@@ -241,13 +245,6 @@ class UpdateSchedulerTest {
         launchApp()
         assertTrue(checks.isEmpty())
         assertEquals(VersionState.UpToDate, footer())
-    }
-
-    @Test
-    fun `the button remembers what it found`() = runTest {
-        newest = "1.1.0"
-        scheduler().checkNow()
-        assertEquals("1.1.0", prefs.found)
     }
 
     @Test
