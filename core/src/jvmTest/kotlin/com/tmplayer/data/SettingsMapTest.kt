@@ -178,34 +178,6 @@ class SettingsMapTest {
         assertTrue(SettingsGroup.RETIRED.keys.none { SettingsGroup.of(it) != null })
     }
 
-    /** WP-08: a row moved off a page is an alias there for one release, naming where it went. */
-    @Test
-    fun `every moved row has a Moved to alias at its old place and lands on its new page`() {
-        val moved = SettingsMap.rows.filter { it.movedFrom != null }
-        assertTrue(moved.size > 10)
-        for (row in moved) {
-            val from = row.movedFrom!!
-            assertTrue("$row is not on its old page now", row.group != from)
-            for (form in row.forms) {
-                assertTrue("$from lists no alias for $row on $form", row in SettingsMap.movedFrom(form, from))
-                // The alias reads "Moved to {page}": the page it names is one the form lists or opens from one.
-                val page = if (row.group.listed) row.group else row.group.parent!!
-                assertTrue("$row names $page, which $form does not list", page in SettingsMap.pages(form))
-            }
-        }
-        val signOut = SettingsMap.movedFrom(DeviceForm.Tv, SettingsGroup.Privacy).map { it.id }
-        assertTrue("sign_out" in signOut && "devices" in signOut && "add_account" in signOut)
-        assertEquals(listOf("back_up", "restore"), SettingsMap.movedFrom(DeviceForm.Phone, SettingsGroup.About).map { it.id }.filter { it in setOf("back_up", "restore") })
-        assertTrue("skip_buttons" in SettingsMap.movedFrom(DeviceForm.Phone, SettingsGroup.Library).map { it.id })
-        // A row a form does not have leaves no alias there (detailed logs and the playback test are no desktop's).
-        assertTrue("detailed_logs" !in SettingsMap.movedFrom(DeviceForm.Desktop, SettingsGroup.About).map { it.id })
-        // The old place is a page the form lists, or the alias has nowhere to be seen.
-        for (group in moved.map { it.movedFrom!! }.distinct()) assertTrue("$group is a listed page", group.listed)
-        assertEquals("Moved to Downloads and data", text("settings.also_in_moved").replace("{page}", text(SettingsGroup.Storage.title)))
-        // One home for every row: ids are unique, so a moved row is never listed on two pages.
-        assertEquals(SettingsMap.rows.size, SettingsMap.rows.map { it.id }.distinct().size)
-    }
-
     @Test
     fun `the moved rows are found by search at their new home`() {
         val phone = SettingsMap.on(DeviceForm.Phone)

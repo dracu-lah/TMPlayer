@@ -193,25 +193,6 @@ class SettingsMapDesktopTest {
     }
 
     @Test
-    fun `Privacy and lock says once where Sign out and the devices went, and a press goes there`() = runComposeUiTest {
-        setContent {
-            TmMaterialTheme(dark = true) {
-                Surface(Modifier.fillMaxSize(), color = Tone.background) { SettingsPage(shell, "2.0.0", initialCategory = SettingsCategory.Privacy) }
-            }
-        }
-        waitForIdle()
-        mainClock.advanceTimeBy(500)
-        waitForIdle()
-        val line = hasText("Moved to Account") and hasClickAction()
-        assertTrue("the hint is up", onAllNodes(line).fetchSemanticsNodes().isNotEmpty())
-        onNode(line).performClick()
-        waitForIdle()
-        mainClock.advanceTimeBy(500)
-        waitForIdle()
-        assertTrue("the Account page is open on its rows", onAllNodesWithText("Sign out of Telegram").fetchSemanticsNodes().isNotEmpty())
-    }
-
-    @Test
     fun `Help opens Troubleshooting under it and Esc comes back`() = runComposeUiTest {
         setContent {
             TmMaterialTheme(dark = true) {

@@ -301,7 +301,7 @@ fun SettingsPage(
 
     var playbackAdvancedOpen by rememberSaveable { mutableStateOf(initialAdvancedOpen) }
 
-    // A search hit or a "Moved to" line: the page the row is on now, open on it.
+    // A search hit: the page the row is on, open on it.
     val goToRow: (SettingsRow) -> Unit = { row ->
         SettingsCategory.of(row.group)?.let { category ->
             aboutView = null
@@ -342,7 +342,6 @@ fun SettingsPage(
             keysFrom = SettingsCategory.Subtitles.takeIf { page == SettingsCategory.OwnKeys && openName == SettingsCategory.Subtitles.name }
             openName = page.name
         },
-        onMoved = goToRow,
     )
 
     LaunchedEffect(open, jumpTo) {
@@ -726,8 +725,6 @@ internal class SettingsPages(
     val onShowAbout: () -> Unit,
     /** Opens a page under Help (Troubleshooting, Setup choices) from one of Help's rows. */
     val onOpenPage: (SettingsCategory) -> Unit = {},
-    /** Opens the page a row moved to, on that row: a "Moved to" line was pressed. */
-    val onMoved: (SettingsRow) -> Unit = {},
 ) {
     @Composable
     fun Content(category: SettingsCategory) {
@@ -739,8 +736,6 @@ internal class SettingsPages(
                 modifier = Modifier.padding(vertical = 8.dp),
             )
             else -> androidx.compose.runtime.CompositionLocalProvider(LocalPageHue provides SettingsHues.of(category.group)) { SettingsColumn(Modifier.padding(vertical = 4.dp)) {
-                // For one release, the rows that left this page say where they went (WP-08, WP-77).
-                MovedToRows(state, category, onMoved)
                 when (category) {
                     SettingsCategory.Appearance -> AppearanceRows(state)
                     SettingsCategory.Playback -> PlaybackRows(state, jumps, playbackAdvancedOpen, onTogglePlaybackAdvanced)
@@ -791,29 +786,6 @@ private fun desktopSearchRows(state: ShellState): List<SettingsRow> {
             }
         }
     }
-}
-
-/**
- * The "Moved to {page}" lines at the top of a page whose rows moved in WP-08 (Privacy and lock,
- * Library, About), from the shared map's aliases: one line for each page the rows went to, naming
- * them, and a press opens that page on the first. Shown once per old page (the hint registry, WP-68,
- * so never when the tour was skipped twice), for one release, and only for rows this build draws.
- */
-@Composable
-private fun MovedToRows(state: ShellState, old: SettingsCategory, onOpen: (SettingsRow) -> Unit) {
-    val s = LocalStrings.current
-    val drawn = desktopSearchRows(state).map { it.id }.toSet()
-    val moved = SettingsMap.movedFrom(DeviceForm.Desktop, old.group).filter { it.id in drawn }
-    if (moved.isEmpty()) return
-    val lines = moved.groupBy { it.group }.entries.sortedBy { it.key.ordinal }
-    com.tmplayer.ui.components.OneTimeHint(state.settings, com.tmplayer.data.HintIds.moved(old.name), label = "", maxShows = 1, draw = {
-        for ((group, rows) in lines) {
-            val titles = rows.map { s.messages.text(it.titleOn(DeviceForm.Desktop)) }
-            val shown = titles.take(3).joinToString(", ") + if (titles.size > 3) "…" else ""
-            val page = SettingsCategory.of(group) ?: return@OneTimeHint
-            Action(shown, s.settingsAlsoInMoved(titleOf(page)), TmIcons.ChevronRight) { onOpen(rows.first()) }
-        }
-    })
 }
 
 /** A query longer than any title is somebody's paste, not a search. */

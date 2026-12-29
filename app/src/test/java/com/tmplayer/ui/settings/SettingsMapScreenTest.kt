@@ -9,6 +9,9 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import com.tmplayer.data.DeviceForm
 import com.tmplayer.data.FormFactor
@@ -62,6 +65,19 @@ class SettingsMapScreenTest {
     @Config(sdk = [35], qualifiers = "w960dp-h4000dp-port-television-night-xhdpi")
     fun `every television page draws its rows and only those`() = check(DeviceForm.Tv)
 
+    // Android 13 and later with the permission not granted: notifications cannot reach the person.
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h4000dp-port-night-xhdpi")
+    fun `notifications off is said once under the card, and on each switch once the card is closed`() {
+        rule.setContent {
+            TMPlayerTheme { SettingsScreen(chats = emptyList(), onLoggedOut = {}, initialPage = SettingsPage.Notifications, accountFolders = emptyList()) }
+        }
+        fun said() = rule.onAllNodesWithText(L.notifyOffTitle, substring = true, useUnmergedTree = true).fetchSemanticsNodes().size
+        rule.waitUntil { said() == 1 }
+        rule.onNodeWithContentDescription(L.commonDismiss).performClick()
+        rule.waitUntil { said() >= 4 }
+    }
+
     private fun check(form: DeviceForm) {
         FormFactor.override(form == DeviceForm.Tv)
         val seen = mutableSetOf<String>()
@@ -88,9 +104,7 @@ class SettingsMapScreenTest {
             // Robolectric device meets. Advanced and the gestures are folded until asked for.
             val expected = rows.filter { it.need != SettingsNeed.Advanced && it.need != SettingsNeed.Gestures && needs.met(it) }
                 .map { L.messages.text(it.titleOn(form)) }
-            // The "Moved to" hint's lines (WP-08) are on the old page for one release; their titles are the moved rows'.
-            val moved = movedAliases(shown, form, needs, L).map { it.title }
-            val known = rows.flatMap { row -> row.titlesOn(form).map { L.messages.text(it) } }.toSet() + moved
+            val known = rows.flatMap { row -> row.titlesOn(form).map { L.messages.text(it) } }.toSet()
             expected.filter { it !in seen }.takeIf { it.isNotEmpty() }?.let { problems += "$form $shown misses $it" }
             (seen - known).takeIf { it.isNotEmpty() }?.let { problems += "$form $shown draws rows SettingsMap does not list: $it" }
         }
