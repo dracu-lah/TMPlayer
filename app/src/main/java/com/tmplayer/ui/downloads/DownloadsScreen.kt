@@ -309,7 +309,15 @@ fun DownloadsScreen(
     // they will arrive in, so the list does not reshuffle itself as the figures move.
     // The bytes tick every second while something downloads. The page reads only what moves a row
     // or a heading ([steady]); the figures are read by the row that shows them ([LiveProgress]).
-    val live = OfflineDownloads.active.collectAsStateWithLifecycle()
+    val everyLive = OfflineDownloads.active.collectAsStateWithLifecycle()
+    // Under the kids lock a download still arriving from a chat it leaves out is not named either.
+    val live = remember(everyLive) {
+        derivedStateOf {
+            val allowed = allowedChats
+            if (allowed == null) everyLive.value
+            else everyLive.value.filterValues { com.tmplayer.data.KidsLock.allows(allowed, it.request.chatId) }
+        }
+    }
     val activeMap by remember(live) { derivedStateOf { live.value.mapValues { it.value.steady() } } }
     // Smart downloads (WP-84): what each show's last pass said, and whether one runs now.
     val keptReports by com.tmplayer.ui.browse.KeepNextDownloads.reports.collectAsStateWithLifecycle()
@@ -336,8 +344,16 @@ fun DownloadsScreen(
     val allCached by settings.cachedVideos.collectAsStateWithLifecycle(initialValue = emptyList())
     val cached = remember(allCached, allowedChats) { com.tmplayer.data.KidsLock.records(allCached, allowedChats) }
 
-    var rows by remember { mutableStateOf<List<DownloadRow>>(emptyList()) }
-    var cachedRows by remember { mutableStateOf<List<DownloadRow>>(emptyList()) }
+    var measuredRows by remember { mutableStateOf<List<DownloadRow>>(emptyList()) }
+    var measuredCached by remember { mutableStateOf<List<DownloadRow>>(emptyList()) }
+    // Screened as they are read, not as they are measured: a measurement is taken off the disk and
+    // lands late, and the lock is asked of what is on screen.
+    val rows by remember {
+        derivedStateOf { com.tmplayer.data.KidsLock.filter(measuredRows, allowedChats) { it.record.chatId } }
+    }
+    val cachedRows by remember {
+        derivedStateOf { com.tmplayer.data.KidsLock.filter(measuredCached, allowedChats) { it.record.chatId } }
+    }
     // One list for what the viewer downloaded and what playing left behind (R2): the second wears an
     // "Auto-saved" tag and a Keep action, and is otherwise a row like any other.
     val everything = remember(rows, cachedRows) { rows + cachedRows }
@@ -652,8 +668,8 @@ fun DownloadsScreen(
             Measured(keptRows, cachedNow, measuredSplit, readDisk)
         }
 
-        rows = measured.rows
-        cachedRows = measured.cached
+        measuredRows = measured.rows
+        measuredCached = measured.cached
         split = measured.split
         disk = measured.disk
         counted = true
@@ -790,10 +806,11 @@ fun DownloadsScreen(
                 count = recent.size,
                 items = recent.map { FreeUpReview.Item(it.key, it.title, it.bytes, playing(it.fileId)) },
             ),
+            // A leftover file has no chat to ask the kids lock about, so under it none is named.
             FreeUpReview.Section(
                 FreeUpReview.Group.Unmatched,
-                split.strayBytes,
-                items = split.strays.map { FreeUpReview.Item(it.path, it.title, it.bytes) },
+                if (allowedChats == null) split.strayBytes else 0L,
+                items = if (allowedChats == null) split.strays.map { FreeUpReview.Item(it.path, it.title, it.bytes) } else emptyList(),
             ),
             FreeUpReview.Section(FreeUpReview.Group.Pictures, split.pictureBytes),
             FreeUpReview.Section(
@@ -1071,7 +1088,7 @@ fun DownloadsScreen(
     // Read once the removal has run, when the list composed earlier is out of date.
     // The states themselves: `everything` as this composition saw it still holds the row that went.
     fun keptNow(): Set<String> = (rows + cachedRows).mapTo(HashSet()) { it.key }
-    fun activeNow(): Set<String> = OfflineDownloads.active.value.values.mapTo(HashSet()) { "active_${it.fileId}" }
+    fun activeNow(): Set<String> = live.value.values.mapTo(HashSet()) { "active_${it.fileId}" }
     val activeOrder = remember(active) { active.map { "active_${it.fileId}" } }
     // Cancel on a touch screen is undoable (7.2): the card leaves at once and the download waits,
     // paused, with its part file, for [CANCEL_UNDO_MS]; Undo brings the card back and resumes it, and
