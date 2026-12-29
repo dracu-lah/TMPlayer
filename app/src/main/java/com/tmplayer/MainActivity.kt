@@ -3417,14 +3417,15 @@ private fun androidx.compose.foundation.layout.BoxScope.ShellSignedOut(
 
 /** The pad asked when the app opens (CP57). */
 @Composable
-private fun ShellAppLock(
+internal fun ShellAppLock(
     settings: SettingsStore,
 ) {
     val s = LocalStrings.current
     val activity = LocalActivity.current
     // A fingerprint or face, for this pad only (WP-41): offered once the opt-in has been read as on
     // (null before: nothing is shown, nothing can open the pad but the PIN). Its success unlocks the
-    // app and nothing else: Settings still asks for the PIN, as does signing out.
+    // app and nothing else: Settings still asks for the PIN, as does signing out. The PIN here
+    // opens the app only too: the phone may be handed to a child right after it.
     val biometricOn by settings.appLockBiometric.collectAsStateWithLifecycle(initialValue = null)
     val prompter = remember(activity) { (activity as? FragmentActivity)?.let { com.tmplayer.ui.lock.BiometricPrompter(it) } }
     PinPad(
@@ -3432,11 +3433,7 @@ private fun ShellAppLock(
         purpose = PinPurpose.Check,
         title = s.lockEnterForApp,
         brand = true,
-        onDone = {
-            AppLockSession.unlock()
-            // The PIN has just been given; Settings need not ask for it again this visit.
-            com.tmplayer.data.SettingsUnlock.unlock()
-        },
+        onDone = { AppLockSession.unlock() },
         onCancel = { activity?.finish() },
         biometric = if (biometricOn == true) prompter else null,
         onBiometric = { AppLockSession.unlock() },

@@ -239,19 +239,7 @@ fun DesktopShell(
                 var earlyShown by remember { mutableStateOf(false) }
                 LaunchedEffect(earlyHome) { if (earlyHome) earlyShown = true }
                 if (askOnOpen) {
-                    Box(Modifier.fillMaxSize().windowDrag()) {
-                        PinPad(
-                            settings = state.settings,
-                            purpose = PinPurpose.Check,
-                            title = LocalStrings.current.lockEnterForApp,
-                            brand = true,
-                            onDone = {
-                                com.tmplayer.data.AppLockSession.unlock()
-                                state.settingsUnlocked = true
-                            },
-                            onCancel = null,
-                        )
-                    }
+                    AppOpenPad(state)
                 } else if (signedIn || earlyHome) {
                     // The setup after sign in sits over Browse (SetupOverlay), so the chat list
                     // loads under it and is where it was when the setup ends.
@@ -388,6 +376,21 @@ internal fun rememberOfflineHome(
     }
     return remember(offline, offlineDownloads, offlineRead) {
         com.tmplayer.data.OfflineHome(offline, offlineDownloads, settled = !offline || offlineRead)
+    }
+}
+
+/** The pad asked when the app opens (CP57). It opens the app only: Settings asks again. */
+@Composable
+internal fun AppOpenPad(state: ShellState) {
+    Box(Modifier.fillMaxSize().windowDrag()) {
+        PinPad(
+            settings = state.settings,
+            purpose = PinPurpose.Check,
+            title = LocalStrings.current.lockEnterForApp,
+            brand = true,
+            onDone = { com.tmplayer.data.AppLockSession.unlock() },
+            onCancel = null,
+        )
     }
 }
 
