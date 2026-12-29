@@ -295,7 +295,7 @@ internal fun TvSearchScreen(
     val briefs = remember(state.chats, chats) { state.chats + chats.associate { it.id to ChatBrief.of(it) } }
     var focusedGroup by remember { mutableStateOf<ResultGroup?>(null) }
     // The next page well before the last row, asked again after one that added nothing.
-    val idle = com.tmplayer.ui.components.rememberIdleLoads(state.query.server, onLoadMore)
+    val idle = com.tmplayer.ui.components.rememberIdleLoads(state.idleList, onLoadMore)
     val rest = resultSections(state).rest
     val focusedAt = rest.indexOfFirst { it.key == focusedGroup?.key }
     com.tmplayer.ui.components.LoadMoreAgain(

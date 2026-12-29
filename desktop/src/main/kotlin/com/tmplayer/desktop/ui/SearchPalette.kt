@@ -453,7 +453,7 @@ internal fun BoxScope.SearchPalette(
         if (selected <= first || selected >= last) list.animateScrollToItem((selected - 2).coerceAtLeast(0))
     }
     // The next page well before the end, as the grids page.
-    val idle = com.tmplayer.ui.components.rememberIdleLoads(ui.query.server, search::loadMore)
+    val idle = com.tmplayer.ui.components.rememberIdleLoads(ui.idleList, search::loadMore)
     com.tmplayer.ui.components.LoadMoreAhead(list, enabled = !ui.loadingMore && !ui.endReached && !ui.moreFailed, ahead = 5, idle = idle) { search.loadMore() }
 
     fun move(by: Int) {

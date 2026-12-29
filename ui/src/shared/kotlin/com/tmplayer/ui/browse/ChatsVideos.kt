@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -112,7 +114,10 @@ fun chatsVideoRows(
     val groups = state.shown
     val pending = videosPending(query, state)
     val rows = ArrayList<FootRow>()
-    val idle = rememberIdleLoads(state.query.server, search::loadMore)
+    // How many of the last two lines are on screen. They ask for the next page once between them:
+    // asking from each counted the page twice against the cap.
+    val footLines = remember { mutableIntStateOf(0) }
+    val idle = rememberIdleLoads(state.idleList, search::loadMore)
     rows += FootRow("videos-heading") {
         Row(padding.fillMaxWidth().padding(top = 16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
             Text(
@@ -130,11 +135,16 @@ fun chatsVideoRows(
                 shown.forEach { card(it, Modifier.weight(1f)) }
                 repeat(columns - shown.size) { Box(Modifier.weight(1f)) }
             }
-            // The next page as the last lines come into view.
-            val wanted = (line + 2) * columns >= groups.size && !state.busy && !state.loadingMore && !state.endReached && !state.moreFailed
-            LoadMoreAgain(idle, wanted, place = groups.size, size = groups.size)
+            if ((line + 2) * columns >= groups.size) {
+                DisposableEffect(footLines) {
+                    footLines.intValue++
+                    onDispose { footLines.intValue-- }
+                }
+            }
         }
     }
+    val wanted = footLines.intValue > 0 && !state.busy && !state.loadingMore && !state.endReached && !state.moreFailed
+    LoadMoreAgain(idle, wanted, place = groups.size, size = groups.size)
     val status = searchStatus(state)
         ?: s.searchStillSearching.takeIf { pending && groups.isEmpty() }
         ?: s.gridLoadingMore.takeIf { state.loadingMore }
