@@ -40,7 +40,7 @@ Then, in `webapp/tv/`:
 
 ```sh
 ./package.sh                                   # https://web.tmplayer.org/
-./package.sh http://10.27.27.27:8092/          # this computer, for a build not yet deployed
+./package.sh http://YOUR-COMPUTER-IP:8092/        # this computer, for a build not yet deployed
 ```
 
 The address is written into the package, so a new IP means a new package. `ares-package` is fetched
@@ -49,7 +49,7 @@ with `npx` into the npm cache, nothing is installed globally. Output goes to `we
 (the Samsung files as a folder, which is what you sign).
 
 The TV and this computer must be on the same network. Test from the TV's browser first if unsure:
-open `http://10.27.27.27:8092/`.
+open `http://YOUR-COMPUTER-IP:8092/`.
 
 ## 2. LG webOS
 
@@ -92,7 +92,7 @@ Installed apps stay put after a renewal.
 ## 3. Samsung Tizen
 
 **On the TV (once):** Smart Hub, **Apps**, press `1 2 3 4 5` on the remote, switch **Developer
-mode** on, type **10.27.27.27** as the host PC IP, press OK, then restart the TV. Note the TV's IP.
+mode** on, type your computer's own IP address (the computer you install from, on the same network) as the host PC IP, press OK, then restart the TV. Note the TV's IP.
 
 **Recommended route: Tizen Studio command line tools on Linux.** It is Samsung's own toolchain, it
 is the one that can make the certificate that Samsung TVs need, and it is updated with the TV
