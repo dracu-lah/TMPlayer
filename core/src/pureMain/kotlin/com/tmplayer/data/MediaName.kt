@@ -147,7 +147,9 @@ object MediaName {
      * caption, or name the file "13.mp4" and write the title on one line and "Season 3 Episode 13"
      * on the next ([CaptionFacts]). The file name still wins whenever it carries a season and an
      * episode of its own. A number with no season ("Show - 171") gives way to the caption's season
-     * and episode of the same show, and is kept as [ParsedName.absolute].
+     * and episode of the same show, and is kept as [ParsedName.absolute]. A name with no season
+     * whose title only adds words to the caption's takes the caption's title and season where the
+     * episodes agree ([captionNamesEpisode]).
      *
      * The caption is read as text rather than as a file name, so a trailing "Mr." is not taken for
      * an extension. When it names an episode but no title, the title stays the file name's.
@@ -206,6 +208,10 @@ object MediaName {
             // compare: the season is this video's.
             val named = if (legacy || fromName.season != null) null else SEASON_ONLY.matchEntire(line)?.groupValues?.get(1)?.toIntOrNull()
             if (named != null && named > 0) return fromName.copy(season = named) to touched
+            // The video moves to the caption's show, so no older title is kept for it ([underOldTitle]).
+            if (!legacy && captionNamesEpisode(fromName, said)) {
+                return fromName.copy(title = said.title, season = season, year = fromName.year ?: said.year) to false
+            }
             return borrowed(fromName, said) to touched
         }
         if (!said.isEpisode) return borrowed(titledByCaption(fromName, said), said) to touched
@@ -229,6 +235,18 @@ object MediaName {
         val season = if (name.episode != null && name.season == null && caption.episode == name.episode) caption.season else name.season
         return if (year == name.year && season == name.season) name else name.copy(year = year, season = season)
     }
+
+    /**
+     * Whether [caption] surely names [name]'s episode under the show's shorter name: it gives a
+     * season and the same episode number, the file name has no season, and the caption's title is
+     * the first whole words of the name's ("Show after story - 07" under "Show S02E07"). Prose
+     * ("Watch all of Show S02E07") is not the head of the name, and a caption that stands under many
+     * videos agrees with one number only.
+     */
+    private fun captionNamesEpisode(name: ParsedName, caption: ParsedName): Boolean =
+        name.season == null && caption.season != null && caption.episode == name.episode &&
+            MetaMatch.squash(caption.title).length >= MIN_SAME_TITLE &&
+            SeriesShelf.keyOf(name.title).startsWith(SeriesShelf.keyOf(caption.title) + " ")
 
     private fun sameTitle(name: String, caption: String): Boolean {
         val a = MetaMatch.squash(name)
