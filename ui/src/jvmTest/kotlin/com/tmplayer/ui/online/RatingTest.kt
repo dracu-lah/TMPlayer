@@ -12,7 +12,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.tmplayer.json.JSONObject
@@ -21,7 +26,6 @@ import com.tmplayer.ui.theme.TmSchemes
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithText
 import com.tmplayer.online.MetaExtras
 import com.tmplayer.online.MetaScore
 import com.tmplayer.online.ScoreSource
@@ -68,8 +72,8 @@ class RatingTest {
                 }
             }
         }
-        rule.onNodeWithText("7.8", useUnmergedTree = true).assertIsDisplayed()
-        rule.onNodeWithContentDescription("IMDb 7.8", substring = true).assertIsDisplayed()
+        rule.onAllNodesWithText("7.8", useUnmergedTree = true).onFirst().assertIsDisplayed()
+        rule.onAllNodesWithContentDescription("IMDb 7.8", substring = true).assertCountEquals(2)
         rule.onNodeWithContentDescription("Rotten Tomatoes 91", substring = true).assertIsDisplayed()
         rule.onNodeWithText("TMDB", substring = true, useUnmergedTree = true).assertDoesNotExist()
         rule.onNodeWithContentDescription("TMDB", substring = true).assertDoesNotExist()
