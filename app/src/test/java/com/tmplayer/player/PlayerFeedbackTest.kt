@@ -116,6 +116,35 @@ class PlayerFeedbackTest {
         assertTrue(visibleTexts().isEmpty())
     }
 
+    @Test
+    fun `with a screen reader on the offer outlasts its usual time, and waits while the reader is on the button`() {
+        val manager = root.context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+        shadowOf(manager).setEnabled(true)
+        shadowOf(manager).setTouchExplorationEnabled(true)
+        feedback.offer("Resuming from 12:30", "Start over") {}
+        idle(100)
+        val button = findText(root, "Start over")!!
+        assertTrue(button.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null))
+        idle(60_000)
+        assertTrue("Start over" in visibleTexts())
+        button.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS, null)
+        idle(60_000)
+        assertTrue(visibleTexts().isEmpty())
+    }
+
+    @Test
+    @org.robolectric.annotation.Config(sdk = [28])
+    fun `below Android 10 a reader gets three times as long`() {
+        val manager = root.context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+        shadowOf(manager).setEnabled(true)
+        shadowOf(manager).setTouchExplorationEnabled(true)
+        feedback.offer("Resuming from 12:30", "Start over") {}
+        idle(12_000)
+        assertTrue("Start over" in visibleTexts())
+        idle(15_000)
+        assertTrue(visibleTexts().isEmpty())
+    }
+
     private fun findText(view: View, text: String): TextView? {
         if (view is TextView && view.text.toString() == text) return view
         if (view is android.view.ViewGroup) {
