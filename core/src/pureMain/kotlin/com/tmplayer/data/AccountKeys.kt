@@ -58,7 +58,7 @@ object AccountKeys {
         "app_pin_wait_stamp", "app_lock_on_open", "app_lock_biometric", "kids_lock", "setup", "tour", "intro_seen", "onboarding_steps", "engine_step_seen", "storage_nudge", "history_tab", "history_sort",
         "downloads_sort", "theme_choice", "pure_black", "accent", "accent_custom", "app_typeface", "high_contrast",
         "language", "language_announced", "last_seen_version", "dynamic_colour", "ui_scale", "ui_scale_tentative", "scan_then_jump", "tv_episode_buttons", "video_scale", "video_layout", "tv_cover_size", "search_filters",
-        "remember_searches", "update_notify", "update_last_check", "update_skipped_version", "update_snoozed_until",
+        "remember_searches", "update_notify", "update_last_check", "update_found_version", "update_skipped_version", "update_snoozed_until",
         "update_popup_shown", "update_test_versions", "update_auto_install", "update_auto_tried",
         "update_silent_refused", "update_installing", "support_first_seen", "support_snoozed_until", "support_never",
         "support_watches", "support_watch_ms", "support_asked", "support_supporter", "support_recent",
