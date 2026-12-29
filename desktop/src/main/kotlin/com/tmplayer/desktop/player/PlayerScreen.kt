@@ -2493,7 +2493,7 @@ private class PlayerSession(
         val endRows by androidx.compose.runtime.produceState(com.tmplayer.data.EndScreenRows.Rows(), phase == Phase.Finished, item.id) {
             value = com.tmplayer.data.EndScreenRows.Rows()
             if (phase != Phase.Finished) return@produceState
-            val kids = runCatchingCancellable { settings.kidsAllowedChats.first() }.getOrNull()
+            val kids = com.tmplayer.data.ChatGate.awaitReady()
             val min = runCatchingCancellable { settings.minSizeBytes.first() }.getOrDefault(com.tmplayer.data.SizeFilter.DEFAULT_MIN)
             val max = runCatchingCancellable { settings.maxSizeBytes.first() }.getOrDefault(com.tmplayer.data.SizeFilter.DEFAULT_MAX)
             value = com.tmplayer.data.EndScreenData.rows(item, watchedKeys.keys, kids, min, max)

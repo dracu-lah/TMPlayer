@@ -158,7 +158,7 @@ class PlayerEndHost(
             EndScreenData.rows(
                 current = item,
                 watchedKeys = runCatchingCancellable { watched.watched.first().keys }.getOrDefault(emptySet()),
-                kidsAllowed = runCatchingCancellable { settings.kidsAllowedChats.first() }.getOrNull(),
+                kidsAllowed = com.tmplayer.data.ChatGate.awaitReady(),
                 minSize = runCatchingCancellable { settings.minSizeBytes.first() }.getOrDefault(SizeFilter.DEFAULT_MIN),
                 maxSize = runCatchingCancellable { settings.maxSizeBytes.first() }.getOrDefault(SizeFilter.DEFAULT_MAX),
             )

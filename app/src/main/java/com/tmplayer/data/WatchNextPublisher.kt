@@ -114,6 +114,23 @@ object WatchNextPublisher {
     }
 
     /**
+     * Takes out the entries from chats the kids lock leaves out: published before it went on, they
+     * would still show their title and picture. An entry that names no chat goes too.
+     */
+    suspend fun screen(context: Context, allowed: Set<Long>?) {
+        if (allowed == null || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) return
+        withContext(Dispatchers.IO) {
+            lock.withLock {
+                for ((internalId, row) in ownRows(context)) {
+                    val chat = idsOf(internalId)?.first
+                    if (chat == null || !KidsLock.allows(allowed, chat)) { val _ = runCatching { delete(context, row.id) } }
+                }
+                pruneArt(context)
+            }
+        }
+    }
+
+    /**
      * Gives the entries that wear the app's mark, or whose picture has gone from the disk, their
      * video's own picture: the thumbnail was not on the device, or Telegram did not answer, when
      * the entry was written (the viewer left the video before it arrived). Called when Home opens;
