@@ -10,3 +10,7 @@ fun platformHardKey(event: KeyEvent): Boolean = false
 /** The desktop has no on screen keyboard that could hide because of a real one. */
 @Composable
 fun hardKeyboardAttached(): Boolean = false
+
+/** The desktop: no field is ever closed, so no key is held back. */
+@Composable
+fun rememberKeyReplay(): (KeyEvent) -> (() -> Unit) = { {} }

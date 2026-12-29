@@ -84,6 +84,14 @@ fun Modifier.tvField(state: TvFieldState, onDone: (() -> Unit)? = null): Modifie
     // [0] OK's press was seen here, [1] Back's was taken before the keyboard.
     val seen = remember { BooleanArray(2) }
     var focused by remember { mutableStateOf(false) }
+    // Letters typed on a closed field, held until it is writable: read only, it would drop them.
+    val held = remember { mutableListOf<() -> Unit>() }
+    val replay = rememberKeyReplay()
+    LaunchedEffect(state.typing) {
+        val keys = held.toList()
+        held.clear()
+        if (state.typing) keys.forEach { it() }
+    }
     // Back where it comes through the window's dispatcher (Android 13 and newer, or keyboard down).
     // Only with the focus: a field waiting to open once (the country guess) must not take the Back.
     BackHandler(enabled = state.typing && focused) { state.close() }
@@ -124,11 +132,14 @@ fun Modifier.tvField(state: TvFieldState, onDone: (() -> Unit)? = null): Modifie
             }
             return true
         }
-        // A letter from a real keyboard opens the field.
-        if (!state.typing && event.type == KeyEventType.KeyDown && event.utf16CodePoint >= ' '.code &&
-            event.utf16CodePoint != DELETE
+        // A letter from a real keyboard opens the field and is typed once it has; so are those
+        // that arrive before then, in their order.
+        if ((!state.typing || held.isNotEmpty()) && event.type == KeyEventType.KeyDown &&
+            event.utf16CodePoint >= ' '.code && event.utf16CodePoint != DELETE
         ) {
+            held += replay(event)
             state.open()
+            return true
         }
         return false
     }

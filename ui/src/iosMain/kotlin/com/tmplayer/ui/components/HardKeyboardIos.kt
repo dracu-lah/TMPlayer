@@ -10,3 +10,7 @@ fun platformHardKey(event: KeyEvent): Boolean = false
 /** Asked only for a television field. */
 @Composable
 fun hardKeyboardAttached(): Boolean = false
+
+/** iPhone and iPad: no field is ever closed, so no key is held back. */
+@Composable
+fun rememberKeyReplay(): (KeyEvent) -> (() -> Unit) = { {} }

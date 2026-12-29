@@ -10,10 +10,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -27,7 +28,7 @@ import androidx.core.view.WindowInsetsCompat
 import com.tmplayer.data.FormFactor
 import com.tmplayer.i18n.Translator
 import com.tmplayer.ui.auth.COUNTRY_SEARCH_TAG
-import com.tmplayer.ui.auth.Country
+import com.tmplayer.data.Country
 import com.tmplayer.ui.auth.CountryPicker
 import com.tmplayer.ui.auth.PaneField
 import com.tmplayer.ui.browse.LIST_NAME_TAG
@@ -75,6 +76,9 @@ class TvFieldsClosedTest {
     fun tearDown() = FormFactor.override(false)
 
     private val keyboard = FakeKeyboard()
+
+    /** A closed field offers no "set text", so it is found by the text it shows. */
+    private val anyField = SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText)
 
     private fun idle() {
         androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
@@ -146,19 +150,19 @@ class TvFieldsClosedTest {
     @Test
     fun `a profile's name`() {
         tv { RenameProfile("Sam", onSave = {}, onDismiss = {}) }
-        closedUntilOk { rule.onNode(hasSetTextAction()) }
+        closedUntilOk { rule.onNode(anyField) }
     }
 
     @Test
     fun `a plain pane field`() {
         tv { PaneField(value = "", onValueChange = {}, placeholder = "Name") }
-        closedUntilOk { rule.onNode(hasSetTextAction()) }
+        closedUntilOk { rule.onNode(anyField) }
     }
 
     @Test
     fun `a sign in field opens on its first focus, and one OK brings it back`() {
         tv { PaneField(value = "", onValueChange = {}, placeholder = "Code", openOnce = true) }
-        focus(rule.onNode(hasSetTextAction()))
+        focus(rule.onNode(anyField))
         assertEquals(1, keyboard.opened)
         assertTrue(keyboard.up)
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
@@ -191,7 +195,7 @@ class TvFieldsClosedTest {
         assertEquals("Back was swallowed", 1, left)
         rule.runOnUiThread { ready.value = true }
         idle()
-        focus(rule.onNode(hasSetTextAction()))
+        focus(rule.onNode(anyField))
         assertEquals("it still opens once", 1, keyboard.opened)
         assertTrue(keyboard.up)
     }
@@ -210,7 +214,7 @@ class TvFieldsClosedTest {
 
     private fun openThenHideItself() {
         tv { PaneField(value = "", onValueChange = {}, placeholder = "Name") }
-        closedUntilOk { rule.onNode(hasSetTextAction()) }
+        closedUntilOk { rule.onNode(anyField) }
         imeHeight(400)
         imeHeight(0)
     }
@@ -228,5 +232,18 @@ class TvFieldsClosedTest {
         assertTrue("typing was cut off", keyboard.up)
         press(Key.DirectionDown)
         assertFalse("the arrows still leave", keyboard.up)
+    }
+
+    @Test
+    fun `the first letter typed on a closed field is in it, once`() {
+        val text = mutableStateOf("")
+        tv { PaneField(value = text.value, onValueChange = { text.value = it }, placeholder = "Password") }
+        focus(rule.onNode(anyField))
+        press(Key.A)
+        assertEquals("a", text.value)
+        assertTrue(keyboard.up)
+        press(Key.B)
+        assertEquals(2, text.value.length)
+        assertTrue(text.value.contains('b'))
     }
 }
