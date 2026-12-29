@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreInterceptKeyBeforeSoftKeyboard
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
@@ -190,6 +191,10 @@ fun TvSearchField(
                     modifier = Modifier
                         .fillMaxWidth()
                         .focusRequester(field)
+                        .onPreInterceptKeyBeforeSoftKeyboard { event ->
+                            noteTypingKey(event)
+                            false
+                        }
                         // While the TV keyboard is up it takes the remote's keys before the app
                         // sees them, so a key that arrives here means the keyboard is down (Back
                         // closed it). A text field keeps the D-pad for its cursor, which in an

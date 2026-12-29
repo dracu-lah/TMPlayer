@@ -148,6 +148,7 @@ fun Modifier.tvField(state: TvFieldState, onDone: (() -> Unit)? = null): Modifie
         // Back while the keyboard is up (Android 12 and older): taken before the keyboard, so one
         // press both closes it and ends the session.
         .onPreInterceptKeyBeforeSoftKeyboard { event ->
+            noteTypingKey(event)
             if (event.key != Key.Back) return@onPreInterceptKeyBeforeSoftKeyboard false
             if (event.type == KeyEventType.KeyDown) {
                 if (state.typing) seen[1] = true
@@ -178,15 +179,28 @@ fun Modifier.tvField(state: TvFieldState, onDone: (() -> Unit)? = null): Modifie
 
 private const val DELETE = 127
 
-/** Calls [onClosed] when the on screen keyboard goes away, where the window is told its size. */
+/**
+ * Calls [onClosed] when the on screen keyboard goes away, where the window is told its size. Not
+ * while a real keyboard is in use: a television (Android 11) may then hide its own at the first
+ * key, and closing the field there drops the letters that follow. Back and the arrows still close it.
+ */
 @Composable
 fun KeyboardClosedItself(onClosed: () -> Unit) {
     val shown = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val attached = hardKeyboardAttached()
     val wasShown = remember { BooleanArray(1) }
     LaunchedEffect(shown) {
-        if (wasShown[0] && !shown) onClosed()
+        if (wasShown[0] && !shown && !attached && !lastKeyHard) onClosed()
         wasShown[0] = shown
     }
+}
+
+/** Whether the last key a field saw came from a real keyboard. */
+private var lastKeyHard = false
+
+/** For a field's key handler that runs before the on screen keyboard, see [KeyboardClosedItself]. */
+fun noteTypingKey(event: KeyEvent) {
+    lastKeyHard = platformHardKey(event)
 }
 
 /** True only while [handKeyboardOn] is moving the focus. */

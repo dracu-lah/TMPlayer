@@ -21,6 +21,9 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.tmplayer.data.FormFactor
 import com.tmplayer.i18n.Translator
 import com.tmplayer.ui.auth.COUNTRY_SEARCH_TAG
@@ -191,5 +194,39 @@ class TvFieldsClosedTest {
         focus(rule.onNode(hasSetTextAction()))
         assertEquals("it still opens once", 1, keyboard.opened)
         assertTrue(keyboard.up)
+    }
+
+    /** The on screen keyboard's height as the window is told it. */
+    private fun imeHeight(px: Int) {
+        rule.runOnUiThread {
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, px))
+                .setVisible(WindowInsetsCompat.Type.ime(), px > 0)
+                .build()
+            ViewCompat.dispatchApplyWindowInsets(rule.activity.window.decorView, insets)
+        }
+        idle()
+    }
+
+    private fun openThenHideItself() {
+        tv { PaneField(value = "", onValueChange = {}, placeholder = "Name") }
+        closedUntilOk { rule.onNode(hasSetTextAction()) }
+        imeHeight(400)
+        imeHeight(0)
+    }
+
+    @Test
+    fun `a keyboard that closes itself closes the field`() {
+        openThenHideItself()
+        assertFalse(keyboard.up)
+    }
+
+    @Test
+    @Config(qualifiers = "+keysexposed-qwerty")
+    fun `with a real keyboard attached the field stays open when the on screen one hides`() {
+        openThenHideItself()
+        assertTrue("typing was cut off", keyboard.up)
+        press(Key.DirectionDown)
+        assertFalse("the arrows still leave", keyboard.up)
     }
 }
