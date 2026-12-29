@@ -13,6 +13,15 @@ enum class MeteredDecision {
 }
 
 /**
+ * The viewer's yes to mobile data. Kept for the process and not on disk: a session is the unit of
+ * consent, and writing it down would mean asking once ever, which is not the same promise.
+ */
+object MobileDataConsent {
+    @kotlin.concurrent.Volatile
+    var givenThisSession = false
+}
+
+/**
  * Whether a video may be fetched over the connection this device currently has.
  *
  * The rules are deliberately quiet: a file already on disk asks nothing of the network, and a

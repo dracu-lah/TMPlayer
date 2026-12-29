@@ -117,6 +117,10 @@ import com.tmplayer.data.MediaItem
 import com.tmplayer.data.MediaMapper
 import com.tmplayer.data.LocalFileAvailability
 import com.tmplayer.data.MeteredDecision
+import com.tmplayer.data.MeteredStep
+import com.tmplayer.data.MeteredWatch
+import com.tmplayer.data.MobileData
+import com.tmplayer.data.MobileDataConsent
 import com.tmplayer.data.MeteredPolicy
 import com.tmplayer.data.LocalFilePolicy
 import com.tmplayer.data.NetworkMonitor
@@ -158,7 +162,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.first
@@ -2753,6 +2759,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             watchEpisodes()
             observeDownload()
             observeConnectivity()
+            watchTheLine()
             startResumeHeartbeat()
         }
         setUpCasting()
@@ -5788,7 +5795,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             metered = NetworkMonitor.metered.value,
             wifiOnly = wifiOnly,
             alreadyDownloaded = availability == LocalFileAvailability.Complete,
-            warnedThisSession = meteredWarningAccepted,
+            warnedThisSession = MobileDataConsent.givenThisSession,
             sizeBytes = fileSizeBytes,
             // "On mobile data: Allow" is the viewer's answer in advance: nothing to ask.
             asks = runCatchingCancellable { settings.mobileDataNow().asks }.getOrDefault(true),
@@ -5807,7 +5814,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     }
 
     /** The prompt itself: the loading sheet, holding, with one button that carries on. */
-    private suspend fun awaitMeteredConsent(): Boolean {
+    private suspend fun awaitMeteredConsent(button: String = L.playerPlayAnyway): Boolean {
         // The next episode reached out of sight: the question waits for the viewer.
         awaitSeen()
         val consented = CompletableDeferred<Boolean>()
@@ -5824,7 +5831,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         hideFailureActions()
         statusText.text = L.playerMobileDataBody(Translator.messages.formatter.size(fileSizeBytes))
         statusRetry?.apply {
-            text = L.playerPlayAnyway
+            text = button
             visibility = View.VISIBLE
             setOnClickListener {
                 text = L.commonTryAgain
@@ -5833,12 +5840,182 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             }
             requestFocus()
         }
-        val answer = consented.await()
-        // Remembered for the process, not on disk: a session is the unit of consent here, and
-        // writing it down would mean asking once ever, which is not the same promise.
-        meteredWarningAccepted = true
+        val answer = try {
+            consented.await()
+        } finally {
+            // Taken down unanswered (Wi-Fi came back): the button is Try again once more.
+            if (!consented.isCompleted) {
+                statusRetry?.apply {
+                    text = L.commonTryAgain
+                    visibility = View.GONE
+                    setOnClickListener { retryPlayback() }
+                }
+            }
+        }
+        MobileDataConsent.givenThisSession = true
         showStatus(L.playerStarting)
         return answer
+    }
+
+    /** A stream [watchTheLine] has paused: where it was, and whether it was playing. */
+    private class LineHold(val atMs: Long, val wasPlaying: Boolean) {
+        var step = MeteredStep.Nothing
+        var question: Job? = null
+    }
+
+    private var lineHold: LineHold? = null
+
+    /**
+     * "On mobile data" for a video already open ([MeteredWatch]), followed in the background too:
+     * sound plays on with the screen off, which is how a phone leaves the house.
+     */
+    private fun watchTheLine() {
+        if (FormFactor.isTv(this)) return
+        lifecycleScope.launch {
+            var meteredSince = 0L
+            val _ = runCatchingCancellable {
+                combine(NetworkMonitor.metered, NetworkMonitor.status, settings.mobileData) { metered, status, setting ->
+                    Triple(metered, status != NetworkStatus.Offline, setting)
+                }.distinctUntilChanged().collectLatest { (metered, online, setting) ->
+                    if (!metered) meteredSince = 0L else if (meteredSince == 0L) meteredSince = SystemClock.elapsedRealtime()
+                    while (metered || lineHold != null) {
+                        val meteredFor = if (metered) SystemClock.elapsedRealtime() - meteredSince else 0L
+                        followTheLine(metered, online, setting, meteredFor)
+                        // Looked at again: a cast ends, a download completes, a player arrives.
+                        delay(if (metered && meteredFor < MeteredWatch.SETTLE_MS) MeteredWatch.SETTLE_MS - meteredFor else LINE_TICK_MS)
+                    }
+                }
+            }.logFailure("PlayerActivity", "watchTheLine")
+        }
+    }
+
+    private fun followTheLine(metered: Boolean, online: Boolean, setting: MobileData, meteredForMs: Long) {
+        val hold = lineHold
+        if (hold == null) {
+            // Only a stream that is open: the opening asks for itself, a failure has its sheet.
+            val live = playing ?: return
+            if (failurePinned || live.playbackState == Player.STATE_ENDED) return
+        }
+        val step = MeteredWatch.step(
+            metered = metered,
+            online = online,
+            setting = setting,
+            fileWhole = if (joinedSource != null) joinedAllLocal else downloadComplete || downloadedVideo != null,
+            agreed = MobileDataConsent.givenThisSession,
+            sizeBytes = fileSizeBytes,
+            casting = castUp(),
+            television = false,
+            meteredForMs = meteredForMs,
+            held = hold != null,
+        )
+        when (step) {
+            MeteredStep.Nothing -> Unit
+            MeteredStep.Ask, MeteredStep.Hold -> holdForTheLine(step)
+            MeteredStep.GoOn -> goOnAfterTheLine()
+        }
+    }
+
+    private fun holdForTheLine(step: MeteredStep) {
+        val live = playing ?: return
+        val hold = lineHold ?: LineHold(live.currentPosition.coerceAtLeast(0L), live.playWhenReady).also {
+            saveResumePosition()
+            lineHold = it
+            recoveryJob?.cancel()
+            stopForTheLine(live)
+            stopFetchingForTheLine()
+        }
+        if (hold.step == step) return
+        hold.step = step
+        hold.question?.cancel()
+        hold.question = null
+        if (step == MeteredStep.Hold) {
+            showError(L.playerMobileDataNever, retryable = false)
+        } else {
+            hideFailureActions()
+            failurePinned = false
+            hold.question = itemScope.launch {
+                if (awaitMeteredConsent()) goOnAfterTheLine()
+            }
+        }
+    }
+
+    /** Stopped, not paused: a paused player keeps reading ahead, and TDLib keeps fetching for it. */
+    private fun stopForTheLine(live: Player) {
+        live.playWhenReady = false
+        live.stop()
+    }
+
+    /**
+     * [stopDownload] for a player that is still open: the file counts as being played, so that one
+     * would leave it running. A download the queue is fetching is the queue's to hold.
+     */
+    private fun stopFetchingForTheLine() {
+        val ids = heldPieceIds.ifEmpty { listOf(fileId) }.filter { it > 0 }
+        App.backgroundScope.launch {
+            for (id in ids) {
+                val _ = runCatchingCancellable {
+                    if (Td.localFileAvailability(id) != LocalFileAvailability.Complete) cancelUnlessFetching(id) { Td.cancelDownload(id) }
+                }.logFailure("PlayerActivity", "stopFetchingForTheLine")
+            }
+        }
+    }
+
+    /** Something else started the held stream (a headset, the screen coming back): stopped again. */
+    private fun keepTheLineHeld() {
+        if (lineHold == null) return
+        loopHandler.post {
+            val live = playing ?: return@post
+            if (lineHold == null) return@post
+            stopForTheLine(live)
+            stopFetchingForTheLine()
+        }
+    }
+
+    private fun goOnAfterTheLine() {
+        val hold = lineHold ?: return
+        dropTheLineHold()
+        hideFailureActions()
+        failurePinned = false
+        hideStatus()
+        // A cast started meanwhile: the television has the video now.
+        if (castUp()) return
+        val live = playing ?: return
+        live.seekTo(hold.atMs)
+        live.prepare()
+        live.playWhenReady = hold.wasPlaying
+    }
+
+    private fun dropTheLineHold() {
+        val hold = lineHold ?: return
+        lineHold = null
+        hold.question?.cancel()
+    }
+
+    /**
+     * A download started from the player asks first where the opening would have: [start] runs at
+     * once unless a large fetch is about to begin on mobile data under "Ask first" with no yes yet.
+     * Under "Never" the queue holds it until Wi-Fi by itself.
+     */
+    private fun afterMobileDataYes(start: () -> Unit) {
+        itemScope.launch {
+            val decision = MeteredPolicy.decide(
+                metered = NetworkMonitor.metered.value && !FormFactor.isTv(this@PlayerActivity),
+                wifiOnly = false,
+                alreadyDownloaded = downloadComplete,
+                warnedThisSession = MobileDataConsent.givenThisSession,
+                sizeBytes = uploadSize(),
+                asks = runCatchingCancellable { settings.mobileDataNow().asks }.getOrDefault(true),
+            )
+            if (decision == MeteredDecision.Warn) {
+                val wasPlaying = playing?.playWhenReady == true
+                playing?.pause()
+                val size = Translator.messages.formatter.size(uploadSize())
+                awaitMeteredConsent(L.updateNowOnMobileData(L.downloadsDownload, size))
+                hideStatus()
+                if (wasPlaying) playing?.play()
+            }
+            start()
+        }
     }
 
     /**
@@ -6992,6 +7169,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             if (inBackgroundAudio) PlaybackService.setPlayWhenReady(playWhenReady)
             onPauseChanged(playWhenReady, reason)
             reportWatching()
+            if (playWhenReady) keepTheLineHeld()
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -7032,6 +7210,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             // Waiting for the stream between two samples is not slow decoding (HX37).
             if (state == Player.STATE_BUFFERING) watch.interrupted()
             if (state == Player.STATE_IDLE) loadGate?.stallGate?.clear()
+            if (state == Player.STATE_BUFFERING || state == Player.STATE_READY) keepTheLineHeld()
             com.tmplayer.data.PerfTag.count("buffering", if (state == Player.STATE_BUFFERING) 1L else 0L)
             when (state) {
                 // Only the very first wait earns the full screen; later stalls get the chip.
@@ -7648,6 +7827,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * returns. The session alone does, for the moment until [startPlayback] hands it the new one.
      */
     private fun releasePlayerAndSurface(returnToPool: Boolean = false) {
+        dropTheLineHold()
         loopHandler.removeCallbacks(seekMotion)
         // The media session stays and takes the next player ([attachMediaSession]), so a rebuild
         // out of sight keeps [PlaybackService] and its notification; meanwhile it holds a player
@@ -11591,14 +11771,18 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             return
         }
         val item = mediaItemForCache()
-        OfflineDownloads.start(this, item, chatTitle)
-        showGestureFeedback(
-            if (downloadComplete) {
-                L.playerSavingToDownloads
-            } else {
-                L.playerDownloadingToDownloads
-            },
-        )
+        val title = chatTitle
+        val whole = downloadComplete
+        afterMobileDataYes {
+            OfflineDownloads.start(this, item, title)
+            showGestureFeedback(
+                if (whole) {
+                    L.playerSavingToDownloads
+                } else {
+                    L.playerDownloadingToDownloads
+                },
+            )
+        }
     }
 
     /** The two speeds a tap on the speed button swaps between. */
@@ -13505,11 +13689,15 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     /** Download first on [showSlowStart]: the video joins the download queue and the player steps back. */
     private fun downloadFirst() {
         if (!canSaveToDownloads()) return
-        OfflineDownloads.start(this, mediaItemForCache().copy(fileId = uploadId(), sizeBytes = uploadSize()), chatTitle)
-        runOnUiThread {
-            android.widget.Toast.makeText(applicationContext, L.playerDownloadFirstStarted, android.widget.Toast.LENGTH_LONG).show()
+        val item = mediaItemForCache().copy(fileId = uploadId(), sizeBytes = uploadSize())
+        val title = chatTitle
+        afterMobileDataYes {
+            OfflineDownloads.start(this, item, title)
+            runOnUiThread {
+                android.widget.Toast.makeText(applicationContext, L.playerDownloadFirstStarted, android.widget.Toast.LENGTH_LONG).show()
+            }
+            finish()
         }
-        finish()
     }
 
     /** Watch again, another video, a question or a failure: the end screen goes (HX107), and its sponsor card with it. */
@@ -14071,6 +14259,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         /** How long the player waits for a saved position still being read before it starts anyway. */
         private const val RESUME_WAIT_MS = 400L
 
+        /** How often [watchTheLine] looks again while the line is metered or it holds the stream. */
+        private const val LINE_TICK_MS = 1_000L
+
         /**
          * How far another device's place, or a late post start, has to be from where the video
          * opened before the player seeks to it, and how far the viewer has to have moved for it
@@ -14339,7 +14530,6 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
          * Process-wide rather than per activity, because stepping through a series builds a new
          * activity per episode and being asked at every one is worse than not asking at all.
          */
-        private var meteredWarningAccepted = false
 
         /**
          * What "Still watching?" counts, for the length of the process: autoplay starts a new
