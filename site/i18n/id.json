@@ -326,7 +326,9 @@
     "it_does_not_find_5d1d": "TMPlayer tidak mencari video: hanya memutar yang sudah bisa dibuka akun Telegram Anda. Video dari chat yang tidak mengizinkan penyimpanan diputar di dalam TMPlayer, seperti di Telegram, dan tidak disimpan atau diekspor.",
     "yes_it_is_free_97c0": "Ya, gratis. Dukungan untuk pengembang bersifat opsional dan tidak ada versi berbayar. Semua fitur bisa dipakai siapa saja, tanpa akun TMPlayer, tanpa langganan, dan tanpa masa uji coba. Kodenya sumber terbuka di bawah GPL-3.0-or-later, jadi siapa pun bisa membaca dan membangunnya. Tidak ada iklan sendiri; pesan bersponsor Telegram tetap muncul di channel publik, sesuai ketentuan Telegram.",
     "video_stutters_try_another_aac3": "Video tersendat? Coba dekoder lain atau pemutar lain",
-    "try_these_in_order_a746": "Coba berurutan. Di pemutar, tekan chip mesin lalu pilih SW (dekoder perangkat lunak milik aplikasi; Otomatis mulai dari dekoder perangkat keras perangkat dan pindah sendiri ke perangkat lunak saat dekoder itu gagal), atau atur Pengaturan, Pemutaran, Dekoder video ke SW: di sebagian chip, dekoder perangkat keras menggambar frame hijau, kotak-kotak, atau beku tanpa kesalahan apa pun, sedangkan dekoder milik aplikasi tidak. Jika masih tersendat, pilih Buka di aplikasi lain dan putar video di VLC atau MX Player (di HP atau TV; video yang masih diunduh dikirim sejauh yang sudah terunduh, dan video dari chat yang tidak mengizinkan penyimpanan tetap di TMPlayer). Jika terus terjadi, Kirim log memberi tahu pengembang perangkat dan codec apa itu, dan itulah yang membuat gangguan bisa diperbaiki."
+    "try_these_in_order_a746": "Coba berurutan. Di pemutar, tekan chip mesin lalu pilih SW (dekoder perangkat lunak milik aplikasi; Otomatis mulai dari dekoder perangkat keras perangkat dan pindah sendiri ke perangkat lunak saat dekoder itu gagal), atau atur Pengaturan, Pemutaran, Dekoder video ke SW: di sebagian chip, dekoder perangkat keras menggambar frame hijau, kotak-kotak, atau beku tanpa kesalahan apa pun, sedangkan dekoder milik aplikasi tidak. Jika masih tersendat, pilih Buka di aplikasi lain dan putar video di VLC atau MX Player (di HP atau TV; video yang masih diunduh dikirim sejauh yang sudah terunduh, dan video dari chat yang tidak mengizinkan penyimpanan tetap di TMPlayer). Jika terus terjadi, Kirim log memberi tahu pengembang perangkat dan codec apa itu, dan itulah yang membuat gangguan bisa diperbaiki.",
+    "what_is_the_difference_2071": "Apa bedanya aplikasi Google Play dan APK?",
+    "they_are_two_separate_6306": "Keduanya aplikasi terpisah. Versi Google Play diperbarui lewat Google Play. APK dari situs ini atau GitHub memperbarui dirinya sendiri. Keduanya bisa terpasang bersamaan, tidak saling memperbarui, dan berpindah dari satu ke yang lain berarti masuk lagi."
   },
   "features": {
     "jump_keys": "Pintasan",
@@ -2181,5 +2183,21 @@
     "faq_a3": "Bisa. Dari TMPlayer di ponsel atau komputer, Anda dapat mengirim ke Chromecast atau Google TV. AirPlay tidak didukung.",
     "faq_q4": "Apakah TMPlayer mencarikan video untuk saya, atau memutar video dari chat yang tidak mengizinkan penyimpanan?",
     "faq_a4": "TMPlayer tidak mencari video: hanya memutar yang sudah bisa dibuka akun Telegram Anda. Video dari chat yang tidak mengizinkan penyimpanan diputar di dalam TMPlayer, seperti di Telegram, dan tidak disimpan atau diekspor."
+  },
+  "play": {
+    "title": "TMPlayer kini ada di Google Play",
+    "lede": "Video di chat Telegram Anda sendiri, di ponsel Android Anda. Gratis dan sumber terbuka.",
+    "dialog_text": "Pasang dari Google Play dan dapatkan pembaruan di sana. APK tetap tersedia jika Anda lebih suka.",
+    "badge_alt": "Temukan di Google Play",
+    "or_apk": "Atau unduh APK",
+    "apk_below": "APK di bawah tetap tersedia.",
+    "separate": "Aplikasi Google Play dan APK adalah aplikasi terpisah. Keduanya bisa dipasang, tidak saling memperbarui, dan saat berpindah Anda harus masuk lagi.",
+    "difference": "Apa bedanya?",
+    "shot_alt": "TMPlayer di ponsel Android yang menampilkan daftar video",
+    "unofficial": "Tidak resmi, bukan buatan Telegram.",
+    "legal": "Legal",
+    "trademark": "Google Play dan logo Google Play adalah merek dagang Google LLC.",
+    "not_now": "Nanti saja",
+    "hero_note": "Untuk ponsel Android. APK juga tetap ada."
   }
 }

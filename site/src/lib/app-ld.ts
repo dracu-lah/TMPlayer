@@ -3,6 +3,7 @@
 // and where to get it. The text is the home page's own, so its ld.* catalog
 // strings already exist in every language.
 import { releases } from './releases';
+import { PLAY_ON, PLAY_URL } from '../data/play';
 
 export const LATEST_VERSION = releases[0]?.version;
 
@@ -20,7 +21,7 @@ export function appLd(): Record<string, unknown> {
     operatingSystem:
       'Android 6.0 and above (phones, Android TV, Google TV and Fire TV), Windows 10 and 11 (64-bit), Linux (x86_64), macOS 26 and newer on Apple Silicon, a web browser (web.tmplayer.org, a beta)',
     ...(LATEST_VERSION ? { softwareVersion: LATEST_VERSION } : {}),
-    downloadUrl: 'https://tmplayer.org/download/',
+    downloadUrl: PLAY_ON ? ['https://tmplayer.org/download/', PLAY_URL] : 'https://tmplayer.org/download/',
     installUrl: 'https://tmplayer.org/install/',
     license: 'https://www.gnu.org/licenses/gpl-3.0.html',
     isAccessibleForFree: true,

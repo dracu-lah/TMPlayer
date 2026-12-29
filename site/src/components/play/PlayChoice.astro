@@ -1,0 +1,24 @@
+---
+// The Google Play choice on the download page's Android phone card, above the APK. Drawn only
+// while the Play switch is on.
+import PlayBadge from './PlayBadge.astro';
+import { PLAY_ON } from '../../data/play';
+import { text } from '../../i18n/t';
+import { l } from '../../i18n/links';
+
+const lang = Astro.locals.lang;
+const t = (k: string) => text(lang, k);
+const s = { title: t('play.title'), sep: t('play.separate'), apk: t('play.apk_below'), diff: t('play.difference'), mark: t('play.trademark') };
+---
+{PLAY_ON && (
+  <div class="play-choice">
+    <img class="play-logo" src="/favicon.svg" alt="" width="48" height="48">
+    <div class="play-choice-words">
+      <p class="play-choice-title">{s.title}</p>
+      <p class="muted small">{s.sep} <a href={l(lang, '/faq/#faq-devices')}>{s.diff}</a></p>
+    </div>
+    <PlayBadge />
+    <p class="play-choice-apk muted small">{s.apk}</p>
+    <p class="play-choice-mark muted">{s.mark}</p>
+  </div>
+)}

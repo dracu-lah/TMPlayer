@@ -1,0 +1,9 @@
+---
+// Google Play's official badge as the link to the listing. The file is never redrawn or recoloured;
+// its padding is the clear space Google asks for, so nothing is set tight against it.
+import { PLAY_URL, playBadge } from '../../data/play';
+import { text } from '../../i18n/t';
+
+const lang = Astro.locals.lang;
+---
+<a class="play-badge" href={PLAY_URL} rel="noopener" data-play-go><img src={playBadge(lang.tag)} alt={text(lang, 'play.badge_alt')} width="646" height="250" decoding="async"></a>

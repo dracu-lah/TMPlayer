@@ -326,7 +326,9 @@
     "it_does_not_find_5d1d": "Non trova video: riproduce solo ciò che il tuo account Telegram può già aprire. Un video di una chat che non permette di salvare si riproduce dentro TMPlayer, come in Telegram, e non viene salvato né esportato.",
     "yes_it_is_free_97c0": "Sì, è gratis. Il sostegno allo sviluppatore è facoltativo e non esiste una versione a pagamento. Ogni funzione è disponibile per tutti, senza account TMPlayer, senza abbonamento e senza periodo di prova. Il codice è open source con licenza GPL-3.0-or-later, quindi chiunque può leggerlo e compilarlo. Non ci sono pubblicità proprie; i messaggi sponsorizzati di Telegram compaiono comunque nei canali pubblici, come richiede Telegram.",
     "video_stutters_try_another_aac3": "Il video va a scatti? Prova un altro decoder o un altro lettore",
-    "try_these_in_order_a746": "Prova in quest'ordine. Nel lettore premi il chip del motore e scegli SW (i decoder software dell'app; Auto parte dal decoder hardware del dispositivo e passa da solo al software quando quello fallisce), oppure imposta Impostazioni, Riproduzione, Decoder video su SW: su alcuni chip il decoder hardware disegna fotogrammi verdi, a blocchi o congelati senza alcun errore, e il decoder dell'app no. Se continua a scattare, scegli Apri in un'altra app e riproduci il video con VLC o MX Player (su un telefono o una TV; un video ancora in download passa fin dove è arrivato, e i video delle chat che non permettono il salvataggio restano in TMPlayer). Se continua a succedere, Invia log dice allo sviluppatore di quale dispositivo e codec si trattava, ed è ciò che permette di risolvere gli scatti."
+    "try_these_in_order_a746": "Prova in quest'ordine. Nel lettore premi il chip del motore e scegli SW (i decoder software dell'app; Auto parte dal decoder hardware del dispositivo e passa da solo al software quando quello fallisce), oppure imposta Impostazioni, Riproduzione, Decoder video su SW: su alcuni chip il decoder hardware disegna fotogrammi verdi, a blocchi o congelati senza alcun errore, e il decoder dell'app no. Se continua a scattare, scegli Apri in un'altra app e riproduci il video con VLC o MX Player (su un telefono o una TV; un video ancora in download passa fin dove è arrivato, e i video delle chat che non permettono il salvataggio restano in TMPlayer). Se continua a succedere, Invia log dice allo sviluppatore di quale dispositivo e codec si trattava, ed è ciò che permette di risolvere gli scatti.",
+    "what_is_the_difference_2071": "Che differenza c'è tra l'app di Google Play e l'APK?",
+    "they_are_two_separate_6306": "Sono due app separate. Quella di Google Play si aggiorna tramite Google Play. L'APK di questo sito o di GitHub si aggiorna da solo. Si possono installare entrambe, nessuna aggiorna l'altra e passare dall'una all'altra richiede di accedere di nuovo."
   },
   "features": {
     "jump_keys": "Scorciatoie",
@@ -2181,5 +2183,21 @@
     "faq_a3": "Sì. Da TMPlayer su un telefono o un computer puoi trasmettere a un Chromecast o a Google TV. AirPlay non è supportato.",
     "faq_q4": "TMPlayer trova video per me o riproduce quelli di una chat che non permette di salvare?",
     "faq_a4": "Non trova video: riproduce solo ciò che il tuo account Telegram può già aprire. Un video di una chat che non permette di salvare si riproduce dentro TMPlayer, come in Telegram, e non viene salvato né esportato."
+  },
+  "play": {
+    "title": "TMPlayer è ora su Google Play",
+    "lede": "I video delle tue chat di Telegram, sul tuo telefono Android. Gratis e open source.",
+    "dialog_text": "Installalo da Google Play e ricevi lì gli aggiornamenti. L'APK resta disponibile se lo preferisci.",
+    "badge_alt": "Disponibile su Google Play",
+    "or_apk": "Oppure scarica l'APK",
+    "apk_below": "L'APK qui sotto è sempre disponibile.",
+    "separate": "L'app di Google Play e l'APK sono app separate. Si possono installare entrambe, nessuna aggiorna l'altra e passare dall'una all'altra richiede di accedere di nuovo.",
+    "difference": "Cosa cambia?",
+    "shot_alt": "TMPlayer su un telefono Android con un elenco di video",
+    "unofficial": "Non ufficiale, non realizzato da Telegram.",
+    "legal": "Note legali",
+    "trademark": "Google Play e il logo di Google Play sono marchi di Google LLC.",
+    "not_now": "Non ora",
+    "hero_note": "Per i telefoni Android. C'è sempre anche l'APK."
   }
 }

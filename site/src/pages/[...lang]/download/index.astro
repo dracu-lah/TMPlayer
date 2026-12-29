@@ -23,6 +23,7 @@ import NextSteps from '../../../components/download/NextSteps.astro';
 import Panel from '../../../components/Panel.astro';
 import TickRow from '../../../components/TickRow.astro';
 import TvCodes from '../../../components/TvCodes.astro';
+import PlayChoice from '../../../components/play/PlayChoice.astro';
 import StarBand from '../../../components/StarBand.astro';
 import GiveBand from '../../../components/GiveBand.astro';
 import { langPaths } from '../../../i18n/paths';
@@ -204,6 +205,7 @@ const IOS_GUIDE = 'https://github.com/dracu-lah/TMPlayer/blob/main/docs/IOS.md';
           </Platform>
 
           <Platform id="android" art="phone" icon="android" tone="yes" title={t('download.android_phone')} req={t('download.android_8_0_and_above')}>
+            <PlayChoice slot="before" />
             <AbiRow asset="apk-universal">
               <T slot="name" k="download.universal_apk"><span class="badge badge-quiet" slot="span1">{t('download.universal_apk__span1')}</span></T>
               <Fragment slot="note">{t('download.one_file_for_every_phone')}</Fragment>

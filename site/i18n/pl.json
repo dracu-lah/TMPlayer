@@ -326,7 +326,9 @@
     "it_does_not_find_5d1d": "Nie szuka wideo: odtwarza tylko to, co Twoje konto Telegram już może otworzyć. Wideo z czatu, który nie pozwala zapisywać, odtwarza się w TMPlayerze, tak jak w Telegramie, i nie jest zapisywane ani eksportowane.",
     "yes_it_is_free_97c0": "Tak, jest darmowy. Wsparcie dla twórcy jest dobrowolne i nie ma płatnej wersji. Każda funkcja działa dla wszystkich, bez konta TMPlayer, bez subskrypcji i bez okresu próbnego. Kod jest otwarty na licencji GPL-3.0-or-later, więc każdy może go czytać i zbudować. Aplikacja nie ma własnych reklam; sponsorowane wiadomości Telegrama nadal pojawiają się w kanałach publicznych, bo Telegram tego wymaga.",
     "video_stutters_try_another_aac3": "Wideo się zacina? Wypróbuj inny dekoder albo inny odtwarzacz",
-    "try_these_in_order_a746": "Wypróbuj to po kolei. W odtwarzaczu naciśnij etykietę silnika i wybierz SW (własne dekodery programowe aplikacji; Auto zaczyna od dekodera sprzętowego urządzenia i samo przechodzi na programowy, gdy ten zawiedzie) albo ustaw w Ustawieniach, w Odtwarzaniu, Dekoder wideo na SW: na niektórych układach dekoder sprzętowy rysuje zielone, kanciaste lub zamrożone klatki bez żadnego błędu, a własny dekoder aplikacji nie. Jeśli nadal się zacina, wybierz Otwórz w innej aplikacji i odtwórz wideo w VLC lub MX Playerze (na telefonie lub telewizorze; wideo, które jeszcze się pobiera, jest przekazywane tak daleko, jak zdążyło się pobrać, a wideo z czatów, które nie pozwalają na zapisywanie, zostaje w TMPlayerze). Jeśli to się powtarza, Wyślij logi powie twórcy, jakie to było urządzenie i kodek, a dzięki temu zacięcia da się naprawić."
+    "try_these_in_order_a746": "Wypróbuj to po kolei. W odtwarzaczu naciśnij etykietę silnika i wybierz SW (własne dekodery programowe aplikacji; Auto zaczyna od dekodera sprzętowego urządzenia i samo przechodzi na programowy, gdy ten zawiedzie) albo ustaw w Ustawieniach, w Odtwarzaniu, Dekoder wideo na SW: na niektórych układach dekoder sprzętowy rysuje zielone, kanciaste lub zamrożone klatki bez żadnego błędu, a własny dekoder aplikacji nie. Jeśli nadal się zacina, wybierz Otwórz w innej aplikacji i odtwórz wideo w VLC lub MX Playerze (na telefonie lub telewizorze; wideo, które jeszcze się pobiera, jest przekazywane tak daleko, jak zdążyło się pobrać, a wideo z czatów, które nie pozwalają na zapisywanie, zostaje w TMPlayerze). Jeśli to się powtarza, Wyślij logi powie twórcy, jakie to było urządzenie i kodek, a dzięki temu zacięcia da się naprawić.",
+    "what_is_the_difference_2071": "Czym różni się aplikacja z Google Play od pliku APK?",
+    "they_are_two_separate_6306": "To dwie osobne aplikacje. Ta z Google Play aktualizuje się przez Google Play. APK z tej strony lub z GitHuba aktualizuje się sam. Obie mogą być zainstalowane jednocześnie, żadna nie aktualizuje drugiej, a przejście z jednej na drugą wymaga ponownego zalogowania."
   },
   "features": {
     "jump_keys": "Skróty",
@@ -2181,5 +2183,21 @@
     "faq_a3": "Tak. Z TMPlayera na telefonie lub komputerze możesz przesyłać na Chromecasta albo Google TV. AirPlay nie jest obsługiwany.",
     "faq_q4": "Czy TMPlayer szuka wideo za mnie albo odtwarza je z czatu, który nie pozwala zapisywać?",
     "faq_a4": "Nie szuka wideo: odtwarza tylko to, co Twoje konto Telegram już może otworzyć. Wideo z czatu, który nie pozwala zapisywać, odtwarza się w TMPlayerze, tak jak w Telegramie, i nie jest zapisywane ani eksportowane."
+  },
+  "play": {
+    "title": "TMPlayer jest już w Google Play",
+    "lede": "Nagrania wideo z twoich czatów Telegram na telefonie z Androidem. Darmowy i z otwartym kodem.",
+    "dialog_text": "Zainstaluj z Google Play i tam otrzymuj aktualizacje. Plik APK nadal jest dostępny.",
+    "badge_alt": "Pobierz z Google Play",
+    "or_apk": "Albo pobierz APK",
+    "apk_below": "Plik APK poniżej nadal jest dostępny.",
+    "separate": "Aplikacja z Google Play i plik APK to osobne aplikacje. Można zainstalować obie, żadna nie aktualizuje drugiej, a po przejściu trzeba zalogować się ponownie.",
+    "difference": "Czym się różnią?",
+    "shot_alt": "TMPlayer na telefonie z Androidem z listą nagrań wideo",
+    "unofficial": "Aplikacja nieoficjalna, nie od Telegrama.",
+    "legal": "Informacje prawne",
+    "trademark": "Google Play i logo Google Play są znakami towarowymi firmy Google LLC.",
+    "not_now": "Nie teraz",
+    "hero_note": "Dla telefonów z Androidem. APK też nadal jest."
   }
 }

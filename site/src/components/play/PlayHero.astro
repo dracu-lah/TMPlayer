@@ -1,0 +1,27 @@
+---
+// The hero's download control with Google Play beside it. The APK control (the slot) stays; on an
+// Android phone the badge stands first. The inline script sets the class before the rest of the
+// hero is painted, so nothing moves afterwards (its hash is in vercel.json).
+import PlayBadge from './PlayBadge.astro';
+import { PLAY_ON } from '../../data/play';
+import { text } from '../../i18n/t';
+
+const note = text(Astro.locals.lang, 'play.hero_note');
+---
+{PLAY_ON ? (
+  <div class="hero-get">
+    <slot />
+    <div class="hero-play">
+      <PlayBadge />
+      <p class="muted small">{note}</p>
+    </div>
+    <script is:inline>
+      (function () {
+        var ua = navigator.userAgent || '';
+        if (/Android/i.test(ua) && !/\b(TV|AFT[A-Z0-9]*|BRAVIA|SmartTV|GoogleTV|Chromecast|AndroidTV)\b/i.test(ua)) {
+          document.documentElement.className += ' android-phone';
+        }
+      })();
+    </script>
+  </div>
+) : <slot />}

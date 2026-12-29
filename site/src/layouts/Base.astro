@@ -12,6 +12,7 @@ import appUrl from '../scripts/app.js?url';
 import KaoNotice from '../components/KaoNotice.astro';
 import GetBar from '../components/GetBar.astro';
 import SupportDialog from '../components/support/SupportDialog.astro';
+import PlayDialog from '../components/play/PlayDialog.astro';
 import CoffeeDialog from '../components/CoffeeDialog.astro';
 import UpiDialog from '../components/UpiDialog.astro';
 import { buildString, jsStrings, published, text } from '../i18n/t';
@@ -161,6 +162,8 @@ const strings = lang.path ? jsStrings(lang) : {};
     download or a slim card's Sponsor, under the shared snooze ladder. The timed popup it replaces
     stays retired (user, 2026-11-03: it could read as a paid project). */}
 {!notFound && path !== '/support/' && <SupportDialog />}
+{/* The Google Play launch popup, home page only, and only while the Play switch is on. */}
+{page === 'home' && <PlayDialog />}
 {/* Where the support links open the Buy Me a Coffee page, over the site. */}
 <CoffeeDialog />
 {/* And where Pay by UPI opens, on anything that cannot answer a upi:// link. */}

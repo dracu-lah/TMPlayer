@@ -1,0 +1,40 @@
+---
+// The launch band on the home page, under the hero. Drawn only while the Play switch is on
+// (data/play.ts); the strings are looked up either way, so the catalogs check the same both ways.
+import PlayBadge from './PlayBadge.astro';
+import { PLAY_ON } from '../../data/play';
+import { text } from '../../i18n/t';
+import { l } from '../../i18n/links';
+
+const lang = Astro.locals.lang;
+const t = (k: string) => text(lang, k);
+t('play.badge_alt'); // PlayBadge's, which renders only while the switch is on
+const s = {
+  title: t('play.title'), lede: t('play.lede'), apk: t('play.or_apk'), sep: t('play.separate'),
+  alt: t('play.shot_alt'), legal: t('play.unofficial'), legalLink: t('play.legal'), mark: t('play.trademark'),
+};
+---
+{PLAY_ON && (
+  <section class="band play-band" aria-labelledby="play-band-h">
+    <div class="wrap">
+      <div class="play-card">
+        <div class="play-words">
+          <img class="play-logo" src="/favicon.svg" alt="" width="64" height="64">
+          <h2 id="play-band-h">{s.title}</h2>
+          <p class="play-lede">{s.lede}</p>
+          <div class="play-actions">
+            <PlayBadge />
+            <a class="play-apk" href={l(lang, '/download/#android')}>{s.apk}</a>
+          </div>
+          <p class="play-fine">{s.sep}</p>
+          <p class="play-fine">{s.legal} <a href="/legal/">{s.legalLink}</a></p>
+          <p class="play-fine">{s.mark}</p>
+        </div>
+        <div class="play-shots">
+          <img src="/screenshots/phone-chats.webp" alt="" width="1080" height="2400" loading="lazy" decoding="async">
+          <img src="/screenshots/phone-grid.webp" alt={s.alt} width="1080" height="2400" loading="lazy" decoding="async">
+        </div>
+      </div>
+    </div>
+  </section>
+)}

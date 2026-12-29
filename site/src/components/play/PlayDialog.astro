@@ -1,0 +1,34 @@
+---
+// The launch popup, on the home page only: a native <dialog> that app.js opens once per visitor
+// (tm-play-seen), for an Android phone, after the reader has scrolled past the launch band without
+// pressing anything in it. Never on arrival, never over another dialog. "Not now" has the focus;
+// Esc, a click outside and the x close it. Drawn only while the Play switch is on.
+import PlayBadge from './PlayBadge.astro';
+import Icon from '../Icon.astro';
+import { PLAY_ON } from '../../data/play';
+import { buildString, text } from '../../i18n/t';
+import { l } from '../../i18n/links';
+
+const lang = Astro.locals.lang;
+const t = (k: string) => text(lang, k);
+const s = {
+  title: t('play.title'), text: t('play.dialog_text'), no: t('play.not_now'), apk: t('play.or_apk'),
+  mark: t('play.trademark'), close: buildString(lang, 'build.kao_close'),
+};
+---
+{PLAY_ON && (
+  <dialog class="play-dialog" id="play-dialog" aria-labelledby="play-dialog-h" aria-describedby="play-dialog-p">
+    <div class="play-dialog-art">
+      <img class="play-logo" src="/favicon.svg" alt="" width="72" height="72">
+      <button type="button" class="play-dialog-close" data-play-close aria-label={s.close} title={s.close}><Icon name="close" /></button>
+    </div>
+    <div class="play-dialog-body">
+      <p class="play-dialog-title" id="play-dialog-h">{s.title}</p>
+      <p id="play-dialog-p">{s.text}</p>
+      <PlayBadge />
+      <a class="play-apk" href={l(lang, '/download/#android')}>{s.apk}</a>
+      <button type="button" class="btn btn-outline" data-play-close autofocus>{s.no}</button>
+      <p class="play-fine">{s.mark}</p>
+    </div>
+  </dialog>
+)}

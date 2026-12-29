@@ -14,11 +14,12 @@ import Panel from '../../../components/Panel.astro';
 import TickRow from '../../../components/TickRow.astro';
 import StarBand from '../../../components/StarBand.astro';
 import GiveBand from '../../../components/GiveBand.astro';
-import { faqLd } from '../../../components/faq/ld';
+import { faqLd, PLAY_FAQ } from '../../../components/faq/ld';
 import { langPaths } from '../../../i18n/paths';
 import { english, format, text } from '../../../i18n/t';
 import { ldKey } from '../../../i18n/ld';
 import { l as link } from '../../../i18n/links';
+import { PLAY_ON } from '../../../data/play';
 
 export const getStaticPaths = langPaths;
 const { lang } = Astro.props;
@@ -90,12 +91,21 @@ const groups: { id: string; title: string; questions: Question[] }[] = [
     ],
   },
 ];
+// The Google Play question joins only while the Play switch is on (data/play.ts); its strings are
+// looked up either way, so the catalogs check the same both ways.
+t(ldKey(PLAY_FAQ.name));
+t(ldKey(PLAY_FAQ.acceptedAnswer.text));
+if (PLAY_ON) groups[0].questions.push({ ld: PLAY_FAQ.name });
 const questions = groups.flatMap((g) => g.questions);
+// The JSON-LD lists it in the same place, at the end of the first group.
+const ldEntities = [...faqLd.mainEntity];
+if (PLAY_ON) ldEntities.splice(groups[0].questions.length - 1, 0, PLAY_FAQ);
+const pageLd = { ...faqLd, mainEntity: ldEntities };
 
 // Every question on the page is in the JSON-LD, in the same place, or the build stops.
-const ldAnswers = new Map(faqLd.mainEntity.map((e) => [e.name, e.acceptedAnswer.text]));
+const ldAnswers = new Map(ldEntities.map((e) => [e.name, e.acceptedAnswer.text]));
 const onPage = questions.map((x) => ('ld' in x ? x.ld : english[x.q]));
-if (onPage.join('\n') !== faqLd.mainEntity.map((e) => e.name).join('\n')) {
+if (onPage.join('\n') !== ldEntities.map((e) => e.name).join('\n')) {
   throw new Error('the FAQ page and its FAQPage JSON-LD list different questions');
 }
 
@@ -105,7 +115,7 @@ const quick = ['faq.quick_free', 'faq.quick_source', 'faq.quick_account', 'faq.q
 <Base page="faq" title={t('faq.tmplayer_faq_unofficial_telegram_video')} description={t('faq.answers_about_tmplayer_streaming_without')}>
   <Fragment slot="head">
     <JsonLd data={breadcrumb(['Questions', '/faq/'])} />
-    <JsonLd data={faqLd} />
+    <JsonLd data={pageLd} />
   </Fragment>
 {/* Decorative background art, hidden from assistive technology and still under reduced motion. */}
 

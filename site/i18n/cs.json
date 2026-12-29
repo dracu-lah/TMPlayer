@@ -326,7 +326,9 @@
     "it_does_not_find_5d1d": "Videa nehledá: přehrává jen to, co váš vlastní účet Telegramu už umí otevřít. Video z chatu, který ukládání nepovoluje, se přehraje uvnitř TMPlayeru, stejně jako v Telegramu, a neukládá se ani nevyváží.",
     "yes_it_is_free_97c0": "Ano, je zdarma. Podpora vývojáře je dobrovolná a žádná placená verze neexistuje. Všechny funkce fungují všem, bez účtu TMPlayer, bez předplatného a bez zkušební doby. Kód je otevřený pod licencí GPL-3.0-or-later, takže si ho může kdokoli přečíst a sestavit. Vlastní reklamy aplikace nemá; sponzorované zprávy Telegramu se ve veřejných kanálech stále zobrazují, protože to Telegram vyžaduje.",
     "video_stutters_try_another_aac3": "Video se seká? Zkuste jiný dekodér nebo jiný přehrávač",
-    "try_these_in_order_a746": "Zkoušejte to v tomto pořadí. V přehrávači stiskněte štítek modulu a zvolte SW (vlastní softwarové dekodéry aplikace; Auto začíná na hardwarovém dekodéru zařízení a samo přejde na softwarový, když selže), nebo v Nastavení, Přehrávání nastavte Dekodér videa na SW: na některých čipech hardwarový dekodér bez jakékoli chyby kreslí zelené, kostičkované nebo zamrzlé snímky a vlastní dekodér aplikace ne. Pokud se video stále seká, zvolte Otevřít v jiné aplikaci a přehrajte ho ve VLC nebo MX Playeru (v telefonu nebo televizi; video, které se ještě stahuje, se předá tak, jak daleko je, a videa z chatů, které neumožňují ukládání, zůstanou v TMPlayeru). Pokud se to děje stále, Odeslat protokoly sdělí vývojáři, o jaké zařízení a kodek šlo, a díky tomu lze sekání opravit."
+    "try_these_in_order_a746": "Zkoušejte to v tomto pořadí. V přehrávači stiskněte štítek modulu a zvolte SW (vlastní softwarové dekodéry aplikace; Auto začíná na hardwarovém dekodéru zařízení a samo přejde na softwarový, když selže), nebo v Nastavení, Přehrávání nastavte Dekodér videa na SW: na některých čipech hardwarový dekodér bez jakékoli chyby kreslí zelené, kostičkované nebo zamrzlé snímky a vlastní dekodér aplikace ne. Pokud se video stále seká, zvolte Otevřít v jiné aplikaci a přehrajte ho ve VLC nebo MX Playeru (v telefonu nebo televizi; video, které se ještě stahuje, se předá tak, jak daleko je, a videa z chatů, které neumožňují ukládání, zůstanou v TMPlayeru). Pokud se to děje stále, Odeslat protokoly sdělí vývojáři, o jaké zařízení a kodek šlo, a díky tomu lze sekání opravit.",
+    "what_is_the_difference_2071": "Jaký je rozdíl mezi aplikací z Google Play a APK?",
+    "they_are_two_separate_6306": "Jsou to dvě samostatné aplikace. Ta z Google Play se aktualizuje přes Google Play. APK z tohoto webu nebo z GitHubu se aktualizuje samo. Obě mohou být nainstalované současně, žádná neaktualizuje druhou a při přechodu z jedné na druhou se musíte znovu přihlásit."
   },
   "features": {
     "jump_keys": "Zkratky",
@@ -2181,5 +2183,21 @@
     "faq_a3": "Ano. Z TMPlayeru v telefonu nebo počítači můžete odesílat na Chromecast nebo Google TV. AirPlay se nepodporuje.",
     "faq_q4": "Hledá TMPlayer videa za mě, nebo přehrává videa z chatu, který ukládání nepovoluje?",
     "faq_a4": "Videa nehledá: přehrává jen to, co váš vlastní účet Telegramu už umí otevřít. Video z chatu, který ukládání nepovoluje, se přehraje uvnitř TMPlayeru, stejně jako v Telegramu, a neukládá se ani nevyváží."
+  },
+  "play": {
+    "title": "TMPlayer je teď na Google Play",
+    "lede": "Videa z vašich vlastních chatů v Telegramu na telefonu s Androidem. Zdarma a s otevřeným kódem.",
+    "dialog_text": "Nainstalujte si ho z Google Play a aktualizace dostávejte tam. APK je dál k dispozici.",
+    "badge_alt": "Nyní na Google Play",
+    "or_apk": "Nebo si stáhněte APK",
+    "apk_below": "APK níže je dál k dispozici.",
+    "separate": "Aplikace z Google Play a APK jsou samostatné aplikace. Lze mít obě, žádná neaktualizuje druhou a po přechodu se musíte znovu přihlásit.",
+    "difference": "V čem se liší?",
+    "shot_alt": "TMPlayer na telefonu s Androidem se seznamem videí",
+    "unofficial": "Neoficiální, nevytvořil ji Telegram.",
+    "legal": "Právní informace",
+    "trademark": "Google Play a logo Google Play jsou ochranné známky společnosti Google LLC.",
+    "not_now": "Teď ne",
+    "hero_note": "Pro telefony s Androidem. APK je tu také."
   }
 }
