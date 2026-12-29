@@ -16,6 +16,7 @@ import com.tmplayer.data.PageQueries
 import com.tmplayer.data.QueryKey
 import com.tmplayer.i18n.L
 import com.tmplayer.online.KnownMedia
+import com.tmplayer.online.MetaEpisode
 import com.tmplayer.online.MetaExtras
 import com.tmplayer.online.MetaInfo
 import com.tmplayer.online.MetaKind
@@ -143,6 +144,35 @@ class SeasonsSectionTest {
         onNodeWithText("S02E02", substring = true).assertExists()
         onNodeWithText("S02E03", substring = true).assertIsFocused()
         assertEquals(1, reads)
+    }
+
+    @Test
+    fun `a season pack posted after a complete search still holds its season`() = runComposeUiTest {
+        val episodes = listOf(video(1, "Harbour.Lights.S02E01.mkv", 57), video(2, "Harbour.Lights.S02E02.mkv", 57))
+        KnownMedia.note(episodes)
+        WholeSeries.search = { _, _, _, _ -> page(episodes) }
+        open(episodes[0])
+        untilText(L.detailInChatCount(2, 3))
+        onNodeWithText(L.detailNotInChat).assertExists()
+
+        KnownMedia.note(listOf(video(3, "Harbour.Lights.Season.1.Complete.1080p.mkv", 57)))
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText(L.detailNotInChat).fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test
+    fun `an unnumbered video opens on the season its title was matched to`() = runComposeUiTest {
+        opensOnSeasonTwo(show.copy(titleSeason = 2))
+    }
+
+    @Test
+    fun `an unnumbered video opens on the season of its matched episode`() = runComposeUiTest {
+        opensOnSeasonTwo(show.copy(episode = MetaEpisode(2, 1, "Tide", airDate = "2021-01-01")))
+    }
+
+    private fun ComposeUiTest.opensOnSeasonTwo(matched: MetaInfo) {
+        setContent { TmMaterialTheme(dark = true) { SeasonsSection(video(1, "Harbour Lights.mkv", 58), matched, extras, onOpenItem = {}) } }
+        untilText("S02E01")
+        onAllNodesWithText("S01E01", substring = true).assertCountEquals(0)
     }
 
     @Test

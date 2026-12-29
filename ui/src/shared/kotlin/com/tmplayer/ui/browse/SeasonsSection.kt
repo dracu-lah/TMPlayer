@@ -137,7 +137,9 @@ fun SeasonsSection(
     val wholeRead = held?.let { rememberSearched(item.id, it, attempt) }
     // With the episodes held now: what arrives during the search is listed without starting it again.
     val series = remember(wholeRead?.series, held) {
-        wholeRead?.let { whole -> SeriesFill.merge(whole.series, held?.episodes.orEmpty().flatMap { it.copies }) }
+        wholeRead?.let { whole ->
+            SeriesFill.merge(whole.series, held?.episodes.orEmpty().flatMap { it.copies } + held?.packs.orEmpty().map { it.item })
+        }
     }
     val complete = wholeRead?.complete ?: true
     val today = remember { LocalDate.now().toString() }
@@ -155,7 +157,7 @@ fun SeasonsSection(
 
     // The season the list holds the open episode in, so its own row is always there.
     val start = series?.seasons?.firstOrNull { season -> season.episodes.any { e -> e.copies.any { it.id == item.id } } }?.number
-        ?: parsed.season ?: seasons.first().number
+        ?: parsed.season ?: meta?.titleSeason ?: meta?.episode?.season ?: seasons.first().number
     var selected by remember(item.id, start) { mutableIntStateOf(start) }
     val online = OnlineMetadata.current
     val listed by produceState(meta?.let { online?.peekSeason(it, selected, numbering.split) }, meta, selected, numbering.split) {

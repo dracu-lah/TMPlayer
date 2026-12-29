@@ -53,7 +53,23 @@ object SameVideo {
         items: List<MediaItem>,
         corrections: Map<String, VideoCorrection> = VideoCorrections.current,
         durationOf: (MediaItem) -> Int = statedLength,
-    ): List<List<MediaItem>> {
+    ): List<List<MediaItem>> = videos(items, corrections, durationOf).map { it.members.sortedWith(NEWEST_FIRST) }
+
+    /**
+     * [group] with each video as the one tile that stands for it ([Video.lead]): the recommended
+     * copy with the others behind it, the pieces of a split one joined to play through.
+     */
+    fun cards(
+        items: List<MediaItem>,
+        corrections: Map<String, VideoCorrection> = VideoCorrections.current,
+        durationOf: (MediaItem) -> Int = statedLength,
+    ): List<MediaItem> = videos(items, corrections, durationOf).map { it.lead }
+
+    private fun videos(
+        items: List<MediaItem>,
+        corrections: Map<String, VideoCorrection>,
+        durationOf: (MediaItem) -> Int,
+    ): List<Video> {
         val joined = SplitPieces.join(items)
         // A name Telegram cut before its year is the video its full-named sibling in the chat is.
         val cutSiblings = SeriesShelf.cutSiblingKeys(
@@ -65,17 +81,17 @@ object SameVideo {
         val merged = TitleMerge.merge(claims, corrections)
         val keyed = claims.map { it.item to merged.key(it) }
         val byKey = keyed.mapNotNull { (item, key) -> key?.let { it to item } }.groupBy({ it.first }, { it.second })
-        val groupOf = HashMap<String, List<MediaItem>>()
+        val videoOf = HashMap<String, Video>()
         for ((key, files) in byKey) {
             val dated = key.startsWith("episode:") || key.startsWith("date:") || !key.endsWith("|")
             videosOf(files.map { it to SeriesShelf.episodeOf(it, corrections) }, dated, durationOf, corrections).forEach { video ->
-                video.members.forEach { groupOf[it.id] = video.members }
+                video.members.forEach { videoOf[it.id] = video }
             }
         }
         val seen = HashSet<String>()
         return keyed.map { it.first }.mapNotNull { item ->
-            val members = groupOf[item.id] ?: listOf(item)
-            if (seen.add(members.first().id)) members.sortedWith(NEWEST_FIRST) else null
+            val video = videoOf[item.id] ?: Video(listOf(item), item)
+            if (seen.add(video.members.first().id)) video else null
         }
     }
 

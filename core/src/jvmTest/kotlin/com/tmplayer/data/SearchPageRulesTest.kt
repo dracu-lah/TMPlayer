@@ -127,6 +127,19 @@ class SearchPageRulesTest {
     }
 
     @Test
+    fun `a split video is one recent card that plays its parts through, ahead of none of its copies`() {
+        val parts = listOf(video(1, "Night.Harbour.2021.Part.1.mkv"), video(2, "Night.Harbour.2021.Part.2.mkv"))
+        val alone = SearchSuggestions.browseRows(parts).recentlyAdded.single()
+        assertEquals(listOf(1L, 2L), alone.parts.map { it.messageId })
+        assertTrue(alone.versions.isEmpty())
+
+        val whole = video(3, "Night.Harbour.2021.1080p.mkv").copy(sizeBytes = 1_800_000_000, durationSec = 10_800)
+        val both = SearchSuggestions.browseRows(parts + whole).recentlyAdded.single()
+        assertEquals(2, both.versions.size)
+        assertEquals(listOf(1L, 2L), both.versions.single { it.parts.isNotEmpty() }.parts.map { it.messageId })
+    }
+
+    @Test
     fun `a kind chip that hides everything is named for the empty state`() {
         val query = GlobalSearch.parse("harbour")
         assertEquals(listOf(HidingFilter.Kind), GlobalSearch.hiddenBy(listOf(film), SearchFilters(kind = SearchKind.Shows), query))
