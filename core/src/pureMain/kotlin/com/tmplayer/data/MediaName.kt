@@ -202,6 +202,10 @@ object MediaName {
             if (!legacy && fromName.season == null && season != null && season > 1 && episode != null && number > episode && same) {
                 return fromName.copy(season = season, episode = episode, absolute = number, year = fromName.year ?: said.year) to touched
             }
+            // A caption that is a season's word and number alone ("Temporada 2") names no title to
+            // compare: the season is this video's.
+            val named = if (legacy || fromName.season != null) null else SEASON_ONLY.matchEntire(line)?.groupValues?.get(1)?.toIntOrNull()
+            if (named != null && named > 0) return fromName.copy(season = named) to touched
             return borrowed(fromName, said) to touched
         }
         if (!said.isEpisode) return borrowed(titledByCaption(fromName, said), said) to touched

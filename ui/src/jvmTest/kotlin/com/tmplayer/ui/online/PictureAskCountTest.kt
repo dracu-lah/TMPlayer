@@ -1,7 +1,7 @@
 package com.tmplayer.ui.online
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -75,10 +75,13 @@ class PictureAskCountTest {
 
     private fun url(card: Int) = "https://image.tmdb.org/t/p/w342/count-$run-$card.png"
 
-    /** Twelve cards in sight and twelve composed past the edge. */
+    /**
+     * Twelve cards in sight and twelve composed past the edge: the window is 768 high, and whether
+     * a card is on screen is asked of the window, not of a scrolled box inside it.
+     */
     private fun cards() = compose.setContent {
-        Column(Modifier.width(100.dp).height(120.dp).verticalScroll(rememberScrollState())) {
-            repeat(24) { MetaPicture(url(it), Modifier.size(100.dp, 10.dp), maxWidth = 342) }
+        Column(Modifier.width(100.dp).fillMaxHeight().verticalScroll(rememberScrollState())) {
+            repeat(24) { MetaPicture(url(it), Modifier.size(100.dp, 64.dp), maxWidth = 342) }
         }
     }
 

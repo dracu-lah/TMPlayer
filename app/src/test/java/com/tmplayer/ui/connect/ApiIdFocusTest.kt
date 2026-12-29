@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
@@ -97,6 +98,18 @@ class ApiIdFocusTest {
         rule.waitForIdle()
     }
 
+    /** On a television a field is closed until OK is pressed on it: open it, then replace its words. */
+    private fun type(tag: String, text: String) {
+        val field = rule.onNodeWithTag(tag)
+        field.requestFocus()
+        field.performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.waitForIdle()
+        field.performTextReplacement(text)
+        rule.waitForIdle()
+        val shown = field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text
+        assertEquals("the words did not arrive in $tag", text.length, shown.length)
+    }
+
     private fun down(tag: String) = rule.onNodeWithTag(tag).performKeyInput { pressKey(Key.DirectionDown) }
 
     @Test
@@ -121,9 +134,9 @@ class ApiIdFocusTest {
     @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
     fun `tv, a wrong pair is refused and the two halves make one pair`() {
         show(tv = true)
-        rule.onNodeWithTag(API_ID_FIELD_TAG).performTextInput("12a")
-        rule.onNodeWithTag(API_HASH_FIELD_TAG).performTextInput(hash.take(16))
-        rule.onNodeWithTag(API_HASH_SECOND_TAG).performTextInput(hash.drop(16).dropLast(1))
+        type(API_ID_FIELD_TAG, "12a")
+        type(API_HASH_FIELD_TAG, hash.take(16))
+        type(API_HASH_SECOND_TAG, hash.drop(16).dropLast(1))
         rule.onNodeWithTag(API_SAVE_TAG).requestFocus()
         rule.onNodeWithTag(API_SAVE_TAG).performKeyInput { pressKey(Key.DirectionCenter) }
         rule.waitForIdle()
@@ -134,9 +147,9 @@ class ApiIdFocusTest {
         rule.onNodeWithText(L.apiidHashFirstWrong).assertDoesNotExist()
         assertTrue(chosen.isEmpty())
 
-        rule.onNodeWithTag(API_ID_FIELD_TAG).performTextReplacement("42")
-        rule.onNodeWithTag(API_HASH_FIELD_TAG).performTextReplacement(hash.take(16).uppercase())
-        rule.onNodeWithTag(API_HASH_SECOND_TAG).performTextReplacement(hash.drop(16))
+        type(API_ID_FIELD_TAG, "42")
+        type(API_HASH_FIELD_TAG, hash.take(16).uppercase())
+        type(API_HASH_SECOND_TAG, hash.drop(16))
         rule.onNodeWithTag(API_SAVE_TAG).requestFocus()
         rule.onNodeWithTag(API_SAVE_TAG).performKeyInput { pressKey(Key.DirectionCenter) }
         rule.waitForIdle()

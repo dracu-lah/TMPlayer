@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
@@ -161,8 +162,12 @@ class FeedbackTvContentTest {
     fun `the review starts on Back, Right reaches Send, and the code shows with Close focused`() {
         val s = sender()
         show(s, tv = true)
+        // The message is closed until OK is pressed on it.
+        rule.onNodeWithTag(FeedbackTags.MESSAGE).assertIsFocused()
+        press(Key.DirectionCenter)
         rule.onNodeWithTag(FeedbackTags.MESSAGE).performTextInput("The picture freezes after a minute.")
         rule.waitForIdle()
+        rule.onNodeWithTag(FeedbackTags.MESSAGE).assert(hasText("The picture freezes after a minute."))
         rule.runOnIdle { s.review(scope) }
         rule.waitForIdle()
         rule.onNodeWithText(L.feedbackReviewTitle).assertExists()

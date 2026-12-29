@@ -22,11 +22,11 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.tmplayer.ui.components.rememberJumpAheadListState
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
 
 /**
  * The series page's list, shaped as it is (a tall hero, the season picker, then episode rows):
@@ -97,10 +97,10 @@ class SeriesAheadTest {
     @Test
     fun `the rows under the screen are ready before any scroll`() = runComposeUiTest {
         page()
-        assertTrue(started.containsAll(rows(1, 0..5)), "started: $started")
+        assertTrue("started: $started", started.containsAll(rows(1, 0..5)))
         val before = queue.scheduled
         settle()
-        assertEquals(before, queue.scheduled, "a list at rest schedules nothing")
+        assertEquals("a list at rest schedules nothing", before, queue.scheduled)
     }
 
     @Test
@@ -109,7 +109,7 @@ class SeriesAheadTest {
         runOnIdle { scope.launch { list.scrollToItem(57) } }
         settle()
         val last = runOnIdle { list.layoutInfo.visibleItemsInfo.last().index - 2 }
-        assertTrue(started.containsAll(rows(1, last + 1..last + 6)), "past $last: $started")
+        assertTrue("past $last: $started", started.containsAll(rows(1, last + 1..last + 6)))
     }
 
     @Test
@@ -117,6 +117,6 @@ class SeriesAheadTest {
         page()
         runOnIdle { season.intValue = 2 }
         settle()
-        assertTrue(started.containsAll(rows(2, 0..5)), "started: $started")
+        assertTrue("started: $started", started.containsAll(rows(2, 0..5)))
     }
 }

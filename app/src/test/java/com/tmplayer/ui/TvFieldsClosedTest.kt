@@ -24,7 +24,7 @@ import androidx.compose.ui.test.pressKey
 import com.tmplayer.data.FormFactor
 import com.tmplayer.i18n.Translator
 import com.tmplayer.ui.auth.COUNTRY_SEARCH_TAG
-import com.tmplayer.ui.auth.Country
+import com.tmplayer.data.Country
 import com.tmplayer.ui.auth.CountryPicker
 import com.tmplayer.ui.auth.PaneField
 import com.tmplayer.ui.browse.LIST_NAME_TAG

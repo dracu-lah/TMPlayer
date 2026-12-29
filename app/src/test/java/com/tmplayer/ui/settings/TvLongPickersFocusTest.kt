@@ -223,14 +223,23 @@ class TvLongPickersFocusTest {
         waitFor { rule.onNode(hasSetTextAction()).assertIsFocused() }
     }
 
+    /** The field is closed until OK is pressed on it; the key has to be in it afterwards. */
+    private fun typeKey() {
+        val key = "0123456789abcdef0123456789abcdef"
+        press(Key.DirectionCenter)
+        rule.onNode(hasSetTextAction()).performTextInput(key)
+        idle()
+        val shown = rule.onNode(hasSetTextAction()).fetchSemanticsNode().config[SemanticsProperties.EditableText].text
+        assertEquals("the key did not arrive", key.length, shown.length)
+    }
+
     @Test
     fun `after a key is typed into the TMDB dialog, Down reaches Cancel and Right reaches OK`() {
         online()
         var closed = false
         setContent { MetadataKeyDialog(onClose = { closed = true }) }
         waitFor { rule.onNode(hasSetTextAction()).assertIsFocused() }
-        rule.onNode(hasSetTextAction()).performTextInput("0123456789abcdef0123456789abcdef")
-        idle()
+        typeKey()
         press(Key.DirectionDown)
         waitFor { assertEquals("Cancel", focusedText()) }
         press(Key.DirectionRight)
@@ -245,8 +254,7 @@ class TvLongPickersFocusTest {
         var closed = 0
         setContent { MetadataKeyDialog(onClose = { closed++ }) }
         waitFor { rule.onNode(hasSetTextAction()).assertIsFocused() }
-        rule.onNode(hasSetTextAction()).performTextInput("0123456789abcdef0123456789abcdef")
-        idle()
+        typeKey()
         press(Key.DirectionDown)
         waitFor { assertEquals("Cancel", focusedText()) }
         press(Key.Enter)
