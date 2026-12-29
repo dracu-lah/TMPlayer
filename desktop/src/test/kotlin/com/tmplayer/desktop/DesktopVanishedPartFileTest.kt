@@ -5,6 +5,7 @@ import com.tmplayer.data.FakeTelegram
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.OfflineDownloads
 import com.tmplayer.data.SettingsStore
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -23,8 +24,17 @@ class DesktopVanishedPartFileTest {
     private val telegram = FakeTelegram()
     private val downloads = dir.resolve("Downloads")
 
+    private val runners = mutableListOf<DesktopDownloadRunner>()
+
+    private fun runner() = DesktopDownloadRunner(settings, downloadsDir = { downloads }, isOpen = { false }).also { runners += it }
+
     @After
     fun tearDown() {
+        // A runner left alive holds and fetches the next test's rows.
+        runners.forEach { runner ->
+            val scope = runner.javaClass.getDeclaredField("scope").apply { isAccessible = true }.get(runner)
+            (scope as kotlinx.coroutines.CoroutineScope).cancel()
+        }
         telegram.uninstall()
         // The rows of a process that just started, or the next test's restore reads nothing
         // (core's own reset is internal).
@@ -46,7 +56,7 @@ class DesktopVanishedPartFileTest {
         settings.saveDownloadQueue(listOf(request), database = "db")
         // Read here, naming the database (a test has none on disk); the runner's own restore then only moves.
         OfflineDownloads.restore(settings, database = "db")
-        val runner = DesktopDownloadRunner(settings, downloadsDir = { downloads }, isOpen = { false })
+        val runner = runner()
         runner.restore()
         Thread.sleep(500)
         assertEquals(OfflineDownloads.Stage.Paused, OfflineDownloads.active.value[12]?.stage)
@@ -76,7 +86,7 @@ class DesktopVanishedPartFileTest {
         )
         settings.saveDownloadQueue(listOf(request), database = "db")
         OfflineDownloads.restore(settings, database = "db")
-        DesktopDownloadRunner(settings, downloadsDir = { downloads }, isOpen = { false }).restore()
+        runner().restore()
         Thread.sleep(500)
         assertEquals(OfflineDownloads.Stage.Paused, OfflineDownloads.active.value[12]?.stage)
         assertTrue("the other piece stays where it is", second.isFile)
@@ -158,7 +168,7 @@ class DesktopVanishedPartFileTest {
         )
         settings.saveDownloadQueue(listOf(request), database = "db")
         OfflineDownloads.restore(settings, database = "db")
-        val runner = DesktopDownloadRunner(settings, downloadsDir = { downloads }, isOpen = { false })
+        val runner = runner()
         runner.restore()
         OfflineDownloads.resume(runner, 12)
         val end = System.currentTimeMillis() + 10_000
@@ -203,7 +213,7 @@ class DesktopVanishedPartFileTest {
         )
         val open = playhead("takePlayhead", com.tmplayer.data.Accounts.stamp, 12)!!
         try {
-            DesktopDownloadRunner(settings, downloadsDir = { downloads }, isOpen = { false }).download(request)
+            runner().download(request)
             until { OfflineDownloads.active.value[12]?.stage == OfflineDownloads.Stage.Yielding }
             Thread.sleep(500)
             assertEquals(OfflineDownloads.Stage.Yielding, OfflineDownloads.active.value[12]?.stage)
@@ -245,7 +255,7 @@ class DesktopVanishedPartFileTest {
             }
         }
         telegram.install()
-        DesktopDownloadRunner(settings, downloadsDir = { downloads }, isOpen = { false }).download(harbour())
+        runner().download(harbour())
         waitFor { OfflineDownloads.active.value.values.any { it.stage == OfflineDownloads.Stage.Failed } }
         assertEquals(listOf(12, 88), asks.toList())
         assertEquals(setOf(88), OfflineDownloads.active.value.keys)
@@ -259,7 +269,7 @@ class DesktopVanishedPartFileTest {
         telegram.install()
         val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
         val recording = kotlinx.coroutines.CompletableDeferred<Unit>()
-        val runner = DesktopDownloadRunner(settings, downloadsDir = { downloads }, isOpen = { false })
+        val runner = runner()
         runner.beforeRecord = {
             recording.complete(Unit)
             gate.await()
@@ -291,11 +301,137 @@ class DesktopVanishedPartFileTest {
         val name = com.tmplayer.data.DownloadFiles.safeName(request.title, request.fileName)
         val left = downloads.resolve(name).apply { writeBytes(ByteArray(2_000_000)) }
         val stranger = downloads.resolve("Orchard.mkv").apply { writeBytes(ByteArray(2_000_000)) }
-        val runner = DesktopDownloadRunner(settings, downloadsDir = { downloads }, isOpen = { false })
+        val runner = runner()
         runner.signOutMoves(null)(false)
         assertTrue("keeping downloads keeps it", left.isFile)
         runner.signOutMoves(null)(true)
         assertFalse(left.exists())
         assertTrue(stranger.isFile)
+    }
+
+    private fun byMessage() = OfflineDownloads.active.value.values.associate { it.request.messageId to (it.fileId to it.stage) }
+
+    private fun failedAll(count: Int) =
+        byMessage().size == count && byMessage().values.any { it.second == OfflineDownloads.Stage.Failed }
+
+    /** A paused row of message 3 holds number 88, which message 2 has now. */
+    private fun occupied(occupantNow: Int?): Map<Long, Pair<Int, OfflineDownloads.Stage>> {
+        telegram.files[12] = FakeTelegram.Held(2_000_000, null)
+        telegram.files[88] = FakeTelegram.Held(2_000_000, null)
+        telegram.files[99] = FakeTelegram.Held(2_000_000, null)
+        telegram.messages[2L] = 88 to 2_000_000L
+        if (occupantNow != null) telegram.messages[3L] = occupantNow to 2_000_000L
+        telegram.refusing = { method, _ -> if (method == "downloadFile") 400 to "enough" else null }
+        telegram.install()
+        OfflineDownloads.note(
+            OfflineDownloads.Progress(
+                request = harbour().copy(fileId = 88, messageId = 3, title = "Orchard"), downloadedBytes = 0,
+                totalBytes = 2_000_000, stage = OfflineDownloads.Stage.Paused, order = 0,
+            ),
+        )
+        runner().download(harbour())
+        waitFor { failedAll(2) }
+        Thread.sleep(300)
+        return byMessage()
+    }
+
+    @Test
+    fun `a row moved onto a number another row holds moves that row to its own new number`() {
+        val rows = occupied(occupantNow = 99)
+        assertEquals(88 to OfflineDownloads.Stage.Failed, rows[2L])
+        assertEquals(99 to OfflineDownloads.Stage.Paused, rows[3L])
+    }
+
+    @Test
+    fun `two rows that swapped numbers are both kept`() {
+        val rows = occupied(occupantNow = 12)
+        assertEquals(88 to OfflineDownloads.Stage.Failed, rows[2L])
+        assertEquals(12 to OfflineDownloads.Stage.Paused, rows[3L])
+    }
+
+    @Test
+    fun `with no answer for the row holding the new number both rows stay as they are`() {
+        val rows = occupied(occupantNow = null)
+        assertEquals(12 to OfflineDownloads.Stage.Failed, rows[2L])
+        assertEquals(88 to OfflineDownloads.Stage.Paused, rows[3L])
+    }
+
+    /** A running row whose number is refused, and whose message then takes long to answer. */
+    private fun hanging(asks: MutableList<Int>): DesktopDownloadRunner {
+        val asked = java.util.concurrent.atomic.AtomicInteger()
+        telegram.files[12] = FakeTelegram.Held(2_000_000, null)
+        telegram.messages[2L] = 12 to 2_000_000L
+        telegram.refusing = { method, args ->
+            if (method != "downloadFile") {
+                null
+            } else {
+                asks += args[0] as Int
+                if (asks.size > 1) {
+                    400 to "enough"
+                } else {
+                    telegram.files[88] = FakeTelegram.Held(2_000_000, null)
+                    telegram.messages[2L] = 88 to 2_000_000L
+                    telegram.lag = 1_000
+                    telegram.onAsk = { asked.incrementAndGet() }
+                    400 to "File not found"
+                }
+            }
+        }
+        telegram.install()
+        val runner = runner()
+        runner.download(harbour())
+        waitFor { asked.get() > 0 }
+        return runner
+    }
+
+    @Test
+    fun `Pause while the message is being asked again stays paused, and Resume finds the new number`() {
+        val asks = java.util.Collections.synchronizedList(mutableListOf<Int>())
+        val runner = hanging(asks)
+        runner.pause(12)
+        Thread.sleep(1_500)
+        assertEquals(mapOf(2L to (12 to OfflineDownloads.Stage.Paused)), byMessage())
+        assertEquals(listOf(12), asks.toList())
+        telegram.lag = 0
+        OfflineDownloads.resume(runner, 12)
+        waitFor { byMessage().values.any { it.second == OfflineDownloads.Stage.Failed } }
+        assertEquals(setOf(88), OfflineDownloads.active.value.keys)
+    }
+
+    @Test
+    fun `Cancel while the message is being asked again downloads nothing`() {
+        val asks = java.util.Collections.synchronizedList(mutableListOf<Int>())
+        hanging(asks).cancel(12)
+        Thread.sleep(1_500)
+        assertEquals(emptySet<Int>(), OfflineDownloads.active.value.keys)
+        assertEquals(listOf(12), asks.toList())
+    }
+
+    @Test
+    fun `a video under the moving one's number is moved too, and keeps its row and file`() = runBlocking {
+        telegram.whole(12, dir.resolve("cache").apply { writeBytes(ByteArray(2_000_000)) })
+        telegram.messages[2L] = 12 to 2_000_000L
+        telegram.install()
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val records = java.util.concurrent.atomic.AtomicInteger()
+        val runner = runner()
+        runner.beforeRecord = { if (records.incrementAndGet() == 1) gate.await() }
+        runner.download(harbour())
+        waitFor { records.get() == 1 }
+        // A new client: the first one's number is another video's now.
+        telegram.renew()
+        telegram.messages[2L] = 31 to 2_000_000L
+        val other = dir.resolve("other").apply { writeBytes(ByteArray(2_000_000) { 7 }) }
+        telegram.whole(12, other)
+        telegram.messages[3L] = 12 to 2_000_000L
+        OfflineDownloads.forget(12)
+        runner.download(harbour().copy(messageId = 3, title = "Orchard"))
+        Thread.sleep(500)
+        gate.complete(Unit)
+        waitFor { runBlocking { listOf(2L, 3L).all { settings.downloadRecord(7, it)?.localPath != null } } }
+        val path = settings.downloadRecord(7, 3)?.localPath
+        assertNotNull("rows ${byMessage()}", path)
+        assertEquals(7.toByte(), File(path!!).readBytes().first())
+        assertNotNull(settings.downloadRecord(7, 2)?.localPath)
     }
 }

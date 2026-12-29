@@ -443,4 +443,34 @@ class DownloadServiceMoveTest {
         const val FIRST = 21
         const val SECOND = 22
     }
+
+    @Test fun `a video under the moving one's number is moved too, and keeps its row and file`() {
+        val turns = java.util.concurrent.atomic.AtomicInteger()
+        DownloadService.beforeMove = {}
+        DownloadService.beforeRecord = { if (turns.incrementAndGet() == 1) gate.await() }
+        cached(FIRST)
+        val service = controller().get()
+        service.ask(FIRST)
+        await("the first at its record") { turns.get() == 1 }
+        // A new client: the first one's number is another video's now.
+        telegram.renew()
+        telegram.messages[FIRST.toLong()] = 31 to 2_000L
+        val other = dir.resolve("other").apply { writeBytes(ByteArray(2_000) { 7 }) }
+        telegram.whole(FIRST, other)
+        telegram.messages[9L] = FIRST to 2_000L
+        OfflineDownloads.forget(FIRST)
+        service.onStartCommand(
+            request(FIRST).copy(messageId = 9, title = "Orchard").intent(context, DownloadService.ACTION_DOWNLOAD), 0, 9,
+        )
+        settle()
+        val _ = gate.complete(Unit)
+        try {
+            await("the other one recorded") { recorded(9)?.localPath != null }
+            assertEquals(2_000L, File(recorded(9)!!.localPath!!).length())
+            assertEquals(7.toByte(), File(recorded(9)!!.localPath!!).readBytes().first())
+            assertTrue(recorded(FIRST)?.localPath != null)
+        } finally {
+            runBlocking { SettingsStore(context).forgetDownload(CHAT, 9) }
+        }
+    }
 }
