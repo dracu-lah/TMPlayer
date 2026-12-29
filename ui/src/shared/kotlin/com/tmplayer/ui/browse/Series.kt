@@ -385,6 +385,8 @@ fun SeasonTabs(
  */
 const val REMOTE_REST_MS = 150L
 
+private const val SEASON_ENTER_FRAMES = 30
+
 const val SERIES_SEASON_MORE_TAG = "series-season-more"
 const val SERIES_FILTER_UNWATCHED_TAG = "series-filter-unwatched"
 const val SERIES_FILTER_DOWNLOADED_TAG = "series-filter-downloaded"
@@ -447,7 +449,9 @@ fun SeasonStopTabs(
                 scope.launch {
                     // The new season's list is composed and placed before the remote moves into it.
                     repeat(2) { withFrameNanos {} }
-                    focusManager.moveFocus(FocusDirection.Down)
+                    // A long season takes more frames than that: asked again until the remote moves.
+                    var frames = 0
+                    while (!focusManager.moveFocus(FocusDirection.Down) && frames++ < SEASON_ENTER_FRAMES) withFrameNanos {}
                 }
                 true
             }
