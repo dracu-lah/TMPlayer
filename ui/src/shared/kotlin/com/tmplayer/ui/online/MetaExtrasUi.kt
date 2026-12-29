@@ -75,6 +75,7 @@ import com.tmplayer.data.MediaItem
 import com.tmplayer.data.NameInitial
 import com.tmplayer.i18n.Messages
 import com.tmplayer.i18n.Translator
+import com.tmplayer.online.askedByViewer
 import com.tmplayer.online.KnownMedia
 import com.tmplayer.online.KnownTitle
 import com.tmplayer.online.MetaExtras
@@ -145,7 +146,7 @@ fun rememberMetaExtrasState(info: MetaInfo?, infoSettled: Boolean): MetaState<Me
         var base: MetaExtras? = if (done) known else null
         if (!done) {
             online.epoch.untilKnown(
-                ask = { withContext(Dispatchers.IO) { runCatching { online.extras(info) }.getOrNull() } },
+                ask = { withContext(Dispatchers.IO) { runCatching { askedByViewer { online.extras(info) } }.getOrNull() } },
                 unknown = { it == null },
                 answer = { got ->
                     val candidate = got ?: known

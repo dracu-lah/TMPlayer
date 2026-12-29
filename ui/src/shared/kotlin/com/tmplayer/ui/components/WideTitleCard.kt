@@ -611,7 +611,7 @@ private fun WideCardProgressBar(fraction: Float, modifier: Modifier = Modifier) 
 }
 
 @Composable
-private fun rememberWideCardBackdrop(url: String?, explicit: ImageBitmap?): ImageBitmap? {
+internal fun rememberWideCardBackdrop(url: String?, explicit: ImageBitmap?): ImageBitmap? {
     if (explicit != null) return explicit
     val online = OnlineMetadata.current
     val enabled = rememberOnlineArtEnabled()
@@ -622,7 +622,12 @@ private fun rememberWideCardBackdrop(url: String?, explicit: ImageBitmap?): Imag
     }
     LaunchedEffect(url, online, enabled) {
         if (url == null || !enabled || online == null || decoded != null) return@LaunchedEffect
-        decoded = Thumbnails.sharp(url, WIDE_CARD_DECODE_WIDTH, WIDE_CARD_DECODE_WIDTH) { online.image(it) }
+        // Asked again on each epoch, a pause ending included, while the card is on screen.
+        online.epoch.untilKnown(
+            ask = { Thumbnails.sharp(url, WIDE_CARD_DECODE_WIDTH, WIDE_CARD_DECODE_WIDTH) { online.image(it) } },
+            unknown = { it == null },
+            answer = { decoded = it },
+        )
     }
     return if (enabled) decoded else null
 }

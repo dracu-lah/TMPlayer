@@ -4,6 +4,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -46,6 +48,7 @@ class TmdbRouteTest {
             appVersion = "test",
             http = http,
             now = { clock },
+            elapsed = { clock },
             sleep = sleep,
             language = { "en" },
         )
@@ -311,6 +314,51 @@ class TmdbRouteTest {
         val online = metadata(sleep = { delay(60) })
         (0 until 20).map { i -> async(Dispatchers.Default) { online.lookup(query("Clip.Number.$i.2008.mkv")) } }.awaitAll()
         assertTrue("20 titles at once, one refused call or a few: ${toTmdb().size}", toTmdb().size <= 3)
+    }
+
+    /** A sleep that never ends for the route's gap, so whatever is paced stands in line for good. */
+    private suspend fun stuckWhenPaced(ms: Long) {
+        if (ms > 100) kotlinx.coroutines.awaitCancellation()
+        clock += ms
+    }
+
+    @Test
+    fun aPacedPictureQueueLeavesOtherSourcesPermits() = runBlocking {
+        network = { r ->
+            if (hostOf(r.url) == TmdbApi.ROUTE_HOST) HttpResponse(429, marked + ("retry-after" to "5"), "{}".toByteArray()) else blocked(r)
+        }
+        val online = metadata(sleep = ::stuckWhenPaced)
+        online.image("https://image.tmdb.org/t/p/w342/bbbposter0.jpg")
+        network = { r ->
+            if (hostOf(r.url) == "static.tvmaze.com") HttpResponse(200, mapOf("content-type" to "image/jpeg"), byteArrayOf(1)) else blocked(r)
+        }
+        clock += 6_000
+        val tiles = (1..10).map { launch(Dispatchers.Default) { online.image("https://image.tmdb.org/t/p/w342/bbbposter$it.jpg") } }
+        delay(300)
+        assertNotNull(withTimeoutOrNull(3_000) { online.image("https://static.tvmaze.com/uploads/images/1.jpg") })
+        tiles.forEach { it.cancel() }
+    }
+
+    @Test
+    fun whatTheViewerOpensIsNotPacedBehindTheTiles() = runBlocking {
+        network = { r ->
+            if (hostOf(r.url) == TmdbApi.ROUTE_HOST) HttpResponse(429, marked + ("retry-after" to "5"), "{}".toByteArray()) else blocked(r)
+        }
+        val online = metadata(sleep = ::stuckWhenPaced)
+        online.lookup(query("Big.Buck.Bunny.2008.mkv"))
+        // While the pause runs, a search is held like anything else.
+        var asked = toRoute().size
+        assertEquals(PosterChoices.Unavailable, online.candidates(query("Sintel.2010.mkv")))
+        assertEquals(asked, toRoute().size)
+        network = ::blocked
+        clock += 6_000
+        // A tile books the slot and stands in line for the next.
+        val tile = launch(Dispatchers.Default) { online.lookup(query("Harbour.Notes.2008.mkv")) }
+        delay(300)
+        asked = toRoute().size
+        assertNotNull(withTimeoutOrNull(3_000) { online.candidates(query("Sintel.2010.mkv")) })
+        assertTrue(toRoute().size > asked)
+        tile.cancel()
     }
 
     @Test

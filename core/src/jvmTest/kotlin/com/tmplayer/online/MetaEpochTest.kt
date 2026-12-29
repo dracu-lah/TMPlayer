@@ -128,6 +128,7 @@ class MetaEpochTest {
             "k", store, MetadataCache(File(dir, "cache"), now = { clock }), "t",
             HttpTransport { HttpResponse(200, body = "{}".toByteArray()) },
             now = { clock },
+            elapsed = { clock },
         )
         assertEquals(0, online.epoch.value.value)
         online.networkChanged()

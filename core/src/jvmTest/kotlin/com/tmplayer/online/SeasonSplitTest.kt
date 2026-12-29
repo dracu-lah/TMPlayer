@@ -77,6 +77,7 @@ class SeasonSplitTest {
         appVersion = "test",
         http = world,
         now = { clock },
+        elapsed = { clock },
         sleep = { clock += it },
         language = { "en" },
         region = { "GB" },

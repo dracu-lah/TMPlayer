@@ -146,7 +146,7 @@ class MetaEpochGridTest {
         // The pause is timed by the test's own clock, so seconds of it pass at once.
         val online = OnlineMetadata(
             "grid-key", store, MetadataCache(File(dir, "cache")), "test", gate,
-            now = { 1_800_000_000_000L + compose.mainClock.currentTime }, sleep = { },
+            now = { 1_800_000_000_000L + compose.mainClock.currentTime }, elapsed = { compose.mainClock.currentTime }, sleep = { },
         )
         OnlineMetadata.current = online
         val composed: MutableSet<String> = Collections.synchronizedSet(HashSet())
@@ -164,9 +164,10 @@ class MetaEpochGridTest {
         }
         compose.waitForIdle()
         val onScreen = composed.toSet()
-        // Three pauses' worth of time, still refused: a call or so for each, never one per tile.
-        val until = compose.mainClock.currentTime + 16_000
-        compose.waitUntil(30_000) { compose.mainClock.currentTime >= until }
+        // The first pause over, still refused: a call or so more, never one per tile. The wait is a
+        // real one (the effects' timer), while the pause is measured on the test's clock.
+        compose.waitUntil(30_000) { online.epoch.value.value >= 1 && gate.calls >= 2 }
+        Thread.sleep(200)
         assertTrue("a storm: ${gate.calls} calls for ${onScreen.size} tiles", gate.calls in 2..8)
 
         gate.asked.clear()

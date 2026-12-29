@@ -17,6 +17,8 @@ data class HttpRequest(
     val body: String? = null,
     val connectTimeoutMs: Int = 0,
     val readTimeoutMs: Int = 0,
+    /** Held only while the request is on the wire, never while it waits its turn: the pictures' permits. */
+    val gate: kotlinx.coroutines.sync.Semaphore? = null,
 )
 
 /** The status, the headers (names in lower case) and the body, read whole. */

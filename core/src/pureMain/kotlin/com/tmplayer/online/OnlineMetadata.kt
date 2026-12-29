@@ -23,6 +23,7 @@ import kotlinx.coroutines.sync.withLock
 import com.tmplayer.platform.IOException
 import com.tmplayer.platform.LruMap
 import com.tmplayer.platform.PlainLock
+import com.tmplayer.platform.monotonicMillis
 import com.tmplayer.platform.nowMillis
 import com.tmplayer.platform.sha256
 import kotlin.concurrent.Volatile
@@ -65,8 +66,10 @@ class OnlineMetadata(
     private val omdbProxyUrl: String = "",
     /** The build's anime-skip.com client id; blank (the default until the user registers one) asks that site nothing. */
     animeSkipClientId: String = SkipSources.ANIME_SKIP_CLIENT_ID,
+    /** For how long things last (pauses, breakers, gaps between calls): a clock the viewer cannot set back. */
+    private val elapsed: () -> Long = { monotonicMillis() },
     /** How each provider's hosts are doing, shared by the API calls and the pictures ([SourceHealth]). */
-    val health: SourceHealth = SourceHealth(now),
+    val health: SourceHealth = SourceHealth(elapsed),
     /** TMPlayer's own way to TMDB for a network that blocks it ([TmdbRoute]); a test points it elsewhere. */
     tmdbRoute: String = TmdbApi.ROUTE,
     /** TMPlayer's cache for TVmaze and AniList, asked before them ([MetaProxy]); blank asks them directly. */
@@ -79,14 +82,14 @@ class OnlineMetadata(
      * breaker is open; a TMDB call the network will not let through goes through [TmdbRoute]; a
      * TVmaze or AniList call asks TMPlayer's cache first ([MetaProxy]).
      */
-    private val net = MetaProxy(TmdbRoute(WatchedTransport(http, health), health, tmdbRoute, now, sleep), metaProxy, now)
+    private val net = MetaProxy(TmdbRoute(WatchedTransport(http, health), health, tmdbRoute, elapsed, sleep), metaProxy, now)
 
     /**
      * Moves on when an unknown answer is worth asking for again ([MetaEpoch]): [networkChanged], a
      * host whose breaker had opened answering again, and the end of a pause a 429 or 503 asked for.
      * The tiles on screen with no answer wait on it.
      */
-    val epoch = MetaEpoch(now)
+    val epoch = MetaEpoch(elapsed)
 
     init {
         com.tmplayer.data.LibraryIndex.genresOn = store.now.enabled
@@ -105,7 +108,6 @@ class OnlineMetadata(
         fanartPausedUntil = 0L
         fanartUnconfigured = false
         resolvePausedUntil = 0L
-        transientMissUntil.clear()
         unsetLogoUntil.clear()
         epoch.forgetPauses()
         epoch.bump()
@@ -125,14 +127,14 @@ class OnlineMetadata(
     }
 
     private val userAgent = "TMPlayer/$appVersion (+https://tmplayer.org)"
-    private val tmdb = TmdbApi(net, RateLimiter(TmdbApi.GAP_MS, now, sleep), userAgent)
-    private val tvmaze = TvMazeApi(net, RateLimiter(TvMazeApi.GAP_MS, now, sleep), userAgent)
-    private val anilist = AniListApi(net, RateLimiter(AniListApi.GAP_MS, now, sleep), userAgent)
-    private val kitsu = KitsuApi(net, RateLimiter(KitsuApi.GAP_MS, now, sleep), userAgent)
-    private val jikan = JikanApi(net, RateLimiter(JikanApi.GAP_MS, now, sleep), userAgent)
-    private val omdb = OmdbApi(net, RateLimiter(OmdbApi.GAP_MS, now, sleep), userAgent, omdbProxyUrl)
-    private val wikidata = WikidataApi(net, RateLimiter(WikidataApi.GAP_MS, now, sleep), userAgent)
-    private val fanart = FanartApi(net, RateLimiter(FanartApi.GAP_MS, now, sleep), userAgent, metaProxy)
+    private val tmdb = TmdbApi(net, RateLimiter(TmdbApi.GAP_MS, elapsed, sleep), userAgent)
+    private val tvmaze = TvMazeApi(net, RateLimiter(TvMazeApi.GAP_MS, elapsed, sleep), userAgent)
+    private val anilist = AniListApi(net, RateLimiter(AniListApi.GAP_MS, elapsed, sleep), userAgent)
+    private val kitsu = KitsuApi(net, RateLimiter(KitsuApi.GAP_MS, elapsed, sleep), userAgent)
+    private val jikan = JikanApi(net, RateLimiter(JikanApi.GAP_MS, elapsed, sleep), userAgent)
+    private val omdb = OmdbApi(net, RateLimiter(OmdbApi.GAP_MS, elapsed, sleep), userAgent, omdbProxyUrl)
+    private val wikidata = WikidataApi(net, RateLimiter(WikidataApi.GAP_MS, elapsed, sleep), userAgent)
+    private val fanart = FanartApi(net, RateLimiter(FanartApi.GAP_MS, elapsed, sleep), userAgent, metaProxy)
     private val resolveApi = ResolveApi(net, userAgent, metaProxy)
     /**
      * Pictures fetched side by side. They come from the providers' image CDNs, which carry no
@@ -143,12 +145,12 @@ class OnlineMetadata(
     private val imageGate = kotlinx.coroutines.sync.Semaphore(IMAGE_PARALLEL)
     private val skipApi = SkipTimesApi(
         net,
-        RateLimiter(SkipTimesApi.INTRO_GAP_MS, now, sleep),
-        RateLimiter(SkipTimesApi.ANISKIP_GAP_MS, now, sleep),
+        RateLimiter(SkipTimesApi.INTRO_GAP_MS, elapsed, sleep),
+        RateLimiter(SkipTimesApi.ANISKIP_GAP_MS, elapsed, sleep),
         userAgent,
     )
-    private val animeSkip = AnimeSkipApi(net, RateLimiter(AnimeSkipApi.GAP_MS, now, sleep), userAgent, animeSkipClientId, now)
-    private val idMap = IdMapApi(net, RateLimiter(IdMapApi.GAP_MS, now, sleep), userAgent)
+    private val animeSkip = AnimeSkipApi(net, RateLimiter(AnimeSkipApi.GAP_MS, elapsed, sleep), userAgent, animeSkipClientId, now)
+    private val idMap = IdMapApi(net, RateLimiter(IdMapApi.GAP_MS, elapsed, sleep), userAgent)
     private val idMaps = LruMap<String, AnimeIds>(64)
     private var animeSkipPausedUntil = 0L
     private var idMapPausedUntil = 0L
@@ -159,7 +161,6 @@ class OnlineMetadata(
     private val seasonLooked = HashSet<String>()
     private var seasonReads = 0
     private val memory = LruMap<String, MetaResult>(MEMORY_ENTRIES)
-    private val transientMissUntil = LruMap<String, Long>(MEMORY_ENTRIES)
     private val resolveItemMemory = LruMap<String, EdgeCachedAnswer>(MEMORY_ENTRIES)
     private val resolveBatchLock = PlainLock()
     private val resolveBuckets = HashMap<Long, ResolveBucket>()
@@ -295,13 +296,7 @@ class OnlineMetadata(
     fun peek(query: MetaQuery): MetaResult? {
         if (!store.now.enabled) return MetaResult.Off
         val key = keyOf(query, tmdbLanguage(), memoryOnly = true)
-        memory[key]?.let { return it }
-        val until = transientMissUntil[key]
-        if (until != null) {
-            if (now() < until) return MetaResult.NoMatch
-            transientMissUntil.remove(key)
-        }
-        return null
+        return memory[key]
     }
 
     /**
@@ -328,7 +323,6 @@ class OnlineMetadata(
             if (keep) {
                 // Read again: the show's answer, just looked up, may have named the season.
                 val under = keyOf(query, lang)
-                transientMissUntil.remove(under)
                 cache.putAnswer(under, result)
                 memory[under] = result
                 val _ = counted(result)
@@ -411,7 +405,7 @@ class OnlineMetadata(
         val key = listOf(title.lowercase(), query.year?.toString().orEmpty(), query.kind.name, query.languages.joinToString(","), lang).joinToString("|")
         locksLock.locked { choicesMemory[key] }?.let { return PosterChoices.Found(it) }
         return try {
-            askCandidates(activeKey(s), query.copy(title = title), lang, key)
+            askedByViewer { askCandidates(activeKey(s), query.copy(title = title), lang, key) }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -466,7 +460,7 @@ class OnlineMetadata(
         if (paused(MetaProvider.Tmdb)) return WhereToWatch.Unavailable
         val apiKey = activeKey(s)
         return try {
-            val reply = retrying { tmdb.watchProviders(apiKey, !choice.show, choice.tmdbId.toString(), region) }
+            val reply = askedByViewer { retrying { tmdb.watchProviders(apiKey, !choice.show, choice.tmdbId.toString(), region) } }
             val problem = trouble(MetaProvider.Tmdb, reply, apiKey)
             val answer = when {
                 problem == null -> (reply as MetaReply.Ok).value.let { if (it.isEmpty) WhereToWatch.NoneHere(it.region) else WhereToWatch.Found(it) }
@@ -516,11 +510,6 @@ class OnlineMetadata(
 
     private fun remembered(key: String): MetaResult? {
         memory[key]?.let { return it }
-        val until = transientMissUntil[key]
-        if (until != null) {
-            if (now() < until) return MetaResult.NoMatch
-            transientMissUntil.remove(key)
-        }
         val stored = cache.answer(key) ?: return null
         memory[key] = stored
         return stored
@@ -557,11 +546,6 @@ class OnlineMetadata(
                             }
                         }
                     }
-                }
-                val transientUntil = transientMissUntil[showKey]
-                if (transientUntil != null) {
-                    transientMissUntil[query.cacheKey(lang)] = transientUntil
-                    return show to false
                 }
                 return show to (show is MetaResult.NoMatch)
             }
@@ -630,7 +614,7 @@ class OnlineMetadata(
 
     private sealed interface EdgeWaitOutcome {
         data class Ok(val info: MetaInfo?) : EdgeWaitOutcome
-        data class Unavailable(val untilMs: Long) : EdgeWaitOutcome
+        data object Unavailable : EdgeWaitOutcome
     }
 
     private class ResolveWaiter(
@@ -684,11 +668,8 @@ class OnlineMetadata(
             return (if (info != null) MetaResult.Found(info) else MetaResult.NoMatch) to true
         }
 
-        val pausedAt = resolvePausedUntil
-        if (now() < pausedAt) {
-            transientMissUntil[query.cacheKey(lang)] = pausedAt
-            return (if (noLocalTmdbKey && !hadDeterministicProviders) MetaResult.Unavailable else MetaResult.NoMatch) to false
-        }
+        // Refused by a pause is no answer: the tile asks again when it is over.
+        if (elapsed() < resolvePausedUntil) return MetaResult.Unavailable to false
 
         val chatKey = query.resolveContext?.chatId ?: 0L
         return when (val outcome = enqueueEdgeResolve(chatKey, askItem)) {
@@ -697,10 +678,7 @@ class OnlineMetadata(
                 val info = outcome.info?.let { localizeEdgeInfo(it, lang) }
                 (if (info != null) MetaResult.Found(info) else MetaResult.NoMatch) to true
             }
-            is EdgeWaitOutcome.Unavailable -> {
-                transientMissUntil[query.cacheKey(lang)] = outcome.untilMs
-                (if (noLocalTmdbKey && !hadDeterministicProviders) MetaResult.Unavailable else MetaResult.NoMatch) to false
-            }
+            EdgeWaitOutcome.Unavailable -> MetaResult.Unavailable to false
         }
     }
 
@@ -815,13 +793,11 @@ class OnlineMetadata(
             if (chunk.isEmpty()) return
 
             if (!store.now.enabled) {
-                val until = now() + 5_000L
-                chunk.forEach { it.deferred.complete(EdgeWaitOutcome.Unavailable(until)) }
+                chunk.forEach { it.deferred.complete(EdgeWaitOutcome.Unavailable) }
                 continue
             }
-            val pausedAt = resolvePausedUntil
-            if (now() < pausedAt) {
-                chunk.forEach { it.deferred.complete(EdgeWaitOutcome.Unavailable(pausedAt)) }
+            if (elapsed() < resolvePausedUntil) {
+                chunk.forEach { it.deferred.complete(EdgeWaitOutcome.Unavailable) }
                 continue
             }
 
@@ -847,11 +823,10 @@ class OnlineMetadata(
                     }
                 }
                 is ResolveApi.BatchReply.Unavailable -> {
-                    val until = now() + reply.retryAfterMs
-                    resolvePausedUntil = maxOf(resolvePausedUntil, until)
+                    resolvePausedUntil = maxOf(resolvePausedUntil, elapsed() + reply.retryAfterMs)
                     epoch.resumeAfter(reply.retryAfterMs)
                     for (w in chunk) {
-                        w.deferred.complete(EdgeWaitOutcome.Unavailable(resolvePausedUntil))
+                        w.deferred.complete(EdgeWaitOutcome.Unavailable)
                     }
                 }
             }
@@ -877,14 +852,14 @@ class OnlineMetadata(
     }
 
     private fun paused(provider: MetaProvider): Boolean = pausedLock.locked {
-        (pausedUntil[provider] ?: 0L) > now()
+        (pausedUntil[provider] ?: 0L) > elapsed()
     }
 
     /** Sorts a failed reply: pauses on 429, turns TMDB off on a refused key. Null when [reply] is Ok. */
     private fun <T> trouble(provider: MetaProvider, reply: MetaReply<T>, key: String? = null): Outcome? = when (reply) {
         is MetaReply.Ok -> null
         is MetaReply.Throttled -> {
-            pausedLock.locked { pausedUntil[provider] = now() + reply.retryAfterMs }
+            pausedLock.locked { pausedUntil[provider] = elapsed() + reply.retryAfterMs }
             epoch.resumeAfter(reply.retryAfterMs)
             Outcome.Blocked
         }
@@ -2546,12 +2521,10 @@ class OnlineMetadata(
         if (!url.startsWith("https://") || host !in IMAGE_HOSTS) return null
         return lockFor("image|$url").withLock {
             cache.image(url)?.let { return@withLock it }
-            val response = imageGate.withPermit {
-                try {
-                    net.send(HttpRequest("GET", url, mapOf("User-Agent" to userAgent)))
-                } catch (e: IOException) {
-                    null
-                }
+            val response = try {
+                net.send(HttpRequest("GET", url, mapOf("User-Agent" to userAgent), gate = imageGate))
+            } catch (e: IOException) {
+                null
             } ?: return@withLock null
             if (response.code !in 200..299 || response.body.isEmpty()) return@withLock null
             // A portal's or a filter's page in place of the picture: not a picture, never kept.
@@ -2920,7 +2893,6 @@ class OnlineMetadata(
         cache.purge()
         com.tmplayer.data.LibraryIndex.purgeGenres()
         memory.clear()
-        transientMissUntil.clear()
         resolveItemMemory.clear()
         resolvePausedUntil = 0L
         extrasMemory.clear()

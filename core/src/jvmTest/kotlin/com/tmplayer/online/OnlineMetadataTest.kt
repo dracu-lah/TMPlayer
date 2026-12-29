@@ -62,6 +62,7 @@ class OnlineMetadataTest {
             appVersion = "test",
             http = http,
             now = { clock },
+            elapsed = { clock },
             sleep = { clock += it },
             language = { lang },
             omdbProxyUrl = omdbProxy,
@@ -1297,8 +1298,10 @@ class OnlineMetadataTest {
         val online = metadata(cache = disk, metaProxy = "https://proxy.example/tmdb")
         val q = query("Noisy.Quota.Test.2024.1080p.mkv")
 
-        assertEquals(MetaResult.NoMatch, online.lookup(q))
+        assertEquals(MetaResult.Unavailable, online.lookup(q))
         assertEquals(1, http.count("/tmdb/resolve"))
+        // Not remembered as "nothing matched": the tile goes on asking.
+        assertNull(online.peek(q))
 
         // Disk cache MUST NOT be poisoned by a 503 Retry-After response!
         val freshReader = metadata(cache = disk, metaProxy = "https://proxy.example/tmdb")
@@ -1306,7 +1309,8 @@ class OnlineMetadataTest {
 
         // During the 60s Retry-After pause, another lookup does not hammer /tmdb/resolve.
         val second = query("Another.Noisy.Quota.2024.1080p.mkv")
-        assertEquals(MetaResult.NoMatch, online.lookup(second))
+        assertEquals(MetaResult.Unavailable, online.lookup(second))
+        assertNull(online.peek(second))
         assertEquals("must stay paused during Retry-After", 1, http.count("/tmdb/resolve"))
 
         // Advance past 60s Retry-After and lift quota: original query resolves and caches!

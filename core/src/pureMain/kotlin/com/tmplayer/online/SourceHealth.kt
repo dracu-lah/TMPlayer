@@ -4,6 +4,7 @@ import com.tmplayer.platform.IOException
 import com.tmplayer.platform.PlainLock
 import com.tmplayer.platform.monotonicMillis
 import kotlin.concurrent.Volatile
+import kotlinx.coroutines.sync.withPermit
 
 /**
  * How each metadata and picture host has been doing (2026-12-07, after posters stayed blank on a
@@ -231,6 +232,12 @@ class SourceHealth(private val now: () -> Long = { monotonicMillis() }) {
  */
 internal class WatchedTransport(private val inner: HttpTransport, private val health: SourceHealth) : HttpTransport {
     override suspend fun send(request: HttpRequest): HttpResponse {
+        // The checks are made with the permit had, so the pictures ahead have had their say.
+        val gate = request.gate ?: return sendNow(request)
+        return gate.withPermit { sendNow(request) }
+    }
+
+    private suspend fun sendNow(request: HttpRequest): HttpResponse {
         val host = hostOf(request.url) ?: return inner.send(request)
         if (health.skips(host)) throw NetworkFailure(NetworkFailure.Kind.Skipped, false, "skipped for now")
         // Not Skipped: [TmdbRoute] would take that for a block and leave the host.

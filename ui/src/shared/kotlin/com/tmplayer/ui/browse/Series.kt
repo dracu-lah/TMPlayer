@@ -1056,7 +1056,14 @@ internal fun EpisodeStill(url: String?, modifier: Modifier = Modifier) {
         val decode = pixels.coerceIn(EPISODE_STILL_MIN_DECODE, EPISODE_STILL_MAX_DECODE)
         var bitmap by remember(sized) { mutableStateOf(com.tmplayer.data.Thumbnails.peekOnline(sized, decode)) }
         LaunchedEffect(sized) {
-            if (bitmap == null) bitmap = com.tmplayer.data.Thumbnails.online(sized, decode) { online.image(sized) }
+            // Asked again on each epoch, a pause ending included, while the card is on screen.
+            if (bitmap == null) {
+                online.epoch.untilKnown(
+                    ask = { com.tmplayer.data.Thumbnails.online(sized, decode) { online.image(sized) } },
+                    unknown = { it == null },
+                    answer = { bitmap = it },
+                )
+            }
         }
         val state = bitmap?.let(EpisodeStillState::Loaded) ?: EpisodeStillState.Empty
         com.tmplayer.ui.components.FadeOver(
@@ -2025,9 +2032,10 @@ fun SeriesPanel(
                     }
                 }
             }
-            // The handle starts under the top bar, which would otherwise cover half of it.
+            // By touch the handle starts under the top bar, which would otherwise cover half of it.
+            val desktop = com.tmplayer.ui.components.deviceForm() == com.tmplayer.data.DeviceForm.Desktop
             val under = barInsets.asPaddingValues().calculateTopPadding() + com.tmplayer.ui.components.FloatingChrome.Bar
-            FastScroller(list, label = { key -> episodeLabels[key] }, top = under + 8.dp)
+            FastScroller(list, label = { key -> episodeLabels[key] }, top = if (desktop) 8.dp else under + 8.dp)
         }
         SeriesTopChrome(
             list = list,
