@@ -1886,18 +1886,10 @@ internal fun TouchMediaScaffold(
         onSubmit()
     }
 
-    // Back empties the field first (the listing returns to the whole chat at once, the keyboard
-    // stays), then leaves the search, then the chat: the order a phone user means it.
-    BackHandler(enabled = searching) {
-        if (query.isNotEmpty()) {
-            onQuery("")
-            onSubmit()
-            val _ = runCatching { field.requestFocus() }
-            keyboard?.show()
-        } else {
-            closeSearch()
-        }
-    }
+    // The first Back closes the keyboard (the keyboard takes it itself), the next leaves the search,
+    // whatever was typed, then the chat. Back never brings the keyboard back: the cross clears the
+    // text and keeps it (2026-12-29).
+    BackHandler(enabled = searching, onBack = closeSearch)
 
     val compact = rememberCompactChrome()
     val density = LocalDensity.current
@@ -2077,6 +2069,7 @@ private fun MediaSearchField(
     rowModifier: Modifier = Modifier,
 ) {
     val s = LocalStrings.current
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     // Not a Material SearchBar: that component owns the whole top of the screen, arrow and
     // suggestion sheet included, and this search sits inside the sticky bar at the foot. It
     // borrows the shape and the colour so it still reads as a search bar.
@@ -2108,7 +2101,10 @@ private fun MediaSearchField(
                 textStyle = M3MaterialTheme.typography.bodyLarge.copy(color = Tone.text),
                 cursorBrush = SolidColor(Tone.accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { onSubmit() }),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = {
+                    onSubmit()
+                    keyboard?.hide()
+                }),
                 modifier = modifier.weight(1f),
                 decorationBox = { inner ->
                     if (query.isEmpty()) {
