@@ -47,6 +47,12 @@ class AccountStore(val file: File, private val readText: (File) -> String = { it
     /** One byte beside the list: whether a profile had a PIN, for a run that cannot read the list. */
     private val pins: File get() = File(file.path + ".pins")
 
+    /** The byte as it was before a PIN set while [unread] changed it; null when this run did not. */
+    private var before: ByteBefore? = null
+
+    /** [bytes] null for no file. */
+    private class ByteBefore(val bytes: ByteArray?)
+
     /** Whether the last list read or written had a PIN; false with nothing kept. */
     fun mayHavePin(): Boolean = runCatching { pins.readBytes().singleOrNull() == HAS_PIN }.getOrDefault(false)
 
@@ -55,6 +61,7 @@ class AccountStore(val file: File, private val readText: (File) -> String = { it
      * could not be read may be intact: they stay, unwritten, and only the byte that locks goes.
      */
     fun setAside() {
+        before = null
         if (failed) {
             val _ = pins.delete()
             return
@@ -87,7 +94,10 @@ class AccountStore(val file: File, private val readText: (File) -> String = { it
         }
         unread = list == null && (failed || (file.isFile || backup.isFile) && mayHavePin())
         // An older copy standing in for a list that failed to read says nothing about its PINs.
-        if (list != null && !failed) keepPins(list)
+        if (list != null && !failed) {
+            before = null
+            keepPins(list)
+        }
         return list
     }
 
@@ -98,10 +108,11 @@ class AccountStore(val file: File, private val readText: (File) -> String = { it
     /**
      * False when the disk refused, or a list there could not be read and so is not written over (its
      * PINs would be lost); the list in memory is still the one in use. A PIN in that list is still
-     * noted, so a later run that cannot read either locks, with the stand in's way back.
+     * noted, so a later run that cannot read either locks, with the stand in's way back; removed
+     * again, the byte goes back to what it was.
      */
     fun write(list: AccountList): Boolean = if (unread) {
-        if (list.profiles.any { it.pin != null }) keepPins(list)
+        if (list.profiles.any { it.pin != null }) noteUnread(list) else takeBack()
         false
     } else runCatching {
         file.parentFile?.mkdirs()
@@ -125,6 +136,22 @@ class AccountStore(val file: File, private val readText: (File) -> String = { it
     }.getOrElse { error ->
         Logger.w(TAG, "the account list could not be written", error)
         false
+    }
+
+    private fun noteUnread(list: AccountList) {
+        if (before == null && !mayHavePin()) {
+            // A byte there that cannot be read is left alone for good: what it was is not known.
+            before = runCatching { ByteBefore(if (pins.isFile) pins.readBytes() else null) }.getOrNull()
+        }
+        keepPins(list)
+    }
+
+    private fun takeBack() {
+        val was = before ?: return
+        runCatching {
+            if (was.bytes == null) check(pins.delete() || !pins.exists()) else pins.writeBytes(was.bytes)
+        }.onSuccess { before = null }
+            .onFailure { Logger.w(TAG, "a removed PIN's note could not be taken back", it) }
     }
 
     private companion object {

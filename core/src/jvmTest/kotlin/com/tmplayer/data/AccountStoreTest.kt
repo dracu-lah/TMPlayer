@@ -426,6 +426,22 @@ class AccountStoreTest {
     }
 
     @Test
+    fun `a PIN set and removed while the list stays unreadable leaves the byte as it was`() {
+        for (was in listOf<Byte?>(null, 0, 1)) {
+            val dir = Files.createTempDirectory("tm-accounts-unpin").toFile()
+            val files = pinnedList(dir)
+            val pins = File(files.first().path + ".pins")
+            if (was == null) pins.delete() else pins.writeBytes(byteArrayOf(was))
+            val book = AccountBook(AccountStore(files.first()) { throw IOException("disk") }, pause = {})
+            book.releaseStandIn(ended = false)
+            book.update { l -> l.replace(ProfilePin.set(l.profiles.single(), "9999")!!) }
+            book.update { l -> l.copy(profiles = l.profiles.map { it.copy(pin = null) }) }
+            book.settle()
+            assertEquals("byte before: $was", was, if (pins.isFile) pins.readBytes().single() else null)
+        }
+    }
+
+    @Test
     fun `no profile is added while the list is unread`() = runBlocking {
         val dir = Files.createTempDirectory("tm-accounts-noadd").toFile()
         val files = pinnedList(dir)
