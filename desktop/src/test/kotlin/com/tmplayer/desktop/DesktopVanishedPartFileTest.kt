@@ -309,6 +309,49 @@ class DesktopVanishedPartFileTest {
         assertTrue(stranger.isFile)
     }
 
+    private fun noted(message: Long, id: Int, stage: OfflineDownloads.Stage) = OfflineDownloads.note(
+        OfflineDownloads.Progress(
+            request = harbour().copy(fileId = id, messageId = message), downloadedBytes = 500_000, totalBytes = 2_000_000,
+            stage = stage, order = OfflineDownloads.nextOrder(),
+        ),
+    )
+
+    @Test
+    fun `a press that cannot make way keeps the video's row that was moved aside`() {
+        telegram.install()
+        noted(2, -12, OfflineDownloads.Stage.Paused)
+        noted(3, 88, OfflineDownloads.Stage.Moving)
+        runner().download(harbour().copy(fileId = 88))
+        assertEquals(setOf(-12, 88), OfflineDownloads.active.value.keys)
+    }
+
+    @Test
+    fun `marking a row as the upload waits for the queue's lock before the rows'`() {
+        telegram.install()
+        noted(2, 12, OfflineDownloads.Stage.Paused)
+        val runner = runner()
+        val lock = runner.javaClass.getDeclaredField("lock").apply { isAccessible = true }.get(runner)
+        val mark = runner.javaClass.declaredMethods.single { it.name == "markAsUpload" }.apply { isAccessible = true }
+        val marking = Thread {
+            runBlocking {
+                kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn<Unit> { mark.invoke(runner, harbour(), it) }
+            }
+        }.apply { isDaemon = true }
+        // Holds the queue's lock, as a Cancel does, and then asks for the rows'.
+        val cancelling = Thread {
+            synchronized(lock) {
+                marking.start()
+                waitFor { marking.state == Thread.State.BLOCKED }
+                OfflineDownloads.ifRows(null) {}
+            }
+        }.apply { isDaemon = true }
+        cancelling.start()
+        cancelling.join(20_000)
+        assertFalse("the two locks are held against each other", cancelling.isAlive)
+        marking.join(10_000)
+        assertTrue(OfflineDownloads.active.value[12]?.request?.ofUpload == true)
+    }
+
     private fun byMessage() = OfflineDownloads.active.value.values.associate { it.request.messageId to (it.fileId to it.stage) }
 
     private fun failedAll(count: Int) =
