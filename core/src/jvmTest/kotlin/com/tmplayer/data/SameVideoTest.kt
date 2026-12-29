@@ -93,6 +93,81 @@ class SameVideoTest {
         assertEquals(1, SameVideo.group(listOf(once, again), emptyMap()).size)
     }
 
+    /** One season's files as a chat names them that says the season only by topic or by order. */
+    private fun season(size: Long, topic: Int = 0, name: (Int) -> String = { "Harbour Notes Cap 0$it.mp4" }) =
+        (1..4).map { video(name(it), size = (size + it) * MB).copy(topicId = topic) }
+
+    private fun rows(files: List<MediaItem>): List<Pair<Int, List<String>>> {
+        val show = SeriesShelf.arrange(files, emptyMap()).filterIsInstance<ShelfEntry.Show>().single()
+        return show.series.episodes.map { row -> row.episode to row.copies.map { it.id }.sorted() }
+    }
+
+    private fun alone(vararg seasons: List<MediaItem>) = seasons.flatMap { season -> season.mapIndexed { i, it -> i + 1 to listOf(it.id) } }
+
+    @Test
+    fun `seasons that start again at one are not copies, in topics or in posting order`() {
+        for (topics in listOf(true, false)) {
+            val first = season(300, topic = if (topics) 11 else 0)
+            val second = season(400, topic = if (topics) 12 else 0)
+            val third = season(500, topic = if (topics) 13 else 0)
+            val files = first + second + third
+
+            assertEquals("topics=$topics", alone(first, second, third), rows(files.reversed()))
+
+            // The player goes from the end of one run to the start of the next, and marks one row.
+            val show = SeriesShelf.arrange(files, emptyMap()).filterIsInstance<ShelfEntry.Show>().single().series
+            val steps = EpisodeNeighbours.around(first.last(), files)
+            assertEquals(second.first().id, steps.next?.id)
+            assertEquals(1, show.episodes.count { it.sameAs(show.episodes.first()) })
+        }
+    }
+
+    @Test
+    fun `a second quality of a season still folds, run after run or side by side`() {
+        val low = season(300) { "Harbour Notes Cap 0$it 720p.mp4" }
+        val high = season(900) { "Harbour Notes Cap 0$it 1080p.mp4" }
+        val folded = (0 until 4).map { it + 1 to listOf(low[it].id, high[it].id).sorted() }
+
+        assertEquals(folded, rows(low + high))
+        assertEquals(folded, rows((0 until 4).flatMap { listOf(low[it], high[it]) }.mapIndexed { n, it -> it.copy(date = n) }))
+    }
+
+    @Test
+    fun `two seasons in two qualities stay two seasons`() {
+        fun files(size: Long, quality: String) = season(size) { "Harbour Notes Cap 0$it $quality.mp4" }
+        val a = files(300, "720p")
+        val b = files(400, "720p")
+        val c = files(900, "1080p")
+        val d = files(1_000, "1080p")
+
+        val got = rows(a + b + c + d)
+
+        val expected = listOf(a to c, b to d).flatMap { (x, y) -> (0 until 4).map { it + 1 to listOf(x[it].id, y[it].id).sorted() } }
+        assertEquals(expected, got)
+    }
+
+    @Test
+    fun `a season posted twice folds, and so does one episode posted again`() {
+        val once = season(300)
+        val again = season(300)
+        assertEquals((0 until 4).map { it + 1 to listOf(once[it].id, again[it].id).sorted() }, rows(once + again))
+
+        val repost = video("Harbour Notes Cap 02.mp4", size = 350 * MB)
+        assertEquals(4, rows(once + repost).size)
+    }
+
+    @Test
+    fun `a caption's season word names the season`() {
+        fun captioned(season: Int) = (1..3).map {
+            video("Harbour Notes Cap 0$it.mp4", size = (season * 100L + it) * MB, caption = "Temporada $season")
+        }
+
+        val show = SeriesShelf.arrange(captioned(1) + captioned(2), emptyMap()).filterIsInstance<ShelfEntry.Show>().single().series
+
+        assertEquals(listOf(1, 2), show.seasons.map { it.number })
+        assertEquals(listOf(3, 3), show.seasons.map { it.episodes.size })
+    }
+
     @Test
     fun `a film's qualities sent together as one album are copies`() {
         val a = video("Night Lantern (2022) 720p.mkv", size = 900 * MB).copy(albumId = 55)
