@@ -86,6 +86,9 @@ const STALL_MS = 12_000
 /** How often a fed video is checked for a playhead with no data, and how long it must stay so before the feed acts. */
 const HEALTH_MS = 1000
 const LOST_MS = 900
+/** How long a playhead that wants to move may stand still before the feed is filled again from there, and how often for one place. */
+const STUCK_MS = 10_000
+const MAX_REFILLS = 2
 
 /**
  * Leading-edge + trailing-edge throttle for player seeks: fires the first seek immediately at
@@ -535,6 +538,13 @@ export abstract class FeedEngine implements Engine {
     private clearing = false
     private health: ReturnType<typeof setInterval> | undefined
     private lostSince = 0
+    protected stuckMs = STUCK_MS
+    /** Where the playhead was last seen to move, when, when data last went in, and the refills spent on this place. */
+    private stillAt = 0
+    private stillSince = 0
+    private appendedAt = 0
+    private refills = 0
+    private refilledAt = 0
     /** Where the feed was last started again for a playhead with no data; still none there means the file has none. */
     private recoveredAt: number | null = null
     /** The browser said it dropped data ahead of the playhead (Managed Media Source), for the log line. */
@@ -736,6 +746,7 @@ export abstract class FeedEngine implements Engine {
             for (let i = b.length - 1; i >= 0; i--) if (b.start(i) > t) next = i
         if (!b || next < 0) {
             this.lostSince = 0
+            this.checkStill()
             return
         }
         const now = performance.now()
@@ -756,6 +767,36 @@ export abstract class FeedEngine implements Engine {
             this.recoveredAt = t
             this.restart(t)
         }
+    }
+
+    /**
+     * The net under every other cause (a browser that shows the frame at a seek's target and goes no
+     * further, a run that went quiet): wants to play, has not moved for a while, and either holds
+     * seconds of data it will not play or is getting none. A slow line, with little in hand and more
+     * still coming in, is left to fill.
+     */
+    private checkStill() {
+        const v = this.video
+        const t = v.currentTime
+        const now = performance.now()
+        const wants = !this.clearing && (!v.paused || v.seeking) && !v.ended && this.ms.readyState !== 'closed' && !!this.sb
+        if (Math.abs(t - this.refilledAt) > 1) this.refills = 0
+        if (!wants || Math.abs(t - this.stillAt) > 0.25) {
+            this.stillAt = t
+            this.stillSince = now
+            return
+        }
+        const wait = this.transcoder ? this.stuckMs * 2.5 : this.stuckMs
+        if (now - this.stillSince < wait || this.refills >= MAX_REFILLS || (this.length > 0 && t > this.length - 1)) return
+        const b = this.sb!.buffered
+        let inHand = 0
+        for (let i = 0; i < b.length; i++) if (t >= b.start(i) - 0.1 && t < b.end(i)) inHand = b.end(i) - t
+        if (inHand < 3 && now - this.appendedAt < wait) return
+        this.refills++
+        this.refilledAt = t
+        this.stillSince = now
+        console.warn(`[player] still at ${t.toFixed(1)}s (${this.name}, readyState ${v.readyState}, ${inHand.toFixed(1)}s in hand): reading again ${this.refills}`)
+        this.restart(t)
     }
 
     private async clearBuffer() {
@@ -788,6 +829,7 @@ export abstract class FeedEngine implements Engine {
             if (gen !== this.gen) return false
             await this.append(sb, data)
             this.retries = 0
+            this.appendedAt = performance.now()
             if (this.t0) {
                 mark(`first append ${data.length} B`, this.t0)
                 this.t0 = 0

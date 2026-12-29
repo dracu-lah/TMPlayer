@@ -76,10 +76,12 @@ class FakeVideo extends EventTarget {
     seeking = false
     disableRemotePlayback = false
     at = 0
+    /** Holds the data and plays none of it, as a browser stuck after a seek does. */
+    jammed = false
     timer = setInterval(() => {
         if (!this.has()) return
         if (this.seeking) this.seeking = false
-        if (this.paused) return
+        if (this.paused || this.jammed) return
         this.at += 0.02
         this.dispatchEvent(new Event('timeupdate'))
     }, 20)
@@ -129,6 +131,7 @@ function feed(windDown: number, hole?: Range) {
     class Engine extends FeedEngine {
         readonly name = 'remux'
         detail = ''
+        protected stuckMs = 1500
         go() {
             this.begin(0)
         }
@@ -207,4 +210,15 @@ test('a paused video with no data is left alone, and nothing runs after destroy'
     f.end()
     await sleep(2500)
     assert.equal(f.runs.length, 1)
+})
+
+test('a playhead that stands still with data in hand is filled again, twice at most', async () => {
+    const f = feed(5)
+    assert.ok(await reaches(f.video, 0.3, 3000))
+    f.video.jammed = true
+    await sleep(8000)
+    assert.equal(f.runs.length, 3)
+    f.video.jammed = false
+    assert.ok(await reaches(f.video, f.video.at + 2, 4000), 'the video never plays on')
+    f.end()
 })
