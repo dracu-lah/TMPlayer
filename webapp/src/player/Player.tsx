@@ -1001,14 +1001,17 @@ export function Player(props: {
                             },
                         }}
                     >
-                        <Show when={notice() && !blocked()}>
-                            <div class="pc-notice" role="status">
-                                <p>{notice()}</p>
-                                <button type="button" onClick={() => setNotice('')} aria-label={t('common.close')} title={t('common.close')}>
-                                    <Icon icon={Cancel01Icon} size={20} />
-                                </button>
-                            </div>
-                        </Show>
+                        {/* Always mounted, so a screen reader announces the notice when it fills. */}
+                        <div role="status">
+                            <Show when={notice() && !blocked()}>
+                                <div class="pc-notice">
+                                    <p>{notice()}</p>
+                                    <button type="button" onClick={() => setNotice('')} aria-label={t('common.close')} title={t('common.close')}>
+                                        <Icon icon={Cancel01Icon} size={20} />
+                                    </button>
+                                </div>
+                            </Show>
+                        </div>
                     </Chrome>
                 </Show>
 

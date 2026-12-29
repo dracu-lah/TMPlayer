@@ -352,6 +352,8 @@ if (flags.has('oldformats')) {
 // from two chats into one card (HX38: the page lists the same group the card counts). Made last so no other id moves.
 // `subbed`: one more clip, an MKV with subtitles of its own (embedsubs.spec.ts), made after the rest so no id moves.
 if (flags.has('subbed')) messages.get(clips.id)!.push(msg(clips, 'Subtitled Clip.mkv', { file: 'subbed.mkv', duration: 60 }))
+// `dolby`: two HEVC test pictures labelled Dolby Vision, profile 5 and 8.1 (dolbyvision.spec.ts).
+if (flags.has('dolby')) messages.get(clips.id)!.push(msg(clips, 'Dolby Five.mp4', { file: 'dv-p5.mp4', duration: 12 }), msg(clips, 'Dolby Eight.mp4', { file: 'dv-p81.mp4', duration: 12 }))
 if (flags.has('crosscopies')) messages.get(quiet.id)!.push(msg(quiet, 'Big.Buck.Bunny.2008.480p.DVDRip.x264.mkv', { file: 'h264-aac.mkv' }))
 
 const dialogs: Peer[] = [me, clips, shows, locked, quiet, copies]

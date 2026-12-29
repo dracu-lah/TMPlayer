@@ -53,6 +53,11 @@ printf '1\n00:00:01,000 --> 00:00:30,000\nHarbour lights\n\n2\n00:00:45,000 --> 
 printf '[Script Info]\nScriptType: v4.00+\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.00,0:00:30.00,Default,,0,0,0,,{\\an8}\xd7\xa9\xd7\x9c\xd7\x95\xd7\x9d OK.\n' > subs.ass
 ffmpeg $q -f lavfi -i testsrc2=size=320x180:rate=25:duration=60 -f lavfi -i sine=frequency=440:duration=60:sample_rate=48000 -i subs.srt -i subs.ass -map 0 -map 1 -map 2 -map 3 $out $LOWH264 -c:s:0 srt -c:s:1 ass -metadata:s:s:0 language=eng -metadata:s:s:1 language=heb -disposition:s:0 default -disposition:s:1 0 subbed.mkv
 rm subs.srt subs.ass
+# Dolby Vision labels on a plain HEVC test picture (dolbyvision.spec.ts): profile 5 has no compatible base, 8.1 has.
+ffmpeg $q -f lavfi -i testsrc2=size=160x90:rate=25:duration=12 $out -c:v libx265 -preset veryfast -b:v 20k -g 25 -pix_fmt yuv420p10le -x265-params log-level=error:bframes=0:open-gop=0 -tag:v hvc1 hevc.tmp.mp4
+"$py" "$here/dvcc.py" hevc.tmp.mp4 dv-p5.mp4 5 0
+"$py" "$here/dvcc.py" hevc.tmp.mp4 dv-p81.mp4 8 1
+rm hevc.tmp.mp4
 # An AVI whose header is cut off after the first 4 KiB: FFmpeg cannot read it.
 head -c 4096 divx3.avi > broken.avi
 ffmpeg $q -f lavfi -i testsrc2=size=160x240:rate=1 -frames:v 1 -q:v 6 $out thumb.jpg
