@@ -11,9 +11,10 @@ internal const val UNREAD_PIN = "unread"
 
 /**
  * Which locks the settings file held when it was last read or written, one byte beside it, for a
- * run whose first read of that file fails: the locks then stand as they were, and a device with no
- * PIN opens as usual. With nothing kept (or nothing readable) everything is locked. The PIN itself
- * is never copied here, so no PIN opens anything until the settings are read.
+ * run that cannot read that file: the locks then stand as they were, and a device with no PIN opens
+ * as usual. Only what is kept here locks: with nothing kept (or nothing readable) nothing is, so
+ * nobody who never set a PIN is asked for one. The PIN itself is never copied here, so no PIN opens
+ * anything until the settings are read.
  */
 internal class LockMemory(
     private val file: File,
@@ -26,7 +27,7 @@ internal class LockMemory(
     /** The settings as far as the locks go, while the file that holds them cannot be read. */
     @Synchronized
     fun standIn(): Preferences {
-        val held = read() ?: (PIN or ON_OPEN or KIDS)
+        val held = read() ?: 0
         if (held and PIN == 0) return emptyPreferences()
         return mutablePreferencesOf().also {
             it[pin] = UNREAD_PIN
@@ -64,8 +65,9 @@ internal class LockMemory(
             if (read() != held) file.writeBytes(byteArrayOf(held.toByte()))
             held
         }.onFailure {
-            // A byte that says less than the file does would open a lock: better none at all.
-            val _ = file.delete()
+            // A byte left saying a PIN that is gone would ask for it; one saying too little stays
+            // better than none.
+            if (held == 0) { val _ = file.delete() }
             Logger.w(TAG, "the locks could not be remembered", it)
         }.getOrNull()
     }

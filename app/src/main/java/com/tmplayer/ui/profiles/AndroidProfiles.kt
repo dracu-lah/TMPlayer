@@ -111,6 +111,8 @@ internal class AndroidProfilePlatform(private val app: Context) : ProfilePlatfor
 
     override fun appLockChecker(): com.tmplayer.ui.lock.PinChecker = com.tmplayer.ui.lock.SettingsPinChecker(SettingsStore(app))
 
+    override suspend fun clearStandInAppLock() = SettingsStore(app).clearAppLock(onlyStandIn = true)
+
     /**
      * Never read on the main thread (no blocking at the first frame): unknown here, so the flow is
      * fail closed until [appLock]'s first value, a DataStore read on its own thread a few

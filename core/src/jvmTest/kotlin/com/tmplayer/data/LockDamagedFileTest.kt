@@ -41,7 +41,7 @@ class LockDamagedFileTest {
         setKidsLock(true)
     }
 
-    private fun copiesOf(file: File) = file.parentFile.listFiles().orEmpty().filter { ".damaged-" in it.name }
+    private fun copiesOf(file: File) = file.parentFile.listFiles().orEmpty().filter { it.name.endsWith(".damaged") }
 
     @Test
     fun aDamagedFileThatHeldTheKidsLockStaysLocked() = runBlocking<Unit> {
@@ -56,6 +56,45 @@ class LockDamagedFileTest {
         store.clearEverything()
         assertFalse(store.pinSetNow())
         assertFalse(store.kidsLockedNow())
+        assertTrue(copiesOf(file).isEmpty())
+    }
+
+    @Test
+    fun withOtherProfilesAnEndedSessionTakesOffTheStandInOnly() = runBlocking<Unit> {
+        val damaged = SettingsStore(SettingsStore.openDataStore(damaged(rubbish, kidsOn)))
+        damaged.clearAppLock(onlyStandIn = true)
+        assertFalse(damaged.pinSetNow())
+        assertFalse(damaged.kidsLockedNow())
+        // A PIN somebody chose stays.
+        damaged.setPin("1234")
+        damaged.clearAppLock(onlyStandIn = true)
+        assertEquals(PinCheck.Right, damaged.checkPin("1234"))
+    }
+
+    @Test
+    fun aStandInOverAFileThatStaysUnreadableHasAWayBackToo() = runBlocking<Unit> {
+        val file = damaged(rubbish, kidsOn)
+        if (!(file.setReadable(false, false) && !file.canRead())) return@runBlocking
+        val store = SettingsStore(SettingsStore.openDataStore(file))
+        assertTrue(store.kidsLockedNow())
+        store.clearAppLock(onlyStandIn = true)
+        assertFalse(store.pinSetNow())
+        assertFalse(store.kidsLockedNow())
+        assertEquals(1, copiesOf(file).size)
+    }
+
+    @Test
+    fun aDamagedFileWithNothingKeptBesideItOpens() = runBlocking<Unit> {
+        val store = SettingsStore(SettingsStore.openDataStore(damaged(rubbish, null)))
+        assertEquals(AppLockSettings(), store.appLock.first())
+    }
+
+    @Test
+    fun onlyTheNewestDamagedCopyIsKept() = runBlocking<Unit> {
+        val file = damaged(rubbish, null)
+        File(file.path + ".damaged").writeText("older")
+        SettingsStore(SettingsStore.openDataStore(file)).appLock.first()
+        assertContentEquals(rubbish, copiesOf(file).single().readBytes())
     }
 
     @Test

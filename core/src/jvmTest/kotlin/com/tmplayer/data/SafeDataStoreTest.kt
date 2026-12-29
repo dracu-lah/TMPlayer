@@ -44,8 +44,8 @@ class SafeDataStoreTest {
         val file = Files.createTempDirectory("tm-safe").resolve(SettingsStore.FILE_NAME).toFile()
         file.writeBytes(byteArrayOf(0x0A, 0x7F, -1, -1, -1, -1, 0x12, 0x00, 0x33))
         val store = SettingsStore.openDataStore(file)
-        // Nothing was kept beside it, so a PIN may have existed: locked (LockDamagedFileTest).
-        assertTrue(SettingsStore(store).pinSetNow())
+        // Nothing was kept beside it, so no lock either (LockDamagedFileTest).
+        assertTrue(store.data.first().asMap().isEmpty())
         // And it is usable afterwards: a write lands and reads back.
         val key = stringPreferencesKey("probe")
         store.edit { it[key] = "kept" }

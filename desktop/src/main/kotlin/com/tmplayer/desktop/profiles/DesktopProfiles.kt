@@ -140,6 +140,8 @@ internal class DesktopProfilePlatform(
 
     override fun appLockChecker(): PinChecker = SettingsPinChecker(settings())
 
+    override suspend fun clearStandInAppLock() = settings().clearAppLock(onlyStandIn = true)
+
     /**
      * Not read at once (no disk read on the window's first frame): the flow is fail closed until
      * [appLock]'s first value, a few milliseconds in. Only the picker (two profiles or more) and

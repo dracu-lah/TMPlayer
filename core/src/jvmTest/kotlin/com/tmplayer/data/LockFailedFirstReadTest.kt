@@ -162,13 +162,13 @@ class LockFailedFirstReadTest {
     }
 
     @Test
-    fun withNothingKeptFromALastRunItIsLocked() = runBlocking<Unit> {
+    fun withNothingKeptFromALastRunItOpens() = runBlocking<Unit> {
         // The first run of this version over an older one's file: nothing says whether it has a PIN.
         val file = leftByLastRun(kidsOn)
         file.parentFile.listFiles().orEmpty().filter { it != file }.forEach { it.delete() }
         if (!file.takeAway()) return@runBlocking
         val lock = SettingsStore(SettingsStore.openDataStore(file)).appLock.first()
-        assertTrue(lock.pinSet && lock.onOpen && lock.kids)
+        assertFalse(lock.pinSet || lock.onOpen || lock.kids)
     }
 
     @Test
@@ -254,22 +254,22 @@ class LockFailedFirstReadTest {
     }
 
     @Test
-    fun anEmptyOrGarbageLocksFileLocksEverything() {
+    fun anEmptyOrGarbageLocksFileLocksNothing() {
         for (bytes in listOf(byteArrayOf(), byteArrayOf(99), byteArrayOf(-1), byteArrayOf(0, 0), "not locks".encodeToByteArray())) {
             val file = newLocksFile().apply { writeBytes(bytes) }
-            assertTrue(locksAt(file).allOn(), bytes.toList().toString())
+            assertNull(locksAt(file).standIn()[pinKey], bytes.toList().toString())
         }
     }
 
     @Test
-    fun aLocksFileThatCannotBeWrittenIsNotLeftSayingLess() {
-        val file = newLocksFile().apply { writeBytes(byteArrayOf(0)) }
+    fun aLocksFileThatCannotBeWrittenIsNotLeftSayingAPinThatIsGone() {
+        val file = newLocksFile().apply { writeBytes(byteArrayOf(7)) }
         file.setWritable(false, false)
         if (file.canWrite()) return
         val locks = locksAt(file)
-        locks.keep(mutablePreferencesOf(pinKey to "set", kidsKey to true).toPreferences())
+        locks.keep(emptyPreferences())
         assertFalse(file.exists())
-        assertTrue(locks.allOn())
+        assertNull(locks.standIn()[pinKey])
     }
 
     @Test

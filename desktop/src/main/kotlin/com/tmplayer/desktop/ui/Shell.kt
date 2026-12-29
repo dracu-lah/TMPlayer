@@ -210,7 +210,9 @@ fun DesktopShell(
                         // device's, and a new profile's sign in, or one profile's ended login,
                         // is not theirs.
                         val others = com.tmplayer.data.AccountSwitcher.current()?.profiles?.value?.profiles?.size ?: 1
-                        if (others <= 1) { val _ = runCatchingCancellable { state.settings.clearAppLock() }.logFailure("Shell", "settings.clearAppLock") }
+                        // A list that could not be read counts no profiles, unless this session was ended.
+                        val uncounted = com.tmplayer.data.Accounts.book?.listUnread == true && !Td.sessionEnded.value
+                        if (others <= 1 && !uncounted) { val _ = runCatchingCancellable { state.settings.clearAppLock() }.logFailure("Shell", "settings.clearAppLock") }
                     }
                 }
                 val appLock by state.settings.appLock.collectAsState(initial = null)

@@ -37,6 +37,7 @@ import okio.FileSystem
 import okio.Path.Companion.toPath
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.CopyOnWriteArraySet
 
 /**
  * How the settings, watched and bookmark stores are opened (HX10): a file that no longer parses
@@ -51,17 +52,20 @@ import java.io.IOException
  * old file and then renames the new one: a read in between found no file and took the settings for
  * empty (no PIN, no kids lock), and a power cut there would have lost them.
  */
-internal fun openSafeDataStore(file: File, locks: LockMemory? = null): DataStore<Preferences> = SafeDataStore(
-    locks = locks,
-    delegate = PreferenceDataStoreFactory.create(
-        storage = OkioStorage(FileSystem.SYSTEM, LossAwareSerializer(locks)) { file.absolutePath.toPath() },
-        corruptionHandler = ReplaceFileCorruptionHandler { error ->
-            Logger.w(TAG, "${file.name} is damaged, so it starts again", error)
-            setAside(file)
-            locks?.standIn() ?: emptyPreferences()
-        },
-    ),
-)
+internal fun openSafeDataStore(file: File, locks: LockMemory? = null): DataStore<Preferences> {
+    DamagedCopies.watch(file)
+    return SafeDataStore(
+        locks = locks,
+        delegate = PreferenceDataStoreFactory.create(
+            storage = OkioStorage(FileSystem.SYSTEM, LossAwareSerializer(locks)) { file.absolutePath.toPath() },
+            corruptionHandler = ReplaceFileCorruptionHandler { error ->
+                Logger.w(TAG, "${file.name} is damaged, so it starts again", error)
+                setAside(file)
+                locks?.standIn() ?: emptyPreferences()
+            },
+        ),
+    )
+}
 
 /** As [PreferencesSerializer], but an empty file that held a PIN is damaged, not empty settings. */
 private class LossAwareSerializer(private val locks: LockMemory?) : OkioSerializer<Preferences> by PreferencesSerializer {
@@ -71,14 +75,35 @@ private class LossAwareSerializer(private val locks: LockMemory?) : OkioSerializ
     }
 }
 
-/** Keeps a copy of a damaged [file] beside it, one for each time it was written. */
+/** Keeps a copy of a damaged [file] beside it, the newest one only. */
 private fun setAside(file: File) {
     runCatching {
-        val copy = File("${file.path}.damaged-${file.lastModified()}")
-        if (file.length() > 0 && copy.length() != file.length()) {
-            val _ = file.copyTo(copy, overwrite = true)
-        }
+        if (file.length() > 0) { val _ = file.copyTo(DamagedCopies.of(file), overwrite = true) }
     }.onFailure { Logger.w(TAG, "the damaged file could not be kept", it) }
+}
+
+/**
+ * The copies kept of damaged files. They hold what the files held, so they go with a sign out
+ * ([forget]). No log report reads them.
+ */
+internal object DamagedCopies {
+    private const val SUFFIX = ".damaged"
+    private val folders = CopyOnWriteArraySet<File>()
+
+    fun watch(file: File) {
+        file.absoluteFile.parentFile?.let(folders::add)
+    }
+
+    fun of(file: File): File {
+        watch(file)
+        return File(file.path + SUFFIX)
+    }
+
+    fun forget() {
+        for (folder in folders) {
+            folder.listFiles()?.filter { it.name.endsWith(SUFFIX) }?.forEach { val _ = it.delete() }
+        }
+    }
 }
 
 /**

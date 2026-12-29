@@ -28,17 +28,30 @@ private const val READ_AGAIN_MS = 100L
  * a power cut leaves the last good list. A read takes the file, then the copy, then nothing.
  */
 class AccountStore(val file: File) {
+    init {
+        DamagedCopies.watch(file)
+    }
+
     private val backup: File get() = File(file.path + ".bak")
 
-    /** A list is on the disk and reading it failed: what is in memory is not it. */
+    /**
+     * A list is on the disk and reading it failed, or neither copy decodes and one held a PIN:
+     * what is in memory is not it, and it is not written over.
+     */
     internal var unread = false
         private set
 
     /** One byte beside the list: whether a profile had a PIN, for a run that cannot read the list. */
     private val pins: File get() = File(file.path + ".pins")
 
-    /** False only when the last list read or written had no PIN. */
-    fun mayHavePin(): Boolean = runCatching { pins.readBytes().singleOrNull() != NO_PIN }.getOrDefault(true)
+    /** Whether the last list read or written had a PIN; false with nothing kept. */
+    fun mayHavePin(): Boolean = runCatching { pins.readBytes().singleOrNull() == HAS_PIN }.getOrDefault(false)
+
+    /** Moves the unread files aside, so a new list can be written. */
+    fun setAside() {
+        val moved = listOf(file, backup).all { !it.isFile || it.renameTo(DamagedCopies.of(it).apply { delete() }) }
+        if (moved) unread = false
+    }
 
     private fun keepPins(list: AccountList) {
         val held = if (list.profiles.any { it.pin != null }) HAS_PIN else NO_PIN
@@ -48,8 +61,8 @@ class AccountStore(val file: File) {
                 pins.writeBytes(byteArrayOf(held))
             }
         }.onFailure {
-            // A byte that says less than the list does would drop a PIN: better none at all.
-            val _ = pins.delete()
+            // As LockMemory: only a byte still saying a PIN that is gone is taken away.
+            if (held == NO_PIN) { val _ = pins.delete() }
             Logger.w(TAG, "whether a profile has a PIN could not be remembered", it)
         }
     }
@@ -62,7 +75,7 @@ class AccountStore(val file: File) {
                 null
             }
         }
-        unread = list == null && failed
+        unread = list == null && (failed || (file.isFile || backup.isFile) && mayHavePin())
         // An older copy standing in for a list that failed to read says nothing about its PINs.
         if (list != null && !failed) keepPins(list)
         return list
@@ -237,16 +250,20 @@ class AccountBook(
     private val onChange: (AccountList) -> Unit = {},
     /** Removes a removed profile's keys from every store; "" is the adopted profile's plain keys. */
     private val purge: suspend (folder: String) -> Unit = {},
+    pause: (Long) -> Unit = Thread::sleep,
 ) {
     private val lock = Any()
     private val _list: MutableStateFlow<AccountList>
+
+    /** This run's list is a locked stand in ([standIn]) until [releaseStandIn]. */
+    private var lockedStandIn = false
 
     init {
         var read = store.read()
         // A read that failed is often a passing fault: try again before standing in for the list.
         var tries = 1
         while (read == null && store.unread && tries < READ_TRIES) {
-            Thread.sleep(READ_AGAIN_MS)
+            pause(READ_AGAIN_MS)
             read = store.read()
             tries++
         }
@@ -269,13 +286,35 @@ class AccountBook(
 
     val list: StateFlow<AccountList> = _list.asStateFlow()
 
+    /** The list on the disk could not be read, so [list] says nothing about how many profiles there are. */
+    val listUnread: Boolean get() = store.unread
+
     /**
-     * The list for a run with none read. When the list is there, cannot be read and may have held a
-     * PIN, the one profile takes a PIN that nothing verifies against: cannot read is not "no PIN".
+     * The way back from a stand in's PIN, called at a sign in step: there is nothing behind it to
+     * guard. With the session [ended] from Telegram, as for a forgotten PIN, the unread files are
+     * also moved aside and the list starts again.
+     */
+    fun releaseStandIn(ended: Boolean) {
+        synchronized(lock) {
+            // Not from Add account's sign in, which is another profile's.
+            if (!lockedStandIn || _list.value.activeId != AccountRules.ADOPTED_ID) return
+            if (ended) {
+                store.setAside()
+                lockedStandIn = false
+            }
+            update { l -> l.copy(profiles = l.profiles.map { if (it.pin == UNREAD_PIN) it.copy(pin = null) else it }) }
+            if (ended) settle()
+        }
+    }
+
+    /**
+     * The list for a run with none read. When the list is there, cannot be read and held a PIN, the
+     * one profile takes a PIN that nothing verifies against: cannot read is not "no PIN".
      */
     private fun standIn(now: Long): AccountList {
         val adopted = AccountRules.adopted(now)
         if (!store.unread || !store.mayHavePin()) return adopted
+        lockedStandIn = true
         return adopted.copy(profiles = adopted.profiles.map { it.copy(pin = UNREAD_PIN) })
     }
 

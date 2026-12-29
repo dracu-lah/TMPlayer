@@ -357,6 +357,9 @@ class AccountSwitcher(
         }
     }
 
+    /** [AccountBook.releaseStandIn]. */
+    fun releaseStandIn(ended: Boolean) = book.releaseStandIn(ended)
+
     /**
      * Signs [id] out of Telegram and off this device. [wipe] runs with [id] open and is told whether
      * it is the last profile ([SettingsStore.clearEverything] then, [SettingsStore.clearAccountData]

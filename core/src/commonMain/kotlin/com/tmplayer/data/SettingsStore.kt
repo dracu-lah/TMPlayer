@@ -1443,6 +1443,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             }
         }
         liveResume.clearFolder(activeWriteFolder())
+        DamagedCopies.forget()
         notifyLaunchFlags(updated)
     }
 
@@ -1467,6 +1468,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             }
         }
         liveResume.clearFolder(activeWriteFolder())
+        DamagedCopies.forget()
         notifyLaunchFlags(updated)
     }
 
@@ -4439,9 +4441,20 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * Forgets the PIN and both locks, chosen chats included. Called when a sign in screen is up:
      * an account signed out from another device (Telegram's Devices list, the way back from a
      * forgotten PIN) never passes through this app's own sign out, which clears them anyway.
+     *
+     * [onlyStandIn]: with other profiles on the device, only a lock that stands in for a damaged or
+     * unread file goes, whose PIN opens nothing. A file that still cannot be read is moved aside.
      */
-    suspend fun clearAppLock() {
+    suspend fun clearAppLock(onlyStandIn: Boolean = false) {
+        if (onlyStandIn) {
+            val now = prefs.data.first()
+            if (now[APP_PIN] != UNREAD_PIN) return
+            if (now[SETTINGS_UNREAD] == true && prefs === mirroredStore) {
+                openedFile?.let { val _ = it.renameTo(DamagedCopies.of(it)) }
+            }
+        }
         val updated = prefs.edit {
+            if (onlyStandIn && it[APP_PIN] != UNREAD_PIN) return@edit
             it.remove(APP_PIN)
             it.remove(PIN_FAILURES)
             it.remove(PIN_WAIT_LEFT)
@@ -6003,6 +6016,10 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         @Volatile
         private var mirroredStore: DataStore<Preferences>? = null
 
+        /** The file of [mirroredStore]. */
+        @Volatile
+        private var openedFile: File? = null
+
         /** Whether the app asks for its PIN before Home shows: the lock on open, or the kids lock in force. */
         fun launchLockedOf(prefs: Preferences): Boolean {
             val pinSet = prefs[APP_PIN] != null
@@ -6022,6 +6039,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
                 openSafeDataStore(file, LockMemory(File(file.path + LOCKS_SUFFIX), APP_PIN, LOCK_ON_OPEN, KIDS_LOCK)),
             ).also { store ->
                 mirroredStore = store
+                openedFile = file
                 LiveResumeHeartbeat.bindCrashFile(
                     store,
                     File(file.parentFile ?: File("."), LiveResumeHeartbeat.FILE_NAME),
