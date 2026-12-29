@@ -7,6 +7,7 @@ import com.tmplayer.data.AllChatsCursor
 import com.tmplayer.data.AllChatsPage
 import com.tmplayer.data.ChatGate
 import com.tmplayer.data.MediaItem
+import com.tmplayer.data.MessageLookup
 import com.tmplayer.data.SearchChatType
 import com.tmplayer.data.SearchFilters
 import com.tmplayer.data.SearchQuality
@@ -72,6 +73,64 @@ class GlobalSearchViewModelTest {
             cursor.videoOffset == "2" -> AllChatsPage(listOf(video(2, "Harbour.Rain.2020.720p.mkv")), AllChatsCursor(videoOffset = "3", documentDone = true))
             else -> AllChatsPage(listOf(video(3, "Harbour.Wind.2021.2160p.mkv")), AllChatsCursor(videoOffset = "4", documentDone = true))
         }
+    }
+
+    /** A card as the kept index makes it: no file until it is looked up. */
+    private fun stub(id: Long, name: String, chat: Long = 1) = video(id, name, chat).copy(fileId = 0, canBeSaved = false)
+
+    @Test
+    fun `kept videos are listed at once, then looked up, and a deleted one leaves`() = runTest(dispatcher) {
+        val source = object : VideoSearchSource {
+            override suspend fun page(query: String, cursor: AllChatsCursor, filters: SearchFilters) = throw VideoSearchSource.Offline()
+
+            override suspend fun lookup(item: MediaItem) =
+                if (item.messageId == 1L) MessageLookup.Found(video(1, item.fileName, item.chatId))
+                else MessageLookup.Gone(com.tmplayer.data.GoneReason.Deleted)
+        }
+        val forgotten = mutableListOf<Long>()
+        val model = GlobalSearchViewModel(
+            source,
+            known = { emptyList() },
+            work = dispatcher,
+            settleMs = 100,
+            kept = { _, _, _ -> listOf(stub(1, "Harbour.Lights.mkv"), stub(2, "Harbour.Rain.mkv")) },
+            forgetKept = { forgotten += it.messageId },
+        ).also { opened += it }
+        model.type("harb")
+        advanceUntilIdle()
+        assertEquals(listOf(1L), model.state.value.groups.flatMap { it.copies }.map { it.messageId })
+        assertEquals(1, model.state.value.groups.single().copies.single().fileId)
+        assertEquals(listOf(2L), forgotten)
+    }
+
+    @Test
+    fun `a kept video Telegram cannot say anything of stays, and a locked one is never listed`() = runTest(dispatcher) {
+        ChatGate.set(setOf(1L))
+        val model = GlobalSearchViewModel(
+            VideoSearchSource { _, _, _ -> throw VideoSearchSource.Offline() },
+            known = { emptyList() },
+            work = dispatcher,
+            settleMs = 100,
+            gate = ChatGate.allowed,
+            kept = { _, _, _ -> listOf(stub(1, "Harbour.Lights.mkv"), stub(2, "Harbour.Rain.mkv", chat = 2)) },
+        ).also { opened += it }
+        model.type("harb")
+        advanceUntilIdle()
+        assertEquals(listOf(1L), model.state.value.groups.flatMap { it.copies }.map { it.messageId })
+    }
+
+    @Test
+    fun `Telegram's page takes the place of a kept card for the same video`() = runTest(dispatcher) {
+        val model = GlobalSearchViewModel(
+            source,
+            known = { emptyList() },
+            work = dispatcher,
+            settleMs = 100,
+            kept = { _, _, _ -> listOf(stub(1, "Harbour.Lights.2019.1080p.mkv", chat = 2)) },
+        ).also { opened += it }
+        model.type("harbour")
+        advanceUntilIdle()
+        assertEquals(1, model.state.value.groups.flatMap { it.copies }.single { it.messageId == 1L }.fileId)
     }
 
     @Test

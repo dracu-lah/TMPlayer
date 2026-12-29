@@ -417,17 +417,19 @@ object GlobalSearch {
      * message id, whichever source found it.
      *
      * An episode goes under its show in its own chat, since a show opens on that chat's series
-     * page. Anything else joins a card only when [identity] says it is the same video as a copy
+     * page. A card known only from the kept index ([MediaItem.fileId] 0) takes the video a page
+     * brings for it. Anything else joins a card only when [identity] says it is the same video as a copy
      * there; an extra only ever joins other extras.
      */
     fun merge(
-        existing: List<ResultGroup>,
+        listed: List<ResultGroup>,
         page: List<MediaItem>,
         query: SearchQuery,
         sort: SearchSort = SearchSort.BestMatch,
         identity: SearchIdentity = SearchIdentity.Default,
     ): List<ResultGroup> {
-        if (page.isEmpty()) return existing
+        if (page.isEmpty()) return listed
+        val existing = filled(listed, page)
         // A joined video's pieces count as seen too: a later page that brings one again adds nothing.
         val seen = HashSet<String>()
         existing.forEach { group -> group.copies.forEach { copy -> seen += copy.id; copy.pieces.forEach { seen += it.id } } }
@@ -642,6 +644,16 @@ object GlobalSearch {
             else -> compareByDescending<Keyed> { it.largest }.thenByDescending { it.newest }
         }
         return keyed.sortedWith(comparator).map { it.group }
+    }
+
+    /** [cards] with each video that had no file yet replaced by the one [page] has for it. */
+    private fun filled(cards: List<ResultGroup>, page: List<MediaItem>): List<ResultGroup> {
+        if (cards.none { group -> group.copies.any { it.fileId == 0 } }) return cards
+        val real = page.filter { it.fileId != 0 }.associateBy { it.id }
+        return cards.map { group ->
+            if (group.copies.none { it.fileId == 0 && it.id in real }) group
+            else group.copy(copies = group.copies.map { if (it.fileId == 0) real[it.id] ?: it else it })
+        }
     }
 
     /**

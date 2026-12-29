@@ -347,7 +347,7 @@ internal fun BoxScope.SearchPalette(
         }
         scope.launch {
             val lead = group.lead
-            search.openResult(lead, GlobalSearch.titleOf(group), onGone = { toast(s.searchNoLongerThere) }) {
+            search.openResult(group, lead, GlobalSearch.titleOf(group), onGone = { toast(s.searchNoLongerThere) }) { group, lead ->
                 close()
                 val item = group.asItem()
                 if (play || !state.detailFirst) {

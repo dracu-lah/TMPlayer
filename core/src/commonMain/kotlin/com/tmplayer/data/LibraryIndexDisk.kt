@@ -29,7 +29,7 @@ private const val TAG = "LibraryIndex"
  */
 class LibraryIndexDisk(private val base: File) {
     private val lock = Any()
-    private var written: Pair<File, String>? = null
+    private var written: Pair<File, LibraryFile>? = null
 
     /** Once per process, before [Accounts.storesRegistered]. */
     @OptIn(FlowPreview::class)
@@ -90,7 +90,7 @@ class LibraryIndexDisk(private val base: File) {
             val file = Accounts.scopedFile(base, owner)
             val kept = runCatching {
                 if (!file.isFile) return@runCatching null
-                val decoded = if (file.length() > MAX_BYTES) null else LibraryCodec.decode(file.readText())
+                val decoded = if (file.length() > MAX_BYTES) null else file.bufferedReader().useLines(LibraryCodec::decode)
                 if (decoded == null) {
                     Logger.w(TAG, "the video index could not be read; starting again")
                     delete(file)
@@ -108,18 +108,17 @@ class LibraryIndexDisk(private val base: File) {
             synchronized(lock) {
                 // The entries' own profile, not the open one: a switch moves the stamp before the index.
                 val (owner, at, snapshot) = LibraryIndex.snapshot()
-                val text = LibraryCodec.encode(snapshot)
                 val file = Accounts.scopedFile(base, owner)
                 // Signed out or switched since the snapshot: it is nobody's to write.
-                if (at != LibraryIndex.epoch() || !owner.isCurrent || written == (file to text)) return@synchronized
+                if (at != LibraryIndex.epoch() || !owner.isCurrent || written == (file to snapshot)) return@synchronized
                 file.parentFile?.mkdirs()
                 val temp = File(file.path + ".tmp")
-                temp.writeText(text)
+                temp.bufferedWriter().use { LibraryCodec.encodeTo(snapshot, it) }
                 if (!temp.renameTo(file)) {
                     file.delete()
                     if (!temp.renameTo(file)) return@synchronized
                 }
-                written = file to text
+                written = file to snapshot
             }
         }
     }
@@ -145,8 +144,8 @@ class LibraryIndexDisk(private val base: File) {
     internal companion object {
         private const val SAVE_SETTLE_MS = 5_000L
 
-        /** 20,000 videos take about a fifth of this; anything bigger is not ours. */
-        private const val MAX_BYTES = 8L * 1024 * 1024
+        /** 20,000 videos with the longest names in any script take under this; anything bigger is not ours. */
+        private const val MAX_BYTES = 24L * 1024 * 1024
 
         /** Long enough for a chat moved between the main list and the archive to be in the other. */
         private const val LEFT_SETTLE_MS = 2_000L
