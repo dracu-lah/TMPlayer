@@ -910,4 +910,38 @@ class MediaNameTest {
         assertEquals("Blade Runner 2049", MediaName.tileTitle("Blade Runner 2049.mkv"))
         assertEquals("1917", MediaName.tileTitle("1917 (2019).mkv"))
     }
+
+    @Test
+    fun `the caption's season and episode win over a longer file name with no season`() {
+        val file = "Night Lantern after story - 07.mp4"
+        for (caption in listOf("Night Lantern S02E07", "Night Lantern 2x07", "Night Lantern Season 2 Episode 7", "Night Lantern\nSeason 2 Episode 7")) {
+            val read = MediaName.parse(file, caption)
+            assertEquals(caption, "Night Lantern", read.title)
+            assertEquals(caption, 2, read.season)
+            assertEquals(caption, 7, read.episode)
+        }
+    }
+
+    @Test
+    fun `a caption that does not surely name a longer file name's episode changes nothing`() {
+        fun untouched(file: String, caption: String) =
+            assertEquals(caption, MediaName.parse(file), MediaName.parse(file, caption))
+        val file = "Night Lantern after story - 07.mp4"
+        // Another episode, as when one caption stands under many videos.
+        untouched(file, "Night Lantern S02E08")
+        // Another show's caption, and a word that only begins the same way.
+        untouched(file, "Copper Tide S02E07")
+        untouched("Night Lanterns after story - 07.mp4", "Night Lantern S02E07")
+        // Prose with a number in it.
+        untouched(file, "Night Lantern is back, 7 more to come")
+        untouched(file, "Watch all of Night Lantern S02E07")
+        untouched(file, "Night Lantern 7")
+        untouched(file, "Night Lantern season 2")
+        // No name in the caption to fold under.
+        untouched(file, "S02E07")
+        // A file name with a season of its own.
+        val own = MediaName.parse("Night Lantern after story S03E07.mp4", "Night Lantern S02E07")
+        assertEquals("Night Lantern after story", own.title)
+        assertEquals(3, own.season)
+    }
 }

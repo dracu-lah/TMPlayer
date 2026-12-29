@@ -95,5 +95,7 @@ object NameCorpus {
         Case("இரவு நிலா (2023) 720p.mkv", "இரவு நிலா", 2023),
         Case("ليلة القمر (2021) 1080p.mkv", "ليلة القمر", 2021),
         Case("🎬🔥 Night Lantern (2022) 🔥.mkv", "Night Lantern", 2022),
+        // A file named with the show's subtitle and no season, the season in the caption alone.
+        Case("Night Lantern after story - 07.mp4", "Night Lantern", season = 2, episode = 7, caption = "Night Lantern S02E07"),
     )
 }
