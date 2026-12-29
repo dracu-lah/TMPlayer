@@ -588,7 +588,7 @@ class DesktopDownloadRunner(
         // and a file id only means anything to the client that issued it: a queue restored from an
         // earlier run holds ids in exactly that state. Asking for the message again hands back a
         // current id. Once per id and client ([ReAsks]).
-        if (withContext(NonCancellable) { resourceAndRequeue(request) } == Resource.Moved) return@coroutineScope
+        if (resourceAndRequeue(request) == Resource.Moved) return@coroutineScope
         // Unproven and the message gave no other id: nothing is fetched or moved under it.
         suspend fun refuseUnproven() = withContext(NonCancellable) {
             Logger.w(TAG, "A download's file could not be checked; nothing fetched")
@@ -651,7 +651,7 @@ class DesktopDownloadRunner(
             if (session.generation != checkedIn) {
                 checkedIn = session.generation
                 anothers = true
-                if (withContext(NonCancellable) { resourceAndRequeue(request) } == Resource.Moved) {
+                if (resourceAndRequeue(request) == Resource.Moved) {
                     ticker.cancel()
                     return@coroutineScope
                 }
@@ -690,7 +690,7 @@ class DesktopDownloadRunner(
             // under it. Both are answered by asking for the message again rather than by a red
             // row: the same number with a fresh reference is asked for once more.
             if (Failures.needsFreshFileReference(failed)) {
-                val outcome = withContext(NonCancellable) { resourceAndRequeue(request, force = true) }
+                val outcome = resourceAndRequeue(request, force = true)
                 if (outcome == Resource.Moved) {
                     ticker.cancel()
                     return@coroutineScope
@@ -743,6 +743,16 @@ class DesktopDownloadRunner(
         if (!OwnedSessions.mayAct(ownerNow())) return Resource.No
         val generation = FileIdScope.generation
         if (!reAsks.claim(request.fileId, request.chatId, request.messageId, generation, force)) return Resource.No
+        return try {
+            reSource(request, generation)
+        } catch (stopped: CancellationException) {
+            // Paused or cancelled while asking: nothing was answered, so Resume asks again.
+            reAsks.unanswered(request.fileId)
+            throw stopped
+        }
+    }
+
+    private suspend fun reSource(request: DownloadRequest, generation: Long): Resource {
         val fresh = runCatchingCancellable { Td.refreshMedia(request.chatId, request.messageId) }.getOrNull()
         // No answer is no verdict: Try again asks once more.
         if (fresh == null) {
