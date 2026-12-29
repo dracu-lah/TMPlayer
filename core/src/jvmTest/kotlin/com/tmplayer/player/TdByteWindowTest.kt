@@ -1,6 +1,7 @@
 package com.tmplayer.player
 
 import com.tmplayer.data.Accounts
+import com.tmplayer.data.OfflineDownloads
 import com.tmplayer.data.Profile
 import dev.g000sha256.tdl.dto.File as TdFile
 import dev.g000sha256.tdl.dto.LocalFile
@@ -260,6 +261,80 @@ class TdByteWindowTest {
         assertEquals(16L * 1024, calls.downloads[1].offset)
         assertEquals(0L, calls.downloads[1].limit)
         window.close()
+    }
+
+    /** [fake] with every ask and cancel written down, in the order TDLib hears them. */
+    private fun recording(fake: FakeWindowCalls, order: MutableList<String>): TdFileCalls = object : TdFileCalls by fake {
+        override suspend fun downloadFile(fileId: Int, priority: Int, offset: Long, limit: Long, synchronous: Boolean): TdCallResult<TdFile> {
+            order += "ask $offset limit $limit"
+            return fake.downloadFile(fileId, priority, offset, limit, synchronous)
+        }
+
+        override suspend fun cancelDownloadFile(fileId: Int, onlyIfPending: Boolean) {
+            order += "cancel"
+            fake.cancelDownloadFile(fileId, onlyIfPending)
+        }
+    }
+
+    @Test
+    fun `a player closed in a probe leaves no whole file request behind`() = runBlocking {
+        TdByteWindow.warmGraceMs = 50L
+        val total = 64L * MB
+        val tail = 60L * MB
+        val disk = File(dir, "closed-in-probe.avi").apply { RandomAccessFile(this, "rw").use { it.setLength(total) } }
+        val fake = FakeWindowCalls(diskFile = disk, fileSize = total)
+        fake.seedOnDisk(0L, 128L * 1024)
+        fake.activePrefix = 128L * 1024
+        fake.active = true
+        val order = CopyOnWriteArrayList<String>()
+        val calls = recording(fake, order)
+        val window = TdByteWindow(calls, Any())
+        window.watch(57)
+        window.lookUp()
+        val buf = ByteArray(8192)
+        window.read(0L, buf, 0, buf.size)
+        assertTrue(window.awaitBytesAt(tail) >= 4096L)
+        // The player's own stop goes out before the loader thread has closed its source.
+        calls.cancelDownloadFile(57, onlyIfPending = false)
+        window.close()
+        delay(1_000)
+        assertEquals("what TDLib was told: $order", "cancel", order.last())
+    }
+
+    @Test
+    fun `a close keeps the fetch for a hop, another player, a download or a warm-up`() = runBlocking {
+        TdByteWindow.warmGraceMs = 100L
+        val total = 64L * MB
+        val disk = File(dir, "still-wanted.mkv").apply { RandomAccessFile(this, "rw").use { it.setLength(total) } }
+        val fake = FakeWindowCalls(diskFile = disk, fileSize = total)
+        val order = CopyOnWriteArrayList<String>()
+        val calls = recording(fake, order)
+        val identity = Any()
+        fun open(id: Int) = TdByteWindow(calls, identity).also { it.watch(id); runBlocking { val _ = it.lookUp() } }
+
+        val first = open(58)
+        first.close()
+        val hop = open(58)
+        delay(300)
+        assertEquals("a hop", emptyList<String>(), order.toList())
+
+        val second = open(58)
+        hop.close()
+        delay(300)
+        assertEquals("a second player", emptyList<String>(), order.toList())
+        second.close()
+        delay(300)
+        assertEquals("the last player", listOf("cancel"), order.toList())
+
+        order.clear()
+        TdByteWindow.isFetching = { it == 59 }
+        try {
+            open(59).close()
+            delay(300)
+            assertFalse("a running download: $order", "cancel" in order)
+        } finally {
+            TdByteWindow.isFetching = OfflineDownloads::isFetching
+        }
     }
 
     @Test

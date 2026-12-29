@@ -552,6 +552,9 @@ object StreamWarmup {
         return out
     }
 
+    /** Whether a reader claimed [fileId], or a warm-up of it is running or has a stretch asked. */
+    internal fun holds(fileId: Int): Boolean = isClaimed(fileId) || aheadOnly(fileId)
+
     /**
      * The player opens [fileId]: nothing more is asked of TDLib for it here.
      */
@@ -824,7 +827,10 @@ object StreamWarmup {
                 if (file.local.isDownloadingCompleted || file.local.downloadedSize <= 0L) return@withLock
                 Logger.i(TAG, "Low storage: file $fileId was warmed and not played, deleting it again")
                 HotSliceCache.invalidate(owner, fileId)
-                val _ = runCatchingCancellable { calls.deleteFile(fileId) }.logFailure("StreamWarmup", "deleteFile")
+                FreshDelete.run(
+                    cancel = { calls.cancelDownloadFile(fileId, onlyIfPending = false) },
+                    delete = { val _ = runCatchingCancellable { calls.deleteFile(fileId) }.logFailure("StreamWarmup", "deleteFile") },
+                )
             }
         }
     }

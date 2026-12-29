@@ -354,6 +354,7 @@ class TdByteWindow internal constructor(
             get() = updates.isActive
 
         fun destroy() {
+            val onDisk = completed
             expiryJob?.cancel()
             expiryJob = null
             scope.cancel()
@@ -364,6 +365,19 @@ class TdByteWindow internal constructor(
             completed = false
             if (fileId > 0) StreamWarmup.release(fileId)
             giveBackPriority()
+            if (!onDisk) letGoOfDownload()
+        }
+
+        /**
+         * The last reader gone, TDLib is told to stop: a probe or a put back after the close may
+         * have asked for the whole file again, which then took the line from everything else.
+         */
+        private fun letGoOfDownload() {
+            fun wanted() = isFetching(fileId) || OfflineDownloads.hasPlayer(fileId) || StreamWarmup.holds(fileId)
+            if (fileId <= 0 || wanted() || !OwnedSessions.mayAct(owner)) return
+            val _ = priorityScope.launch {
+                if (!wanted() && OwnedSessions.mayAct(owner)) calls.cancelDownloadFile(fileId, onlyIfPending = false)
+            }
         }
 
         /**

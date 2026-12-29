@@ -73,6 +73,13 @@ class VanishedPartFileTest {
     private suspend fun cached() = settings.cachedVideosNow().map { it.messageId }.toSet()
 
     @Test
+    fun `a delete tells TDLib to stop the file's download first`() = runBlocking {
+        telegram.install()
+        Td.deleteFile(12, why = null)
+        assertEquals(listOf("cancelDownloadFile", "deleteFile"), telegram.calls.filter { it.endsWith("File") })
+    }
+
+    @Test
     fun `a half watched video survives a restart whose file ids name other files`() = runBlocking {
         val part = file("temp/75", 424_000)
         rules(Run(mapOf(1425 to part), mapOf(1L to 1425))).claim(item(1425, 1L), "Chat")
