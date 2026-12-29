@@ -14,8 +14,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -290,6 +292,45 @@ class StreamWarmupTest {
         assertEquals(24L + 1_200_000L, cached!!.offsetAt(65_000L))
     }
 
+    /** A warm-up of a 64 MB file, run until its stretch ahead is asked for. */
+    private suspend fun warmAhead(id: Int): FakeTdCalls {
+        val fake = FakeTdCalls()
+        val total = 64L * 1024 * 1024
+        val disk = File(dir, "ahead$id.mp4").apply { RandomAccessFile(this, "rw").use { it.setLength(total) } }
+        fake.files[id] = FakeEntry(id, disk, total, remoteIdForDc(2), "AQADaheadUnique$id")
+        StreamWarmup.sessionProvider = { _, _ -> fake }
+        StreamWarmup.allowed = { true }
+        StreamWarmup.lowStorage = { false }
+        StreamWarmup.warm(item(id, size = total))
+        val deadline = System.currentTimeMillis() + 3_000L
+        while (fake.downloads.none { it.offset == 512L * 1024 } && System.currentTimeMillis() < deadline) delay(15L)
+        return fake
+    }
+
+    @Test
+    fun `a warm-up asks for a bounded stretch ahead and leaving the page cancels it`() = runBlocking {
+        val fake = warmAhead(31)
+        val stretch = fake.downloads.single { it.offset == 512L * 1024 }
+        assertTrue("limit ${stretch.limit}", stretch.limit in 4L * 1024 * 1024..16L * 1024 * 1024)
+        assertTrue(StreamWarmup.aheadOnly(31))
+        StreamWarmup.leaveGraceMs = 10L
+        StreamWarmup.leave(item(31, size = 64L * 1024 * 1024))
+        withTimeout(3_000) { while (31 !in fake.cancels) delay(10L) }
+        assertFalse(StreamWarmup.aheadOnly(31))
+    }
+
+    @Test
+    fun `a player's claim keeps the download when the page is left`() = runBlocking {
+        val fake = warmAhead(32)
+        StreamWarmup.leaveGraceMs = 200L
+        StreamWarmup.leave(item(32, size = 64L * 1024 * 1024))
+        StreamWarmup.claim(32)
+        StreamWarmup.awaitIdleForTest()
+        delay(300L)
+        assertFalse(32 in fake.cancels)
+        StreamWarmup.release(32)
+    }
+
     @Test
     fun `warmMediaDcs sends one 4 KiB ping per unseen DC and honours metered Save Data Low Storage and profile switch`() = runBlocking {
         val fake = FakeTdCalls()
@@ -507,11 +548,11 @@ class StreamWarmupTest {
         val deadline = System.currentTimeMillis() + 3_000L
         while (fake.downloads.isEmpty() && System.currentTimeMillis() < deadline) delay(15L)
 
-        // Zero moov network fetches: the very first downloadFile call is the unbounded resume stream
+        // Zero moov network fetches: the very first downloadFile call is the stretch at the resume place
         // for copyB (file 99) at ResumeWindow.indexed(250_000_000L, size)!
         assertEquals(1, fake.downloads.size)
         assertEquals(99, fake.downloads[0].fileId)
-        assertEquals(0L, fake.downloads[0].limit)
+        assertTrue("bounded ahead, got ${fake.downloads[0].limit}", fake.downloads[0].limit in 4L * 1024 * 1024..16L * 1024 * 1024)
         assertEquals(ResumeWindow.indexed(250_000_000L, size), fake.downloads[0].offset)
 
         // Claiming file 99 ends keepGoing immediately.

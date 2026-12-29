@@ -33,6 +33,7 @@ import com.tmplayer.data.MediaCursors
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.MessageLookup
 import com.tmplayer.data.PageQueries
+import com.tmplayer.data.LibraryIndex
 import com.tmplayer.data.PerfLog
 import com.tmplayer.data.PlayPolicy
 import com.tmplayer.data.QueryCache
@@ -557,6 +558,14 @@ class GlobalSearchViewModel(
     private val folderBook: StateFlow<FolderBook> = FolderBooks.book,
     /** Folders the viewer hid: never offered, never searched in. The one place they are left out. */
     private val hiddenFolders: () -> Set<Int> = { HiddenFolders.ids },
+    /**
+     * The videos kept from earlier runs ([LibraryIndex.search]): query, whether every chat is
+     * searched, and the ids already found in [known]. None for a fixture.
+     */
+    private val kept: suspend (SearchQuery, Boolean, Set<String>) -> List<MediaItem> =
+        if (source === VideoSearchSource.Telegram) LibraryIndex::search else { _, _, _ -> emptyList() },
+    /** Told a kept video's message is gone, so it is not listed again. */
+    private val forgetKept: (MediaItem) -> Unit = { LibraryIndex.remove(it.chatId, listOf(it.messageId)) },
 ) : ViewModel(com.tmplayer.platform.JobFailures.viewModelScope("GlobalSearch")) {
 
     /** Telegram's pages for one query, as the [cache] keeps them: before the kids lock and hidden chats. */
@@ -569,13 +578,110 @@ class GlobalSearchViewModel(
     )
 
     /** The local half of a search, its cost noted once for the TV round. */
-    private fun searchLocal(query: SearchQuery, allowed: Set<Long>?): List<MediaItem> {
+    private suspend fun searchLocal(query: SearchQuery, allowed: Set<Long>?): List<MediaItem> {
         val videos = known() + alsoKnown
         val start = TimeSource.Monotonic.markNow()
         val found = GlobalSearch.localVideos(videos, query, allowed, ::onlineNames)
-        PerfLog.note("search local ${videos.size} videos, ${start.elapsedNow().inWholeMilliseconds} ms")
-        return found
+        val older = screenKept(
+            quietly { kept(query, everyChat, videos.mapTo(HashSet()) { it.id }) }
+                .orEmpty().filter { KidsLock.allows(allowed, it.chatId) },
+        )
+        PerfLog.note("search local ${videos.size} videos and ${older.size} kept, ${start.elapsedNow().inWholeMilliseconds} ms")
+        return found + older
     }
+
+    /**
+     * The kept index knows nothing of a video's chat, so under a chat type, without the archive or
+     * inside a folder only those of a chat on the loaded list ([chatList]) that fits are listed.
+     */
+    private fun screenKept(found: List<MediaItem>): List<MediaItem> {
+        if (found.isEmpty()) return found
+        val filters = serving(_state.value.filters)
+        val folder = folderId?.let { folderChats().toHashSet() }
+        val inFolder = if (folder == null) found else found.filter { it.chatId in folder }
+        if (filters.chatType == SearchChatType.All && filters.includeArchived) return inFolder
+        val chats = chatList.associateBy { it.id }
+        return inFolder.filter { item ->
+            val chat = chats[item.chatId] ?: return@filter false
+            (filters.includeArchived || !chat.isArchived) && filters.chatType.takes(chat.kind)
+        }
+    }
+
+    /** The kept file is read at the first letter typed, so it costs a start nothing. */
+    private var warmed = false
+
+    private fun warmKept() {
+        if (warmed || source !== VideoSearchSource.Telegram) return
+        warmed = true
+        viewModelScope.launch { quietly { LibraryIndex.warmSearch() } }
+    }
+
+    private var resolveJob: Job? = null
+
+    /**
+     * The first cards known from the kept index alone have their messages looked up, so they get
+     * their pictures and can be played and saved; a deleted one leaves the list. After the typing
+     * [settle], and it stops once Telegram does not answer.
+     */
+    private fun resolveKept(settle: Long) {
+        resolveJob?.cancel()
+        resolveJob = viewModelScope.launch {
+            delay(settle)
+            var silent = 0
+            val stubs = _state.value.groups.asSequence().flatMap { it.copies }.filter { it.isStub }.take(RESOLVE_MAX).toList()
+            for (stub in stubs) {
+                if (resolve(stub)?.isStub != true) continue
+                if (++silent == RESOLVE_GIVE_UP) return@launch
+            }
+        }
+    }
+
+    /**
+     * [item] as Telegram has it now, put in its card's place; [item] itself when Telegram cannot
+     * say, and null when its message is gone, which takes it off the list.
+     */
+    suspend fun resolve(item: MediaItem): MediaItem? {
+        if (!item.isStub) return item
+        val whose = com.tmplayer.data.Accounts.stamp
+        return when (val answer = quietly { source.lookup(item) }) {
+            is MessageLookup.Found -> answer.item.also { found ->
+                if (whose != com.tmplayer.data.Accounts.stamp || !KidsLock.allows(activeGate(), found.chatId)) return item
+                KnownMedia.note(listOf(found), whose)
+                fun swap(list: List<MediaItem>) = list.map { if (it.id == item.id && it.isStub) found else it }
+                localNow = swap(localNow)
+                _state.update { s ->
+                    fun swapped(cards: List<ResultGroup>) = cards.map { g ->
+                        if (g.copies.none { it.id == item.id && it.isStub }) g else g.copy(copies = swap(g.copies))
+                    }
+                    s.copy(groups = swapped(s.groups), titleExtra = swapped(s.titleExtra))
+                }
+            }
+            is MessageLookup.Gone -> {
+                drop(item)
+                null
+            }
+            else -> item
+        }
+    }
+
+    /**
+     * The videos of a card held for its menu, looked up: one past the first [RESOLVE_MAX] of the
+     * list has no file yet, and its menu could neither draw nor save it.
+     */
+    fun resolveCard(group: ResultGroup) {
+        val stubs = group.copies.filter { it.isStub }.take(RESOLVE_MAX)
+        if (stubs.isEmpty()) return
+        viewModelScope.launch {
+            var silent = 0
+            for (stub in stubs) {
+                if (resolve(stub)?.isStub != true) continue
+                if (++silent == RESOLVE_GIVE_UP) return@launch
+            }
+        }
+    }
+
+    /** A video known only from the kept index: no file to draw or play yet. */
+    private val MediaItem.isStub: Boolean get() = fileId == 0 && !onDevice
 
     private fun keyOf(query: SearchQuery, filters: SearchFilters) =
         QueryKey.Search(query.server, "${filters.serverSide.first}:${filters.serverSide.second}${if (everyChat) ":every" else ""}${addedScope()}")
@@ -1160,6 +1266,7 @@ class GlobalSearchViewModel(
 
     /** The text changed: local matches now, Telegram after the settle. Blank clears it all. */
     fun type(text: String) {
+        warmKept()
         start(text, settle = settleMs)
         suggest(text)
     }
@@ -1368,16 +1475,21 @@ class GlobalSearchViewModel(
         } catch (_: Exception) {
             null
         }
-        if (there == false) {
-            _state.update { s ->
-                fun without(cards: List<ResultGroup>) = cards.mapNotNull { g ->
-                    val left = g.copies.filterNot { it.id == item.id }
-                    if (left.isEmpty()) null else g.copy(copies = left)
-                }
-                s.copy(groups = without(s.groups), titleExtra = without(s.titleExtra))
-            }
-        }
+        if (there == false) drop(item)
         return there != false
+    }
+
+    /** Takes a video whose message is gone off the list and out of the kept index. */
+    private fun drop(item: MediaItem) {
+        forgetKept(item)
+        localNow = localNow.filterNot { it.id == item.id }
+        _state.update { s ->
+            fun without(cards: List<ResultGroup>) = cards.mapNotNull { g ->
+                val left = g.copies.filterNot { it.id == item.id }
+                if (left.isEmpty()) null else g.copy(copies = left)
+            }
+            s.copy(groups = without(s.groups), titleExtra = without(s.titleExtra))
+        }
     }
 
     private fun start(text: String, settle: Long, force: Boolean = false) {
@@ -1554,11 +1666,13 @@ class GlobalSearchViewModel(
                 val local = withContext(work) { searchLocal(query, allowed) }
                 localNow = local
                 regroup { s -> GlobalSearch.merge(GlobalSearch.order(s.groups, query, s.sort), local, query, s.sort, identityNow) }
+                resolveKept(settle)
             }
             return
         }
         job?.cancel()
         localJob?.cancel()
+        resolveJob?.cancel()
         rememberJob?.cancel()
         lookJob?.cancel()
         titlesLooked.clear()
@@ -1657,6 +1771,7 @@ class GlobalSearchViewModel(
             val telegrams = narrowed.mapTo(HashSet()) { it.id }
             if (sameScope) now.groups.forEach { g -> g.copies.forEach { if (it.id !in now.fromRecent) telegrams += it.id } }
             _state.update { s -> s.copy(fromRecent = local.mapNotNullTo(HashSet()) { item -> item.id.takeIf { it !in telegrams } }) }
+            resolveKept(settle)
             // The same words searched before: Telegram's pages from then, listed at once through
             // the kids lock and the added chats as they are now, and asked again only once stale.
             if (kept != null) {
@@ -1965,6 +2080,10 @@ class GlobalSearchViewModel(
 
         /** A query that has sat with results this long was read, and is kept as a recent search. */
         const val REMEMBER_MS = 2_000L
+
+        /** Kept cards looked up after a search settles, and how many silences end it. */
+        private const val RESOLVE_MAX = 30
+        private const val RESOLVE_GIVE_UP = 3
 
         /** A longer wait than this is not counted down on screen: it is a failure to report. */
         const val MAX_FLOOD_WAIT = 120

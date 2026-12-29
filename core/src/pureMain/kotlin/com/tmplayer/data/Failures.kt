@@ -84,7 +84,7 @@ object Failures {
                 raw.contains("Not enough disk space", ignoreCase = true) -> // i18n-ok: TDLib text, matched
                 L.errorsNoSpace
 
-            raw.contains("FILE_REFERENCE") || raw.contains("FILE_ID_INVALID") ->
+            needsFreshFileReference(raw) ->
                 L.errorsFileMoved
 
             // TDLib's readFilePart refusing a file whose copy on the disk is outside TDLib's own

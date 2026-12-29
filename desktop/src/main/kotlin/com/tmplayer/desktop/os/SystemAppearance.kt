@@ -29,6 +29,8 @@ import java.util.concurrent.TimeUnit
  */
 object SystemAppearance {
 
+    private const val FIRST_LOOK_MS = 150L
+
     private val state = MutableStateFlow(true)
     private var started = false
 
@@ -43,8 +45,11 @@ object SystemAppearance {
     private fun start() {
         if (started) return
         started = true
-        state.value = read() ?: true
+        // The window waits this long at most for the first look; past it, dark until the answer.
+        val first = java.util.concurrent.CountDownLatch(1)
         Thread({
+            state.value = runCatching { read() }.getOrNull() ?: true
+            first.countDown()
             while (true) {
                 runCatching { TimeUnit.MILLISECONDS.sleep(POLL_MS) }.onFailure { return@Thread }
                 val now = runCatching { read() }.getOrNull() ?: continue
@@ -54,6 +59,7 @@ object SystemAppearance {
                 }
             }
         }, "system-appearance").apply { isDaemon = true }.start()
+        val _ = runCatching { first.await(FIRST_LOOK_MS, TimeUnit.MILLISECONDS) }
     }
 
     /** Dark, light, or null when the OS says nothing. */

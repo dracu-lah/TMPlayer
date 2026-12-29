@@ -4,6 +4,7 @@ import dev.g000sha256.tdl.dto.File as TdFile
 import dev.g000sha256.tdl.dto.LocalFile
 import dev.g000sha256.tdl.dto.RemoteFile
 import dev.g000sha256.tdl.dto.UpdateFile
+import com.tmplayer.data.DownloadRequest
 import com.tmplayer.data.OfflineDownloads
 import com.tmplayer.data.Priorities
 import java.io.File
@@ -123,6 +124,64 @@ class TdByteWindowJumpTest {
         window.close()
     }
 
+    /** [td], with Telegram's speed limit on or off. */
+    private fun limited(td: CdnTd, on: Boolean): TdFileCalls = object : TdFileCalls by td {
+        override val speedLimited: Boolean get() = on
+    }
+
+    /** A download running from 1 MB, then seeks far from it: what TDLib heard. */
+    private fun seeksFrom1Mb(calls: TdFileCalls, td: CdnTd, id: Int, tickMs: Long, vararg to: Long): List<String> = runBlocking {
+        val window = open(calls, id, tickMs)
+        window.requestDownloadFrom(MB)
+        // What TDLib says of it, as its updates would: the download is running.
+        val _ = window.awaitBytesAt(MB)
+        for (target in to) window.requestUnlessOnDisk(target)
+        window.close()
+        td.calls.toList()
+    }
+
+    @Test
+    fun `limited, a seek cancels before it asks`() {
+        val td = CdnTd(disk.path)
+        assertEquals(listOf("ask $MB", "cancel", "ask ${100 * MB}"), seeksFrom1Mb(limited(td, true), td, 81, 1, 100 * MB))
+    }
+
+    @Test
+    fun `not limited and just asked, a seek asks without a cancel`() {
+        val td = CdnTd(disk.path)
+        assertEquals(listOf("ask $MB", "ask ${100 * MB}"), seeksFrom1Mb(limited(td, false), td, 82, 1, 100 * MB))
+    }
+
+    @Test
+    fun `a download quiet for half a second is cancelled at a seek`() {
+        val td = CdnTd(disk.path)
+        assertEquals(listOf("ask $MB", "cancel", "ask ${100 * MB}"), seeksFrom1Mb(limited(td, false), td, 83, 600, 100 * MB))
+    }
+
+    @Test
+    fun `limited, five seeks in a row are five cancels and five asks`() {
+        val td = CdnTd(disk.path)
+        val places = longArrayOf(30 * MB, 60 * MB, 90 * MB, 120 * MB, 150 * MB)
+        val heard = seeksFrom1Mb(limited(td, true), td, 84, 1, *places)
+        assertEquals(listOf("ask $MB") + places.flatMap { listOf("cancel", "ask $it") }, heard)
+    }
+
+    @Test
+    fun `limited, a queued download is never cancelled`() {
+        val id = 85
+        val row = DownloadRequest(
+            fileId = id, title = "v", sizeBytes = SIZE, chatId = 1, messageId = 2,
+            chatTitle = "c", durationSec = 1, mimeType = "video/mp4", fileName = "v.mp4",
+        )
+        OfflineDownloads.note(OfflineDownloads.Progress(row, 0, SIZE, OfflineDownloads.Stage.Queued))
+        try {
+            val td = CdnTd(disk.path)
+            assertEquals(listOf("ask $MB", "ask ${100 * MB}"), seeksFrom1Mb(limited(td, true), td, id, 600, 100 * MB))
+        } finally {
+            OfflineDownloads.forget(id)
+        }
+    }
+
     @Test
     fun `the last player of a downloading file puts the download's priority back`() = runBlocking {
         TdByteWindow.warmGraceMs = 0
@@ -141,5 +200,6 @@ class TdByteWindowJumpTest {
 
     private companion object {
         const val SIZE = 200L * 1024 * 1024
+        const val MB = 1024L * 1024
     }
 }

@@ -232,7 +232,7 @@ internal fun PhoneBrowse(
         scope.launch {
             // Deleted, or its chat left, since the search: say so, and the card goes. Answered at
             // once with the Starting pill, and given up on after two seconds (the page opens).
-            search.openResult(group.lead, com.tmplayer.data.GlobalSearch.titleOf(group), onGone = { onMessage(s.searchNoLongerThere) }) {
+            search.openResult(group, group.lead, com.tmplayer.data.GlobalSearch.titleOf(group), onGone = { onMessage(s.searchNoLongerThere) }) { group, _ ->
                 search.remember()
                 val series = if (group.isShow) {
                     SeriesShelf.arrange(group.copies).firstNotNullOfOrNull { (it as? ShelfEntry.Show)?.series }
@@ -251,7 +251,7 @@ internal fun PhoneBrowse(
     // then the shell's own play (which carries on from the saved point).
     val playCopy: (ResultGroup, MediaItem) -> Unit = { group, copy ->
         scope.launch {
-            search.openResult(copy, com.tmplayer.data.GlobalSearch.titleOf(group), onGone = { onMessage(s.searchNoLongerThere) }) {
+            search.openResult(group, copy, com.tmplayer.data.GlobalSearch.titleOf(group), onGone = { onMessage(s.searchNoLongerThere) }) { _, copy ->
                 search.remember()
                 onPlayMedia(copy, titleOf(copy.chatId))
             }
@@ -318,7 +318,9 @@ internal fun PhoneBrowse(
         onOpenSearch = openSearch,
         onCloseSearch = { searchOpen = false; search.setFolder(null) },
         searchScreen = { field ->
-            resultMenu?.let { group ->
+            resultMenu?.let { held ->
+                // As the list has it now: a video looked up since the hold has its file.
+                val group = searchState.shown.firstOrNull { it.key == held.key } ?: held
                 ResultMenu(
                     group = group,
                     watch = watch,
@@ -331,7 +333,7 @@ internal fun PhoneBrowse(
                 )
             }
             PhoneSearchScreen(
-                onResultMenu = { resultMenu = it },
+                onResultMenu = { resultMenu = it; search.resolveCard(it) },
                 state = searchState,
                 text = searchText,
                 onText = { searchText = it },

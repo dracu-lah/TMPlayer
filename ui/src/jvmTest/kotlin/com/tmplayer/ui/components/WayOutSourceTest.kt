@@ -26,6 +26,8 @@ class WayOutSourceTest {
         "SponsorThanks.kt" to "SupportButton(s.supportThanksDone, onDone",
         "SupportCards.kt" to "SupportButton(s.commonClose, onClose",
         "EnginePopover.kt" to "ChoicePopover(",
+        // The kids lock's PIN pad, whose Cancel is its own.
+        "Chats.kt" to "KidsPinPad(",
         "FolderIconDialog.kt" to "HeroPill(s.commonDone, onDone",
         // A remote only: Back closes it, a Close button was taken out on purpose (AS-1).
         "TvAccountSheet.kt" to "onDismissRequest = close",

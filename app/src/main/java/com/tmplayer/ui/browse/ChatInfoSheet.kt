@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.runtime.collectAsState
 import com.tmplayer.ui.components.TmButtonGlyph
 import com.tmplayer.ui.openWeb
 import com.tmplayer.ui.theme.DOT_SEPARATOR
@@ -189,10 +190,13 @@ internal fun ChatInfoBody(info: ChatInfo?, title: String, photoFileId: Int, mini
                 horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                TmSecondaryButton(onClick = { share(context, link) }) {
-                    Icon(TmIcons.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(s.commonShare)
+                // Under the kids lock nothing is sent to anyone else.
+                if (com.tmplayer.data.ChatGate.allowed.collectAsState().value == null) {
+                    TmSecondaryButton(onClick = { share(context, link) }) {
+                        Icon(TmIcons.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(s.commonShare)
+                    }
                 }
                 TmSecondaryButton(onClick = { copy(context, link, L.commonLinkCopied) }) { Text(s.commonCopyLink) }
             }

@@ -96,7 +96,7 @@ internal fun desktopChatsVideoRows(
         }
         scope.launch {
             val lead = group.lead
-            search.openResult(lead, GlobalSearch.titleOf(group), onGone = { toast(s.searchNoLongerThere) }) {
+            search.openResult(group, lead, GlobalSearch.titleOf(group), onGone = { toast(s.searchNoLongerThere) }) { group, lead ->
                 if (!state.detailFirst) {
                     state.openPlayer(lead, startFromBeginning = false)
                 } else {
@@ -115,7 +115,7 @@ internal fun desktopChatsVideoRows(
         onFilters = { state.searchEverywhere(query) },
         button = { label, onClick -> TextButton(onClick = onClick) { Text(label) } },
     ) { group, modifier ->
-        WithVideoMenu(state, group, briefs, watch.finished, onDetails = { open(group) }) {
+        WithVideoMenu(state, group, briefs, watch.finished, onHeld = search::resolveCard, onDetails = { open(group) }) {
             SearchResultCard(
                 group = group,
                 chats = briefs,

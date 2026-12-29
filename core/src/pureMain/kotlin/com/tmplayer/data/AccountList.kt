@@ -96,10 +96,23 @@ object AccountRules {
      * Whether a sign in step takes the device's app lock with it, the way back from a forgotten
      * PIN. With one profile it does, unless the list could not be read ([listUnread], which the
      * caller gives as false for an [ended] session). With more, the lock is the device's and only
-     * the end of its owner's session ([ownerOpen]) drops it: anyone can end a session of their own.
+     * the end of its owner's session ([ownerOpen], see [ownsAppLock]) drops it: anyone can end a session of their own.
      */
     fun signInDropsAppLock(profiles: Int, listUnread: Boolean, ended: Boolean, ownerOpen: Boolean): Boolean =
         if (profiles <= 1) !listUnread else ended && ownerOpen
+
+    /**
+     * Whether the open profile is the app lock's owner: the Telegram account that set the PIN
+     * ([pinAccount]). With no record of it (0, a PIN from an older version), or no profile of that
+     * account left that can be opened ([reachable]), it is [fallbackId]'s turn, so there is always
+     * a session whose end lets an adult back in.
+     */
+    fun ownsAppLock(list: AccountList, pinAccount: Long, fallbackId: String?, reachable: (Profile) -> Boolean): Boolean {
+        val setters = if (pinAccount == 0L) emptyList() else list.profiles.filter {
+            it.telegramId == pinAccount && (it.id == list.activeId || reachable(it))
+        }
+        return if (setters.isEmpty()) list.activeId == fallbackId else setters.any { it.id == list.activeId }
+    }
     /** At most this many profiles on one device (user, 2026-11-20). */
     const val MAX = 3
 

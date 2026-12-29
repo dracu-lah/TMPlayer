@@ -61,4 +61,18 @@ class CefProbeTest {
         assertEquals(2, runs)
         assertFalse("a yes clears the no", File(dir, CefProbe.FAILED).exists())
     }
+
+    @Test
+    fun `a probe launcher beside the app's is the child, so no splash shows`() {
+        val bin = java.nio.file.Files.createTempDirectory("probe-bin").toFile()
+        try {
+            for ((app, probe) in listOf("TMPlayer" to "TMPlayer-probe", "TMPlayer.exe" to "TMPlayer-probe.exe")) {
+                val quiet = java.io.File(bin, probe).apply { writeText("") }
+                val command = CefProbe.command(bin, java.io.File(bin, app).path, "ignored", emptyList())
+                assertEquals(quiet.path, command?.first())
+            }
+        } finally {
+            bin.deleteRecursively()
+        }
+    }
 }

@@ -214,6 +214,10 @@ class AccountSwitcher(
     val lockOwner: Profile?
         get() = profiles.value.profiles.let { all -> all.firstOrNull { stateOf(it) == ProfileState.Ready } ?: all.firstOrNull() }
 
+    /** Whether the end of the open profile's session drops the app lock ([AccountRules.ownsAppLock]). */
+    fun ownsAppLock(pinAccount: Long): Boolean =
+        AccountRules.ownsAppLock(profiles.value, pinAccount, lockOwner?.id) { stateOf(it) == ProfileState.Ready }
+
     /** True, and logged, when called from inside a wipe: the lock is held and waiting for it would never end. */
     private suspend fun reentered(): Boolean {
         if (currentCoroutineContext()[InsideSwitcher] == null) return false

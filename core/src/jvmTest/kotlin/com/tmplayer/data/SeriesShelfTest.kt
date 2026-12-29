@@ -482,4 +482,13 @@ class SeriesShelfTest {
         val seasons = seasonsOf(listOf("Harbour Notes S00E01.mp4", "Harbour Notes S00E02.mp4"))
         assertEquals(setOf(0), seasons.keys)
     }
+
+    @Test
+    fun `a season named only in captions folds into the show`() {
+        val first = (1..3).map { video("Night Lantern - 0$it.mp4", "Night Lantern S01E0$it") }
+        val second = (1..3).map { video("Night Lantern after story - 0$it.mp4", "Night Lantern S02E0$it") }
+        val show = shows(SeriesShelf.arrange(first + second)).single()
+        assertEquals("Night Lantern", show.title)
+        assertEquals(listOf(1, 2), show.seasons.map { it.number })
+    }
 }

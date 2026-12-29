@@ -43,10 +43,21 @@ import com.tmplayer.online.SubtitleCache
 
 class App : Application() {
 
+    /**
+     * A sheet that moves with the finger keeps the finger at the same place on it, and Compose 1.12
+     * drops such a move as "nothing happened": at an even speed every second step was lost and the
+     * sheet went half the way in jerks. Compose 1.13 has this on; drop the line with that update.
+     */
+    @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+    private fun followSteadyFingers() {
+        androidx.compose.ui.ComposeUiFlags.isTriggerMoveEventsWhenLocationHasNotChangedEnabled = true
+    }
+
     override fun onCreate() {
         super.onCreate()
         // The layout switch's own process only reopens the app (HX78): nothing to start there.
         if (FormRestart.inRestartProcess(this)) return
+        followSteadyFingers()
         // Ahead of the first frame's need for it, on a thread of its own (Android 9 and older).
         warmBlendModes()
         // Before that: two crashes in a row soon after opening make this start a safe one (SafeMode).

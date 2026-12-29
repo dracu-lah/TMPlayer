@@ -7,6 +7,10 @@ import dev.g000sha256.tdl.dto.ChatType
 import dev.g000sha256.tdl.dto.ChatMemberStatusCreator
 import dev.g000sha256.tdl.dto.Chat
 import dev.g000sha256.tdl.dto.ChatListArchive
+import dev.g000sha256.tdl.dto.ChatMemberStatusRestricted
+import dev.g000sha256.tdl.dto.ChatMemberStatusBanned
+import dev.g000sha256.tdl.dto.ChatMemberStatusLeft
+import dev.g000sha256.tdl.dto.ChatMemberStatus
 import dev.g000sha256.tdl.dto.ChatListFolder
 import dev.g000sha256.tdl.dto.ChatListMain
 import dev.g000sha256.tdl.dto.ChatTypeBasicGroup
@@ -99,6 +103,28 @@ class ChatRepository(private val td: TdlClient) {
         override suspend fun myId(): Long = Td.myId()
 
         override fun folders(): List<Int> = Td.folders.value.map { it.id }
+    }
+
+    /** [ChatListLoad.everyListed] over this account. */
+    suspend fun everyListedChat(): Set<Long>? = withContext(Dispatchers.IO) { ChatListLoad.everyListed(listCalls) }
+
+    /**
+     * Whether [chatId] is gone for this account: in neither list, and no longer a member of the
+     * group or channel, or a private chat with nothing left in it. False wherever Telegram cannot
+     * say.
+     */
+    suspend fun hasLeft(chatId: Long): Boolean = withContext(Dispatchers.IO) {
+        val chat = td.getChat(chatId).valueOrNull ?: return@withContext false
+        if (chat.positions.any { (it.list is ChatListMain || it.list is ChatListArchive) && it.order != 0L }) return@withContext false
+        fun outside(status: ChatMemberStatus) = status is ChatMemberStatusLeft || status is ChatMemberStatusBanned ||
+            (status is ChatMemberStatusRestricted && !status.isMember)
+        when (val type = chat.type) {
+            is ChatTypeSupergroup -> td.getSupergroup(type.supergroupId).valueOrNull?.let { outside(it.status) } == true
+            // An upgraded group's videos are still there for the new one's members.
+            is ChatTypeBasicGroup -> td.getBasicGroup(type.basicGroupId).valueOrNull
+                ?.let { it.upgradedToSupergroupId == 0L && outside(it.status) } == true
+            else -> chat.lastMessage == null
+        }
     }
 
     private suspend fun summarise(chat: Chat, myId: Long): ChatSummary {
@@ -823,7 +849,7 @@ class ChatRepository(private val td: TdlClient) {
         val chat = td.getChat(chatId).valueOrNull ?: return@withContext null
         val summary = summarise(chat, Td.myId())
         if (!filters.includeArchived && summary.isArchived) return@withContext null
-        if (!matchesType(filters.chatType, summary.kind)) return@withContext null
+        if (!filters.chatType.takes(summary.kind)) return@withContext null
         val protected = chat.hasProtectedContent
         suspend fun <T> maybeWaited(block: suspend () -> T): T = if (waitFloods) floodWaited(block) else block()
         val (found, photoHits, next) = coroutineScope {
@@ -875,13 +901,6 @@ class ChatRepository(private val td: TdlClient) {
     }
 
     /** Whether a chat's kind answers the search's chat type filter. */
-    private fun matchesType(type: SearchChatType, kind: ChatKind): Boolean = when (type) {
-        SearchChatType.All -> true
-        SearchChatType.Channels -> kind == ChatKind.Channel
-        SearchChatType.Groups -> kind == ChatKind.Group
-        SearchChatType.People -> kind == ChatKind.Direct || kind == ChatKind.Saved
-    }
-
     /**
      * One message as a video, for a Continue watching tile's picture: a resume record keeps no
      * artwork, and TDLib answers this from its own database for anything already seen.

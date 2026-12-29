@@ -42,6 +42,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -207,6 +208,9 @@ fun MediaDetailScreen(
             kotlinx.coroutines.delay(com.tmplayer.player.StreamWarmup.DETAIL_LOW_END_TV_DELAY_MS)
         }
         com.tmplayer.player.StreamWarmup.warmDetail(item, watched)
+    }
+    DisposableEffect(item.id) {
+        onDispose { com.tmplayer.player.StreamWarmup.leave(item) }
     }
     // Where the title stands in the page's content, for the bar to follow (not read in composition).
     val pageAt = remember { arrayOfNulls<LayoutCoordinates>(1) }

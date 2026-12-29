@@ -260,7 +260,7 @@ class ShellState(
 
     /** What the player is showing, or null while browsing. */
     var nowPlaying by mutableStateOf<PlayRequest?>(null)
-        private set
+        internal set
 
     /**
      * The full player is the thing on screen: a video is open. Back closes it (the resume point

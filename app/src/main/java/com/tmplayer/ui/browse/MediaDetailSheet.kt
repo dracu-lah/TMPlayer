@@ -324,6 +324,7 @@ focusConfirm = true,
     val defaultPlayer by settings.defaultPlayer.collectAsStateWithLifecycle(initialValue = com.tmplayer.player.PlayerChoice.TmPlayer)
     // The named lists' picker (HX43), held by the browse screen so it outlives this window.
     val pickList = LocalListPicker.current
+    val kidsLocked = com.tmplayer.data.ChatGate.allowed.collectAsStateWithLifecycle().value != null
     val actions = DetailActions.of(
         DetailContext(
             canBeSaved = item.canBeSaved,
@@ -339,7 +340,8 @@ focusConfirm = true,
             // Picking several starts from a held menu only, never from the video's page.
             canSelect = asMenu && onSelectVideos != null,
             // A television has no other app to hand a file to and no clipboard worth a link.
-            canHandOff = touch,
+            // Under the kids lock nothing is sent to anyone else.
+            canHandOff = touch && !kidsLocked,
             hasClipboard = touch,
             outsideChat = onOpenChat != null,
             canCorrect = true,

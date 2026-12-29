@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Density
 import com.tmplayer.data.UiScale
+import com.tmplayer.ui.theme.LocalScreenDensity
 import com.tmplayer.desktop.DesktopLayout
 import androidx.compose.ui.input.key.type
 import kotlin.math.roundToInt
@@ -131,7 +132,9 @@ fun ProvideInterfaceScale(
     }
     val font = base.fontScale * textScale
     val scaled = remember(base.density, font, factor, extra) { Density(base.density * factor * extra, font) }
-    CompositionLocalProvider(LocalDensity provides scaled, content = content)
+    // The start's card stays at the screen's own dp, the splash's size, whatever the interface size.
+    val screen = remember(base.density, font, extra) { Density(base.density * extra, font) }
+    CompositionLocalProvider(LocalDensity provides scaled, LocalScreenDensity provides screen, content = content)
 }
 
 /**

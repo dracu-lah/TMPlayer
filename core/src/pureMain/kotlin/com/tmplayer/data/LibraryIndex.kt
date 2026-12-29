@@ -6,6 +6,7 @@ import com.tmplayer.platform.PlainLock
 import com.tmplayer.platform.nowMillis
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -37,6 +38,15 @@ object LibraryIndex {
     private const val PENDING_MAX = 2_000
 
     private const val SHOW_KEY_MAX = 80
+
+    /** The longest name kept: longer than any release name, and it bounds the file. */
+    internal const val NAME_MAX = 160
+
+    /** The most cards [search] answers with. */
+    const val SEARCH_HITS = 200
+
+    /** How often a long read over the entries looks whether it was cancelled. */
+    private const val YIELD_EVERY = 500
 
     private val lock = PlainLock()
     private val entries = HashMap<String, LibraryEntry>()
@@ -143,6 +153,12 @@ object LibraryIndex {
         if (dropped) removed.update { it + 1 }
     }
 
+    /** The chats videos are held of. */
+    internal fun chatIds(): Set<Long> = lock.locked {
+        drain()
+        entries.values.mapTo(HashSet()) { it.chatId }
+    }
+
     /** Genre bits by [LibraryEntry.id], learnt [at] epoch seconds. An id not held is skipped. */
     fun setGenres(bits: Map<String, Long>, at: Int) {
         if (!genres) return
@@ -222,6 +238,62 @@ object LibraryIndex {
                 entries.values.filter { it.chatId == chatId }
             }
             held.size to held.filter { it.genres != 0L }.associate { it.id to it.genres }
+        }
+    }
+
+    /**
+     * Kept videos whose names, or the viewer's own title for them, answer [query]: the best matches
+     * first, then the newest, at most [SEARCH_HITS]. The same gates as [query]; [wholeAccount] is
+     * the one-off search of every chat, under the kids lock alone. Ids in [except] are left out.
+     */
+    suspend fun search(query: SearchQuery, wholeAccount: Boolean = false, except: Set<String> = emptySet()): List<MediaItem> {
+        if (query.isEmpty) return emptyList()
+        val prepared = query.prepared
+        if (!query.filterOnly && prepared.words.isEmpty()) return emptyList()
+        loader?.invoke()
+        ChatGate.awaitBrowsing()
+        return withContext(Dispatchers.Default) {
+            val whose = owner()
+            if (!gatesRead(whose)) return@withContext emptyList()
+            fun gateNow() = if (wholeAccount) ChatGate.allowed.value else gate()
+            val allowed = gateNow()
+            var at = 0L
+            val held = lock.locked {
+                drain()
+                at = epoch
+                entries.values.toList()
+            }
+            val corrections = VideoCorrections.current
+            val found = ArrayList<Pair<Int, LibraryEntry>>()
+            var read = 0
+            for (entry in held) {
+                if (++read % YIELD_EVERY == 0) ensureActive()
+                if (entry.name.isEmpty() || entry.id in except || !KidsLock.allows(allowed, entry.chatId)) continue
+                var score = Fuzzy.score(entry.folded, prepared)
+                corrections[entry.id]?.title?.let { score = maxOf(score, Fuzzy.score(Fuzzy.fold(it), prepared)) }
+                // The first part of a cut video is kept, not the set: alone it would not be the video.
+                if (score > 0 && !SplitPieces.neverPlaysAlone(entry.name)) found.add(score to entry)
+            }
+            // A lock or a switch that landed while reading: nothing, and the next letter asks again.
+            if (!gatesRead(whose) || allowed != gateNow() || at != epoch()) return@withContext emptyList()
+            found.sortWith(compareByDescending<Pair<Int, LibraryEntry>> { it.first }.thenByDescending { it.second.date })
+            found.take(SEARCH_HITS).map { it.second.asItem() }
+        }
+    }
+
+    /** Reads the kept file and folds its names, so the first letter typed finds them already read. */
+    suspend fun warmSearch() {
+        loader?.invoke()
+        withContext(Dispatchers.Default) {
+            val held = lock.locked {
+                drain()
+                entries.values.toList()
+            }
+            var read = 0
+            for (entry in held) {
+                if (++read % YIELD_EVERY == 0) ensureActive()
+                entry.folded
+            }
         }
     }
 
@@ -371,7 +443,14 @@ object LibraryIndex {
         truncated = true
     }
 
+    /** A name as it is kept and written: one line of the file, and not longer than [NAME_MAX]. */
+    internal fun keptName(text: String): String {
+        val cut = text.take(NAME_MAX).let { if (it.lastOrNull()?.isHighSurrogate() == true) it.dropLast(1) else it }
+        return if (cut.none { it < ' ' }) cut else buildString { for (c in cut) append(if (c < ' ') ' ' else c) }
+    }
+
     private fun entryOf(item: MediaItem): LibraryEntry {
+        val name = keptName(item.fileName.ifBlank { item.title })
         return LibraryEntry(
             chatId = item.chatId,
             messageId = item.messageId,
@@ -383,6 +462,9 @@ object LibraryIndex {
             year = 0,
             languages = item.traits.languages,
             sensitive = item.sensitive,
+            name = name,
+            title = keptName(item.title).takeIf { it != name }.orEmpty(),
+            sizeBytes = item.sizeBytes.coerceAtLeast(0),
         ).filedAs(item.parsedName)
     }
 }
@@ -399,42 +481,58 @@ internal data class LibraryFile(val entries: List<LibraryEntry>, val truncated: 
  */
 internal object LibraryCodec {
     private const val MAGIC = "TMLI"
-    private const val VERSION = 1
+    private const val VERSION = 2
     private const val END = "end"
-    private const val FIELDS = 12
+    private const val FIELDS = 15
 
-    fun encode(file: LibraryFile): String = buildString {
-        append(MAGIC).append('\t').append(VERSION).append('\t').append(file.entries.size).append('\t')
-        append(if (file.truncated) 1 else 0).append('\n')
+    /** Version 1 kept no names or sizes; its videos are named as they are listed again. */
+    private const val FIELDS_1 = 12
+
+    fun encode(file: LibraryFile): String = buildString { encodeTo(file) { append(it) } }
+
+    /** [encode], handed to [write] one line at a time, so a large index is never one large string. */
+    fun encodeTo(file: LibraryFile, write: (String) -> Unit) {
+        write("$MAGIC\t$VERSION\t${file.entries.size}\t${if (file.truncated) 1 else 0}\n")
+        val line = StringBuilder()
         for (e in file.entries) {
-            append(e.chatId).append('\t').append(e.messageId).append('\t').append(e.season).append('\t')
-            append(e.episode).append('\t').append(e.lengthSec).append('\t').append(e.date).append('\t')
-            append(e.year).append('\t').append(e.languages.joinToString(",")).append('\t')
-            append(if (e.sensitive) 1 else 0).append('\t').append(e.genres).append('\t').append(e.genresAt).append('\t')
-            for (c in e.showKey) append(if (c < ' ') ' ' else c)
-            append('\n')
+            line.clear()
+            line.append(e.chatId).append('\t').append(e.messageId).append('\t').append(e.season).append('\t')
+            line.append(e.episode).append('\t').append(e.lengthSec).append('\t').append(e.date).append('\t')
+            line.append(e.year).append('\t').append(e.languages.joinToString(",")).append('\t')
+            line.append(if (e.sensitive) 1 else 0).append('\t').append(e.genres).append('\t').append(e.genresAt).append('\t')
+            for (c in e.showKey) line.append(if (c < ' ') ' ' else c)
+            line.append('\t').append(e.name).append('\t').append(e.title).append('\t').append(e.sizeBytes).append('\n')
+            write(line.toString())
         }
-        append(END).append('\n')
+        write("$END\n")
     }
 
-    fun decode(text: String): LibraryFile? {
-        val lines = text.splitToSequence('\n').iterator()
+    fun decode(text: String): LibraryFile? = decode(text.splitToSequence('\n'))
+
+    fun decode(source: Sequence<String>): LibraryFile? {
+        val lines = source.iterator()
+        if (!lines.hasNext()) return null
         val head = lines.next().split('\t')
-        if (head.size != 4 || head[0] != MAGIC || head[1].toIntOrNull() != VERSION) return null
+        if (head.size != 4 || head[0] != MAGIC) return null
+        val fields = when (head[1].toIntOrNull()) {
+            VERSION -> FIELDS
+            1 -> FIELDS_1
+            else -> return null
+        }
         val count = head[2].toIntOrNull() ?: return null
         if (count !in 0..LibraryIndex.MAX) return null
         val entries = ArrayList<LibraryEntry>(count)
         repeat(count) {
             if (!lines.hasNext()) return null
-            entries.add(entry(lines.next()) ?: return null)
+            entries.add(entry(lines.next(), fields) ?: return null)
         }
         if (!lines.hasNext() || lines.next() != END) return null
         return LibraryFile(entries, head[3] == "1")
     }
 
-    private fun entry(line: String): LibraryEntry? {
-        val f = line.split('\t', limit = FIELDS)
-        if (f.size != FIELDS) return null
+    private fun entry(line: String, fields: Int): LibraryEntry? {
+        val f = line.split('\t', limit = fields)
+        if (f.size != fields) return null
         return LibraryEntry(
             chatId = f[0].toLongOrNull() ?: return null,
             messageId = f[1].toLongOrNull() ?: return null,
@@ -452,6 +550,9 @@ internal object LibraryCodec {
             genres = GenreBook.clean(f[9].toLongOrNull() ?: 0L),
             genresAt = f[10].toIntOrNull() ?: 0,
             showKey = f[11],
+            name = if (fields == FIELDS) LibraryIndex.keptName(f[12]) else "",
+            title = if (fields == FIELDS) LibraryIndex.keptName(f[13]) else "",
+            sizeBytes = if (fields == FIELDS) f[14].toLongOrNull()?.coerceAtLeast(0) ?: return null else 0,
         )
     }
 }

@@ -46,11 +46,18 @@ object DesktopPaths : Paths {
     private const val APP = "TMPlayer"
     private val dirs = AppDirsFactory.getInstance()
 
-    val dataDir: File = File(dirs.getUserDataDir(APP, null, null)).apply { mkdirs() }
+    /**
+     * `-Dtmplayer.dataRoot`: every folder under this one instead, for the build's training run
+     * (ClassArchive), which must never touch a real profile. Windows and macOS have no environment
+     * variables that would do it.
+     */
+    private val root: File? = System.getProperty("tmplayer.dataRoot")?.takeIf { it.isNotBlank() }?.let(::File)
+
+    val dataDir: File = (root?.let { File(it, "data") } ?: File(dirs.getUserDataDir(APP, null, null))).apply { mkdirs() }
 
     /** The OS's per user cache directory for TMPlayer, which holds the default [StorageLayout.cacheDir]. */
-    val cacheDir: File = File(dirs.getUserCacheDir(APP, null, null)).apply { mkdirs() }
-    val configDir: File = File(dirs.getUserConfigDir(APP, null, null)).apply { mkdirs() }
+    val cacheDir: File = (root?.let { File(it, "cache") } ?: File(dirs.getUserCacheDir(APP, null, null))).apply { mkdirs() }
+    val configDir: File = (root?.let { File(it, "config") } ?: File(dirs.getUserConfigDir(APP, null, null))).apply { mkdirs() }
 
     /** Where libmpv and its friends are unpacked once, instead of a fresh temp folder per launch. */
     val nativeDir: File = File(dataDir, "natives").apply { mkdirs() }
@@ -71,7 +78,7 @@ object DesktopPaths : Paths {
     }
 
     /** `<OS Downloads>/TMPlayer`, asked of the OS once. */
-    private val defaultDownloadsDir: File by lazy { File(UserDirs.downloads(), APP) }
+    private val defaultDownloadsDir: File by lazy { File(root ?: UserDirs.downloads(), APP) }
 
     /** The storage location saved in Settings, whether or not it can be used this run. */
     private val chosenRoot: File? = runCatching { DesktopPrefs.read(prefsFile).storageRoot }.getOrNull()

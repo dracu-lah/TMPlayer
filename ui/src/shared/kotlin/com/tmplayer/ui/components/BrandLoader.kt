@@ -270,7 +270,7 @@ private fun LoaderPage(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     // Content on the splash's dark ground is always drawn in the dark scheme.
-                    if (art != null) TmMaterialTheme(dark = true) { below() } else below()
+                    if (art?.ground != null) TmMaterialTheme(dark = true) { below() } else below()
                 }
             }
         }

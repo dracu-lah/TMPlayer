@@ -53,7 +53,8 @@ object CefProbe {
     }
 
     /**
-     * How to start this same TMPlayer as the child: the packaged app's own launcher with [ARG], or,
+     * How to start this same TMPlayer as the child: the packaged app's probe launcher with [ARG] (a
+     * copy of the app's without `-splash`, so no logo flashes; the app's own where there is none), or,
      * for a JVM started by hand or by Gradle, that `java` with this class path and the main class.
      */
     internal fun command(
@@ -70,8 +71,15 @@ object CefProbe {
             listOf(launcher) + jvmOptions.filter { it.startsWith("--add-opens") || it.startsWith("--add-exports") } +
                 listOf("-cp", classPath, "com.tmplayer.desktop.MainKt", ARG, dir.absolutePath)
         } else {
-            listOf(launcher, ARG, dir.absolutePath)
+            listOf(quietLauncher(File(launcher)), ARG, dir.absolutePath)
         }
+    }
+
+    /** `TMPlayer-probe` beside [launcher] (desktop/build.gradle.kts), else [launcher] itself. */
+    private fun quietLauncher(launcher: File): String {
+        val extension = if (launcher.extension.equals("exe", ignoreCase = true)) ".${launcher.extension}" else ""
+        val probe = File(launcher.parentFile, launcher.name.removeSuffix(extension) + "-probe" + extension)
+        return if (probe.isFile) probe.path else launcher.path
     }
 
     private fun runChild(command: List<String>): Boolean {

@@ -110,7 +110,7 @@ class Window {
         const end = Math.min(this.file.size, pos + length)
         if (pos < 0 || end <= pos) return new Uint8Array(0)
         if (pos < this.from || end > this.from + this.buf.length) {
-            this.buf = await this.file.read(pos, Math.min(this.file.size, Math.max(end, pos + 32 * KiB)))
+            this.buf = await this.file.read(pos, Math.min(this.file.size, Math.max(end, pos + 32 * KiB)), { side: true })
             this.from = pos
         }
         return this.buf.subarray(pos - this.from, end - this.from)
@@ -403,7 +403,7 @@ export class SubWalker {
     private async resync(from: number): Promise<number | null> {
         const end = Math.min(this.info.segmentEnd, from + RESYNC_SPAN)
         for (let pos = from; pos < end; pos += 64 * KiB) {
-            const b = await this.file.read(pos, Math.min(this.file.size, pos + 64 * KiB + 3))
+            const b = await this.file.read(pos, Math.min(this.file.size, pos + 64 * KiB + 3), { side: true })
             for (let i = 0; i + 3 < b.length; i++) {
                 if (b[i] !== 0x1f || b[i + 1] !== 0x43 || b[i + 2] !== 0xb6 || b[i + 3] !== 0x75) continue
                 const cluster = await this.win.header(pos + i)

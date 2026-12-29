@@ -301,6 +301,8 @@ fun DownloadsScreen(
     // of them would otherwise be a way round it.
     val allowedChats by com.tmplayer.data.ChatGate.allowed.collectAsStateWithLifecycle()
     val allHistory by settings.downloadHistory.collectAsStateWithLifecycle(initialValue = emptyList())
+    // Under the kids lock nothing is sent to anyone else.
+    val maySend = allowedChats == null
     val history = remember(allHistory, allowedChats) { com.tmplayer.data.KidsLock.records(allHistory, allowedChats) }
     // The page's order, remembered once for the page: newest, by name, or the largest first.
     val downloadsSort by settings.downloadsSort.collectAsStateWithLifecycle(initialValue = com.tmplayer.data.DownloadShelf.Sort.Newest)
@@ -1160,7 +1162,7 @@ fun DownloadsScreen(
                 }
             },
             onKeep = if (row.cached) ({ saveToDownloads(row) }) else null,
-            onShare = { share(listOf(row)) },
+            onShare = if (maySend) ({ share(listOf(row)) }) else null,
             // Phones and tablets only: a television draws TvDownloadRow.
             onSaveToFolder = if (canSaveToFolder) ({ saveToFolder(listOf(row)) }) else null,
             onSaveToGallery = if (canSaveToGallery) ({ saveToGallery(listOf(row)) }) else null,
@@ -1508,7 +1510,7 @@ fun DownloadsScreen(
             onSelect = { picking = true },
             onLeavePicking = { leavePicking() },
             onSelectAll = { picked = shown.map { it.key }.toSet() },
-            onShareChosen = { share(chosen) },
+            onShareChosen = if (maySend) ({ share(chosen) }) else null,
             onSaveChosen = { saveToFolder(chosen) },
             onSaveChosenToGallery = if (canSaveToGallery) ({ saveToGallery(chosen) }) else null,
             chosenSize = chosenSize,
@@ -1538,7 +1540,7 @@ fun DownloadsScreen(
                 goTo(back)
             },
             onSelectAll = { picked = shown.map { it.key }.toSet() },
-            onShareChosen = { share(chosen) },
+            onShareChosen = if (maySend) ({ share(chosen) }) else null,
             onSaveChosen = { saveToFolder(chosen) },
             chosenSize = chosenSize,
             chosenWarning = chosenWarning,
@@ -1598,7 +1600,7 @@ fun DownloadsScreen(
                     )
                     if (!row.missing) {
                         if (row.cached) add(MenuAction(strings.downloadsKeep, TmIcons.Download) { menuKey = null; saveToDownloads(row) })
-                        add(MenuAction(strings.commonShare, TmIcons.Share) { menuKey = null; share(listOf(row)) })
+                        if (maySend) add(MenuAction(strings.commonShare, TmIcons.Share) { menuKey = null; share(listOf(row)) })
                         add(MenuAction(strings.downloadsSaveToFolder, TmIcons.Folder) { menuKey = null; if (canSaveToFolder) saveToFolder(listOf(row)) else explainingNoFolder = true })
                     }
                     add(
@@ -1736,7 +1738,7 @@ fun DownloadsScreen(
                 if (!picking || chosen.isEmpty()) return@Scaffold
                 Surface(color = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 3.dp) {
                     PickingActions(
-                        onShare = { share(chosen) },
+                        onShare = if (maySend) ({ share(chosen) }) else null,
                         onSaveToFolder = if (canSaveToFolder) ({ saveToFolder(chosen) }) else null,
                         onSaveToGallery = if (canSaveToGallery) ({ saveToGallery(chosen) }) else null,
                         onDelete = { confirmingDeleteMany = true },
@@ -2283,14 +2285,14 @@ private fun PrimaryAction(
  */
 @Composable
 internal fun PickingActions(
-    onShare: () -> Unit,
+    onShare: (() -> Unit)?,
     onSaveToFolder: (() -> Unit)?,
     onSaveToGallery: (() -> Unit)?,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        PrimaryAction(L.commonShare, TmIcons.Share, onShare, Modifier.weight(1f))
+        if (onShare != null) PrimaryAction(L.commonShare, TmIcons.Share, onShare, Modifier.weight(1f))
         if (onSaveToFolder != null) IconOnlyAction(L.downloadsSaveToFolder, TmIcons.Folder, onSaveToFolder)
         if (onSaveToGallery != null) IconOnlyAction(L.downloadsSaveToGallery, TmIcons.Image, onSaveToGallery)
         IconOnlyAction(L.commonDelete, TmIcons.Delete, onDelete, danger = true)
@@ -2735,7 +2737,7 @@ private fun PhoneDownloads(
     onSelect: () -> Unit,
     onLeavePicking: () -> Unit,
     onSelectAll: () -> Unit,
-    onShareChosen: () -> Unit,
+    onShareChosen: (() -> Unit)?,
     onSaveChosen: () -> Unit,
     /** Save to gallery for the selection; null where there is no gallery to save to. */
     onSaveChosenToGallery: (() -> Unit)?,
@@ -2851,7 +2853,7 @@ private fun PhoneDownloads(
                 }
                 // Everything the list is showing, and never more than that.
                 TextButton(onClick = onSelectAll, enabled = !allChosen) { Text(s.downloadsSelectAll, maxLines = 1) }
-                FloatingBarIcon(TmIcons.Share, s.commonShare, onShareChosen, enabled = chosenCount > 0)
+                onShareChosen?.let { FloatingBarIcon(TmIcons.Share, s.commonShare, it, enabled = chosenCount > 0) }
                 FloatingBarIcon(TmIcons.Folder, s.downloadsSaveToFolder, onSaveChosen, enabled = chosenCount > 0)
                 onSaveChosenToGallery?.let { FloatingBarIcon(TmIcons.Image, s.downloadsSaveToGallery, it, enabled = chosenCount > 0) }
                 FloatingBarIcon(TmIcons.Delete, s.commonDelete, onDeleteChosen, tint = MaterialTheme.colorScheme.error, enabled = chosenCount > 0)
@@ -2887,7 +2889,7 @@ private fun TvDownloads(
     onSelect: () -> Unit,
     onLeavePicking: () -> Unit,
     onSelectAll: () -> Unit,
-    onShareChosen: () -> Unit,
+    onShareChosen: (() -> Unit)?,
     /** Save to folder; on a television without a folder picker it explains why it cannot. */
     onSaveChosen: () -> Unit,
     chosenSize: String?,
@@ -3019,7 +3021,7 @@ private fun TvDownloads(
                 )
                 TvPill(s.downloadsSelectAll, TmIcons.Checklist, enabled = !allChosen, onClick = onSelectAll)
                 if (chosenCount > 0) {
-                    TvPill(s.commonShare, TmIcons.Share, showLabel = false, onClick = onShareChosen)
+                    onShareChosen?.let { TvPill(s.commonShare, TmIcons.Share, showLabel = false, onClick = it) }
                     TvPill(s.downloadsSaveToFolder, TmIcons.Folder, showLabel = false, onClick = onSaveChosen)
                     TvPill(s.commonDelete, TmIcons.Delete, danger = true, onClick = onDeleteChosen)
                 }

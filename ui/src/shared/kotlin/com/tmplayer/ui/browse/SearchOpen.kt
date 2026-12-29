@@ -1,6 +1,7 @@
 package com.tmplayer.ui.browse
 
 import com.tmplayer.data.MediaItem
+import com.tmplayer.data.ResultGroup
 import com.tmplayer.ui.components.PlayPress
 
 /**
@@ -13,18 +14,26 @@ import com.tmplayer.ui.components.PlayPress
  * before [onOpen] runs, which a Play of its own then takes over with a press of its own.
  *
  * [onGone] says the video is no longer there (its card is already out of the list); [onOpen]
- * opens the page or plays.
+ * opens the page or plays, with the card and video as they are now: one known only from the kept
+ * index is looked up first ([GlobalSearchViewModel.resolve]).
  */
-suspend fun GlobalSearchViewModel.openResult(lead: MediaItem, title: String, onGone: () -> Unit, onOpen: () -> Unit) {
+suspend fun GlobalSearchViewModel.openResult(
+    group: ResultGroup,
+    lead: MediaItem,
+    title: String,
+    onGone: () -> Unit,
+    onOpen: (ResultGroup, MediaItem) -> Unit,
+) {
     if (PlayPress.starting) return
     val press = PlayPress.begin(title.ifBlank { lead.title })
-    val there = try {
-        check(lead)
+    val now = try {
+        resolve(lead)?.takeIf { check(it) }
     } finally {
         PlayPress.end(press)
     }
-    if (!there) return onGone()
+    if (now == null) return onGone()
+    val shown = state.value.shown
     // The player steps through the results in the order shown (GitHub 72).
-    com.tmplayer.data.SourceOrder.armResults(lead, state.value.shown)
-    onOpen()
+    com.tmplayer.data.SourceOrder.armResults(now, shown)
+    onOpen(shown.firstOrNull { card -> card.copies.any { it.id == now.id } } ?: group, now)
 }

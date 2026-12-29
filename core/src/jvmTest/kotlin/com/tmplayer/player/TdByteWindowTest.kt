@@ -1,6 +1,7 @@
 package com.tmplayer.player
 
 import com.tmplayer.data.Accounts
+import com.tmplayer.data.OfflineDownloads
 import com.tmplayer.data.Profile
 import dev.g000sha256.tdl.dto.File as TdFile
 import dev.g000sha256.tdl.dto.LocalFile
@@ -262,6 +263,80 @@ class TdByteWindowTest {
         window.close()
     }
 
+    /** [fake] with every ask and cancel written down, in the order TDLib hears them. */
+    private fun recording(fake: FakeWindowCalls, order: MutableList<String>): TdFileCalls = object : TdFileCalls by fake {
+        override suspend fun downloadFile(fileId: Int, priority: Int, offset: Long, limit: Long, synchronous: Boolean): TdCallResult<TdFile> {
+            order += "ask $offset limit $limit"
+            return fake.downloadFile(fileId, priority, offset, limit, synchronous)
+        }
+
+        override suspend fun cancelDownloadFile(fileId: Int, onlyIfPending: Boolean) {
+            order += "cancel"
+            fake.cancelDownloadFile(fileId, onlyIfPending)
+        }
+    }
+
+    @Test
+    fun `a player closed in a probe leaves no whole file request behind`() = runBlocking {
+        TdByteWindow.warmGraceMs = 50L
+        val total = 64L * MB
+        val tail = 60L * MB
+        val disk = File(dir, "closed-in-probe.avi").apply { RandomAccessFile(this, "rw").use { it.setLength(total) } }
+        val fake = FakeWindowCalls(diskFile = disk, fileSize = total)
+        fake.seedOnDisk(0L, 128L * 1024)
+        fake.activePrefix = 128L * 1024
+        fake.active = true
+        val order = CopyOnWriteArrayList<String>()
+        val calls = recording(fake, order)
+        val window = TdByteWindow(calls, Any())
+        window.watch(57)
+        window.lookUp()
+        val buf = ByteArray(8192)
+        window.read(0L, buf, 0, buf.size)
+        assertTrue(window.awaitBytesAt(tail) >= 4096L)
+        // The player's own stop goes out before the loader thread has closed its source.
+        calls.cancelDownloadFile(57, onlyIfPending = false)
+        window.close()
+        delay(1_000)
+        assertEquals("what TDLib was told: $order", "cancel", order.last())
+    }
+
+    @Test
+    fun `a close keeps the fetch for a hop, another player, a download or a warm-up`() = runBlocking {
+        TdByteWindow.warmGraceMs = 100L
+        val total = 64L * MB
+        val disk = File(dir, "still-wanted.mkv").apply { RandomAccessFile(this, "rw").use { it.setLength(total) } }
+        val fake = FakeWindowCalls(diskFile = disk, fileSize = total)
+        val order = CopyOnWriteArrayList<String>()
+        val calls = recording(fake, order)
+        val identity = Any()
+        fun open(id: Int) = TdByteWindow(calls, identity).also { it.watch(id); runBlocking { val _ = it.lookUp() } }
+
+        val first = open(58)
+        first.close()
+        val hop = open(58)
+        delay(300)
+        assertEquals("a hop", emptyList<String>(), order.toList())
+
+        val second = open(58)
+        hop.close()
+        delay(300)
+        assertEquals("a second player", emptyList<String>(), order.toList())
+        second.close()
+        delay(300)
+        assertEquals("the last player", listOf("cancel"), order.toList())
+
+        order.clear()
+        TdByteWindow.isFetching = { it == 59 }
+        try {
+            open(59).close()
+            delay(300)
+            assertFalse("a running download: $order", "cancel" in order)
+        } finally {
+            TdByteWindow.isFetching = OfflineDownloads::isFetching
+        }
+    }
+
     @Test
     fun `non-EBML tail probe puts TDLib back to mainAt immediately when reader returns to main stream`() = runBlocking {
         val totalSize = 64L * 1024 * 1024
@@ -301,6 +376,164 @@ class TdByteWindowTest {
         assertEquals(2, calls.downloads.size)
         assertEquals(16384L, calls.downloads[1].offset)
         assertEquals(0L, calls.downloads[1].limit)
+        window.close()
+    }
+
+    /** A play from byte 0 of a 200 MB file whose head has been read, as before any seek. */
+    private fun playing(id: Int, name: String): Pair<FakeWindowCalls, TdByteWindow> = runBlocking {
+        val total = 200L * MB
+        val disk = File(dir, name).apply { RandomAccessFile(this, "rw").use { it.setLength(total) } }
+        val calls = FakeWindowCalls(diskFile = disk, fileSize = total)
+        calls.seedOnDisk(0L, MB)
+        calls.activePrefix = MB
+        calls.active = true
+        val window = TdByteWindow(calls, Any())
+        window.watch(id)
+        window.lookUp()
+        val buf = ByteArray(8192)
+        window.read(0L, buf, 0, buf.size)
+        calls to window
+    }
+
+    private fun TdByteWindow.readAt(position: Long) = runBlocking {
+        val _ = awaitBytesAt(position)
+        val buf = ByteArray(8192)
+        val _ = read(position, buf, 0, buf.size)
+    }
+
+    @Test
+    fun `a seek to the middle is one ask with no limit`() {
+        val (calls, window) = playing(62, "middle.mkv")
+        window.readAt(100 * MB)
+        assertEquals(listOf(DownloadReq(62, 100 * MB, 0L)), calls.downloads.toList())
+        window.close()
+    }
+
+    @Test
+    fun `an open at a resume place is one ask with no limit`() = runBlocking {
+        val (calls, window) = playing(63, "resume.mp4")
+        window.requestUnlessOnDisk(100 * MB)
+        window.readAt(100 * MB)
+        assertEquals(listOf(DownloadReq(63, 100 * MB, 0L)), calls.downloads.toList())
+        window.close()
+    }
+
+    @Test
+    fun `an index known before the last 8 MB is still a probe`() {
+        val (calls, window) = playing(64, "moov.mp4")
+        LowStorageStreams.knowIndex(64, 180 * MB, 200 * MB)
+        window.readAt(180 * MB)
+        assertTrue(calls.downloads[0].limit > 0L)
+        window.close()
+        LowStorageStreams.forgetIndex(64)
+    }
+
+    @Test
+    fun `a file read in two places turns to probes and stops moving the download`() {
+        val (calls, window) = playing(65, "apart.avi")
+        window.readAt(100 * MB)
+        assertEquals("the first far read", 0L, calls.downloads[0].limit)
+        window.readAt(MB + 4096)
+        val before = calls.downloads.size
+        window.readAt(101 * MB)
+        val after = calls.downloads.drop(before)
+        assertTrue("$after", after.first().offset == 101 * MB && after.first().limit > 0L)
+        window.close()
+    }
+
+    @Test
+    fun `a skip far and back leaves the next seek a seek`() {
+        val (calls, window) = playing(68, "skip-back.mkv")
+        window.readAt(100 * MB)
+        window.readAt(MB + 4096)
+        val before = calls.downloads.size
+        window.readAt(170 * MB)
+        assertEquals(listOf(DownloadReq(68, 170 * MB, 0L)), calls.downloads.drop(before))
+        window.close()
+    }
+
+    @Test
+    fun `a long straight run ends reading in two places`() {
+        val (calls, window) = playing(69, "straight.avi")
+        window.readAt(100 * MB)
+        window.readAt(MB + 4096)
+        window.readAt(101 * MB)
+        calls.seedOnDisk(101 * MB, 20 * MB)
+        calls.deliverMore(69, 101 * MB, 20 * MB)
+        runBlocking { delay(200L) }
+        val chunk = ByteArray(MB.toInt())
+        var at = 101 * MB
+        while (at < 119 * MB) at += window.read(at, chunk, 0, chunk.size)
+        val before = calls.downloads.size
+        window.readAt(170 * MB)
+        val after = calls.downloads.drop(before)
+        assertTrue("$after", after.any { it.offset == 170 * MB && it.limit == 0L })
+        window.close()
+    }
+
+    @Test
+    fun `two places are told by their returns however long each fetch takes`() {
+        var now = 0L
+        TdByteWindow.clockNs = { now }
+        try {
+            val (calls, window) = playing(70, "slow-apart.avi")
+            window.readAt(100 * MB)
+            now += 30_000_000_000L
+            window.readAt(MB + 4096)
+            now += 30_000_000_000L
+            val before = calls.downloads.size
+            window.readAt(101 * MB)
+            val after = calls.downloads.drop(before)
+            assertTrue("$after", after.first().limit > 0L)
+            window.close()
+        } finally {
+            TdByteWindow.clockNs = System::nanoTime
+        }
+    }
+
+    @Test
+    fun `an open covered by a warm-up's stretch asks for the rest of the file`() = runBlocking {
+        val total = 64L * MB
+        val disk = File(dir, "warmed.mp4").apply { RandomAccessFile(this, "rw").use { it.setLength(total) } }
+        val calls = FakeWindowCalls(diskFile = disk, fileSize = total, probeDeliverBytes = MB)
+        calls.activePrefix = MB
+        calls.active = true
+        calls.seedOnDisk(0L, MB)
+        StreamWarmup.sessionProvider = { _, _ -> calls }
+        StreamWarmup.allowed = { true }
+        StreamWarmup.lowStorage = { false }
+        StreamWarmup.warm(66, total)
+        val deadline = System.currentTimeMillis() + 3_000L
+        while (!StreamWarmup.aheadOnly(66) && System.currentTimeMillis() < deadline) delay(10L)
+        val window = TdByteWindow(calls, Any())
+        window.watch(66)
+        window.lookUp()
+        window.requestUnlessOnDisk(MB / 2)
+        assertEquals(0L, calls.downloads.last().limit)
+        assertFalse(StreamWarmup.aheadOnly(66))
+        window.close()
+    }
+
+    @Test
+    fun `an open naming no place takes a warm-up's stretch over`() = runBlocking {
+        val total = 64L * MB
+        val disk = File(dir, "desktop-warmed.mp4").apply { RandomAccessFile(this, "rw").use { it.setLength(total) } }
+        val calls = FakeWindowCalls(diskFile = disk, fileSize = total, probeDeliverBytes = MB)
+        calls.activePrefix = MB
+        calls.active = true
+        calls.seedOnDisk(0L, MB)
+        StreamWarmup.sessionProvider = { _, _ -> calls }
+        StreamWarmup.allowed = { true }
+        StreamWarmup.lowStorage = { false }
+        StreamWarmup.warm(67, total)
+        val deadline = System.currentTimeMillis() + 3_000L
+        while (calls.downloads.none { it.offset > 0L } && System.currentTimeMillis() < deadline) delay(10L)
+        val window = TdByteWindow(calls, Any())
+        window.watch(67)
+        window.lookUp()
+        window.takeOverWarmUp()
+        assertEquals(0L, calls.downloads.last().limit)
+        assertFalse(StreamWarmup.aheadOnly(67))
         window.close()
     }
 
@@ -726,5 +959,9 @@ class TdByteWindowTest {
             window.close()
             LowStorageStreams.revoke(78)
         }
+    }
+
+    private companion object {
+        const val MB = 1024L * 1024
     }
 }

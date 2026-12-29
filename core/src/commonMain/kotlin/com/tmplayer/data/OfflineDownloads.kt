@@ -831,9 +831,10 @@ object OfflineDownloads {
      * land. [downloadedBytes][Progress.downloadedBytes] is set to the whole size, since the
      * fetching part is over whatever the move does. Absent ids are ignored, as in [stage].
      */
-    fun moving(fileId: Int, movedBytes: Long = 0, heldByPlayer: Boolean = false) {
+    fun moving(fileId: Int, movedBytes: Long = 0, heldByPlayer: Boolean = false, of: DownloadRequest? = null) {
         _active.update { map ->
-            val previous = map[fileId] ?: return@update map
+            // [of]: only that video's row, since another can hold its number by now.
+            val previous = map[fileId]?.takeIf { of == null || it.request.sameVideo(of) } ?: return@update map
             val total = previous.totalBytes.takeIf { it > 0 } ?: previous.downloadedBytes
             map + (
                 fileId to previous.copy(
@@ -852,6 +853,37 @@ object OfflineDownloads {
 
     fun forget(fileId: Int) {
         _active.update { it - fileId }
+    }
+
+    /** The row of [request]'s own video under its number, never another video's that holds it now. */
+    fun rowOf(request: DownloadRequest): Progress? = _active.value[request.fileId]?.takeIf { it.request.sameVideo(request) }
+
+    /**
+     * Moves rows to new numbers in one step ([Renumbers.plan]), so none is overwritten or seen
+     * missing. The first one goes to [stage]; the others keep theirs. [landed]: what is on the
+     * disk under each new number.
+     */
+    fun renumber(moves: List<Renumber>, landed: Map<Int, Long>, stage: Stage) {
+        synchronized(this) {
+            _active.update { map ->
+                val moved = moves.mapIndexedNotNull { at, move ->
+                    val row = map[move.old.fileId] ?: return@mapIndexedNotNull null
+                    move.new.fileId to row.copy(
+                        request = move.new,
+                        downloadedBytes = landed[move.new.fileId] ?: 0,
+                        totalBytes = move.new.sizeBytes,
+                        stage = if (at == 0) stage else row.stage,
+                        failure = if (at == 0) null else row.failure,
+                        bytesPerSecond = 0,
+                        sampledAtMs = 0,
+                        rateSpanMs = 0,
+                    )
+                }
+                val rest = map - moves.map { it.old.fileId }.toSet()
+                // A row of the same video already there, and busy, stands.
+                rest + moved.filter { rest[it.first]?.busy != true }
+            }
+        }
     }
 
     /** The file id that means "all of them", since no real file has it. */

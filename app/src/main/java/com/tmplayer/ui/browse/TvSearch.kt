@@ -1450,7 +1450,7 @@ internal fun TvSearchPage(
         onOpenChat = { chat -> search.remember(); onOpenChat(chat) },
         onOpenGroup = { group ->
             scope.launch {
-                search.openResult(group.lead, GlobalSearch.titleOf(group), onGone = { onMessage(s.searchNoLongerThere) }) {
+                search.openResult(group, group.lead, GlobalSearch.titleOf(group), onGone = { onMessage(s.searchNoLongerThere) }) { group, _ ->
                     search.remember()
                     // Only once it opens: a result that turned out gone leaves nothing to come back to.
                     tileReturn.open(group.key)
@@ -1466,13 +1466,13 @@ internal fun TvSearchPage(
         onPlayGroup = { group ->
             scope.launch {
                 val copy = group.copies.firstOrNull { (watch.point(it)?.fraction ?: 0f) > 0f } ?: group.lead
-                search.openResult(copy, GlobalSearch.titleOf(group), onGone = { onMessage(s.searchNoLongerThere) }) {
+                search.openResult(group, copy, GlobalSearch.titleOf(group), onGone = { onMessage(s.searchNoLongerThere) }) { _, copy ->
                     search.remember()
                     onPlayMedia(copy, titleOf(copy.chatId))
                 }
             }
         },
-        onHoldGroup = { held = it },
+        onHoldGroup = { held = it; search.resolveCard(it) },
         onFilters = search::setFilters,
         onSort = search::setSort,
         onLoadMore = search::loadMore,
@@ -1500,7 +1500,9 @@ internal fun TvSearchPage(
         onCloseWhereToWatch = search::closeWhereToWatch,
         onRetryTitles = search::retryTitles,
     )
-    held?.let { group ->
+    held?.let { picked ->
+        // As the list has it now: a video looked up since the hold has its file.
+        val group = state.shown.firstOrNull { it.key == picked.key } ?: picked
         ResultMenu(
             group = group,
             watch = watch,

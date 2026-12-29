@@ -6,6 +6,7 @@ import com.tmplayer.platform.DeviceInfo
 import com.tmplayer.platform.KeptLog
 import com.tmplayer.platform.Logger
 import com.tmplayer.platform.Paths
+import com.tmplayer.player.FreshDelete
 import dev.g000sha256.tdl.TdlClient
 import dev.g000sha256.tdl.TdlResult
 import dev.g000sha256.tdl.dto.AuthorizationState
@@ -842,6 +843,17 @@ object Td {
                     }
                 }
             }
+            val fetching = launch {
+                td.fileUpdates.collect { update ->
+                    val file = update.file
+                    synchronized(fetches) {
+                        fetches.note(
+                            file.id, file.local.isDownloadingActive, file.local.downloadedSize,
+                            maxOf(file.size, file.expectedSize), System.currentTimeMillis(),
+                        )
+                    }
+                }
+            }
             val connection = launch {
                 td.connectionStateUpdates.collect { update ->
                     // "Updating" means the socket is up and TDLib is pulling in what it missed.
@@ -891,6 +903,9 @@ object Td {
             deleted.cancel()
             synchronized(watched) { watched.clear() }
             connection.cancel()
+            fetching.cancel()
+            // The next client numbers its files afresh.
+            synchronized(fetches) { fetches.clear() }
             options.cancel()
             speedLimit.cancel()
             _premium.value = false
@@ -2163,6 +2178,15 @@ object Td {
     suspend fun mayFetchAs(chatId: Long, messageId: Long, fileId: Int, sizeBytes: Long): Boolean =
         provenFileId(chatId, messageId, fileId, sizeBytes) == fileId
 
+    /**
+     * Whether [request]'s number is still its own video's: proven in this client already
+     * ([provenIn] is its generation), or shown by the message now. Asked before anything under
+     * the number is moved or deleted, since a new client numbers its files afresh.
+     */
+    suspend fun stillNames(request: DownloadRequest, provenIn: Long?): Boolean =
+        provenIn == FileIdScope.generation ||
+            mayFetchAs(request.chatId, request.messageId, request.fileId, request.sizeBytes)
+
     /** How much of a file is already on disk, whether or not the download ever finished. */
     suspend fun localDownloadedBytes(fileId: Int): Long {
         val td = current ?: return 0L
@@ -2193,7 +2217,11 @@ object Td {
     suspend fun deleteFile(fileId: Int, why: String?) {
         val td = current ?: return
         val held = if (why != null) localDownloadedBytes(fileId) else 0L
-        val _ = runCatchingCancellable { td.deleteFile(fileId) }.logFailure("Td", "deleteFile")
+        // TDLib's delete leaves a running download alive, filling a file nobody can see.
+        FreshDelete.run(
+            cancel = { cancelDownload(fileId) },
+            delete = { val _ = runCatchingCancellable { td.deleteFile(fileId) }.logFailure("Td", "deleteFile") },
+        )
         if (held > 0) Logger.i(TAG, "Deleted file $fileId, ${held / 1_000_000} MB: $why")
     }
 
@@ -2352,6 +2380,22 @@ object Td {
     suspend fun cancelDownload(fileId: Int) {
         val td = current ?: return
         val _ = runCatchingCancellable { td.cancelDownloadFile(fileId, onlyIfPending = false) }.logFailure("Td", "cancelDownloadFile")
+    }
+
+    /** What TDLib is fetching now ([stopStrangerFetches]); guarded by itself. */
+    private val fetches = ActiveFetches()
+
+    /**
+     * Cancels every big fetch still growing that nobody [wanted]; the bytes stay on disk. True
+     * when there was one, and the line needs no other help.
+     */
+    suspend fun stopStrangerFetches(wanted: (Int) -> Boolean): Boolean {
+        val found = synchronized(fetches) { fetches.strangers(System.currentTimeMillis()) { wanted(it) || com.tmplayer.player.StreamWarmup.aheadOnly(it) } }
+        found.forEach { (fileId, grown) ->
+            cancelDownload(fileId)
+            Logger.i(TAG, "fetching file $fileId for nobody: ${grown / 1_000_000} MB in 10 s; stopped")
+        }
+        return found.isNotEmpty()
     }
 
     /**

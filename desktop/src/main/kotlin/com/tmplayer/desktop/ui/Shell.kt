@@ -218,7 +218,7 @@ fun DesktopShell(
                             profiles = others,
                             listUnread = uncounted,
                             ended = Td.sessionEnded.value,
-                            ownerOpen = switcher != null && switcher.lockOwner?.id == switcher.profiles.value.activeId,
+                            ownerOpen = switcher != null && switcher.ownsAppLock(state.settings.pinAccountNow()),
                         )
                         if (drops) { val _ = runCatchingCancellable { state.settings.clearAppLock() }.logFailure("Shell", "settings.clearAppLock") }
                     }
@@ -239,19 +239,7 @@ fun DesktopShell(
                 var earlyShown by remember { mutableStateOf(false) }
                 LaunchedEffect(earlyHome) { if (earlyHome) earlyShown = true }
                 if (askOnOpen) {
-                    Box(Modifier.fillMaxSize().windowDrag()) {
-                        PinPad(
-                            settings = state.settings,
-                            purpose = PinPurpose.Check,
-                            title = LocalStrings.current.lockEnterForApp,
-                            brand = true,
-                            onDone = {
-                                com.tmplayer.data.AppLockSession.unlock()
-                                state.settingsUnlocked = true
-                            },
-                            onCancel = null,
-                        )
-                    }
+                    AppOpenPad(state)
                 } else if (signedIn || earlyHome) {
                     // The setup after sign in sits over Browse (SetupOverlay), so the chat list
                     // loads under it and is where it was when the setup ends.
@@ -388,6 +376,36 @@ internal fun rememberOfflineHome(
     }
     return remember(offline, offlineDownloads, offlineRead) {
         com.tmplayer.data.OfflineHome(offline, offlineDownloads, settled = !offline || offlineRead)
+    }
+}
+
+/** What the kids lock leaves out closes as it goes on: a playing video, a chat left open behind Settings. */
+@Composable
+internal fun KidsLockCloses(state: ShellState) {
+    val allowed by com.tmplayer.data.ChatGate.allowed.collectAsState()
+    val playing = state.nowPlaying?.item?.chatId
+    val chat = state.openChat?.id
+    LaunchedEffect(playing, chat, allowed) {
+        if (playing == null && chat == null) return@LaunchedEffect
+        com.tmplayer.data.ChatGate.untilRead()
+        val now = com.tmplayer.data.ChatGate.allowed.value
+        if (playing != null && !com.tmplayer.data.KidsLock.allows(now, playing)) state.closePlayer()
+        if (chat != null && !com.tmplayer.data.KidsLock.allows(now, chat)) state.closeChat()
+    }
+}
+
+/** The pad asked when the app opens (CP57). It opens the app only: Settings asks again. */
+@Composable
+internal fun AppOpenPad(state: ShellState) {
+    Box(Modifier.fillMaxSize().windowDrag()) {
+        PinPad(
+            settings = state.settings,
+            purpose = PinPurpose.Check,
+            title = LocalStrings.current.lockEnterForApp,
+            brand = true,
+            onDone = { com.tmplayer.data.AppLockSession.unlock() },
+            onCancel = null,
+        )
     }
 }
 
@@ -578,13 +596,7 @@ private fun Browse(state: ShellState, player: PlayerContent) {
     )
     val syncToast = com.tmplayer.ui.components.rememberToast()
 
-    // A chat left open behind Settings while the kids lock went on is closed, not gone back to.
-    val kidsAllowed by com.tmplayer.data.ChatGate.allowed.collectAsState()
-    LaunchedEffect(state.openChat, kidsAllowed) {
-        val open = state.openChat ?: return@LaunchedEffect
-        com.tmplayer.data.ChatGate.untilRead()
-        if (!com.tmplayer.data.KidsLock.allows(com.tmplayer.data.ChatGate.allowed.value, open.id)) state.closeChat()
-    }
+    KidsLockCloses(state)
     BackHandler(enabled = state.openChat != null) { state.closeChat() }
     // Back from any page lands on Home, the first destination, as on the phone and the TV; in the
     // big-screen mode by way of the page's place on the bar (ShellState.backFromPage).
