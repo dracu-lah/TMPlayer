@@ -59,6 +59,9 @@ object NewEpisodes {
     /** Shows looked into at Home's load: each costs one small search of its chat. */
     const val SHOW_LIMIT = 10
 
+    /** Shows that may get an up next card. A low end device keeps to [SHOW_LIMIT]. */
+    const val UP_NEXT_LIMIT = 40
+
     /** New episodes listed per show, so one show catching up a season does not fill the row alone. */
     const val PER_SHOW = 4
 
@@ -99,6 +102,20 @@ object NewEpisodes {
             val furthest = places.maxWith(compareBy<Pair<ShowReached, Long>>({ it.first.season }, { it.first.episode }, { it.second })).first
             furthest.copy(at = places.maxOf { it.second })
         }.sortedByDescending { it.at }.take(limit)
+    }
+
+    /**
+     * The shows of [shows] (newest watched first) whose chats are searched on day [day]: never
+     * more than [SHOW_LIMIT]. With more than that, the newest half every day, and the other half
+     * of the asks goes through the rest by the day, so each of them is asked in turn.
+     */
+    fun toAsk(shows: List<ShowReached>, day: Long): List<ShowReached> {
+        if (shows.size <= SHOW_LIMIT) return shows
+        val newest = shows.take(SHOW_LIMIT / 2)
+        val rest = shows.drop(newest.size)
+        val turns = SHOW_LIMIT - newest.size
+        val start = (day.coerceAtLeast(0) % rest.size * turns % rest.size).toInt()
+        return newest + List(turns) { rest[(start + it) % rest.size] }
     }
 
     /**

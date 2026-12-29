@@ -227,4 +227,18 @@ class UpNextTest {
         val found = UpNext.cards(shows, pools, emptyList(), watched)
         assertTrue(found.toString(), found.isEmpty())
     }
+
+    @Test
+    fun `with 25 shows the eleventh still gets its card from a row at hand, and a removed card stays away`() {
+        fun episode(show: Int, number: Int) = video("Show$show Story S01E0$number.mkv")
+        val records = (1..25).map { WatchedRecord.of(episode(it, 1), "Chat", watchedAt = 10_000_000L - it, manual = false) }
+        val shows = NewEpisodes.inProgress(emptyList(), records, limit = NewEpisodes.UP_NEXT_LIMIT)
+        assertEquals(25, shows.size)
+        val eleventh = shows[10]
+        val pools = mapOf(eleventh.key to listOf(episode(11, 2)))
+        val cards = UpNext.cards(shows, pools, emptyList(), records, now = 10_000_000L)
+        assertEquals(listOf("Show11 Story S01E02.mkv"), cards.map { it.fileName })
+        val removed = mapOf(HomeRows.seriesKeyOf(cards.single())!! to 10_000_000L)
+        assertEquals(emptyList<ResumeRecord>(), UpNext.cards(shows, pools, emptyList(), records, removed, now = 10_000_000L))
+    }
 }

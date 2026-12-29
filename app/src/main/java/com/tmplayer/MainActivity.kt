@@ -1262,6 +1262,10 @@ private fun Root() {
                     cached = true,
                     // Home's refetches wait while a video plays (see HomeViewModel's busy).
                     busy = { com.tmplayer.data.WatchCache.anyPlaying() },
+                    upNextShows = {
+                        val weak = com.tmplayer.data.LowEndProbe.isLowEnd(context.applicationContext)
+                        if (weak) com.tmplayer.data.NewEpisodes.SHOW_LIMIT else com.tmplayer.data.NewEpisodes.UP_NEXT_LIMIT
+                    },
                     // Home drawn from the disk before Telegram is ready asks for nothing until it is (EarlyHome).
                     signedIn = { com.tmplayer.data.EarlyHome.signedIn(Td.auth.value) },
                 ) as T
