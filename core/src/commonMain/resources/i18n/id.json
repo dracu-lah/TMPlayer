@@ -4757,7 +4757,7 @@
     "offer_detail": "Sekaligus menyalakan sinkronisasi antarperangkat",
     "offer_done": "Chat dicentang. Sinkronisasi aktif.",
     "offer_folders": "Pakai folder dari {device}",
-    "privacy": "Satu file di Pesan Tersimpan berisi posisi, daftar, judul yang diperbaiki, dan chat pilihan. Tidak ada yang keluar dari Telegram-mu.",
+    "privacy": "Satu file di Pesan Tersimpan berisi posisi, daftar, chat favorit, penanda, dan judul yang diperbaiki. Setiap perangkat menyimpan chat pilihannya sendiri. Tidak ada yang keluar dari Telegram-mu.",
     "started": "Kemajuanmu kini disinkronkan di semua perangkatmu",
     "switch": "Sinkronkan di semua perangkatku",
     "switch_off": "Mati. Kemajuan, Tonton nanti, dan favorit tetap di perangkat ini",
