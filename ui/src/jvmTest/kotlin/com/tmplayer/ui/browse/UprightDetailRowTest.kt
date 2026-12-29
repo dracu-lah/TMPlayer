@@ -34,6 +34,7 @@ import com.tmplayer.data.SeriesShelf
 import com.tmplayer.data.ShelfEntry
 import com.tmplayer.data.WatchPoint
 import com.tmplayer.i18n.L
+import com.tmplayer.i18n.Languages
 import com.tmplayer.i18n.Messages
 import com.tmplayer.i18n.Translator
 import com.tmplayer.online.OnlineMetadata
@@ -65,6 +66,7 @@ class UprightDetailRowTest {
     fun tearDown() {
         Motion.reduced = false
         OnlineMetadata.current = null
+        Translator.use(Languages.ENGLISH)
     }
 
     private val item = MediaItem(
@@ -151,8 +153,6 @@ class UprightDetailRowTest {
         val download = download()
         val left = 16f
         val right = case.width - 16f
-        // Longer words or larger text may ask for more than the small pill.
-        if (case.tag == "en" && case.scale == 1f) assertTrue("$what Play small: $play", play.width <= (right - left) * 0.6f)
         if (download == null) {
             assertEquals("$what Play centred", case.width / 2f, play.center.x, 1f)
         } else {
@@ -186,6 +186,10 @@ class UprightDetailRowTest {
         words.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
         val text = layouts.single()
         assertTrue("$what Play's label whole: ${text.layoutInput.text}", !text.isLineEllipsized(0) && !text.didOverflowWidth)
+        // Longer words or larger text may ask for more than the small pill, never more than they need: a
+        // show's "Resume S01E03" does in a wider font than this machine's.
+        val needs = text.size.width + HERO_COMPACT_SIDE_PAD.value * 2 + PLAY_ICON_AND_GAP
+        if (case.tag == "en" && case.scale == 1f) assertTrue("$what Play small: $play", play.width <= maxOf((right - left) * 0.6f, needs))
         return rounds.map { it.first }
     }
 
@@ -259,13 +263,17 @@ class UprightDetailRowTest {
     fun `the series page has the same rows`() {
         show(series = true)
         assertEquals(roundKeys, check())
-        for (tag in LANGUAGES) for (scale in listOf(1f, 2f)) {
-            case = Case(320, scale, tag, rtl = tag == "ar" || tag == "fa")
+        for (tag in LANGUAGES) for (width in listOf(320, 360)) for (scale in listOf(1f, 1.3f, 2f)) {
+            // The show's Play label comes from [L], not from the page's strings.
+            Translator.use(tag)
+            case = Case(width, scale, tag, rtl = tag == "ar" || tag == "fa")
             check()
         }
     }
 
     private companion object {
+        /** The play triangle, the gap after it and the pixel the row's measure spares. */
+        const val PLAY_ICON_AND_GAP = 29f
         val LANGUAGES = listOf("en", "ar", "bn", "cs", "de", "es-419", "fa", "fr", "hi", "id", "it", "ja", "ko", "ml", "pl", "pt-BR", "ru", "tr", "uk", "vi", "zh-CN", "zh-TW")
     }
 }
