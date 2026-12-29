@@ -75,6 +75,15 @@ straight from the releases and keep it up to date:
 
 <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/dracu-lah/TMPlayer"><img src="site/public/badges/obtainium.png" width="161" height="48" alt="Get it on Obtainium" /></a>
 
+<!-- GOOGLE PLAY: off until the page is live. To switch it on, delete this line and the line "GOOGLE PLAY END".
+#### Google Play
+
+TMPlayer is also [on Google Play](https://play.google.com/store/apps/details?id=org.tmplayer): a
+player for the videos already in your own Telegram chats. It is a separate app from the APK here,
+so both can be installed, neither updates the other and you sign in again in the new one. Your lists
+and places come along only with **Sync across my devices** turned on.
+GOOGLE PLAY END -->
+
 ### Windows
 
 Open **PowerShell** and paste:
