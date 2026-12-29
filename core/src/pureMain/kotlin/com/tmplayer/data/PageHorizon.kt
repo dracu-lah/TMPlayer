@@ -51,9 +51,7 @@ object PageHorizon {
      */
     fun settle(before: List<Lane>, asked: List<Boolean>, reads: List<Read?>): Settled {
         val after = before.indices.map { i -> reads[i]?.let { Lane(it.next, it.done) } ?: before[i] }
-        // The open searches that count: one that answered, and one left waiting. A failed one does not.
-        val holding = after.indices.filter { i -> !after[i].done && (reads[i] != null || !asked[i]) }
-        val line = holding.maxOfOrNull { i -> if (reads[i] != null) after[i].next else rank(before[i]) } ?: 0L
+        val line = line(before, asked, reads)
         val items = ArrayList<MediaItem>()
         val settled = after.toMutableList()
         val again = MutableList(after.size) { false }
@@ -69,6 +67,30 @@ object PageHorizon {
         }
         // One chat's answers only: its message ids are its order.
         return Settled(items.distinctBy { it.messageId }.sortedByDescending { it.messageId }, settled, again)
+    }
+
+    /** How far back every open search of this page has been read: nothing older is listed. */
+    private fun line(before: List<Lane>, asked: List<Boolean>, reads: List<Read?>): Long =
+        before.indices.maxOfOrNull { i ->
+            val read = reads[i]
+            when {
+                read != null -> if (read.done) 0L else read.next
+                // One left waiting counts where it stands; one asked that failed does not.
+                asked[i] || before[i].done -> 0L
+                else -> rank(before[i])
+            }
+        } ?: 0L
+
+    /**
+     * Whether [lane]'s answer alone holds the page back: it found no video, it is the one read back
+     * the least, and another search has videos past it in hand. A chat with a run of PDFs and
+     * subtitles newer than its videos, which the document search meets first.
+     * [ChatRepository.mediaPage] then reads that search on before it settles.
+     */
+    fun holdsBack(before: List<Lane>, asked: List<Boolean>, reads: List<Read?>, lane: Int): Boolean {
+        val read = reads[lane] ?: return false
+        if (read.done || read.items.isNotEmpty() || read.next < line(before, asked, reads)) return false
+        return reads.indices.any { i -> i != lane && reads[i]?.items.orEmpty().any { it.messageId < read.next } }
     }
 
     /**

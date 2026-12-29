@@ -235,17 +235,25 @@ class ChatRepository(private val td: TdlClient) {
             // when every search asked for failed is it the chat that failed, and that is thrown.
             val asked = attempts.filterNotNull()
             if (asked.isNotEmpty() && asked.all { it.isFailure }) throw asked.first().exceptionOrNull()!!
-            val results = attempts.map { it?.getOrNull() }
-            val documentResult = results[1]
+            val results = attempts.map { it?.getOrNull() }.toMutableList()
+            fun reads() = results.map { result -> result?.let { PageHorizon.Read(it.items, it.next, it.done) } }
+            // PDFs, subtitles and other files newer than the videos hold them back ([PageHorizon]):
+            // the document search is read on, a few times at most, with the videos kept in hand. Any
+            // failure, a FLOOD_WAIT among them, ends it and the page settles on what it has.
+            var readOn = 0
+            while (readOn < MORE_DOCUMENT_READS && PageHorizon.holdsBack(lanes, ask, reads(), DOCUMENT_LANE)) {
+                val before = results[DOCUMENT_LANE] ?: break
+                val more = attempt { search(chatId, before.next, SearchMessagesFilterDocument(), query, chatProtected, MORE_DOCUMENTS, topicId) }
+                    .getOrNull() ?: break
+                results[DOCUMENT_LANE] = before + more
+                readOn++
+            }
+            val documentResult = results[DOCUMENT_LANE]
 
             val photoAttempt = photos.await()
             if (asked.isEmpty() && photoAttempt?.isFailure == true) throw photoAttempt.exceptionOrNull()!!
             val photoResult = photoAttempt?.getOrNull()
-            val settled = PageHorizon.settle(
-                lanes,
-                ask,
-                results.map { result -> result?.let { PageHorizon.Read(it.items, it.next, it.done) } },
-            )
+            val settled = PageHorizon.settle(lanes, ask, reads())
             val found = settled.items
             // One read of an album's neighbourhood, a few a page, never per item: a search reads its
             // hits' albums, a listing only those of videos that would show as nothing (Q6: a
@@ -1035,7 +1043,12 @@ class ChatRepository(private val td: TdlClient) {
         val archives: List<ArchiveFile> = emptyList(),
         /** The photos of albums among the hits (a search with the photo filter), for [AlbumPosts.enrich]. */
         val photos: List<AlbumPhoto> = emptyList(),
-    )
+    ) {
+        /** This answer with [older], the same search's next page, on its end. */
+        operator fun plus(older: SearchResult) = SearchResult(
+            items + older.items, older.next, older.done, selfDestructing + older.selfDestructing, archives + older.archives,
+        )
+    }
 
     private suspend fun search(
         chatId: Long,
@@ -1079,6 +1092,11 @@ class ChatRepository(private val td: TdlClient) {
         private const val HEAD_PRIORITY = Priorities.ARCHIVE_HEAD
         private const val HEAD_TIMEOUT_MS = 10_000L
         const val PAGE_SIZE = 40
+
+        /** [mediaPage]'s document search among its three, and how far one page reads it on: requests, and messages each. */
+        private const val DOCUMENT_LANE = 1
+        const val MORE_DOCUMENT_READS = 5
+        const val MORE_DOCUMENTS = 100
 
         /**
          * The two searches of [folderWindow], side by side: over no one chat list, which is every chat,
