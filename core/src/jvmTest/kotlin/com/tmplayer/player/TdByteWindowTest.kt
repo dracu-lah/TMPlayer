@@ -304,6 +304,67 @@ class TdByteWindowTest {
         window.close()
     }
 
+    /** A play from byte 0 of a 200 MB file whose head has been read, as before any seek. */
+    private fun playing(id: Int, name: String): Pair<FakeWindowCalls, TdByteWindow> = runBlocking {
+        val total = 200L * MB
+        val disk = File(dir, name).apply { RandomAccessFile(this, "rw").use { it.setLength(total) } }
+        val calls = FakeWindowCalls(diskFile = disk, fileSize = total)
+        calls.seedOnDisk(0L, MB)
+        calls.activePrefix = MB
+        calls.active = true
+        val window = TdByteWindow(calls, Any())
+        window.watch(id)
+        window.lookUp()
+        val buf = ByteArray(8192)
+        window.read(0L, buf, 0, buf.size)
+        calls to window
+    }
+
+    private fun TdByteWindow.readAt(position: Long) = runBlocking {
+        val _ = awaitBytesAt(position)
+        val buf = ByteArray(8192)
+        val _ = read(position, buf, 0, buf.size)
+    }
+
+    @Test
+    fun `a seek to the middle is one ask with no limit`() {
+        val (calls, window) = playing(62, "middle.mkv")
+        window.readAt(100 * MB)
+        assertEquals(listOf(DownloadReq(62, 100 * MB, 0L)), calls.downloads.toList())
+        window.close()
+    }
+
+    @Test
+    fun `an open at a resume place is one ask with no limit`() = runBlocking {
+        val (calls, window) = playing(63, "resume.mp4")
+        window.requestUnlessOnDisk(100 * MB)
+        window.readAt(100 * MB)
+        assertEquals(listOf(DownloadReq(63, 100 * MB, 0L)), calls.downloads.toList())
+        window.close()
+    }
+
+    @Test
+    fun `an index known before the last 8 MB is still a probe`() {
+        val (calls, window) = playing(64, "moov.mp4")
+        LowStorageStreams.knowIndex(64, 180 * MB, 200 * MB)
+        window.readAt(180 * MB)
+        assertTrue(calls.downloads[0].limit > 0L)
+        window.close()
+        LowStorageStreams.forgetIndex(64)
+    }
+
+    @Test
+    fun `a file read in two places turns to probes and stops moving the download`() {
+        val (calls, window) = playing(65, "apart.avi")
+        window.readAt(100 * MB)
+        window.readAt(MB + 4096)
+        val before = calls.downloads.size
+        window.readAt(130 * MB)
+        val after = calls.downloads.drop(before)
+        assertTrue("$after", after.first().offset == 130 * MB && after.first().limit > 0L)
+        window.close()
+    }
+
     @Test
     fun `a file update with growing prefix notes the stream pulse and a same size one does not`() = runBlocking {
         val totalSize = 16L * 1024 * 1024
@@ -726,5 +787,9 @@ class TdByteWindowTest {
             window.close()
             LowStorageStreams.revoke(78)
         }
+    }
+
+    private companion object {
+        const val MB = 1024L * 1024
     }
 }

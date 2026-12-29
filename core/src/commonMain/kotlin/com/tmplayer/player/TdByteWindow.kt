@@ -429,6 +429,20 @@ class TdByteWindow internal constructor(
         @Volatile
         var fromStart = false
 
+        /** The place the last move left, and [clockNs] then. */
+        @Volatile
+        var leftAt = -1L
+
+        @Volatile
+        var leftNs = 0L
+
+        /**
+         * True once the reader went back to a place it had just moved from: a file whose sound and
+         * picture lie far apart, read in two places. Far reads are probes for the rest of the play.
+         */
+        @Volatile
+        var twoPlaces = false
+
         /** For the log: when the stream last moved, 0 once its first bytes were read. */
         @Volatile
         var movedNs = 0L
@@ -687,7 +701,7 @@ class TdByteWindow internal constructor(
             followSide(target, run)
             return run
         }
-        if (isFar(target)) probeAt(s, target)?.let { return it }
+        if (isFar(target) && probes(s, target)) probeAt(s, target)?.let { return it }
 
         val deadline = clockNs() + stallTimeoutMs * 1_000_000
         var nudgeAt = clockNs() + NUDGE_AFTER_MS * 1_000_000
@@ -852,6 +866,8 @@ class TdByteWindow internal constructor(
      */
     private fun holdsForNothing(s: FileSession, offset: Long): Boolean {
         if (!s.downloading || OfflineDownloads.isDownloading(s.fileId)) return false
+        // Two places read in turn would cancel each other for ever.
+        if (playhead?.twoPlaces == true) return false
         // The same place asked again, as a wait loop does before TDLib's window catches up.
         if (s.askedAt >= 0 && kotlin.math.abs(offset - s.askedAt) <= DownloadWindow.FORWARD_SLACK_BYTES) return false
         return s.calls.speedLimited || clockNs() - s.quietSinceNs >= QUIET_BEFORE_CANCEL_MS * 1_000_000
@@ -931,7 +947,9 @@ class TdByteWindow internal constructor(
             followSide(offset, run)
             return
         }
-        if (isFar(offset)) return
+        learnIndex(s, offset)
+        // A probe waits for the read ([awaitBytesAt]); a seek is asked for at once.
+        if (isFar(offset) && probes(s, offset)) return
         markSeek(offset)
         jumpTo(offset)
     }
@@ -972,7 +990,7 @@ class TdByteWindow internal constructor(
         val ph = playhead ?: return
         if (inProbe(ph, target)) return
         val end = minOf(s.size, target + run)
-        if (isFar(target) && target > ph.mainAt) {
+        if (isFar(target) && target > ph.mainAt && probes(s, target)) {
             ph.probe = Window(target, end)
             return
         }
@@ -995,15 +1013,33 @@ class TdByteWindow internal constructor(
         return kotlin.math.abs(target - at) > DownloadWindow.FORWARD_SLACK_BYTES
     }
 
+    /**
+     * Whether a far read at [target] is fetched as a probe, the download coming back after it: the
+     * container's index, or one of two places read in turn. Anything else is a seek, asked once for
+     * the rest of the file, where a probe cost a round trip at a quarter of the request budget.
+     * Low storage mode probes whatever [isFar] let through, which is the index alone.
+     */
+    private fun probes(s: FileSession, target: Long): Boolean {
+        if (lowStorage) return true
+        val ph = playhead ?: return false
+        if (!ph.twoPlaces && ph.leftAt >= 0 && clockNs() - ph.leftNs < BACK_AGAIN_MS * 1_000_000 &&
+            kotlin.math.abs(target - ph.leftAt) <= DownloadWindow.FORWARD_SLACK_BYTES
+        ) {
+            Logger.i(TAG, "File ${s.fileId}: read in two places; far reads are probes from now on")
+            ph.twoPlaces = true
+        }
+        return ph.twoPlaces || LowStorageStreams.nearTheEnd(s.fileId, target, s.size)
+    }
+
     private suspend fun learnIndex(s: FileSession, target: Long) {
-        if (!lowStorage || indexLooked || s.size <= 0 || target < StreamWarmup.HEAD_BYTES) return
+        if (indexLooked || s.size <= 0 || target < StreamWarmup.HEAD_BYTES) return
         if (s.size - target > LowStorageWindow.MAX_INDEX_BYTES || LowStorageStreams.knowsIndex(fileId)) return
         indexLooked = true
         val head = readHeadBytes(s, StreamWarmup.HEAD_BYTES.toInt()) ?: return
         val index = StreamIndex.locate(head, s.size) ?: return
         if (index.start > target) return
         LowStorageStreams.knowIndex(fileId, index.start, s.size)
-        Logger.i(TAG, "Low storage: file $fileId has its index at ${index.start}, ${(s.size - index.start) / 1024} KB to the end")
+        Logger.i(TAG, "File $fileId has its index at ${index.start}, ${(s.size - index.start) / 1024} KB to the end")
     }
 
     private suspend fun readHeadBytes(s: FileSession, maxLen: Int): ByteArray? {
@@ -1050,6 +1086,10 @@ class TdByteWindow internal constructor(
         val _ = ph.claimProbePutBack()
         // A wait loop marks the same place again until TDLib's window catches up: one move.
         if (ph.mainAt != target) {
+            if (ph.mainAt >= 0 && kotlin.math.abs(target - ph.mainAt) > DownloadWindow.FORWARD_SLACK_BYTES) {
+                ph.leftAt = ph.mainAt
+                ph.leftNs = clockNs()
+            }
             ph.movedNs = System.nanoTime()
             ph.asks = 0
             ph.cancels = 0
@@ -1318,6 +1358,9 @@ class TdByteWindow internal constructor(
 
         /** A download that brought nothing this long is dropped, not only re-aimed, at a seek. */
         private const val QUIET_BEFORE_CANCEL_MS = 500L
+
+        /** A return this soon to the place a move left means two places are read in turn. */
+        private const val BACK_AGAIN_MS = 10_000L
 
         private const val PROMOTE_MARGIN_BYTES = 128L * 1024
         private const val PROBE_READY_BYTES = 64L * 1024
