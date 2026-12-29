@@ -582,10 +582,29 @@ class GlobalSearchViewModel(
         val videos = known() + alsoKnown
         val start = TimeSource.Monotonic.markNow()
         val found = GlobalSearch.localVideos(videos, query, allowed, ::onlineNames)
-        val older = quietly { kept(query, everyChat, videos.mapTo(HashSet()) { it.id }) }
-            .orEmpty().filter { KidsLock.allows(allowed, it.chatId) }
+        val older = screenKept(
+            quietly { kept(query, everyChat, videos.mapTo(HashSet()) { it.id }) }
+                .orEmpty().filter { KidsLock.allows(allowed, it.chatId) },
+        )
         PerfLog.note("search local ${videos.size} videos and ${older.size} kept, ${start.elapsedNow().inWholeMilliseconds} ms")
         return found + older
+    }
+
+    /**
+     * The kept index knows nothing of a video's chat, so under a chat type, without the archive or
+     * inside a folder only those of a chat on the loaded list ([chatList]) that fits are listed.
+     */
+    private fun screenKept(found: List<MediaItem>): List<MediaItem> {
+        if (found.isEmpty()) return found
+        val filters = serving(_state.value.filters)
+        val folder = folderId?.let { folderChats().toHashSet() }
+        val inFolder = if (folder == null) found else found.filter { it.chatId in folder }
+        if (filters.chatType == SearchChatType.All && filters.includeArchived) return inFolder
+        val chats = chatList.associateBy { it.id }
+        return inFolder.filter { item ->
+            val chat = chats[item.chatId] ?: return@filter false
+            (filters.includeArchived || !chat.isArchived) && filters.chatType.takes(chat.kind)
+        }
     }
 
     /** The kept file is read at the first letter typed, so it costs a start nothing. */
@@ -642,6 +661,22 @@ class GlobalSearchViewModel(
                 null
             }
             else -> item
+        }
+    }
+
+    /**
+     * The videos of a card held for its menu, looked up: one past the first [RESOLVE_MAX] of the
+     * list has no file yet, and its menu could neither draw nor save it.
+     */
+    fun resolveCard(group: ResultGroup) {
+        val stubs = group.copies.filter { it.isStub }.take(RESOLVE_MAX)
+        if (stubs.isEmpty()) return
+        viewModelScope.launch {
+            var silent = 0
+            for (stub in stubs) {
+                if (resolve(stub)?.isStub != true) continue
+                if (++silent == RESOLVE_GIVE_UP) return@launch
+            }
         }
     }
 

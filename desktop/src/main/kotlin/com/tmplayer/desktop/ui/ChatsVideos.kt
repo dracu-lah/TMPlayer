@@ -115,7 +115,7 @@ internal fun desktopChatsVideoRows(
         onFilters = { state.searchEverywhere(query) },
         button = { label, onClick -> TextButton(onClick = onClick) { Text(label) } },
     ) { group, modifier ->
-        WithVideoMenu(state, group, briefs, watch.finished, onDetails = { open(group) }) {
+        WithVideoMenu(state, group, briefs, watch.finished, onHeld = search::resolveCard, onDetails = { open(group) }) {
             SearchResultCard(
                 group = group,
                 chats = briefs,

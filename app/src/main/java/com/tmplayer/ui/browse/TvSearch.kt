@@ -1472,7 +1472,7 @@ internal fun TvSearchPage(
                 }
             }
         },
-        onHoldGroup = { held = it },
+        onHoldGroup = { held = it; search.resolveCard(it) },
         onFilters = search::setFilters,
         onSort = search::setSort,
         onLoadMore = search::loadMore,
@@ -1500,7 +1500,9 @@ internal fun TvSearchPage(
         onCloseWhereToWatch = search::closeWhereToWatch,
         onRetryTitles = search::retryTitles,
     )
-    held?.let { group ->
+    held?.let { picked ->
+        // As the list has it now: a video looked up since the hold has its file.
+        val group = state.shown.firstOrNull { it.key == picked.key } ?: picked
         ResultMenu(
             group = group,
             watch = watch,

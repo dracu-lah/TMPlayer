@@ -6,6 +6,8 @@ import com.tmplayer.data.AddedChoice
 import com.tmplayer.data.AllChatsCursor
 import com.tmplayer.data.AllChatsPage
 import com.tmplayer.data.ChatGate
+import com.tmplayer.data.ChatKind
+import com.tmplayer.data.ChatSummary
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.MessageLookup
 import com.tmplayer.data.SearchChatType
@@ -131,6 +133,54 @@ class GlobalSearchViewModelTest {
         model.type("harbour")
         advanceUntilIdle()
         assertEquals(1, model.state.value.groups.flatMap { it.copies }.single { it.messageId == 1L }.fileId)
+    }
+
+    private fun chat(id: Long, kind: ChatKind, archived: Boolean = false) =
+        ChatSummary(id = id, title = "chat $id", miniThumbnail = null, photoFileId = 0, kind = kind, isArchived = archived)
+
+    @Test
+    fun `kept videos keep to the archive switch and the chat type`() = runTest(dispatcher) {
+        val model = GlobalSearchViewModel(
+            VideoSearchSource { _, _, _ -> throw VideoSearchSource.Offline() },
+            known = { emptyList() },
+            work = dispatcher,
+            settleMs = 100,
+            kept = { _, _, _ -> (1L..4L).map { stub(it, "Harbour.$it.mkv", chat = it) } },
+        ).also { opened += it }
+        model.chatList = listOf(chat(1, ChatKind.Channel), chat(2, ChatKind.Channel, archived = true), chat(3, ChatKind.Group))
+        fun listed() = model.state.value.groups.flatMap { it.copies }.map { it.messageId }.sorted()
+        model.type("harbour")
+        advanceUntilIdle()
+        assertEquals(listOf(1L, 2L, 3L, 4L), listed())
+        // Chat 4 is not on the loaded list, so it is not known to fit.
+        model.setFilters(SearchFilters(includeArchived = false))
+        advanceUntilIdle()
+        assertEquals(listOf(1L, 3L), listed())
+        model.setFilters(SearchFilters(chatType = SearchChatType.Channels))
+        advanceUntilIdle()
+        assertEquals(listOf(1L, 2L), listed())
+    }
+
+    @Test
+    fun `a kept card past the first ones is looked up when it is held`() = runTest(dispatcher) {
+        val source = object : VideoSearchSource {
+            override suspend fun page(query: String, cursor: AllChatsCursor, filters: SearchFilters) = throw VideoSearchSource.Offline()
+
+            override suspend fun lookup(item: MediaItem) = MessageLookup.Found(video(item.messageId, item.fileName, item.chatId))
+        }
+        val model = GlobalSearchViewModel(
+            source,
+            known = { emptyList() },
+            work = dispatcher,
+            settleMs = 100,
+            kept = { _, _, _ -> (1L..40L).map { stub(it, "Harbour.Number.$it.mkv") } },
+        ).also { opened += it }
+        model.type("harbour")
+        advanceUntilIdle()
+        val late = model.state.value.groups.first { g -> g.copies.all { it.fileId == 0 } }
+        model.resolveCard(late)
+        advanceUntilIdle()
+        assertTrue(model.state.value.groups.single { it.key == late.key }.copies.all { it.fileId != 0 })
     }
 
     @Test

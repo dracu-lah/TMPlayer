@@ -13,7 +13,6 @@ import com.tmplayer.App
 import com.tmplayer.data.Accounts
 import com.tmplayer.data.HistoryEdits
 import com.tmplayer.data.MediaItem
-import com.tmplayer.data.MediaText
 import com.tmplayer.data.MessageLookup
 import com.tmplayer.data.SplitPieces
 import com.tmplayer.data.Td
@@ -68,16 +67,13 @@ private const val LOOKUPS_AT_ONCE = 3
 private const val SEARCH_TIMEOUT_MS = 6_000L
 
 /** A saved record's item has no message date and no thumbnail. */
-private val MediaItem.fromRecord: Boolean get() = date == 0 && thumbnailFileId == 0
+private val MediaItem.fromRecord: Boolean get() = (date == 0 && thumbnailFileId == 0) || unread
+
+/** Known only from search's kept index: its message has not been read, so it has no file. */
+private val MediaItem.unread: Boolean get() = fileId == 0 && !onDevice
 
 private fun MediaItem.needsLookup(): Boolean =
     fromRecord || (pieces.isEmpty() && SplitPieces.worthLookingUp(fileName, handed = pieces))
-
-/** A piece of a cut video that is no video by itself ([SplitPieces.worthLookingUp]). */
-private fun neverPlaysAlone(fileName: String): Boolean {
-    val piece = SplitPieces.pieceOf(fileName) ?: return false
-    return piece.certain || fileName.trim().substringAfterLast('.', "").lowercase() !in MediaText.VIDEO_EXTENSIONS
-}
 
 /**
  * One ticked video looked up: null [pick] for a deleted one, [answered] false once Telegram did
@@ -105,7 +101,7 @@ private suspend fun lookAt(
         val found = if (answered) runCatchingCancellable { pieces(item) }.getOrNull() else null
         if (found == null) {
             answered = false
-            partOnly = neverPlaysAlone(item.fileName)
+            partOnly = SplitPieces.neverPlaysAlone(item.fileName)
         } else {
             SplitPieces.join(found).firstOrNull { joined -> joined.pieces.any { it.id == item.id } }?.let { item = it }
         }
@@ -180,6 +176,7 @@ internal suspend fun downloadPicks(
     val savable = fresh.filter { it.item.canBeSaved }
     val said = when {
         savable.isNotEmpty() -> queue(savable)
+        fresh.isNotEmpty() && fresh.all { it.item.unread } -> L.accountsResetOffline
         fresh.isNotEmpty() -> L.detailProtected
         cut > 0 -> null
         chosen.size == 1 -> L.searchNoLongerThere
@@ -211,7 +208,8 @@ internal fun VideoPickBar(
     SelectionBar(
         count = chosen.size,
         // A chat that restricts saving may be watched but not kept: nothing to download there.
-        onDownload = if (chosen.none { it.item.canBeSaved }) null else ({
+        // One not read yet is looked up first ([freshPicks]).
+        onDownload = if (chosen.none { it.item.canBeSaved || it.item.unread }) null else ({
             picks.clear()
             App.backgroundScope.launch {
                 // The bar leaves with the ticks, so its own scope could not say anything.

@@ -318,7 +318,9 @@ internal fun PhoneBrowse(
         onOpenSearch = openSearch,
         onCloseSearch = { searchOpen = false; search.setFolder(null) },
         searchScreen = { field ->
-            resultMenu?.let { group ->
+            resultMenu?.let { held ->
+                // As the list has it now: a video looked up since the hold has its file.
+                val group = searchState.shown.firstOrNull { it.key == held.key } ?: held
                 ResultMenu(
                     group = group,
                     watch = watch,
@@ -331,7 +333,7 @@ internal fun PhoneBrowse(
                 )
             }
             PhoneSearchScreen(
-                onResultMenu = { resultMenu = it },
+                onResultMenu = { resultMenu = it; search.resolveCard(it) },
                 state = searchState,
                 text = searchText,
                 onText = { searchText = it },
