@@ -61,6 +61,7 @@ object TvChannelsPublisher {
 
 object WatchNextPublisher {
     suspend fun clearAll(context: Context) = Unit
+    suspend fun screen(context: Context, allowed: Set<Long>?) = Unit
     suspend fun fillMissingArt(context: Context) = Unit
 
     /** No "Play next" row exists to launch the app with a video. */
