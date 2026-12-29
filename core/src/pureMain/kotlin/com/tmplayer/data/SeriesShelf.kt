@@ -162,7 +162,11 @@ object SeriesShelf {
         return when {
             renamed != null -> MediaName.parse(renamed)
             trustCaption -> item.parsedName
-            else -> item.parsedNameAlone
+            // A season's word stands under every post of its season, and is still true of each.
+            else -> item.parsedNameAlone.let { alone ->
+                item.caption.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }
+                    ?.let { MediaName.withSeasonAlone(alone, it) } ?: alone
+            }
         }
     }
 

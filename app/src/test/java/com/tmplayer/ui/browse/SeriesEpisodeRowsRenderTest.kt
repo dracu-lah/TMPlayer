@@ -388,7 +388,7 @@ class SeriesEpisodeRowsRenderTest {
         }
         val labels = stops.map { stop -> Regex("S18 E\\d+[ab]?").find(stop)?.value }
         assertEquals("every episode in turn, never stuck: $labels", 31, labels.distinct().size)
-        assertEquals("S18 E1", labels.first())
+        assertEquals("first stop ${stops.take(3)}", "S18 E1", labels.first())
         assertEquals("S18 E30", labels.last())
         assertTrue("the halves are told apart", labels.containsAll(listOf("S18 E6a", "S18 E6b")))
         stops.forEach { stop ->
