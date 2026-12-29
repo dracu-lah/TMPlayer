@@ -86,10 +86,12 @@ class DownloadService : Service() {
      * Kept out of [running] on purpose: neither a long copy nor a viewer watching the one video
      * they also asked to keep may hold up the next download. Guarded by [lock] too.
      */
-    private val moves = LinkedHashMap<Int, Job>()
+    private val moves = LinkedHashMap<MoveKey, Move>()
 
     /** The video this service is moving right now, which only Cancel stops. Guarded by [lock]. */
-    private var movingId: Int? = null
+    private var moving: DownloadRequest? = null
+
+    private class Move(val request: DownloadRequest, val job: Job)
 
     /**
      * The profile each request was asked under (HX88, review LOW 2), taken when it is queued, not
@@ -247,7 +249,7 @@ class DownloadService : Service() {
 
     internal fun stopForSwitch() {
         val jobs = synchronized(lock) {
-            val all = running.values.toList() + moves.values.toList()
+            val all = running.values.toList() + moves.values.map { it.job }
             running.clear()
             moves.clear()
             waiting.clear()
@@ -613,9 +615,9 @@ class DownloadService : Service() {
     private fun stopMoving() {
         val fetches = ArrayList<Job>()
         val stopped = synchronized(lock) {
-            val ids = running.keys.toList() + waiting.toList() + moves.keys.toList()
+            val ids = running.keys.toList() + waiting.toList() + moves.values.map { it.request.fileId }
             fetches += running.values
-            fetches += moves.values
+            fetches += moves.values.map { it.job }
             running.clear()
             waiting.clear()
             moves.clear()
@@ -695,11 +697,14 @@ class DownloadService : Service() {
                 waiting.remove(id)
                 // The one being copied is stopped and left to clean up; a service made anew
                 // during the copy reaches it too.
-                if (asked != null && cancelMove(asked)) moves.remove(id) else dropMove(id)
+                if (asked != null) {
+                    if (cancelMove(asked)) moves.values.removeAll { it.request.sameVideo(asked) } else dropMove(asked)
+                }
+                // Under the lock: a row being given a new number meanwhile is not left behind.
+                OfflineDownloads.forget(id)
                 running.remove(id)
             }
             job?.cancel()
-            OfflineDownloads.forget(id)
             OfflineDownloads.stopFetch(id)
             notifier().cancel(id.notificationId())
         }
@@ -728,7 +733,7 @@ class DownloadService : Service() {
                 waiting.remove(id)
                 // A move waiting on the player or its turn is let go as well: Resume finds the file
                 // whole and goes straight back to waiting, so nothing is lost by stopping.
-                dropMove(id)
+                OfflineDownloads.active.value[id]?.request?.let(::dropMove)
                 running.remove(id)
             }
             job?.cancel()
@@ -859,7 +864,7 @@ class DownloadService : Service() {
                 running[id] = job
                 // Registered before the job can finish, so a fetch that fails immediately still
                 // finds its own entry to clear and still pumps whatever is behind it.
-                job.invokeOnCompletion { done(id) }
+                job.invokeOnCompletion { done(id, job) }
                 id
             }
             if (stale != 0) {
@@ -877,8 +882,9 @@ class DownloadService : Service() {
     }
 
     /** One fetch has ended, whatever the reason. The next one starts and the shade is redrawn. */
-    private fun done(fileId: Int) {
-        synchronized(lock) { running.remove(fileId) }
+    private fun done(fileId: Int, job: Job) {
+        // Its own entry only: a row given this number meanwhile has its own job.
+        synchronized(lock) { if (running[fileId] === job) running.remove(fileId) }
         lastByte.remove(fileId)
         // Drawn before the queue is pumped, not after. Pumping is what discovers there is nothing
         // left and takes the notification down, and anything drawn after that would be putting it
@@ -893,7 +899,7 @@ class DownloadService : Service() {
         val stamp = kotlinx.coroutines.currentCoroutineContext()[AccountOwner]?.stamp ?: Accounts.stamp
         activeMove?.takeIf { it.isOf(request, stamp) }?.let { move ->
             if (!move.cancelled) {
-                withContext(NonCancellable) { finishOrHold(request) }
+                withContext(NonCancellable) { finishOrHold(request, provenIn = null) }
                 return@coroutineScope
             }
             moveTurn.withLock {}
@@ -914,10 +920,11 @@ class DownloadService : Service() {
             return@coroutineScope
         }
         // Only for a file proven to be this video: a stored id can name a whole thumbnail now.
+        val wholeIn = FileIdScope.generation
         if (Td.localFileAvailability(request.fileId) == LocalFileAvailability.Complete &&
             Td.mayFetchAs(request.chatId, request.messageId, request.fileId, request.sizeBytes)
         ) {
-            finishOrHold(request)
+            finishOrHold(request, wholeIn)
             return@coroutineScope
         }
 
@@ -926,7 +933,7 @@ class DownloadService : Service() {
         val into = AndroidStorage.profileDownloadsDir(applicationContext, stamp.folder)
         suspend fun orphan() = DownloadFinisher.orphan(SettingsStore(applicationContext), into, request)
         if (orphan() != null && moveTurn.withLock { orphan() != null }) {
-            finishOrHold(request)
+            finishOrHold(request, provenIn = null)
             return@coroutineScope
         }
 
@@ -1058,6 +1065,7 @@ class DownloadService : Service() {
             if (live.generation != checkedIn) {
                 checkedIn = live.generation
                 anothers = true
+                // Cancellable: a Pause or Cancel while Telegram does not answer ends it here.
                 if (resourceAndRequeue(request) == Resource.Moved) {
                     ticker.cancel()
                     return@coroutineScope
@@ -1134,8 +1142,10 @@ class DownloadService : Service() {
         // are the lines that decide what the row says and whether the video is listed as
         // downloaded. A pause arriving in the same instant the last byte did would otherwise leave
         // a complete file on the disk with nothing anywhere claiming it.
+        var provenIn = 0L
         val finished = withContext(NonCancellable) {
             // Asked again: a client made anew under the request numbers its files afresh.
+            provenIn = FileIdScope.generation
             val complete = Td.localFileAvailability(request.fileId) == LocalFileAvailability.Complete &&
                 Td.mayFetchAs(request.chatId, request.messageId, request.fileId, request.sizeBytes)
             val landed = Td.localDownloadedBytes(request.fileId)
@@ -1145,7 +1155,7 @@ class DownloadService : Service() {
                 // ago has already taken it away, and a pause has already given it a state; putting
                 // a failure over either would resurrect a row the viewer dismissed or contradict
                 // the button they just pressed.
-                val row = OfflineDownloads.active.value[request.fileId]
+                val row = OfflineDownloads.rowOf(request)
                 if (row != null && row.stage == OfflineDownloads.Stage.Running) {
                     // A download that stopped because the connection did is not a failure the
                     // viewer has to do anything about, whichever noticed first: the request coming
@@ -1178,7 +1188,7 @@ class DownloadService : Service() {
         // Only a finished file goes into Downloads. Half a video is not something to offer
         // somebody on a train as though it were there. Uncancellable for the same reason as the
         // block above: a finished file with no move under way is a file nothing claims.
-        if (finished) withContext(NonCancellable) { finishOrHold(request) }
+        if (finished) withContext(NonCancellable) { finishOrHold(request, provenIn) }
     }
 
     /**
@@ -1188,9 +1198,9 @@ class DownloadService : Service() {
      * The move is its own job, in [moves], so the next video starts downloading while this one is
      * copied or still being watched. The row says so meanwhile, and the service stays up for it.
      */
-    private suspend fun finishOrHold(request: DownloadRequest) {
+    private suspend fun finishOrHold(request: DownloadRequest, provenIn: Long?) {
         val id = request.fileId
-        ownRows { OfflineDownloads.moving(id, heldByPlayer = WatchCache.isPlaying(id)) }
+        ownRows { OfflineDownloads.moving(id, heldByPlayer = WatchCache.isPlaying(id), of = request) }
         // The fetch's own profile and rows, not those of whatever is open when the turn comes.
         val context = kotlinx.coroutines.currentCoroutineContext()
         val rows = context[OfflineDownloads.Rows]
@@ -1200,14 +1210,15 @@ class DownloadService : Service() {
         if (!scope.isActive) {
             if (!WatchCache.isPlaying(id)) {
                 moveTurn.withLock {
-                    val _ = claimMove(owner?.stamp ?: Accounts.stamp, request)?.let { moveNow(request, it) }
+                    val _ = claimMove(owner?.stamp ?: Accounts.stamp, request)?.let { moveNow(request, it, provenIn) }
                 }
             }
             return
         }
         synchronized(lock) {
-            if (moves.containsKey(id)) return
-            moves[id] = scope.launch(work) {
+            val key = MoveKey.of((owner?.stamp ?: stampOf(id)).folder, request)
+            if (moves.containsKey(key)) return
+            val job = scope.launch(work, start = CoroutineStart.LAZY) {
                 val self = coroutineContext[Job]
                 try {
                     var taken = false
@@ -1222,45 +1233,48 @@ class DownloadService : Service() {
                             // A switch or a sign out since: the file id is another database's now.
                             OfflineDownloads.ifRows(rows?.generation) {
                                 synchronized(lock) {
-                                    if (moves[id] === self) {
-                                        movingId = id
+                                    if (moves[key]?.job === self) {
+                                        moving = request
                                         move = claimMove(owner?.stamp ?: stampOf(id), request)
                                     }
                                 }
                             }
                             val claimed = move ?: return@withLock
                             try {
-                                withContext(NonCancellable) { moveNow(request, claimed) }
+                                withContext(NonCancellable) { moveNow(request, claimed, provenIn) }
                             } finally {
-                                synchronized(lock) { movingId = null }
+                                synchronized(lock) { moving = null }
                             }
                         }
                     }
                 } finally {
-                    synchronized(lock) { if (moves[id] === self) moves.remove(id) }
+                    synchronized(lock) { if (moves[key]?.job === self) moves.remove(key) }
                     refresh()
                     pump()
                 }
             }
+            moves[key] = Move(request, job)
+            job.start()
         }
         refresh()
     }
 
     /**
-     * Lets go of [id]'s move while it only waits. The one under way goes on (only Cancel stops it,
+     * Lets go of [request]'s move while it only waits. The one under way goes on (only Cancel stops it,
      * [cancelMove]), so it stays counted. Call under [lock].
      */
-    private fun dropMove(id: Int) {
-        if (id != movingId) moves.remove(id)?.cancel()
+    private fun dropMove(request: DownloadRequest) {
+        if (moving?.sameVideo(request) == true) return
+        moves.entries.removeAll { (_, move) -> move.request.sameVideo(request).also { if (it) move.job.cancel() } }
     }
 
     /** The size of what is being moved or about to be, or null when no move is. */
     private fun bytesToMove(): Long? {
-        val ids = synchronized(lock) {
-            moves.keys.filterNot(WatchCache::isPlaying) + listOfNotNull(movingId)
-        }.distinct()
-        if (ids.isEmpty()) return null
-        return ids.sumOf { OfflineDownloads.active.value[it]?.totalBytes ?: 0L }
+        val requests = synchronized(lock) {
+            moves.values.map { it.request }.filterNot { WatchCache.isPlaying(it.fileId) } + listOfNotNull(moving)
+        }.distinctBy { it.chatId to it.messageId }
+        if (requests.isEmpty()) return null
+        return requests.sumOf { it.sizeBytes }
     }
 
     /**
@@ -1286,21 +1300,18 @@ class DownloadService : Service() {
      * The move this turn of [moveTurn] is for, as a job Cancel can stop ([cancelMove]). Nothing
      * else stops it: a switch or the service going leaves it to finish.
      */
-    private suspend fun moveNow(request: DownloadRequest, move: ActiveMove) {
+    private suspend fun moveNow(request: DownloadRequest, move: ActiveMove, provenIn: Long?) {
         try {
             // Moved meanwhile, by a service before this one: nothing to move, and not "missing".
             if (LocalDownloads.videoFor(SettingsStore(applicationContext), request.chatId, request.messageId) != null) {
-                ownRows {
-                    synchronized(lock) { requests.remove(request.fileId) }
-                    OfflineDownloads.forget(request.fileId)
-                }
+                ownRows { forgetOwnRow(request) }
                 persistNow()
                 return
             }
             coroutineScope {
                 val copy = launch(start = CoroutineStart.LAZY) {
                     beforeMove(request.fileId)
-                    finishNow(request, move)
+                    finishNow(request, move, provenIn)
                 }
                 move.copy = copy
                 if (move.cancelled) copy.cancel()
@@ -1357,7 +1368,7 @@ class DownloadService : Service() {
     }
 
     /** The move itself, through [DownloadFinisher], and what the row and the shade say after. */
-    private suspend fun finishNow(request: DownloadRequest, move: ActiveMove) {
+    private suspend fun finishNow(request: DownloadRequest, move: ActiveMove, provenIn: Long?) {
         val id = request.fileId
         val settings = SettingsStore(applicationContext)
         // Where its owner keeps downloads, taken now: another profile can be open by the end.
@@ -1380,20 +1391,14 @@ class DownloadService : Service() {
                 // Kept for [removeErased], and only while the id still names this move's video.
                 Td.localFilePath(file)?.also { if (move.isOf(file, Accounts.stamp)) move.source = it }
             },
-        ).finish(request, onProgress = { _, _ -> refresh() })
+        ).finish(request, onProgress = { _, _ -> refresh() }, provenIn = provenIn)
         withContext(NonCancellable) {
             // Cancelled: the row is gone and nothing is said. Another profile's rows: theirs under
             // the same file id are not this move's to drop or speak for.
             if (move.cancelled || OfflineDownloads.ifRows(rows) { true } == null) return@withContext
             when (outcome) {
                 is DownloadFinisher.Outcome.Moved, is DownloadFinisher.Outcome.MovedToTree -> {
-                    ownRows {
-                        synchronized(lock) {
-                            requests.remove(id)
-                            stamps.forget(id)
-                        }
-                        OfflineDownloads.forget(id)
-                    }
+                    ownRows { forgetOwnRow(request) }
                     lines.remove(id)
                     val _ = runCatching { notifier().cancel(id.notificationId()) }
                     // A new notification, not the progress one updated: it pops even for a viewer
@@ -1403,7 +1408,7 @@ class DownloadService : Service() {
                 is DownloadFinisher.Outcome.Failed -> {
                     Log.w(TAG, "Could not move ${request.title} into Downloads: ${outcome.reason}")
                     ownRows {
-                        OfflineDownloads.active.value[id]?.let { row ->
+                        OfflineDownloads.rowOf(request)?.let { row ->
                             OfflineDownloads.note(
                                 row.copy(stage = OfflineDownloads.Stage.Failed, failure = outcome.reason, heldByPlayer = false),
                             )
@@ -1449,32 +1454,107 @@ class DownloadService : Service() {
             reAsks.unanswered(request.fileId)
             return Resource.No
         }
-        // The file the row was of: a lighter copy stays that copy.
-        // Not proven (a copy of unknown size): the row stays on its id, to be refused with any part
-        // file kept. After a restart 0 bytes under that id does not say the row had none.
-        val id = TelegramQualities.storedFileOf(fresh, request.fileId, request.sizeBytes, ofUpload = request.mimeType.isNotBlank())
-            ?: return Resource.No
-        if (id <= 0) return Resource.No
-        if (id == request.fileId) return Resource.Same
-        Log.i(TAG, "Re-sourced ${request.title}: file ${request.fileId} is now $id")
-        val moved = request.copy(
-            fileId = id,
-            // The old row's size came from the same message, but a re-fetched one is the newer
-            // answer and the bar is drawn against it.
-            sizeBytes = TelegramQualities.sizeOf(fresh, id).takeIf { it > 0 } ?: request.sizeBytes,
+        val moved = rowFrom(request, fresh) ?: return Resource.No
+        if (moved.fileId == request.fileId) return Resource.Same
+        val plan = Renumbers.plan(
+            Renumber(request, moved),
+            rowAt = { OfflineDownloads.active.value[it]?.request },
+            fresh = { holder ->
+                if (atWork(holder)) {
+                    null
+                } else {
+                    runCatchingCancellable { Td.refreshMedia(holder.chatId, holder.messageId) }.getOrNull()
+                        ?.let { rowFrom(holder, it) }
+                }
+            },
         )
-        val landed = Td.localDownloadedBytes(id)
-        synchronized(lock) { requests.remove(request.fileId) }
-        ownRows { OfflineDownloads.forget(request.fileId) }
-        lines.remove(request.fileId)
-        val _ = runCatching { notifier().cancel(request.fileId.notificationId()) }
-        reAsks.answered(id, generation)
-        enqueue(moved, landed)
-        persistNow()
+        // A row holding the new number cannot move: both stay as they are, to be asked again.
+        if (plan == null) {
+            Log.w(TAG, "A download's new file number is held by another row; left as it is")
+            reAsks.unanswered(request.fileId)
+            return Resource.No
+        }
+        val landed = plan.associate { it.new.fileId to Td.localDownloadedBytes(it.new.fileId) }
+        val job = kotlinx.coroutines.currentCoroutineContext()[Job]
+        val rows = kotlinx.coroutines.currentCoroutineContext()[OfflineDownloads.Rows]?.generation
+        val applied = synchronized(lock) {
+            // Still this fetch's row, running and wanted: a Pause or Cancel may have come.
+            val wanted = job?.isActive != false && running.containsKey(request.fileId) &&
+                OfflineDownloads.rowOf(request)?.stage == OfflineDownloads.Stage.Running
+            if (!wanted || plan.drop(1).any { atWork(it.old) || OfflineDownloads.rowOf(it.old) == null }) {
+                return@synchronized false
+            }
+            OfflineDownloads.ifRows(rows) {
+                val renamed = plan.associate { it.old.fileId to it.new.fileId }
+                val queued = waiting.map { renamed[it] ?: it }.filter { it != moved.fileId }
+                plan.forEach {
+                    requests.remove(it.old.fileId)
+                    stamps.forget(it.old.fileId)
+                }
+                plan.forEach {
+                    requests[it.new.fileId] = it.new
+                    stamps.queued(it.new.fileId)
+                }
+                waiting.clear()
+                waiting.addAll(queued)
+                // At the head, so it keeps its turn.
+                if (holdReason == null) waiting.addFirst(moved.fileId)
+                OfflineDownloads.renumber(plan, landed, holdReason ?: OfflineDownloads.Stage.Queued)
+                true
+            } ?: false
+        }
+        if (!applied) {
+            reAsks.unanswered(request.fileId)
+            // Not this fetch's any more: over, with nothing moved.
+            return if (job?.isActive == false || OfflineDownloads.rowOf(request)?.stage != OfflineDownloads.Stage.Running) {
+                Resource.Moved
+            } else {
+                Resource.No
+            }
+        }
+        plan.forEach {
+            Log.i(TAG, "Re-sourced ${it.new.title}: file ${it.old.fileId} is now ${it.new.fileId}")
+            reAsks.answered(it.new.fileId, generation)
+            lines.remove(it.old.fileId)
+            val _ = runCatching { notifier().cancel(it.old.fileId.notificationId()) }
+        }
+        withContext(NonCancellable) { persistNow() }
         return Resource.Moved
     }
 
+    /**
+     * [row] on the number [fresh], its message just read, holds now, or null when the message does
+     * not prove which of its files the row is of (a copy of unknown size): the row stays on its
+     * number, to be refused with any part file kept. A lighter copy stays that copy.
+     */
+    private fun rowFrom(row: DownloadRequest, fresh: MediaItem): DownloadRequest? {
+        val id = TelegramQualities.storedFileOf(fresh, row.fileId, row.sizeBytes, ofUpload = row.mimeType.isNotBlank())
+            ?: return null
+        if (id <= 0) return null
+        if (id == row.fileId) return row
+        // The old row's size came from the same message, but a re-fetched one is the newer
+        // answer and the bar is drawn against it.
+        return row.copy(fileId = id, sizeBytes = TelegramQualities.sizeOf(fresh, id).takeIf { it > 0 } ?: row.sizeBytes)
+    }
+
+    /** Whether a row is being fetched or moved, and so keeps the number it has. */
+    private fun atWork(row: DownloadRequest): Boolean = synchronized(lock) {
+        running.containsKey(row.fileId) || moving?.sameVideo(row) == true ||
+            moves.values.any { it.request.sameVideo(row) } ||
+            OfflineDownloads.rowOf(row)?.stage == OfflineDownloads.Stage.Moving
+    }
+
     private enum class Resource { Moved, Same, No }
+
+    /** The row and request under [request]'s number go only while they are still that video's. */
+    private fun forgetOwnRow(request: DownloadRequest) = synchronized(lock) {
+        val other = requests[request.fileId]?.sameVideo(request) == false ||
+            OfflineDownloads.active.value[request.fileId]?.request?.sameVideo(request) == false
+        if (other) return@synchronized
+        requests.remove(request.fileId)
+        stamps.forget(request.fileId)
+        OfflineDownloads.forget(request.fileId)
+    }
 
     /** Whether a fetch of [fileId] is for a player or for a row the queue still means to fetch. */
     private fun isWanted(fileId: Int): Boolean =
@@ -1486,7 +1566,7 @@ class DownloadService : Service() {
      */
     private suspend fun refuseUnproven(request: DownloadRequest) {
         if (holdReason != null) return waitForLine(request)
-        val row = OfflineDownloads.active.value[request.fileId] ?: return
+        val row = OfflineDownloads.rowOf(request) ?: return
         if (row.stage != OfflineDownloads.Stage.Running) return
         val reason = com.tmplayer.data.GoneVideos.failureText(request.chatId, request.messageId) ?: FAILED_TEXT
         Log.w(TAG, "A download's file could not be checked; nothing fetched")
@@ -1652,7 +1732,7 @@ class DownloadService : Service() {
 
     /** Something moving, queued, held for the player, or waiting on the world to change. */
     internal fun hasWork(): Boolean = opening ||
-        synchronized(lock) { running.isNotEmpty() || waiting.isNotEmpty() || moves.isNotEmpty() || movingId != null } ||
+        synchronized(lock) { running.isNotEmpty() || waiting.isNotEmpty() || moves.isNotEmpty() || moving != null } ||
             OfflineDownloads.active.value.values.any {
                 it.stage == OfflineDownloads.Stage.Offline || it.stage == OfflineDownloads.Stage.NoWifi ||
                     it.stage == OfflineDownloads.Stage.Yielding
@@ -2079,7 +2159,7 @@ class DownloadService : Service() {
         getIntArrayExtra(EXTRA_FILE_IDS)?.toList() ?: listOf(getIntExtra(EXTRA_FILE_ID, EVERYTHING))
 
     /** A video on its way into Downloads: whose it is, and what Cancel needs of it. */
-    private class ActiveMove(val stamp: AccountStamp, private val asked: DownloadRequest) {
+    private class ActiveMove(val stamp: AccountStamp, val asked: DownloadRequest) {
         val fileId = asked.fileId
 
         /** The database [fileId] is an id of: after a sign out and in it names another video. */
@@ -2220,7 +2300,9 @@ class DownloadService : Service() {
             val _ = withTimeoutOrNull(eraseWaitMs) {
                 // A move stopped before it asked: asked here, while the database is still its own.
                 if (move.source == null && move.sameDatabase()) {
-                    move.source = runCatchingCancellable { Td.localFilePath(move.fileId) }.getOrNull()
+                    if (Td.stillNames(move.asked, provenIn = null)) {
+                        move.source = runCatchingCancellable { Td.localFilePath(move.fileId) }.getOrNull()
+                    }
                 }
                 move.ended.join()
             }

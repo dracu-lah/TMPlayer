@@ -2177,6 +2177,15 @@ object Td {
     suspend fun mayFetchAs(chatId: Long, messageId: Long, fileId: Int, sizeBytes: Long): Boolean =
         provenFileId(chatId, messageId, fileId, sizeBytes) == fileId
 
+    /**
+     * Whether [request]'s number is still its own video's: proven in this client already
+     * ([provenIn] is its generation), or shown by the message now. Asked before anything under
+     * the number is moved or deleted, since a new client numbers its files afresh.
+     */
+    suspend fun stillNames(request: DownloadRequest, provenIn: Long?): Boolean =
+        provenIn == FileIdScope.generation ||
+            mayFetchAs(request.chatId, request.messageId, request.fileId, request.sizeBytes)
+
     /** How much of a file is already on disk, whether or not the download ever finished. */
     suspend fun localDownloadedBytes(fileId: Int): Long {
         val td = current ?: return 0L
