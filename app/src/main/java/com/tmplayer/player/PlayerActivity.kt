@@ -7860,9 +7860,15 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             val topic = here.topicId.takeIf { it != 0 }
                 ?: com.tmplayer.data.runCatchingCancellable { repository.topicOf(chatId, messageId) }.getOrDefault(0)
             // A page at a time until both neighbours are found: an episode posted a page away
-            // from this one is still the next one.
+            // from this one, or written another way, is still the next one.
             val reads = com.tmplayer.data.EpisodeReads()
-            val steps = EpisodeNeighbours.lookUp(here, show) { query, cursors ->
+            val chat = chatId
+            val steps = EpisodeNeighbours.lookUp(
+                here,
+                show,
+                window = { anchor, newer -> reads.read { repository.videoWindow(chat, anchor, newer, topic) } },
+                report = { com.tmplayer.platform.Logger.i("Episodes", it) },
+            ) { query, cursors ->
                 reads.read({ it.partial }) { repository.mediaPage(chatId, cursors, query = query, topicId = topic) }
             }
             // Nothing next to this one in the chat, or the chat could not be asked (offline, a
@@ -7989,7 +7995,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * disk, or null when none is. Local reads only: it works with no connection.
      */
     private suspend fun keptSteps(here: MediaItem, show: String): EpisodeSteps? = withContext(Dispatchers.IO) {
+        // Downloads span chats: one the kids lock hides is never the next episode.
+        val kids = com.tmplayer.data.ChatGate.awaitReady()
         val kept = com.tmplayer.data.runCatchingCancellable { settings.downloadsNow() }.getOrNull().orEmpty()
+            .filter { com.tmplayer.data.KidsLock.allows(kids, it.chatId) }
             .filter { com.tmplayer.data.EpisodeNeighbours.showOf(it.toMediaItem())?.equals(show, ignoreCase = true) == true }
             .filter { LocalDownloads.presentVideo(it) != null }
             .map { it.toMediaItem() }

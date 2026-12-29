@@ -1,6 +1,8 @@
 package com.tmplayer.data
 
 import com.tmplayer.i18n.L
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * One episode as a label names it: "S01E05", and its own name where one is known, from the online
@@ -138,38 +140,122 @@ object EpisodeNeighbours {
         return around(current, same).takeIf { it.previous != null || it.next != null }
     }
 
-    /** Pages of a chat read at most for one lookup: forty messages of each kind a page. */
+    /** Pages of a chat read at most for one query: forty messages of each kind a page. */
     const val MAX_PAGES = 8
 
+    /** Pages read at most on each side of the video playing, where the chat can be read around it. */
+    const val WINDOW_PAGES = 3
+
     /**
-     * [around], read from the chat a page at a time: the search for [show] first, then the plain
-     * listing when that finds no neighbour at all, for a chat that names its files some other way.
-     * Each keeps paging until both neighbours are found, its results run out or [MAX_PAGES] is
-     * read, so an episode posted more than a page away from the one playing is still found.
-     * [fetch] answers one page for a query from the cursors given, or null when it failed.
+     * [around], read from the chat a step at a time, over one growing list of videos:
+     *
+     * 1. The search for [show], paged until both neighbours are found or [MAX_PAGES] is read.
+     * 2. One page each of the underscored and dotted spellings ([GlobalSearch.variants]).
+     * 3. The chat around the playing video ([window], [WINDOW_PAGES] newer and as many older),
+     *    or without [window] the plain listing from the newest post, for a chat that names its
+     *    files some other way.
+     *
+     * A step that finds the episode straight after this one ends the lookup. A next one further
+     * on ("E11" after "E09") reads on, so an episode posted under another spelling is not skipped.
+     *
+     * [fetch] answers one page for a query from the cursors given, or null when it failed, and
+     * [window] the same around an anchor. The first failure ends the lookup, so a flood wait is
+     * never asked into again, and the answer is [EpisodeSteps.unread]. Never loops: each step is
+     * capped. [report] gets one line of counts, with no names in it.
      */
     suspend fun lookUp(
         current: MediaItem,
         show: String,
+        window: (suspend (anchor: Long, newer: Boolean) -> ChatOrder.Window?)? = null,
+        report: (String) -> Unit = {},
         fetch: suspend (query: String, cursors: MediaCursors) -> MediaPage?,
     ): EpisodeSteps {
-        var best = EpisodeSteps(current = tagOf(current))
-        for (query in listOf(show, "")) {
-            val items = mutableListOf<MediaItem>()
+        val items = LinkedHashMap<String, MediaItem>()
+        var steps = EpisodeSteps(current = tagOf(current))
+        var reads = 0
+        var failed = false
+        var partial = false
+
+        suspend fun add(found: List<MediaItem>) {
+            found.forEach { items[it.id] = it }
+            // Grouping a long listing is real work, and the players call this from the UI thread.
+            steps = withContext(Dispatchers.Default) { around(current, items.values.toList()) }
+        }
+
+        suspend fun search(query: String, pages: Int, enough: () -> Boolean) {
             var cursors = MediaCursors()
-            var steps = best
-            for (read in 0 until MAX_PAGES) {
-                val page = fetch(query, cursors) ?: break
-                items += page.items
-                steps = around(current, items)
-                if (steps.previous != null && steps.next != null) return steps
-                if (page.endReached || page.cursors.allDone || page.cursors == cursors) break
+            var read = 0
+            while (read < pages && !failed) {
+                reads++
+                read++
+                val page = fetch(query, cursors)
+                if (page == null) {
+                    failed = true
+                    break
+                }
+                if (page.partial) partial = true
+                add(page.items)
+                if (enough() || page.endReached || page.cursors.allDone || page.cursors == cursors) break
                 cursors = page.cursors
             }
-            if (steps.previous != null || steps.next != null) return steps
-            best = steps
         }
-        return best
+
+        suspend fun readAround(read: suspend (Long, Boolean) -> ChatOrder.Window?) {
+            for (newer in listOf(true, false)) {
+                var anchor = current.messageId
+                for (page in 0 until WINDOW_PAGES) {
+                    if (failed || complete(steps)) return
+                    reads++
+                    val found = read(anchor, newer)
+                    if (found == null) {
+                        failed = true
+                        return
+                    }
+                    add(found.items)
+                    if (found.next == 0L || found.next == anchor) break
+                    anchor = found.next
+                }
+            }
+        }
+
+        search(show, MAX_PAGES) { steps.previous != null && straight(steps) }
+        if (!straight(steps)) {
+            for (spelling in GlobalSearch.variants(show)) search(spelling, 1) { false }
+        }
+        if (!straight(steps)) {
+            if (window != null && current.messageId > 0L) {
+                readAround(window)
+            } else if (show.isNotEmpty()) {
+                // An empty [show] was the plain listing already.
+                search("", MAX_PAGES) { complete(steps) }
+            }
+        }
+        val answer = steps.copy(unread = failed || partial)
+        report(
+            "Episode lookup: reads=$reads items=${items.size} previous=${answer.previous != null} " +
+                "next=${answer.next != null} unread=${answer.unread}",
+        )
+        return answer
+    }
+
+    /**
+     * Whether the next one found is the one straight after this, so nothing further can come
+     * before it. Pieces and bare numbered files carry no numbers to compare and count as such.
+     */
+    private fun straight(steps: EpisodeSteps): Boolean {
+        if (steps.next == null) return false
+        val here = steps.current ?: return true
+        val next = steps.nextTag ?: return true
+        if (here.episode == 0 || next.episode == 0) return true
+        return next.season == here.season && next.episode == here.episode + 1
+    }
+
+    /** Both neighbours, the next one straight after this or the start of the next season. */
+    private fun complete(steps: EpisodeSteps): Boolean {
+        if (steps.previous == null || steps.next == null) return false
+        val here = steps.current
+        val next = steps.nextTag
+        return straight(steps) || (here != null && next != null && next.season == here.season + 1 && next.episode <= 1)
     }
 
     /**
