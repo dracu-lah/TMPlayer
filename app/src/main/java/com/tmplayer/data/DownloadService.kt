@@ -23,6 +23,7 @@ import android.os.SystemClock
 import dev.g000sha256.tdl.TdlResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -37,8 +38,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 /**
  * Fetches videos the viewer asked to keep, with the app closed if need be, one at a time.
@@ -74,12 +78,16 @@ class DownloadService : Service() {
     private val running = LinkedHashMap<Int, Job>()
 
     /**
-     * Finished videos waiting for a player to let go of them before they can move into Downloads.
+     * Finished videos on their way into Downloads: the one being moved, those waiting their turn,
+     * and those waiting for a player to let go of them.
      *
-     * Kept out of [running] on purpose: a viewer watching the one video they also asked to keep
-     * must not hold up the rest of the queue for the length of a film. Guarded by [lock] too.
+     * Kept out of [running] on purpose: neither a long copy nor a viewer watching the one video
+     * they also asked to keep may hold up the next download. Guarded by [lock] too.
      */
-    private val heldMoves = LinkedHashMap<Int, Job>()
+    private val moves = LinkedHashMap<Int, Job>()
+
+    /** The video this service is moving right now, which only Cancel stops. Guarded by [lock]. */
+    private var movingId: Int? = null
 
     /**
      * The profile each request was asked under (HX88, review LOW 2), taken when it is queued, not
@@ -237,9 +245,9 @@ class DownloadService : Service() {
 
     internal fun stopForSwitch() {
         val jobs = synchronized(lock) {
-            val all = running.values.toList() + heldMoves.values.toList()
+            val all = running.values.toList() + moves.values.toList()
             running.clear()
-            heldMoves.clear()
+            moves.clear()
             waiting.clear()
             requests.clear()
             stamps.clear()
@@ -603,12 +611,12 @@ class DownloadService : Service() {
     private fun stopMoving() {
         val fetches = ArrayList<Job>()
         val stopped = synchronized(lock) {
-            val ids = running.keys.toList() + waiting.toList() + heldMoves.keys.toList()
+            val ids = running.keys.toList() + waiting.toList() + moves.keys.toList()
             fetches += running.values
-            fetches += heldMoves.values
+            fetches += moves.values
             running.clear()
             waiting.clear()
-            heldMoves.clear()
+            moves.clear()
             ids
         }
         // Those, and the rows waiting for a signal or for a player, whose watchers go with this
@@ -682,7 +690,9 @@ class DownloadService : Service() {
             val job = synchronized(lock) {
                 requests.remove(id)
                 waiting.remove(id)
-                heldMoves.remove(id)?.cancel()
+                // The one being copied is stopped and left to clean up; a service made anew
+                // during the copy reaches it too.
+                if (cancelMove(id)) moves.remove(id) else dropMove(id)
                 running.remove(id)
             }
             job?.cancel()
@@ -711,9 +721,9 @@ class DownloadService : Service() {
         held.forEach { id ->
             val job = synchronized(lock) {
                 waiting.remove(id)
-                // A move waiting on the player is let go as well: Resume finds the file whole and
-                // goes straight back to waiting for it, so nothing is lost by stopping.
-                heldMoves.remove(id)?.cancel()
+                // A move waiting on the player or its turn is let go as well: Resume finds the file
+                // whole and goes straight back to waiting, so nothing is lost by stopping.
+                dropMove(id)
                 running.remove(id)
             }
             job?.cancel()
@@ -872,6 +882,16 @@ class DownloadService : Service() {
     }
 
     private suspend fun fetch(request: DownloadRequest) = coroutineScope {
+        // Being moved into Downloads by a service before this one: nothing to fetch. A cancelled
+        // one is waited for, so its leftovers are gone before anything is read.
+        val stamp = kotlinx.coroutines.currentCoroutineContext()[AccountOwner]?.stamp ?: Accounts.stamp
+        activeMove?.takeIf { it.fileId == request.fileId && it.stamp == stamp }?.let { move ->
+            if (!move.cancelled) {
+                withContext(NonCancellable) { finishOrHold(request) }
+                return@coroutineScope
+            }
+            moveTurn.withLock {}
+        }
         // Already here in full. A video can finish between being ticked and reaching the front of
         // the queue: the viewer played it while it waited, or an earlier attempt had all but the
         // last block. Asking TDLib for a file it already has is a round trip to be told nothing,
@@ -903,7 +923,15 @@ class DownloadService : Service() {
         // there.
         val landedAlready = Td.localDownloadedBytes(request.fileId)
         val stillToCome = (request.sizeBytes - landedAlready).coerceAtLeast(0)
-        val free = DiskSpace.read(applicationContext).freeBytes
+        var free = DiskSpace.read(applicationContext).freeBytes
+        // A finished video still being moved may need room for its copy, or give its own back:
+        // short of space for both, this one waits for the move and looks again.
+        while (stillToCome > 0) {
+            val toMove = bytesToMove() ?: break
+            if (free >= stillToCome + toMove + CacheShelf.HEADROOM_BYTES) break
+            delay(DownloadFinisher.POLL_MS)
+            free = DiskSpace.read(applicationContext).freeBytes
+        }
         if (stillToCome > 0 && free < stillToCome + CacheShelf.HEADROOM_BYTES) {
             withContext(NonCancellable) {
                 val short = stillToCome + CacheShelf.HEADROOM_BYTES - free
@@ -1104,28 +1132,64 @@ class DownloadService : Service() {
     }
 
     /**
-     * Moves a finished file into Downloads: now, or once the player watching it lets go.
+     * Sends a finished file on its way into Downloads: when its turn comes, and once no player has
+     * it open.
      *
-     * Waiting is done off the queue's slot, in [heldMoves], so the next video starts downloading
-     * while the viewer finishes watching this one. The row says "Finishes when playback stops"
-     * meanwhile, and the service stays up for it.
+     * The move is its own job, in [moves], so the next video starts downloading while this one is
+     * copied or still being watched. The row says so meanwhile, and the service stays up for it.
      */
     private suspend fun finishOrHold(request: DownloadRequest) {
         val id = request.fileId
-        if (!WatchCache.isPlaying(id)) {
-            withContext(NonCancellable) { finishNow(request) }
+        ownRows { OfflineDownloads.moving(id, heldByPlayer = WatchCache.isPlaying(id)) }
+        // The fetch's own profile and rows, not those of whatever is open when the turn comes.
+        val context = kotlinx.coroutines.currentCoroutineContext()
+        val rows = context[OfflineDownloads.Rows]
+        val owner = context[AccountOwner]
+        val work = (owner ?: synchronized(lock) { ownerOf(id) }) + (rows ?: EmptyCoroutineContext)
+        // The service is already gone, and a job of its scope would never run: moved here.
+        if (!scope.isActive) {
+            if (!WatchCache.isPlaying(id)) {
+                moveTurn.withLock {
+                    val move = ActiveMove(owner?.stamp ?: Accounts.stamp, id)
+                    activeMove = move
+                    moveNow(request, move)
+                }
+            }
             return
         }
-        ownRows { OfflineDownloads.moving(id, heldByPlayer = true) }
         synchronized(lock) {
-            if (heldMoves.containsKey(id)) return
-            heldMoves[id] = scope.launch(ownerOf(id)) {
+            if (moves.containsKey(id)) return
+            moves[id] = scope.launch(work) {
+                val self = coroutineContext[Job]
                 try {
-                    // Cancellable while it only waits: Pause and Cancel reach it here.
-                    while (WatchCache.isPlaying(id)) delay(DownloadFinisher.POLL_MS)
-                    withContext(NonCancellable) { finishNow(request) }
+                    var taken = false
+                    while (!taken) {
+                        // Cancellable while it only waits: Pause and Cancel reach it here.
+                        while (WatchCache.isPlaying(id)) delay(DownloadFinisher.POLL_MS)
+                        moveTurn.withLock {
+                            // Opened again while it waited: back to the player, off the turn.
+                            if (WatchCache.isPlaying(id)) return@withLock
+                            taken = true
+                            var move: ActiveMove? = null
+                            // A switch or a sign out since: the file id is another database's now.
+                            OfflineDownloads.ifRows(rows?.generation) {
+                                synchronized(lock) {
+                                    if (moves[id] === self) {
+                                        movingId = id
+                                        move = ActiveMove(owner?.stamp ?: stampOf(id), id).also { activeMove = it }
+                                    }
+                                }
+                            }
+                            val claimed = move ?: return@withLock
+                            try {
+                                withContext(NonCancellable) { moveNow(request, claimed) }
+                            } finally {
+                                synchronized(lock) { movingId = null }
+                            }
+                        }
+                    }
                 } finally {
-                    synchronized(lock) { heldMoves.remove(id) }
+                    synchronized(lock) { if (moves[id] === self) moves.remove(id) }
                     refresh()
                     pump()
                 }
@@ -1135,12 +1199,29 @@ class DownloadService : Service() {
     }
 
     /**
+     * Lets go of [id]'s move while it only waits. The one under way goes on (only Cancel stops it,
+     * [cancelMove]), so it stays counted. Call under [lock].
+     */
+    private fun dropMove(id: Int) {
+        if (id != movingId) moves.remove(id)?.cancel()
+    }
+
+    /** The size of what is being moved or about to be, or null when no move is. */
+    private fun bytesToMove(): Long? {
+        val ids = synchronized(lock) {
+            moves.keys.filterNot(WatchCache::isPlaying) + listOfNotNull(movingId)
+        }.distinct()
+        if (ids.isEmpty()) return null
+        return ids.sumOf { OfflineDownloads.active.value[it]?.totalBytes ?: 0L }
+    }
+
+    /**
      * The picked folder ("Other folder", HX57) when one is chosen and still reachable, else null so
      * the download falls back to the app's own folder instead of failing until the viewer notices.
      */
-    private fun pickedFolder(): DownloadFinisher.TreeTarget? {
+    private fun pickedFolder(tree: android.net.Uri?): DownloadFinisher.TreeTarget? {
         val context = applicationContext
-        val folder = AndroidStorage.currentTree() ?: return null
+        val folder = tree ?: return null
         if (!DownloadTree.usable(context, folder)) return null
         return object : DownloadFinisher.TreeTarget {
             override val label: String get() = DownloadTree.label(context, folder)
@@ -1150,38 +1231,111 @@ class DownloadService : Service() {
         }
     }
 
-    /** The move itself, through [DownloadFinisher], and what the row and the shade say after. */
-    private suspend fun finishNow(request: DownloadRequest) {
-        val id = request.fileId
-        val outcome = DownloadFinisher(
-            settings = SettingsStore(applicationContext),
-            downloadsDir = { AndroidStorage.profileDownloadsDir(applicationContext) },
-            tree = { pickedFolder() },
-        ).finish(request, onProgress = { _, _ -> refresh() })
-        when (outcome) {
-            is DownloadFinisher.Outcome.Moved, is DownloadFinisher.Outcome.MovedToTree -> {
-                synchronized(lock) {
-                    requests.remove(id)
-                    stamps.forget(id)
+    /**
+     * The move this turn of [moveTurn] is for, as a job Cancel can stop ([cancelMove]). Nothing
+     * else stops it: a switch or the service going leaves it to finish.
+     */
+    private suspend fun moveNow(request: DownloadRequest, move: ActiveMove) {
+        try {
+            // Moved meanwhile, by a service before this one: nothing to move, and not "missing".
+            if (LocalDownloads.videoFor(SettingsStore(applicationContext), request.chatId, request.messageId) != null) {
+                ownRows {
+                    synchronized(lock) { requests.remove(request.fileId) }
+                    OfflineDownloads.forget(request.fileId)
                 }
-                ownRows { OfflineDownloads.forget(id) }
-                lines.remove(id)
-                val _ = runCatching { notifier().cancel(id.notificationId()) }
-                // A new notification, not the progress one updated: it pops even for a viewer
-                // who swiped the progress away. One per season or cut video, once it is all here.
-                settled(request, ok = true)
+                persistNow()
+                return
             }
-            is DownloadFinisher.Outcome.Failed -> {
-                Log.w(TAG, "Could not move ${request.title} into Downloads: ${outcome.reason}")
-                OfflineDownloads.active.value[id]?.let { row ->
-                    ownRows { OfflineDownloads.note(
-                        row.copy(stage = OfflineDownloads.Stage.Failed, failure = outcome.reason, heldByPlayer = false),
-                    ) }
+            coroutineScope {
+                val copy = launch(start = CoroutineStart.LAZY) {
+                    beforeMove(request.fileId)
+                    finishNow(request, move)
                 }
-                settled(request, ok = false, reason = outcome.reason)
+                move.copy = copy
+                if (move.cancelled) copy.cancel()
+                copy.start()
             }
+        } finally {
+            val cancelled = synchronized(moveLock) {
+                if (activeMove === move) activeMove = null
+                move.cancelled
+            }
+            if (cancelled) removeCancelled(request, move)
         }
-        persistNow()
+    }
+
+    /** Cancel came after the file was in Downloads: it goes, as the row's Remove takes a download. */
+    private suspend fun removeCancelled(request: DownloadRequest, move: ActiveMove) {
+        val path = move.recorded ?: return
+        val record = ResumeRecord(
+            chatId = request.chatId,
+            messageId = request.messageId,
+            fileId = request.fileId,
+            title = request.title,
+            chatTitle = request.chatTitle,
+            sizeBytes = request.sizeBytes,
+            durationSec = request.durationSec,
+            positionMs = 0,
+            durationMs = 0,
+            updatedAt = 0,
+            localPath = path,
+        )
+        withContext(AccountAddress(move.stamp.folder)) {
+            val _ = LocalDownloads.delete(SettingsStore(applicationContext), record)
+        }
+    }
+
+    /** The move itself, through [DownloadFinisher], and what the row and the shade say after. */
+    private suspend fun finishNow(request: DownloadRequest, move: ActiveMove) {
+        val id = request.fileId
+        val settings = SettingsStore(applicationContext)
+        // Where its owner keeps downloads, taken now: another profile can be open by the end.
+        val folder = move.stamp.folder
+        val tree = AndroidStorage.currentTree()
+        val rows = kotlinx.coroutines.currentCoroutineContext()[OfflineDownloads.Rows]?.generation
+        val outcome = DownloadFinisher(
+            settings = settings,
+            downloadsDir = { AndroidStorage.profileDownloadsDir(applicationContext, folder) },
+            tree = { pickedFolder(tree) },
+            noteDownload = { item, chat, path ->
+                move.recorded = path
+                beforeRecord(id)
+                settings.noteDownload(item, chat, path)
+            },
+        ).finish(request, onProgress = { _, _ -> refresh() })
+        withContext(NonCancellable) {
+            // Cancelled: the row is gone and nothing is said. Another profile's rows: theirs under
+            // the same file id are not this move's to drop or speak for.
+            if (move.cancelled || OfflineDownloads.ifRows(rows) { true } == null) return@withContext
+            when (outcome) {
+                is DownloadFinisher.Outcome.Moved, is DownloadFinisher.Outcome.MovedToTree -> {
+                    ownRows {
+                        synchronized(lock) {
+                            requests.remove(id)
+                            stamps.forget(id)
+                        }
+                        OfflineDownloads.forget(id)
+                    }
+                    lines.remove(id)
+                    val _ = runCatching { notifier().cancel(id.notificationId()) }
+                    // A new notification, not the progress one updated: it pops even for a viewer
+                    // who swiped the progress away. One per season or cut video, once it is all here.
+                    settled(request, ok = true)
+                }
+                is DownloadFinisher.Outcome.Failed -> {
+                    Log.w(TAG, "Could not move ${request.title} into Downloads: ${outcome.reason}")
+                    ownRows {
+                        OfflineDownloads.active.value[id]?.let { row ->
+                            OfflineDownloads.note(
+                                row.copy(stage = OfflineDownloads.Stage.Failed, failure = outcome.reason, heldByPlayer = false),
+                            )
+                        }
+                    }
+                    settled(request, ok = false, reason = outcome.reason)
+                }
+            }
+            persistNow()
+        }
     }
 
     /**
@@ -1399,7 +1553,7 @@ class DownloadService : Service() {
 
     /** Something moving, queued, held for the player, or waiting on the world to change. */
     internal fun hasWork(): Boolean = opening ||
-        synchronized(lock) { running.isNotEmpty() || waiting.isNotEmpty() || heldMoves.isNotEmpty() } ||
+        synchronized(lock) { running.isNotEmpty() || waiting.isNotEmpty() || moves.isNotEmpty() || movingId != null } ||
             OfflineDownloads.active.value.values.any {
                 it.stage == OfflineDownloads.Stage.Offline || it.stage == OfflineDownloads.Stage.NoWifi ||
                     it.stage == OfflineDownloads.Stage.Yielding
@@ -1560,17 +1714,22 @@ class DownloadService : Service() {
             OfflineDownloads.Stage.NoWifi -> L.downloadsWaitingWifi
             OfflineDownloads.Stage.Yielding -> L.downloadsWaitingPlayback
             OfflineDownloads.Stage.Moving ->
-                if (row.heldByPlayer) L.downloadsFinishesAfterPlayback else L.downloadsMovingIntoDownloads
+                if (row.heldByPlayer) L.downloadsFinishesAfterPlayback else movingLine(row)
             OfflineDownloads.Stage.Failed -> row.failure.orEmpty()
         }
     }
+
+    private fun movingLine(row: OfflineDownloads.Progress?): String = listOfNotNull(
+        L.downloadsMovingIntoDownloads,
+        row?.copiedFraction?.let { Translator.messages.formatter.percent(it.toDouble()) },
+    ).joinToString(DOT)
 
     private fun videoNotification(
         row: OfflineDownloads.Progress,
         line: String,
     ): Notification {
         val running = row.stage == OfflineDownloads.Stage.Running
-        val fraction = row.fraction
+        val fraction = row.copiedFraction ?: row.fraction
         return builder()
             .setContentTitle(row.title)
             .setContentText(line)
@@ -1618,11 +1777,11 @@ class DownloadService : Service() {
         // One video, and it is not coming down now: its name and what it waits for.
         if (only != null && current == null) {
             val moves = only.stage == OfflineDownloads.Stage.Moving
-            val share = only.fraction?.takeIf { !moves && only.downloadedBytes > 0 }
+            val share = if (moves) only.copiedFraction else only.fraction?.takeIf { only.downloadedBytes > 0 }
             return builder
                 .setContentTitle(only.title)
                 .setContentText(rowLine(only, 0))
-                .setProgress(if (share == null) 0 else 100, ((share ?: 0f) * 100).toInt(), moves && !only.heldByPlayer)
+                .setProgress(if (share == null) 0 else 100, ((share ?: 0f) * 100).toInt(), share == null && moves && !only.heldByPlayer)
                 .apply {
                     if (shade.isEmpty()) return@apply
                     if (only.busy && !moves) addAction(pauseAction(shade)) else if (!only.busy) addAction(resumeAction(shade))
@@ -1634,10 +1793,12 @@ class DownloadService : Service() {
         if (current == null && moving > 0 && queued == 0) {
             // Fetched, and waiting for the player or being moved: the last stage of the queue.
             val waitingForPlayer = rows.any { it.stage == OfflineDownloads.Stage.Moving && it.heldByPlayer }
+            val copying = rows.firstOrNull { it.copiedFraction != null && !it.heldByPlayer }
+            val share = copying?.copiedFraction
             return builder
                 .setContentTitle(L.notifySaving(count = moving))
-                .setContentText(if (waitingForPlayer) L.downloadsFinishesAfterPlayback else L.downloadsMovingIntoDownloads)
-                .setProgress(0, 0, !waitingForPlayer)
+                .setContentText(if (waitingForPlayer && copying == null) L.downloadsFinishesAfterPlayback else movingLine(copying))
+                .setProgress(if (share == null) 0 else 100, ((share ?: 0f) * 100).toInt(), share == null && !waitingForPlayer)
                 .addAction(cancelAction(rows))
                 .build()
         }
@@ -1818,6 +1979,16 @@ class DownloadService : Service() {
     private fun Intent.fileIds(): List<Int> =
         getIntArrayExtra(EXTRA_FILE_IDS)?.toList() ?: listOf(getIntExtra(EXTRA_FILE_ID, EVERYTHING))
 
+    /** A video on its way into Downloads: whose it is, and what Cancel needs of it. */
+    private class ActiveMove(val stamp: AccountStamp, val fileId: Int) {
+        @Volatile var cancelled = false
+
+        @Volatile var copy: Job? = null
+
+        /** Where the record says the file is, once it is there. */
+        @Volatile var recorded: String? = null
+    }
+
     companion object {
         const val ACTION_DOWNLOAD = "com.tmplayer.action.DOWNLOAD"
         const val ACTION_CANCEL = "com.tmplayer.action.CANCEL_DOWNLOAD"
@@ -1873,6 +2044,32 @@ class DownloadService : Service() {
          * out of a tunnel deserves a couple of minutes. Bounded, so it cannot wait for ever.
          */
         @Volatile internal var connectWaitMs = 120_000L
+
+        /**
+         * One move into Downloads at a time in the process, in the order the videos finished: a
+         * service made anew during a copy waits for it too.
+         */
+        private val moveTurn = Mutex()
+
+        /** Guards [activeMove] against a Cancel as its move ends. */
+        private val moveLock = Any()
+
+        /** The move that has the turn. */
+        @Volatile private var activeMove: ActiveMove? = null
+
+        /** Stops the move under way if it is [fileId] of the open profile; false when it is not. */
+        private fun cancelMove(fileId: Int): Boolean = synchronized(moveLock) {
+            val move = activeMove?.takeIf { it.fileId == fileId && it.stamp == Accounts.stamp } ?: return@synchronized false
+            move.cancelled = true
+            move.copy?.cancel()
+            true
+        }
+
+        /** For tests: runs as a move takes its turn, where a slow copy would be. */
+        internal var beforeMove: suspend (fileId: Int) -> Unit = {}
+
+        /** For tests: runs once the file is in Downloads, before its record is written. */
+        internal var beforeRecord: suspend (fileId: Int) -> Unit = {}
 
         /** For tests: holds back the first reading of the line and the Wi-Fi only setting. */
         @Volatile internal var beforeLineRead: suspend () -> Unit = {}

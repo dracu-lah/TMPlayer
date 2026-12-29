@@ -29,8 +29,11 @@ class DownloadServiceLocksTest {
         durationSec = 60, mimeType = "video/mp4", fileName = "v.mp4",
     )
 
+    /** Destroyed after each test: a service left running goes on acting on the next one's row 7. */
+    private val services = mutableListOf<org.robolectric.android.controller.ServiceController<DownloadService>>()
+
     private fun started(): org.robolectric.android.controller.ServiceController<DownloadService> {
-        val controller = Robolectric.buildService(DownloadService::class.java).create()
+        val controller = Robolectric.buildService(DownloadService::class.java).create().also { services += it }
         controller.get().onStartCommand(request.intent(context, DownloadService.ACTION_DOWNLOAD), 0, 1)
         // Nothing starts until the line and the Wi-Fi only setting are read, off this thread.
         var waits = 0
@@ -55,6 +58,8 @@ class DownloadServiceLocksTest {
 
     @After
     fun clear() {
+        services.forEach { it.destroy() }
+        StreamingPlays.clear()
         OfflineDownloads.active.value.keys.forEach(OfflineDownloads::forget)
         ShadowPowerManager.clearWakeLocks()
     }
@@ -104,6 +109,8 @@ class DownloadServiceLocksTest {
 
     @Test fun `given back while a video plays`() {
         val service = started().get()
+        // A video really playing: with none, the service's own rule puts the held row straight back.
+        StreamingPlays.begin(9001)
         service.holdForPlayback(listOf(7))
         assertFalse(lock().isHeld)
     }

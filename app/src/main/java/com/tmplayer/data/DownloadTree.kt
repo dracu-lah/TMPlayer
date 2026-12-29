@@ -14,9 +14,7 @@ import java.io.File
 import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.io.IOException
-import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 
 /**
  * A folder the viewer picked for downloads ("Other folder", HX57), through Android's folder
@@ -125,7 +123,30 @@ object DownloadTree {
         length: Long,
         open: () -> java.io.InputStream,
         onProgress: (done: Long, total: Long) -> Unit = { _, _ -> },
-    ): Uri = withContext(Dispatchers.IO) {
+    ): Uri {
+        // A cancel that lands as the whole copy is handed back would leave a document nothing names.
+        var made: Uri? = null
+        return try {
+            withContext(Dispatchers.IO) { copyIn(context, tree, name, length, open, onProgress).also { made = it } }
+        } catch (cancelled: CancellationException) {
+            val whole = made
+            if (whole != null) {
+                withContext(NonCancellable + Dispatchers.IO) {
+                    val _ = runCatching { FolderExport.folderFor(context, tree)?.discard(whole) }
+                }
+            }
+            throw cancelled
+        }
+    }
+
+    private suspend fun copyIn(
+        context: Context,
+        tree: Uri,
+        name: String,
+        length: Long,
+        open: () -> java.io.InputStream,
+        onProgress: (done: Long, total: Long) -> Unit,
+    ): Uri {
         val folder = FolderExport.folderFor(context, tree) ?: throw IOException("Folder not reachable")
         val handle: Uri
         try {
@@ -136,7 +157,7 @@ object DownloadTree {
             throw IOException("Folder permission lost", e)
         }
         val job = currentCoroutineContext()
-        try {
+        return try {
             val whole = folder.open(handle).use { out ->
                 open().use { input ->
                     FolderCopyIo.pipe(input, out, { !job.isActive }) { onProgress(it, length) }
@@ -191,12 +212,7 @@ object DownloadTree {
             }
             if (!whole) throw CancellationException("Copy cancelled")
             if (part.length() != total) throw IOException("Copied ${part.length()} of $total bytes of $name")
-            try {
-                Files.move(part.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(part.toPath(), target.toPath())
-            }
-            target
+            DownloadFiles.putInPlace(part, target)
         } catch (failure: Throwable) {
             val _ = runCatching { Files.deleteIfExists(part.toPath()) }
             throw if (failure is SecurityException) IOException("Folder permission lost", failure) else failure

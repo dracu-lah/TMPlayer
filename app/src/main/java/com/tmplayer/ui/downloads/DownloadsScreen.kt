@@ -2520,7 +2520,7 @@ internal fun ActiveDownloadCard(
     val s = LocalStrings.current
     val stage = progress.stage
     val failed = stage == OfflineDownloads.Stage.Failed
-    val fraction = progress.fraction
+    val fraction = progress.copiedFraction ?: progress.fraction
     val size = if (progress.totalBytes > 0) {
         s.commonOfTotal(done = s.formatter.bytes(progress.downloadedBytes), total = s.formatter.bytes(progress.totalBytes))
     } else {
@@ -2559,7 +2559,14 @@ internal fun ActiveDownloadCard(
             size,
         ).joinToString(DOT)
         OfflineDownloads.Stage.Moving ->
-            if (progress.heldByPlayer) s.downloadsFinishesAfterPlayback else s.downloadsMovingIntoDownloads
+            if (progress.heldByPlayer) {
+                s.downloadsFinishesAfterPlayback
+            } else {
+                listOfNotNull(
+                    s.downloadsMovingIntoDownloads,
+                    progress.copiedFraction?.let { s.formatter.percent(it.toDouble()) },
+                ).joinToString(DOT)
+            }
         OfflineDownloads.Stage.Running -> listOfNotNull(
             fraction?.let { s.formatter.percent(it.toDouble()) },
             size,

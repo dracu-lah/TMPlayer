@@ -219,7 +219,7 @@ internal fun TvActiveRow(
             state = if (failed) s.gridStageFailed else tvActiveLine(progress, place, withSize = false),
             size = progress.totalBytes.takeIf { it > 0 }?.let { s.formatter.bytes(it) }.orEmpty(),
             accent = if (failed) MaterialTheme.colorScheme.error else null,
-            bar = progress.fraction.takeIf { !failed },
+            bar = (progress.copiedFraction ?: progress.fraction).takeIf { !failed },
         ) {
             MediaArt(item.copy(onDevice = false, fileId = 0), null, Modifier.size(THUMB_WIDTH, THUMB_HEIGHT), compact = true, poster = false, thumb = true, queueBadge = false)
         }
@@ -239,7 +239,14 @@ internal fun tvActiveLine(progress: OfflineDownloads.Progress, place: Int, withS
         OfflineDownloads.Stage.NoWifi -> s.downloadsWaitingWifi
         OfflineDownloads.Stage.Offline -> s.downloadsWaitingConnection
         OfflineDownloads.Stage.Yielding -> s.downloadsWaitingPlayback
-        OfflineDownloads.Stage.Moving -> return if (progress.heldByPlayer) s.downloadsFinishesAfterPlayback else s.downloadsMovingIntoDownloads
+        OfflineDownloads.Stage.Moving -> return if (progress.heldByPlayer) {
+            s.downloadsFinishesAfterPlayback
+        } else {
+            listOfNotNull(
+                s.downloadsMovingIntoDownloads,
+                progress.copiedFraction?.let { s.formatter.percent(it.toDouble()) },
+            ).joinToString(DOT)
+        }
         OfflineDownloads.Stage.Running -> null
     }
     return listOfNotNull(

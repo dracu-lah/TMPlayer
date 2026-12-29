@@ -1,7 +1,9 @@
 package com.tmplayer.data
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -141,6 +143,29 @@ class DownloadFinisherTest {
     // ---- HX69: every failure ends as a row, never as a crash ---------------------------------------
 
     /** A picked folder whose copy throws [failure] after "writing" a part file it cleans up itself. */
+    @Test fun `a copy's progress is passed on at most twice a second`() {
+        var clock = 0L
+        val heard = mutableListOf<Long>()
+        val folder = object : DownloadFinisher.TreeTarget {
+            override val label = "Videos"
+            override fun freeBytes(): Long? = null
+            override suspend fun put(source: File, name: String, onProgress: (Long, Long) -> Unit): String {
+                for (step in 1L..10L) {
+                    clock = step * 100
+                    onProgress(step, 10)
+                }
+                return "content://videos/1"
+            }
+        }
+        val source = cached(30)
+        val td = FakeTdFiles(paths = mutableMapOf(30 to source.path), bytes = mutableMapOf(30 to 64L))
+        runBlocking {
+            DownloadFinisher(settings, { downloads }, td, { td.paths[it] }, { false }, tree = { folder }, nowMs = { clock })
+                .finish(request(30), onProgress = { done, _ -> heard += done })
+        }
+        assertEquals(listOf(1L, 6L, 10L), heard)
+    }
+
     private fun folderThatFails(failure: () -> Throwable, free: Long? = null) = object : DownloadFinisher.TreeTarget {
         override val label = "Movies"
         override fun freeBytes(): Long? = free
@@ -348,5 +373,81 @@ class DownloadFinisherTest {
         assertEquals(DownloadFinisher.Outcome.MovedToTree("content://movies/1"), outcome)
         assertEquals(1, puts)
         assertFalse(source.exists())
+    }
+
+    // ---- a profile switch ----------------------------------------------------------------------
+
+    /** Two profiles over one store, the open one moved by the test. */
+    private inner class TwoProfiles {
+        val folder = MutableStateFlow<String?>(null)
+        val first = AccountStamp(1L, null)
+        val second = AccountStamp(2L, "pbbbbb")
+        var open = first
+        val settings = SettingsStore(
+            AccountScopedDataStore(
+                SettingsStore.openDataStore(File(this@DownloadFinisherTest.folder.root, "two/${SettingsStore.FILE_NAME}")),
+                folder,
+                stamp = { open },
+            ),
+        )
+
+        fun switch(to: AccountStamp = second) {
+            open = to
+            folder.value = to.folder
+        }
+    }
+
+    @Test
+    fun `a switch during the copy still records the video for its owner, before the source goes`() = runBlocking {
+        val two = TwoProfiles()
+        val source = cached(40)
+        val td = FakeTdFiles(paths = mutableMapOf(40 to source.path))
+        var sourceAtRecord = false
+        val picked = object : DownloadFinisher.TreeTarget {
+            override val label = "Videos"
+            override fun freeBytes(): Long? = null
+            override suspend fun put(source: File, name: String, onProgress: (Long, Long) -> Unit): String {
+                two.switch()
+                return "content://videos/40"
+            }
+        }
+        val outcome = withContext(AccountOwner(two.first)) {
+            DownloadFinisher(
+                two.settings, { downloads }, td, { td.paths[it] }, { false }, tree = { picked },
+                noteDownload = { item, chat, path ->
+                    sourceAtRecord = source.exists()
+                    two.settings.noteDownload(item, chat, path)
+                },
+                openProfile = { two.open },
+            ).finish(request(40))
+        }
+        assertEquals(DownloadFinisher.Outcome.MovedToTree("content://videos/40"), outcome)
+        assertNull("not the open profile's", two.settings.downloadRecord(-100L, 40L))
+        two.switch(two.first)
+        assertEquals("content://videos/40", two.settings.downloadRecord(-100L, 40L)?.localPath)
+        assertTrue(sourceAtRecord)
+        assertFalse(source.exists())
+    }
+
+    @Test
+    fun `a switch before the move starts leaves the file where it was`() = runBlocking {
+        val two = TwoProfiles()
+        val source = cached(41)
+        val td = FakeTdFiles(paths = mutableMapOf(41 to source.path))
+        var asked = false
+        try {
+            withContext(AccountOwner(two.first)) {
+                DownloadFinisher(
+                    two.settings, { asked = true; downloads }, td, { td.paths[it] }, { false },
+                    maySave = { _, _ -> two.switch(); true },
+                    openProfile = { two.open },
+                ).finish(request(41))
+            }
+            org.junit.Assert.fail("expected the move to stop")
+        } catch (_: CancellationException) {
+        }
+        assertFalse(asked)
+        assertTrue(source.isFile)
+        assertTrue(td.deleted.isEmpty())
     }
 }

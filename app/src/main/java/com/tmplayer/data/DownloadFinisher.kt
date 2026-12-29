@@ -4,10 +4,15 @@ import com.tmplayer.i18n.L
 import com.tmplayer.platform.JobFailures
 import com.tmplayer.platform.Logger
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 /**
  * The last stage of a download: taking the finished file out of TDLib's cache and into the
@@ -23,6 +28,10 @@ import java.io.IOException
  * after it the record already points at the Downloads folder. A record that cannot be written once
  * the file is in place is logged and the download counts as done: the file is the user's, and a
  * Try again would only find the cache empty (or make a second copy in a picked folder).
+ *
+ * The record is the owner's ([AccountOwner]): once the file is in place it is written to that
+ * profile's keys even after a switch ([AccountAddress]), and only then is a copied source let go.
+ * A switch before the move starts ends it, with nothing moved.
  *
  * @param downloadsDir where downloads go, asked each time in case the storage location moved.
  * @param completePath where TDLib has a file, only once all of it is there.
@@ -46,6 +55,8 @@ class DownloadFinisher(
     private val tree: () -> TreeTarget? = { null },
     private val noteDownload: suspend (MediaItem, chatTitle: String, path: String) -> Unit =
         { item, chat, path -> settings.noteDownload(item, chat, path) },
+    private val nowMs: () -> Long = { System.nanoTime() / 1_000_000 },
+    private val openProfile: () -> AccountStamp = { Accounts.stamp },
 ) {
     /** A picked folder as the finisher writes to it; [DownloadService] wires the real one. */
     interface TreeTarget {
@@ -100,12 +111,15 @@ class DownloadFinisher(
         onProgress: (done: Long, total: Long) -> Unit,
     ): Outcome {
         val fileId = request.fileId
+        val owner = currentCoroutineContext()[AccountOwner]?.stamp
+        val rows = currentCoroutineContext()[OfflineDownloads.Rows]?.generation
+        val ownerKeys = owner?.let { AccountAddress(it.folder) } ?: EmptyCoroutineContext
         if (isPlaying(fileId)) {
-            OfflineDownloads.moving(fileId, heldByPlayer = true)
+            OfflineDownloads.ifRows(rows) { OfflineDownloads.moving(fileId, heldByPlayer = true) }
             onHeld()
             while (isPlaying(fileId)) delay(pollMs)
         }
-        OfflineDownloads.moving(fileId)
+        OfflineDownloads.ifRows(rows) { OfflineDownloads.moving(fileId) }
 
         // Asked again at the last moment, since a channel can turn on "restrict saving content"
         // while its video sits in the queue. Refused, the file stays where it is: TDLib's cache,
@@ -116,17 +130,36 @@ class DownloadFinisher(
 
         val path = runCatching { completePath(fileId) }.getOrNull()
             ?: return Outcome.Failed(NOT_FOUND)
+        // Asked under another profile, or before its database was made anew: the file id, and the
+        // path just answered for it, mean another video now.
+        if ((owner != null && owner != openProfile()) || OfflineDownloads.ifRows(rows) { true } == null) {
+            throw CancellationException("another profile is open")
+        }
         val source = File(path)
         val name = DownloadFiles.safeName(request.title, request.fileName.ifBlank { source.name })
-        tree()?.let { picked -> return finishIntoTree(request, fileId, source, name, picked, onProgress) }
-        val target = DownloadFiles.moveIntoDownloads(source, downloadsDir(), name) { done, total ->
-            OfflineDownloads.moving(fileId, movedBytes = done)
-            onProgress(done, total)
-        }
+        val progress = paced(fileId, rows, onProgress)
+        tree()?.let { picked -> return finishIntoTree(request, fileId, source, name, picked, ownerKeys, progress) }
+        val target = DownloadFiles.moveIntoDownloads(
+            source,
+            downloadsDir(),
+            name,
+            // A card can say nothing at all, which is not the same as full.
+            freeBytes = { dir -> dir.usableSpace.takeIf { dir.totalSpace > 0 } },
+            // Recorded at the size it landed at, which is what the file is checked against later:
+            // the size a message advertises can be an estimate.
+            placed = { landed ->
+                withContext(ownerKeys) {
+                    record(request.item().copy(sizeBytes = landed.length()), request, landed.absolutePath)
+                }
+            },
+            onProgress = progress,
+        )
+        withContext(NonCancellable) { letGo(request, fileId, ownerKeys) }
+        return Outcome.Moved(target)
+    }
 
-        // Recorded at the size it landed at, which is what the file is checked against later:
-        // the size a message advertises can be an estimate.
-        record(request.item().copy(sizeBytes = target.length()), request, target.absolutePath)
+    /** What follows a record in Downloads: the counts, and the cache's and TDLib's hold on the video. */
+    private suspend fun letGo(request: DownloadRequest, fileId: Int, ownerKeys: CoroutineContext) {
         // Counted first, so the sponsor line's rule (the third download) reads it when the moment comes.
         val _ = runCatchingCancellable { settings.noteSupportDownloadFinished() }.logFailure("DownloadFinisher", "settings.noteSupportDownloadFinished")
         val landedAt = System.currentTimeMillis()
@@ -135,13 +168,31 @@ class DownloadFinisher(
         DownloadsLanded.note()
         // Played before it was downloaded: the cache's record of it would have the next play
         // delete a file that is no longer the cache's.
-        val _ = runCatchingCancellable { settings.forgetCachedVideo(request.chatId, request.messageId) }.logFailure("DownloadFinisher", "settings.forgetCachedVideo")
+        withContext(ownerKeys) {
+            val _ = runCatchingCancellable { settings.forgetCachedVideo(request.chatId, request.messageId) }.logFailure("DownloadFinisher", "settings.forgetCachedVideo")
+        }
         // Gone from the cache path already; this keeps TDLib's own figures honest rather than
         // waiting for it to notice. Nothing asks TDLib to stream this file again: the index is
         // asked first everywhere.
         // Only for the profile whose file it is (HX88).
         if (runCatching { OwnedSessions.ensure() }.isSuccess) { val _ = runCatchingCancellable { td.deleteFile(fileId) }.logFailure("DownloadFinisher", "deleteFile"); com.tmplayer.platform.Logger.i("DownloadFinisher", "Telegram's copy of file $fileId let go: it is in Downloads now") }
-        return Outcome.Moved(target)
+    }
+
+    /**
+     * A copy's bytes, passed to the row and [onProgress] at most twice a second and once when
+     * whole: a picked folder reports every buffer, and each report redraws the notifications.
+     */
+    private fun paced(fileId: Int, rows: Long?, onProgress: (done: Long, total: Long) -> Unit): (Long, Long) -> Unit {
+        var last: Long? = null
+        return { done, total ->
+            val now = nowMs()
+            val before = last
+            if (done >= total || before == null || now - before >= PROGRESS_MS) {
+                last = now
+                OfflineDownloads.ifRows(rows) { OfflineDownloads.moving(fileId, movedBytes = done) }
+                onProgress(done, total)
+            }
+        }
     }
 
     /**
@@ -215,6 +266,7 @@ class DownloadFinisher(
         source: File,
         name: String,
         picked: TreeTarget,
+        ownerKeys: CoroutineContext,
         onProgress: (done: Long, total: Long) -> Unit,
     ): Outcome {
         val size = source.length()
@@ -223,10 +275,7 @@ class DownloadFinisher(
             return Outcome.Failed(L.storageAndroidNoSpace(picked.label, StorageRelocationPlan.size(size - free)))
         }
         val uri = try {
-            picked.put(source, name) { done, total ->
-                OfflineDownloads.moving(fileId, movedBytes = done)
-                onProgress(done, total)
-            }
+            picked.put(source, name, onProgress)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Throwable) {
@@ -234,23 +283,20 @@ class DownloadFinisher(
             if (failure is FileNotFoundException && !source.exists()) return Outcome.Failed(NOT_FOUND)
             return failed(request, failure, inTree = true, sizeBytes = size, label = runCatching { picked.label }.getOrNull())
         }
-        record(request.item().copy(sizeBytes = size), request, uri)
-        // Counted first, so the sponsor line's rule (the third download) reads it when the moment comes.
-        val _ = runCatchingCancellable { settings.noteSupportDownloadFinished() }.logFailure("DownloadFinisher", "settings.noteSupportDownloadFinished")
-        val landedAt = System.currentTimeMillis()
-        val _ = runCatching { SupportReminder.downloadFinished(landedAt) }
-        SponsorMoments.downloadFinished(landedAt)
-        DownloadsLanded.note()
-        val _ = runCatchingCancellable { settings.forgetCachedVideo(request.chatId, request.messageId) }.logFailure("DownloadFinisher", "settings.forgetCachedVideo")
-        // Only for the profile whose file it is (HX88).
-        if (runCatching { OwnedSessions.ensure() }.isSuccess) { val _ = runCatchingCancellable { td.deleteFile(fileId) }.logFailure("DownloadFinisher", "deleteFile"); com.tmplayer.platform.Logger.i("DownloadFinisher", "Telegram's copy of file $fileId let go: it is in Downloads now") }
-        val _ = runCatching { source.delete() }
+        withContext(NonCancellable) {
+            withContext(ownerKeys) { record(request.item().copy(sizeBytes = size), request, uri) }
+            letGo(request, fileId, ownerKeys)
+            val _ = runCatching { source.delete() }
+        }
         return Outcome.MovedToTree(uri)
     }
 
     companion object {
         /** How often a held move looks to see whether the player has gone. */
         const val POLL_MS = 500L
+
+        /** The least time between two reports of a copy's progress. */
+        const val PROGRESS_MS = 500L
 
         val NOT_FOUND: String get() = L.downloadsFinishedFileMissing
         val MOVE_FAILED: String get() = L.downloadsMoveFailed

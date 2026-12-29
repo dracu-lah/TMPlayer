@@ -6,12 +6,14 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.IOException
 import java.nio.file.Files
 import kotlin.random.Random
 
@@ -42,6 +44,119 @@ class DownloadFilesTest {
     }
 
     // ---- moving ------------------------------------------------------------------------------
+
+    @Test fun `a store that cannot be asked still gets a rename`() = runBlocking {
+        val src = File(disk, "asked.mkv").apply { writeText("whole") }
+        var renames = 0
+        val moved = DownloadFiles.moveIntoDownloads(
+            src,
+            File(disk, "in"),
+            "Asked.mkv",
+            transfer = { _, _, _, _ -> error("copied") },
+            rename = { from, to -> renames++; DownloadFiles.Rename.Native.move(from, to) },
+            sameStore = { _, _ -> false },
+        )
+        assertEquals(1, renames)
+        assertEquals("whole", moved.readText())
+        assertFalse(src.exists())
+    }
+
+    @Test fun `a rename that says it worked and did nothing is copied`() = runBlocking {
+        val src = File(disk, "silent.mkv").apply { writeText("whole") }
+        val moved = DownloadFiles.moveIntoDownloads(
+            src,
+            File(disk, "in"),
+            "Silent.mkv",
+            rename = { from, to -> if (from.name.endsWith(".part")) DownloadFiles.Rename.Native.move(from, to) },
+        )
+        assertEquals("Silent.mkv", moved.name)
+        assertEquals("whole", moved.readText())
+        assertFalse(src.exists())
+    }
+
+    @Test fun `a copied source is deleted only after the caller has placed its record`() = runBlocking {
+        val src = File(disk, "kept.mkv").apply { writeText("whole") }
+        var sourceThere = false
+        val moved = DownloadFiles.moveIntoDownloads(
+            src,
+            File(disk, "in"),
+            "Kept.mkv",
+            rename = { from, to ->
+                if (!from.name.endsWith(".part")) throw IOException("refused")
+                DownloadFiles.Rename.Native.move(from, to)
+            },
+            sameStore = { _, _ -> false },
+            placed = { sourceThere = src.isFile && it.readText() == "whole" },
+        )
+        assertEquals("Kept.mkv", moved.name)
+        assertEquals(true, sourceThere)
+        assertFalse(src.exists())
+    }
+
+    @Test fun `when no rename ever happens the source stays`() {
+        val src = File(disk, "stuck.mkv").apply { writeText("whole") }
+        val downloads = File(disk, "in")
+        assertThrows(IOException::class.java) {
+            runBlocking { DownloadFiles.moveIntoDownloads(src, downloads, "Stuck.mkv", rename = { _, _ -> }) }
+        }
+        assertEquals("whole", src.readText())
+        assertEquals(emptyList<String>(), downloads.list()?.toList())
+    }
+
+    @Test fun `a refused rename on a store that cannot be asked is copied`() = runBlocking {
+        val src = File(disk, "refused.mkv").apply { writeText("whole") }
+        val moved = DownloadFiles.moveIntoDownloads(
+            src,
+            File(disk, "in"),
+            "Refused.mkv",
+            rename = { from, to ->
+                if (!from.name.endsWith(".part")) throw IOException("refused")
+                DownloadFiles.Rename.Native.move(from, to)
+            },
+            sameStore = { _, _ -> false },
+        )
+        assertEquals("whole", moved.readText())
+        assertFalse(src.exists())
+    }
+
+    @Test fun `a full drive is said before anything is written`() {
+        val src = File(disk, "big.mkv").apply { writeText("whole") }
+        val downloads = File(disk, "in")
+        val failure = assertThrows(IOException::class.java) {
+            runBlocking {
+                DownloadFiles.moveIntoDownloads(src, downloads, "Big.mkv", rename = { _, _ -> }, freeBytes = { 2L })
+            }
+        }
+        assertTrue(failure.message!!.contains("No space left"))
+        assertEquals("whole", src.readText())
+        assertEquals(emptyList<String>(), downloads.list()?.toList())
+    }
+
+    @Test fun `only old part files of videos are swept`() {
+        val dir = File(disk, "in").apply { mkdirs() }
+        fun file(name: String, at: Long) = File(dir, name).apply { writeText("x"); setLastModified(at) }
+        val old = file("Old.mkv.part", 1_000_000)
+        val fresh = file("Fresh.mkv.part", 9_000_000)
+        val theirs = file("notes.part", 1_000_000)
+        val whole = file("Old.mkv", 1_000_000)
+        val recorded = file("Kept.mkv.part", 1_000_000)
+        assertEquals(1, DownloadFiles.sweepParts(dir, 5_000_000, setOf(recorded.absolutePath)))
+        assertFalse(old.exists())
+        assertTrue(fresh.exists() && theirs.exists() && whole.exists() && recorded.exists())
+    }
+
+    @Test fun `no download is named as a copy in progress`() {
+        assertEquals("Clip.mkv part", DownloadFiles.safeName("Clip.mkv", "Clip.mkv.part"))
+    }
+
+    @Test fun `a name taken while copying is not replaced`() {
+        val downloads = File(disk, "in").apply { mkdirs() }
+        val part = File(downloads, "A.mkv.part").apply { writeText("new") }
+        val theirs = File(downloads, "A.mkv").apply { writeText("old") }
+        val placed = DownloadFiles.putInPlace(part, theirs)
+        assertEquals("old", theirs.readText())
+        assertEquals("new", placed.readText())
+    }
 
     @Test
     fun `on one store the file is renamed and progress is told once, whole`() = runBlocking {

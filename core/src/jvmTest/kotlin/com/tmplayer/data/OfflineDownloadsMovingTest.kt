@@ -38,6 +38,18 @@ class OfflineDownloadsMovingTest {
     }
 
     @Test
+    fun `only a copy part way has a percent, never a rename or a finished copy`() {
+        running()
+        fun copied() = OfflineDownloads.active.value.getValue(request.fileId).copiedFraction
+        OfflineDownloads.moving(request.fileId)
+        assertNull(copied())
+        OfflineDownloads.moving(request.fileId, movedBytes = 250)
+        assertEquals(0.25f, copied()!!, 0.001f)
+        OfflineDownloads.moving(request.fileId, movedBytes = 1000)
+        assertNull(copied())
+    }
+
+    @Test
     fun `a move waiting on a player says so, and loses the flag when it leaves the stage`() {
         running()
         OfflineDownloads.moving(request.fileId, heldByPlayer = true)

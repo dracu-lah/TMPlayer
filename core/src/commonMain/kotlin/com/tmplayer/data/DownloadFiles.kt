@@ -2,6 +2,7 @@ package com.tmplayer.data
 
 import com.tmplayer.platform.Logger
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -21,7 +22,8 @@ import java.nio.file.StandardOpenOption
  * TDLib has no "keep this file" flag: anything in its files directory is cache, and its own GC or
  * TMPlayer's sweep may take it. A download is therefore a file moved out of there once it is
  * complete. On one volume that is a rename and costs nothing; across volumes it is a copy, done so
- * that a crash part way never leaves a file in Downloads that looks whole and is not.
+ * that a crash part way never leaves a file in Downloads that looks whole and is not. Which of the
+ * two it is, is found by trying the rename: Android refuses to say what volume a file is on.
  *
  * Shared by the Android service, the desktop runner and the desktop's storage relocation, and
  * kept free of TDLib so it can be tested against real directories.
@@ -52,15 +54,21 @@ object DownloadFiles {
     /**
      * Moves [src] into [downloadsDir] as [name], or as "[name] (2)" and so on when that is taken.
      *
-     * When both are on one file store the file is renamed in place, atomically, and [onProgress]
-     * hears once, with the whole size. Otherwise it is copied to `<name>.part` in chunks of
+     * The file is first renamed into place, atomically, and [onProgress] hears once, with the
+     * whole size. A rename counts only when the target is there at full size and [src] is gone,
+     * since Android 6 and 7 report a failed rename as a success. Otherwise it is copied to
+     * `<name>.part` in chunks of
      * [CHUNK_BYTES], with [onProgress] told after each, flushed to the device, checked for size,
      * renamed to its final name and only then is [src] deleted. A failure or a cancellation part
      * way removes the part file and leaves [src] where it was, so the move can simply be asked for
      * again.
      *
      * @param name a name from [safeName]; it is not cleaned again here.
+     * @param placed runs once the file is in place under its final name, before a copied [src] is
+     *   deleted and even if the move is cancelled by then: where the caller writes its record.
      * @param onProgress bytes in place so far, and the total.
+     * @param freeBytes room on the drive of [downloadsDir], asked only before a copy; null when
+     *   it is not to be checked or cannot be.
      * @return the file as it now is, in [downloadsDir].
      * @throws IOException when [src] is missing or the move fails; [src] is untouched then.
      */
@@ -69,6 +77,10 @@ object DownloadFiles {
         downloadsDir: File,
         name: String,
         transfer: Transfer = Transfer.Native,
+        rename: Rename = Rename.Native,
+        sameStore: (File, File) -> Boolean = ::sameStore,
+        freeBytes: (File) -> Long? = { null },
+        placed: suspend (File) -> Unit = {},
         onProgress: (done: Long, total: Long) -> Unit = { _, _ -> },
     ): File = withContext(Dispatchers.IO) {
         if (!src.isFile) throw FileNotFoundException("Nothing to move at ${src.absolutePath}")
@@ -76,37 +88,108 @@ object DownloadFiles {
             throw IOException("Could not create ${downloadsDir.absolutePath}")
         }
         val total = src.length()
-        val target = freeName(downloadsDir, name)
-
-        if (sameStore(src, downloadsDir)) {
-            try {
-                Files.move(src.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
-                onProgress(total, total)
-                return@withContext target
-            } catch (_: AtomicMoveNotSupportedException) {
-                // One store as far as Java can tell, but not one the OS will rename across: a bind
-                // mount, or a FUSE file system that does not do renames. Copying still works.
-            }
+        renamedInto(src, downloadsDir, name, total, rename, sameStore)?.let {
+            onProgress(total, total)
+            withContext(NonCancellable) { placed(it) }
+            return@withContext it
         }
 
-        val part = File(downloadsDir, target.name + PART_SUFFIX)
+        // Said before the card is half filled; the wording is the one a full drive gives.
+        val free = freeBytes(downloadsDir)
+        if (free != null && free < total) throw IOException("No space left: ${total - free} bytes short")
+
+        // Claimed under [naming], so two moves at once never settle on one name.
+        val (target, part) = synchronized(naming) {
+            val target = freeName(downloadsDir, name)
+            val part = File(downloadsDir, target.name + PART_SUFFIX)
+            part.createNewFile()
+            target to part
+        }
+        val moved: File
         try {
             copyInChunks(src, part, total, transfer, onProgress)
             if (part.length() != total) {
                 throw IOException("Copied ${part.length()} of $total bytes of ${src.name}")
             }
-            renameInPlace(part, target)
+            moved = putInPlace(part, target, rename)
         } catch (failure: Throwable) {
             val _ = runCatching { Files.deleteIfExists(part.toPath()) }
             throw failure
         }
+        withContext(NonCancellable) { placed(moved) }
         // The download is whole and in place by now, so a source that will not go is logged rather
         // than thrown: failing here would report a finished download as a failed one. TDLib's own
         // delete, which the caller makes next, takes it anyway.
         if (!runCatching { Files.deleteIfExists(src.toPath()) }.getOrDefault(false) && src.exists()) {
             Logger.w(TAG, "Moved ${src.name} into Downloads but could not delete the original")
         }
-        target
+        moved
+    }
+
+    /** Held from choosing a name in a folder to taking it: a rename replaces what has the name. */
+    private val naming = Any()
+
+    /**
+     * Renames [src] to the free name in [dir] and returns it, or null when it has to be copied,
+     * with [src] still whole.
+     *
+     * @throws IOException when the rename failed on one volume (where a copy would not go better),
+     *   or left neither file whole.
+     */
+    private fun renamedInto(
+        src: File,
+        dir: File,
+        name: String,
+        total: Long,
+        rename: Rename,
+        sameStore: (File, File) -> Boolean,
+    ): File? = synchronized(naming) {
+        val target = freeName(dir, name)
+        var failure: Exception? = null
+        try {
+            rename.move(src, target)
+        } catch (e: Exception) {
+            failure = e
+        }
+        if (arrived(src, target, total)) return target
+        if (!src.isFile || src.length() != total) {
+            throw IOException("Could not move ${src.name} to ${target.name}", failure)
+        }
+        // Where the store is known (desktop), only a rename across volumes is answered by a copy.
+        // Android never says, so any refusal there is.
+        val refused = failure
+        if (refused != null && refused !is AtomicMoveNotSupportedException && sameStore(src, dir)) throw refused
+        null
+    }
+
+    private fun arrived(from: File, to: File, size: Long): Boolean = to.isFile && to.length() == size && !from.exists()
+
+    /**
+     * Gives the whole [part] file its final name, [target], or the next free one if that has been
+     * taken since, and returns where it is.
+     *
+     * @throws IOException when the file is not there under the new name; a rename reporting success
+     *   is not enough (Android 6 and 7).
+     */
+    fun putInPlace(part: File, target: File, rename: Rename = Rename.Native): File = synchronized(naming) {
+        val size = part.length()
+        val to = if (target.exists()) freeName(target.absoluteFile.parentFile ?: target, target.name) else target
+        try {
+            rename.move(part, to)
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(part.toPath(), to.toPath())
+        }
+        if (!arrived(part, to, size)) throw IOException("Could not rename ${part.name} to ${to.name}")
+        to
+    }
+
+    /** One rename. [Native] is an atomic move; a seam so a test can make it fail as Android does. */
+    fun interface Rename {
+        fun move(from: File, to: File)
+
+        companion object {
+            val Native = Rename { from, to -> Files.move(from.toPath(), to.toPath(), StandardCopyOption.ATOMIC_MOVE) }
+        }
     }
 
     /**
@@ -196,17 +279,9 @@ object DownloadFiles {
         return done
     }
 
-    /** Renames within one directory, atomically where the file system allows it. */
-    private fun renameInPlace(from: File, to: File) {
-        try {
-            Files.move(from.toPath(), to.toPath(), StandardCopyOption.ATOMIC_MOVE)
-        } catch (_: AtomicMoveNotSupportedException) {
-            Files.move(from.toPath(), to.toPath())
-        }
-    }
-
     /**
      * Whether [a] and [b] are on the same file store, so that a move between them is a rename.
+     * Always false on Android, which refuses the question.
      *
      * Either may not exist yet; its nearest existing parent is asked instead. False whenever the
      * answer cannot be had, since assuming a copy is merely slower and assuming a rename can fail.
@@ -248,8 +323,26 @@ object DownloadFiles {
         stem = truncateUtf8(stem, MAX_NAME_BYTES - suffix.toByteArray(Charsets.UTF_8).size)
             .trimEnd(' ', '.')
             .ifEmpty { FALLBACK_NAME }
-        return stem + suffix
+        // Never a name that reads as a copy in progress, which [sweepParts] would take.
+        val result = stem + suffix
+        return if (result.endsWith(PART_SUFFIX, ignoreCase = true)) result.dropLast(PART_SUFFIX.length) + " part" else result
     }
+
+    /**
+     * Deletes the part files a killed copy left in [dir], which must be a folder only TMPlayer
+     * writes: "name.mkv.part", last written before [olderThanMs] and not listed in [keep]. Call
+     * only while no move runs.
+     *
+     * @return how many went.
+     */
+    fun sweepParts(dir: File, olderThanMs: Long, keep: Set<String> = emptySet()): Int =
+        dir.listFiles().orEmpty().count { file ->
+            val name = file.name
+            name.endsWith(PART_SUFFIX) &&
+                extensionOf(name.removeSuffix(PART_SUFFIX))?.lowercase() in VIDEO_EXTENSIONS &&
+                file.isFile && file.lastModified() in 1 until olderThanMs &&
+                file.absolutePath !in keep && file.delete()
+        }
 
     /**
      * [name] in [dir] if nothing is there by that name, else the first free "name (2).ext",
