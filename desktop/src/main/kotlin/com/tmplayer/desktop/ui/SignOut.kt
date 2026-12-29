@@ -377,12 +377,12 @@ internal suspend fun signOut(
     deleteDownloads: Boolean,
     watched: WatchedStore? = null,
     bookmarks: BookmarkStore? = null,
-    eraseMoves: suspend () -> Unit = {
-        com.tmplayer.desktop.DesktopServices.downloads.eraseMoves(com.tmplayer.data.Accounts.stamp.folder)
-    },
+    moves: suspend (deleteDownloads: Boolean) -> Unit =
+        com.tmplayer.desktop.DesktopServices.downloads.signOutMoves(com.tmplayer.data.Accounts.stamp.folder),
+    subtitlePicks: () -> java.io.File = { java.io.File(com.tmplayer.desktop.DesktopPaths.dataDir, "online-subtitle-picks.json") },
 ) {
     // First, so a video still moving in neither records itself after the wipe nor stays behind.
-    if (deleteDownloads) eraseMoves()
+    moves(deleteDownloads)
     val downloads = runCatchingCancellable { settings.downloadsNow() }.getOrDefault(emptyList())
     if (deleteDownloads) downloads.forEach { val _ = runCatching { DownloadIndex.delete(settings, it) }.logFailure("SignOut", "DownloadIndex.delete") }
     // TDLib's logOut destroys its own files as well, so a large cache is not waited on for long.
@@ -405,7 +405,7 @@ internal suspend fun signOut(
     val _ = runCatching { com.tmplayer.data.SavedMessagesBackup.forgetFiles() }
     // The online subtitles picked for this account's videos, and their kept copies (HX25).
     val _ = runCatching { com.tmplayer.online.OnlineSubtitles.current?.picks?.clear() }
-    com.tmplayer.online.SubtitlePicks.wipe(java.io.File(com.tmplayer.desktop.DesktopPaths.dataDir, "online-subtitle-picks.json"))
+    com.tmplayer.online.SubtitlePicks.wipe(subtitlePicks())
 }
 
 /** How long signing out waits for the video cache to be cleared before logging out regardless. */

@@ -73,10 +73,10 @@ class DesktopSignOutMoveTest {
         )
     }
 
-    private fun signOut(deleteDownloads: Boolean): Job = CoroutineScope(Dispatchers.Default).launch {
+    private fun signOut(deleteDownloads: Boolean, last: Boolean = false): Job = CoroutineScope(Dispatchers.Default).launch {
         desktopForgetProfile(
-            settings, watched = null, bookmarks = null, deleteDownloads = deleteDownloads, last = false,
-            eraseMoves = { runner.eraseMoves(null) },
+            settings, watched = null, bookmarks = null, deleteDownloads = deleteDownloads, last = last,
+            moves = runner.signOutMoves(null), subtitlePicks = { dir.resolve("picks.json") },
         )
     }
 
@@ -125,6 +125,80 @@ class DesktopSignOutMoveTest {
         playing = false
         Thread.sleep(1_500)
         nothingLeft()
+    }
+
+    @Test
+    fun `after the last profile's sign out with deletion, the next sign in's downloads land`() {
+        val _ = gate.complete(Unit)
+        val out = signOut(deleteDownloads = true, last = true)
+        until { out.isCompleted }
+        start()
+        until { record() != null }
+        assertEquals(1, landed().size)
+    }
+
+    @Test
+    fun `cancelling as the file lands removes it and its record`() {
+        start()
+        until { recording }
+        runner.cancel(12)
+        val _ = gate.complete(Unit)
+        until { landed().isEmpty() && record() == null }
+        Thread.sleep(300)
+        assertNull(record())
+    }
+
+    @Test
+    fun `cancelling a move the player holds leaves the cache copy`() {
+        playing = true
+        start()
+        until { OfflineDownloads.active.value[12]?.heldByPlayer == true }
+        runner.cancel(12)
+        Thread.sleep(300)
+        assertTrue(source.isFile)
+        assertEquals(emptyList<File>(), landed())
+    }
+
+    private fun kept() {
+        assertNotNull(record())
+        assertEquals(listOf(record()!!.localPath), landed().map { it.absolutePath })
+    }
+
+    @Test
+    fun `a sign out that keeps downloads waits for the move`() {
+        start()
+        until { recording }
+        val out = signOut(deleteDownloads = false)
+        Thread.sleep(500)
+        assertFalse("waits for the move", out.isCompleted)
+        val _ = gate.complete(Unit)
+        until { out.isCompleted }
+        kept()
+    }
+
+    @Test
+    fun `a move outlasting the keeping sign out's wait still lists its file`() {
+        runner.keepWaitMs = 100
+        start()
+        until { recording }
+        val out = signOut(deleteDownloads = false)
+        until { out.isCompleted }
+        val _ = gate.complete(Unit)
+        until { record() != null }
+        kept()
+    }
+
+    @Test
+    fun `a move the player holds is finished by a sign out that keeps downloads`() {
+        val _ = gate.complete(Unit)
+        playing = true
+        start()
+        until { OfflineDownloads.active.value[12]?.heldByPlayer == true }
+        val out = signOut(deleteDownloads = false)
+        Thread.sleep(300)
+        playing = false
+        until { out.isCompleted }
+        kept()
     }
 
     @Test

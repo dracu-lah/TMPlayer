@@ -103,6 +103,9 @@ class DesktopDownloadRunner(
         @Volatile var recorded = false
 
         @Volatile var erased = false
+
+        /** The viewer pressed Cancel: what the move put in Downloads goes again. */
+        @Volatile var cancelled = false
     }
 
     /** Every move not yet over, a stopped one too: [moves] forgets those at once. Guarded by [lock]. */
@@ -111,14 +114,34 @@ class DesktopDownloadRunner(
     /** The databases whose downloads were deleted: no move of theirs starts. Guarded by [lock]. */
     private val erased = HashSet<Pair<String?, Int>>()
 
+    /** How long a sign out that keeps downloads waits for the moves; a test shortens it. */
+    internal var keepWaitMs = 30_000L
+
+    /**
+     * What one sign out of the profile on [folder] does with the moves, asked for each time it is
+     * about to clear something: deleting downloads erases them, keeping them lets them finish. It
+     * is bound to the database that is open now, so asking again after the renewal is harmless and
+     * never marks the database the viewer signs in to next.
+     */
+    fun signOutMoves(folder: String?): suspend (deleteDownloads: Boolean) -> Unit {
+        val database = OfflineDownloads.databaseOf(folder)
+        return { delete ->
+            if (delete) {
+                eraseMoves(folder, database)
+            } else {
+                // One that is not done by then is stopped with the database ([stopForSwitch]).
+                val _ = withTimeoutOrNull(keepWaitMs) { settleMoves() }
+            }
+        }
+    }
+
     /**
      * Before the downloads of the profile on [folder] are deleted: its moves stop, record nothing
      * and leave neither the new file nor the one in the cache, and are waited for, at most
      * [eraseWaitMs]. One that outlasts the wait still does all of that when it ends.
      */
-    suspend fun eraseMoves(folder: String?) {
+    private suspend fun eraseMoves(folder: String?, database: Int) {
         val doomed = synchronized(lock) {
-            val database = OfflineDownloads.databaseOf(folder)
             erased += folder to database
             inFlight.filter { it.folder == folder && it.database == database }.onEach { it.erased = true }
         }
@@ -132,16 +155,24 @@ class DesktopDownloadRunner(
             }
             doomed.forEach { it.job?.join() }
         }
-        doomed.forEach { removeErased(it) }
+        doomed.forEach { discard(it) }
     }
 
-    /** The move's two files, and its record if it was written before the delete was asked for. */
-    private suspend fun removeErased(move: Moving) = withContext(NonCancellable + Dispatchers.IO) {
-        for (path in listOfNotNull(move.landed, move.source)) {
+    /**
+     * Takes away what a stopped move left: the file it landed, and for an erased one the copy in
+     * the cache too (a cancelled one leaves that to the cache rules). The record goes with them,
+     * unless a cancelled file would not be deleted and so should stay listed.
+     */
+    private suspend fun discard(move: Moving) = withContext(NonCancellable + Dispatchers.IO) {
+        var gone = true
+        for (path in listOfNotNull(move.landed, move.source.takeIf { move.erased })) {
             val file = File(path)
-            if (file.exists() && !file.delete()) Logger.w(TAG, "An erased profile's download could not be deleted")
+            if (file.exists() && !file.delete()) {
+                gone = false
+                Logger.w(TAG, "A stopped move's file could not be deleted")
+            }
         }
-        if (move.recorded) {
+        if (move.recorded && (gone || move.erased)) {
             withContext(com.tmplayer.data.AccountAddress(move.folder)) {
                 val _ = runCatchingCancellable { settings.forgetDownload(move.request.chatId, move.request.messageId) }.logFailure("DesktopDownloads", "forgetDownload")
             }
@@ -377,6 +408,9 @@ class DesktopDownloadRunner(
             val (job, move) = synchronized(lock) {
                 requests.remove(id)
                 waiting.remove(id)
+                val open = Accounts.stamp.folder
+                inFlight.filter { it.request.fileId == id && it.folder == open && it.database == OfflineDownloads.databaseOf(open) }
+                    .forEach { it.cancelled = true }
                 running.remove(id) to moves.remove(id)
             }
             job?.cancel()
@@ -719,7 +753,7 @@ class DesktopDownloadRunner(
                 try {
                     finished(move)
                 } finally {
-                    if (move.erased) removeErased(move)
+                    if (move.erased || move.cancelled) discard(move)
                 }
             }
             move.job = job
@@ -810,7 +844,20 @@ class DesktopDownloadRunner(
                 src,
                 dir,
                 DownloadFiles.safeName(request.title, request.fileName),
-                placed = { move.landed = it.absolutePath },
+                // Recorded before a copied source goes, and even if the move is stopped by then,
+                // so a file that is in Downloads is never left unlisted. Written for the owner
+                // even after a switch ([com.tmplayer.data.AccountAddress]).
+                placed = { landed ->
+                    move.landed = landed.absolutePath
+                    withContext(com.tmplayer.data.AccountAddress(owner.folder)) {
+                        beforeRecord()
+                        // Its owner's downloads were deleted meanwhile: nothing is written back.
+                        if (!move.erased) {
+                            settings.noteDownload(request.item(), request.chatTitle, landed.absolutePath)
+                            move.recorded = true
+                        }
+                    }
+                },
             ) { done, total ->
                 OfflineDownloads.ifRows(rowsOfJob) { OfflineDownloads.moving(fileId, movedBytes = done) }
                 notifier.progress(moveId, done, total, null)
@@ -825,18 +872,8 @@ class DesktopDownloadRunner(
             return
         }
 
-        // The file is in the owner's folder now: its record is written for the owner even after a
-        // switch ([com.tmplayer.data.AccountAddress]), so it never points at a copy that is gone.
-        withContext(NonCancellable + com.tmplayer.data.AccountAddress(owner.folder)) {
-            beforeRecord()
-            // Its owner's downloads were deleted meanwhile: nothing is written back.
-            if (!move.erased) {
-                settings.noteDownload(request.item(), request.chatTitle, target.absolutePath)
-                move.recorded = true
-            }
-        }
         withContext(NonCancellable) {
-            if (move.erased) return@withContext
+            if (move.erased || move.cancelled) return@withContext
             com.tmplayer.data.SupportReminder.downloadFinished()
             com.tmplayer.data.DownloadsLanded.note()
             // It belongs to the viewer now: no cache rule may count it, and TDLib, whose copy has
