@@ -81,7 +81,7 @@ class BackupCoverageTest {
         // The retired mini player switch (T12): removed on first read, never carried.
         "mini_player",
         // The update check's and the support card's bookkeeping.
-        "update_last_check", "update_popup_shown", "update_skipped_version", "update_snoozed_until",
+        "update_found_version", "update_last_check", "update_popup_shown", "update_skipped_version", "update_snoozed_until",
         "support_asked", "support_first_seen", "support_never", "support_recent", "support_snoozed_until",
         "support_supporter", "support_watches", "support_watch_ms", "support_asked_at", "support_windows",
         "support_nudged_at",

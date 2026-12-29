@@ -33,6 +33,8 @@ object UpdateAlerts {
         if (!settings.noticeOnNow(Notice.UpdateReady) || !Updates.enabled) return null
         val skipped = settings.updatePrefs.skippedVersion()
         if (Updates.state.value !is UpdateState.Available) Updates.check(quiet = true, skipped = skipped)
+        // A later launch asks again, since what this check found is gone with the process.
+        Updates.state.value.release?.let { settings.updatePrefs.setFoundVersion(it.version) }
         val release = due(Updates.state.value, settings.updateAlertedNow(), skipped, switchOn = true, inFront = inFront())
             ?: return null
         settings.setUpdateAlerted(release.version)

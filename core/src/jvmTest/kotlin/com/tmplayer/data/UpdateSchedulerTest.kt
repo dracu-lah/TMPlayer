@@ -1,6 +1,7 @@
 package com.tmplayer.data
 
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -18,6 +19,9 @@ class UpdateSchedulerTest {
         var skipped = ""
         var snoozed = 0L
         var shown = ""
+        var found = ""
+        override suspend fun foundVersion() = found
+        override suspend fun setFoundVersion(version: String) { found = version }
         override suspend fun notify() = notify
         override suspend fun lastCheck() = last
         override suspend fun setLastCheck(at: Long) { last = at }
@@ -35,14 +39,24 @@ class UpdateSchedulerTest {
     private val checks = mutableListOf<Pair<Boolean, String>>()
     private var skippedState = 0
 
+    /** What the feed names, what is installed, and what memory holds of the answer. */
+    private var newest = "1.0.0"
+    private var installed = "1.0.0"
+    private var offer: String? = null
+    private val noted = mutableListOf<Long>()
+
     private fun scheduler(now: () -> Long = { clock }) = UpdateScheduler(
         prefs = prefs,
         now = now,
         check = { quiet, skipped ->
             checks += quiet to skipped
+            if (answers) offer = newest.takeIf { UpdateFeed.isNewer(it, installed) && !(quiet && it == skipped) }
             answers
         },
         onSkip = { skippedState++ },
+        offered = { offer },
+        installed = { installed },
+        noteAnswered = { noted += it },
     )
 
     @Test
@@ -137,6 +151,121 @@ class UpdateSchedulerTest {
         // The scheduled check is told, so it passes over it.
         s.checkIfDue()
         assertEquals("1.20.0", checks.single().second)
+    }
+
+    /** A check found 1.1.0, then the app was closed: memory is gone, [prefs] stays. */
+    private suspend fun foundThenClosed() {
+        newest = "1.1.0"
+        scheduler().checkIfDue()
+        offer = null
+        clock += HOUR
+        checks.clear()
+    }
+
+    /** One launch of [UpdateScheduler.run], up to and past its first check. */
+    private fun TestScope.launchApp() {
+        val job = launch { scheduler().run() }
+        advanceTimeBy(UpdateScheduler.FIRST_CHECK_DELAY_MS + 1)
+        runCurrent()
+        job.cancel()
+    }
+
+    /** What the version line says, from the offer in memory and what was noted. */
+    private fun footer(): VersionState {
+        val state = offer?.let { UpdateState.Available(Release(it, pageUrl = "p")) } ?: UpdateState.Idle
+        return VersionLine.state(state, true, noted.maxOrNull() ?: 0L)
+    }
+
+    @Test
+    fun `a launch inside six hours offers the found release again`() = runTest {
+        foundThenClosed()
+        launchApp()
+        assertEquals(1, checks.size)
+        assertEquals("1.1.0", offer)
+    }
+
+    @Test
+    fun `the version line never says up to date while a found release is not installed`() = runTest {
+        foundThenClosed()
+        answers = false
+        launchApp()
+        assertEquals(VersionState.None, footer())
+        // The feed did not answer, so it is still to be asked for.
+        assertEquals("1.1.0", prefs.found)
+    }
+
+    @Test
+    fun `with tell me off nothing is asked and the version line claims nothing`() = runTest {
+        foundThenClosed()
+        prefs.notify = false
+        launchApp()
+        assertTrue(checks.isEmpty())
+        assertEquals(VersionState.None, footer())
+        // The automatic install was turned on by itself and still asks.
+        assertTrue(scheduler().checkIfDue(requireNotify = false))
+    }
+
+    @Test
+    fun `an offer already in memory is not asked for again`() = runTest {
+        foundThenClosed()
+        assertTrue(scheduler().checkIfDue())
+        clock += 1
+        assertFalse(scheduler().checkIfDue())
+        assertEquals(1, checks.size)
+    }
+
+    @Test
+    fun `once installed the found release is forgotten and offers nothing`() = runTest {
+        foundThenClosed()
+        installed = "1.1.0"
+        launchApp()
+        assertTrue(checks.isEmpty())
+        assertEquals(null, offer)
+        assertEquals("", prefs.found)
+        assertEquals(VersionState.UpToDate, footer())
+    }
+
+    @Test
+    fun `an answer that names nothing newer forgets the found release`() = runTest {
+        foundThenClosed()
+        newest = "1.0.0"
+        launchApp()
+        assertEquals(1, checks.size)
+        assertEquals("", prefs.found)
+    }
+
+    @Test
+    fun `a skipped release is not asked for again at launch`() = runTest {
+        foundThenClosed()
+        prefs.skipped = "1.1.0"
+        launchApp()
+        assertTrue(checks.isEmpty())
+        assertEquals(VersionState.UpToDate, footer())
+    }
+
+    @Test
+    fun `the button remembers what it found`() = runTest {
+        newest = "1.1.0"
+        scheduler().checkNow()
+        assertEquals("1.1.0", prefs.found)
+    }
+
+    @Test
+    fun `garbage in the stored version offers nothing and does no harm`() = runTest {
+        for (junk in listOf(" ", "\u0000junk", "-1.-1", "v".repeat(100_000), "99999999999999999999")) {
+            prefs.found = junk
+            prefs.last = clock
+            noted.clear()
+            launchApp()
+            assertEquals(null, offer)
+            assertEquals(VersionState.UpToDate, footer())
+        }
+        assertTrue(checks.isEmpty())
+        // One that does read as newer costs one check, whose answer drops it.
+        prefs.found = "999.0"
+        launchApp()
+        assertEquals(1, checks.size)
+        assertEquals("", prefs.found)
     }
 
     private companion object {
