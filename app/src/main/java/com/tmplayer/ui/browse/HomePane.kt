@@ -1725,7 +1725,8 @@ private fun RowSeeAll(
 ) {
     val s = LocalStrings.current
     val touch = isTouch()
-    com.tmplayer.ui.nav.BackHandler { onClose() }
+    // While videos are ticked Back is the selection bar's, though this page came up after it.
+    com.tmplayer.ui.nav.BackHandler(enabled = LocalHomePicking.current?.picks?.on != true) { onClose() }
     val fed = feed?.state?.collectAsState()?.value
     LaunchedEffect(feed, row) { feed?.reshape(row) }
     val entries = fed?.entries ?: (row as? HomeRow.Recent)?.entries ?: (row as? HomeRow.FolderVideos)?.entries.orEmpty()

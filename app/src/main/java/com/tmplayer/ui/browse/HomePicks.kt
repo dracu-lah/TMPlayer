@@ -3,13 +3,17 @@ package com.tmplayer.ui.browse
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.tmplayer.data.HomeRow
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.ShelfEntry
 import com.tmplayer.data.WatchLaterRecord
+import com.tmplayer.ui.components.FloatingChrome
 
 /**
  * Multi select across a phone's Home shelves: the lists' [VideoPicks], keyed by video, so a video
@@ -40,7 +44,8 @@ internal class HomeCardPick(val selected: Boolean?, val onClick: () -> Unit, val
 @Composable
 internal fun homeCardPick(item: MediaItem, chatTitle: String, onClick: () -> Unit, onHold: () -> Unit): HomeCardPick {
     val picking = LocalHomePicking.current ?: return HomeCardPick(null, onClick, onHold)
-    val video = Picked(item, chatTitle)
+    // Kept across recompositions, so the card's lambdas stay the same and it can be skipped.
+    val video = remember(item, chatTitle) { Picked(item, chatTitle) }
     if (picking.picks.on) return HomeCardPick(item.id in picking.picks.picked, { picking.tick(video) }, null)
     return HomeCardPick(null, onClick) {
         picking.offered = video
@@ -70,6 +75,9 @@ internal fun homeVideos(rows: List<HomeRow>, art: Map<String, MediaItem>, chatTi
     }
 }
 
+/** What Home's lists keep clear at the foot while the bar is up, so the last row can be ticked. */
+internal fun HomePicking.barRoom(): Dp = if (picks.on) FloatingChrome.Bar + FloatingChrome.Margin else 0.dp
+
 /** The bar over Home while shelf videos are ticked. */
 @Composable
 internal fun HomePickBar(
@@ -86,6 +94,7 @@ internal fun HomePickBar(
         picks = picking.picks,
         // Added to what is ticked: a ticked video may have left its shelf.
         all = picking.picks.picked + shown.associateBy { it.item.id },
+        shown = shown.size,
         onMore = onMore,
         onMessage = onMessage,
     )

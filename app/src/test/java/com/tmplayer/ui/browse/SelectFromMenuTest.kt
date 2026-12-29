@@ -192,4 +192,83 @@ class SelectFromMenuTest {
         settle()
         count(2).assertCountEquals(0)
     }
+
+    @Test
+    fun `Select all on another season adds to the ticks`() {
+        openShow(
+            listOf(video(1, "Harbour.Notes.S01E01.mkv"), video(2, "Harbour.Notes.S02E01.mkv"), video(3, "Harbour.Notes.S02E02.mkv")),
+            mutableListOf(), mutableListOf(),
+        )
+        tap("Season 1")
+        hold("S1 E1")
+        tap(L.gridSelectVideos)
+        tap("Season 2")
+        rule.onAllNodesWithContentDescription(L.messages.gridSelectAllShown(2))[0].performTouchInput { click() }
+        settle()
+        count(3).assertCountEquals(1)
+    }
+
+    @Test
+    fun `an episode ticked as one copy is not ticked again as another`() {
+        val series = SeriesShelf.arrange(listOf(video(1, "Harbour.Notes.S01E01.1080p.mkv"), video(2, "Harbour.Notes.S01E01.720p.mkv"), video(3, "Harbour.Notes.S01E02.mkv")))
+            .filterIsInstance<ShelfEntry.Show>().single().series
+        val copies = series.episodes.first { it.copies.size == 2 }.copies
+        val ticked = mapOf(copies[1].id to Picked(copies[1], "Shows"))
+        val all = withEpisodes(ticked, listOf(Picked(copies[0], "Shows")), series.episodes)
+        org.junit.Assert.assertEquals(setOf(copies[1].id), all.keys)
+    }
+
+    @Test
+    fun `a record's stub is asked for again before it downloads`() = kotlinx.coroutines.runBlocking {
+        fun stub(n: Int, name: String) = video(n, name).copy(date = 0)
+        val cut = listOf(video(1, "Night.Train.mkv.001"), video(2, "Night.Train.mkv.002"))
+        val real = mapOf(1L to cut[0], 3L to video(3, "Kept.Close.mp4", saveable = false))
+        val fresh = freshPicks(
+            listOf(stub(1, "Night.Train.mkv.001"), stub(3, "Kept.Close.mp4"), stub(4, "Deleted.mp4")).map { Picked(it, "Shows") },
+            lookup = { asked ->
+                real[asked.messageId]?.let { com.tmplayer.data.MessageLookup.Found(it) }
+                    ?: com.tmplayer.data.MessageLookup.Gone(com.tmplayer.data.GoneReason.NotVideo)
+            },
+            pieces = { cut },
+        )
+        org.junit.Assert.assertEquals(listOf(2, false), listOf(fresh[0].item.pieces.size, fresh[1].item.canBeSaved))
+        org.junit.Assert.assertEquals(2, fresh.size)
+    }
+
+    @Test
+    fun `Back on See all leaves the selection before the page`() {
+        val picking = HomePicking()
+        val videos = (1..30).map { video(it, "Clip $it.mp4") }
+        val rows = listOf<HomeRow>(HomeRow.Recent(videos.map { ShelfEntry.File(it) }, loaded = true, chatIds = listOf(7L)))
+        rule.setContent {
+            TMPlayerTheme {
+                CompositionLocalProvider(LocalHomePicking provides picking) {
+                    Box(Modifier.fillMaxSize()) {
+                        HomePane(
+                            rows = rows,
+                            watch = SeriesWatch(point = { null }, finished = { false }),
+                            art = emptyMap(),
+                            chatTitle = { "Shows" },
+                            start = 16.dp, end = 16.dp, bottom = 0.dp,
+                            onRowShown = {}, onArtWanted = {}, onResume = {}, onPlay = { _, _ -> },
+                            onHoldMedia = { _, _ -> }, onSeeContinue = {}, onOpenChat = {},
+                            carouselOn = false,
+                        )
+                        Box(Modifier.align(Alignment.BottomCenter)) {
+                            HomePickBar(picking, rows, emptyMap(), { "Shows" }, onMore = {}, onMessage = {})
+                        }
+                    }
+                }
+            }
+        }
+        settle()
+        rule.runOnIdle { picking.tick(Picked(videos[0], "Shows")) }
+        settle()
+        tap(L.homeSeeAll)
+        org.junit.Assert.assertNotNull("See all is open", picking.seeAll)
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        settle()
+        org.junit.Assert.assertFalse(picking.picks.on)
+        org.junit.Assert.assertNotNull("the page stays", picking.seeAll)
+    }
 }
