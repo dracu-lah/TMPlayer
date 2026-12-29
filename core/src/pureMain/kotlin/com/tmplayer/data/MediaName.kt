@@ -207,6 +207,13 @@ object MediaName {
         touched = touched || nameTouched
         val number = fromName.episode
         if (number != null) {
+            // "4X09 - The Ferry.mkv" under "Show 4X09": a name that leads with the code names the episode,
+            // not the show, so the caption that names both does. No older title is kept for it.
+            if (!legacy && fromName.season != null && said.season == fromName.season && said.episode == number &&
+                said.title.any { it.isLetter() } && leadsWithCode(fileName)
+            ) {
+                return fromName.copy(title = said.title, year = fromName.year ?: said.year) to false
+            }
             val same = said.title.isEmpty() || sameTitle(fromName.title, said.title)
             // Counted through, a number is past the episode's own in any season after the first.
             val season = said.season
@@ -229,6 +236,9 @@ object MediaName {
             year = said.year ?: fromName.year,
         ) to touched
     }
+
+    private fun leadsWithCode(fileName: String): Boolean =
+        CODE_FIRST.containsMatchIn(NameText.asciiDigits(spaced(stripDecoration(stripExtension(fileName))).trim()))
 
     /**
      * [name] with the caption's year when it has none, and the caption's season when it has an
@@ -1171,6 +1181,10 @@ object MediaName {
     private const val MAX_FACT_LINE = 160
     private const val MAX_GUESTS = 8
     private const val MAX_GUEST_CHARS = 60
+    private val LOOKALIKE_CODE = Regex("""(?<!\d)(\d{1,2})[\u00D7\u0445\u0425](\d{2,3})(?!\d)""")
+
+    private val CODE_FIRST = Regex("""^(?:s\d{1,2} ?e\d{1,3}|\d{1,2}x\d{2,3})(?![\p{L}\p{N}])""", RegexOption.IGNORE_CASE)
+
     private val GUESTS_FROM = Regex("""\b(?:ft|feat|featuring)\.?\s+""", RegexOption.IGNORE_CASE)
     private val GUEST_SPLIT = Regex("""\s*(?:,|&|\|)\s*|\s+and\s+""", RegexOption.IGNORE_CASE)
     private const val MAX_RANGE_STEPS = 60
@@ -1426,7 +1440,11 @@ object MediaName {
      * decoration nobody has invented yet. Letters and digits in any script are left alone, because
      * a title written in Tamil or Malayalam is a title.
      */
-    private fun stripDecoration(name: String, legacy: Boolean = false): String {
+    private fun stripDecoration(name: String, legacy: Boolean = false): String =
+        // "4×10", or with a Cyrillic x, is the code "4x10". Two digits after it, so a title's "3×3" stays as written.
+        strippedOfDecoration(if (legacy) name else LOOKALIKE_CODE.replace(name, "$1x$2"), legacy)
+
+    private fun strippedOfDecoration(name: String, legacy: Boolean): String {
         val decoded = decodedAscii(name)
         val visible = withoutInvisibles(if (legacy) decoded else NameText.plain(decoded))
         // Most names carry no symbol at all, and are not copied out a character at a time.

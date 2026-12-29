@@ -240,4 +240,29 @@ class EpisodeFormatsTest {
         assertEquals(1, parse("🎬 Harbour Notes 1x01 🎬.mkv").episode)
         assertFalse(parse("").isSeries)
     }
+
+    @Test
+    fun `a times sign or a Cyrillic x between the numbers is the code`() {
+        for (name in listOf("Harbour Notes 4\u00D710.mkv", "Harbour.Notes.4\u044510.mkv", "Harbour_Notes_4\u042510.mkv", "Harbour Notes 4X10.mkv")) {
+            val read = parse(name)
+            assertEquals(name, 4 to 10, read.season to read.episode)
+            assertEquals(name, "Harbour Notes", read.title)
+        }
+        for (name in listOf("Harbour Notes 1920\u00D71080.mkv", "2\u00D74 wood.mkv", "4\u00D7", "\u00D7\u044599999999999999\u00D71.mkv")) {
+            assertEquals(name, null, parse(name).season)
+        }
+        assertEquals("Harbour 3\u00D73", parse("Harbour 3\u00D73.mkv").title)
+    }
+
+    @Test
+    fun `a name that leads with the code takes the show from the caption that names the same episode`() {
+        for (name in listOf("4X09.mkv", "4x09 - The Ferry.mkv", "S04E09 The Ferry.mkv", "4\u00D709.mkv")) {
+            val read = MediaName.parse(name, "Harbour Notes 4X09", maxYear = 2027)
+            assertEquals(name, "Harbour Notes", read.title)
+            assertEquals(name, 4 to 9, read.season to read.episode)
+        }
+        // Another episode's caption, or one with no title, names nothing.
+        assertFalse(MediaName.parse("4x09 - The Ferry.mkv", "Harbour Notes 4X10", maxYear = 2027).title == "Harbour Notes")
+        assertEquals(MediaName.parse("4x09 - The Ferry.mkv", maxYear = 2027).title, MediaName.parse("4x09 - The Ferry.mkv", "4X09", maxYear = 2027).title)
+    }
 }
