@@ -1160,9 +1160,7 @@ class DownloadService : Service() {
         if (!scope.isActive) {
             if (!WatchCache.isPlaying(id)) {
                 moveTurn.withLock {
-                    val move = ActiveMove(owner?.stamp ?: Accounts.stamp, id)
-                    activeMove = move
-                    moveNow(request, move)
+                    val _ = claimMove(owner?.stamp ?: Accounts.stamp, id)?.let { moveNow(request, it) }
                 }
             }
             return
@@ -1186,7 +1184,7 @@ class DownloadService : Service() {
                                 synchronized(lock) {
                                     if (moves[id] === self) {
                                         movingId = id
-                                        move = ActiveMove(owner?.stamp ?: stampOf(id), id).also { activeMove = it }
+                                        move = claimMove(owner?.stamp ?: stampOf(id), id)
                                     }
                                 }
                             }
@@ -1301,18 +1299,20 @@ class DownloadService : Service() {
     }
 
     /**
-     * Its owner's downloads are being deleted: whatever this move put in place goes, recorded or
-     * not (a renamed file that could not go back, a copy whose source was cleared meanwhile).
+     * Its owner's downloads are being deleted: neither of this move's two files stays, the one it
+     * put in place (recorded or not) nor the video in the cache, where a rename that was undone
+     * has just put it back. Run once the move is over, so also after [eraseMove] stopped waiting.
      */
     private suspend fun removeErased(move: ActiveMove) {
-        val made = move.landed ?: return
         withContext(NonCancellable + Dispatchers.IO) {
-            val gone = when (val video = LocalVideo.of(applicationContext, made)) {
-                is LocalVideo.InTree -> video.delete()
-                is LocalVideo.OnDisk -> !video.file.exists() || video.file.delete()
-                null -> true
+            for (made in listOfNotNull(move.landed, move.source)) {
+                val gone = when (val video = LocalVideo.of(applicationContext, made)) {
+                    is LocalVideo.InTree -> video.delete()
+                    is LocalVideo.OnDisk -> !video.file.exists() || video.file.delete()
+                    null -> true
+                }
+                if (!gone) Log.w(TAG, "An erased profile's download could not be deleted")
             }
-            if (!gone) Log.w(TAG, "An erased profile's download could not be deleted")
         }
     }
 
@@ -1336,6 +1336,10 @@ class DownloadService : Service() {
                 move.recorded = path
             },
             tree = { pickedFolder(tree) },
+            completePath = { file ->
+                // Kept for [removeErased], and only while the id still names this move's video.
+                Td.localFilePath(file)?.also { if (move.isOf(file, Accounts.stamp)) move.source = it }
+            },
         ).finish(request, onProgress = { _, _ -> refresh() })
         withContext(NonCancellable) {
             // Cancelled: the row is gone and nothing is said. Another profile's rows: theirs under
@@ -2018,8 +2022,10 @@ class DownloadService : Service() {
         /** The database [fileId] is an id of: after a sign out and in it names another video. */
         private val database = OfflineDownloads.databaseOf(stamp.folder)
 
-        fun isOf(id: Int, open: AccountStamp): Boolean =
-            id == fileId && open == stamp && database == OfflineDownloads.databaseOf(stamp.folder)
+        /** By account and database, not by switch: after A, B, A it is still the same video. */
+        fun isOf(id: Int, open: AccountStamp): Boolean = id == fileId && open.folder == stamp.folder && sameDatabase()
+
+        fun sameDatabase(): Boolean = database == OfflineDownloads.databaseOf(stamp.folder)
 
         @Volatile var cancelled = false
 
@@ -2027,6 +2033,9 @@ class DownloadService : Service() {
 
         /** Where the record says the file is, once it is there. */
         @Volatile var recorded: String? = null
+
+        /** Where TDLib had the file as the move began. */
+        @Volatile var source: String? = null
 
         /** Where this move put the file, whether or not its record was written. */
         @Volatile var landed: String? = null
@@ -2106,6 +2115,15 @@ class DownloadService : Service() {
         /** The move that has the turn. */
         @Volatile private var activeMove: ActiveMove? = null
 
+        /** The databases whose downloads were deleted: no move of theirs starts. Under [moveLock]. */
+        private val erased = HashSet<Pair<String?, Int>>()
+
+        /** The move that takes the turn, or null when its owner's downloads have been deleted. */
+        private fun claimMove(stamp: AccountStamp, fileId: Int): ActiveMove? = synchronized(moveLock) {
+            if (stamp.folder to OfflineDownloads.databaseOf(stamp.folder) in erased) return@synchronized null
+            ActiveMove(stamp, fileId).also { activeMove = it }
+        }
+
         /** Stops the move under way if it is [fileId] of the open profile; false when it is not. */
         private fun cancelMove(fileId: Int): Boolean = synchronized(moveLock) {
             val move = activeMove?.takeIf { it.isOf(fileId, Accounts.stamp) } ?: return@synchronized false
@@ -2116,21 +2134,30 @@ class DownloadService : Service() {
 
         /**
          * Before the downloads of the profile on [folder] are deleted: its move under way stops,
-         * records nothing and takes its new file with it, and is waited for, at most
-         * [ERASE_WAIT_MS]. One that outlasts the wait still does all of that when it ends.
+         * records nothing and leaves neither its new file nor the one in the cache, and is waited
+         * for, at most [eraseWaitMs]. One that outlasts the wait still does all of that when it
+         * ends. A move still waiting its turn never starts.
          */
         suspend fun eraseMove(folder: String?) {
             val move = synchronized(moveLock) {
+                erased += folder to OfflineDownloads.databaseOf(folder)
                 activeMove?.takeIf { it.stamp.folder == folder }?.also {
                     it.erased = true
                     it.cancelled = true
                     it.copy?.cancel()
                 }
             } ?: return
-            val _ = withTimeoutOrNull(ERASE_WAIT_MS) { move.ended.join() }
+            val _ = withTimeoutOrNull(eraseWaitMs) {
+                // A move stopped before it asked: asked here, while the database is still its own.
+                if (move.source == null && move.sameDatabase()) {
+                    move.source = runCatchingCancellable { Td.localFilePath(move.fileId) }.getOrNull()
+                }
+                move.ended.join()
+            }
         }
 
-        private const val ERASE_WAIT_MS = 5_000L
+        /** How long [eraseMove] waits for the move; a test shortens it. */
+        @Volatile internal var eraseWaitMs = 5_000L
 
         /** For tests: runs as a move takes its turn, where a slow copy would be. */
         internal var beforeMove: suspend (fileId: Int) -> Unit = {}

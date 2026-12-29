@@ -2,9 +2,11 @@ package com.tmplayer.ui.settings
 
 import android.content.Context
 import com.tmplayer.data.Accounts
+import com.tmplayer.data.AndroidStorage
 import com.tmplayer.data.BookmarkStore
 import com.tmplayer.data.CrashReports
 import com.tmplayer.data.DiagnosticFiles
+import com.tmplayer.data.DownloadFinisher
 import com.tmplayer.data.DownloadService
 import com.tmplayer.data.LocalDownloads
 import com.tmplayer.data.SettingsStore
@@ -22,16 +24,15 @@ import kotlinx.coroutines.withContext
  * account's. Sign out runs it; a session Telegram ended runs [forgetSession] instead.
  */
 suspend fun forgetAccount(context: Context, settings: SettingsStore, watchedStore: WatchedStore, deleteDownloads: Boolean) {
+    // Before the cache goes and the database changes: a video still moving in neither records
+    // itself after the wipe nor stays behind.
+    val unrecorded = if (deleteDownloads) stopMoves(context, settings) else emptyList()
     val _ = runCatchingCancellable { Td.clearMediaCache() }
     // The next sign in is a new database: nothing stored with this one's file ids is resumed on it.
     val _ = runCatching { Td.renewDatabaseMarker() }
     // The viewer's own API pair goes with the account, unless this sign out is how a new one is taken up (HX112).
     val _ = runCatchingCancellable { Td.forgetApiPair(keepPending = true) }
-    if (deleteDownloads) {
-        // First, so a video still moving in neither records itself after the wipe nor stays behind.
-        DownloadService.eraseMove(Accounts.stamp.folder)
-        withContext(Dispatchers.IO) { runCatching { LocalDownloads.deleteAll(settings) }.logFailure("ForgetAccount", "LocalDownloads.deleteAll") }
-    }
+    if (deleteDownloads) deleteDownloadFiles(settings, unrecorded)
     // Consent goes out with the preferences, so the SDK is shut down here rather than left running
     // until the next launch: somebody handing the television on must not leave a reporter switched
     // on behind them.
@@ -78,21 +79,46 @@ suspend fun forgetProfile(
         forgetAccount(context, settings, watchedStore, deleteDownloads)
         return
     }
+    val unrecorded = if (deleteDownloads) stopMoves(context, settings) else emptyList()
     val _ = runCatchingCancellable { Td.clearMediaCache() }
     val _ = runCatching { Td.renewDatabaseMarker() }
     // The profile is leaving the list: its own API pair goes now, not at the next sweep (HX112).
     val _ = runCatchingCancellable { Td.forgetApiPair(keepPending = false) }
-    if (deleteDownloads) {
-        // First, so a video still moving in neither records itself after the wipe nor stays behind.
-        DownloadService.eraseMove(Accounts.stamp.folder)
-        withContext(Dispatchers.IO) { runCatching { LocalDownloads.deleteAll(settings) }.logFailure("ForgetAccount", "LocalDownloads.deleteAll") }
-    }
+    if (deleteDownloads) deleteDownloadFiles(settings, unrecorded)
     val _ = runCatchingCancellable { settings.clearAccountData(keepDownloads = !deleteDownloads) }.logFailure("ForgetAccount", "settings.clearAccountData")
     val _ = runCatchingCancellable { watchedStore.clear() }.logFailure("ForgetAccount", "watchedStore.clear")
     val _ = runCatching { watchedStore.watchLater.clear() }
     val _ = runCatching { BookmarkStore(context).clear() }
     val _ = runCatching { com.tmplayer.data.SavedMessagesBackup.forgetFiles() }
     val _ = runCatching { CrashReports.forgetForSignOut(context) }
+}
+
+/**
+ * Stops the move under way and names the files that killed moves left in Downloads with no record,
+ * by the rule that would have recorded them ([DownloadFinisher.orphan]: a queued video's name,
+ * its exact size, recorded by no profile). Asked while the queue is still stored and before any
+ * record goes. A file that rule cannot prove, and anything in a picked folder, stays.
+ */
+private suspend fun stopMoves(context: Context, settings: SettingsStore): List<java.io.File> {
+    val folder = Accounts.stamp.folder
+    DownloadService.eraseMove(folder)
+    return withContext(Dispatchers.IO) {
+        runCatchingCancellable {
+            val dir = AndroidStorage.profileDownloadsDir(context, folder)
+            settings.downloadQueueNow().mapNotNull { request ->
+                if (settings.downloadRecord(request.chatId, request.messageId)?.localPath != null) return@mapNotNull null
+                DownloadFinisher.orphan(settings, dir, request)
+            }
+        }.logFailure("ForgetAccount", "DownloadFinisher.orphan").getOrDefault(emptyList())
+    }
+}
+
+/** The recorded downloads, and the [unrecorded] files [stopMoves] found. */
+private suspend fun deleteDownloadFiles(settings: SettingsStore, unrecorded: List<java.io.File>) = withContext(Dispatchers.IO) {
+    val _ = runCatching { LocalDownloads.deleteAll(settings) }.logFailure("ForgetAccount", "LocalDownloads.deleteAll")
+    for (file in unrecorded) {
+        val _ = runCatching { file.delete() }.logFailure("ForgetAccount", "delete")
+    }
 }
 
 /**
