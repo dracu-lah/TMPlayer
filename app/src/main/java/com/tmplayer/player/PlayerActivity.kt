@@ -6157,7 +6157,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 // HDR tone mapping and Video range (HX114): nothing changes while both are Automatic.
                 val inner = PictureColourCodecAdapterFactory(masked, spec.pictureTone, spec.pictureRange, spec.policy.noSdrRequest)
                 // The codec's output format (colour standard, transfer, range, crop) for the trace (RL12).
-                return OutputFactsCodecAdapterFactory(inner) { facts -> binding.host?.onCodecOutputFacts(facts) }
+                val facts = OutputFactsCodecAdapterFactory(inner) { facts -> binding.host?.onCodecOutputFacts(facts) }
+                // Videos stamped in decode order lose pictures otherwise ([DecodeOrderStamps]).
+                return SortedStampsCodecAdapterFactory(facts)
             }
 
             init {
