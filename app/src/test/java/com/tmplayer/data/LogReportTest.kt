@@ -57,4 +57,22 @@ class LogReportTest {
         assertTrue(LastVideoCodec.clean("video/" + "a".repeat(200))!!.length <= 64)
         assertNull(LastVideoCodec.clean("../../etc/passwd"))
     }
+
+    @Test
+    fun `the compiled line says yes, no or unknown`() {
+        val mb = 1024L * 1024
+        assertTrue(LogReport.compiledLine(58 * mb, 17 * mb, "com.android.vending", 3).startsWith("Code: compiled=yes"))
+        assertTrue(LogReport.compiledLine(400 * 1024, 19 * mb, null, 0).startsWith("Code: compiled=no"))
+        assertTrue(LogReport.compiledLine(0, 19 * mb, null, 0).startsWith("Code: compiled=no"))
+        assertEquals("Code: compiled=unknown, installer unknown, installed unknown day(s) ago", LogReport.compiledLine(null, null, null, null))
+        assertTrue(LogReport.compiledLine(mb, 0, null, 1).startsWith("Code: compiled=unknown"))
+    }
+
+    @Test
+    fun `a missing file has no size and an empty one has none to speak of`() {
+        val empty = java.io.File.createTempFile("oat", null).apply { deleteOnExit() }
+        assertEquals(0L, LogReport.sizeOf(empty))
+        assertEquals(null, LogReport.sizeOf(java.io.File(empty.path + ".gone")))
+        assertEquals(null, LogReport.sizeOf(empty.parentFile!!))
+    }
 }
