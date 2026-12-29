@@ -449,8 +449,7 @@ class DownloadServiceVanishedPartFileTest {
         service.onStartCommand(request(7, 2).intent(context, DownloadService.ACTION_DOWNLOAD), 0, 1)
         waitFor(::failed)
         assertEquals(listOf(12, 12, 12), asks.toList())
-        // The failed fetch leaves the queue a moment after its row says Failed.
-        Thread.sleep(500)
+        // Pressed at once: the failed fetch may not have left the queue yet.
         service.onStartCommand(request(7, 2).intent(context, DownloadService.ACTION_DOWNLOAD), 0, 2)
         waitFor { asks.size >= 6 && failed() }
         assertEquals(List(6) { 12 }, asks.toList())
@@ -488,6 +487,21 @@ class DownloadServiceVanishedPartFileTest {
         val gone = GoneVideos.failureText(7, 2)
         assertNotNull(gone)
         assertEquals(gone, OfflineDownloads.active.value[12]?.failure)
+    }
+
+    @Test
+    fun `a press that cannot make way keeps the video's row that was moved aside`() {
+        telegram.install()
+        fun row(message: Long, id: Int, stage: OfflineDownloads.Stage) = OfflineDownloads.note(
+            OfflineDownloads.Progress(
+                request = request(7, message).copy(fileId = id), downloadedBytes = 500_000, totalBytes = 2_000_000,
+                stage = stage, order = OfflineDownloads.nextOrder(),
+            ),
+        )
+        row(2, -12, OfflineDownloads.Stage.Paused)
+        row(3, 88, OfflineDownloads.Stage.Moving)
+        start(request(7, 2).copy(fileId = 88))
+        assertEquals(setOf(-12, 88), OfflineDownloads.active.value.keys)
     }
 
     /** A paused row of message 3, whose stored number 88 is the one message 2 has now. */

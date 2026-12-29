@@ -303,6 +303,9 @@ class DesktopDownloadRunner(
     private val waiting = ArrayDeque<Int>()
     private val running = mutableMapOf<Int, Job>()
 
+    /** A press that found the fetch of its failed row still ending, made again once it has. Guarded by [lock]. */
+    private val pressedAgain = HashMap<Int, DownloadRequest>()
+
     /** Moves into the Downloads folder in flight, beside the queue. */
     private val moves = mutableMapOf<MoveKey, Job>()
 
@@ -360,6 +363,7 @@ class DesktopDownloadRunner(
             moves.clear()
             waiting.clear()
             requests.clear()
+            pressedAgain.clear()
             stamps.clear()
             all to ids
         }
@@ -389,7 +393,11 @@ class DesktopDownloadRunner(
         if (known != null) yielding.exempt(request.fileId)
         val position = synchronized(lock) {
             adoptExistingQueue()
-            if (running.containsKey(request.fileId) || waiting.contains(request.fileId)) return
+            if (waiting.contains(request.fileId)) return
+            if (running.containsKey(request.fileId)) {
+                pressedAgain[request.fileId] = request
+                return
+            }
             requests[request.fileId] = request
             // The profile and the rows it is asked in, now, not when the queue reaches it.
             stamps.queued(request.fileId)
@@ -422,14 +430,16 @@ class DesktopDownloadRunner(
             val earlier = rows.values.firstOrNull {
                 it.fileId < 0 && it.fileId != request.fileId && it.request.sameVideo(request)
             }
+            if (earlier != null && (earlier.busy || atWork(earlier.request))) return false
+            val holder = rows[request.fileId]?.request?.takeIf { !it.sameVideo(request) }
+            // Nothing is forgotten before the way is known to be free: the earlier row would be lost.
+            if (holder != null && (atWork(holder) || Td.knownToName(holder))) return false
             if (earlier != null) {
-                if (earlier.busy || atWork(earlier.request)) return false
                 requests.remove(earlier.fileId)
                 stamps.forget(earlier.fileId)
                 OfflineDownloads.forget(earlier.fileId)
             }
-            val holder = rows[request.fileId]?.request?.takeIf { !it.sameVideo(request) } ?: return true
-            if (atWork(holder) || Td.knownToName(holder)) return false
+            if (holder == null) return true
             val moved = holder.aside { it in rows }
             requests.remove(holder.fileId)
             stamps.forget(holder.fileId)
@@ -596,7 +606,11 @@ class DesktopDownloadRunner(
                 running[id] = job
                 job.invokeOnCompletion {
                     // Its own entry only: a row given this number meanwhile has its own job.
-                    synchronized(lock) { if (running[id] === job) running.remove(id) }
+                    val again = synchronized(lock) {
+                        if (running[id] === job) running.remove(id)
+                        pressedAgain.remove(id)
+                    }
+                    if (again != null && OfflineDownloads.rowOf(again)?.stage == OfflineDownloads.Stage.Failed) download(again)
                     pump()
                 }
             }
@@ -919,10 +933,12 @@ class DesktopDownloadRunner(
     private suspend fun markAsUpload(request: DownloadRequest) {
         val marked = request.copy(ofUpload = true)
         val rows = kotlinx.coroutines.currentCoroutineContext()[OfflineDownloads.Rows]?.generation
-        OfflineDownloads.ifRows(rows) {
-            val row = OfflineDownloads.active.value[request.fileId] ?: return@ifRows
-            synchronized(lock) { requests[request.fileId] = marked }
-            OfflineDownloads.note(row.copy(request = marked))
+        synchronized(lock) {
+            OfflineDownloads.ifRows(rows) {
+                val row = OfflineDownloads.active.value[request.fileId] ?: return@ifRows
+                requests[request.fileId] = marked
+                OfflineDownloads.note(row.copy(request = marked))
+            }
         }
         persistNow()
     }

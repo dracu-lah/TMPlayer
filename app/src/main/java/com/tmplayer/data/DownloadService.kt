@@ -83,6 +83,9 @@ class DownloadService : Service() {
     private val waiting = ArrayDeque<Int>()
     private val running = LinkedHashMap<Int, Job>()
 
+    /** A press that found the fetch of its failed row still ending, made again once it has. Guarded by [lock]. */
+    private val pressedAgain = HashMap<Int, DownloadRequest>()
+
     /**
      * Finished videos on their way into Downloads: the one being moved, those waiting their turn,
      * and those waiting for a player to let go of them.
@@ -258,6 +261,7 @@ class DownloadService : Service() {
             moves.clear()
             waiting.clear()
             requests.clear()
+            pressedAgain.clear()
             stamps.clear()
             all
         }
@@ -663,7 +667,11 @@ class DownloadService : Service() {
         // started and failing for a reason the app knew before it began.
         val held = holdReason
         val position = synchronized(lock) {
-            if (running.containsKey(request.fileId) || waiting.contains(request.fileId)) return
+            if (waiting.contains(request.fileId)) return
+            if (running.containsKey(request.fileId)) {
+                pressedAgain[request.fileId] = request
+                return
+            }
             requests[request.fileId] = request
             stamps.queued(request.fileId)
             if (held == null) waiting.addLast(request.fileId)
@@ -695,14 +703,16 @@ class DownloadService : Service() {
             val earlier = rows.values.firstOrNull {
                 it.fileId < 0 && it.fileId != request.fileId && it.request.sameVideo(request)
             }
+            if (earlier != null && (earlier.busy || atWork(earlier.request))) return false
+            val holder = rows[request.fileId]?.request?.takeIf { !it.sameVideo(request) }
+            // Nothing is forgotten before the way is known to be free: the earlier row would be lost.
+            if (holder != null && (atWork(holder) || Td.knownToName(holder))) return false
             if (earlier != null) {
-                if (earlier.busy || atWork(earlier.request)) return false
                 requests.remove(earlier.fileId)
                 stamps.forget(earlier.fileId)
                 OfflineDownloads.forget(earlier.fileId)
             }
-            val holder = rows[request.fileId]?.request?.takeIf { !it.sameVideo(request) } ?: return true
-            if (atWork(holder) || Td.knownToName(holder)) return false
+            if (holder == null) return true
             val moved = holder.aside { it in rows }
             requests.remove(holder.fileId)
             stamps.forget(holder.fileId)
@@ -924,8 +934,13 @@ class DownloadService : Service() {
     /** One fetch has ended, whatever the reason. The next one starts and the shade is redrawn. */
     private fun done(fileId: Int, job: Job) {
         // Its own entry only: a row given this number meanwhile has its own job.
-        synchronized(lock) { if (running[fileId] === job) running.remove(fileId) }
+        val again = synchronized(lock) {
+            if (running[fileId] === job) running.remove(fileId)
+            pressedAgain.remove(fileId)
+        }
         lastByte.remove(fileId)
+        val row = again?.let { OfflineDownloads.rowOf(it) }
+        if (row?.stage == OfflineDownloads.Stage.Failed) enqueue(again)
         // Drawn before the queue is pumped, not after. Pumping is what discovers there is nothing
         // left and takes the notification down, and anything drawn after that would be putting it
         // back with no service behind it.
