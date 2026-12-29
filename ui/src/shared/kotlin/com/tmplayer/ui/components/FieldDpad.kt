@@ -81,12 +81,22 @@ fun Modifier.tvField(state: TvFieldState, onDone: (() -> Unit)? = null): Modifie
     // Read here, beside the field, so that in a dialog it is the dialog's window that is asked.
     val keyboard = LocalSoftwareKeyboardController.current
     val own = remember { FocusRequester() }
-    // [0] OK's press was seen here, [1] Back's was taken before the keyboard, [2] the field had focus.
-    val seen = remember { BooleanArray(3) }
+    // [0] OK's press was seen here, [1] Back's was taken before the keyboard.
+    val seen = remember { BooleanArray(2) }
+    var focused by remember { mutableStateOf(false) }
+    // Letters typed on a closed field, held until it is writable: read only, it would drop them.
+    val held = remember { mutableListOf<() -> Unit>() }
+    val replay = rememberKeyReplay()
+    LaunchedEffect(state.typing) {
+        val keys = held.toList()
+        held.clear()
+        if (state.typing) keys.forEach { it() }
+    }
     // Back where it comes through the window's dispatcher (Android 13 and newer, or keyboard down).
-    BackHandler(enabled = state.typing) { state.close() }
+    // Only with the focus: a field waiting to open once (the country guess) must not take the Back.
+    BackHandler(enabled = state.typing && focused) { state.close() }
     // A keyboard that closed itself leaves the session open behind it: end it.
-    KeyboardClosedItself { state.close() }
+    KeyboardClosedItself { if (focused) state.close() }
 
     fun key(event: KeyEvent): Boolean {
         val direction = when (event.key) {
@@ -122,11 +132,14 @@ fun Modifier.tvField(state: TvFieldState, onDone: (() -> Unit)? = null): Modifie
             }
             return true
         }
-        // A letter from a real keyboard opens the field.
-        if (!state.typing && event.type == KeyEventType.KeyDown && event.utf16CodePoint >= ' '.code &&
-            event.utf16CodePoint != DELETE
+        // A letter from a real keyboard opens the field and is typed once it has; so are those
+        // that arrive before then, in their order.
+        if ((!state.typing || held.isNotEmpty()) && event.type == KeyEventType.KeyDown &&
+            event.utf16CodePoint >= ' '.code && event.utf16CodePoint != DELETE
         ) {
+            held += replay(event)
             state.open()
+            return true
         }
         return false
     }
@@ -135,10 +148,10 @@ fun Modifier.tvField(state: TvFieldState, onDone: (() -> Unit)? = null): Modifie
         .focusRequester(own)
         .onFocusChanged {
             if (it.hasFocus) {
-                if (!seen[2] && handedOn) state.open()
-                seen[2] = true
-            } else if (seen[2]) {
-                seen[2] = false
+                if (!focused && handedOn) state.open()
+                focused = true
+            } else if (focused) {
+                focused = false
                 seen[0] = false
                 state.close()
             }
@@ -146,6 +159,7 @@ fun Modifier.tvField(state: TvFieldState, onDone: (() -> Unit)? = null): Modifie
         // Back while the keyboard is up (Android 12 and older): taken before the keyboard, so one
         // press both closes it and ends the session.
         .onPreInterceptKeyBeforeSoftKeyboard { event ->
+            noteTypingKey(event)
             if (event.key != Key.Back) return@onPreInterceptKeyBeforeSoftKeyboard false
             if (event.type == KeyEventType.KeyDown) {
                 if (state.typing) seen[1] = true
@@ -176,15 +190,28 @@ fun Modifier.tvField(state: TvFieldState, onDone: (() -> Unit)? = null): Modifie
 
 private const val DELETE = 127
 
-/** Calls [onClosed] when the on screen keyboard goes away, where the window is told its size. */
+/**
+ * Calls [onClosed] when the on screen keyboard goes away, where the window is told its size. Not
+ * while a real keyboard is in use: a television (Android 11) may then hide its own at the first
+ * key, and closing the field there drops the letters that follow. Back and the arrows still close it.
+ */
 @Composable
 fun KeyboardClosedItself(onClosed: () -> Unit) {
     val shown = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val attached = hardKeyboardAttached()
     val wasShown = remember { BooleanArray(1) }
     LaunchedEffect(shown) {
-        if (wasShown[0] && !shown) onClosed()
+        if (wasShown[0] && !shown && !attached && !lastKeyHard) onClosed()
         wasShown[0] = shown
     }
+}
+
+/** Whether the last key a field saw came from a real keyboard. */
+private var lastKeyHard = false
+
+/** For a field's key handler that runs before the on screen keyboard, see [KeyboardClosedItself]. */
+fun noteTypingKey(event: KeyEvent) {
+    lastKeyHard = platformHardKey(event)
 }
 
 /** True only while [handKeyboardOn] is moving the focus. */
