@@ -5,9 +5,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.BottomSheetDefaults
@@ -20,6 +23,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -55,8 +59,10 @@ fun PhoneSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val drag = rememberSheetDrag(sheetState)
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
+        modifier = (if (fullScreen) Modifier else Modifier.belowStatusBar()).nestedScroll(drag.around),
         sheetState = sheetState,
         shape = Floating.SheetShape,
         containerColor = FloatingTone.sheet,
@@ -66,9 +72,12 @@ fun PhoneSheet(
         Column(
             Modifier
                 .fillMaxWidth()
+                .sheetDrag(drag)
                 .then(if (fullScreen) Modifier.fillMaxHeight() else Modifier)
                 .border(floatingBorder(), Floating.SheetShape)
-                .windowInsetsPadding(BottomSheetDefaults.windowInsets),
+                .windowInsetsPadding(
+                    if (fullScreen) BottomSheetDefaults.windowInsets else WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom),
+                ),
         ) {
             if (!fullScreen) {
                 // The handle's row is 48 dp high already, so Close costs the sheet no height.
@@ -86,6 +95,14 @@ fun PhoneSheet(
         }
     }
 }
+
+/**
+ * The sheet's room ends under the status bar. Padding the content for the bar instead, as Material
+ * does, made a tall sheet a pixel taller for every pixel it came near the top: its resting place moved
+ * with it and threw it back under the finger. Read in the sheet's own window, not the page's.
+ */
+private fun Modifier.belowStatusBar(): Modifier =
+    composed { windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)) }
 
 /**
  * Keeps a list's scrolling inside the list. Without it, a drag that carries on past the top of the
