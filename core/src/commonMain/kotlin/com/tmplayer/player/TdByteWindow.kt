@@ -429,16 +429,25 @@ class TdByteWindow internal constructor(
         @Volatile
         var fromStart = false
 
-        /** The place the last move left, and [clockNs] then. */
+        /** Where the last read ended, or -1, and how many bytes came in one straight run to there. */
+        @Volatile
+        var readEnd = -1L
+
+        @Volatile
+        var run = 0L
+
+        /** Where the reads were before their last far move. */
         @Volatile
         var leftAt = -1L
 
+        /** Far moves in a row that went back to [leftAt]. */
         @Volatile
-        var leftNs = 0L
+        var returns = 0
 
         /**
-         * True once the reader went back to a place it had just moved from: a file whose sound and
-         * picture lie far apart, read in two places. Far reads are probes for the rest of the play.
+         * True once the reads went back twice running: a file whose sound and picture lie far
+         * apart, read in two places. Far reads are probes until one straight run of
+         * [STRAIGHT_RUN_BYTES].
          */
         @Volatile
         var twoPlaces = false
@@ -625,6 +634,7 @@ class TdByteWindow internal constructor(
         val ph = playhead ?: return
         if (read <= 0) return
         logFirstBytes(s, ph, position)
+        countReturns(s, ph, position, read)
         val p = ph.probe
         val outsideProbe = p.isEmpty || position < p.start || position >= p.end
         if (outsideProbe) {
@@ -636,6 +646,37 @@ class TdByteWindow internal constructor(
                 schedulePutBack(s, ph)
             }
         }
+    }
+
+    /**
+     * Which places the reads go between, by what was read and never by the time it took. The end of
+     * the file is left out: the hops to its index while a player opens are not two places.
+     */
+    private fun countReturns(s: FileSession, ph: Playhead, position: Long, read: Int) {
+        if (LowStorageStreams.nearTheEnd(s.fileId, position, s.size)) return
+        val end = ph.readEnd
+        if (end >= 0 && !near(position, end)) {
+            ph.returns = if (returnsTo(ph, position)) ph.returns + 1 else 0
+            ph.leftAt = end
+            ph.run = 0L
+            if (ph.returns >= 2) readInTwoPlaces(s, ph)
+        }
+        ph.readEnd = position + read
+        ph.run += read
+        if (ph.run >= STRAIGHT_RUN_BYTES) {
+            ph.returns = 0
+            ph.twoPlaces = false
+        }
+    }
+
+    private fun near(a: Long, b: Long): Boolean = kotlin.math.abs(a - b) <= DownloadWindow.FORWARD_SLACK_BYTES
+
+    private fun returnsTo(ph: Playhead, position: Long): Boolean = ph.leftAt >= 0 && near(position, ph.leftAt)
+
+    private fun readInTwoPlaces(s: FileSession, ph: Playhead) {
+        if (ph.twoPlaces) return
+        Logger.i(TAG, "File ${s.fileId}: read in two places; far reads are probes")
+        ph.twoPlaces = true
     }
 
     /** One line per move, numbers only, so a seek can be timed from a log. */
@@ -1032,12 +1073,8 @@ class TdByteWindow internal constructor(
     private fun probes(s: FileSession, target: Long): Boolean {
         if (lowStorage) return true
         val ph = playhead ?: return false
-        if (!ph.twoPlaces && ph.leftAt >= 0 && clockNs() - ph.leftNs < BACK_AGAIN_MS * 1_000_000 &&
-            kotlin.math.abs(target - ph.leftAt) <= DownloadWindow.FORWARD_SLACK_BYTES
-        ) {
-            Logger.i(TAG, "File ${s.fileId}: read in two places; far reads are probes from now on")
-            ph.twoPlaces = true
-        }
+        // The second return running is known before its bytes are asked for.
+        if (ph.returns >= 1 && returnsTo(ph, target)) readInTwoPlaces(s, ph)
         return ph.twoPlaces || LowStorageStreams.nearTheEnd(s.fileId, target, s.size)
     }
 
@@ -1096,10 +1133,6 @@ class TdByteWindow internal constructor(
         val _ = ph.claimProbePutBack()
         // A wait loop marks the same place again until TDLib's window catches up: one move.
         if (ph.mainAt != target) {
-            if (ph.mainAt >= 0 && kotlin.math.abs(target - ph.mainAt) > DownloadWindow.FORWARD_SLACK_BYTES) {
-                ph.leftAt = ph.mainAt
-                ph.leftNs = clockNs()
-            }
             ph.movedNs = System.nanoTime()
             ph.asks = 0
             ph.cancels = 0
@@ -1369,8 +1402,8 @@ class TdByteWindow internal constructor(
         /** A download that brought nothing this long is dropped, not only re-aimed, at a seek. */
         private const val QUIET_BEFORE_CANCEL_MS = 500L
 
-        /** A return this soon to the place a move left means two places are read in turn. */
-        private const val BACK_AGAIN_MS = 10_000L
+        /** This much read in one place ends reading in two places. */
+        private const val STRAIGHT_RUN_BYTES = 16L * 1024 * 1024
 
         private const val PROMOTE_MARGIN_BYTES = 128L * 1024
         private const val PROBE_READY_BYTES = 64L * 1024
@@ -1488,6 +1521,10 @@ class TdByteWindow internal constructor(
                 ph.probe = Window.EMPTY
                 ph.probeIndexEnd = -1L
                 val _ = ph.claimProbePutBack()
+                ph.readEnd = -1L
+                ph.leftAt = -1L
+                ph.returns = 0
+                ph.twoPlaces = false
             }
             ph.open++
             if (playheads.size > 16) {

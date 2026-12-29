@@ -357,12 +357,63 @@ class TdByteWindowTest {
     fun `a file read in two places turns to probes and stops moving the download`() {
         val (calls, window) = playing(65, "apart.avi")
         window.readAt(100 * MB)
+        assertEquals("the first far read", 0L, calls.downloads[0].limit)
         window.readAt(MB + 4096)
         val before = calls.downloads.size
-        window.readAt(130 * MB)
+        window.readAt(101 * MB)
         val after = calls.downloads.drop(before)
-        assertTrue("$after", after.first().offset == 130 * MB && after.first().limit > 0L)
+        assertTrue("$after", after.first().offset == 101 * MB && after.first().limit > 0L)
         window.close()
+    }
+
+    @Test
+    fun `a skip far and back leaves the next seek a seek`() {
+        val (calls, window) = playing(68, "skip-back.mkv")
+        window.readAt(100 * MB)
+        window.readAt(MB + 4096)
+        val before = calls.downloads.size
+        window.readAt(170 * MB)
+        assertEquals(listOf(DownloadReq(68, 170 * MB, 0L)), calls.downloads.drop(before))
+        window.close()
+    }
+
+    @Test
+    fun `a long straight run ends reading in two places`() {
+        val (calls, window) = playing(69, "straight.avi")
+        window.readAt(100 * MB)
+        window.readAt(MB + 4096)
+        window.readAt(101 * MB)
+        calls.seedOnDisk(101 * MB, 20 * MB)
+        calls.deliverMore(69, 101 * MB, 20 * MB)
+        runBlocking { delay(200L) }
+        val chunk = ByteArray(MB.toInt())
+        var at = 101 * MB
+        while (at < 119 * MB) at += window.read(at, chunk, 0, chunk.size)
+        val before = calls.downloads.size
+        window.readAt(170 * MB)
+        val after = calls.downloads.drop(before)
+        assertTrue("$after", after.any { it.offset == 170 * MB && it.limit == 0L })
+        window.close()
+    }
+
+    @Test
+    fun `two places are told by their returns however long each fetch takes`() {
+        var now = 0L
+        TdByteWindow.clockNs = { now }
+        try {
+            val (calls, window) = playing(70, "slow-apart.avi")
+            window.readAt(100 * MB)
+            now += 30_000_000_000L
+            window.readAt(MB + 4096)
+            now += 30_000_000_000L
+            val before = calls.downloads.size
+            window.readAt(101 * MB)
+            val after = calls.downloads.drop(before)
+            assertTrue("$after", after.first().limit > 0L)
+            window.close()
+        } finally {
+            TdByteWindow.clockNs = System::nanoTime
+        }
     }
 
     @Test
