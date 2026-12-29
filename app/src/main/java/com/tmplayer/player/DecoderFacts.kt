@@ -107,7 +107,7 @@ internal class OutputFactsCodecAdapterFactory(
         val adapter = delegate.createAdapter(configuration)
         val mime = configuration.format.sampleMimeType.orEmpty()
         if (!mime.startsWith("video/")) return adapter
-        return object : MediaCodecAdapter by adapter {
+        return object : PassingCodecAdapter(adapter) {
             override fun getOutputFormat(): MediaFormat {
                 val format = adapter.outputFormat
                 val _ = runCatching { onOutput(DecoderFacts.output(format)) }

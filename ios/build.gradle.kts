@@ -478,7 +478,7 @@ val androidPlayerForIos = tasks.register<Sync>("androidPlayerForIos") {
             // Batch 2: gestures, feedback, the loader, the track picker, subtitle files, saving a frame.
             "PlayerGestures", "PlayerFeedback", "PlayerLoaderHost", "TrackPickerFragment", "SubtitleFiles", "FrameSaver",
             // Batch 3: the decoder choices, which the engine answers for on iOS, and the storyboards.
-            "DolbyVisionBaseLayer", "FrameRateMatch", "DeviceDecode", "DecoderSwitch", "Hdr10PlusMaskingCodecAdapter",
+            "DolbyVisionBaseLayer", "PassingCodecAdapter", "FrameRateMatch", "DeviceDecode", "DecoderSwitch", "Hdr10PlusMaskingCodecAdapter",
             "StoryboardThumbnails",
             // Batch 4, one cycle that comes together: the activity, its panels, its service, its 3D.
             // PlayerCast: no casting on iOS (maintainer, 2026-11-12); src/iosMain/.../PlayerCastOnIos.kt answers "not available".
@@ -536,7 +536,7 @@ val androidPlayerForIos = tasks.register<Sync>("androidPlayerForIos") {
             // The failure sheet's file name, named in activity_player.xml.
             "FileNameFit",
             // What a closing player cancels, and a low memory TV's smaller sound buffer.
-            "PlayerExitFetch", "LowEndPcmCap", "OnlineNames",
+            "PlayerExitFetch", "LowEndPcmCap", "PcmBufferSize", "OnlineNames",
             "browse/SubtitleBrowser", "browse/SubtitleBrowserSheet", "browse/StorageRoots",
         )
             .forEach { include("com/tmplayer/player/$it.kt") }

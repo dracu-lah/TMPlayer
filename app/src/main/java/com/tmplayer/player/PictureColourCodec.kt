@@ -160,7 +160,7 @@ internal class PictureColourCodecAdapterFactory(
             .onFailure { Logger.w(PictureColour.LOG_TAG, "Could not set the picture choices on the decoder", it) }
         val adapter = delegate.createAdapter(configuration)
         val name = configuration.codecInfo.name
-        return object : MediaCodecAdapter by adapter {
+        return object : PassingCodecAdapter(adapter) {
             private var logged = false
 
             override fun getOutputFormat(): MediaFormat {

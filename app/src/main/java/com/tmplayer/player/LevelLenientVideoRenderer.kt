@@ -63,6 +63,11 @@ class LenientCapabilities(private val inner: RendererCapabilities) : RendererCap
         val hardware = RendererCapabilities.getHardwareAccelerationSupport(again) == RendererCapabilities.HARDWARE_ACCELERATION_SUPPORTED
         return if (RendererCapabilities.getFormatSupport(again) == C.FORMAT_HANDLED && hardware) again else support
     }
+
+    // Java default methods: `by` does not pass them on ([PassingCodecAdapter]).
+    override fun setListener(listener: RendererCapabilities.Listener) = inner.setListener(listener)
+
+    override fun clearListener() = inner.clearListener()
 }
 
 /**

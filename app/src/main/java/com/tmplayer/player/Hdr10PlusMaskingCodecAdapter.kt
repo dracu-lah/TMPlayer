@@ -2,7 +2,6 @@ package com.tmplayer.player
 
 import android.media.MediaCodec
 import android.util.Log
-import androidx.media3.common.util.ThrowingRunnable
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
 import java.nio.ByteBuffer
@@ -47,7 +46,7 @@ private class Hdr10PlusMaskingCodecAdapter(
     private val delegate: MediaCodecAdapter,
     private val codecs: String?,
     private val codecName: String,
-) : MediaCodecAdapter by delegate {
+) : PassingCodecAdapter(delegate) {
 
     private val masker = HevcHdr10PlusMasker()
     private var lastIndex = -1
@@ -88,12 +87,6 @@ private class Hdr10PlusMaskingCodecAdapter(
             Log.w(TAG, "HDR10+ masking stopped", e)
         }
     }
-
-    // Java default methods, passed on explicitly so the wrapped adapter's own versions are used.
-    override fun <E : Exception> useBuffer(runnable: ThrowingRunnable<E>) = delegate.useBuffer(runnable)
-
-    override fun registerOnBufferAvailableListener(listener: MediaCodecAdapter.OnBufferAvailableListener): Boolean =
-        delegate.registerOnBufferAvailableListener(listener)
 
     override fun flush() {
         lastBuffer = null
