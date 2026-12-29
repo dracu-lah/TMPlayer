@@ -5,7 +5,7 @@ import { api, errorText } from '../tg/rpc'
 import { back } from '../session'
 import { formatDate, formatNumber, t } from '../i18n'
 import { hasOwnPoster, ownPosterUrl } from '../store/ownPoster'
-import { dropResume, getResume, laterIds, namedLists, progress as readProgress, setLater, setSetting, setWatched, settings, watchedList, watchedTick } from '../store'
+import { filterMin, dropResume, getResume, laterIds, namedLists, progress as readProgress, setLater, setSetting, setWatched, settings, watchedList, watchedTick } from '../store'
 import { openListPicker } from './Lists'
 import { chatGone, forgetGone } from '../goneVideos'
 import './series.css'
@@ -72,7 +72,7 @@ export function Detail() {
     const [seen] = createResource(readProgress)
     const view = (): ChatView => ({
         sort: settings().sort,
-        minBytes: settings().sizeMin,
+        minBytes: filterMin(),
         maxBytes: settings().sizeMax,
         watched: seen()?.watched ?? [],
         started: seen()?.started ?? [],

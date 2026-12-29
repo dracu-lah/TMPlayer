@@ -131,7 +131,7 @@ export async function folderPage(tg: TelegramClient, id: number, view: ListView 
     const watched = new Set(view.watched)
     const final = shownVideos([...s.videos.values()], s.lanes)
     const shelf = r.folderCards(final, r.sizeHomeMin(view.minBytes), view.maxBytes, view.watched, unwatched)
-    const sized = final.filter((v) => r.sizeMatches(v.size, r.sizeHomeMin(view.minBytes), view.maxBytes))
+    const sized = final.filter((v) => r.sizeShows(v, r.sizeHomeMin(view.minBytes), view.maxBytes))
     const play = sized.find((v) => !watched.has(v.id)) ?? sized[0]
     const state = s
     return {

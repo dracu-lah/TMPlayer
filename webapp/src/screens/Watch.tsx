@@ -6,7 +6,7 @@ import { back } from '../session'
 import { askKeepOnce } from '../install'
 import { t } from '../i18n'
 import { locked } from '../accounts'
-import { progress as readProgress, settings } from '../store'
+import { filterMin, progress as readProgress, settings } from '../store'
 import { chatGone, forgetGone } from '../goneVideos'
 import { watchPath } from './VideoList'
 import { ensureTouches } from './touches'
@@ -80,7 +80,7 @@ export function Watch() {
         // A chat's run follows the grid's order whatever the setting says.
         chatOrder: (chatOrder() ?? false) || run()?.kind === 'chat',
         sort: settings().sort,
-        minBytes: settings().sizeMin,
+        minBytes: filterMin(),
         maxBytes: settings().sizeMax,
         watched: progress()?.watched ?? [],
         started: progress()?.started ?? [],

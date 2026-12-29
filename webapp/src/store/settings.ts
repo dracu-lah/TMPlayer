@@ -175,6 +175,15 @@ export function applyTheme(theme: Theme) {
 }
 
 /**
+ * The smallest size to filter lists by. The shared rules take exactly the default floor as not picked
+ * (small episodes and long videos show), so a picked 50 MB goes one byte higher.
+ */
+export function filterMin(): number {
+    const { sizeMin, sizeChosen } = settings()
+    return sizeChosen && sizeMin === SIZE_DEFAULTS.sizeMin ? sizeMin + 1 : sizeMin
+}
+
+/**
  * Writes the size limits the viewer chose (the rows, the switch): `sizeChosen` goes with them, so a saved 0
  * is told from the default of before. [fresh] puts the defaults back (Reset size limits).
  */

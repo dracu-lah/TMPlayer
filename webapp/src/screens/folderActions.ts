@@ -1,7 +1,7 @@
 // What the viewer does with a folder here: its Home video row, hiding it and opening TMPlayer on it. All kept in this browser.
 import { createSignal } from 'solid-js'
 import { t } from '../i18n'
-import { addedView, progress, resumes, setSetting, settings } from '../store'
+import { filterMin, addedView, progress, resumes, setSetting, settings } from '../store'
 import { showToast } from '../ui/Toast'
 import { encodeOrder, encodeRowNames, folderKey, folderOf, parseOrder, parseRowNames, rowName } from '../ui/homeOrder'
 import { splitName } from '../ui/folderMark'
@@ -69,5 +69,5 @@ export function hideFolder(folder: ChatFolder) {
 /** What a folder's page is asked with. */
 export async function folderView() {
     const [seen, left] = await Promise.all([progress(), resumes()])
-    return { minBytes: settings().sizeMin, maxBytes: settings().sizeMax, watched: seen.watched, started: seen.started, added: addedView(), resumes: left }
+    return { minBytes: filterMin(), maxBytes: settings().sizeMax, watched: seen.watched, started: seen.started, added: addedView(), resumes: left }
 }
