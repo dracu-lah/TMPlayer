@@ -497,6 +497,8 @@ export type QrEvent =
 /** A Telegram or worker error, as it crosses to the page. */
 export interface RpcError {
     message: string
+    /** The thrown error's own name (`CompileError`, `QuotaExceededError`), for the line a failed start shows. */
+    kind?: string
     text?: string
     code?: number
     seconds?: number
