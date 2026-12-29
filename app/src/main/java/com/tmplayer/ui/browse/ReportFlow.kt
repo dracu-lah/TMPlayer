@@ -27,11 +27,8 @@ import com.tmplayer.ui.components.ChoiceLine
 import com.tmplayer.ui.components.ChoiceList
 import com.tmplayer.ui.components.ChoiceSheet
 import com.tmplayer.ui.components.FocusOnOpen
-import com.tmplayer.ui.components.LocalConfirmField
 import com.tmplayer.ui.components.ToastKind
 import com.tmplayer.ui.components.TvConfirm
-import com.tmplayer.ui.components.confirmFieldActions
-import com.tmplayer.ui.components.confirmFieldKeys
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.components.showMessage
 import com.tmplayer.ui.i18n.LocalStrings
@@ -226,17 +223,14 @@ fun ReportSheet(
                 if (step.optional || words.isNotEmpty()) onSendComment(step.optionId, words)
             },
             extra = {
-                val prompt = LocalConfirmField.current
                 PaneField(
                     value = text,
                     onValueChange = {
                         text = it.take(COMMENT_MAX)
-                        prompt?.typed()
                     },
                     placeholder = s.reportComment,
-                    modifier = Modifier.fillMaxWidth().focusRequester(field).confirmFieldKeys(),
+                    modifier = Modifier.fillMaxWidth().focusRequester(field),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = confirmFieldActions(),
                 )
             },
         )

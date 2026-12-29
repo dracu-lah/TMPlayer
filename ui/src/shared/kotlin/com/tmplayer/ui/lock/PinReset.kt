@@ -1,5 +1,8 @@
 package com.tmplayer.ui.lock
 
+import com.tmplayer.ui.components.tvFieldActions
+import com.tmplayer.ui.components.tvField
+import com.tmplayer.ui.components.rememberTvFieldState
 import com.tmplayer.ui.components.wrongShake
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -45,7 +48,6 @@ import com.tmplayer.data.DeviceForm
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.components.IndeterminateSpinner
 import com.tmplayer.ui.components.deviceForm
-import com.tmplayer.ui.components.dpadLeavesFieldOnTv
 import com.tmplayer.ui.components.liveMessage
 import com.tmplayer.ui.connect.SecretEntry
 import com.tmplayer.ui.theme.Tone
@@ -136,6 +138,7 @@ private fun PasswordPanel(flow: ProfileFlow, id: String, title: String, error: S
             focusFirst = false,
             header = if (checking) ({ Spinner() }) else null,
             extra = {
+                val typing = rememberTvFieldState()
                 OutlinedTextField(
                     value = typed,
                     onValueChange = {
@@ -143,20 +146,20 @@ private fun PasswordPanel(flow: ProfileFlow, id: String, title: String, error: S
                         flow.touched()
                         if (!checking) typed = it.take(PASSWORD_MAX)
                     },
-                    readOnly = checking,
+                    readOnly = checking || !typing.typing,
                     label = { Text(s.loginPassword) },
                     singleLine = true,
                     isError = error != null,
                     visualTransformation = if (shown) VisualTransformation.None else PasswordVisualTransformation(),
                     // A password field whether shown or not: keyboards neither suggest nor learn from it.
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done, autoCorrectEnabled = false),
-                    keyboardActions = KeyboardActions(onDone = { submit() }),
+                    keyboardActions = tvFieldActions(typing, KeyboardActions(onDone = { submit() })),
                     modifier = Modifier
                         .padding(top = 16.dp)
                         .fillMaxWidth()
                         .wrongShake(error)
                         .focusRequester(field)
-                        .dpadLeavesFieldOnTv()
+                        .tvField(typing)
                         .onPreviewKeyEvent { event ->
                             val enter = event.key == Key.Enter || event.key == Key.NumPadEnter
                             if (!desktop || !enter) return@onPreviewKeyEvent false

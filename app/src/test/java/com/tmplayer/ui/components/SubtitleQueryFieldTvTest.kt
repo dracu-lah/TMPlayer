@@ -35,8 +35,9 @@ import org.robolectric.util.ReflectionHelpers
 
 /**
  * Android TV, online subtitle search: the keyboard could not be dismissed, Back and Enter brought
- * it back and the results could not be picked. Back in the box now leaves it for Search, Enter
- * submits, and the arrows reach what is under the box.
+ * it back and the results could not be picked. The box is closed until OK or Enter is pressed on it,
+ * Enter while typing submits and leaves for Search, and the arrows reach what is under the box.
+ * Back and the text input session are [com.tmplayer.ui.TvFieldKeyboardTest]'s.
  */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -81,16 +82,10 @@ class SubtitleQueryFieldTvTest {
     }
 
     @Test
-    fun `Back in the box leaves it for Search without searching`() {
+    fun `Enter opens the box first, and only then searches and leaves it`() {
         tv()
-        press(SUBTITLE_QUERY_TAG, Key.Back)
-        rule.onNodeWithTag(SUBTITLE_SEARCH_TAG).assertIsFocused()
+        press(SUBTITLE_QUERY_TAG, Key.Enter)
         assertEquals(0, searches)
-    }
-
-    @Test
-    fun `Enter in the box searches and leaves the box`() {
-        tv()
         press(SUBTITLE_QUERY_TAG, Key.Enter)
         assertEquals(1, searches)
         rule.onNodeWithTag(SUBTITLE_SEARCH_TAG).assertIsFocused()

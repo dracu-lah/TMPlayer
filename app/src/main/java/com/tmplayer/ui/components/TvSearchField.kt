@@ -117,6 +117,8 @@ fun TvSearchField(
     // the top of the side rail. So the box stays focusable while the text field is up (the
     // field's focus sits inside it), and on the way out the box takes focus back before the field
     // is removed: press Back and then Down and the remote carries on from here.
+    // OK's press was seen by the open field: a release alone must not raise the keyboard.
+    val okPressed = remember { booleanArrayOf(false) }
     fun stopEditing() {
         keyboard?.hide()
         val _ = runCatching { box.requestFocus() }
@@ -212,7 +214,12 @@ fun TvSearchField(
                                     true
                                 }
                                 event.key == Key.DirectionCenter -> {
-                                    if (event.type == KeyEventType.KeyUp) keyboard?.show()
+                                    if (event.type == KeyEventType.KeyDown) {
+                                        if (platformKeyRepeats(event) == 0) okPressed[0] = true
+                                    } else if (okPressed[0]) {
+                                        okPressed[0] = false
+                                        keyboard?.show()
+                                    }
                                     true
                                 }
                                 else -> false
@@ -244,6 +251,8 @@ fun TvSearchField(
                     keyboard?.show()
                 }
                 BackHandler { stopEditing() }
+                // A keyboard that closed itself ends the editing, and with it the input session.
+                KeyboardClosedItself { stopEditing() }
             } else {
                 Text(
                     value.ifEmpty { placeholder },

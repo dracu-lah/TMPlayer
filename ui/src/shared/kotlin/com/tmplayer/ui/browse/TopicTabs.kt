@@ -1,5 +1,6 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.nav.BackHandler
 import com.tmplayer.ui.components.Micro
 import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.StepList
@@ -164,6 +165,12 @@ private fun TopicFindField(value: String, onValue: (String) -> Unit, tv: Boolean
     val shape = CircleShape
     val style = if (tv) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelLarge
     LaunchedEffect(editing) { if (editing && tv) { val _ = runCatching { field.requestFocus() } } }
+    // Back on Android 13 and newer never arrives as a key.
+    BackHandler(enabled = tv && editing) {
+        // The pill takes the focus first, so the field leaves with none on it.
+        val _ = runCatching { pill.requestFocus() }
+        editing = false
+    }
     Row(
         Modifier
             .focusRequester(pill)

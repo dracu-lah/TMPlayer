@@ -7,7 +7,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.MatchChoice
@@ -18,6 +17,7 @@ import com.tmplayer.ui.components.ChoiceSection
 import com.tmplayer.ui.components.ChoiceSheet
 import com.tmplayer.ui.components.FocusOnOpen
 import com.tmplayer.ui.components.SheetTextField
+import com.tmplayer.ui.components.ignoreStrayRelease
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
@@ -31,8 +31,8 @@ import com.tmplayer.ui.icons.TmIcons
  * turns it on; it shows the exact two lines first, and after Save the review asks once more).
  * Save is last.
  *
- * Under a remote the focus starts on the marked match line, not in the field (focusing the field
- * raises the keyboard); Up reaches the field, Down walks to Save. "Choose the right title" opens
+ * Under a remote the focus starts on the marked match line; Up reaches the field, which raises the
+ * keyboard only on OK; Down walks to Save. "Choose the right title" opens
  * the list of titles as a window over this one: Back closes that first, and the remote is back on
  * its line. The sheet is a window over the page (or the hold menu), so when it closes the remote
  * is back on the row that opened it.
@@ -47,12 +47,11 @@ internal fun FixVideoSheet(
 ) {
     val s = LocalStrings.current
     val touch = isTouch()
-    val keyboard = LocalSoftwareKeyboardController.current
     val fix = state.fix
     val marked = remember { FocusRequester() }
+    val saveLine = remember { FocusRequester() }
     val pickOwn = rememberOwnPosterPicker(state)
     val save: () -> Unit = {
-        keyboard?.hide()
         if (state.takeSave()) onSave()
     }
     ChoiceSheet(title = s.fixTitle, onDismiss = onDismiss, onClose = onDismiss, ignoreRelease = !touch, fullScreen = true) {
@@ -62,8 +61,9 @@ internal fun FixVideoSheet(
                 value = fix.name,
                 onValueChange = { state.fix = fix.withName(it) },
                 hint = s.fixNameHint,
-                onDone = { keyboard?.hide() },
+                onDone = {},
                 modifier = Modifier.testTag(FIX_NAME_TAG),
+                next = saveLine,
             )
             ChoiceLine(
                 s.fixFileName,
@@ -77,7 +77,14 @@ internal fun FixVideoSheet(
                     detail = s.fixCaptionDetail(captionTitle),
                     icon = TmIcons.Refresh,
                     modifier = Modifier.testTag(FIX_CAPTION_TAG),
-                ) { state.fix = fix.useCaption(state.item.caption) }
+                ) {
+                    // This line goes once the name is the caption: the remote goes to the marked match
+                    // line first, or the window would hand it to the name field.
+                    if (!touch) {
+                        val _ = runCatching { marked.requestFocus() }
+                    }
+                    state.fix = fix.useCaption(state.item.caption)
+                }
             }
 
             ChoiceSection(s.fixMatch)
@@ -136,10 +143,16 @@ internal fun FixVideoSheet(
                     enabled = fix.canReport,
                 ) { state.fix = fix.withReport(!fix.report) }
             }
-            ChoiceLine(s.fixSave, icon = TmIcons.Check, onClick = save)
+            // A keyboard that acted on OK's press for its Done may hand the release on to this line.
+            ChoiceLine(
+                s.fixSave,
+                modifier = Modifier.focusRequester(saveLine).ignoreStrayRelease(),
+                icon = TmIcons.Check,
+                onClick = save,
+            )
         }
         // Again once the window has the focus: a window that gains it hands it to its first line
-        // (the name field, which would raise the keyboard), so the marked line asks after that.
+        // (the name field), so the marked line asks after that.
         FocusOnOpen(marked, key = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused)
     }
     if (state.picking) {

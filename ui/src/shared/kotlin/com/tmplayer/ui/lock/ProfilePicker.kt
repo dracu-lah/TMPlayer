@@ -1,5 +1,8 @@
 package com.tmplayer.ui.lock
 
+import com.tmplayer.ui.components.tvFieldActions
+import com.tmplayer.ui.components.tvField
+import com.tmplayer.ui.components.rememberTvFieldState
 import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.theme.rememberMotion
 import com.tmplayer.ui.components.Micro
@@ -701,13 +704,15 @@ fun RenameProfile(current: String, onSave: (String) -> Unit, onDismiss: () -> Un
         ),
         onDismiss = onDismiss,
         extra = {
+            val typing = rememberTvFieldState()
             OutlinedTextField(
                 value = text,
+                readOnly = !typing.typing,
                 onValueChange = { text = it.take(com.tmplayer.data.AccountRules.LABEL_MAX) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { onSave(text) }),
-                modifier = Modifier.padding(top = 16.dp).fillMaxWidth(),
+                keyboardActions = tvFieldActions(typing, KeyboardActions(onDone = { onSave(text) })),
+                modifier = Modifier.padding(top = 16.dp).fillMaxWidth().tvField(typing),
             )
         },
     )

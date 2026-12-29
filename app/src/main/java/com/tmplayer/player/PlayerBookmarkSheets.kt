@@ -10,7 +10,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import com.tmplayer.data.Bookmark
 import com.tmplayer.data.BookmarkStore
 import com.tmplayer.i18n.Translator
@@ -140,8 +139,8 @@ internal fun BookmarkActionsSheet(
  * A short note for a bookmark, typed into a single line with the keyboard up from the start, and
  * a line under it that saves. Done on the keyboard saves as well; an empty note is allowed.
  *
- * On a remote the field behaves as the search box does: while the keyboard is down the arrows
- * leave it, so focus can never be trapped in an empty line.
+ * On a remote the field follows [com.tmplayer.ui.components.TvFieldState]: Back closes the keyboard
+ * and OK opens it again, and the arrows leave it.
  */
 @Composable
 internal fun BookmarkNoteSheet(
@@ -159,29 +158,24 @@ internal fun BookmarkNoteSheet(
     val touch = isTouch()
     var note by remember { mutableStateOf(initial) }
     val field = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
+    // Asking for a note is asking to type: the keyboard is up from the start.
+    val typing = com.tmplayer.ui.components.rememberTvFieldState(openOnce = true)
     ChoiceSheet(title = title, onDismiss = onDismiss, onClose = onClose, ignoreRelease = !touch) {
         com.tmplayer.ui.components.SheetTextField(
             value = note,
             onValueChange = { note = it.take(maxLength) },
             hint = hint ?: s.playerBookmarkNoteHint,
-            onDone = {
-                keyboard?.hide()
-                onSave(note)
-            },
+            onDone = { onSave(note) },
             modifier = Modifier.focusRequester(field),
+            state = typing,
         )
         ChoiceList {
-            ChoiceLine(saveLabel, icon = TmIcons.Check) {
-                keyboard?.hide()
-                onSave(note)
-            }
+            ChoiceLine(saveLabel, icon = TmIcons.Check) { onSave(note) }
         }
     }
     // Straight into the field with the keyboard up: asking for a note is asking to type.
     LaunchedEffect(Unit) {
         withFrameNanos { }
         val _ = runCatching { field.requestFocus() }
-        keyboard?.show()
     }
 }

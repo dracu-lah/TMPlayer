@@ -46,6 +46,7 @@ internal fun TvFindSettingPanel(
 ) {
     val s = LocalStrings.current
     val field = remember { FocusRequester() }
+    val firstHit = remember { FocusRequester() }
     val text: (String) -> String = { key -> s.searchText(key, touch = false) }
     val hits = if (query.isBlank()) {
         SettingsSearch.suggestions(rows, DeviceForm.Tv, text)
@@ -59,9 +60,11 @@ internal fun TvFindSettingPanel(
             placeholder = s.settingsSearch,
             modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).focusRequester(field),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = {}),
+            // Search closes the keyboard and goes to the first result.
+            keyboardActions = KeyboardActions(onSearch = { val _ = runCatching { firstHit.requestFocus() } }),
+            openOnce = true,
         )
-        Results(query, hits, onQuery, onPick)
+        Results(query, hits, firstHit, onQuery, onPick)
         FocusOnOpen(field)
     }
 }
@@ -70,6 +73,7 @@ internal fun TvFindSettingPanel(
 private fun ColumnScope.Results(
     query: String,
     hits: List<SettingsSearch.Hit>,
+    firstHit: FocusRequester,
     onQuery: (String) -> Unit,
     onPick: (SettingsRow) -> Unit,
 ) {
@@ -88,8 +92,8 @@ private fun ColumnScope.Results(
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
             )
         }
-        hits.forEach { hit ->
-            ChoiceLine(title = hit.title, detail = hit.page, icon = TmIcons.Search, onClick = { onPick(hit.row) })
+        hits.forEachIndexed { index, hit ->
+            ChoiceLine(modifier = if (index == 0) Modifier.focusRequester(firstHit) else Modifier, title = hit.title, detail = hit.page, icon = TmIcons.Search, onClick = { onPick(hit.row) })
         }
     }
 }

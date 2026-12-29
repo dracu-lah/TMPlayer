@@ -1,5 +1,8 @@
 package com.tmplayer.ui.browse
 
+import com.tmplayer.ui.components.tvFieldActions
+import com.tmplayer.ui.components.tvField
+import com.tmplayer.ui.components.rememberTvFieldState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardActions
@@ -33,7 +36,6 @@ import com.tmplayer.i18n.Messages
 import com.tmplayer.platform.Background
 import com.tmplayer.ui.components.LocalFocusPause
 import com.tmplayer.ui.components.TmAlertDialog
-import com.tmplayer.ui.components.dpadLeavesFieldOnTv
 import com.tmplayer.ui.components.requestFocusWhenReady
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.icons.TmIcons
@@ -257,16 +259,19 @@ fun ListNameDialog(title: String, initial: String, confirm: String, onSave: (Str
 @Composable
 fun ListNameField(text: String, onChange: (String) -> Unit, onDone: () -> Unit, modifier: Modifier = Modifier) {
     val s = LocalStrings.current
+    // Naming a list is asking to type: the keyboard is up from the start.
+    val typing = rememberTvFieldState(openOnce = true)
     OutlinedTextField(
         value = text,
+        readOnly = !typing.typing,
         // A paste of a whole page stops at the cap, rather than filling the field.
         onValueChange = { onChange(it.take(NamedListRules.NAME_MAX)) },
         singleLine = true,
         label = { Text(s.listsName) },
         supportingText = { Text(s.listsNameHint, style = MaterialTheme.typography.bodySmall) },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { onDone() }),
-        modifier = modifier.fillMaxWidth().dpadLeavesFieldOnTv().testTag(LIST_NAME_TAG),
+        keyboardActions = tvFieldActions(typing, KeyboardActions(onDone = { onDone() })),
+        modifier = modifier.fillMaxWidth().tvField(typing).testTag(LIST_NAME_TAG),
     )
 }
 

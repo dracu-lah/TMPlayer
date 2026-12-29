@@ -1,5 +1,9 @@
 package com.tmplayer.ui.connect
 
+import com.tmplayer.ui.components.handKeyboardOn
+import com.tmplayer.ui.components.tvFieldActions
+import com.tmplayer.ui.components.tvField
+import com.tmplayer.ui.components.rememberTvFieldState
 import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.theme.rememberMotion
 import com.tmplayer.ui.theme.Motion
@@ -54,7 +58,6 @@ import com.tmplayer.data.ApiPairStatus
 import com.tmplayer.data.DeviceForm
 import com.tmplayer.data.Td
 import com.tmplayer.ui.components.deviceForm
-import com.tmplayer.ui.components.dpadLeavesFieldOnTv
 import com.tmplayer.ui.components.liveMessage
 import com.tmplayer.ui.i18n.LocalStrings
 import com.tmplayer.ui.nav.BackHandler
@@ -249,15 +252,20 @@ private fun ApiIdForm(
                 QuietButton(s.apiidOpenSite, onClick = { runCatching { uri.openUri(SITE) } })
             }
 
+            val idTyping = rememberTvFieldState()
+            val hashTyping = rememberTvFieldState()
+            val secondTyping = rememberTvFieldState()
             OutlinedTextField(
                 value = id,
+                readOnly = !idTyping.typing,
                 onValueChange = { id = it.take(ID_MAX); idWrong = false },
                 label = { Text(s.apiidIdLabel) },
                 singleLine = true,
                 isError = idWrong,
                 supportingText = if (idWrong) ({ Text(s.apiidIdWrong) }) else null,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next, autoCorrectEnabled = false),
-                modifier = Modifier.fillMaxWidth().focusRequester(idFocus).dpadLeavesFieldOnTv().testTag(API_ID_FIELD_TAG),
+                keyboardActions = tvFieldActions(idTyping),
+                modifier = Modifier.fillMaxWidth().focusRequester(idFocus).tvField(idTyping).testTag(API_ID_FIELD_TAG),
             )
             val masked = if (shown) VisualTransformation.None else PasswordVisualTransformation()
             // A password field whether shown or not: keyboards neither suggest nor learn from it
@@ -273,6 +281,7 @@ private fun ApiIdForm(
                 // whole hash put in the first box (a keyboard that can paste) flows on into the second.
                 OutlinedTextField(
                     value = hash,
+                    readOnly = !hashTyping.typing,
                     onValueChange = { typed ->
                         val (first, rest) = ApiPairRules.firstHalf(typed)
                         hash = first
@@ -280,7 +289,7 @@ private fun ApiIdForm(
                         if (rest != null) {
                             hashSecond = rest
                             secondWrong = false
-                            runCatching { secondFocus.requestFocus() }
+                            handKeyboardOn { val _ = runCatching { secondFocus.requestFocus() } }
                         }
                     },
                     label = { Text(s.apiidHashFirst) },
@@ -289,10 +298,12 @@ private fun ApiIdForm(
                     supportingText = if (hashWrong) ({ Text(s.apiidHashFirstWrong) }) else null,
                     visualTransformation = masked,
                     keyboardOptions = hashKeys,
-                    modifier = Modifier.fillMaxWidth().focusRequester(hashFocus).dpadLeavesFieldOnTv().testTag(API_HASH_FIELD_TAG),
+                    keyboardActions = tvFieldActions(hashTyping),
+                    modifier = Modifier.fillMaxWidth().focusRequester(hashFocus).tvField(hashTyping).testTag(API_HASH_FIELD_TAG),
                 )
                 OutlinedTextField(
                     value = hashSecond,
+                    readOnly = !secondTyping.typing,
                     onValueChange = { hashSecond = ApiPairRules.secondHalf(it); secondWrong = false },
                     label = { Text(s.apiidHashSecond) },
                     singleLine = true,
@@ -300,8 +311,8 @@ private fun ApiIdForm(
                     supportingText = if (secondWrong) ({ Text(s.apiidHashSecondWrong) }) else null,
                     visualTransformation = masked,
                     keyboardOptions = hashKeys.copy(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { submit() }),
-                    modifier = Modifier.fillMaxWidth().focusRequester(secondFocus).dpadLeavesFieldOnTv().testTag(API_HASH_SECOND_TAG),
+                    keyboardActions = tvFieldActions(secondTyping, KeyboardActions(onDone = { submit() })),
+                    modifier = Modifier.fillMaxWidth().focusRequester(secondFocus).tvField(secondTyping).testTag(API_HASH_SECOND_TAG),
                 )
             } else {
                 OutlinedTextField(

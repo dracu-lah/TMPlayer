@@ -1,5 +1,9 @@
 package com.tmplayer.ui.auth
 
+import com.tmplayer.ui.components.tvFieldActions
+import com.tmplayer.ui.components.tvField
+import com.tmplayer.ui.components.rememberTvFieldState
+import androidx.compose.foundation.text.KeyboardActions
 import com.tmplayer.data.runCatchingCancellable
 import com.tmplayer.ui.components.tvPressScale
 import com.tmplayer.ui.components.StepList
@@ -47,7 +51,6 @@ import com.tmplayer.data.Country
 import com.tmplayer.data.PhoneCountries
 import com.tmplayer.data.from
 import androidx.compose.ui.platform.testTag
-import com.tmplayer.ui.components.dpadLeavesFieldOnTv
 import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.components.PressIconButton
 import com.tmplayer.ui.theme.Tone
@@ -111,8 +114,10 @@ fun CountryPicker(
         ) {
             val column = Modifier.widthIn(max = PICKER_MAX_WIDTH).fillMaxWidth()
             val held = com.tmplayer.ui.components.rememberHeldText(query)
+            val typing = rememberTvFieldState()
             OutlinedTextField(
                 value = held.value,
+                readOnly = !typing.typing,
                 onValueChange = { held.edit(it, { query = it }) },
                 singleLine = true,
                 label = { Text(s.loginCountrySearch) },
@@ -125,11 +130,16 @@ fun CountryPicker(
                     }
                 },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                // Search closes the keyboard and goes to the first country found.
+                keyboardActions = tvFieldActions(
+                    typing,
+                    if (touch) KeyboardActions.Default else KeyboardActions(onSearch = { val _ = runCatching { firstRow.requestFocus() } }),
+                ),
                 shape = MaterialTheme.shapes.medium,
                 modifier = column
                     .padding(horizontal = SIDE, vertical = 8.dp)
                     .focusRequester(search)
-                    .dpadLeavesFieldOnTv()
+                    .tvField(typing)
                     .testTag(COUNTRY_SEARCH_TAG),
             )
 

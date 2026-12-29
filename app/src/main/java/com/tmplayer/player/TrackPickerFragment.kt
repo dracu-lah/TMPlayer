@@ -1,5 +1,7 @@
 package com.tmplayer.player
 
+import androidx.compose.ui.platform.testTag
+import com.tmplayer.ui.components.tvField
 import com.tmplayer.ui.components.glideSegmentColors
 import com.tmplayer.ui.components.glideSegments
 import com.tmplayer.ui.components.glideSlot
@@ -633,6 +635,10 @@ class TrackPickerFragment : Fragment() {
                 size = com.tmplayer.ui.components.ServiceBadgeSize.Credit,
                 showName = true,
             )
+            val queryTyping = com.tmplayer.ui.components.rememberTvFieldState()
+            val filterTyping = com.tmplayer.ui.components.rememberTvFieldState()
+            val moreChip = remember { FocusRequester() }
+            val firstLanguage = remember { FocusRequester() }
             if (customSearch) {
                 // Editable prefilled query + saved-language chips + "More languages" searchable picker (T3.47).
                 val savedChips = remember(target, recentLangs, pickedLang) {
@@ -647,6 +653,7 @@ class TrackPickerFragment : Fragment() {
                     hint = L.onlineSearchQueryHint,
                     searchLabel = L.commonSearch,
                     onSearch = { attempt++ },
+                    state = queryTyping,
                 )
                 StepList { stepState ->
                     androidx.compose.foundation.lazy.LazyRow(
@@ -668,6 +675,7 @@ class TrackPickerFragment : Fragment() {
                         }
                         item {
                             androidx.compose.material3.AssistChip(
+                                modifier = Modifier.focusRequester(moreChip),
                                 onClick = { showMoreLangs = !showMoreLangs },
                                 label = { Text(L.onlineMoreLanguages, maxLines = 1) },
                             )
@@ -690,20 +698,36 @@ class TrackPickerFragment : Fragment() {
                             .padding(10.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
+                        val filterKeyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+                        val touch = com.tmplayer.ui.components.isTouch()
+                        fun filtered() {
+                            filterKeyboard?.hide()
+                            filterTyping.close()
+                            if (!touch) {
+                                val _ = runCatching { firstLanguage.requestFocus() }
+                            }
+                        }
                         androidx.compose.material3.OutlinedTextField(
                             value = langFilter,
                             onValueChange = { langFilter = it },
                             singleLine = true,
+                            readOnly = !filterTyping.typing,
                             placeholder = { Text(L.onlineMoreLanguages, maxLines = 1) },
-                            modifier = Modifier.fillMaxWidth(),
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { filtered() }),
+                            modifier = Modifier.fillMaxWidth().testTag(LANGUAGE_FILTER_TAG).tvField(filterTyping, onDone = ::filtered),
                         )
                         StepList { stepState ->
                             androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), state = stepState) {
                                 items(matching.size) { idx ->
                                     val code = matching[idx]
                                     com.tmplayer.ui.components.TmFilterChip(
+                                        modifier = if (idx == 0) Modifier.focusRequester(firstLanguage) else Modifier,
                                         selected = pickedLang == code,
                                         onClick = {
+                                            // This box goes with the pick: the remote goes back to
+                                            // "More languages", not to the query field.
+                                            val _ = runCatching { moreChip.requestFocus() }
                                             pickedLang = code
                                             recentLangs = (listOf(code) + recentLangs).distinct().take(5)
                                             showMoreLangs = false
@@ -725,7 +749,7 @@ class TrackPickerFragment : Fragment() {
                 // A search that runs long says so, with Retry, rather than spinning in silence.
                 com.tmplayer.ui.components.SlowAnswerNotice(key = attempt, onRetry = { attempt++ }, modifier = Modifier.padding(top = 12.dp))
                 // Nothing to choose yet, so the remote waits on Close.
-                FocusOnOpen(closeFocus)
+                FocusUnlessTyping(closeFocus, Unit, queryTyping, filterTyping)
                 return@ChoiceSheet
             }
             val notice = override ?: shown.notice
@@ -858,7 +882,24 @@ class TrackPickerFragment : Fragment() {
             Lines(lines, firstFocus, focusKey)
             // The remote goes to the first result that can be fetched, or to Close when there is
             // none, so it never sits on nothing.
-            FocusOnOpen(if (focusKey != null) firstFocus else closeFocus, key = shown to focusKey)
+            FocusUnlessTyping(if (focusKey != null) firstFocus else closeFocus, shown to focusKey, queryTyping, filterTyping)
+        }
+    }
+
+    /** [FocusOnOpen], but never taking the remote from a box that is being typed into. */
+    @Composable
+    private fun FocusUnlessTyping(
+        requester: FocusRequester,
+        key: Any,
+        query: com.tmplayer.ui.components.TvFieldState,
+        filter: com.tmplayer.ui.components.TvFieldState,
+    ) {
+        if (com.tmplayer.ui.components.isTouch()) return
+        LaunchedEffect(key) {
+            withFrameNanos { }
+            if (!query.typing && !filter.typing) {
+                val _ = runCatching { requester.requestFocus() }
+            }
         }
     }
 
@@ -1503,3 +1544,6 @@ private fun percent(value: Int): String = L.messages.formatter.scalePercent(valu
 
 private const val HOLD_START_MS = 500L
 private const val HOLD_REPEAT_MS = 250L
+
+/** The "More languages" filter box's tag, for the tests. */
+internal const val LANGUAGE_FILTER_TAG = "language-filter"
