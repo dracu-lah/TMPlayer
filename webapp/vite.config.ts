@@ -116,7 +116,7 @@ function pageCatalogs(): Plugin {
 
 /** index.html's words for a browser too old to run the app, from the catalog, before any script of ours loads. */
 function tooOldStrings(): Plugin {
-    const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/'/g, '&#39;')
+    const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/'/g, '&#39;').replace(/"/g, '&quot;')
     return {
         name: 'tmplayer-too-old',
         transformIndexHtml(html) {
@@ -125,6 +125,7 @@ function tooOldStrings(): Plugin {
             return html
                 .replace('%TOO_OLD_TITLE%', escape(web.too_old_title))
                 .replace('%TOO_OLD_BODY%', escape(web.too_old_body))
+                .replace('%TOO_OLD_TV_BODY%', escape(web.too_old_tv_body))
                 .replace('%APP_GET%', escape(web.app_get))
                 .replace('%STILL_LOADING%', escape(all.common.still_loading))
                 .replace('%RELOAD%', escape(all.common.reload))

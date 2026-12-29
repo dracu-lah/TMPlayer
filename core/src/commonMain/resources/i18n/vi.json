@@ -5200,6 +5200,7 @@
     "switch_decoder": "Trình duyệt này không phát trực tiếp được, nên TMPlayer đang tự giải mã.",
     "too_old_body": "Hãy cập nhật nó, hoặc mở TMPlayer trong Safari 16.4 trở lên hoặc Chrome, Edge hay Firefox gần đây.",
     "too_old_title": "Trình duyệt này quá cũ cho TMPlayer",
+    "too_old_tv_body": "Trình duyệt của TV này không chạy được TMPlayer. Hãy dùng TMPlayer trên điện thoại, máy tính hoặc Android TV.",
     "turn_on_resume_sync": "Giữ vị trí của bạn trong Tin nhắn đã lưu",
     "tv_unreachable_body": "Bản dựng TV này mở TMPlayer từ {address}. Hãy kiểm tra máy tính đang phục vụ nó đã bật và cùng mạng với TV.",
     "tv_unreachable_title": "Không kết nối được TMPlayer",

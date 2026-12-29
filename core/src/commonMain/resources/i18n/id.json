@@ -5200,6 +5200,7 @@
     "switch_decoder": "Browser ini tidak bisa memutarnya langsung, jadi TMPlayer mendekodenya sendiri.",
     "too_old_body": "Perbarui, atau buka TMPlayer di Safari 16.4 atau yang lebih baru, atau Chrome, Edge, atau Firefox terbaru.",
     "too_old_title": "Browser ini terlalu lama untuk TMPlayer",
+    "too_old_tv_body": "Browser TV ini tidak bisa menjalankan TMPlayer. Gunakan TMPlayer di ponsel, komputer, atau Android TV.",
     "turn_on_resume_sync": "Simpan posisimu di Pesan Tersimpan",
     "tv_unreachable_body": "Build TV ini membuka TMPlayer dari {address}. Pastikan komputer yang menyajikannya menyala dan ada di jaringan TV.",
     "tv_unreachable_title": "Tidak bisa menjangkau TMPlayer",

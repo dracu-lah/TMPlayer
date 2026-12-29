@@ -62,26 +62,47 @@
     if(f===null)f=c==='on'||(c!=='off'&&(n.deviceMemory<=2||(!a&&n.hardwareConcurrency<=2)))?'1':'0';
     if(f==='1')document.documentElement.setAttribute('data-fast','')})()
   </script>
-  <style>#old{max-width:420px;margin:0 auto;padding:48px 16px;font:16px/24px system-ui,sans-serif;text-align:center}#old a{color:#4fb3ff}#boot-late{position:absolute;left:16px;right:16px;bottom:6%;text-align:center;font:20px/28px system-ui,sans-serif}#boot-late button{font:inherit;color:#0c0e10;background:#f2f4f5;border:0;border-radius:8px;padding:8px 24px}</style>
-  <script data-build="%BUILD%">
+  <style>
+    #old{max-width:420px;margin:0 auto;padding:48px 16px;font:16px/24px system-ui,sans-serif;text-align:center}#old a{color:#2aabee}
+    /* The late start's words sit under the logo, the loader's own second row. */
+    #boot{align-content:center}
+    #boot-late{max-width:640px;padding:24px 16px 0;text-align:center;font:20px/28px system-ui,sans-serif}
+    #boot-late button{font:inherit;color:#000;background:#2aabee;border:0;border-radius:8px;padding:8px 24px}
+    #boot-late button:focus{outline:3px solid #2aabee;outline-offset:3px}
+    #boot-late p,#old p{margin:12px 0}
+    .boot-facts{font-size:14px;line-height:20px;opacity:.75;overflow-wrap:anywhere;word-break:break-word}
+    /* A TV is read from across the room: sized by the screen's own width (no max() on Chromium 69). */
+    html[data-form=tv] #boot-late{max-width:70vw;font-size:2.2vw;line-height:3vw}
+    html[data-form=tv] #old{max-width:70vw;padding:8vw 16px;font-size:2.2vw;line-height:3vw}
+    html[data-form=tv] #old h1{font-size:3.4vw;line-height:4.2vw}
+    html[data-form=tv] .boot-facts{font-size:1.4vw;line-height:2vw}
+  </style>
+  <!-- The words come as attributes (vite.config.ts, tooOldStrings), so the script, and its CSP hash, stay the same when they change. -->
+  <script data-build="%BUILD%" data-title="%TOO_OLD_TITLE%" data-body="%TOO_OLD_BODY%" data-tv-body="%TOO_OLD_TV_BODY%" data-get="%APP_GET%" data-late="%STILL_LOADING%" data-reload="%RELOAD%">
     // A browser older than the app's code (ES2022, module workers, BigInt) gets a sentence, not a blank page.
     // So does one that fails on a script of ours before the app takes errors over (src/crash.ts removes this listener):
     // a start that died there showed the logo for good, with nothing to report.
-    (function(){var d=document.documentElement,build=document.currentScript?document.currentScript.getAttribute('data-build'):'',ok=false,tv=false;try{new Function('class A{static{}}');ok=!!([].at&&window.structuredClone&&window.BigInt&&window.Worker&&Promise.allSettled)}catch(e){}
+    (function(){var d=document.documentElement,me=document.currentScript,ok=false,tv=false;try{new Function('class A{static{}}');ok=!!([].at&&window.structuredClone&&window.BigInt&&window.Worker&&Promise.allSettled)}catch(e){}
+    function word(n){return me&&me.getAttribute('data-'+n)||''}
     function whenRead(f){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',f);else f()}
-    // What a photo of the screen must tell us: the step the start reached, the build and the browser.
-    function facts(){var s='';try{s=localStorage.getItem('tmplayer-start')||''}catch(e){}return (s||'page')+' / '+(window.tmBootFault||'')+' / '+build+' / '+navigator.userAgent}
-    function line(to){var p=document.createElement('p');p.style.cssText='font:14px/20px system-ui,sans-serif;opacity:.7;overflow-wrap:anywhere;word-break:break-word';p.textContent=facts();to.appendChild(p)}
-    // The site's build is too new for this browser, the TV build may not be: it is asked for once per tab. A service worker left
-    // from before keeps answering with the site's build, so it goes first.
-    function other(){try{if(tv||sessionStorage.getItem('tmplayer-old')||!window.BigInt||!window.Worker||!window.WebAssembly||!window.indexedDB||!('noModule' in document.createElement('script')))return false;
-    sessionStorage.setItem('tmplayer-old','1');document.cookie='tmplayer-tv=1;path=/;samesite=lax'+(location.protocol==='https:'?';secure':'');if(document.cookie.indexOf('tmplayer-tv=1')<0)return false;
-    var go=function(){location.replace(location.pathname+location.search.replace(/([?&])tv=[01]&?/,'$1')+location.hash)},w=navigator.serviceWorker;
-    if(!w||!w.getRegistrations)go();else{setTimeout(go,3000);w.getRegistrations().then(function(r){return Promise.all(r.map(function(x){return x.unregister()}))}).then(go,go)}return true}catch(e){return false}}
-    function old(){if(d.dataset.old)return;d.dataset.old='1';if(!ok&&other())return;whenRead(function(){document.getElementById('app').innerHTML='<div id="old"><h1>%TOO_OLD_TITLE%</h1><p>%TOO_OLD_BODY%</p><p><a href="https://tmplayer.org/#download">%APP_GET%</a></p></div>';line(document.getElementById('old'))})}
+    function add(to,tag,text){var x=document.createElement(tag);x.textContent=text;to.appendChild(x);return x}
+    // What a photo of the screen must tell us: the step the start reached (src/ui/startLoader.ts), the error, the build and the browser.
+    function line(to){add(to,'p',(window.tmStep||'page')+' / '+(window.tmBootFault||'')+' / '+word('build')+' / '+navigator.userAgent).className='boot-facts'}
+    // The site's build is too new for this browser, the TV build may not be: it is asked for, once. Only Chromium and TV browsers:
+    // the others can be updated, and the TV build was never tried on them. A service worker left from before keeps answering
+    // with the site's build, so it goes first. The move is remembered in the tab, else (storage that throws) in the address.
+    function other(){var q=location.search;if(tv||/[?&]moved=1(&|$)/.test(q)||!/Chrome\/|Chromium\/|Tizen|Web0S|webOS|SMART-?TV|\bAFT/i.test(navigator.userAgent)||!window.BigInt||!window.Worker||!window.WebAssembly||!window.indexedDB||!('noModule' in document.createElement('script')))return false;
+    var kept=false;try{if(sessionStorage.getItem('tmplayer-old'))return false;sessionStorage.setItem('tmplayer-old','1');kept=sessionStorage.getItem('tmplayer-old')==='1'}catch(e){}
+    try{document.cookie='tmplayer-tv=1;path=/;samesite=lax'+(location.protocol==='https:'?';secure':'')}catch(e){}
+    q=q.replace(/([?&])tv=0(&|$)/,'$1').replace(/[?&]$/,'');if(!kept)q+=(q?'&':'?')+'moved=1';
+    var gone=false,go=function(){if(!gone){gone=true;location.replace(location.pathname+q+location.hash)}};
+    try{var w=navigator.serviceWorker;if(!w||!w.getRegistrations)go();else{setTimeout(go,3000);w.getRegistrations().then(function(r){return Promise.all(r.map(function(x){return x.unregister()}))}).then(go,go)}}catch(e){go()}return true}
+    // A TV's browser cannot be updated by its owner, so a TV is told what to use instead.
+    function old(){if(d.getAttribute('data-old'))return;d.setAttribute('data-old','1');if(!ok&&other())return;whenRead(function(){var a=document.getElementById('app'),x=document.createElement('div'),t=d.getAttribute('data-form')==='tv';x.id='old';add(x,'h1',word('title'));add(x,'p',word(t?'tv-body':'body'));
+    if(t)add(x,'p','tmplayer.org');else add(add(x,'p',''),'a',word('get')).href='https://tmplayer.org/#download';line(x);a.textContent='';a.appendChild(x)})}
     if(!ok)return old();window.tmBootError=function(e){if(e.filename&&e.filename.indexOf(location.origin+'/')===0&&e.filename.indexOf('/assets/')>0&&document.getElementById('boot')){window.tmBootFault=e.message;old()}};addEventListener('error',window.tmBootError);
     // Never the logo alone: a start that has not ended after 20 seconds says so, and where it stands.
-    setTimeout(function(){var b=document.getElementById('boot');if(!b||d.dataset.old)return;var x=document.createElement('div'),h=document.createElement('p'),r=document.createElement('button');x.id='boot-late';h.textContent='%STILL_LOADING%';r.type='button';r.textContent='%RELOAD%';r.onclick=function(){location.reload()};x.appendChild(h);x.appendChild(r);line(x);b.appendChild(x);b.style.pointerEvents='auto';r.focus()},20000)})()
+    setTimeout(function(){var b=document.getElementById('boot');if(!b||d.getAttribute('data-old'))return;var x=document.createElement('div');x.id='boot-late';add(x,'p',word('late'));var r=add(x,'button',word('reload'));r.type='button';r.onclick=function(){location.reload()};line(x);b.appendChild(x);b.style.pointerEvents='auto';r.focus()},20000)})()
   </script>
   <!-- The Telegram worker is the biggest file of the start and the app's script asks for it only once it runs, so it is asked for
        here, and the worker then takes it from the browser's cache. The build writes its address (vite.config.ts, earlyWorker).

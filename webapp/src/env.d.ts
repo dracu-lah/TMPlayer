@@ -14,6 +14,9 @@ interface Window {
     ManagedMediaSource?: typeof MediaSource
     /** index.html's listener for a start that dies before watchCrashes() (crash.ts) takes over. */
     tmBootError?: (ev: ErrorEvent) => void
+    /** The step this start reached and the error it died of, for index.html's words on a late or failed start. */
+    tmStep?: string
+    tmBootFault?: string
 }
 
 /** The catalog strings the page shows, picked out of en.json by vite.config.ts (strings.config.ts). */

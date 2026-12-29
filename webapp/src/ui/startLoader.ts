@@ -33,7 +33,11 @@ function slide(root: HTMLElement, to: number, ms: number) {
     ]
     for (const [name, at] of parts) {
         const el = root.querySelector<SVGElement>(name)
-        el?.animate?.([{ transform: getComputedStyle(el).transform }, { transform: at(to) }], { duration: ms, easing: settle(), fill: 'forwards' })
+        try {
+            el?.animate?.([{ transform: getComputedStyle(el).transform }, { transform: at(to) }], { duration: ms, easing: settle(), fill: 'forwards' })
+        } catch {
+            // An engine that refuses the frames or the curve: the slider stays, the start goes on.
+        }
     }
 }
 
@@ -42,6 +46,8 @@ const STEP_KEY = 'tmplayer-start'
 
 /** Writes this start's step; on its first, says in the log where the one before it stopped, if it never finished. Fixed words only. */
 function mark(name: keyof typeof FLOORS | 'done') {
+    // index.html's late words name it.
+    if (typeof window !== 'undefined') window.tmStep = name
     try {
         if (name === 'script') {
             const last = localStorage.getItem(STEP_KEY)

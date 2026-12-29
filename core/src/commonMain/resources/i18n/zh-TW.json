@@ -5200,6 +5200,7 @@
     "switch_decoder": "這個瀏覽器無法直接播放，所以 TMPlayer 正在自行解碼。",
     "too_old_body": "請更新它，或在 Safari 16.4 或更新版本，或較新的 Chrome、Edge 或 Firefox 中開啟 TMPlayer。",
     "too_old_title": "此瀏覽器對 TMPlayer 來說太舊",
+    "too_old_tv_body": "此電視的瀏覽器無法執行 TMPlayer。請在手機、電腦或 Android TV 上使用 TMPlayer。",
     "turn_on_resume_sync": "把你的位置儲存在「已儲存的訊息」中",
     "tv_unreachable_body": "這個電視版本從 {address} 開啟 TMPlayer。請確認提供它的電腦已開啟，且與電視在同一個網路上。",
     "tv_unreachable_title": "無法連線到 TMPlayer",
