@@ -158,7 +158,7 @@ fun Modifier.arrive(key: Any?, dx: Dp = 0.dp, dy: Dp = 0.dp, ms: Int = Motion.Me
     val progress = remember { Animatable(1f) }
     val seen = remember { arrayOf<Any?>(if (first) Unseen else key) }
     // Set during composition, so the first frame of the change already stands at its start.
-    val fresh = seen[0] != key && shown != Effects.Off
+    val fresh = seen[0] != key && shown != Effects.Off && !Motion.still
     LaunchedEffect(key) {
         if (seen[0] == key) return@LaunchedEffect
         seen[0] = key

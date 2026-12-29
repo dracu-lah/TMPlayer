@@ -62,6 +62,8 @@ class App : Application() {
         com.tmplayer.data.DeviceMemory.lowEnd = com.tmplayer.data.LowEndProbe.isLowEnd(this)
         com.tmplayer.ui.theme.Motion.lowEnd =
             com.tmplayer.data.FastMode.resolve(com.tmplayer.data.FastChoice.Automatic, facts, slow = false, effectsStored = null).on
+        com.tmplayer.ui.theme.Motion.still =
+            com.tmplayer.data.FastMode.still(com.tmplayer.data.FastChoice.Automatic, facts, slow = false, effectsStored = null)
         com.tmplayer.data.SettingsDefaults.evenVolume = !com.tmplayer.data.FormFactor.isTv(this)
         // The shared code logs through a facade; on Android it goes to logcat as it always has.
         Logger.sink = AndroidLogSink
@@ -239,7 +241,15 @@ class App : Application() {
             }
             // 18+ videos: the profile's blur setting and Telegram's own option, read for every card (LG7).
             launch { com.tmplayer.ui.components.SensitiveGate.follow(store) }
-            launch { store.effects.collect { com.tmplayer.ui.theme.Motion.level = it } }
+            launch {
+                kotlinx.coroutines.flow.combine(store.effects, store.still(facts)) { effects, still -> effects to still }
+                    .collect { (effects, still) ->
+                        com.tmplayer.ui.theme.Motion.still = still
+                        // A really weak television is at most Subtle: nothing grows, slides or sinks.
+                        com.tmplayer.ui.theme.Motion.level =
+                            if (still && effects == com.tmplayer.data.Effects.Full) com.tmplayer.data.Effects.Subtle else effects
+                    }
+            }
             if (!safe) {
                 launch {
                     measured.join()

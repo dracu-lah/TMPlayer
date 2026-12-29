@@ -49,6 +49,12 @@ The setting is "Animations and effects" (`Effects`); `rememberMotion()` is the o
 | **Subtle** | Like the systems' own reduced motion: nothing slides, grows, sinks or zooms; it fades. Small things fade in Quick, large ones in Short, since a big picture that flips in 100 ms is a flash. A focused tile has its size at once and its light fades. The television's tab fill still glides, in 160 ms. A finger still moves things one to one; let go, they settle in Quick. Shimmer stands still. Home's carousel turns by a fade. |
 | **Off** | The new picture, at once. Spinners and progress stay. |
 
+**A really weak television** (Android, `FastMode.still`, `Motion.still`, 2026-12-29: "it should run super
+fast without the animations") is at most Subtle and fades, growth and glides are at once too: low RAM or
+under 1.5 GB, measured slow, or Fast mode On by hand. Spinners and progress run. Fast mode Off, or
+"Animations and effects" at Full by hand, keeps the motion. Focus is marked by ring, fill and ink; Home's
+channel and folder tiles draw a ring in place of growing.
+
 The system's own switch (Android's animator scale at 0, "remove animations", reduce motion on a computer,
 in a browser or on an iPhone) wins as Off. Every level ends on the same picture.
 

@@ -1926,6 +1926,11 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         FastMode.resolve(FastChoice.of(it[FAST_MODE]), facts, it[FAST_SLOW] == true, effectsByHand(it))
     }
 
+    /** [FastMode.still] from what is stored. */
+    fun still(facts: FastFacts): Flow<Boolean> = read {
+        FastMode.still(FastChoice.of(it[FAST_MODE]), facts, it[FAST_SLOW] == true, effectsByHand(it))
+    }
+
     /** Picking Automatic again forgets that the device was measured slow, so it is measured anew. */
     suspend fun setFastChoice(value: FastChoice) {
         prefs.edit {

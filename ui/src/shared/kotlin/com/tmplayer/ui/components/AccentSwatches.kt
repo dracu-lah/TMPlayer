@@ -115,7 +115,7 @@ private fun Swatch(accent: Accent, chosen: Boolean, enabled: Boolean, size: Dp, 
     val hovered by interactions.collectIsHoveredAsState()
     val pressed by interactions.collectIsPressedAsState()
     val motion = rememberMotion()
-    val less = motion == Effects.Off
+    val less = motion == Effects.Off || Motion.still
     val tv = deviceForm() == DeviceForm.Tv
     val scale by animateFloatAsState(
         when {

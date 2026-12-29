@@ -64,7 +64,8 @@ data class HeroTurnMotion(
 
 /** [HeroTurnMotion] for this composition; the system's "remove animations" wins. */
 @Composable
-fun rememberHeroTurnMotion(): HeroTurnMotion = HeroTurnMotion.of(Motion.shown(Motion.level, rememberReducedMotion()))
+fun rememberHeroTurnMotion(): HeroTurnMotion =
+    HeroTurnMotion.of(if (Motion.still) Effects.Off else Motion.shown(Motion.level, rememberReducedMotion()))
 
 private const val TINT_SHARE = 0.20f
 private const val DARK_GROUND = 0.018f
