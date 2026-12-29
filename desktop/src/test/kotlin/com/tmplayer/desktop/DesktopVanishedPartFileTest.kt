@@ -250,4 +250,52 @@ class DesktopVanishedPartFileTest {
         assertEquals(listOf(12, 88), asks.toList())
         assertEquals(setOf(88), OfflineDownloads.active.value.keys)
     }
+
+    @Test
+    fun `cancelling another video under the moving one's number leaves the move alone`() = runBlocking {
+        val whole = dir.resolve("cache").apply { writeBytes(ByteArray(2_000_000)) }
+        telegram.whole(12, whole)
+        telegram.messages[2L] = 12 to 2_000_000L
+        telegram.install()
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val recording = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val runner = DesktopDownloadRunner(settings, downloadsDir = { downloads }, isOpen = { false })
+        runner.beforeRecord = {
+            recording.complete(Unit)
+            gate.await()
+        }
+        runner.download(harbour())
+        kotlinx.coroutines.withTimeout(10_000) { recording.await() }
+        val other = harbour().copy(title = "Orchard", messageId = 3)
+        OfflineDownloads.forget(12)
+        OfflineDownloads.note(
+            OfflineDownloads.Progress(
+                request = other, downloadedBytes = 0, totalBytes = other.sizeBytes,
+                stage = OfflineDownloads.Stage.Queued, order = OfflineDownloads.nextOrder(),
+            ),
+        )
+        runner.cancel(12)
+        gate.complete(Unit)
+        runner.settleMoves()
+        Thread.sleep(300)
+        assertEquals(1, downloads.listFiles().orEmpty().size)
+        assertNotNull(settings.downloadRecord(7, 2)?.localPath)
+    }
+
+    @Test
+    fun `deleting downloads takes the file a killed move left unrecorded, and only that`() = runBlocking {
+        telegram.install()
+        val request = harbour()
+        settings.saveDownloadQueue(listOf(request), database = "db")
+        downloads.mkdirs()
+        val name = com.tmplayer.data.DownloadFiles.safeName(request.title, request.fileName)
+        val left = downloads.resolve(name).apply { writeBytes(ByteArray(2_000_000)) }
+        val stranger = downloads.resolve("Orchard.mkv").apply { writeBytes(ByteArray(2_000_000)) }
+        val runner = DesktopDownloadRunner(settings, downloadsDir = { downloads }, isOpen = { false })
+        runner.signOutMoves(null)(false)
+        assertTrue("keeping downloads keeps it", left.isFile)
+        runner.signOutMoves(null)(true)
+        assertFalse(left.exists())
+        assertTrue(stranger.isFile)
+    }
 }

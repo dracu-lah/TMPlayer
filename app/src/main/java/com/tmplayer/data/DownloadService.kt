@@ -689,12 +689,13 @@ class DownloadService : Service() {
     private fun cancel(fileId: Int) {
         val doomed = idsFor(fileId) { fileId != EVERYTHING || it.busy }
         doomed.forEach { id ->
+            val asked = OfflineDownloads.active.value[id]?.request
             val job = synchronized(lock) {
                 requests.remove(id)
                 waiting.remove(id)
                 // The one being copied is stopped and left to clean up; a service made anew
                 // during the copy reaches it too.
-                if (cancelMove(id)) moves.remove(id) else dropMove(id)
+                if (asked != null && cancelMove(asked)) moves.remove(id) else dropMove(id)
                 running.remove(id)
             }
             job?.cancel()
@@ -890,7 +891,7 @@ class DownloadService : Service() {
         // Being moved into Downloads by a service before this one: nothing to fetch. A cancelled
         // one is waited for, so its leftovers are gone before anything is read.
         val stamp = kotlinx.coroutines.currentCoroutineContext()[AccountOwner]?.stamp ?: Accounts.stamp
-        activeMove?.takeIf { it.isOf(request.fileId, stamp) }?.let { move ->
+        activeMove?.takeIf { it.isOf(request, stamp) }?.let { move ->
             if (!move.cancelled) {
                 withContext(NonCancellable) { finishOrHold(request) }
                 return@coroutineScope
@@ -1199,7 +1200,7 @@ class DownloadService : Service() {
         if (!scope.isActive) {
             if (!WatchCache.isPlaying(id)) {
                 moveTurn.withLock {
-                    val _ = claimMove(owner?.stamp ?: Accounts.stamp, id)?.let { moveNow(request, it) }
+                    val _ = claimMove(owner?.stamp ?: Accounts.stamp, request)?.let { moveNow(request, it) }
                 }
             }
             return
@@ -1223,7 +1224,7 @@ class DownloadService : Service() {
                                 synchronized(lock) {
                                     if (moves[id] === self) {
                                         movingId = id
-                                        move = claimMove(owner?.stamp ?: stampOf(id), id)
+                                        move = claimMove(owner?.stamp ?: stampOf(id), request)
                                     }
                                 }
                             }
@@ -2068,12 +2069,21 @@ class DownloadService : Service() {
         getIntArrayExtra(EXTRA_FILE_IDS)?.toList() ?: listOf(getIntExtra(EXTRA_FILE_ID, EVERYTHING))
 
     /** A video on its way into Downloads: whose it is, and what Cancel needs of it. */
-    private class ActiveMove(val stamp: AccountStamp, val fileId: Int) {
+    private class ActiveMove(val stamp: AccountStamp, private val asked: DownloadRequest) {
+        val fileId = asked.fileId
+
         /** The database [fileId] is an id of: after a sign out and in it names another video. */
         private val database = OfflineDownloads.databaseOf(stamp.folder)
 
         /** By account and database, not by switch: after A, B, A it is still the same video. */
         fun isOf(id: Int, open: AccountStamp): Boolean = id == fileId && open.folder == stamp.folder && sameDatabase()
+
+        /**
+         * As above, and the same message: a new client numbers its files afresh, so another video
+         * can hold this move's number, and stopping it must not take this one's file.
+         */
+        fun isOf(row: DownloadRequest, open: AccountStamp): Boolean =
+            isOf(row.fileId, open) && row.chatId == asked.chatId && row.messageId == asked.messageId
 
         fun sameDatabase(): Boolean = database == OfflineDownloads.databaseOf(stamp.folder)
 
@@ -2169,14 +2179,14 @@ class DownloadService : Service() {
         private val erased = HashSet<Pair<String?, Int>>()
 
         /** The move that takes the turn, or null when its owner's downloads have been deleted. */
-        private fun claimMove(stamp: AccountStamp, fileId: Int): ActiveMove? = synchronized(moveLock) {
+        private fun claimMove(stamp: AccountStamp, request: DownloadRequest): ActiveMove? = synchronized(moveLock) {
             if (stamp.folder to OfflineDownloads.databaseOf(stamp.folder) in erased) return@synchronized null
-            ActiveMove(stamp, fileId).also { activeMove = it }
+            ActiveMove(stamp, request).also { activeMove = it }
         }
 
-        /** Stops the move under way if it is [fileId] of the open profile; false when it is not. */
-        private fun cancelMove(fileId: Int): Boolean = synchronized(moveLock) {
-            val move = activeMove?.takeIf { it.isOf(fileId, Accounts.stamp) } ?: return@synchronized false
+        /** Stops the move under way if it is [row]'s video of the open profile; false when it is not. */
+        private fun cancelMove(row: DownloadRequest): Boolean = synchronized(moveLock) {
+            val move = activeMove?.takeIf { it.isOf(row, Accounts.stamp) } ?: return@synchronized false
             move.cancelled = true
             move.copy?.cancel()
             true

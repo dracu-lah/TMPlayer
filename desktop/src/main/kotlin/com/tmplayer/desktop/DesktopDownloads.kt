@@ -160,6 +160,28 @@ class DesktopDownloadRunner(
             doomed.forEach { it.job?.join() }
         }
         doomed.forEach { discard(it) }
+        deleteUnrecorded(folder)
+    }
+
+    /**
+     * A move killed between its rename and its record left a file no record names: it goes with
+     * the downloads, proven ours as Android proves it (a queued video's name and exact size,
+     * recorded by no profile). The stored queue is the open profile's, so no other is looked at.
+     */
+    private suspend fun deleteUnrecorded(folder: String?) = withContext(Dispatchers.IO) {
+        if (folder != Accounts.stamp.folder) return@withContext
+        val _ = runCatchingCancellable {
+            val dir = downloadsDir(folder)
+            val recorded = settings.downloadPathsOfEveryProfileNow()
+            val found = mutableListOf<File>()
+            for (request in settings.downloadQueueNow().distinctBy { it.chatId to it.messageId }) {
+                if (settings.downloadRecord(request.chatId, request.messageId)?.localPath != null) continue
+                val name = DownloadFiles.safeName(request.title, request.fileName)
+                // One file each: two videos of one name and size take "name" and "name (2)".
+                DownloadFiles.unrecorded(dir, name, request.sizeBytes, recorded + found.map { it.absolutePath })?.let(found::add)
+            }
+            found.forEach { if (!it.delete()) Logger.w(TAG, "An unrecorded download could not be deleted") }
+        }.logFailure("DesktopDownloads", "deleteUnrecorded")
     }
 
     /**
@@ -409,13 +431,21 @@ class DesktopDownloadRunner(
 
     override fun cancel(fileId: Int) {
         idsFor(fileId).forEach { id ->
+            val row = OfflineDownloads.active.value[id]?.request
             val (job, move) = synchronized(lock) {
                 requests.remove(id)
                 waiting.remove(id)
                 val open = Accounts.stamp.folder
-                inFlight.filter { it.request.fileId == id && it.folder == open && it.database == OfflineDownloads.databaseOf(open) }
-                    .forEach { it.cancelled = true }
-                running.remove(id) to moves.remove(id)
+                // The same message too: a new client numbers its files afresh, so another video
+                // can hold this row's number, and its move and file are not this Cancel's.
+                val its = inFlight.filter {
+                    it.request.fileId == id && it.folder == open && it.database == OfflineDownloads.databaseOf(open) &&
+                        row != null && it.request.chatId == row.chatId && it.request.messageId == row.messageId
+                }
+                its.forEach { it.cancelled = true }
+                val move = moves[id]?.takeIf { job -> its.any { it.job === job } }
+                if (move != null) moves.remove(id)
+                running.remove(id) to move
             }
             job?.cancel()
             // A move cancelled part way removes its part file and leaves the cache copy alone.

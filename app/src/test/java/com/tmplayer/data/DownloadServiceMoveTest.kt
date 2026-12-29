@@ -419,6 +419,25 @@ class DownloadServiceMoveTest {
         }
     }
 
+    /** A new client numbers its files afresh: another queued video can get the moving one's number. */
+    @Test fun `cancelling another video under the moving one's number leaves the move alone`() {
+        val (controller, _, _) = held(atRecord = true)
+        val other = request(FIRST).copy(title = "Orchard", messageId = 99)
+        OfflineDownloads.forget(FIRST)
+        OfflineDownloads.note(
+            OfflineDownloads.Progress(
+                request = other, downloadedBytes = 0, totalBytes = other.sizeBytes,
+                stage = OfflineDownloads.Stage.Queued, order = OfflineDownloads.nextOrder(),
+            ),
+        )
+        controller.get().send(DownloadService.ACTION_CANCEL, FIRST)
+        val _ = gate.complete(Unit)
+        await("the move records") { recorded(FIRST) != null }
+        settle()
+        assertEquals(1, moved().size)
+        assertTrue(recorded(FIRST) != null)
+    }
+
     private companion object {
         const val CHAT = 7L
         const val FIRST = 21
