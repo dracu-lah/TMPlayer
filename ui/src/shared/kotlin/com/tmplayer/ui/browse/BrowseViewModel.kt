@@ -1884,7 +1884,7 @@ class MediaListViewModel(
     /** The size limits for a live post, as [keep] applies them to a page, without the search ranking. */
     private fun keepLive(items: List<MediaItem>): List<MediaItem> {
         if (items.isEmpty()) return items
-        val split = SizeFilter.split(items, minSizeBytes, maxSizeBytes) { it.sizeBytes }
+        val split = SizeFilter.shown(items, minSizeBytes, maxSizeBytes)
         hiddenBySize += split.hidden
         return split.kept
     }
@@ -2374,7 +2374,7 @@ class MediaListViewModel(
         // A search names the video the viewer is after, so the size limits stand aside for it: an
         // episode a little smaller than its neighbours is exactly the one a viewer goes looking for.
         if (query.isNotBlank()) return com.tmplayer.data.ChatSearch.rank(items, query)
-        val split = SizeFilter.split(items, minSizeBytes, maxSizeBytes) { it.sizeBytes }
+        val split = SizeFilter.shown(items, minSizeBytes, maxSizeBytes)
         hiddenBySize += split.hidden
         return split.kept
     }

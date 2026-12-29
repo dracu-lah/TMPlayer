@@ -772,11 +772,20 @@ object GlobalSearch {
      */
     fun filter(groups: List<ResultGroup>, filters: SearchFilters, query: SearchQuery? = null): List<ResultGroup> {
         val quality = filters.quality.takeIf { it != SearchQuality.Any } ?: query?.quality ?: SearchQuality.Any
+        // A small part named like nothing waits here for its set and is no card of its own.
+        val cards = groups.mapNotNull { group ->
+            val whole = group.copies.filterNot { MediaText.isSmallSetPiece(it) }
+            when {
+                whole.isEmpty() -> null
+                whole.size == group.copies.size -> group
+                else -> group.copy(copies = whole)
+            }
+        }
         val kinds = when (filters.kind) {
-            SearchKind.All -> groups
-            SearchKind.Shows -> groups.filter { it.show != null }
-            SearchKind.Films -> groups.filter { isFilm(it) }
-            SearchKind.Videos -> groups.filter { it.show == null }
+            SearchKind.All -> cards
+            SearchKind.Shows -> cards.filter { it.show != null }
+            SearchKind.Films -> cards.filter { isFilm(it) }
+            SearchKind.Videos -> cards.filter { it.show == null }
             SearchKind.Chats -> emptyList()
         }
         if (quality == SearchQuality.Any && !filters.hideSmall) return kinds

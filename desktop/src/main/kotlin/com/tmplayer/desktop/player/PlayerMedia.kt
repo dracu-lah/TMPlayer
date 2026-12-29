@@ -335,7 +335,8 @@ class TelegramPlayerMedia(
         // A joined set may be a window's worth (Home lists a chat's newest messages): one whole
         // from its first piece plays as handed, else the chat is searched for the rest.
         val given = handed
-        if (!beyondLast && given.size > 1 && SplitPieces.report(given).complete) return given
+        val goOn = beyondLast || SplitPieces.mayGoOn(given)
+        if (!goOn && given.size > 1 && SplitPieces.report(given).complete) return given
         // A ZIP that is not split plays through the same stream, as a set of one.
         val container = item.splitPiece == null && com.tmplayer.data.Archives.opensAsContainer(item.fileName)
         // A RAR of a cut name may be one part of a set, which its header tells.
@@ -343,7 +344,7 @@ class TelegramPlayerMedia(
         if (!SplitPieces.worthLookingUp(item.fileName, handed = given)) return null
         val found = runCatchingCancellable {
             val repository = ChatRepository(Td.awaitAuthorizedSession().client)
-            SplitPieces.lookUp(item, known = given, beyondLast = beyondLast, head = repository::headOf) { query, cursors ->
+            SplitPieces.lookUp(item, known = given, beyondLast = goOn, head = repository::headOf) { query, cursors ->
                 runCatchingCancellable { repository.mediaPage(item.chatId, cursors, query = query, topicId = item.topicId) }.getOrNull()
             }
         }.getOrNull().orEmpty()

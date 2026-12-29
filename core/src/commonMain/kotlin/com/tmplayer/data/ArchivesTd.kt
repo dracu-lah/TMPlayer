@@ -20,7 +20,7 @@ internal fun archiveOf(message: Message): ArchiveFile? {
     val worthy = Archives.worthListing(name, size, mime)
     // A small volume with a plain name is kept as a candidate: its set is judged together (Archives.listed),
     // so the last part of a split archive is not lost to the size one part is held to.
-    val partOfVideoZip = (kind == ArchiveKind.Zip || kind == ArchiveKind.Rar) && MediaText.looksLikeVideoArchive(name, size)
+    val partOfVideoZip = (kind == ArchiveKind.Zip || kind == ArchiveKind.Rar) && MediaText.listsAsVideoArchive(name, size)
     val videoPiece = partOfVideoZip && MediaText.isUnnamedPiece(name, size)
     if (!worthy && !videoPiece && !(volume && !partOfVideoZip)) return null
     return ArchiveFile(
