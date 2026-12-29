@@ -59,8 +59,9 @@ object WholeSeries {
         private set
 
     /**
-     * The smallest video the search keeps: the viewer's "Smallest video shown", told by Home each
-     * time it reads its limits (the default 50 MB until then), so a sample is not taken for an episode.
+     * The viewer's "Smallest video shown", told by Home each time it reads its limits (the default
+     * 50 MB until then). An episode under it is still listed ([SeriesFill.mergeSmall]): it is in
+     * the chat, so it is not missing. A smaller file beside a larger one of the same episode is not.
      */
     @Volatile
     var floor: Long = SizeFilter.DEFAULT_MIN
@@ -82,7 +83,7 @@ object WholeSeries {
     }
 
     /**
-     * Searches [series]' chat for it ([fetch], [search] by default), within the smallest video shown ([floor]) so a short sample is not taken for an episode, and folds in what belongs to it.
+     * Searches [series]' chat for it ([fetch], [search] by default) and folds in what belongs to it, a file under [floor] only as an episode held no other way.
      * [topicId] 0 searches the whole chat (a show's seasons can sit in other topics than its newest episode); a caller passes a topic only when its grid showed one.
      * [onFold] hears the show every [SeriesFill.FOLD_EVERY] pages. The result is complete only
      * when the search reached the end of the chat; a failed or empty fetch, or the page budget, leaves it partial.
@@ -109,13 +110,13 @@ object WholeSeries {
                     failed = true
                     break
                 }
-                found += read.items.filter { SizeFilter.matches(it.sizeBytes, floor, SizeFilter.DEFAULT_MAX) }
+                found += read.items
                 if (read.endReached || read.cursors.allDone) {
                     complete = true
                     break
                 }
                 cursors = read.cursors
-                if (page % SeriesFill.FOLD_EVERY == 0) onFold(Whole(SeriesFill.merge((before?.series ?: series), found), false, reading = true))
+                if (page % SeriesFill.FOLD_EVERY == 0) onFold(Whole(SeriesFill.mergeSmall(before?.series ?: series, found, floor), false, reading = true))
             }
         } catch (failure: CancellationException) {
             throw failure
@@ -123,7 +124,7 @@ object WholeSeries {
             println("WholeSeries: search stopped: ${failure.message}")
             failed = true
         }
-        val whole = Whole(SeriesFill.merge(before?.series ?: series, found), complete, failed = failed)
+        val whole = Whole(SeriesFill.mergeSmall(before?.series ?: series, found, floor), complete, failed = failed)
         kept[keyOf(series)] = whole
         if (complete) readWhole++
         return whole

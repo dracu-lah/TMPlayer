@@ -44,6 +44,26 @@ object SeriesFill {
         return if (whole.episodeCount >= series.episodeCount && whole.episodes.sumOf { it.copies.size } >= own.size) whole else series
     }
 
+    /**
+     * [merge], where a file under [floor] (the smallest video shown) stays only as an episode the
+     * show holds at no larger size: a small episode is in the chat and is listed, a short file
+     * beside the full one is not. Whole-season files under it stay out.
+     */
+    fun mergeSmall(series: Series, found: List<MediaItem>, floor: Long): Series {
+        val whole = merge(series, found)
+        fun passes(item: MediaItem) = SizeFilter.matches(item.sizeBytes, floor, SizeFilter.DEFAULT_MAX)
+        val seasons = whole.seasons.map { season ->
+            season.copy(
+                episodes = season.episodes.map { episode ->
+                    val large = episode.copies.filter(::passes)
+                    if (large.isEmpty() || large.size == episode.copies.size) episode
+                    else episode.copy(item = episode.item.takeIf(::passes) ?: large.first(), copies = large)
+                },
+            )
+        }
+        return whole.copy(seasons = seasons, packs = whole.packs.filter { passes(it.item) })
+    }
+
     private fun spellingOf(series: Series): String =
         queryOf(series)?.let { MediaName.spellingKey(it) }.orEmpty()
 }

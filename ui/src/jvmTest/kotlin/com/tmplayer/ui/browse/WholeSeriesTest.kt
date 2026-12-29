@@ -69,6 +69,23 @@ class WholeSeriesTest {
     }
 
     @Test
+    fun `episodes under the smallest size are on the page and none is called missing`() = runBlocking {
+        WholeSeries.floor = 50L * 1024 * 1024
+        fun sized(name: String, mb: Int) = file(name, 55L).copy(sizeBytes = mb * 1024L * 1024)
+        val big = (1..4).map { sized("Harbour.Lights.S01E%02d.mkv".format(it), 200) }
+        val small = (5..12).map { sized("Harbour.Lights.S01E%02d.mkv".format(it), 42) }
+        // A short file of an episode held at full size, and a clip with no episode number.
+        val beside = sized("Harbour.Lights.S01E01.240p.mkv", 20)
+        val clip = sized("Harbour Lights behind the scenes.mkv", 20).copy(durationSec = 60)
+        val whole = WholeSeries.read(show(big), fetcher(big + small + beside + clip))
+        assertTrue(whole.complete)
+        assertEquals((1..12).toList(), whole.series.episodes.map { it.episode })
+        assertEquals(List(12) { 1 }, whole.series.episodes.map { it.copies.size })
+        val guide = (1..12).map { MetaEpisode(1, it, "E$it", airDate = "2000-01-01") }
+        assertEquals(0, EpisodeGuide.episodes(1, whole.series, guide, "2026-12-18").count { it.state == EpisodeGuide.State.Missing })
+    }
+
+    @Test
     fun `a layout switch that opened from more pages reads the same show`() = runBlocking {
         WholeSeries.floor = 0
         val one = WholeSeries.read(show(all.take(40)), fetcher(all))
