@@ -62,14 +62,26 @@
     if(f===null)f=c==='on'||(c!=='off'&&(n.deviceMemory<=2||(!a&&n.hardwareConcurrency<=2)))?'1':'0';
     if(f==='1')document.documentElement.setAttribute('data-fast','')})()
   </script>
-  <style>#old{max-width:420px;margin:0 auto;padding:48px 16px;font:16px/24px system-ui,sans-serif;text-align:center}#old a{color:#4fb3ff}</style>
-  <script>
+  <style>#old{max-width:420px;margin:0 auto;padding:48px 16px;font:16px/24px system-ui,sans-serif;text-align:center}#old a{color:#4fb3ff}#boot-late{position:absolute;left:16px;right:16px;bottom:6%;text-align:center;font:20px/28px system-ui,sans-serif}#boot-late button{font:inherit;color:#0c0e10;background:#f2f4f5;border:0;border-radius:8px;padding:8px 24px}</style>
+  <script data-build="%BUILD%">
     // A browser older than the app's code (ES2022, module workers, BigInt) gets a sentence, not a blank page.
     // So does one that fails on a script of ours before the app takes errors over (src/crash.ts removes this listener):
     // a start that died there showed the logo for good, with nothing to report.
-    (function(){var ok=false;try{new Function('class A{static{}}');ok=!!([].at&&window.structuredClone&&window.BigInt&&window.Worker&&Promise.allSettled)}catch(e){}
-    function old(){var d=document.documentElement;if(d.dataset.old)return;d.dataset.old='1';var show=function(){document.getElementById('app').innerHTML='<div id="old"><h1>%TOO_OLD_TITLE%</h1><p>%TOO_OLD_BODY%</p><p><a href="https://tmplayer.org/#download">%APP_GET%</a></p></div>'};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',show);else show()}
-    if(!ok)return old();window.tmBootError=function(e){if(e.filename&&e.filename.indexOf(location.origin+'/')===0&&e.filename.indexOf('/assets/')>0&&document.getElementById('boot'))old()};addEventListener('error',window.tmBootError)})()
+    (function(){var d=document.documentElement,build=document.currentScript?document.currentScript.getAttribute('data-build'):'',ok=false,tv=false;try{new Function('class A{static{}}');ok=!!([].at&&window.structuredClone&&window.BigInt&&window.Worker&&Promise.allSettled)}catch(e){}
+    function whenRead(f){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',f);else f()}
+    // What a photo of the screen must tell us: the step the start reached, the build and the browser.
+    function facts(){var s='';try{s=localStorage.getItem('tmplayer-start')||''}catch(e){}return (s||'page')+' / '+(window.tmBootFault||'')+' / '+build+' / '+navigator.userAgent}
+    function line(to){var p=document.createElement('p');p.style.cssText='font:14px/20px system-ui,sans-serif;opacity:.7;overflow-wrap:anywhere;word-break:break-word';p.textContent=facts();to.appendChild(p)}
+    // The site's build is too new for this browser, the TV build may not be: it is asked for once per tab. A service worker left
+    // from before keeps answering with the site's build, so it goes first.
+    function other(){try{if(tv||sessionStorage.getItem('tmplayer-old')||!window.BigInt||!window.Worker||!window.WebAssembly||!window.indexedDB||!('noModule' in document.createElement('script')))return false;
+    sessionStorage.setItem('tmplayer-old','1');document.cookie='tmplayer-tv=1;path=/;samesite=lax'+(location.protocol==='https:'?';secure':'');if(document.cookie.indexOf('tmplayer-tv=1')<0)return false;
+    var go=function(){location.replace(location.pathname+location.search.replace(/([?&])tv=[01]&?/,'$1')+location.hash)},w=navigator.serviceWorker;
+    if(!w||!w.getRegistrations)go();else{setTimeout(go,3000);w.getRegistrations().then(function(r){return Promise.all(r.map(function(x){return x.unregister()}))}).then(go,go)}return true}catch(e){return false}}
+    function old(){if(d.dataset.old)return;d.dataset.old='1';if(!ok&&other())return;whenRead(function(){document.getElementById('app').innerHTML='<div id="old"><h1>%TOO_OLD_TITLE%</h1><p>%TOO_OLD_BODY%</p><p><a href="https://tmplayer.org/#download">%APP_GET%</a></p></div>';line(document.getElementById('old'))})}
+    if(!ok)return old();window.tmBootError=function(e){if(e.filename&&e.filename.indexOf(location.origin+'/')===0&&e.filename.indexOf('/assets/')>0&&document.getElementById('boot')){window.tmBootFault=e.message;old()}};addEventListener('error',window.tmBootError);
+    // Never the logo alone: a start that has not ended after 20 seconds says so, and where it stands.
+    setTimeout(function(){var b=document.getElementById('boot');if(!b||d.dataset.old)return;var x=document.createElement('div'),h=document.createElement('p'),r=document.createElement('button');x.id='boot-late';h.textContent='%STILL_LOADING%';r.type='button';r.textContent='%RELOAD%';r.onclick=function(){location.reload()};x.appendChild(h);x.appendChild(r);line(x);b.appendChild(x);b.style.pointerEvents='auto';r.focus()},20000)})()
   </script>
   <!-- The Telegram worker is the biggest file of the start and the app's script asks for it only once it runs, so it is asked for
        here, and the worker then takes it from the browser's cache. The build writes its address (vite.config.ts, earlyWorker).

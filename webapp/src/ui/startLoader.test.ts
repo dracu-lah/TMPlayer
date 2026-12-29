@@ -39,14 +39,14 @@ test('a start that never finished is named in the next one\'s log, in fixed word
 })
 
 test('only a failing script of the app itself shows the too old page', () => {
-    const script = [...read('../../index.html').matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).find((s) => s.includes('tmBootError'))!
+    const script = [...read('../../index.html').matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]).find((s) => s.includes('tmBootError'))!
     const tooOld = (filename: string, booting = true) => {
         const dataset: Record<string, string> = {}
         let fail: (e: { filename: string }) => void = () => {}
         const window = { structuredClone, BigInt, Worker: class {} }
         runInNewContext(script, {
-            window, Promise, location: { origin: 'https://web.tmplayer.org' },
-            document: { documentElement: { dataset }, readyState: 'complete', getElementById: (id: string) => (id === 'boot' && !booting ? null : {}) },
+            window, Promise, setTimeout: () => 0, navigator: { userAgent: 'x' }, localStorage: { getItem: () => null }, location: { origin: 'https://web.tmplayer.org' },
+            document: { documentElement: { dataset }, readyState: 'complete', getElementById: (id: string) => (id === 'boot' && !booting ? null : { appendChild() {} }), createElement: () => ({ style: {} }) },
             addEventListener: (_: string, listener: typeof fail) => { fail = listener },
         })
         fail({ filename })

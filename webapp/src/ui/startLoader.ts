@@ -70,8 +70,15 @@ export function finish() {
     if (over || !root) return
     over = true
     mark('done')
-    if (!root.animate) return root.remove()
-    if (!still()) slide(root, 1, FILL_MS)
-    const fade = root.animate([{ opacity: 1 }, { opacity: 0 }], { delay: FADE_FROM, duration: FADE_MS, easing: settle(), fill: 'forwards' })
-    fade.onfinish = () => root.remove()
+    // The page is up under the loader, so the loader goes whatever the engine makes of the fade: one that
+    // throws on it, or never says it finished, would leave the logo over a working page for good.
+    const gone = () => root.remove()
+    setTimeout(gone, FADE_FROM + FADE_MS + 300)
+    if (!root.animate) return gone()
+    try {
+        if (!still()) slide(root, 1, FILL_MS)
+        root.animate([{ opacity: 1 }, { opacity: 0 }], { delay: FADE_FROM, duration: FADE_MS, easing: settle(), fill: 'forwards' }).onfinish = gone
+    } catch {
+        gone()
+    }
 }
