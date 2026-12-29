@@ -121,11 +121,11 @@ fun SeasonsSection(
     // page rather than arriving under it; worked out again behind, from what is known now.
     val seriesKey = com.tmplayer.data.QueryKey.SeriesOf(item.id)
     // The title's season is a key too: a match learnt later can move the files to that season.
-    val found1 by produceState(com.tmplayer.data.PageQueries.cache.data<Series>(seriesKey)?.let { Held(it) }, item.id, known, meta?.titleSeason) {
+    val found1 by produceState(com.tmplayer.data.PageQueries.cache.data<Series>(seriesKey)?.let { HeldSeries(it) }, item.id, known, meta?.titleSeason) {
         // A shelf calls two episodes a show, but a lone one has a show too, and its chat may hold the rest.
         val found = withContext(Dispatchers.Default) { EpisodeGuide.seriesOf(item, KnownMedia.all()) ?: SeriesShelf.seriesOfOne(item) }
         if (found != null) com.tmplayer.data.PageQueries.cache.put(seriesKey, found) else com.tmplayer.data.PageQueries.cache.remove { it == seriesKey }
-        value = Held(found)
+        value = HeldSeries(found)
     }
     // The show as the pages read so far hold it, then made whole from its chat ([rememberWhole]):
     // until that is done, nothing is called missing, since the rest may be a page away.
@@ -230,7 +230,7 @@ fun SeasonsSection(
 }
 
 /** The page's show once worked out: null [series] for a video that is no numbered episode of one. */
-private class Held(val series: Series?)
+private class HeldSeries(val series: Series?)
 
 /** [series] made whole, searched for once per opened page however many episodes arrive meanwhile. */
 @Composable
