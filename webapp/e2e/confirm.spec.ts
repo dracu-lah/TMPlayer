@@ -169,7 +169,7 @@ test('Sync file: Replace and Turn off and delete ask first; Escape and Cancel ke
     const sw = page.getByRole('switch', { name: /^Sync across my devices/ })
     await sw.click()
     await page.getByRole('dialog', { name: 'Sync across my devices?' }).getByRole('button', { name: 'Yes, sync it' }).click()
-    const replace = page.getByRole('button', { name: 'Replace the sync file', exact: true })
+    const replace = app(page).getByRole('button', { name: 'Replace the sync file', exact: true })
     await expect(replace).toBeVisible({ timeout: 20_000 })
     await replace.click()
     await expect(page.getByRole('dialog', { name: 'Replace the sync file?' })).toBeVisible()
@@ -184,7 +184,7 @@ test('Sync file: Replace and Turn off and delete ask first; Escape and Cancel ke
     await dialog(page).getByRole('button', { name: 'Replace the sync file' }).click()
     await expect.poll(async () => (await cloud('list'))[0]?.bytes, { timeout: 20_000 }).not.toBe(garbage)
     // Turn off and delete: Cancel keeps the file and the switch.
-    const erase = page.getByRole('button', { name: /^Turn off and delete the sync file/ })
+    const erase = app(page).getByRole('button', { name: /^Turn off and delete the sync file/ })
     await erase.click()
     await expect(page.getByRole('dialog', { name: 'Turn off and delete the sync file?' })).toBeVisible()
     expect(await focusedText(page)).toBe('Cancel')
