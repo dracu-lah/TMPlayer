@@ -10,8 +10,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.tmplayer.App
+import com.tmplayer.data.Accounts
 import com.tmplayer.data.HistoryEdits
 import com.tmplayer.data.MediaItem
+import com.tmplayer.data.MediaText
 import com.tmplayer.data.MessageLookup
 import com.tmplayer.data.SplitPieces
 import com.tmplayer.data.Td
@@ -23,9 +25,16 @@ import com.tmplayer.data.SeriesShelf
 import com.tmplayer.data.ShelfEntry
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.WatchedStore
+import com.tmplayer.data.isCurrent
 import com.tmplayer.ui.components.TvConfirm
 import com.tmplayer.ui.i18n.LocalStrings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** A ticked video of a list that spans chats, with its chat's name for the download. */
 internal class Picked(val item: MediaItem, val chatTitle: String)
@@ -52,35 +61,133 @@ internal class VideoPicks {
     }
 }
 
+/** How many ticked videos are looked up at once: a few, so a long list is not a flood. */
+private const val LOOKUPS_AT_ONCE = 3
+
+/** As long as a message lookup waits: offline, TDLib holds a search until the network is back. */
+private const val SEARCH_TIMEOUT_MS = 6_000L
+
+/** A saved record's item has no message date and no thumbnail. */
+private val MediaItem.fromRecord: Boolean get() = date == 0 && thumbnailFileId == 0
+
+private fun MediaItem.needsLookup(): Boolean =
+    fromRecord || (pieces.isEmpty() && SplitPieces.worthLookingUp(fileName, handed = pieces))
+
+/** A piece of a cut video that is no video by itself ([SplitPieces.worthLookingUp]). */
+private fun neverPlaysAlone(fileName: String): Boolean {
+    val piece = SplitPieces.pieceOf(fileName) ?: return false
+    return piece.certain || fileName.trim().substringAfterLast('.', "").lowercase() !in MediaText.VIDEO_EXTENSIONS
+}
+
+/**
+ * One ticked video looked up: null [pick] for a deleted one, [answered] false once Telegram did
+ * not answer, [partOnly] for a piece whose set could not be searched.
+ */
+private class Looked(val pick: Picked?, val answered: Boolean = true, val partOnly: Boolean = false)
+
+private suspend fun lookAt(
+    pick: Picked,
+    ask: Boolean,
+    lookup: suspend (MediaItem) -> MessageLookup,
+    pieces: suspend (MediaItem) -> List<MediaItem>?,
+): Looked {
+    var item = pick.item
+    var answered = ask
+    var partOnly = false
+    if (ask && item.fromRecord) {
+        when (val answer = lookup(item)) {
+            is MessageLookup.Found -> item = answer.item
+            is MessageLookup.Gone -> return Looked(null)
+            MessageLookup.Unreachable -> answered = false
+        }
+    }
+    if (item.pieces.isEmpty() && SplitPieces.worthLookingUp(item.fileName, handed = item.pieces)) {
+        val found = if (answered) runCatchingCancellable { pieces(item) }.getOrNull() else null
+        if (found == null) {
+            answered = false
+            partOnly = neverPlaysAlone(item.fileName)
+        } else {
+            SplitPieces.join(found).firstOrNull { joined -> joined.pieces.any { it.id == item.id } }?.let { item = it }
+        }
+    }
+    return Looked(Picked(item, pick.chatTitle), answered, partOnly)
+}
+
 /**
  * The ticked videos as Telegram has them now, for a download: one drawn from a saved record knows
- * neither its pieces nor whether its chat restricts saving. A deleted one is left out; without an
- * answer it stays as ticked, and the download asks again before it keeps anything.
+ * neither its pieces nor whether its chat restricts saving. A deleted one is left out. Once
+ * Telegram does not answer, no more are asked for: the rest stay as ticked, and the download asks
+ * again before it keeps anything. A piece whose set could not be searched is left out, never kept
+ * as the whole video, and [leftOut] is told how many videos that was.
  */
 internal suspend fun freshPicks(
     chosen: List<Picked>,
     lookup: suspend (MediaItem) -> MessageLookup = { Td.lookupMedia(it.chatId, it.messageId) },
     pieces: suspend (MediaItem) -> List<MediaItem>? = ::piecesOf,
-): List<Picked> = chosen.mapNotNull { pick ->
-    var item = pick.item
-    // A record's item: no message date and no thumbnail.
-    if (item.date == 0 && item.thumbnailFileId == 0) {
-        when (val answer = lookup(item)) {
-            is MessageLookup.Found -> item = answer.item
-            is MessageLookup.Gone -> return@mapNotNull null
-            MessageLookup.Unreachable -> {}
-        }
+    /** False once the ticks' profile is gone: no more is asked. */
+    current: () -> Boolean = { true },
+    leftOut: (Int) -> Unit = {},
+): List<Picked> {
+    val looked = ArrayList<Looked>()
+    var reachable = true
+    for (wave in chosen.chunked(LOOKUPS_AT_ONCE)) {
+        if (!current()) break
+        val ask = reachable
+        looked += coroutineScope { wave.map { async { lookAt(it, ask, lookup, pieces) } }.awaitAll() }
+        reachable = looked.all { it.answered }
     }
-    if (item.pieces.isEmpty() && SplitPieces.worthLookingUp(item.fileName, handed = item.pieces)) {
-        val found = runCatchingCancellable { pieces(item) }.getOrNull().orEmpty()
-        SplitPieces.join(found).firstOrNull { joined -> joined.pieces.any { it.id == item.id } }?.let { item = it }
-    }
-    Picked(item, pick.chatTitle)
-}.distinctBy { it.item.id }
+    val (parts, whole) = looked.partition { it.partOnly }
+    val fresh = whole.mapNotNull { it.pick }.distinctBy { it.item.id }
+    val covered = fresh.flatMapTo(HashSet()) { pick -> pick.item.pieces.map { it.id } }
+    leftOut(
+        parts.mapNotNull { it.pick?.item }.filter { it.id !in covered }
+            .distinctBy { it.chatId to it.splitPiece?.key }.size,
+    )
+    return fresh
+}
 
-/** The chat searched for the other pieces of a cut video. */
-private suspend fun piecesOf(item: MediaItem): List<MediaItem>? = SplitPieces.lookUp(item) { query, cursors ->
-    runCatchingCancellable { TdHomeSource.searchPage(item.chatId, item.topicId, query, cursors) }.getOrNull()
+/**
+ * The chat searched for the other pieces of a cut video; null when a search went unanswered, as
+ * what was found then may not be the whole set.
+ */
+private suspend fun piecesOf(item: MediaItem): List<MediaItem>? {
+    var unanswered = false
+    val found = SplitPieces.lookUp(item) { query, cursors ->
+        withTimeoutOrNull(SEARCH_TIMEOUT_MS) {
+            runCatchingCancellable { TdHomeSource.searchPage(item.chatId, item.topicId, query, cursors) }.getOrNull()
+        }.also { if (it == null) unanswered = true }
+    }
+    return if (unanswered) null else found.orEmpty()
+}
+
+/**
+ * Download over ticked videos: looks them up ([freshPicks]), hands the ones that may be kept to
+ * [queue] and tells [say] what happened. Nothing is queued once the profile they were ticked in
+ * is gone.
+ */
+internal suspend fun downloadPicks(
+    chosen: List<Picked>,
+    say: suspend (String) -> Unit,
+    lookup: suspend (MediaItem) -> MessageLookup = { Td.lookupMedia(it.chatId, it.messageId) },
+    pieces: suspend (MediaItem) -> List<MediaItem>? = ::piecesOf,
+    queue: suspend (List<Picked>) -> String?,
+) {
+    val owner = Accounts.stamp
+    if (chosen.any { it.item.needsLookup() }) say(L.commonLoading)
+    var cut = 0
+    val fresh = freshPicks(chosen, lookup, pieces, current = { owner.isCurrent }) { cut = it }
+    if (!owner.isCurrent) return
+    val savable = fresh.filter { it.item.canBeSaved }
+    val said = when {
+        savable.isNotEmpty() -> queue(savable)
+        fresh.isNotEmpty() -> L.detailProtected
+        cut > 0 -> null
+        chosen.size == 1 -> L.searchNoLongerThere
+        else -> L.continueGoneLeftYourLists(chosen.size)
+    }
+    val left = if (cut > 0) L.accountsResetOffline else null
+    val words = listOfNotNull(said, left).joinToString("\n")
+    if (words.isNotEmpty()) say(words)
 }
 
 /** The chat grid's [SelectionBar] over a list's picks: Download, Watched, and the dots with one ticked. */
@@ -97,7 +204,6 @@ internal fun VideoPickBar(
 ) {
     val s = LocalStrings.current
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val settings = remember(context) { SettingsStore(context) }
     val chosen = picks.picked.values.toList()
     var markAsk by remember { mutableStateOf<Boolean?>(null) }
@@ -108,15 +214,11 @@ internal fun VideoPickBar(
         onDownload = if (chosen.none { it.item.canBeSaved }) null else ({
             picks.clear()
             App.backgroundScope.launch {
-                val fresh = freshPicks(chosen)
-                val titles = fresh.associate { it.item.id to it.chatTitle }
-                val savable = fresh.map { it.item }.filter { it.canBeSaved }
-                val said = if (savable.isEmpty() && fresh.isNotEmpty()) {
-                    L.detailProtected
-                } else {
-                    queueDownloads(context, settings, savable, byPress = true) { titles[it.id].orEmpty() }
+                // The bar leaves with the ticks, so its own scope could not say anything.
+                downloadPicks(chosen, say = { withContext(Dispatchers.Main) { onMessage(it) } }) { savable ->
+                    val titles = savable.associate { it.item.id to it.chatTitle }
+                    queueDownloads(context, settings, savable.map { it.item }, byPress = true) { titles[it.id].orEmpty() }
                 }
-                said?.let { scope.launch { onMessage(it) } }
             }
         }),
         onSelectAll = { picks.all(all) },
