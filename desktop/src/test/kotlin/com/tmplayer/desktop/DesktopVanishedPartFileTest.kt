@@ -350,10 +350,114 @@ class DesktopVanishedPartFileTest {
     }
 
     @Test
-    fun `with no answer for the row holding the new number both rows stay as they are`() {
+    fun `with no answer for the row holding the new number it is moved aside`() {
         val rows = occupied(occupantNow = null)
-        assertEquals(12 to OfflineDownloads.Stage.Failed, rows[2L])
-        assertEquals(88 to OfflineDownloads.Stage.Paused, rows[3L])
+        assertEquals(88 to OfflineDownloads.Stage.Failed, rows[2L])
+        assertEquals(-88 to OfflineDownloads.Stage.Paused, rows[3L])
+    }
+
+    @Test
+    fun `the row of a deleted message moves aside, and the other one gets its number`() {
+        telegram.gone += 3L
+        val rows = occupied(occupantNow = null)
+        assertEquals(88 to OfflineDownloads.Stage.Failed, rows[2L])
+        assertEquals(-88 to OfflineDownloads.Stage.Paused, rows[3L])
+    }
+
+    /** Download pressed on message 2's video, whose number 88 the paused row of message 3 holds. */
+    private fun pressedOnHeldNumber(asks: MutableList<Int>): DesktopDownloadRunner {
+        telegram.files[88] = FakeTelegram.Held(2_000_000, null)
+        telegram.files[99] = FakeTelegram.Held(2_000_000, null)
+        telegram.messages[2L] = 88 to 2_000_000L
+        telegram.messages[3L] = 99 to 2_000_000L
+        telegram.refusing = { method, args ->
+            if (method != "downloadFile") null else {
+                asks += args[0] as Int
+                400 to "enough"
+            }
+        }
+        telegram.install()
+        OfflineDownloads.note(
+            OfflineDownloads.Progress(
+                request = harbour().copy(fileId = 88, messageId = 3, title = "Orchard"), downloadedBytes = 0,
+                totalBytes = 2_000_000, stage = OfflineDownloads.Stage.Paused, order = 0,
+            ),
+        )
+        val runner = runner()
+        runner.download(harbour().copy(fileId = 88))
+        waitFor { failedAll(2) }
+        assertEquals(88 to OfflineDownloads.Stage.Failed, byMessage()[2L])
+        assertEquals(-88 to OfflineDownloads.Stage.Paused, byMessage()[3L])
+        return runner
+    }
+
+    @Test
+    fun `Download on a number a stale row holds is added, and Resume of that row asks for its own`() {
+        val asks = java.util.Collections.synchronizedList(mutableListOf<Int>())
+        OfflineDownloads.resume(pressedOnHeldNumber(asks), -88)
+        waitFor { asks.size >= 2 && byMessage().values.all { it.second == OfflineDownloads.Stage.Failed } }
+        assertEquals(listOf(88, 99), asks.toList())
+        assertEquals(99, byMessage()[3L]?.first)
+    }
+
+    @Test
+    fun `a row moved aside can be paused and cancelled, and no file goes`() {
+        val asks = java.util.Collections.synchronizedList(mutableListOf<Int>())
+        val runner = pressedOnHeldNumber(asks)
+        telegram.lag = 1_000
+        OfflineDownloads.resume(runner, -88)
+        runner.pause(-88)
+        assertEquals(-88 to OfflineDownloads.Stage.Paused, byMessage()[3L])
+        runner.cancel(-88)
+        Thread.sleep(1_300)
+        assertEquals(setOf(88), OfflineDownloads.active.value.keys)
+        assertEquals(listOf(88), asks.toList())
+        assertTrue(telegram.deleted.isEmpty())
+    }
+
+    @Test
+    fun `a row moved aside is kept over a restart, and asks for its number first`() = runBlocking {
+        val asks = java.util.Collections.synchronizedList(mutableListOf<Int>())
+        // As the app does before any press: the rows have an owner, or nothing writes them down.
+        OfflineDownloads.restore(settings, database = "db")
+        pressedOnHeldNumber(asks)
+        waitFor { runBlocking { settings.downloadQueueNow() }.any { it.fileId == -88 } }
+        val stored = settings.downloadQueueNow()
+        runners.forEach { it.pause(OfflineDownloads.EVERYTHING) }
+        OfflineDownloads::class.java.declaredMethods.first { it.name.startsWith("dropRowsQuietly") }
+            .apply { isAccessible = true }.invoke(OfflineDownloads)
+        settings.saveDownloadQueue(stored, database = "db")
+        OfflineDownloads.restore(settings, database = "db")
+        assertEquals(-88 to OfflineDownloads.Stage.Paused, byMessage()[3L])
+        asks.clear()
+        OfflineDownloads.resume(runner(), -88)
+        waitFor { asks.isNotEmpty() && byMessage()[3L]?.second == OfflineDownloads.Stage.Failed }
+        assertEquals(listOf(99), asks.toList())
+        assertEquals(99, byMessage()[3L]?.first)
+    }
+
+    @Test
+    fun `a move ending never holds the rows while it waits for the runner`() {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val recording = java.util.concurrent.atomic.AtomicBoolean()
+        telegram.whole(12, dir.resolve("cache").apply { writeBytes(ByteArray(2_000_000)) })
+        telegram.messages[2L] = 12 to 2_000_000L
+        telegram.install()
+        val runner = runner()
+        runner.beforeRecord = { recording.set(true); gate.await() }
+        runner.download(harbour())
+        waitFor { recording.get() }
+        val lock = runner.javaClass.getDeclaredField("lock").apply { isAccessible = true }.get(runner)!!
+        val free = synchronized(lock) {
+            gate.complete(Unit)
+            Thread.sleep(1_500)
+            // What a renumbering does next, on a thread that can be given up on.
+            val renumbering = kotlin.concurrent.thread(isDaemon = true) { OfflineDownloads.ifRows(null) {} }
+            renumbering.join(3_000)
+            !renumbering.isAlive
+        }
+        assertTrue(free)
+        waitFor { OfflineDownloads.active.value.isEmpty() }
     }
 
     /** A running row whose number is refused, and whose message then takes long to answer. */

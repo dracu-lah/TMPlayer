@@ -678,6 +678,8 @@ object OfflineDownloads {
         val owner = Accounts.stamp
         val fileId = Td.provenFileId(request.chatId, request.messageId, request.fileId, request.sizeBytes)
             ?: return false
+        // Another video's row is on this file: its bytes are not this row's to take.
+        if (_active.value[fileId]?.request?.sameVideo(request) == false) return false
         // After the lookup, which suspends (HX88).
         if (owner != Accounts.stamp || !OwnedSessions.mayAct(owner)) return false
         val message = request.chatId to request.messageId
@@ -860,10 +862,10 @@ object OfflineDownloads {
 
     /**
      * Moves rows to new numbers in one step ([Renumbers.plan]), so none is overwritten or seen
-     * missing. The first one goes to [stage]; the others keep theirs. [landed]: what is on the
-     * disk under each new number.
+     * missing. The first one goes to [stage] (null: stays as it is); the others keep theirs.
+     * [landed]: what is on the disk under each new number.
      */
-    fun renumber(moves: List<Renumber>, landed: Map<Int, Long>, stage: Stage) {
+    fun renumber(moves: List<Renumber>, landed: Map<Int, Long>, stage: Stage?) {
         synchronized(this) {
             _active.update { map ->
                 val moved = moves.mapIndexedNotNull { at, move ->
@@ -872,8 +874,8 @@ object OfflineDownloads {
                         request = move.new,
                         downloadedBytes = landed[move.new.fileId] ?: 0,
                         totalBytes = move.new.sizeBytes,
-                        stage = if (at == 0) stage else row.stage,
-                        failure = if (at == 0) null else row.failure,
+                        stage = stage?.takeIf { at == 0 } ?: row.stage,
+                        failure = if (at == 0 && stage != null) null else row.failure,
                         bytesPerSecond = 0,
                         sampledAtMs = 0,
                         rateSpanMs = 0,

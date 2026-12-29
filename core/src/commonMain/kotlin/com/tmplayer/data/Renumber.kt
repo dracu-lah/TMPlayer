@@ -1,11 +1,24 @@
 package com.tmplayer.data
 
+import kotlin.math.abs
+
 /** A download row's move from the number it was stored under to the one its message holds now. */
 class Renumber(val old: DownloadRequest, val new: DownloadRequest)
 
 /** Whether two rows are of one video: its message, or with no message the number itself. */
 fun DownloadRequest.sameVideo(other: DownloadRequest): Boolean =
     chatId == other.chatId && messageId == other.messageId && (messageId != 0L || fileId == other.fileId)
+
+/**
+ * The row under a number of its own, for one whose number another video needs now and whose own
+ * cannot be had yet. Negative, so Telegram is never asked for it: the row asks its message for its
+ * number before anything else. [taken] says whether a row has a number already.
+ */
+fun DownloadRequest.aside(taken: (Int) -> Boolean): DownloadRequest {
+    var id = -abs(fileId)
+    while (taken(id)) id--
+    return copy(fileId = id)
+}
 
 /**
  * A move into Downloads by the video it moves, never by its file number: a new client numbers its

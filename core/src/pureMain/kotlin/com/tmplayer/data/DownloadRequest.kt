@@ -82,7 +82,8 @@ data class DownloadRequest(
             val parts = line.split(SEP)
             if (parts.size != FIELDS) return null
             val fileId = parts[0].toIntOrNull() ?: return null
-            if (fileId <= 0) return null
+            // Negative: a row moved aside, which asks its message for its number first.
+            if (fileId == 0) return null
             return DownloadRequest(
                 fileId = fileId,
                 title = parts[1],

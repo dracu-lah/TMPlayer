@@ -449,6 +449,8 @@ class DownloadServiceVanishedPartFileTest {
         service.onStartCommand(request(7, 2).intent(context, DownloadService.ACTION_DOWNLOAD), 0, 1)
         waitFor(::failed)
         assertEquals(listOf(12, 12, 12), asks.toList())
+        // The failed fetch leaves the queue a moment after its row says Failed.
+        Thread.sleep(500)
         service.onStartCommand(request(7, 2).intent(context, DownloadService.ACTION_DOWNLOAD), 0, 2)
         waitFor { asks.size >= 6 && failed() }
         assertEquals(List(6) { 12 }, asks.toList())
@@ -529,10 +531,128 @@ class DownloadServiceVanishedPartFileTest {
     }
 
     @Test
-    fun `with no answer for the row holding the new number both rows stay as they are`() {
+    fun `with no answer for the row holding the new number it is moved aside`() {
         val rows = occupied(occupantNow = null)
-        assertEquals(12 to OfflineDownloads.Stage.Failed, rows[2L])
-        assertEquals(88 to OfflineDownloads.Stage.Paused, rows[3L])
+        assertEquals(88 to OfflineDownloads.Stage.Failed, rows[2L])
+        assertEquals(-88 to OfflineDownloads.Stage.Paused, rows[3L])
+    }
+
+    @Test
+    fun `the row of a deleted message moves aside, and the other one gets its number`() {
+        telegram.gone += 3L
+        val rows = occupied(occupantNow = null)
+        assertEquals(88 to OfflineDownloads.Stage.Failed, rows[2L])
+        assertEquals(-88 to OfflineDownloads.Stage.Paused, rows[3L])
+        assertEquals(listOf(88), asks.toList())
+    }
+
+    /** Download pressed on message 2's video, whose number 88 the paused row of message 3 holds. */
+    private fun pressedOnHeldNumber(): DownloadService {
+        video(88)
+        telegram.messages[3L] = 99 to 2_000_000L
+        telegram.files[99] = FakeTelegram.Held(2_000_000, null)
+        refuse { 400 to "enough" }
+        telegram.install()
+        pausedOccupant()
+        val service = Robolectric.buildService(DownloadService::class.java).create().get()
+        service.onStartCommand(request(7, 2).copy(fileId = 88).intent(context, DownloadService.ACTION_DOWNLOAD), 0, 1)
+        waitFor(::failed)
+        assertEquals(88 to OfflineDownloads.Stage.Failed, byMessage()[2L])
+        assertEquals(-88 to OfflineDownloads.Stage.Paused, byMessage()[3L])
+        return service
+    }
+
+    @Test
+    fun `Download on a number a stale row holds is added, and Resume of that row asks for its own`() {
+        val service = pressedOnHeldNumber()
+        service.press(DownloadService.ACTION_RESUME, -88)
+        waitFor { asks.size >= 2 && byMessage().values.all { it.second == OfflineDownloads.Stage.Failed } }
+        assertEquals("rows ${rows()}", listOf(88, 99), asks.toList())
+        assertEquals(99, byMessage()[3L]?.first)
+    }
+
+    @Test
+    fun `a row moved aside can be paused and cancelled, and no file goes`() {
+        val service = pressedOnHeldNumber()
+        telegram.lag = 1_000
+        service.press(DownloadService.ACTION_RESUME, -88)
+        service.press(DownloadService.ACTION_PAUSE, -88)
+        assertEquals(-88 to OfflineDownloads.Stage.Paused, byMessage()[3L])
+        service.press(DownloadService.ACTION_CANCEL, -88)
+        Thread.sleep(1_300)
+        assertEquals("rows ${rows()}", setOf(88), OfflineDownloads.active.value.keys)
+        assertEquals(listOf(88), asks.toList())
+        assertTrue(telegram.deleted.isEmpty())
+    }
+
+    @Test
+    fun `a row moved aside is kept over a restart, and asks for its number first`() {
+        // As the app does before any press: the rows have an owner, or nothing writes them down.
+        val settings = SettingsStore(context)
+        runBlocking { OfflineDownloads.restore(settings, database = "db") }
+        pressedOnHeldNumber()
+        waitFor { runBlocking { settings.downloadQueueNow() }.any { it.fileId == -88 } }
+        val stored = runBlocking { settings.downloadQueueNow() }.single { it.fileId == -88 }
+        OfflineDownloads.active.value.keys.forEach(OfflineDownloads::forget)
+        asks.clear()
+        start(stored)
+        waitFor(::failed)
+        assertEquals("rows ${rows()}", listOf(99), asks.toList())
+        assertEquals(setOf(99), OfflineDownloads.active.value.keys)
+    }
+
+    /** Whether, with the service's own lock held, the rows' lock stays free while [release] lets a move go on. */
+    private fun rowsFreeWhileLocked(owner: Any, release: () -> Unit): Boolean {
+        val lock = owner.javaClass.getDeclaredField("lock").apply { isAccessible = true }.get(owner)!!
+        synchronized(lock) {
+            release()
+            Thread.sleep(1_500)
+            // What a renumbering does next, on a thread that can be given up on.
+            val renumbering = kotlin.concurrent.thread(isDaemon = true) { OfflineDownloads.ifRows(null) {} }
+            renumbering.join(3_000)
+            return !renumbering.isAlive
+        }
+    }
+
+    @Test
+    fun `a move starting never holds the rows while it waits for the service`() {
+        val turn = DownloadService::class.java.getDeclaredField("moveTurn").apply { isAccessible = true }
+            .get(null) as kotlinx.coroutines.sync.Mutex
+        telegram.whole(88, dir.resolve("whole").apply { writeBytes(ByteArray(2_000_000)) })
+        telegram.messages[2L] = 88 to 2_000_000L
+        telegram.install()
+        runBlocking { turn.lock() }
+        val service = Robolectric.buildService(DownloadService::class.java).create().get()
+        try {
+            service.onStartCommand(request(7, 2).copy(fileId = 88).intent(context, DownloadService.ACTION_DOWNLOAD), 0, 1)
+            waitFor { OfflineDownloads.active.value[88]?.stage == OfflineDownloads.Stage.Moving }
+            Thread.sleep(300)
+            assertTrue(rowsFreeWhileLocked(service) { turn.unlock() })
+            waitFor { OfflineDownloads.active.value.isEmpty() }
+        } finally {
+            runBlocking { SettingsStore(context).forgetDownload(7, 2) }
+        }
+    }
+
+    @Test
+    fun `a move ending never holds the rows while it waits for the service`() {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val recording = java.util.concurrent.atomic.AtomicBoolean()
+        DownloadService.beforeRecord = { recording.set(true); gate.await() }
+        telegram.whole(88, dir.resolve("whole").apply { writeBytes(ByteArray(2_000_000)) })
+        telegram.messages[2L] = 88 to 2_000_000L
+        telegram.install()
+        val service = Robolectric.buildService(DownloadService::class.java).create().get()
+        try {
+            service.onStartCommand(request(7, 2).copy(fileId = 88).intent(context, DownloadService.ACTION_DOWNLOAD), 0, 1)
+            waitFor { recording.get() }
+            assertTrue(rowsFreeWhileLocked(service) { val _ = gate.complete(Unit) })
+            waitFor { OfflineDownloads.active.value.isEmpty() }
+        } finally {
+            val _ = gate.complete(Unit)
+            DownloadService.beforeRecord = {}
+            runBlocking { SettingsStore(context).forgetDownload(7, 2) }
+        }
     }
 
     @Test
