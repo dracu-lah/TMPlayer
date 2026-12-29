@@ -481,11 +481,11 @@ internal object LibraryCodec {
     /** Version 1 kept no names or sizes; its videos are named as they are listed again. */
     private const val FIELDS_1 = 12
 
-    fun encode(file: LibraryFile): String = buildString { encodeTo(file, this) }
+    fun encode(file: LibraryFile): String = buildString { encodeTo(file) { append(it) } }
 
-    fun encodeTo(file: LibraryFile, out: Appendable) {
-        out.append("$MAGIC\t$VERSION\t${file.entries.size}\t${if (file.truncated) 1 else 0}\n")
-        // One line at a time, so a large index is never one large string.
+    /** [encode], handed to [write] one line at a time, so a large index is never one large string. */
+    fun encodeTo(file: LibraryFile, write: (String) -> Unit) {
+        write("$MAGIC\t$VERSION\t${file.entries.size}\t${if (file.truncated) 1 else 0}\n")
         val line = StringBuilder()
         for (e in file.entries) {
             line.clear()
@@ -495,9 +495,9 @@ internal object LibraryCodec {
             line.append(if (e.sensitive) 1 else 0).append('\t').append(e.genres).append('\t').append(e.genresAt).append('\t')
             for (c in e.showKey) line.append(if (c < ' ') ' ' else c)
             line.append('\t').append(e.name).append('\t').append(e.title).append('\t').append(e.sizeBytes).append('\n')
-            out.append(line)
+            write(line.toString())
         }
-        out.append("$END\n")
+        write("$END\n")
     }
 
     fun decode(text: String): LibraryFile? = decode(text.splitToSequence('\n'))

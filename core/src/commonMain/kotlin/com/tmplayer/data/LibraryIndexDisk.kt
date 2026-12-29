@@ -113,7 +113,7 @@ class LibraryIndexDisk(private val base: File) {
                 if (at != LibraryIndex.epoch() || !owner.isCurrent || written == (file to snapshot)) return@synchronized
                 file.parentFile?.mkdirs()
                 val temp = File(file.path + ".tmp")
-                temp.bufferedWriter().use { LibraryCodec.encodeTo(snapshot, it) }
+                temp.bufferedWriter().use { out -> LibraryCodec.encodeTo(snapshot) { out.write(it) } }
                 if (!temp.renameTo(file)) {
                     file.delete()
                     if (!temp.renameTo(file)) return@synchronized
