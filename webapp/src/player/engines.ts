@@ -528,6 +528,8 @@ export abstract class FeedEngine implements Engine {
     private readonly seekThrottle = new SeekThrottle((t) => this.seekTo(t), SEEK_SETTLE_MS)
     private watchdog: ReturnType<typeof setTimeout> | undefined
     private retries = 0
+    /** A restart has not emptied the buffer yet: what is in it now is about to go, so a seek cannot rely on it. */
+    private clearing = false
     /** Set by a repack of HEVC this browser cannot decode: each fragment goes through it first. */
     protected transcoder: HevcTranscoder | null = null
     /** The HEVC name this browser's Media Source took for the file (player/hevcnames.ts), or null. */
@@ -638,7 +640,7 @@ export abstract class FeedEngine implements Engine {
     }
 
     private seekTo(t: number) {
-        if (this.isBuffered(t)) return
+        if (!this.clearing && this.isBuffered(t)) return
         this.restart(t)
     }
 
@@ -651,6 +653,7 @@ export abstract class FeedEngine implements Engine {
 
     private restart(t: number) {
         const gen = ++this.gen
+        this.clearing = true
         this.wake?.()
         this.watch(gen)
         const stopped = this.stop()
@@ -667,6 +670,7 @@ export abstract class FeedEngine implements Engine {
             if (gen !== this.gen || this.destroyed) return
             await this.clearBuffer()
             if (gen !== this.gen) return
+            this.clearing = false
             this.t0 = t0
             await this.produce(gen, t)
             if (gen === this.gen && this.ms.readyState === 'open' && this.sb) {
