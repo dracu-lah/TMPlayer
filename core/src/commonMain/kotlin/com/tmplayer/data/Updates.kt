@@ -145,6 +145,10 @@ object Updates {
     @Volatile
     private var rememberFound: suspend (String) -> Unit = {}
 
+    /** Keeps [Release.playListed] as the site's feed last said it. */
+    @Volatile
+    private var rememberPlayListed: suspend (Boolean) -> Unit = {}
+
     /**
      * How the release is fetched, given whether test versions are wanted; a test swaps it for an
      * answer of its own.
@@ -159,7 +163,8 @@ object Updates {
      * [offers] says whether a release carries something this platform can install, so a release
      * made for one platform alone is no news on another. [connectivity] is null where the
      * platform cannot tell. [testVersions] is the "Get test versions" setting
-     * ([UpdatePrefs.testVersions]); [rememberFound] is [UpdatePrefs.setFoundVersion].
+     * ([UpdatePrefs.testVersions]); [rememberFound] is [UpdatePrefs.setFoundVersion];
+     * [rememberPlayListed] is [SettingsStore.setPlayListed].
      */
     fun configure(
         installedVersion: String,
@@ -168,6 +173,7 @@ object Updates {
         userAgent: String = "TMPlayer/$installedVersion",
         testVersions: suspend () -> Boolean = { false },
         rememberFound: suspend (String) -> Unit = {},
+        rememberPlayListed: suspend (Boolean) -> Unit = {},
         offers: (Release) -> Boolean = { true },
     ) {
         this.installedVersion = installedVersion
@@ -176,6 +182,7 @@ object Updates {
         this.userAgent = userAgent
         this.testVersions = testVersions
         this.rememberFound = rememberFound
+        this.rememberPlayListed = rememberPlayListed
         this.offers = offers
     }
 
@@ -249,6 +256,7 @@ object Updates {
             noteAnswered(System.currentTimeMillis())
             // Here, so the schedule, the notification, Settings and the test versions switch all record it.
             val _ = runCatchingCancellable { rememberFound(_state.value.release?.version.orEmpty()) }
+            release.playListed?.let { listed -> val _ = runCatchingCancellable { rememberPlayListed(listed) } }
         }
         return release != null
     }

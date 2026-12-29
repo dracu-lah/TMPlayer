@@ -15,6 +15,9 @@ object CardIds {
     /** Home's "Fast mode is on" card, shown once. */
     const val FAST_MODE = "fast_mode"
 
+    /** Home's "TMPlayer is on Google Play" card (GitHub build), shown once. */
+    const val PLAY_LISTED = "play_listed"
+
     /** Home's "star a chat" card under the rows. */
     const val FAVOURITES_HINT = "favourites_hint"
 

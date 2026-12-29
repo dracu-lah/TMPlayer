@@ -287,6 +287,8 @@ private val UPDATE_SKIPPED = stringPreferencesKey("update_skipped_version")
 private val UPDATE_SNOOZED_UNTIL = longPreferencesKey("update_snoozed_until")
 private val UPDATE_POPUP_SHOWN = stringPreferencesKey("update_popup_shown")
 private val UPDATE_TEST_VERSIONS = booleanPreferencesKey("update_test_versions")
+// The site's feed said the Google Play page is live. See [Release.playListed].
+private val PLAY_LISTED = booleanPreferencesKey("play_listed")
 // Android's own install of an update (HX5): "Install updates by itself", the version it last tried
 // and when, the Android release that refused to update without asking, and the install under way
 // for the notice after the restart. See [AutoInstall] and [UpdateRestart].
@@ -3429,6 +3431,13 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
 
     suspend fun setUpdateInstalling(value: String) {
         prefs.edit { if (value.isEmpty()) it.remove(UPDATE_INSTALLING) else it[UPDATE_INSTALLING] = value }
+    }
+
+    /** Whether the Google Play page is live, as the update feed last said. Off until it did. */
+    val playListed: Flow<Boolean> = read { it[PLAY_LISTED] ?: false }
+
+    suspend fun setPlayListed(listed: Boolean) {
+        prefs.edit { it[PLAY_LISTED] = listed }
     }
 
     /** The update check's own memory: [UpdateScheduler]'s, and the found version [Updates.check] writes. */

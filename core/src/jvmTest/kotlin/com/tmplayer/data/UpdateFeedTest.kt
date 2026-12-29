@@ -124,6 +124,30 @@ class UpdateFeedTest {
     }
 
     @Test
+    fun `the Google Play switch is on for a plain true alone`() {
+        fun feedWith(value: String) = """{"schema":1,"version":"2.0.0","playListed":$value}"""
+        assertEquals(true, UpdateFeed.parseFeed(feedWith("true"))!!.playListed)
+        listOf("false", "\"true\"", "1", "null", "{}", "[true]", "\"https://example.com\"").forEach {
+            assertEquals(it, false, UpdateFeed.parseFeed(feedWith(it))!!.playListed)
+        }
+        assertEquals(false, UpdateFeed.parseFeed(feed)!!.playListed)
+        assertNull("GitHub cannot say", UpdateFeed.parseGitHub("""{"tag_name":"v2.0.0"}""")!!.playListed)
+    }
+
+    @Test
+    fun `the site's Google Play switch stays when a test version is offered`() {
+        val release = UpdateFeed.newest("t", testVersions = true) { url, _ ->
+            if (url == UpdateFeed.FEED_URL) {
+                UpdateFeed.Answer(200, """{"schema":1,"version":"2.0.0","playListed":true}""")
+            } else {
+                UpdateFeed.Answer(200, """[{"tag_name":"v2.1.0-beta.1","assets":[{"name":"TMPlayer-2.1.0-beta.1-universal.apk","browser_download_url":"https://example.com/a.apk","state":"uploaded"}]}]""")
+            }
+        }
+        assertEquals("2.1.0-beta.1", release.version)
+        assertEquals(true, release.playListed)
+    }
+
+    @Test
     fun `the site is asked first and GitHub only when it fails`() {
         val asked = mutableListOf<String>()
         val fromSite = UpdateFeed.latest("t") { url, _ ->
