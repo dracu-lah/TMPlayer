@@ -78,7 +78,7 @@ internal fun tvChatsVideoRows(
     val titleOf: (Long) -> String = { id -> briefs[id]?.title.orEmpty() }
     val open: (ResultGroup) -> Unit = { group ->
         scope.launch {
-            search.openResult(group.lead, GlobalSearch.titleOf(group), onGone = { onMessage(s.searchNoLongerThere) }) {
+            search.openResult(group, group.lead, GlobalSearch.titleOf(group), onGone = { onMessage(s.searchNoLongerThere) }) { group, _ ->
                 search.remember()
                 tileReturn.open(group.key)
                 val series = if (group.isShow) {
@@ -93,7 +93,7 @@ internal fun tvChatsVideoRows(
     val play: (ResultGroup) -> Unit = { group ->
         scope.launch {
             val copy = group.copies.firstOrNull { (watch.point(it)?.fraction ?: 0f) > 0f } ?: group.lead
-            search.openResult(copy, GlobalSearch.titleOf(group), onGone = { onMessage(s.searchNoLongerThere) }) {
+            search.openResult(group, copy, GlobalSearch.titleOf(group), onGone = { onMessage(s.searchNoLongerThere) }) { _, copy ->
                 search.remember()
                 onPlayMedia(copy, titleOf(copy.chatId))
             }

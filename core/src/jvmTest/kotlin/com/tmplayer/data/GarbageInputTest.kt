@@ -738,6 +738,8 @@ class GarbageInputTest {
             survive("LibraryCodec.decode", text) {
                 LibraryCodec.decode(text)
                 LibraryCodec.decode("TMLI\t1\t1\t0\n" + text + "\nend\n")
+                LibraryCodec.decode("TMLI\t2\t1\t0\n" + text + "\nend\n")
+                LibraryCodec.decode("TMLI\t2\t1\t0\n1\t7\t0\t0\t600\t100\t0\t\t0\t0\t0\t\t" + text + "\nend\n")
             }
             survive("ChatSnapshot.decode", text) { ChatSnapshot.decode(text) }
             // HX88: the profile list, whole, as one profile entry, and with a PIN line that is garbage.

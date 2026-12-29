@@ -220,7 +220,7 @@ class LibraryIndexTest {
         LibraryIndex.note(listOf(video(1), video(2)))
         disk.save()
         val whole = file.readText()
-        val bad = listOf("", "nonsense", whole.dropLast(20), whole.replaceFirst("TMLI\t1", "TMLI\t2"), whole.replaceFirst("\t2\t0", "\t900000000\t0"))
+        val bad = listOf("", "nonsense", whole.dropLast(20), whole.replaceFirst("TMLI\t2", "TMLI\t9"), whole.replaceFirst("\t2\t0", "\t900000000\t0"))
         for (text in bad) {
             assertNull(LibraryCodec.decode(text))
             LibraryIndex.clear()
@@ -232,6 +232,96 @@ class LibraryIndexTest {
         LibraryIndex.note(listOf(video(3)))
         disk.save()
         assertEquals(1, LibraryCodec.decode(file.readText())!!.entries.size)
+    }
+
+    private fun search(words: String, everyChat: Boolean = false): List<Long> =
+        runBlocking { LibraryIndex.search(GlobalSearch.parse(words), everyChat).map { it.messageId } }
+
+    /** The app closed and opened again: nothing in memory, the file on the disk. */
+    private fun restart() {
+        runBlocking { disk.save() }
+        LibraryIndex.clear()
+        LibraryIndex.loader = disk::load
+    }
+
+    @Test
+    fun `half a word finds one video of 20,000 after a restart`() {
+        LibraryIndex.loader = disk::load
+        LibraryIndex.note((1L..19_999L).map { video(it) } + video(20_000, "Harbour.Notes.S01E05.1080p.mkv"))
+        restart()
+        val found = runBlocking { LibraryIndex.search(GlobalSearch.parse("harb")) }
+        assertEquals(listOf(20_000L), found.map { it.messageId })
+        val card = found.single()
+        assertEquals("Harbour.Notes.S01E05.1080p.mkv", card.fileName)
+        assertEquals(0, card.fileId)
+        assertEquals(1L, card.sizeBytes)
+        assertFalse(card.canBeSaved)
+    }
+
+    @Test
+    fun `names in every script are kept and found`() {
+        LibraryIndex.loader = disk::load
+        val names = listOf("Тихая гавань.mkv", "नीली नदी भाग 2.mp4", "静かな港の記録.mp4", "ليلة القطار.mp4", "Ünlü Bahçe.mkv")
+        LibraryIndex.note(names.mapIndexed { i, name -> video(i + 1L, name) })
+        restart()
+        assertEquals(listOf(1L), search("гаван"))
+        assertEquals(listOf(2L), search("नदी"))
+        assertEquals(listOf(3L), search("静かな"))
+        assertEquals(listOf(4L), search("القطار"))
+        assertEquals(listOf(5L), search("unlu bah"))
+    }
+
+    @Test
+    fun `search shows nothing the kids lock or the added chats hide`() {
+        LibraryIndex.note(listOf(video(1, "Harbour one.mp4"), video(2, "Harbour two.mp4", chat = 2), video(3, "Harbour three.mp4", chat = 3)))
+        ChatGate.set(setOf(1L, 3L))
+        AddedChats.set(AddedChoice(AddedMode.Picked, listOf(AddedChat(1, "a"), AddedChat(2, "b"))))
+        assertEquals(listOf(1L), search("harbour"))
+        // The one-off search of every chat is still under the kids lock.
+        assertEquals(listOf(3L, 1L), search("harbour", everyChat = true))
+    }
+
+    @Test
+    fun `a deleted video, a left chat and a sign out are not searched`() {
+        LibraryIndex.loader = disk::load
+        LibraryIndex.note(listOf(video(1, "Harbour one.mp4"), video(2, "Harbour two.mp4"), video(3, "Harbour three.mp4", chat = 2)))
+        restart()
+        LibraryIndex.remove(1, listOf(1))
+        LibraryIndex.removeChat(2)
+        assertEquals(listOf(2L), search("harbour"))
+        runBlocking { disk.save() }
+        assertFalse(file.readText().contains("Harbour one"))
+        disk.clear()
+        assertFalse(file.exists())
+        assertEquals(emptyList<Long>(), search("harbour"))
+    }
+
+    @Test
+    fun `the viewer's own title is searched`() {
+        LibraryIndex.note(listOf(video(1, "clip_0001.mp4")))
+        VideoCorrections.set(mapOf("1:1" to VideoCorrection(title = "Garden lesson")))
+        assertEquals(listOf(1L), search("garden"))
+        assertEquals(listOf(1L), search("clip 0001"))
+        VideoCorrections.set(emptyMap())
+        assertEquals(emptyList<Long>(), search("garden"))
+    }
+
+    @Test
+    fun `a file kept before names is read, and named as its videos are listed again`() {
+        file.writeText("TMLI\t1\t1\t0\n1\t7\t0\t0\t600\t100\t0\t\t0\t0\t0\t\nend\n")
+        LibraryIndex.loader = disk::load
+        assertEquals(listOf(7L), ids(ask()))
+        assertEquals(emptyList<Long>(), search("harbour"))
+        LibraryIndex.note(listOf(video(7, "Harbour.mp4")))
+        assertEquals(listOf(7L), search("harbour"))
+    }
+
+    @Test
+    fun `a name with tabs and lines stays one line of the file`() {
+        LibraryIndex.loader = disk::load
+        LibraryIndex.note(listOf(video(1, "Harbour\tnotes\nend\n" + "x".repeat(500))))
+        restart()
+        assertEquals(listOf(1L), search("harbour notes"))
     }
 
     @Test
@@ -494,5 +584,53 @@ class LibraryIndexTest {
         LibraryIndex.clear()
         disk.load()
         assertEquals(20_000, LibraryIndex.query(LibraryQuery()).known)
+    }
+
+    /** A chat list of a main list and an archive, [whole] once the archive has been read to its end. */
+    private class Lists(private val main: List<Long>, private val archive: List<Long>, private val whole: ChatLoad) : ChatListCalls {
+        override suspend fun loadChats(list: ChatListRef, limit: Int) = if (list == ChatListRef.Archive) whole else ChatLoad.AllLoaded
+        override suspend fun chatIds(list: ChatListRef, limit: Int) = if (list == ChatListRef.Archive) archive else main
+        override suspend fun summary(chatId: Long, myId: Long): ChatSummary? = null
+        override suspend fun myId() = 0L
+        override fun folders() = emptyList<Int>()
+    }
+
+    private suspend fun sweep(lists: Lists, gone: Set<Long>) = LibraryIndexDisk.sweepLeftChats(
+        held = { LibraryIndex.chatIds() },
+        listed = { ChatListLoad.everyListed(lists) },
+        gone = { it in gone },
+        left = { LibraryIndex.removeChat(it) },
+    )
+
+    @Test
+    fun `a half loaded chat list keeps the index`() = runBlocking {
+        LibraryIndex.note(listOf(video(1), video(2, chat = 2)))
+        for (half in listOf(ChatLoad.Loaded, ChatLoad.Failed("offline"))) {
+            sweep(Lists(listOf(1L), emptyList(), half), gone = setOf(1L, 2L))
+            assertEquals(setOf(1L, 2L), LibraryIndex.chatIds())
+        }
+    }
+
+    @Test
+    fun `complete lists take out a left chat, not one Telegram still has us in`() = runBlocking {
+        LibraryIndex.note(listOf(video(1), video(2, chat = 2), video(3, chat = 3), video(4, chat = 4)))
+        sweep(Lists(listOf(1L), listOf(4L), ChatLoad.AllLoaded), gone = setOf(2L, 4L))
+        assertEquals(setOf(1L, 3L, 4L), LibraryIndex.chatIds())
+    }
+
+    @Test
+    fun `the first part of a cut video is not offered as the video`() = runBlocking {
+        LibraryIndex.note(listOf(video(1, "Harbour.Lights.mkv.001"), video(2, "Harbour.Rain.mkv")))
+        assertEquals(listOf(2L), LibraryIndex.search(GlobalSearch.parse("harbour")).map { it.messageId })
+    }
+
+    @Test
+    fun `callers who arrive together read the file once`() = runBlocking {
+        LibraryIndex.note(many(5_000))
+        disk.save()
+        LibraryIndex.clear()
+        val before = disk.reads
+        kotlinx.coroutines.coroutineScope { repeat(4) { launch(Dispatchers.Default) { disk.load() } } }
+        assertEquals(1, disk.reads - before)
     }
 }

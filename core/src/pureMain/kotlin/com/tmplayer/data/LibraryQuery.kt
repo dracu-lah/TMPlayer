@@ -1,5 +1,6 @@
 package com.tmplayer.data
 
+import kotlin.concurrent.Volatile
 /**
  * What a browse screen asks of [LibraryIndex]. The kids lock and the added chats are not here: the
  * index reads them itself on every query, so no caller can ask without them.
@@ -23,7 +24,10 @@ data class LibraryQuery(
     enum class Kind { Everything, Shows, Singles }
 }
 
-/** One video as the index keeps it: facts from its names and Telegram, no picture and no caption. */
+/**
+ * One video as the index keeps it: its names and facts from them and Telegram, no picture and no
+ * caption beyond what a cut file name was made whole from ([MediaText.fullName]) or the title shown.
+ */
 data class LibraryEntry(
     val chatId: Long,
     val messageId: Long,
@@ -42,8 +46,40 @@ data class LibraryEntry(
     val genres: Long = 0,
     /** When [genres] was learnt, in epoch seconds; 0 for never. */
     val genresAt: Int = 0,
+    /** The file name, clipped, for search; empty in an entry kept before names were. */
+    val name: String = "",
+    /** The title Telegram's answer showed, where it differs from [name]. */
+    val title: String = "",
+    val sizeBytes: Long = 0,
 ) {
     val id: String get() = "$chatId:$messageId"
+
+    /** The names as search reads them ([Fuzzy.fold]), worked out once. */
+    @Volatile
+    private var foldedRead: String? = null
+
+    internal val folded: String
+        get() = foldedRead ?: Fuzzy.fold(if (title.isEmpty()) name else "$name $title").also { foldedRead = it }
+
+    /**
+     * A card for a video no page of this run has listed: no picture and no file, so it is looked up
+     * ([MediaItem.fileId] 0) before it plays. Saving is refused until Telegram has been asked.
+     */
+    internal fun asItem(): MediaItem = MediaItem(
+        chatId = chatId,
+        messageId = messageId,
+        fileId = 0,
+        title = title.ifEmpty { name },
+        sizeBytes = sizeBytes,
+        durationSec = lengthSec,
+        mimeType = "",
+        thumbnailFileId = 0,
+        miniThumbnail = null,
+        date = date,
+        fileName = name,
+        canBeSaved = false,
+        sensitive = sensitive,
+    )
 }
 
 /** A card of a result: one video, or one show standing on one of its episodes. */

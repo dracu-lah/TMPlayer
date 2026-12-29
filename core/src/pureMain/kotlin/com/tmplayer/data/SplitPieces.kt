@@ -73,6 +73,12 @@ object SplitPieces {
         return piece.copy(clipKey = keyOf(stem.take(CLIPPED_BASE)))
     }
 
+    /** A piece of a cut video that is no video by itself. */
+    fun neverPlaysAlone(fileName: String): Boolean {
+        val piece = pieceOf(fileName) ?: return false
+        return piece.certain || fileName.trim().substringAfterLast('.', "").lowercase() !in MediaText.VIDEO_EXTENSIONS
+    }
+
     /** Characters of a name a splitter keeps when it cuts the name to [CLIPPED_NAME]. */
     const val CLIPPED_NAME = 64
 

@@ -347,7 +347,7 @@ internal fun BoxScope.SearchPalette(
         }
         scope.launch {
             val lead = group.lead
-            search.openResult(lead, GlobalSearch.titleOf(group), onGone = { toast(s.searchNoLongerThere) }) {
+            search.openResult(group, lead, GlobalSearch.titleOf(group), onGone = { toast(s.searchNoLongerThere) }) { group, lead ->
                 close()
                 val item = group.asItem()
                 if (play || !state.detailFirst) {
@@ -562,7 +562,7 @@ internal fun BoxScope.SearchPalette(
                             is PaletteRow.Video -> row.group
                             else -> null
                         }
-                        WithVideoMenu(state, group, ui.chats, watch.finished, onDetails = { pick(row) }) {
+                        WithVideoMenu(state, group, ui.chats, watch.finished, onHeld = search::resolveCard, onDetails = { pick(row) }) {
                             PaletteLine(
                                 row = row,
                                 ui = ui,
@@ -757,11 +757,13 @@ internal fun WithVideoMenu(
     group: ResultGroup?,
     chats: Map<Long, com.tmplayer.data.ChatBrief>,
     finished: (com.tmplayer.data.MediaItem) -> Boolean,
+    /** The menu is opening: a card with no file yet is looked up. */
+    onHeld: (ResultGroup) -> Unit,
     onDetails: () -> Unit,
     content: @Composable () -> Unit,
 ) {
     var open by remember(group?.key) { mutableStateOf(false) }
-    val press = if (group == null) Modifier else Modifier.onPointerEvent(PointerEventType.Press) { if (it.buttons.isSecondaryPressed) open = true }
+    val press = if (group == null) Modifier else Modifier.onPointerEvent(PointerEventType.Press) { if (it.buttons.isSecondaryPressed) { open = true; onHeld(group) } }
     Box(press) {
         content()
         if (group != null) Box(Modifier.align(Alignment.TopEnd)) {

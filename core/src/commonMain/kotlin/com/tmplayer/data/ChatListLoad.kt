@@ -143,6 +143,30 @@ object ChatListLoad {
         return read.copy(failure = failure, archiveFailure = archiveFailure ?: read.archiveFailure)
     }
 
+    /** The most pages [everyListed] asks of one list before it gives up on reaching the end. */
+    private const val LISTED_PAGES = 30
+
+    /**
+     * Every chat of the main list and the archive, or null unless TDLib says both are loaded to
+     * their end and both can be read. Null is "not known": a chat must never be taken as left from
+     * a list that was only half read.
+     */
+    suspend fun everyListed(calls: ChatListCalls): Set<Long>? {
+        for (list in listOf(ChatListRef.Main, ChatListRef.Archive)) {
+            var pages = 0
+            while (true) {
+                when (calls.loadChats(list, PAGE)) {
+                    ChatLoad.AllLoaded -> break
+                    ChatLoad.Loaded -> if (++pages >= LISTED_PAGES) return null
+                    is ChatLoad.Failed -> return null
+                }
+            }
+        }
+        return tryRead {
+            (calls.chatIds(ChatListRef.Main, Int.MAX_VALUE) + calls.chatIds(ChatListRef.Archive, Int.MAX_VALUE)).toHashSet()
+        }.getOrNull()
+    }
+
     /**
      * Pages the archive in, [PAGE] at a time, up to [ceiling] chats. A page that fails is asked
      * once more (after the flood wait its message names), and a second failure ends the loop and
