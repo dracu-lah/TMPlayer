@@ -380,6 +380,7 @@ class SeriesEpisodeRowsRenderTest {
         press(activity, KeyEvent.KEYCODE_DPAD_RIGHT)
         assertTrue("Right at the last tab stays on it", seriesTvScrollHere(activity).let { it.startsWith("Season 18@") || it.startsWith("Season 18/") })
 
+        val beforeDown = seriesTvScrollHere(activity)
         press(activity, KeyEvent.KEYCODE_DPAD_DOWN)
         val stops = mutableListOf(seriesTvScrollHere(activity))
         repeat(30) {
@@ -388,7 +389,7 @@ class SeriesEpisodeRowsRenderTest {
         }
         val labels = stops.map { stop -> Regex("S18 E\\d+[ab]?").find(stop)?.value }
         assertEquals("every episode in turn, never stuck: $labels", 31, labels.distinct().size)
-        assertEquals("first stop ${stops.take(3)}", "S18 E1", labels.first())
+        assertEquals("before $beforeDown; first stop ${stops.take(2)}", "S18 E1", labels.first())
         assertEquals("S18 E30", labels.last())
         assertTrue("the halves are told apart", labels.containsAll(listOf("S18 E6a", "S18 E6b")))
         stops.forEach { stop ->

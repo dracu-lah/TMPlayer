@@ -2,11 +2,11 @@ package com.tmplayer.ui.settings
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performImeAction
@@ -101,7 +101,9 @@ class TvKeyDialogTest {
         rule.waitForIdle()
     }
 
-    private fun field(): SemanticsNodeInteraction = rule.onNode(hasSetTextAction())
+    /** A closed field offers no "set text", so it is found by the words it holds. */
+    private fun field(): SemanticsNodeInteraction =
+        rule.onNode(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.EditableText))
 
     private fun ok(): SemanticsNodeInteraction = rule.onNode(hasText(L.commonOk) and hasClickAction())
 
