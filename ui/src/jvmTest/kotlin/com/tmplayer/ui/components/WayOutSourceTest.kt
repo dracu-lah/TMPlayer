@@ -35,7 +35,7 @@ class WayOutSourceTest {
         "PickCard.kt" to "PickButton(s.commonClose, null, onClose",
         "ListPage.kt" to "FloatingBackButton(",
         "MediaDetailSheet.kt" to "onClose = back",
-        "SeriesScreens.kt" to "onBack = motion.close",
+        "SeriesScreens.kt" to "else motion.close).takeIf { touch }",
     )
 
     @Test
