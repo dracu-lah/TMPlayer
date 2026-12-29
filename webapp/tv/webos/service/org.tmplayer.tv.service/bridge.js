@@ -39,7 +39,7 @@ function same(a, b) {
 }
 
 function safeMime(m) {
-    return typeof m === 'string' && /^[\w.+\-]+\/[\w.+\-]+(;\s*codecs="[\w.,+\- ]{0,200}")?$/.test(m) ? m : 'video/mp4'
+    return typeof m === 'string' && /^(video|audio)\/[\w.\-]+(;\s*codecs="[\w.,+\- ]{0,200}")?$/.test(m) ? m : 'video/mp4'
 }
 
 function createBridge(options) {
@@ -193,7 +193,10 @@ function createBridge(options) {
         end = Math.min(end, size - 1, start + cfg.maxAnswer - 1)
 
         if (req.method === 'HEAD') {
-            return send(res, 200, { 'Content-Type': mime, 'Content-Length': size, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' })
+            return send(res, 200, {
+                'Content-Type': mime, 'Content-Length': size, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store',
+                'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "sandbox; default-src 'none'",
+            })
         }
         if (!connected) return send(res, 503, { 'Retry-After': '1' })
         if (inflight >= cfg.maxInflight) return send(res, 503, { 'Retry-After': '1' })
@@ -293,6 +296,8 @@ function createBridge(options) {
         } else {
             tv.writeHead(206, {
                 'Content-Type': job.mime,
+                'X-Content-Type-Options': 'nosniff',
+                'Content-Security-Policy': "sandbox; default-src 'none'",
                 'Content-Length': expected,
                 'Content-Range': 'bytes ' + job.start + '-' + job.end + '/' + job.size,
                 'Accept-Ranges': 'bytes',

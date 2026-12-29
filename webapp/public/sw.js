@@ -8,6 +8,10 @@ const VERSION = 'dev'
 const SHELL = []
 const MAX_ANSWER = 2 * 1024 * 1024
 const READ_TIMEOUT = 30000
+// What a stream answer may be called: video and audio, else plain bytes. No "+" (the "+xml" types).
+const MEDIA_TYPE = /^(?:(?:video|audio)\/[a-z0-9._-]+|application\/(?:mp4|ogg|x-matroska))$/i
+// Who a stream answers: a media element, or a script's fetch (no destination; old engines may send none).
+const STREAM_DESTINATIONS = ['', 'video', 'audio']
 const CACHE = `tmplayer-shell-${VERSION}`
 
 // The web app this one replaced at the same address (web/, Kotlin and tdweb) left its own worker,
@@ -134,6 +138,8 @@ function emptyOldFiles() {
 }
 
 async function stream(event, url) {
+    const { mode, destination } = event.request
+    if (mode === 'navigate' || !STREAM_DESTINATIONS.includes(destination || '')) return new Response(null, { status: 403 })
     const key = decodeURIComponent(url.pathname.slice('/stream/'.length))
     const size = Number(url.searchParams.get('size'))
     const mime = url.searchParams.get('mime') || 'video/mp4'
@@ -161,7 +167,9 @@ async function stream(event, url) {
     return new Response(bytes, {
         status: 206,
         headers: {
-            'Content-Type': mime,
+            'Content-Type': MEDIA_TYPE.test(mime) ? mime : 'application/octet-stream',
+            'X-Content-Type-Options': 'nosniff',
+            'Content-Security-Policy': "sandbox; default-src 'none'",
             'Content-Length': String(bytes.byteLength),
             'Content-Range': `bytes ${start}-${start + bytes.byteLength - 1}/${size}`,
             'Accept-Ranges': 'bytes',

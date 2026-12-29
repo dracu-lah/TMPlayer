@@ -108,3 +108,33 @@ test('Save to device streams only a save the page registered, asked by its hidde
     assert.match(ok.headers.get('content-disposition') ?? '', /^attachment/)
     assert.deepEqual([...new Uint8Array(await ok.arrayBuffer())], [1, 2, 3, 4])
 })
+
+const streamUrl = (mime: string) => `/stream/f1?size=4&mime=${encodeURIComponent(mime)}&p=abc123`
+const mine = () => [client('b', 'abc123', true, ['f1'])]
+
+test('a stream answer is called by a media type, else plain bytes', async () => {
+    for (const mime of ['video/mp4', 'video/x-matroska', 'video/webm', 'video/mp2t', 'audio/mpeg', 'application/x-matroska']) {
+        const res = await fetchFrom(mine(), streamUrl(mime), 'b')
+        assert.equal(res.status, 206)
+        assert.equal(res.headers.get('content-type'), mime)
+        assert.equal(res.headers.get('content-range'), 'bytes 0-3/4')
+        assert.equal(res.headers.get('accept-ranges'), 'bytes')
+    }
+    for (const mime of ['text/html', 'image/svg+xml', 'text/xml', 'application/xhtml+xml', 'video/x+xml', 'text/javascript', 'video/mp4, text/html', 'video/mp4;x=1', 'garbage', ' ']) {
+        const res = await fetchFrom(mine(), streamUrl(mime), 'b')
+        assert.equal(res.headers.get('content-type'), 'application/octet-stream', mime)
+        assert.equal(res.headers.get('x-content-type-options'), 'nosniff')
+        assert.equal(res.headers.get('content-security-policy'), "sandbox; default-src 'none'")
+    }
+})
+
+test('a stream answers a player only', async () => {
+    const url = streamUrl('video/mp4')
+    const ask = (mode: string, destination?: string) => fetchFrom(mine(), url, 'b', { url: `https://example.test${url}`, method: 'GET', headers: new Headers({ range: 'bytes=0-3' }), mode, destination })
+    for (const [mode, destination] of [['navigate', 'document'], ['navigate', 'iframe'], ['navigate', undefined], ['no-cors', 'script'], ['no-cors', 'object'], ['no-cors', 'embed'], ['cors', 'worker'], ['no-cors', 'style']] as const) {
+        assert.equal((await ask(mode, destination)).status, 403, `${mode} ${destination}`)
+    }
+    for (const [mode, destination] of [['no-cors', 'video'], ['no-cors', 'audio'], ['cors', ''], ['no-cors', undefined]] as const) {
+        assert.equal((await ask(mode, destination)).status, 206, `${mode} ${destination}`)
+    }
+})
