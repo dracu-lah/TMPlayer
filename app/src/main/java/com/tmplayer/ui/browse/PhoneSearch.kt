@@ -661,6 +661,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.emptySearch(
         items(continueWatching, key = { "empty-c-${it.chatId}_${it.messageId}" }, contentType = { "empty-continue" }) { record ->
             val item = continueArt(record)
             Row(
+                // no-press: touch row: the ripple is the recipe
                 Modifier.fillMaxWidth().holdable(
                     remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                     onClick = { com.tmplayer.ui.components.SensitiveGate.openOrReveal(item) { onResume(record) } },
