@@ -391,7 +391,7 @@ class DesktopDownloadRunner(
         if (known != null && known.busy) return
         // Started again by hand: the viewer's decision, which carries on beside a playing video.
         if (known != null) yielding.exempt(request.fileId)
-        val position = synchronized(lock) {
+        synchronized(lock) {
             adoptExistingQueue()
             if (waiting.contains(request.fileId)) return
             if (running.containsKey(request.fileId)) {
@@ -402,17 +402,17 @@ class DesktopDownloadRunner(
             // The profile and the rows it is asked in, now, not when the queue reaches it.
             stamps.queued(request.fileId)
             waiting.addLast(request.fileId)
-            known?.order ?: arrivals++
+            // The row says Queued before the lock goes: a pump on another thread drops an id whose row reads Failed.
+            OfflineDownloads.note(
+                OfflineDownloads.Progress(
+                    request = request,
+                    downloadedBytes = known?.downloadedBytes ?: 0,
+                    totalBytes = request.sizeBytes,
+                    stage = OfflineDownloads.Stage.Queued,
+                    order = known?.order ?: arrivals++,
+                ),
+            )
         }
-        OfflineDownloads.note(
-            OfflineDownloads.Progress(
-                request = request,
-                downloadedBytes = known?.downloadedBytes ?: 0,
-                totalBytes = request.sizeBytes,
-                stage = OfflineDownloads.Stage.Queued,
-                order = position,
-            ),
-        )
         persist()
         pump()
     }
@@ -606,11 +606,12 @@ class DesktopDownloadRunner(
                 running[id] = job
                 job.invokeOnCompletion {
                     // Its own entry only: a row given this number meanwhile has its own job.
-                    val again = synchronized(lock) {
+                    // One step with the replay, so that no Cancel lands in between.
+                    synchronized(lock) {
                         if (running[id] === job) running.remove(id)
-                        pressedAgain.remove(id)
+                        val again = pressedAgain.remove(id)
+                        if (again != null && OfflineDownloads.rowOf(again)?.stage == OfflineDownloads.Stage.Failed) download(again)
                     }
-                    if (again != null && OfflineDownloads.rowOf(again)?.stage == OfflineDownloads.Stage.Failed) download(again)
                     pump()
                 }
             }

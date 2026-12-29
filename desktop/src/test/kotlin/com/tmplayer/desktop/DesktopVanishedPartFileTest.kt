@@ -337,17 +337,17 @@ class DesktopVanishedPartFileTest {
                 kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn<Unit> { mark.invoke(runner, harbour(), it) }
             }
         }.apply { isDaemon = true }
-        // Holds the queue's lock, as a Cancel does, and then asks for the rows'.
-        val cancelling = Thread {
-            synchronized(lock) {
-                marking.start()
-                waitFor { marking.state == Thread.State.BLOCKED }
-                OfflineDownloads.ifRows(null) {}
-            }
-        }.apply { isDaemon = true }
-        cancelling.start()
-        cancelling.join(20_000)
-        assertFalse("the two locks are held against each other", cancelling.isAlive)
+        // Holds the queue's lock, as a Cancel does, and looks whether the rows' is still free. Never
+        // waits for it under the queue's lock, so a wrong order fails here instead of hanging.
+        val rowsFree = synchronized(lock) {
+            marking.start()
+            waitFor { marking.state == Thread.State.BLOCKED }
+            val probe = Thread { OfflineDownloads.ifRows(null) {} }.apply { isDaemon = true }
+            probe.start()
+            probe.join(5_000)
+            !probe.isAlive
+        }
+        assertTrue("the rows are held while the queue's lock is waited for", rowsFree)
         marking.join(10_000)
         assertTrue(OfflineDownloads.active.value[12]?.request?.ofUpload == true)
     }
