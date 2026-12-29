@@ -998,7 +998,7 @@ class TdByteWindow internal constructor(
         }
         markSeek(target)
         if (end >= s.size) return
-        if (!lowStorage && continuesInto(s, end)) return
+        if (!lowStorage && continuesInto(s, end) && !StreamWarmup.aheadOnly(fileId)) return
         if (lowStorage && LowStorageStreams.wouldDelete(fileId, end, s.size, diskNow(s, end))) return
         jumpTo(end)
     }

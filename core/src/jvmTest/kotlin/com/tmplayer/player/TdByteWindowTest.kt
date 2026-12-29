@@ -366,6 +366,29 @@ class TdByteWindowTest {
     }
 
     @Test
+    fun `an open covered by a warm-up's stretch asks for the rest of the file`() = runBlocking {
+        val total = 64L * MB
+        val disk = File(dir, "warmed.mp4").apply { RandomAccessFile(this, "rw").use { it.setLength(total) } }
+        val calls = FakeWindowCalls(diskFile = disk, fileSize = total, probeDeliverBytes = 8 * MB)
+        calls.activePrefix = MB
+        calls.active = true
+        calls.seedOnDisk(0L, MB)
+        StreamWarmup.sessionProvider = { _, _ -> calls }
+        StreamWarmup.allowed = { true }
+        StreamWarmup.lowStorage = { false }
+        StreamWarmup.warm(66, total)
+        val deadline = System.currentTimeMillis() + 3_000L
+        while (!StreamWarmup.aheadOnly(66) && System.currentTimeMillis() < deadline) delay(10L)
+        val window = TdByteWindow(calls, Any())
+        window.watch(66)
+        window.lookUp()
+        window.requestUnlessOnDisk(MB / 2)
+        assertEquals(0L, calls.downloads.last().limit)
+        assertFalse(StreamWarmup.aheadOnly(66))
+        window.close()
+    }
+
+    @Test
     fun `a file update with growing prefix notes the stream pulse and a same size one does not`() = runBlocking {
         val totalSize = 16L * 1024 * 1024
         val disk = File(dir, "pulse.mkv").apply { RandomAccessFile(this, "rw").use { it.setLength(totalSize) } }
