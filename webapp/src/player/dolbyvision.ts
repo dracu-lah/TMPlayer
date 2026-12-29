@@ -36,7 +36,7 @@ const u32 = (b: Uint8Array, at: number) => b[at] * 0x1000000 + ((b[at + 1] << 16
 
 export async function readDolbyVision(file: MediaFile): Promise<DolbyVisionOnly | null> {
     try {
-        const head = await file.read(0, Math.min(file.size, 16))
+        const head = await file.read(0, Math.min(file.size, 16), { side: true })
         if (head.length < 12) return null
         if (u32(head, 0) === 0x1a45dfa3) return await matroska(file)
         return ['ftyp', 'moov', 'wide'].includes(fourcc(head, 4)) ? await mp4(file) : null
@@ -58,7 +58,7 @@ async function boxes(file: MediaFile, from: number, to: number): Promise<Box[]> 
     const out: Box[] = []
     let pos = from
     while (out.length < MAX_BOXES && pos + 8 <= to) {
-        const h = await file.read(pos, Math.min(to, pos + 16))
+        const h = await file.read(pos, Math.min(to, pos + 16), { side: true })
         if (h.length < 8) break
         let size = u32(h, 0)
         let header = 8
@@ -85,7 +85,7 @@ async function mp4(file: MediaFile): Promise<DolbyVisionOnly | null> {
     for (const stsd of level) {
         const length = stsd.end - stsd.data
         if (length > MAX_STSD_BYTES) continue
-        const found = sampleEntry(await file.read(stsd.data, stsd.end))
+        const found = sampleEntry(await file.read(stsd.data, stsd.end, { side: true }))
         if (found !== undefined) return found
     }
     return null
@@ -149,7 +149,7 @@ function children(b: Uint8Array, from: number, to: number): El[] {
 /** The element header at a file offset, its offsets made absolute. */
 async function headerAt(file: MediaFile, pos: number): Promise<El | null> {
     if (pos < 0 || pos >= file.size) return null
-    const e = element(await file.read(pos, Math.min(file.size, pos + 12)), 0)
+    const e = element(await file.read(pos, Math.min(file.size, pos + 12), { side: true }), 0)
     return e && { id: e.id, size: e.size, data: pos + e.data, end: e.size < 0 ? -1 : pos + e.end }
 }
 
@@ -165,7 +165,7 @@ async function matroska(file: MediaFile): Promise<DolbyVisionOnly | null> {
         if (!child || child.size < 0 || child.id === CLUSTER) break
         if (child.id === TRACKS) return tracks(file, child)
         if (child.id === SEEK_HEAD && child.size <= MAX_STSD_BYTES) {
-            const b = await file.read(child.data, child.end)
+            const b = await file.read(child.data, child.end, { side: true })
             for (const seek of children(b, 0, b.length)) {
                 if (seek.id !== SEEK) continue
                 const fields = children(b, seek.data, seek.end)
@@ -182,7 +182,7 @@ async function matroska(file: MediaFile): Promise<DolbyVisionOnly | null> {
 
 async function tracks(file: MediaFile, e: El): Promise<DolbyVisionOnly | null> {
     if (e.size < 0 || e.size > MAX_TRACKS_BYTES) return null
-    const b = await file.read(e.data, e.end)
+    const b = await file.read(e.data, e.end, { side: true })
     for (const entry of children(b, 0, b.length)) {
         if (entry.id !== TRACK_ENTRY) continue
         const fields = children(b, entry.data, entry.end)

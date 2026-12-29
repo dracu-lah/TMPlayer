@@ -5,7 +5,7 @@
 // (an index at the end, a seek across a seam, the Service Worker's ranges).
 //
 // No imports of reader.ts but its types, so a Node test can run it against in-memory pieces.
-import type { MediaFile } from './reader'
+import type { MediaFile, ReadOptions } from './reader'
 import { bestVideo, blockedVideo, blockerOf, dataOffset, endIsMissing, findVideo, looksLikeVideo, looksLikeZip, readZip, videoCount, type ZipSource } from './zip.ts'
 import { followVolumes, looksLikeRar, MAX_VOLUMES, rarWalk, splitVideo, volumeOf, type RarEntry } from './rar.ts'
 
@@ -204,18 +204,18 @@ export class JoinedFile implements MediaFile {
     }
 
     /** Bytes [start, end) of the window. */
-    async read(start: number, end: number): Promise<Uint8Array> {
+    async read(start: number, end: number, options?: ReadOptions): Promise<Uint8Array> {
         if (this.closed) throw new DOMException('closed', 'AbortError')
         end = Math.min(end, this.length)
         start = Math.max(0, start)
         if (!(start < end)) return new Uint8Array(0)
-        if (this.shown.length === 1) return this.readJoined(this.shown[0].start + start, this.shown[0].start + end)
+        if (this.shown.length === 1) return this.readJoined(this.shown[0].start + start, this.shown[0].start + end, options)
         // Across windows: each window's share read from where it is in the pieces, then put end to end.
         const parts: Uint8Array[] = []
         for (const w of this.shown) {
             const from = Math.max(start, w.at)
             const to = Math.min(end, w.at + w.length)
-            if (to > from) parts.push(await this.readJoined(w.start + (from - w.at), w.start + (to - w.at)))
+            if (to > from) parts.push(await this.readJoined(w.start + (from - w.at), w.start + (to - w.at), options))
         }
         if (parts.length === 1) return parts[0]
         const out = new Uint8Array(end - start)
@@ -228,18 +228,18 @@ export class JoinedFile implements MediaFile {
     }
 
     /** Bytes [a, b) of the pieces joined. */
-    private async readJoined(a: number, b: number): Promise<Uint8Array> {
+    private async readJoined(a: number, b: number, options?: ReadOptions): Promise<Uint8Array> {
         const first = this.pieceAt(a)
         const last = this.pieceAt(b - 1)
         const jobs: Promise<Uint8Array>[] = []
         for (let i = first; i <= last; i++) {
             const from = Math.max(a, this.starts[i]) - this.starts[i]
             const to = Math.min(b, this.starts[i] + this.sizes[i]) - this.starts[i]
-            if (to > from) jobs.push(this.fromPiece(i, from, to))
+            if (to > from) jobs.push(this.fromPiece(i, from, to, options))
         }
         const parts = await Promise.all(jobs)
         if (this.closed) throw new DOMException('closed', 'AbortError')
-        this.seam(last, b)
+        if (!options?.side) this.seam(last, b)
         if (parts.length === 1) return parts[0]
         const out = new Uint8Array(b - a)
         let at = 0
@@ -255,11 +255,11 @@ export class JoinedFile implements MediaFile {
         for (const index of [...this.slots.keys()]) this.drop(index)
     }
 
-    private async fromPiece(index: number, from: number, to: number): Promise<Uint8Array> {
+    private async fromPiece(index: number, from: number, to: number, options?: ReadOptions): Promise<Uint8Array> {
         const slot = this.slot(index)
         slot.busy++
         try {
-            const bytes = await slot.file.read(from, to)
+            const bytes = await slot.file.read(from, to, options)
             // A piece shorter than Telegram said it was would shift every byte after it: fail instead of playing garbage.
             if (bytes.length !== to - from) throw new Error(`piece ${index + 1} came short`)
             return bytes

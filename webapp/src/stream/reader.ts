@@ -32,6 +32,14 @@ interface Job {
  * What the player waits on goes first; read-ahead covers about 30 s of the file's bitrate (6 to
  * 16 MiB) and is dropped when the player seeks elsewhere, pauses for long or closes.
  */
+export interface ReadOptions {
+    /**
+     * A look at the file beside playback (subtitles, chapters): the read-ahead the player is waiting
+     * on is neither dropped as after a seek nor moved to here.
+     */
+    side?: boolean
+}
+
 /**
  * What the player reads of a file: a Telegram file (TgFile), or several joined into one (JoinedFile,
  * a video cut into pieces or kept in a ZIP). The engines and the Service Worker's answers use only this.
@@ -56,7 +64,7 @@ export interface MediaFile {
     readonly pending: number
     warmUp(): void
     /** Bytes [start, end) of the file. */
-    read(start: number, end: number): Promise<Uint8Array>
+    read(start: number, end: number, options?: ReadOptions): Promise<Uint8Array>
     close(): void
 }
 
@@ -81,11 +89,12 @@ export class TgFile implements MediaFile {
      */
     searched = false
 
-    constructor(
-        readonly key: string,
-        readonly size: number,
-        durationSec: number,
-    ) {
+    readonly key: string
+    readonly size: number
+
+    constructor(key: string, size: number, durationSec: number) {
+        this.key = key
+        this.size = size
         this.chunk = 512 * KiB
         this.chunks = Math.ceil(size / this.chunk)
         const bitrate = durationSec > 0 ? size / durationSec : 1 * MiB
@@ -107,19 +116,19 @@ export class TgFile implements MediaFile {
     }
 
     /** Bytes [start, end) of the file. */
-    async read(start: number, end: number): Promise<Uint8Array> {
+    async read(start: number, end: number, options?: ReadOptions): Promise<Uint8Array> {
         end = Math.min(end, this.size)
         if (start >= end) return new Uint8Array(0)
         const first = Math.floor(start / this.chunk)
         const last = Math.floor((end - 1) / this.chunk)
-        this.dropFarJobs(first, last)
+        if (!options?.side) this.dropFarJobs(first, last)
         // In a searched file read-ahead waits for reads in order. A seek bisects it for the key
         // frame, and read-ahead after each probe took the bandwidth the search was waiting on: a TS
         // seek took 6 to 9 s on a 3 MB/s line, 4 to 7 s without. Elsewhere a jump is the seek itself.
         const inOrder = first === this.nextExpected || first === this.nextExpected - 1
-        this.nextExpected = last + 1
+        if (!options?.side) this.nextExpected = last + 1
         const parts = await Promise.all(Array.from({ length: last - first + 1 }, (_, k) => this.get(first + k, true)))
-        if (inOrder || !this.searched) this.ahead(last + 1)
+        if (!options?.side && (inOrder || !this.searched)) this.ahead(last + 1)
         if (parts.length === 1) {
             const off = start - first * this.chunk
             return parts[0].subarray(off, off + (end - start))

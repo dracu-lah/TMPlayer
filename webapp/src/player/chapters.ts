@@ -107,7 +107,7 @@ export async function readChapters(file: MediaFile, language?: string): Promise<
     const read = async (offset: number, length: number): Promise<Uint8Array | null> => {
         if (offset < 0 || offset >= file.size || !cheap(offset, length)) return null
         try {
-            return await file.read(offset, offset + length)
+            return await file.read(offset, offset + length, { side: true })
         } catch {
             return null
         }
