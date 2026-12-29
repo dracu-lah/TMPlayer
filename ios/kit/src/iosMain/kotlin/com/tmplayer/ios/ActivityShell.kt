@@ -359,6 +359,7 @@ internal object ActivityShell {
             SnapshotCover.uncover()
             // The viewer may have changed it in Settings while away.
             android.app.IosNotifications.refresh()
+            com.tmplayer.online.OnlineMetadata.current?.setForeground(true)
             val run = front() ?: return@on
             run.start()
             run.resume()
@@ -371,6 +372,7 @@ internal object ActivityShell {
         }
         on(UIApplicationDidEnterBackgroundNotification) {
             com.tmplayer.data.IosDownloads.keepGoingBriefly()
+            com.tmplayer.online.OnlineMetadata.current?.setForeground(false)
             front()?.stop()
             // Before iOS takes the app switcher's picture: covered already, unless a window came since.
             SnapshotCover.cover(SnapshotCover.appWindows())

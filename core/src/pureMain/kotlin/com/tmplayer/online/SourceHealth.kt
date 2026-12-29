@@ -45,6 +45,10 @@ class SourceHealth(private val now: () -> Long = { monotonicMillis() }) {
     @Volatile
     var onRecovered: (() -> Unit)? = null
 
+    /** Told, outside the lock, how long a pause just asked for still has to run ([pause]). */
+    @Volatile
+    var onPaused: ((Long) -> Unit)? = null
+
     /** Whether [host] is being skipped right now. */
     fun skips(host: String): Boolean = lock.locked { (hosts[host]?.openUntil ?: 0L) > now() }
 
@@ -90,30 +94,68 @@ class SourceHealth(private val now: () -> Long = { monotonicMillis() }) {
         lock.locked {
             hosts.values.forEach { it.reset() }
             routed.clear()
-            routePausedUntil = 0
+            pausedUntil.clear()
         }
     }
 
     // ---- TMPlayer's route ([TmdbRoute]) -------------------------------------------------------
 
-    private val routed = HashSet<String>()
-    private var routePausedUntil = 0L
+    /** A host on the route: when TMDB itself is next tried, and how long after that the one after. */
+    private class Routed(var nextDirect: Long, var gap: Long)
+
+    private val routed = HashMap<String, Routed>()
+    private val pausedUntil = HashMap<String, Long>()
 
     /** Whether [host]'s calls go through TMPlayer's route on this network. */
     fun routes(host: String): Boolean = lock.locked { host in routed }
 
-    /** [host] could not be reached on this network: its calls go through the route until the network changes. True when this is news. */
-    fun routeOn(host: String): Boolean = lock.locked { routed.add(host) }
+    /** [host] could not be reached on this network: its calls go through the route until the network changes or a [tryDirect] gets through. True when this is news. */
+    fun routeOn(host: String): Boolean = lock.locked {
+        if (host in routed) return@locked false
+        routed[host] = Routed(now() + DIRECT_RETRY_MS, DIRECT_RETRY_MS)
+        true
+    }
 
-    /** Whether the route asked to be left alone (a 429 or 503) and its time is not up. */
-    fun routePaused(): Boolean = lock.locked { routePausedUntil > now() }
-
-    /** The route is left alone for [ms]. True when it was not paused already. */
-    fun pauseRoute(ms: Long): Boolean = lock.locked {
+    /**
+     * Whether this one call to a routed [host] should try TMDB itself first: one call every
+     * [DIRECT_RETRY_MS], the gap doubling up to [MAX_DIRECT_RETRY_MS], so a network that blocks
+     * TMDB costs one connect timeout now and then, not one per title.
+     */
+    fun tryDirect(host: String): Boolean = lock.locked {
+        val entry = routed[host] ?: return@locked false
         val at = now()
-        val was = routePausedUntil > at
-        routePausedUntil = maxOf(routePausedUntil, at + ms)
-        !was
+        if (at < entry.nextDirect) return@locked false
+        entry.gap = (entry.gap * 2).coerceAtMost(MAX_DIRECT_RETRY_MS)
+        entry.nextDirect = at + entry.gap
+        true
+    }
+
+    /** TMDB answered directly again: [host] leaves the route. */
+    fun routeOff(host: String) {
+        lock.locked { val _ = routed.remove(host) }
+    }
+
+    // ---- pauses (a 429 or 503), one per key: the route's answers, its pictures, a picture host ----
+
+    /** Whether [key] was asked to be left alone and its time is not up. */
+    fun paused(key: String): Boolean = lock.locked { (pausedUntil[key] ?: 0L) > now() }
+
+    /** Whether [key] is paused or was within the last [PACE_AFTER_PAUSE_MS]: its calls then go spaced out. */
+    fun paced(key: String): Boolean = lock.locked { pausedUntil[key]?.let { now() < it + PACE_AFTER_PAUSE_MS } == true }
+
+    /** [key] is left alone for [ms]. True when it was not paused already. */
+    fun pause(key: String, ms: Long): Boolean {
+        var left = 0L
+        val news = lock.locked {
+            val at = now()
+            val was = (pausedUntil[key] ?: 0L) > at
+            val until = maxOf(pausedUntil[key] ?: 0L, at + ms)
+            pausedUntil[key] = until
+            left = until - at
+            !was
+        }
+        onPaused?.invoke(left)
+        return news
     }
 
     /**
@@ -158,6 +200,13 @@ class SourceHealth(private val now: () -> Long = { monotonicMillis() }) {
         /** At most one log line per host this often. */
         const val LOG_EVERY_MS = 60_000L
 
+        /** When TMDB is tried directly again for a host on the route, and the longest that gap grows to. */
+        const val DIRECT_RETRY_MS = 5 * 60_000L
+        const val MAX_DIRECT_RETRY_MS = 30 * 60_000L
+
+        /** How long after a pause calls stay spaced out. */
+        const val PACE_AFTER_PAUSE_MS = 2 * 60_000L
+
         /** Connect timeouts for metadata: an API call, and a picture (a tile waits on it). */
         const val API_CONNECT_MS = 8_000
         const val IMAGE_CONNECT_MS = 6_000
@@ -173,7 +222,10 @@ class SourceHealth(private val now: () -> Long = { monotonicMillis() }) {
 /**
  * The metadata transport: [inner] with [health] around it. A host whose breaker is open is not
  * asked (a [NetworkFailure] of kind Skipped, at once); every request gets the metadata connect
- * timeout unless it set its own; every failure and every error status is counted and logged
+ * timeout unless it set its own. A host that answered 429 is left alone as long as it asked
+ * ([SourceHealth.pause]), the calls already in line included, so they are not all refused in turn
+ * (not TMPlayer's route, whose answers and pictures [TmdbRoute] pauses apart). Every failure and
+ * every error status is counted and logged
  * through [ProviderLog.metadata], one line per host per minute. A 404 is an answer ("no such
  * title"), a HEAD's status (the warm-up's) does not matter, so neither is logged.
  */
@@ -181,6 +233,8 @@ internal class WatchedTransport(private val inner: HttpTransport, private val he
     override suspend fun send(request: HttpRequest): HttpResponse {
         val host = hostOf(request.url) ?: return inner.send(request)
         if (health.skips(host)) throw NetworkFailure(NetworkFailure.Kind.Skipped, false, "skipped for now")
+        // Not Skipped: [TmdbRoute] would take that for a block and leave the host.
+        if (health.paused(host)) throw NetworkFailure(NetworkFailure.Kind.Other, false, "asked to wait")
         val timed = if (request.connectTimeoutMs > 0) request else request.copy(connectTimeoutMs = SourceHealth.connectTimeoutFor(host))
         val response = try {
             inner.send(timed)
@@ -192,6 +246,10 @@ internal class WatchedTransport(private val inner: HttpTransport, private val he
             throw e
         }
         health.answered(host, response.code)
+        if (response.code == 429 && host != TmdbApi.ROUTE_HOST) {
+            val asked = response.header("retry-after")?.trim()?.toLongOrNull()?.let { it * 1000 }
+            health.pause(host, asked?.coerceIn(1_000L, TmdbRoute.MAX_PAUSE_MS) ?: TmdbRoute.MIN_PAUSE_MS)
+        }
         val page = response.code in 200..299 && response.header("content-type")?.contains("text/html", ignoreCase = true) == true
         val error = response.code !in 200..299 && response.code != 404
         if (request.method != "HEAD" && (page || error)) log(host, "HTTP ${response.code}" + if (page) ", a web page" else "")

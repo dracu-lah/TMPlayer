@@ -483,6 +483,8 @@ class App : Application() {
             Td.onForegroundChanged(true)
             // A sync held back while the app was away (a low end device) goes on now.
             com.tmplayer.data.ResumeSync.setForeground(true)
+            // Posters waiting out a source's pause ask again only while the app is in view.
+            com.tmplayer.online.OnlineMetadata.current?.setForeground(true)
         }
 
         override fun onActivityStopped(activity: android.app.Activity) {
@@ -497,6 +499,7 @@ class App : Application() {
                 com.tmplayer.data.SettingsUnlock.appLeft()
                 Td.onForegroundChanged(false)
                 com.tmplayer.data.ResumeSync.setForeground(false)
+                com.tmplayer.online.OnlineMetadata.current?.setForeground(false)
                 // With "Install updates by itself" on, one look a few minutes from now (HX5).
                 com.tmplayer.data.AutoUpdater.onBackground(activity.applicationContext)
             }

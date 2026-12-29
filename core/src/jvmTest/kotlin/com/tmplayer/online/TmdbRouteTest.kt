@@ -1,5 +1,9 @@
 package com.tmplayer.online
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -23,7 +27,7 @@ class TmdbRouteTest {
 
     private var clock = 1_800_000_000_000L
     private val dir: File = Files.createTempDirectory("tm-route").toFile()
-    private val requests = mutableListOf<HttpRequest>()
+    private val requests = java.util.Collections.synchronizedList(mutableListOf<HttpRequest>())
 
     /** What the fake network does with a request: answer it or throw. */
     private var network: (HttpRequest) -> HttpResponse = { HttpResponse(404, body = "{}".toByteArray()) }
@@ -33,7 +37,7 @@ class TmdbRouteTest {
         network(request)
     }
 
-    private fun metadata(key: String = "build-key"): OnlineMetadata {
+    private fun metadata(key: String = "build-key", sleep: suspend (Long) -> Unit = { clock += it }): OnlineMetadata {
         val store = MetadataStore(File(dir, "metadata.properties")).apply { update { it.copy(enabled = true) } }
         return OnlineMetadata(
             buildKey = key,
@@ -42,7 +46,7 @@ class TmdbRouteTest {
             appVersion = "test",
             http = http,
             now = { clock },
-            sleep = { clock += it },
+            sleep = sleep,
             language = { "en" },
         )
     }
@@ -151,15 +155,17 @@ class TmdbRouteTest {
         assertEquals(MetaResult.Unavailable, online.lookup(query("Big.Buck.Bunny.2008.mkv")))
         assertEquals("one ask of the route, no retry", 1, toRoute().size)
         assertEquals(MetaResult.Unavailable, online.lookup(query("Sintel.2010.mkv")))
+        // Pictures have a pause of their own: one ask of theirs, then left alone as well.
         assertNull(online.image("https://image.tmdb.org/t/p/w342/bbbposter1.jpg"))
-        assertEquals("left alone while it asked to be", 1, toRoute().size)
+        assertNull(online.image("https://image.tmdb.org/t/p/w342/bbbposter2.jpg"))
+        assertEquals("left alone while it asked to be", 2, toRoute().size)
         assertEquals(0L, online.cacheBytes())
         assertFalse("an answer never opens the route's breaker", online.health.skips(TmdbApi.ROUTE_HOST))
         // Its time up, the route is asked again.
         clock += 31_000
         network = { r -> if (hostOf(r.url) == TmdbApi.ROUTE_HOST) route(r) else throw UnknownHostException("blocked") }
         assertTrue(online.lookup(query("Sintel.2010.mkv")) !is MetaResult.Off)
-        assertTrue(toRoute().size > 1)
+        assertTrue(toRoute().size > 2)
     }
 
     @Test
@@ -212,6 +218,99 @@ class TmdbRouteTest {
         assertTrue(online.lookup(query("Sintel.2010.mkv")) !is MetaResult.Unavailable)
         assertEquals(routed, toRoute().size)
         assertEquals(TmdbApi.API_HOST, hostOf(requests.last().url))
+    }
+
+    private fun blocked(request: HttpRequest): HttpResponse =
+        if (hostOf(request.url) == TmdbApi.ROUTE_HOST) route(request) else throw UnknownHostException("blocked")
+
+    @Test
+    fun aBlockedTmdbIsTriedDirectlyOnlyNowAndThen() = runBlocking {
+        network = ::blocked
+        val online = metadata()
+        // An hour of new titles, one a minute.
+        repeat(60) { i ->
+            assertTrue(online.lookup(query("Clip.Number.$i.2008.mkv")) !is MetaResult.Off)
+            clock += 60_000
+        }
+        assertTrue("a few direct tries in an hour, not one per title: ${toTmdb().size}", toTmdb().size in 2..5)
+        assertTrue(online.health.routes(TmdbApi.API_HOST))
+    }
+
+    @Test
+    fun aTmdbThatAnswersAgainLeavesTheRoute() = runBlocking {
+        network = ::blocked
+        val online = metadata()
+        online.lookup(query("Big.Buck.Bunny.2008.mkv"))
+        assertTrue(online.health.routes(TmdbApi.API_HOST))
+        network = { r -> tmdb(r, if (hostOf(r.url) == TmdbApi.ROUTE_HOST) marked else emptyMap()) }
+        clock += 6 * 60_000
+        online.lookup(query("Sintel.2010.mkv"))
+        assertFalse(online.health.routes(TmdbApi.API_HOST))
+        assertEquals(TmdbApi.API_HOST, hostOf(requests.last().url))
+    }
+
+    @Test
+    fun aPauseForAnswersLeavesPicturesAlone() = runBlocking {
+        network = { r ->
+            if (hostOf(r.url) == TmdbApi.ROUTE_HOST && "/raw/" in r.url) {
+                HttpResponse(429, marked + ("retry-after" to "30"), "{}".toByteArray())
+            } else {
+                blocked(r)
+            }
+        }
+        val online = metadata()
+        assertEquals(MetaResult.Unavailable, online.lookup(query("Big.Buck.Bunny.2008.mkv")))
+        assertNotNull(online.image("https://image.tmdb.org/t/p/w342/bbbposter1.jpg"))
+    }
+
+    @Test
+    fun aTitleCutOffHalfWayDoesNotAskAgainForWhatItHas() = runBlocking {
+        var busy = true
+        network = { r ->
+            when {
+                hostOf(r.url) != TmdbApi.ROUTE_HOST -> throw UnknownHostException("blocked")
+                "search/movie" in r.url -> HttpResponse(200, marked, """{"results":[]}""".toByteArray())
+                busy -> HttpResponse(429, marked + ("retry-after" to "5"), "{}".toByteArray())
+                else -> HttpResponse(200, marked, """{"results":[]}""".toByteArray())
+            }
+        }
+        val online = metadata()
+        // No year and no episode: asked as a film, then as a show.
+        val name = query("Harbour Notes.mkv")
+        assertEquals(MetaResult.Unavailable, online.lookup(name))
+        val films = toRoute().count { "search/movie" in it.url }
+        assertTrue("cut off at the show", toRoute().any { "search/tv" in it.url })
+        busy = false
+        clock += 6_000
+        online.lookup(name)
+        assertEquals("the film search was not asked again", films, toRoute().count { "search/movie" in it.url })
+    }
+
+    @Test
+    fun callsAfterAPauseAreSpacedOut() = runBlocking {
+        network = { r ->
+            if (hostOf(r.url) == TmdbApi.ROUTE_HOST) HttpResponse(429, marked + ("retry-after" to "5"), "{}".toByteArray()) else blocked(r)
+        }
+        val online = metadata()
+        online.image("https://image.tmdb.org/t/p/w342/bbbposter0.jpg")
+        network = ::blocked
+        clock += 6_000
+        val start = clock
+        repeat(9) { assertNotNull(online.image("https://image.tmdb.org/t/p/w342/bbbposter${it + 1}.jpg")) }
+        assertTrue("9 pictures over ${clock - start} ms", clock - start >= 2_000)
+    }
+
+    @Test
+    fun aDirect429HoldsTheCallsAlreadyInLine() = runBlocking {
+        // The refusal takes a moment, less than the limiter's gap, which really passes: the other
+        // calls are standing in line by the time the first one is refused.
+        network = {
+            Thread.sleep(30)
+            HttpResponse(429, mapOf("retry-after" to "30"), "{}".toByteArray())
+        }
+        val online = metadata(sleep = { delay(60) })
+        (0 until 20).map { i -> async(Dispatchers.Default) { online.lookup(query("Clip.Number.$i.2008.mkv")) } }.awaitAll()
+        assertTrue("20 titles at once, one refused call or a few: ${toTmdb().size}", toTmdb().size <= 3)
     }
 
     @Test
