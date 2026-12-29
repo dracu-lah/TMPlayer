@@ -28,7 +28,8 @@ class SameVideoTest {
         chatId = 7,
         messageId = nextId++,
         fileId = fileId,
-        title = fileName.ifBlank { caption },
+        // A file with a made-up name is titled by its caption, as [MediaMapper] titles it.
+        title = if (fileName.isBlank() || fileName == "video.mp4") caption else fileName,
         sizeBytes = size,
         durationSec = duration,
         mimeType = "video/x-matroska",
@@ -62,6 +63,35 @@ class SameVideoTest {
                 is ShelfEntry.File -> entry.item.versions.ifEmpty { listOf(entry.item) }.joinToString("+") { it.fileName }
             }
         }
+
+    @Test
+    fun `videos with no name under one caption are not copies of one another`() {
+        fun six(name: String, caption: String, duration: (Int) -> Int) =
+            (0 until 6).map { video(name, duration = duration(it), size = (500 + it * 40) * MB, caption = caption) }
+
+        val cases = listOf(
+            six("", "Night Lantern 1080p") { 3_600 + it * 20 },
+            six("video.mp4", "Night Lantern 1080p") { 3_600 + it * 20 },
+            six("", "Night Lantern (2022)") { 3_600 + it * 20 },
+            six("", "Night Lantern (2022)") { 0 },
+            six("video.mp4", "Harbour Notes S01E01") { 0 },
+            // Lengths that happen to agree are no evidence at one picture height.
+            six("", "Night Lantern (2022)") { 3_600 }.map { it.copy(height = 720) },
+        )
+
+        cases.forEach { files -> assertEquals(files.first().caption, 6, SameVideo.group(files, emptyMap()).size) }
+    }
+
+    @Test
+    fun `two qualities under one caption are one video, and so is one size posted twice`() {
+        val low = video("", duration = 3_600, size = 900 * MB, caption = "Night Lantern (2022)").copy(height = 720)
+        val high = video("video.mp4", duration = 3_601, size = 2_000 * MB, caption = "Night Lantern (2022)").copy(height = 1080)
+        assertEquals(1, SameVideo.group(listOf(low, high), emptyMap()).size)
+
+        val once = video("", caption = "Night Lantern (2022)")
+        val again = video("", caption = "Night Lantern (2022)")
+        assertEquals(1, SameVideo.group(listOf(once, again), emptyMap()).size)
+    }
 
     @Test
     fun `a film's qualities sent together as one album are copies`() {
