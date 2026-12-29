@@ -513,7 +513,7 @@ class TdByteWindow internal constructor(
                 completed = s.completed,
             )
         ) {
-            return true
+            return !StreamWarmup.aheadOnly(fileId)
         }
         if (isFar(offset)) {
             val hot = HotSliceCache.availableAt(owner, fileId, offset)
@@ -931,6 +931,8 @@ class TdByteWindow internal constructor(
                 completed = s.completed,
             )
         ) {
+            // A warm-up's download ends after its stretch: asked again, for the rest of the file.
+            if (StreamWarmup.aheadOnly(fileId)) requestDownloadOnSession(s, offset)
             return
         }
         val hotRun = HotSliceCache.availableAt(owner, fileId, offset)
