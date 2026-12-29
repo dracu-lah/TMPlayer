@@ -91,6 +91,15 @@ internal object ProfileTurn {
 
 /** The rules of the profile list, apart from any disk. */
 object AccountRules {
+
+    /**
+     * Whether a sign in step takes the device's app lock with it, the way back from a forgotten
+     * PIN. With one profile it does, unless the list could not be read ([listUnread], which the
+     * caller gives as false for an [ended] session). With more, the lock is the device's and only
+     * the end of its owner's session ([ownerOpen]) drops it: anyone can end a session of their own.
+     */
+    fun signInDropsAppLock(profiles: Int, listUnread: Boolean, ended: Boolean, ownerOpen: Boolean): Boolean =
+        if (profiles <= 1) !listUnread else ended && ownerOpen
     /** At most this many profiles on one device (user, 2026-11-20). */
     const val MAX = 3
 

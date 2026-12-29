@@ -246,7 +246,8 @@ class ShellState(
      * chat cannot be found yet.
      */
     private fun openSavedMessages(orList: () -> Unit) {
-        knownChats.values.firstOrNull { it.kind == com.tmplayer.data.ChatKind.Saved }?.let { openChat(it); return }
+        knownChats.values.firstOrNull { it.kind == com.tmplayer.data.ChatKind.Saved && com.tmplayer.data.KidsLock.allows(com.tmplayer.data.ChatGate.allowed.value, it.id) }
+            ?.let { openChat(it); return }
         Background.scope.launch {
             val saved = com.tmplayer.data.savedMessagesNow()
             withContext(Dispatchers.Main) { if (saved != null) openChat(saved) else orList() }

@@ -39,6 +39,7 @@ internal fun AddChatsPage(state: ShellState, chats: ChatListViewModel) {
         model = model,
         onClose = { AddChatsState.open = false },
         sendLogs = { SendLogsActions() },
+        settingsUnlocked = state.settingsUnlocked,
         onAdded = { count -> toast(strings.pickerAddedCount(count)) },
     )
 }

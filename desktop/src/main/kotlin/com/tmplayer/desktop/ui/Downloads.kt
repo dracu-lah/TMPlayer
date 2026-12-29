@@ -132,14 +132,19 @@ internal val REMOVE_AFTER_WATCHING_DETAIL: String get() = L.downloadsRemoveAfter
 @Composable
 fun DownloadsPage(state: ShellState, downloadsDir: File = DesktopPaths.profileDownloadsDir) {
     val s = LocalStrings.current
-    val active by OfflineDownloads.active.collectAsState()
+    val everyActive by OfflineDownloads.active.collectAsState()
+    // Under the kids lock: nothing still arriving from a chat it leaves out, and no unlisted file,
+    // which has no chat to ask about.
+    val kids by com.tmplayer.data.ChatGate.allowed.collectAsState()
+    val active = remember(everyActive, kids) { everyActive.filterValues { com.tmplayer.data.KidsLock.allows(kids, it.request.chatId) } }
     val sources = rememberDownloadSources(state)
     val history = sources.history
     val cached = sources.cached
     val autoSavedNote = com.tmplayer.ui.components.rememberNoteDismissal(com.tmplayer.data.CardIds.NOTE_AUTO_SAVED)
     val legacy = sources.legacy
     val cachedBytes = sources.cachedBytes
-    val unlisted by DownloadIndex.unlisted.collectAsState()
+    val everyUnlisted by DownloadIndex.unlisted.collectAsState()
+    val unlisted = if (kids == null) everyUnlisted else emptyList()
     val desktop by state.extras.prefs.state.collectAsState()
     val scope = rememberCoroutineScope()
     val toast = rememberToast()

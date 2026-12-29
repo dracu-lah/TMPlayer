@@ -1656,10 +1656,18 @@ private fun Root() {
      * from. [orList] is the old way, for when the chat cannot be found yet.
      */
     fun openSavedMessages(orList: () -> Unit) {
-        chatList.value.firstOrNull { it.kind == com.tmplayer.data.ChatKind.Saved }?.let { openChat(it); return }
+        chatList.value.firstOrNull { it.kind == com.tmplayer.data.ChatKind.Saved && com.tmplayer.data.KidsLock.allows(com.tmplayer.data.ChatGate.allowed.value, it.id) }
+            ?.let { openChat(it); return }
         scope.launch { com.tmplayer.data.savedMessagesNow()?.let { openChat(it) } ?: orList() }
     }
     val savedSection = BrowseSection.of(BrowseTab.Saved)
+
+    // A chat left open under Settings while the lock went on is closed, not gone back to.
+    LaunchedEffect(screen, allowedChats) {
+        val open = screen as? Screen.Media ?: return@LaunchedEffect
+        com.tmplayer.data.ChatGate.untilRead()
+        if (!com.tmplayer.data.KidsLock.allows(com.tmplayer.data.ChatGate.allowed.value, open.chat.id)) screen = Screen.Chats
+    }
 
     /**
      * Marks a video watched by hand, or takes the mark off. Marking also forgets the saved
@@ -1713,6 +1721,11 @@ private fun Root() {
 
     /** [openStored] once its guard is up. */
     suspend fun openStoredNow(stored: MediaItem, chatTitle: String) {
+        // The lists are screened already; a row read before the lock went on is asked again here.
+        if (!com.tmplayer.data.KidsLock.allows(com.tmplayer.data.ChatGate.awaitReady(), stored.chatId)) {
+            toast(L.linkKidsLock)
+            return
+        }
         settings.rememberChatOpened(stored.chatId)
         // In the Downloads folder: it plays from there, and asking Telegram first would only
         // be a wait, and offline a long one.
@@ -2966,7 +2979,15 @@ private fun ShellSessionEffects(
             // device's, and a new profile's sign in, or one profile's ended login, is not theirs.
             // A list that could not be read counts no profiles, unless this session was ended.
             val uncounted = com.tmplayer.data.Accounts.book?.listUnread == true && !com.tmplayer.data.Td.sessionEnded.value
-            if (others <= 1 && !uncounted) { val _ = runCatchingCancellable { settings.clearAppLock() }.logFailure("MainActivity", "settings.clearAppLock") }
+            // With several profiles, the end of the lock owner's session is that same way back.
+            val switcher = com.tmplayer.data.AccountSwitcher.current()
+            val drops = com.tmplayer.data.AccountRules.signInDropsAppLock(
+                profiles = others,
+                listUnread = uncounted,
+                ended = com.tmplayer.data.Td.sessionEnded.value,
+                ownerOpen = switcher != null && switcher.lockOwner?.id == switcher.profiles.value.activeId,
+            )
+            if (drops) { val _ = runCatchingCancellable { settings.clearAppLock() }.logFailure("MainActivity", "settings.clearAppLock") }
         }
     }
 

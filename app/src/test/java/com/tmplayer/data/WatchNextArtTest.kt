@@ -76,6 +76,18 @@ class WatchNextArtTest {
     private fun fill() = runBlocking { WatchNextPublisher.fillMissingArt(context) }
 
     @Test
+    fun `the kids lock going on takes out the entries of the chats it leaves out, and only those`() {
+        apply(WatchNext.Change.Upsert(entry))
+
+        runBlocking { WatchNextPublisher.screen(context, null) }
+        runBlocking { WatchNextPublisher.screen(context, setOf(video.chatId)) }
+        assertEquals(1, tv.rows.size)
+
+        runBlocking { WatchNextPublisher.screen(context, setOf(1L)) }
+        assertEquals(0, tv.rows.size)
+    }
+
+    @Test
     fun `a video whose thumbnail is on the device gets it as the entry's picture, readable by another caller`() {
         TvArt.thumbnailPath = { fileId -> telegramThumbnail.path.takeIf { fileId == 7 } }
         apply(WatchNext.Change.Upsert(entry))

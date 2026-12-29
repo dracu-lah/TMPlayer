@@ -212,7 +212,15 @@ fun DesktopShell(
                         val others = com.tmplayer.data.AccountSwitcher.current()?.profiles?.value?.profiles?.size ?: 1
                         // A list that could not be read counts no profiles, unless this session was ended.
                         val uncounted = com.tmplayer.data.Accounts.book?.listUnread == true && !Td.sessionEnded.value
-                        if (others <= 1 && !uncounted) { val _ = runCatchingCancellable { state.settings.clearAppLock() }.logFailure("Shell", "settings.clearAppLock") }
+                        // With several profiles, the end of the lock owner's session is that same way back.
+                        val switcher = com.tmplayer.data.AccountSwitcher.current()
+                        val drops = com.tmplayer.data.AccountRules.signInDropsAppLock(
+                            profiles = others,
+                            listUnread = uncounted,
+                            ended = Td.sessionEnded.value,
+                            ownerOpen = switcher != null && switcher.lockOwner?.id == switcher.profiles.value.activeId,
+                        )
+                        if (drops) { val _ = runCatchingCancellable { state.settings.clearAppLock() }.logFailure("Shell", "settings.clearAppLock") }
                     }
                 }
                 val appLock by state.settings.appLock.collectAsState(initial = null)
@@ -570,6 +578,13 @@ private fun Browse(state: ShellState, player: PlayerContent) {
     )
     val syncToast = com.tmplayer.ui.components.rememberToast()
 
+    // A chat left open behind Settings while the kids lock went on is closed, not gone back to.
+    val kidsAllowed by com.tmplayer.data.ChatGate.allowed.collectAsState()
+    LaunchedEffect(state.openChat, kidsAllowed) {
+        val open = state.openChat ?: return@LaunchedEffect
+        com.tmplayer.data.ChatGate.untilRead()
+        if (!com.tmplayer.data.KidsLock.allows(com.tmplayer.data.ChatGate.allowed.value, open.id)) state.closeChat()
+    }
     BackHandler(enabled = state.openChat != null) { state.closeChat() }
     // Back from any page lands on Home, the first destination, as on the phone and the TV; in the
     // big-screen mode by way of the page's place on the bar (ShellState.backFromPage).

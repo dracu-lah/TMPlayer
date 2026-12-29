@@ -1190,8 +1190,15 @@ class ChatRepository(private val td: TdlClient) {
 /**
  * [ChatRepository.savedMessages] on the signed-in session: what a Saved Messages button opens,
  * straight into the chat. Null when there is no session yet or TDLib has not answered within
- * [timeoutMs], and the caller then shows the list it showed before.
+ * [timeoutMs], and the caller then shows the list it showed before. Null too when the kids lock
+ * leaves Saved Messages out: that list is screened.
  */
-suspend fun savedMessagesNow(timeoutMs: Long = 5_000): ChatSummary? = runCatchingCancellable {
-    kotlinx.coroutines.withTimeoutOrNull(timeoutMs) { ChatRepository(Td.awaitAuthorizedSession().client).savedMessages() }
-}.getOrNull()
+suspend fun savedMessagesNow(timeoutMs: Long = 5_000): ChatSummary? = shownNow(
+    runCatchingCancellable {
+        kotlinx.coroutines.withTimeoutOrNull(timeoutMs) { ChatRepository(Td.awaitAuthorizedSession().client).savedMessages() }
+    }.getOrNull(),
+)
+
+/** [chat], or null when the kids lock leaves it out: the lock is waited for, and fails closed. */
+internal suspend fun shownNow(chat: ChatSummary?): ChatSummary? =
+    chat?.takeIf { KidsLock.allows(ChatGate.awaitReady(), it.id) }

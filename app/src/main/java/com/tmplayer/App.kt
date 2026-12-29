@@ -401,6 +401,13 @@ class App : Application() {
                 val _ = runCatching { com.tmplayer.data.WatchNextPublisher.clearAll(this@App) }
             }
         }
+        if (com.tmplayer.data.FormFactor.isTv(this)) {
+            backgroundScope.launch {
+                com.tmplayer.data.ChatGate.gated(kotlinx.coroutines.flow.flowOf(Unit)) { _, allowed -> allowed }.collect { allowed ->
+                    val _ = runCatchingCancellable { com.tmplayer.data.WatchNextPublisher.screen(this@App, allowed) }.logFailure("App", "screen Play next")
+                }
+            }
+        }
         OnlineMetadata.current = OnlineMetadata(
             buildKey = BuildConfig.TMDB_API_KEY,
             store = MetadataStore(java.io.File(filesDir, "online/metadata.properties")),
