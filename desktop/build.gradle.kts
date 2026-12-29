@@ -717,6 +717,8 @@ val syncLegalResources = tasks.register<Sync>("syncLegalResources") {
     // The OFL text and copyright lines of the Noto fonts :ui bundles for scripts the system lacks.
     from(project(":ui").file("src/jvmMain/resources/fonts/OFL.txt")) { rename { "OFL-Noto.txt" } }
     from(project(":ui").file("src/jvmMain/resources/fonts/OFL-Manrope.txt"))
+    // The splash's pictures (art/icon-square.svg as it is, packaging/icons/generate.sh).
+    from(packagingDir.dir("splash"))
     into(legalResources.map { it.dir("common") })
 }
 tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(syncLegalResources) }
@@ -771,6 +773,9 @@ compose.desktop {
             "-Dsun.java2d.uiScale.enabled=true",
             "-Dapple.awt.application.appearance=system",
         )
+        // The logo within a fifth of a second, before the JVM has loaded anything (os/FirstPaint,
+        // which holds it until the window has painted: hence the opening of java.awt).
+        jvmArgs += listOf("-splash:\$APPDIR/resources/splash.png", "--add-opens=java.desktop/java.awt=ALL-UNNAMED")
         // The trailer player (JCEF, trailer/CefTrailerEngine) reaches AWT's peers for its native
         // window, and on a Mac the LWAWT ones; without these the JDK refuses it at the first trailer.
         jvmArgs += listOf("--add-opens=java.desktop/sun.awt=ALL-UNNAMED", "--add-opens=java.desktop/java.awt.peer=ALL-UNNAMED")
@@ -906,11 +911,6 @@ tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask
     }
 }
 
-// Windows MSI cab compression. The jars inside the app image are stored uncompressed, so the
-// cabinet inside the MSI is the only place the bytes get squeezed. jpackage's own main.wxs has no
-// CompressionLevel on its Media element, which leaves WiX at the mszip default, and jpackage
-// offers no hook to change it. Its --resource-dir does let a main.wxs of our own replace the
-// built-in one, and Compose passes extra arguments through freeArgs after its own, so desktop/packaging/windows/main.wxs is the stock file for the JDK we build
 // The class archive of the release app image (ClassArchive in the app). The packaged app is run
 // once with an empty profile of its own and writes a dynamic archive over the JDK's, so a refused
 // one still leaves the JDK's. It halves the time to the window. The run needs a display and must not
@@ -1007,6 +1007,11 @@ if (org.gradle.internal.os.OperatingSystem.current().isWindows) {
         }
 }
 
+// Windows MSI cab compression. The jars inside the app image are stored uncompressed, so the
+// cabinet inside the MSI is the only place the bytes get squeezed. jpackage's own main.wxs has no
+// CompressionLevel on its Media element, which leaves WiX at the mszip default, and jpackage
+// offers no hook to change it. Its --resource-dir does let a main.wxs of our own replace the
+// built-in one, and Compose passes extra arguments through freeArgs after its own, so desktop/packaging/windows/main.wxs is the stock file for the JDK we build
 // with plus CompressionLevel="high" (LZX). Only the MSI tasks get it, and only on a Windows
 // host, because that is the only place the WiX step runs.
 if (org.gradle.internal.os.OperatingSystem.current().isWindows) {

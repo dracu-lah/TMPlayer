@@ -57,3 +57,12 @@ mac.paste(tile, (100, 100), tile)
 mac.save(f"{here}/tmplayer.icns", format="ICNS")
 EOF
 echo "icons written to $here"
+
+# The splash (os/FirstPaint): the whole square, Graphite ground and all, with the card 128 px across at
+# 100 %, the size the window's loader draws it at (48 of the 108 units, so the picture is 288 px).
+mkdir -p "$here/../splash"
+for pair in 288:splash.png 360:splash@125pct.png 432:splash@150pct.png 576:splash@200pct.png; do
+  n="${pair%%:*}"
+  density="$(awk -v n="$n" 'BEGIN { printf "%.4f", 96 * n / 108 }')"
+  magick -background none -density "$density" "$svg" -resize "${n}x${n}!" "PNG24:$here/../splash/${pair#*:}"
+done

@@ -26,11 +26,13 @@ import com.tmplayer.desktop.os.AppExit
 import com.tmplayer.desktop.os.ClassArchive
 import com.tmplayer.desktop.os.DesktopLog
 import com.tmplayer.desktop.os.DesktopTransferNotifier
+import com.tmplayer.desktop.os.FirstPaint
 import com.tmplayer.desktop.os.NativeFullscreen
 import com.tmplayer.desktop.os.NonReparentingWm
 import com.tmplayer.desktop.os.NativeInventory
 import com.tmplayer.desktop.os.SingleInstance
 import com.tmplayer.desktop.os.StartupFailure
+import com.tmplayer.desktop.os.SystemQuit
 import com.tmplayer.desktop.os.WindowMemory
 import com.tmplayer.desktop.os.WindowsTitleBar
 import com.tmplayer.desktop.os.UndecoratedFrame
@@ -56,6 +58,12 @@ import com.tmplayer.online.MetadataStore
 import com.tmplayer.online.OnlineMetadata
 import com.tmplayer.platform.Background
 import com.tmplayer.ui.components.AppLogo
+import com.tmplayer.ui.components.LocalStartArt
+import com.tmplayer.ui.components.RESTING
+import com.tmplayer.ui.components.StartArt
+import androidx.compose.ui.graphics.Color
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import com.tmplayer.ui.theme.TmMaterialTheme
 import com.tmplayer.desktop.ui.ProvideFocusVisibility
 import com.tmplayer.desktop.ui.idleCursor
@@ -65,6 +73,7 @@ import com.tmplayer.desktop.ui.windowDropTarget
 import com.tmplayer.ui.theme.rememberUiScale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -73,6 +82,12 @@ import kotlin.system.exitProcess
 
 private const val QUIT_GRACE_MS = 3_000L
 
+/** Past the start's loader (StartFill): the window's own ground may take the page's colour. */
+private const val LOADER_GONE_MS = 2_000L
+
+/** The loader goes on from the splash: its Graphite ground, and the logo's slider where it stood. */
+private val desktopStartArt = StartArt(ground = Color(FirstPaint.GRAPHITE), sliderFrom = RESTING)
+
 /** How long a fullscreen change is given to land before the window asks for the keyboard again. */
 private const val FULLSCREEN_SETTLE_MS = 250L
 
@@ -80,6 +95,8 @@ fun main(args: Array<String>) {
     // First of all, before anything can create AWT's toolkit: a screen reader bridge named in the
     // user's Java settings that this runtime lacks would end the app there (Sentry 4M).
     com.tmplayer.desktop.os.AssistiveTechnologyGuard.apply()
+    // The splash is up already (`-splash`): neither of the runs with no window keeps it.
+    if (args.any(SelfTest::matches) || args.firstOrNull() == com.tmplayer.desktop.trailer.CefProbe.ARG) FirstPaint.closeSplash()
     // Loads every native library, reports, exits: no window, no second instance check.
     args.firstOrNull(SelfTest::matches)?.let { exitProcess(SelfTest.run(it)) }
     // The trailer player's start, tried in a child process first (trailer/CefProbe): no window.
@@ -116,6 +133,10 @@ fun main(args: Array<String>) {
         }
     }
     if (!SingleInstance.acquire(args.toList(), handedOver)) return
+    // Windows only: the installer changes the jars' times (see ClassArchive).
+    if (com.tmplayer.desktop.os.OsInfo.isWindows) {
+        Thread({ com.tmplayer.desktop.os.ClassArchive.fixJarTimes() }, "jar-times").start()
+    }
     // Only the first instance, so a second launch never rotates the log of the one running.
     DesktopLog.install(java.io.File(DesktopPaths.dataDir, "logs"))
     // A crash in native code reaches no handler below: the next start copies where it was to the log.
@@ -133,10 +154,6 @@ fun main(args: Array<String>) {
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             crashLoop.note((System.nanoTime() - startedAt) / 1_000_000)
             previous?.uncaughtException(thread, error)
-    // Windows only: the installer changes the jars' times (see ClassArchive).
-    if (com.tmplayer.desktop.os.OsInfo.isWindows) {
-        Thread({ com.tmplayer.desktop.os.ClassArchive.fixJarTimes() }, "jar-times").start()
-    }
         }
         // Up long enough: the crashes before this run are forgotten.
         Thread({
@@ -146,6 +163,10 @@ fun main(args: Array<String>) {
     }
     // Windows 11 dynamic refresh, before the first window; off unless switched on (WindowsRefresh).
     val _ = runCatching { com.tmplayer.desktop.os.WindowsRefresh.optOut() }
+    SystemQuit.install()
+    // The system's theme and accessibility, read beside the start rather than in front of the window.
+    Thread({ com.tmplayer.desktop.os.SystemAppearance.dark }, "look-ahead-theme").apply { isDaemon = true }.start()
+    Thread({ com.tmplayer.desktop.os.SystemAccessibility.reading }, "look-ahead-accessibility").apply { isDaemon = true }.start()
     // Until the window is up, an error ends the launch out loud instead of leaving a process with
     // no window that holds the single instance lock (see StartupFailure).
     StartupFailure.install()
@@ -309,6 +330,9 @@ fun main(args: Array<String>) {
         val undecorated = chromeMode == WindowChromeMode.Custom
         // A touchpad's sideways swipe on Linux is a sideways scroll, not the mouse's Back button.
         com.tmplayer.desktop.os.X11SideScroll.install()
+        // The theme the window opens in, so a chosen light one is not drawn dark first.
+        val firstTheme = runBlocking { withTimeoutOrNull(500) { settings.themeChoice.first() } } ?: ThemeChoice.Default
+        FirstPaint.holdSplash()
         application(exitProcessOnExit = false) {
             val windowState = remember { WindowMemory.load() }
             LaunchedEffect(windowState) { WindowMemory.follow(windowState) }
@@ -379,6 +403,13 @@ fun main(args: Array<String>) {
                 )
             }
             val quit = { quitGuard.request(quitNow) }
+            // The system asking: downloads paused, the window saved, no question.
+            androidx.compose.runtime.SideEffect {
+                SystemQuit.quit = {
+                    val _ = runCatching { com.tmplayer.data.OfflineDownloads.pauseAll(DesktopServices.downloads) }
+                    quitNow()
+                }
+            }
             // The title follows the page and the video, and is only the name while a PIN profile is hidden (WP-51).
             val profileHidden by remember { com.tmplayer.data.ProfileUnlock.hidden() }
                 .collectAsState(initial = com.tmplayer.desktop.os.ProfileOutside.hiddenNow())
@@ -412,6 +443,13 @@ fun main(args: Array<String>) {
                 val bigScreen = com.tmplayer.desktop.ui.BigScreen.on
                 val sizeFactor = com.tmplayer.desktop.ui.DesktopSize.of(uiScale, hugeSize).factor
                 LaunchedEffect(sizeFactor, bigScreen) { window.minimumSize = minimumWindow(window, (if (bigScreen) 1f else sizeFactor) * com.tmplayer.desktop.os.LinuxScale.extraDensity) }
+                // Before the window is first shown: its ground, and out of sight until it has painted.
+                val reveal = remember(window) { FirstPaint.cover(window) }
+                LaunchedEffect(reveal) {
+                    // The second frame: the first one is on the screen by then.
+                    repeat(2) { withFrameNanos { } }
+                    reveal.show()
+                }
                 // Before the window is first shown, so one that opens maximized stops at the taskbar.
                 if (undecorated) UndecoratedFrame.holdToWorkArea(window)
                 DisposableEffect(window) {
@@ -620,13 +658,21 @@ fun main(args: Array<String>) {
                     StartupFailure.started()
                     // `-Dtmplayer.crashAfterWindow=true`: an uncaught exception with the window up.
                     DesktopCrashReports.crashAfterWindowIfAsked()
-                    // Pre-warm one reusable libmpv engine off the AWT EDT after the shell's first frame.
+                    // Pre-warm one reusable libmpv engine off the AWT EDT, once the start's loader has
+                    // gone: it competes with it for the processor.
+                    delay(LOADER_GONE_MS)
                     com.tmplayer.desktop.player.MpvNatives.warmInBackground(
                         com.tmplayer.desktop.player.OpenPrefs.hwdecFor(DesktopServices.prefs.now.softwareDecoding),
                     )
                 }
-                DesktopTheme(settings) {
+                DesktopTheme(settings, firstTheme) {
                     val colors = MaterialTheme.colorScheme
+                    // Once the loader has gone, the ground under the pictures is the page's: it shows
+                    // while the window is resized.
+                    LaunchedEffect(colors.background) {
+                        delay(LOADER_GONE_MS)
+                        FirstPaint.ground(window, colors.background.toArgb())
+                    }
                     LaunchedEffect(colors.background, colors.onBackground) {
                         if (undecorated) return@LaunchedEffect
                         // The handle exists once the window is shown, which is just after the first frame.
@@ -640,7 +686,10 @@ fun main(args: Array<String>) {
                     }
                     // A television in full screen has no window buttons: nothing to drag, nothing to
                     // minimise, and the remote leaves full screen with Back.
-                    CompositionLocalProvider(LocalWindowChrome provides if (bigScreen && shell.fullscreen) null else chrome) {
+                    CompositionLocalProvider(
+                        LocalWindowChrome provides if (bigScreen && shell.fullscreen) null else chrome,
+                        LocalStartArt provides desktopStartArt,
+                    ) {
                         // The pointer hides while it rests in the big-screen mode (IdleCursor).
                         Box(
                             Modifier.fillMaxSize().trackFocusVisibility().idleCursor(bigScreen).windowDropTarget { kind ->
@@ -758,8 +807,8 @@ private fun minimumWindow(window: java.awt.Window, factor: Float): java.awt.Dime
  * Drawn at the viewer's interface size.
  */
 @Composable
-fun DesktopTheme(settings: SettingsStore, content: @Composable () -> Unit) {
-    val choice by settings.themeChoice.collectAsState(initial = ThemeChoice.Default)
+fun DesktopTheme(settings: SettingsStore, first: ThemeChoice = ThemeChoice.Default, content: @Composable () -> Unit) {
+    val choice by settings.themeChoice.collectAsState(initial = first)
     val systemDark by com.tmplayer.desktop.os.SystemAppearance.dark.collectAsState()
     val dark = choice.isDark(systemDark)
     // The Pure black switch, wherever the window is dark, System on a dark desktop included.
