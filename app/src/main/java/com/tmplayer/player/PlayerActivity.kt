@@ -10857,7 +10857,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 showGestureFeedback(L.playerFrameNotSaved)
                 return@launch
             }
-            feedback?.offer(L.playerFrameSaved, L.commonShare, tick = true) { shareFrame(saved) }
+            // Under the kids lock the frame is saved and not offered to anyone.
+            if (com.tmplayer.data.ChatGate.allowed.value != null) showGestureFeedback(L.playerFrameSaved)
+            else feedback?.offer(L.playerFrameSaved, L.commonShare, tick = true) { shareFrame(saved) }
         }
     }
 

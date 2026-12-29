@@ -492,7 +492,7 @@ class DownloadService : Service() {
         val only = rows.singleOrNull()
         if (rows.isEmpty()) return
         val notice = builder()
-            .setContentTitle(only?.title ?: L.notifyPaused(count = rows.size))
+            .setContentTitle(only?.let { shadeTitle(it) } ?: L.notifyPaused(count = rows.size))
             .setContentText(if (only != null) rowLine(only, 0) else if (goesOn) L.downloadsContinuesByItself else L.downloadsPaused)
             .apply {
                 only?.fraction?.takeIf { only.downloadedBytes > 0 }?.let { setProgress(100, (it * 100).toInt(), false) }
@@ -1477,7 +1477,9 @@ class DownloadService : Service() {
             .map { it.request }
         val result = DownloadResults.record(request, ok, outstanding) ?: return
         if (result.done.isNotEmpty()) {
-            AndroidTransferNotifier.announce(if (result.total == 1) result.done.first().title else result.group.name)
+            val first = result.done.first()
+            val name = if (result.total == 1) first.title else result.group.name
+            AndroidTransferNotifier.announce(if (KidsLock.allows(ChatGate.allowed.value, first.chatId)) name else L.mediaUntitledVideo)
         }
         // The app's scope, not this service's: the service may be stopping as the last one lands.
         val app = applicationContext
@@ -1757,6 +1759,10 @@ class DownloadService : Service() {
         }
     }
 
+    /** The name for the shade: none from a chat the kids lock leaves out, however early it was queued. */
+    private fun shadeTitle(row: OfflineDownloads.Progress): String =
+        if (KidsLock.allows(ChatGate.allowed.value, row.request.chatId)) row.title else L.mediaUntitledVideo
+
     private fun movingLine(row: OfflineDownloads.Progress?): String = listOfNotNull(
         L.downloadsMovingIntoDownloads,
         row?.copiedFraction?.let { Translator.messages.formatter.percent(it.toDouble()) },
@@ -1769,7 +1775,7 @@ class DownloadService : Service() {
         val running = row.stage == OfflineDownloads.Stage.Running
         val fraction = row.copiedFraction ?: row.fraction
         return builder()
-            .setContentTitle(row.title)
+            .setContentTitle(shadeTitle(row))
             .setContentText(line)
             .setGroup(GROUP)
             .setOngoing(row.busy)
@@ -1817,7 +1823,7 @@ class DownloadService : Service() {
             val moves = only.stage == OfflineDownloads.Stage.Moving
             val share = if (moves) only.copiedFraction else only.fraction?.takeIf { only.downloadedBytes > 0 }
             return builder
-                .setContentTitle(only.title)
+                .setContentTitle(shadeTitle(only))
                 .setContentText(rowLine(only, 0))
                 .setProgress(if (share == null) 0 else 100, ((share ?: 0f) * 100).toInt(), share == null && moves && !only.heldByPlayer)
                 .apply {
@@ -1915,7 +1921,7 @@ class DownloadService : Service() {
         ).joinToString(DOT)
 
         return builder
-            .setContentTitle(current.title)
+            .setContentTitle(shadeTitle(current))
             .setContentText(line)
             .setSubText(Translator.messages.formatter.eta(current.remainingSeconds).ifEmpty { null })
             .setProgress(100, ((fraction ?: 0f) * 100).toInt(), fraction == null)

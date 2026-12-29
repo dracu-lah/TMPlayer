@@ -1553,7 +1553,7 @@ private fun BrowseTv(
 }
 
 /** What [BrowseScreen] holds open over its pages: the hold menus, the questions, the held shows. */
-private class BrowseMenus {
+internal class BrowseMenus {
     // What the viewer held OK on. Only ever one at a time, so two nullable slots cover both lists.
     var chatMenu by mutableStateOf<ChatSummary?>(null)
 
@@ -1655,7 +1655,7 @@ private fun BrowseDetailPanels(panels: BrowsePanels, menus: BrowseMenus) {
 
 /** A chat's menu, its report, and the question before every favourite is cleared. */
 @Composable
-private fun BrowseChatMenus(
+internal fun BrowseChatMenus(
     menus: BrowseMenus,
     favorites: Set<Long>,
     onOpenChat: (ChatSummary) -> Unit,
@@ -1665,6 +1665,13 @@ private fun BrowseChatMenus(
     onClearFavorites: () -> Unit,
 ) {
     val s = LocalStrings.current
+    val pinGate = com.tmplayer.ui.lock.rememberKidsPinGate()
+    if (pinGate.pending != null) {
+        val context = LocalContext.current
+        com.tmplayer.ui.components.FloatingWindow(onDismiss = pinGate::drop) {
+            com.tmplayer.ui.lock.KidsPinPad(pinGate, remember { SettingsStore(context.applicationContext) }, Modifier.fillMaxSize())
+        }
+    }
     menus.chatMenu?.let { chat ->
         val favorite = chat.id in favorites
         TvMenu(
@@ -1704,11 +1711,11 @@ private fun BrowseChatMenus(
                         com.tmplayer.data.AddedChats.choice.value,
                         onRemove = {
                             menus.chatMenu = null
-                            onRemoveChat(chat)
+                            pinGate.run { onRemoveChat(chat) }
                         },
                         onTurnOffAllChats = {
                             menus.chatMenu = null
-                            onTurnOffAllChats()
+                            pinGate.run(onTurnOffAllChats)
                         },
                     ),
                 )

@@ -22,9 +22,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 
 /** Under the kids lock the Downloads page names nothing from a chat the lock leaves out. */
+// A tall screen: the page is a lazy list, so a row below the fold is never drawn, and "not named" would
+// then pass for a row that is only further down.
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w360dp-h2000dp-port-xhdpi")
 class DownloadsKidsLockTest {
 
     @get:Rule
