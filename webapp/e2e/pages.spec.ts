@@ -248,8 +248,11 @@ test.describe('a video page', () => {
         await page.goto('/video/-1001/1')
         await expect(page.locator('.detail-title')).toHaveText('Big Buck Bunny')
         await expect(page.locator('.detail-genres')).toHaveText('Animation, Comedy · G')
-        // The site's name in plain text on a video page (RT-1), the scale read out.
-        await expect(page.getByRole('img', { name: 'TMDB 6.5 out of 10' })).toHaveText('TMDB 6.5')
+        // The site's name on its own label beside the figure (RT-1), the scale read out. The gap between the two
+        // is CSS, so the text has no space; a screen reader gets the image's name, not the text.
+        const score = page.getByRole('img', { name: 'TMDB 6.5 out of 10' })
+        await expect(score.locator('.source-mark')).toHaveText('TMDB')
+        await expect(score).toHaveText(/^TMDB\s*6\.5$/)
         await expect(page.locator('.detail-synopsis')).toContainText('A gentle giant of a rabbit')
         await expect(page.getByText('Directed by Sacha Goedegebure')).toBeVisible()
         await expect(page.locator('.cast-person')).toHaveCount(2)
