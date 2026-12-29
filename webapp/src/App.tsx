@@ -9,6 +9,7 @@ import { api, errorText, onUpgrades, sessionHere, useHere } from './tg/rpc'
 import { linkLine, online, unreachable, watchReach } from './net'
 import { back, entryState, me, sessionEndedElsewhere, setMe } from './session'
 import { closeTopLayer, locked, nobodyYet, picker, shieldPage } from './accounts'
+import { signInFirst } from './ui/accountBook'
 import { holdClose, openModal } from './ui/confirmCore'
 import { afterSessionRead, attachSignedIn, cleanStaleProfiles, pinResetting, sessionUnreadable, showCarriedNotice } from './accountFlows'
 import { loadSubmaker } from './submakerBase'
@@ -138,7 +139,8 @@ function Shell(props: ParentProps) {
         showCarriedNotice()
         void cleanStaleProfiles()
         // No account on this browser: the sign in page now, its QR and country once the worker answers.
-        if (nobodyYet) setMe(null)
+        const early = signInFirst(nobodyYet, location.pathname)
+        if (early) setMe(null)
         try {
             // At launch with profiles to choose from, the session is read once one is chosen (rpc.openSession).
             const [user] = await Promise.all([api.me(), loadSettings(), loadSubmaker()])
@@ -146,7 +148,7 @@ function Shell(props: ParentProps) {
             const next = await afterSessionRead(user)
             if (next === 'leaving') return
             // Shown already above, and a sign in since then stays.
-            if (next === 'signedOut') return void (nobodyYet || setMe(null))
+            if (next === 'signedOut') return void (early || setMe(null))
             setMe(user)
             // The saved session is used at once; Telegram's answer follows, and says when it was ended elsewhere.
             if (user)

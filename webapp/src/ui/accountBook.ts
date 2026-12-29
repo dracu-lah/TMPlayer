@@ -288,6 +288,15 @@ export function nobodySignedIn(book: Book): boolean {
     return book.profiles.length === 1 && book.profiles[0].userId === null
 }
 
+/**
+ * Whether the sign in page is shown before the session is read. Only at the front door: the book can lack a session that
+ * is still there (signed in before there was a book), and going to sign in and back would drop another address's row or
+ * send the person round for nothing.
+ */
+export function signInFirst(nobody: boolean, path: string): boolean {
+    return nobody && (path === '/' || path === '/signin')
+}
+
 /** The profile Add account remembers to go back to: the open one, only when this tab had chosen it and (with a PIN) unlocked it. */
 export function addingFromFor(book: Book, activeId: string, chosen: boolean, unlocked: string | null): string | null {
     return chosen && mayOpen(book, activeId, unlocked) ? activeId : null
