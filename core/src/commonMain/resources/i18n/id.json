@@ -5105,6 +5105,7 @@
     "copy_failed": "Browser ini tidak akan menyalinnya. Teks dipilih di bawah ini: salin sendiri.",
     "copy_link": "Salin tautan",
     "copy_refused": "Browser ini tidak akan menyalinnya. Detailnya juga ada di tautan GitHub dan email.",
+    "dolby_vision_only": "Video ini hanya Dolby Vision, jadi warnanya mungkin tampak salah di sini. Aplikasi TMPlayer atau pemutar lain mungkin menampilkannya dengan benar.",
     "downloads_body": "Browser tidak bisa menyimpan video di perangkatmu. Aplikasinya bisa, jadi kamu bisa menonton tanpa koneksi.",
     "downloads_body_save": "TMPlayer hanya memutar tanpa koneksi di aplikasi. Browser ini bisa menyimpan satu video: buka halamannya lalu pilih Simpan ke perangkat.",
     "downloads_title": "Unduhan ada di aplikasi",

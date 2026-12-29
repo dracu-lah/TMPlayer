@@ -16,6 +16,8 @@ import { Chrome, variant } from './Chrome'
 import { OpeningLoader } from './loader'
 import { copyDetails, formatLine, type FormatFacts } from './formatline'
 import { readChapters, type Chapter } from './chapters'
+import { decodesDolbyVision, dolbyNoteDue, readDolbyVision, type DolbyVisionOnly } from './dolbyvision'
+import { toastDurationMs } from '../ui/toastTiming'
 import { ownChoice, embedSubtitles, type Embedded } from './embedsubs'
 import { setLook, setSubDelay, subDelay } from './cues'
 import { readLook } from './keep'
@@ -40,6 +42,9 @@ import { usePlayerLogs } from './usePlayerLogs'
 import { useSubtitleTracks } from './useSubtitleTracks'
 import { trackMemory } from './trackMemory'
 import { keptRate, pickRate } from './extras'
+
+/** The videos already told of their Dolby Vision, while the page is open. */
+const dolbyTold = new Set<string>()
 
 /**
  * The player: our own `<video>`, which the engines in engines.ts feed, inside Video.js 10's player
@@ -307,6 +312,7 @@ export function Player(props: {
         file = f
         streams.set(f.key, f)
         f.warmUp()
+        dolby = readDolbyVision(f)
         try {
             // Local testing: ?engine=movi plays the file through movi whatever the browser could do.
             if (location.hostname === 'localhost' && new URLSearchParams(location.search).get('engine') === 'movi') {
@@ -362,6 +368,23 @@ export function Player(props: {
             if (e instanceof Unplayable && e.why.kind === 'format' && file === f) return void fallback(e, f, at, play, gen).catch(fail)
             fail(e)
         }
+    }
+
+    /** What the file says of its Dolby Vision, read beside the opening. */
+    let dolby: Promise<DolbyVisionOnly | null> = Promise.resolve(null)
+    /** Said once the picture runs, when the engine drawing it is known; gone by itself like a warning toast. */
+    const dolbyNote = async () => {
+        const gen = generation
+        const dv = await dolby
+        if (gen !== generation || closed || !engine) return
+        const decoded = !!dv && decodesDolbyVision(dv, engine.name, (m) => video.canPlayType(m), navigator.userAgent)
+        if (!dolbyNoteDue(dolbyTold, source().key, dv, decoded)) return
+        const note = t('web.dolby_vision_only')
+        // A notice already up (no sound, a missing part) stays, and stays on after this one goes.
+        const before = notice()
+        const both = before ? `${before} ${note}` : note
+        setNotice(both)
+        window.setTimeout(() => notice() === both && setNotice(before), toastDurationMs(both, false, 'warning', form() === 'tv'))
     }
 
     /** The source movi was tried on, so a failure there is not handed to movi again. */
@@ -898,6 +921,7 @@ export function Player(props: {
                         if (!source().height) api.noteDecoded(item.chatId, item.messageId, video.videoWidth, video.videoHeight).catch(() => {})
                         setStall(null)
                         addStoryboard()
+                        void dolbyNote()
                         if (probed && engine) setDetails(`${probed.container}, ${probed.mime.replace(/^[^;]*;\s*/, '')}. ${engine.detail}`)
                     }}
                     onPlay={() => {
@@ -977,14 +1001,17 @@ export function Player(props: {
                             },
                         }}
                     >
-                        <Show when={notice() && !blocked()}>
-                            <div class="pc-notice" role="status">
-                                <p>{notice()}</p>
-                                <button type="button" onClick={() => setNotice('')} aria-label={t('common.close')} title={t('common.close')}>
-                                    <Icon icon={Cancel01Icon} size={20} />
-                                </button>
-                            </div>
-                        </Show>
+                        {/* Always mounted, so a screen reader announces the notice when it fills. */}
+                        <div role="status">
+                            <Show when={notice() && !blocked()}>
+                                <div class="pc-notice">
+                                    <p>{notice()}</p>
+                                    <button type="button" onClick={() => setNotice('')} aria-label={t('common.close')} title={t('common.close')}>
+                                        <Icon icon={Cancel01Icon} size={20} />
+                                    </button>
+                                </div>
+                            </Show>
+                        </div>
                     </Chrome>
                 </Show>
 

@@ -5105,6 +5105,7 @@
     "copy_failed": "Este navegador no lo copiaría. El texto está seleccionado a continuación: cópielo usted mismo.",
     "copy_link": "Copiar enlace",
     "copy_refused": "Este navegador no lo copiaría. Los detalles están en el GitHub y también en los enlaces de correo electrónico.",
+    "dolby_vision_only": "Este video es solo Dolby Vision, así que sus colores pueden verse mal aquí. La app TMPlayer u otro reproductor podría mostrarlo bien.",
     "downloads_body": "Un navegador no puede guardar videos en tu dispositivo. La app sí, así que puedes verlos sin conexión.",
     "downloads_body_save": "TMPlayer solo reproduce sin conexión en la app. Este navegador puede guardar un video: abre su página y elige Guardar en el dispositivo.",
     "downloads_title": "Las descargas están en la app",
