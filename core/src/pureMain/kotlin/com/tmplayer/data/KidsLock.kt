@@ -255,4 +255,6 @@ data class AppLockSettings(
     val onOpen: Boolean = false,
     val kids: Boolean = false,
     val kidsChats: Set<Long> = emptySet(),
+    /** The PIN stands in for a settings file that could not be read: no PIN opens it. */
+    val standIn: Boolean = false,
 )

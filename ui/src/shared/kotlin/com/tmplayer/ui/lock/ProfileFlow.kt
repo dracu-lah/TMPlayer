@@ -139,7 +139,7 @@ interface ProfilePlatform {
     /** The app lock's PIN, for that check; null when there is none to ask. */
     fun appLockChecker(): PinChecker? = null
 
-    /** [com.tmplayer.data.SettingsStore.clearAppLock] for a stand in lock only. */
+    /** [com.tmplayer.data.SettingsStore.clearAppLock] for a stand in lock only ([ProfileFlow.atSignInStep]). */
     suspend fun clearStandInAppLock() {}
 
     /** Asks Telegram about the two-step password, for the reset of a forgotten profile PIN. */
@@ -623,15 +623,35 @@ class ProfileFlow(
 
     /**
      * A sign in step, maybe under a PIN pad: a lock standing in for an unread file is given up, as
-     * [com.tmplayer.data.AccountBook.releaseStandIn] says, the app's only for an [ended] session.
+     * [com.tmplayer.data.AccountBook.releaseStandIn] says, the app's only for an [ended] session
+     * of [AccountSwitcher.lockOwner]: anyone can end the session of a profile of their own.
      */
     fun atSignInStep(ended: Boolean) {
         switcher.releaseStandIn(ended)
-        if (!ended) return
+        if (!ended || !lockOwnerOpen()) return
         scope.launch {
             runCatchingCancellable { platform.clearStandInAppLock() }
                 .onFailure { Logger.w(TAG, "the stand in app lock could not be cleared", it) }
         }
+    }
+
+    private fun lockOwnerOpen(): Boolean = switcher.lockOwner?.id == switcher.profiles.value.activeId
+
+    /**
+     * A stand in lock asks on open, and its owner's login is over: their sign in shows without the
+     * pad, as it does with one profile, or they could never sign in and end that session.
+     */
+    fun ownerSignsIn(signInStep: Boolean): Boolean = signInStep && standInOnOpen() && lockOwnerOpen()
+
+    private fun standInOnOpen(): Boolean = appLockSettings?.let { it.standIn && it.onOpen } == true
+
+    /**
+     * No PIN opens a stand in lock that asks on open, so the picker behind it is out of reach. Its
+     * owner's profile is opened behind the pad, where the end of their session is heard.
+     */
+    fun openLockOwner() {
+        if (!standInOnOpen() || lockOwnerOpen()) return
+        switcher.lockOwner?.let { switchNow(it.id, signInAgain = false) }
     }
 
     /**
@@ -1404,9 +1424,10 @@ fun ProfilesGate(
     // and the app lock's state is the flow's, read from the store on the app's scope.
     val unlockedId by ProfileUnlock.unlockedId.collectAsState()
     val several = ProfilePicker.atLaunch(list)
-    val show = several && (flow.asked || !flow.entered)
     // Collected, not read off the flow: its answer can land before this composition is applied.
     val lock = flow.appLock.collectAsState().value
+    LaunchedEffect(flow, lock) { flow.openLockOwner() }
+    val show = several && (flow.asked || !flow.entered) && !flow.ownerSignsIn(signInStep)
     val lockKnown = lock != null
     // The app lock's pad is up (in [content] or here), or the lock was not read: fail closed.
     val appShut = lock?.let { it.pinSet && it.onOpen && !appUnlocked } ?: true

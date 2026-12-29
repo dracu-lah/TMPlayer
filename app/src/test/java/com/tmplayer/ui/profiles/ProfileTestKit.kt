@@ -130,6 +130,14 @@ internal class KitPlatform : ProfilePlatform {
 
     override fun appLockNow(): AppLockSettings? = if (readable) lock.value ?: AppLockSettings() else null
 
+    /** How often the stand in app lock was cleared. */
+    @Volatile var standInCleared = 0
+
+    override suspend fun clearStandInAppLock() {
+        standInCleared++
+        lock.value = AppLockSettings()
+    }
+
     /** The app lock's PIN for this test, or null for none. */
     @Volatile var appPin: String? = null
         set(value) {
