@@ -97,9 +97,13 @@ class AccountStore(val file: File, private val readText: (File) -> String = { it
 
     /**
      * False when the disk refused, or a list there could not be read and so is not written over (its
-     * PINs would be lost); the list in memory is still the one in use.
+     * PINs would be lost); the list in memory is still the one in use. A PIN in that list is still
+     * noted, so a later run that cannot read either locks, with the stand in's way back.
      */
-    fun write(list: AccountList): Boolean = !unread && runCatching {
+    fun write(list: AccountList): Boolean = if (unread) {
+        if (list.profiles.any { it.pin != null }) keepPins(list)
+        false
+    } else runCatching {
         file.parentFile?.mkdirs()
         // A PIN is noted before the list holds it, its removal only after.
         val pinned = list.profiles.any { it.pin != null }

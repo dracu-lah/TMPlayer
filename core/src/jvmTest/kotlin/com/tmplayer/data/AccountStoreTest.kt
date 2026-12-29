@@ -408,6 +408,37 @@ class AccountStoreTest {
     }
 
     @Test
+    fun `a PIN set while the list stays unreadable is asked for at the next start, with the way back`() {
+        val dir = Files.createTempDirectory("tm-accounts-newpin").toFile()
+        val files = pinnedList(dir)
+        fun unread() = AccountBook(AccountStore(files.first()) { throw IOException("disk") }, pause = {})
+        val kept = files.first().readText()
+        val book = unread()
+        book.releaseStandIn(ended = true)
+        book.update { l -> l.replace(ProfilePin.set(l.profiles.single(), "9999")!!) }
+        book.settle()
+        val next = unread()
+        assertNotNull(next.list.value.profiles.single().pin)
+        assertEquals(kept, files.first().readText())
+        next.releaseStandIn(ended = true)
+        assertNull(next.list.value.profiles.single().pin)
+        assertNull(unread().list.value.profiles.single().pin)
+    }
+
+    @Test
+    fun `no profile is added while the list is unread`() = runBlocking {
+        val dir = Files.createTempDirectory("tm-accounts-noadd").toFile()
+        val files = pinnedList(dir)
+        val book = AccountBook(AccountStore(files.first()) { throw IOException("disk") }, pause = {})
+        book.releaseStandIn(ended = true)
+        assertEquals(AddResult.Failed, switcher(book).add())
+        assertEquals(1, book.list.value.profiles.size)
+        val model = ProfilePicker.model(book.list.value, { ProfileState.Ready }, false, book.listUnread)
+        assertFalse(model.canAdd)
+        assertFalse("not the limit line either", model.atLimit)
+    }
+
+    @Test
     fun `a read that works when tried again gives the list`() {
         val dir = Files.createTempDirectory("tm-accounts-retry").toFile()
         val files = pinnedList(dir)

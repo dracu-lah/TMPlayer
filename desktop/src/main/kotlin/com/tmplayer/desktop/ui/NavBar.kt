@@ -751,7 +751,8 @@ private fun BoxScope.ProfilePopover(
                 MenuDivider()
                 PopoverRow(TmIcons.List, s.listsOpen, null, onClick = close { state.openLists() })
                 PopoverRow(TmIcons.Settings, s.navSettings, null, shortcut = "$COMMAND,", onClick = close { state.go(Destination.Settings) })
-                if (profileFlow != null) {
+                // Add account alone is left out while the list is unread: it would not be saved.
+                if (profileFlow != null && (severalProfiles || !profileFlow.switcher.listUnread)) {
                     PopoverRow(
                         TmIcons.Person,
                         if (severalProfiles) s.profilesSwitchOrAdd else s.profilesAdd,

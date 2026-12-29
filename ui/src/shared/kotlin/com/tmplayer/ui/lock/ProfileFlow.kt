@@ -652,7 +652,7 @@ class ProfileFlow(
 
     /** The picker's model now, for [ProfilePicker.model]. */
     fun model(list: AccountList, activeNeedsSignIn: Boolean): PickerModel =
-        ProfilePicker.model(list, switcher::stateOf, activeNeedsSignIn)
+        ProfilePicker.model(list, switcher::stateOf, activeNeedsSignIn, switcher.listUnread)
 
     private fun tile(id: String, activeNeedsSignIn: Boolean = false): ProfileTile? =
         model(switcher.profiles.value, activeNeedsSignIn).tiles.firstOrNull { it.id == id }
