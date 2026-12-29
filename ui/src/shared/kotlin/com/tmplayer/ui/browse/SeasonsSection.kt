@@ -7,6 +7,7 @@ import com.tmplayer.ui.components.overhang
 import com.tmplayer.ui.components.glideJumps
 import com.tmplayer.ui.components.rememberGlideRoom
 import com.tmplayer.data.PlayPolicy
+import com.tmplayer.data.SeriesFill
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -119,20 +121,25 @@ fun SeasonsSection(
     // page rather than arriving under it; worked out again behind, from what is known now.
     val seriesKey = com.tmplayer.data.QueryKey.SeriesOf(item.id)
     // The title's season is a key too: a match learnt later can move the files to that season.
-    val known1 by produceState(com.tmplayer.data.PageQueries.cache.data<Series>(seriesKey), item.id, known, meta?.titleSeason) {
+    val found1 by produceState(com.tmplayer.data.PageQueries.cache.data<Series>(seriesKey)?.let { Held(it) }, item.id, known, meta?.titleSeason) {
         // A shelf calls two episodes a show, but a lone one has a show too, and its chat may hold the rest.
         val found = withContext(Dispatchers.Default) { EpisodeGuide.seriesOf(item, KnownMedia.all()) ?: SeriesShelf.seriesOfOne(item) }
         if (found != null) com.tmplayer.data.PageQueries.cache.put(seriesKey, found) else com.tmplayer.data.PageQueries.cache.remove { it == seriesKey }
-        value = found
+        value = Held(found)
     }
     // The show as the pages read so far hold it, then made whole from its chat ([rememberWhole]):
     // until that is done, nothing is called missing, since the rest may be a page away.
     var attempt by remember(item.id) { mutableIntStateOf(0) }
-    // With no show to look for in the chat, nothing at all can be said of what it lacks.
-    val held = known1 ?: return
-    val wholeRead = rememberWhole(held, attempt = attempt)
-    val series = wholeRead.series
-    val complete = wholeRead.complete
+    // Not worked out yet: nothing is drawn. No show (a season pack, a video with no number): no
+    // search of the chat, so the provider's list is drawn with nothing said of what the chat lacks.
+    val held = (found1 ?: return).series
+    val searched = held != null
+    val wholeRead = held?.let { rememberSearched(item.id, it, attempt) }
+    // With the episodes held now: what arrives during the search is listed without starting it again.
+    val series = remember(wholeRead?.series, held) {
+        wholeRead?.let { whole -> SeriesFill.merge(whole.series, held?.episodes.orEmpty().flatMap { it.copies }) }
+    }
+    val complete = wholeRead?.complete ?: true
     val today = remember { LocalDate.now().toString() }
     // The provider's seasons only where the chats' episodes sit in them: another show of the same
     // name, or a release numbered another way, would call everything missing.
@@ -144,10 +151,10 @@ fun SeasonsSection(
         EpisodeGuide.seasons(series, listedSeasons, numbering.next, today).filter { complete || it.state != EpisodeGuide.State.Missing }
     }
     // A lone episode with nothing else to say: the page already shows it.
-    if (seasons.isEmpty() || (listedSeasons.isEmpty() && series.episodeCount < 2)) return
+    if (seasons.isEmpty() || (listedSeasons.isEmpty() && (series?.episodeCount ?: 0) < 2)) return
 
     // The season the list holds the open episode in, so its own row is always there.
-    val start = series.seasons.firstOrNull { season -> season.episodes.any { e -> e.copies.any { it.id == item.id } } }?.number
+    val start = series?.seasons?.firstOrNull { season -> season.episodes.any { e -> e.copies.any { it.id == item.id } } }?.number
         ?: parsed.season ?: seasons.first().number
     var selected by remember(item.id, start) { mutableIntStateOf(start) }
     val online = OnlineMetadata.current
@@ -172,7 +179,9 @@ fun SeasonsSection(
         EdgeStep(start = 24.dp + room, end = 24.dp + room, enabled = tv) {
             Row(Modifier.glideJumps(horizontal = true).overhang(room).horizontalScroll(rememberScrollState()).padding(horizontal = room), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 seasons.forEach { season ->
-                    SeasonChip(season, chosen = season.number == selected, tv = tv) { selected = season.number }
+                    key(season.number) {
+                        SeasonChip(season, chosen = season.number == selected, tv = tv, searched = searched) { selected = season.number }
+                    }
                 }
             }
         }
@@ -180,9 +189,9 @@ fun SeasonsSection(
         // unless something says they were never posted here. Upcoming ones are not missing.
         val missing = episodes.count { it.state == EpisodeGuide.State.Missing }
         // The Play build never asks anyone to post the missing episodes, and says nothing of them.
-        if (!complete) {
+        if (wholeRead != null && !complete) {
             MoreEpisodesLine(wholeRead, onCheckAgain = { attempt++ })
-        } else if (showsMissingAsk(missing)) {
+        } else if (searched && showsMissingAsk(missing)) {
             Row(
                 Modifier
                     .clip(RoundedCornerShape(Corner.Medium))
@@ -194,24 +203,38 @@ fun SeasonsSection(
                 Icon(TmIcons.Info, contentDescription = null, tint = Tone.caution, modifier = Modifier.size(20.dp))
                 Text(s.detailMissingCount(missing), style = MaterialTheme.typography.bodyMedium, color = Tone.text)
             }
-        } else if (seasons.any { it.state != EpisodeGuide.State.InChat }) {
+        } else if (searched && seasons.any { it.state != EpisodeGuide.State.InChat }) {
             com.tmplayer.ui.components.DismissibleNote(com.tmplayer.data.CardIds.NOTE_NOT_IN_CHAT, s.detailNotInChatHint)
         }
 
         Column(Modifier.widthIn(max = listMax).dropStaleRepeats(), verticalArrangement = Arrangement.spacedBy(if (tv) 8.dp else 4.dp)) {
             episodes.forEach { episode ->
-                GuideRow(
-                    episode = episode,
-                    current = episode.inChat?.copies?.any { it.id == item.id } == true,
-                    tv = tv,
-                    onOpen = episode.inChat?.takeIf { onOpenItem != null }?.let { inChat ->
-                        { onOpenItem?.invoke(inChat.copies.firstOrNull { it.id == item.id } ?: inChat.item) }
-                    },
-                    watch = watch,
-                )
+                // Its own row whatever arrives above it, so a remote's focus stays on the episode.
+                key(episode.season, episode.number) {
+                    GuideRow(
+                        episode = episode,
+                        current = episode.inChat?.copies?.any { it.id == item.id } == true,
+                        tv = tv,
+                        onOpen = episode.inChat?.takeIf { onOpenItem != null }?.let { inChat ->
+                            { onOpenItem?.invoke(inChat.copies.firstOrNull { it.id == item.id } ?: inChat.item) }
+                        },
+                        watch = watch,
+                        searched = searched,
+                    )
+                }
             }
         }
     }
+}
+
+/** The page's show once worked out: null [series] for a video that is no numbered episode of one. */
+private class Held(val series: Series?)
+
+/** [series] made whole, searched for once per opened page however many episodes arrive meanwhile. */
+@Composable
+private fun rememberSearched(pageId: String, series: Series, attempt: Int): WholeSeries.Whole {
+    val opened = remember(pageId) { series }
+    return rememberWhole(opened, attempt = attempt)
 }
 
 /** "5 seasons", then the next episode or season and its day, or that the show has ended. */
@@ -238,9 +261,10 @@ fun day(iso: String, s: com.tmplayer.i18n.Messages): String =
  * nothing of is drawn faint and cannot be chosen, with why under its number.
  */
 @Composable
-private fun SeasonChip(season: EpisodeGuide.Season, chosen: Boolean, tv: Boolean, onSelect: () -> Unit) {
+private fun SeasonChip(season: EpisodeGuide.Season, chosen: Boolean, tv: Boolean, searched: Boolean, onSelect: () -> Unit) {
     val s = LocalStrings.current
-    val usable = season.state == EpisodeGuide.State.InChat
+    // A chat not searched is not said to lack a season, and every season's list can be looked at.
+    val usable = !searched || season.state == EpisodeGuide.State.InChat
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusVisibleAsState()
     val shape = RoundedCornerShape(Corner.Small)
@@ -281,7 +305,7 @@ private fun SeasonChip(season: EpisodeGuide.Season, chosen: Boolean, tv: Boolean
         Text(
             when (season.state) {
                 EpisodeGuide.State.InChat -> season.total?.let { s.detailInChatCount(season.inChat, it) } ?: s.seriesEpisodesCount(season.inChat)
-                EpisodeGuide.State.Missing -> s.detailNotInChat
+                EpisodeGuide.State.Missing -> if (searched) s.detailNotInChat else season.total?.let { s.seriesEpisodesCount(it) }.orEmpty()
                 EpisodeGuide.State.Upcoming -> season.airDate?.let { s.detailAirsOn(day(it, s)) } ?: s.detailUpcoming
             },
             style = MaterialTheme.typography.labelSmall,
@@ -302,6 +326,7 @@ private fun GuideRow(
     tv: Boolean,
     onOpen: (() -> Unit)?,
     watch: SeriesWatch,
+    searched: Boolean,
 ) {
     val s = LocalStrings.current
     val interactions = remember { MutableInteractionSource() }
@@ -384,7 +409,7 @@ private fun GuideRow(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 when (episode.state) {
                     EpisodeGuide.State.InChat -> Unit
-                    EpisodeGuide.State.Missing -> StateBadge(s.detailMissingBadge, Tone.caution)
+                    EpisodeGuide.State.Missing -> if (searched) StateBadge(s.detailMissingBadge, Tone.caution)
                     EpisodeGuide.State.Upcoming -> StateBadge(s.detailUpcoming, Tone.muted)
                 }
                 if (line.isNotEmpty()) {

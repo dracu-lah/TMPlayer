@@ -1,10 +1,13 @@
 package com.tmplayer.ui.browse
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.runComposeUiTest
 import com.tmplayer.data.MediaCursors
 import com.tmplayer.data.MediaItem
@@ -14,10 +17,17 @@ import com.tmplayer.data.QueryKey
 import com.tmplayer.i18n.L
 import com.tmplayer.online.KnownMedia
 import com.tmplayer.online.MetaExtras
+import com.tmplayer.online.MetaInfo
+import com.tmplayer.online.MetaKind
+import com.tmplayer.online.MetaProvider
 import com.tmplayer.online.MetaSeason
 import com.tmplayer.ui.theme.TmMaterialTheme
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 
@@ -34,6 +44,8 @@ class SeasonsSectionTest {
         chatId = chat, messageId = id, fileId = id.toInt(), title = name, sizeBytes = 800_000_000, durationSec = 3000,
         mimeType = "video/x-matroska", thumbnailFileId = 0, miniThumbnail = null, date = id.toInt(), fileName = name,
     )
+
+    private val show = MetaInfo(provider = MetaProvider.Tmdb, id = "1", kind = MetaKind.Show, title = "Harbour Lights")
 
     private val extras = MetaExtras(seasonList = listOf(MetaSeason(1, 3, "2020-01-01"), MetaSeason(2, 3, "2021-01-01")))
 
@@ -54,7 +66,7 @@ class SeasonsSectionTest {
     }
 
     private fun ComposeUiTest.untilText(text: String) =
-        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
 
     @Test
     fun `a lone episode in two versions is there, and the rest is missing only once the chat was searched`() = runComposeUiTest {
@@ -85,12 +97,68 @@ class SeasonsSectionTest {
     }
 
     @Test
-    fun `a video that is no episode of the show lists nothing`() = runComposeUiTest {
-        val show = com.tmplayer.online.MetaInfo(
-            provider = com.tmplayer.online.MetaProvider.Tmdb, id = "1", kind = com.tmplayer.online.MetaKind.Show, title = "Harbour Lights",
-        )
+    fun `the chat is searched once however many episodes its pages bring`() = runComposeUiTest {
+        val first = video(1, "Harbour.Lights.S02E01.mkv", 54)
+        val pages = (2..3).map { video(it.toLong(), "Harbour.Lights.S02E0$it.mkv", 54) } +
+            (1..3).map { video(it + 3L, "Harbour.Lights.S01E0$it.mkv", 54) }
+        KnownMedia.note(listOf(first))
+        var reads = 0
+        WholeSeries.search = { _, _, cursors, _ ->
+            reads++
+            val from = cursors.video.toInt()
+            val found = listOf(pages[from])
+            // As the repository does with every page it reads, then a real wait for the page to hear of it.
+            KnownMedia.note(found)
+            withContext(Dispatchers.Default) { delay(200) }
+            val end = from + 1 == pages.size
+            MediaPage(found, MediaCursors(video = from + 1L, videoDone = end, documentDone = end, animationDone = end), endReached = end)
+        }
+        open(first)
+        waitUntil(timeoutMillis = 30_000) {
+            onAllNodesWithText(L.detailInChatCount(3, 3)).fetchSemanticsNodes().size == 2 &&
+                onAllNodesWithText(L.detailLookingForMore).fetchSemanticsNodes().isEmpty()
+        }
+        println("page reads: $reads for ${pages.size} pages")
+        assertEquals(pages.size, reads)
+    }
+
+    @Test
+    fun `an episode arriving above keeps the focus on the episode it was on`() = runComposeUiTest {
+        val opened = video(3, "Harbour.Lights.S02E03.mkv", 55)
+        KnownMedia.note(listOf(opened))
+        var reads = 0
+        val never = CompletableDeferred<MediaPage?>()
+        WholeSeries.search = { _, _, _, _ ->
+            reads++
+            never.await()
+        }
+        open(opened)
+        untilText(L.detailLookingForMore)
+        onNodeWithText("S02E03", substring = true).performSemanticsAction(SemanticsActions.RequestFocus)
+        onNodeWithText("S02E03", substring = true).assertIsFocused()
+
+        KnownMedia.note(listOf(video(2, "Harbour.Lights.S02E02.mkv", 55)))
+        // Listed while the one search is still out.
+        untilText(L.detailInChatCount(2, 3))
+        onNodeWithText("S02E02", substring = true).assertExists()
+        onNodeWithText("S02E03", substring = true).assertIsFocused()
+        assertEquals(1, reads)
+    }
+
+    @Test
+    fun `a season pack's page lists the show's episodes and calls none missing`() = runComposeUiTest {
+        WholeSeries.search = { _, _, _, _ -> error("nothing to search for") }
+        val pack = video(1, "Harbour.Lights.Season.2.Complete.1080p.mkv", 56)
+        setContent { TmMaterialTheme(dark = true) { SeasonsSection(pack, show, extras, onOpenItem = {}) } }
+        untilText("S02E03")
+        onAllNodesWithText(L.detailMissingBadge).assertCountEquals(0)
+        onAllNodesWithText(L.detailNotInChat).assertCountEquals(0)
+    }
+
+    @Test
+    fun `a video with no number lists the episodes and calls none missing`() = runComposeUiTest {
         setContent { TmMaterialTheme(dark = true) { SeasonsSection(video(1, "Harbour Lights.mkv", 53), show, extras, onOpenItem = {}) } }
-        waitForIdle()
+        untilText("S01E01")
         onAllNodesWithText(L.detailMissingBadge).assertCountEquals(0)
         onAllNodesWithText(L.detailNotInChat).assertCountEquals(0)
     }
