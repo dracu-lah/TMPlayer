@@ -1,5 +1,6 @@
 package com.tmplayer.data
 
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -31,9 +32,17 @@ class RenamedSearchTest {
     @Test
     fun `a search over all chats finds it by either name`() {
         rename()
+        ChatGate.set(null)
+        AddedChats.set(AddedChoice(AddedMode.All))
+        LibraryIndex.resetForTest(Accounts.stamp)
+        LibraryIndex.note(listOf(video))
         for (words in listOf("garden", "clip 0001")) {
             assertEquals(listOf(video), GlobalSearch.localVideos(listOf(video), GlobalSearch.parse(words)))
+            // And among the videos kept from earlier runs.
+            val kept = runBlocking { LibraryIndex.search(GlobalSearch.parse(words)) }
+            assertEquals(listOf(video.id), kept.map { it.id })
         }
+        LibraryIndex.resetForTest(Accounts.stamp)
     }
 
     @Test
