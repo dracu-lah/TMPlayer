@@ -54,6 +54,15 @@ object OfflineDownloads {
     @Volatile var rowsGeneration: Long = 0L
         private set
 
+    /** How often each profile's database became a new one in this process; guarded by this object. */
+    private val renewals = HashMap<String?, Int>()
+
+    /**
+     * Which of [folder]'s databases this is. Unlike [rowsGeneration] a switch does not change it,
+     * so work that outlives a switch can tell that its file id is still the same video.
+     */
+    fun databaseOf(folder: String?): Int = synchronized(this) { renewals[folder] ?: 0 }
+
     private val _databaseChanges = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 4)
 
     /** Each time the open profile's database became a new one: the download runner stops what it has. */
@@ -143,6 +152,7 @@ object OfflineDownloads {
      * The stored queue goes on restore (its marker is the old database's).
      */
     fun newDatabase() {
+        synchronized(this) { Accounts.stamp.folder.let { renewals[it] = (renewals[it] ?: 0) + 1 } }
         dropRows()
         _databaseChanges.tryEmit(Unit)
     }

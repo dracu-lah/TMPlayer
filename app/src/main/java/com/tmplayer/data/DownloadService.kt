@@ -42,6 +42,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.EmptyCoroutineContext
 
 /**
@@ -885,7 +886,7 @@ class DownloadService : Service() {
         // Being moved into Downloads by a service before this one: nothing to fetch. A cancelled
         // one is waited for, so its leftovers are gone before anything is read.
         val stamp = kotlinx.coroutines.currentCoroutineContext()[AccountOwner]?.stamp ?: Accounts.stamp
-        activeMove?.takeIf { it.fileId == request.fileId && it.stamp == stamp }?.let { move ->
+        activeMove?.takeIf { it.isOf(request.fileId, stamp) }?.let { move ->
             if (!move.cancelled) {
                 withContext(NonCancellable) { finishOrHold(request) }
                 return@coroutineScope
@@ -911,6 +912,15 @@ class DownloadService : Service() {
         if (Td.localFileAvailability(request.fileId) == LocalFileAvailability.Complete &&
             Td.mayFetchAs(request.chatId, request.messageId, request.fileId, request.sizeBytes)
         ) {
+            finishOrHold(request)
+            return@coroutineScope
+        }
+
+        // Left in Downloads by a move killed before its record: recorded by the move, never fetched
+        // again. Looked at once more with the turn, past any move between its rename and record.
+        val into = AndroidStorage.profileDownloadsDir(applicationContext, stamp.folder)
+        suspend fun orphan() = DownloadFinisher.orphan(SettingsStore(applicationContext), into, request)
+        if (orphan() != null && moveTurn.withLock { orphan() != null }) {
             finishOrHold(request)
             return@coroutineScope
         }
@@ -1228,6 +1238,9 @@ class DownloadService : Service() {
             override fun freeBytes(): Long? = DownloadTree.freeBytes(folder)
             override suspend fun put(source: java.io.File, name: String, onProgress: (Long, Long) -> Unit): String =
                 DownloadTree.putFile(context, folder, source, name, onProgress).toString()
+            override fun discard(uri: String) {
+                val _ = (LocalVideo.of(context, uri) as? LocalVideo.InTree)?.delete()
+            }
         }
     }
 
@@ -1261,6 +1274,8 @@ class DownloadService : Service() {
                 move.cancelled
             }
             if (cancelled) removeCancelled(request, move)
+            if (move.erased) removeErased(move)
+            move.ended.complete()
         }
     }
 
@@ -1285,6 +1300,22 @@ class DownloadService : Service() {
         }
     }
 
+    /**
+     * Its owner's downloads are being deleted: whatever this move put in place goes, recorded or
+     * not (a renamed file that could not go back, a copy whose source was cleared meanwhile).
+     */
+    private suspend fun removeErased(move: ActiveMove) {
+        val made = move.landed ?: return
+        withContext(NonCancellable + Dispatchers.IO) {
+            val gone = when (val video = LocalVideo.of(applicationContext, made)) {
+                is LocalVideo.InTree -> video.delete()
+                is LocalVideo.OnDisk -> !video.file.exists() || video.file.delete()
+                null -> true
+            }
+            if (!gone) Log.w(TAG, "An erased profile's download could not be deleted")
+        }
+    }
+
     /** The move itself, through [DownloadFinisher], and what the row and the shade say after. */
     private suspend fun finishNow(request: DownloadRequest, move: ActiveMove) {
         val id = request.fileId
@@ -1296,12 +1327,15 @@ class DownloadService : Service() {
         val outcome = DownloadFinisher(
             settings = settings,
             downloadsDir = { AndroidStorage.profileDownloadsDir(applicationContext, folder) },
-            tree = { pickedFolder(tree) },
             noteDownload = { item, chat, path ->
-                move.recorded = path
+                move.landed = path
                 beforeRecord(id)
+                // Its owner's downloads were deleted meanwhile: nothing is written back.
+                if (move.erased) throw java.io.IOException("The downloads this was for were deleted")
                 settings.noteDownload(item, chat, path)
+                move.recorded = path
             },
+            tree = { pickedFolder(tree) },
         ).finish(request, onProgress = { _, _ -> refresh() })
         withContext(NonCancellable) {
             // Cancelled: the row is gone and nothing is said. Another profile's rows: theirs under
@@ -1981,12 +2015,27 @@ class DownloadService : Service() {
 
     /** A video on its way into Downloads: whose it is, and what Cancel needs of it. */
     private class ActiveMove(val stamp: AccountStamp, val fileId: Int) {
+        /** The database [fileId] is an id of: after a sign out and in it names another video. */
+        private val database = OfflineDownloads.databaseOf(stamp.folder)
+
+        fun isOf(id: Int, open: AccountStamp): Boolean =
+            id == fileId && open == stamp && database == OfflineDownloads.databaseOf(stamp.folder)
+
         @Volatile var cancelled = false
 
         @Volatile var copy: Job? = null
 
         /** Where the record says the file is, once it is there. */
         @Volatile var recorded: String? = null
+
+        /** Where this move put the file, whether or not its record was written. */
+        @Volatile var landed: String? = null
+
+        /** Its owner's downloads are being deleted ([eraseMove]). */
+        @Volatile var erased = false
+
+        /** Completes once the move and its clearing up are over. */
+        val ended = Job()
     }
 
     companion object {
@@ -2059,11 +2108,29 @@ class DownloadService : Service() {
 
         /** Stops the move under way if it is [fileId] of the open profile; false when it is not. */
         private fun cancelMove(fileId: Int): Boolean = synchronized(moveLock) {
-            val move = activeMove?.takeIf { it.fileId == fileId && it.stamp == Accounts.stamp } ?: return@synchronized false
+            val move = activeMove?.takeIf { it.isOf(fileId, Accounts.stamp) } ?: return@synchronized false
             move.cancelled = true
             move.copy?.cancel()
             true
         }
+
+        /**
+         * Before the downloads of the profile on [folder] are deleted: its move under way stops,
+         * records nothing and takes its new file with it, and is waited for, at most
+         * [ERASE_WAIT_MS]. One that outlasts the wait still does all of that when it ends.
+         */
+        suspend fun eraseMove(folder: String?) {
+            val move = synchronized(moveLock) {
+                activeMove?.takeIf { it.stamp.folder == folder }?.also {
+                    it.erased = true
+                    it.cancelled = true
+                    it.copy?.cancel()
+                }
+            } ?: return
+            val _ = withTimeoutOrNull(ERASE_WAIT_MS) { move.ended.join() }
+        }
+
+        private const val ERASE_WAIT_MS = 5_000L
 
         /** For tests: runs as a move takes its turn, where a slow copy would be. */
         internal var beforeMove: suspend (fileId: Int) -> Unit = {}

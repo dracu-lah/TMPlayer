@@ -27,7 +27,7 @@ class TdSessionPolicyTest {
         "app/src/dev/java/com/tmplayer/dev/NameDumpReceiver.kt" to (1 to "the dev build's name dump, a read"),
         "app/src/main/java/com/tmplayer/App.kt" to (2 to "the storage trim after sign in, of the open profile's own cache, and the cache trim at start"),
         "app/src/main/java/com/tmplayer/MainActivity.kt" to (1 to "a press in the shell, keyed on the open profile"),
-        "app/src/main/java/com/tmplayer/data/DownloadFinisher.kt" to (2 to "a finished download's move, in the download service as its owner, checked (OwnedSessions.ensure) before each delete"),
+        "app/src/main/java/com/tmplayer/data/DownloadFinisher.kt" to (1 to "a finished download's move, in the download service as its owner, checked (OwnedSessions.ensure) before the delete"),
         "app/src/main/java/com/tmplayer/data/DownloadService.kt" to (5 to "a download's cancels and bytes on the live client: the service stops every download of a profile on a switch, and each request carries its stamp"),
         "app/src/main/java/com/tmplayer/data/FolderExport.kt" to (3 to "the removal of a saved copy, checked against its owner right before the delete"),
         "app/src/main/java/com/tmplayer/data/LegacyDownloads.kt" to (3 to "the one-time move of old downloads after sign in, for the open profile, checked before the delete"),
