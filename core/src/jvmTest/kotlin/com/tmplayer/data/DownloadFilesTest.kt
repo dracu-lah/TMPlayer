@@ -100,6 +100,36 @@ class DownloadFilesTest {
         assertFalse(src.exists())
     }
 
+    @Test fun `a full drive is said before anything is written`() {
+        val src = File(disk, "big.mkv").apply { writeText("whole") }
+        val downloads = File(disk, "in")
+        val failure = assertThrows(IOException::class.java) {
+            runBlocking {
+                DownloadFiles.moveIntoDownloads(src, downloads, "Big.mkv", rename = { _, _ -> }, freeBytes = { 2L })
+            }
+        }
+        assertTrue(failure.message!!.contains("No space left"))
+        assertEquals("whole", src.readText())
+        assertEquals(emptyList<String>(), downloads.list()?.toList())
+    }
+
+    @Test fun `only old part files of videos are swept`() {
+        val dir = File(disk, "in").apply { mkdirs() }
+        fun file(name: String, at: Long) = File(dir, name).apply { writeText("x"); setLastModified(at) }
+        val old = file("Old.mkv.part", 1_000_000)
+        val fresh = file("Fresh.mkv.part", 9_000_000)
+        val theirs = file("notes.part", 1_000_000)
+        val whole = file("Old.mkv", 1_000_000)
+        val recorded = file("Kept.mkv.part", 1_000_000)
+        assertEquals(1, DownloadFiles.sweepParts(dir, 5_000_000, setOf(recorded.absolutePath)))
+        assertFalse(old.exists())
+        assertTrue(fresh.exists() && theirs.exists() && whole.exists() && recorded.exists())
+    }
+
+    @Test fun `no download is named as a copy in progress`() {
+        assertEquals("Clip.mkv part", DownloadFiles.safeName("Clip.mkv", "Clip.mkv.part"))
+    }
+
     @Test fun `a name taken while copying is not replaced`() {
         val downloads = File(disk, "in").apply { mkdirs() }
         val part = File(downloads, "A.mkv.part").apply { writeText("new") }

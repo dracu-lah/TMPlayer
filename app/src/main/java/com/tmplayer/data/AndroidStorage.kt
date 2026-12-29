@@ -6,6 +6,8 @@ import android.os.storage.StorageManager
 import androidx.annotation.ChecksSdkIntAtLeast
 import com.tmplayer.i18n.L
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Where an Android download can live besides the app's own internal storage (HX26): any other
@@ -162,6 +164,27 @@ object AndroidStorage {
     /** [dir] as the open profile keeps it: unchanged for the adopted profile. */
     fun forProfile(dir: File): File =
         com.tmplayer.data.Accounts.active.folder?.let { com.tmplayer.data.AccountDirs.beside(dir, it) } ?: dir
+
+    /**
+     * Removes what killed copies left in the app's own downloads folders, on every volume and for
+     * every profile. A folder the viewer picked is never looked at: it is not only ours.
+     *
+     * @param startedMs when this run of the app began; anything newer may be a copy under way.
+     */
+    suspend fun sweepParts(context: Context, settings: SettingsStore, startedMs: Long) = withContext(Dispatchers.IO) {
+        if (OfflineDownloads.active.value.values.any { it.stage == OfflineDownloads.Stage.Moving }) return@withContext
+        val keep = settings.downloadPathsOfEveryProfileNow().toSet()
+        val bases = volumes(context).map { volume ->
+            volume.root?.let(::downloadsDirOf) ?: File(context.applicationContext.filesDir, AndroidPaths.DOWNLOADS)
+        }
+        var gone = 0
+        for (base in bases) {
+            val profiles = base.parentFile?.listFiles().orEmpty()
+                .filter { it.name == base.name || it.name.startsWith(base.name + "-") }
+            for (dir in profiles) gone += DownloadFiles.sweepParts(dir, startedMs, keep)
+        }
+        if (gone > 0) com.tmplayer.platform.Logger.i("Downloads", "Removed $gone unfinished cop(ies) left by an earlier run")
+    }
 
     /** Whether the chosen volume (if any) is reachable right now, for Settings' own warning line. */
     fun chosenIsReachable(): Boolean {

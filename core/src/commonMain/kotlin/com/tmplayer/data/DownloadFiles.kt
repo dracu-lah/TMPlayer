@@ -64,6 +64,8 @@ object DownloadFiles {
      *
      * @param name a name from [safeName]; it is not cleaned again here.
      * @param onProgress bytes in place so far, and the total.
+     * @param freeBytes room on the drive of [downloadsDir], asked only before a copy; null when
+     *   it is not to be checked or cannot be.
      * @return the file as it now is, in [downloadsDir].
      * @throws IOException when [src] is missing or the move fails; [src] is untouched then.
      */
@@ -74,6 +76,7 @@ object DownloadFiles {
         transfer: Transfer = Transfer.Native,
         rename: Rename = Rename.Native,
         sameStore: (File, File) -> Boolean = ::sameStore,
+        freeBytes: (File) -> Long? = { null },
         onProgress: (done: Long, total: Long) -> Unit = { _, _ -> },
     ): File = withContext(Dispatchers.IO) {
         if (!src.isFile) throw FileNotFoundException("Nothing to move at ${src.absolutePath}")
@@ -85,6 +88,10 @@ object DownloadFiles {
             onProgress(total, total)
             return@withContext it
         }
+
+        // Said before the card is half filled; the wording is the one a full drive gives.
+        val free = freeBytes(downloadsDir)
+        if (free != null && free < total) throw IOException("No space left: ${total - free} bytes short")
 
         // Claimed under [naming], so two moves at once never settle on one name.
         val (target, part) = synchronized(naming) {
@@ -310,8 +317,26 @@ object DownloadFiles {
         stem = truncateUtf8(stem, MAX_NAME_BYTES - suffix.toByteArray(Charsets.UTF_8).size)
             .trimEnd(' ', '.')
             .ifEmpty { FALLBACK_NAME }
-        return stem + suffix
+        // Never a name that reads as a copy in progress, which [sweepParts] would take.
+        val result = stem + suffix
+        return if (result.endsWith(PART_SUFFIX, ignoreCase = true)) result.dropLast(PART_SUFFIX.length) + " part" else result
     }
+
+    /**
+     * Deletes the part files a killed copy left in [dir], which must be a folder only TMPlayer
+     * writes: "name.mkv.part", last written before [olderThanMs] and not listed in [keep]. Call
+     * only while no move runs.
+     *
+     * @return how many went.
+     */
+    fun sweepParts(dir: File, olderThanMs: Long, keep: Set<String> = emptySet()): Int =
+        dir.listFiles().orEmpty().count { file ->
+            val name = file.name
+            name.endsWith(PART_SUFFIX) &&
+                extensionOf(name.removeSuffix(PART_SUFFIX))?.lowercase() in VIDEO_EXTENSIONS &&
+                file.isFile && file.lastModified() in 1 until olderThanMs &&
+                file.absolutePath !in keep && file.delete()
+        }
 
     /**
      * [name] in [dir] if nothing is there by that name, else the first free "name (2).ext",

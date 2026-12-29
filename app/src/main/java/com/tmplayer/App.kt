@@ -431,6 +431,12 @@ class App : Application() {
         backgroundScope.launch {
             val _ = runCatchingCancellable { SettingsStore(this@App).frameRateMatching.collect { com.tmplayer.player.FrameRateMatch.enabled = it } }
         }
+        // The half copies a killed move left in Downloads, which nothing else removes. The time is
+        // taken now, before this run can have started a copy of its own.
+        val startedAt = System.currentTimeMillis()
+        if (!safe) backgroundScope.launch {
+            val _ = runCatchingCancellable { com.tmplayer.data.AndroidStorage.sweepParts(this@App, SettingsStore(this@App), startedAt) }.logFailure("App", "sweepParts")
+        }
         // "Remove after watching". Here, for the life of the process, rather than on a screen or in
         // the player: a video is marked watched from the grid, from the player's own button and by
         // the player reaching the end, and all three write the one list this reads.

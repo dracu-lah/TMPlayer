@@ -120,7 +120,14 @@ class DownloadFinisher(
         val source = File(path)
         val name = DownloadFiles.safeName(request.title, request.fileName.ifBlank { source.name })
         tree()?.let { picked -> return finishIntoTree(request, fileId, source, name, picked, onProgress) }
-        val target = DownloadFiles.moveIntoDownloads(source, downloadsDir(), name, onProgress = paced(fileId, onProgress))
+        val target = DownloadFiles.moveIntoDownloads(
+            source,
+            downloadsDir(),
+            name,
+            // A card can say nothing at all, which is not the same as full.
+            freeBytes = { dir -> dir.usableSpace.takeIf { dir.totalSpace > 0 } },
+            onProgress = paced(fileId, onProgress),
+        )
 
         // Recorded at the size it landed at, which is what the file is checked against later:
         // the size a message advertises can be an estimate.
