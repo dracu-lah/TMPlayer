@@ -8,7 +8,13 @@ package android.net
 class ConnectivityManager internal constructor() {
     val isActiveNetworkMetered: Boolean get() = meteredNow()
 
+    /** iOS has no Data Saver of this kind; Low Data Mode already counts as metered. */
+    val restrictBackgroundStatus: Int get() = RESTRICT_BACKGROUND_STATUS_DISABLED
+
     companion object {
+        const val RESTRICT_BACKGROUND_STATUS_DISABLED = 1
+        const val RESTRICT_BACKGROUND_STATUS_ENABLED = 3
+
         /** Set by the network monitor; the answer to [isActiveNetworkMetered]. */
         var meteredNow: () -> Boolean = { false }
 

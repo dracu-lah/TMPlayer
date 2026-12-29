@@ -61,6 +61,9 @@ object TvChannelsPublisher {
 
 object WatchNextPublisher {
     suspend fun clearAll(context: Context) = Unit
+
+    @Suppress("UNUSED_PARAMETER")
+    suspend fun screen(context: Context, allowed: Set<Long>?) = Unit
     suspend fun fillMissingArt(context: Context) = Unit
 
     /** No "Play next" row exists to launch the app with a video. */
@@ -405,4 +408,10 @@ fun android.view.accessibility.AccessibilityManager.recommendedControlsTimeout(t
 object AndroidSizeText {
     @Suppress("UNUSED_PARAMETER")
     fun install(context: Context) = Unit
+}
+
+/** iOS compiles every app ahead of time and names no installer: "Send logs" has no such line. */
+object InstallFacts {
+    @Suppress("UNUSED_PARAMETER")
+    fun line(context: Context): String? = null
 }
