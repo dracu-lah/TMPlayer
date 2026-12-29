@@ -257,6 +257,14 @@ class TdByteWindow internal constructor(
         var downloadedTotal = 0L
         private var lastPrefix = 0L
 
+        /** Where TDLib was last asked to download from, or -1 before this session asked. */
+        @Volatile
+        var askedAt = -1L
+
+        /** [clockNs] of the last ask or the last byte, whichever is later. */
+        @Volatile
+        var quietSinceNs = clockNs()
+
         @Volatile
         var deleting = false
 
@@ -297,7 +305,10 @@ class TdByteWindow internal constructor(
             downloading = file.local.isDownloadingActive
             val grew = file.local.downloadedSize > downloadedTotal || file.local.downloadedPrefixSize > lastPrefix
             lastPrefix = file.local.downloadedPrefixSize
-            if (grew) StreamPulse.notePlayed(System.currentTimeMillis(), owner)
+            if (grew) {
+                StreamPulse.notePlayed(System.currentTimeMillis(), owner)
+                quietSinceNs = clockNs()
+            }
             downloadedTotal = file.local.downloadedSize
             synchronized(this) {
                 if (usablePath != localPath) {
@@ -832,6 +843,25 @@ class TdByteWindow internal constructor(
         return offset < known.start || offset > known.end + DownloadWindow.FORWARD_SLACK_BYTES
     }
 
+    /**
+     * Whether the running download should be dropped before a move to [offset]. TDLib keeps a
+     * request Telegram told to wait until that time is over, even once a later ask moved past it,
+     * and it fills the 2 MB budget till then, so the new place gets nothing. Only a cancel hands the
+     * budget back. The waiting itself is Telegram's limit and stays: these parts are for a place
+     * the viewer left, and each part is asked for again only when it is wanted.
+     */
+    private fun holdsForNothing(s: FileSession, offset: Long): Boolean {
+        if (!s.downloading || OfflineDownloads.isDownloading(s.fileId)) return false
+        // The same place asked again, as a wait loop does before TDLib's window catches up.
+        if (s.askedAt >= 0 && kotlin.math.abs(offset - s.askedAt) <= DownloadWindow.FORWARD_SLACK_BYTES) return false
+        return s.calls.speedLimited || clockNs() - s.quietSinceNs >= QUIET_BEFORE_CANCEL_MS * 1_000_000
+    }
+
+    private fun noteAsked(s: FileSession, offset: Long) {
+        s.askedAt = offset
+        s.quietSinceNs = clockNs()
+    }
+
     private suspend fun requestDownloadOnSession(s: FileSession, offset: Long, roll: Boolean = false, jump: Boolean = false) {
         if (!OwnedSessions.mayAct(s.owner)) return
         val disk = if (LowStorageStreams.isRolling(s.fileId)) diskNow(s, offset) else LowStorageWindow.Disk()
@@ -839,7 +869,7 @@ class TdByteWindow internal constructor(
         if (bounded?.deleteFirst == true) deleteForLowStorage(s, offset)
         val saving = if (bounded == null) SaveDataStreams.plan(s.fileId, offset, s.size) else null
         StreamWarmup.claim(s.fileId)
-        val left = jump && bounded?.deleteFirst != true && stuckAtStart(s, offset)
+        val left = jump && bounded?.deleteFirst != true && (stuckAtStart(s, offset) || holdsForNothing(s, offset))
         if (left) {
             playhead?.let { it.cancels++ }
             s.calls.cancelDownloadFile(s.fileId, onlyIfPending = false)
@@ -854,6 +884,7 @@ class TdByteWindow internal constructor(
         )
         val error = result.errorMessage
         if (error != null) throw IOException(Failures.humanise(error))
+        noteAsked(s, offset)
         if (offset == 0L) playhead?.fromStart = true else if (left) playhead?.fromStart = false
         // Read back at once after a cancel, or the old window would have it dropped again.
         if (bounded?.deleteFirst == true || left) s.calls.getFile(s.fileId).valueOrNull?.let(s::absorb)
@@ -1074,6 +1105,11 @@ class TdByteWindow internal constructor(
             throw IOException("File $fileId is closed")
         }
         StreamWarmup.claim(fileId)
+        val left = holdsForNothing(s, start)
+        if (left) {
+            ph.cancels++
+            calls.cancelDownloadFile(fileId, onlyIfPending = false)
+        }
         suspend fun ask(limitBytes: Long) {
             val result = calls.downloadFile(
                 fileId = fileId,
@@ -1083,8 +1119,11 @@ class TdByteWindow internal constructor(
                 synchronous = false,
             )
             result.errorMessage?.let { throw IOException(Failures.humanise(it)) }
+            noteAsked(s, start)
         }
         ask(end - start)
+        // Read back at once after a cancel, as after any: the old window is gone.
+        if (left) calls.getFile(fileId).valueOrNull?.let(s::absorb)
         val askedNs = System.nanoTime()
         val wait = ProbeWait(System.nanoTime())
         val ready = DownloadWindow.probeReady(start, end, target, PROBE_READY_BYTES)
@@ -1276,6 +1315,9 @@ class TdByteWindow internal constructor(
         /** Right-sized probe span and alignment (64 KiB boundary, 512 KiB span). */
         private const val PROBE_BYTES = 512L * 1024
         private const val PROBE_ALIGN_BYTES = 64L * 1024
+
+        /** A download that brought nothing this long is dropped, not only re-aimed, at a seek. */
+        private const val QUIET_BEFORE_CANCEL_MS = 500L
 
         private const val PROMOTE_MARGIN_BYTES = 128L * 1024
         private const val PROBE_READY_BYTES = 64L * 1024
