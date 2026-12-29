@@ -7,11 +7,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
@@ -90,6 +93,18 @@ class SelectFromMenuTest {
         settle()
     }
 
+    /**
+     * The selection bar floats over the list's foot, and a row under it takes no touch: the bar's button
+     * does. Scrolls to the end, where the list's own room for the bar holds the last episode above it.
+     */
+    private fun clearOfBar(text: String) {
+        rule.onNode(hasScrollToIndexAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 10_000f) }
+        settle()
+        val row = rule.onAllNodes(hasText(text, substring = true))[0].fetchSemanticsNode().boundsInRoot
+        val bar = count(1).fetchSemanticsNodes().single().boundsInRoot
+        assertTrue("$text is above the bar: $row, $bar", row.center.y < bar.top - row.height / 2)
+    }
+
     private fun count(n: Int) = rule.onAllNodes(hasText(L.messages.gridSelectedCount(n)))
 
     private fun download() = rule.onAllNodesWithContentDescription(L.gridDownloadSelected)
@@ -124,6 +139,7 @@ class SelectFromMenuTest {
         tap(L.gridSelectVideos)
         count(1).assertCountEquals(1)
         download().assertCountEquals(1)
+        clearOfBar("S1 E2")
         tap("S1 E2")
         count(2).assertCountEquals(1)
         tap("S1 E2")
