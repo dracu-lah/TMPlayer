@@ -8,6 +8,8 @@ import dev.g000sha256.tdl.dto.LocalFile
 import dev.g000sha256.tdl.dto.RemoteFile
 import dev.g000sha256.tdl.dto.UpdateFile
 import com.tmplayer.data.StreamPulse
+import com.tmplayer.platform.LogSink
+import com.tmplayer.platform.Logger
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.update
@@ -958,6 +960,34 @@ class TdByteWindowTest {
         } finally {
             window.close()
             LowStorageStreams.revoke(78)
+        }
+    }
+
+    @Test
+    fun `a jump given up with no bytes is logged once`() = runBlocking {
+        val lines = CopyOnWriteArrayList<String>()
+        val before = Logger.sink
+        Logger.sink = object : LogSink {
+            override fun i(tag: String, message: String) {
+                lines.add(message)
+            }
+
+            override fun w(tag: String, message: String, error: Throwable?) = Unit
+        }
+        try {
+            val window = TdByteWindow(DeadLineCalls(fileSize = 200 * MB), Any())
+            window.watch(36)
+            window.lookUp()
+            window.requestUnlessOnDisk(20 * MB)
+            window.requestUnlessOnDisk(100 * MB)
+            window.requestUnlessOnDisk(100 * MB)
+            val given = lines.filter { "given up" in it }
+            assertEquals(given.toString(), 1, given.size)
+            assertTrue(given[0], given[0].startsWith("File 36: no bytes at ${20 * MB} after "))
+            assertTrue(given[0], given[0].endsWith("1 asks, 1 cancels"))
+            window.close()
+        } finally {
+            Logger.sink = before
         }
     }
 

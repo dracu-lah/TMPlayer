@@ -1147,6 +1147,14 @@ class TdByteWindow internal constructor(
         val _ = ph.claimProbePutBack()
         // A wait loop marks the same place again until TDLib's window catches up: one move.
         if (ph.mainAt != target) {
+            // The move this one replaces never got a byte, and no other line says it failed.
+            if (ph.movedNs != 0L && ph.mainAt >= 0) {
+                Logger.i(
+                    TAG,
+                    "File $fileId: no bytes at ${ph.mainAt} after ${(System.nanoTime() - ph.movedNs) / 1_000_000} ms, " +
+                        "given up for another place; ${ph.asks} asks, ${ph.cancels} cancels",
+                )
+            }
             ph.movedNs = System.nanoTime()
             ph.asks = 0
             ph.cancels = 0
