@@ -92,6 +92,8 @@ export const names = B.namesOf(activeId, testMode)
 export const namesFor = (id: string) => B.namesOf(id, testMode)
 /** Work this page does in its profile with no screen: a sign out of it, or a step of Remove all. */
 export const pendingWork: B.Pending | null = plan.pending
+/** A first visit, or signed out: nothing to wait for before the sign in page. */
+export const nobodyYet = !plan.pending && B.nobodySignedIn(first)
 const [book, setBookSignal] = createSignal(first)
 export { book }
 export const profiles = () => book().profiles

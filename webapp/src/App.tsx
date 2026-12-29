@@ -8,7 +8,7 @@ import { A, Route, Router, useLocation, useNavigate } from '@solidjs/router'
 import { api, errorText, onUpgrades, sessionHere, useHere } from './tg/rpc'
 import { linkLine, online, unreachable, watchReach } from './net'
 import { back, entryState, me, sessionEndedElsewhere, setMe } from './session'
-import { closeTopLayer, locked, picker, shieldPage } from './accounts'
+import { closeTopLayer, locked, nobodyYet, picker, shieldPage } from './accounts'
 import { holdClose, openModal } from './ui/confirmCore'
 import { afterSessionRead, attachSignedIn, cleanStaleProfiles, pinResetting, sessionUnreadable, showCarriedNotice } from './accountFlows'
 import { loadSubmaker } from './submakerBase'
@@ -137,13 +137,16 @@ function Shell(props: ParentProps) {
         // A line a reload carried over (a profile signed out, the same account twice), and profiles a closed tab left half added.
         showCarriedNotice()
         void cleanStaleProfiles()
+        // No account on this browser: the sign in page now, its QR and country once the worker answers.
+        if (nobodyYet) setMe(null)
         try {
             // At launch with profiles to choose from, the session is read once one is chosen (rpc.openSession).
             const [user] = await Promise.all([api.me(), loadSettings(), loadSubmaker()])
             step('session')
             const next = await afterSessionRead(user)
             if (next === 'leaving') return
-            if (next === 'signedOut') return void setMe(null)
+            // Shown already above, and a sign in since then stays.
+            if (next === 'signedOut') return void (nobodyYet || setMe(null))
             setMe(user)
             // The saved session is used at once; Telegram's answer follows, and says when it was ended elsewhere.
             if (user)
