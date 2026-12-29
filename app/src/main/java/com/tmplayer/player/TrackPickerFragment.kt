@@ -411,23 +411,19 @@ class TrackPickerFragment : Fragment() {
         return Line("submaker", L.submakerSearch, L.submakerSearchDetail, icon = TmIcons.Search, service = com.tmplayer.ui.components.Service.SubMaker, group = Group.Online, onClick = onSubmaker)
     }
 
-    /**
-     * A subtitle file from the device, on a television (the phone has the More menu's line and the
-     * system picker): "Browse files", always, and "Load a file" beside it where the system picker
-     * exists. Nothing where the host has no browser (a phone, the promo fixture).
-     */
+    /** A subtitle file from the device: the lines [subtitleFileKeys] names. */
     private fun fileLines(onFiles: () -> Unit): List<Line> {
-        if (trackType != C.TRACK_TYPE_TEXT || host?.subtitleBrowse == null) return emptyList()
         val picker = host?.pickSubtitleFile
-        return listOfNotNull(
-            Line("files", L.tracksBrowseFiles, L.tracksBrowseFilesDetail, icon = TmIcons.FolderOpen, group = Group.Online, onClick = onFiles),
-            picker?.let { pick ->
-                Line("file", L.playerLoadSubtitleFile, icon = TmIcons.Folder, group = Group.Online) {
+        return subtitleFileKeys(trackType == C.TRACK_TYPE_TEXT, host?.subtitleBrowse != null, picker != null).map { key ->
+            if (key == SUBTITLE_BROWSE) {
+                Line(key, L.tracksBrowseFiles, L.tracksBrowseFilesDetail, icon = TmIcons.FolderOpen, group = Group.Online, onClick = onFiles)
+            } else {
+                Line(key, L.playerLoadSubtitleFile, icon = TmIcons.Folder, group = Group.Online) {
                     close()
-                    pick()
+                    picker?.invoke()
                 }
-            },
-        )
+            }
+        }
     }
 
     /** The offset now in force, under each timing line, so a press shows where it got to. */
@@ -1547,3 +1543,14 @@ private const val HOLD_REPEAT_MS = 250L
 
 /** The "More languages" filter box's tag, for the tests. */
 internal const val LANGUAGE_FILTER_TAG = "language-filter"
+
+internal const val SUBTITLE_BROWSE = "files"
+internal const val SUBTITLE_PICK = "file"
+
+/**
+ * The lines the Subtitles panel offers for a file from the device: "Browse files" where the host has
+ * a browser (a television), and "Load a subtitle file" where the system picker exists, which is all
+ * a phone has.
+ */
+internal fun subtitleFileKeys(subtitles: Boolean, browser: Boolean, picker: Boolean): List<String> =
+    if (!subtitles) emptyList() else listOfNotNull(SUBTITLE_BROWSE.takeIf { browser }, SUBTITLE_PICK.takeIf { picker })
