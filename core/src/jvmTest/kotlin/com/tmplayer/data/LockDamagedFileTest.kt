@@ -42,7 +42,7 @@ class LockDamagedFileTest {
             store.edit { it[stringPreferencesKey("probe")] = "old" }
             SettingsStore(store).set()
             SettingsStore(store).appLock.first()
-            before.listFiles().orEmpty().filter { it.isFile }.forEach { it.copyTo(now.resolve(it.name)) }
+            before.listFiles().orEmpty().filter { it.isFile && it.extension != "tmp" }.forEach { it.copyTo(now.resolve(it.name)) }
         }
         return now.resolve(SettingsStore.FILE_NAME).apply { writeBytes(bytes) }
     }

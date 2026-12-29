@@ -48,7 +48,7 @@ class LockFailedFirstReadTest {
         SettingsStore(store).set()
         SettingsStore(store).appLock.first()
         val now = Files.createTempDirectory("tm-lock-now").toFile()
-        before.listFiles().orEmpty().filter { it.isFile }.forEach { it.copyTo(now.resolve(it.name)) }
+        before.listFiles().orEmpty().filter { it.isFile && it.extension != "tmp" }.forEach { it.copyTo(now.resolve(it.name)) }
         return now.resolve(SettingsStore.FILE_NAME)
     }
 
