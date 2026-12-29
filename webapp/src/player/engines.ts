@@ -672,10 +672,10 @@ export abstract class FeedEngine implements Engine {
         this.restart(t)
     }
 
-    private isBuffered(t: number): boolean {
+    private isBuffered(t: number, margin = 0.3): boolean {
         const b = this.sb?.buffered
         if (!b) return false
-        for (let i = 0; i < b.length; i++) if (t >= b.start(i) - 0.1 && t < b.end(i) - 0.3) return true
+        for (let i = 0; i < b.length; i++) if (t >= b.start(i) - 0.1 && t < b.end(i) - margin) return true
         return false
     }
 
@@ -733,7 +733,8 @@ export abstract class FeedEngine implements Engine {
     /**
      * A playhead that wants to move, has no data and has some further on will wait for good: the feed
      * only ever writes onwards (a browser that dropped part of the buffer, or a run that was emptied
-     * under it). The feed starts again from the playhead; if that brings nothing there either, the
+     * under it). A browser stops a few tenths short of an edge, so data ending within a second of the
+     * playhead counts as none. The feed starts again from the playhead; if that brings nothing there either, the
      * file has a gap, and the playhead steps over it.
      */
     private checkPlayhead() {
@@ -742,7 +743,7 @@ export abstract class FeedEngine implements Engine {
         if (this.recoveredAt !== null && Math.abs(t - this.recoveredAt) > 1) this.recoveredAt = null
         const b = !this.destroyed && !this.clearing && this.ms.readyState !== 'closed' ? this.sb?.buffered : undefined
         let next = -1
-        if (b && v.readyState < 3 && (!v.paused || v.seeking) && !this.isBuffered(t))
+        if (b && v.readyState < 3 && (!v.paused || v.seeking) && !this.isBuffered(t, 1))
             for (let i = b.length - 1; i >= 0; i--) if (b.start(i) > t) next = i
         if (!b || next < 0) {
             this.lostSince = 0
@@ -827,7 +828,7 @@ export abstract class FeedEngine implements Engine {
             const sb = await this.sourceBuffer(output(), offset(), codec, mime)
             await this.roomAhead(gen)
             if (gen !== this.gen) return false
-            await this.append(sb, data)
+            if (!(await this.append(sb, data, gen))) return false
             this.retries = 0
             this.appendedAt = performance.now()
             if (this.t0) {
@@ -950,15 +951,18 @@ export abstract class FeedEngine implements Engine {
     /** How many seconds ahead of the playhead are read: 30 on a phone, 60 elsewhere, less where the Source Buffer is small (a TV's, for 4K). */
     private aheadLimit = phone ? 30 : 60
 
-    private async append(sb: SourceBuffer, data: Uint8Array) {
+    /** False when run `gen` was superseded while it waited for room: its data has no place after a seek. */
+    private async append(sb: SourceBuffer, data: Uint8Array, gen: number) {
         for (let attempt = 0; ; attempt++) {
             try {
                 await this.idle(sb)
+                if (gen !== this.gen) return false
                 sb.appendBuffer(data as BufferSource)
                 await this.idle(sb)
-                return
+                return true
             } catch (e) {
                 if ((e as DOMException)?.name !== 'QuotaExceededError') throw e
+                if (gen !== this.gen) return false
                 const t = this.video.currentTime
                 let ahead = 0
                 for (let i = 0; i < sb.buffered.length; i++) if (t >= sb.buffered.start(i) - 1 && t <= sb.buffered.end(i)) ahead = sb.buffered.end(i) - t

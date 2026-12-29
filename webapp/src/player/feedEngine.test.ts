@@ -15,7 +15,10 @@ class FakeSourceBuffer extends EventTarget {
         const r = this.ranges
         return { length: r.length, start: (i: number) => r[i][0], end: (i: number) => r[i][1] }
     }
+    /** Out of room, as a browser's quota is after some minutes. */
+    full = false
     appendBuffer(data: Uint8Array) {
+        if (this.full) throw new DOMException('full', 'QuotaExceededError')
         const at = this.timestampOffset + data[0] + data[1] * 256
         const all = [...this.ranges, [at, at + 1] as Range].sort((a, b) => a[0] - b[0])
         this.ranges = []
@@ -220,5 +223,24 @@ test('a playhead that stands still with data in hand is filled again, twice at m
     assert.equal(f.runs.length, 3)
     f.video.jammed = false
     assert.ok(await reaches(f.video, f.video.at + 2, 4000), 'the video never plays on')
+    f.end()
+})
+
+test('a run waiting for room when a seek comes puts nothing in afterwards', async () => {
+    const f = feed(5)
+    assert.ok(await reaches(f.video, 0.3, 3000))
+    f.video.paused = true
+    source.sb!.drop(29, 600)
+    source.sb!.full = true
+    f.video.paused = false
+    await sleep(300)
+    f.video.currentTime = 200
+    await sleep(2100)
+    source.sb!.full = false
+    await sleep(2500)
+    assert.deepEqual(
+        source.sb!.ranges.filter(([start]) => start < 199),
+        [],
+    )
     f.end()
 })
