@@ -22,13 +22,13 @@ follow its `object.sha` to the commit).
 
 | Workflow file | Runs when | What it does | Publishes or deploys | Run by hand |
 | --- | --- | --- | --- | --- |
-| `android-check.yml` | pull request touching the build, manual, nightly | Unit tests of core, ui, app; debug APKs | Nothing (14 day artifacts) | `gh workflow run android-check.yml` |
+| `android-check.yml` | pull request touching the build, manual, nightly | Unit tests of core, ui, app; debug APKs; the app shrunk by R8 as a release is (`:app:minifyPreviewWithR8`, no keys) | Nothing (14 day artifacts) | `gh workflow run android-check.yml` |
 | `desktop-check.yml` | pull request touching the build, manual, nightly | Packages the desktop app on Linux and Windows, self-tests it and plays the playback matrix (`testmedia/`) in the real player (macOS: packaging and self-test only, manual and nightly) | Nothing (14 day artifacts) | `gh workflow run desktop-check.yml` |
 | `webapp.yml` | pull request touching `webapp/**` or `core/**`, manual | Build, then e2e in chromium, webkit (the Safari behaviour specs only), webkit-iphone; with `nightly=true` also the Nightly set (see below) | **Cloudflare Pages, only on a manual run with `deploy` = preview or production** | `gh workflow run webapp.yml -f deploy=none` (add `-f nightly=true` for the nightly set) |
 | `apple-ci.yml` | pull request touching iOS paths, manual, nightly | Kotlin compile for iOS (Linux); Xcode build and Swift tests only when the variable `APPLE_MAC_CI` is `true` | Nothing | `gh workflow run apple-ci.yml` |
 | `release.yml` | **a tag `v*`** | Builds Android, desktop (3 OS), TV; then the publish job | **GitHub release, update feed and changelog commit to main, AUR, IndexNow, Telegram post, winget** | Push a tag (user only, see docs/RELEASING.md) |
 | `apple-release.yml` | **a tag `apple-v*`**, manual (dry run by default) | Builds the IPA | **GitHub release, AltStore `source.json` (push or PR), Telegram post** | `gh workflow run apple-release.yml` (dry run) |
-| `style.yml` | push to main, pull request, manual | No em or en dashes; site checks. Seconds | Nothing | `gh workflow run style.yml` |
+| `style.yml` | push to main, pull request, manual | No em or en dashes; no class name shared by two modules (`scripts/check-class-names.py`); site checks. Seconds | Nothing | `gh workflow run style.yml` |
 | `download-mirror.yml` | pull request touching `workers/download-mirror/**` (dry run), manual | Validates the Worker; manual run deploys it | **Cloudflare Worker, manual only** | `gh workflow run download-mirror.yml` |
 | `announce.yml` | manual | Posts a message to the Telegram channel | **Telegram** | `gh workflow run announce.yml -f text=...` |
 | `test-build.yml` | manual | macOS DMG with secrets (release environment gate) | Artifact only | `gh workflow run test-build.yml -f version=...` |

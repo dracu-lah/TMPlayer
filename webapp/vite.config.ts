@@ -131,6 +131,24 @@ function tooOldStrings(): Plugin {
     }
 }
 
+/** The Telegram worker's hashed address into index.html, which asks for it before the app's script runs. */
+function earlyWorker(): Plugin {
+    let base = '/'
+    return {
+        name: 'tmplayer-early-worker',
+        apply: 'build',
+        configResolved: (config) => void (base = config.base),
+        transformIndexHtml: {
+            order: 'post',
+            handler(html, ctx) {
+                const file = Object.keys(ctx.bundle ?? {}).find((f) => /^assets\/worker-[\w-]+\.js$/.test(f))
+                if (!file || !html.includes('%TG_WORKER%')) this.error('no Telegram worker to ask for early, or index.html has no place for its address')
+                return html.replace('%TG_WORKER%', base + file)
+            },
+        },
+    }
+}
+
 /**
  * `import { A, B as C } from '@hugeicons/core-free-icons'` becomes one import per icon from the
  * package's own subpaths. The package's index re-exports all 6,000 icons: the dev server turned it
@@ -403,7 +421,7 @@ export default defineConfig(({ mode }) => {
     tvBuild = tv
     return {
         base: tv ? TV_BASE : '/',
-        plugins: [hugeiconsPerIcon(), solid(), pageStrings(), pageCatalogs(), tooOldStrings(), needsApiId(), tmdbProxy(), ...licences.page, tv ? tvLegacy() : offlineShell()],
+        plugins: [hugeiconsPerIcon(), solid(), pageStrings(), pageCatalogs(), tooOldStrings(), earlyWorker(), needsApiId(), tmdbProxy(), ...licences.page, tv ? tvLegacy() : offlineShell()],
         define: {
             __TG_API_ID__: JSON.stringify(Number(secret('TG_API_ID')) || 0),
             __TG_API_HASH__: JSON.stringify(secret('TG_API_HASH')),

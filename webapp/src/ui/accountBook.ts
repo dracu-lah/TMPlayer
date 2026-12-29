@@ -283,6 +283,11 @@ export function backTarget(book: Book, from: string | null): string | null {
     return p && !p.pin ? p.id : null
 }
 
+/** No account was ever signed in on this browser, so the start can show the sign in page before the Telegram worker answers. */
+export function nobodySignedIn(book: Book): boolean {
+    return book.profiles.length === 1 && book.profiles[0].userId === null
+}
+
 /** The profile Add account remembers to go back to: the open one, only when this tab had chosen it and (with a PIN) unlocked it. */
 export function addingFromFor(book: Book, activeId: string, chosen: boolean, unlocked: string | null): string | null {
     return chosen && mayOpen(book, activeId, unlocked) ? activeId : null

@@ -11,6 +11,14 @@ test('signed out: sign in, with the unofficial line and the legal link', async (
     await expect(page.locator('a[href="https://tmplayer.org/legal"]')).toBeVisible()
 })
 
+test('a first visit reads the sign in page while the Telegram worker is still on its way', async ({ page }) => {
+    // Never answered: the words must not wait for it.
+    await page.route(/\/tg\/worker/, () => {})
+    await page.goto('/')
+    await expect(page).toHaveURL(/\/signin/)
+    await expect(page.getByText('TMPlayer is an unofficial app that uses the Telegram API. It is not made by Telegram.')).toBeVisible()
+})
+
 test('a session ended on another device goes back to sign in', async ({ page, context }) => {
     await fakeCase(context, 'revoked')
     await page.goto('/')

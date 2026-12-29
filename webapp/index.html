@@ -71,6 +71,10 @@
     function old(){var d=document.documentElement;if(d.dataset.old)return;d.dataset.old='1';var show=function(){document.getElementById('app').innerHTML='<div id="old"><h1>%TOO_OLD_TITLE%</h1><p>%TOO_OLD_BODY%</p><p><a href="https://tmplayer.org/#download">%APP_GET%</a></p></div>'};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',show);else show()}
     if(!ok)return old();window.tmBootError=function(e){if(e.filename&&e.filename.indexOf(location.origin+'/')===0&&e.filename.indexOf('/assets/')>0&&document.getElementById('boot'))old()};addEventListener('error',window.tmBootError)})()
   </script>
+  <!-- The Telegram worker is the biggest file of the start and the app's script asks for it only once it runs, so it is asked for
+       here, and the worker then takes it from the browser's cache. The build writes its address (vite.config.ts, earlyWorker).
+       Read to the end: an unread answer stops downloading. The script itself never changes, so its CSP hash (public/_headers) holds. -->
+  <script data-worker="%TG_WORKER%">(function(){var u=document.currentScript.getAttribute('data-worker');if(u.charAt(0)==='/'&&window.fetch&&!document.documentElement.dataset.old)fetch(u).then(function(r){return r.arrayBuffer()}).catch(function(){})})()</script>
 </head>
 <body>
   <div id="app"></div>
