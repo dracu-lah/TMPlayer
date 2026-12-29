@@ -114,6 +114,15 @@ class WholeSeriesTest {
     }
 
     @Test
+    fun `a show kept from another of its episodes does not hide the one opened now`() = runBlocking {
+        WholeSeries.floor = 0
+        val (first, second) = (1..2).map { SeriesShelf.seriesOfOne(file("Harbour.Lights.S02E0$it.mkv", 41L)) ?: error("no show") }
+        assertTrue(WholeSeries.read(first, fetcher(emptyList())).complete)
+        assertEquals(listOf(2), WholeSeries.starting(second).series.episodes.map { it.episode })
+        assertEquals(listOf(2), WholeSeries.read(second, fetcher(emptyList())).series.episodes.map { it.episode })
+    }
+
+    @Test
     fun `a search that could not run says so, and one still running does not`() = runBlocking {
         WholeSeries.floor = 0
         // A chat of its own: what is read whole is kept for the run, and the other tests share chat 7.
