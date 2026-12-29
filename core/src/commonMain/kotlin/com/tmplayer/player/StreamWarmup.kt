@@ -631,127 +631,199 @@ object StreamWarmup {
         }
         try {
             when (mode) {
-                Mode.TailOnly -> {
-                    val tailLen = minOf(ARCHIVE_TAIL_BYTES, size)
-                    val tailStart = size - tailLen
-                    if (!fetch(calls, owner, fileId, tailStart, tailLen, heard)) return
-                    readAt(calls, fileId, tailStart, tailLen)?.let { HotSliceCache.put(owner, fileId, tailStart, it) }
-                    Logger.i(TAG, "Warmed archive tail of file $fileId: ${tailLen / 1024} KB at $tailStart in ${System.currentTimeMillis() - started} ms")
-                    return
-                }
-                Mode.HeadOnly -> {
-                    val head = minOf(HEAD_BYTES, size)
-                    if (!fetch(calls, owner, fileId, 0, head, heard)) return
-                    val headBytes = readAt(calls, fileId, 0, head) ?: return
-                    HotSliceCache.put(owner, fileId, 0, headBytes)
-                    Logger.i(TAG, "Warmed piece 0 head of file $fileId: ${head / 1024} KB in ${System.currentTimeMillis() - started} ms")
-                    if (light) return
-                    keepGoing(calls, owner, fileId, head, size, durationMs)
-                    return
-                }
-                Mode.ArchiveHeadAndTail -> {
-                    val head = minOf(HEAD_BYTES, size)
-                    if (!fetch(calls, owner, fileId, 0, head, heard)) return
-                    val headBytes = readAt(calls, fileId, 0, head) ?: return
-                    HotSliceCache.put(owner, fileId, 0, headBytes)
-                    val tailStart = maxOf(head, size - ARCHIVE_TAIL_BYTES)
-                    if (tailStart < size) {
-                        val tailLen = size - tailStart
-                        if (fetch(calls, owner, fileId, tailStart, tailLen, heard)) {
-                            readAt(calls, fileId, tailStart, tailLen)?.let {
-                                HotSliceCache.put(owner, fileId, tailStart, it)
-                            }
-                        }
-                    }
-                    Logger.i(TAG, "Warmed archive file $fileId: head ${head / 1024} KB + tail in ${System.currentTimeMillis() - started} ms")
-                    if (light) return
-                    keepGoing(calls, owner, fileId, head, size, durationMs)
-                    return
-                }
-                Mode.Video -> Unit
+                Mode.TailOnly -> warmTail(calls, owner, fileId, size, started, heard)
+                Mode.HeadOnly -> warmPieceHead(calls, owner, fileId, size, durationMs, light, started, heard)
+                Mode.ArchiveHeadAndTail -> warmArchive(calls, owner, fileId, size, durationMs, light, started, heard)
+                Mode.Video -> warmVideo(calls, owner, fileId, file.remote.uniqueId, size, durationMs, startAt, canBeSaved, light, started, heard)
             }
-
-            val rawUniqueId = file.remote.uniqueId.takeIf(HomeThumbs::validKey)
-            val allowPersist = mayPersistIndex(owner, fileId, canBeSaved)
-            if (!allowPersist && isProtected(owner, fileId) && rawUniqueId != null) {
-                StreamIndex.forgetCached(rawUniqueId, owner)
-            }
-            val uniqueId = rawUniqueId.takeIf { allowPersist }
-            var persisted = StreamIndex.loadCached(uniqueId, size, owner)
-            persisted?.indexRange?.let { LowStorageStreams.knowIndex(fileId, it.start, size) }
-
-            val head = minOf(HEAD_BYTES, size)
-            if (!fetch(calls, owner, fileId, 0, head, heard)) return
-            val headBytes = readAt(calls, fileId, 0, head) ?: return
-            HotSliceCache.put(owner, fileId, 0, headBytes)
-
-            val located = persisted?.indexRange ?: StreamIndex.locate(headBytes, size)
-            located?.let { LowStorageStreams.knowIndex(fileId, it.start, size) }
-            var indexBytes: ByteArray? = null
-            var finalIndex: StreamIndex.Range? = located
-            if (located != null && fetch(calls, owner, fileId, located.start, located.length, heard)) {
-                val initialIndex = readAt(calls, fileId, located.start, located.length)
-                indexBytes = initialIndex
-                val exactLen = initialIndex?.let(StreamIndex::exactIndexLength)
-                if (initialIndex != null && exactLen != null && exactLen > initialIndex.size && exactLen <= StreamIndex.MAX_CUES_BYTES) {
-                    val fullEnd = minOf(size, located.start + exactLen)
-                    val extraStart = located.start + initialIndex.size
-                    val extraLen = fullEnd - extraStart
-                    if (extraLen > 0 && fetch(calls, owner, fileId, extraStart, extraLen, heard)) {
-                        indexBytes = readAt(calls, fileId, located.start, fullEnd - located.start) ?: initialIndex
-                        finalIndex = StreamIndex.Range(located.start, fullEnd)
-                    }
-                } else if (initialIndex != null && exactLen != null && exactLen > 0) {
-                    val exactEnd = minOf(size, located.start + exactLen)
-                    if (exactEnd < located.end) {
-                        finalIndex = StreamIndex.Range(located.start, exactEnd)
-                        if (initialIndex.size > (exactEnd - located.start)) {
-                            indexBytes = initialIndex.copyOf((exactEnd - located.start).toInt())
-                        }
-                    }
-                }
-                indexBytes?.let { HotSliceCache.put(owner, fileId, located.start, it) }
-            }
-
-            if (persisted == null && uniqueId != null) {
-                StreamIndex.extractEntry(headBytes, indexBytes, finalIndex, size)?.let { built ->
-                    persisted = built
-                    StreamIndex.saveCached(uniqueId, built, owner)
-                }
-            }
-
-            Logger.i(
-                TAG,
-                "Warmed file $fileId: head ${head / 1024} KB" +
-                    (finalIndex?.let { ", index ${it.length / 1024} KB at ${it.start}" } ?: "") +
-                    " in ${System.currentTimeMillis() - started} ms",
-            )
-            if (light) return
-            val resume = startAt?.let {
-                resumeFrom(
-                    calls = calls,
-                    owner = owner,
-                    fileId = fileId,
-                    head = headBytes,
-                    index = finalIndex?.takeIf { indexBytes != null },
-                    indexBytes = indexBytes,
-                    persisted = persisted,
-                    uniqueId = uniqueId,
-                    size = size,
-                    durationMs = durationMs,
-                    startAt = it,
-                    heard = heard,
-                )
-            }
-            keepGoing(calls, owner, fileId, resume ?: head, size, durationMs)
         } finally {
             listener.cancel()
-            withContext(NonCancellable) {
-                lock.withLock {
-                    synchronized(this@StreamWarmup) { ahead.remove(fileId) }
-                    if (OwnedSessions.mayAct(owner) && !isClaimed(fileId) && !OfflineDownloads.isDownloading(fileId)) {
-                        val _ = runCatching { calls.cancelDownloadFile(fileId, onlyIfPending = false) }.logFailure("StreamWarmup", "cancelDownloadFile")
+            letGo(calls, owner, fileId)
+        }
+    }
+
+    /** [Mode.TailOnly]: the last [ARCHIVE_TAIL_BYTES]. */
+    private suspend fun warmTail(
+        calls: TdFileCalls,
+        owner: AccountStamp,
+        fileId: Int,
+        size: Long,
+        started: Long,
+        heard: Channel<Unit>,
+    ) {
+        val tailLen = minOf(ARCHIVE_TAIL_BYTES, size)
+        val tailStart = size - tailLen
+        if (!fetch(calls, owner, fileId, tailStart, tailLen, heard)) return
+        readAt(calls, fileId, tailStart, tailLen)?.let { HotSliceCache.put(owner, fileId, tailStart, it) }
+        Logger.i(TAG, "Warmed archive tail of file $fileId: ${tailLen / 1024} KB at $tailStart in ${System.currentTimeMillis() - started} ms")
+    }
+
+    /** [Mode.HeadOnly]: the head of piece 0, then a stretch ahead. */
+    private suspend fun warmPieceHead(
+        calls: TdFileCalls,
+        owner: AccountStamp,
+        fileId: Int,
+        size: Long,
+        durationMs: Long,
+        light: Boolean,
+        started: Long,
+        heard: Channel<Unit>,
+    ) {
+        val head = minOf(HEAD_BYTES, size)
+        if (!fetch(calls, owner, fileId, 0, head, heard)) return
+        val headBytes = readAt(calls, fileId, 0, head) ?: return
+        HotSliceCache.put(owner, fileId, 0, headBytes)
+        Logger.i(TAG, "Warmed piece 0 head of file $fileId: ${head / 1024} KB in ${System.currentTimeMillis() - started} ms")
+        if (light) return
+        keepGoing(calls, owner, fileId, head, size, durationMs)
+    }
+
+    /** [Mode.ArchiveHeadAndTail]: head and tail of a container, then a stretch ahead. */
+    private suspend fun warmArchive(
+        calls: TdFileCalls,
+        owner: AccountStamp,
+        fileId: Int,
+        size: Long,
+        durationMs: Long,
+        light: Boolean,
+        started: Long,
+        heard: Channel<Unit>,
+    ) {
+        val head = minOf(HEAD_BYTES, size)
+        if (!fetch(calls, owner, fileId, 0, head, heard)) return
+        val headBytes = readAt(calls, fileId, 0, head) ?: return
+        HotSliceCache.put(owner, fileId, 0, headBytes)
+        val tailStart = maxOf(head, size - ARCHIVE_TAIL_BYTES)
+        if (tailStart < size) {
+            val tailLen = size - tailStart
+            if (fetch(calls, owner, fileId, tailStart, tailLen, heard)) {
+                readAt(calls, fileId, tailStart, tailLen)?.let {
+                    HotSliceCache.put(owner, fileId, tailStart, it)
+                }
+            }
+        }
+        Logger.i(TAG, "Warmed archive file $fileId: head ${head / 1024} KB + tail in ${System.currentTimeMillis() - started} ms")
+        if (light) return
+        keepGoing(calls, owner, fileId, head, size, durationMs)
+    }
+
+    /** [Mode.Video]: the head, the container index, then a stretch ahead or at the resume place. */
+    private suspend fun warmVideo(
+        calls: TdFileCalls,
+        owner: AccountStamp,
+        fileId: Int,
+        remoteUniqueId: String,
+        size: Long,
+        durationMs: Long,
+        startAt: (suspend () -> Long)?,
+        canBeSaved: Boolean?,
+        light: Boolean,
+        started: Long,
+        heard: Channel<Unit>,
+    ) {
+        val rawUniqueId = remoteUniqueId.takeIf(HomeThumbs::validKey)
+        val allowPersist = mayPersistIndex(owner, fileId, canBeSaved)
+        if (!allowPersist && isProtected(owner, fileId) && rawUniqueId != null) {
+            StreamIndex.forgetCached(rawUniqueId, owner)
+        }
+        val uniqueId = rawUniqueId.takeIf { allowPersist }
+        var persisted = StreamIndex.loadCached(uniqueId, size, owner)
+        persisted?.indexRange?.let { LowStorageStreams.knowIndex(fileId, it.start, size) }
+
+        val head = minOf(HEAD_BYTES, size)
+        if (!fetch(calls, owner, fileId, 0, head, heard)) return
+        val headBytes = readAt(calls, fileId, 0, head) ?: return
+        HotSliceCache.put(owner, fileId, 0, headBytes)
+
+        val located = persisted?.indexRange ?: StreamIndex.locate(headBytes, size)
+        located?.let { LowStorageStreams.knowIndex(fileId, it.start, size) }
+        val index = warmIndex(calls, owner, fileId, size, located, heard)
+        val indexBytes = index.bytes
+        val finalIndex = index.range
+
+        if (persisted == null && uniqueId != null) {
+            StreamIndex.extractEntry(headBytes, indexBytes, finalIndex, size)?.let { built ->
+                persisted = built
+                StreamIndex.saveCached(uniqueId, built, owner)
+            }
+        }
+
+        Logger.i(
+            TAG,
+            "Warmed file $fileId: head ${head / 1024} KB" +
+                (finalIndex?.let { ", index ${it.length / 1024} KB at ${it.start}" } ?: "") +
+                " in ${System.currentTimeMillis() - started} ms",
+        )
+        if (light) return
+        val resume = startAt?.let {
+            resumeFrom(
+                calls = calls,
+                owner = owner,
+                fileId = fileId,
+                head = headBytes,
+                index = finalIndex?.takeIf { indexBytes != null },
+                indexBytes = indexBytes,
+                persisted = persisted,
+                uniqueId = uniqueId,
+                size = size,
+                durationMs = durationMs,
+                startAt = it,
+                heard = heard,
+            )
+        }
+        keepGoing(calls, owner, fileId, resume ?: head, size, durationMs)
+    }
+
+    private class WarmedIndex(val bytes: ByteArray?, val range: StreamIndex.Range?)
+
+    /** Fetches the index at [located], to the length it states for itself, into [HotSliceCache]. */
+    private suspend fun warmIndex(
+        calls: TdFileCalls,
+        owner: AccountStamp,
+        fileId: Int,
+        size: Long,
+        located: StreamIndex.Range?,
+        heard: Channel<Unit>,
+    ): WarmedIndex {
+        var indexBytes: ByteArray? = null
+        var finalIndex: StreamIndex.Range? = located
+        if (located != null && fetch(calls, owner, fileId, located.start, located.length, heard)) {
+            val initialIndex = readAt(calls, fileId, located.start, located.length)
+            indexBytes = initialIndex
+            val exactLen = initialIndex?.let(StreamIndex::exactIndexLength)
+            if (initialIndex != null && exactLen != null && exactLen > initialIndex.size && exactLen <= StreamIndex.MAX_CUES_BYTES) {
+                val fullEnd = minOf(size, located.start + exactLen)
+                val extraStart = located.start + initialIndex.size
+                val extraLen = fullEnd - extraStart
+                if (extraLen > 0 && fetch(calls, owner, fileId, extraStart, extraLen, heard)) {
+                    indexBytes = readAt(calls, fileId, located.start, fullEnd - located.start) ?: initialIndex
+                    finalIndex = StreamIndex.Range(located.start, fullEnd)
+                }
+            } else if (initialIndex != null && exactLen != null && exactLen > 0) {
+                val exactEnd = minOf(size, located.start + exactLen)
+                if (exactEnd < located.end) {
+                    finalIndex = StreamIndex.Range(located.start, exactEnd)
+                    if (initialIndex.size > (exactEnd - located.start)) {
+                        indexBytes = initialIndex.copyOf((exactEnd - located.start).toInt())
                     }
+                }
+            }
+            indexBytes?.let { HotSliceCache.put(owner, fileId, located.start, it) }
+        }
+        return WarmedIndex(indexBytes, finalIndex)
+    }
+
+    /** Ends what a warm-up asked for, even a cancelled one, unless a player or a download has the file. */
+    private suspend fun letGo(
+        calls: TdFileCalls,
+        owner: AccountStamp,
+        fileId: Int,
+    ) {
+        withContext(NonCancellable) {
+            lock.withLock {
+                synchronized(this@StreamWarmup) { ahead.remove(fileId) }
+                if (OwnedSessions.mayAct(owner) && !isClaimed(fileId) && !OfflineDownloads.isDownloading(fileId)) {
+                    val _ = runCatching { calls.cancelDownloadFile(fileId, onlyIfPending = false) }.logFailure("StreamWarmup", "cancelDownloadFile")
                 }
             }
         }
