@@ -84,7 +84,7 @@ class GoneMeansGoneTest {
     /** The next start on this folder's files, after a first write has folded the crash file. */
     private suspend fun afterRestart(): Map<String, Any> {
         val next = Files.createTempDirectory("tm-gone-next").toFile()
-        for (file in dir.listFiles().orEmpty()) file.copyTo(next.resolve(file.name), overwrite = true)
+        for (file in dir.listFiles().orEmpty().filter { it.extension != "tmp" }) file.copyTo(next.resolve(file.name), overwrite = true)
         val started = SettingsStore(SettingsStore.openDataStore(next.resolve(SettingsStore.FILE_NAME)))
         started.flushResumeHeartbeat()
         started.saveResumePosition(-100L, 6L, 600_000L, length, line())
