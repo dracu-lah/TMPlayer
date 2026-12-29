@@ -18,15 +18,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -43,8 +38,8 @@ import com.tmplayer.ui.theme.Tone
  * One line to type into, inside a [ChoiceSheet]: a bookmark's note, a video's name. The grey
  * [hint] in the empty field, a ring while it has the focus, Done on the keyboard is [onDone].
  *
- * On a remote it behaves as the search box does: while the keyboard is down Up and Down leave it,
- * so focus can never be trapped in a line.
+ * On a remote it follows [state]: focus alone raises no keyboard, OK opens it, Done and Back close
+ * it, and the arrows leave the line ([tvField]). Done then sends the remote to [next].
  */
 @Composable
 fun SheetTextField(
@@ -53,10 +48,20 @@ fun SheetTextField(
     hint: String,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
+    state: TvFieldState = rememberTvFieldState(),
+    next: FocusRequester? = null,
 ) {
     val touch = isTouch()
     var focused by remember { mutableStateOf(false) }
-    val focusManager = LocalFocusManager.current
+    // Read inside the sheet, so it is the sheet's own window that is asked on a phone.
+    val keyboard = LocalSoftwareKeyboardController.current
+    fun done() {
+        if (touch) keyboard?.hide() else {
+            state.close()
+            val _ = runCatching { next?.requestFocus() }
+        }
+        onDone()
+    }
     Box(
         Modifier
             .fillMaxWidth()
@@ -74,29 +79,18 @@ fun SheetTextField(
             value = value,
             onValueChange = onValueChange,
             singleLine = true,
+            readOnly = !state.typing,
             // BasicTextField does not read LocalContentColor; without a colour it paints black.
             textStyle = MaterialTheme.typography.bodyLarge.copy(color = Tone.text),
             cursorBrush = SolidColor(Tone.accent),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { onDone() }),
+            keyboardActions = KeyboardActions(onDone = { done() }),
             modifier = modifier
                 .fillMaxWidth()
                 // The hint is drawn beside the field, so TalkBack is told it here.
                 .semantics { if (value.isEmpty()) contentDescription = hint }
                 .onFocusChanged { focused = it.isFocused }
-                .onPreviewKeyEvent { event ->
-                    val direction = when (event.key) {
-                        Key.DirectionUp -> FocusDirection.Up
-                        Key.DirectionDown -> FocusDirection.Down
-                        else -> null
-                    }
-                    if (direction != null && !touch) {
-                        if (event.type == KeyEventType.KeyDown) focusManager.moveFocus(direction)
-                        true
-                    } else {
-                        false
-                    }
-                },
+                .tvField(state, onDone = ::done),
         )
     }
 }

@@ -190,6 +190,14 @@ Found while pinning the table (WP-69):
   and pressing towards the list again reaches its button. The key away from the list does nothing.
   Back and Up from the top behave as on the rest of the page. No new key.
 
+- **Text fields (2026-12-29).** On a television a field is closed or typing (`TvFieldState`,
+  `Modifier.tvField` in `ui/.../components/FieldDpad.kt`). Closed, it is read only: focus alone
+  starts no text input session, so no keyboard comes up and none stays attached. OK (or Enter) opens
+  it, on the release and only after its own press; Back closes it and the remote stays on the field,
+  the next Back leaves; the keyboard's Done or Search closes it, runs the action and moves to the
+  first result or the button; the arrows close it and leave. Nothing else opens it, except a sheet
+  whose only purpose is typing, once, on entry (a bookmark's note). Pinned by `TvFieldKeyboardTest`.
+
 ## Who may claim a key today
 
 The test lists, per key, the source files that bind it. A file not on the list that starts binding

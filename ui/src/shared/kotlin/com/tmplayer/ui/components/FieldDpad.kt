@@ -1,14 +1,37 @@
 package com.tmplayer.ui.components
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreInterceptKeyBeforeSoftKeyboard
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.utf16CodePoint
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import com.tmplayer.ui.nav.BackHandler
 
 /**
  * On a television the remote's arrows leave a single line text field (Raju pass 2, sign in): a
@@ -44,3 +67,145 @@ fun Modifier.dpadLeavesField(): Modifier {
 @Composable
 fun Modifier.dpadLeavesFieldOnTv(): Modifier =
     if (isTouch()) this else dpadLeavesField()
+
+/**
+ * A text field under a remote is either closed or typing (the TV keyboard that would not close,
+ * 2026-12-29). Closed, the field is read only: focus alone starts no text input session, so no
+ * keyboard app (nor the "type on your phone" banner of a phone used as the remote) comes up or
+ * stays up. OK opens it; Back, Done, Search, the arrows and losing the focus close it, which ends
+ * the session. On a touch screen and the desktop the field is always typing.
+ *
+ * The field takes it as `readOnly = !state.typing` and `Modifier.tvField(state)`.
+ */
+@Stable
+class TvFieldState internal constructor(private val touch: Boolean, openAtFirst: Boolean) {
+    var typing: Boolean by mutableStateOf(touch || openAtFirst)
+        private set
+
+    fun open() {
+        typing = true
+    }
+
+    fun close() {
+        if (!touch) typing = false
+    }
+}
+
+/** [openOnce] for a sheet whose only purpose is typing: the first focus opens the keyboard. */
+@Composable
+fun rememberTvFieldState(openOnce: Boolean = false): TvFieldState {
+    val touch = isTouch()
+    return remember(touch) { TvFieldState(touch, openOnce) }
+}
+
+/**
+ * The remote's keys and Back for a field following [state]. [onDone] is Enter from a real keyboard
+ * while typing (the keyboard's own Done is the field's `keyboardActions`, which must call
+ * [TvFieldState.close] too); null leaves Enter to the field, a new line in a message box.
+ * Nothing on a touch screen.
+ */
+@Composable
+fun Modifier.tvField(state: TvFieldState, onDone: (() -> Unit)? = null): Modifier {
+    if (isTouch()) return this
+    val focusManager = LocalFocusManager.current
+    // Read here, beside the field, so that in a dialog it is the dialog's window that is asked.
+    val keyboard = LocalSoftwareKeyboardController.current
+    val own = remember { FocusRequester() }
+    // [0] OK's press was seen here, [1] Back's was taken before the keyboard, [2] the field had focus.
+    val seen = remember { BooleanArray(3) }
+    // Back where it comes through the window's dispatcher (Android 13 and newer, or keyboard down).
+    BackHandler(enabled = state.typing) { state.close() }
+    // A keyboard that closed itself leaves the session open behind it: end it.
+    val shown = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val wasShown = remember { BooleanArray(1) }
+    LaunchedEffect(shown) {
+        if (wasShown[0] && !shown) state.close()
+        wasShown[0] = shown
+    }
+
+    fun key(event: KeyEvent): Boolean {
+        val direction = when (event.key) {
+            Key.DirectionUp -> FocusDirection.Up
+            Key.DirectionDown -> FocusDirection.Down
+            Key.DirectionLeft -> FocusDirection.Left
+            Key.DirectionRight -> FocusDirection.Right
+            else -> null
+        }
+        if (direction != null) {
+            if (event.type == KeyEventType.KeyDown) {
+                state.close()
+                focusManager.moveFocus(direction)
+            }
+            return true
+        }
+        val enter = event.key == Key.Enter || event.key == Key.NumPadEnter
+        if (enter && state.typing && onDone == null) return false
+        if (enter || event.key == Key.DirectionCenter) {
+            if (event.type == KeyEventType.KeyDown) {
+                if (platformKeyRepeats(event) == 0) seen[0] = true
+            } else if (seen[0]) {
+                // On the release, never the press: the keyboard would take the release as a key.
+                seen[0] = false
+                when {
+                    !state.typing -> state.open()
+                    enter -> {
+                        state.close()
+                        onDone?.invoke()
+                    }
+                    else -> keyboard?.show()
+                }
+            }
+            return true
+        }
+        // A letter from a real keyboard opens the field.
+        if (!state.typing && event.type == KeyEventType.KeyDown && event.utf16CodePoint >= ' '.code &&
+            event.utf16CodePoint != DELETE
+        ) {
+            state.open()
+        }
+        return false
+    }
+
+    return this
+        .focusRequester(own)
+        .onFocusChanged {
+            if (it.hasFocus) {
+                seen[2] = true
+            } else if (seen[2]) {
+                seen[2] = false
+                seen[0] = false
+                state.close()
+            }
+        }
+        // Back while the keyboard is up (Android 12 and older): taken before the keyboard, so one
+        // press both closes it and ends the session.
+        .onPreInterceptKeyBeforeSoftKeyboard { event ->
+            if (event.key != Key.Back) return@onPreInterceptKeyBeforeSoftKeyboard false
+            if (event.type == KeyEventType.KeyDown) {
+                if (state.typing) seen[1] = true
+                seen[1]
+            } else {
+                val ours = seen[1]
+                seen[1] = false
+                if (ours) state.close()
+                ours
+            }
+        }
+        .onPreviewKeyEvent(::key)
+        // A screen reader's click and a mouse or finger on a television box open it too.
+        .semantics {
+            onClick {
+                val _ = runCatching { own.requestFocus() }
+                state.open()
+                true
+            }
+        }
+        .pointerInput(state) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                state.open()
+            }
+        }
+}
+
+private const val DELETE = 127
