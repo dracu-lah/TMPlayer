@@ -42,6 +42,7 @@ class DownloadServiceMoveTest {
         val _ = gate.complete(Unit)
         DownloadService.beforeMove = {}
         DownloadService.beforeRecord = {}
+        DownloadService.eraseWaitMs = 5_000L
         services.forEach { it.destroy() }
         AndroidStorage.profileDownloadsDir(context, null).listFiles()?.forEach { it.delete() }
         OfflineDownloads.active.value.keys.forEach(OfflineDownloads::forget)
@@ -295,10 +296,10 @@ class DownloadServiceMoveTest {
     }
 
     /** Sign out of the open profile, off the main thread's way, which the move may need. */
-    private fun signOut(deleteDownloads: Boolean): kotlinx.coroutines.Job =
+    private fun signOut(deleteDownloads: Boolean, last: Boolean = false): kotlinx.coroutines.Job =
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
             com.tmplayer.ui.settings.forgetProfile(
-                context, SettingsStore(context), WatchedStore(context), deleteDownloads, last = false,
+                context, SettingsStore(context), WatchedStore(context), deleteDownloads, last,
             )
         }
 
@@ -329,6 +330,93 @@ class DownloadServiceMoveTest {
         await("signed out") { out.isCompleted }
         val _ = gate.complete(Unit)
         await("moved and recorded") { recorded(FIRST) != null && moved().size == 1 }
+    }
+
+    private fun eraseAtRecord(last: Boolean) {
+        val (_, source, _) = held(atRecord = true)
+        val out = signOut(deleteDownloads = true, last = last)
+        settle()
+        val _ = gate.complete(Unit)
+        await("signed out") { out.isCompleted }
+        settle()
+        assertFalse("the video in the cache is gone", source.exists())
+        assertEquals(emptyList<File>(), moved())
+        assertEquals(null, recorded(FIRST))
+    }
+
+    @Test fun `deleting downloads during a renamed move leaves no video in the cache either`() =
+        eraseAtRecord(last = false)
+
+    @Test fun `the last profile's sign out with deletion leaves no video either`() = eraseAtRecord(last = true)
+
+    @Test fun `a move that outlasts the wait still leaves no file and no record`() {
+        DownloadService.eraseWaitMs = 100
+        val (_, source, _) = held(atRecord = true)
+        val out = signOut(deleteDownloads = true)
+        await("signed out without the move") { out.isCompleted }
+        val _ = gate.complete(Unit)
+        await("cleared") { !source.exists() && moved().isEmpty() }
+        settle()
+        assertEquals(null, recorded(FIRST))
+    }
+
+    @Test fun `a move waiting its turn never runs once its downloads are deleted`() {
+        val (_, files) = twoFinished()
+        val out = signOut(deleteDownloads = true)
+        await("signed out") { out.isCompleted }
+        val _ = gate.complete(Unit)
+        settle()
+        assertFalse(files.first.exists())
+        assertEquals(null, recorded(FIRST))
+        assertEquals(null, recorded(SECOND))
+        assertEquals(emptyList<File>(), moved())
+    }
+
+    /** A file a killed move left, its row still in the stored queue, then a sign out. */
+    private fun signOutOverOrphan(bytes: Int, deleteDownloads: Boolean): File {
+        val left = orphan(bytes)
+        runBlocking { SettingsStore(context).saveDownloadQueue(listOf(request(FIRST))) }
+        val out = signOut(deleteDownloads)
+        await("signed out") { out.isCompleted }
+        return left
+    }
+
+    @Test fun `deleting downloads takes the file a killed move left unrecorded`() =
+        assertFalse(signOutOverOrphan(2_000, deleteDownloads = true).exists())
+
+    @Test fun `two queued videos of one name and size lose both unrecorded files, no third`() {
+        val first = orphan(2_000)
+        val (second, third) = listOf(2, 3).map { first.resolveSibling("Harbour $FIRST ($it).mkv").apply { writeBytes(ByteArray(2_000)) } }
+        val twin = request(FIRST).copy(fileId = SECOND, messageId = SECOND.toLong())
+        runBlocking { SettingsStore(context).saveDownloadQueue(listOf(request(FIRST), twin)) }
+        val out = signOut(deleteDownloads = true)
+        await("signed out") { out.isCompleted }
+        assertFalse(first.exists())
+        assertFalse(second.exists())
+        assertTrue(third.isFile)
+    }
+
+    @Test fun `deleting downloads leaves a file of another size alone`() =
+        assertTrue(signOutOverOrphan(1_999, deleteDownloads = true).exists())
+
+    @Test fun `signing out that keeps downloads keeps an unrecorded file`() =
+        assertTrue(signOutOverOrphan(2_000, deleteDownloads = false).exists())
+
+    @Test fun `cancel after switching away and back still stops the running move`() {
+        val (controller, _, _) = held(atRecord = true)
+        val turn = Class.forName("com.tmplayer.data.ProfileTurn")
+        val was = com.tmplayer.data.Accounts.stamp
+        // As A, then B, then A again: the same profile and database, two switches later.
+        org.robolectric.util.ReflectionHelpers.setStaticField(turn, "now", AccountStamp(was.generation + 2, was.folder))
+        try {
+            controller.get().send(DownloadService.ACTION_CANCEL, FIRST)
+            val _ = gate.complete(Unit)
+            await("removed") { moved().isEmpty() && recorded(FIRST) == null }
+            settle()
+            assertEquals(null, recorded(FIRST))
+        } finally {
+            org.robolectric.util.ReflectionHelpers.setStaticField(turn, "now", was)
+        }
     }
 
     private companion object {
