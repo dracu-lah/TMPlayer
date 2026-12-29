@@ -1673,8 +1673,7 @@ class MpvPlaybackEngine internal constructor(
 
         /**
          * Configures initial libmpv options for fast start, 30 s read-ahead with 10 s demuxer
-         * hysteresis, persistent GPU shader caching inside TMPlayer's cache dir, direct rendering
-         * (`vd-lavc-dr=yes`), and `idle=yes` (`keep-open=no`) so one warmed handle stays alive
+         * hysteresis, persistent GPU shader caching inside TMPlayer's cache dir, and `idle=yes` (`keep-open=no`) so one warmed handle stays alive
          * across opens while still emitting `MPV_EVENT_END_FILE` at EOF.
          */
         fun configureInitialOptions(
@@ -1691,7 +1690,6 @@ class MpvPlaybackEngine internal constructor(
             setOption("hwdec-software-fallback", "3")
             // Only pictures marked as interlaced are touched.
             setOption("deinterlace", "auto")
-            setOption("vd-lavc-dr", "yes")
             setOption("idle", "yes")
             setOption("keep-open", "no")
             setOption("audio-channels", "auto-safe")
