@@ -86,7 +86,7 @@ class TrueCopiesTest {
     fun `the last small piece of a set is not cut by the smallest size shown`() {
         val first = file(11, "Night.Train.2019.mkv.001", size = 2_000 * mb)
         val last = file(12, "Night.Train.2019.mkv.002", size = 10 * mb)
-        val tiny = file(13, "clip.mp4", size = 10 * mb)
+        val tiny = file(13, "clip.mp4", size = 10 * mb).copy(durationSec = 60)
         assertEquals(listOf(first, last), SizeFilter.keep(listOf(first, last, tiny), 50 * mb, SizeFilter.CEILING))
     }
 

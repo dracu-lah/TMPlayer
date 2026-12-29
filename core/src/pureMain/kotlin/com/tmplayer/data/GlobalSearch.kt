@@ -618,13 +618,16 @@ object GlobalSearch {
         return name.title.takeIf { SeriesShelf.keyOf(it).isNotEmpty() }
     }
 
+    /** Whether the name itself says trailer, teaser, sample or promo. */
+    internal fun namesExtra(item: MediaItem): Boolean = EXTRA_WORDS.containsMatchIn(Fuzzy.normalize(item.nameForParsing))
+
     /**
      * A trailer, a teaser, a sample, or a film's name on something under [SHORT_SECONDS]: what a
      * channel posts beside the film, not a copy of it. An episode is never one by length alone,
      * since short episodes are common.
      */
     fun isExtra(item: MediaItem): Boolean {
-        if (EXTRA_WORDS.containsMatchIn(Fuzzy.normalize(item.nameForParsing))) return true
+        if (namesExtra(item)) return true
         val name = SeriesShelf.episodeOf(item)
         if (name.episode != null) return false
         return item.durationSec in 1 until SHORT_SECONDS && SeriesShelf.sameVideoKey(item) != null && name.year != null

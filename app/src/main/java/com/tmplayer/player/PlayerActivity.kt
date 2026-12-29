@@ -7945,7 +7945,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 emptySet()
             }
             val unseen = { item: MediaItem -> seen.isEmpty() || com.tmplayer.data.ProgressKeys.of(item.chatId, item.messageId) !in seen }
-            val fits = { item: MediaItem -> com.tmplayer.data.SizeFilter.matches(item.sizeBytes, min, max) && unseen(item) }
+            val fits = { item: MediaItem -> com.tmplayer.data.SizeFilter.passes(item, min, max) && unseen(item) }
             // Locals only in the reader: the activity's chatId field would tie this screen to it.
             val chat = chatId
             val reads = com.tmplayer.data.EpisodeReads()
@@ -7961,7 +7961,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 com.tmplayer.data.ChatOrder.steps(
                     current = here,
                     sort = sort,
-                    fits = { com.tmplayer.data.SizeFilter.matches(it.sizeBytes, min, max) },
+                    fits = { com.tmplayer.data.SizeFilter.passes(it, min, max) },
                     fitsNext = unseen,
                     fetch = fetch,
                 )

@@ -432,6 +432,10 @@ fun sizeHomeMin(minBytes: Double): Double = SizeFilter.homeMin(minBytes.toLong()
 fun sizeMatches(bytes: Double, minBytes: Double, maxBytes: Double): Boolean =
     SizeFilter.matches(bytes.toLong(), minBytes.toLong(), maxBytes.toLong())
 
+/** [sizeMatches] for a video, whose length and name let a small episode through the default floor ([SizeFilter.passes]). */
+fun sizeShows(video: Video, minBytes: Double, maxBytes: Double): Boolean =
+    SizeFilter.passes(toItem(video), minBytes.toLong(), maxBytes.toLong())
+
 /** "Any size", "50 MB and up" and the like, in the provided catalog's words. */
 fun sizeRange(minBytes: Double, maxBytes: Double): String = SizeFilter.describe(minBytes.toLong(), maxBytes.toLong())
 

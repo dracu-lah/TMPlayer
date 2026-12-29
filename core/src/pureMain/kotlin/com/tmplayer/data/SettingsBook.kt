@@ -284,7 +284,7 @@ class SettingsBook(private val kv: KeyValueStore) : AllowedChatsSource, Correcti
         if (sort == VideoSort.DEFAULT) e.remove(videoSortKey(chatId)) else e[videoSortKey(chatId)] = sort.name
     }
 
-    val minSizeBytes: Flow<Long> = read { SizeFilter.effectiveMin(it.long(MIN_SIZE)) }
+    val minSizeBytes: Flow<Long> = read { SizeFilter.readMin(it.long(MIN_SIZE)) }
     val maxSizeBytes: Flow<Long> = read { SizeFilter.effectiveMax(it.long(MAX_SIZE)) }
 
     suspend fun setHideSmallClips(on: Boolean): SizeFilter.SizeCheck {

@@ -3992,7 +3992,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * as 50 MB.
      */
     val minSizeBytes: Flow<Long> =
-        read { SizeFilter.effectiveMin(it[MIN_SIZE]) }
+        read { SizeFilter.readMin(it[MIN_SIZE]) }
 
     val maxSizeBytes: Flow<Long> =
         read { SizeFilter.effectiveMax(it[MAX_SIZE]) }

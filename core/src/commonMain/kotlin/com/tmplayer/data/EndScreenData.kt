@@ -28,13 +28,13 @@ object EndScreenData {
             val chat = (grid ?: home?.loaded?.get(current.chatId)).orEmpty()
             // Home keeps a higher floor for Recently added so trailers and samples stay out of it.
             val floor = SizeFilter.homeMin(minSize)
-            val recent = home?.recent.orEmpty().filter { SizeFilter.matches(it.sizeBytes, floor, maxSize) }
+            val recent = home?.recent.orEmpty().filter { SizeFilter.passes(it, floor, maxSize) }
             EndScreenRows.select(
                 current = current,
                 chat = chat,
                 recent = recent,
                 watched = { ProgressKeys.of(it.chatId, it.messageId) in watchedKeys },
-                allowed = { KidsLock.allows(kidsAllowed, it.chatId) && SizeFilter.matches(it.sizeBytes, minSize, maxSize) },
+                allowed = { KidsLock.allows(kidsAllowed, it.chatId) && SizeFilter.passes(it, minSize, maxSize) },
             )
         }.getOrDefault(EndScreenRows.Rows())
     }
