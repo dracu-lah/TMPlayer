@@ -915,8 +915,10 @@ fun MediaGridScreen(
             // Pages the grid asked for by itself while the filters kept it short (U6): a few, then Keep looking.
             var autoPages by remember(chatId, shownFilter, shownFacets) { mutableIntStateOf(0) }
             // Loads the grid asked for by itself since the viewer last moved it, and where it stood then.
-            var idleLoads by remember(chatId, query) { mutableIntStateOf(0) }
-            val idleFrom = remember(chatId, query) { intArrayOf(-1) }
+            // A search, a topic or a filter is another list, with a cap of its own.
+            val idleList = listOf(chatId, query, topicBar?.selected ?: 0, shownFilter, shownFacets, filterPaused)
+            var idleLoads by remember(idleList) { mutableIntStateOf(0) }
+            val idleFrom = remember(idleList) { intArrayOf(-1) }
             val idleStopped = filterLabel == null && !list.endReached && !list.loadingMore && feed.isNotEmpty() &&
                 !com.tmplayer.data.VideoFaceting.mayLoadIdle(idleLoads)
             val keepLooking = filterLabel != null && !list.endReached && autoPages >= com.tmplayer.data.VideoFaceting.AUTO_PAGES
@@ -1596,7 +1598,7 @@ fun MediaGridScreen(
             // And never more than a few loads while the viewer has not moved the grid
             // ([com.tmplayer.data.VideoFaceting.mayLoadIdle]): past them the foot offers Keep looking.
             // And on a load ending: a page that added nothing changes none of the other keys.
-            LaunchedEffect(gridState, list.items.size, columns, feed, list.loadingMore) {
+            LaunchedEffect(gridState, list.items.size, columns, feed, list.loadingMore, idleList) {
                 snapshotFlow { nearEnd }.collect { near ->
                     if (!near) return@collect
                     val filtering = filterLabel != null
