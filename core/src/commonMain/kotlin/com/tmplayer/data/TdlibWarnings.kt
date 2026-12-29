@@ -17,6 +17,13 @@ object TdlibWarnings {
     /** TDLib's verbosity level of a warning: 1 is an error. */
     const val WARNING = 2
 
+    /**
+     * TDLib's level in an Android build of [buildType]. The test build (com.tmplayer.test) writes
+     * warnings, so its logcat says how long Telegram told a part to wait. Those lines can hold file
+     * references; [inLogcat] leaves them out of what the viewer sends. Every other build: errors only.
+     */
+    fun levelFor(buildType: String): Int = if (buildType == "preview") WARNING else 1
+
     private const val MAX_READ = 2_000
 
     /** Past this a time in the file is nonsense, and no calendar takes it. */

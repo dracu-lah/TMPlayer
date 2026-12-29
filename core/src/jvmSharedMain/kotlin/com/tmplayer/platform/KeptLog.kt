@@ -6,8 +6,12 @@ package com.tmplayer.platform
  * kept here: iOS's KeptLog (src/iosMain) is the one that keeps lines.
  */
 object KeptLog {
-    /** TDLib's level: errors only, as before, into logcat. */
-    val tdlibVerbosity: Int get() = 1
+    /**
+     * TDLib's level, into logcat: errors only, except in the test build, which raises it before
+     * TDLib starts ([com.tmplayer.data.TdlibWarnings.levelFor]).
+     */
+    @Volatile
+    var tdlibVerbosity: Int = 1
 
     /**
      * Where TDLib writes its log: nowhere on Android, where it goes to logcat by itself. The

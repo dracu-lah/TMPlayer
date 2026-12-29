@@ -68,8 +68,19 @@ class FrozenOutputWatchTest {
     @Test
     fun speedIsMediaTimeNotWallTime() {
         assertEquals(12, FrozenOutputWatch().play(0, 60, speed = 0.25f), "3 s of video at 0.25x is 12 s")
-        assertEquals(2, FrozenOutputWatch().play(0, 60, speed = 2f), "and 1.5 s at 2x")
+        assertEquals(3, FrozenOutputWatch().play(0, 60, speed = 2f), "above 1x it also takes 3 s of wall time")
+        assertEquals(3, FrozenOutputWatch().play(0, 60, speed = 4f))
         assertEquals(null, FrozenOutputWatch().play(0, 60, speed = 0f))
+    }
+
+    @Test
+    fun oneSecondWithoutAFrameAtFourTimesIsNotFrozen() {
+        val watch = FrozenOutputWatch()
+        // The position moves 4 s of video a second; the frames stop for one look only.
+        val rendered = longArrayOf(100, 200, 200, 300, 400)
+        for ((s, total) in rendered.withIndex()) {
+            assertEquals(false, watch.sample(s * 1_000L, s * 4_000L, playing = true, renderedTotal = total, droppedTotal = 0, skippedTotal = 0, speed = 4f))
+        }
     }
 
     @Test

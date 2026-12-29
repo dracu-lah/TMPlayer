@@ -769,9 +769,14 @@ class TdByteWindow internal constructor(
         // Byte 0 stuck with bytes arriving elsewhere: it was asked from byte 1, the same first
         // part without the CDN, and its bytes are read off the disk from 0.
         var fromOne = false
+        var nudgedAt: Long? = null
+        var endSeen = s.window.end
+        var climbedAt: Long? = null
         while (available == 0L) {
             if (shut) throw IOException("File $fileId was closed while a read waited")
             val known = s.window
+            if (known.end > endSeen) climbedAt = clockNs()
+            endSeen = known.end
             val total = s.downloadedTotal
             if (total != lastTotal) {
                 lastTotal = total
@@ -801,7 +806,8 @@ class TdByteWindow internal constructor(
             if (
                 s.downloading &&
                 clockNs() >= nudgeAt &&
-                s.downloadedTotal - totalAtAsk >= NUDGE_ELSEWHERE_BYTES
+                s.downloadedTotal - totalAtAsk >= NUDGE_ELSEWHERE_BYTES &&
+                !closingIn(known, target, climbedAt)
             ) {
                 var from = if (nudges % 2 == 0) target else target - target % NUDGE_ALIGN_BYTES
                 if (from == 0L && leaveTheStart && !lowStorage) {
@@ -815,10 +821,14 @@ class TdByteWindow internal constructor(
                 }
                 requestDownloadFrom(from)
                 if (from == 1L) playhead?.fromStart = false
-                nudgeAt = clockNs() + NUDGE_AFTER_MS * 1_000_000
+                nudgedAt = clockNs()
+                nudgeAt = nudgedAt + NUDGE_AFTER_MS * 1_000_000
                 totalAtAsk = s.downloadedTotal
             }
-            if (!fromOne && DownloadWindow.needsRestart(
+            // The nudge's cancel makes the download look stopped until TDLib tells of the new ask:
+            // restarting on that asked twice for one nudge.
+            val settling = nudgedAt != null && clockNs() - nudgedAt < NUDGE_SETTLE_MS * 1_000_000
+            if (!fromOne && !settling && DownloadWindow.needsRestart(
                     position = target,
                     downloadOffset = known.start,
                     downloadedPrefixSize = known.end - known.start,
@@ -850,6 +860,14 @@ class TdByteWindow internal constructor(
         }
         return available
     }
+
+    /**
+     * Whether the download is about to reach [target]: it ends within a nudge's 2 MB before it and
+     * grew since the last [NUDGE_AFTER_MS]. A nudge would cancel the very bytes waited for.
+     */
+    private fun closingIn(window: Window, target: Long, climbedAt: Long?): Boolean =
+        climbedAt != null && clockNs() - climbedAt < NUDGE_AFTER_MS * 1_000_000 &&
+            window.start <= target && target - window.end in 0..NUDGE_ELSEWHERE_BYTES
 
     private suspend fun onDiskAt(s: FileSession, target: Long): Long {
         if (s.localPath == null) return 0
@@ -1147,6 +1165,14 @@ class TdByteWindow internal constructor(
         val _ = ph.claimProbePutBack()
         // A wait loop marks the same place again until TDLib's window catches up: one move.
         if (ph.mainAt != target) {
+            // The move this one replaces never got a byte, and no other line says it failed.
+            if (ph.movedNs != 0L && ph.mainAt >= 0) {
+                Logger.i(
+                    TAG,
+                    "File $fileId: no bytes at ${ph.mainAt} after ${(System.nanoTime() - ph.movedNs) / 1_000_000} ms, " +
+                        "given up for another place; ${ph.asks} asks, ${ph.cancels} cancels",
+                )
+            }
             ph.movedNs = System.nanoTime()
             ph.asks = 0
             ph.cancels = 0
@@ -1584,6 +1610,7 @@ class TdByteWindow internal constructor(
         private const val POLL_INTERVAL_MS = 1_000L
         private const val TAG = "TdDataSource"
         private const val NUDGE_AFTER_MS = 3_000L
+        private const val NUDGE_SETTLE_MS = 1_000L
         private const val NUDGE_ALIGN_BYTES = 1024L * 1024
         private const val NUDGE_ELSEWHERE_BYTES = 2L * 1024 * 1024
     }

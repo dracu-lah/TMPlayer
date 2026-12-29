@@ -4,8 +4,9 @@ package com.tmplayer.player
  * A frozen picture while the sound goes on (RL3, research 5.2, class C3): the decoder stopped
  * returning output, with no error and no dropped frame. Says [RemedyEvidence.Frozen] when the
  * position advanced [FROZEN_MS] of video while the rendered, dropped and skipped totals all stood
- * still. A still scene keeps rendering frames, so it never looks frozen. Pure; the player feeds it
- * a sample a second (`DecoderCounters` after `ensureUpdated()`).
+ * still. Above 1x that must also have taken [FROZEN_MS] of wall time: 3 s of video pass in under a
+ * second at 4x, and a hiccup the player gets over is not a stopped decoder. A still scene keeps
+ * rendering frames, so it never looks frozen. Pure; the player feeds it a sample a second (`DecoderCounters` after `ensureUpdated()`).
  *
  * Only steady playback counts: playing (not paused, not buffering) at a speed above 0. A paused
  * sample, a jump of the position (a seek between samples), a gap between samples longer than
@@ -19,6 +20,7 @@ package com.tmplayer.player
 class FrozenOutputWatch {
 
     private var basePosition = 0L
+    private var baseWall = 0L
     private var lastWall = -1L
     private var lastPosition = 0L
     private var lastSpeed = 1f
@@ -58,6 +60,7 @@ class FrozenOutputWatch {
         val outputMoved = renderedTotal != rendered || droppedTotal != dropped || skippedTotal != skipped
         if (lastWall < 0 || outputMoved || !steady(wallMs, positionMs, pace)) {
             basePosition = positionMs
+            baseWall = wallMs
         }
         lastWall = wallMs
         lastPosition = positionMs
@@ -66,6 +69,8 @@ class FrozenOutputWatch {
         dropped = droppedTotal
         skipped = skippedTotal
         if (positionMs - basePosition < FROZEN_MS) return false
+        // At 1x and slower the video time takes at least as long; samples a few ms early do not matter.
+        if (pace > 1f && wallMs - baseWall < FROZEN_MS) return false
         fired = true
         return true
     }
@@ -84,7 +89,7 @@ class FrozenOutputWatch {
     }
 
     companion object {
-        /** Video time the output may stand still while the position runs. */
+        /** Video time, and above 1x wall time too, the output may stand still while the position runs. */
         const val FROZEN_MS = 3_000L
 
         /** Samples further apart than this are a gap, not playback. */
