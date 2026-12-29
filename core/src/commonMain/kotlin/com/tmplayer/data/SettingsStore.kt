@@ -4222,6 +4222,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             onOpen = pinSet && prefs[LOCK_ON_OPEN] == true,
             kids = KidsLock.inForce(prefs[KIDS_LOCK] == true, pinSet),
             kidsChats = kidsChatsOf(prefs),
+            standIn = prefs[APP_PIN] == UNREAD_PIN,
         )
     }
 

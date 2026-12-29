@@ -60,6 +60,7 @@ class LockDamagedFileTest {
         val file = damaged(rubbish, kidsOn)
         val store = SettingsStore(SettingsStore.openDataStore(file))
         assertTrue(store.kidsLockedNow())
+        assertTrue(store.appLock.first().standIn)
         assertEquals(emptySet(), store.kidsAllowedChats.first())
         assertNotEquals(PinCheck.Right, store.checkPin("1234"))
         assertNotEquals(PinCheck.NoPin, store.checkPin("0000"))
@@ -79,6 +80,7 @@ class LockDamagedFileTest {
         assertFalse(damaged.kidsLockedNow())
         // A PIN somebody chose stays.
         damaged.setPin("1234")
+        assertFalse(damaged.appLock.first().standIn)
         damaged.clearAppLock(onlyStandIn = true)
         assertEquals(PinCheck.Right, damaged.checkPin("1234"))
     }

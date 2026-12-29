@@ -207,6 +207,13 @@ class AccountSwitcher(
         return AccountDirs.stateOf(AccountDirs.pathsFor(base, profile), profile)
     }
 
+    /**
+     * The profile whose ended session clears a stand in app lock: the device's first login, or the
+     * oldest one left that can still be opened. Taking one off the list asks the app lock's PIN.
+     */
+    val lockOwner: Profile?
+        get() = profiles.value.profiles.let { all -> all.firstOrNull { stateOf(it) == ProfileState.Ready } ?: all.firstOrNull() }
+
     /** True, and logged, when called from inside a wipe: the lock is held and waiting for it would never end. */
     private suspend fun reentered(): Boolean {
         if (currentCoroutineContext()[InsideSwitcher] == null) return false

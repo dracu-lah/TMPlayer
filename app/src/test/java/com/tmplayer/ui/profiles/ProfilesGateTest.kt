@@ -2,6 +2,9 @@ package com.tmplayer.ui.profiles
 
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -12,6 +15,7 @@ import com.tmplayer.data.AccountBook
 import com.tmplayer.data.AccountStore
 import com.tmplayer.data.AccountSwitcher
 import com.tmplayer.data.Accounts
+import com.tmplayer.data.AppLockSettings
 import com.tmplayer.data.FormFactor
 import com.tmplayer.data.ProfilePin
 import com.tmplayer.data.ProfileUnlock
@@ -23,6 +27,7 @@ import com.tmplayer.ui.lock.ProfilesGate
 import com.tmplayer.ui.theme.TmMaterialTheme
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -106,6 +111,84 @@ class ProfilesGateTest {
         rule.onNodeWithText(L.lockForgot).assertExists()
         rule.onNodeWithTag(PIN_FORGOT_TAG).assertDoesNotExist()
         rule.onNodeWithText(HOME).assertDoesNotExist()
+    }
+
+    private fun standIn(onOpen: Boolean) = AppLockSettings(pinSet = true, onOpen = onOpen, kids = true, standIn = true)
+
+    /** The clear runs on the kit's own scope: waited for, or given its time when none may come. */
+    private fun cleared(k: ProfileKit): Boolean {
+        val _ = runCatching { rule.waitUntil(2_000) { k.platform.standInCleared > 0 } }
+        return k.platform.standInCleared > 0
+    }
+
+    @Test
+    fun `a stand in app lock stays when another profile's session ends, and goes when its owner's does`() {
+        val k = ProfileKit("Asha", "Ben").also { kit = it }
+        k.platform.lock.value = standIn(onOpen = false)
+        val flow = k.flow()
+        runBlocking { k.switcher.switchTo(k.ids[1]) }
+        flow.atSignInStep(ended = true)
+        assertFalse(cleared(k))
+        runBlocking { k.switcher.switchTo(k.ids[0]) }
+        flow.atSignInStep(ended = false)
+        assertFalse(cleared(k))
+        flow.atSignInStep(ended = true)
+        assertTrue(cleared(k))
+    }
+
+    @Test
+    fun `with one profile its ended session clears a stand in app lock`() {
+        val k = ProfileKit("Asha").also { kit = it }
+        k.platform.lock.value = standIn(onOpen = true)
+        k.flow().atSignInStep(ended = true)
+        assertTrue(cleared(k))
+    }
+
+    @Test
+    fun `with the owner's profile gone or broken, the oldest one left clears a stand in app lock`() {
+        val k = ProfileKit("Asha", "Ben", "Cleo").also { kit = it }
+        k.platform.lock.value = standIn(onOpen = false)
+        val flow = k.flow()
+        runBlocking {
+            k.switcher.switchTo(k.ids[2])
+            k.switcher.remove(k.ids[0])
+        }
+        flow.atSignInStep(ended = true)
+        assertFalse(cleared(k))
+        val ben = k.book.list.value.byId(k.ids[1])!!
+        com.tmplayer.data.AccountDirs.pathsFor(k.base, ben).databaseDir.deleteRecursively()
+        flow.atSignInStep(ended = true)
+        assertTrue(cleared(k))
+    }
+
+    @Test
+    fun `a stand in lock that asks on open opens its owner's profile behind the pad`() {
+        val k = ProfileKit("Asha", "Ben").also { kit = it }
+        runBlocking { k.switcher.switchTo(k.ids[1]) }
+        k.platform.lock.value = standIn(onOpen = true)
+        var signInStep by mutableStateOf(false)
+        val flow = k.flow()
+        rule.setContent { TmMaterialTheme(dark = true) { ProfilesGate(flow, signInStep = signInStep) { Text(HOME) } } }
+        rule.waitUntil(15_000) { k.book.list.value.activeId == k.ids[0] }
+        rule.waitUntil(15_000) { flow.status == null }
+        // The menu's picker is behind the pad too, but not once the owner has to sign in.
+        flow.ask()
+        rule.waitForIdle()
+        rule.onNodeWithText(L.lockEnterForApp).assertExists()
+        rule.onNodeWithText(L.profilesWhoIsWatching).assertDoesNotExist()
+        signInStep = true
+        waitFor(HOME)
+        rule.onNodeWithText(L.lockEnterForApp).assertDoesNotExist()
+    }
+
+    @Test
+    fun `an app lock whose PIN is known switches nobody`() {
+        val k = ProfileKit("Asha", "Ben").also { kit = it }
+        runBlocking { k.switcher.switchTo(k.ids[1]) }
+        k.platform.lock.value = standIn(onOpen = true).copy(standIn = false)
+        show(k.flow(), signInStep = true)
+        rule.onNodeWithText(L.lockEnterForApp).assertExists()
+        assertEquals(k.ids[1], k.book.list.value.activeId)
     }
 
     @Test
