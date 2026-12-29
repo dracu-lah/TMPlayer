@@ -16,6 +16,7 @@ import com.tmplayer.desktop.os.KeepAwake
 import com.tmplayer.desktop.os.MediaKeyEcho
 import com.tmplayer.desktop.os.MediaSession
 import com.tmplayer.desktop.os.MediaSessionCallbacks
+import com.tmplayer.desktop.os.WindowsTimer
 import com.tmplayer.desktop.player.PlaybackEngine
 import com.tmplayer.desktop.player.PlayerScreen
 import com.tmplayer.desktop.player.TelegramPlayerMedia
@@ -58,6 +59,7 @@ fun PlayerHost(
     var engine by remember { mutableStateOf<PlaybackEngine?>(null) }
     var playing by remember { mutableStateOf<MediaItem>(request.item) }
     val keepAwake = remember { KeepAwake.create() }
+    val timer = remember { WindowsTimer.create() }
     val awtWindow = LocalAwtWindow.current as? java.awt.Frame
     // Lock the screen holds off the OS media controls too: a keyboard's media keys arrive this
     // way as often as they arrive as keys, and the lock ignores those. Raise still works.
@@ -84,6 +86,7 @@ fun PlayerHost(
     DisposableEffect(Unit) {
         onDispose {
             keepAwake.close()
+            timer.close()
             session.release()
         }
     }
@@ -162,7 +165,10 @@ fun PlayerHost(
         // hidden (the window minimised, or locked) shows the app's name only there (HX88), and the
         // title comes back the moment it shows again.
         kotlinx.coroutines.flow.combine(e.stateUpdates(), com.tmplayer.data.ProfileUnlock.hidden()) { s, hidden -> s to hidden }.collect { (s, hidden) ->
-            if (s.playing && s.opened && !s.ended) keepAwake.acquire() else keepAwake.release()
+            val running = s.playing && s.opened && !s.ended
+            if (running) keepAwake.acquire() else keepAwake.release()
+            // Not while minimised, where no picture is drawn; positions keep the state coming.
+            timer.hold(running && ((awtWindow?.extendedState ?: 0) and java.awt.Frame.ICONIFIED) == 0)
             session.update(com.tmplayer.desktop.os.ProfileOutside.mediaTitle(title, hidden, owner = openedFor), s.durationMs, s.positionMs, s.playing && !s.ended, rate = s.speed)
         }
     }
