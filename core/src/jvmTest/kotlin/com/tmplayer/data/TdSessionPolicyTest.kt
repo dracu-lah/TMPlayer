@@ -38,7 +38,7 @@ class TdSessionPolicyTest {
         "app/src/main/java/com/tmplayer/player/ExternalPlayRouter.kt" to (2 to "a local path's read for the video handed over"),
         "app/src/main/java/com/tmplayer/player/ExternalPlayer.kt" to (1 to "a video handed to another player, a read; its stream stops on a switch"),
         "app/src/main/java/com/tmplayer/player/ExternalStreams.kt" to (1 to "the stream's read; it stops on a switch"),
-        "app/src/main/java/com/tmplayer/player/PlayerActivity.kt" to (28 to "the player's reads and its own downloads' cancels; it closes before a switch (BeforeSwitch) and its writes carry its owner"),
+        "app/src/main/java/com/tmplayer/player/PlayerActivity.kt" to (29 to "the player's reads and its own downloads' cancels; it closes before a switch (BeforeSwitch) and its writes carry its owner. The cancel when Wi-Fi is lost is not through sessionFor, which waits for a connection: with none, the download would resume on mobile data"),
         "app/src/main/java/com/tmplayer/player/ReloadTarget.kt" to (1 to "Reload's proof of which file it may delete, pressed on the player's screen; the owner is checked after the wait"),
         "app/src/main/java/com/tmplayer/ui/browse/QueueDownloads.kt" to (5 to "a press on the screen of the open profile"),
         "app/src/main/java/com/tmplayer/ui/downloads/DownloadsScreen.kt" to (6 to "presses on the Downloads screen of the open profile"),
