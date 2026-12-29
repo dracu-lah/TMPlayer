@@ -328,12 +328,19 @@ class DownloadFinisher(
 
         /**
          * The file a move of [request] left in [dir] with no record: its name, its exact size, and
-         * recorded by no profile. Null when there is none, or the records cannot be read.
+         * recorded by no profile and not among [claimed]. Null when there is none, or the records
+         * cannot be read.
          */
-        suspend fun orphan(settings: SettingsStore, dir: File, request: DownloadRequest, sourceName: String = ""): File? {
+        suspend fun orphan(
+            settings: SettingsStore,
+            dir: File,
+            request: DownloadRequest,
+            sourceName: String = "",
+            claimed: List<File> = emptyList(),
+        ): File? {
             val recorded = runCatchingCancellable { settings.downloadPathsOfEveryProfileNow() }.getOrNull() ?: return null
             val name = DownloadFiles.safeName(request.title, request.fileName.ifBlank { sourceName })
-            return DownloadFiles.unrecorded(dir, name, request.sizeBytes, recorded)
+            return DownloadFiles.unrecorded(dir, name, request.sizeBytes, recorded + claimed.map { it.absolutePath })
         }
     }
 }

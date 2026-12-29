@@ -97,7 +97,8 @@ suspend fun forgetProfile(
  * Stops the move under way and names the files that killed moves left in Downloads with no record,
  * by the rule that would have recorded them ([DownloadFinisher.orphan]: a queued video's name,
  * its exact size, recorded by no profile). Asked while the queue is still stored and before any
- * record goes. A file that rule cannot prove, and anything in a picked folder, stays.
+ * record goes. A file that rule cannot prove stays: anything in a picked folder, and a video whose
+ * message named no file, since the extension it landed under is not known any more.
  */
 private suspend fun stopMoves(context: Context, settings: SettingsStore): List<java.io.File> {
     val folder = Accounts.stamp.folder
@@ -105,10 +106,13 @@ private suspend fun stopMoves(context: Context, settings: SettingsStore): List<j
     return withContext(Dispatchers.IO) {
         runCatchingCancellable {
             val dir = AndroidStorage.profileDownloadsDir(context, folder)
-            settings.downloadQueueNow().mapNotNull { request ->
-                if (settings.downloadRecord(request.chatId, request.messageId)?.localPath != null) return@mapNotNull null
-                DownloadFinisher.orphan(settings, dir, request)
+            val found = mutableListOf<java.io.File>()
+            for (request in settings.downloadQueueNow().distinctBy { it.chatId to it.messageId }) {
+                if (settings.downloadRecord(request.chatId, request.messageId)?.localPath != null) continue
+                // One file each: two videos of one name and size take "name" and "name (2)".
+                DownloadFinisher.orphan(settings, dir, request, claimed = found)?.let(found::add)
             }
+            found
         }.logFailure("ForgetAccount", "DownloadFinisher.orphan").getOrDefault(emptyList())
     }
 }

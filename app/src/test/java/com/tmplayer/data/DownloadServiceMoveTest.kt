@@ -384,6 +384,18 @@ class DownloadServiceMoveTest {
     @Test fun `deleting downloads takes the file a killed move left unrecorded`() =
         assertFalse(signOutOverOrphan(2_000, deleteDownloads = true).exists())
 
+    @Test fun `two queued videos of one name and size lose both unrecorded files, no third`() {
+        val first = orphan(2_000)
+        val (second, third) = listOf(2, 3).map { first.resolveSibling("Harbour $FIRST ($it).mkv").apply { writeBytes(ByteArray(2_000)) } }
+        val twin = request(FIRST).copy(fileId = SECOND, messageId = SECOND.toLong())
+        runBlocking { SettingsStore(context).saveDownloadQueue(listOf(request(FIRST), twin)) }
+        val out = signOut(deleteDownloads = true)
+        await("signed out") { out.isCompleted }
+        assertFalse(first.exists())
+        assertFalse(second.exists())
+        assertTrue(third.isFile)
+    }
+
     @Test fun `deleting downloads leaves a file of another size alone`() =
         assertTrue(signOutOverOrphan(1_999, deleteDownloads = true).exists())
 
