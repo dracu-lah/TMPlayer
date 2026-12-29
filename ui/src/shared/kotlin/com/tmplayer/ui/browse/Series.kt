@@ -133,6 +133,7 @@ import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
@@ -1532,8 +1533,10 @@ fun SeriesPanel(
     // Up from the cards still reaches the seasons.
     val rowOnTv = tvRowHere()
     val downToUpNext = if (tv && upNextAt >= 0) {
-        Modifier.onPreviewKeyEvent { event ->
-            if (event.key != Key.DirectionDown) return@onPreviewKeyEvent false
+        // Not a preview: the season tabs inside see Down first, for a season the remote has not
+        // rested on yet. This would take that press to the up-next card of the season being left.
+        Modifier.onKeyEvent { event ->
+            if (event.key != Key.DirectionDown) return@onKeyEvent false
             if (event.type == KeyEventType.KeyDown) {
                 scope.launch {
                     list.scrollToItem((FIRST_EPISODE_ITEM + upNextAt - 1).coerceAtLeast(SEASONS_ITEM))
