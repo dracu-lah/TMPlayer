@@ -153,6 +153,9 @@ internal object AuditChecks {
             if (b.height < n.size.height - 1f || b.width < n.size.width - 1f) continue
             val texts = all(n).filter { it !== n && it.layout() != null && it.boundsInRoot.height > 0f }
             if (texts.isEmpty()) continue
+            // A list row: its title is merged into the row's own node, so the child texts (a length
+            // badge on the picture) are only some of its words and their middle says nothing.
+            if (n.layout() != null) continue
             val top = texts.minOf { it.boundsInRoot.top }
             val bottom = texts.maxOf { it.boundsInRoot.bottom }
             val centre = (top + bottom) / 2f
