@@ -55,6 +55,11 @@ jobs:
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug
 
+      # The release is shrunk and the debug build is not, so what only R8 refuses (a class defined
+      # twice, a missing class) is otherwise first seen on a tag. Needs no signing key and no secret.
+      - name: Shrink the app as a release does
+        run: ./gradlew :app:minifyPreviewWithR8
+
       - name: Upload debug APKs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

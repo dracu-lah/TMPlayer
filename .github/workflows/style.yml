@@ -35,6 +35,13 @@ jobs:
           fi
           echo "Clean: no em or en dashes in tracked files."
 
+      # A class name two modules both define compiles and tests green, then stops R8 in the release
+      # build (29 Dec 2026). Reads the sources only: seconds, no JDK.
+      - name: No class name shared by two modules
+        run: |
+          python3 -I scripts/check-class-names.py --self-test
+          python3 -I scripts/check-class-names.py
+
   site:
     name: Site builds, and its translations and links are consistent
     runs-on: ubuntu-latest

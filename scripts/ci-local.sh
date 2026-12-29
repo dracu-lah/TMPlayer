@@ -139,6 +139,7 @@ g_style() {
     1) ;;
     *) echo "The dash check could not run."; return 1 ;;
   esac
+  python3 -I scripts/check-class-names.py || return 1
   bash -n scripts/ios-setup.sh && bash -n iosApp/release/build-ipa.sh
 }
 
