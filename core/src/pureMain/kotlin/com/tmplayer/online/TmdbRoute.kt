@@ -4,9 +4,9 @@ import com.tmplayer.platform.IOException
 import com.tmplayer.platform.LruMap
 import com.tmplayer.platform.monotonicMillis
 import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
 /** Marks the calls of something the viewer opened (a search, a details page), see [askedByViewer]. */
@@ -16,6 +16,8 @@ private object AskedByViewer : CoroutineContext.Element, CoroutineContext.Key<As
 
 /** [block] asked by the viewer, not by a tile: after a pause its calls are not spaced out behind the tiles'. */
 suspend fun <T> askedByViewer(block: suspend () -> T): T = withContext(AskedByViewer) { block() }
+
+internal suspend fun askedByViewer(): Boolean = currentCoroutineContext()[AskedByViewer] != null
 
 /**
  * TMPlayer's own way to TMDB (fix 6 of the network plan, 2026-12-07): some networks do not let
@@ -104,9 +106,9 @@ internal class TmdbRoute(
         // The permit is taken after the pacing, so another source's picture never queues behind it;
         // a refusal is noted before it is given back.
         val gate = request.gate ?: return carry(routed, key, pictures)
-        return gate.withPermit {
+        return gate.withTurn {
             stopWhilePaused(key)
-            carry(routed, key, pictures)
+            withContext(NonCancellable) { carry(routed, key, pictures).also { request.keep?.invoke(it) } }
         }
     }
 

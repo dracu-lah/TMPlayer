@@ -9,6 +9,8 @@ import com.tmplayer.ui.components.glideSlot
 import com.tmplayer.ui.components.glideMark
 import com.tmplayer.ui.components.GlideMark
 import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.onScreen
+import com.tmplayer.ui.components.rememberJumpAheadListState
 import com.tmplayer.ui.components.tvPressScale
 import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.overhang
@@ -83,7 +85,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -1085,7 +1086,8 @@ private sealed interface EpisodeStillState {
 internal fun EpisodeStill(url: String?, modifier: Modifier = Modifier) {
     if (url == null) return
     val online = com.tmplayer.online.OnlineMetadata.current ?: return
-    BoxWithConstraints(modifier) {
+    val screen = com.tmplayer.ui.components.rememberOnScreen()
+    BoxWithConstraints(modifier.onScreen(screen)) {
         val pixels = with(androidx.compose.ui.platform.LocalDensity.current) { maxWidth.roundToPx() }.coerceAtLeast(1)
         val sized = remember(url, pixels) { com.tmplayer.online.MetaImageSize.still(url, pixels) }
         val decode = pixels.coerceIn(EPISODE_STILL_MIN_DECODE, EPISODE_STILL_MAX_DECODE)
@@ -1093,11 +1095,13 @@ internal fun EpisodeStill(url: String?, modifier: Modifier = Modifier) {
         LaunchedEffect(sized) {
             // Asked again on each epoch, a pause ending included, while the card is on screen.
             if (bitmap == null) {
-                online.epoch.untilKnown(
-                    ask = { com.tmplayer.data.Thumbnails.online(sized, decode) { online.image(sized) } },
-                    unknown = { it == null },
-                    answer = { bitmap = it },
-                )
+                kotlinx.coroutines.withContext(screen.turn) {
+                    online.epoch.untilKnown(
+                        ask = { com.tmplayer.data.Thumbnails.online(sized, decode) { online.image(sized) } },
+                        unknown = { it == null },
+                        answer = { bitmap = it },
+                    )
+                }
             }
         }
         val state = bitmap?.let(EpisodeStillState::Loaded) ?: EpisodeStillState.Empty
@@ -1457,7 +1461,13 @@ fun SeriesPanel(
             )
         }
     }
-    val list = rememberLazyListState()
+    // The next rows are composed once the page is painted, so their stills are asked for before
+    // any scroll. It follows the jumps into a long season too, which a cache window does not.
+    val list = rememberJumpAheadListState(
+        enabled = true,
+        atLeast = if (tv) 3 else 6,
+        contents = listOf(series.key, shown.number, rangeAt),
+    )
     // Another season or range picked while the episodes fill the screen: back up to the picker,
     // with the new list under it. Opening is its own case, below. Saved, so a page brought back
     // after the phone is turned keeps where it was scrolled to rather than opening again.

@@ -88,6 +88,7 @@ fun MediaArt(
     // so the stand-in is not flashed for a frame under a picture that is about to arrive.
     val profile = Accounts.stamp
     val keep = LocalKeepThumbnails.current
+    val screen = rememberOnScreen()
     val stable = com.tmplayer.data.HomeThumbs.validKey(thumbnailKey)
     var full by remember(thumbnailFileId, thumbnailKey, profile) { mutableStateOf(Thumbnails.peekFull(thumbnailFileId, thumbnailKey)) }
     // An uploader's advert on the cover ([PromoCovers]): not drawn, not decoded, not fetched. The
@@ -126,13 +127,15 @@ fun MediaArt(
     // restarting under every visible tile at once. A message with no thumbnail at all has nothing
     // to wait for.
     LaunchedEffect(thumbnailFileId, thumbnailKey, promo, profile) {
-        if ((thumbnailFileId <= 0 && !stable) || promo) return@LaunchedEffect
-        if (full == null) full = Thumbnails.full(thumbnailFileId, thumbnailKey, keep)
-        // No file id yet (a tile drawn from Home's cache): nothing to wait for but the live row.
-        if (full != null || thumbnailFileId <= 0) return@LaunchedEffect
-        Td.connected.collectLatest { connected ->
-            if (!connected || full != null) return@collectLatest
-            full = Thumbnails.full(thumbnailFileId, thumbnailKey, keep)
+        withContext(screen.turn) {
+            if ((thumbnailFileId <= 0 && !stable) || promo) return@withContext
+            if (full == null) full = Thumbnails.full(thumbnailFileId, thumbnailKey, keep)
+            // No file id yet (a tile drawn from Home's cache): nothing to wait for but the live row.
+            if (full != null || thumbnailFileId <= 0) return@withContext
+            Td.connected.collectLatest { connected ->
+                if (!connected || full != null) return@collectLatest
+                full = Thumbnails.full(thumbnailFileId, thumbnailKey, keep)
+            }
         }
     }
 
@@ -143,7 +146,7 @@ fun MediaArt(
     val drawn = Motion.television || Thumbnails.light || paintShape != RectangleShape
     val shown: Any? = if (promo) Missing else sharper ?: full ?: mini?.bitmap ?: if (mini == null) null else Missing
     Box(
-        modifier.then(if (drawn && shown is ImageBitmap) Modifier else Modifier.background(Tone.surface, paintShape)),
+        modifier.onScreen(screen).then(if (drawn && shown is ImageBitmap) Modifier else Modifier.background(Tone.surface, paintShape)),
         contentAlignment = Alignment.Center,
     ) {
         // Nothing at all until the preview is decoded, and then no fade for the first picture: the

@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import com.tmplayer.online.askedByViewer
 import com.tmplayer.online.MetaImageSize
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import com.tmplayer.data.MediaItem
 import com.tmplayer.data.Thumbnails
@@ -61,6 +62,8 @@ import com.tmplayer.online.MetaProvider
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.layout.layout
 import com.tmplayer.ui.browse.neverShrink
+import com.tmplayer.ui.components.onScreen
+import com.tmplayer.ui.components.rememberOnScreen
 import com.tmplayer.ui.theme.Tone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -378,6 +381,7 @@ fun MetaPicture(
         return
     }
     val online = OnlineMetadata.current ?: return
+    val screen = rememberOnScreen()
     var drawn by remember { mutableIntStateOf(0) }
     // Android samples every picture to [maxWidth] whatever it is drawn at, so only the desktop measures.
     val wanted = if (com.tmplayer.data.decodesFullSize) maxOf(maxWidth, drawn) else maxWidth
@@ -392,43 +396,50 @@ fun MetaPicture(
     // No fades on a television, where speed comes before looks.
     val still = com.tmplayer.ui.theme.Motion.television || com.tmplayer.ui.theme.rememberMotion() == com.tmplayer.data.Effects.Off
     LaunchedEffect(url, wanted) {
-        val have = bitmap
-        // Against the width it would be decoded at: on a television (or under Lighter pictures)
-        // that is three fifths of [wanted], so comparing with [wanted] itself sent every cached
-        // poster back through the loader each time its tile was composed.
-        if (have != null && have.width >= Thumbnails.lighter(wanted)) return@LaunchedEffect
-        val started = System.nanoTime()
-        var seen = online.epoch.value.value
-        coroutineScope {
-            val early = if (have == null && tiny == null && tinyUrl != null) {
-                launch {
-                    // Not when the sharp copy is on the disk: it decodes before the small one could land.
-                    val onDisk = withContext(Dispatchers.IO) {
-                        online.hasImage(url) || online.hasImage(MetaImageSize.atLeast(url, Thumbnails.lighter(wanted)))
+        withContext(screen.turn) {
+            val have = bitmap
+            // Against the width it would be decoded at: on a television (or under Lighter pictures)
+            // that is three fifths of [wanted], so comparing with [wanted] itself sent every cached
+            // poster back through the loader each time its tile was composed.
+            if (have != null && have.width >= Thumbnails.lighter(wanted)) return@withContext
+            val started = System.nanoTime()
+            var seen = online.epoch.value.value
+            coroutineScope {
+                val early = if (have == null && tiny == null && tinyUrl != null) {
+                    launch {
+                        // Only for a card being looked at: ahead of the screen the sharp copy alone is
+                        // asked. And not through our server, where it counts against the allowance twice.
+                        screen.shown.first { it }
+                        if (online.picturesRouted()) return@launch
+                        // Not when the sharp copy is on the disk: it decodes before the small one could land.
+                        val onDisk = withContext(Dispatchers.IO) {
+                            online.hasImage(url) || online.hasImage(MetaImageSize.atLeast(url, Thumbnails.lighter(wanted)))
+                        }
+                        if (onDisk) return@launch
+                        Thumbnails.online(tinyUrl, TINY_PICTURE_WIDTH) { online.image(tinyUrl) }?.let {
+                            if (bitmap == null) tiny = it
+                            PicturePerf.note("poster small", started)
+                        }
                     }
-                    if (onDisk) return@launch
-                    Thumbnails.online(tinyUrl, TINY_PICTURE_WIDTH) { online.image(tinyUrl) }?.let {
-                        if (bitmap == null) tiny = it
-                        PicturePerf.note("poster small", started)
-                    }
+                } else {
+                    null
                 }
-            } else {
-                null
+                val sharp = Thumbnails.sharp(url, wanted, maxWidth) { online.image(it) }
+                sharp?.let {
+                    early?.cancel()
+                    bitmap = it
+                    if (have == null) PicturePerf.note(if (tiny != null) "poster sharp after small" else "poster sharp", started)
+                }
+                if (sharp == null && !screen.shown.value) early?.cancel()
+                if (sharp == null && bitmap == null) onFailed?.invoke()
             }
-            val sharp = Thumbnails.sharp(url, wanted, maxWidth) { online.image(it) }
-            sharp?.let {
-                early?.cancel()
-                bitmap = it
-                if (have == null) PicturePerf.note(if (tiny != null) "poster sharp after small" else "poster sharp", started)
+            // A picture that could not be had is asked for again on each new network or when its host
+            // answers again ([OnlineMetadata.epoch]), while this picture is on screen (2026-12-07).
+            while (bitmap == null) {
+                online.epoch.after(seen)
+                seen = online.epoch.value.value
+                Thumbnails.sharp(url, wanted, maxWidth) { online.image(it) }?.let { bitmap = it }
             }
-            if (sharp == null && bitmap == null) onFailed?.invoke()
-        }
-        // A picture that could not be had is asked for again on each new network or when its host
-        // answers again ([OnlineMetadata.epoch]), while this picture is on screen (2026-12-07).
-        while (bitmap == null) {
-            online.epoch.after(seen)
-            seen = online.epoch.value.value
-            Thumbnails.sharp(url, wanted, maxWidth) { online.image(it) }?.let { bitmap = it }
         }
     }
     // The small copy fades in over what stands under it (the video's own picture) rather than
@@ -449,7 +460,7 @@ fun MetaPicture(
     if (onShown != null) {
         LaunchedEffect(url, revealed, shown != null) { if (revealed && shown != null) onShown() }
     }
-    Box(modifier.onSizeChanged { drawn = it.width }) {
+    Box(modifier.onScreen(screen).onSizeChanged { drawn = it.width }) {
         val small = tiny
         if (small != null && !revealed) {
             // Always cropped: no caller asks a picture of a provider to be drawn any other way.

@@ -12,10 +12,11 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.firstOrNull
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import com.tmplayer.online.AskDevice
+import com.tmplayer.online.TurnGate
+import com.tmplayer.online.Turns
 
 /**
  * Telegram thumbnail data for media previews.
@@ -50,6 +51,13 @@ object Thumbnails {
     private fun newCache(bytes: Int) = SizedLru<String, ImageBitmap>(bytes) { it.byteCount() }
 
     init {
+        Turns.device = {
+            when {
+                com.tmplayer.ui.theme.Motion.television -> AskDevice.Television
+                light -> AskDevice.Weak
+                else -> AskDevice.Strong
+            }
+        }
         // A TDLib file id means a file in one account's database only: account A's chat picture
         // and account B's own photo can both be file 5. What the old profile decoded is let go on
         // a switch, and every key also carries the profile's stamp ([ThumbnailKeys]), so a decode
@@ -171,8 +179,10 @@ object Thumbnails {
         // Another tile with the same video (Home's rows and the carousel share many) may have
         // decoded it while this one waited for the file.
         cache.get(key)?.let { return it }
-        val decoded = withContext(decoding) {
-            runCatchingCancellable { decodeTdImage(fileId, path, lighter(MAX_THUMBNAIL_WIDTH), softwarePixelsNeeded = true) }.getOrNull()?.also { cache.put(key, it) }
+        val decoded = decodeTurns.withTurn {
+            withContext(decoding) {
+                runCatchingCancellable { decodeTdImage(fileId, path, lighter(MAX_THUMBNAIL_WIDTH), softwarePixelsNeeded = true) }.getOrNull()?.also { cache.put(key, it) }
+            }
         } ?: return null
         noteSharp(fromDisk = false)
         withContext(Dispatchers.IO) { noteHash(java.io.File(path), key, if (stable) ThumbnailKeys.stable(stamp, stableKey) else null) }
@@ -340,8 +350,10 @@ object Thumbnails {
         cache.get(key)?.let { return it }
         val file = withContext(Dispatchers.IO) { runCatching { fetch() }.getOrNull() } ?: return null
         cache.get(key)?.let { return it }
-        return withContext(decoding) {
-            runCatching { decodeImageFile(file.path, maxWidth, alpha, highQuality = full) }.getOrNull()?.also { cache.put(key, it) }
+        return decodeTurns.withTurn {
+            withContext(decoding) {
+                runCatching { decodeImageFile(file.path, maxWidth, alpha, highQuality = full) }.getOrNull()?.also { cache.put(key, it) }
+            }
         }
     }
 
@@ -439,10 +451,10 @@ object Thumbnails {
      * left the screen before its download was asked for has nothing to withdraw, and withdrawing
      * the file would stop another card's live download of the same picture.
      */
-    internal suspend fun <T> inSlot(gate: Semaphore, onCancelled: () -> Unit, block: suspend () -> T): T {
+    internal suspend fun <T> inSlot(gate: TurnGate, onCancelled: () -> Unit, block: suspend () -> T): T {
         var started = false
         try {
-            return gate.withPermit {
+            return gate.withTurn {
                 started = true
                 block()
             }
@@ -453,18 +465,23 @@ object Thumbnails {
     }
 
     private val downloads by lazy {
-        Semaphore(if (com.tmplayer.ui.theme.Motion.television) DOWNLOADS_AT_ONCE_TV else DOWNLOADS_AT_ONCE)
+        TurnGate(if (com.tmplayer.ui.theme.Motion.television) DOWNLOADS_AT_ONCE_TV else DOWNLOADS_AT_ONCE) { Turns.ahead(3, 2, 1) }
+    }
+
+    /** Pictures decoded in turn, one of them for a card ahead: the disk goes on while a list races. */
+    private val decodeTurns by lazy {
+        TurnGate(if (com.tmplayer.ui.theme.Motion.television) DECODE_PARALLELISM_TV else DECODE_PARALLELISM, network = false) { 1 }
     }
 
     /** The shared thumbnail gate (HX54) and the header photo's own one: a profile photo never waits behind a scroll's thumbnails. */
-    internal val thumbnailGate: Semaphore get() = downloads
-    internal val heroGate: Semaphore by lazy { Semaphore(1) }
+    internal val thumbnailGate: TurnGate get() = downloads
+    internal val heroGate: TurnGate by lazy { TurnGate(1, network = false) }
 
     private suspend fun downloadThumbnail(
         fileId: Int,
         session: TdSession? = null,
         priority: Int = THUMBNAIL_PRIORITY,
-        gate: Semaphore = downloads,
+        gate: TurnGate = downloads,
     ): String? {
         val td = (session ?: Td.awaitAuthorizedSession()).client
         val file = td.getFile(fileId).valueOrNull ?: return null

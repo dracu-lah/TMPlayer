@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import com.tmplayer.data.Thumbnails
 
@@ -58,12 +59,14 @@ fun rememberAheadListState(
     behindFraction: Float = 0.3f,
 ): LazyListState =
     rememberLazyListState(rememberAheadWindow(column, behindFraction), initialFirstVisibleItemIndex, initialFirstVisibleItemScrollOffset)
+        .also { HoldWhileRacing(it) }
 
 /** [rememberLazyGridState] that composes a screen ahead: for a chat's grid of videos. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun rememberAheadGridState(initialFirstVisibleItemIndex: Int = 0, initialFirstVisibleItemScrollOffset: Int = 0): LazyGridState =
     rememberLazyGridState(rememberAheadWindow(column = true), initialFirstVisibleItemIndex, initialFirstVisibleItemScrollOffset)
+        .also { HoldWhileRacing(it) }
 
 /**
  * [rememberLazyListState] for a list the remote jumps through a screen at a time (the chat
@@ -72,11 +75,25 @@ fun rememberAheadGridState(initialFirstVisibleItemIndex: Int = 0, initialFirstVi
  * cannot do this: it refills only on a scroll, and a jump is a `scrollToItem`, so each one
  * composed and measured its new rows in the frame it landed (135 ms a jump on the Mi TV, about
  * 120 of it the rows). [enabled] off is the platform's own prefetch (the next item of a scroll).
+ *
+ * [atLeast] items are held however few are on screen (a page whose top is one tall item), and a
+ * changed [contents] (another season) asks for the new items at once, though the indexes and the
+ * count may be the ones already held.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun rememberJumpAheadListState(enabled: Boolean, behind: Int = 2): LazyListState {
-    val strategy = remember(enabled, behind) { if (enabled) JumpAheadPrefetch(behind) else LazyListPrefetchStrategy() }
+fun rememberJumpAheadListState(enabled: Boolean, behind: Int = 2, atLeast: Int = 0, contents: Any? = null): LazyListState {
+    val strategy = remember(enabled, behind, atLeast) {
+        if (enabled) JumpAheadPrefetch(behind, atLeast) else LazyListPrefetchStrategy()
+    }
+    val shown = remember(strategy) { arrayOf(contents) }
+    // Before the measure of the new items, which then finds nothing held and asks for them.
+    SideEffect {
+        if (shown[0] != contents) {
+            shown[0] = contents
+            (strategy as? JumpAheadPrefetch)?.forget()
+        }
+    }
     return rememberLazyListState(prefetchStrategy = strategy)
 }
 
@@ -88,8 +105,8 @@ fun rememberJumpAheadListState(enabled: Boolean, behind: Int = 2): LazyListState
  * count) must wait until it is in the visible items.
  */
 @OptIn(ExperimentalFoundationApi::class)
-internal class JumpAheadPrefetch(behind: Int) : LazyListPrefetchStrategy {
-    private val window = JumpAheadWindow(behind)
+internal class JumpAheadPrefetch(behind: Int, atLeast: Int = 0) : LazyListPrefetchStrategy {
+    private val window = JumpAheadWindow(behind, atLeast)
     private val held = HashMap<Int, LazyLayoutPrefetchState.PrefetchHandle>()
 
     override fun LazyListPrefetchScope.onScroll(delta: Float, layoutInfo: LazyListLayoutInfo) {
@@ -101,6 +118,13 @@ internal class JumpAheadPrefetch(behind: Int) : LazyListPrefetchStrategy {
     override fun LazyListPrefetchScope.onVisibleItemsUpdated(layoutInfo: LazyListLayoutInfo) = refill(layoutInfo)
 
     override fun NestedPrefetchScope.onNestedPrefetch(firstVisibleItemIndex: Int) = Unit
+
+    /** Lets everything go, so the next measure asks afresh: the items behind the indexes changed. */
+    fun forget() {
+        for (handle in held.values) handle.cancel()
+        held.clear()
+        window.reset()
+    }
 
     private fun LazyListPrefetchScope.refill(layoutInfo: LazyListLayoutInfo) {
         val visible = layoutInfo.visibleItemsInfo
@@ -120,7 +144,7 @@ internal class JumpAheadPrefetch(behind: Int) : LazyListPrefetchStrategy {
  * Which items [JumpAheadPrefetch] holds, kept apart from the prefetch handles so it can be tested.
  * [update] answers what to let go of and what to ask for, nearest first, or null when nothing moved.
  */
-internal class JumpAheadWindow(private val behind: Int) {
+internal class JumpAheadWindow(private val behind: Int, private val atLeast: Int = 0) {
     class Change(val drop: List<Int>, val add: List<Int>)
 
     /** The way the list last moved: towards its end, or its start. */
@@ -129,6 +153,14 @@ internal class JumpAheadWindow(private val behind: Int) {
     private var lastFirst = -1
     private var lastLast = -1
     private var lastTotal = -1
+
+    fun reset() {
+        held.clear()
+        forward = true
+        lastFirst = -1
+        lastLast = -1
+        lastTotal = -1
+    }
 
     fun update(first: Int, last: Int, total: Int): Change? {
         if (first < 0 || last < first || total <= 0) {
@@ -147,7 +179,7 @@ internal class JumpAheadWindow(private val behind: Int) {
         lastFirst = first
         lastLast = last
         lastTotal = total
-        val screen = last - first + 1
+        val screen = maxOf(last - first + 1, atLeast)
         val ahead = if (forward) (last + 1)..minOf(last + screen, total - 1) else maxOf(first - screen, 0)..(first - 1)
         val back = if (forward) maxOf(first - behind, 0)..(first - 1) else (last + 1)..minOf(last + behind, total - 1)
         val drop = held.filter { it !in ahead && it !in back }
