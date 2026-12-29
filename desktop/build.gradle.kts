@@ -268,7 +268,7 @@ linuxNativesId = if (linuxNativePins.isEmpty()) {
         .joinToString("") { "%02x".format(it) }
 }
 // The name is the transform's cache identity: change it whenever the transform's output changes.
-val jarsStored: Attribute<Boolean> = Attribute.of("com.tmplayer.jarsStoredV5", Boolean::class.javaObjectType)
+val jarsStored: Attribute<Boolean> = Attribute.of("com.tmplayer.jarsStoredV6", Boolean::class.javaObjectType)
 
 abstract class StoreRuntimeJars : TransformAction<StoreRuntimeJars.Params> {
     interface Params : TransformParameters {
@@ -318,6 +318,9 @@ abstract class StoreRuntimeJars : TransformAction<StoreRuntimeJars.Params> {
             require(ZipFile(jar).use { it.getEntry(replacedByUs) != null }) { "${jar.name} has no $replacedByUs" }
         }
         val tdlib = jar.name.startsWith("tdl-coroutines-jvm")
+        // TDLib's loader is ours (src/main/kotlin/dev/g000sha256/tdl), so the library's is left out.
+        val tdlLoader = "dev/g000sha256/tdl/TdlSystemLibraryKt.class"
+        if (tdlib) require(ZipFile(jar).use { it.getEntry(tdlLoader) != null }) { "${jar.name} has no $tdlLoader" }
         val keep = parameters.keep.get()
         val native = Regex("^(linux|macos|windows)/")
         val strip = parameters.stripElf.get()
@@ -338,6 +341,7 @@ abstract class StoreRuntimeJars : TransformAction<StoreRuntimeJars.Params> {
                     val stripped = HashMap<Long, ByteArray>()
                     for (entry in zin.entries()) {
                         if (skiko && entry.name == replacedByUs) continue
+                        if (tdlib && entry.name == tdlLoader) continue
                         if (tdlib && native.containsMatchIn(entry.name) && !entry.isDirectory && !entry.name.startsWith(keep)) continue
                         var bytes = if (entry.isDirectory) ByteArray(0) else zin.getInputStream(entry).use { it.readBytes() }
                         val pin = if (entry.isDirectory) null else pinned.firstOrNull { it[3] == entry.name }
