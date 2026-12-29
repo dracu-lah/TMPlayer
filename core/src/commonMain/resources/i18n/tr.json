@@ -4757,7 +4757,7 @@
     "offer_detail": "Cihazların arasında eşitlemeyi de açar",
     "offer_done": "Sohbetler işaretlendi. Eşitleme açık.",
     "offer_folders": "{device} cihazındaki klasörleri kullan",
-    "privacy": "Kayıtlı Mesajlar'ındaki bir dosya yerlerini, listelerini, favori sohbetlerini, yer imlerini ve düzeltilen başlıkları tutar. Seçilen sohbetler her cihazda ayrıdır. Telegram'ından hiçbir şey çıkmaz.",
+    "privacy": "Kayıtlı Mesajlar'ındaki bir dosya yerlerini, listelerini, favori sohbetlerini, yer imlerini ve düzeltilen başlıkları tutar. Seçtiğin sohbetler de içinde, ama yalnızca yeni bir cihaza önerilir. Telegram'ından hiçbir şey çıkmaz.",
     "started": "İlerlemen artık cihazların arasında eşitleniyor",
     "switch": "Cihazlarım arasında eşitle",
     "switch_off": "Kapalı. İlerleme, Daha sonra izle ve favoriler bu cihazda kalır",

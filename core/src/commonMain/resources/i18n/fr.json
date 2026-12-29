@@ -4757,7 +4757,7 @@
     "offer_detail": "Active aussi la synchronisation entre vos appareils",
     "offer_done": "Discussions cochées. La synchronisation est activée.",
     "offer_folders": "Utiliser les dossiers de {device}",
-    "privacy": "Un fichier dans vos Messages enregistrés contient vos positions, listes, discussions favorites, signets et titres corrigés. Chaque appareil garde ses discussions choisies. Rien ne quitte votre Telegram.",
+    "privacy": "Un fichier dans vos Messages enregistrés contient vos positions, listes, discussions favorites, signets et titres corrigés. Vos discussions choisies y sont aussi, mais seulement proposées à un nouvel appareil. Rien ne quitte votre Telegram.",
     "started": "Votre progression est désormais synchronisée sur vos appareils",
     "switch": "Synchroniser sur mes appareils",
     "switch_off": "Désactivé. La progression, À regarder plus tard et les favoris restent sur cet appareil",

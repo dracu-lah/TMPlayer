@@ -4757,7 +4757,7 @@
     "offer_detail": "Attiva anche la sincronizzazione tra i tuoi dispositivi",
     "offer_done": "Chat spuntate. Sincronizzazione attiva.",
     "offer_folders": "Usa le cartelle di {device}",
-    "privacy": "Un file nei tuoi Messaggi salvati contiene i tuoi punti, elenchi, chat preferite, segnalibri e titoli corretti. Ogni dispositivo tiene le proprie chat scelte. Nulla esce dal tuo Telegram.",
+    "privacy": "Un file nei tuoi Messaggi salvati contiene i tuoi punti, elenchi, chat preferite, segnalibri e titoli corretti. Ci sono anche le chat scelte, ma vengono solo proposte a un nuovo dispositivo. Nulla esce dal tuo Telegram.",
     "started": "I tuoi progressi ora vengono sincronizzati su tutti i tuoi dispositivi",
     "switch": "Sincronizza su tutti i miei dispositivi",
     "switch_off": "Off. Progressi, Guarda più tardi e preferiti restano su questo dispositivo",

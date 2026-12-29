@@ -4757,7 +4757,7 @@
     "offer_detail": "Đồng thời bật đồng bộ giữa các thiết bị",
     "offer_done": "Đã đánh dấu cuộc trò chuyện. Đồng bộ đang bật.",
     "offer_folders": "Dùng các thư mục từ {device}",
-    "privacy": "Một tệp trong Tin nhắn đã lưu của bạn giữ vị trí đã xem, danh sách, cuộc trò chuyện yêu thích, dấu trang và tiêu đề đã sửa. Mỗi thiết bị giữ riêng các cuộc trò chuyện đã chọn. Không có gì rời khỏi Telegram của bạn.",
+    "privacy": "Một tệp trong Tin nhắn đã lưu của bạn giữ vị trí đã xem, danh sách, cuộc trò chuyện yêu thích, dấu trang và tiêu đề đã sửa. Các cuộc trò chuyện đã chọn cũng có trong đó, nhưng chỉ được gợi ý cho thiết bị mới. Không có gì rời khỏi Telegram của bạn.",
     "started": "Tiến trình của bạn giờ đồng bộ trên các thiết bị",
     "switch": "Đồng bộ trên các thiết bị của tôi",
     "switch_off": "Tắt. Tiến trình, Xem sau và mục yêu thích chỉ nằm trên thiết bị này",
