@@ -20,6 +20,7 @@ fun Updates.configureForAndroid(context: Context) {
         connectivity = NetworkMonitor,
         testVersions = { SettingsStore(app).updatePrefs.testVersions() },
         rememberFound = { SettingsStore(app).updatePrefs.setFoundVersion(it) },
+        rememberPlayListed = { SettingsStore(app).setPlayListed(it) },
         // A release with no APK this device can run is no news here.
         offers = { UpdateFeed.androidAsset(it, abis) != null },
     )

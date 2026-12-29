@@ -903,6 +903,8 @@ jobs:
               echo "The feed already names $CURRENT, newer than $VERSION; leaving it."
               MESSAGE="site: the changelog names $VERSION"
             else
+              # Switches set by hand in the live feed (the Google Play page is live) stay on.
+              python3 scripts/keep-feed-switches.py site/public/latest.json "$RUNNER_TEMP/latest.json"
               cp "$RUNNER_TEMP/latest.json" site/public/latest.json
               # tmplayer.org/apk follows the newest release's APK, named in full: a release
               # carries one APK, whose name has the version in it.

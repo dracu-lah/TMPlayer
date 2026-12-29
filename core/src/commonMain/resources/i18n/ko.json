@@ -2445,6 +2445,13 @@
     "whole_folder_detail": "{count, plural, other {채팅 #개. 새 채팅도 추가됩니다.}}",
     "your_choice": "내 선택"
   },
+  "play": {
+    "body": "별도의 앱이므로 그곳에서 다시 로그인해야 합니다. 이 버전은 계속 업데이트됩니다.",
+    "detail": "별도의 앱입니다. 다시 로그인해야 합니다. 이 버전도 계속 업데이트됩니다.",
+    "hint": "목록과 재생 위치를 가져가려면 먼저 “내 기기 간 동기화”를 켜세요.",
+    "open": "Google Play 열기",
+    "title": "TMPlayer가 Google Play에 있습니다"
+  },
   "playbacktest": {
     "add": "로그 보내기에 추가",
     "add_failed": "결과를 보관하지 못했어요.",

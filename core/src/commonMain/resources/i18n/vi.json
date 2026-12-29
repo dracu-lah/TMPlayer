@@ -2445,6 +2445,13 @@
     "whole_folder_detail": "{count, plural, other {# cuộc trò chuyện. Cuộc trò chuyện mới cũng được thêm.}}",
     "your_choice": "Lựa chọn của bạn"
   },
+  "play": {
+    "body": "Đây là một ứng dụng riêng, nên bạn cần đăng nhập lại ở đó. Phiên bản này vẫn được cập nhật.",
+    "detail": "Ứng dụng riêng: bạn cần đăng nhập lại. Phiên bản này vẫn được cập nhật.",
+    "hint": "Để mang theo danh sách và vị trí đang xem, hãy bật “Đồng bộ trên các thiết bị của tôi” trước.",
+    "open": "Mở Google Play",
+    "title": "TMPlayer đã có trên Google Play"
+  },
   "playbacktest": {
     "add": "Thêm vào Gửi nhật ký",
     "add_failed": "Không lưu được kết quả.",

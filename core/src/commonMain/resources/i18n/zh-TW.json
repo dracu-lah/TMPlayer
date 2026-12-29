@@ -2445,6 +2445,13 @@
     "whole_folder_detail": "{count, plural, other {# 個聊天。新聊天也會新增。}}",
     "your_choice": "你的選擇"
   },
+  "play": {
+    "body": "它是獨立的應用程式，需要在其中重新登入。此版本會繼續收到更新。",
+    "detail": "獨立的應用程式：需要重新登入。此版本會繼續更新。",
+    "hint": "要帶走清單和觀看進度，請先開啟「在我的裝置間同步」。",
+    "open": "開啟 Google Play",
+    "title": "TMPlayer 已在 Google Play 上架"
+  },
   "playbacktest": {
     "add": "加入傳送記錄檔",
     "add_failed": "無法保留結果。",

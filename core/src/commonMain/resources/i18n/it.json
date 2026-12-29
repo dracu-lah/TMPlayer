@@ -2445,6 +2445,13 @@
     "whole_folder_detail": "{count, plural, one {# chat. Si aggiungono anche le nuove.} many {# di chat. Si aggiungono anche le nuove.} other {# chat. Si aggiungono anche le nuove.}}",
     "your_choice": "La tua scelta"
   },
+  "play": {
+    "body": "È un’app separata, quindi lì dovrai accedere di nuovo. Questa versione continua a ricevere aggiornamenti.",
+    "detail": "Un’app separata: dovrai accedere di nuovo. Questa versione continua ad aggiornarsi.",
+    "hint": "Per portare con te liste e punti di ripresa, attiva prima “Sincronizza su tutti i miei dispositivi”.",
+    "open": "Apri Google Play",
+    "title": "TMPlayer è su Google Play"
+  },
   "playbacktest": {
     "add": "Aggiungi a Invia log",
     "add_failed": "Impossibile conservare il risultato.",

@@ -2445,6 +2445,13 @@
     "whole_folder_detail": "{count, plural, one {# czat. Nowe też są dodawane.} few {# czaty. Nowe też są dodawane.} many {# czatów. Nowe też są dodawane.} other {# czatu. Nowe też są dodawane.}}",
     "your_choice": "Twój wybór"
   },
+  "play": {
+    "body": "To osobna aplikacja, więc trzeba się w niej zalogować ponownie. Ta wersja nadal dostaje aktualizacje.",
+    "detail": "Osobna aplikacja: logujesz się ponownie. Ta wersja nadal dostaje aktualizacje.",
+    "hint": "Aby przenieść listy i miejsca oglądania, najpierw włącz „Synchronizuj między moimi urządzeniami”.",
+    "open": "Otwórz Google Play",
+    "title": "TMPlayer jest w Google Play"
+  },
   "playbacktest": {
     "add": "Dodaj do Wyślij logi",
     "add_failed": "Nie udało się zachować wyniku.",

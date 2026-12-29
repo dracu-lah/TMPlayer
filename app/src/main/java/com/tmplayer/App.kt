@@ -266,6 +266,7 @@ class App : Application() {
                     measured.join()
                     com.tmplayer.ui.theme.followFastNotice(store, facts)
                 }
+                launch { com.tmplayer.data.followPlayNotice(this@App, store) }
             }
             // No glass under high contrast, the app's switch or the system's.
             launch {

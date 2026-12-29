@@ -2445,6 +2445,13 @@
     "whole_folder_detail": "{count, plural, one {# Chat. Neue kommen dazu.} other {# Chats. Neue kommen dazu.}}",
     "your_choice": "Deine Auswahl"
   },
+  "play": {
+    "body": "Es ist eine eigene App, du meldest dich dort also neu an. Diese Version bekommt weiterhin Updates.",
+    "detail": "Eine eigene App: Du meldest dich neu an. Diese Version bekommt weiterhin Updates.",
+    "hint": "Um Listen und Positionen mitzunehmen, schalte zuerst „Auf meinen Geräten synchronisieren“ ein.",
+    "open": "Google Play öffnen",
+    "title": "TMPlayer ist bei Google Play"
+  },
   "playbacktest": {
     "add": "Zu „Protokolle senden“ hinzufügen",
     "add_failed": "Das Ergebnis konnte nicht gespeichert werden.",

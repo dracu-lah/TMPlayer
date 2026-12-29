@@ -2445,6 +2445,13 @@
     "whole_folder_detail": "{count, plural, one {# discussion. Les nouvelles sont ajoutées aussi.} many {# de discussions. Les nouvelles sont ajoutées aussi.} other {# discussions. Les nouvelles sont ajoutées aussi.}}",
     "your_choice": "Votre choix"
   },
+  "play": {
+    "body": "C’est une appli distincte : vous devrez vous y reconnecter. Cette version continue de recevoir ses mises à jour.",
+    "detail": "Une appli distincte : vous devrez vous reconnecter. Cette version reste mise à jour.",
+    "hint": "Pour emporter vos listes et vos reprises, activez d’abord « Synchroniser sur mes appareils ».",
+    "open": "Ouvrir Google Play",
+    "title": "TMPlayer est sur Google Play"
+  },
   "playbacktest": {
     "add": "Ajouter à Envoyer les journaux",
     "add_failed": "Le résultat n'a pas pu être conservé.",

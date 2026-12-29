@@ -41,6 +41,11 @@ data class Release(
     val assets: Map<String, ReleaseAsset> = emptyMap(),
     /** The release's `SHA256SUMS` file, for an asset whose own hash is not known. */
     val checksumsUrl: String? = null,
+    /**
+     * Whether the Google Play page of TMPlayer is live: `latest.json`'s `playListed`, on only for a
+     * plain `true`. Null from GitHub, which cannot say, so what was last learned stays.
+     */
+    val playListed: Boolean? = null,
 )
 
 /**
@@ -104,7 +109,8 @@ object UpdateFeed {
             parseGitHubList(askGitHub(GITHUB_RELEASES, mapOf("User-Agent" to userAgent), get))
         }
         test.exceptionOrNull()?.let { Logger.w(TAG, "Test versions unavailable: ${it.message}") }
-        return choose(stable.getOrNull(), test.getOrNull())
+        val site = stable.getOrNull()?.playListed
+        return choose(stable.getOrNull(), test.getOrNull())?.copy(playListed = site)
             ?: throw (stable.exceptionOrNull() ?: UpdateFailure(L.updateNoVersion))
     }
 
@@ -179,6 +185,7 @@ object UpdateFeed {
                 for (i in 0 until list.length()) list.optString(i).trim().takeIf { it.isNotEmpty() }?.let(::add)
             },
             assets = assets,
+            playListed = root.opt("playListed") == true,
         )
     }.getOrNull()
 

@@ -2445,6 +2445,13 @@
     "whole_folder_detail": "{count, plural, other {#件のチャット。新しいチャットも追加されます。}}",
     "your_choice": "あなたの選択"
   },
+  "play": {
+    "body": "別のアプリのため、もう一度ログインが必要です。このバージョンも引き続き更新されます。",
+    "detail": "別のアプリです。もう一度ログインが必要です。このバージョンも更新されます。",
+    "hint": "リストと再生位置を引き継ぐには、先に「自分のデバイス間で同期」をオンにしてください。",
+    "open": "Google Playを開く",
+    "title": "TMPlayerはGoogle Playで公開中です"
+  },
   "playbacktest": {
     "add": "ログの送信に追加",
     "add_failed": "結果を保存できませんでした。",
