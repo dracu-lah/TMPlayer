@@ -108,7 +108,8 @@ class PlayerEndHost(
         val s = com.tmplayer.i18n.Translator.messages
         val (title, show) = playerEndTitle(item, s)
         val card = PlayerEndState(title, show, episode = episode || show != null, rows = EndScreenRows.Rows(), next = next, nextLabel = nextLabel)
-        actions = PlayerEndActions(onReplay, onBack, onPlay)
+        val ended = PlayerEndActions(onReplay, onBack, onPlay)
+        actions = ended
         state = card
         insets = readInsets()
         if (view.visibility != View.VISIBLE) {
@@ -119,8 +120,19 @@ class PlayerEndHost(
         view.post { if (tv) view.requestFocus() }
         scope.launch {
             val rows = runCatching { rowsFor(item) }.getOrDefault(EndScreenRows.Rows())
-            if (shown && state === card) state = PlayerEndState(card.title, card.show, card.episode, rows, card.next, card.nextLabel)
+            val now = state
+            if (shown && now != null && actions === ended) state = PlayerEndState(now.title, now.show, now.episode, rows, now.next, now.nextLabel)
         }
+    }
+
+    /**
+     * A next episode answered after the screen came up: its button is added under Replay and Back,
+     * and the focus stays where it is.
+     */
+    fun offerNext(next: MediaItem, nextLabel: String?) {
+        val now = state ?: return
+        if (!shown || now.next != null) return
+        state = PlayerEndState(now.title, now.show, now.episode, now.rows, next, nextLabel)
     }
 
     fun hide() {

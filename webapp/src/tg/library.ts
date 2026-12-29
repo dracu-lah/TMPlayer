@@ -12,6 +12,7 @@ import { SPELLINGS_MAX, streamAddedChats } from './addedSearch'
 import { cleanContext, correctionLines, NO_COPY_CONTEXT, type CopyContext } from './copyFit'
 import { copyRows, groupRefs, playCopy } from './copyPick'
 import { versionsOf } from './episodeVersions'
+import { readOn } from './readOn'
 import { touchesFor } from './touchCache'
 import { createVideoCounter } from './counts'
 import { createGoneCheck, type Ref } from './goneCheck'
@@ -1260,6 +1261,50 @@ async function chatOrderAround(tg: TelegramClient, s: ChatState, view: ChatView,
 }
 
 const watchKept = new Map<string, { version: number; view: string; info: WatchInfo }>()
+
+/** Bumped by each [readOnForNext] and by [stopReadOn]: an older one asks nothing more. */
+let readOnTurn = 0
+
+export function stopReadOn() {
+    readOnTurn++
+}
+
+/**
+ * For the watch page only: reads on for an episode whose next one is not loaded ([readOn]). True when
+ * videos came in, so [watchInfo] has something new to say.
+ */
+export async function readOnForNext(tg: TelegramClient, chatId: number, messageId: number): Promise<boolean> {
+    const turn = ++readOnTurn
+    const r = await rules()
+    rulesNow = r
+    const s = await stateFor(tg, chatId)
+    const current = s.videos.get(`${chatId}:${messageId}`)
+    if (!current || done(s)) return false
+    const before = s.videos.size
+    await readOn(
+        r,
+        current,
+        {
+            videos: () => [...s.videos.values()],
+            search: async (query) => {
+                const answers = await Promise.all(
+                    [VIDEO_FILTER, DOC_FILTER].map((filter) => tg.searchMessages({ chatId, query, filter, limit: PAGE, ...threadOf(s) })),
+                )
+                const had = s.videos.size
+                absorb(r, s, answers.flat() as Message[], s.videos)
+                if (s.videos.size !== had) s.version++
+            },
+            more: async () => {
+                if (done(s)) return false
+                await load(s, () => loadPage(tg, s))
+                return true
+            },
+            open: () => turn === readOnTurn,
+        },
+        MORE_PAGES,
+    )
+    return s.videos.size !== before
+}
 
 /**
  * The watch page's parts for one video: its episodes and the ones either side (the app's

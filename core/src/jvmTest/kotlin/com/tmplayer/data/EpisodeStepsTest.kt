@@ -1,5 +1,7 @@
 package com.tmplayer.data
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -45,7 +47,7 @@ class EpisodeStepsTest {
         val plain: suspend (String, MediaCursors) -> MediaPage? = { query, cursors ->
             if (query.isNotBlank()) MediaPage(emptyList(), MediaCursors(), endReached = true) else { reads++; pages(chat)(query, cursors) }
         }
-        val steps = EpisodeNeighbours.lookUp(e05, "Harbour Notes", plain)
+        val steps = EpisodeNeighbours.lookUp(e05, "Harbour Notes", fetch = plain)
         assertEquals(e04.id, steps.previous?.id)
         assertEquals(e06.id, steps.next?.id)
         assertEquals(3, reads)
@@ -55,7 +57,7 @@ class EpisodeStepsTest {
     fun `the lookup stops at the end of the results, with the one neighbour there is`() = kotlinx.coroutines.test.runTest {
         val e01 = video("Harbour.Notes.S01E01.mkv")
         val e02 = video("Harbour.Notes.S01E02.mkv")
-        val steps = EpisodeNeighbours.lookUp(e01, "Harbour Notes", pages(listOf(e02, e01)))
+        val steps = EpisodeNeighbours.lookUp(e01, "Harbour Notes", fetch = pages(listOf(e02, e01)))
         assertNull(steps.previous)
         assertEquals(e02.id, steps.next?.id)
     }
@@ -233,5 +235,190 @@ class EpisodeStepsTest {
         val steps = EpisodeNeighbours.amongKept(e05, "Harbour Notes", listOf(e06))
         assertNull(steps?.previous)
         assertEquals(e06.id, steps?.next?.id)
+    }
+
+    /**
+     * A chat as Telegram answers it: a search finds only the spelling asked for, newest first, and
+     * the chat can be read around any post. [failAt] is the number of the one read that fails.
+     */
+    private inner class Chat(val posts: List<MediaItem>, var failAt: Int = 0) {
+        val searches = mutableListOf<String>()
+        var windows = 0
+        val reads get() = searches.size + windows
+
+        val fetch: suspend (String, MediaCursors) -> MediaPage? = { query, cursors ->
+            searches += query
+            if (reads == failAt) {
+                null
+            } else {
+                val matching = posts.filter { query.isBlank() || it.fileName.contains(query, ignoreCase = true) }
+                    .sortedByDescending { it.messageId }
+                val from = cursors.video.toInt()
+                val until = minOf(from + 40, matching.size)
+                MediaPage(matching.subList(from, until), MediaCursors(video = until.toLong()), endReached = until >= matching.size)
+            }
+        }
+
+        val window: suspend (Long, Boolean) -> ChatOrder.Window? = { anchor, newer ->
+            windows++
+            if (reads == failAt) {
+                null
+            } else {
+                val side = if (newer) {
+                    posts.filter { it.messageId >= anchor }.sortedBy { it.messageId }
+                } else {
+                    posts.filter { it.messageId <= anchor }.sortedByDescending { it.messageId }
+                }.take(40)
+                ChatOrder.Window(side, if (side.size < 40) 0L else side.last().messageId)
+            }
+        }
+
+        suspend fun lookUp(current: MediaItem, around: Boolean = true) =
+            EpisodeNeighbours.lookUp(current, "Harbour Notes", window = window.takeIf { around }, fetch = fetch)
+    }
+
+    private fun others(count: Int) = (1..count).map { video("Unrelated.Clip.$it.mkv") }
+
+    @Test
+    fun `a next episode written another way is found beside a spaced previous one`() = kotlinx.coroutines.test.runTest {
+        for (name in listOf("Harbour.Notes.4X10.mkv", "Harbour_Notes_4x10.mkv", "HarbourNotes 4X10.mkv")) {
+            val e08 = video("Harbour Notes 4x08.mkv")
+            val e09 = video("Harbour Notes 4X09.mkv")
+            val e10 = video(name)
+            val steps = Chat(listOf(e08, e09, e10)).lookUp(e09)
+            assertEquals(name, e10.id, steps.next?.id)
+            assertEquals(name, e08.id, steps.previous?.id)
+        }
+    }
+
+    @Test
+    fun `a later spaced episode does not stand in for a dotted one in between`() = kotlinx.coroutines.test.runTest {
+        val e08 = video("Harbour Notes 4X08.mkv")
+        val e09 = video("Harbour Notes 4x09.mkv")
+        val e10 = video("Harbour.Notes.4X10.mkv")
+        val e11 = video("Harbour Notes 4x11.mkv")
+        val steps = Chat(listOf(e08, e09, e10, e11)).lookUp(e09)
+        assertEquals(e10.id, steps.next?.id)
+    }
+
+    @Test
+    fun `a dotted season under 400 newer videos is read around the episode playing`() = kotlinx.coroutines.test.runTest {
+        val season = (8..10).map { video("Harbour.Notes.4X%02d.mkv".format(it)) }
+        val chat = Chat(season + others(400))
+        // The newest dotted match is enough here, so the season is made longer than a page.
+        val later = (11..60).map { video("Harbour.Notes.4X%02d.mkv".format(it)) }
+        val long = Chat(season + others(400) + later)
+        assertEquals(season[2].id, chat.lookUp(season[1]).next?.id)
+        val steps = long.lookUp(season[1])
+        assertEquals(season[2].id, steps.next?.id)
+        assertEquals(season[0].id, steps.previous?.id)
+    }
+
+    @Test
+    fun `in a chat of thousands the reads stay capped`() = kotlinx.coroutines.test.runTest {
+        val older = others(2_000)
+        val e09 = video("Harbour Notes 4X09.mkv")
+        val chat = Chat(older + e09 + (1..3_000).map { video("Harbour Notes interview.mkv") })
+        val steps = chat.lookUp(e09)
+        assertNull(steps.next)
+        assertEquals(EpisodeNeighbours.MAX_PAGES + 2, chat.searches.size)
+        assertEquals(2 * EpisodeNeighbours.WINDOW_PAGES, chat.windows)
+    }
+
+    @Test
+    fun `the true last episode ends with no next after the capped reads`() = kotlinx.coroutines.test.runTest {
+        val e08 = video("Harbour Notes 4X08.mkv")
+        val e09 = video("Harbour Notes 4X09.mkv")
+        val chat = Chat(listOf(e08, e09))
+        val steps = chat.lookUp(e09)
+        assertNull(steps.next)
+        assertEquals(e08.id, steps.previous?.id)
+        assertEquals(false, steps.unread)
+        assertEquals(3, chat.searches.size)
+        assertEquals(2, chat.windows)
+    }
+
+    @Test
+    fun `a first episode with its next beside it reads nothing around`() = kotlinx.coroutines.test.runTest {
+        val e01 = video("Harbour Notes 4X01.mkv")
+        val e02 = video("Harbour Notes 4X02.mkv")
+        val chat = Chat(listOf(e01, e02))
+        assertEquals(e02.id, chat.lookUp(e01).next?.id)
+        assertEquals(listOf("Harbour Notes"), chat.searches)
+        assertEquals(0, chat.windows)
+    }
+
+    @Test
+    fun `an empty chat answers nothing and ends`() = kotlinx.coroutines.test.runTest {
+        val e09 = video("Harbour Notes 4X09.mkv")
+        val chat = Chat(emptyList())
+        val steps = chat.lookUp(e09)
+        assertNull(steps.next)
+        assertNull(steps.previous)
+        assertEquals("S04E09", steps.current?.code)
+    }
+
+    @Test
+    fun `a failed read ends the lookup unread, keeps the previous one and works the second time`() = kotlinx.coroutines.test.runTest {
+        val e08 = video("Harbour Notes 4X08.mkv")
+        val e09 = video("Harbour Notes 4X09.mkv")
+        val e10 = video("Harbour.Notes.4X10.mkv")
+        // The second read is the underscored spelling: the dotted one is never asked.
+        val chat = Chat(listOf(e08, e09, e10), failAt = 2)
+        val first = chat.lookUp(e09)
+        assertEquals(e08.id, first.previous?.id)
+        assertNull(first.next)
+        assertEquals(true, first.unread)
+        assertEquals(2, chat.reads)
+        val again = chat.lookUp(e09)
+        assertEquals(e10.id, again.next?.id)
+        assertEquals(false, again.unread)
+    }
+
+    @Test
+    fun `a failed window read is unread too`() = kotlinx.coroutines.test.runTest {
+        val e09 = video("Harbour Notes 4X09.mkv")
+        val chat = Chat(listOf(e09), failAt = 4)
+        assertEquals(true, chat.lookUp(e09).unread)
+        assertEquals(4, chat.reads)
+    }
+
+    @Test
+    fun `without a window the plain listing is read as before`() = kotlinx.coroutines.test.runTest {
+        val e09 = video("Harbour Notes 4X09.mkv")
+        val e10 = video("HarbourNotes 4X10.mkv")
+        val chat = Chat(listOf(e09, e10))
+        assertEquals(e10.id, chat.lookUp(e09, around = false).next?.id)
+        assertEquals("", chat.searches.last())
+        assertEquals(0, chat.windows)
+    }
+
+    @Test
+    fun `a second ask adds the next one and another failure changes nothing`() {
+        val e08 = video("Harbour Notes 4X08.mkv")
+        val e10 = video("Harbour Notes 4X10.mkv")
+        val first = EpisodeSteps(previous = e08, unread = true)
+        assertEquals(first, first.askedAgain(EpisodeSteps(unread = true)))
+        val partial = first.askedAgain(EpisodeSteps(next = e10, unread = true))
+        assertEquals(e08.id, partial.previous?.id)
+        assertEquals(e10.id, partial.next?.id)
+        assertEquals(EpisodeSteps(), first.askedAgain(EpisodeSteps()))
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test
+    fun `a lookup whose player closes asks nothing more`() = kotlinx.coroutines.test.runTest {
+        val e09 = video("Harbour Notes 4X09.mkv")
+        var asked = 0
+        val job = launch {
+            EpisodeNeighbours.lookUp(e09, "Harbour Notes") { _, _ ->
+                asked++
+                kotlinx.coroutines.awaitCancellation()
+            }
+        }
+        runCurrent()
+        job.cancel()
+        job.join()
+        assertEquals(1, asked)
     }
 }

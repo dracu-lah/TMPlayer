@@ -2024,6 +2024,15 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
     private val _episodes = MutableStateFlow(EpisodeSteps(unread = true))
     val episodes: StateFlow<EpisodeSteps> = _episodes.asStateFlow()
 
+    /** The latest read behind [episodes]; one that failed is asked again only once it has ended. */
+    private var episodeLookup: Job? = null
+
+    /** Whether this video's unread answer was asked again before its end. */
+    private var askedNearEnd = false
+
+    /** Adds the next button to the end screen when a late answer brings one. */
+    private var endFollow: Job? = null
+
     /**
      * True until the picture first appears; after that a stall is a chip, not a full sheet. The
      * pre-roll loader rides with it: up while the film is opening, faded off the moment this goes
@@ -7025,6 +7034,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         controls?.setCopy(null)
         bookmarkList.value = emptyList()
         _episodes.value = EpisodeSteps(unread = true)
+        episodeLookup = null
+        askedNearEnd = false
+        endFollow?.cancel()
         sessionArtwork = null
         loaderHost?.thumbnail = null
         loaderHost?.describe(mediaFileName, mediaCaption.ifBlank { null }, mediaTitle, durationSec)
@@ -8014,7 +8026,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * names its files some other way. A video whose name and caption name no episode, not even a
      * bare "E5", is a film and asks nothing.
      */
-    private fun findEpisodes() {
+    private fun findEpisodes(again: Boolean = false) {
         val here = currentItem()
         // Play all or Shuffle (WP-32, WP-87): the press decides what follows, whatever the video's name says
         // and whatever the setting says, and no episode logic is asked.
@@ -8025,12 +8037,12 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         val show = EpisodeNeighbours.showOf(here)
         if (show == null) {
             // A video that is not an episode: the chat's own next one, where the setting asks.
-            findChatOrder(here)
+            findChatOrder(here, again = again)
             return
         }
-        _episodes.value = EpisodeSteps(current = EpisodeNeighbours.tagOf(here), unread = chatId != 0L)
+        if (!again) _episodes.value = EpisodeSteps(current = EpisodeNeighbours.tagOf(here), unread = chatId != 0L)
 
-        itemScope.launch {
+        episodeLookup = itemScope.launch {
             if (chatId == 0L) return@launch
             afterOpening()
             val session = Td.awaitAuthorizedSession()
@@ -8040,9 +8052,15 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
             val topic = here.topicId.takeIf { it != 0 }
                 ?: com.tmplayer.data.runCatchingCancellable { repository.topicOf(chatId, messageId) }.getOrDefault(0)
             // A page at a time until both neighbours are found: an episode posted a page away
-            // from this one is still the next one.
+            // from this one, or written another way, is still the next one.
             val reads = com.tmplayer.data.EpisodeReads()
-            val steps = EpisodeNeighbours.lookUp(here, show) { query, cursors ->
+            val chat = chatId
+            val steps = EpisodeNeighbours.lookUp(
+                here,
+                show,
+                window = { anchor, newer -> reads.read { repository.videoWindow(chat, anchor, newer, topic) } },
+                report = { com.tmplayer.platform.Logger.i("Episodes", it) },
+            ) { query, cursors ->
                 reads.read({ it.partial }) { repository.mediaPage(chatId, cursors, query = query, topicId = topic) }
             }
             // Nothing next to this one in the chat, or the chat could not be asked (offline, a
@@ -8052,19 +8070,36 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 .copy(unread = reads.unread)
             // A name that reads as a show but has no other episode in the chat is still a video
             // that is not an episode: the chat's order takes over.
-            if (found.previous == null && found.next == null && playsChatOrder()) {
-                findChatOrder(here)
+            // Not after a failed read, which says nothing about what the chat holds.
+            if (found.previous == null && found.next == null && !found.unread && playsChatOrder()) {
+                findChatOrder(here, again = again)
                 return@launch
             }
-            _episodes.value = found
+            publishEpisodes(found, again)
+            val published = _episodes.value
             refreshSessionMetadata()
             // The providers' episode names, where lookups are on: a label first, then a better one.
-            val named = withContext(Dispatchers.IO) { EpisodeNames.named(found, here, OnlineMetadata.current) }
-            if (named != found) {
+            val named = withContext(Dispatchers.IO) { EpisodeNames.named(published, here, OnlineMetadata.current) }
+            if (named != published) {
                 _episodes.value = named
                 refreshSessionMetadata()
             }
         }
+    }
+
+    private fun publishEpisodes(found: EpisodeSteps, again: Boolean) {
+        _episodes.value = if (again) _episodes.value.askedAgain(found) else found
+    }
+
+    /**
+     * Asks once more where a read failed and no next video is known: near the end and at the end.
+     * Nothing waits for it. Play all and Repeat are left as they are.
+     */
+    private fun askEpisodesAgain() {
+        val known = _episodes.value
+        if (playAllMode != com.tmplayer.data.PlayAll.Mode.Off || repeatsAtTheEnd()) return
+        if (known.next != null || !known.unread || episodeLookup?.isCompleted != true) return
+        findEpisodes(again = true)
     }
 
     private suspend fun playsChatOrder(): Boolean = runCatchingCancellable { settings.playChatOrderNow() }.getOrDefault(false)
@@ -8093,13 +8128,13 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * it was: the video ends and stays on its last frame. The size limits the grid applies skip a
      * video above them, and another copy of the same file is not played again.
      */
-    private fun findChatOrder(here: MediaItem, force: Boolean = false) {
+    private fun findChatOrder(here: MediaItem, force: Boolean = false, again: Boolean = false) {
         if (chatId == 0L) {
             // No chat to read: there is nothing to step to.
             _episodes.value = _episodes.value.copy(unread = false)
             return
         }
-        itemScope.launch {
+        episodeLookup = itemScope.launch {
             if (!force && !playsChatOrder()) {
                 _episodes.value = _episodes.value.copy(unread = false)
                 return@launch
@@ -8159,7 +8194,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 _episodes.value = _episodes.value.copy(unread = reads.unread)
                 return@launch
             }
-            _episodes.value = steps.copy(unread = reads.unread)
+            publishEpisodes(steps.copy(unread = reads.unread), again)
             refreshSessionMetadata()
         }
     }
@@ -8169,7 +8204,10 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
      * disk, or null when none is. Local reads only: it works with no connection.
      */
     private suspend fun keptSteps(here: MediaItem, show: String): EpisodeSteps? = withContext(Dispatchers.IO) {
+        // Downloads span chats: one the kids lock hides is never the next episode.
+        val kids = com.tmplayer.data.ChatGate.awaitReady()
         val kept = com.tmplayer.data.runCatchingCancellable { settings.downloadsNow() }.getOrNull().orEmpty()
+            .filter { com.tmplayer.data.KidsLock.allows(kids, it.chatId) }
             .filter { com.tmplayer.data.EpisodeNeighbours.showOf(it.toMediaItem())?.equals(show, ignoreCase = true) == true }
             .filter { LocalDownloads.presentVideo(it) != null }
             .map { it.toMediaItem() }
@@ -9087,7 +9125,13 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 onBack = ::leaveByBack,
                 onPlay = { picked -> if (picked.chatId == chatId) playEpisode(picked) else playEpisode(picked, "") },
             )
+            // A next episode answered late gets its button; nothing starts by itself from here.
+            endFollow?.cancel()
+            endFollow = itemScope.launch {
+                _episodes.collect { late -> late.next?.let { end.offerNext(it, late.nextTag?.label) } }
+            }
         }
+        askEpisodesAgain()
         statusRetry?.apply {
             text = L.playerWatchAgain
             visibility = View.VISIBLE
@@ -12189,6 +12233,13 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                     // The live copy each tick: the Episodes panel's switch changes it mid-video.
                     val autoplay = com.tmplayer.data.PlayAll.playsOn(playAllMode, autoplayNext)
                     updateSkipPill(exo, autoplay)
+                    val total = exo.duration
+                    if (!askedNearEnd && total > 0 && total - exo.currentPosition <= ASK_AGAIN_LEAD_MS &&
+                        episodeLookup?.isCompleted == true
+                    ) {
+                        askedNearEnd = true
+                        askEpisodesAgain()
+                    }
                     if (!autoplay) {
                         // Switched off while the card was up: it must not promise a next episode.
                         if (nextUpShown || nextUpCard?.isShown == true) {
@@ -14376,6 +14427,9 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         /** What a held finger runs the picture at, the same figure every player uses for it. */
         /** The phone's top bar height (16dp over a 48dp glass row), which the corner chips sit under. */
         private const val TOP_BAR_DP = 64
+
+        /** How long before the end an unread episode answer is asked again. */
+        private const val ASK_AGAIN_LEAD_MS = 60_000L
 
         /** How long before the end the "Next episode" card comes up. */
         private const val NEXT_UP_LEAD_MS = 30_000L

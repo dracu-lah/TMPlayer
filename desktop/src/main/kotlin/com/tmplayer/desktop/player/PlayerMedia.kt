@@ -665,7 +665,17 @@ class TelegramPlayerMedia(
         val topic = item.topicId.takeIf { it != 0 }
             ?: runCatchingCancellable { repository.topicOf(item.chatId, item.messageId) }.getOrDefault(0)
         val reads = com.tmplayer.data.EpisodeReads()
-        val steps = EpisodeNeighbours.lookUp(item, show) { query, cursors ->
+        val steps = EpisodeNeighbours.lookUp(
+            item,
+            show,
+            window = { anchor, newer ->
+                reads.read {
+                    runCatchingCancellable { repository.videoWindow(item.chatId, anchor, newer, topic) }
+                        .onFailure { Logger.w(TAG, "Episode lookup failed", it) }.getOrThrow()
+                }
+            },
+            report = { Logger.i(TAG, it) },
+        ) { query, cursors ->
             reads.read({ it.partial }) {
                 runCatchingCancellable { repository.mediaPage(item.chatId, cursors, query = query, topicId = topic) }
                     .onFailure { Logger.w(TAG, "Episode lookup failed", it) }.getOrThrow()
@@ -673,7 +683,8 @@ class TelegramPlayerMedia(
         }.let { it.copy(unread = reads.unread) }
         // A name that reads as a show but has no other episode in the chat is a video that is not
         // an episode: the chat's order takes over, where the setting asks.
-        return if (steps.previous == null && steps.next == null) chatOrder().takeIf { it.next != null || it.previous != null } ?: steps else steps
+        // A failed read says nothing about what the chat holds, so it is left to be asked again.
+        return if (steps.previous == null && steps.next == null && !steps.unread) chatOrder().takeIf { it.next != null || it.previous != null } ?: steps else steps
     }
 
     /**

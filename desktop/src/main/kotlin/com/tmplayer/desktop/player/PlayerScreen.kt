@@ -341,6 +341,8 @@ private class PlayerUi(
     // The Telegram stream opened last, for Try again while a read of it waits (HX111).
     val openedStream = arrayOfNulls<TdMediaData>(1)
     var episodes by mutableStateOf(Episodes(unread = true))
+    // The first read behind [episodes] has ended: an unread answer may be asked again.
+    var episodesRead by mutableStateOf(false)
     // The media handed on to a Telegram copy before it ever opened, whose leaving saves nothing.
     val neverOpened = arrayOfNulls<PlayerMedia>(1)
     var resumedFrom by mutableStateOf<Long?>(null)
@@ -533,6 +535,7 @@ private class PlayerSession(
     val userSeeked = ui.userSeeked
     val openedStream = ui.openedStream
     var episodes by ui::episodes
+    var episodesRead by ui::episodesRead
     val neverOpened = ui.neverOpened
     var resumedFrom by ui::resumedFrom
     var autoplayNext by ui::autoplayNext
@@ -2976,8 +2979,10 @@ private fun PlayerSession.Opening() {
             // What the file says of itself straight away, for the title; the chat's answer, then
             // the providers' episode names where lookups are on.
             episodes = Episodes(current = EpisodeNeighbours.tagOf(item), unread = true)
+            episodesRead = false
             val found = runCatching { current.episodes() }.getOrDefault(episodes)
             episodes = found
+            episodesRead = true
             val named = runCatchingCancellable {
                 kotlinx.coroutines.withContext(Dispatchers.IO) { EpisodeNames.named(found, item, OnlineMetadata.current) }
             }.getOrDefault(found)
@@ -3290,6 +3295,23 @@ private fun PlayerSession.Ending() {
             if (phase != Phase.Countdown(next, second)) return@LaunchedEffect
         }
         autoplay(next)
+    }
+
+    // A read that failed left no next video: asked once more near the end and once at the end. Nothing
+    // waits for it, and an answer after the end only adds the button. Play all and Repeat are left alone.
+    val askPoint by remember(liveStatus) {
+        derivedStateOf { liveStatus.value.let { it.durationMs > 0 && it.durationMs - it.positionMs <= ASK_AGAIN_LEAD_MS } }
+    }
+    LaunchedEffect(current.item.id, episodesRead, askPoint, status.ended) {
+        if (!episodesRead || !(askPoint || status.ended)) return@LaunchedEffect
+        if (current.playsAll || repeatVideo || episodes.next != null || !episodes.unread) return@LaunchedEffect
+        val again = runCatchingCancellable { current.episodes() }.getOrNull() ?: return@LaunchedEffect
+        val merged = episodes.askedAgain(again)
+        episodes = merged
+        val named = runCatchingCancellable {
+            kotlinx.coroutines.withContext(Dispatchers.IO) { EpisodeNames.named(merged, current.item, OnlineMetadata.current) }
+        }.getOrDefault(merged)
+        if (named != merged) episodes = named
     }
 
     // The sleep timer running out, and two hours of playback without a press. Idle time is
@@ -3689,6 +3711,9 @@ private const val SEEK_JUMP_MS = 5_000L
 private const val FRAME_WIDTH_PX = 480
 private const val FRAME_HEIGHT_PX = 270
 private const val NEXT_UP_LEAD_MS = 30_000L
+
+/** How long before the end an unread episode answer is asked again. */
+private const val ASK_AGAIN_LEAD_MS = 60_000L
 
 /** How long the card counts down from the start of timed credits before the next episode. */
 private const val CREDITS_COUNTDOWN_MS = 15_000L
