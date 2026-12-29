@@ -3425,7 +3425,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         prefs.edit { if (value.isEmpty()) it.remove(UPDATE_INSTALLING) else it[UPDATE_INSTALLING] = value }
     }
 
-    /** The update check's own memory, read and written by [UpdateScheduler] alone. */
+    /** The update check's own memory: [UpdateScheduler]'s, and the found version [Updates.check] writes. */
     val updatePrefs: UpdatePrefs = object : UpdatePrefs {
         override suspend fun notify() = prefs.data.first()[UPDATE_NOTIFY] ?: true
         override suspend fun lastCheck() = prefs.data.first()[UPDATE_LAST_CHECK] ?: 0L

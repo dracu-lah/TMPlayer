@@ -141,6 +141,10 @@ object Updates {
     @Volatile
     private var testVersions: suspend () -> Boolean = { false }
 
+    /** Keeps what the last answered check offered ([UpdatePrefs.foundVersion]), blank for nothing. */
+    @Volatile
+    private var rememberFound: suspend (String) -> Unit = {}
+
     /**
      * How the release is fetched, given whether test versions are wanted; a test swaps it for an
      * answer of its own.
@@ -155,7 +159,7 @@ object Updates {
      * [offers] says whether a release carries something this platform can install, so a release
      * made for one platform alone is no news on another. [connectivity] is null where the
      * platform cannot tell. [testVersions] is the "Get test versions" setting
-     * ([UpdatePrefs.testVersions]).
+     * ([UpdatePrefs.testVersions]); [rememberFound] is [UpdatePrefs.setFoundVersion].
      */
     fun configure(
         installedVersion: String,
@@ -163,6 +167,7 @@ object Updates {
         connectivity: Connectivity? = null,
         userAgent: String = "TMPlayer/$installedVersion",
         testVersions: suspend () -> Boolean = { false },
+        rememberFound: suspend (String) -> Unit = {},
         offers: (Release) -> Boolean = { true },
     ) {
         this.installedVersion = installedVersion
@@ -170,6 +175,7 @@ object Updates {
         this.connectivity = connectivity
         this.userAgent = userAgent
         this.testVersions = testVersions
+        this.rememberFound = rememberFound
         this.offers = offers
     }
 
@@ -239,7 +245,11 @@ object Updates {
             release.version == skipped && quiet -> UpdateState.Idle
             else -> UpdateState.Available(release, skipped = release.version == skipped)
         }
-        if (release != null) noteAnswered(System.currentTimeMillis())
+        if (release != null) {
+            noteAnswered(System.currentTimeMillis())
+            // Here, so the schedule, the notification, Settings and the test versions switch all record it.
+            val _ = runCatchingCancellable { rememberFound(_state.value.release?.version.orEmpty()) }
+        }
         return release != null
     }
 

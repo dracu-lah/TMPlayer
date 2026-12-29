@@ -13,7 +13,8 @@ interface UpdatePrefs {
 
     /**
      * The newer release the last check offered, or blank. It only says that a later launch has to
-     * ask again: the offer itself always comes from a fresh answer of the feed.
+     * ask again: the offer itself always comes from a fresh answer of the feed. [Updates.check]
+     * writes it.
      */
     suspend fun foundVersion(): String
     suspend fun setFoundVersion(version: String)
@@ -95,20 +96,14 @@ class UpdateScheduler(
             return false
         }
         val answered = check(true, prefs.skippedVersion())
-        if (answered) remember(at)
+        if (answered) prefs.setLastCheck(at)
         return answered
     }
 
     /** The Settings button: now, whatever the throttle says, offering a skipped version too. */
     suspend fun checkNow() {
         val at = now()
-        if (check(false, prefs.skippedVersion())) remember(at)
-    }
-
-    /** A check answered at [at]: what it offers, or that it offers nothing. */
-    private suspend fun remember(at: Long) {
-        prefs.setLastCheck(at)
-        prefs.setFoundVersion(offered().orEmpty())
+        if (check(false, prefs.skippedVersion())) prefs.setLastCheck(at)
     }
 
     /** Whether [found] is still news: newer than this build, and not one the viewer skipped. */
