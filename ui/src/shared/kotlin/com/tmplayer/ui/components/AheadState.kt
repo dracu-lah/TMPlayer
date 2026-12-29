@@ -59,12 +59,14 @@ fun rememberAheadListState(
     behindFraction: Float = 0.3f,
 ): LazyListState =
     rememberLazyListState(rememberAheadWindow(column, behindFraction), initialFirstVisibleItemIndex, initialFirstVisibleItemScrollOffset)
+        .also { HoldWhileRacing(it) }
 
 /** [rememberLazyGridState] that composes a screen ahead: for a chat's grid of videos. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun rememberAheadGridState(initialFirstVisibleItemIndex: Int = 0, initialFirstVisibleItemScrollOffset: Int = 0): LazyGridState =
     rememberLazyGridState(rememberAheadWindow(column = true), initialFirstVisibleItemIndex, initialFirstVisibleItemScrollOffset)
+        .also { HoldWhileRacing(it) }
 
 /**
  * [rememberLazyListState] for a list the remote jumps through a screen at a time (the chat

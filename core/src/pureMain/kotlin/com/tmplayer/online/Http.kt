@@ -18,7 +18,12 @@ data class HttpRequest(
     val connectTimeoutMs: Int = 0,
     val readTimeoutMs: Int = 0,
     /** Held only while the request is on the wire, never while it waits its turn: the pictures' permits. */
-    val gate: kotlinx.coroutines.sync.Semaphore? = null,
+    val gate: TurnGate? = null,
+    /**
+     * With a [gate]: once on the wire the request is finished though its caller has gone, and the
+     * answer is handed here, so a picture already coming is kept.
+     */
+    val keep: ((HttpResponse) -> Unit)? = null,
 )
 
 /** The status, the headers (names in lower case) and the body, read whole. */

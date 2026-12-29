@@ -3,7 +3,7 @@ package com.tmplayer.data
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
+import com.tmplayer.online.TurnGate
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -17,7 +17,7 @@ class ThumbnailSlotTest {
 
     @Test
     fun `a caller cancelled while queued withdraws nothing, one cancelled while running does`() = runTest {
-        val gate = Semaphore(1)
+        val gate = TurnGate(1)
         val withdrawn = mutableListOf<String>()
         val hold = CompletableDeferred<Unit>()
         val running = launch { Thumbnails.inSlot(gate, { withdrawn += "running" }) { hold.await() } }

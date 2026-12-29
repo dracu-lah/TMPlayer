@@ -142,7 +142,10 @@ class OnlineMetadata(
      * a row of ten posters spaced 50 ms apart, each over a fresh connection, was most of the wait
      * for Home's posters (2026-10-21).
      */
-    private val imageGate = kotlinx.coroutines.sync.Semaphore(IMAGE_PARALLEL)
+    private val imageGate = TurnGate(IMAGE_PARALLEL) { Turns.ahead(3, 2, 1) }
+
+    /** Lookups that go to the providers, side by side. */
+    private val lookupGate = TurnGate(LOOKUP_PARALLEL) { Turns.ahead(3, 2, 2) }
     private val skipApi = SkipTimesApi(
         net,
         RateLimiter(SkipTimesApi.INTRO_GAP_MS, elapsed, sleep),
@@ -313,7 +316,8 @@ class OnlineMetadata(
         }
         return lockFor(key).withLock {
             remembered(key)?.let { return@withLock it }
-            val (result, keep) = resolve(query, lang)
+            // Only the providers are waited for: memory and the disk answered above.
+            val (result, keep) = if (askedByViewer()) resolve(query, lang) else lookupGate.withTurn { resolve(query, lang) }
             if (result is MetaResult.Unavailable) {
                 cache.staleAnswer(key)?.let { stale ->
                     memory[key] = stale
@@ -2521,17 +2525,26 @@ class OnlineMetadata(
         if (!url.startsWith("https://") || host !in IMAGE_HOSTS) return null
         return lockFor("image|$url").withLock {
             cache.image(url)?.let { return@withLock it }
-            val response = try {
-                net.send(HttpRequest("GET", url, mapOf("User-Agent" to userAgent), gate = imageGate))
+            var kept: CachedImage? = null
+            // Written from the gate, before a cancellation is looked at: a picture whose card has
+            // left is on the disk for the next visit.
+            val keep: (HttpResponse) -> Unit = keep@{ response ->
+                if (response.code !in 200..299 || response.body.isEmpty()) return@keep
+                // A portal's or a filter's page in place of the picture: not a picture, never kept.
+                if (response.header("content-type")?.contains("text/html", ignoreCase = true) == true) return@keep
+                kept = cache.putImage(url, response.body)
+            }
+            try {
+                net.send(HttpRequest("GET", url, mapOf("User-Agent" to userAgent), gate = imageGate, keep = keep))
             } catch (e: IOException) {
-                null
-            } ?: return@withLock null
-            if (response.code !in 200..299 || response.body.isEmpty()) return@withLock null
-            // A portal's or a filter's page in place of the picture: not a picture, never kept.
-            if (response.header("content-type")?.contains("text/html", ignoreCase = true) == true) return@withLock null
-            cache.putImage(url, response.body)
+                return@withLock null
+            }
+            kept
         }
     }
+
+    /** True while TMDB's pictures come through our server, where each one counts against the allowance. */
+    fun picturesRouted(): Boolean = health.routes("image.tmdb.org")
 
     /**
      * Opens the connections to TMDB's API and picture hosts ahead of the first lookup, while the
@@ -2925,6 +2938,7 @@ class OnlineMetadata(
         private const val DAY_MS = 24L * 60 * 60 * 1000
         /** Pictures fetched at once: a row's worth on screen, and few enough to leave the video its line. */
         const val IMAGE_PARALLEL = 6
+        const val LOOKUP_PARALLEL = 12
         private const val MEMORY_ENTRIES = 600
         /** Older show answers asked again for their season's name in one run ([claimSeasonRead]). */
         private const val SEASON_READS = 8

@@ -401,6 +401,8 @@ class App : Application() {
         // The intros the viewer marked in the player, kept here and sent nowhere.
         com.tmplayer.online.UserSkipMarks.open(com.tmplayer.online.FileSkipMarks(java.io.File(filesDir, "online/skip-marks.json")))
         Thumbnails.connectivity = NetworkMonitor
+        // Under Android's Data Saver no picture is fetched for a card that is not on screen yet.
+        com.tmplayer.online.Turns.saveData = dataSaver(getSystemService(android.net.ConnectivityManager::class.java))
         // Resume on other devices (ResumeSync): the shared watched file, the line's metered state for
         // Save mobile data, and whether this is a TV, where that switch holds nothing back.
         com.tmplayer.data.ResumeSync.install(
@@ -626,5 +628,20 @@ private fun tourDrawable(page: TourPage, tv: Boolean, dark: Boolean): Int = when
         tv -> R.drawable.tour_settings_tv
         dark -> R.drawable.tour_settings_dark
         else -> R.drawable.tour_settings
+    }
+}
+
+/** Whether Android's Data Saver holds this app, read at most once a minute. */
+private fun dataSaver(connectivity: android.net.ConnectivityManager?): () -> Boolean {
+    var readAt = -60_000L
+    var on = false
+    return {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - readAt >= 60_000L) {
+            readAt = now
+            on = runCatching { connectivity?.restrictBackgroundStatus }.getOrNull() ==
+                android.net.ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
+        }
+        on
     }
 }

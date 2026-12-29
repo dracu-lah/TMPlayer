@@ -4,7 +4,8 @@ import com.tmplayer.platform.IOException
 import com.tmplayer.platform.PlainLock
 import com.tmplayer.platform.monotonicMillis
 import kotlin.concurrent.Volatile
-import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /**
  * How each metadata and picture host has been doing (2026-12-07, after posters stayed blank on a
@@ -234,7 +235,9 @@ internal class WatchedTransport(private val inner: HttpTransport, private val he
     override suspend fun send(request: HttpRequest): HttpResponse {
         // The checks are made with the permit had, so the pictures ahead have had their say.
         val gate = request.gate ?: return sendNow(request)
-        return gate.withPermit { sendNow(request) }
+        return gate.withTurn {
+            withContext(NonCancellable) { sendNow(request).also { request.keep?.invoke(it) } }
+        }
     }
 
     private suspend fun sendNow(request: HttpRequest): HttpResponse {

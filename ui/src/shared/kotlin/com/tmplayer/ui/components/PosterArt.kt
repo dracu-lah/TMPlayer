@@ -77,6 +77,7 @@ fun PosterArt(
     // Decoding: nothing drawn yet, so the colour cover is not flashed for a frame under a preview
     // about to land. [NoPreview] once there is none to decode.
     val keep = LocalKeepThumbnails.current
+    val screen = rememberOnScreen()
     var full by remember(thumbnailFileId, thumbnailKey) { mutableStateOf(Thumbnails.peekFull(thumbnailFileId, thumbnailKey)) }
     // An uploader's advert on the cover ([PromoCovers]) and no online poster: the generated cover
     // is drawn, and neither the preview nor the thumbnail is decoded or fetched. A poster, when
@@ -108,22 +109,24 @@ fun PosterArt(
     val tv = Motion.television
     var posterFailed by remember(posterUrl) { mutableStateOf(false) }
     LaunchedEffect(thumbnailFileId, thumbnailKey, posterUrl, posterPending, posterFailed, promo) {
-        if (full != null || promo) return@LaunchedEffect
-        // The viewer's own picture is on this device: Telegram's thumbnail is not fetched under it.
-        if (com.tmplayer.data.CustomPoster.isCustom(posterUrl) && !posterFailed) return@LaunchedEffect
-        // The provider's poster comes first: when it is on this device already, it is what the
-        // card shows, and the video's own thumbnail is not fetched from Telegram at all.
-        val online = com.tmplayer.online.OnlineMetadata.current
-        if (tv && online != null && !posterFailed && (posterUrl != null || posterPending)) {
-            // A thumbnail already kept on the disk ([HomeThumbs]) costs no TDLib fetch and draws
-            // sharp while the online lookup is still on its way; skipped once a poster url is known.
-            if (posterUrl == null && com.tmplayer.data.HomeThumbs.validKey(thumbnailKey)) {
-                full = Thumbnails.full(0, thumbnailKey)
+        withContext(screen.turn) {
+            if (full != null || promo) return@withContext
+            // The viewer's own picture is on this device: Telegram's thumbnail is not fetched under it.
+            if (com.tmplayer.data.CustomPoster.isCustom(posterUrl) && !posterFailed) return@withContext
+            // The provider's poster comes first: when it is on this device already, it is what the
+            // card shows, and the video's own thumbnail is not fetched from Telegram at all.
+            val online = com.tmplayer.online.OnlineMetadata.current
+            if (tv && online != null && !posterFailed && (posterUrl != null || posterPending)) {
+                // A thumbnail already kept on the disk ([HomeThumbs]) costs no TDLib fetch and draws
+                // sharp while the online lookup is still on its way; skipped once a poster url is known.
+                if (posterUrl == null && com.tmplayer.data.HomeThumbs.validKey(thumbnailKey)) {
+                    full = Thumbnails.full(0, thumbnailKey)
+                }
+                return@withContext
             }
-            return@LaunchedEffect
+            if (posterUrl != null && online != null && withContext(Dispatchers.IO) { online.hasImage(posterUrl) }) return@withContext
+            full = Thumbnails.full(thumbnailFileId, thumbnailKey, keep)
         }
-        if (posterUrl != null && online != null && withContext(Dispatchers.IO) { online.hasImage(posterUrl) }) return@LaunchedEffect
-        full = Thumbnails.full(thumbnailFileId, thumbnailKey, keep)
     }
     // The same sharp picture on 3 files of different titles is the uploader's logo (second signal
     // when the inline previews do not give it away, [SharpCovers]): the generated cover shows instead.
@@ -143,7 +146,7 @@ fun PosterArt(
     var covered by remember(posterUrl) {
         mutableStateOf(tv && posterUrl != null && Thumbnails.peekSharp(posterUrl, POSTER_WIDTH, POSTER_WIDTH) != null)
     }
-    Box(if (covered) modifier else modifier.background(Tone.surface)) {
+    Box((if (covered) modifier else modifier.background(Tone.surface)).onScreen(screen)) {
         // Each better picture fades in over the one before ([FadeOver]), never through the surface.
         if (picture != null && !covered) FadeOver(picture, Modifier.fillMaxSize()) { shown ->
             when {

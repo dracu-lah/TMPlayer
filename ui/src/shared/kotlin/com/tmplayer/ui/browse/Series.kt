@@ -5,11 +5,12 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.positionInParent
-import com.tmplayer.ui.components.rememberJumpAheadListState
 import com.tmplayer.ui.components.glideSlot
 import com.tmplayer.ui.components.glideMark
 import com.tmplayer.ui.components.GlideMark
 import com.tmplayer.ui.components.Micro
+import com.tmplayer.ui.components.onScreen
+import com.tmplayer.ui.components.rememberJumpAheadListState
 import com.tmplayer.ui.components.tvPressScale
 import com.tmplayer.ui.components.pressScale
 import com.tmplayer.ui.components.overhang
@@ -1050,7 +1051,8 @@ private sealed interface EpisodeStillState {
 internal fun EpisodeStill(url: String?, modifier: Modifier = Modifier) {
     if (url == null) return
     val online = com.tmplayer.online.OnlineMetadata.current ?: return
-    BoxWithConstraints(modifier) {
+    val screen = com.tmplayer.ui.components.rememberOnScreen()
+    BoxWithConstraints(modifier.onScreen(screen)) {
         val pixels = with(androidx.compose.ui.platform.LocalDensity.current) { maxWidth.roundToPx() }.coerceAtLeast(1)
         val sized = remember(url, pixels) { com.tmplayer.online.MetaImageSize.still(url, pixels) }
         val decode = pixels.coerceIn(EPISODE_STILL_MIN_DECODE, EPISODE_STILL_MAX_DECODE)
@@ -1058,11 +1060,13 @@ internal fun EpisodeStill(url: String?, modifier: Modifier = Modifier) {
         LaunchedEffect(sized) {
             // Asked again on each epoch, a pause ending included, while the card is on screen.
             if (bitmap == null) {
-                online.epoch.untilKnown(
-                    ask = { com.tmplayer.data.Thumbnails.online(sized, decode) { online.image(sized) } },
-                    unknown = { it == null },
-                    answer = { bitmap = it },
-                )
+                kotlinx.coroutines.withContext(screen.turn) {
+                    online.epoch.untilKnown(
+                        ask = { com.tmplayer.data.Thumbnails.online(sized, decode) { online.image(sized) } },
+                        unknown = { it == null },
+                        answer = { bitmap = it },
+                    )
+                }
             }
         }
         val state = bitmap?.let(EpisodeStillState::Loaded) ?: EpisodeStillState.Empty
