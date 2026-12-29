@@ -9,7 +9,7 @@ import { cryptoProvider } from './crypto'
 import { findChatSubtitles, forgetChatSubtitles } from './chatsubs'
 import { provePassword, twoStepOn, type Proof, type TwoStepClient } from './twoStep'
 import { homePage, rowShown } from './home'
-import { browse, captionTitle, chatPage, forgetAll, forgetVideos, joinedFor, libraryItems, listTiles, noteGenres, playerTitle, searchAll, setCopyContext, videoCounts, watchInfo } from './library'
+import { browse, captionTitle, chatPage, forgetAll, forgetVideos, joinedFor, libraryItems, listTiles, noteGenres, playerTitle, searchAll, readOnForNext, setCopyContext, stopReadOn, videoCounts, watchInfo } from './library'
 import { archivedList, chatList, folderChats, folderList, onUpgrades, rankChats, topicSources } from './dialogs'
 import { recentPage } from './recent'
 import { folderChatRow, folderPage } from './folderPage'
@@ -659,6 +659,14 @@ export const api = {
     /** The watch page's parts round the player: episodes and the ones either side, or more from the chat. Null when the message is gone. */
     async watch(_: Ctx, chatId: number, messageId: number, view: ChatView): Promise<WatchInfo | null> {
         return watchInfo(tg, chatId, messageId, view)
+    },
+
+    /** Reads on for the next episode of the one playing; true when [watch] is worth asking again. */
+    async readOn(_: Ctx, chatId: number, messageId: number): Promise<boolean> {
+        return readOnForNext(tg, chatId, messageId)
+    },
+    async stopReadOn(_: Ctx): Promise<void> {
+        stopReadOn()
     },
 
     async captionTitle(_: Ctx, chatId: number, messageId: number): Promise<string> {

@@ -88,10 +88,26 @@ export function Watch() {
         ...(lastPlayed() && (touchVer() ?? 0) > 0 ? { touches: touchVer() } : {}),
     })
     // The episodes and the next one wait for the chat's videos; the player does not wait for them.
-    const [info] = createResource(
+    const [info, { refetch: readInfo }] = createResource(
         () => (!locked() && progress.state === 'ready' && chatOrder.state === 'ready' && (!lastPlayed() || touchVer.state === 'ready') ? { ...ids(), view: view() } : null),
-        ({ chatId, messageId, view }) => api.watch(chatId, messageId, view).catch((e) => (console.warn('[watch]', e), null)),
+        // Asked again for the same video, a failure keeps what is shown.
+        ({ chatId, messageId, view }, { value, refetching }): Promise<WatchInfo | null> =>
+            api.watch(chatId, messageId, view).catch((e) => (console.warn('[watch]', e), refetching ? (value ?? null) : null)),
     )
+    // An episode with no next one loaded: the chat is read on once per video opened, and the answer asked again.
+    let readOnFor = ''
+    createEffect(() => {
+        const now = info()
+        const key = `${params.chatId}:${params.messageId}`
+        if (!now?.episode || !now.partial || run() || readOnFor === key) return
+        readOnFor = key
+        const { chatId, messageId } = ids()
+        void api
+            .readOn(chatId, messageId)
+            .then((more) => more && readOnFor === key && void readInfo())
+            .catch((e) => console.warn('[watch]', e))
+    })
+    onCleanup(() => void api.stopReadOn().catch(() => {}))
     // A list's run: the video after and before this one are the list's, not the chat's (a list spans chats).
     const [neighbours] = createResource(
         () => {
