@@ -8,13 +8,15 @@ import { many, openPicker } from '../accounts'
 import { addingHere, cancelAdding } from '../accountFlows'
 import { form } from '../form'
 import { clock, t } from '../i18n'
-import { failure } from '../errors'
+import { failure, startFailure } from '../errors'
 import { Icon } from '../ui/Icon'
 import * as phoneRules from './phone'
 import { canResend, dialChip } from './phone'
 import { CountryPicker } from './signin/CountryPicker'
 import { PasswordField, Problem, SignInFooter, StepHead, StepLinks } from './signin/Parts'
 import { QrStep, type QrView } from './signin/QrStep'
+import { StartFacts } from '../ui/StartFacts'
+import { faultLine, onceMore, ownFault } from '../startFault'
 import { codeBlurb, resendLabel, typedAsDigits } from './signin/words'
 import type { Country, Me, QrEvent, SentCode } from '../tg/types'
 
@@ -78,6 +80,8 @@ export function SignIn() {
     const [qrArrived, setQrArrived] = createSignal(0)
     // The refresh pill spins for a few seconds after a press, so it shows before Telegram answers.
     const [refreshing, setRefreshing] = createSignal(false)
+    /** The code never came for a reason of this browser's own: the facts line shows under the words. */
+    const [qrFault, setQrFault] = createSignal(false)
     let qrAbort: AbortController | null = null
     // The QR flow asks for the two-step password through this, resolved when the form is sent.
     let passwordWaiter: ((pw: string) => void) | null = null
@@ -107,7 +111,7 @@ export function SignIn() {
             setScanned(false)
             setError(null)
         })
-        call('signInQr', [], {
+        onceMore(() => call('signInQr', [], {
             signal: abort.signal,
             onEvent: (data) => {
                 const e = data as QrEvent
@@ -129,12 +133,15 @@ export function SignIn() {
                     setError(t('errors.wrong_password'))
                 }
             },
-        })
+        }))
             .then(done)
             .catch((e) => {
                 if (abort.signal.aborted) return
                 setBusy(false)
+                window.tmBootFault = faultLine(e)
+                setQrFault(ownFault(e))
                 fail(e)
+                setError(startFailure(e) || null)
             })
     }
 
@@ -472,6 +479,7 @@ export function SignIn() {
                     <StepHead title={t('login.qr_title')} blurb={t('login.qr_blurb')} />
                     <QrStep qr={qrView} onRefresh={refreshQr} onUsePhone={() => (stopQr(), go({ kind: 'phone' }))} />
                     <Problem error={error()} />
+                    <Show when={error() && qrFault()}><StartFacts /></Show>
                 </Match>
 
                 <Match when={step().kind === 'phone'}>

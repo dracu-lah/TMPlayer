@@ -1,4 +1,7 @@
 import { finish, step } from './ui/startLoader'
+import { startFailure } from './errors'
+import { faultLine, onceMore } from './startFault'
+import { StartFacts } from './ui/StartFacts'
 import { RefreshIcon } from '@hugeicons/core-free-icons'
 import { onGlobal } from './ui/globalInput'
 import { enterPage } from './ui/pageEnter'
@@ -143,7 +146,7 @@ function Shell(props: ParentProps) {
         if (early) setMe(null)
         try {
             // At launch with profiles to choose from, the session is read once one is chosen (rpc.openSession).
-            const [user] = await Promise.all([api.me(), loadSettings(), loadSubmaker()])
+            const [user] = await Promise.all([onceMore(() => api.me()), loadSettings(), loadSubmaker()])
             step('session')
             const next = await afterSessionRead(user)
             if (next === 'leaving') return
@@ -162,7 +165,8 @@ function Shell(props: ParentProps) {
         } catch (e) {
             // With other profiles, this one needs attention and the picker opens over the error.
             sessionUnreadable()
-            setError(errorText(e))
+            window.tmBootFault = faultLine(e)
+            setError(startFailure(e))
         }
     })
 
@@ -306,6 +310,7 @@ function Shell(props: ParentProps) {
                 <Match when={error()}>
                     <div class="boot">
                         <p class="error" role="alert">{error()}</p>
+                        <StartFacts />
                         <button class="primary" onClick={() => window.location.reload()}><Icon icon={RefreshIcon} size={18} />{t('common.try_again')}</button>
                     </div>
                 </Match>

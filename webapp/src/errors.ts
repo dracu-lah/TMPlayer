@@ -1,6 +1,7 @@
 // Errors in the app's words (core's `errors.*`): Telegram's own error names and a lost connection,
 // for sign in and every list alike.
 import { t, waitPhrase } from './i18n'
+import { ownFault } from './startFault'
 
 const KNOWN: [RegExp, Parameters<typeof t>[0]][] = [
     [/PHONE_NUMBER_INVALID/, 'errors.phone_check'],
@@ -35,4 +36,10 @@ export function failure(e: unknown, number = ''): { text: string; wait?: number 
     const hit = KNOWN.find(([pattern]) => pattern.test(raw))
     if (!hit) console.warn('[error] unmapped', raw)
     return { text: t(hit ? hit[1] : 'errors.no_answer', { number: `\u2066${number}\u2069` }) }
+}
+
+/** `failure`'s words for a start that failed, but one Telegram never answered for because this browser broke first is not blamed on Telegram. */
+export function startFailure(e: unknown): string {
+    const said = failure(e)?.text ?? ''
+    return said === t('errors.no_answer') && ownFault(e) ? t('errors.screen_failed_title') : said
 }

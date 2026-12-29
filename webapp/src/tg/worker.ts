@@ -819,8 +819,8 @@ type In =
 const running = new Map<number, { abort: AbortController; asks: Map<number, (v: unknown) => void> }>()
 
 function errorOf(e: unknown): RpcError {
-    const err = e as { message?: string; text?: string; code?: number; seconds?: number }
-    return { message: err?.message ?? String(e), text: err?.text, code: err?.code, seconds: err?.seconds }
+    const err = e as { name?: string; message?: string; text?: string; code?: number; seconds?: number }
+    return { message: err?.message ?? String(e), kind: err?.name, text: err?.text, code: err?.code, seconds: err?.seconds }
 }
 
 self.onmessage = async (ev: MessageEvent<In>) => {
