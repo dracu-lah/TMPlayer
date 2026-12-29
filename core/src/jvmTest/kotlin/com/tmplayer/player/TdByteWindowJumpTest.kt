@@ -133,6 +133,8 @@ class TdByteWindowJumpTest {
     private fun seeksFrom1Mb(calls: TdFileCalls, td: CdnTd, id: Int, tickMs: Long, vararg to: Long): List<String> = runBlocking {
         val window = open(calls, id, tickMs)
         window.requestDownloadFrom(MB)
+        // What TDLib says of it, as its updates would: the download is running.
+        val _ = window.awaitBytesAt(MB)
         for (target in to) window.requestUnlessOnDisk(target)
         window.close()
         td.calls.toList()
