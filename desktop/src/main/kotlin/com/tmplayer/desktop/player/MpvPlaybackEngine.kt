@@ -7,6 +7,7 @@ import com.tmplayer.data.FormatProbes
 import com.tmplayer.data.ResumeState
 import com.tmplayer.desktop.DesktopPaths
 import com.tmplayer.desktop.os.NativeRefresh
+import com.tmplayer.desktop.os.SystemLibva
 import com.tmplayer.i18n.L
 import com.tmplayer.platform.Logger
 import com.tmplayer.player.AssMargins
@@ -83,6 +84,7 @@ object MpvNatives {
         SubtitleFonts.prepare()
         // Before mediamp unpacks anything: it never overwrites, so an older runtime has to go first.
         NativeRefresh.prepare()
+        SystemLibva.load()
         runCatching { MpvMediampPlayer.prepareLibraries(DesktopPaths.nativeDir.absolutePath) }
             .onFailure { Logger.w("MpvNatives", "Falling back to mediamp's temp folder", it) }
         runCatching {
@@ -1673,8 +1675,7 @@ class MpvPlaybackEngine internal constructor(
 
         /**
          * Configures initial libmpv options for fast start, 30 s read-ahead with 10 s demuxer
-         * hysteresis, persistent GPU shader caching inside TMPlayer's cache dir, direct rendering
-         * (`vd-lavc-dr=yes`), and `idle=yes` (`keep-open=no`) so one warmed handle stays alive
+         * hysteresis, persistent GPU shader caching inside TMPlayer's cache dir, and `idle=yes` (`keep-open=no`) so one warmed handle stays alive
          * across opens while still emitting `MPV_EVENT_END_FILE` at EOF.
          */
         fun configureInitialOptions(
@@ -1685,10 +1686,12 @@ class MpvPlaybackEngine internal constructor(
         ) {
             val _ = runCatching { shaderCacheDir.mkdirs() }
             setOption("hwdec", hwdec)
-            // A hardware decoder that starts and then fails on a frame drops to software rather
-            // than leaving a frozen picture (mpv's default is a count; "yes" is any failure).
-            setOption("hwdec-software-fallback", "yes")
-            setOption("vd-lavc-dr", "yes")
+            // A hardware decoder that keeps failing drops to software rather than leaving a frozen
+            // picture. mpv's default count, 3 bad pictures in a row: "yes" gave up on the first, so
+            // one damaged picture moved the rest of the video to software.
+            setOption("hwdec-software-fallback", "3")
+            // Only pictures marked as interlaced are touched.
+            setOption("deinterlace", "auto")
             setOption("idle", "yes")
             setOption("keep-open", "no")
             setOption("audio-channels", "auto-safe")

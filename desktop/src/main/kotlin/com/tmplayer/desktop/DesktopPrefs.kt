@@ -72,11 +72,10 @@ data class DesktopSettings(
         /**
          * Software on Linux, hardware (mpv's `auto-safe`) on Windows and macOS.
          *
-         * The libmpv that mediamp bundles carries its own libva, which looks for VA drivers in
-         * Debian's directory: on Fedora, Arch and openSUSE it finds none, and on a distribution
-         * where it does find one the driver was built against another libva. mpv falls back to
-         * software when initialisation fails, but a driver that initialises and then hands back
-         * green or torn frames is a failure nobody is told about. A modern CPU decodes 1080p H.264
+         * The system's libva is loaded for hardware decoding ([com.tmplayer.desktop.os.SystemLibva]),
+         * but the drivers differ widely: mpv falls back to software when initialisation fails, and a
+         * driver that initialises and then hands back green or torn frames is a failure nobody is
+         * told about. A modern CPU decodes 1080p H.264
          * and HEVC without effort, so Linux starts in software and the setting turns hardware on.
          * Windows (D3D11VA) and macOS (VideoToolbox) decoders are part of the OS, not a bundled
          * guess, and `auto-safe` only picks those whitelisted as reliable.

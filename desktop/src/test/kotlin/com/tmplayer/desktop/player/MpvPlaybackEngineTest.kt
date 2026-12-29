@@ -34,8 +34,8 @@ class MpvPlaybackEngineTest {
             )
 
             assertEquals(OpenPrefs.HWDEC_AUTO, options["hwdec"])
-            assertEquals("yes", options["hwdec-software-fallback"])
-            assertEquals("yes", options["vd-lavc-dr"])
+            assertEquals("3", options["hwdec-software-fallback"])
+            assertEquals("auto", options["deinterlace"])
             assertEquals("yes", options["idle"])
             assertEquals("no", options["keep-open"])
             assertEquals("yes", options["cache"])

@@ -383,6 +383,8 @@ final class MpvEngine: NSObject, VideoEngine {
         set(handle, "gpu-context", "moltenvk")
         // Hardware decoding where VideoToolbox can; mpv falls back to software by itself.
         set(handle, "hwdec", "videotoolbox")
+        // Only pictures marked as interlaced are touched.
+        set(handle, "deinterlace", "auto")
         set(handle, "keep-open", "yes")
         set(handle, "subs-fallback", "yes")
         // On the simulator, screenshots from the decoded frame, subtitles drawn in software: the
