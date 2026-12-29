@@ -113,6 +113,8 @@ internal fun MediaDetailOpened(
     returnTo: DetailReturn? = null,
     /** The lines of the page the held menu was opened on (History, a list), in place of the video's own. */
     pageLines: PageLines? = null,
+    /** Told when a line of the held menu has run (not More, not Close): a selection ends on it. */
+    onActed: () -> Unit = {},
 ) {
     // Done with this page: back to the one under it, or closed when there is none.
     val leave: () -> Unit = onBack ?: onDismiss
@@ -532,7 +534,7 @@ focusConfirm = true,
     }
 
     if (asMenu) {
-        HoldMenu(item, chatTitle, watched, rows, onDismiss, onOpenDetails, pageLines, free)
+        HoldMenu(item, chatTitle, watched, rows, onDismiss, onOpenDetails, pageLines, free, onActed)
     } else {
         val bookmarkStore = remember(context) { BookmarkStore(context) }
         val bookmarks by remember(item.chatId, item.messageId) { bookmarkStore.bookmarks(item.chatId, item.messageId) }
@@ -587,6 +589,7 @@ private fun HoldMenu(
     onOpenDetails: (() -> Unit)?,
     pageLines: PageLines?,
     free: String?,
+    onActed: () -> Unit,
 ) {
     val touch = isTouch()
     val s = LocalStrings.current
@@ -599,20 +602,20 @@ private fun HoldMenu(
         chatTitle.ifBlank { null },
     ).joinToString(DOT_SEPARATOR).ifBlank { null }
     val details = onOpenDetails?.let { open ->
-        MenuAction(s.detailOpenDetails, TmIcons.Info, s.detailOpenDetailsDetail.takeUnless { touch }) { open(); onDismiss() }
+        MenuAction(s.detailOpenDetails, TmIcons.Info, s.detailOpenDetailsDetail.takeUnless { touch }) { onActed(); open(); onDismiss() }
     }
     val shown = rows.filter { pageLines == null || it.action !in pageLines.drop }
     val menu = DetailActions.heldMenu(shown.map { it.action }, own = listOfNotNull(details, pageLines).size)
     fun line(action: DetailAction): MenuAction {
         val row = shown.first { it.action == action }
         val label = if (action == DetailAction.SelectVideos) s.browseSelect else row.label
-        return MenuAction(label, row.icon, heldDetail(action, row.detail, touch, free), row.destructive, row.onSelect)
+        return MenuAction(label, row.icon, heldDetail(action, row.detail, touch, free), row.destructive) { onActed(); row.onSelect() }
     }
     var more by remember { mutableStateOf(false) }
     val main = menu.main.map(::line).toMutableList()
     if (pageLines != null) {
         val remove = pageLines.remove
-        main.add(menu.main.count(DetailActions::beforePageRemove), remove.copy(onSelect = { remove.onSelect(); onDismiss() }))
+        main.add(menu.main.count(DetailActions::beforePageRemove), remove.copy(onSelect = { onActed(); remove.onSelect(); onDismiss() }))
     }
     // Details right under the way to play, where a viewer holding a tile to learn more looks.
     if (details != null) main.add(minOf(1, main.size), details)

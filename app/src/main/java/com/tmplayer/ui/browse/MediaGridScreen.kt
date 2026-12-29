@@ -28,6 +28,7 @@ import com.tmplayer.ui.components.COMPACT_THUMB_LARGE
 import com.tmplayer.ui.components.COMPACT_THUMB_TOUCH
 import com.tmplayer.ui.components.DurationBadge
 import com.tmplayer.ui.components.RowMoreButton
+import com.tmplayer.ui.components.MenuAction
 import com.tmplayer.ui.components.compactRowMeta
 import com.tmplayer.ui.components.keepTopInSight
 import com.tmplayer.ui.components.BackdropSource
@@ -100,6 +101,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import com.tmplayer.ui.components.TouchPullRefresh
 import com.tmplayer.ui.components.secondaryPress
+import com.tmplayer.ui.components.pickPress
+import com.tmplayer.ui.browse.LocalTicked
+import com.tmplayer.ui.browse.PickArt
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
@@ -262,6 +266,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
 import com.tmplayer.ui.components.ProgressLine
 import com.tmplayer.ui.components.ProgressLineInset
@@ -758,12 +764,23 @@ fun MediaGridScreen(
     }
 
     // Ctrl+A from a hardware keyboard (WP-39): the same as the bar's Select all, entering the mode if need be.
-    val latestListed by rememberUpdatedState(listedItems)
+    // What Select all takes. A phone's list keeps its shows while ticking, so it takes what is shown:
+    // the videos the filter leaves and every episode of the shows among them. A television's list
+    // opens its shows into episodes while ticking, so there it is the listing.
+    val pickable = remember(touch, shelfShown, listedItems) {
+        if (!touch) listedItems else shelfShown.flatMap { entry ->
+            when (entry) {
+                is ShelfEntry.File -> listOf(entry.item)
+                is ShelfEntry.Show -> entry.series.episodes.map { it.item }
+            }
+        }
+    }
+    val latestPickable by rememberUpdatedState(pickable)
     DisposableEffect(chatId) {
         val handler: () -> Boolean = handler@{
-            if (latestListed.isEmpty()) return@handler false
+            if (latestPickable.isEmpty()) return@handler false
             selecting = true
-            selected = latestListed.associateBy { it.id }
+            selected = latestPickable.associateBy { it.id }
             true
         }
         GridKeys.selectAll = handler
@@ -772,6 +789,8 @@ fun MediaGridScreen(
 
     fun toggle(item: MediaItem) {
         selected = selected.toggled(item)
+        // A phone's selection ends with its last tick.
+        if (touch && selected.isEmpty()) leaveSelection()
     }
 
     fun startSelecting(item: MediaItem) {
@@ -862,7 +881,8 @@ fun MediaGridScreen(
             // times over (720p, 1080p, HEVC) is one tile led by the copy the viewer already
             // started, the rest a pick in its details. Not while searching or ticking videos:
             // then every episode stands on its own, to be found or picked one by one.
-            val grouping = query.isBlank() && !selecting
+            // A phone's list stands still when ticking starts: same shows, same filter, same place.
+            val grouping = query.isBlank() && (!selecting || touch)
             // Worked out off the main thread: grouping reads every file name through the name
             // parser, which on a page of a few hundred videos is a frame or two on a television
             // stick. The skeleton stays up until the first answer, so tiles never jump from one
@@ -1181,6 +1201,7 @@ fun MediaGridScreen(
                                                     if (selecting) toggle(item) else if (detailFirst) details.open(item) else playListed(item)
                                                 },
                                                 onPlay = { playListed(item) },
+                                                onMenu = if (selecting) null else ({ tileReturn.open(shelved.key); heldMenuOf = item }),
                                                 onLongClick = if (selecting) null else {
                                                     {
                                                         tileReturn.open(shelved.key)
@@ -1231,6 +1252,7 @@ fun MediaGridScreen(
                                             dense = dense,
                                             poster = shelved.key in posterKeys,
                                             selected = if (selecting) selected.ticks(item) else null,
+                                            onMenu = if (selecting) null else ({ tileReturn.open(shelved.key); heldMenuOf = item }),
                                             onClick = {
                                                 tileReturn.open(shelved.key, feedIndexOfTile(feed, shelved.key))
                                                 if (selecting) toggle(item) else if (detailFirst) details.open(item) else playListed(item)
@@ -1365,6 +1387,8 @@ fun MediaGridScreen(
                         onDownload = { downloadThese(listOf(item)) },
                         onRemoved = viewModel::refreshLocalAvailability,
                         onDismiss = { heldMenuOf = null },
+                        // Done from the bar's dots: the selection is over, as from the bar itself.
+                        onActed = { if (touch && selecting) leaveSelection() },
                         asMenu = true,
                         onOpenDetails = { details.open(item) },
                     )
@@ -1626,9 +1650,21 @@ fun MediaGridScreen(
     // Null while every ticked video comes from a chat that restricts saving content.
     // No Download while only videos of a chat that restricts saving are ticked.
     val downloadSelected: (() -> Unit)? = if (selected.isNotEmpty() && selected.values.none { it.canBeSaved }) null else ({ downloadThese(selected.values.toList()) })
-    // The bar's dots: the one ticked video's whole menu (UX-A).
+    // The bar's dots with one ticked: that video's whole menu (UX-A). With more, the bar's own lines.
     val selectionMenu: (() -> Unit)? = selected.values.singleOrNull()?.let { only -> { heldMenuOf = only } }
-        .takeIf { selected.isEmpty() || selected.values.any { it.canBeSaved } }
+    val selectionLines = listOf(
+        watchLaterLine(selected.values.map { Picked(it, chatTitle) }, onOfflineAction) { leaveSelection() },
+    )
+    // A phone marks at once and offers Undo; only unwatching several asks, as that has no way back.
+    fun markSelected(watched: Boolean) {
+        if (touch && (watched || selected.size == 1)) {
+            val picked = selected.values.toList()
+            leaveSelection()
+            onSetManyWatched(picked, watched)
+        } else {
+            markAsk = watched
+        }
+    }
 
     markAsk?.let { watched ->
         val count = selected.size
@@ -1683,12 +1719,13 @@ fun MediaGridScreen(
                     SelectionBar(
                         count = selected.size,
                         onDownload = downloadSelected,
-                        onSelectAll = { selected = listedItems.associateBy { it.id } },
-                        onMark = { markAsk = it },
+                        onSelectAll = { selected = pickable.associateBy { it.id } },
+                        onMark = ::markSelected,
                         onCancel = { leaveSelection() },
                         edge = edge,
-                        shown = listedItems.size,
+                        shown = pickable.size,
                         onMore = selectionMenu,
+                        overflow = selectionLines,
                     )
                 }
             },
@@ -1699,8 +1736,11 @@ fun MediaGridScreen(
                 TouchPullRefresh(
                     isRefreshing = refreshing,
                     onRefresh = {
-                        refreshing = true
-                        refresh()
+                        // Nothing moves under a selection.
+                        if (!selecting) {
+                            refreshing = true
+                            refresh()
+                        }
                     },
                     modifier = Modifier.fillMaxSize(),
                 ) {
@@ -2410,70 +2450,65 @@ internal fun SelectionBar(
      * not the chat (WP-44), so the action says the number. 0 keeps the plain words.
      */
     shown: Int = 0,
-    /** The dots, on a phone: the one ticked video's menu; null leaves them out. */
+    /** The dots, on a phone: the one ticked video's whole menu; null shows [overflow] under them. */
     onMore: (() -> Unit)? = null,
+    /** A phone's X, where the page has no Close of its own on screen; null leaves it out. */
+    onClose: (() -> Unit)? = null,
+    /** A phone's dots without [onMore]: the page's own lines, after Mark as unwatched. */
+    overflow: List<MenuAction> = emptyList(),
 ) {
     val s = LocalStrings.current
     val label = s.gridSelectedCount(count)
     val selectAllLabel = if (shown > 0) s.gridSelectAllShown(shown) else s.gridSelectAll
 
     if (isTouch()) {
-        // At the foot, where the sticky bar was; Close is the round button at the top start.
+        // What the dots hold when they are not one video's own menu.
+        val rest = if (onMore != null) {
+            emptyList()
+        } else {
+            listOfNotNull(onMark?.let { mark -> MenuAction(s.gridMarkUnwatched, TmIcons.VisibilityOff) { mark(false) } }) + overflow
+        }
+        var restOpen by remember { mutableStateOf(false) }
+        val dots: (() -> Unit)? = onMore ?: if (rest.isEmpty() || count == 0) null else ({ restOpen = true })
+        if (restOpen && rest.isNotEmpty() && count > 0) {
+            com.tmplayer.ui.components.TvMenu(
+                label,
+                rest.map { line -> line.copy(onSelect = { restOpen = false; line.onSelect() }) },
+                onDismiss = { restOpen = false },
+            )
+        }
+        val polite = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+        val close: @Composable () -> Unit = { if (onClose != null) FloatingBarIcon(TmIcons.Close, s.gridStopSelecting, onClose) }
+        // At the foot, where the sticky bar was.
         // Words only where there is room for them beside the count: not on a phone held upright, nor at a large font.
         val iconsOnly = rememberLargeFont() || androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
         val compact = rememberCompactChrome()
         if (iconsOnly) {
-            // The words would push the count out of the bar, so the actions are icons, named for a
-            // screen reader and in a tooltip. Where even those leave the count no room (a narrow
-            // phone, a large font, a big number), the count stands over the bar, never cut.
-            val style = M3MaterialTheme.typography.titleSmall
-            val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-            val buttons = 1 + (if (onMark == null) 0 else if (onMore == null) 2 else 1) +
-                (if (onDownload == null) 0 else 1) + (if (onMore == null) 0 else 1)
-            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val needed = with(androidx.compose.ui.platform.LocalDensity.current) { measurer.measure(label, style, maxLines = 1).size.width.toDp() }
-                // 32 the bar's margins, 16 its own ends, 14 before the words.
-                val beside = needed <= maxWidth - (32 + 16 + 14).dp - com.tmplayer.ui.components.FloatingChrome.Icon * buttons
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (!beside) {
-                        androidx.compose.material3.Surface(
-                            color = FloatingTone.menu,
-                            contentColor = Tone.text,
-                            shape = androidx.compose.foundation.shape.CircleShape,
-                            modifier = Modifier.padding(bottom = 8.dp),
-                        ) {
-                            M3Text(label, style = style, maxLines = 1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-                        }
-                    }
-                    StickyActionBar(compact = compact, fill = beside) {
-                        if (beside) M3Text(label, style = style, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 14.dp))
-                        FloatingBarIcon(TmIcons.Check, selectAllLabel, onSelectAll)
-                        if (onMark != null) {
-                            FloatingBarIcon(TmIcons.Visibility, s.gridMarkWatched, { onMark(true) }, enabled = count > 0)
-                            // With one ticked the dots' menu has it, and the bar keeps room for the count.
-                            if (onMore == null) FloatingBarIcon(TmIcons.Close, s.gridMarkUnwatched, { onMark(false) }, enabled = count > 0)
-                        }
-                        if (onDownload != null) FloatingBarIcon(TmIcons.Download, s.gridDownloadSelected, onDownload, enabled = count > 0)
-                        if (onMore != null) FloatingBarIcon(TmIcons.MoreVert, s.commonMoreOptions, onMore)
-                    }
-                }
+            PickBarFrame(
+                label = label,
+                number = s.formatter.number(count),
+                buttons = 1 + listOf(onClose, onMark, onDownload, dots).count { it != null },
+                start = close,
+            ) {
+                FloatingBarIcon(TmIcons.Checklist, selectAllLabel, onSelectAll)
+                if (onMark != null) FloatingBarIcon(TmIcons.Visibility, s.gridMarkWatched, { onMark(true) }, enabled = count > 0)
+                if (onDownload != null) FloatingBarIcon(TmIcons.Download, s.gridDownloadSelected, onDownload, enabled = count > 0)
+                if (dots != null) FloatingBarIcon(TmIcons.MoreVert, s.commonMoreOptions, dots)
             }
             return
         }
         StickyActionBar(compact = compact, fill = true) {
+            close()
             M3Text(
                 label,
                 style = M3MaterialTheme.typography.titleSmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(start = 14.dp),
+                modifier = polite.weight(1f).padding(start = 14.dp),
             )
             TextButton(onClick = onSelectAll) { M3Text(selectAllLabel, maxLines = 1) }
             // Icons named for a screen reader and in a tooltip: the words would crowd out the count.
-            if (onMark != null) {
-                FloatingBarIcon(TmIcons.Visibility, s.gridMarkWatched, { onMark(true) }, enabled = count > 0)
-                FloatingBarIcon(TmIcons.Close, s.gridMarkUnwatched, { onMark(false) }, enabled = count > 0)
-            }
+            if (onMark != null) FloatingBarIcon(TmIcons.Visibility, s.gridMarkWatched, { onMark(true) }, enabled = count > 0)
             // Words, not a bare arrow: this is the one control on the bar that acts on the
             // ticked videos, and a corner glyph would say nothing about what it starts.
             if (onDownload != null) PressButton(
@@ -2490,7 +2525,7 @@ internal fun SelectionBar(
                 Spacer(Modifier.width(8.dp))
                 M3Text(s.gridDownloadSelected, maxLines = 1)
             }
-            if (onMore != null) FloatingBarIcon(TmIcons.MoreVert, s.commonMoreOptions, onMore)
+            if (dots != null) FloatingBarIcon(TmIcons.MoreVert, s.commonMoreOptions, dots)
         }
         return
     }
@@ -2526,6 +2561,73 @@ internal fun SelectionBar(
             if (onMark != null && count > 0) {
                 Pill(s.gridMarkWatched, TmIcons.Visibility, onClick = { onMark(true) })
                 Pill(s.gridMarkUnwatched, TmIcons.Close, onClick = { onMark(false) })
+            }
+        }
+    }
+}
+
+/**
+ * A phone's bar at the foot where the words of the actions do not fit: icons, and the count whole.
+ * The words of the count stand beside them where there is room, else the number alone, else the
+ * words on a pill of their own over the bar. Never cut, at any width, font or language.
+ */
+@Composable
+internal fun PickBarFrame(
+    label: String,
+    number: String,
+    /** Every button the bar draws, [start]'s too: what the count's room is worked out from. */
+    buttons: Int,
+    modifier: Modifier = Modifier,
+    /** A second line with the count, a selection's size. */
+    detail: String? = null,
+    detailColor: Color = Tone.muted,
+    start: @Composable () -> Unit = {},
+    actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
+) {
+    val compact = rememberCompactChrome()
+    val style = M3MaterialTheme.typography.titleSmall
+    val small = M3MaterialTheme.typography.bodySmall
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        fun width(text: String, of: androidx.compose.ui.text.TextStyle = style) =
+            with(density) { measurer.measure(text, of, maxLines = 1).size.width.toDp() }
+        // 32 the bar's margins, 16 its own ends, 14 before the words.
+        val room = maxWidth - (32 + 16 + 14).dp - com.tmplayer.ui.components.FloatingChrome.Icon * buttons
+        val detailFits = detail == null || width(detail, small) <= room
+        val shown = when {
+            !detailFits -> null
+            width(label) <= room -> label
+            width(number) <= room -> number
+            else -> null
+        }
+        val spoken = Modifier.semantics {
+            liveRegion = LiveRegionMode.Polite
+            if (shown != null && shown != label) contentDescription = label
+        }
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (shown == null) {
+                androidx.compose.material3.Surface(
+                    color = FloatingTone.menu,
+                    contentColor = Tone.text,
+                    shape = RoundedCornerShape(Corner.Large),
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                ) {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        M3Text(label, style = style, maxLines = 1, modifier = spoken)
+                        if (detail != null) M3Text(detail, style = small, color = detailColor, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    }
+                }
+            }
+            StickyActionBar(compact = compact, fill = shown != null) {
+                start()
+                if (shown != null) {
+                    Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                        M3Text(shown, style = style, maxLines = 1, modifier = spoken)
+                        if (detail != null) M3Text(detail, style = small, color = detailColor, maxLines = 1)
+                    }
+                }
+                actions()
             }
         }
     }
@@ -2957,6 +3059,8 @@ internal fun MediaCard(
     meta: (@Composable (ink: androidx.compose.ui.graphics.ColorProducer) -> Unit)? = null,
     /** Offline Home (R4): the card cannot play with no line, so it is dimmed and says "Needs internet". */
     needsInternet: Boolean = false,
+    /** A phone's menu for this video where the hold starts selecting ([pickPress]). */
+    onMenu: (() -> Unit)? = null,
 ) {
     // This video's correction alone, from the screen's one collector ([LocalTileShared]).
     val renamed = com.tmplayer.ui.components.rememberCorrection(item.id)?.title
@@ -2966,6 +3070,7 @@ internal fun MediaCard(
         // An 18+ video: the first press reveals it, focus stays on the card, the next opens it (LG7).
         onClick = remember(item, onClick) { { com.tmplayer.ui.components.SensitiveGate.openOrReveal(item, onClick) } },
         onLongClick = onLongClick,
+        onMenu = onMenu,
         onFocused = onFocused,
         dense = dense,
         poster = poster,
@@ -3026,6 +3131,8 @@ internal fun VideoTile(
     showTitle: Boolean = true,
     /** Offline Home (R4): dimmed with "Needs internet" over the art; still focusable and pressable. */
     needsInternet: Boolean = false,
+    /** A phone's menu for this video where the hold starts selecting ([pickPress]). */
+    onMenu: (() -> Unit)? = null,
     art: @Composable BoxScope.() -> Unit,
 ) {
     // Card shape set to Landscape: a poster card is 16:9 and wears its name on the art.
@@ -3092,13 +3199,7 @@ internal fun VideoTile(
             .then(
                 if (touch) {
                     // The ripple is drawn on the art below rather than across the whole column.
-                    Modifier.secondaryPress(onLongClick).combinedClickable(
-                        interactionSource = interactions,
-                        indication = null,
-                        role = Role.Button,
-                        onClick = onClick,
-                        onLongClick = onLongClick,
-                    )
+                    Modifier.pickPress(interactions, null, onClick, onLongClick, onMenu, selected)
                 } else {
                     Modifier.holdOrPress(interactions, onClick, onLongClick)
                 },
@@ -3123,7 +3224,7 @@ internal fun VideoTile(
                 }
                 .then(if (touch) Modifier.indication(interactions, LocalIndication.current) else Modifier)
                 .then(ring)
-                .selectionEdge(selected, shape),
+                .selectionEdge(selected.takeUnless { touch }, shape),
             content = {
                 art()
                 if (needsInternet) NeedsInternetCover()
@@ -3138,14 +3239,23 @@ internal fun VideoTile(
         if (!showTitle || onArt) {
             // The name is on the art; the facts under it are the whole caption.
         } else if (touch) {
-            M3Text(
+            val name: @Composable (Modifier) -> Unit = { at -> M3Text(
                 title,
+                modifier = at,
                 style = if (poster) M3MaterialTheme.typography.bodyMedium else M3MaterialTheme.typography.titleSmall,
                 color = Tone.text,
                 maxLines = lines,
                 minLines = lines,
                 overflow = TextOverflow.Ellipsis,
-            )
+            ) }
+            if (CARD_DOTS && onMenu != null) {
+                Row {
+                    name(Modifier.weight(1f))
+                    RowMoreButton(onMenu)
+                }
+            } else {
+                name(Modifier)
+            }
         } else {
             Text(
                 title,
@@ -3163,6 +3273,12 @@ internal fun VideoTile(
         }
     }
 }
+
+/**
+ * Visible three dots beside a phone card's name, opening its menu: off until the user decides
+ * (private/plans/touch-patterns, 4B-1). The menu is already at hand as [VideoTile]'s onMenu.
+ */
+private const val CARD_DOTS = false
 
 /**
  * A television card's name in [style], on lines of one fixed height: Arabic, Tamil and Malayalam
@@ -3235,6 +3351,8 @@ internal fun VideoListRow(
     modifier: Modifier = Modifier,
     /** The row's menu from its More button; null while a selection is on, where the tick has that corner. */
     onMore: (() -> Unit)? = onHold,
+    /** A phone's menu where [onHold] starts selecting ([pickPress]). */
+    onMenu: (() -> Unit)? = null,
 ) {
     val touch = isTouch()
     // MediaArt draws the line from a watch point, so the fraction is handed over as one.
@@ -3246,6 +3364,7 @@ internal fun VideoListRow(
         onFocused = {},
         modifier = modifier,
         onLongClick = onHold,
+        onMenu = onMenu,
         onMore = onMore,
         art = { frame ->
             Box(frame) {
@@ -3351,8 +3470,10 @@ internal fun VideoRowThumb(item: MediaItem, fraction: Float, modifier: Modifier 
             .aspectRatio(16f / 9f)
             .clip(RoundedCornerShape(Corner.Small)),
     ) {
-        MediaArt(item.copy(onDevice = false), watched, Modifier.fillMaxSize(), compact = true, poster = false, thumb = true, queueBadge = queueBadge)
-        DurationBadge(length, Modifier.align(Alignment.BottomEnd).padding(end = 4.dp, bottom = if (watched != null) 8.dp else 4.dp))
+        PickArt(LocalTicked.current.takeIf { touch }, Modifier.fillMaxSize(), corner = Corner.Small, small = true) {
+            MediaArt(item.copy(onDevice = false), watched, Modifier.fillMaxSize(), compact = true, poster = false, thumb = true, queueBadge = queueBadge)
+            DurationBadge(length, Modifier.align(Alignment.BottomEnd).padding(end = 4.dp, bottom = if (watched != null) 8.dp else 4.dp))
+        }
     }
 }
 
@@ -3372,6 +3493,7 @@ private fun ListRow(
     onLongClick: (() -> Unit)? = null,
     selected: Boolean? = null,
     onMore: (() -> Unit)? = null,
+    onMenu: (() -> Unit)? = null,
     art: @Composable (Modifier) -> Unit,
     text: @Composable ColumnScope.() -> Unit,
 ) {
@@ -3429,14 +3551,12 @@ private fun ListRow(
                 .clip(RoundedCornerShape(Corner.Medium))
                 .then(
                     if (selected == true) {
-                        Modifier
-                            .background(Tone.accent.copy(alpha = 0.12f))
-                            .border(SELECTED_EDGE, Tone.accent, RoundedCornerShape(Corner.Medium))
+                        Modifier.background(Tone.accent.copy(alpha = 0.14f))
                     } else {
                         Modifier
                     },
                 )
-                .longPressable(onClick, onLongClick),
+                .longPressable(onClick, onLongClick, onMenu, selected),
         ) {
             row()
         }
@@ -3504,7 +3624,10 @@ internal fun MediaArt(
     // The picture the viewer chose for this video ("Fix this video"), over any online poster.
     val own = com.tmplayer.ui.browse.rememberOwnPosterUrl(item)
     val landscape = poster && !thumb && com.tmplayer.ui.components.LocalLandscapeCards.current
-    Box(modifier) {
+    // On a touch screen a selection shrinks the picture and marks its corner ([PickArt]).
+    val touch = isTouch()
+    val picked = if (touch) selected ?: LocalTicked.current else null
+    PickArt(picked, modifier, corner = if (thumb) Corner.Small else Corner.Medium, small = thumb) {
         // An 18+ video stays a blurred minithumbnail until revealed (LG7): the picture below is not even composed.
         com.tmplayer.ui.components.SensitiveShield(item) {
             if (landscape) {
@@ -3556,6 +3679,8 @@ internal fun MediaArt(
         val corner = Modifier.align(Alignment.TopStart).padding(inset)
         val waiting = coming.takeIf { queueBadge }
         when {
+            // The selection's mark has this corner.
+            picked != null -> {}
             waiting != null -> TileBadge(
                 when (waiting.stage) {
                     OfflineDownloads.Stage.Running ->
@@ -3608,7 +3733,8 @@ internal fun MediaArt(
                 compact = compact,
             )
         }
-        if (selected != null) {
+        // A television marks over the middle, read from the sofa.
+        if (selected != null && !touch) {
             val ring = if (compact) 30.dp else 44.dp
             Box(
                 Modifier
@@ -3663,11 +3789,12 @@ private fun tileTitle(item: MediaItem): String {
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun Modifier.longPressable(onClick: () -> Unit, onLongClick: (() -> Unit)?): Modifier =
-    // no-press: the shared wrapper: its callers answer the press
-    if (onLongClick == null) clickable(onClick = onClick)
-    // no-press: the shared wrapper
-    else secondaryPress(onLongClick).combinedClickable(onClick = onClick, onLongClick = onLongClick)
+internal fun Modifier.longPressable(
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
+    onMenu: (() -> Unit)? = null,
+    selected: Boolean? = null,
+): Modifier = pickPress(null, LocalIndication.current, onClick, onLongClick, onMenu, selected)
 
 /**
  * The remote's equivalent: OK opens the video, holding OK opens its menu.

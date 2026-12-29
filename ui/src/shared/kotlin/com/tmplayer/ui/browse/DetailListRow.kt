@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -107,6 +108,7 @@ fun DetailListRow(
 ) {
     val s = LocalStrings.current
     val shape = RoundedCornerShape(Corner.Medium)
+    val touch = isTouch()
     // At a very large font the words need the room: a smaller poster, and the score above the line.
     val bigFont = LocalDensity.current.fontScale >= DetailRowSpec.BIG_FONT
     val poster = if (large) DetailRowSpec.PosterWidthLarge else if (bigFont) DetailRowSpec.PosterWidthBigFont else DetailRowSpec.PosterWidthPhone
@@ -115,8 +117,9 @@ fun DetailListRow(
         modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(if (selected) Tone.accent.copy(alpha = 0.12f) else Tone.surface)
-            .border(if (selected) 2.dp else 1.dp, if (selected) Tone.accent else Tone.outline, shape),
+            .background(if (selected) Tone.accent.copy(alpha = if (touch) 0.14f else 0.12f).compositeOver(Tone.surface) else Tone.surface)
+            // A touch row's tone and its picture's mark say it; a television's edge reads from the sofa.
+            .border(if (selected && !touch) 2.dp else 1.dp, if (selected && !touch) Tone.accent else Tone.outline, shape),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(

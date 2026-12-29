@@ -20,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.requestFocus
@@ -133,6 +134,58 @@ class SelectManyTest {
         assertEquals(1, count(download))
         assertEquals("the dots for the one ticked", 1, count(hasContentDescription(L.commonMoreOptions)))
         assertEquals(0, count(hasText(L.detailOpenDetails)))
+    }
+
+    private fun tap(name: String) {
+        rule.onAllNodes(hasText(name, substring = true))[0].performClick()
+        rule.waitForIdle()
+    }
+
+    private fun name(index: Int) = SeriesShelf.tileTitle(video(index, saved = true))
+
+    @Test
+    fun `a tap toggles and unticking the last one leaves`() {
+        val first = show()
+        hold(first)
+        tap(name(1))
+        assertEquals(1, count(hasText(L.gridSelectedCount(2))))
+        tap(name(1))
+        tap(first)
+        assertEquals(0, count(download))
+        assertEquals(0, count(hasText(L.gridSelectedCount(0))))
+    }
+
+    @Test
+    fun `several ticked keep Mark as unwatched and Add to Watch later under the dots`() {
+        hold(show())
+        tap(name(1))
+        assertEquals("no X for unwatched on the bar", 0, count(hasContentDescription(L.gridMarkUnwatched)))
+        rule.onNode(hasContentDescription(L.commonMoreOptions)).performClick()
+        rule.waitForIdle()
+        assertEquals(1, count(hasText(L.gridMarkUnwatched)))
+        assertEquals(1, count(hasText(L.detailWatchLaterAdd)))
+    }
+
+    @Test
+    fun `TalkBack has More options on a card, and the hold is named Select`() {
+        val first = show()
+        val card = rule.onAllNodes(hasText(first, substring = true))[0].fetchSemanticsNode()
+        assertEquals(L.browseSelect, card.config[SemanticsActions.OnLongClick].label)
+        val more = card.config[SemanticsActions.CustomActions].single { it.label == L.commonMoreOptions }
+        rule.runOnUiThread { more.action() }
+        rule.waitForIdle()
+        assertEquals("the menu, with nothing ticked", 1, count(hasText(L.detailOpenDetails)))
+        assertEquals(0, count(download))
+    }
+
+    @Test
+    fun `Mark as watched asks nothing on a phone, even for several`() {
+        hold(show())
+        tap(name(1))
+        rule.onNode(hasContentDescription(L.gridMarkWatched)).performClick()
+        rule.waitForIdle()
+        assertEquals(0, count(hasText(L.gridMarkManyWatchedTitle(2))))
+        assertEquals(0, count(download))
     }
 
     @Test

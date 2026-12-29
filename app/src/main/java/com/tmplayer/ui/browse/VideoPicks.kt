@@ -26,7 +26,9 @@ import com.tmplayer.data.ShelfEntry
 import com.tmplayer.data.SettingsStore
 import com.tmplayer.data.WatchedStore
 import com.tmplayer.data.isCurrent
+import com.tmplayer.ui.components.MenuAction
 import com.tmplayer.ui.components.TvConfirm
+import com.tmplayer.ui.components.isTouch
 import com.tmplayer.ui.i18n.LocalStrings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -190,7 +192,12 @@ internal suspend fun downloadPicks(
     if (words.isNotEmpty()) say(words)
 }
 
-/** The chat grid's [SelectionBar] over a list's picks: Download, Watched, and the dots with one ticked. */
+/**
+ * The bar over a list's [picks]: [SelectionBar] with Download, Watched and the dots. A screen shows it
+ * while [VideoPicks.on], passes `selected` to its cards ([com.tmplayer.ui.components.pickPress]) and
+ * gives [onMore] the one ticked video's menu (with its own `onActed` clearing the picks). Back, the X
+ * ([showClose], off where the page has a Close of its own) and unticking the last one end it.
+ */
 @Composable
 internal fun VideoPickBar(
     picks: VideoPicks,
@@ -198,16 +205,45 @@ internal fun VideoPickBar(
     all: Map<String, Picked>,
     /** How many the list shows, for Select all's words; [all] may also hold ticks from elsewhere. */
     shown: Int = all.size,
-    /** The dots, with one ticked; null leaves them out. */
+    /** The dots, with one ticked; null leaves it the bar's own lines. */
     onMore: ((Picked) -> Unit)?,
     onMessage: (String) -> Unit,
+    showClose: Boolean = true,
+    /** The page's own lines under the dots with several ticked (its Remove). Each clears the picks itself. */
+    extra: List<MenuAction> = emptyList(),
 ) {
     val s = LocalStrings.current
     val context = LocalContext.current
+    val touch = isTouch()
     val settings = remember(context) { SettingsStore(context) }
+    val removal = rememberHistoryRemoval()
     val chosen = picks.picked.values.toList()
     var markAsk by remember { mutableStateOf<Boolean?>(null) }
     BackHandler { picks.clear() }
+    fun mark(watched: Boolean) {
+        val store = WatchedStore(context)
+        picks.clear()
+        if (watched && touch) {
+            // No question on a phone: the line that follows has Undo, one for every chat ticked.
+            val titles = chosen.associate { (it.item.chatId to it.item.messageId) to it.chatTitle }
+            removal.run({ L.mainMarkedManyWatched(it) }) { st, w ->
+                HistoryEdits.markManyWatched(st, w, chosen.map { it.item }, titleOf = { titles[it.chatId to it.messageId].orEmpty() })
+            }
+            return
+        }
+        App.backgroundScope.launch {
+            val _ = runCatching {
+                if (watched) {
+                    chosen.groupBy { it.chatTitle }.forEach { (title, videos) ->
+                        HistoryEdits.markManyWatched(settings, store, videos.map { it.item }, title)
+                    }
+                } else {
+                    HistoryEdits.markManyUnwatched(store, chosen.map { it.item })
+                }
+            }
+        }
+    }
+    val later = watchLaterLine(chosen, onMessage) { picks.clear() }
     SelectionBar(
         count = chosen.size,
         // A chat that restricts saving may be watched but not kept: nothing to download there.
@@ -224,9 +260,11 @@ internal fun VideoPickBar(
         onSelectAll = { picks.all(all) },
         onCancel = { picks.clear() },
         edge = 0.dp,
-        onMark = { markAsk = it },
+        onMark = { watched -> if (touch && (watched || chosen.size == 1)) mark(watched) else markAsk = watched },
         shown = shown,
         onMore = chosen.singleOrNull()?.let { only -> onMore?.let { more -> { more(only) } } },
+        onClose = if (showClose) ({ picks.clear() }) else null,
+        overflow = listOf(later) + extra,
     )
     val watched = markAsk ?: return
     TvConfirm(
@@ -236,22 +274,29 @@ internal fun VideoPickBar(
         destructive = false,
         onConfirm = {
             markAsk = null
-            picks.clear()
-            val store = WatchedStore(context)
-            App.backgroundScope.launch {
-                val _ = runCatching {
-                    if (watched) {
-                        chosen.groupBy { it.chatTitle }.forEach { (title, videos) ->
-                            HistoryEdits.markManyWatched(settings, store, videos.map { it.item }, title)
-                        }
-                    } else {
-                        HistoryEdits.markManyUnwatched(store, chosen.map { it.item })
-                    }
-                }
-            }
+            mark(watched)
         },
         onDismiss = { markAsk = null },
     )
+}
+
+/** Add to Watch later for every ticked video, then [done] (the selection ends) and one line said. */
+@Composable
+internal fun watchLaterLine(chosen: List<Picked>, onMessage: (String) -> Unit, done: () -> Unit): MenuAction {
+    val s = LocalStrings.current
+    val context = LocalContext.current
+    val line = detailRow(com.tmplayer.data.DetailAction.AddWatchLater, s, null, "", {})
+    return MenuAction(line.label, line.icon) {
+        val store = com.tmplayer.data.WatchLaterStore(context)
+        val now = System.currentTimeMillis()
+        done()
+        App.backgroundScope.launch {
+            val _ = runCatchingCancellable {
+                // A moment apart, the first ticked newest, so the list keeps the ticks' order.
+                chosen.forEachIndexed { i, pick -> store.add(com.tmplayer.data.WatchLaterRecord.of(pick.item, pick.chatTitle, now - i)) }
+            }.onSuccess { withContext(Dispatchers.Main) { onMessage(L.backupRestoreWatchLater(chosen.size)) } }
+        }
+    }
 }
 
 /** The copy of a search result a hold acts on: the one part way through, or the best ([ResultGroup.lead]). */
@@ -273,6 +318,8 @@ internal fun ResultMenu(
     onMessage: (String) -> Unit,
     onDismiss: () -> Unit,
     onSelect: (() -> Unit)? = null,
+    /** Told when a line of the video's menu has run, for a selection to end. */
+    onActed: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -306,6 +353,7 @@ internal fun ResultMenu(
         },
         onSelectVideos = onSelect,
         onDismiss = onDismiss,
+        onActed = onActed,
         asMenu = true,
         onOpenDetails = { onDetails(item) },
     )

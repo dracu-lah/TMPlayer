@@ -8,8 +8,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assertIsOn
-import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -240,10 +238,10 @@ class DownloadsBytesCostTest {
         settle()
         rule.onNodeWithText("Harbour lights", substring = true).performSemanticsAction(SemanticsActions.OnLongClick)
         settle()
-        rule.onNode(isToggleable()).assertIsOn()
+        rule.onNode(androidx.compose.ui.test.isSelected()).assertExists()
         tenByteSteps()
         assertEquals("page", 0, page)
-        rule.onNode(isToggleable()).assertIsOn()
+        rule.onNode(androidx.compose.ui.test.isSelected()).assertExists()
     }
 
 }

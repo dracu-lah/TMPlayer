@@ -575,7 +575,7 @@ class PhoneLayoutFixesTest {
 
     @Test
     @Config(sdk = [35], qualifiers = "w360dp-h640dp-port-night-xhdpi")
-    fun theTouchBarOffersMarkWatchedAndUnwatchedOnTheTickedVideos() {
+    fun theTouchBarOffersMarkWatchedWithUnwatchedUnderTheDots() {
         FormFactor.override(false)
         val marks = mutableListOf<Boolean>()
         rule.setContent {
@@ -583,7 +583,8 @@ class PhoneLayoutFixesTest {
         }
         rule.waitForIdle()
         rule.onNodeWithContentDescription(L.gridMarkWatched).performClick()
-        rule.onNodeWithContentDescription(L.gridMarkUnwatched).performClick()
+        rule.onNodeWithContentDescription(L.commonMoreOptions).performClick()
+        rule.onNodeWithText(L.gridMarkUnwatched).performClick()
         assertEquals(listOf(true, false), marks)
     }
 
@@ -597,7 +598,7 @@ class PhoneLayoutFixesTest {
         }
         rule.waitForIdle()
         rule.onNodeWithContentDescription(L.gridMarkWatched).assertIsNotEnabled()
-        rule.onNodeWithContentDescription(L.gridMarkUnwatched).assertIsNotEnabled()
+        assertEquals("no dots with nothing ticked", 0, selectAllNodes(L.commonMoreOptions))
     }
 
     @Test

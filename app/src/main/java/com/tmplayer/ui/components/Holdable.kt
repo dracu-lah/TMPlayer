@@ -43,7 +43,10 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
@@ -94,16 +97,11 @@ fun Modifier.holdable(
     interactionSource: MutableInteractionSource,
     onClick: () -> Unit,
     onHold: (() -> Unit)?,
+    /** A phone's own menu where [onHold] starts selecting instead ([pickPress]); a television ignores it. */
+    onMenu: (() -> Unit)? = null,
 ): Modifier {
     if (!FormFactor.isTv(LocalContext.current)) {
-        // no-press: the shared wrapper: its callers answer the press
-        return secondaryPress(onHold).combinedClickable(
-            interactionSource = interactionSource,
-            indication = LocalIndication.current,
-            role = Role.Button,
-            onLongClick = onHold,
-            onClick = onClick,
-        )
+        return pickPress(interactionSource, LocalIndication.current, onClick, onHold, onMenu)
     }
 
     // Not Compose state: nothing renders from it, and it is written from inside a key callback
@@ -222,6 +220,53 @@ fun Modifier.holdable(
             }
         }
         .focusable(interactionSource = interactionSource)
+}
+
+/**
+ * A finger's press on a card or row whose videos can be ticked: the one behaviour they all share.
+ * Outside a selection: [onClick] opens, [onHold] ticks at once, [onMenu] is the card's own menu (right
+ * click, menu key, TalkBack's "More options"), and the hold is then announced as "Select".
+ * While ticking: pass [selected] (ticked or not) and no hold or menu; a tap or a hold runs [onClick].
+ * The bar over it is [com.tmplayer.ui.browse.VideoPickBar] over [com.tmplayer.ui.browse.VideoPicks].
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+fun Modifier.pickPress(
+    interactionSource: MutableInteractionSource?,
+    indication: androidx.compose.foundation.Indication?,
+    onClick: () -> Unit,
+    onHold: (() -> Unit)?,
+    onMenu: (() -> Unit)? = null,
+    selected: Boolean? = null,
+): Modifier {
+    val s = com.tmplayer.ui.i18n.LocalStrings.current
+    val tick = rememberToggleTick()
+    val press: () -> Unit = if (selected == null) onClick else ({
+        tick(!selected)
+        onClick()
+    })
+    return secondaryPress(onMenu ?: onHold)
+        .then(
+            if (selected == null && onMenu == null) {
+                Modifier
+            } else {
+                Modifier.semantics {
+                    if (selected != null) this.selected = selected
+                    if (onMenu != null) {
+                        customActions = listOf(CustomAccessibilityAction(s.commonMoreOptions) { onMenu(); true })
+                    }
+                }
+            },
+        )
+        // no-press: the shared wrapper: its callers answer the press
+        .combinedClickable(
+            interactionSource = interactionSource,
+            indication = indication,
+            role = Role.Button,
+            onLongClickLabel = s.browseSelect.takeIf { onMenu != null },
+            onLongClick = onHold,
+            onClick = press,
+        )
 }
 
 /**

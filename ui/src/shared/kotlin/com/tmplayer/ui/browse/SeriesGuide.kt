@@ -335,7 +335,12 @@ internal fun PackRow(
         horizontalArrangement = Arrangement.spacedBy(if (tv || large) 16.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(TmIcons.Play, contentDescription = null, tint = if (focused) ink else Tone.accent, modifier = Modifier.size(if (tv || large) 28.dp else 24.dp))
+        val ticked = LocalTicked.current
+        if (ticked != null) {
+            PickMark(ticked)
+        } else {
+            Icon(TmIcons.Play, contentDescription = null, tint = if (focused) ink else Tone.accent, modifier = Modifier.size(if (tv || large) 28.dp else 24.dp))
+        }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 title,
