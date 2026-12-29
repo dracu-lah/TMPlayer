@@ -247,7 +247,7 @@ internal fun PhoneSearchScreen(
     if (state.chip != null && state.shown.isEmpty() && state.groups.isNotEmpty() && state.groups.size < NARROWED_LOOK) {
         LaunchedEffect(state.groups.size) { onLoadMore() }
     }
-    val idle = com.tmplayer.ui.components.rememberIdleLoads(state.query.server, onLoadMore)
+    val idle = com.tmplayer.ui.components.rememberIdleLoads(state.idleList, onLoadMore)
     // Every chat's name matched off the main thread, the last answer kept up meanwhile, so the
     // field never waits for it between letters.
     var localChats by remember { mutableStateOf(emptyList<ChatSummary>()) }

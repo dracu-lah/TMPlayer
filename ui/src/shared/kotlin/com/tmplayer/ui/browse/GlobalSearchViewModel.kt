@@ -481,6 +481,9 @@ data class GlobalSearchState(
     /** "Add more chats" is worth offering: not while every chat already counts. */
     val canAddChats: Boolean get() = !allChatsOn
 
+    /** What makes the listing another list, whose next pages get a fresh cap ([com.tmplayer.ui.components.IdleLoads]). */
+    val idleList: Any get() = listOf(query.server, filters, folder?.id, onlyChats)
+
     /** What the list shows: [groups] through the filters, the kids lock already applied. */
     val shown: List<ResultGroup> by lazy(LazyThreadSafetyMode.PUBLICATION) {
         val found = GlobalSearch.filter(groups, filters, query)

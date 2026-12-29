@@ -354,7 +354,9 @@ fun MediaGridPage(state: ShellState, chat: ChatSummary) {
         // Back and the chat's name, which float over it as on the phone.
         val underChrome = topicBar == null
         // A page can add no card (a search's, or one series folded into one): no reading on unasked.
-        val idle = com.tmplayer.ui.components.rememberIdleLoads(chat.id to query, model::loadMore)
+        // A search, a topic or a filter is another list, with a cap of its own.
+        val list = listOf(chat.id, query, topicBar?.selected ?: 0, filter, facets, filterPaused)
+        val idle = com.tmplayer.ui.components.rememberIdleLoads(list, model::loadMore)
         Column(Modifier.fillMaxSize().movesList(idle)) {
         if (!underChrome || ui !is UiState.Content) Spacer(Modifier.height(ChatTopClearance))
         topicBar?.let { bar ->
