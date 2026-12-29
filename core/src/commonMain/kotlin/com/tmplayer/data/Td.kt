@@ -2177,6 +2177,10 @@ object Td {
     suspend fun mayFetchAs(chatId: Long, messageId: Long, fileId: Int, sizeBytes: Long): Boolean =
         provenFileId(chatId, messageId, fileId, sizeBytes) == fileId
 
+    /** Whether this client has already shown [request]'s number to be its video's. Asks nothing. */
+    fun knownToName(request: DownloadRequest): Boolean = answered(request.chatId, request.messageId)
+        ?.let { TelegramQualities.storedFileOf(it, request.fileId, request.sizeBytes) } == request.fileId
+
     /**
      * Whether [request]'s number is still its own video's: proven in this client already
      * ([provenIn] is its generation), or shown by the message now. Asked before anything under

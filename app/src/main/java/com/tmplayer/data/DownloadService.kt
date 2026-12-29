@@ -73,6 +73,10 @@ class DownloadService : Service() {
      * All three are read and written from both the main thread, where the intents arrive, and an
      * IO thread, where a fetch finishes, so every touch of them is inside [lock]. They are the
      * bookkeeping only: what the viewer sees is [OfflineDownloads], written in step with these.
+     *
+     * Locks are only ever taken in this order: [lock], then [moveLock], then [OfflineDownloads]'
+     * own (`ifRows`, `databaseOf`). Never [lock] inside an `ifRows` or `ownRows` block, and none of
+     * them is held while Telegram or the disk is waited for.
      */
     private val lock = Any()
     private val requests = LinkedHashMap<Int, DownloadRequest>()
@@ -642,9 +646,8 @@ class DownloadService : Service() {
         }
     }
 
-    /** [landed]: what is on the disk of a row that is new only by its file id. */
-    private fun enqueue(request: DownloadRequest?, landed: Long = 0) {
-        if (request == null) return
+    private fun enqueue(request: DownloadRequest?) {
+        if (request == null || !makeWay(request)) return
         val known = OfflineDownloads.active.value[request.fileId]
         // Already coming down or already waiting: pressing download twice is not two downloads.
         // Paused and failed rows do fall through here, which is what makes Resume and Try again
@@ -671,13 +674,50 @@ class DownloadService : Service() {
                 request = request,
                 // What an earlier attempt already put on disk, so a resumed row does not restart
                 // its bar at zero for bytes that are already here.
-                downloadedBytes = known?.downloadedBytes ?: landed,
+                downloadedBytes = known?.downloadedBytes ?: 0,
                 totalBytes = request.sizeBytes,
                 stage = held ?: OfflineDownloads.Stage.Queued,
                 order = position,
             ),
         )
         persist()
+    }
+
+    /**
+     * Clears the way for a press of [request], false when there is nothing to add. A row of
+     * another video still holding its number is moved aside ([aside]), unless that row is at work
+     * or the number is shown to be its own too (one file posted twice). A row of this video moved
+     * aside earlier is on its way already, or goes in favour of this press.
+     */
+    private fun makeWay(request: DownloadRequest): Boolean {
+        synchronized(lock) {
+            val rows = OfflineDownloads.active.value
+            val earlier = rows.values.firstOrNull {
+                it.fileId < 0 && it.fileId != request.fileId && it.request.sameVideo(request)
+            }
+            if (earlier != null) {
+                if (earlier.busy || atWork(earlier.request)) return false
+                requests.remove(earlier.fileId)
+                stamps.forget(earlier.fileId)
+                OfflineDownloads.forget(earlier.fileId)
+            }
+            val holder = rows[request.fileId]?.request?.takeIf { !it.sameVideo(request) } ?: return true
+            if (atWork(holder) || Td.knownToName(holder)) return false
+            val moved = holder.aside { it in rows }
+            requests.remove(holder.fileId)
+            stamps.forget(holder.fileId)
+            requests[moved.fileId] = moved
+            stamps.queued(moved.fileId)
+            val queued = waiting.map { if (it == holder.fileId) moved.fileId else it }
+            waiting.clear()
+            waiting.addAll(queued)
+            reAsks.unanswered(moved.fileId)
+            val landed = rows.getValue(holder.fileId).downloadedBytes
+            OfflineDownloads.renumber(listOf(Renumber(holder, moved)), mapOf(moved.fileId to landed), stage = null)
+            lines.remove(holder.fileId)
+            val _ = runCatching { notifier().cancel(holder.fileId.notificationId()) }
+        }
+        return true
     }
 
     /**
@@ -944,7 +984,8 @@ class DownloadService : Service() {
         // by the time it arrives the download has spent the viewer's data getting most of the way
         // there.
         val landedAlready = Td.localDownloadedBytes(request.fileId)
-        val stillToCome = (request.sizeBytes - landedAlready).coerceAtLeast(0)
+        // A row moved aside asks for its number first: what it has is not known until then.
+        val stillToCome = if (request.fileId < 0) 0 else (request.sizeBytes - landedAlready).coerceAtLeast(0)
         var free = DiskSpace.read(applicationContext).freeBytes
         // A finished video still being moved may need room for its copy, or give its own back:
         // short of space for both, this one waits for the move and looks again.
@@ -1231,11 +1272,13 @@ class DownloadService : Service() {
                             taken = true
                             var move: ActiveMove? = null
                             // A switch or a sign out since: the file id is another database's now.
-                            OfflineDownloads.ifRows(rows?.generation) {
-                                synchronized(lock) {
-                                    if (moves[key]?.job === self) {
-                                        moving = request
-                                        move = claimMove(owner?.stamp ?: stampOf(id), request)
+                            synchronized(lock) {
+                                synchronized(moveLock) {
+                                    OfflineDownloads.ifRows(rows?.generation) {
+                                        if (moves[key]?.job === self) {
+                                            moving = request
+                                            move = claimMove(owner?.stamp ?: stampOf(id), request)
+                                        }
                                     }
                                 }
                             }
@@ -1304,7 +1347,7 @@ class DownloadService : Service() {
         try {
             // Moved meanwhile, by a service before this one: nothing to move, and not "missing".
             if (LocalDownloads.videoFor(SettingsStore(applicationContext), request.chatId, request.messageId) != null) {
-                ownRows { forgetOwnRow(request) }
+                forgetOwnRow(request)
                 persistNow()
                 return
             }
@@ -1398,7 +1441,7 @@ class DownloadService : Service() {
             if (move.cancelled || OfflineDownloads.ifRows(rows) { true } == null) return@withContext
             when (outcome) {
                 is DownloadFinisher.Outcome.Moved, is DownloadFinisher.Outcome.MovedToTree -> {
-                    ownRows { forgetOwnRow(request) }
+                    forgetOwnRow(request)
                     lines.remove(id)
                     val _ = runCatching { notifier().cancel(id.notificationId()) }
                     // A new notification, not the progress one updated: it pops even for a viewer
@@ -1463,8 +1506,10 @@ class DownloadService : Service() {
                 if (atWork(holder)) {
                     null
                 } else {
+                    // Gone from its chat, or no answer: out of the way, to ask again at its turn.
                     runCatchingCancellable { Td.refreshMedia(holder.chatId, holder.messageId) }.getOrNull()
                         ?.let { rowFrom(holder, it) }
+                        ?: holder.aside { it in OfflineDownloads.active.value }
                 }
             },
         )
@@ -1474,7 +1519,13 @@ class DownloadService : Service() {
             reAsks.unanswered(request.fileId)
             return Resource.No
         }
-        val landed = plan.associate { it.new.fileId to Td.localDownloadedBytes(it.new.fileId) }
+        val landed = plan.associate {
+            it.new.fileId to if (it.new.fileId < 0) {
+                OfflineDownloads.rowOf(it.old)?.downloadedBytes ?: 0
+            } else {
+                Td.localDownloadedBytes(it.new.fileId)
+            }
+        }
         val job = kotlinx.coroutines.currentCoroutineContext()[Job]
         val rows = kotlinx.coroutines.currentCoroutineContext()[OfflineDownloads.Rows]?.generation
         val applied = synchronized(lock) {
@@ -1514,7 +1565,7 @@ class DownloadService : Service() {
         }
         plan.forEach {
             Log.i(TAG, "Re-sourced ${it.new.title}: file ${it.old.fileId} is now ${it.new.fileId}")
-            reAsks.answered(it.new.fileId, generation)
+            if (it.new.fileId > 0) reAsks.answered(it.new.fileId, generation) else reAsks.unanswered(it.new.fileId)
             lines.remove(it.old.fileId)
             val _ = runCatching { notifier().cancel(it.old.fileId.notificationId()) }
         }
@@ -1547,13 +1598,19 @@ class DownloadService : Service() {
     private enum class Resource { Moved, Same, No }
 
     /** The row and request under [request]'s number go only while they are still that video's. */
-    private fun forgetOwnRow(request: DownloadRequest) = synchronized(lock) {
-        val other = requests[request.fileId]?.sameVideo(request) == false ||
-            OfflineDownloads.active.value[request.fileId]?.request?.sameVideo(request) == false
-        if (other) return@synchronized
-        requests.remove(request.fileId)
-        stamps.forget(request.fileId)
-        OfflineDownloads.forget(request.fileId)
+    private suspend fun forgetOwnRow(request: DownloadRequest) {
+        val rows = kotlinx.coroutines.currentCoroutineContext()[OfflineDownloads.Rows]?.generation
+        synchronized(lock) {
+            OfflineDownloads.ifRows(rows) {
+                val other = requests[request.fileId]?.sameVideo(request) == false ||
+                    OfflineDownloads.active.value[request.fileId]?.request?.sameVideo(request) == false
+                if (!other) {
+                    requests.remove(request.fileId)
+                    stamps.forget(request.fileId)
+                    OfflineDownloads.forget(request.fileId)
+                }
+            }
+        }
     }
 
     /** Whether a fetch of [fileId] is for a player or for a row the queue still means to fetch. */
@@ -2236,8 +2293,8 @@ class DownloadService : Service() {
          * the same late moment, and figures on a notification that describe no file in particular.
          */
         private const val MAX_PARALLEL = 1
-        /** [pump]'s turn went to a row that is not to start; TDLib's file ids are positive. */
-        private const val SKIPPED = -2
+        /** [pump]'s turn went to a row that is not to start; no row's number comes near it. */
+        private const val SKIPPED = Int.MIN_VALUE
 
         /** Above the streaming player's priority: this is what the viewer is waiting on. */
         private const val DOWNLOAD_PRIORITY = com.tmplayer.data.Priorities.DOWNLOAD

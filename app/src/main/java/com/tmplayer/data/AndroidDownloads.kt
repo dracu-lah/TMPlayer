@@ -26,7 +26,7 @@ fun DownloadRequest.intent(context: Context, action: String): Intent =
 
 fun DownloadRequest.Companion.from(intent: Intent): DownloadRequest? {
     val fileId = intent.getIntExtra(DownloadService.EXTRA_FILE_ID, 0)
-    if (fileId <= 0) return null
+    if (fileId == 0) return null
     return DownloadRequest(
         fileId = fileId,
         title = intent.getStringExtra(DownloadService.EXTRA_TITLE).orEmpty(),
