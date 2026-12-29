@@ -226,6 +226,7 @@ import com.tmplayer.ui.components.Spinner
 import com.tmplayer.ui.components.SlowAnswerNotice
 import com.tmplayer.ui.components.TmButton
 import com.tmplayer.ui.components.StateScaffold
+import com.tmplayer.ui.components.UiState
 import com.tmplayer.ui.components.TvConfirm
 import com.tmplayer.ui.components.TvSearchField
 import com.tmplayer.ui.components.WatchedBadge
@@ -1744,6 +1745,8 @@ fun MediaGridScreen(
                     onRefresh = refresh,
                     refreshFailed = work is com.tmplayer.data.WorkStatus.Failed,
                     onBack = onBack,
+                    // While the chat loads the remote rests on Back only for want of a tile, and its tip covered the search field.
+                    backTip = state !is UiState.Loading,
                     recentSearches = recentSearches,
                     onClearRecent = clearRecent,
                     onSort = { sorting = true },
@@ -2164,6 +2167,8 @@ internal fun Header(
     /** The listing's refresh failed: Refresh reads Try again and carries a caution dot (F-01). */
     refreshFailed: Boolean = false,
     onBack: () -> Unit,
+    /** Whether Back says its name under the remote; off while the chat loads. */
+    backTip: Boolean = true,
     /** Offered as a row of pills while the remote is in the header and nothing is typed. */
     recentSearches: List<String> = emptyList(),
     onClearRecent: () -> Unit = {},
@@ -2203,7 +2208,7 @@ internal fun Header(
         Row(verticalAlignment = Alignment.CenterVertically) {
             // The way out, drawn. The remote's Back key works, but Back is the key stick owners
             // are least sure of, so the screen says it as well.
-            Pill(LocalChatBackLabel.current ?: s.gridBackToChats, TmIcons.ArrowBack, showLabel = false, tipSide = com.tmplayer.ui.components.TipSide.End, onClick = onBack)
+            Pill(LocalChatBackLabel.current ?: s.gridBackToChats, TmIcons.ArrowBack, showLabel = false, tipSide = com.tmplayer.ui.components.TipSide.End, tipShown = backTip, onClick = onBack)
             Spacer(Modifier.width(16.dp))
             MediaPreview(
                 miniThumbnail = chatMiniThumbnail,
@@ -2764,6 +2769,8 @@ private fun Pill(
     /** What the tip under the pill says while the remote is on it, when it says more than [label]. */
     tip: String = label,
     tipSide: com.tmplayer.ui.components.TipSide = com.tmplayer.ui.components.TipSide.Below,
+    /** False holds the tip back. */
+    tipShown: Boolean = true,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
@@ -2782,7 +2789,7 @@ private fun Pill(
 
     // An icon on its own says its name under it while the remote is on it, as the rail's icons do.
     Box {
-        if (!showLabel && !isTouch()) com.tmplayer.ui.components.FocusTip(focused, tip, side = tipSide)
+        if (!showLabel && !isTouch()) com.tmplayer.ui.components.FocusTip(focused && tipShown, tip, side = tipSide)
         Row(
             modifier
                 .graphicsLayer {

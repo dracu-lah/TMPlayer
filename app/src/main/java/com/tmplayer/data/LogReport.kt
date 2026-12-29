@@ -76,8 +76,50 @@ object LogReport {
             )
         }
         val _ = runCatching { addAll(fastModeLines(context)) }
+        val _ = runCatching { add(compiledLine(context)) }
         add("Build: ${com.tmplayer.BuildConfig.BUILD_TYPE}, version code ${com.tmplayer.BuildConfig.VERSION_CODE}")
         addAll(backgroundLines(context))
+    }
+
+    /** Whether Android compiled this install ahead of time, who installed it and how long ago: no path, no name. */
+    private fun compiledLine(context: Context): String {
+        val apk = File(context.applicationInfo.sourceDir)
+        val oat = listOf("arm64", "arm", "x86_64", "x86").map { File(apk.parentFile, "oat/$it") }
+            // The one the running process would use first, then whatever is there.
+            .sortedBy { it.name.endsWith("64") != Process.is64Bit() }
+            .firstOrNull { File(it, "base.odex").isFile }
+        val installer = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                context.packageManager.getInstallSourceInfo(context.packageName).installingPackageName
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.getInstallerPackageName(context.packageName)
+            }
+        }.getOrNull()
+        val installed = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime }.getOrNull()
+        return compiledLine(
+            odex = oat?.let { sizeOf(File(it, "base.odex")) },
+            vdex = oat?.let { sizeOf(File(it, "base.vdex")) },
+            installer = installer,
+            days = installed?.let { TimeUnit.MILLISECONDS.toDays(System.currentTimeMillis() - it).coerceAtLeast(0) },
+        )
+    }
+
+    /** The file's size, or null when it is not there or cannot be read. */
+    internal fun sizeOf(file: File): Long? = runCatching { file.takeIf { it.isFile }?.length() }.getOrNull()
+
+    /**
+     * Compiled code makes the odex larger than the vdex (58 against 17 MB; not compiled: 0.4 against
+     * 19 MB, as scripts/perf/tv-install.sh checks). Either size missing is "unknown".
+     */
+    internal fun compiledLine(odex: Long?, vdex: Long?, installer: String?, days: Long?): String {
+        val compiled = when {
+            odex == null || vdex == null || vdex <= 0 -> "unknown"
+            odex > vdex -> "yes"
+            else -> "no"
+        }
+        val sizes = if (odex != null && vdex != null) " (odex ${odex / 1024} KB, vdex ${vdex / 1024} KB)" else ""
+        return "Code: compiled=$compiled$sizes, installer ${installer ?: "unknown"}, installed ${days ?: "unknown"} day(s) ago"
     }
 
     /** Fast mode and the frames measured, in the words every platform's log uses ([FastModeLines]). */

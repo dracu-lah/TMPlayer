@@ -288,6 +288,8 @@ internal fun HomePane(
     // as that week's ask. Its X is Remind me; a press opens the sheet. A television has none here.
     val sponsor = if (touch) com.tmplayer.ui.sponsor.LocalSponsor.current else null
     val homeHasRows = rows.isNotEmpty()
+    // Android's "fully drawn" figure: the first real row.
+    androidx.activity.compose.ReportDrawnWhen { rows.isNotEmpty() }
     // Fast mode's card comes first: the other Home cards wait until it is answered.
     val fastCard = com.tmplayer.ui.theme.FastNotice.due && topNotice == null &&
         !migrationBannerShown(touch, com.tmplayer.BuildConfig.UPDATE_CHECK) &&

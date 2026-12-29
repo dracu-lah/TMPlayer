@@ -980,6 +980,8 @@ private fun QrPane(link: String, scanned: Boolean, onUsePhone: () -> Unit, onRef
     // How far the code is through its life: the bar under the plate, and the veil once TDLib
     // could not renew it (no line).
     val life = rememberQrClock(link)
+    // Android's "fully drawn" figure for a start that ends at sign in: the code is up.
+    androidx.activity.compose.ReportDrawn()
 
     // A phone has its own, smaller pane: three short steps and a tap that enlarges the code.
     if (isTouch()) {

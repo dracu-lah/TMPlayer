@@ -66,6 +66,16 @@ data class FastVerdict(val on: Boolean, val reason: FastReason)
 object FastMode {
 
     /**
+     * Whether nothing moves at all: a really weak television. Fast mode being on is not enough, it
+     * also counts 2 GB televisions with a 32-bit app, strong ones among them. Really weak is
+     * [LowEndDevice.isLowEnd], measured slow, or Fast mode set on by hand. Fast mode Off keeps the
+     * motion, and so does "Animations and effects" set to Full by hand ([effectsStored]).
+     */
+    fun still(choice: FastChoice, facts: FastFacts, slow: Boolean, effectsStored: String?): Boolean =
+        facts.tv && choice != FastChoice.Off && effectsStored != Effects.Full.stored &&
+            (choice == FastChoice.On || slow || LowEndDevice.isLowEnd(facts.lowRamDevice, facts.totalMemoryBytes, tv = true))
+
+    /**
      * [slow] is the measured verdict, [effectsStored] the stored word of "Animations and effects":
      * a stored "full" was pressed by hand, so Automatic leaves that device alone.
      */

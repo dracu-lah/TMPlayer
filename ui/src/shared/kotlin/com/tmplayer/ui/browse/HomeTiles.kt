@@ -2,6 +2,7 @@ package com.tmplayer.ui.browse
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,6 +28,7 @@ import com.tmplayer.ui.components.FolderMarkArt
 import com.tmplayer.ui.theme.Corner
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.Tone
+import com.tmplayer.ui.theme.focusRing
 import com.tmplayer.ui.theme.rememberMotion
 
 /*
@@ -84,15 +86,18 @@ private fun HomeSquareTile(name: String, width: Dp, modifier: Modifier, focused:
     Column(
         // The grow and the press in one layer ([rememberPressSink]).
         (if (grown == null && press == null) Modifier else Modifier.graphicsLayer {
-            val scale = (grown?.value ?: 1f) * (press?.value ?: 1f)
+            val scale = (if (Motion.still) 1f else grown?.value ?: 1f) * (press?.value ?: 1f)
             scaleX = scale
             scaleY = scale
         }).then(modifier).width(width).padding(HomeTileInset),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // How far lit: the same float that grows the tile.
-        art(width - HomeTileInset * 2) { grown?.let { ((it.value - 1f) / (Motion.TileGrow - 1f)).coerceIn(0f, 1f) } ?: 0f }
+        // Where nothing grows ([Motion.still]) a ring says where the remote is, on the channel's photo too.
+        Box(if (Motion.still) Modifier.focusRing(on, HomeTileShape) else Modifier) {
+            // How far lit: the same float that grows the tile.
+            art(width - HomeTileInset * 2) { grown?.let { ((it.value - 1f) / (Motion.TileGrow - 1f)).coerceIn(0f, 1f) } ?: 0f }
+        }
         com.tmplayer.ui.components.WholeWordsText(
             name,
             width = width - HomeTileInset * 2,

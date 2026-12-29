@@ -113,6 +113,7 @@ object Motion {
         } else {
             if (entering) role.inMs else role.outMs
         }
+        if (still) return 0
         return when (shown) {
             Effects.Off -> 0
             Effects.Full -> full
@@ -227,7 +228,7 @@ object Motion {
     fun shown(level: Effects, systemStill: Boolean): Effects = if (systemStill) Effects.Off else level
 
     /** A fill, an ink or an alpha changing state: [Fast] on [Standard], at once at [Effects.Off]. */
-    fun <T> fade(shown: Effects): FiniteAnimationSpec<T> = if (shown == Effects.Off) snap() else tween(Fast, easing = Standard)
+    fun <T> fade(shown: Effects): FiniteAnimationSpec<T> = if (shown == Effects.Off || still) snap() else tween(Fast, easing = Standard)
 
     /** A television's focus growth: in a touch slower than out, so the tile left behind never lags. */
     const val FocusInMs = 120
@@ -236,7 +237,7 @@ object Motion {
 
     /** A tile growing under focus or letting go: a soft tween, no bounce, at once at [Effects.Off]. */
     fun <T> focus(focused: Boolean, shown: Effects): FiniteAnimationSpec<T> =
-        if (shown == Effects.Off) snap() else tween(if (focused) FocusInMs else FocusOutMs, easing = Standard)
+        if (shown == Effects.Off || still) snap() else tween(if (focused) FocusInMs else FocusOutMs, easing = Standard)
 
     /** The step between two items of a staggered entrance. */
     const val StaggerStepMs = 25
@@ -274,6 +275,13 @@ object Motion {
      * state, so a screen already open reads the setting again when it changes.
      */
     var level: Effects by mutableStateOf(Effects.Full)
+
+    /**
+     * A really weak television ([com.tmplayer.data.FastMode.still]), set by the Android app: no fade,
+     * growth or glide, everything is in place on the first frame. Unlike [Effects.Off] the loaders
+     * and progress ([Loops]) still run. [level] is at most Subtle beside it.
+     */
+    var still: Boolean by mutableStateOf(false)
 
     /**
      * [level] is [Effects.Off]: every tween made by [standard] (pictures fading in, panels opening)
@@ -322,7 +330,7 @@ object Motion {
 
     /** [durationMillis] held between 0 and [MaxMs], or 0 where motion is not [allowed]. */
     fun duration(durationMillis: Int, allowed: Boolean = !reduced): Int =
-        if (!allowed) 0 else durationMillis.coerceIn(0, MaxMs)
+        if (!allowed || still) 0 else durationMillis.coerceIn(0, MaxMs)
 
     /**
      * How long item [index] of a staggered entrance waits: [StaggerStepMs] per place up to
@@ -390,7 +398,7 @@ fun rememberEvenProgress(fraction: Float): State<Float> =
 fun rememberFocusScale(focused: Boolean, to: Float, label: String = "focusScale"): State<Float> {
     val shown = rememberMotion()
     val move: FiniteAnimationSpec<Float> = if (shown == Effects.Full) Motion.focus(focused, shown) else snap()
-    return animateFloatAsState(if (focused && shown != Effects.Off) to else 1f, move, label = label)
+    return animateFloatAsState(if (focused && shown != Effects.Off && !Motion.still) to else 1f, move, label = label)
 }
 
 /**
@@ -399,7 +407,7 @@ fun rememberFocusScale(focused: Boolean, to: Float, label: String = "focusScale"
  */
 @Composable
 fun <T> Motion.spatial(fast: Boolean = false): FiniteAnimationSpec<T> =
-    if (!rememberMotionAllowed()) {
+    if (!rememberMotionAllowed() || Motion.still) {
         snap()
     } else if (fast) {
         Motion.Springs.fastSpatial()
@@ -410,7 +418,7 @@ fun <T> Motion.spatial(fast: Boolean = false): FiniteAnimationSpec<T> =
 /** Material 3's standard effects spring (alpha, colour), [fast] or default, or a snap where motion is not allowed. */
 @Composable
 fun <T> Motion.effects(fast: Boolean = false): FiniteAnimationSpec<T> =
-    if (!rememberMotionAllowed()) {
+    if (!rememberMotionAllowed() || Motion.still) {
         snap()
     } else if (fast) {
         Motion.Springs.fastEffects()

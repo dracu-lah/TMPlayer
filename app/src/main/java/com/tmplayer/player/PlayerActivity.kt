@@ -13580,15 +13580,26 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         showVideoAgain()
         controls?.setInForeground(true)
         PlaybackService.clearStopped(this)
+        val tv = FormFactor.isTv(this)
+        val awayMs = System.currentTimeMillis() - stoppedAtMs
         if (releasedOnLowRamStop) {
             releasedOnLowRamStop = false
-            val autoPlay = resumePlayOnLowRamStart || resumeWhenSeen
+            val autoPlay = resumeWhenSeen || LeavingRule.playsOnReturn(tv, resumePlayOnLowRamStart, awayMs)
             resumePlayOnLowRamStart = false
             resumeWhenSeen = false
-            if (!isFinishing && player == null && sideEngine == null) {
+            val side = sideEngine
+            if (!isFinishing && side != null) {
+                if (autoPlay) side.play() else controls?.show()
+            } else if (!isFinishing && player == null) {
                 resumeAfterLowRamStopPlayWhenReady = autoPlay
+                // Coming back paused, the row comes up with the picture, as on a first start.
+                if (tv && !autoPlay) controlsShownOnStart = false
                 retryPlayback()
+                showStatus(L.commonLoading)
             }
+        } else if (LeavingRule.playsOnReturn(tv, true, awayMs)) {
+            // Left and back at once while it was still loading: it starts as it would have.
+            resumeAfterLowRamStopPlayWhenReady = null
         }
         // It stopped out of sight for a reason that was not the viewer's ([stopUnseen]), and the
         // notification promised a tap would carry on: a failure is tried again, a pause plays.
@@ -13672,17 +13683,28 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         if (inPictureInPicture) return
         if (keepsPlayingUnseen()) {
             startBackgroundAudio()
-        } else if (WarmPlayerPool.shouldReleaseOnStop(this)) {
+        } else {
             val live = playing
-            if (live != null) {
+            val tv = FormFactor.isTv(this)
+            val releases = LeavingRule.releases(
+                weak = WarmPlayerPool.shouldReleaseOnStop(this),
+                tv = tv,
+                finishing = isFinishing,
+                ended = live?.playbackState == Player.STATE_ENDED,
+            )
+            if (!releases) {
+                live?.pause()
+            } else if (live != null) {
                 val pos = live.currentPosition
                 if (pos > 0) resumeMs = pos
                 resumePlayOnLowRamStart = live.playWhenReady && live.playbackState != Player.STATE_ENDED
                 releasedOnLowRamStop = !isFinishing
-                releasePlayerAndSurface(returnToPool = false)
+                // VLC and mpv keep their engine and surface: paused, as nothing rebuilds them.
+                if (sideEngine != null) live.pause() else releasePlayerAndSurface(returnToPool = false)
+            } else if (tv && !isFinishing) {
+                // Still loading: the player built unseen must not start by itself.
+                resumeAfterLowRamStopPlayWhenReady = false
             }
-        } else {
-            playing?.pause()
         }
     }
 

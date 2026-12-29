@@ -503,6 +503,8 @@ val androidPlayerForIos = tasks.register<Sync>("androidPlayerForIos") {
             "VlcOptions", "EngineBackend",
             // The remote key helper (what each key means in the player), pure Kotlin over KeyEvent.
             "PlayerRemoteKeys",
+            // What leaving the player and coming back do, pure so it is tested alone.
+            "LeavingRule",
             // The row around a pause, kept out of the activity for its focus test (PB-01).
             "PauseRow",
             // Which file Reload may delete, kept out of the activity for its test.
