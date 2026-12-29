@@ -166,7 +166,6 @@ class OneActionRowTest {
     /** Holds the row to its rules and returns which buttons stand in it. */
     private fun check(): List<Any> {
         compose.waitForIdle()
-        if (case.spread && case.width < PHONE_ROW_BELOW.value) return checkPhone()
         val what = case.toString()
         val row = bounds("row")!!
         val play = bounds(PLAY_PILL_TAG)!!
@@ -185,37 +184,6 @@ class OneActionRowTest {
         val step = gaps.minOrNull()!!
         val held = if (case.trailer == false) listOf(2 * step + play.height) else emptyList()
         assertEquals("$what equal gaps $gaps", held, gaps.filter { it > step + 1f }.map { it })
-        checkPlayWords(what)
-        return checkKept(what, shown.map { it.first })
-    }
-
-    /** A phone's rows: Play and Download's round button, then the rest under them. */
-    private fun checkPhone(): List<Any> {
-        val what = case.toString()
-        val row = bounds("row")!!
-        val play = bounds(PLAY_PILL_TAG)!!
-        val shown = keys.mapNotNull { k -> bounds(PRIORITY_ACTION_TAG_PREFIX + k)?.let { k to it } }
-        val download = shown.first { it.first == DetailAction.Download }.second
-        assertEquals("$what one row", play.top, download.top, 1f)
-        assertEquals("$what round", play.height, download.width, 1f)
-        assertEquals("$what round", play.height, download.height, 1f)
-        assertTrue("$what reading order", if (case.rtl) download.right < play.left else play.right < download.left)
-        assertEquals("$what the row's width", row.width, play.width + download.width + PORTRAIT_GAP.value, 1f)
-        (shown.map { it.second } + play).forEach {
-            assertTrue("$what touch size $it", it.width >= 48f && it.height >= 48f)
-            assertTrue("$what inside $it in $row", it.left >= row.left - 1f && it.right <= row.right + 1f)
-        }
-        val rounds = shown.filter { it.first != DetailAction.Download }.map { it.second }
-        rounds.forEach {
-            assertEquals("$what one second row", rounds.first().top, it.top, 1f)
-            assertTrue("$what second row below", it.top >= maxOf(play.bottom, download.bottom))
-        }
-        assertEquals("$what order", rounds, rounds.sortedBy { if (case.rtl) -it.left else it.left })
-        checkPlayWords(what)
-        return checkKept(what, shown.map { it.first })
-    }
-
-    private fun checkPlayWords(what: String) {
         val words = compose.onAllNodes(
             hasAnyAncestor(hasTestTag(PLAY_PILL_TAG)) and androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult),
             useUnmergedTree = true,
@@ -224,9 +192,7 @@ class OneActionRowTest {
         words.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
         val text = layouts.single()
         assertTrue("$what Play's words whole: ${text.layoutInput.text}", text.layoutInput.text.isEmpty() || (!text.isLineEllipsized(0) && !text.didOverflowWidth))
-    }
-
-    private fun checkKept(what: String, kept: List<Any>): List<Any> {
+        val kept = shown.map { it.first }
         assertTrue("$what keeps Download and More: $kept", DetailAction.Download in kept && "more-overflow" in kept)
         if (case.trailer == true) assertTrue("$what keeps Trailer: $kept", "trailer" in kept)
         assertTrue("$what drops Watched first: $kept", DetailAction.MarkWatched !in kept || DetailAction.AddWatchLater in kept)
