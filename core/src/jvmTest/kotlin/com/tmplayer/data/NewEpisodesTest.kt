@@ -181,4 +181,24 @@ class NewEpisodesTest {
         )
         assertEquals(listOf("continue", "watch-later", "new-episodes", "chat-1"), rows.map { it.key })
     }
+
+    @Test
+    fun `never more than ten asks, the newest five every day and all 25 shows within four days`() {
+        val records = (1..25).map { watched(video("Show$it Story S01E01.mkv", before), at = visit - it) }
+        val shows = NewEpisodes.inProgress(emptyList(), records, limit = NewEpisodes.UP_NEXT_LIMIT)
+        val asked = (100L..103L).map { NewEpisodes.toAsk(shows, it) }
+        asked.forEach {
+            assertEquals(NewEpisodes.SHOW_LIMIT, it.toSet().size)
+            assertEquals(shows.take(5), it.take(5))
+        }
+        assertEquals(shows.toSet(), asked.flatten().toSet())
+        assertEquals(shows.take(3), NewEpisodes.toAsk(shows.take(3), 7))
+    }
+
+    @Test
+    fun `a thousand watched records still read only the recent ones`() {
+        val records = (1..1_000).map { watched(video("Show$it Story S01E01.mkv", before), at = visit - it) }
+        val shows = NewEpisodes.inProgress(emptyList(), records, limit = Int.MAX_VALUE)
+        assertEquals(NewEpisodes.RECENT_TOUCHES, shows.size)
+    }
 }

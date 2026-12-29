@@ -725,6 +725,8 @@ fun SettingsScreen(
     // Whether notifications can reach the person (WP-38), read again on every return to the screen.
     val canNotify by rememberCanNotify()
     ForgetClosedNotificationsOffCard(canNotify, settings)
+    // Held here, not in its list item: the switches under the card read whether it is up.
+    val notificationsCard = com.tmplayer.ui.components.rememberCardDismissal(com.tmplayer.data.CardIds.NOTIFICATIONS_OFF, settings)
     val listState = rememberLazyListState()
 
     // The page open over the category list, or null for the list itself. Saved, so a rotation
@@ -1305,20 +1307,6 @@ fun SettingsScreen(
                             )
                         }
                     }
-            }
-            // "Moved to {page}" (WP-08): at the top of a page that lost rows, once, for one release; a press
-            // opens the page they went to on the first of them, like a search result.
-            val movedHint: LazyListScope.(SettingsPage) -> Unit = { old ->
-                val aliases = movedAliases(old, form, needs, s)
-                if (aliases.isNotEmpty()) {
-                    item(key = "moved_to") {
-                        MovedToHint(settings, old, aliases, ::titleOf, s) { alias ->
-                            seek.aim(alias.first, form, s)
-                            cameFromStep = null
-                            showPage(alias.page)
-                        }
-                    }
-                }
             }
             val homeRows: LazyListScope.() -> Unit = {
                 // Which rows Home shows, each on by default (users, 2026-10-27). Which chats Recently
@@ -2139,7 +2127,6 @@ fun SettingsScreen(
                 }
 
                 SettingsPage.Library -> {
-                    movedHint(SettingsPage.Library)
                     // Home first, then the library (Raju pass 2, 11.1: two pages for "which videos show" became one).
                     homeRows()
                     sectionTitle { s.settingsLibrary }
@@ -2443,12 +2430,11 @@ fun SettingsScreen(
                     }
                     // Android 13's permission refused for good, or the app's notifications off in the system
                     // settings (WP-38): the card says so and opens them; the switches below are drawn off
-                    // and each says why and opens the system settings when pressed, closed card or not (closing
-                    // hides only the card). Read again on every return, so turning them on there is seen here.
+                    // and open the system settings when pressed. Once the card is closed each switch says
+                    // why itself. Read again on every return, so turning them on there is seen here.
                     if (!canNotify) {
                         item(key = "notifications_off") {
-                            val card = com.tmplayer.ui.components.rememberCardDismissal(com.tmplayer.data.CardIds.NOTIFICATIONS_OFF, settings)
-                            if (card.shown) NotificationsOffCard(onDismiss = card.dismiss)
+                            if (notificationsCard.shown) NotificationsOffCard(onDismiss = notificationsCard.dismiss)
                         }
                     }
                     noticeRows.forEachIndexed { index, (notice, title, detail) ->
@@ -2459,6 +2445,7 @@ fun SettingsScreen(
                                 subtitle = detail,
                                 modifier = if (index == 0) Modifier.focusRequester(landing) else Modifier,
                                 blocked = !canNotify,
+                                sayWhy = !canNotify && !notificationsCard.shown,
                             )
                         }
                     }
@@ -2629,7 +2616,6 @@ fun SettingsScreen(
                 // App lock, the privacy page and crash reports: what may use this account's videos here and
                 // what leaves the device. The devices, the profiles and Sign out are on Account (WP-08).
                 SettingsPage.Privacy -> {
-                    movedHint(SettingsPage.Privacy)
                     sectionTitle { s.lockTitle }
                     if (!appLock.pinSet) {
                         item(key = "set_pin") {
@@ -3130,7 +3116,6 @@ fun SettingsScreen(
                 }
 
                 SettingsPage.About -> {
-                    movedHint(SettingsPage.About)
                     // ---- version -------------------------------------------------------------------------
 
                     // Not in a build that a store keeps up to date (Updates.enabled, the F-Droid
@@ -5373,11 +5358,10 @@ private fun NoticeToggleRow(
     title: String,
     subtitle: String,
     modifier: Modifier = Modifier,
-    /**
-     * Notifications cannot reach the person now: drawn off, but still focusable. The row itself says
-     * why and a press opens the system settings, so the reason stays even where the card is not.
-     */
+    /** Notifications cannot reach the person now: drawn off, but still focusable, and a press opens the system settings. */
     blocked: Boolean = false,
+    /** The row says why it is off: there is no card above it to say so. */
+    sayWhy: Boolean = blocked,
 ) {
     val s = LocalStrings.current
     val context = LocalContext.current
@@ -5386,7 +5370,7 @@ private fun NoticeToggleRow(
     val on by settings.noticeOn(notice).collectAsStateWithLifecycle(initialValue = notice.defaultOn)
     ToggleRow(
         title = title,
-        subtitle = if (blocked) notificationsOffReason(s.notifyOffTitle, s.notifyOpenSettings) else subtitle,
+        subtitle = if (sayWhy) notificationsOffReason(s.notifyOffTitle, s.notifyOpenSettings) else subtitle,
         icon = TmIcons.Bell,
         checked = on && !blocked,
         asButton = blocked,

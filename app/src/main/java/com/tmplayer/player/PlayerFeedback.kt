@@ -12,8 +12,10 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.SystemClock
 import android.view.Gravity
+import com.tmplayer.data.recommendedControlsTimeout
 import com.tmplayer.ui.components.haptic
 import android.view.View
+import android.view.accessibility.AccessibilityManager
 import android.view.ViewGroup
 import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
@@ -963,7 +965,15 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
             isClickable = true
             isFocusable = true
         }
-        private val hide = Runnable { dismiss() }
+        /** How long the offer up now stays, the reader's own time where one is on. */
+        private var waitMs = 0L
+
+        // Not taken away from under a screen reader that stands on the button: looked at again later.
+        private val hide: Runnable = object : Runnable {
+            override fun run() {
+                if (button.isAccessibilityFocused) postDelayed(this, waitMs) else dismiss()
+            }
+        }
 
         /** The action of the offer up now, null once it went. */
         var pending: (() -> Unit)? = null
@@ -1025,7 +1035,10 @@ class PlayerFeedback(private val root: FrameLayout, insertBelow: View?) {
             animate().cancel()
             alpha = 1f
             visibility = VISIBLE
-            postDelayed(hide, holdMs)
+            // TalkBack and Switch Access ask for longer than the clock a sighted viewer gets.
+            val reader = context.getSystemService(AccessibilityManager::class.java)?.takeIf { it.isEnabled }
+            waitMs = reader?.recommendedControlsTimeout(holdMs) ?: holdMs
+            postDelayed(hide, waitMs)
             // A remote reaches the button at once: it takes the focus, drawn as a ring, and gives
             // it back to whatever had it when the offer goes.
             if (focus) {

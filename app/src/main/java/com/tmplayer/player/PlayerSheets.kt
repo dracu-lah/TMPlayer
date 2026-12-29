@@ -2,6 +2,7 @@ package com.tmplayer.player
 
 import com.tmplayer.ui.theme.DOT_SEPARATOR
 import com.tmplayer.ui.components.Micro
+import android.content.res.Configuration
 import android.view.ViewGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.background
@@ -38,6 +39,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.tv.material3.MaterialTheme
@@ -622,7 +624,9 @@ private fun SkipSilenceLine(on: Boolean, onToggle: (Boolean) -> Unit) {
 private fun ColumnScope.SpeedTiles(current: Float, onPick: (Float) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
         val count = PlaybackSpeed.CHOICES.size
-        val perRow = if (maxWidth >= (TILE_MIN + TILE_GAP) * count) count else 4
+        // A phone on its side has the width and not the height: one row, so none of them is cut.
+        val sideways = isTouch() && LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val perRow = if (sideways || maxWidth >= (TILE_MIN + TILE_GAP) * count) count else 4
         val tile = (maxWidth - TILE_GAP * (perRow - 1)) / perRow
         val rows = PlaybackSpeed.CHOICES.chunked(perRow)
         // Shorter tiles where the room is short (a title on two lines at twice the font), so the last row is never cut.

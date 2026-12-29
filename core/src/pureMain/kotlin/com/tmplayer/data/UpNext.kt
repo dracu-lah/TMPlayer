@@ -109,7 +109,7 @@ object UpNext {
             kept = next
         }
 
-        companion object { const val LIMIT = 32 }
+        companion object { const val LIMIT = NewEpisodes.UP_NEXT_LIMIT }
     }
 
     /** The show's furthest episode as the record that would stand for it, only to ask its series key. */

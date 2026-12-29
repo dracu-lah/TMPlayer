@@ -662,6 +662,26 @@ internal fun featuredHeight(width: Dp, height: Dp): Dp =
         (width * 1.33f).coerceAtMost(height * VIEWPORT_SHARE).coerceAtLeast(min(MIN_HEIGHT, height * 0.9f))
     }
 
+/**
+ * [featuredHeight] at a large font on a phone held upright, where the first row's name grew under
+ * the bottom bar: the carousel gives up height until that row's card (the height [card]) and name
+ * stand above the bar ([bar] high). Its overview lines go first by themselves, as the room shrinks.
+ * Below [LARGE_FONT], on its side and from 600 dp wide it is [featuredHeight] unchanged.
+ */
+internal fun featuredHeight(width: Dp, height: Dp, fontScale: Float, card: Dp, bar: Dp): Dp {
+    val usual = featuredHeight(width, height)
+    if (width > height || width >= 600.dp || fontScale < LARGE_FONT) return usual
+    // The row under it: the gap, the heading, its space, the card and two lines of name.
+    val heading = (24f * fontScale).dp.coerceAtLeast(32.dp)
+    val row = 24.dp + heading + 10.dp + card + 8.dp + (44f * fontScale).dp
+    return (height - bar - row).coerceAtLeast(min(LARGE_FONT_HEIGHT, usual)).coerceAtMost(usual)
+}
+
+private const val LARGE_FONT = 1.15f
+
+/** The least a carousel gives way to: the app's name, the title and Play still stand whole. */
+private val LARGE_FONT_HEIGHT = 300.dp
+
 internal const val HERO_STATUS_SHADE_TAG = "hero-status-shade"
 
 /**

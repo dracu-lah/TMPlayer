@@ -145,13 +145,6 @@ class SettingsRow(
      * language, so each locale lists its own; a locale without the key falls back to English.
      */
     val keywords: String? = null,
-    /**
-     * The page this row was drawn on before WP-08 moved it, while the "Moved to" hint of that
-     * release lasts: the old page lists the row as an alias that says where it went and jumps
-     * there ([SettingsMap.movedFrom]). Null for a row that did not move. Removed, with its
-     * aliases, in the release after the beta.
-     */
-    val movedFrom: SettingsGroup? = null,
 ) {
     fun titleOn(form: DeviceForm): String = if (form == Desktop) desktopTitle ?: title else title
 
@@ -188,9 +181,8 @@ object SettingsMap {
         desktopTitle: String? = null,
         drawnAs: List<String> = emptyList(),
         keywords: Boolean = false,
-        from: SettingsGroup? = null,
     ) {
-        add(SettingsRow(id, group, title, forms, details, need, desktopTitle, drawnAs, if (keywords) "settings.keywords_$id" else null, from))
+        add(SettingsRow(id, group, title, forms, details, need, desktopTitle, drawnAs, if (keywords) "settings.keywords_$id" else null))
     }
 
     private fun onOff(key: String) = listOf("${key}_on", "${key}_off")
@@ -223,7 +215,6 @@ object SettingsMap {
             "skip_buttons", g, "settings.skip_buttons", PTD,
             listOf("settings.skip_buttons_summary", "settings.skip_recap", "settings.skip_intro", "settings.skip_credits", "settings.skip_preview", "settings.skip_mode_note"),
             SettingsNeed.OnlineMetadata,
-            from = SettingsGroup.Library,
         )
         // For a TV that discovery never finds: opens the same address dialog as the Cast picker's last line. A television has no casting.
         row("add_tv", g, "cast.add_entry", PD, listOf("settings.add_tv_detail"))
@@ -303,8 +294,8 @@ object SettingsMap {
         row("scan_folder", st, "storage.scan", D)
         // To a file the viewer keeps, and back (WP-08: was in About; it is the whole account's data, and
         // the one place people look for "where do my downloads and my settings go").
-        row("back_up", st, "backup.back_up", PTD, listOf("backup.back_up_detail"), from = SettingsGroup.About)
-        row("restore", st, "backup.restore", PTD, listOf("backup.restore_detail"), from = SettingsGroup.About)
+        row("back_up", st, "backup.back_up", PTD, listOf("backup.back_up_detail"))
+        row("restore", st, "backup.restore", PTD, listOf("backup.restore_detail"))
 
         val n = SettingsGroup.Notifications
         row("alert_downloads", n, "settings.alert_downloads", PD, listOf("settings.alert_downloads_detail"))
@@ -343,18 +334,17 @@ object SettingsMap {
         // Account (WP-08): who is signed in, where, and how to leave. It was the end of Privacy and
         // lock, which keeps the lock, the privacy page and crash reports.
         val acct = SettingsGroup.Accounts
-        val was = SettingsGroup.Privacy
-        row("devices", acct, "settings.devices", PTD, listOf("settings.devices_detail"), from = was)
-        row("resume_sync", acct, "syncplace.switch", PTD, onOff("syncplace.switch"), from = was)
+        row("devices", acct, "settings.devices", PTD, listOf("settings.devices_detail"))
+        row("resume_sync", acct, "syncplace.switch", PTD, onOff("syncplace.switch"))
         // Drawn under the switch above on the page that holds it, off until the switch is on.
         row("resume_sync_delete", acct, "settings.resume_sync_delete", PTD, need = SettingsNeed.State)
-        row("sync_place", acct, "syncchannel.row_title", PTD, listOf("syncchannel.row_detail"), from = was)
+        row("sync_place", acct, "syncchannel.row_title", PTD, listOf("syncchannel.row_detail"))
         // The profiles (HX88): Add account while there is room, the other two with two profiles
         // or more, on the desktop too (B2).
-        row("switch_profile", acct, "profiles.switch_profile", PTD, need = SettingsNeed.State, from = was)
-        row("add_account", acct, "profiles.add", PTD, listOf("profiles.add_detail"), from = was)
-        row("remove_all_accounts", acct, "profiles.remove_all", PTD, listOf("profiles.remove_all_detail"), SettingsNeed.State, from = was)
-        row("sign_out", acct, "settings.sign_out", PTD, keywords = true, from = was)
+        row("switch_profile", acct, "profiles.switch_profile", PTD, need = SettingsNeed.State)
+        row("add_account", acct, "profiles.add", PTD, listOf("profiles.add_detail"))
+        row("remove_all_accounts", acct, "profiles.remove_all", PTD, listOf("profiles.remove_all_detail"), SettingsNeed.State)
+        row("sign_out", acct, "settings.sign_out", PTD, keywords = true)
 
         val lock = SettingsGroup.Privacy
         row("pin", lock, "lock.set_pin", PTD, listOf("lock.set_pin_detail"), drawnAs = listOf("lock.change_pin"))
@@ -413,13 +403,12 @@ object SettingsMap {
         // Help (WP-08): the tour, what is new, the ways to reach the developer, Redo setup choices and
         // Troubleshooting, a page of its own for the logs, the playback test and the proxy.
         val help = SettingsGroup.Help
-        val was2 = SettingsGroup.About
-        row("tour", help, "settings.tour", PTD, listOf("settings.tour_body"), from = was2)
-        row("whats_new", help, "settings.whats_new", PTD, from = was2)
-        row("changelog", help, "settings.changelog", PTD, listOf("settings.changelog_detail"), from = was2)
-        row("report_problem", help, "settings.report_problem", PTD, listOf("settings.report_problem_detail", "settings.report_problem_detail_inbox"), from = was2)
+        row("tour", help, "settings.tour", PTD, listOf("settings.tour_body"))
+        row("whats_new", help, "settings.whats_new", PTD)
+        row("changelog", help, "settings.changelog", PTD, listOf("settings.changelog_detail"))
+        row("report_problem", help, "settings.report_problem", PTD, listOf("settings.report_problem_detail", "settings.report_problem_detail_inbox"))
         // HX64: an idea, written in the app with the build's inbox, else on GitHub's feature request page.
-        row("request_feature", help, "settings.request_feature", PTD, listOf("settings.request_feature_detail"), from = was2)
+        row("request_feature", help, "settings.request_feature", PTD, listOf("settings.request_feature_detail"))
         // The shell's keys, as a sheet (WP-51): a window with a keyboard has them, a phone and a TV do not.
         row("keyboard_shortcuts", help, "settings.keyboard_shortcuts", D)
         // Was the last row of the category list, a page of its own; now one row of Help that opens it.
@@ -434,14 +423,14 @@ object SettingsMap {
         row("submaker_base", keys, "submaker.settings_title", PTD, need = SettingsNeed.OnlineSubtitles, details = listOf("submaker.settings_message"))
         row("msone", keys, "msone.title", PTD, need = SettingsNeed.State)
         val fix = SettingsGroup.Troubleshooting
-        row("proxy", fix, "proxy.title", PTD, listOf("proxy.settings_detail_off"), from = was2)
+        row("proxy", fix, "proxy.title", PTD, listOf("proxy.settings_detail_off"))
         // Beside the proxy (HX112): the viewer's own API ID, for a network that limits or blocks TMPlayer's.
         row("api_id", fix, "apiid.title", PTD, listOf("apiid.blurb"))
-        row("save_logs", fix, "logs.save", PTD, listOf("logs.save_detail"), from = was2)
-        row("detailed_logs", fix, "logs.detailed", PT, onOff("logs.detailed"), from = was2)
-        row("playback_test", fix, "playbacktest.title", PT, listOf("playbacktest.detail"), from = was2)
-        row("send_logs", fix, "logs.send_dev", PT, listOf("logs.send_dev_detail"), SettingsNeed.LogInbox, from = was2)
-        row("name_report", fix, "logs.name_report", PTD, listOf("logs.name_report_detail"), SettingsNeed.State, from = was2)
+        row("save_logs", fix, "logs.save", PTD, listOf("logs.save_detail"))
+        row("detailed_logs", fix, "logs.detailed", PT, onOff("logs.detailed"))
+        row("playback_test", fix, "playbacktest.title", PT, listOf("playbacktest.detail"))
+        row("send_logs", fix, "logs.send_dev", PT, listOf("logs.send_dev_detail"), SettingsNeed.LogInbox)
+        row("name_report", fix, "logs.name_report", PTD, listOf("logs.name_report_detail"), SettingsNeed.State)
 
         // About (WP-08): the version and updates, the licence and notices, the links and Support. One
         // About row and one Support row; the About screen's own Support group keeps Coffee and Sponsors.
@@ -471,12 +460,4 @@ object SettingsMap {
      */
     fun pages(form: DeviceForm): List<SettingsGroup> =
         SettingsGroup.entries.filter { it.listed && on(form, it).isNotEmpty() }
-
-    /**
-     * The rows that left [group] for another page, for the "Moved to {page}" hint [group]'s page
-     * shows for one release: each is an alias at its old place that names the page it is on now and
-     * jumps there. Rows the form does not have are left out.
-     */
-    fun movedFrom(form: DeviceForm, group: SettingsGroup): List<SettingsRow> =
-        rows.filter { it.movedFrom == group && form in it.forms }
 }

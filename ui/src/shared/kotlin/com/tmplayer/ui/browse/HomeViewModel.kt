@@ -319,6 +319,10 @@ class HomeViewModel(
      * Home anyway ([refreshIfStale]).
      */
     private val busy: () -> Boolean = { false },
+    /** How many shows in progress may get an up next card: fewer on a low end device. */
+    private val upNextShows: () -> Int = { NewEpisodes.UP_NEXT_LIMIT },
+    /** The day, which turns the searches through the shows past the newest ([NewEpisodes.toAsk]). */
+    private val today: () -> Long = { System.currentTimeMillis() / DAY_MS },
     /** Where the Cached badges are read off the disk again ([refreshLocalAvailability]): off the main thread. */
     private val disk: kotlin.coroutines.CoroutineContext = Dispatchers.IO,
     /** Whether Telegram is reachable: coming back asks again for the rows that failed. */
@@ -620,6 +624,8 @@ class HomeViewModel(
         val resume: List<ResumeRecord> = emptyList(),
         val watched: Collection<WatchedRecord> = emptyList(),
         val dismissed: Map<String, Long> = emptyMap(),
+        /** The shows of [shows] whose chats are searched ([NewEpisodes.toAsk]). */
+        val asked: List<ShowReached> = emptyList(),
     )
 
     /** Everything the New episodes row is drawn from, gathered for one pass of [NewEpisodes.collect]. */
@@ -629,7 +635,7 @@ class HomeViewModel(
         val loaded: Map<Long, List<MediaItem>>,
         val recent: List<MediaItem>?,
     ) {
-        fun newEpisodes(pools: Map<String, List<MediaItem>> = pools()): List<NewEpisode> = NewEpisodes.collect(tracked.shows, pools) { SettingsStore.progressKey(it.chatId, it.messageId) in tracked.touched }
+        fun newEpisodes(pools: Map<String, List<MediaItem>> = pools()): List<NewEpisode> = NewEpisodes.collect(tracked.shows.take(NewEpisodes.SHOW_LIMIT), pools) { SettingsStore.progressKey(it.chatId, it.messageId) in tracked.touched }
 
         /** Each show's videos by [ShowReached.key]: its search, and the rows of its chat. */
         fun pools(): Map<String, List<MediaItem>> {
@@ -775,7 +781,9 @@ class HomeViewModel(
                         inputs.tracked.shows, pools, inputs.tracked.resume, inputs.tracked.watched, inputs.tracked.dismissed,
                         upNextMemo, System.currentTimeMillis(), { missing += it },
                     ) { stop.ensureActive() }
-                    lookFor(missing)
+                    // Only for the shows searched today: a look costs pages of its chat.
+                    val asked = inputs.tracked.asked.mapTo(HashSet()) { it.key }
+                    lookFor(missing.filter { it.key in asked })
                     inputs.newEpisodes(pools) to cards
                 }
                 _newEpisodes.value = fresh
@@ -870,7 +878,7 @@ class HomeViewModel(
      */
     private fun chatsChanged(chats: Set<Long>) {
         // A post in the chat of a show in progress asks for that show again, past its cache.
-        tracked.value.shows.filter { it.chatId in chats }.forEach { show ->
+        tracked.value.asked.filter { it.chatId in chats }.forEach { show ->
             showCache.remove(show.key)
             requestShow(show, fresh = true)
         }
@@ -1414,20 +1422,25 @@ class HomeViewModel(
     /**
      * Works out which shows the viewer is part way through from [resume] and [watched], and asks
      * each one's chat what has arrived since (see [NewEpisodes]): at most [NewEpisodes.SHOW_LIMIT]
-     * shows, one small search apiece, each answer kept for [SHOW_TTL_MS] across visits to Home.
+     * shows a pass ([NewEpisodes.toAsk]), one small search apiece, each answer kept for
+     * [SHOW_TTL_MS] across visits to Home. The other shows use what is at hand.
      * Called again whenever the records change; a show already asked is not asked again.
      */
     fun followShows(resume: List<ResumeRecord>, watched: Collection<WatchedRecord>, upNextDismissed: Map<String, Long> = emptyMap()) {
         showsJob?.cancel()
         showsJob = viewModelScope.launch {
             val next = withContext(work) {
-                Tracked(NewEpisodes.inProgress(resume, watched), NewEpisodes.touchTimes(resume, watched).keys, resume, watched, upNextDismissed)
+                val shows = NewEpisodes.inProgress(resume, watched, upNextShows())
+                Tracked(shows, NewEpisodes.touchTimes(resume, watched).keys, resume, watched, upNextDismissed, NewEpisodes.toAsk(shows, today()))
             }
             val before = tracked.value
             tracked.value = next
+            // A show past today's turn keeps the answer it had.
+            val kept = next.shows.filterNot { it in next.asked }.mapNotNull { show -> showCache[show.key]?.let { show.key to withinLimits(it.second) } }
+            if (kept.isNotEmpty()) found.update { kept.toMap() + it }
             // Only the up next cards the viewer removed changed (a dismissal): the same shows are not asked again.
             if (before.shows.map { it.key } == next.shows.map { it.key } && before.touched == next.touched) return@launch
-            next.shows.forEach { requestShow(it) }
+            next.asked.forEach { requestShow(it) }
         }
     }
 
@@ -1494,7 +1507,7 @@ class HomeViewModel(
         if (cached) HomeCache.clear()
         // The shows are asked again past their cache. What they found stays up meanwhile, so the
         // New episodes row does not blink out and back.
-        tracked.value.shows.forEach { show ->
+        tracked.value.asked.forEach { show ->
             showCache.remove(show.key)
             requestShow(show)
         }
@@ -1759,6 +1772,8 @@ class HomeViewModel(
          * arrives while the app is open asks again on its own.
          */
         const val SHOW_TTL_MS = 10 * 60 * 1000L
+
+        private const val DAY_MS = 24L * 60 * 60 * 1000
 
         /** Inputs of the up next and new episodes pass settle this long before it runs. */
         const val UP_NEXT_DEBOUNCE_MS = 300L

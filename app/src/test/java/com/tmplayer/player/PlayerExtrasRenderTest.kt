@@ -20,6 +20,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.fragment.app.FragmentActivity
 import androidx.media3.common.Player
 import com.tmplayer.R
@@ -62,6 +66,9 @@ class PlayerExtrasRenderTest {
         FormFactor.override(false)
         org.robolectric.RuntimeEnvironment.setFontScale(1f)
     }
+
+    @get:Rule
+    val compose = createEmptyComposeRule()
 
     private fun idle(ms: Long = 1000) {
         androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
@@ -119,6 +126,43 @@ class PlayerExtrasRenderTest {
         idle()
         shot(activity, name, dialog = true)
         return speed
+    }
+
+    /** The eight speeds, each on screen whole, and how many rows they stand in. */
+    private fun rowsOfSpeeds(name: String): Int {
+        speedSheet(tv = false, name = name)
+        val tiles = PlaybackSpeed.CHOICES.map { choice ->
+            compose.onNode(hasText(PlaybackSpeed.label(choice)).and(isSelectable()), useUnmergedTree = false)
+                .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        }
+        assertTrue("squashed: $tiles", tiles.all { it.height >= tiles.first().height && it.height > 0f })
+        return tiles.map { it.top }.distinct().size
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w640dp-h360dp-land-night-xhdpi")
+    fun `a small phone on its side has all the speeds in one row`() {
+        assertEquals(1, rowsOfSpeeds("extras-speed-640-land.png"))
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w640dp-h360dp-land-night-xhdpi")
+    fun `a small phone on its side has all the speeds in one row at twice the font`() {
+        org.robolectric.RuntimeEnvironment.setFontScale(2f)
+        assertEquals(1, rowsOfSpeeds("extras-speed-640-land-2x.png"))
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w800dp-h360dp-land-night-xhdpi")
+    fun `a wide phone on its side has all the speeds in one row`() {
+        assertEquals(1, rowsOfSpeeds("extras-speed-800-land.png"))
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w800dp-h360dp-land-night-xhdpi")
+    fun `a wide phone on its side has all the speeds in one row at twice the font`() {
+        org.robolectric.RuntimeEnvironment.setFontScale(2f)
+        assertEquals(1, rowsOfSpeeds("extras-speed-800-land-2x.png"))
     }
 
     @Test
