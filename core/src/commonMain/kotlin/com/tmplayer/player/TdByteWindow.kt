@@ -10,6 +10,7 @@ import com.tmplayer.data.OfflineDownloads
 import com.tmplayer.data.OwnedSessions
 import com.tmplayer.data.Priorities
 import com.tmplayer.data.StreamPulse
+import com.tmplayer.data.Td
 import com.tmplayer.data.errorMessage
 import com.tmplayer.data.isCurrent
 import com.tmplayer.data.valueOrNull
@@ -70,6 +71,9 @@ internal interface TdFileCalls {
 
     /** Whether Telegram's link reads up right now. */
     val lineUp: Boolean get() = LineWatch.up
+
+    /** Whether Telegram is capping this account's download speed now ([Td.speedLimitedNow]). */
+    val speedLimited: Boolean get() = Td.speedLimitedNow()
 }
 
 /**
@@ -414,6 +418,17 @@ class TdByteWindow internal constructor(
         @Volatile
         var fromStart = false
 
+        /** For the log: when the stream last moved, 0 once its first bytes were read. */
+        @Volatile
+        var movedNs = 0L
+
+        /** For the log: requests and cancels sent to TDLib since [movedNs]. */
+        @Volatile
+        var asks = 0
+
+        @Volatile
+        var cancels = 0
+
         var open = 0
         var closedAt = 0L
     }
@@ -584,6 +599,7 @@ class TdByteWindow internal constructor(
     private fun afterBytesRead(s: FileSession, position: Long, read: Int) {
         val ph = playhead ?: return
         if (read <= 0) return
+        logFirstBytes(s, ph, position)
         val p = ph.probe
         val outsideProbe = p.isEmpty || position < p.start || position >= p.end
         if (outsideProbe) {
@@ -595,6 +611,18 @@ class TdByteWindow internal constructor(
                 schedulePutBack(s, ph)
             }
         }
+    }
+
+    /** One line per move, numbers only, so a seek can be timed from a log. */
+    private fun logFirstBytes(s: FileSession, ph: Playhead, position: Long) {
+        val moved = ph.movedNs
+        if (moved == 0L) return
+        ph.movedNs = 0L
+        Logger.i(
+            TAG,
+            "File ${s.fileId}: bytes at $position ${(System.nanoTime() - moved) / 1_000_000} ms after the move, " +
+                "${ph.asks} asks, ${ph.cancels} cancels, limited ${s.calls.speedLimited}",
+        )
     }
 
     private fun schedulePutBack(s: FileSession, ph: Playhead) {
@@ -812,7 +840,11 @@ class TdByteWindow internal constructor(
         val saving = if (bounded == null) SaveDataStreams.plan(s.fileId, offset, s.size) else null
         StreamWarmup.claim(s.fileId)
         val left = jump && bounded?.deleteFirst != true && stuckAtStart(s, offset)
-        if (left) s.calls.cancelDownloadFile(s.fileId, onlyIfPending = false)
+        if (left) {
+            playhead?.let { it.cancels++ }
+            s.calls.cancelDownloadFile(s.fileId, onlyIfPending = false)
+        }
+        playhead?.let { it.asks++ }
         val result = s.calls.downloadFile(
             fileId = s.fileId,
             priority = PLAYBACK_PRIORITY,
@@ -985,6 +1017,12 @@ class TdByteWindow internal constructor(
     private fun markSeek(target: Long) {
         val ph = playhead ?: return
         val _ = ph.claimProbePutBack()
+        // A wait loop marks the same place again until TDLib's window catches up: one move.
+        if (ph.mainAt != target) {
+            ph.movedNs = System.nanoTime()
+            ph.asks = 0
+            ph.cancels = 0
+        }
         ph.mainAt = target
         ph.probe = Window.EMPTY
         ph.probeIndexEnd = -1L
@@ -1047,6 +1085,7 @@ class TdByteWindow internal constructor(
             result.errorMessage?.let { throw IOException(Failures.humanise(it)) }
         }
         ask(end - start)
+        val askedNs = System.nanoTime()
         val wait = ProbeWait(System.nanoTime())
         val ready = DownloadWindow.probeReady(start, end, target, PROBE_READY_BYTES)
         val have = awaitProbe(s, target, start, ready, wait) { ask(end - start) }
@@ -1056,6 +1095,7 @@ class TdByteWindow internal constructor(
             ph.probe = Window.EMPTY
             return null
         }
+        Logger.i(TAG, "File $fileId: probe bytes after ${(System.nanoTime() - askedNs) / 1_000_000} ms, limited ${calls.speedLimited}")
         var run = onDiskAt(s, target)
         // Inspect the element header at [target] to see if it is an EBML Cues or MP4 moov with a
         // known exact byte length so we never keep TDLib pinned at EOF past the end of the index.
