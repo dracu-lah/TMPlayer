@@ -162,6 +162,16 @@ object MediaName {
         return underOldTitle(parsed, readBoth(fileName, caption, first, maxYear, legacy = true).first)
     }
 
+    /**
+     * [name] with the season of a caption [line] that is a season's word and number alone
+     * ("Temporada 2"): it names no title to compare, so the season is this video's.
+     */
+    internal fun withSeasonAlone(name: ParsedName, line: String): ParsedName {
+        if (name.episode == null || name.season != null) return name
+        val season = SEASON_ONLY.matchEntire(line.trim())?.groupValues?.get(1)?.toIntOrNull() ?: return name
+        return if (season > 0) name.copy(season = season) else name
+    }
+
     private fun readBoth(fileName: String, caption: String, first: String, maxYear: Int, legacy: Boolean): Pair<ParsedName, Boolean> {
         val facts = if (legacy) null else CaptionFacts.of(caption)
         val line = facts?.titleLine ?: first
@@ -204,10 +214,8 @@ object MediaName {
             if (!legacy && fromName.season == null && season != null && season > 1 && episode != null && number > episode && same) {
                 return fromName.copy(season = season, episode = episode, absolute = number, year = fromName.year ?: said.year) to touched
             }
-            // A caption that is a season's word and number alone ("Temporada 2") names no title to
-            // compare: the season is this video's.
-            val named = if (legacy || fromName.season != null) null else SEASON_ONLY.matchEntire(line)?.groupValues?.get(1)?.toIntOrNull()
-            if (named != null && named > 0) return fromName.copy(season = named) to touched
+            val named = if (legacy) fromName else withSeasonAlone(fromName, line)
+            if (named !== fromName) return named to touched
             // The video moves to the caption's show, so no older title is kept for it ([underOldTitle]).
             if (!legacy && captionNamesEpisode(fromName, said)) {
                 return fromName.copy(title = said.title, season = season, year = fromName.year ?: said.year) to false

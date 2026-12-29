@@ -26,11 +26,13 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
+import com.tmplayer.data.FormFactor
 import com.tmplayer.data.SeriesSeason
 import com.tmplayer.ui.DrainMainLooperRule
 import com.tmplayer.ui.browse.REMOTE_REST_MS
 import com.tmplayer.ui.browse.SeasonTabs
 import com.tmplayer.ui.theme.TmMaterialTheme
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -57,7 +59,12 @@ class SeasonTabsRestTest {
     /** The season whose list the remote went down into. */
     private var entered = 0
 
+    @After
+    fun reset() = FormFactor.override(false)
+
     private fun show() {
+        // The tabs ask which device this is, not the qualifiers: a remote's rest applies to a television.
+        FormFactor.override(true)
         val seasons = (1..12).map { SeriesSeason(it, emptyList()) }
         compose.setContent {
             // A remote, not a finger: in touch mode a tab takes no focus.

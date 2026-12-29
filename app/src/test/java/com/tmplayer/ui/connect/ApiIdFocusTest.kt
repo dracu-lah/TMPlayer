@@ -191,8 +191,11 @@ class ApiIdFocusTest {
     @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
     fun `tv, each box holds 16, a whole hash flows on, and the wrong half takes the focus`() {
         show(tv = true)
-        rule.onNodeWithTag(API_ID_FIELD_TAG).performTextInput("42")
+        type(API_ID_FIELD_TAG, "42")
         // A whole hash put in the first box fills both halves, and the remote moves on to the second.
+        rule.onNodeWithTag(API_HASH_FIELD_TAG).requestFocus()
+        rule.onNodeWithTag(API_HASH_FIELD_TAG).performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.waitForIdle()
         rule.onNodeWithTag(API_HASH_FIELD_TAG).performTextReplacement(hash)
         rule.waitForIdle()
         rule.onNodeWithTag(API_HASH_SECOND_TAG).assertIsFocused()
@@ -205,8 +208,8 @@ class ApiIdFocusTest {
         rule.onNodeWithText(L.apiidHashSecondWrong).assertIsDisplayed()
         rule.onNodeWithText(L.apiidHashFirstWrong).assertDoesNotExist()
         // The first half short: its own box and reason.
-        rule.onNodeWithTag(API_HASH_FIELD_TAG).performTextReplacement(hash.take(15))
-        rule.onNodeWithTag(API_HASH_SECOND_TAG).performTextReplacement(hash.drop(16))
+        type(API_HASH_FIELD_TAG, hash.take(15))
+        type(API_HASH_SECOND_TAG, hash.drop(16))
         rule.onNodeWithTag(API_SAVE_TAG).requestFocus()
         rule.onNodeWithTag(API_SAVE_TAG).performKeyInput { pressKey(Key.DirectionCenter) }
         rule.waitForIdle()
@@ -214,13 +217,16 @@ class ApiIdFocusTest {
         rule.onNodeWithText(L.apiidHashFirstWrong).assertIsDisplayed()
         assertTrue(chosen.isEmpty())
         // 24 typed into the first box no longer passes with 8 in the second: the first keeps 16.
+        rule.onNodeWithTag(API_HASH_FIELD_TAG).requestFocus()
+        rule.onNodeWithTag(API_HASH_FIELD_TAG).performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.waitForIdle()
         rule.onNodeWithTag(API_HASH_FIELD_TAG).performTextReplacement(hash.take(24))
         rule.onNodeWithTag(API_SAVE_TAG).requestFocus()
         rule.onNodeWithTag(API_SAVE_TAG).performKeyInput { pressKey(Key.DirectionCenter) }
         rule.waitForIdle()
         // The 8 that flowed on replaced the second box, so the pair is short and refused.
         assertTrue(chosen.toString(), chosen.isEmpty())
-        rule.onNodeWithTag(API_HASH_SECOND_TAG).performTextReplacement(hash.drop(16))
+        type(API_HASH_SECOND_TAG, hash.drop(16))
         rule.onNodeWithTag(API_SAVE_TAG).requestFocus()
         rule.onNodeWithTag(API_SAVE_TAG).performKeyInput { pressKey(Key.DirectionCenter) }
         rule.waitForIdle()

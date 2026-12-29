@@ -13,7 +13,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -213,23 +213,26 @@ class TvLongPickersFocusTest {
     fun `the TMDB key dialog opens with its field focused`() {
         online()
         setContent { MetadataKeyDialog(onClose = {}) }
-        waitFor { rule.onNode(hasSetTextAction()).assertIsFocused() }
+        waitFor { rule.onNode(isField).assertIsFocused() }
     }
 
     @Test
     fun `the OMDb key dialog opens with its field focused`() {
         online()
         setContent { OmdbKeyDialog(onClose = {}) }
-        waitFor { rule.onNode(hasSetTextAction()).assertIsFocused() }
+        waitFor { rule.onNode(isField).assertIsFocused() }
     }
+
+    /** A closed field offers no "set text", so it is found by the words it holds. */
+    private val isField = SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText)
 
     /** The field is closed until OK is pressed on it; the key has to be in it afterwards. */
     private fun typeKey() {
         val key = "0123456789abcdef0123456789abcdef"
         press(Key.DirectionCenter)
-        rule.onNode(hasSetTextAction()).performTextInput(key)
+        rule.onNode(isField).performTextInput(key)
         idle()
-        val shown = rule.onNode(hasSetTextAction()).fetchSemanticsNode().config[SemanticsProperties.EditableText].text
+        val shown = rule.onNode(isField).fetchSemanticsNode().config[SemanticsProperties.EditableText].text
         assertEquals("the key did not arrive", key.length, shown.length)
     }
 
@@ -238,7 +241,7 @@ class TvLongPickersFocusTest {
         online()
         var closed = false
         setContent { MetadataKeyDialog(onClose = { closed = true }) }
-        waitFor { rule.onNode(hasSetTextAction()).assertIsFocused() }
+        waitFor { rule.onNode(isField).assertIsFocused() }
         typeKey()
         press(Key.DirectionDown)
         waitFor { assertEquals("Cancel", focusedText()) }
@@ -253,7 +256,7 @@ class TvLongPickersFocusTest {
         online()
         var closed = 0
         setContent { MetadataKeyDialog(onClose = { closed++ }) }
-        waitFor { rule.onNode(hasSetTextAction()).assertIsFocused() }
+        waitFor { rule.onNode(isField).assertIsFocused() }
         typeKey()
         press(Key.DirectionDown)
         waitFor { assertEquals("Cancel", focusedText()) }
