@@ -739,10 +739,12 @@ internal fun BrowseGroupCard(group: ResultGroup, kindChip: String, width: androi
 /** A recently added video in the idle search's rows, named as Home's tiles name it. */
 @Composable
 internal fun BrowseRecentCard(media: MediaItem, width: androidx.compose.ui.unit.Dp, progress: Float, onLongClick: (() -> Unit)? = null, onOpen: (ResultGroup) -> Unit) {
-    val group = remember(media) { ResultGroup("video:${media.id}", listOf(media)) }
+    // The copies are no part of a video's equality, so one found later is asked for by their count.
+    val group = remember(media, media.versions.size) { ResultGroup("video:${media.id}", listOf(media)) }
     SearchBrowseCard(
         item = media,
-        title = com.tmplayer.data.SeriesShelf.tileTitle(media).ifBlank { media.title },
+        // Named by its own file: a card of several copies would lose an episode's number.
+        title = com.tmplayer.data.SeriesShelf.tileTitle(media.copy(versions = emptyList())).ifBlank { media.title },
         onClick = { onOpen(group) },
         width = width,
         progress = progress,

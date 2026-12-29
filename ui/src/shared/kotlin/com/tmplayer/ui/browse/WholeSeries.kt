@@ -48,7 +48,7 @@ fun rememberWhole(series: Series, topicId: Int = 0, attempt: Int = 0): WholeSeri
 object WholeSeries {
     /**
      * A show as far as it was read, and whether its whole chat was (false: still [reading], [failed]
-     * because the chat could not be searched, or stopped at the page budget).
+     * because the chat could not be searched, stopped at the page budget, or no name to search by).
      */
     data class Whole(val series: Series, val complete: Boolean, val reading: Boolean = false, val failed: Boolean = false)
 
@@ -71,7 +71,9 @@ object WholeSeries {
 
     /** [series] as made whole before, when that still holds every episode it has now. */
     fun peek(series: Series): Whole? =
-        kept[keyOf(series)]?.takeIf { it.series.episodeCount >= series.episodeCount && it.series.key == series.key }
+        kept[keyOf(series)]?.takeIf { it.series.key == series.key && numbers(it.series).containsAll(numbers(series)) }
+
+    private fun numbers(series: Series) = series.episodes.mapTo(HashSet()) { it.season to it.episode }
 
     /** What a page shows before the search answers: the whole show kept, else what is held, being read. */
     fun starting(series: Series): Whole {
@@ -93,7 +95,7 @@ object WholeSeries {
     ): Whole {
         val before = peek(series)
         if (before?.complete == true) return before
-        val query = SeriesFill.queryOf(series) ?: return Whole(series, true)
+        val query = SeriesFill.queryOf(series) ?: return Whole(series, false)
         val chatId = series.cover.chatId
         val topic = topicId
         val found = ArrayList<MediaItem>()

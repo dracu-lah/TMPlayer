@@ -118,17 +118,21 @@ fun SeasonsSection(
     // The show as this page found it last time ([PageQueries]), so the seasons are drawn with the
     // page rather than arriving under it; worked out again behind, from what is known now.
     val seriesKey = com.tmplayer.data.QueryKey.SeriesOf(item.id)
-    val known1 by produceState(com.tmplayer.data.PageQueries.cache.data<Series>(seriesKey), item.id, known) {
-        val found = withContext(Dispatchers.Default) { EpisodeGuide.seriesOf(item, KnownMedia.all()) }
+    // The title's season is a key too: a match learnt later can move the files to that season.
+    val known1 by produceState(com.tmplayer.data.PageQueries.cache.data<Series>(seriesKey), item.id, known, meta?.titleSeason) {
+        // A shelf calls two episodes a show, but a lone one has a show too, and its chat may hold the rest.
+        val found = withContext(Dispatchers.Default) { EpisodeGuide.seriesOf(item, KnownMedia.all()) ?: SeriesShelf.seriesOfOne(item) }
         if (found != null) com.tmplayer.data.PageQueries.cache.put(seriesKey, found) else com.tmplayer.data.PageQueries.cache.remove { it == seriesKey }
         value = found
     }
     // The show as the pages read so far hold it, then made whole from its chat ([rememberWhole]):
     // until that is done, nothing is called missing, since the rest may be a page away.
     var attempt by remember(item.id) { mutableIntStateOf(0) }
-    val wholeRead = known1?.let { rememberWhole(it, attempt = attempt) }
-    val series = wholeRead?.series ?: known1
-    val complete = wholeRead?.complete ?: true
+    // With no show to look for in the chat, nothing at all can be said of what it lacks.
+    val held = known1 ?: return
+    val wholeRead = rememberWhole(held, attempt = attempt)
+    val series = wholeRead.series
+    val complete = wholeRead.complete
     val today = remember { LocalDate.now().toString() }
     // The provider's seasons only where the chats' episodes sit in them: another show of the same
     // name, or a release numbered another way, would call everything missing.
@@ -140,10 +144,12 @@ fun SeasonsSection(
         EpisodeGuide.seasons(series, listedSeasons, numbering.next, today).filter { complete || it.state != EpisodeGuide.State.Missing }
     }
     // A lone episode with nothing else to say: the page already shows it.
-    if (seasons.isEmpty() || (series == null && numbering.seasons.isEmpty())) return
+    if (seasons.isEmpty() || (listedSeasons.isEmpty() && series.episodeCount < 2)) return
 
-    val start = parsed.season ?: meta?.titleSeason ?: meta?.episode?.season ?: seasons.firstOrNull { it.state == EpisodeGuide.State.InChat }?.number ?: seasons.first().number
-    var selected by remember(item.id) { mutableIntStateOf(start) }
+    // The season the list holds the open episode in, so its own row is always there.
+    val start = series.seasons.firstOrNull { season -> season.episodes.any { e -> e.copies.any { it.id == item.id } } }?.number
+        ?: parsed.season ?: seasons.first().number
+    var selected by remember(item.id, start) { mutableIntStateOf(start) }
     val online = OnlineMetadata.current
     val listed by produceState(meta?.let { online?.peekSeason(it, selected, numbering.split) }, meta, selected, numbering.split) {
         value = if (meta == null || online == null) null else withContext(Dispatchers.IO) { askedByViewer { online.season(meta, selected, numbering.split) } }
