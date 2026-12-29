@@ -1145,6 +1145,8 @@ internal fun BrowseScreen(
     val askChats: () -> Unit = { chatsAsk.ask(onRefresh) }
     if (touch) {
         PhoneBrowse(
+            onHoldMedia = holdMedia,
+            onHoldShow = { show, title -> menus.heldShow = show to title },
             refreshOf = { page ->
                 when {
                     page.isHome -> askHome

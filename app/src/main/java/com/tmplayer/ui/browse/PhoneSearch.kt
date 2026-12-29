@@ -107,6 +107,7 @@ import com.tmplayer.data.TopicHit
 import androidx.compose.ui.graphics.graphicsLayer
 import com.tmplayer.ui.components.Spinner
 import com.tmplayer.ui.components.secondaryPress
+import com.tmplayer.ui.components.holdable
 import com.tmplayer.ui.components.TmButton
 import com.tmplayer.ui.components.TmSecondaryButton
 import com.tmplayer.ui.components.TmSwitch
@@ -196,6 +197,9 @@ internal fun PhoneSearchScreen(
     seen: Set<String> = emptySet(),
     /** Plays one of the viewer's own videos from the chips or the pick. */
     onPlayVideo: (MediaItem) -> Unit = {},
+    /** A held idle card or Continue watching line: Home's menu for a video, and for a show. */
+    onHoldVideo: (MediaItem) -> Unit = {},
+    onHoldShow: (ResultGroup) -> Unit = {},
 ) {
     com.tmplayer.PerfPage("search")
     val s = LocalStrings.current
@@ -327,6 +331,8 @@ internal fun PhoneSearchScreen(
                             }
                         },
                         onResume = onResume,
+                        onHoldVideo = { keyboard?.hide(); onHoldVideo(it) },
+                        onHoldShow = { keyboard?.hide(); onHoldShow(it) },
                     )
                     libraryResultItems(library, if (tabletGrid) 3 else 2, onPlayVideo)
                 }
@@ -576,6 +582,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.emptySearch(
     onRemove: (String) -> Unit,
     onClearAll: () -> Unit,
     onResume: (ResumeRecord) -> Unit,
+    onHoldVideo: (MediaItem) -> Unit,
+    onHoldShow: (ResultGroup) -> Unit,
 ) {
     if (chats.isNotEmpty()) {
         item(key = "empty-chats-h", contentType = "empty-heading") { Heading(LocalStrings.current.searchChatsHeading) }
@@ -653,8 +661,11 @@ private fun androidx.compose.foundation.lazy.LazyListScope.emptySearch(
         items(continueWatching, key = { "empty-c-${it.chatId}_${it.messageId}" }, contentType = { "empty-continue" }) { record ->
             val item = continueArt(record)
             Row(
-                // no-press: touch row: the ripple is the recipe
-                Modifier.fillMaxWidth().clickable { com.tmplayer.ui.components.SensitiveGate.openOrReveal(item) { onResume(record) } }.padding(horizontal = 16.dp, vertical = 6.dp),
+                Modifier.fillMaxWidth().holdable(
+                    remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                    onClick = { com.tmplayer.ui.components.SensitiveGate.openOrReveal(item) { onResume(record) } },
+                    onHold = { onHoldVideo(item) },
+                ).padding(horizontal = 16.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -670,16 +681,16 @@ private fun androidx.compose.foundation.lazy.LazyListScope.emptySearch(
         }
     }
     browseRow("empty-recent-added", { LocalStrings.current.homeRowRecent }, "search-browse-recent", browse.recentlyAdded, { "ra-${it.id}" }) { media ->
-        BrowseRecentCard(media, BROWSE_CARD_WIDTH, progress(media) ?: 0f) { group ->
+        BrowseRecentCard(media, BROWSE_CARD_WIDTH, progress(media) ?: 0f, onLongClick = { onHoldVideo(media) }) { group ->
             com.tmplayer.data.SourceOrder.arm(media, browse.recentlyAdded)
             onOpenGroup(group)
         }
     }
     browseRow("empty-shows", { LocalStrings.current.gridFilterShows }, "search-browse-shows", browse.shows, { "bs-${it.key}" }) { group ->
-        BrowseGroupCard(group, LocalStrings.current.gridFilterShows, BROWSE_CARD_WIDTH, onOpenGroup)
+        BrowseGroupCard(group, LocalStrings.current.gridFilterShows, BROWSE_CARD_WIDTH, onOpenGroup, onLongClick = { onHoldShow(group) })
     }
     browseRow("empty-films", { LocalStrings.current.searchFilmsHeading }, "search-browse-films", browse.films, { "bf-${it.key}" }) { group ->
-        BrowseGroupCard(group, LocalStrings.current.searchFilmsHeading, BROWSE_CARD_WIDTH, onOpenGroup, copies = group.fileCount)
+        BrowseGroupCard(group, LocalStrings.current.searchFilmsHeading, BROWSE_CARD_WIDTH, onOpenGroup, copies = group.fileCount, onLongClick = { onHoldVideo(group.heldCopy(progress)) })
     }
 }
 
@@ -710,7 +721,7 @@ private val BROWSE_CARD_WIDTH = 210.dp
 
 /** A show or a film from the viewer's chats in the idle search's rows (T3.52), on the phone and the TV. */
 @Composable
-internal fun BrowseGroupCard(group: ResultGroup, kindChip: String, width: androidx.compose.ui.unit.Dp, onOpen: (ResultGroup) -> Unit, copies: Int = 1) {
+internal fun BrowseGroupCard(group: ResultGroup, kindChip: String, width: androidx.compose.ui.unit.Dp, onOpen: (ResultGroup) -> Unit, copies: Int = 1, onLongClick: (() -> Unit)? = null) {
     val item = remember(group) { group.asItem() }
     SearchBrowseCard(
         item = item,
@@ -720,12 +731,13 @@ internal fun BrowseGroupCard(group: ResultGroup, kindChip: String, width: androi
         showOnly = group.isShow,
         kindChip = kindChip,
         copies = copies,
+        onLongClick = onLongClick,
     )
 }
 
 /** A recently added video in the idle search's rows, named as Home's tiles name it. */
 @Composable
-internal fun BrowseRecentCard(media: MediaItem, width: androidx.compose.ui.unit.Dp, progress: Float, onOpen: (ResultGroup) -> Unit) {
+internal fun BrowseRecentCard(media: MediaItem, width: androidx.compose.ui.unit.Dp, progress: Float, onLongClick: (() -> Unit)? = null, onOpen: (ResultGroup) -> Unit) {
     val group = remember(media) { ResultGroup("video:${media.id}", listOf(media)) }
     SearchBrowseCard(
         item = media,
@@ -733,6 +745,7 @@ internal fun BrowseRecentCard(media: MediaItem, width: androidx.compose.ui.unit.
         onClick = { onOpen(group) },
         width = width,
         progress = progress,
+        onLongClick = onLongClick,
     )
 }
 

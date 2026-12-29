@@ -141,6 +141,9 @@ internal fun PhoneBrowse(
     onMessage: (String) -> Unit,
     /** Download season on a show opened from Search; null where downloads are handled elsewhere. */
     onDownloadSeason: ((SeasonDownloadRequest) -> Unit)?,
+    /** Home's own menus, for a card held on the idle search page. */
+    onHoldMedia: (MediaItem, String) -> Unit = { _, _ -> },
+    onHoldShow: (Series, String) -> Unit = { _, _ -> },
 ) {
     val s = LocalStrings.current
     val context = LocalContext.current
@@ -360,6 +363,11 @@ internal fun PhoneBrowse(
                 seen = watch.seen,
                 onPlayVideo = { onPlayMedia(it, titleOf(it.chatId)) },
                 onResume = onResume,
+                onHoldVideo = { onHoldMedia(it, titleOf(it.chatId)) },
+                onHoldShow = { group ->
+                    SeriesShelf.arrange(group.copies).firstNotNullOfOrNull { (it as? ShelfEntry.Show)?.series }
+                        ?.let { onHoldShow(it, titleOf(group.lead.chatId)) }
+                },
                 onFilters = search::setFilters,
                 onSort = search::setSort,
                 onLoadMore = search::loadMore,
