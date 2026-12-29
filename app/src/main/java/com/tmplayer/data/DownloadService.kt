@@ -37,8 +37,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 /**
  * Fetches videos the viewer asked to keep, with the app closed if need be, one at a time.
@@ -74,12 +77,19 @@ class DownloadService : Service() {
     private val running = LinkedHashMap<Int, Job>()
 
     /**
-     * Finished videos waiting for a player to let go of them before they can move into Downloads.
+     * Finished videos on their way into Downloads: the one being moved, those waiting their turn,
+     * and those waiting for a player to let go of them.
      *
-     * Kept out of [running] on purpose: a viewer watching the one video they also asked to keep
-     * must not hold up the rest of the queue for the length of a film. Guarded by [lock] too.
+     * Kept out of [running] on purpose: neither a long copy nor a viewer watching the one video
+     * they also asked to keep may hold up the next download. Guarded by [lock] too.
      */
-    private val heldMoves = LinkedHashMap<Int, Job>()
+    private val moves = LinkedHashMap<Int, Job>()
+
+    /** One move into Downloads at a time, in the order the videos finished. */
+    private val moveTurn = Mutex()
+
+    /** The video being moved right now, which nothing stops half way. Guarded by [lock]. */
+    private var movingId: Int? = null
 
     /**
      * The profile each request was asked under (HX88, review LOW 2), taken when it is queued, not
@@ -237,9 +247,9 @@ class DownloadService : Service() {
 
     internal fun stopForSwitch() {
         val jobs = synchronized(lock) {
-            val all = running.values.toList() + heldMoves.values.toList()
+            val all = running.values.toList() + moves.values.toList()
             running.clear()
-            heldMoves.clear()
+            moves.clear()
             waiting.clear()
             requests.clear()
             stamps.clear()
@@ -603,12 +613,12 @@ class DownloadService : Service() {
     private fun stopMoving() {
         val fetches = ArrayList<Job>()
         val stopped = synchronized(lock) {
-            val ids = running.keys.toList() + waiting.toList() + heldMoves.keys.toList()
+            val ids = running.keys.toList() + waiting.toList() + moves.keys.toList()
             fetches += running.values
-            fetches += heldMoves.values
+            fetches += moves.values
             running.clear()
             waiting.clear()
-            heldMoves.clear()
+            moves.clear()
             ids
         }
         // Those, and the rows waiting for a signal or for a player, whose watchers go with this
@@ -682,7 +692,7 @@ class DownloadService : Service() {
             val job = synchronized(lock) {
                 requests.remove(id)
                 waiting.remove(id)
-                heldMoves.remove(id)?.cancel()
+                dropMove(id)
                 running.remove(id)
             }
             job?.cancel()
@@ -711,9 +721,9 @@ class DownloadService : Service() {
         held.forEach { id ->
             val job = synchronized(lock) {
                 waiting.remove(id)
-                // A move waiting on the player is let go as well: Resume finds the file whole and
-                // goes straight back to waiting for it, so nothing is lost by stopping.
-                heldMoves.remove(id)?.cancel()
+                // A move waiting on the player or its turn is let go as well: Resume finds the file
+                // whole and goes straight back to waiting, so nothing is lost by stopping.
+                dropMove(id)
                 running.remove(id)
             }
             job?.cancel()
@@ -903,7 +913,15 @@ class DownloadService : Service() {
         // there.
         val landedAlready = Td.localDownloadedBytes(request.fileId)
         val stillToCome = (request.sizeBytes - landedAlready).coerceAtLeast(0)
-        val free = DiskSpace.read(applicationContext).freeBytes
+        var free = DiskSpace.read(applicationContext).freeBytes
+        // A finished video still being moved may need room for its copy, or give its own back:
+        // short of space for both, this one waits for the move and looks again.
+        while (stillToCome > 0) {
+            val toMove = bytesToMove() ?: break
+            if (free >= stillToCome + toMove + CacheShelf.HEADROOM_BYTES) break
+            delay(DownloadFinisher.POLL_MS)
+            free = DiskSpace.read(applicationContext).freeBytes
+        }
         if (stillToCome > 0 && free < stillToCome + CacheShelf.HEADROOM_BYTES) {
             withContext(NonCancellable) {
                 val short = stillToCome + CacheShelf.HEADROOM_BYTES - free
@@ -1104,34 +1122,82 @@ class DownloadService : Service() {
     }
 
     /**
-     * Moves a finished file into Downloads: now, or once the player watching it lets go.
+     * Sends a finished file on its way into Downloads: when its turn comes, and once no player has
+     * it open.
      *
-     * Waiting is done off the queue's slot, in [heldMoves], so the next video starts downloading
-     * while the viewer finishes watching this one. The row says "Finishes when playback stops"
-     * meanwhile, and the service stays up for it.
+     * The move is its own job, in [moves], so the next video starts downloading while this one is
+     * copied or still being watched. The row says so meanwhile, and the service stays up for it.
      */
     private suspend fun finishOrHold(request: DownloadRequest) {
         val id = request.fileId
-        if (!WatchCache.isPlaying(id)) {
-            withContext(NonCancellable) { finishNow(request) }
+        ownRows { OfflineDownloads.moving(id, heldByPlayer = WatchCache.isPlaying(id)) }
+        // The fetch's own profile and rows, not those of whatever is open when the turn comes.
+        val context = kotlinx.coroutines.currentCoroutineContext()
+        val rows = context[OfflineDownloads.Rows]
+        val owner = context[AccountOwner]
+        val work = (owner ?: synchronized(lock) { ownerOf(id) }) + (rows ?: EmptyCoroutineContext)
+        // The service is already gone, and a job of its scope would never run: moved here.
+        if (!scope.isActive) {
+            if (!WatchCache.isPlaying(id)) moveTurn.withLock { finishNow(request) }
             return
         }
-        ownRows { OfflineDownloads.moving(id, heldByPlayer = true) }
         synchronized(lock) {
-            if (heldMoves.containsKey(id)) return
-            heldMoves[id] = scope.launch(ownerOf(id)) {
+            if (moves.containsKey(id)) return
+            moves[id] = scope.launch(work) {
+                val self = coroutineContext[Job]
                 try {
-                    // Cancellable while it only waits: Pause and Cancel reach it here.
-                    while (WatchCache.isPlaying(id)) delay(DownloadFinisher.POLL_MS)
-                    withContext(NonCancellable) { finishNow(request) }
+                    var taken = false
+                    while (!taken) {
+                        // Cancellable while it only waits: Pause and Cancel reach it here.
+                        while (WatchCache.isPlaying(id)) delay(DownloadFinisher.POLL_MS)
+                        moveTurn.withLock {
+                            // Opened again while it waited: back to the player, off the turn.
+                            if (WatchCache.isPlaying(id)) return@withLock
+                            taken = true
+                            var stillOurs = false
+                            // A switch or a sign out since: the file id is another database's now.
+                            OfflineDownloads.ifRows(rows?.generation) {
+                                synchronized(lock) {
+                                    stillOurs = moves[id] === self
+                                    if (stillOurs) movingId = id
+                                }
+                            }
+                            if (!stillOurs) return@withLock
+                            try {
+                                withContext(NonCancellable) {
+                                    beforeMove(id)
+                                    finishNow(request)
+                                }
+                            } finally {
+                                synchronized(lock) { movingId = null }
+                            }
+                        }
+                    }
                 } finally {
-                    synchronized(lock) { heldMoves.remove(id) }
+                    synchronized(lock) { if (moves[id] === self) moves.remove(id) }
                     refresh()
                     pump()
                 }
             }
         }
         refresh()
+    }
+
+    /**
+     * Lets go of [id]'s move while it only waits. The one under way cannot be stopped, so it stays
+     * counted. Call under [lock].
+     */
+    private fun dropMove(id: Int) {
+        if (id != movingId) moves.remove(id)?.cancel()
+    }
+
+    /** The size of what is being moved or about to be, or null when no move is. */
+    private fun bytesToMove(): Long? {
+        val ids = synchronized(lock) {
+            moves.keys.filterNot(WatchCache::isPlaying) + listOfNotNull(movingId)
+        }.distinct()
+        if (ids.isEmpty()) return null
+        return ids.sumOf { OfflineDownloads.active.value[it]?.totalBytes ?: 0L }
     }
 
     /**
@@ -1399,7 +1465,7 @@ class DownloadService : Service() {
 
     /** Something moving, queued, held for the player, or waiting on the world to change. */
     internal fun hasWork(): Boolean = opening ||
-        synchronized(lock) { running.isNotEmpty() || waiting.isNotEmpty() || heldMoves.isNotEmpty() } ||
+        synchronized(lock) { running.isNotEmpty() || waiting.isNotEmpty() || moves.isNotEmpty() || movingId != null } ||
             OfflineDownloads.active.value.values.any {
                 it.stage == OfflineDownloads.Stage.Offline || it.stage == OfflineDownloads.Stage.NoWifi ||
                     it.stage == OfflineDownloads.Stage.Yielding
@@ -1880,6 +1946,9 @@ class DownloadService : Service() {
          * out of a tunnel deserves a couple of minutes. Bounded, so it cannot wait for ever.
          */
         @Volatile internal var connectWaitMs = 120_000L
+
+        /** For tests: runs as a move takes its turn, where a slow copy would be. */
+        internal var beforeMove: suspend (fileId: Int) -> Unit = {}
 
         /** For tests: holds back the first reading of the line and the Wi-Fi only setting. */
         @Volatile internal var beforeLineRead: suspend () -> Unit = {}
