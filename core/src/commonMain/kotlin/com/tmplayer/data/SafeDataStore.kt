@@ -37,7 +37,7 @@ import okio.FileSystem
 import okio.Path.Companion.toPath
 import java.io.File
 import java.io.IOException
-import java.util.concurrent.CopyOnWriteArraySet
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * How the settings, watched and bookmark stores are opened (HX10): a file that no longer parses
@@ -88,10 +88,11 @@ private fun setAside(file: File) {
  */
 internal object DamagedCopies {
     private const val SUFFIX = ".damaged"
-    private val folders = CopyOnWriteArraySet<File>()
+    private val folders = CopyOnWriteArrayList<File>()
 
     fun watch(file: File) {
-        file.absoluteFile.parentFile?.let(folders::add)
+        val folder = file.absoluteFile.parentFile ?: return
+        if (folder !in folders) folders.add(folder)
     }
 
     fun of(file: File): File {
