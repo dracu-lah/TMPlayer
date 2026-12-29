@@ -59,7 +59,7 @@ def page(downloads: str, languages: int) -> str:
 
   .left {{ position: absolute; top: 56px; left: 64px; width: 540px; }}
   .brand {{ display: flex; align-items: center; gap: 13px; }}
-  .brand img {{ width: 44px; height: 44px; border-radius: 12px; }}
+  .brand img {{ width: 44px; height: 44px; }}
   .brand span {{ font-size: 26px; font-weight: 600; letter-spacing: -0.01em; }}
 
   .count {{ margin-top: 34px; font-size: 118px; line-height: 0.92; font-weight: 700;
@@ -105,7 +105,7 @@ def page(downloads: str, languages: int) -> str:
 
   <div class="left">
     <div class="brand">
-      <img src="../site/public/icon-512.png" alt="">
+      <img src="../site/public/logo.svg" alt="">
       <span>TMPlayer</span>
     </div>
     <div class="count">{downloads}</div>

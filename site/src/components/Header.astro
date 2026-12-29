@@ -14,7 +14,7 @@ import type { PageId } from '../i18n/langs';
 interface Props {
   /** the page this is, for the picker and the nav's aria-current; none on English-only pages */
   page?: PageId;
-  /** the home page draws the brand mark as SVG, the others load favicon.svg */
+  /** the home page draws the brand mark as SVG, the others load logo.svg, the same card */
   brandSvg?: boolean;
 }
 const { page, brandSvg = false } = Astro.props;
@@ -25,7 +25,7 @@ const cur = (id: PageId) => (id === page ? 'page' : undefined);
 <header class="site-header">
   <div class="wrap header-inner">
     <a class="brand" href={l(lang, '/')} aria-label={t('common.tmplayer_home')}>
-      {brandSvg ? <Icon name="brand-mark" /> : <img class="brand-mark" src="/favicon.svg" width="32" height="32" alt="" decoding="async">}
+      {brandSvg ? <Icon name="brand-mark" /> : <img class="brand-mark" src="/logo.svg" width="32" height="32" alt="" decoding="async">}
       <span class="brand-name">TMPlayer</span>
     </a>
 

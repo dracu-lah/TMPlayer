@@ -14,7 +14,7 @@ CSS="""@font-face{font-family:GSF;font-weight:400;src:url(../fonts/gsf1.ttf)}
 body{background:#ADE1F6;font-family:GSF,sans-serif;color:#001F28;position:relative;overflow:hidden}
 .stage{position:absolute;width:1546px;height:423px;transform-origin:0 0}
 .brand{position:absolute;left:40px;top:62px;display:flex;align-items:center;gap:20px;font-weight:700;font-size:48px;color:#00677F}
-.brand img{width:76px;height:76px;border-radius:19px}
+.brand img{width:76px;height:76px}
 h1{position:absolute;left:40px;top:160px;width:860px;font-size:66px;line-height:1.04;font-weight:700;letter-spacing:-1px}
 h1 span{color:#00677F}
 .small{position:absolute;left:40px;top:322px;font-size:30px;font-weight:600;color:#00677F}
@@ -28,7 +28,7 @@ def shot(html,out,W,H):
     shutil.rmtree(prof,ignore_errors=True)
 for n,(W,H,s,ox,oy) in CFG.items():
     html=f"""<!doctype html><meta charset="utf-8"><style>{CSS}body{{width:{W}px;height:{H}px}}.stage{{left:{ox}px;top:{oy}px;transform:scale({s})}}</style>
-<div class="stage"><div class="brand"><img src="../../../public/icon-512.png" alt="">TMPlayer</div>
+<div class="stage"><div class="brand"><img src="../../../public/logo.svg" alt="">TMPlayer</div>
 <h1>Your Telegram videos,<br><span>on every screen.</span></h1>
 <div class="small">Free and open source &middot; tmplayer.org</div>
 <img class="art" src="art.png" alt=""></div>"""

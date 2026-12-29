@@ -6033,7 +6033,14 @@ main:not(:has(.hero)) > .band:not(.band-tonal):not(.band-ask) + .band:not(.band-
    light in both. The badge is Google's own file: sized, never cropped or recoloured. */
 .play-badge { display: inline-block; line-height: 0; border-radius: var(--shape-s); }
 .play-badge img { width: 181px; max-width: 100%; height: auto; }
-.play-logo { display: block; border-radius: 22%; }
+/* The logo is the bare card mark. It is dark, so on a dark ground a soft neutral light stands
+   behind it; the padding that holds the light is taken back by the margin. */
+.play-logo { display: block; box-sizing: content-box; }
+.play-card .play-logo, .play-dialog-art .play-logo {
+  padding: 24px;
+  margin: -24px;
+  background: radial-gradient(closest-side, rgba(255, 255, 255, 0.34) 40%, rgba(255, 255, 255, 0));
+}
 
 .hero-get { display: flex; flex-direction: column; width: 100%; gap: 8px; }
 .hero-play { display: flex; align-items: center; flex-wrap: wrap; gap: 0 8px; margin-inline-start: -12px; }
@@ -6106,7 +6113,7 @@ main:not(:has(.hero)) > .band:not(.band-tonal):not(.band-ask) + .band:not(.band-
 }
 .play-dialog::backdrop { background: rgba(10, 12, 18, 0.6); overflow: hidden; overscroll-behavior: contain; }
 .play-dialog[open] { animation: bmc-dialog-in 0.3s var(--ease-emphasised); }
-.play-dialog-art { position: relative; display: grid; place-items: center; height: 132px; background: #17181d url("/play/band.webp") 70% center / cover no-repeat; }
+.play-dialog-art { position: relative; display: grid; place-items: center; height: 168px; background: #17181d url("/play/band.webp") 70% center / cover no-repeat; }
 .play-dialog-close {
   position: absolute;
   top: 8px;
