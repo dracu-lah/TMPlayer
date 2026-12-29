@@ -116,7 +116,8 @@ fun chatsVideoRows(
     val rows = ArrayList<FootRow>()
     // How many of the last two lines are on screen. They ask for the next page once between them:
     // asking from each counted the page twice against the cap.
-    val footLines = remember { mutableIntStateOf(0) }
+    // Counted afresh for each page: the old lines are still counted while the new page composes.
+    val footLines = remember(groups.size) { mutableIntStateOf(0) }
     val idle = rememberIdleLoads(state.idleList, search::loadMore)
     rows += FootRow("videos-heading") {
         Row(padding.fillMaxWidth().padding(top = 16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {

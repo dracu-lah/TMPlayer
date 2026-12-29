@@ -195,6 +195,9 @@ class AccountSwitcher(
 
     val profiles: StateFlow<AccountList> get() = book.list
 
+    /** [AccountBook.listUnread]. */
+    val listUnread: Boolean get() = book.listUnread
+
     /** Whether the picker shows at launch: two profiles or more (one never sees it). */
     val pickerAtLaunch: Boolean get() = book.list.value.profiles.size >= 2
 
@@ -271,6 +274,8 @@ class AccountSwitcher(
             mutex.withLock {
                 val list = book.list.value
                 if (!AccountRules.canAdd(list)) return@withLock AddResult.Full
+                // It would be gone at the next start, its folder left behind.
+                if (book.listUnread) return@withLock AddResult.Failed
                 val base = base() ?: return@withLock AddResult.NotStarted
                 val disk = withContext(Dispatchers.IO) { runCatching { base.disk() }.getOrDefault(DiskInfo.EMPTY) }
                 // An unreadable disk (0 total) is not a full one: it is let through, and TDLib says so if it is.

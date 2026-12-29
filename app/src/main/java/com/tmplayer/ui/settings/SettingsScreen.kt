@@ -2925,7 +2925,7 @@ fun SettingsScreen(
                                 )
                             }
                         }
-                        if (com.tmplayer.data.AccountRules.canAdd(list)) {
+                        if (com.tmplayer.data.Accounts.book?.listUnread != true && com.tmplayer.data.AccountRules.canAdd(list)) {
                             item(key = "add_profile") {
                                 ActionRow(
                                     title = s.profilesAdd,
@@ -3710,7 +3710,7 @@ fun SettingsScreen(
                     searchQuery = ""
                     searchOpen = false
                 },
-                canAddAccount = profileList?.let { com.tmplayer.data.AccountRules.canAdd(it) } == true && profileFlow != null,
+                canAddAccount = profileList?.let { com.tmplayer.data.AccountRules.canAdd(it) } == true && profileFlow?.switcher?.listUnread == false,
                 canSignOut = demo == null,
                 onAddAccount = { profileFlow?.add() },
                 // The existing sign out entry; UR-15 builds its confirm and busy page.

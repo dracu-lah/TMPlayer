@@ -2193,7 +2193,9 @@ private fun Root() {
             onSwitchProfile = profileFlow?.takeIf { severalProfiles }?.let { flow -> { flow.ask() } },
             // Add account with one profile, the picker with more (WP-02, WP-103). Add asks the app
             // lock's PIN itself (ProfileFlow.add, closed while the lock is unread): one PIN, once.
-            onSwitchOrAdd = profileFlow?.let { flow -> { com.tmplayer.ui.browse.switchOrAdd(flow, severalProfiles) } },
+            // Add account alone is left out while the list is unread: it would not be saved.
+            onSwitchOrAdd = profileFlow?.takeIf { severalProfiles || !it.switcher.listUnread }
+                ?.let { flow -> { com.tmplayer.ui.browse.switchOrAdd(flow, severalProfiles) } },
             onSignOut = { signOutState.request() },
             signOutPhase = signOutState.phase,
             profile = profileList?.active,

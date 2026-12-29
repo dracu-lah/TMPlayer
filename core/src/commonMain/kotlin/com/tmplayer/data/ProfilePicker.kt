@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
  */
 data class PickerModel(
     val tiles: List<ProfileTile>,
-    /** The Add account tile is shown: fewer than [AccountRules.MAX] profiles. */
+    /** The Add account tile is shown: fewer than [AccountRules.MAX] profiles, in a list that will keep one more. */
     val canAdd: Boolean,
     /** Every place is taken: the line under the row says the limit instead of the Add tile. */
     val atLimit: Boolean,
@@ -54,9 +54,9 @@ object ProfilePicker {
     /**
      * The picker for [list]. [stateOf] tells a broken profile's folders ([AccountSwitcher.stateOf]);
      * [activeNeedsSignIn] is true while the open profile is on a sign in screen, which for a
-     * profile that had signed in means its login ended.
+     * profile that had signed in means its login ended. [listUnread] is [AccountBook.listUnread].
      */
-    fun model(list: AccountList, stateOf: (Profile) -> ProfileState, activeNeedsSignIn: Boolean): PickerModel {
+    fun model(list: AccountList, stateOf: (Profile) -> ProfileState, activeNeedsSignIn: Boolean, listUnread: Boolean = false): PickerModel {
         val tiles = list.profiles.mapIndexed { index, profile ->
             val active = profile.id == list.activeId
             val state = runCatching { stateOf(profile) }.getOrDefault(ProfileState.Ready)
@@ -76,8 +76,8 @@ object ProfilePicker {
                 active = active,
             )
         }
-        val canAdd = AccountRules.canAdd(list)
-        return PickerModel(tiles, canAdd = canAdd, atLimit = !canAdd)
+        val room = AccountRules.canAdd(list)
+        return PickerModel(tiles, canAdd = room && !listUnread, atLimit = !room)
     }
 
     /**

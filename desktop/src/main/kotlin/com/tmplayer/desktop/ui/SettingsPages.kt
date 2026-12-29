@@ -953,7 +953,7 @@ internal fun ProfileRows(state: ShellState) {
     if (several) {
         Action(s.profilesSwitchProfile, list.active?.shownName.orEmpty(), TmIcons.Person) { flow?.ask() }
     }
-    if (com.tmplayer.data.AccountRules.canAdd(list)) {
+    if (flow?.switcher?.listUnread != true && com.tmplayer.data.AccountRules.canAdd(list)) {
         Action(s.profilesAdd, s.profilesAddDetail(count = com.tmplayer.data.AccountRules.MAX), TmIcons.PersonAdd) { flow?.add() }
     }
     if (several) {
