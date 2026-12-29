@@ -335,7 +335,8 @@ class TelegramPlayerMedia(
         // A joined set may be a window's worth (Home lists a chat's newest messages): one whole
         // from its first piece plays as handed, else the chat is searched for the rest.
         val given = handed
-        if (!beyondLast && given.size > 1 && SplitPieces.report(given).complete) return given
+        val goOn = beyondLast || SplitPieces.mayGoOn(given)
+        if (!goOn && given.size > 1 && SplitPieces.report(given).complete) return given
         // A ZIP that is not split plays through the same stream, as a set of one.
         val container = item.splitPiece == null && com.tmplayer.data.Archives.opensAsContainer(item.fileName)
         // A RAR of a cut name may be one part of a set, which its header tells.
@@ -343,7 +344,7 @@ class TelegramPlayerMedia(
         if (!SplitPieces.worthLookingUp(item.fileName, handed = given)) return null
         val found = runCatchingCancellable {
             val repository = ChatRepository(Td.awaitAuthorizedSession().client)
-            SplitPieces.lookUp(item, known = given, beyondLast = beyondLast, head = repository::headOf) { query, cursors ->
+            SplitPieces.lookUp(item, known = given, beyondLast = goOn, head = repository::headOf) { query, cursors ->
                 runCatchingCancellable { repository.mediaPage(item.chatId, cursors, query = query, topicId = item.topicId) }.getOrNull()
             }
         }.getOrNull().orEmpty()
@@ -704,7 +705,7 @@ class TelegramPlayerMedia(
         val unseen = unwatchedTest()
         val pool = shufflePool ?: com.tmplayer.data.PlayAll.ShufflePool(
             press.seed,
-            { com.tmplayer.data.SizeFilter.matches(it.sizeBytes, min, max) && unseen(it) },
+            { com.tmplayer.data.SizeFilter.passes(it, min, max) && unseen(it) },
         ).also { shufflePool = it }
         val steps = pool.steps(item) { anchor, newer ->
             runCatchingCancellable { repository.videoWindow(item.chatId, anchor, newer, topic) }
@@ -741,7 +742,7 @@ class TelegramPlayerMedia(
         val topic = item.topicId.takeIf { it != 0 }
             ?: runCatchingCancellable { repository.topicOf(item.chatId, item.messageId) }.getOrDefault(0)
         val reads = com.tmplayer.data.EpisodeReads()
-        return com.tmplayer.data.ChatOrder.steps(item, sort, fits = { com.tmplayer.data.SizeFilter.matches(it.sizeBytes, min, max) }, fitsNext = skipWatched) { anchor, newer ->
+        return com.tmplayer.data.ChatOrder.steps(item, sort, fits = { com.tmplayer.data.SizeFilter.passes(it, min, max) }, fitsNext = skipWatched) { anchor, newer ->
             reads.read {
                 runCatchingCancellable { repository.videoWindow(item.chatId, anchor, newer, topic) }
                     .onFailure { Logger.w(TAG, "Chat order lookup failed", it) }.getOrThrow()

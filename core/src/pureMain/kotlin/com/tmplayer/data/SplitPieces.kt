@@ -281,6 +281,13 @@ object SplitPieces {
                 pieces.forEach { replaced[it.id] = null }
                 continue
             }
+            // Small parts named like nothing are a video only where the set is as large as one.
+            if (ordered.size > 1 && ordered.all { MediaText.isSmallSetPiece(it) } &&
+                ordered.sumOf { it.sizeBytes.coerceAtLeast(0) } < Archives.UNNAMED_VIDEO_BYTES
+            ) {
+                pieces.forEach { replaced[it.id] = null }
+                continue
+            }
             val joined = joined(ordered)
             // The newest piece's place in the listing takes the joined video, the others go.
             val at = pieces.maxWith(compareBy<MediaItem> { it.date }.thenBy { it.messageId })
@@ -320,15 +327,15 @@ object SplitPieces {
 
     /**
      * The place [fileName] has in a run of files numbered "001.mkv" ([bareNumber]) or
-     * "Name-001.mkv" (mkvmerge's split, and byte splitters that keep the extension last), or null.
+     * "Name-001.mkv", "Name.001.mkv" (mkvmerge's split, and byte splitters that keep the extension last), or null.
      * Episodes and camera files are named so too: the number alone joins nothing, see [joinNumbered].
      */
     fun numbered(fileName: String): Numbered? {
         bareNumber(fileName)?.let { return Numbered("", it) }
         val name = fileName.trim()
-        // Asked of every name in a listing: no regex unless "-0nn." stands where the number would.
+        // Asked of every name in a listing: no regex unless "-0nn." or ".0nn." stands where the number would.
         val dot = name.lastIndexOf('.')
-        if (dot < 5 || name[dot - 4] != '-' || name[dot - 3] != '0') return null
+        if (dot < 5 || (name[dot - 4] != '-' && name[dot - 4] != '.') || name[dot - 3] != '0') return null
         val match = DASH_NUMBER.matchEntire(name) ?: return null
         if (match.groupValues[3].lowercase() !in MediaText.VIDEO_EXTENSIONS || pieceOf(name) != null) return null
         return Numbered(match.groupValues[1].lowercase(), match.groupValues[2].toIntOrNull() ?: return null)
@@ -701,6 +708,23 @@ object SplitPieces {
         return sizes.dropLast(1).all { it == full } && sizes.last() <= full
     }
 
+    /**
+     * Whether [ordered] pieces run from the first without a gap to a smaller one, which is a
+     * splitter's last: nothing of the set is elsewhere.
+     */
+    fun ended(ordered: List<MediaItem>): Boolean {
+        val numbers = ordered.map { numberOf(it) ?: return false }
+        return ordered.size > 1 && numbers.first() <= 1 && numbers.zipWithNext().all { (a, b) -> b == a + 1 } &&
+            ordered.all { it.sizeBytes > 0 } && ordered.last().sizeBytes < ordered.first().sizeBytes
+    }
+
+    /**
+     * Whether pieces in hand, none missing below the highest, may still have more after them: the
+     * last is as full as the first. A player searches the chat past it before taking them as all.
+     */
+    fun mayGoOn(pieces: List<MediaItem>): Boolean = pieces.size > 1 && report(pieces).complete &&
+        pieces.first().sizeBytes > 0 && pieces.last().sizeBytes >= pieces.first().sizeBytes
+
     /** What is known about a cut video's pieces: how many there are, which are missing, how many play. */
     data class Report(
         /** The pieces the numbers say there are: the highest number seen, counted from the first. */
@@ -981,8 +1005,8 @@ object SplitPieces {
     /** "001", "07": zero padded, the way splitters number so their pieces sort. */
     private fun padded(digits: String) = digits.length >= 2 && digits.first() == '0'
 
-    /** "Name-001.mkv": no space before the dash, so "Show - 001.mkv", an episode's usual name, is not one. */
-    private val DASH_NUMBER = Regex("""^(.*[^\s-])-(0\d{2})\.([A-Za-z0-9]{2,4})$""")
+    /** "Name-001.mkv" or "Name.001.mkv": no space before the dash or dot, so "Show - 001.mkv", an episode's usual name, is not one. */
+    private val DASH_NUMBER = Regex("""^(.*[^\s.-])[-.](0\d{2})\.([A-Za-z0-9]{2,4})$""")
 
     /** A year or a picture height standing on its own in a lower-cased name. */
     private val RELEASE_MARK = Regex("""(?<![a-z0-9])(19\d\d|20\d\d|480p|576p|720p|1080p|2160p|4k)(?![a-z0-9])""")

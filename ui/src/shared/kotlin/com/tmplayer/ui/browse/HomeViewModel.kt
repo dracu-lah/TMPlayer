@@ -937,7 +937,7 @@ class HomeViewModel(
                 currentMinBytes = floor
                 currentMaxBytes = max
                 sizeLimitsRead = true
-                val keep = { item: MediaItem -> SizeFilter.matches(item.sizeBytes, floor, max) }
+                val keep = { item: MediaItem -> SizeFilter.passes(item, floor, max) }
                 _loaded.update { com.tmplayer.data.HomeCacheRules.within(it, keep) }
                 _recent.update { com.tmplayer.data.HomeCacheRules.within(it, keep) }
                 if (!firstFresh && lastRows.isNotEmpty()) {
@@ -2077,7 +2077,7 @@ fun rememberHomeRows(
             val minBytes = if (model.sizeLimitsRead) model.currentMinBytes else null
             val maxBytes = if (model.sizeLimitsRead) model.currentMaxBytes else null
             fun itemFitsSize(item: MediaItem): Boolean =
-                if (minBytes == null || maxBytes == null) true else SizeFilter.matches(item.sizeBytes, minBytes, maxBytes)
+                if (minBytes == null || maxBytes == null) true else SizeFilter.passes(item, minBytes, maxBytes)
             fun recentItemAllowed(item: MediaItem): Boolean =
                 com.tmplayer.data.KidsLock.allows(kidsAllowed, item.chatId) &&
                     com.tmplayer.data.AddedChats.shows(added, item.chatId) &&
@@ -2401,13 +2401,13 @@ internal object HomeLiveMerge {
     ): List<HomeRow> {
         if (rows.isEmpty()) return rows
         if (allowedChats == null && addedChats == null && minBytes == null && maxBytes == null) return rows
-        fun fitsSize(size: Long): Boolean =
-            if (minBytes == null || maxBytes == null) true else SizeFilter.matches(size, minBytes, maxBytes)
+        fun fitsSize(item: MediaItem): Boolean =
+            if (minBytes == null || maxBytes == null) true else SizeFilter.passes(item, minBytes, maxBytes)
         fun kidsOk(chatId: Long): Boolean = com.tmplayer.data.KidsLock.allows(allowedChats, chatId)
         fun recentItemOk(item: MediaItem): Boolean =
-            kidsOk(item.chatId) && com.tmplayer.data.AddedChats.shows(addedChats, item.chatId) && fitsSize(item.sizeBytes)
+            kidsOk(item.chatId) && com.tmplayer.data.AddedChats.shows(addedChats, item.chatId) && fitsSize(item)
         fun chatItemOk(item: MediaItem): Boolean =
-            kidsOk(item.chatId) && com.tmplayer.data.AddedChats.shows(addedChats, item.chatId) && fitsSize(item.sizeBytes)
+            kidsOk(item.chatId) && com.tmplayer.data.AddedChats.shows(addedChats, item.chatId) && fitsSize(item)
 
         var anyChanged = false
         val filtered = rows.mapNotNull { row ->

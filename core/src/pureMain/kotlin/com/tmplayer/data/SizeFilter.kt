@@ -1,6 +1,7 @@
 package com.tmplayer.data
 
 import com.tmplayer.i18n.L
+import kotlin.concurrent.Volatile
 
 /**
  * Which files are listed, by size.
@@ -49,22 +50,70 @@ object SizeFilter {
     /** No upper bound: the top of the old slider, which [matches] reads as "anything". */
     const val DEFAULT_MAX = CEILING
 
+    /** Under this a video with no episode in its name may be a clip. */
+    private const val NOT_A_CLIP_SEC = 8 * 60
+
+    /** Whether the smallest video shown is the viewer's own pick ([readMin]), which holds strictly. */
+    @Volatile
+    var minPicked: Boolean = false
+
+    /** [effectiveMin] of the setting as it is read, noting whether the viewer picked it. */
+    fun readMin(stored: Long?): Long {
+        minPicked = stored != null && stored >= FLOOR && stored != OLD_DEFAULT_MIN
+        return effectiveMin(stored)
+    }
+
     /**
-     * [items] within the limits, a piece of a cut video judged by the set it belongs to: asked
-     * before [SplitPieces.join], a small last piece would else be lost and the video left short.
+     * [matches] for a video whose length and name are known: under the default floor (not one the
+     * viewer picked) a video of 8 minutes or more, or an episode, is no clip and shows. A trailer
+     * or a sample named as one stays hidden.
      */
-    fun keep(items: List<MediaItem>, minBytes: Long, maxBytes: Long): List<MediaItem> {
+    fun passes(item: MediaItem, minBytes: Long, maxBytes: Long): Boolean =
+        matches(item.sizeBytes, minBytes, maxBytes) ||
+            minBytes == DEFAULT_MIN && !minPicked && item.sizeBytes < minBytes && !GlobalSearch.namesExtra(item) &&
+            (item.durationSec >= NOT_A_CLIP_SEC || SeriesShelf.episodeOf(item).episode != null)
+
+    /**
+     * [items] within the limits, a piece of a cut video judged by the total of the set it belongs
+     * to: asked before [SplitPieces.join], a small last piece would else be lost and the video left short.
+     */
+    fun keep(items: List<MediaItem>, minBytes: Long, maxBytes: Long): List<MediaItem> = shown(items, minBytes, maxBytes).kept
+
+    /**
+     * [keep], with the count of what it left out. [items] may be one page of a listing, so a set may
+     * be only partly in them: a small piece is hidden only where what is here says it is no video's.
+     */
+    fun shown(items: List<MediaItem>, minBytes: Long, maxBytes: Long): Split<MediaItem> {
+        class SetFacts(val total: Long, val certain: Boolean, val cut: Boolean, val ended: Boolean, val hasFirst: Boolean)
         // Each piece's own upload's size: versions cut to one name are not added together.
-        val sets = HashMap<String, Long>()
-        val named = items.filter { it.pieces.isEmpty() && it.splitPiece?.certain == true }.groupBy { it.chatId to it.splitPiece?.key }
+        val sets = HashMap<String, SetFacts>()
+        val named = items.filter { it.pieces.isEmpty() && it.splitPiece != null }.groupBy { it.chatId to it.splitPiece?.key }
         for (upload in named.values.flatMap { SplitPieces.uploads(it) }) {
-            val total = upload.sumOf { it.sizeBytes.coerceAtLeast(0) }
-            upload.forEach { sets[it.id] = total }
+            val ordered = SplitPieces.ordered(upload)
+            val certain = upload.all { it.splitPiece?.certain == true }
+            val facts = SetFacts(
+                total = upload.sumOf { it.sizeBytes.coerceAtLeast(0) },
+                certain = certain,
+                cut = certain || (ordered.size > 1 && SplitPieces.cutAlike(ordered) && !SplitPieces.wholeVideos(ordered)),
+                ended = SplitPieces.ended(ordered),
+                hasFirst = upload.any { (it.splitPiece?.number ?: 1) <= 1 },
+            )
+            upload.forEach { sets[it.id] = facts }
         }
-        return items.filter { item ->
-            matches(item.sizeBytes, minBytes, maxBytes) ||
-                item.sizeBytes < minBytes && sets[item.id].let { it != null && it >= minBytes }
+        val kept = items.filter { item ->
+            val set = sets[item.id] ?: return@filter passes(item, minBytes, maxBytes)
+            val small = item.sizeBytes > 0 && item.sizeBytes < minBytes
+            // A raw piece after the first states no length: its set's start is on another page.
+            val rest = !set.hasFirst && item.durationSec <= 0 && (item.splitPiece?.number ?: 1) > 1
+            when {
+                !set.cut -> passes(item, minBytes, maxBytes) || rest
+                maxBytes < CEILING && set.total > maxBytes -> false
+                !small -> true
+                set.certain -> set.total >= minBytes || !set.ended
+                else -> set.total >= minBytes
+            }
         }
+        return Split(kept, items.size - kept.size)
     }
 
     /**

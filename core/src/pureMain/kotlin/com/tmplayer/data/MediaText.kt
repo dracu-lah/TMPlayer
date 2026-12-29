@@ -170,12 +170,26 @@ object MediaText {
         stem.substringAfterLast('.', "").lowercase() in VIDEO_EXTENSIONS ||
             qualityTags(stem).isNotEmpty() || EpisodeCopies.markers(stem).isNotEmpty()
 
-    /** A piece of a ZIP or RAR taken for a video by its size alone, its name saying nothing. */
+    /**
+     * A piece of a ZIP or RAR whose name says nothing (a hash, a bare title) and no word of which
+     * says photos, audio or a backup. Of any size: the set's total says whether it is a video
+     * ([SplitPieces.join]), so a small last part is never lost.
+     */
     fun isUnnamedPiece(fileName: String, sizeBytes: Long): Boolean {
         val piece = SplitPieces.pieceOf(fileName.trim()) ?: return false
         val boxed = piece.base.endsWith(".zip", ignoreCase = true) || piece.base.endsWith(".rar", ignoreCase = true)
-        return boxed && !isReleaseName(piece.base.dropLast(4)) && looksLikeVideoArchive(fileName, sizeBytes)
+        if (!boxed || sizeBytes < 0) return false
+        val stem = piece.base.dropLast(4)
+        return stem.isNotBlank() && !isReleaseName(stem) && !isAudioPack(stem) && !hasNonVideoWord(stem)
     }
+
+    /** What a chat lists as a video out of an archive: [looksLikeVideoArchive], or a part its set speaks for. */
+    fun listsAsVideoArchive(fileName: String, sizeBytes: Long): Boolean =
+        looksLikeVideoArchive(fileName, sizeBytes) || isUnnamedPiece(fileName, sizeBytes)
+
+    /** An unnamed piece under the size that is taken for a video's on its own, not yet joined: never a card by itself. */
+    fun isSmallSetPiece(item: MediaItem): Boolean = item.pieces.isEmpty() && item.sizeBytes < UNNAMED_LATER_PIECE_BYTES &&
+        isUnnamedPiece(item.fileName, item.sizeBytes)
 
     /** An [isUnnamedPiece] too small to be a video where it is the only one of its set. */
     fun isSmallUnnamedPiece(fileName: String, sizeBytes: Long): Boolean =

@@ -618,13 +618,16 @@ object GlobalSearch {
         return name.title.takeIf { SeriesShelf.keyOf(it).isNotEmpty() }
     }
 
+    /** Whether the name itself says trailer, teaser, sample or promo. */
+    internal fun namesExtra(item: MediaItem): Boolean = EXTRA_WORDS.containsMatchIn(Fuzzy.normalize(item.nameForParsing))
+
     /**
      * A trailer, a teaser, a sample, or a film's name on something under [SHORT_SECONDS]: what a
      * channel posts beside the film, not a copy of it. An episode is never one by length alone,
      * since short episodes are common.
      */
     fun isExtra(item: MediaItem): Boolean {
-        if (EXTRA_WORDS.containsMatchIn(Fuzzy.normalize(item.nameForParsing))) return true
+        if (namesExtra(item)) return true
         val name = SeriesShelf.episodeOf(item)
         if (name.episode != null) return false
         return item.durationSec in 1 until SHORT_SECONDS && SeriesShelf.sameVideoKey(item) != null && name.year != null
@@ -772,11 +775,20 @@ object GlobalSearch {
      */
     fun filter(groups: List<ResultGroup>, filters: SearchFilters, query: SearchQuery? = null): List<ResultGroup> {
         val quality = filters.quality.takeIf { it != SearchQuality.Any } ?: query?.quality ?: SearchQuality.Any
+        // A small part named like nothing waits here for its set and is no card of its own.
+        val cards = groups.mapNotNull { group ->
+            val whole = group.copies.filterNot { MediaText.isSmallSetPiece(it) }
+            when {
+                whole.isEmpty() -> null
+                whole.size == group.copies.size -> group
+                else -> group.copy(copies = whole)
+            }
+        }
         val kinds = when (filters.kind) {
-            SearchKind.All -> groups
-            SearchKind.Shows -> groups.filter { it.show != null }
-            SearchKind.Films -> groups.filter { isFilm(it) }
-            SearchKind.Videos -> groups.filter { it.show == null }
+            SearchKind.All -> cards
+            SearchKind.Shows -> cards.filter { it.show != null }
+            SearchKind.Films -> cards.filter { isFilm(it) }
+            SearchKind.Videos -> cards.filter { it.show == null }
             SearchKind.Chats -> emptyList()
         }
         if (quality == SearchQuality.Any && !filters.hideSmall) return kinds

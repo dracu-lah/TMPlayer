@@ -7954,7 +7954,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 emptySet()
             }
             val unseen = { item: MediaItem -> seen.isEmpty() || com.tmplayer.data.ProgressKeys.of(item.chatId, item.messageId) !in seen }
-            val fits = { item: MediaItem -> com.tmplayer.data.SizeFilter.matches(item.sizeBytes, min, max) && unseen(item) }
+            val fits = { item: MediaItem -> com.tmplayer.data.SizeFilter.passes(item, min, max) && unseen(item) }
             // Locals only in the reader: the activity's chatId field would tie this screen to it.
             val chat = chatId
             val reads = com.tmplayer.data.EpisodeReads()
@@ -7970,7 +7970,7 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
                 com.tmplayer.data.ChatOrder.steps(
                     current = here,
                     sort = sort,
-                    fits = { com.tmplayer.data.SizeFilter.matches(it.sizeBytes, min, max) },
+                    fits = { com.tmplayer.data.SizeFilter.passes(it, min, max) },
                     fitsNext = unseen,
                     fetch = fetch,
                 )
@@ -8223,13 +8223,14 @@ class PlayerActivity : FragmentActivity(), TrackPickerHost {
         // chat, so a set of 18 can arrive as the last 17): a set with its first piece or a number
         // missing is looked for in the chat before it is said to be missing.
         val given = pieces
-        val whole = !fresh && given.size > 1 && com.tmplayer.data.SplitPieces.report(given).complete
+        val more = fresh || com.tmplayer.data.SplitPieces.mayGoOn(given)
+        val whole = !more && given.size > 1 && com.tmplayer.data.SplitPieces.report(given).complete
         if (!whole && (given.isNotEmpty() || com.tmplayer.data.SplitPieces.pieceOf(mediaFileName) != null ||
                 com.tmplayer.data.SplitPieces.numbered(mediaFileName)?.number == 1 || com.tmplayer.data.SplitPieces.maybeCutRar(mediaFileName))
         ) {
             val repository = ChatRepository(client)
             val found = com.tmplayer.data.runCatchingCancellable {
-                com.tmplayer.data.SplitPieces.lookUp(currentItem(), known = given, beyondLast = fresh, head = repository::headOf) { query, cursors ->
+                com.tmplayer.data.SplitPieces.lookUp(currentItem(), known = given, beyondLast = more, head = repository::headOf) { query, cursors ->
                     com.tmplayer.data.runCatchingCancellable { repository.mediaPage(chatId, cursors, query = query, topicId = mediaTopicId) }.getOrNull()
                 }
             }.getOrNull().orEmpty()

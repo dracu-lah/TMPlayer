@@ -5,7 +5,7 @@ import { api, call, errorText, onWorkerRestart } from '../tg/rpc'
 import { online, onBackOnline } from '../net'
 import { t } from '../i18n'
 import { laterIds, laterList } from '../store/later'
-import { addedIds, addedMode, addedView, follows, kvRead, kvWrite, namedLists, progress, rememberHomeChats, resumes, settings, starredIds, watchedTick } from '../store'
+import { filterMin, addedIds, addedMode, addedView, follows, kvRead, kvWrite, namedLists, progress, rememberHomeChats, resumes, settings, starredIds, watchedTick } from '../store'
 import { me } from '../session'
 import { FastCard } from './FastCard'
 import { pageOf, SNAPSHOT_KEY, snapshotOf } from './homeSnapshot'
@@ -110,7 +110,7 @@ export function Home() {
         try {
             const [left, seen] = await Promise.all([resumes(), progress()])
             setAnyWatched(seen.watched.length > 0)
-            const view = { minBytes: settings().sizeMin, maxBytes: settings().sizeMax, ...seen, resumes: left, starred: [...starredIds()], off: parseOrder(settings().homeOff), added: addedView(), layout: homeLayout() }
+            const view = { minBytes: filterMin(), maxBytes: settings().sizeMax, ...seen, resumes: left, starred: [...starredIds()], off: parseOrder(settings().homeOff), added: addedView(), layout: homeLayout() }
             apply(await call('home', [view], { signal: mine.signal, onEvent: (p) => void apply(p as HomePage) }))
         } catch (e) {
             if (!mine.signal.aborted) setError(e)

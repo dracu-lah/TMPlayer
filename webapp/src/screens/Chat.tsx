@@ -6,7 +6,7 @@ import { onBackOnline } from '../net'
 import { formatNumber, language, t, waitPhrase } from '../i18n'
 import { onGlobal } from '../ui/globalInput'
 import { chatTotalsLine } from './chatTotals'
-import { chatPref, progress as readProgress, setChatPref, settings, setSizeLimits, setStarred, starredIds } from '../store'
+import { filterMin, chatPref, progress as readProgress, setChatPref, settings, setSizeLimits, setStarred, starredIds } from '../store'
 import { copiesTick } from '../copies'
 import { form } from '../form'
 import { Icon } from '../ui/Icon'
@@ -79,7 +79,7 @@ export function Chat() {
     createEffect(on(lastPlayedSort, (now) => now && (setTouchVer(0), void sendTouches())))
     const view = (): ChatView => ({
         sort: settings().sort,
-        minBytes: showAll() ? 0 : settings().sizeMin,
+        minBytes: showAll() ? 0 : filterMin(),
         maxBytes: settings().sizeMax,
         watched: progress()?.watched ?? [],
         started: progress()?.started ?? [],

@@ -75,7 +75,7 @@ export async function homePage(tg: TelegramClient, view: HomeView, signal: Abort
     const r = await rules()
     // Home keeps its own floor so trailers and samples do not fill Recently added (SizeFilter.HOME_MIN).
     const homeMin = r.sizeHomeMin(view.minBytes)
-    const within = (v: Video) => r.sizeMatches(v.size, homeMin, view.maxBytes)
+    const within = (v: Video) => r.sizeShows(v, homeMin, view.maxBytes)
     // The chats the viewer added (HX27), or null for every chat: narrows the rows Home builds
     // (starred chat rows, Recently added) and the search across chats it reads for the carousel.
     const gate = view.added ? new Set(view.added) : null

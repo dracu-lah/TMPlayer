@@ -387,7 +387,7 @@ class FolderViewModel(
 
     private fun sized(items: List<MediaItem>): List<MediaItem> {
         val (min, max) = sizes ?: return items
-        return SplitPieces.join(items).filter { SizeFilter.matches(it.sizeBytes, min, max) }
+        return SplitPieces.join(items).filter { SizeFilter.passes(it, min, max) }
     }
 
     companion object {

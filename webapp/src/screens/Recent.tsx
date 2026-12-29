@@ -3,7 +3,7 @@ import { useLocation } from '@solidjs/router'
 import { api, call, errorText } from '../tg/rpc'
 import { onBackOnline } from '../net'
 import { t } from '../i18n'
-import { addedView, progress as readProgress, settings, watchedTick } from '../store'
+import { filterMin, addedView, progress as readProgress, settings, watchedTick } from '../store'
 import { PageBar } from '../ui/PageBar'
 import { stableCards, tileCard, VideoList, type CardData } from './VideoList'
 import type { ListView, RecentPage, Tile } from '../tg/types'
@@ -29,7 +29,7 @@ export function Recent() {
     // The smallest video shown, in words, for the note under the title.
     const [smallest] = createResource(() => settings().sizeMin, (bytes) => api.sizeLabel(bytes))
     const view = (): ListView => ({
-        minBytes: settings().sizeMin,
+        minBytes: filterMin(),
         maxBytes: settings().sizeMax,
         watched: progress()?.watched ?? [],
         started: progress()?.started ?? [],

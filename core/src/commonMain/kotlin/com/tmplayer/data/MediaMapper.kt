@@ -79,7 +79,7 @@ object MediaMapper {
         is dev.g000sha256.tdl.dto.MessagePoll -> pollVideo(content) != null
         is MessageDocument -> content.document.fileName.orEmpty().let { fileName ->
             looksLikeVideo(fileName, content.document.mimeType.orEmpty(), fileSize(content.document.document.size, content.document.document.expectedSize)) ||
-                MediaText.looksLikeVideoArchive(MediaText.archiveName(fileName, content.caption?.text), content.document.document.size)
+                MediaText.listsAsVideoArchive(MediaText.archiveName(fileName, content.caption?.text), content.document.document.size)
         }
         else -> false
     }
@@ -225,7 +225,7 @@ object MediaMapper {
             // A hash or a site tag for a file name, the release name in the caption: see MediaText.archiveName.
             val name = MediaText.archiveName(document.fileName.orEmpty(), content.caption?.text)
             if (!looksLikeVideo(name, document.mimeType.orEmpty(), fileSize(document.document.size, document.document.expectedSize)) &&
-                !MediaText.looksLikeVideoArchive(name, fileSize(document.document.size, document.document.expectedSize))
+                !MediaText.listsAsVideoArchive(name, fileSize(document.document.size, document.document.expectedSize))
             ) null
             else MediaItem(
                 chatId = message.chatId,

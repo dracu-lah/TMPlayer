@@ -147,7 +147,7 @@ fun shelf(
     watched: Array<String>,
     started: Array<String>,
 ): Shelf {
-    val split = SizeFilter.split(videos.map(::toItem), minBytes.toLong(), maxBytes.toLong()) { it.sizeBytes }
+    val split = SizeFilter.shown(videos.map(::toItem), minBytes.toLong(), maxBytes.toLong())
     val sorted = sortedEntries(split.kept, sort, watched, started, emptyArray(), emptyArray())
     return plain("tiles" to sorted.map(::tile).toTypedArray(), "hiddenBySize" to split.hidden)
 }
@@ -157,7 +157,7 @@ fun shelf(
  * one. With [unwatched], without the tiles [watched] (video ids) says are watched through.
  */
 fun folderCards(videos: Array<Video>, minBytes: Double, maxBytes: Double, watched: Array<String>, unwatched: Boolean): Shelf {
-    val split = SizeFilter.split(videos.map(::toItem), minBytes.toLong(), maxBytes.toLong()) { it.sizeBytes }
+    val split = SizeFilter.shown(videos.map(::toItem), minBytes.toLong(), maxBytes.toLong())
     val done = watched.toHashSet()
     val entries = FolderFeed.shelf(split.kept.sortedWith(FeedMerge.newestFirst), unwatched = unwatched) { it.id in done }
     return plain("tiles" to entries.map(::tile).toTypedArray(), "hiddenBySize" to split.hidden)
@@ -210,7 +210,7 @@ fun shelfView(
     genreIds: Array<String> = emptyArray(),
     genreMasks: Array<Int> = emptyArray(),
 ): ShelfView {
-    val split = SizeFilter.split(videos.map(::toItem), minBytes.toLong(), maxBytes.toLong()) { it.sizeBytes }
+    val split = SizeFilter.shown(videos.map(::toItem), minBytes.toLong(), maxBytes.toLong())
     val led = sortedEntries(split.kept, sort, watched, started, touched, touchedAt)
     val done = watched.toHashSet()
     val going = started.toHashSet()
@@ -431,6 +431,10 @@ fun sizeHomeMin(minBytes: Double): Double = SizeFilter.homeMin(minBytes.toLong()
 /** Whether a file of [bytes] passes; an unknown size (0) always does, the top means no limit. */
 fun sizeMatches(bytes: Double, minBytes: Double, maxBytes: Double): Boolean =
     SizeFilter.matches(bytes.toLong(), minBytes.toLong(), maxBytes.toLong())
+
+/** [sizeMatches] for a video, whose length and name let a small episode through the default floor ([SizeFilter.passes]). */
+fun sizeShows(video: Video, minBytes: Double, maxBytes: Double): Boolean =
+    SizeFilter.passes(toItem(video), minBytes.toLong(), maxBytes.toLong())
 
 /** "Any size", "50 MB and up" and the like, in the provided catalog's words. */
 fun sizeRange(minBytes: Double, maxBytes: Double): String = SizeFilter.describe(minBytes.toLong(), maxBytes.toLong())
@@ -668,7 +672,7 @@ private fun summary(chat: WebChat) = ChatSummary(
  * an archive for the listing's foot. MediaText.looksLikeVideoArchive.
  */
 fun looksLikeVideoArchive(fileName: String, size: Double): Boolean =
-    MediaText.looksLikeVideoArchive(fileName, size.toLong())
+    MediaText.listsAsVideoArchive(fileName, size.toLong())
 
 /** Whether [fileName] (or [mimeType]) is an archive, and what kind, as a chat lists it; null when not. */
 fun archive(fileName: String, mimeType: String?): Archive? {
@@ -690,7 +694,7 @@ private fun mapped(raw: RawVideo): MediaItem? {
     val name = MediaText.fullName(raw.fileName.orEmpty(), raw.caption)
     val mime = raw.mimeType.orEmpty()
     val round = raw.kind == "round"
-    if (raw.kind == "document" && !MediaText.looksLikeVideo(name, mime, raw.size.toLong()) && !MediaText.looksLikeVideoArchive(name, raw.size.toLong())) return null
+    if (raw.kind == "document" && !MediaText.looksLikeVideo(name, mime, raw.size.toLong()) && !MediaText.listsAsVideoArchive(name, raw.size.toLong())) return null
     val fallback = when (raw.kind) {
         "document" -> L.mediaUntitledFile
         "animation" -> L.mediaUntitledClip
