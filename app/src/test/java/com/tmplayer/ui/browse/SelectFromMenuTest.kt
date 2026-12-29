@@ -15,9 +15,13 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import com.tmplayer.data.AccountStamp
+import com.tmplayer.data.Accounts
 import com.tmplayer.data.FormFactor
+import com.tmplayer.data.GoneReason
 import com.tmplayer.data.HomeRow
 import com.tmplayer.data.MediaItem
+import com.tmplayer.data.MessageLookup
 import com.tmplayer.data.Series
 import com.tmplayer.data.SeriesShelf
 import com.tmplayer.data.ShelfEntry
@@ -27,6 +31,8 @@ import com.tmplayer.ui.DrainMainLooperRule
 import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.TMPlayerTheme
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -220,7 +226,6 @@ class SelectFromMenuTest {
 
     @Test
     fun `a record's stub is asked for again before it downloads`() = kotlinx.coroutines.runBlocking {
-        fun stub(n: Int, name: String) = video(n, name).copy(date = 0)
         val cut = listOf(video(1, "Night.Train.mkv.001"), video(2, "Night.Train.mkv.002"))
         val real = mapOf(1L to cut[0], 3L to video(3, "Kept.Close.mp4", saveable = false))
         val fresh = freshPicks(
@@ -233,6 +238,82 @@ class SelectFromMenuTest {
         )
         org.junit.Assert.assertEquals(listOf(2, false), listOf(fresh[0].item.pieces.size, fresh[1].item.canBeSaved))
         org.junit.Assert.assertEquals(2, fresh.size)
+    }
+
+    private fun stub(n: Int, name: String) = video(n, name).copy(date = 0)
+
+    private fun picks(vararg items: MediaItem) = items.map { Picked(it, "Shows") }
+
+    @Test
+    fun `a profile switched during the lookups queues nothing`() = kotlinx.coroutines.runBlocking {
+        val turn = Class.forName("com.tmplayer.data.ProfileTurn")
+        val set = turn.getMethod("setNow", AccountStamp::class.java)
+        val instance = turn.getField("INSTANCE").get(null)
+        val before = Accounts.stamp
+        val asked = mutableListOf<Long>()
+        val queued = mutableListOf<List<Picked>>()
+        try {
+            downloadPicks(
+                picks(*(1..9).map { stub(it, "Clip $it.mp4") }.toTypedArray()),
+                say = {},
+                lookup = {
+                    asked += it.messageId
+                    set.invoke(instance, AccountStamp(before.generation + 1, "other"))
+                    MessageLookup.Found(video(it.messageId.toInt(), it.fileName))
+                },
+                queue = { queued += it; null },
+            )
+        } finally {
+            set.invoke(instance, before)
+        }
+        assertEquals(emptyList<List<Picked>>(), queued)
+        assertTrue("no more is asked: $asked", asked.size <= 3)
+    }
+
+    @Test
+    fun `an unanswered lookup stops the asking and says it is preparing`() = kotlinx.coroutines.runBlocking {
+        var asked = 0
+        val said = mutableListOf<String>()
+        var queued = 0
+        downloadPicks(
+            picks(*(1..20).map { stub(it, "Clip $it.mp4") }.toTypedArray()),
+            say = { said += it },
+            lookup = { asked++; MessageLookup.Unreachable },
+            queue = { queued = it.size; null },
+        )
+        assertTrue("asked for $asked", asked <= 3)
+        assertEquals(20, queued)
+        assertEquals(listOf(L.commonLoading), said)
+    }
+
+    @Test
+    fun `offline no piece of a cut video is queued alone`() = kotlinx.coroutines.runBlocking {
+        // A stub with no answer, and a listed piece whose search has none.
+        for (piece in listOf(stub(1, "Night.Train.mkv.001"), video(1, "Night.Train.mkv.001"))) {
+            val queued = mutableListOf<String>()
+            val said = mutableListOf<String>()
+            downloadPicks(
+                picks(piece, video(5, "Whole.mp4")),
+                say = { said += it },
+                lookup = { MessageLookup.Unreachable },
+                pieces = { null },
+                queue = { list -> queued += list.map { it.item.fileName }; null },
+            )
+            assertEquals(listOf("Whole.mp4"), queued)
+            assertEquals(L.accountsResetOffline, said.last())
+        }
+    }
+
+    @Test
+    fun `ticked videos that were all deleted say so`() = kotlinx.coroutines.runBlocking {
+        val said = mutableListOf<String>()
+        downloadPicks(
+            picks(stub(1, "A.mp4"), stub(2, "B.mp4")),
+            say = { said += it },
+            lookup = { MessageLookup.Gone(GoneReason.Deleted) },
+            queue = { error("nothing to queue") },
+        )
+        assertEquals(L.continueGoneLeftYourLists(2), said.last())
     }
 
     @Test
