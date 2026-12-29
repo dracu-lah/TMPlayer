@@ -2,6 +2,7 @@ package com.tmplayer.data
 
 import com.tmplayer.platform.Logger
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -63,6 +64,8 @@ object DownloadFiles {
      * again.
      *
      * @param name a name from [safeName]; it is not cleaned again here.
+     * @param placed runs once the file is in place under its final name, before a copied [src] is
+     *   deleted and even if the move is cancelled by then: where the caller writes its record.
      * @param onProgress bytes in place so far, and the total.
      * @param freeBytes room on the drive of [downloadsDir], asked only before a copy; null when
      *   it is not to be checked or cannot be.
@@ -77,6 +80,7 @@ object DownloadFiles {
         rename: Rename = Rename.Native,
         sameStore: (File, File) -> Boolean = ::sameStore,
         freeBytes: (File) -> Long? = { null },
+        placed: suspend (File) -> Unit = {},
         onProgress: (done: Long, total: Long) -> Unit = { _, _ -> },
     ): File = withContext(Dispatchers.IO) {
         if (!src.isFile) throw FileNotFoundException("Nothing to move at ${src.absolutePath}")
@@ -86,6 +90,7 @@ object DownloadFiles {
         val total = src.length()
         renamedInto(src, downloadsDir, name, total, rename, sameStore)?.let {
             onProgress(total, total)
+            withContext(NonCancellable) { placed(it) }
             return@withContext it
         }
 
@@ -100,24 +105,25 @@ object DownloadFiles {
             part.createNewFile()
             target to part
         }
-        val placed: File
+        val moved: File
         try {
             copyInChunks(src, part, total, transfer, onProgress)
             if (part.length() != total) {
                 throw IOException("Copied ${part.length()} of $total bytes of ${src.name}")
             }
-            placed = putInPlace(part, target, rename)
+            moved = putInPlace(part, target, rename)
         } catch (failure: Throwable) {
             val _ = runCatching { Files.deleteIfExists(part.toPath()) }
             throw failure
         }
+        withContext(NonCancellable) { placed(moved) }
         // The download is whole and in place by now, so a source that will not go is logged rather
         // than thrown: failing here would report a finished download as a failed one. TDLib's own
         // delete, which the caller makes next, takes it anyway.
         if (!runCatching { Files.deleteIfExists(src.toPath()) }.getOrDefault(false) && src.exists()) {
             Logger.w(TAG, "Moved ${src.name} into Downloads but could not delete the original")
         }
-        placed
+        moved
     }
 
     /** Held from choosing a name in a folder to taking it: a rename replaces what has the name. */

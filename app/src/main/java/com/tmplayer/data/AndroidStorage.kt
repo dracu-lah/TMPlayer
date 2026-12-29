@@ -161,6 +161,12 @@ object AndroidStorage {
      */
     fun profileDownloadsDir(context: Context): File = forProfile(downloadsDir(context))
 
+    /** The downloads folder of the profile on [folder], for work that may outlive its turn. */
+    fun profileDownloadsDir(context: Context, folder: String?): File {
+        val dir = downloadsDir(context)
+        return folder?.let { com.tmplayer.data.AccountDirs.beside(dir, it) } ?: dir
+    }
+
     /** [dir] as the open profile keeps it: unchanged for the adopted profile. */
     fun forProfile(dir: File): File =
         com.tmplayer.data.Accounts.active.folder?.let { com.tmplayer.data.AccountDirs.beside(dir, it) } ?: dir

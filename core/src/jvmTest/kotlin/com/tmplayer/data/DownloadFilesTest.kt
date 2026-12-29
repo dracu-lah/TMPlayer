@@ -74,6 +74,25 @@ class DownloadFilesTest {
         assertFalse(src.exists())
     }
 
+    @Test fun `a copied source is deleted only after the caller has placed its record`() = runBlocking {
+        val src = File(disk, "kept.mkv").apply { writeText("whole") }
+        var sourceThere = false
+        val moved = DownloadFiles.moveIntoDownloads(
+            src,
+            File(disk, "in"),
+            "Kept.mkv",
+            rename = { from, to ->
+                if (!from.name.endsWith(".part")) throw IOException("refused")
+                DownloadFiles.Rename.Native.move(from, to)
+            },
+            sameStore = { _, _ -> false },
+            placed = { sourceThere = src.isFile && it.readText() == "whole" },
+        )
+        assertEquals("Kept.mkv", moved.name)
+        assertEquals(true, sourceThere)
+        assertFalse(src.exists())
+    }
+
     @Test fun `when no rename ever happens the source stays`() {
         val src = File(disk, "stuck.mkv").apply { writeText("whole") }
         val downloads = File(disk, "in")

@@ -40,6 +40,9 @@ class DownloadServiceMoveTest {
     fun clear() {
         val _ = gate.complete(Unit)
         DownloadService.beforeMove = {}
+        DownloadService.beforeRecord = {}
+        services.forEach { it.destroy() }
+        AndroidStorage.profileDownloadsDir(context, null).listFiles()?.forEach { it.delete() }
         OfflineDownloads.active.value.keys.forEach(OfflineDownloads::forget)
         runBlocking {
             SettingsStore(context).forgetDownload(CHAT, FIRST.toLong())
@@ -59,6 +62,10 @@ class DownloadServiceMoveTest {
         telegram.whole(id, it)
         telegram.messages[id.toLong()] = id to 2_000L
     }
+
+    private val services = mutableListOf<org.robolectric.android.controller.ServiceController<DownloadService>>()
+
+    private fun controller() = Robolectric.buildService(DownloadService::class.java).create().also { services += it }
 
     private fun DownloadService.ask(id: Int) =
         onStartCommand(request(id).intent(context, DownloadService.ACTION_DOWNLOAD), 0, id)
@@ -82,7 +89,7 @@ class DownloadServiceMoveTest {
     /** Both asked for, the first one's move held, the second waiting its turn to move. */
     private fun twoFinished(): Pair<DownloadService, Pair<File, File>> {
         val files = cached(FIRST) to cached(SECOND)
-        val service = Robolectric.buildService(DownloadService::class.java).create().get()
+        val service = controller().get()
         service.ask(FIRST)
         service.ask(SECOND)
         await("the second one is reached while the first moves") {
@@ -129,7 +136,7 @@ class DownloadServiceMoveTest {
         val _ = cached(FIRST)
         telegram.files[SECOND] = FakeTelegram.Held(2_000, null)
         telegram.messages[SECOND.toLong()] = SECOND to 2_000L
-        val service = Robolectric.buildService(DownloadService::class.java).create().get()
+        val service = controller().get()
         service.ask(FIRST)
         service.ask(SECOND)
         await("the second one takes the slot") { stage(SECOND) == OfflineDownloads.Stage.Running }
@@ -137,6 +144,99 @@ class DownloadServiceMoveTest {
         assertEquals(OfflineDownloads.Stage.Running, stage(SECOND))
         val _ = gate.complete(Unit)
         await("then it says there is no room") { stage(SECOND) == OfflineDownloads.Stage.Failed }
+    }
+
+    /** One video asked for and held in its move: [atRecord] true once it is in Downloads, else before. */
+    private fun held(atRecord: Boolean): Triple<org.robolectric.android.controller.ServiceController<DownloadService>, File, () -> Int> {
+        val source = cached(FIRST)
+        var turns = 0
+        DownloadService.beforeMove = {
+            turns++
+            if (!atRecord) gate.await()
+        }
+        var recording = false
+        if (atRecord) {
+            DownloadService.beforeRecord = {
+                recording = true
+                gate.await()
+            }
+        }
+        val controller = controller()
+        controller.get().ask(FIRST)
+        await("the move is held") { if (atRecord) recording else turns == 1 }
+        return Triple(controller, source, { turns })
+    }
+
+    private fun moved() = AndroidStorage.profileDownloadsDir(context, null).listFiles().orEmpty().toList()
+
+    /** Long enough for a move that was let go to have done all it was going to. */
+    private fun settle() = repeat(25) {
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        Thread.sleep(20)
+    }
+
+    @Test fun `cancelling the video being copied stops the copy and records nothing`() {
+        val (controller, source, _) = held(atRecord = false)
+        controller.get().send(DownloadService.ACTION_CANCEL, FIRST)
+        settle()
+        val _ = gate.complete(Unit)
+        await("the service ends") { shadowOf(controller.get()).isStoppedBySelf }
+        settle()
+        assertEquals(null, recorded(FIRST))
+        assertTrue(source.isFile)
+        assertEquals(emptyList<File>(), moved())
+    }
+
+    @Test fun `cancelling as the file lands removes it like a finished download`() {
+        val (controller, _, _) = held(atRecord = true)
+        controller.get().send(DownloadService.ACTION_CANCEL, FIRST)
+        val _ = gate.complete(Unit)
+        await("removed") { moved().isEmpty() && recorded(FIRST) == null }
+        settle()
+        assertEquals(null, recorded(FIRST))
+        assertEquals(null, stage(FIRST))
+    }
+
+    @Test fun `a service made anew during a copy does not move the video again`() {
+        val (old, _, turns) = held(atRecord = false)
+        old.destroy()
+        services.remove(old)
+        val next = controller().get()
+        next.send(DownloadService.ACTION_RESUME, FIRST)
+        settle()
+        assertEquals(1, turns())
+        val _ = gate.complete(Unit)
+        await("moved and off the list") { stage(FIRST) == null && recorded(FIRST) != null }
+        settle()
+        assertEquals(1, turns())
+        assertEquals(1, moved().size)
+    }
+
+    @Test fun `a service made anew during a copy can cancel it`() {
+        val (old, source, _) = held(atRecord = false)
+        old.destroy()
+        services.remove(old)
+        controller().get().send(DownloadService.ACTION_CANCEL, FIRST)
+        settle()
+        val _ = gate.complete(Unit)
+        settle()
+        assertEquals(null, recorded(FIRST))
+        assertTrue(source.isFile)
+        assertEquals(emptyList<File>(), moved())
+    }
+
+    @Test fun `a move ending after the rows were replaced leaves the new one's request`() {
+        val (controller, _, _) = held(atRecord = true)
+        val requests = org.robolectric.util.ReflectionHelpers
+            .getField<LinkedHashMap<Int, DownloadRequest>>(controller.get(), "requests")
+        // As a switch or a sign out does: the rows go, and the same file id is asked for afresh.
+        OfflineDownloads.newDatabase()
+        await("the old requests are let go") { requests.isEmpty() }
+        requests[FIRST] = request(FIRST)
+        val _ = gate.complete(Unit)
+        await("the old move ends") { recorded(FIRST) != null }
+        settle()
+        assertEquals(setOf(FIRST), requests.keys)
     }
 
     private companion object {
