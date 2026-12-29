@@ -182,4 +182,9 @@ class GatedCapabilities(
         } else {
             RendererCapabilities.create(C.FORMAT_UNSUPPORTED_TYPE)
         }
+
+    // Java default methods: `by` does not pass them on ([PassingCodecAdapter]).
+    override fun setListener(listener: RendererCapabilities.Listener) = inner.setListener(listener)
+
+    override fun clearListener() = inner.clearListener()
 }

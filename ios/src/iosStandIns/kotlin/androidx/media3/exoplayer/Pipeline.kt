@@ -41,6 +41,15 @@ interface RendererCapabilities {
 
     fun supportsMixedMimeTypeAdaptation(): Int
 
+    /** Who hears that the answers above changed, Media3's; the engine never changes them on iOS. */
+    fun interface Listener {
+        fun onRendererCapabilitiesChanged(renderer: Renderer)
+    }
+
+    fun setListener(listener: Listener) = Unit
+
+    fun clearListener() = Unit
+
     companion object {
         const val ADAPTIVE_SEAMLESS = 2 shl 3
         const val ADAPTIVE_NOT_SEAMLESS = 1 shl 3
