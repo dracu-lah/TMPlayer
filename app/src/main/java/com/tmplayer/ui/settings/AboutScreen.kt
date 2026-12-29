@@ -110,6 +110,8 @@ fun AboutScreen(onBack: () -> Unit) {
     // The sponsor sheet and medal (S3a, a dialog on a television since S4c); null where the shell is not drawn.
     val sponsor = com.tmplayer.ui.sponsor.LocalSponsor.current
     val supportShown = com.tmplayer.ui.about.rememberSupportGroupShown()
+    val playRow = com.tmplayer.data.rememberPlayOffered()
+    val playFocus = remember { FocusRequester() }
     val first = remember { FocusRequester() }
     // The rows that open a dialog, which the remote goes back to when it closes (WP-15).
     val coffeeRow = remember { FocusRequester() }
@@ -191,6 +193,7 @@ fun AboutScreen(onBack: () -> Unit) {
                                 onClick = { reading = true },
                             )
                         }
+                        if (playRow) item(key = "play") { PlayRow(playFocus) { qr = it; linkRows[it.url] = playFocus } }
                     }
                     // Buy Me a Coffee first, then GitHub Sponsors, then the codes and the page that lists
                     // every way to help. A phone has BMC's own yellow button; a television has the same
@@ -279,6 +282,22 @@ fun AboutScreen(onBack: () -> Unit) {
             if (!touch) scope.launch { linkRows[link.url]?.settle() }
         }
     }
+}
+
+/** "TMPlayer is on Google Play": the store's page, or its code where nothing opens it. */
+@Composable
+internal fun PlayRow(focus: FocusRequester, onNoStore: (About.Link) -> Unit) {
+    val s = LocalStrings.current
+    val context = LocalContext.current
+    ActionRow(
+        title = s.playTitle,
+        subtitle = s.playDetail,
+        icon = TmIcons.Download,
+        modifier = Modifier.focusRequester(focus),
+        onClick = {
+            if (!com.tmplayer.data.PlayListing.open(context)) onNoStore(About.Link(s.playTitle, "", com.tmplayer.data.PlayListing.URL))
+        },
+    )
 }
 
 /** The logo, the name and version, and the licence with its lack of warranty. */

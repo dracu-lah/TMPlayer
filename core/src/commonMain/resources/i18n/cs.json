@@ -2445,6 +2445,13 @@
     "whole_folder_detail": "{count, plural, one {# chat. Přidávají se i nové.} few {# chaty. Přidávají se i nové.} many {# chatu. Přidávají se i nové.} other {# chatů. Přidávají se i nové.}}",
     "your_choice": "Váš výběr"
   },
+  "play": {
+    "body": "Je to samostatná aplikace, takže se v ní přihlásíte znovu. Tato verze bude dál dostávat aktualizace.",
+    "detail": "Samostatná aplikace: přihlásíte se znovu. Tato verze dál dostává aktualizace.",
+    "hint": "Chcete-li si přenést seznamy a pozice, zapněte nejdřív „Synchronizovat mezi mými zařízeními“.",
+    "open": "Otevřít Google Play",
+    "title": "TMPlayer je na Google Play"
+  },
   "playbacktest": {
     "add": "Přidat k odeslání protokolů",
     "add_failed": "Výsledek se nepodařilo uložit.",

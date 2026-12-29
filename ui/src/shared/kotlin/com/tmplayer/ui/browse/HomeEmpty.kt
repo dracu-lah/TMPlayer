@@ -490,6 +490,36 @@ fun FastModeCard(settings: com.tmplayer.data.SettingsStore, start: Dp, end: Dp, 
     )
 }
 
+/**
+ * Home's card of the Android GitHub build once TMPlayer's Google Play page is live: Open Google
+ * Play or Not now, shown once. [onSeen] runs when it has stood on screen for [SEEN_AFTER_MS].
+ */
+@Composable
+fun PlayListedCard(onOpen: () -> Unit, onNotNow: () -> Unit, onSeen: () -> Unit, start: Dp, end: Dp, modifier: Modifier = Modifier) {
+    val s = com.tmplayer.ui.i18n.LocalStrings.current
+    var onScreen by remember { mutableStateOf(false) }
+    LaunchedEffect(onScreen) {
+        if (!onScreen) return@LaunchedEffect
+        kotlinx.coroutines.delay(SEEN_AFTER_MS)
+        onSeen()
+    }
+    HomeAskCard(
+        icon = TmIcons.Download,
+        title = s.playTitle,
+        body = s.playBody,
+        hint = s.playHint,
+        yes = s.playOpen,
+        no = s.homeFavouritesNotNow,
+        onYes = onOpen,
+        onNo = onNotNow,
+        start = start,
+        end = end,
+        leaveTo = androidx.compose.ui.focus.FocusDirection.Down,
+        // Composed is not seen: at least half of it has to be inside the window.
+        modifier = modifier.onGloballyPositioned { onScreen = it.boundsInWindow().height >= it.size.height / 2f && it.size.height > 0 },
+    )
+}
+
 /** A notice card on Home with two answers, shared by [KeepPlaceCard], [EffectsCard] and [FastModeCard]. */
 @Composable
 private fun HomeAskCard(

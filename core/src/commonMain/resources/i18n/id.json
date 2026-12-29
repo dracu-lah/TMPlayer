@@ -2445,6 +2445,13 @@
     "whole_folder_detail": "{count, plural, other {# chat. Chat baru juga ditambahkan.}}",
     "your_choice": "Pilihan Anda"
   },
+  "play": {
+    "body": "Ini aplikasi terpisah, jadi Anda masuk lagi di sana. Versi ini tetap mendapat pembaruan.",
+    "detail": "Aplikasi terpisah: Anda masuk lagi. Versi ini tetap mendapat pembaruan.",
+    "hint": "Agar daftar dan posisi ikut pindah, aktifkan “Sinkronkan di semua perangkatku” dulu.",
+    "open": "Buka Google Play",
+    "title": "TMPlayer ada di Google Play"
+  },
   "playbacktest": {
     "add": "Tambahkan ke Kirim log",
     "add_failed": "Hasil tidak bisa disimpan.",

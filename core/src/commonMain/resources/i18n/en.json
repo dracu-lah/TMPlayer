@@ -2445,6 +2445,13 @@
     "whole_folder_detail": "{count, plural, one {# chat. New ones are added too.} other {# chats. New ones are added too.}}",
     "your_choice": "Your choice"
   },
+  "play": {
+    "body": "It is a separate app, so you sign in again there. This version keeps getting its updates.",
+    "detail": "A separate app: you sign in again. This version keeps getting updates.",
+    "hint": "To bring your lists and places along, turn on “Sync across my devices” first.",
+    "open": "Open Google Play",
+    "title": "TMPlayer is on Google Play"
+  },
   "playbacktest": {
     "add": "Add to Send logs",
     "add_failed": "The result could not be kept.",

@@ -2445,6 +2445,13 @@
     "whole_folder_detail": "{count, plural, one {# sohbet. Yeniler de eklenir.} other {# sohbet. Yeniler de eklenir.}}",
     "your_choice": "Seçimin"
   },
+  "play": {
+    "body": "Ayrı bir uygulama olduğu için orada yeniden oturum açarsınız. Bu sürüm güncelleme almayı sürdürür.",
+    "detail": "Ayrı bir uygulama: yeniden oturum açarsınız. Bu sürüm güncelleme almayı sürdürür.",
+    "hint": "Listelerinizi ve kaldığınız yerleri taşımak için önce “Cihazlarım arasında eşitle” seçeneğini açın.",
+    "open": "Google Play’i aç",
+    "title": "TMPlayer Google Play’de"
+  },
   "playbacktest": {
     "add": "Günlükleri gönder'e ekle",
     "add_failed": "Sonuç saklanamadı.",

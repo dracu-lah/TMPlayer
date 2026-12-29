@@ -294,13 +294,16 @@ internal fun HomePane(
     val fastCard = com.tmplayer.ui.theme.FastNotice.due && topNotice == null &&
         !migrationBannerShown(touch, com.tmplayer.BuildConfig.UPDATE_CHECK) &&
         rows.none { it is HomeRow.Recent && it.noneChosen }
+    val hintsOn = layout.isOn(com.tmplayer.data.HomeOrder.HINTS)
+    // "TMPlayer is on Google Play", in Fast mode's place once that card is not there.
+    val playCard = com.tmplayer.data.PlayNotice.due && hintsOn && !fastCard && topNotice == null &&
+        !migrationBannerShown(touch, com.tmplayer.BuildConfig.UPDATE_CHECK)
     if (sponsor != null) {
-        LaunchedEffect(sponsor, homeHasRows, rowsReady, fastCard) {
-            if (homeHasRows && rowsReady && !fastCard) { val _ = sponsor.claimCard(com.tmplayer.data.SponsorPlace.Home) }
+        LaunchedEffect(sponsor, homeHasRows, rowsReady, fastCard, playCard) {
+            if (homeHasRows && rowsReady && !fastCard && !playCard) { val _ = sponsor.claimCard(com.tmplayer.data.SponsorPlace.Home) }
         }
     }
-    val hintsOn = layout.isOn(com.tmplayer.data.HomeOrder.HINTS)
-    val sponsorCard = hintsOn && !fastCard && sponsor != null && sponsor.available && com.tmplayer.data.SponsorPlace.Home in sponsor.cards
+    val sponsorCard = hintsOn && !fastCard && !playCard && sponsor != null && sponsor.available && com.tmplayer.data.SponsorPlace.Home in sponsor.cards
     if (rows.isEmpty()) {
         HomeWithoutRows(
             allOff = allOff,
@@ -907,8 +910,10 @@ internal fun HomePane(
                     }
 
                     // Right below the carousel, or at the top of the rows without one.
-                    if (fastCard && !movedHero) {
-                        item(key = FAST_KEY, contentType = FAST_KEY) { HomeFastModeCard(start, if (touch) rowEnd else end) }
+                    if ((fastCard || playCard) && !movedHero) {
+                        item(key = FAST_KEY, contentType = FAST_KEY) {
+                            if (fastCard) HomeFastModeCard(start, if (touch) rowEnd else end) else HomePlayCard(start, if (touch) rowEnd else end)
+                        }
                     }
 
                     if (touch && topNotice != null) {
@@ -1248,8 +1253,10 @@ internal fun HomePane(
                             )
                         }
                     }
-                    if (fastCard && movedHero) {
-                        item(key = FAST_KEY, contentType = FAST_KEY) { HomeFastModeCard(start, if (touch) rowEnd else end) }
+                    if ((fastCard || playCard) && movedHero) {
+                        item(key = FAST_KEY, contentType = FAST_KEY) {
+                            if (fastCard) HomeFastModeCard(start, if (touch) rowEnd else end) else HomePlayCard(start, if (touch) rowEnd else end)
+                        }
                     }
                     rowsOf(listed.subList(cut, listed.size))
                     // Rows that could not be read, or a Telegram slow enough that rows are still out,
@@ -2376,6 +2383,33 @@ private fun HomeFastModeCard(start: Dp, end: Dp) {
         }
     }
     com.tmplayer.ui.browse.FastModeCard(settings, start, end, Modifier.padding(vertical = 4.dp))
+}
+
+/** [com.tmplayer.ui.browse.PlayListedCard] wired to the app: Open goes to the store, and either answer ends it. */
+@Composable
+private fun HomePlayCard(start: Dp, end: Dp) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val settings = remember { SettingsStore(context.applicationContext) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val seen = {
+        val _ = scope.launch { val _ = com.tmplayer.data.runCatchingCancellable { settings.dismissCard(com.tmplayer.data.CardIds.PLAY_LISTED) } }
+    }
+    fun answered() {
+        seen()
+        com.tmplayer.data.PlayNotice.due = false
+    }
+    com.tmplayer.ui.browse.PlayListedCard(
+        onOpen = {
+            val _ = com.tmplayer.data.PlayListing.open(context)
+            answered()
+        },
+        onNotNow = ::answered,
+        // Seen is enough: it does not come back at the next start, answered or not.
+        onSeen = seen,
+        start = start,
+        end = end,
+        modifier = Modifier.padding(vertical = 4.dp),
+    )
 }
 
 /** The list keys of the lines under Home's last row, [WORK_FOOT_KEY] with them. */

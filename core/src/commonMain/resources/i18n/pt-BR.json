@@ -2445,6 +2445,13 @@
     "whole_folder_detail": "{count, plural, one {# chat. Os novos também são adicionados.} many {# de chats. Os novos também são adicionados.} other {# chats. Os novos também são adicionados.}}",
     "your_choice": "Sua escolha"
   },
+  "play": {
+    "body": "É um app separado, então você entra de novo nele. Esta versão continua recebendo atualizações.",
+    "detail": "Um app separado: você entra de novo. Esta versão continua recebendo atualizações.",
+    "hint": "Para levar suas listas e onde você parou, ative “Sincronizar entre meus dispositivos” antes.",
+    "open": "Abrir o Google Play",
+    "title": "O TMPlayer está no Google Play"
+  },
   "playbacktest": {
     "add": "Adicionar a Enviar logs",
     "add_failed": "Não foi possível guardar o resultado.",
