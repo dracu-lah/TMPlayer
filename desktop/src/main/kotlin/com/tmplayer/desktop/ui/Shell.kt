@@ -218,7 +218,7 @@ fun DesktopShell(
                             profiles = others,
                             listUnread = uncounted,
                             ended = Td.sessionEnded.value,
-                            ownerOpen = switcher != null && switcher.lockOwner?.id == switcher.profiles.value.activeId,
+                            ownerOpen = switcher != null && switcher.ownsAppLock(state.settings.pinAccountNow()),
                         )
                         if (drops) { val _ = runCatchingCancellable { state.settings.clearAppLock() }.logFailure("Shell", "settings.clearAppLock") }
                     }

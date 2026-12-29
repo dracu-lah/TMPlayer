@@ -2985,7 +2985,7 @@ private fun ShellSessionEffects(
                 profiles = others,
                 listUnread = uncounted,
                 ended = com.tmplayer.data.Td.sessionEnded.value,
-                ownerOpen = switcher != null && switcher.lockOwner?.id == switcher.profiles.value.activeId,
+                ownerOpen = switcher != null && switcher.ownsAppLock(settings.pinAccountNow()),
             )
             if (drops) { val _ = runCatchingCancellable { settings.clearAppLock() }.logFailure("MainActivity", "settings.clearAppLock") }
         }

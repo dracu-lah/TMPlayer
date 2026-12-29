@@ -35,4 +35,25 @@ class KidsLockGapsTest {
         assertTrue(AccountRules.signInDropsAppLock(profiles = 1, listUnread = false, ended = false, ownerOpen = false))
         assertFalse(AccountRules.signInDropsAppLock(profiles = 1, listUnread = true, ended = false, ownerOpen = true))
     }
+
+    private fun list(activeId: String) = AccountList(
+        listOf(
+            Profile(id = "main", folder = null, telegramId = 11L),
+            Profile(id = "p2", folder = "p2", telegramId = 22L),
+        ),
+        activeId,
+    )
+
+    @Test
+    fun `the lock goes with the account that set the PIN, not the first login`() {
+        assertFalse(AccountRules.ownsAppLock(list("main"), pinAccount = 22L, fallbackId = "main") { true })
+        assertTrue(AccountRules.ownsAppLock(list("p2"), pinAccount = 22L, fallbackId = "main") { true })
+    }
+
+    @Test
+    fun `without a usable record the first login still lets an adult back in`() {
+        assertTrue(AccountRules.ownsAppLock(list("main"), pinAccount = 0L, fallbackId = "main") { true })
+        assertTrue(AccountRules.ownsAppLock(list("main"), pinAccount = 33L, fallbackId = "main") { true })
+        assertTrue(AccountRules.ownsAppLock(list("main"), pinAccount = 22L, fallbackId = "main") { false })
+    }
 }

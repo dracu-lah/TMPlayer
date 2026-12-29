@@ -208,6 +208,7 @@ private fun copyPickKey(videoKey: String) = stringPreferencesKey("copy_pick_" + 
 // belong to the account: signing out clears them with everything else, which is the only way
 // back from a forgotten PIN.
 private val APP_PIN = stringPreferencesKey("app_pin")
+private val APP_PIN_ACCOUNT = longPreferencesKey("app_pin_account")
 private val PIN_FAILURES = longPreferencesKey("app_pin_failures")
 // The wait left after wrong PINs, and the [PinClock] time it was written at: see [PinAttempts].
 private val PIN_WAIT_LEFT = longPreferencesKey("app_pin_wait_left_ms")
@@ -4257,12 +4258,19 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     /** The wrong guesses so far and any wait they earned, now. */
     suspend fun pinAttemptsNow(now: Long = PinClock.now()): PinAttempts = attemptsOf(prefs.data.first(), now)
 
-    /** Sets (or changes) the PIN, and forgets any wrong guesses made against the old one. */
-    suspend fun setPin(pin: String) {
+    /** The Telegram account that was open when the PIN was set, 0 when that was not recorded. */
+    suspend fun pinAccountNow(): Long = prefs.data.first()[APP_PIN_ACCOUNT] ?: 0L
+
+    /**
+     * Sets (or changes) the PIN, and forgets any wrong guesses made against the old one. [account]
+     * is remembered as the lock's owner ([AccountRules.ownsAppLock]).
+     */
+    suspend fun setPin(pin: String, account: Long = AccountSwitcher.current()?.profiles?.value?.active?.telegramId ?: 0L) {
         // Twenty thousand rounds: off the caller, which is often the UI thread.
         val line = kotlinx.coroutines.withContext(Dispatchers.Default) { PinHash.hash(pin) }
         val updated = prefs.edit {
             it[APP_PIN] = line
+            if (account != 0L) it[APP_PIN_ACCOUNT] = account else it.remove(APP_PIN_ACCOUNT)
             it.remove(PIN_FAILURES)
             it.remove(PIN_WAIT_LEFT)
             it.remove(PIN_WAIT_STAMP)
@@ -4277,6 +4285,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
     suspend fun removePin() {
         val updated = prefs.edit {
             it.remove(APP_PIN)
+            it.remove(APP_PIN_ACCOUNT)
             it.remove(PIN_FAILURES)
             it.remove(PIN_WAIT_LEFT)
             it.remove(PIN_WAIT_STAMP)
@@ -4464,6 +4473,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
         val updated = prefs.edit {
             if (onlyStandIn && it[APP_PIN] != UNREAD_PIN) return@edit
             it.remove(APP_PIN)
+            it.remove(APP_PIN_ACCOUNT)
             it.remove(PIN_FAILURES)
             it.remove(PIN_WAIT_LEFT)
             it.remove(PIN_WAIT_STAMP)
