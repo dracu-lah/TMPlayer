@@ -336,11 +336,13 @@ fun HomeFolderNameDialog(settings: SettingsStore, target: HomeRowTarget, layout:
     val s = LocalStrings.current
     val scope = rememberCoroutineScope()
     val folderName = homeFolders().firstOrNull { HomeOrder.folderKey(it.id) == target.key }?.title.orEmpty()
-    var name by remember(target.key) { mutableStateOf(layout.rowNames[target.key].orEmpty()) }
+    val kept = layout.rowNames[target.key].orEmpty()
+    var name by remember(target.key, kept) { mutableStateOf(kept) }
     val nameField = LocalHomeNameField.current
     val first = remember { FocusRequester() }
     fun keep(typed: String?) {
-        scope.launch { settings.setHomeRowName(target.key, typed) }
+        // An untouched box is not saved: it may be the empty one of settings not read yet.
+        if (typed != kept) scope.launch { settings.setHomeRowName(target.key, typed) }
         onDismiss()
     }
     TmAlertDialog(

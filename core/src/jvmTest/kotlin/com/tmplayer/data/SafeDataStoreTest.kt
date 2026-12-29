@@ -34,16 +34,17 @@ import kotlin.test.assertTrue
 
 /**
  * The settings, watched and bookmark files cut short or written over with rubbish (a full disk,
- * a power cut, an old backup) start again empty instead of throwing at every read, which on
+ * a power cut, an old backup) start again instead of throwing at every read, which on
  * Android was a crash at every launch (HX10).
  */
 class SafeDataStoreTest {
 
     @Test
-    fun aCorruptSettingsFileStartsAgainEmpty() = runBlocking<Unit> {
+    fun aCorruptSettingsFileStartsAgainAndIsUsable() = runBlocking<Unit> {
         val file = Files.createTempDirectory("tm-safe").resolve(SettingsStore.FILE_NAME).toFile()
         file.writeBytes(byteArrayOf(0x0A, 0x7F, -1, -1, -1, -1, 0x12, 0x00, 0x33))
         val store = SettingsStore.openDataStore(file)
+        // Nothing was kept beside it, so no lock either (LockDamagedFileTest).
         assertTrue(store.data.first().asMap().isEmpty())
         // And it is usable afterwards: a write lands and reads back.
         val key = stringPreferencesKey("probe")
@@ -81,7 +82,8 @@ class SafeDataStoreTest {
                 emptyPreferences()
         }
         val store = SafeDataStore(ended)
-        assertTrue(store.data.first().asMap().isEmpty())
+        // Nothing but the mark of settings never read.
+        assertEquals(setOf<Preferences.Key<*>>(SETTINGS_UNREAD), store.data.first().asMap().keys)
         assertEquals("system", SettingsStore(store).language.first().ifBlank { "system" })
     }
 
@@ -138,6 +140,8 @@ class SafeDataStoreTest {
             missing
         }
         assertEquals(0, gone, "times the file was not there")
+        writer.join()
+        assertEquals(REPLACES - 1, store.data.first()[probe])
     }
 
     @Test

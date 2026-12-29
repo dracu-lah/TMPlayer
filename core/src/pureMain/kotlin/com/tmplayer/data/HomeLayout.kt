@@ -61,6 +61,8 @@ data class HomeLayout(
     val rowNames: Map<String, String> = emptyMap(),
     /** The [HomeOrder.OPTIONAL] rows the viewer switched on. */
     val added: Set<String> = emptySet(),
+    /** The settings could not be read, so this is not the viewer's Home: save no order from it. */
+    val unread: Boolean = false,
 ) {
     /** Whether the row, carousel or cards named [key] are switched on. */
     fun isOn(key: String): Boolean = when {

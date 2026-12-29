@@ -1443,6 +1443,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             }
         }
         liveResume.clearFolder(activeWriteFolder())
+        DamagedCopies.forget()
         notifyLaunchFlags(updated)
     }
 
@@ -1467,6 +1468,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             }
         }
         liveResume.clearFolder(activeWriteFolder())
+        DamagedCopies.forget()
         notifyLaunchFlags(updated)
     }
 
@@ -2826,7 +2828,7 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
             hidden = it[FOLDERS_HIDDEN],
             openOn = it[OPEN_ON]?.toInt(),
             rowNames = it[HOME_ROW_NAMES],
-        )
+        ).copy(unread = it[SETTINGS_UNREAD] == true)
     }
 
     /**
@@ -4439,9 +4441,22 @@ class SettingsStore(private val prefs: DataStore<Preferences>) : AllowedChatsSou
      * Forgets the PIN and both locks, chosen chats included. Called when a sign in screen is up:
      * an account signed out from another device (Telegram's Devices list, the way back from a
      * forgotten PIN) never passes through this app's own sign out, which clears them anyway.
+     *
+     * [onlyStandIn]: with other profiles on the device, only a lock that stands in for a damaged or
+     * unread file goes, whose PIN opens nothing. A file that could not be read stays as it is, so
+     * its own locks are back once it can be.
      */
-    suspend fun clearAppLock() {
+    suspend fun clearAppLock(onlyStandIn: Boolean = false) {
+        if (onlyStandIn) {
+            val now = prefs.data.first()
+            if (now[APP_PIN] != UNREAD_PIN) return
+            if (now[SETTINGS_UNREAD] == true) {
+                val store = (prefs as? AccountScopedDataStore)?.delegate ?: prefs
+                (store as? SafeDataStore)?.forgetLocks()
+            }
+        }
         val updated = prefs.edit {
+            if (onlyStandIn && it[APP_PIN] != UNREAD_PIN) return@edit
             it.remove(APP_PIN)
             it.remove(PIN_FAILURES)
             it.remove(PIN_WAIT_LEFT)

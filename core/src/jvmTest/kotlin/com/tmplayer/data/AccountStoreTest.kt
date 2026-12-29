@@ -10,6 +10,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 
 /** The profile list (HX88): adopted in place, added to, removed from, at most 3, and read back whatever is on the disk. */
@@ -335,6 +336,116 @@ class AccountStoreTest {
         file.writeText("cut short")
         AccountStore(file).write(pinned)
         assertNotNull(AccountCodec.decode(File(file.path + ".bak").readText())?.profiles?.single()?.pin)
+    }
+
+    @Test
+    fun `a list that cannot be read keeps a PIN asked for`() {
+        val dir = Files.createTempDirectory("tm-accounts-locked").toFile()
+        val files = pinnedList(dir)
+        files.forEach { it.setReadable(false, false) }
+        if (files.any { it.canRead() }) return
+        val profile = testBook(dir).list.value.profiles.single()
+        assertTrue(ProfilePin.check(profile, "1234", 1L).second is PinCheck.Wrong)
+        files.forEach { it.setReadable(true, false) }
+        val again = testBook(dir).list.value.profiles.single()
+        assertEquals(PinCheck.Right, ProfilePin.check(again, "1234", 1L).second)
+    }
+
+    @Test
+    fun `an unread or damaged list with no byte kept opens`() {
+        for (damage in listOf<(File) -> Unit>({ it.setReadable(false, false) }, { it.writeText("{") })) {
+            val dir = Files.createTempDirectory("tm-accounts-nobyte").toFile()
+            val files = pinnedList(dir)
+            File(files.first().path + ".pins").delete()
+            files.forEach(damage)
+            assertNull(testBook(dir).list.value.profiles.single().pin)
+            files.forEach { it.setReadable(true, false) }
+        }
+    }
+
+    @Test
+    fun `both copies damaged with a PIN stay locked until the session is ended`() {
+        val dir = Files.createTempDirectory("tm-accounts-damaged").toFile()
+        val files = pinnedList(dir)
+        files.forEach { it.writeText("{") }
+        repeat(2) {
+            val profile = testBook(dir).list.value.profiles.single()
+            assertTrue(ProfilePin.check(profile, "1234", 1L).second is PinCheck.Wrong)
+            assertEquals("{", files.first().readText())
+        }
+        // A sign in step with no session ended: opens for this run, the files as they were.
+        val book = testBook(dir)
+        book.releaseStandIn(ended = false)
+        assertNull(book.list.value.profiles.single().pin)
+        assertEquals("{", files.first().readText())
+        // Ended from Telegram: set aside, and a new list.
+        book.releaseStandIn(ended = true)
+        assertEquals("{", File(files.first().path + ".damaged").readText())
+        val again = testBook(dir)
+        assertNull(again.list.value.profiles.single().pin)
+        assertFalse(again.listUnread)
+    }
+
+    @Test
+    fun `an ended session over an unread list opens it and keeps every profile and PIN`() {
+        val dir = Files.createTempDirectory("tm-accounts-ended").toFile()
+        val files = pinnedList(dir)
+        testBook(dir).run {
+            update { l -> l.copy(profiles = l.profiles + Profile(id = "p2", folder = "p2")) }
+            settle()
+        }
+        val before = testBook(dir).list.value
+        fun unread() = AccountBook(AccountStore(files.first()) { throw IOException("disk") }, pause = {})
+        val book = unread()
+        assertTrue(ProfilePin.check(book.list.value.profiles.single(), "1234", 1L).second is PinCheck.Wrong)
+        book.releaseStandIn(ended = true)
+        assertNull(book.list.value.profiles.single().pin)
+        // Still unread on the next run: open, and nothing moved or written over.
+        assertNull(unread().list.value.profiles.single().pin)
+        assertTrue(files.none { File(it.path + ".damaged").exists() })
+        assertEquals(before, testBook(dir).list.value)
+        assertEquals(PinCheck.Right, ProfilePin.check(before.profiles.first(), "1234", 1L).second)
+    }
+
+    @Test
+    fun `a read that works when tried again gives the list`() {
+        val dir = Files.createTempDirectory("tm-accounts-retry").toFile()
+        val files = pinnedList(dir)
+        files.forEach { it.setReadable(false, false) }
+        if (files.any { it.canRead() }) return
+        val book = AccountBook(AccountStore(files.first()), pause = { files.forEach { it.setReadable(true, false) } })
+        assertFalse(book.listUnread)
+        assertEquals(PinCheck.Right, ProfilePin.check(book.list.value.profiles.single(), "1234", 1L).second)
+    }
+
+    @Test
+    fun `a list with no PIN that cannot be read opens as before`() {
+        val dir = Files.createTempDirectory("tm-accounts-open").toFile()
+        val files = pinnedList(dir)
+        testBook(dir).run { update { l -> l.replace(l.profiles.single().copy(pin = null)) }; settle() }
+        files.forEach { it.setReadable(false, false) }
+        if (files.any { it.canRead() }) return
+        assertNull(testBook(dir).list.value.profiles.single().pin)
+        files.forEach { it.setReadable(true, false) }
+    }
+
+    @Test
+    fun `no list and an empty list open with no PIN`() {
+        val fresh = Files.createTempDirectory("tm-accounts-fresh").toFile()
+        assertNull(testBook(fresh).list.value.profiles.single().pin)
+        val empty = Files.createTempDirectory("tm-accounts-empty").toFile()
+        empty.resolve(Accounts.FILE_NAME).writeText("")
+        assertNull(testBook(empty).list.value.profiles.single().pin)
+    }
+
+    /** A list and its copy with a PIN, as a run left them. */
+    private fun pinnedList(dir: File): List<File> {
+        testBook(dir).run {
+            update { l -> l.replace(ProfilePin.set(l.profiles.single(), "1234")!!) }
+            settle()
+        }
+        val file = dir.resolve(Accounts.FILE_NAME)
+        return listOf(file, File(file.path + ".bak"))
     }
 
     @Test

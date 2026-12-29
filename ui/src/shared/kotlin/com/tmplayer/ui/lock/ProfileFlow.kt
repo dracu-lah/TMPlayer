@@ -65,6 +65,7 @@ import com.tmplayer.data.SwitchState
 import com.tmplayer.data.TileStatus
 import com.tmplayer.data.Accounts
 import com.tmplayer.data.SessionTwoStepCheck
+import com.tmplayer.data.Td
 import com.tmplayer.data.TwoStepAnswer
 import com.tmplayer.data.TwoStepCheck
 import com.tmplayer.data.TwoStepState
@@ -137,6 +138,9 @@ interface ProfilePlatform {
 
     /** The app lock's PIN, for that check; null when there is none to ask. */
     fun appLockChecker(): PinChecker? = null
+
+    /** [com.tmplayer.data.SettingsStore.clearAppLock] for a stand in lock only. */
+    suspend fun clearStandInAppLock() {}
 
     /** Asks Telegram about the two-step password, for the reset of a forgotten profile PIN. */
     val twoStep: TwoStepCheck get() = SessionTwoStepCheck()
@@ -482,6 +486,9 @@ class ProfileFlow(
         passedAt = null
     }
 
+    /** A pad's "Forgot the PIN?"; null for a stand in PIN, so the pad says the way back itself. */
+    fun forgot(id: String): (() -> Unit)? = if (switcher.standsIn(id)) null else ({ forgotPin(id) })
+
     /**
      * "Forgot the PIN?": what the PIN was asked for is given up, and the reset runs on the profile's
      * own session, so another profile is switched to first and stays locked.
@@ -613,6 +620,19 @@ class ProfileFlow(
     val appLockPin: Boolean get() = !appLockKnown || appLockSettings?.pinSet == true
 
     fun appLockChecker(): PinChecker? = platform.appLockChecker()
+
+    /**
+     * A sign in step, maybe under a PIN pad: a lock standing in for an unread file is given up, as
+     * [com.tmplayer.data.AccountBook.releaseStandIn] says, the app's only for an [ended] session.
+     */
+    fun atSignInStep(ended: Boolean) {
+        switcher.releaseStandIn(ended)
+        if (!ended) return
+        scope.launch {
+            runCatchingCancellable { platform.clearStandInAppLock() }
+                .onFailure { Logger.w(TAG, "the stand in app lock could not be cleared", it) }
+        }
+    }
 
     /**
      * The open profile has a PIN that was not given in this process ([ProfileUnlock]): nothing of
@@ -1376,6 +1396,9 @@ fun ProfilesGate(
     }
     LaunchedEffect(flow) { flow.listen() }
     val list by flow.switcher.profiles.collectAsState()
+    // Here, not in the shell: a PIN pad keeps the shell and its own effects from being drawn.
+    val ended by Td.sessionEnded.collectAsState()
+    LaunchedEffect(flow, signInStep, ended, list.activeId) { if (signInStep) flow.atSignInStep(ended) }
     val appUnlocked by AppLockSession.unlocked.collectAsState()
     // Read here only to draw: the locking itself happens in ProfileUnlock, with no screen needed,
     // and the app lock's state is the flow's, read from the store on the app's scope.
@@ -1425,7 +1448,7 @@ fun ProfilesGate(
                             title = L.profilesPinFor(name = flow.nameOf(id)),
                             onDone = { flow.unlockOpen(id) },
                             onCancel = if (several) ({ flow.ask() }) else null,
-                            onForgot = { flow.forgotPin(id) },
+                            onForgot = flow.forgot(id),
                         )
                     }
                 }
@@ -1765,7 +1788,7 @@ fun ProfileFlowScreen(flow: ProfileFlow, list: AccountList, signInStep: Boolean)
                 title = L.profilesPinFor(name = name),
                 onDone = { flow.pinAccepted(stage.id, stage.why) },
                 onCancel = { flow.cancelPin(stage.id, stage.why) },
-                onForgot = { flow.forgotPin(stage.id) },
+                onForgot = flow.forgot(stage.id),
             )
         }
         is ProfileFlow.Stage.ChoosePin -> NewPinPad(flow, stage.id)
