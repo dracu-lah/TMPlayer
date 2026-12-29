@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
@@ -108,8 +107,8 @@ internal fun togglesOn(action: DetailAction): Boolean? = when (action) {
  * Trailer, Watch later, Watched and More, all one [height] and one gap apart.
  *
  * [spread] is the upright phone and tablet. A phone's (narrower than [PHONE_ROW_BELOW]) is two
- * rows: Play and Download side by side with their words, or one under the other where the words do
- * not fit, then the round buttons centred; with no Download, Play takes the width. A tablet's is one
+ * rows: Play, as wide as what Download's round button leaves it, then the other round buttons
+ * centred; with no Download, Play takes the width. A tablet's is one
  * row where Play takes what is left beside round buttons. Elsewhere (a phone on its side, a wide
  * window, the desktop) Play is as wide as its words, and the buttons wear their word as well where
  * all of them fit.
@@ -139,10 +138,6 @@ internal fun OneActionRow(
     downloadModifier: Modifier = Modifier,
     /** Cancel, beside a held download's Resume. */
     cancel: DetailRow? = null,
-    /** The word on a phone's Download where it is not the video's own ("Download season"). */
-    downloadName: String? = null,
-    /** Every word that Download can come to wear, so the rows do not move as its state changes. */
-    downloadNames: List<String>? = null,
     play: @Composable (Modifier, String) -> Unit,
 ) {
     val s = LocalStrings.current
@@ -190,8 +185,6 @@ internal fun OneActionRow(
                         on = row.on,
                         caption = word,
                         toggles = togglesOn(row.action),
-                        // Only the phone's: the wider rows keep theirs as it was.
-                        alongPill = spread,
                     )
                 }
             }
@@ -219,28 +212,20 @@ internal fun OneActionRow(
             if (!roundsFit()) later = null
             val gone = dropped()
             SideEffect { onDropped(gone) }
-            val half = (maxWidth - PORTRAIT_GAP) / 2
-            val names = downloadNames
-                ?: listOf(s.detailRoundDownload, s.detailRoundSave, s.detailRoundDownloaded, s.commonCancel, s.commonResume)
-            val beside = download != null && fullNeeds <= half &&
-                names.all { textWidth(it) + WORD_PILL_CHROME <= half }
-            val word = download?.let { row ->
-                if ((row.progress ?: 0f) > 0f) wordOf(row, s) else downloadName ?: wordOf(row, s)
+            val room = maxWidth - if (download != null) height + PORTRAIT_GAP else 0.dp
+            val words = when {
+                fullNeeds <= room -> playLabel
+                shortNeeds <= room -> playShort
+                else -> ""
             }
-            val words = if (fullNeeds <= maxWidth) playLabel else playShort
             Column(
                 modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(PORTRAIT_GAP),
             ) {
-                if (beside && download != null) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(PORTRAIT_GAP)) {
-                        play(Modifier.weight(1f).height(height), words)
-                        action(download, Modifier.weight(1f).height(height), height, word)
-                    }
-                } else {
-                    play(Modifier.fillMaxWidth(), words)
-                    if (download != null) action(download, Modifier.fillMaxWidth().heightIn(min = height), height, word)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(PORTRAIT_GAP)) {
+                    play(Modifier.weight(1f).height(height), words)
+                    if (download != null) action(download, Modifier.size(height), height, null)
                 }
                 if (rounds().isNotEmpty() || more()) {
                     Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {

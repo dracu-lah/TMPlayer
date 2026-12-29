@@ -1,8 +1,5 @@
 package com.tmplayer.ui.browse
 
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathMeasure
 import com.tmplayer.ui.components.tvPressScale
 import com.tmplayer.ui.theme.collectIsFocusVisibleAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -432,11 +429,10 @@ internal fun CapFontScale(max: Float, content: @Composable () -> Unit) {
 /**
  * A ring over the round button's own outline while a download runs: the share done drawn in the
  * accent from the top, sweeping on smoothly between the updates rather than jumping, and fading in
- * as the Download button turns into the Cancel one. Nothing when [progress] is null. [alongPill]
- * draws it along a wide button's stadium outline rather than as an ellipse over it.
+ * as the Download button turns into the Cancel one. Nothing when [progress] is null.
  */
 @Composable
-internal fun Modifier.downloadRing(progress: Float?, alongPill: Boolean = false): Modifier {
+internal fun Modifier.downloadRing(progress: Float?): Modifier {
     val shown by animateFloatAsState(if (progress != null) 1f else 0f, Motion.standard(Motion.Normal), label = "ringShown")
     val sweep by animateFloatAsState((progress ?: 0f).coerceIn(0f, 1f), Motion.standard(Motion.Slow), label = "ringSweep")
     val accent = Tone.accent
@@ -449,28 +445,6 @@ internal fun Modifier.downloadRing(progress: Float?, alongPill: Boolean = false)
         val arcSize = androidx.compose.ui.geometry.Size(size.width - width, size.height - width)
         val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
         val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-        if (alongPill && size.width > size.height) {
-            // From the top middle, clockwise, as the round one goes.
-            val bottom = size.height - inset
-            val right = size.width - inset
-            val cap = bottom - inset
-            val outline = Path().apply {
-                moveTo(size.width / 2, inset)
-                lineTo(right - cap / 2, inset)
-                arcTo(Rect(right - cap, inset, right, bottom), -90f, 180f, false)
-                lineTo(inset + cap / 2, bottom)
-                arcTo(Rect(inset, inset, inset + cap, bottom), 90f, 180f, false)
-                close()
-            }
-            drawPath(outline, track, alpha = shown, style = stroke)
-            if (sweep > 0f) {
-                val measure = PathMeasure().apply { setPath(outline, false) }
-                val done = Path()
-                measure.getSegment(0f, measure.length * sweep, done, true)
-                drawPath(done, accent, alpha = shown, style = stroke)
-            }
-            return@drawWithContent
-        }
         drawArc(track, 0f, 360f, useCenter = false, topLeft = topLeft, size = arcSize, style = stroke, alpha = shown)
         if (sweep > 0f) drawArc(accent, -90f, 360f * sweep, useCenter = false, topLeft = topLeft, size = arcSize, style = stroke, alpha = shown)
     }
@@ -821,8 +795,6 @@ internal fun SecondaryRoundIconButton(
      * a room read as the remote standing on it.
      */
     calmOn: Boolean = false,
-    /** A wide button whose download ring follows its outline ([downloadRing]). */
-    alongPill: Boolean = false,
 ) {
     val tick = rememberToggleTick()
     val interactions = remember { MutableInteractionSource() }
@@ -871,7 +843,7 @@ internal fun SecondaryRoundIconButton(
         modifier
             .then(if (caption == null) Modifier.size(HERO_COMPACT_HEIGHT) else Modifier.heightIn(min = HERO_COMPACT_HEIGHT))
             .pressScale(interactions)
-            .downloadRing(progress, alongPill)
+            .downloadRing(progress)
             .clip(shape)
             .fadingFill(fill, shape)
             .focusRingOnSameFill(focused, shape, rest)

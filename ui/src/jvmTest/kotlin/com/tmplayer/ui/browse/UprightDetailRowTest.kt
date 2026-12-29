@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -43,7 +44,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 
-/** The upright phone's rows: Play and Download, then Watch later, Watched and More under them (PD-1, B8-2). */
+/** The upright phone's rows: Play and Download's icon, then Watch later, Watched and More under them (PD-1, B8-2). */
 class UprightDetailRowTest {
 
     @get:Rule
@@ -137,25 +138,20 @@ class UprightDetailRowTest {
         val download = download()
         val left = 16f
         val right = case.width - 16f
-        var bottom = play.bottom
         if (download == null) {
             assertEquals("$what Play takes the width", left, play.left, 1f)
             assertEquals("$what Play takes the width", right, play.right, 1f)
-        } else if (kotlin.math.abs(download.top - play.top) <= 1f) {
+        } else {
             val (first, second) = if (case.rtl) download to play else play to download
             assertEquals("$what left margin", left, first.left, 1f)
             assertEquals("$what right margin", right, second.right, 1f)
             assertEquals("$what gap", 8f, second.left - first.right, 1f)
-            assertEquals("$what equal halves", play.width, download.width, 1f)
+            assertEquals("$what one row", play.top, download.top, 1f)
+            assertEquals("$what round", 48f, download.width, 1f)
+            assertEquals("$what round", 48f, download.height, 1f)
             assertEquals("$what equal height", play.height, download.height, 1f)
-        } else {
-            listOf(play, download).forEach {
-                assertEquals("$what full width", left, it.left, 1f)
-                assertEquals("$what full width", right, it.right, 1f)
-            }
-            assertEquals("$what Download under Play", 8f, download.top - play.bottom, 1f)
-            bottom = download.bottom
         }
+        val bottom = play.bottom
         val rounds = roundKeys.mapNotNull { k -> bounds(tag(k))?.let { k to it } }
         val order = rounds.sortedBy { if (case.rtl) -it.second.left else it.second.left }.map { it.first }
         assertEquals("$what order", rounds.map { it.first }, order)
@@ -181,10 +177,12 @@ class UprightDetailRowTest {
     }
 
     @Test
-    fun `Play and Download side by side first, the rest under them, mirrored in RTL`() {
+    fun `Play and Download's icon first, the rest under them, mirrored in RTL`() {
         show()
         assertEquals(roundKeys, check())
-        assertEquals(bounds(PLAY_PILL_TAG)!!.top, download()!!.top, 1f)
+        assertTrue(bounds(PLAY_PILL_TAG)!!.width > download()!!.width)
+        compose.onNodeWithContentDescription(L.gridDownload, substring = true).assertIsDisplayed()
+        compose.onNodeWithText(L.detailRoundDownload).assertDoesNotExist()
         case = Case(393, 1f, rtl = true)
         assertEquals(roundKeys, check())
         case = Case(360, 1f, resumed = false)
@@ -210,11 +208,11 @@ class UprightDetailRowTest {
     }
 
     @Test
-    fun `a very narrow page stacks, and drops Watched, then Watch later, into More`() {
+    fun `a very narrow page keeps Download beside Play, and drops Watched, then Watch later, into More`() {
         case = Case(120, 1.3f)
         show()
         compose.waitForIdle()
-        assertTrue(download()!!.top > bounds(PLAY_PILL_TAG)!!.top)
+        assertEquals(bounds(PLAY_PILL_TAG)!!.top, download()!!.top, 1f)
         assertEquals(null, bounds(tag(DetailAction.MarkWatched)))
         compose.onNodeWithTag(tag("more-overflow")).performClick()
         compose.waitForIdle()
