@@ -37,6 +37,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.tmplayer.desktop.os.WindowChromeMode
 import com.tmplayer.ui.components.scrimDismiss
 import com.tmplayer.ui.components.LocalBottomChrome
 import com.tmplayer.ui.theme.rememberMotion
@@ -72,9 +73,9 @@ internal fun modalSize(windowWidth: Dp, windowHeight: Dp): ModalSize =
  * Settings and Downloads (the destinations [Destination.isModal] names) as a centred panel over a
  * scrim, with the page they were opened from still drawn under it. The routing is unchanged: the
  * panel is open exactly while [ShellState.destination] is one of them. Esc, Back, a click on the
- * scrim and the page's own Back close it ([ShellState.closeModal], through Shell's back handler),
- * Tab stays inside it, and focus goes back to the page on the way out. A video playing draws over
- * it and takes the keys; the panel (and what was picked in it) waits underneath.
+ * scrim, the panel's X and the page's own Back close it ([ShellState.closeModal], through Shell's
+ * back handler), Tab stays inside it, and focus goes back to the page on the way out. A video
+ * playing draws over it and takes the keys; the panel (and what was picked in it) waits underneath.
  *
  * Not used in the big-screen mode, where the TV's bar must stay reachable ([ShellState.modalOpen]).
  */
@@ -134,7 +135,7 @@ fun ModalPageHost(state: ShellState, content: @Composable () -> Unit) {
                 // The pages clear the floating bar by this; the panel has no bar under it.
                 // The window's buttons would minimize, maximize or quit the app from inside a panel: it gets a close of its own.
                 val outer = LocalWindowChrome.current
-                // A panel that fills the window carries its own close in its header, so the window's three buttons (drawn on
+                // A panel that fills the window carries its own close, so the window's three buttons (drawn on
                 // their own where the page under has no header) would stand beside it as a second, overlapping set. A
                 // centred card leaves the window's corner free, so they stay there.
                 if (size.full && outer != null) {
@@ -143,10 +144,17 @@ fun ModalPageHost(state: ShellState, content: @Composable () -> Unit) {
                         onDispose { outer.headers-- }
                     }
                 }
+                // With the system's own title bar too: a panel that fills the window covers the bar, and this X is the way out.
                 val panelChrome = remember(outer, state) {
-                    outer?.let { WindowChrome(it.mode, null, null, {}, { state.closeModal() }, { false }, closeOnly = true) }
+                    WindowChrome(outer?.mode ?: WindowChromeMode.System, null, null, {}, { state.closeModal() }, { false }, closeOnly = true)
                 }
-                CompositionLocalProvider(LocalBottomChrome provides 0.dp, LocalWindowChrome provides panelChrome) { content() }
+                CompositionLocalProvider(LocalBottomChrome provides 0.dp, LocalWindowChrome provides panelChrome) {
+                    Box {
+                        content()
+                        // Once the page's header has scrolled away, or on a page without one, the X stands on its own.
+                        WindowControlsFallback(Modifier.align(Alignment.TopEnd))
+                    }
+                }
             }
             LaunchedEffect(Unit) {
                 androidx.compose.runtime.withFrameNanos { }

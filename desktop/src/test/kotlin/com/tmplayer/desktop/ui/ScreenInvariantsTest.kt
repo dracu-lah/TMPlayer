@@ -87,7 +87,14 @@ class ScreenInvariantsTest {
     private fun SemanticsNode.words(): String = config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
 
     /** Draws [screen] in a window of [w] by [h] dp at [fontScale] and hands the whole semantic tree to [check]. */
-    private fun inWindow(screen: AuditScreen, w: Int, h: Int, fontScale: Float, check: ComposeUiTest.(SemanticsNode, Rect) -> Unit) = runComposeUiTest {
+    private fun inWindow(
+        screen: AuditScreen,
+        w: Int,
+        h: Int,
+        fontScale: Float,
+        ownButtons: Boolean = true,
+        check: ComposeUiTest.(SemanticsNode, Rect) -> Unit,
+    ) = runComposeUiTest {
         fx.shell.go(screen.dest)
         screen.before()
         try {
@@ -95,7 +102,7 @@ class ScreenInvariantsTest {
             setContent {
                 CompositionLocalProvider(
                     LocalDensity provides Density(1f, fontScale),
-                    LocalWindowChrome provides fx.chrome(),
+                    LocalWindowChrome provides if (ownButtons) fx.chrome() else null,
                     com.tmplayer.ui.components.LocalWindowControlsInset provides com.tmplayer.ui.components.windowControlsInset(3),
                 ) {
                     TmMaterialTheme(dark = true) {
@@ -159,6 +166,19 @@ class ScreenInvariantsTest {
             }
         }
         assertTrue(problems.distinct().joinToString("\n"), problems.isEmpty())
+    }
+
+    /** Under the system's title bar the panel's X is the only way out on screen, so no panel screen may lack it. */
+    @Test
+    fun `every panel screen has its close button under the system's title bar`() {
+        val without = fx.settingScreens().filter { screen ->
+            var found = false
+            inWindow(screen, 800, 600, 1.3f, ownButtons = false) { root, _ ->
+                if (root.walk().any { L.windowClose in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }) found = true
+            }
+            !found
+        }
+        assertTrue(without.joinToString { it.name }, without.isEmpty())
     }
 
     /** What the one sweep found, a line per problem, for each of the three invariants. */
