@@ -288,6 +288,20 @@ private fun SeriesPage(
     val touch = isTouch()
     // On a touch screen the show's page rises from the bottom on the tap frame and drags down to close.
     val motion = com.tmplayer.ui.components.rememberPageMotion(onDismiss)
+    // Multi select from an episode's menu: on a phone or a tablet, where a chat's grid has it too.
+    val picks = remember(series.key) { VideoPicks() }
+    var listed by remember(series.key) { mutableStateOf<List<MediaItem>>(emptyList()) }
+    fun picked(item: MediaItem) = Picked(item, chatTitle.orEmpty())
+    val selection = if (!touch) {
+        null
+    } else {
+        EpisodeSelection(
+            active = picks.on,
+            ticked = { it.id in picks.picked },
+            toggle = { picks.toggle(it.id, picked(it)) },
+            onListed = { listed = it },
+        )
+    }
     Dialog(
         onDismissRequest = motion.close,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -298,6 +312,7 @@ private fun SeriesPage(
         motion.Frame {
         Box(Modifier.fillMaxSize().background(Tone.background)) {
             SeriesPanel(
+                selection = selection,
                 complete = complete,
                 wholeRead = wholeRead,
                 onCheckAgain = onCheckAgain,
@@ -320,7 +335,8 @@ private fun SeriesPage(
                 keepNext = keepNext,
                 versions = versions,
                 contentPadding = if (touch) {
-                    PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)
+                    // Room for the selection bar, so the last episode can be ticked.
+                    PaddingValues(start = 16.dp, end = 16.dp, bottom = if (picks.on) 104.dp else 24.dp)
                 } else {
                     PaddingValues(start = Tv.SafeH, end = Tv.SafeH, bottom = Tv.SafeV)
                 },
@@ -328,9 +344,20 @@ private fun SeriesPage(
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
                 // A remote has Back on it; a finger needs something to press.
-                onBack = motion.close.takeIf { touch },
+                // While episodes are ticked, back leaves the selection first.
+                onBack = (if (picks.on) ({ picks.clear() }) else motion.close).takeIf { touch },
                 barInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top),
             )
+            if (picks.on) {
+                Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter)) {
+                    VideoPickBar(
+                        picks = picks,
+                        all = listed.associate { it.id to picked(it) },
+                        onMore = onLongClick?.let { more -> { only: Picked -> more(only.item) } },
+                        onMessage = { com.tmplayer.ui.components.showMessage(cancelContext, it) },
+                    )
+                }
+            }
             // Over the page, which is a window of its own above the app's.
             TopMessageHost()
         }

@@ -1358,7 +1358,8 @@ fun MediaGridScreen(
                         onSetWatched = { onSetWatched(item, it) },
                         onPlay = { playListed(item) },
                         // Only a tile of this grid can be ticked: not an episode of a show's page.
-                        onSelectVideos = if (selecting || !listed) null else ({ startSelecting(item) }),
+                        // Nor from over a show's page, which ticks for itself: the grid behind would tick unseen.
+                        onSelectVideos = if (selecting || !listed || openSeries.series != null) null else ({ startSelecting(item) }),
                         onDownload = { downloadThese(listOf(item)) },
                         onRemoved = viewModel::refreshLocalAvailability,
                         onDismiss = { heldMenuOf = null },

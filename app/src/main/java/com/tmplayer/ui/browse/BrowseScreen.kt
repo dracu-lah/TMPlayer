@@ -62,6 +62,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -113,6 +114,7 @@ import androidx.compose.material3.Text as M3Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -726,6 +728,7 @@ internal fun BrowseScreen(
                         // Home's thumbnails are kept on the disk for the next cold start (HomeThumbs, SP1).
                         androidx.compose.runtime.CompositionLocalProvider(
                             LocalSeriesHold provides { show -> menus.heldShow = show to titles[show.cover.chatId].orEmpty() },
+                            LocalHomePicking provides menus.homePicking.takeIf { touch },
                             com.tmplayer.ui.components.LocalKeepThumbnails provides true,
                         ) {
                         Box(Modifier.fillMaxSize()) {
@@ -821,6 +824,17 @@ internal fun BrowseScreen(
                                 onRefresh = onRefreshHome,
                                 topNotice = homeNotice,
                             )
+                            if (touch) {
+                                // Another tab over Home: its ticks go, and its Back with them.
+                                if (!LocalPaneShown.current) SideEffect { menus.homePicking.picks.clear() }
+                                Box(Modifier.align(Alignment.BottomCenter).padding(bottom = insets.bottom).consumeWindowInsets(PaddingValues(bottom = insets.bottom))) {
+                                    HomePickBar(
+                                        menus.homePicking, shownRows, homeArt, { titles[it].orEmpty() },
+                                        onMore = { menus.held = it.item to it.chatTitle },
+                                        onMessage = onMessage,
+                                    )
+                                }
+                            }
                             }
                             }
                             }
@@ -1549,6 +1563,7 @@ private class BrowseMenus {
     var mediaMenu by mutableStateOf<ResumeRecord?>(null)
     var watchedMenu by mutableStateOf<WatchedRecord?>(null)
     var laterMenu by mutableStateOf<WatchLaterRecord?>(null)
+    val homePicking = HomePicking()
 
     /** A show opened from Watch later, with its chat's name (HX20). */
     var laterShow by mutableStateOf<Pair<com.tmplayer.data.Series, String>?>(null)
@@ -1606,7 +1621,11 @@ private fun BrowseDetailPanels(panels: BrowsePanels, menus: BrowseMenus) {
             onSetWatched = { panels.onSetMediaWatched(item, title, it) },
             onDownload = { panels.download(item, title) },
             onOpenChat = panels.chatOpener(item.chatId),
-            onDismiss = { menus.held = null },
+            onSelectVideos = menus.homePicking.selectOf(item),
+            onDismiss = {
+                menus.held = null
+                menus.homePicking.offered = null
+            },
             asMenu = true,
             onOpenDetails = { panels.details.open(item to title) },
         )
@@ -2467,39 +2486,6 @@ private fun <T : Any> ContinueSection(
             val _ = runCatching { refocus.requestFocus() }
         }
         held = null
-    }
-}
-
-/**
- * A History card in select mode: a round tick at its corner, filled when [ticked], and an accent
- * edge, so what is ticked reads across a room whatever the remote stands on. [ticked] null is a
- * card outside select mode, drawn as it is.
- */
-@Composable
-internal fun TickedCard(ticked: Boolean?, row: Boolean, content: @Composable () -> Unit) {
-    if (ticked == null) {
-        content()
-        return
-    }
-    val s = LocalStrings.current
-    val shape = RoundedCornerShape(if (row) 12.dp else 16.dp)
-    Box(if (ticked) Modifier.border(2.dp, Tone.accent, shape) else Modifier) {
-        content()
-        val ring = if (isTouch()) 26.dp else 34.dp
-        Box(
-            Modifier
-                .align(if (row) Alignment.CenterEnd else Alignment.TopEnd)
-                .padding(10.dp)
-                .size(ring)
-                .clip(CircleShape)
-                .background(if (ticked) Tone.accent else Color.Black.copy(alpha = 0.55f))
-                .border(2.dp, Color.White, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (ticked) {
-                Icon(TmIcons.Check, contentDescription = s.browseBadgeSelected, tint = Tone.onAccent, modifier = Modifier.size(ring * 0.6f))
-            }
-        }
     }
 }
 

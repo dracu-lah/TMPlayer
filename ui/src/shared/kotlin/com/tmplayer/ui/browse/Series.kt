@@ -630,6 +630,8 @@ fun EpisodeRow(
     onVersions: (() -> Unit)? = null,
     /** Put on the versions chip, so the focus goes back to it when its picker closes. */
     versionsFocus: FocusRequester? = null,
+    /** Ticked or not while episodes are being selected; null otherwise. */
+    selected: Boolean? = null,
 ) {
     val shape = RoundedCornerShape(Corner.Medium)
     val flatRow = modifier
@@ -652,6 +654,7 @@ fun EpisodeRow(
         onVersions = onVersions,
         versionsName = name,
         versionsFocus = versionsFocus,
+        selected = selected,
     )
 }
 
@@ -783,6 +786,7 @@ private fun EpisodeLine(
     versionsFocus: FocusRequester? = null,
     /** The focus and its tracking, hung on the focusable line (the card's look is [modifier]). */
     lineModifier: Modifier = Modifier,
+    selected: Boolean? = null,
 ) {
     val s = LocalStrings.current
     val tv = !isTouch()
@@ -955,7 +959,9 @@ private fun EpisodeLine(
             }
         }
     }
-    if (hasTrailing) {
+    if (selected != null) {
+        Box(modifier) { TickedCard(selected, row = true) { line(lineModifier) } }
+    } else if (hasTrailing) {
         Row(modifier, verticalAlignment = Alignment.CenterVertically) {
             line(lineModifier.weight(1f))
             if (chipShown && onVersions != null) {
@@ -1226,6 +1232,8 @@ fun SeriesPanel(
      * it has, the page lists what is held and calls nothing missing: the rest may be a page away.
      */
     complete: Boolean = true,
+    /** Multi select of episodes, from their menu; null where the platform has none. */
+    selection: EpisodeSelection? = null,
     /** How that search stands, for the line that says so; null shows it as still looking. */
     wholeRead: WholeSeries.Whole? = null,
     /** Searches the chat again after it failed. */
@@ -1386,6 +1394,26 @@ fun SeriesPanel(
         mutableIntStateOf(ranges.indexOfFirst { range -> next != null && range.any { it is EpisodeGuide.Row.Have && it.episode.sameAs(next) } }.coerceAtLeast(0))
     }
     val listed = ranges.getOrNull(rangeAt) ?: rows
+    // The copy an episode's line plays: the show's chosen quality, when the viewer picked one here,
+    // outranks what was remembered per episode; else the version remembered for this episode, else
+    // the show's own choice.
+    fun playedCopy(episode: SeriesEpisode): MediaItem {
+        val shownCopy = if (next != null && episode.sameAs(next)) next.item else watch.pick(episode, progress)
+        return if (pickedHeight != null || versions == null) copyOf(episode, shownCopy) else EpisodeVersions.resolve(episode, versions.picks, shownCopy)
+    }
+    selection?.let { picking ->
+        SideEffect {
+            picking.onListed(
+                listed.mapNotNull { row ->
+                    when (row) {
+                        is EpisodeGuide.Row.Have -> playedCopy(row.episode)
+                        is EpisodeGuide.Row.Pack -> row.pack.item
+                        is EpisodeGuide.Row.Gap -> null
+                    }
+                },
+            )
+        }
+    }
     val list = rememberLazyListState()
     // Another season or range picked while the episodes fill the screen: back up to the picker,
     // with the new list under it. Opening is its own case, below. Saved, so a page brought back
@@ -1691,14 +1719,7 @@ fun SeriesPanel(
         // One episode's card, in the list or in a row of the grid below.
         val episodeCard: @Composable (SeriesEpisode, Modifier) -> Unit = { episode, cardModifier ->
             androidx.compose.runtime.key(episode.item.id) {
-                    val shownCopy = if (next != null && episode.sameAs(next)) next.item else watch.pick(episode, progress)
-                    // The show's chosen quality, when the viewer picked one here, outranks what was remembered
-                    // per episode; else the version remembered for this episode, else the show's own choice.
-                    val resolved = if (pickedHeight != null || versions == null) {
-                        copyOf(episode, shownCopy)
-                    } else {
-                        EpisodeVersions.resolve(episode, versions.picks, shownCopy)
-                    }
+                    val resolved = playedCopy(episode)
                     val rowFocus = remember { FocusRequester() }
                     val chipFocus = remember { FocusRequester() }
                     val versionCount = if (versions == null) 1 else remember(episode.copies) { EpisodeVersions.count(episode.copies) }
@@ -1718,7 +1739,7 @@ fun SeriesPanel(
                         upNext = next != null && episode.sameAs(next),
                         // An 18+ episode that is still hidden is revealed by the first press (LG7).
                         onClick = {
-                            com.tmplayer.ui.components.SensitiveGate.openOrReveal(chosen) {
+                            if (selection?.active == true) selection.tap(chosen, episode.copies) else com.tmplayer.ui.components.SensitiveGate.openOrReveal(chosen) {
                                 val open = onOpenEpisode
                                 if (open != null) {
                                     open(chosen) { val _ = runCatching { rowFocus.requestFocus() } }
@@ -1729,9 +1750,10 @@ fun SeriesPanel(
                             }
                         },
                         // The hold: this episode's own marks (HX108) where the show offers them, else the platform's menu.
-                        onLongClick = if (showActions?.onMark != null || onLongClick != null) {
+                        // While ticking there is no menu, as in a chat's grid.
+                        onLongClick = if (selection?.active != true && (showActions?.onMark != null || onLongClick != null || selection != null)) {
                             {
-                                if (hasEpisodeMarks(series, watch, episode, showActions, episodeDownload(episode, chosen))) {
+                                if (showActions != null && (selection != null || hasEpisodeMarks(series, watch, episode, showActions, episodeDownload(episode, chosen)))) {
                                     episodeHold.value = EpisodeHold(episode, chosen)
                                 } else {
                                     onLongClick?.invoke(chosen)
@@ -1741,6 +1763,7 @@ fun SeriesPanel(
                             null
                         },
                         holdOk = true,
+                        selected = selection?.takeIf { it.active }?.let { picking -> episode.copies.any(picking.ticked) || picking.ticked(chosen) },
                         chosen = chosen,
                         modifier = cardModifier,
                         lineModifier = (if (next != null && episode.sameAs(next)) Modifier.focusRequester(upNextFocus) else Modifier)
@@ -1753,7 +1776,7 @@ fun SeriesPanel(
                         holdOverview = holdEpisodeWords,
                         versions = versionCount,
                         versionsFocus = chipFocus,
-                        onVersions = if (versionCount > 1) {
+                        onVersions = if (versionCount > 1 && selection?.active != true) {
                             { choosingVersion = VersionsOpen(episode, chosen.asVersion(episode.item.copy(versions = episode.copies)), chipFocus) }
                         } else {
                             null
@@ -1780,18 +1803,26 @@ fun SeriesPanel(
                 }
                 is EpisodeGuide.Row.Pack -> androidx.compose.runtime.key(row.key) {
                     val packFocus = remember { FocusRequester() }
-                    PackRow(
-                        row.pack,
-                        large = large,
-                        onClick = {
-                            com.tmplayer.ui.components.SensitiveGate.openOrReveal(row.pack.item) {
-                                val open = onOpenEpisode
-                                if (open != null) open(row.pack.item) { val _ = runCatching { packFocus.requestFocus() } } else onPlay(row.pack.item)
-                            }
-                        },
-                        modifier = cardModifier,
-                        focusRequester = packFocus,
-                    )
+                    Box(cardModifier) {
+                        TickedCard(selection?.takeIf { it.active }?.ticked?.invoke(row.pack.item), row = true) {
+                            PackRow(
+                                row.pack,
+                                large = large,
+                                onClick = {
+                                    if (selection?.active == true) {
+                                        selection.toggle(row.pack.item)
+                                    } else {
+                                        com.tmplayer.ui.components.SensitiveGate.openOrReveal(row.pack.item) {
+                                            val open = onOpenEpisode
+                                            if (open != null) open(row.pack.item) { val _ = runCatching { packFocus.requestFocus() } } else onPlay(row.pack.item)
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                focusRequester = packFocus,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -2039,6 +2070,7 @@ fun SeriesPanel(
             series, watch, hold.episode, showActions,
             onDismiss = { episodeHold.value = null },
             download = episodeDownload(hold.episode, hold.chosen),
+            onSelect = selection?.let { picking -> { picking.toggle(hold.chosen) } },
             onMore = onLongClick?.let { more -> { more(hold.chosen) } },
         )
     }
