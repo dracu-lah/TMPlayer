@@ -26,6 +26,18 @@ class TdlibWarningsTest {
     }
 
     @Test
+    fun `only the test build writes warnings`() {
+        assertEquals(TdlibWarnings.WARNING, TdlibWarnings.levelFor("preview"))
+        for (type in listOf("release", "debug", "promo", "")) assertEquals(type, 1, TdlibWarnings.levelFor(type))
+    }
+
+    @Test
+    fun `a part told to wait, with its file reference, never reaches a sent log`() {
+        val delay = line("Delay: [Query:1][upload.getFile][file_reference = 0xAB12] FLOOD_PREMIUM_WAIT_7", "NetQueryDelayer.cpp")
+        assertEquals(emptyList<String>(), TdlibWarnings.inLogcat(listOf(logcat("W", delay), logcat("W", "  file_reference = 0xAB12"))))
+    }
+
+    @Test
     fun `addresses, numbers, names, paths and keys are taken out`() {
         val secret = "0123456789abcdef0123456789abcdef"
         val kept = TdlibWarnings.redacted(
