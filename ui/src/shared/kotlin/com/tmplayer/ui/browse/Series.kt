@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -143,6 +144,7 @@ import androidx.compose.ui.text.resolveDefaults
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.ParagraphIntrinsics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tmplayer.data.CourseProgress
@@ -858,6 +860,29 @@ private fun EpisodeLine(
     val titleStyle = if (large || tv) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall
     val linePad = if (tv || large) 10.dp else 4.dp
     val lineGap = if (large) 16.dp else if (tv) 14.dp else 12.dp
+    // What a finger's row needs beside the picture to keep the title's longest word whole, measured
+    // in the title's own style, so it holds with whatever fonts the device has. Zero on a television.
+    val wordsNeed = if (tv) {
+        0
+    } else {
+        val measurer = rememberTextMeasurer()
+        val density = LocalDensity.current
+        val resolver = LocalFontFamilyResolver.current
+        val direction = LocalLayoutDirection.current
+        val title = name ?: s.seriesEpisode(episode.episode)
+        val heading = titleStyle.copy(fontWeight = FontWeight.SemiBold)
+        remember(title, epNumberPrefix, heading, density, resolver, direction) {
+            val words = ParagraphIntrinsics(
+                text = title,
+                style = resolveDefaults(heading, direction),
+                annotations = emptyList(),
+                density = density,
+                fontFamilyResolver = resolver,
+            ).minIntrinsicWidth
+            val number = measurer.measure(epNumberPrefix, heading, maxLines = 1).size.width
+            with(density) { TITLE_NUMBER_GAP.roundToPx() } + number + kotlin.math.ceil(words).toInt() + 1
+        }
+    }
     val line: @Composable (Modifier) -> Unit = { lineMod ->
         Row(
             lineMod
@@ -898,7 +923,7 @@ private fun EpisodeLine(
             PickArt(
                 LocalTicked.current,
                 Modifier
-                    .width(art)
+                    .then(if (tv) Modifier.width(art) else Modifier.givingWay(art, lineGap, wordsNeed))
                     .aspectRatio(16f / 9f)
                     .clip(RoundedCornerShape(Corner.Small))
                     .testTag(EPISODE_ART_TAG),
@@ -1073,26 +1098,12 @@ private fun EpisodeLine(
                 menu()
             }
         } else {
-            // What the line needs to keep the title's longest word whole.
-            val measurer = rememberTextMeasurer()
-            val density = LocalDensity.current
-            val resolver = LocalFontFamilyResolver.current
-            val direction = LocalLayoutDirection.current
-            val title = name ?: s.seriesEpisode(episode.episode)
-            val heading = titleStyle.copy(fontWeight = FontWeight.SemiBold)
-            val textStart = linePad + art + lineGap
-            val lineNeeds = remember(title, epNumberPrefix, heading, textStart, linePad, density, resolver, direction) {
-                val words = ParagraphIntrinsics(
-                    text = title,
-                    style = resolveDefaults(heading, direction),
-                    annotations = emptyList(),
-                    density = density,
-                    fontFamilyResolver = resolver,
-                ).minIntrinsicWidth
-                val number = measurer.measure(epNumberPrefix, heading, maxLines = 1).size.width
-                with(density) { (textStart + TITLE_NUMBER_GAP + linePad).roundToPx() } + number + kotlin.math.ceil(words).toInt() + 1
+            val needs = with(LocalDensity.current) { linePad.roundToPx() * 2 + art.roundToPx() + lineGap.roundToPx() } + wordsNeed
+            // The chip under the title starts where the title does, the picture given way or not.
+            val textStart: Density.(Int) -> Int = { width ->
+                linePad.roundToPx() + shownArt(width - linePad.roundToPx() * 2, art, lineGap, wordsNeed) + lineGap.roundToPx()
             }
-            TrailingGivesWay(lineNeeds, textStart, modifier, { line(lineModifier) }, chip, menu)
+            TrailingGivesWay(needs, textStart, modifier, { line(lineModifier) }, chip, menu)
         }
     } else {
         line(modifier.then(lineModifier))
@@ -1102,12 +1113,13 @@ private fun EpisodeLine(
 /**
  * A touch or pointer episode row: the line, then its versions chip and its menu dots. Where they
  * would leave the line less than [lineNeeds] (the title's longest word would be cut), the chip
- * goes under the title, from [textStart]; where that is still not enough, the dots go with it.
+ * goes under the title, from [textStart] (of the row's width); where that is still not enough, the
+ * dots go with it, and the line's picture gives way ([givingWay]).
  */
 @Composable
 private fun TrailingGivesWay(
     lineNeeds: Int,
-    textStart: Dp,
+    textStart: Density.(Int) -> Int,
     modifier: Modifier,
     line: @Composable () -> Unit,
     chip: @Composable () -> Unit,
@@ -1141,7 +1153,7 @@ private fun TrailingGivesWay(
                     chipItem.placeRelative(lineWidth, centred(chipItem.height))
                 } else {
                     val end = width - if (menuBeside) 0 else menuWidth
-                    val x = textStart.roundToPx().coerceAtMost(end - chipWidth).coerceAtLeast(0)
+                    val x = textStart(lineWidth).coerceAtMost(end - chipWidth).coerceAtLeast(0)
                     chipItem.placeRelative(x, top + (below - chipItem.height) / 2)
                 }
             }
@@ -1151,6 +1163,19 @@ private fun TrailingGivesWay(
             }
         }
     }
+}
+
+/** [art] in pixels, less where [room] leaves the title's longest word ([words]) too little: at least half. */
+private fun Density.shownArt(room: Int, art: Dp, gap: Dp, words: Int): Int {
+    val full = art.roundToPx()
+    return (room - gap.roundToPx() - words).coerceIn(full / 2, full)
+}
+
+/** An episode row's picture, as wide as [shownArt] says. */
+private fun Modifier.givingWay(art: Dp, gap: Dp, words: Int): Modifier = layout { measurable, constraints ->
+    val width = shownArt(constraints.maxWidth, art, gap, words).coerceIn(constraints.minWidth, constraints.maxWidth)
+    val placed = measurable.measure(constraints.copy(minWidth = width, maxWidth = width, minHeight = 0))
+    layout(placed.width, placed.height) { placed.placeRelative(0, 0) }
 }
 
 /** Between an episode's number and its name. */

@@ -31,7 +31,7 @@ import org.junit.Test
 class EpisodeTitleBreakTest {
     @get:Rule val compose = createComposeRule()
 
-    private data class Shape(val screen: Int, val scale: Float, val tag: String, val versions: Int = 2)
+    private data class Shape(val screen: Int, val scale: Float, val tag: String, val versions: Int = 2, val name: String? = null)
 
     private var shape by mutableStateOf(Shape(360, 1f, "en"))
 
@@ -62,6 +62,7 @@ class EpisodeTitleBreakTest {
                                 versions = case.versions,
                                 onVersions = {},
                                 artWidth = 116.dp,
+                                name = case.name,
                             )
                         }
                     }
@@ -70,7 +71,7 @@ class EpisodeTitleBreakTest {
         }
     }
 
-    private fun title() = compose.onNodeWithText(Translator.load(shape.tag).seriesEpisode(7), useUnmergedTree = true)
+    private fun title() = compose.onNodeWithText(shape.name ?: Translator.load(shape.tag).seriesEpisode(7), useUnmergedTree = true)
 
     private fun SemanticsNodeInteraction.layout(): TextLayoutResult {
         val results = mutableListOf<TextLayoutResult>()
@@ -91,8 +92,10 @@ class EpisodeTitleBreakTest {
         for (screen in listOf(320, 360, 393)) {
             for (scale in listOf(1f, 1.3f, 2f)) {
                 for (tag in listOf("en", "es", "de", "ar")) {
-                    for (versions in listOf(1, 2)) {
-                        shape = Shape(screen, scale, tag, versions)
+                    // The long word stands for a font wider than this machine's: beside the full picture it
+                    // does not fit a 320 row at twice the font.
+                    for ((versions, name) in listOf(1 to null, 2 to null, 2 to "Homeward")) {
+                        shape = Shape(screen, scale, tag, versions, name)
                         compose.waitForIdle()
                         val layout = title().layout()
                         val text = layout.layoutInput.text.text
