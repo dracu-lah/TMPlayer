@@ -377,7 +377,12 @@ internal suspend fun signOut(
     deleteDownloads: Boolean,
     watched: WatchedStore? = null,
     bookmarks: BookmarkStore? = null,
+    eraseMoves: suspend () -> Unit = {
+        com.tmplayer.desktop.DesktopServices.downloads.eraseMoves(com.tmplayer.data.Accounts.stamp.folder)
+    },
 ) {
+    // First, so a video still moving in neither records itself after the wipe nor stays behind.
+    if (deleteDownloads) eraseMoves()
     val downloads = runCatchingCancellable { settings.downloadsNow() }.getOrDefault(emptyList())
     if (deleteDownloads) downloads.forEach { val _ = runCatching { DownloadIndex.delete(settings, it) }.logFailure("SignOut", "DownloadIndex.delete") }
     // TDLib's logOut destroys its own files as well, so a large cache is not waited on for long.

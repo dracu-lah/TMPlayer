@@ -181,10 +181,13 @@ internal suspend fun desktopForgetProfile(
     bookmarks: BookmarkStore?,
     deleteDownloads: Boolean,
     last: Boolean,
+    eraseMoves: suspend () -> Unit = { com.tmplayer.desktop.DesktopServices.downloads.eraseMoves(Accounts.stamp.folder) },
 ) {
+    // Before the database changes, which drops the moves, and before the records are read.
+    if (deleteDownloads) eraseMoves()
     val _ = runCatching { Td.renewDatabaseMarker() }
     if (last) {
-        com.tmplayer.desktop.ui.signOut(settings, deleteDownloads, watched, bookmarks)
+        com.tmplayer.desktop.ui.signOut(settings, deleteDownloads, watched, bookmarks, eraseMoves)
         return
     }
     val downloads = runCatchingCancellable { settings.downloadsNow() }.getOrDefault(emptyList())
