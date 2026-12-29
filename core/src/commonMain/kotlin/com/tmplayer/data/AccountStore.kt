@@ -19,6 +19,9 @@ import kotlin.coroutines.CoroutineContext
 
 private const val TAG = "Accounts"
 
+private const val READ_TRIES = 3
+private const val READ_AGAIN_MS = 100L
+
 /**
  * The profile list on the disk: `accounts.json`, written whole through a temporary file and a
  * rename, with the copy before kept as `accounts.json.bak`, so a write cut short by a full disk or
@@ -28,7 +31,28 @@ class AccountStore(val file: File) {
     private val backup: File get() = File(file.path + ".bak")
 
     /** A list is on the disk and reading it failed: what is in memory is not it. */
-    private var unread = false
+    internal var unread = false
+        private set
+
+    /** One byte beside the list: whether a profile had a PIN, for a run that cannot read the list. */
+    private val pins: File get() = File(file.path + ".pins")
+
+    /** False only when the last list read or written had no PIN. */
+    fun mayHavePin(): Boolean = runCatching { pins.readBytes().singleOrNull() != NO_PIN }.getOrDefault(true)
+
+    private fun keepPins(list: AccountList) {
+        val held = if (list.profiles.any { it.pin != null }) HAS_PIN else NO_PIN
+        runCatching {
+            if (!pins.isFile || pins.readBytes().singleOrNull() != held) {
+                file.parentFile?.mkdirs()
+                pins.writeBytes(byteArrayOf(held))
+            }
+        }.onFailure {
+            // A byte that says less than the list does would drop a PIN: better none at all.
+            val _ = pins.delete()
+            Logger.w(TAG, "whether a profile has a PIN could not be remembered", it)
+        }
+    }
 
     fun read(): AccountList? {
         var failed = false
@@ -39,6 +63,8 @@ class AccountStore(val file: File) {
             }
         }
         unread = list == null && failed
+        // An older copy standing in for a list that failed to read says nothing about its PINs.
+        if (list != null && !failed) keepPins(list)
         return list
     }
 
@@ -52,6 +78,9 @@ class AccountStore(val file: File) {
      */
     fun write(list: AccountList): Boolean = !unread && runCatching {
         file.parentFile?.mkdirs()
+        // A PIN is noted before the list holds it, its removal only after.
+        val pinned = list.profiles.any { it.pin != null }
+        if (pinned) keepPins(list)
         val temp = File(file.path + ".tmp")
         temp.writeText(AccountCodec.encode(list))
         // A main file that cannot be read never replaces the good copy before it: a kill before
@@ -60,10 +89,12 @@ class AccountStore(val file: File) {
             backup.delete()
             if (!file.renameTo(backup)) file.delete()
         }
-        temp.renameTo(file) || run {
+        val moved = temp.renameTo(file) || run {
             file.delete()
             temp.renameTo(file)
         }
+        if (moved && !pinned) keepPins(list)
+        moved
     }.getOrElse { error ->
         Logger.w(TAG, "the account list could not be written", error)
         false
@@ -72,6 +103,8 @@ class AccountStore(val file: File) {
     private companion object {
         /** Three profiles take well under a kilobyte; anything this big is not ours. */
         const val MAX_BYTES = 256L * 1024
+        const val NO_PIN: Byte = 0
+        const val HAS_PIN: Byte = 1
     }
 }
 
@@ -209,8 +242,15 @@ class AccountBook(
     private val _list: MutableStateFlow<AccountList>
 
     init {
-        val read = store.read()
-        val start = read ?: AccountRules.adopted(now)
+        var read = store.read()
+        // A read that failed is often a passing fault: try again before standing in for the list.
+        var tries = 1
+        while (read == null && store.unread && tries < READ_TRIES) {
+            Thread.sleep(READ_AGAIN_MS)
+            read = store.read()
+            tries++
+        }
+        val start = read ?: standIn(now)
         val recovered = AccountRules.recovered(start)
         if (read == null) {
             if (store.file.exists()) Logger.w(TAG, "the account list could not be read; starting with the login on this device's own folders")
@@ -228,6 +268,16 @@ class AccountBook(
     }
 
     val list: StateFlow<AccountList> = _list.asStateFlow()
+
+    /**
+     * The list for a run with none read. When the list is there, cannot be read and may have held a
+     * PIN, the one profile takes a PIN that nothing verifies against: cannot read is not "no PIN".
+     */
+    private fun standIn(now: Long): AccountList {
+        val adopted = AccountRules.adopted(now)
+        if (!store.unread || !store.mayHavePin()) return adopted
+        return adopted.copy(profiles = adopted.profiles.map { it.copy(pin = UNREAD_PIN) })
+    }
 
     val active: Profile get() = list.value.active ?: Profile(AccountRules.ADOPTED_ID, null)
 

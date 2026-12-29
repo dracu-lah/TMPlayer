@@ -6,6 +6,9 @@ import androidx.datastore.preferences.core.mutablePreferencesOf
 import com.tmplayer.platform.Logger
 import java.io.File
 
+/** No hash has this shape, so nothing verifies against it. */
+internal const val UNREAD_PIN = "unread"
+
 /**
  * Which locks the settings file held when it was last read or written, one byte beside it, for a
  * run whose first read of that file fails: the locks then stand as they were, and a device with no
@@ -31,6 +34,10 @@ internal class LockMemory(
             it[kids] = held and KIDS != 0
         }.toPreferences()
     }
+
+    /** Whether the settings last read or written held a PIN; false with nothing kept. */
+    @Synchronized
+    fun hadPin(): Boolean = (read() ?: 0) and PIN != 0
 
     /** Keeps the locks of [settings], as the file now has them. */
     @Synchronized
@@ -67,9 +74,6 @@ internal class LockMemory(
         const val PIN = 1
         const val ON_OPEN = 2
         const val KIDS = 4
-
-        /** No hash has this shape, so nothing verifies against it. */
-        const val UNREAD_PIN = "unread"
         const val TAG = "LockMemory"
     }
 }

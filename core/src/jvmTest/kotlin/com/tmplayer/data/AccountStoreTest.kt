@@ -338,6 +338,53 @@ class AccountStoreTest {
     }
 
     @Test
+    fun `a list that cannot be read keeps a PIN asked for`() {
+        for (marker in listOf(true, false)) {
+            val dir = Files.createTempDirectory("tm-accounts-locked").toFile()
+            val files = pinnedList(dir)
+            // No byte kept, as before this version: a PIN may have existed.
+            if (!marker) File(files.first().path + ".pins").delete()
+            files.forEach { it.setReadable(false, false) }
+            if (files.any { it.canRead() }) return
+            val profile = testBook(dir).list.value.profiles.single()
+            assertTrue(ProfilePin.check(profile, "1234", 1L).second is PinCheck.Wrong)
+            files.forEach { it.setReadable(true, false) }
+            val again = testBook(dir).list.value.profiles.single()
+            assertEquals(PinCheck.Right, ProfilePin.check(again, "1234", 1L).second)
+        }
+    }
+
+    @Test
+    fun `a list with no PIN that cannot be read opens as before`() {
+        val dir = Files.createTempDirectory("tm-accounts-open").toFile()
+        val files = pinnedList(dir)
+        testBook(dir).run { update { l -> l.replace(l.profiles.single().copy(pin = null)) }; settle() }
+        files.forEach { it.setReadable(false, false) }
+        if (files.any { it.canRead() }) return
+        assertNull(testBook(dir).list.value.profiles.single().pin)
+        files.forEach { it.setReadable(true, false) }
+    }
+
+    @Test
+    fun `no list and an empty list open with no PIN`() {
+        val fresh = Files.createTempDirectory("tm-accounts-fresh").toFile()
+        assertNull(testBook(fresh).list.value.profiles.single().pin)
+        val empty = Files.createTempDirectory("tm-accounts-empty").toFile()
+        empty.resolve(Accounts.FILE_NAME).writeText("")
+        assertNull(testBook(empty).list.value.profiles.single().pin)
+    }
+
+    /** A list and its copy with a PIN, as a run left them. */
+    private fun pinnedList(dir: File): List<File> {
+        testBook(dir).run {
+            update { l -> l.replace(ProfilePin.set(l.profiles.single(), "1234")!!) }
+            settle()
+        }
+        val file = dir.resolve(Accounts.FILE_NAME)
+        return listOf(file, File(file.path + ".bak"))
+    }
+
+    @Test
     fun `a list that could not be read is never written over`() {
         val pinned = AccountRules.adopted(1L).let { l -> l.replace(ProfilePin.set(l.profiles.single(), "1234")!!) }
         val backup = File(file.path + ".bak")
