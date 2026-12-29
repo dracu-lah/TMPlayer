@@ -326,7 +326,9 @@
     "it_does_not_find_5d1d": "Es findet keine Videos: Es spielt nur ab, was Ihr eigenes Telegram-Konto schon öffnen kann. Ein Video aus einem Chat, der das Speichern nicht erlaubt, spielt in TMPlayer wie in Telegram und wird nicht gespeichert oder exportiert.",
     "yes_it_is_free_97c0": "Ja, es ist kostenlos. Unterstützung für den Entwickler ist freiwillig, eine Bezahlversion gibt es nicht. Alle Funktionen stehen allen offen, ohne TMPlayer-Konto, ohne Abo und ohne Testzeitraum. Der Code ist Open Source unter der GPL-3.0-or-later, sodass ihn jeder lesen und bauen kann. Eigene Werbung gibt es nicht; die gesponserten Nachrichten von Telegram erscheinen weiterhin in öffentlichen Kanälen, wie Telegram es verlangt.",
     "video_stutters_try_another_aac3": "Video ruckelt? Probiere einen anderen Decoder oder einen anderen Player",
-    "try_these_in_order_a746": "Probiere diese Schritte der Reihe nach. Tippe im Player auf den Engine-Chip und wähle SW (die eigenen Software-Decoder der App; Auto beginnt mit dem Hardware-Decoder des Geräts und wechselt von selbst zur Software, wenn er versagt), oder stelle unter Einstellungen, Wiedergabe den Videodecoder auf SW: Auf manchen Chips zeichnet der Hardware-Decoder ohne Fehlermeldung grüne, blockige oder eingefrorene Bilder, der eigene Decoder der App dagegen nicht. Wenn es weiter ruckelt, wähle „In anderer App öffnen“ und spiele das Video in VLC oder MX Player ab (auf einem Smartphone oder TV; ein Video, das noch lädt, wird so weit übergeben, wie es gekommen ist, und Videos aus Chats, die kein Speichern erlauben, bleiben in TMPlayer). Wenn es weiterhin passiert, verrät „Protokolle senden“ dem Entwickler, welches Gerät und welcher Codec es waren, und nur so lässt sich ein Ruckeln beheben."
+    "try_these_in_order_a746": "Probiere diese Schritte der Reihe nach. Tippe im Player auf den Engine-Chip und wähle SW (die eigenen Software-Decoder der App; Auto beginnt mit dem Hardware-Decoder des Geräts und wechselt von selbst zur Software, wenn er versagt), oder stelle unter Einstellungen, Wiedergabe den Videodecoder auf SW: Auf manchen Chips zeichnet der Hardware-Decoder ohne Fehlermeldung grüne, blockige oder eingefrorene Bilder, der eigene Decoder der App dagegen nicht. Wenn es weiter ruckelt, wähle „In anderer App öffnen“ und spiele das Video in VLC oder MX Player ab (auf einem Smartphone oder TV; ein Video, das noch lädt, wird so weit übergeben, wie es gekommen ist, und Videos aus Chats, die kein Speichern erlauben, bleiben in TMPlayer). Wenn es weiterhin passiert, verrät „Protokolle senden“ dem Entwickler, welches Gerät und welcher Codec es waren, und nur so lässt sich ein Ruckeln beheben.",
+    "what_is_the_difference_2071": "Was ist der Unterschied zwischen der App von Google Play und der APK?",
+    "they_are_two_separate_6306": "Es sind zwei getrennte Apps. Die aus Google Play wird über Google Play aktualisiert. Die APK von dieser Website oder von GitHub aktualisiert sich selbst. Beide können gleichzeitig installiert sein, keine aktualisiert die andere, und beim Wechsel von einer zur anderen musst du dich neu anmelden."
   },
   "features": {
     "jump_keys": "Tastenkürzel",
@@ -2181,5 +2183,21 @@
     "faq_a3": "Ja. Von TMPlayer auf einem Handy oder Computer können Sie auf einen Chromecast oder Google TV übertragen. AirPlay wird nicht unterstützt.",
     "faq_q4": "Findet TMPlayer Videos für mich oder spielt es Videos aus einem Chat ab, der das Speichern nicht erlaubt?",
     "faq_a4": "Es findet keine Videos: Es spielt nur ab, was Ihr eigenes Telegram-Konto schon öffnen kann. Ein Video aus einem Chat, der das Speichern nicht erlaubt, spielt in TMPlayer wie in Telegram und wird nicht gespeichert oder exportiert."
+  },
+  "play": {
+    "title": "TMPlayer ist jetzt bei Google Play",
+    "lede": "Die Videos in deinen eigenen Telegram-Chats, auf deinem Android-Smartphone. Kostenlos und Open Source.",
+    "dialog_text": "Installiere es über Google Play und erhalte dort Updates. Die APK gibt es weiterhin.",
+    "badge_alt": "Jetzt bei Google Play",
+    "or_apk": "Oder die APK herunterladen",
+    "apk_below": "Die APK unten wird weiterhin angeboten.",
+    "separate": "Die App von Google Play und die APK sind getrennte Apps. Beide lassen sich installieren, keine aktualisiert die andere, und beim Umstieg musst du dich neu anmelden.",
+    "difference": "Was ist anders?",
+    "shot_alt": "TMPlayer auf einem Android-Smartphone mit einer Liste von Videos",
+    "unofficial": "Inoffiziell, nicht von Telegram.",
+    "legal": "Rechtliches",
+    "trademark": "Google Play und das Google Play-Logo sind Marken von Google LLC.",
+    "not_now": "Nicht jetzt",
+    "hero_note": "Für Android-Smartphones. Die APK gibt es auch weiterhin."
   }
 }

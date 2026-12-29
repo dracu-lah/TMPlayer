@@ -17,6 +17,9 @@ import Trust from '../../components/home/Trust.astro';
 import SetupSteps from '../../components/home/SetupSteps.astro';
 import FaqTeaser from '../../components/home/FaqTeaser.astro';
 import JsonLd from '../../components/JsonLd.astro';
+import PlayHero from '../../components/play/PlayHero.astro';
+import PlayBand from '../../components/play/PlayBand.astro';
+import { PLAY_ON, PLAY_URL } from '../../data/play';
 import GiveBand from '../../components/GiveBand.astro';
 import { langPaths } from '../../i18n/paths';
 import { format, text } from '../../i18n/t';
@@ -54,7 +57,7 @@ const ld0 = {
   "applicationSubCategory": "Video player",
   "softwareVersion": LATEST_VERSION,
   "operatingSystem": "Android 6.0 and above (phones, Android TV, Google TV and Fire TV), Windows 10 and 11 (64-bit), Linux (x86_64), macOS 26 and newer on Apple Silicon, a web browser (web.tmplayer.org, a beta)",
-  "downloadUrl": "https://tmplayer.org/download/",
+  "downloadUrl": PLAY_ON ? ["https://tmplayer.org/download/", PLAY_URL] : "https://tmplayer.org/download/",
   "installUrl": "https://tmplayer.org/install/",
   "softwareHelp": "https://tmplayer.org/faq/",
   "license": "https://www.gnu.org/licenses/gpl-3.0.html",
@@ -214,6 +217,7 @@ const ld2 = {
         says what it does, the middle line is filled in from the GitHub release, and the pill on the
         right is the thing you press. app.js writes the href and the label.
       -->
+      <PlayHero>
       <a class="palette" id="hero-download" href={l('/download/')}>
         <span class="palette-icon" aria-hidden="true">
           <Icon name="download" />
@@ -221,6 +225,7 @@ const ld2 = {
         <span class="palette-text" id="hero-download-label">{t('home.download_tmplayer')}</span>
         <span class="palette-go" aria-hidden="true">{t('home.get_it')} <Icon name="arrow-right" /> </span>
       </a>
+      </PlayHero>
     </div>
 
     <div class="hero-visual"><HeroStage /></div>
@@ -233,6 +238,7 @@ const ld2 = {
     it run on my device, what does it do once I press play, what does it do with my account, how
     long does setup take, and the doubts left over. One quiet ask after the setup steps.
   -->
+  <PlayBand />
   <RunsOn />
   <Bento />
   <Trust />

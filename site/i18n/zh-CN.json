@@ -326,7 +326,9 @@
     "it_does_not_find_5d1d": "它不找视频：只播放你自己的 Telegram 账号本来就能打开的内容。不允许保存的聊天里的视频只在 TMPlayer 内播放，和 Telegram 一样，不会被保存或导出。",
     "yes_it_is_free_97c0": "是的，免费。可以自愿支持开发者，没有付费版。所有功能对所有人开放，无需 TMPlayer 账号、无需订阅，也没有试用期。代码以 GPL-3.0-or-later 开源，任何人都可以阅读和构建。应用本身没有广告；按 Telegram 的要求，公开频道中仍会显示 Telegram 的赞助消息。",
     "video_stutters_try_another_aac3": "视频卡顿？换一个解码器或播放器试试",
-    "try_these_in_order_a746": "请按顺序尝试。在播放器中点按引擎标签并选择 SW（应用自带的软件解码器；“自动”先用设备的硬件解码器，它失败时会自行改用软件解码），或在“设置”“播放”“视频解码器”中设为 SW：在某些芯片上，硬件解码器会在没有任何错误提示的情况下画出绿屏、马赛克或冻结的画面，而应用自带的解码器不会。如果仍然卡顿，请选择“用其他应用打开”，并在 VLC 或 MX Player 中播放该视频（在手机或电视上；仍在下载的视频只会交出已下载的部分，不允许保存的聊天中的视频则仍留在 TMPlayer 中）。如果问题持续出现，“发送日志”会告诉开发者是哪台设备和哪种编码，这样才能修复卡顿。"
+    "try_these_in_order_a746": "请按顺序尝试。在播放器中点按引擎标签并选择 SW（应用自带的软件解码器；“自动”先用设备的硬件解码器，它失败时会自行改用软件解码），或在“设置”“播放”“视频解码器”中设为 SW：在某些芯片上，硬件解码器会在没有任何错误提示的情况下画出绿屏、马赛克或冻结的画面，而应用自带的解码器不会。如果仍然卡顿，请选择“用其他应用打开”，并在 VLC 或 MX Player 中播放该视频（在手机或电视上；仍在下载的视频只会交出已下载的部分，不允许保存的聊天中的视频则仍留在 TMPlayer 中）。如果问题持续出现，“发送日志”会告诉开发者是哪台设备和哪种编码，这样才能修复卡顿。",
+    "what_is_the_difference_2071": "Google Play 版和 APK 版有什么区别？",
+    "they_are_two_separate_6306": "它们是两个独立的应用。Google Play 版通过 Google Play 更新。本站或 GitHub 的 APK 会自行更新。两者可以同时安装，互不更新，从一个换到另一个需要重新登录。"
   },
   "features": {
     "jump_keys": "快捷键",
@@ -2181,5 +2183,21 @@
     "faq_a3": "可以。在手机或电脑上的 TMPlayer 里，可以投到 Chromecast 或 Google TV。不支持 AirPlay。",
     "faq_q4": "TMPlayer 会替我找视频吗？能播放不允许保存的聊天里的视频吗？",
     "faq_a4": "它不找视频：只播放你自己的 Telegram 账号本来就能打开的内容。不允许保存的聊天里的视频只在 TMPlayer 内播放，和 Telegram 一样，不会被保存或导出。"
+  },
+  "play": {
+    "title": "TMPlayer 现已上架 Google Play",
+    "lede": "在 Android 手机上播放你自己 Telegram 聊天里的视频。免费开源。",
+    "dialog_text": "从 Google Play 安装，并在那里获取更新。喜欢的话，APK 仍然提供。",
+    "badge_alt": "在 Google Play 下载",
+    "or_apk": "或下载 APK",
+    "apk_below": "下面的 APK 仍然提供。",
+    "separate": "Google Play 版和 APK 版是两个独立的应用。可以同时安装，互不更新，换用时需要重新登录。",
+    "difference": "有什么不同？",
+    "shot_alt": "Android 手机上显示视频列表的 TMPlayer",
+    "unofficial": "非官方应用，并非 Telegram 出品。",
+    "legal": "法律信息",
+    "trademark": "Google Play 和 Google Play 徽标是 Google LLC 的商标。",
+    "not_now": "暂不",
+    "hero_note": "适用于 Android 手机。APK 也仍然提供。"
   }
 }

@@ -326,7 +326,9 @@
     "can_i_cast_a_6f36": "Can I cast a video to the living-room TV?",
     "yes_from_tmplayer_on_92c5": "Yes. From TMPlayer on a phone or a computer you can cast to a Chromecast or Google TV. AirPlay is not supported.",
     "does_tmplayer_find_videos_ff92": "Does TMPlayer find videos for me, or play ones from a chat that does not allow saving?",
-    "it_does_not_find_5d1d": "It does not find videos: it plays only what your own Telegram account can already open. A video from a chat that does not allow saving plays inside TMPlayer, as in Telegram, and is not saved or exported."
+    "it_does_not_find_5d1d": "It does not find videos: it plays only what your own Telegram account can already open. A video from a chat that does not allow saving plays inside TMPlayer, as in Telegram, and is not saved or exported.",
+    "what_is_the_difference_2071": "What is the difference between the Google Play app and the APK?",
+    "they_are_two_separate_6306": "They are two separate apps. The Google Play one updates through Google Play. The APK from this site or GitHub updates itself. Both can be installed at the same time, neither updates the other, and moving from one to the other means signing in again."
   },
   "features": {
     "jump_keys": "Shortcuts",
@@ -2181,5 +2183,21 @@
     "faq_a3": "Yes. From TMPlayer on a phone or a computer you can cast to a Chromecast or Google TV. AirPlay is not supported.",
     "faq_q4": "Does TMPlayer find videos for me, or play ones from a chat that does not allow saving?",
     "faq_a4": "It does not find videos: it plays only what your own Telegram account can already open. A video from a chat that does not allow saving plays inside TMPlayer, as in Telegram, and is not saved or exported."
+  },
+  "play": {
+    "title": "TMPlayer is now on Google Play",
+    "lede": "The videos in your own Telegram chats, on your Android phone. Free and open source.",
+    "dialog_text": "Install it from Google Play and get updates there. The APK is still here if you prefer it.",
+    "badge_alt": "Get it on Google Play",
+    "or_apk": "Or download the APK",
+    "apk_below": "The APK below is still offered.",
+    "separate": "The Google Play app and the APK are separate apps. Both can be installed, neither updates the other, and moving over means signing in again.",
+    "difference": "What is different?",
+    "shot_alt": "TMPlayer on an Android phone, showing a list of videos",
+    "unofficial": "Unofficial, not made by Telegram.",
+    "legal": "Legal",
+    "trademark": "Google Play and the Google Play logo are trademarks of Google LLC.",
+    "not_now": "Not now",
+    "hero_note": "For Android phones. The APK is still here too."
   }
 }

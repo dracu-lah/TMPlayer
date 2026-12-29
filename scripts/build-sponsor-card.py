@@ -35,7 +35,7 @@ def page(downloads: str, platforms: int, languages: int) -> str:
     font-family: Poppins, sans-serif; text-align: center; }}
   .brand {{ position: absolute; top: 58px; left: 0; right: 0; display: flex; align-items: center;
     justify-content: center; gap: 18px; }}
-  .brand img {{ width: 66px; height: 66px; border-radius: 16px; }}
+  .brand img {{ width: 66px; height: 66px; }}
   .brand span {{ font-size: 38px; font-weight: 600; letter-spacing: -0.01em; }}
 
   /* The stage is the home page's hero (site/src/components/home/HeroStage.astro, styles.css
@@ -86,7 +86,7 @@ def page(downloads: str, platforms: int, languages: int) -> str:
 </style>
 </head>
 <body>
-  <div class="brand"><img src="../site/public/icon-512.png" alt=""><span>TMPlayer</span></div>
+  <div class="brand"><img src="../site/public/logo.svg" alt=""><span>TMPlayer</span></div>
 
   <div class="stage">
     <div class="tv"><div class="screen"><img src="../site/public/screenshots/tv-home-light.webp" alt=""></div><div class="stand"></div></div>

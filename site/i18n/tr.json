@@ -326,7 +326,9 @@
     "it_does_not_find_5d1d": "Video bulmaz: yalnızca kendi Telegram hesabınızın zaten açabildiğini oynatır. Kaydetmeye izin vermeyen bir sohbetteki video Telegram'daki gibi TMPlayer içinde oynar, kaydedilmez ve dışa aktarılmaz.",
     "yes_it_is_free_97c0": "Evet, ücretsiz. Geliştiriciye destek isteğe bağlıdır ve ücretli bir sürüm yoktur. Her özellik herkes için çalışır; TMPlayer hesabı, abonelik ya da deneme süresi yoktur. Kod GPL-3.0-or-later altında açık kaynaktır, yani herkes okuyup derleyebilir. Uygulamanın kendi reklamı yoktur; Telegram'ın sponsorlu mesajları, Telegram'ın şartı gereği herkese açık kanallarda görünmeye devam eder.",
     "video_stutters_try_another_aac3": "Video takılıyor mu? Başka bir çözücü ya da başka bir oynatıcı dene",
-    "try_these_in_order_a746": "Bunları sırayla dene. Oynatıcıda motor çipine bas ve SW'yi seç (uygulamanın kendi yazılım çözücüleri; Otomatik, cihazın donanım çözücüsüyle başlar ve o başarısız olunca kendiliğinden yazılıma geçer) ya da Ayarlar, Oynatma, Video kod çözücü ayarını SW yap: bazı çiplerde donanım çözücü hiçbir hata vermeden yeşil, bloklu ya da donmuş kareler çizer, uygulamanın kendi çözücüsü çizmez. Hâlâ takılıyorsa Başka uygulamada aç'ı seç ve videoyu VLC'de ya da MX Player'da oynat (bir telefonda ya da TV'de; hâlâ inen bir video, geldiği yere kadar gönderilir ve kaydetmeye izin vermeyen sohbetlerin videoları TMPlayer'da kalır). Sürekli oluyorsa Günlükleri gönder, geliştiriciye hangi cihaz ve codec olduğunu söyler; takılmayı düzeltmeyi sağlayan da budur."
+    "try_these_in_order_a746": "Bunları sırayla dene. Oynatıcıda motor çipine bas ve SW'yi seç (uygulamanın kendi yazılım çözücüleri; Otomatik, cihazın donanım çözücüsüyle başlar ve o başarısız olunca kendiliğinden yazılıma geçer) ya da Ayarlar, Oynatma, Video kod çözücü ayarını SW yap: bazı çiplerde donanım çözücü hiçbir hata vermeden yeşil, bloklu ya da donmuş kareler çizer, uygulamanın kendi çözücüsü çizmez. Hâlâ takılıyorsa Başka uygulamada aç'ı seç ve videoyu VLC'de ya da MX Player'da oynat (bir telefonda ya da TV'de; hâlâ inen bir video, geldiği yere kadar gönderilir ve kaydetmeye izin vermeyen sohbetlerin videoları TMPlayer'da kalır). Sürekli oluyorsa Günlükleri gönder, geliştiriciye hangi cihaz ve codec olduğunu söyler; takılmayı düzeltmeyi sağlayan da budur.",
+    "what_is_the_difference_2071": "Google Play uygulaması ile APK arasındaki fark nedir?",
+    "they_are_two_separate_6306": "Bunlar iki ayrı uygulamadır. Google Play sürümü Google Play üzerinden güncellenir. Bu siteden veya GitHub'dan alınan APK kendini günceller. İkisi aynı anda yüklü olabilir, biri diğerini güncellemez ve birinden diğerine geçerken yeniden oturum açmanız gerekir."
   },
   "features": {
     "jump_keys": "Kısayollar",
@@ -2181,5 +2183,21 @@
     "faq_a3": "Evet. Telefon veya bilgisayardaki TMPlayer'dan Chromecast ya da Google TV'ye aktarabilirsiniz. AirPlay desteklenmez.",
     "faq_q4": "TMPlayer benim yerime video bulur mu, kaydetmeye izin vermeyen bir sohbetten video oynatır mı?",
     "faq_a4": "Video bulmaz: yalnızca kendi Telegram hesabınızın zaten açabildiğini oynatır. Kaydetmeye izin vermeyen bir sohbetteki video Telegram'daki gibi TMPlayer içinde oynar, kaydedilmez ve dışa aktarılmaz."
+  },
+  "play": {
+    "title": "TMPlayer artık Google Play'de",
+    "lede": "Kendi Telegram sohbetlerinizdeki videolar, Android telefonunuzda. Ücretsiz ve açık kaynak.",
+    "dialog_text": "Google Play'den yükleyin, güncellemeleri oradan alın. İsterseniz APK hâlâ burada.",
+    "badge_alt": "Google Play'den alın",
+    "or_apk": "Ya da APK'yi indirin",
+    "apk_below": "Aşağıdaki APK hâlâ sunuluyor.",
+    "separate": "Google Play uygulaması ile APK ayrı uygulamalardır. İkisi de yüklenebilir, biri diğerini güncellemez ve geçiş yapınca yeniden oturum açmanız gerekir.",
+    "difference": "Farkı ne?",
+    "shot_alt": "Video listesi gösteren bir Android telefonda TMPlayer",
+    "unofficial": "Resmi değildir, Telegram tarafından yapılmamıştır.",
+    "legal": "Yasal",
+    "trademark": "Google Play ve Google Play logosu, Google LLC'nin ticari markalarıdır.",
+    "not_now": "Şimdi değil",
+    "hero_note": "Android telefonlar için. APK de hâlâ burada."
   }
 }

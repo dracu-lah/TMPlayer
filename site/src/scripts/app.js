@@ -2553,3 +2553,56 @@ function tmIsIndia() {
   }, { rootMargin: '0px 0px -66% 0px' });
   sections.forEach(function (s) { watch.observe(s); });
 })();
+
+
+/* The Google Play launch popup (components/play/PlayDialog.astro), which the page holds only while
+   the Play switch is on. Once per visitor (tm-play-seen), for an Android phone, after the reader has
+   scrolled the launch band out of view without pressing a Play link. Never on arrival, never over
+   another open dialog, never without storage, so it cannot come back on every visit. */
+(function () {
+  'use strict';
+
+  var dialog = document.getElementById('play-dialog');
+  var band = document.querySelector('.play-band');
+  var KEY = 'tm-play-seen';
+  function seen() {
+    try { localStorage.setItem(KEY, '1'); } catch (e) {}
+  }
+  // A press on any Play link is an answer too.
+  document.addEventListener('click', function (event) {
+    if (event.target.closest && event.target.closest('[data-play-go]')) {
+      seen();
+      if (dialog && dialog.open) { dialog.close(); }
+    }
+  });
+  if (!dialog || !band || typeof dialog.showModal !== 'function' || !window.IntersectionObserver) { return; }
+  var ua = navigator.userAgent || '';
+  if (!/Android/i.test(ua) || /\b(TV|AFT[A-Z0-9]*|BRAVIA|SmartTV|GoogleTV|Chromecast|AndroidTV)\b/i.test(ua)) { return; }
+  if (/bot|crawl|spider|slurp|preview|lighthouse/i.test(ua)) { return; }
+  try {
+    if (localStorage.getItem(KEY)) { return; }
+    localStorage.setItem(KEY + '-test', '1');
+    localStorage.removeItem(KEY + '-test');
+  } catch (e) { return; }
+
+  var shown = false;
+  var observer = new IntersectionObserver(function (entries) {
+    var entry = entries[entries.length - 1];
+    // Only after the band has been on screen: a restored scroll position is an arrival too.
+    if (entry.isIntersecting) { shown = true; return; }
+    if (!shown || entry.boundingClientRect.bottom > 0) { return; }
+    // Another dialog is up: leave it, and ask again at the next pass.
+    if (document.querySelector('dialog[open]')) { return; }
+    observer.disconnect();
+    try { if (localStorage.getItem(KEY)) { return; } } catch (e) { return; }
+    seen();
+    dialog.showModal();
+  });
+  observer.observe(band);
+
+  Array.prototype.forEach.call(dialog.querySelectorAll('[data-play-close]'), function (button) {
+    button.addEventListener('click', function () { dialog.close(); });
+  });
+  // A click on the backdrop lands on the dialog itself, outside its box.
+  dialog.addEventListener('click', function (event) { if (event.target === dialog) { dialog.close(); } });
+})();

@@ -326,7 +326,9 @@
     "it_does_not_find_5d1d": "它不找影片：只播放你自己的 Telegram 帳號本來就能開啟的內容。不允許儲存的聊天裡的影片只在 TMPlayer 內播放，和 Telegram 一樣，不會被儲存或匯出。",
     "yes_it_is_free_97c0": "是的，免費。可以自願支持開發者，沒有付費版。所有功能對所有人開放，不需要 TMPlayer 帳號、不需訂閱，也沒有試用期。程式碼以 GPL-3.0-or-later 開放原始碼，任何人都能閱讀和建置。應用程式本身沒有廣告；依 Telegram 的要求，公開頻道仍會顯示 Telegram 的贊助訊息。",
     "video_stutters_try_another_aac3": "影片卡頓？換一個解碼器或播放器試試",
-    "try_these_in_order_a746": "請依序嘗試。在播放器中點按引擎標籤並選擇 SW（應用程式自己的軟體解碼器；「自動」先使用裝置的硬體解碼器，失敗時會自行改用軟體解碼），或在「設定」、「播放」、「影片解碼器」中設為 SW：在某些晶片上，硬體解碼器會畫出綠色、方塊狀或凍結的畫面，卻不顯示任何錯誤，而應用程式自己的解碼器則不會。如果仍然卡頓，請選擇「用其他應用程式開啟」，在 VLC 或 MX Player 中播放影片（在手機或電視上；仍在下載的影片會傳送到目前已下載的部分，不允許儲存的聊天中的影片會留在 TMPlayer 內）。如果持續發生，「傳送記錄檔」會告訴開發者是哪台裝置和哪種編碼，這樣才能修正卡頓。"
+    "try_these_in_order_a746": "請依序嘗試。在播放器中點按引擎標籤並選擇 SW（應用程式自己的軟體解碼器；「自動」先使用裝置的硬體解碼器，失敗時會自行改用軟體解碼），或在「設定」、「播放」、「影片解碼器」中設為 SW：在某些晶片上，硬體解碼器會畫出綠色、方塊狀或凍結的畫面，卻不顯示任何錯誤，而應用程式自己的解碼器則不會。如果仍然卡頓，請選擇「用其他應用程式開啟」，在 VLC 或 MX Player 中播放影片（在手機或電視上；仍在下載的影片會傳送到目前已下載的部分，不允許儲存的聊天中的影片會留在 TMPlayer 內）。如果持續發生，「傳送記錄檔」會告訴開發者是哪台裝置和哪種編碼，這樣才能修正卡頓。",
+    "what_is_the_difference_2071": "Google Play 版和 APK 版有什麼差別？",
+    "they_are_two_separate_6306": "它們是兩個獨立的應用程式。Google Play 版透過 Google Play 更新。本站或 GitHub 的 APK 會自行更新。兩者可以同時安裝，不會互相更新，從一個換到另一個需要重新登入。"
   },
   "features": {
     "jump_keys": "快速鍵",
@@ -2181,5 +2183,21 @@
     "faq_a3": "可以。在手機或電腦上的 TMPlayer 裡，可以投放到 Chromecast 或 Google TV。不支援 AirPlay。",
     "faq_q4": "TMPlayer 會幫我找影片嗎？能播放不允許儲存的聊天裡的影片嗎？",
     "faq_a4": "它不找影片：只播放你自己的 Telegram 帳號本來就能開啟的內容。不允許儲存的聊天裡的影片只在 TMPlayer 內播放，和 Telegram 一樣，不會被儲存或匯出。"
+  },
+  "play": {
+    "title": "TMPlayer 現已在 Google Play 上架",
+    "lede": "在 Android 手機上播放你自己 Telegram 聊天室裡的影片。免費開源。",
+    "dialog_text": "從 Google Play 安裝，並在那裡取得更新。喜歡的話，APK 仍然提供。",
+    "badge_alt": "立即在 Google Play 下載",
+    "or_apk": "或下載 APK",
+    "apk_below": "下方的 APK 仍然提供。",
+    "separate": "Google Play 版和 APK 版是兩個獨立的應用程式。可以同時安裝，不會互相更新，改用時需要重新登入。",
+    "difference": "有什麼不同？",
+    "shot_alt": "Android 手機上顯示影片清單的 TMPlayer",
+    "unofficial": "非官方應用程式，並非 Telegram 出品。",
+    "legal": "法律資訊",
+    "trademark": "Google Play 和 Google Play 標誌是 Google LLC 的商標。",
+    "not_now": "暫時不要",
+    "hero_note": "適用於 Android 手機。APK 也仍然提供。"
   }
 }

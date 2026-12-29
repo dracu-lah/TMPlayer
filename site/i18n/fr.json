@@ -326,7 +326,9 @@
     "it_does_not_find_5d1d": "Il ne trouve pas de vidéos : il lit seulement ce que votre propre compte Telegram peut déjà ouvrir. Une vidéo d'une discussion qui interdit l'enregistrement se lit dans TMPlayer, comme dans Telegram, et n'est ni enregistrée ni exportée.",
     "yes_it_is_free_97c0": "Oui, c'est gratuit. Le soutien au développeur est facultatif et il n'existe aucune version payante. Toutes les fonctions sont disponibles pour tous, sans compte TMPlayer, sans abonnement et sans période d'essai. Le code est open source sous GPL-3.0-or-later : chacun peut le lire et le compiler. L'appli n'a pas de publicités à elle ; les messages sponsorisés de Telegram apparaissent toujours dans les canaux publics, comme Telegram l'exige.",
     "video_stutters_try_another_aac3": "La vidéo saccade ? Essayez un autre décodeur ou un autre lecteur",
-    "try_these_in_order_a746": "Essayez ceci dans l'ordre. Dans le lecteur, appuyez sur la puce du moteur et choisissez SW (les décodeurs logiciels de l'appli ; Auto commence avec le décodeur matériel de l'appareil et passe de lui-même au logiciel quand il échoue), ou réglez Réglages, Lecture, Décodeur vidéo sur SW : sur certaines puces, le décodeur matériel dessine des images vertes, pixelisées ou figées sans aucune erreur, ce que le décodeur de l'appli ne fait pas. Si cela saccade encore, choisissez Ouvrir dans une autre application et lisez la vidéo dans VLC ou MX Player (sur un téléphone ou une TV ; une vidéo encore en téléchargement est transmise jusqu'où elle est arrivée, et les vidéos de discussions qui interdisent l'enregistrement restent dans TMPlayer). Si le problème persiste, Envoyer les journaux indique au développeur de quel appareil et de quel codec il s'agissait, et c'est ce qui permet de corriger les saccades."
+    "try_these_in_order_a746": "Essayez ceci dans l'ordre. Dans le lecteur, appuyez sur la puce du moteur et choisissez SW (les décodeurs logiciels de l'appli ; Auto commence avec le décodeur matériel de l'appareil et passe de lui-même au logiciel quand il échoue), ou réglez Réglages, Lecture, Décodeur vidéo sur SW : sur certaines puces, le décodeur matériel dessine des images vertes, pixelisées ou figées sans aucune erreur, ce que le décodeur de l'appli ne fait pas. Si cela saccade encore, choisissez Ouvrir dans une autre application et lisez la vidéo dans VLC ou MX Player (sur un téléphone ou une TV ; une vidéo encore en téléchargement est transmise jusqu'où elle est arrivée, et les vidéos de discussions qui interdisent l'enregistrement restent dans TMPlayer). Si le problème persiste, Envoyer les journaux indique au développeur de quel appareil et de quel codec il s'agissait, et c'est ce qui permet de corriger les saccades.",
+    "what_is_the_difference_2071": "Quelle est la différence entre l'application Google Play et l'APK ?",
+    "they_are_two_separate_6306": "Ce sont deux applications distinctes. Celle de Google Play se met à jour par Google Play. L'APK de ce site ou de GitHub se met à jour tout seul. Les deux peuvent être installées en même temps, aucune ne met l'autre à jour, et passer de l'une à l'autre demande de se reconnecter."
   },
   "features": {
     "jump_keys": "Raccourcis",
@@ -2181,5 +2183,21 @@
     "faq_a3": "Oui. Depuis TMPlayer sur un téléphone ou un ordinateur, vous pouvez diffuser vers un Chromecast ou Google TV. AirPlay n'est pas pris en charge.",
     "faq_q4": "TMPlayer trouve-t-il des vidéos pour moi, ou lit-il celles d'une discussion qui interdit l'enregistrement ?",
     "faq_a4": "Il ne trouve pas de vidéos : il lit seulement ce que votre propre compte Telegram peut déjà ouvrir. Une vidéo d'une discussion qui interdit l'enregistrement se lit dans TMPlayer, comme dans Telegram, et n'est ni enregistrée ni exportée."
+  },
+  "play": {
+    "title": "TMPlayer est maintenant sur Google Play",
+    "lede": "Les vidéos de vos propres discussions Telegram, sur votre téléphone Android. Gratuit et open source.",
+    "dialog_text": "Installez-le depuis Google Play et recevez-y les mises à jour. L'APK reste disponible si vous le préférez.",
+    "badge_alt": "Disponible sur Google Play",
+    "or_apk": "Ou télécharger l'APK",
+    "apk_below": "L'APK ci-dessous reste proposé.",
+    "separate": "L'application Google Play et l'APK sont deux applications distinctes. Les deux peuvent être installées, aucune ne met l'autre à jour, et passer de l'une à l'autre demande de se reconnecter.",
+    "difference": "Qu'est-ce qui change ?",
+    "shot_alt": "TMPlayer sur un téléphone Android, affichant une liste de vidéos",
+    "unofficial": "Non officiel, pas conçu par Telegram.",
+    "legal": "Mentions légales",
+    "trademark": "Google Play et le logo Google Play sont des marques de Google LLC.",
+    "not_now": "Pas maintenant",
+    "hero_note": "Pour les téléphones Android. L'APK reste aussi disponible."
   }
 }

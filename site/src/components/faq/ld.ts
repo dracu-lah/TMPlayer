@@ -254,3 +254,13 @@ export const faqLd = {
     }
   ]
 };
+
+// The one question that exists only once the app is on Google Play (data/play.ts).
+export const PLAY_FAQ = {
+  "@type": "Question",
+  "name": "What is the difference between the Google Play app and the APK?",
+  "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "They are two separate apps. The Google Play one updates through Google Play. The APK from this site or GitHub updates itself. Both can be installed at the same time, neither updates the other, and moving from one to the other means signing in again."
+  }
+};

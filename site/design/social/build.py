@@ -37,7 +37,7 @@ CSS = """@font-face{font-family:GSF;font-weight:400;src:url(../fonts/gsf1.ttf)}
 *{margin:0;box-sizing:border-box}
 body{background:#ADE1F6;font-family:GSF,sans-serif;color:#001F28;position:relative;overflow:hidden}
 .brand{position:absolute;left:72px;display:flex;align-items:center;gap:16px;font-weight:700;font-size:34px;color:#00677F}
-.brand img{width:56px;height:56px;border-radius:14px}
+.brand img{width:56px;height:56px}
 .count{position:absolute;right:72px;font-weight:600;font-size:30px;color:#00677F;opacity:.85}
 h1{z-index:2;position:absolute;left:72px;width:936px;line-height:1.02;font-weight:700;letter-spacing:-1.5px}
 h1 span{color:#00677F}
@@ -58,7 +58,7 @@ def render(folder, name, h1, sub, art, art_top, art_size, h=1350, brand_top=64, 
 body{{width:1080px;height:{h}px}}
 .brand{{top:{brand_top}px}} h1{{top:{h1_top}px;font-size:{h1_size}px}} .sub{{top:{sub_top}px;font-size:{sub_size}px}}
 .art{{left:{left}px;top:{art_top}px;width:{art_size}px;height:{art_size}px;{mask}}} .url{{bottom:{pill_bottom}px}}
-</style><div class="brand"><img src="../../../public/icon-512.png" alt="">TMPlayer</div>{cnt}
+</style><div class="brand"><img src="../../../public/logo.svg" alt="">TMPlayer</div>{cnt}
 <h1>{h1}</h1><div class="sub">{sub}</div><img class="art" src="{art}" alt=""><div class="url">{pill}</div>"""
     open(os.path.join(d, name + ".html"), "w").write(html)
     out = os.path.join(d, name + ".png")

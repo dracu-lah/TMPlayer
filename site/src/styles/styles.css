@@ -6025,3 +6025,110 @@ main:not(:has(.hero)) > .band:not(.band-tonal):not(.band-ask) + .band:not(.band-
 /* Panels that used to float on a shadow are separated by a hairline (flat M3, 2026-12-10). */
 .bmc-dialog, .lang-picker-menu { border: 1px solid var(--outline-variant); }
 @media (max-width: 1080px) { .js .nav-links { border: 1px solid var(--outline-variant); } }
+
+
+/* ---------- Google Play (components/play/, drawn only while data/play.ts is on) ----------
+
+   The launch card and the popup's head are the same gray in both themes, so their text is
+   light in both. The badge is Google's own file: sized, never cropped or recoloured. */
+.play-badge { display: inline-block; line-height: 0; border-radius: var(--shape-s); }
+.play-badge img { width: 181px; max-width: 100%; height: auto; }
+/* The logo is the bare card mark, dark, so the grounds under it are a lighter gray. */
+.play-logo { display: block; }
+
+.hero-get { display: flex; flex-direction: column; width: 100%; gap: 8px; }
+.hero-play { display: flex; align-items: center; flex-wrap: wrap; gap: 0 8px; margin-inline-start: -12px; }
+.hero-play p { margin: 0; flex: 1 1 12rem; padding-inline-start: 12px; }
+.android-phone .hero-play { order: -1; }
+/* A phone centres the hero, so the badge and its line are centred under one another. */
+@media (max-width: 699px) {
+  .hero-play { justify-content: center; margin-inline-start: 0; text-align: center; }
+  .hero-play p { flex-basis: 100%; padding-inline-start: 0; }
+}
+
+.play-band { padding-block: 0 var(--space-band); }
+.play-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  overflow: hidden;
+  padding: clamp(24px, 5vw, 56px);
+  padding-bottom: 0;
+  border-radius: var(--shape-xxl);
+  /* Neutral grays, lightest on the logo's side. */
+  background: linear-gradient(100deg, #575763, #4b4b57 45%, #3a3a46);
+  color: #f2f4f5;
+  color-scheme: dark;
+}
+.play-words { min-width: 0; }
+.play-words h2 { margin: 20px 0 8px; color: inherit; font-size: clamp(1.8rem, 4vw, 2.8rem); line-height: 1.15; text-wrap: balance; }
+.play-lede { margin: 0 0 16px; max-width: 34ch; font-size: 1.1rem; }
+.play-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin-inline-start: -12px; margin-bottom: 8px; }
+.play-apk { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; color: #f2f4f5; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.play-fine { margin: 8px 0 0; max-width: 52ch; color: #e2e4ea; font-size: 0.82rem; line-height: 1.5; }
+.play-fine a { color: #fff; text-decoration: underline; }
+.play-shots { display: flex; justify-content: center; align-items: flex-start; gap: 16px; height: 300px; }
+.play-shots img { width: min(46%, 220px); height: auto; border: 6px solid #0c0d10; border-radius: 28px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55); }
+.play-shots img + img { margin-top: 48px; }
+@media (min-width: 880px) {
+  .play-card { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); padding-bottom: clamp(24px, 5vw, 56px); }
+  .play-shots { height: 0; min-height: calc(100% + clamp(24px, 5vw, 56px)); margin-bottom: calc(-1 * clamp(24px, 5vw, 56px)); }
+  .play-shots img + img { margin-top: 80px; }
+}
+
+.play-choice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 20px;
+  padding: 16px;
+  border: 1px solid var(--primary);
+  border-radius: var(--shape-li);
+  background: var(--surface-container-low);
+}
+.play-choice-words p { margin: 0; }
+.play-choice .play-choice-title { font-weight: 700; font-size: 1.05rem; }
+.play-choice > .play-badge, .play-choice > p { grid-column: 1 / -1; margin: 0; }
+.play-choice > .play-badge { justify-self: start; margin-inline-start: -12px; }
+.play-choice .play-choice-mark { font-size: 0.75rem; }
+
+.play-dialog {
+  width: min(380px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--shape-xl);
+  background: var(--surface-container-lowest);
+  color: var(--on-surface);
+  box-shadow: var(--shadow-2);
+}
+.play-dialog::backdrop { background: rgba(10, 12, 18, 0.6); overflow: hidden; overscroll-behavior: contain; }
+.play-dialog[open] { animation: bmc-dialog-in 0.3s var(--ease-emphasised); }
+.play-dialog-art { position: relative; display: grid; place-items: center; height: 168px; background: linear-gradient(#575763, #4b4b57); }
+.play-dialog-close {
+  position: absolute;
+  top: 8px;
+  inset-inline-end: 8px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--shape-full);
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  cursor: pointer;
+}
+.play-dialog-body { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 20px; text-align: center; }
+.play-dialog-body p { margin: 0 0 8px; }
+.play-dialog-title { font-size: 1.3rem; font-weight: 700; line-height: 1.25; text-wrap: balance; }
+.play-dialog-body .play-apk { color: var(--on-surface); }
+.play-dialog-body .btn { align-self: stretch; justify-content: center; margin-top: 8px; }
+.play-dialog-body .play-fine { margin: 8px 0 0; color: var(--on-surface-variant); font-size: 0.75rem; }
+@media (prefers-reduced-motion: reduce) {
+  .play-dialog[open] { animation: none; }
+}
