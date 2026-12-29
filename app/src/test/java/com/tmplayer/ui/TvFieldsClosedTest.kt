@@ -174,4 +174,22 @@ class TvFieldsClosedTest {
         focus(rule.onNodeWithTag(LIST_NAME_TAG))
         assertTrue(keyboard.up)
     }
+
+    @Test
+    fun `a field still waiting to open does not take the Back`() {
+        var left = 0
+        val ready = mutableStateOf(false)
+        tv {
+            com.tmplayer.ui.nav.BackHandler { left++ }
+            PaneField(value = "", onValueChange = {}, placeholder = "Number", openOnce = true, enabled = ready.value)
+        }
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        idle()
+        assertEquals("Back was swallowed", 1, left)
+        rule.runOnUiThread { ready.value = true }
+        idle()
+        focus(rule.onNode(hasSetTextAction()))
+        assertEquals("it still opens once", 1, keyboard.opened)
+        assertTrue(keyboard.up)
+    }
 }

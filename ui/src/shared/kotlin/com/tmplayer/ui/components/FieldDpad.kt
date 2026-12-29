@@ -81,12 +81,14 @@ fun Modifier.tvField(state: TvFieldState, onDone: (() -> Unit)? = null): Modifie
     // Read here, beside the field, so that in a dialog it is the dialog's window that is asked.
     val keyboard = LocalSoftwareKeyboardController.current
     val own = remember { FocusRequester() }
-    // [0] OK's press was seen here, [1] Back's was taken before the keyboard, [2] the field had focus.
-    val seen = remember { BooleanArray(3) }
+    // [0] OK's press was seen here, [1] Back's was taken before the keyboard.
+    val seen = remember { BooleanArray(2) }
+    var focused by remember { mutableStateOf(false) }
     // Back where it comes through the window's dispatcher (Android 13 and newer, or keyboard down).
-    BackHandler(enabled = state.typing) { state.close() }
+    // Only with the focus: a field waiting to open once (the country guess) must not take the Back.
+    BackHandler(enabled = state.typing && focused) { state.close() }
     // A keyboard that closed itself leaves the session open behind it: end it.
-    KeyboardClosedItself { state.close() }
+    KeyboardClosedItself { if (focused) state.close() }
 
     fun key(event: KeyEvent): Boolean {
         val direction = when (event.key) {
@@ -135,10 +137,10 @@ fun Modifier.tvField(state: TvFieldState, onDone: (() -> Unit)? = null): Modifie
         .focusRequester(own)
         .onFocusChanged {
             if (it.hasFocus) {
-                if (!seen[2] && handedOn) state.open()
-                seen[2] = true
-            } else if (seen[2]) {
-                seen[2] = false
+                if (!focused && handedOn) state.open()
+                focused = true
+            } else if (focused) {
+                focused = false
                 seen[0] = false
                 state.close()
             }
