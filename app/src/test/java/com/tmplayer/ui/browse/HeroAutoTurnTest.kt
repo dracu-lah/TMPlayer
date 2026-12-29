@@ -4,7 +4,9 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.Recomposer
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -36,6 +38,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.util.ReflectionHelpers
 import org.robolectric.util.ReflectionHelpers.ClassParameter
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The television's carousel turns by itself, also with the remote resting on Play, except on a weak
@@ -227,10 +230,37 @@ class HeroAutoTurnTest {
         open()
         pass(1_000)
         fun changes() = Recomposer.runningRecomposers.value.sumOf { it.changeCount }
-        val before = changes()
-        assertTrue("the recomposer is seen", before > 0)
-        // Some forty steps of the fill; a late picture may recompose once or twice, a step never.
-        pass(Motion.HeroAdvanceMs - 2_000)
-        assertTrue("${changes() - before} recompositions", changes() - before <= 2)
+        assertTrue("the recomposer is seen", changes() > 0)
+        // The next page's answer, its picture and its colour each land when their thread is done, on
+        // a busy machine in the middle of the fill, and each rightly recomposes once. So what counts
+        // is a recomposition with nothing but the fill written in the frames before it.
+        val fills = AtomicInteger()
+        val others = AtomicInteger()
+        val watch = Snapshot.registerApplyObserver { written, _ ->
+            (if (written.all { it is MutableFloatState }) fills else others).incrementAndGet()
+        }
+        var steps = 0
+        var recomposed = 0L
+        try {
+            var seenOthers = 0
+            var quietFrames = 0
+            repeat(((Motion.HeroAdvanceMs - 2_000) / 16).toInt()) {
+                val fillsBefore = fills.get()
+                val before = changes()
+                rule.mainClock.advanceTimeByFrame()
+                val written = others.get()
+                quietFrames = if (written == seenOthers) quietFrames + 1 else 0
+                seenOthers = written
+                // A write is composed within two frames.
+                if (quietFrames > 2) {
+                    steps += fills.get() - fillsBefore
+                    recomposed += changes() - before
+                }
+            }
+        } finally {
+            watch.dispose()
+        }
+        assertTrue("$steps steps of the fill seen", steps >= 20)
+        assertEquals("recompositions in $steps steps", 0L, recomposed)
     }
 }
