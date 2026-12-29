@@ -554,6 +554,25 @@ class PhoneLayoutFixesTest {
         assertEquals("the plain words are not drawn beside it", 0, selectAllNodes(L.gridSelectAll))
     }
 
+    /** A show's page is a dialog with no surface under the bar, where unstyled words came out black. */
+    @Test
+    @Config(sdk = [35], qualifiers = "w360dp-h640dp-port-night-xhdpi")
+    fun theCountIsReadableOverAPageWithNoSurface() {
+        FormFactor.override(false)
+        var text = androidx.compose.ui.graphics.Color.Unspecified
+        rule.setContent {
+            TMPlayerTheme {
+                text = com.tmplayer.ui.theme.Tone.text
+                SelectionBar(count = 8, onDownload = null, onSelectAll = {}, onCancel = {}, edge = 0.dp)
+            }
+        }
+        rule.waitForIdle()
+        val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        rule.onNodeWithText(L.gridSelectedCount(8)).fetchSemanticsNode()
+            .config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        assertEquals(text, layouts.single().layoutInput.style.color)
+    }
+
     @Test
     @Config(sdk = [35], qualifiers = "w360dp-h640dp-port-night-xhdpi")
     fun theTouchBarOffersMarkWatchedAndUnwatchedOnTheTickedVideos() {

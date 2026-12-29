@@ -6,9 +6,11 @@ import com.tmplayer.ui.theme.Motion
 import com.tmplayer.ui.theme.focusRing
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.text.style.TextOverflow
@@ -323,8 +325,10 @@ fun StickyActionBar(
                 // bottom, so a pressed or hovered one is concentric with the pill.
                 .padding(horizontal = (height - if (labelled) FloatingChrome.LabelledIcon else FloatingChrome.Icon) / 2),
             verticalAlignment = Alignment.CenterVertically,
-            content = content,
-        )
+        ) {
+            // Over a page with no surface of its own (a show's dialog) plain words would be the default black.
+            CompositionLocalProvider(LocalContentColor provides Tone.text) { content() }
+        }
     }
 }
 
