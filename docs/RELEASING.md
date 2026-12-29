@@ -421,3 +421,9 @@ environment, the desktop ones included, asks for approval separately.
 Anyone building a fork should register their own `api_id` and `api_hash` and put them in
 `local.properties`. The reasoning, and what the build does without them, is in
 [BUILDING.md](BUILDING.md).
+
+## Desktop class archive
+
+The desktop packages carry `tmplayer.jsa`, recorded by running the built app once (`-PtmCds`,
+desktop/build.gradle.kts). CI passes `-PtmCds=require`, so a release cannot silently lose it. The
+Windows MSI is built from that app image. It adds about 45 s per build and 17 MB to the AppImage.

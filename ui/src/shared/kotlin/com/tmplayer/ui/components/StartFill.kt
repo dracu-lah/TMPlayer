@@ -117,10 +117,11 @@ object StartLoader {
  * What only the host knows about its splash: the ground it was drawn on, the status bar's icons over
  * that ground, where its slider stood (the start's loader never goes back from there), and whether a
  * start with content in its first frame still shows the loader over it.
- * Null where there is no splash to go on from: the theme's own ground.
+ * Null where there is no splash to go on from: the theme's own ground. A null [ground] is that ground too,
+ * for a host whose splash leaves only the slider to go on from.
  */
 class StartArt(
-    val ground: Color,
+    val ground: Color? = null,
     val whileUp: @Composable () -> Unit = {},
     val fillOverContent: Boolean = true,
     val sliderFrom: Float = 0f,

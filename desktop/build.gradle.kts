@@ -1,3 +1,4 @@
+import java.util.concurrent.TimeUnit
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import java.io.DataOutputStream
 import java.io.File
@@ -268,7 +269,7 @@ linuxNativesId = if (linuxNativePins.isEmpty()) {
         .joinToString("") { "%02x".format(it) }
 }
 // The name is the transform's cache identity: change it whenever the transform's output changes.
-val jarsStored: Attribute<Boolean> = Attribute.of("com.tmplayer.jarsStoredV5", Boolean::class.javaObjectType)
+val jarsStored: Attribute<Boolean> = Attribute.of("com.tmplayer.jarsStoredV6", Boolean::class.javaObjectType)
 
 abstract class StoreRuntimeJars : TransformAction<StoreRuntimeJars.Params> {
     interface Params : TransformParameters {
@@ -318,6 +319,9 @@ abstract class StoreRuntimeJars : TransformAction<StoreRuntimeJars.Params> {
             require(ZipFile(jar).use { it.getEntry(replacedByUs) != null }) { "${jar.name} has no $replacedByUs" }
         }
         val tdlib = jar.name.startsWith("tdl-coroutines-jvm")
+        // TDLib's loader is ours (src/main/kotlin/dev/g000sha256/tdl), so the library's is left out.
+        val tdlLoader = "dev/g000sha256/tdl/TdlSystemLibraryKt.class"
+        if (tdlib) require(ZipFile(jar).use { it.getEntry(tdlLoader) != null }) { "${jar.name} has no $tdlLoader" }
         val keep = parameters.keep.get()
         val native = Regex("^(linux|macos|windows)/")
         val strip = parameters.stripElf.get()
@@ -338,6 +342,7 @@ abstract class StoreRuntimeJars : TransformAction<StoreRuntimeJars.Params> {
                     val stripped = HashMap<Long, ByteArray>()
                     for (entry in zin.entries()) {
                         if (skiko && entry.name == replacedByUs) continue
+                        if (tdlib && entry.name == tdlLoader) continue
                         if (tdlib && native.containsMatchIn(entry.name) && !entry.isDirectory && !entry.name.startsWith(keep)) continue
                         var bytes = if (entry.isDirectory) ByteArray(0) else zin.getInputStream(entry).use { it.readBytes() }
                         val pin = if (entry.isDirectory) null else pinned.firstOrNull { it[3] == entry.name }
@@ -713,6 +718,8 @@ val syncLegalResources = tasks.register<Sync>("syncLegalResources") {
     // The OFL text and copyright lines of the Noto fonts :ui bundles for scripts the system lacks.
     from(project(":ui").file("src/jvmMain/resources/fonts/OFL.txt")) { rename { "OFL-Noto.txt" } }
     from(project(":ui").file("src/jvmMain/resources/fonts/OFL-Manrope.txt"))
+    // The splash's pictures (art/icon-square.svg as it is, packaging/icons/generate.sh).
+    from(packagingDir.dir("splash"))
     into(legalResources.map { it.dir("common") })
 }
 tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(syncLegalResources) }
@@ -767,6 +774,9 @@ compose.desktop {
             "-Dsun.java2d.uiScale.enabled=true",
             "-Dapple.awt.application.appearance=system",
         )
+        // The logo within a fifth of a second, before the JVM has loaded anything (os/FirstPaint,
+        // which holds it until the window has painted: hence the opening of java.awt).
+        jvmArgs += listOf("-splash:\$APPDIR/resources/splash.png", "--add-opens=java.desktop/java.awt=ALL-UNNAMED")
         // The trailer player (JCEF, trailer/CefTrailerEngine) reaches AWT's peers for its native
         // window, and on a Mac the LWAWT ones; without these the JDK refuses it at the first trailer.
         jvmArgs += listOf("--add-opens=java.desktop/sun.awt=ALL-UNNAMED", "--add-opens=java.desktop/java.awt.peer=ALL-UNNAMED")
@@ -900,6 +910,126 @@ tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask
             if (added) java.delete()
         }
     }
+}
+
+// The class archive of the release app image (ClassArchive in the app). The packaged app is run
+// once with an empty profile of its own and writes a dynamic archive over the JDK's, so a refused
+// one still leaves the JDK's. It halves the time to the window. The run needs a display and must not
+// open a window on a developer's screen, so -PtmCds decides:
+//   auto (default): Linux where xvfb-run is installed, Windows and macOS on CI; else skipped.
+//   require: CI's, the same but a missing or unused archive fails the build.
+//   on: on the display this shell names. off: never.
+// Adds about 45 s of build time, 75 MB unpacked and 17 MB to the AppImage (119 to 136 MB).
+val classArchiveMode: String = providers.gradleProperty("tmCds").getOrElse("auto")
+tasks.matching { it.name == "createReleaseDistributable" }.configureEach {
+    val images = (this as org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask).destinationDir
+    val work = layout.buildDirectory.dir("class-archive")
+    val mode = classArchiveMode
+    inputs.property("tmCds", mode)
+    doLast {
+        if (mode != "off") recordClassArchive(images.get().asFile, work.get().asFile, mode)
+        // After the archive's line is in the config, which the copy takes over.
+        addProbeLauncher(images.get().asFile)
+    }
+}
+
+/**
+ * `-splash` is read by the launcher before the app runs, so the trailer probe's child process
+ * (trailer/CefProbe) would flash the logo. It starts through a copy of the launcher whose config,
+ * found by the launcher's own name, has no splash.
+ */
+fun addProbeLauncher(images: File) {
+    val windows = hostOs.contains("win")
+    val (binDir, appDir) = when {
+        hostMac -> images.resolve("TMPlayer.app").let { it.resolve("Contents/MacOS") to it.resolve("Contents/app") }
+        windows -> images.resolve("TMPlayer").let { it to it.resolve("app") }
+        else -> images.resolve("TMPlayer").let { it.resolve("bin") to it.resolve("lib/app") }
+    }
+    val extension = if (windows) ".exe" else ""
+    val launcher = binDir.resolve("TMPlayer$extension")
+    val probe = binDir.resolve("TMPlayer-probe$extension")
+    probe.delete()
+    launcher.copyTo(probe)
+    probe.setExecutable(true, false)
+    val config = appDir.resolve("TMPlayer.cfg").readLines().filterNot { it.startsWith("java-options=-splash:") }
+    appDir.resolve("TMPlayer-probe.cfg").writeText(config.joinToString("\n", postfix = "\n"))
+}
+
+fun recordClassArchive(images: File, work: File, mode: String) {
+    val required = mode == "require"
+    val windows = hostOs.contains("win")
+    val (launcher, appDir) = when {
+        hostMac -> images.resolve("TMPlayer.app").let { it.resolve("Contents/MacOS/TMPlayer") to it.resolve("Contents/app") }
+        windows -> images.resolve("TMPlayer").let { it.resolve("TMPlayer.exe") to it.resolve("app") }
+        else -> images.resolve("TMPlayer").let { it.resolve("bin/TMPlayer") to it.resolve("lib/app") }
+    }
+    val config = appDir.resolve("TMPlayer.cfg")
+    check(launcher.isFile && config.isFile) { "no app image in $images to record the class archive from" }
+    val linux = !windows && !hostMac
+    val xvfb = linux && mode != "on" && System.getenv("PATH").orEmpty().split(File.pathSeparator).any { File(it, "xvfb-run").canExecute() }
+    val usable = mode == "on" || xvfb || (!linux && (required || System.getenv("CI") != null))
+    if (!usable) {
+        check(!required) { "no xvfb-run: the class archive cannot be recorded" }
+        logger.warn("The app image carries no class archive (no xvfb-run, or not CI; -PtmCds=on records it on this display)")
+        return
+    }
+    work.deleteRecursively()
+    work.mkdirs()
+    // One time for every jar, even seconds: an installer's two second clock cannot move it, and
+    // the app can put it back (ClassArchive.JAR_TIME_MS, the same number).
+    appDir.listFiles { f -> f.name.endsWith(".jar") }.orEmpty().forEach { it.setLastModified(1_700_000_000_000L) }
+    val archive = appDir.resolve("tmplayer.jsa")
+    archive.delete()
+
+    fun run(options: List<String>, args: List<String>): String {
+        val command = (if (xvfb) listOf("xvfb-run", "-a") else emptyList()) + launcher.absolutePath + args
+        val log = work.resolve("run.log")
+        val builder = ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log)
+        val env = builder.environment()
+        if (xvfb) listOf("WAYLAND_DISPLAY", "SWAYSOCK", "HYPRLAND_INSTANCE_SIGNATURE").forEach(env::remove)
+        env["JAVA_TOOL_OPTIONS"] = options.joinToString(" ") { "\"$it\"" }
+        listOf("XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME").forEach { name ->
+            env[name] = work.resolve(name).apply { mkdirs() }.absolutePath
+        }
+        val process = builder.start()
+        if (!process.waitFor(180, TimeUnit.SECONDS)) {
+            process.descendants().forEach { it.destroyForcibly() }
+            process.destroyForcibly()
+        }
+        return log.readText()
+    }
+
+    val output = run(
+        listOf("-XX:ArchiveClassesAtExit=${archive.absolutePath}", "-Dtmplayer.cdsTraining=10000", "-Dtmplayer.dataRoot=${work.resolve("profile").absolutePath}"),
+        emptyList(),
+    )
+    if (!archive.isFile) {
+        check(!required) { "the training run wrote no class archive:\n${output.takeLast(3000)}" }
+        logger.warn("The training run wrote no class archive; the app image starts without one")
+        return
+    }
+    archive.setWritable(true)
+    config.appendText("java-options=-XX:SharedArchiveFile=\$APPDIR${File.separator}tmplayer.jsa\n")
+    // The proof that the launcher finds it and the JVM takes it: our classes come out of it.
+    val loads = work.resolve("classload.log")
+    run(listOf("-Xlog:class+load:file=${loads.name}", "-Dtmplayer.dataRoot=${work.resolve("profile").absolutePath}"), listOf("--self-test"))
+    val written = loads.takeIf { it.isFile } ?: File(loads.name)
+    val shared = if (written.isFile) written.useLines { lines -> lines.count { " com.tmplayer." in it && "shared objects file" in it } } else 0
+    written.delete()
+    check(shared > 500) { "the class archive is not used: $shared of the app's classes came from it" }
+    logger.lifecycle("Class archive: ${archive.length() / (1 shl 20)} MB, $shared of the app's classes load from it")
+    work.resolve("profile").deleteRecursively()
+}
+
+// The Windows installer is made from that app image, so that it carries the archive too; Compose
+// would otherwise hand jpackage the bare jars.
+if (org.gradle.internal.os.OperatingSystem.current().isWindows) {
+    tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>()
+        .matching { it.name == "packageReleaseMsi" }
+        .configureEach {
+            val images = tasks.named<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>("createReleaseDistributable")
+            appImage.set(images.flatMap { it.destinationDir.dir("TMPlayer") })
+        }
 }
 
 // Windows MSI cab compression. The jars inside the app image are stored uncompressed, so the

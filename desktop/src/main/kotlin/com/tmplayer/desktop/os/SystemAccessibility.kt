@@ -51,8 +51,9 @@ object SystemAccessibility {
     private fun start() {
         if (started) return
         started = true
-        state.value = runCatching { read() }.getOrDefault(AccessibilityReading())
+        // Nothing waits for it: on Linux and macOS a look is up to three processes.
         Thread({
+            state.value = runCatching { read() }.getOrDefault(AccessibilityReading())
             while (true) {
                 runCatching { TimeUnit.MILLISECONDS.sleep(POLL_MS) }.onFailure { return@Thread }
                 val now = runCatching { read() }.getOrNull() ?: continue

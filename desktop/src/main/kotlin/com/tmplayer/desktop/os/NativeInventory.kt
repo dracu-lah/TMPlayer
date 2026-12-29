@@ -38,7 +38,7 @@ object NativeInventory {
             else -> "libtdjsonjava.so"
         }
         val tdResource = "${OsInfo.osTag}/${OsInfo.archTag}/$tdName"
-        add("tdlib: $tdResource in ${resourceOrigin(tdResource) ?: "MISSING from the classpath"}")
+        add("tdlib: $tdResource in ${resourceOrigin(tdResource) ?: "MISSING from the classpath"}, kept under ${File(mpvRuntimeDir, "tdlib")}")
 
         val mpvManifest = "mpv-natives-${OsInfo.osTag}-${OsInfo.archTag}.txt"
         add("mpv runtime: $mpvManifest in ${resourceOrigin(mpvManifest) ?: "MISSING from the classpath"}")

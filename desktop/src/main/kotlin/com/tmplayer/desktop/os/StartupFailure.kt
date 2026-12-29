@@ -44,6 +44,8 @@ object StartupFailure {
 
     /** Shows [error] and ends the process; never returns. */
     fun report(error: Throwable): Nothing {
+        // A dialog must not stand behind the splash.
+        FirstPaint.closeSplash()
         if (reported) AppExit.now(1)
         reported = true
         val _ = runCatching {
