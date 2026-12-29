@@ -46,8 +46,16 @@ object TdlibCopy {
         val kept = runCatching { keep(File(DesktopPaths.nativeDir, FOLDER), sources) }
             .onFailure { Logger.w(TAG, "No kept copy of TDLib, unpacking a temporary one", it) }
             .getOrNull()
-        val files = kept ?: temporary(sources)
-        files.forEach { System.load(it.absolutePath) }
+        var files = kept ?: temporary(sources)
+        try {
+            files.forEach { System.load(it.absolutePath) }
+        } catch (e: UnsatisfiedLinkError) {
+            // A data folder that may not run code (noexec): the temporary folder, as before.
+            if (kept == null) throw e
+            Logger.w(TAG, "The kept copy of TDLib does not load, unpacking a temporary one", e)
+            files = temporary(sources)
+            files.forEach { System.load(it.absolutePath) }
+        }
         loaded = true
         Logger.i(TAG, "TDLib loaded from ${files.last().parent}")
         Thread({
@@ -103,6 +111,9 @@ object TdlibCopy {
     internal fun keep(root: File, sources: List<Source>): List<File> {
         val dir = File(root, key(sources))
         Files.createDirectories(dir.toPath())
+        // What a start that was cut off left half written. A day old: another start may be writing.
+        dir.listFiles { f -> f.name.startsWith("part-") && System.currentTimeMillis() - f.lastModified() > DAY_MS }
+            ?.forEach { val _ = runCatching { Files.delete(it.toPath()) } }
         return sources.map { source ->
             val target = File(dir, source.name)
             if (matches(target, source)) return@map target

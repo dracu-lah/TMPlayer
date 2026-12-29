@@ -3,16 +3,16 @@ package com.tmplayer.desktop.os
 import java.io.File
 import java.nio.file.Files
 import java.util.zip.CRC32
-import kotlin.test.AfterTest
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
+import org.junit.After
+import org.junit.Test
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 
 class TdlibCopyTest {
     private val root = Files.createTempDirectory("tdlib-copy-test").toFile()
 
-    @AfterTest
+    @After
     fun tidy() {
         root.deleteRecursively()
     }
@@ -46,7 +46,7 @@ class TdlibCopyTest {
         }
         threads.forEach(Thread::start)
         threads.forEach(Thread::join)
-        assertEquals(emptyList(), failures)
+        assertEquals(emptyList<Throwable>(), failures)
         assertEquals(2_000_000, TdlibCopy.keep(root, set).single().length())
     }
 
@@ -71,7 +71,7 @@ class TdlibCopyTest {
         )
         TdlibCopy.clean(root, set)
         assertFalse(ours.exists())
-        kept.forEach { assertTrue(it.exists(), it.name) }
+        kept.forEach { assertTrue(it.name, it.exists()) }
     }
 
     @Test
