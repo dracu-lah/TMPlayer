@@ -79,17 +79,19 @@ class OnlineMetadata(
      * breaker is open; a TMDB call the network will not let through goes through [TmdbRoute]; a
      * TVmaze or AniList call asks TMPlayer's cache first ([MetaProxy]).
      */
-    private val net = MetaProxy(TmdbRoute(WatchedTransport(http, health), health, tmdbRoute), metaProxy, now)
+    private val net = MetaProxy(TmdbRoute(WatchedTransport(http, health), health, tmdbRoute, now, sleep), metaProxy, now)
 
     /**
-     * Moves on when an unknown answer is worth asking for again ([MetaEpoch]): [networkChanged], and
-     * a host whose breaker had opened answering again. The tiles on screen with no answer wait on it.
+     * Moves on when an unknown answer is worth asking for again ([MetaEpoch]): [networkChanged], a
+     * host whose breaker had opened answering again, and the end of a pause a 429 or 503 asked for.
+     * The tiles on screen with no answer wait on it.
      */
-    val epoch = MetaEpoch()
+    val epoch = MetaEpoch(now)
 
     init {
         com.tmplayer.data.LibraryIndex.genresOn = store.now.enabled
         health.onRecovered = { epoch.bump() }
+        health.onPaused = { epoch.resumeAfter(it) }
     }
 
     /**
@@ -105,7 +107,13 @@ class OnlineMetadata(
         resolvePausedUntil = 0L
         transientMissUntil.clear()
         unsetLogoUntil.clear()
+        epoch.forgetPauses()
         epoch.bump()
+    }
+
+    /** The app went out of view or came back: a pause that ends meanwhile is acted on once it is back. */
+    fun setForeground(visible: Boolean) {
+        epoch.foreground.value = visible
     }
 
     /**
@@ -841,6 +849,7 @@ class OnlineMetadata(
                 is ResolveApi.BatchReply.Unavailable -> {
                     val until = now() + reply.retryAfterMs
                     resolvePausedUntil = maxOf(resolvePausedUntil, until)
+                    epoch.resumeAfter(reply.retryAfterMs)
                     for (w in chunk) {
                         w.deferred.complete(EdgeWaitOutcome.Unavailable(resolvePausedUntil))
                     }
@@ -876,6 +885,7 @@ class OnlineMetadata(
         is MetaReply.Ok -> null
         is MetaReply.Throttled -> {
             pausedLock.locked { pausedUntil[provider] = now() + reply.retryAfterMs }
+            epoch.resumeAfter(reply.retryAfterMs)
             Outcome.Blocked
         }
         MetaReply.Refused -> {

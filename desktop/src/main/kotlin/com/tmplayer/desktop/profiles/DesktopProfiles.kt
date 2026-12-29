@@ -264,10 +264,12 @@ class WindowPresence(
         // As Android's app leaving the screen: Settings locks, and a reset or a PIN change ends.
         com.tmplayer.data.SettingsUnlock.appLeft()
         com.tmplayer.data.ResumeSync.setForeground(false)
+        com.tmplayer.online.OnlineMetadata.current?.setForeground(false)
     },
     private val foreground: (Long) -> Unit = {
         ProfileUnlock.onForeground(it)
         com.tmplayer.data.ResumeSync.setForeground(true)
+        com.tmplayer.online.OnlineMetadata.current?.setForeground(true)
     },
 ) {
     private val shown = java.util.Collections.synchronizedSet(HashSet<Any>())

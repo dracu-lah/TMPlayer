@@ -4,7 +4,11 @@ import com.tmplayer.data.NetworkFacts
 import com.tmplayer.data.NetworkKind
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -67,6 +71,38 @@ class MetaEpochTest {
         var asked = 0
         epoch.untilKnown(ask = { asked++; "nothing matched" }, unknown = { false }, answer = {})
         assertEquals(1, asked)
+    }
+
+    @Test
+    fun aPauseThatEndsBumpsOnceAndNotBefore() = runTest {
+        val epoch = MetaEpoch { testScheduler.currentTime }
+        // Shorter than the floor, and twice over: one end.
+        epoch.resumeAfter(1_000)
+        epoch.resumeAfter(1_200)
+        val waiters = List(3) { launch { epoch.after(0) } }
+        advanceTimeBy(MetaEpoch.MIN_RESUME_MS - 1)
+        assertEquals(0, epoch.value.value)
+        advanceUntilIdle()
+        assertTrue(waiters.all { it.isCompleted })
+        assertEquals(1, epoch.value.value)
+        val next = launch { epoch.after(1) }
+        advanceTimeBy(60 * 60_000L)
+        assertEquals("nothing more without another pause", 1, epoch.value.value)
+        next.cancel()
+    }
+
+    @Test
+    fun aPauseThatEndsInTheBackgroundWaitsForTheApp() = runTest {
+        val epoch = MetaEpoch { testScheduler.currentTime }
+        epoch.foreground.value = false
+        epoch.resumeAfter(10_000)
+        val waiter = launch { epoch.after(0) }
+        advanceTimeBy(60_000)
+        assertEquals(0, epoch.value.value)
+        epoch.foreground.value = true
+        advanceUntilIdle()
+        assertTrue(waiter.isCompleted)
+        assertEquals(1, epoch.value.value)
     }
 
     @Test

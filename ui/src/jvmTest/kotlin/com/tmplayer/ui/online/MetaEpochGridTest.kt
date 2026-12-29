@@ -48,11 +48,20 @@ class MetaEpochGridTest {
     private class Gate : HttpTransport {
         @Volatile
         var blocked = false
+
+        /** Every call answers 429, as TMDB or the route over its allowance. */
+        @Volatile
+        var busy = false
+
+        @Volatile
+        var calls = 0
         val asked: MutableSet<String> = Collections.synchronizedSet(LinkedHashSet())
 
         override suspend fun send(request: HttpRequest): HttpResponse {
+            synchronized(this) { calls++ }
             val query = request.url.substringAfter("query=", "").substringBefore('&')
             if (query.isNotEmpty()) asked += URLDecoder.decode(query, "UTF-8").lowercase()
+            if (busy) return HttpResponse(429, mapOf("retry-after" to "1"), "{}".toByteArray())
             if (blocked) throw java.io.IOException("blocked by this network")
             return HttpResponse(200, body = """{"results":[]}""".toByteArray())
         }
@@ -127,5 +136,42 @@ class MetaEpochGridTest {
         Thread.sleep(300)
         compose.waitForIdle()
         assertTrue("asked again: ${gate.asked}", gate.asked.isEmpty())
+    }
+
+    @Test
+    fun aPauseThatEndsFillsTheTilesWithoutAScroll() {
+        val gate = Gate().apply { busy = true }
+        val dir = Files.createTempDirectory("tm-epoch-busy").toFile()
+        val store = MetadataStore(File(dir, "metadata.properties")).apply { update { it.copy(enabled = true) } }
+        // The pause is timed by the test's own clock, so seconds of it pass at once.
+        val online = OnlineMetadata(
+            "grid-key", store, MetadataCache(File(dir, "cache")), "test", gate,
+            now = { 1_800_000_000_000L + compose.mainClock.currentTime }, sleep = { },
+        )
+        OnlineMetadata.current = online
+        val composed: MutableSet<String> = Collections.synchronizedSet(HashSet())
+        compose.setContent {
+            LazyVerticalGrid(GridCells.Fixed(6), Modifier.size(600.dp, 400.dp)) {
+                items(20_000) { i ->
+                    rememberMeta(file(i), null)
+                    DisposableEffect(i) {
+                        composed += title(i)
+                        onDispose { composed -= title(i) }
+                    }
+                    Box(Modifier.size(100.dp))
+                }
+            }
+        }
+        compose.waitForIdle()
+        val onScreen = composed.toSet()
+        // Three pauses' worth of time, still refused: a call or so for each, never one per tile.
+        val until = compose.mainClock.currentTime + 16_000
+        compose.waitUntil(30_000) { compose.mainClock.currentTime >= until }
+        assertTrue("a storm: ${gate.calls} calls for ${onScreen.size} tiles", gate.calls in 2..8)
+
+        gate.asked.clear()
+        gate.busy = false
+        compose.waitUntil(30_000) { gate.asked.containsAll(onScreen) }
+        assertEquals("the tiles on screen, not the grid", onScreen, gate.asked.toSet())
     }
 }
