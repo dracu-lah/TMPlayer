@@ -175,6 +175,23 @@ class PlayerEndHostTest {
 
     @Test
     @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
+    fun `a next episode answered late adds its button and Replay keeps the focus`() {
+        val host = open(EndScreenRows.Rows())
+        waitFocused("Replay")
+        val late = video("Harbour.Notes.S02E10.1080p")
+        host.offerNext(late, "S02E10")
+        idle()
+        rule.onNodeWithText("S02E10", substring = true).assertExists()
+        focusedHas("Replay")
+        press(Key.DirectionDown)
+        focusedHas("S02E10")
+        press(Key.Enter)
+        assertEquals(listOf(late.id), played)
+        assertEquals(0, replays)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-television-night-xhdpi")
     fun `OK on Replay replays and with nothing else to offer only the card is there`() {
         val host = open(EndScreenRows.Rows())
         waitFocused("Replay")

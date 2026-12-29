@@ -44,7 +44,18 @@ data class EpisodeSteps(
      * be missing, so no player says "No next episode".
      */
     val unread: Boolean = false,
-)
+) {
+    /**
+     * These steps after [found], a second ask of an unread answer: a next one found, or a full
+     * answer, is taken, and another failure changes nothing. A neighbour already known is kept.
+     */
+    fun askedAgain(found: EpisodeSteps): EpisodeSteps = when {
+        !found.unread -> found
+        found.next == null -> this
+        found.previous == null -> found.copy(previous = previous, previousTag = previousTag)
+        else -> found
+    }
+}
 
 /**
  * The episode before and after one video, in the order the series view lists them.

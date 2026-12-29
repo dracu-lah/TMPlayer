@@ -1,5 +1,7 @@
 package com.tmplayer.data
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -389,5 +391,34 @@ class EpisodeStepsTest {
         assertEquals(e10.id, chat.lookUp(e09, around = false).next?.id)
         assertEquals("", chat.searches.last())
         assertEquals(0, chat.windows)
+    }
+
+    @Test
+    fun `a second ask adds the next one and another failure changes nothing`() {
+        val e08 = video("Harbour Notes 4X08.mkv")
+        val e10 = video("Harbour Notes 4X10.mkv")
+        val first = EpisodeSteps(previous = e08, unread = true)
+        assertEquals(first, first.askedAgain(EpisodeSteps(unread = true)))
+        val partial = first.askedAgain(EpisodeSteps(next = e10, unread = true))
+        assertEquals(e08.id, partial.previous?.id)
+        assertEquals(e10.id, partial.next?.id)
+        assertEquals(EpisodeSteps(), first.askedAgain(EpisodeSteps()))
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test
+    fun `a lookup whose player closes asks nothing more`() = kotlinx.coroutines.test.runTest {
+        val e09 = video("Harbour Notes 4X09.mkv")
+        var asked = 0
+        val job = launch {
+            EpisodeNeighbours.lookUp(e09, "Harbour Notes") { _, _ ->
+                asked++
+                kotlinx.coroutines.awaitCancellation()
+            }
+        }
+        runCurrent()
+        job.cancel()
+        job.join()
+        assertEquals(1, asked)
     }
 }

@@ -683,7 +683,8 @@ class TelegramPlayerMedia(
         }.let { it.copy(unread = reads.unread) }
         // A name that reads as a show but has no other episode in the chat is a video that is not
         // an episode: the chat's order takes over, where the setting asks.
-        return if (steps.previous == null && steps.next == null) chatOrder().takeIf { it.next != null || it.previous != null } ?: steps else steps
+        // A failed read says nothing about what the chat holds, so it is left to be asked again.
+        return if (steps.previous == null && steps.next == null && !steps.unread) chatOrder().takeIf { it.next != null || it.previous != null } ?: steps else steps
     }
 
     /**
